@@ -201,6 +201,9 @@ export type NotificationType =
   | "appointment_changed_by_other"
   // Suporte: o suporte respondeu/resolveu o chamado do membro (`data.ticketId`).
   | "support_reply"
+  | "approval_requested"
+  // Webhook de saída desativado sozinho por falhas seguidas (admins). `data.webhookId`.
+  | "webhook_auto_disabled"
   // Contatos fora do CRM: tiraram do CRM um contato com negócio aberto (admin/gerente; `channelConfigId`).
   | "private_contact_removed";
 

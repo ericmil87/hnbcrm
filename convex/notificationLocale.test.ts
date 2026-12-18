@@ -28,6 +28,16 @@ const SAMPLES: Record<CopyInput["type"], CopyInput[]> = {
     { type: "task_assigned", taskTitle: "Ligar para o cliente", actorName: "Bruno", dueAt: TOMORROW_1730 },
     { type: "task_assigned", taskTitle: "Ligar para o cliente" },
   ],
+  webhook_auto_disabled: [
+    { type: "webhook_auto_disabled", webhookName: "ERP" },
+    { type: "webhook_auto_disabled", webhookName: "" },
+  ],
+  approval_requested: [
+    { type: "approval_requested", kind: "campaign_launch", actorName: "Agente SDR", entityName: "Black Friday" },
+    { type: "approval_requested", kind: "group_post_activate", entityName: "Bom dia" },
+    { type: "approval_requested", kind: "opt_out_remove", actorName: "Agente SDR" },
+    { type: "approval_requested", kind: "custom", actorName: "Agente SDR" },
+  ],
   task_comment_mention: [{ type: "task_comment_mention", taskTitle: "Proposta", actorName: "Bruno", excerpt: "@Ana pode revisar?" }],
   task_due_soon: [
     { type: "task_due_soon", taskTitle: "Proposta", dueAt: TOMORROW_1730 },

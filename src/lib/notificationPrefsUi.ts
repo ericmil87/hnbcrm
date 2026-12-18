@@ -85,6 +85,7 @@ export const FLAG_COPY: Record<
   billingNotices: { label: "Cobrança e recibos", desc: "Para administradores: cobrança a caminho, pagamento confirmado e confirmações de troca de plano" },
   billingCritical: { label: "Falha de pagamento e cancelamento", desc: "Para administradores: cartão recusado, fatura vencida, modo leitura, cancelamento e reembolso" },
   supportReply: { label: "Resposta do suporte", desc: "Quando o suporte responde ou resolve um chamado que você abriu" },
+  webhookDisabled: { label: "Webhook desativado", desc: "Para administradores: quando um webhook é desativado sozinho depois de falhas seguidas" },
   dailyDigest: { label: "Resumo diário", desc: "Resumo das atividades do dia anterior, às 08:00", channels: ["email"], bell: false },
 };
 

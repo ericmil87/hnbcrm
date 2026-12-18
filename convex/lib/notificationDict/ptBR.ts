@@ -364,6 +364,18 @@ export const ptBR = {
       body: (who: string) => `Marcar ${who}? Abra Pendências para escolher dia e hora.`,
     },
   },
+  webhook_auto_disabled: {
+    title: (name: string) => `Webhook ${name} desativado por falhas seguidas`,
+    noName: "sem nome",
+    body: "Confira o endereço em Configurações → Webhooks e reative.",
+  },
+  approval_requested: {
+    agent: "Um agente",
+    campaign: (who: string, name: string) => `${who} pede aprovação para lançar a campanha${name}`,
+    groupPost: (who: string, name: string) => `${who} pede aprovação para ativar a publicação${name}`,
+    optOut: (who: string) => `${who} pede aprovação para remover um opt-out`,
+    custom: (who: string) => `${who} pede uma decisão sua`,
+  },
   support_reply: {
     resolved: (ref: string) => `Chamado ${ref} marcado como resolvido`,
     one: (ref: string) => `O suporte respondeu o chamado ${ref}`,

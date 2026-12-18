@@ -1,4 +1,6 @@
 import { stampLeadChannelIfUnset } from "./lib/leadChannel";
+import { HUMAN_ONLY_PREFIX, isAgentActor } from "./lib/agentActor";
+import { API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly, verifiedInboundPatch } from "./lib/verifiedInbound";
 import { v, ConvexError, type Infer } from "convex/values";
 import { resolveEntityNotifications, resolveRepliedNotifications } from "./lib/notificationResolve";
 import { foldForSearch } from "./lib/searchFold";
@@ -25,11 +27,13 @@ import {
   canSeeLeadDoc,
   LEAD_NOT_FOUND,
   canSeeLeadId,
+  CONVERSATION_NOT_FOUND,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
-import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
+import { parseCursor, buildCursorFromCreationTime, paginateResults, isPaginationCursorError } from "./lib/cursor";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import {
   auditUntranslatedSend,
@@ -63,7 +67,21 @@ import type { UiLocale } from "./lib/uiLocale";
 import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { deliveryRetryInfo } from "./lib/messageRetry";
-import { assertManualSendAllowed, clearNotFoundFails, clearWhatsappCheck, recordNotOnWhatsappAck } from "./lib/whatsappCheck";
+import {
+  assertManualSendAllowed,
+  clearNotFoundFails,
+  clearWhatsappCheck,
+  HUMAN_ACK_REQUIRED_ERROR,
+  recordNotOnWhatsappAck,
+} from "./lib/whatsappCheck";
+import {
+  assertAgentConversationGuards,
+  assertRestSendAllowed,
+  conversationRecipientOptedOut,
+  takeAgentSendSlot,
+} from "./lib/restSendGuard";
+import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
+import { fingerprintOf, matchRestIdempotency, recordRestIdempotency } from "./lib/restIdempotency";
 import { RADAR_MIN_CHARS, matchesKeyword } from "./lib/groupAgentCore";
 import { parseTestCommand, phoneAllowedForReset } from "./testReset";
 import { getLeadRef } from "./lib/leadRef";
@@ -125,7 +143,9 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { withMessageSearch } from "./lib/messageSearch";
-import { listAiMode } from "./lib/conversationAiMode";
+import { aiPauseFields, listAiMode } from "./lib/conversationAiMode";
+import { emitConversationArchived, emitConversationCreated } from "./lib/conversationEvents";
+import { emitMessageSendFailed, emitMessageStatusUpdated, emitMessagesStatusUpdated } from "./lib/messageEvents";
 
 type ConversationChannel =
   | "whatsapp"
@@ -243,7 +263,7 @@ async function lastMessageFieldsByConversation(
   return map;
 }
 
-type InboxRowExtras = LastMessageFields & {
+export type InboxRowExtras = LastMessageFields & {
   groupChat: { subject: string; participantsCount: number; jid: string } | null;
   serviceWindowExpiresAt: number | null;
   serviceWindowApplies: boolean;
@@ -260,7 +280,7 @@ type InboxRowExtras = LastMessageFields & {
  * `INBOX_DENORM_READ=0` força o caminho antigo inteiro (kill switch).
  * No caminho novo `lastMessageBridgeExtra` é sempre `null`.
  */
-async function inboxRowExtras(
+export async function inboxRowExtras(
   ctx: { db: QueryCtx["db"] },
   conversations: Doc<"conversations">[]
 ): Promise<Map<string, InboxRowExtras>> {
@@ -417,6 +437,14 @@ export async function getOrCreateConversation(
     messageCount: 0,
     createdAt: now,
     updatedAt: now,
+  });
+  await emitConversationCreated(ctx, {
+    organizationId: args.organizationId,
+    conversationId,
+    kind: "direct",
+    channel: args.channel,
+    leadId: args.leadId,
+    channelConfigId: args.channelConfigId,
   });
   // Carteira por responsável: lead ainda sem número que ganha conversa num número COM responsável
   // é carimbado aqui (só com o módulo ligado), para o ingest dos outros números enxergar o sinal.
@@ -1456,24 +1484,41 @@ export const setConversationArchived = mutation({
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
     await assertConversationAccess(ctx, member, conversation);
-    // Desarquivar uma sala de grupo é RETOMAR o acompanhamento, decisão de
-    // `settings:manage` ("Acompanhar" no painel de canais). Deixar `inbox:reply`
-    // desfazer isso devolvia ao inbox uma conversa meio-viva: visível, com
-    // composer, mas com o grupo desmarcado.
-    if (!args.archived && conversation.kind === "group") {
-      await assertGroupConversationSendable(ctx, conversation);
-    }
-    const now = Date.now();
-    await ctx.db.patch(args.conversationId, {
-      archivedAt: args.archived ? now : undefined,
-      // Arquivar = dar a conversa por lida: zera o contador (badge e teto de
-      // `getInboxUnreadCount`). Desarquivar NÃO restaura o contador.
-      ...(args.archived ? { ...unreadFields(0), lastReadAt: now } : {}),
-      updatedAt: now,
-    });
+    await setConversationArchivedCore(ctx, conversation, args.archived, member._id);
     return null;
   },
 });
+
+/**
+ * Núcleo de arquivar/desarquivar (sem sessão; o chamador autorizou `inbox:reply` e a carteira).
+ * App (`setConversationArchived`) e REST (`restInbox.internalRestSetArchived`).
+ */
+export async function setConversationArchivedCore(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  archived: boolean,
+  byMemberId: Id<"teamMembers">
+): Promise<void> {
+  // Desarquivar uma sala de grupo é RETOMAR o acompanhamento, decisão de
+  // `settings:manage` ("Acompanhar" no painel de canais). Deixar `inbox:reply`
+  // desfazer isso devolvia ao inbox uma conversa meio-viva: visível, com
+  // composer, mas com o grupo desmarcado.
+  if (!archived && conversation.kind === "group") {
+    await assertGroupConversationSendable(ctx, conversation);
+  }
+  const now = Date.now();
+  await ctx.db.patch(conversation._id, {
+    archivedAt: archived ? now : undefined,
+    // Arquivar = dar a conversa por lida: zera o contador (badge e teto de
+    // `getInboxUnreadCount`). Desarquivar NÃO restaura o contador.
+    ...(archived ? { ...unreadFields(0), lastReadAt: now } : {}),
+    updatedAt: now,
+  });
+  // Webhook `conversation.archived`/`unarchived` (frente M): app e REST passam pelo mesmo núcleo.
+  if ((conversation.archivedAt !== undefined) !== archived) {
+    await emitConversationArchived(ctx, { conversation, archived, byMemberId });
+  }
+}
 
 // Exclui uma conversa SEM lead (leadId ausente ou apontando para lead já
 // apagado — legado/teste de integração). Conversa com lead existente sai pela
@@ -1589,6 +1634,9 @@ export const bulkSetConversationsArchived = mutation({
         ...(args.archived ? { ...unreadFields(0), lastReadAt: now } : {}),
         updatedAt: now,
       });
+      if ((conversation.archivedAt !== undefined) !== args.archived) {
+        await emitConversationArchived(ctx, { conversation, archived: args.archived, byMemberId: member._id });
+      }
       changed++;
     }
     return changed;
@@ -2165,6 +2213,8 @@ export const internalGetConversations = internalQuery({
     channelConfigId: v.optional(v.id("channelConfigs")),
     // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -2175,6 +2225,19 @@ export const internalGetConversations = internalQuery({
 
     const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
     if (!scope) return { conversations: [], nextCursor: null, hasMore: false };
+    // Modo sincronização: TODAS as conversas (1:1 e salas de grupo, arquivadas inclusive), sem junções.
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "conversations", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeConversationDoc(ctx, scope, doc),
+      });
+      return { conversations: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
     // `leadId` vem da REST e `by_lead_and_channel` não tem a org: confere a org do DOCUMENTO
     // antes de ler, para todo escopo (lead inexistente ou de outra org = lista vazia).
     if (args.leadId) {
@@ -2327,48 +2390,97 @@ export const internalGetMessages = internalQuery({
       .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
       .take(500);
 
-    // Batch fetch sender info
-    const senderMap = await batchGet(ctx.db, messages.map(m => m.senderId));
-
-    // Batch fetch attachment files
-    const allAttachmentIds = messages.flatMap(m => m.attachments ?? []);
-    const attachmentFileMap = await batchGet(ctx.db, allAttachmentIds);
-
-    // Generate URLs for attachment files
-    const attachmentUrlMap = new Map<string, string | null>();
-    await Promise.all(
-      Array.from(attachmentFileMap.entries()).map(async ([id, file]) => {
-        const url = await ctx.storage.getUrl(file.storageId);
-        attachmentUrlMap.set(id, url);
-      })
-    );
-
-    const messagesWithSenders = messages.map(message => {
-      const attachmentFiles = (message.attachments ?? []).map(fileId => {
-        const file = attachmentFileMap.get(fileId);
-        if (!file) return null;
-        return {
-          _id: file._id,
-          name: file.name,
-          mimeType: file.mimeType,
-          size: file.size,
-          url: attachmentUrlMap.get(fileId) ?? null,
-          // Dimensões da imagem (quando gravadas): a bolha reserva o espaço.
-          ...(file.width && file.height ? { width: file.width, height: file.height } : {}),
-        };
-      }).filter(Boolean);
-
-      const { searchNorm: _searchNorm, ...messageFields } = message;
-      return {
-        ...messageFields,
-        sender: message.senderId ? senderMap.get(message.senderId) ?? null : null,
-        attachmentFiles,
-      };
-    });
-
-    return messagesWithSenders;
+    return await decorateApiMessages(ctx, messages);
   },
 });
+
+/**
+ * REST `GET /conversations/messages` (MCP `crm_get_messages`): página das mensagens MAIS RECENTES (ordem cronológica
+ * dentro da página) + `nextCursor` para as anteriores. `null` = conversa inexistente, de outra org ou fora da carteira
+ * (a rota responde 404); `"invalid_cursor"` = cursor que não é um `nextCursor` válido (400). `internalGetMessages` (as 500 mais antigas, array) fica para os chamadores internos.
+ */
+export const internalGetMessagesPage = internalQuery({
+  args: {
+    conversationId: v.id("conversations"),
+    organizationId: v.id("organizations"),
+    actorMemberId: v.optional(v.id("teamMembers")),
+    limit: v.number(),
+    cursor: v.optional(v.string()),
+  },
+  returns: v.any(),
+  handler: async (ctx, args) => {
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || conversation.organizationId !== args.organizationId) return null;
+    const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
+    if (!scope || !(await canSeeConversationDoc(ctx, scope, conversation))) return null;
+
+    const numItems = Math.max(1, Math.min(Math.floor(args.limit), 500));
+    let page;
+    try {
+      page = await ctx.db
+        .query("messages")
+        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
+        .order("desc")
+        .paginate({ numItems, cursor: args.cursor ?? null });
+    } catch (error) {
+      // Cursor que não veio de `nextCursor` (ou de outra consulta): a rota responde 400. Qualquer
+      // outro erro (limite de leitura, falha interna) sobe como veio.
+      if (args.cursor && isPaginationCursorError(error)) return "invalid_cursor";
+      throw error;
+    }
+
+    const messages = await decorateApiMessages(ctx, [...page.page].reverse());
+    return {
+      messages,
+      hasMore: !page.isDone,
+      nextCursor: page.isDone ? null : page.continueCursor,
+    };
+  },
+});
+
+/** Remetente + anexos com URL, sem `searchNorm`: o formato das mensagens na REST. */
+async function decorateApiMessages(ctx: QueryCtx, messages: Doc<"messages">[]) {
+  // Batch fetch sender info
+  const senderMap = await batchGet(ctx.db, messages.map(m => m.senderId));
+
+  // Batch fetch attachment files
+  const allAttachmentIds = messages.flatMap(m => m.attachments ?? []);
+  const attachmentFileMap = await batchGet(ctx.db, allAttachmentIds);
+
+  // Generate URLs for attachment files
+  const attachmentUrlMap = new Map<string, string | null>();
+  await Promise.all(
+    Array.from(attachmentFileMap.entries()).map(async ([id, file]) => {
+      const url = await ctx.storage.getUrl(file.storageId);
+      attachmentUrlMap.set(id, url);
+    })
+  );
+
+  const messagesWithSenders = messages.map(message => {
+    const attachmentFiles = (message.attachments ?? []).map(fileId => {
+      const file = attachmentFileMap.get(fileId);
+      if (!file) return null;
+      return {
+        _id: file._id,
+        name: file.name,
+        mimeType: file.mimeType,
+        size: file.size,
+        url: attachmentUrlMap.get(fileId) ?? null,
+        // Dimensões da imagem (quando gravadas): a bolha reserva o espaço.
+        ...(file.width && file.height ? { width: file.width, height: file.height } : {}),
+      };
+    }).filter(Boolean);
+
+    const { searchNorm: _searchNorm, ...messageFields } = message;
+    return {
+      ...messageFields,
+      sender: message.senderId ? senderMap.get(message.senderId) ?? null : null,
+      attachmentFiles,
+    };
+  });
+
+  return messagesWithSenders;
+}
 
 // Internal: Send message
 export const internalSendMessage = internalMutation({
@@ -2389,6 +2501,9 @@ export const internalSendMessage = internalMutation({
     translation: v.optional(outboundTranslationArgValidator),
     // Mesma semântica de `sendMessage.notOnWhatsappAck` (REST/MCP).
     notOnWhatsappAck: v.optional(v.boolean()),
+    // REST: a chave usada. `apiKeyActsAs` decide agente × pessoa no aceite (`lib/agentActor`); `apiKeyId` vai à auditoria.
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
     // Carteira por responsável: SÓ `POST /inbound/lead` (nota do formulário numa conversa que a própria
     // rota acabou de criar) passa `true`; a carteira do membro da chave não barra a captura.
     systemIngest: v.optional(v.boolean()),
@@ -2396,6 +2511,111 @@ export const internalSendMessage = internalMutation({
   returns: v.id("messages"),
   handler: async (ctx, args) => {
     return await internalSendMessageCore(ctx, args);
+  },
+});
+
+/**
+ * Envio pela REST (`POST /api/v1/conversations/send` e `POST /api/v1/groups/send`; frente J da rodada de segurança):
+ * o MESMO núcleo `internalSendMessageCore`, com o que só vale para quem chega por chave de API, nesta ordem:
+ *  1. carteira e org (mesmo "não encontrada" do núcleo, antes de qualquer outra resposta);
+ *  2. `idempotencyKey` (por org + escopo + ator, 24 h): a repetição devolve a 1ª mensagem (`created:false`) sem
+ *     reenviar nem passar pelas guardas de novo; mesma chave com outros dados = `IDEMPOTENCY_KEY_REUSED:` (409);
+ *  3. guardas de conversa (`lib/restSendGuard.assertRestSendAllowed`) e teto do agente (`takeAgentSendSlot`);
+ *  4. envio pelo núcleo; aceite de opt-out humano auditado com severidade alta.
+ * O app (`sendMessage`), o Telegram e o Copiloto não passam por aqui.
+ */
+export const internalSendMessageViaApi = internalMutation({
+  args: {
+    conversationId: v.id("conversations"),
+    content: v.string(),
+    contentType: v.optional(v.union(v.literal("text"), v.literal("image"), v.literal("file"), v.literal("audio"))),
+    isInternal: v.optional(v.boolean()),
+    attachments: v.optional(v.array(v.id("files"))),
+    mentionedUserIds: v.optional(v.array(v.id("teamMembers"))),
+    replyToMessageId: v.optional(v.id("messages")),
+    mentions: v.optional(v.array(v.string())),
+    teamMemberId: v.id("teamMembers"),
+    language: v.optional(v.string()),
+    translation: v.optional(outboundTranslationArgValidator),
+    notOnWhatsappAck: v.optional(v.boolean()),
+    optOutAck: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
+    idempotencyScope: v.optional(v.union(v.literal("send_message"), v.literal("group_send"))),
+    // Chave usada (frente K): `apiKeyActsAs` decide agente × pessoa nas guardas e no teto; `apiKeyId` vai à auditoria.
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
+  },
+  returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
+  handler: async (ctx, args) => {
+    const { optOutAck, idempotencyKey, idempotencyScope, ...sendArgs } = args;
+    const teamMember = await ctx.db.get(args.teamMemberId);
+    if (!teamMember) throw new Error("Team member not found");
+    const conversation = await ctx.db.get(args.conversationId);
+    if (!conversation || teamMember.organizationId !== conversation.organizationId) {
+      throw new ConvexError(CONVERSATION_NOT_FOUND);
+    }
+    await assertConversationAccess(ctx, teamMember, conversation);
+
+    const now = Date.now();
+    const scope = idempotencyScope ?? "send_message";
+    const fingerprint = fingerprintOf([
+      args.conversationId,
+      args.content,
+      args.contentType ?? "text",
+      args.isInternal === true,
+      args.attachments ?? null,
+      args.replyToMessageId ?? null,
+      args.mentions ?? null,
+      args.mentionedUserIds ?? null,
+      args.language ?? null,
+      args.translation ?? null,
+    ]);
+    if (idempotencyKey !== undefined) {
+      const replay = await matchRestIdempotency(
+        ctx,
+        { organizationId: conversation.organizationId, scope, actorMemberId: teamMember._id, key: idempotencyKey, fingerprint, now },
+        (message) => new ConvexError(message)
+      );
+      if (replay?.messageId) return { messageId: replay.messageId, created: false };
+    }
+
+    const isInternal = args.isInternal === true;
+    const keyActs = { apiKeyActsAs: args.apiKeyActsAs };
+    const { optOutAcked } = await assertRestSendAllowed(ctx, { conversation, member: teamMember, isInternal, optOutAck, now, ...keyActs });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal, now, ...keyActs });
+
+    const messageId = await internalSendMessageCore(ctx, sendArgs);
+
+    if (optOutAcked) {
+      await ctx.db.insert("auditLogs", {
+        organizationId: conversation.organizationId,
+        entityType: "message",
+        entityId: messageId,
+        action: "create",
+        actorId: teamMember._id,
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        metadata: {
+          conversationId: args.conversationId, leadId: conversation.leadId, optOutAcknowledged: true, via: "api",
+          ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
+        },
+        description: "Enviou mensagem para número em opt-out (aceite explícito)",
+        severity: "high",
+        createdAt: now,
+      });
+    }
+    if (idempotencyKey !== undefined) {
+      await recordRestIdempotency(ctx, {
+        organizationId: conversation.organizationId,
+        scope,
+        actorMemberId: teamMember._id,
+        key: idempotencyKey,
+        fingerprint,
+        conversationId: args.conversationId,
+        messageId,
+        now,
+      });
+    }
+    return { messageId, created: true };
   },
 });
 
@@ -2423,6 +2643,9 @@ export async function internalSendMessageCore(
     translation?: { authoredText: string; sourceLang: string; targetLang: string; edited?: boolean };
     /** Aceite de envio a número sem WhatsApp confirmado (`lib/whatsappCheck`). */
     notOnWhatsappAck?: boolean;
+    /** REST: chave usada (agente × pessoa no aceite; id na auditoria). */
+    apiKeyActsAs?: "agent" | "person";
+    apiKeyId?: Id<"apiKeys">;
     /** Entrada de sistema (`/inbound/lead`): não aplica a carteira do ator. Ver `internalSendMessage`. */
     systemIngest?: boolean;
   }
@@ -2432,9 +2655,10 @@ export async function internalSendMessageCore(
 
   const conversation = await ctx.db.get(args.conversationId);
   if (!conversation) throw new Error("Conversation not found");
-  // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant)
+  // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant). Mesma mensagem de
+  // conversa inexistente: outra org = não existe (a REST responde 404 sem confirmar o id).
   if (teamMember.organizationId !== conversation.organizationId) {
-    throw new Error("Membro não pertence à organização da conversa");
+    throw new Error("Conversation not found");
   }
   // Carteira por responsável: ANTES de qualquer efeito (mesmo "não encontrada" do envio do app).
   if (!args.systemIngest) await assertConversationAccess(ctx, teamMember, conversation);
@@ -2445,7 +2669,7 @@ export async function internalSendMessageCore(
   await assertGroupConversationSendable(ctx, conversation);
   const notOnWhatsappAcked = args.isInternal
     ? false
-    : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember);
+    : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember, { actsAs: args.apiKeyActsAs });
   await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
   await assertAttachmentsInScope(ctx, teamMember, args.attachments);
   const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
@@ -2478,7 +2702,7 @@ export async function internalSendMessageCore(
     ...translationInsert.fields,
     createdAt: now,
   }));
-  if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member: teamMember, now, via: "api" });
+  if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member: teamMember, now, via: "api", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) });
   if (translationInsert.untranslatedTarget) {
     await auditUntranslatedSend(ctx, {
       conversation,
@@ -2534,6 +2758,7 @@ export async function internalSendMessageCore(
       leadId: conversation.leadId,
       isInternal: args.isInternal,
       ...(args.via ? { via: args.via } : {}),
+      ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
     },
     description: buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId, isInternal: args.isInternal } }),
     severity: "low",
@@ -2677,6 +2902,11 @@ export const internalReceiveMessage = internalMutation({
     // Carteira por responsável: SÓ a REST `/conversations/receive` informa o membro da chave de API.
     // O webhook/bridge/ingest não passa ator (sem escopo, como sempre).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Entrada pela REST `/conversations/receive` (chave de API), nunca pelo canal real. Grava `metadata.via:
+    // "api_receive"`, não prova nada sobre o número (não limpa "sem WhatsApp") e não destrava as guardas de envio
+    // (`lastVerifiedInboundAt`). Ator agente: recusado em WhatsApp/Instagram/Messenger e não acorda o Atendente.
+    viaApiReceive: v.optional(v.boolean()),
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
     // Contatos fora do CRM: quem tem o número passa `...ignoredGateArg(config, phone)` (lib/ignoredChatsGate).
     ignoredGate: v.optional(ignoredGateValidator),
   },
@@ -2684,6 +2914,17 @@ export const internalReceiveMessage = internalMutation({
   handler: async (ctx, args) => {
     // Par fora do CRM: nada é gravado e o anexo já baixado sai (null = no-op normal para quem chama).
     if (await discardIfIgnoredOnIngest(ctx, args)) return null;
+    const viaApi = args.viaApiReceive === true;
+    let apiAgent = false;
+    if (viaApi) {
+      const actor = args.actorMemberId ? await ctx.db.get(args.actorMemberId) : null;
+      apiAgent = isAgentActor({ member: actor ?? { type: "ai" }, apiKey: args.apiKeyActsAs ? { actsAs: args.apiKeyActsAs } : null });
+      if (apiAgent && isConnectedChannelOnly(args.channel)) {
+        throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${API_RECEIVE_AGENT_REFUSED}`);
+      }
+    }
+    // A REST nunca escolhe a origem: `via` é sempre a dela.
+    const metadata = viaApi ? { ...(args.metadata ?? {}), via: "api_receive" } : args.metadata;
     if (args.actorMemberId) {
       // Antes da idempotência: o id de uma mensagem existente não pode ser confirmado a quem não vê o lead.
       const scope = await actorScopeOrNull(ctx, args.organizationId, args.actorMemberId);
@@ -2715,14 +2956,15 @@ export const internalReceiveMessage = internalMutation({
 
     // Mensagem RECEBIDA prova que o número existe no WhatsApp: derruba o marcador
     // "sem WhatsApp" (lib/whatsappCheck) — o envio automático volta a valer.
+    // Entrada pela REST não prova nada sobre o número: não derruba os marcadores.
     let inboundContact: Doc<"contacts"> | null = null;
     if (args.channel === "whatsapp" && lead.contactId) {
       inboundContact = await ctx.db.get(lead.contactId);
-      if (inboundContact?.whatsappCheck?.status === "not_on_whatsapp") {
+      if (!viaApi && inboundContact?.whatsappCheck?.status === "not_on_whatsapp") {
         await clearWhatsappCheck(ctx, inboundContact._id);
       }
       // O contato existe e respondeu: zera também o contador de `recipient_not_found`.
-      if (inboundContact?.whatsappFails) await clearNotFoundFails(ctx, inboundContact._id);
+      if (!viaApi && inboundContact?.whatsappFails) await clearNotFoundFails(ctx, inboundContact._id);
     }
 
     // Comandos de teste ("/resetme", "/resetlist", "/resetother"): hard delete e
@@ -2778,7 +3020,7 @@ export const internalReceiveMessage = internalMutation({
       contentType: args.contentType || "text",
       attachments: args.attachments,
       externalId: args.externalId,
-      metadata: args.metadata,
+      metadata: metadata,
       isInternal: false,
       createdAt: now,
     }));
@@ -2804,7 +3046,7 @@ export const internalReceiveMessage = internalMutation({
       (args.channel === "instagram" || args.channel === "messenger") &&
       conversation.firstInboundAt === undefined &&
       conversation.windowOpenedByAdAt === undefined &&
-      (args.metadata?.referral as { source?: unknown } | undefined)?.source === "ADS";
+      (metadata?.referral as { source?: unknown } | undefined)?.source === "ADS";
 
     // Update conversation (reopen if closed — an inbound message revives it);
     // stamp which connected number it belongs to so egress uses the right credentials
@@ -2813,13 +3055,14 @@ export const internalReceiveMessage = internalMutation({
       status: "active",
       lastMessageAt: now,
       lastInboundAt: now, // (re)opens the 24h customer-service window
+      ...verifiedInboundPatch(conversation, now, viaApi),
       messageCount: conversation.messageCount + 1,
       ...unreadFields((conversation.unreadCount ?? 0) + 1), // zerado por markConversationRead
       updatedAt: now,
       ...firstInboundPatch(conversation, now),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: args.metadata, at: now })),
+      ...(await metricsInboundPatch(ctx, { conversation, contentType: args.contentType, metadata: metadata, at: now })),
     });
 
     // Foto de perfil do WhatsApp (bridge, 1 a 1): porta única de agendamento.
@@ -2830,15 +3073,15 @@ export const internalReceiveMessage = internalMutation({
         contact: inboundContact,
         conversation,
         channelConfigId: args.channelConfigId,
-        importedFromHistory: args.metadata?.importedFromHistory === true,
+        importedFromHistory: metadata?.importedFromHistory === true,
       });
     }
 
     // Origem do anúncio (Meta Click-to-WhatsApp): primeiro toque, só com o
     // módulo de atribuição ligado (lib/leadAttribution).
     const attribution =
-      !lead.attribution && args.metadata?.referral
-        ? attributionFromReferral(args.metadata.referral, now)
+      !lead.attribution && metadata?.referral
+        ? attributionFromReferral(metadata.referral, now)
         : null;
     const recordAttribution =
       attribution !== null && (await getModules(ctx, args.organizationId)).attribution;
@@ -2898,7 +3141,7 @@ export const internalReceiveMessage = internalMutation({
       messageId,
       contentType: args.contentType,
       attachments: args.attachments,
-      metadata: args.metadata,
+      metadata: metadata,
     });
 
     // Tradução automática (F1): no-op sem o módulo; grupo e mensagem do
@@ -2916,19 +3159,23 @@ export const internalReceiveMessage = internalMutation({
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero
     // fora da lista branca; quando confirma, esta mensagem NÃO vai ao Atendente (a função agendada a
     // devolve a ele se, relida, a confirmação não acontecer). Nunca lança.
-    const presenceDeferred = await maybeSchedulePresenceConfirm(ctx, {
-      organizationId: args.organizationId,
-      messageId,
-      content: args.content,
-      contentType: args.contentType,
-      enqueueAi: !args.skipAiEnqueue,
-      now,
-    });
+    // Entrada REST de chave agente não confirma presença em nome do cliente.
+    const presenceDeferred = apiAgent
+      ? false
+      : await maybeSchedulePresenceConfirm(ctx, {
+          organizationId: args.organizationId,
+          messageId,
+          content: args.content,
+          contentType: args.contentType,
+          enqueueAi: !args.skipAiEnqueue,
+          now,
+        });
 
     // Atendente IA: ENFILEIRA (aiReplyQueue) — nunca inferência direta daqui.
     // O enqueue re-checa elegibilidade (org opt-in, agente, pausa, opt-out…)
     // e é um no-op barato quando a IA está desligada.
-    if (!args.skipAiEnqueue && !presenceDeferred) {
+    // Entrada REST de chave agente não acorda o Atendente nativo (dois robôs conversando entre si).
+    if (!args.skipAiEnqueue && !apiAgent && !presenceDeferred) {
       await ctx.scheduler.runAfter(0, internal.attendant.internalEnqueueFromInbound, {
         messageId,
       });
@@ -3670,7 +3917,15 @@ export const internalSetGroupPresence = internalMutation({
   },
 });
 
-// Internal: send a WhatsApp template message (re-engagement outside the 24h window)
+// Internal: send a WhatsApp template message (re-engagement outside the 24h window).
+// Served by REST `POST /api/v1/conversations/send-template` (and the MCP tool over it).
+// Opt-out follows the same rule as `POST /conversations/start` (`startConversationCore`):
+// refused with `OPT_OUT_ERROR_PREFIX` (REST 409 `optOut: true`) unless `optOutAck: true`,
+// refused for `ai` members (HUMAN_ACK_REQUIRED_ERROR, like `notOnWhatsappAck`), and the
+// acknowledged send is audited with severity `high`.
+// `idempotencyKey` (optional, scoped per org + acting member): same key + same data within 24 h returns the first message
+// without sending again (`created: false`); same key + other data = 409.
+// Validation errors are `ConvexError` (REST 4xx), never a plain Error (500).
 export const internalSendTemplate = internalMutation({
   args: {
     conversationId: v.id("conversations"),
@@ -3678,25 +3933,54 @@ export const internalSendTemplate = internalMutation({
     templateName: v.string(),
     languageCode: v.string(),
     components: v.optional(v.array(v.any())),
+    optOutAck: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
+    // REST: chave usada (agente × pessoa no aceite de opt-out; id na auditoria).
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    apiKeyId: v.optional(v.id("apiKeys")),
   },
-  returns: v.id("messages"),
+  returns: v.object({ messageId: v.id("messages"), created: v.boolean() }),
   handler: async (ctx, args) => {
     const teamMember = await ctx.db.get(args.teamMemberId);
-    if (!teamMember) throw new Error("Team member not found");
+    if (!teamMember) throw new ConvexError("Membro não encontrado nesta organização");
 
     const conversation = await ctx.db.get(args.conversationId);
-    if (!conversation) throw new Error("Conversation not found");
-    // Guarda de org: o ator tem de pertencer à org da conversa (isolação de tenant)
-    if (teamMember.organizationId !== conversation.organizationId) {
-      throw new Error("Membro não pertence à organização da conversa");
+    // Conversa de outra org responde igual à inexistente (não confirma que o id existe).
+    if (!conversation || teamMember.organizationId !== conversation.organizationId) {
+      throw new ConvexError(CONVERSATION_NOT_FOUND);
     }
     await assertConversationAccess(ctx, teamMember, conversation);
-    await assertOutboundAllowed(ctx, conversation.organizationId);
+
+    const now = Date.now();
+    const fingerprint = fingerprintOf([
+      args.conversationId,
+      args.templateName,
+      args.languageCode,
+      args.components ?? null,
+    ]);
+    if (args.idempotencyKey !== undefined) {
+      const replay = await matchRestIdempotency(
+        ctx,
+        {
+          organizationId: conversation.organizationId,
+          scope: "send_template",
+          // Escopo por ator: a mesma chave de dois agentes da org são envios diferentes.
+          actorMemberId: teamMember._id,
+          key: args.idempotencyKey,
+          fingerprint,
+          now,
+        },
+        (message) => new ConvexError(message)
+      );
+      if (replay?.messageId) return { messageId: replay.messageId, created: false };
+    }
+
+    await assertOutboundAllowed(ctx, conversation.organizationId, now);
     if (conversation.channel !== "whatsapp") {
       if (conversation.channel === "instagram" || conversation.channel === "messenger") {
         throw new ConvexError("Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro.");
       }
-      throw new Error("Template messages are only supported on the whatsapp channel");
+      throw new ConvexError("Templates só valem em conversas de WhatsApp");
     }
 
     // Templates are exclusive to the official WhatsApp Cloud API. Reject them for a
@@ -3718,14 +4002,31 @@ export const internalSendTemplate = internalMutation({
       config = configs.find((c) => c.channel === "whatsapp" && c.status === "active") ?? null;
     }
     if (config && configProvider(config) === "bridge") {
-      throw new Error(
+      throw new ConvexError(
         "Templates são exclusivos da WhatsApp Cloud API oficial e não estão disponíveis no canal bridge"
       );
     }
     // Contatos fora do CRM: decide pelo número já resolvido acima (sem `ignoredCount` = sem leitura).
     await assertConversationSendNotIgnored(ctx, conversation, config);
 
-    const now = Date.now();
+    // Opt-out (mesma regra do /start): avisar, não travar — mas o aceite é explícito e auditado.
+    // Telefone como o dispatch o lê; sem DDI também casa com o opt-out guardado com DDI.
+    // Mesma regra do `POST /conversations/send` (`lib/restSendGuard.conversationRecipientOptedOut`).
+    const optedOut = await conversationRecipientOptedOut(ctx, conversation);
+    if (optedOut && args.optOutAck !== true) {
+      throw new ConvexError(
+        `${OPT_OUT_ERROR_PREFIX} Este número pediu para não receber mensagens. Confirme que quer continuar mesmo assim.`
+      );
+    }
+    // O aceite é SEMPRE de uma pessoa (mesma regra do `notOnWhatsappAck` e do /start).
+    // Prefixo `HUMAN_ONLY:`: a REST responde 403 `human_ack_required`, como no `/conversations/send`.
+    if (optedOut && isAgentActor({ member: teamMember, apiKey: { actsAs: args.apiKeyActsAs } })) {
+      throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${HUMAN_ACK_REQUIRED_ERROR}`);
+    }
+    // Agente: as mesmas guardas de conversa e o mesmo teto do `POST /conversations/send` (o template é o jeito de
+    // reabrir a janela, mas não passa por cima de humano, do Atendente nativo nem de "não é cliente").
+    await assertAgentConversationGuards(ctx, { conversation, member: teamMember, now, apiKeyActsAs: args.apiKeyActsAs });
+    await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now, apiKeyActsAs: args.apiKeyActsAs });
 
     // Best-effort rendered body — the real text lives in Meta's template definition
     const messageId = await ctx.db.insert("messages", withMessageSearch({
@@ -3776,9 +4077,13 @@ export const internalSendTemplate = internalMutation({
         conversationId: args.conversationId,
         leadId: conversation.leadId,
         templateName: args.templateName,
+        ...(optedOut ? { optOutAcknowledged: true } : {}),
+        ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}),
       },
-      description: buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId } }),
-      severity: "low",
+      description: optedOut
+        ? `Enviou template no WhatsApp para número em opt-out (aceite explícito)`
+        : buildAuditDescription({ action: "create", entityType: "message", metadata: { conversationId: args.conversationId, leadId: conversation.leadId } }),
+      severity: optedOut ? "high" : "low",
       createdAt: now,
     });
 
@@ -3810,7 +4115,20 @@ export const internalSendTemplate = internalMutation({
 
     await scheduleOutboundDispatch(ctx, conversation, messageId);
 
-    return messageId;
+    if (args.idempotencyKey !== undefined) {
+      await recordRestIdempotency(ctx, {
+        organizationId: conversation.organizationId,
+        scope: "send_template",
+        actorMemberId: teamMember._id,
+        key: args.idempotencyKey,
+        fingerprint,
+        conversationId: args.conversationId,
+        messageId,
+        now,
+      });
+    }
+
+    return { messageId, created: true };
   },
 });
 
@@ -3895,6 +4213,10 @@ export const internalUpdateDeliveryStatus = internalMutation({
           }
         : {}),
     });
+    if (statusChanged) {
+      if (isFailed) await emitMessageSendFailed(ctx, message, { errorCode: args.errorCode, detail: args.errorDetail });
+      else await emitMessageStatusUpdated(ctx, message, args.status);
+    }
 
     // Campanhas: delivered/read/failed do webhook. Só mensagem de campanha
     // (mesma guarda do recibo de grupo) — fora dela o hook só consultava
@@ -3934,14 +4256,16 @@ export const internalMarkDeliveredUpToWatermark = internalMutation({
       )
       .order("desc")
       .take(200);
-    let updated = 0;
+    const raised: typeof rows = [];
     for (const m of rows) {
       if (m.direction !== "outbound" || !m.deliveryStatus || m.deliveryStatus === "failed") continue;
       if (DELIVERY_RANK[args.status] <= DELIVERY_RANK[m.deliveryStatus]) continue;
       await ctx.db.patch(m._id, { deliveryStatus: args.status });
-      updated++;
+      raised.push(m);
     }
-    return updated;
+    // UM evento agregado (`messageIds[]`, até 200) em vez de um job por mensagem.
+    await emitMessagesStatusUpdated(ctx, raised, args.status);
+    return raised.length;
   },
 });
 
@@ -4119,121 +4443,135 @@ export const markConversationRead = mutation({
     // leitura e o `unreadCount` (estado da conversa inteira) exigem `view_all`.
     const reader = await requirePermission(ctx, conversation.organizationId, "inbox", "view_own");
     await assertConversationAccess(ctx, reader, conversation);
-
-    // B1: abrir a conversa lê os avisos DELA para ESTE membro (mensagem nova,
-    // transferência, rascunho) — os de outros membros ficam como estão.
-    await resolveEntityNotifications(ctx, {
-      organizationId: conversation.organizationId,
-      target: { conversationId: args.conversationId },
-      memberId: reader._id,
-      resolvedByMemberId: reader._id,
-      reason: "conversation_opened",
-      types: ["new_message", "conversation_transferred", "ai_draft_pending"],
-    });
-
-    if (!seesWholeInbox(reader)) return null;
-
-    const now = Date.now();
-    const lastReadAt = conversation.lastReadAt ?? 0;
-
-    // Cap the batch: the newest 20 messages. (Older history is left as-is.)
-    const recent = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
-      .order("desc")
-      .take(20);
-    // Inbound GRAVADO depois da última leitura (dedupe pelo `lastReadAt`).
-    // Compara `_creationTime`, não `createdAt`: em grupo e em mensagem do
-    // aparelho `createdAt` é o `sentAt` do WhatsApp, que pode ser ANTERIOR ao
-    // `lastReadAt` (mídia lenta, reconexão) — a mensagem ficaria sem recibo.
-    // O ingest lê/patcha este mesmo doc da conversa, então o OCC serializa os
-    // dois e o `_creationTime` fica do lado certo da marca d'água.
-    const newInbound = recent.filter(
-      (m) => m.direction === "inbound" && m._creationTime > lastReadAt
-    );
-    if (newInbound.length === 0 && (conversation.unreadCount ?? 0) === 0) return null;
-
-    // Zera o contador de não lidas da equipe (badge da sidebar + destaque na
-    // lista) e avança a marca d'água — independe dos recibos logo abaixo.
-    await ctx.db.patch(args.conversationId, { ...unreadFields(0), lastReadAt: now });
-    // Foto de perfil do contato: só ao abrir com não lidas (o front chama esta
-    // mutation a cada mensagem vista, a cada ~400 ms; sem não lidas retornamos
-    // acima sem ler nada). Custo: lead + contato + 1 linha lateral; vencida →
-    // agenda `internalMaybeSchedule`. Contato antigo SEM não lidas ganha a foto
-    // quando escrever de novo (o ingest dispara o mesmo gatilho).
-    if (
-      conversation.channel === "whatsapp" &&
-      conversation.kind !== "group" &&
-      conversation.channelConfigId &&
-      contactAvatarFetchEnabled()
-    ) {
-      const avatarLead = await getLeadRef(ctx.db, conversation.leadId);
-      const avatarContact =
-        avatarLead && avatarLead.organizationId === conversation.organizationId && avatarLead.contactId
-          ? await ctx.db.get(avatarLead.contactId)
-          : null;
-      await maybeScheduleContactAvatar(ctx, { contact: avatarContact, conversation });
-    }
-
-    // Foto da sala (mesmo padrão): só ao abrir com não lidas; 1 leitura do doc do grupo.
-    if (conversation.kind === "group" && conversation.groupChatId && contactAvatarFetchEnabled()) {
-      const avatarGroup = await ctx.db.get(conversation.groupChatId);
-      if (avatarGroup && avatarGroup.organizationId === conversation.organizationId) {
-        await maybeScheduleGroupAvatar(ctx, { group: avatarGroup, conversation });
-      }
-    }
-
-    // Instagram/Messenger: "visto" para o cliente (best-effort, um POST por leitura).
-    if (conversation.channel === "instagram" || conversation.channel === "messenger") {
-      await ctx.scheduler.runAfter(0, internal.metaMessaging.internalSenderAction, {
-        conversationId: args.conversationId,
-        action: "mark_seen",
-      });
-      return null;
-    }
-
-    // Recibo só para quem tem id do provedor. `metadata.readAt` legado (antes da
-    // fase 2) continua respeitado, para não reenviar recibo de mensagem antiga
-    // na primeira leitura de uma conversa ainda sem `lastReadAt`.
-    const unread = newInbound.filter((m) => !!m.externalId && !m.metadata?.readAt);
-    if (unread.length === 0) return null;
-
-    if (conversation.channel === "whatsapp") {
-      const { config, toPhone } = await resolveWhatsappTarget(ctx, conversation);
-      if (config && configProvider(config) === "bridge" && toPhone) {
-        if (conversation.kind === "group") {
-          // Em grupo o `markread` do wuzapi precisa de DOIS endereços:
-          // `ChatPhone` = a sala, `SenderPhone` = o AUTOR da mensagem lida.
-          // Como cada mensagem tem um autor diferente, sai uma chamada por
-          // autor (e mensagem sem autor conhecido fica de fora — mandar o JID
-          // do grupo como remetente faria o gateway recusar o lote inteiro).
-          const byAuthor = new Map<string, string[]>();
-          for (const m of unread) {
-            const author =
-              m.senderLid ?? (m.senderPhone ? `${m.senderPhone}@s.whatsapp.net` : null);
-            if (!author) continue;
-            byAuthor.set(author, [...(byAuthor.get(author) ?? []), m.externalId!]);
-          }
-          for (const [author, ids] of byAuthor) {
-            await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
-              configId: config._id,
-              chatPhone: toPhone,
-              senderPhone: author,
-              externalIds: ids,
-            });
-          }
-        } else {
-          await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
-            configId: config._id,
-            chatPhone: toPhone,
-            externalIds: unread.map((m) => m.externalId!),
-          });
-        }
-      }
-    }
+    await markConversationReadCore(ctx, conversation, reader);
     return null;
   },
 });
+
+/**
+ * Núcleo de "marcar como lida" (sem sessão): o chamador autorizou `inbox:view_own` e a carteira.
+ * Usado por `markConversationRead` (app) e pela REST (`restInbox.internalRestMarkRead`).
+ * Devolve `true` quando o contador da conversa foi zerado agora.
+ */
+export async function markConversationReadCore(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  reader: Doc<"teamMembers">
+): Promise<boolean> {
+  const args = { conversationId: conversation._id };
+  // B1: abrir a conversa lê os avisos DELA para ESTE membro (mensagem nova,
+  // transferência, rascunho) — os de outros membros ficam como estão.
+  await resolveEntityNotifications(ctx, {
+    organizationId: conversation.organizationId,
+    target: { conversationId: args.conversationId },
+    memberId: reader._id,
+    resolvedByMemberId: reader._id,
+    reason: "conversation_opened",
+    types: ["new_message", "conversation_transferred", "ai_draft_pending"],
+  });
+
+  if (!seesWholeInbox(reader)) return false;
+
+  const now = Date.now();
+  const lastReadAt = conversation.lastReadAt ?? 0;
+
+  // Cap the batch: the newest 20 messages. (Older history is left as-is.)
+  const recent = await ctx.db
+    .query("messages")
+    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", args.conversationId))
+    .order("desc")
+    .take(20);
+  // Inbound GRAVADO depois da última leitura (dedupe pelo `lastReadAt`).
+  // Compara `_creationTime`, não `createdAt`: em grupo e em mensagem do
+  // aparelho `createdAt` é o `sentAt` do WhatsApp, que pode ser ANTERIOR ao
+  // `lastReadAt` (mídia lenta, reconexão) — a mensagem ficaria sem recibo.
+  // O ingest lê/patcha este mesmo doc da conversa, então o OCC serializa os
+  // dois e o `_creationTime` fica do lado certo da marca d'água.
+  const newInbound = recent.filter(
+    (m) => m.direction === "inbound" && m._creationTime > lastReadAt
+  );
+  if (newInbound.length === 0 && (conversation.unreadCount ?? 0) === 0) return false;
+
+  // Zera o contador de não lidas da equipe (badge da sidebar + destaque na
+  // lista) e avança a marca d'água — independe dos recibos logo abaixo.
+  await ctx.db.patch(args.conversationId, { ...unreadFields(0), lastReadAt: now });
+  // Foto de perfil do contato: só ao abrir com não lidas (o front chama esta
+  // mutation a cada mensagem vista, a cada ~400 ms; sem não lidas retornamos
+  // acima sem ler nada). Custo: lead + contato + 1 linha lateral; vencida →
+  // agenda `internalMaybeSchedule`. Contato antigo SEM não lidas ganha a foto
+  // quando escrever de novo (o ingest dispara o mesmo gatilho).
+  if (
+    conversation.channel === "whatsapp" &&
+    conversation.kind !== "group" &&
+    conversation.channelConfigId &&
+    contactAvatarFetchEnabled()
+  ) {
+    const avatarLead = await getLeadRef(ctx.db, conversation.leadId);
+    const avatarContact =
+      avatarLead && avatarLead.organizationId === conversation.organizationId && avatarLead.contactId
+        ? await ctx.db.get(avatarLead.contactId)
+        : null;
+    await maybeScheduleContactAvatar(ctx, { contact: avatarContact, conversation });
+  }
+
+  // Foto da sala (mesmo padrão): só ao abrir com não lidas; 1 leitura do doc do grupo.
+  if (conversation.kind === "group" && conversation.groupChatId && contactAvatarFetchEnabled()) {
+    const avatarGroup = await ctx.db.get(conversation.groupChatId);
+    if (avatarGroup && avatarGroup.organizationId === conversation.organizationId) {
+      await maybeScheduleGroupAvatar(ctx, { group: avatarGroup, conversation });
+    }
+  }
+
+  // Instagram/Messenger: "visto" para o cliente (best-effort, um POST por leitura).
+  if (conversation.channel === "instagram" || conversation.channel === "messenger") {
+    await ctx.scheduler.runAfter(0, internal.metaMessaging.internalSenderAction, {
+      conversationId: args.conversationId,
+      action: "mark_seen",
+    });
+    return true;
+  }
+
+  // Recibo só para quem tem id do provedor. `metadata.readAt` legado (antes da
+  // fase 2) continua respeitado, para não reenviar recibo de mensagem antiga
+  // na primeira leitura de uma conversa ainda sem `lastReadAt`.
+  const unread = newInbound.filter((m) => !!m.externalId && !m.metadata?.readAt);
+  if (unread.length === 0) return true;
+
+  if (conversation.channel === "whatsapp") {
+    const { config, toPhone } = await resolveWhatsappTarget(ctx, conversation);
+    if (config && configProvider(config) === "bridge" && toPhone) {
+      if (conversation.kind === "group") {
+        // Em grupo o `markread` do wuzapi precisa de DOIS endereços:
+        // `ChatPhone` = a sala, `SenderPhone` = o AUTOR da mensagem lida.
+        // Como cada mensagem tem um autor diferente, sai uma chamada por
+        // autor (e mensagem sem autor conhecido fica de fora — mandar o JID
+        // do grupo como remetente faria o gateway recusar o lote inteiro).
+        const byAuthor = new Map<string, string[]>();
+        for (const m of unread) {
+          const author =
+            m.senderLid ?? (m.senderPhone ? `${m.senderPhone}@s.whatsapp.net` : null);
+          if (!author) continue;
+          byAuthor.set(author, [...(byAuthor.get(author) ?? []), m.externalId!]);
+        }
+        for (const [author, ids] of byAuthor) {
+          await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
+            configId: config._id,
+            chatPhone: toPhone,
+            senderPhone: author,
+            externalIds: ids,
+          });
+        }
+      } else {
+        await ctx.scheduler.runAfter(0, internal.whatsapp.internalBridgeMarkRead, {
+          configId: config._id,
+          chatPhone: toPhone,
+          externalIds: unread.map((m) => m.externalId!),
+        });
+      }
+    }
+  }
+  return true;
+}
 
 // ── Controle explícito da IA por conversa (flag durável — nada de heurística
 // de "escanear mensagens recentes"; a elegibilidade do atendente lê isto) ──
@@ -4250,28 +4588,47 @@ export const setAiPaused = mutation({
     if (!conversation) throw new Error("Conversa não encontrada");
     const member = await requirePermission(ctx, conversation.organizationId, "inbox", "reply");
     await assertConversationAccess(ctx, member, conversation);
-
-    const now = Date.now();
-    await ctx.db.patch(args.conversationId, {
-      aiPausedUntil: args.paused ? Number.MAX_SAFE_INTEGER : undefined,
-      updatedAt: now,
-    });
-
-    if (conversation.leadId) {
-      await ctx.db.insert("activities", {
-        organizationId: conversation.organizationId,
-        leadId: conversation.leadId,
-        type: "note",
-        actorId: member._id,
-        actorType: "human",
-        content: args.paused ? "IA pausada nesta conversa" : "IA reativada nesta conversa",
-        metadata: { conversationId: args.conversationId },
-        createdAt: now,
-      });
-    }
+    await setAiPausedCore(ctx, { conversation, member, paused: args.paused });
     return null;
   },
 });
+
+/**
+ * Núcleo de "Pausar/retomar a IA" (sem sessão; o chamador autorizou `inbox:reply` e a carteira).
+ * App (`setAiPaused`) e REST (`restInbox.internalRestSetAiPaused`, `via: "api"` na atividade).
+ */
+export async function setAiPausedCore(
+  ctx: MutationCtx,
+  params: {
+    conversation: Doc<"conversations">;
+    member: Doc<"teamMembers">;
+    paused: boolean;
+    via?: "api";
+    /** REST: a chave age como agente (`lib/restAgentOwnership.isRestAgent`). O app nunca passa: quem clica é pessoa. */
+    agent?: boolean;
+  }
+): Promise<void> {
+  const { conversation, member } = params;
+  const now = Date.now();
+  await ctx.db.patch(conversation._id, {
+    // Só a pausa feita por agente fica marcada; qualquer outra (pessoa no app, retomada) limpa.
+    ...aiPauseFields(params.paused ? Number.MAX_SAFE_INTEGER : undefined, params.agent === true ? member._id : undefined),
+    updatedAt: now,
+  });
+
+  if (conversation.leadId) {
+    await ctx.db.insert("activities", {
+      organizationId: conversation.organizationId,
+      leadId: conversation.leadId,
+      type: "note",
+      actorId: member._id,
+      actorType: member.type === "ai" ? "ai" : "human",
+      content: params.paused ? "IA pausada nesta conversa" : "IA reativada nesta conversa",
+      metadata: { conversationId: conversation._id, ...(params.via ? { via: params.via } : {}) },
+      createdAt: now,
+    });
+  }
+}
 
 // "Assumir conversa": pausa a IA E atribui o lead ao humano numa só transação.
 // O commit transacional do atendente (internalCommitAiReply) relê estes campos —
@@ -4298,7 +4655,7 @@ export async function assumeConversationCore(
   const args = { conversationId: conversation._id };
   const now = Date.now();
   await ctx.db.patch(args.conversationId, {
-    aiPausedUntil: Number.MAX_SAFE_INTEGER,
+    ...aiPauseFields(Number.MAX_SAFE_INTEGER),
     updatedAt: now,
   });
 

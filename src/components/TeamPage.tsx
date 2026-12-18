@@ -405,6 +405,7 @@ export function TeamPage() {
         open={showInvite}
         onClose={() => setShowInvite(false)}
         organizationId={organizationId}
+        canCreateKeysForOthers={currentMember?.role === "admin"}
       />
 
       {/* Member detail slide-over */}
@@ -415,6 +416,7 @@ export function TeamPage() {
         organizationId={organizationId}
         canManage={canManage}
         currentMemberId={currentMember?._id as Id<"teamMembers">}
+        canCreateKeysForOthers={currentMember?.role === "admin"}
       />
     </div>
   );

@@ -24,7 +24,7 @@
  *   2. biblioteca com pelo menos um item;
  *   3. conteúdo `ai` exige `orgAiActive` E `aiConfig.groupAgentEnabled`.
  */
-import { v, type ObjectType } from "convex/values";
+import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -38,11 +38,22 @@ import {
 } from "./lib/groupAuth";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { orgAiActive } from "./lib/agentSecurity";
+import { assertHumanActor } from "./lib/agentActor";
 import {
   groupPostContentValidator,
   groupPostScheduleValidator,
+  permissionsValidator,
 } from "./schema";
-import { MAX_POST_TARGETS, validateGroupPostContent } from "./lib/groupPostCore";
+import { completeLegacyPermissions, hasPermission, type Permissions } from "./lib/permissions";
+import {
+  GROUP_POST_FULL_REQUIRED_ACTIVE,
+  GROUP_POST_FULL_REQUIRED_MISSED_SEND,
+  GROUP_POST_REACTIVATION_REQUIRED,
+  MAX_POST_TARGETS,
+  groupPostEditChanges,
+  publishesWithoutApprovalOnMiss,
+  validateGroupPostContent,
+} from "./lib/groupPostCore";
 import { describeSchedule, slotKey, validateGroupPostSchedule } from "./lib/groupPostSchedule";
 import {
   addPostTimeline,
@@ -126,6 +137,61 @@ async function assertAiContentAllowed(
     throw new Error("Ative a IA em grupos (Configurações → IA) para gerar publicações");
   }
 }
+
+/**
+ * Teto da API key (REST/MCP). A chave pode ter MENOS que o membro dono dela: o gate de rota só
+ * vê a chave e `authorizeGroups` só vê o membro, então toda exigência de nível ACIMA do nível da
+ * rota (aqui, `campaigns:full` dentro de create/update, cuja rota é `manage`) checa os dois —
+ * mesmo desenho de `startConversation.resolveStartActor`. Ausente (app/sessão) = sem teto.
+ */
+export type KeyCeilingArgs = { keyPermissions?: Infer<typeof permissionsValidator> };
+
+function keyAllows(keyPermissions: KeyCeilingArgs["keyPermissions"], level: string): boolean {
+  if (keyPermissions === undefined) return true;
+  // Chave antiga pode não ter `campaigns`: hasPermission trata ausente como "none".
+  return hasPermission(completeLegacyPermissions(keyPermissions) as Permissions, "campaigns", level);
+}
+
+/** O ator (membro E chave, quando houver) tem `campaigns:full`? Sem lançar; decide carimbos. */
+async function hasCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined,
+  keyPermissions?: KeyCeilingArgs["keyPermissions"]
+): Promise<boolean> {
+  if (!keyAllows(keyPermissions, "full")) return false;
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Exige `campaigns:full` (do membro E da chave) com uma recusa legível (ConvexError chega
+ * inteiro ao app em produção; o `Error` comum vira "Server Error"). Só a falta de permissão é
+ * traduzida: o resto (ator de outra org, agente inativo) sobe como veio.
+ */
+async function requireCampaignsFull(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">,
+  actorMemberId: Id<"teamMembers"> | undefined,
+  message: string,
+  keyPermissions?: KeyCeilingArgs["keyPermissions"]
+): Promise<void> {
+  try {
+    await authorizeGroups(ctx, organizationId, "campaigns", "full", actorMemberId);
+  } catch (e) {
+    if (e instanceof Error && e.message.startsWith("Permissão insuficiente")) throw new ConvexError(message);
+    throw e;
+  }
+  if (!keyAllows(keyPermissions, "full")) throw new ConvexError(message);
+}
+
+/** "Sem aprovação" (IA publica sozinha): `full` do membro E da chave. */
+const GROUP_POST_FULL_REQUIRED_NO_APPROVAL =
+  "Permissão insuficiente: publicar o texto da IA sem aprovação exige permissão total em campanhas.";
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Leitura
@@ -281,7 +347,7 @@ export const createArgs = {
   schedule: groupPostScheduleValidator,
   content: groupPostContentValidator,
 };
-export type CreateArgs = ObjectType<typeof createArgs> & InternalActorArgs;
+export type CreateArgs = ObjectType<typeof createArgs> & InternalActorArgs & KeyCeilingArgs;
 export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     const member = await authorizeGroups(
       ctx,
@@ -303,7 +369,15 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     // "Sem aprovação" = a IA publica sozinha no grupo do cliente. Configurar
     // isso é decisão de `campaigns:full`, mesmo que criar seja de `manage`.
     if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
-      await authorizeGroups(ctx, args.organizationId, "campaigns", "full", args.actorMemberId);
+      await requireCampaignsFull(
+        ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_NO_APPROVAL, args.keyPermissions
+      );
+    }
+    // "Se ninguém aprovar, publicar assim mesmo" equivale a "sem aprovação" quando o prazo vence.
+    if (publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(
+        ctx, args.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND, args.keyPermissions
+      );
     }
 
     const { channelConfigId } = await resolveTargets(ctx, args.organizationId, args.groupChatIds);
@@ -368,15 +442,45 @@ export const updateArgs = {
   schedule: v.optional(groupPostScheduleValidator),
   content: v.optional(groupPostContentValidator),
 };
-export type UpdateArgs = ObjectType<typeof updateArgs> & InternalActorArgs;
+export type UpdateArgs = ObjectType<typeof updateArgs> & InternalActorArgs & KeyCeilingArgs;
 export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
     const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
     if (post.status === "ended") throw new Error("Publicação encerrada não pode ser editada");
 
+    // Frente F (F2): `manage` edita rascunho/pausada à vontade e o nome de uma ativa. Mudar de
+    // verdade destinos, agenda ou conteúdo de uma publicação ATIVA é decisão de quem ativa
+    // (`full`); o app reenvia tudo a cada salvar, por isso compara com o que está gravado e
+    // só aplica o que mudou de fato.
+    const changes = groupPostEditChanges(post, args);
+    const realChange = changes.targets || changes.schedule || changes.content;
+    if (post.status === "active" && realChange) {
+      // Ativa = o CRM escreve sozinho na sala: mudar o que sai nela é decisão de pessoa (como ativar), mesmo com `full`.
+      assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "group_post_edit_active");
+      await requireCampaignsFull(
+        ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_ACTIVE, args.keyPermissions
+      );
+    }
+    if (args.content !== undefined && changes.content && publishesWithoutApprovalOnMiss(args.content)) {
+      await requireCampaignsFull(
+        ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_MISSED_SEND, args.keyPermissions
+      );
+    }
+
     const now = Date.now();
     const patch: Partial<Doc<"groupPosts">> = { updatedAt: now };
+
+    // Publicação já iniciada (pausada) alterada por quem não tem `full`: retomar passa a exigir
+    // `full` (senão pausar → editar → retomar com `manage` contornaria a trava acima).
+    if (
+      post.startedAt !== undefined &&
+      realChange &&
+      post.reactivationRequired !== true &&
+      !(await hasCampaignsFull(ctx, post.organizationId, args.actorMemberId, args.keyPermissions))
+    ) {
+      patch.reactivationRequired = true;
+    }
 
     if (args.name !== undefined) {
       const name = args.name.trim();
@@ -384,18 +488,22 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       patch.name = name;
     }
 
-    if (args.schedule !== undefined) {
+    if (args.schedule !== undefined && changes.schedule) {
       const schedule = validateGroupPostSchedule(args.schedule);
       if (!schedule.ok) throw new Error(schedule.error);
       patch.schedule = schedule.value;
     }
 
-    if (args.content !== undefined) {
+    // Conteúdo reenviado igual não é aplicado: preserva o cursor/índices do worker e o texto
+    // pendente de aprovação.
+    if (args.content !== undefined && changes.content) {
       const content = validateGroupPostContent(args.content);
       if (!content.ok) throw new Error(content.error);
       await assertAiContentAllowed(ctx, post.organizationId, args.content);
       if (args.content.kind === "ai" && args.content.ai?.requiresApproval === false) {
-        await authorizeGroups(ctx, post.organizationId, "campaigns", "full", args.actorMemberId);
+        await requireCampaignsFull(
+          ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_NO_APPROVAL, args.keyPermissions
+        );
       }
       await assertAttachmentsInOrg(ctx, post.organizationId, args.content, member);
       patch.content = args.content;
@@ -403,7 +511,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
       patch.pending = undefined;
     }
 
-    if (args.groupChatIds !== undefined) {
+    if (args.groupChatIds !== undefined && changes.targets) {
       const { channelConfigId } = await resolveTargets(ctx, post.organizationId, args.groupChatIds);
       if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
         throw new Error("Grupo não encontrado");
@@ -433,7 +541,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
         owedRunAt <= now &&
         post.lastSlotKey !== owedSlot;
 
-      if (owed && args.schedule === undefined) {
+      if (owed && !changes.schedule) {
         await ctx.db.patch(fresh._id, { nextRunAt: owedRunAt, nextSlotKey: owedSlot });
         await scheduleGroupPostTick(ctx, (await ctx.db.get(fresh._id))!, now, now);
       } else {
@@ -511,8 +619,17 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
     // da sessão pausava a agenda e só um admin conseguia religá-la. A PRIMEIRA
     // ativação — o momento em que o CRM passa a escrever sozinho numa sala de
     // gente real — continua exigindo `campaigns:full`.
-    const resuming = post.status === "paused" && post.startedAt !== undefined;
-    const member = await authorizeGroupPost(ctx, post, "campaigns", resuming ? "manage" : "full", args.actorMemberId);
+    // Frente F (F2): publicação alterada depois de pausada por quem não tem `full`
+    // (`reactivationRequired`) volta a exigir `full`, como a 1ª ativação.
+    const startedAndPaused = post.status === "paused" && post.startedAt !== undefined;
+    const resuming = startedAndPaused && post.reactivationRequired !== true;
+    const member = await authorizeGroupPost(ctx, post, "campaigns", startedAndPaused ? "manage" : "full", args.actorMemberId);
+    // Ato só de pessoa (1ª ativação e religar): a partir daqui o CRM escreve sozinho numa sala de gente real.
+    // O Copiloto chega com o membro HUMANO que confirmou a `pendingAction`.
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "group_post_activate");
+    if (startedAndPaused && !resuming) {
+      await requireCampaignsFull(ctx, post.organizationId, args.actorMemberId, GROUP_POST_REACTIVATION_REQUIRED);
+    }
     if (post.status === "active") return null;
     if (post.status === "ended") throw new Error("Publicação encerrada — duplique para reativar");
 
@@ -545,6 +662,7 @@ export async function activateHandler(ctx: MutationCtx, args: ActivateArgs) {
       channelRetries: undefined,
       pausedReason: undefined,
       pausedBy: undefined,
+      reactivationRequired: undefined,
       startedAt: post.startedAt ?? now,
       updatedAt: now,
     });
@@ -672,6 +790,8 @@ export async function approvePendingHandler(ctx: MutationCtx, args: ApprovePendi
     const post = await ctx.db.get(args.groupPostId);
     if (!post) throw new Error("Publicação não encontrada");
     const member = await authorizeGroupPost(ctx, post, "campaigns", "manage", args.actorMemberId);
+    // A aprovação É o controle humano do texto gerado; agente não aprova (com ou sem edição). Recusar segue liberado.
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "group_post_approve");
     if (!post.pending || post.pending.status !== "pendingApproval") {
       throw new Error("Não há texto esperando aprovação");
     }

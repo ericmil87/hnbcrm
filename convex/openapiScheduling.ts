@@ -43,6 +43,7 @@ const BOOK_PROPS = {
   contactId: str("Contato do cliente"),
   leadId: str("Lead do cliente (gera atividade na linha do tempo)"),
   conversationId: str("Conversa de origem, quando há"),
+  fromAppointmentId: str("Marcar de novo a partir deste agendamento: a marcação herda a conversa dele. Sem contactId, herda a conversa e o cliente dela; com contactId diferente do da origem, não herda. Agendamento inexistente, de outra organização ou fora da visão da chave = 404. Ignorado (sem conferir o id) quando conversationId vem ou com rescheduleAppointmentId"),
   resourceIds: { type: "array", maxItems: 10, items: { type: "string" }, description: "Plano de recursos (de um Slot). Fixa o que foi pedido: recurso cheio = 409 com alternativas, recurso fechado/bloqueado = 409 de aviso (só passa com force). Troca por outro recurso só com allowResourceFallback: true" },
   allowResourceFallback: { type: "boolean", description: "Padrão: false quando resourceIds é enviado (e SEMPRE na remarcação, que parte dos recursos atuais): o recurso pedido nunca é trocado em silêncio, igual à tela. true = aceita o plano alternativo do mesmo início quando o pedido está cheio (a porta pode escolher outra sala/equipamento equivalente). Sem resourceIds ao marcar, a porta escolhe o plano" },
   force: { type: "array", maxItems: 10, items: { type: "string" }, description: "Códigos de AVISO (severity warn) que a equipe aceita, ex.: OUTSIDE_HOURS. Aceita também o PAR CÓDIGO:resourceId (ex.: RESOURCE_CLOSED:<id>), que vale só para aquele recurso (até 80 caracteres por item); o código puro continua valendo para qualquer recurso. Códigos de bloqueio (capacidade, duração, serviço inativo) nunca passam" },
@@ -71,7 +72,7 @@ const LIMITS = "Limites (custo de leitura do plano Free): lista de agendamentos 
 export const SCHEDULING_TAG = {
   name: "Agenda",
   description:
-    "Agenda v2: serviços, recursos, horários livres e agendamentos com as MESMAS regras das telas. Datas: ISO com offset + hora local + timezone. Módulo `scheduling` desligado = 400 «Módulo não habilitado: Agenda». Eventos de webhook: appointment.created, .approved, .confirmed, .rescheduled, .cancelled, .completed, .no_show, .needs_attention, .undone, .restored (payload sem telefone, e-mail nem notas). Atividades no lead: appointment_booked, appointment_changed, appointment_completed. Permissões: valem as da CHAVE (quando gravadas; senão as do membro), iguais em leitura e escrita; a chave nunca pode mais do que declara e fechar a agenda inteira exige manage. Chave de membro de IA só lê (escrever = 403). " + LIMITS,
+    "Agenda v2: serviços, recursos, horários livres e agendamentos com as MESMAS regras das telas. Datas: ISO com offset + hora local + timezone. Módulo `scheduling` desligado = 400 «Módulo não habilitado: Agenda». Eventos de webhook: appointment.created, .approved, .confirmed, .rescheduled, .cancelled, .completed, .no_show, .needs_attention, .undone, .restored (payload sem telefone, e-mail nem notas). Atividades no lead: appointment_booked, appointment_changed, appointment_completed. Permissões: valem as da CHAVE (quando gravadas; senão as do membro), iguais em leitura e escrita; a chave nunca pode mais do que declara e fechar a agenda inteira exige manage. Chave AGENTE (key.actsAs = agent, sempre para membro de IA) marca, remarca e cancela pela mesma política da IA nativa (aiBookingMode e as regras de mudança da IA); fechar/reabrir recurso, trocar recursos, status, desfazer e resolver conflito são só de pessoa (403). " + LIMITS,
 };
 
 export const SCHEDULING_PATHS: Record<string, Json> = {
@@ -145,7 +146,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
     ),
   },
   "/api/v1/scheduling/appointments/get": {
-    get: op("Obter um agendamento", `Detalhe com conflitos abertos, quem marcou e as mudanças de status. 404 idêntico para inexistente, de outra organização ou fora da visão da chave. ${key("view_own")}`, "schedulingGetAppointment", {
+    get: op("Obter um agendamento", `Detalhe com conflitos abertos, quem marcou, as mudanças de status, o grupo (party) e os avisos/lembretes ao cliente com o estado real de entrega (delivery: sent = aceito pelo canal; failed = recusado, o cliente NÃO recebeu; pending = sem confirmação ainda). 404 idêntico para inexistente, de outra organização ou fora da visão da chave. ${key("view_own")}`, "schedulingGetAppointment", {
       parameters: [q("id", "ID do agendamento", true)],
       responses: {
         "200": ok("Agendamento", {
@@ -156,6 +157,25 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
             canEdit: { type: "boolean" },
             createdByName: { type: "string" },
             statusActors: { type: "array", items: { type: "object", properties: { status: { type: "string" }, at: { type: "number" }, actorName: { type: "string" }, undo: { type: "boolean" } } } },
+            party: {
+              type: "object",
+              description: "Só em grupo (mesmo partyKey). size = membros ATIVOS (inclui os que a chave não vê); siblings = os OUTROS que a chave vê, titular primeiro. Remarcar ou cancelar um membro muda só ele",
+              properties: {
+                size: { type: "number" },
+                siblings: { type: "array", items: { type: "object", properties: { _id: { type: "string" }, shortName: { type: "string" }, startTime: { type: "number" }, startsAt: { type: "string" }, startsAtLocal: { type: "string" }, timezone: { type: "string" }, status: { type: "string" }, isTitular: { type: "boolean" } } } },
+              },
+            },
+            partyNeedsResolve: { type: "boolean", description: "Pedido de grupo pendente: algum irmão está sem sala/profissional; aprovar é recusado até resolver" },
+            customerNotices: {
+              type: "array",
+              description: "Avisos de mudança ao cliente (até 5, mais recentes primeiro)",
+              items: { type: "object", properties: { event: { type: "string", enum: ["rescheduled", "cancelled", "approved", "declined", "expired"] }, status: { type: "string", enum: ["pending", "sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" }, decidedAt: { type: "number" } } },
+            },
+            reminders: {
+              type: "array",
+              description: "Lembretes ao cliente (até 5, com o do grupo no mesmo horário)",
+              items: { type: "object", properties: { kind: { type: "string", enum: ["day_before", "hours_before"] }, status: { type: "string", enum: ["sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" } } },
+            },
           },
         }),
         ...READ_ERRORS,
@@ -185,7 +205,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
   "/api/v1/scheduling/appointments/preview": {
     post: op(
       "Pré-visualizar um agendamento (não grava)",
-      `Devolve o plano de recursos e os avisos que a marcação teria. SEMPRE pré-visualize antes de marcar. Com rescheduleAppointmentId simula a remarcação desse agendamento. Regra impeditiva = 409 com alternatives. ${key("edit")}`,
+      `Devolve o plano de recursos e os avisos que a marcação teria. SEMPRE pré-visualize antes de marcar. Com rescheduleAppointmentId simula a remarcação desse agendamento. Regra impeditiva = 409 com alternatives. Chave AGENTE (GET /api/v1/me: key.actsAs = agent; todo membro de IA): mesma política da IA nativa (organization.agenda.aiBookingMode): off = 403; propose = nasce pending_approval para a equipe aprovar; auto = marcado. Envie o conversationId da conversa 1:1 do cliente (contato e lead vêm dela; contactId/leadId diferente = 409 agent_policy com reason outro_contato/outro_lead); force, fromAppointmentId e companions = recusa. ${key("edit")}`,
       "schedulingPreview",
       {
         requestBody: body(["serviceId"], { ...BOOK_PROPS, rescheduleAppointmentId: str("Simula a remarcação deste agendamento") }),
@@ -201,7 +221,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
   "/api/v1/scheduling/appointments/book": {
     post: op(
       "Marcar horário",
-      `Cria o agendamento (origem api; o ator é o membro dono da chave). Idempotency-Key (cabeçalho) ou requestId (corpo) é OBRIGATÓRIO: a mesma chave com os mesmos dados devolve o MESMO agendamento (200, created: false); a mesma chave com outros dados = 409 idempotency_key_reused (com allowResourceFallback: true a 1ª chamada pode cair no plano alternativo; repetir com a mesma chave e os mesmos resourceIds dá idempotency_key_reused, repita sem resourceIds). Regra impeditiva = 409 sched_rules com alternatives. force só aceita avisos. Efeitos: auditoria, atividade no lead, webhook appointment.created. Idempotência: a chave vale para serviço, início, contato/lead/conversa, variantKey e, quando resourceIds é enviado, o conjunto de recursos (ordem não importa); notes diferente NÃO conta (devolve o agendamento já criado). Marcar em grupo: companions (1 a 3, { guestName, resourceIds? }) marca a pessoa principal e os acompanhantes juntos, tudo ou nada, idempotente por grupo (appointmentIds, partySize). Chave de membro de IA lê, mas escrever = 403. ${key("edit")}`,
+      `Cria o agendamento (origem api; o ator é o membro dono da chave). Idempotency-Key (cabeçalho) ou requestId (corpo) é OBRIGATÓRIO: a mesma chave com os mesmos dados devolve o MESMO agendamento (200, created: false); a mesma chave com outros dados = 409 idempotency_key_reused (com allowResourceFallback: true a 1ª chamada pode cair no plano alternativo; repetir com a mesma chave e os mesmos resourceIds dá idempotency_key_reused, repita sem resourceIds). Regra impeditiva = 409 sched_rules com alternatives. force só aceita avisos. Efeitos: auditoria, atividade no lead, webhook appointment.created. Idempotência: a chave vale para serviço, início, contato/lead/conversa, variantKey e, quando resourceIds é enviado, o conjunto de recursos (ordem não importa); notes diferente NÃO conta (devolve o agendamento já criado). Marcar em grupo: companions (1 a 3, { guestName, resourceIds? }) marca a pessoa principal e os acompanhantes juntos, tudo ou nada, idempotente por grupo (appointmentIds, partySize). Chave AGENTE (GET /api/v1/me: key.actsAs = agent; todo membro de IA): mesma política da IA nativa (organization.agenda.aiBookingMode): off = 403; propose = nasce pending_approval para a equipe aprovar; auto = marcado. Envie o conversationId da conversa 1:1 do cliente (contato e lead vêm dela; contactId/leadId diferente = 409 agent_policy com reason outro_contato/outro_lead); force, fromAppointmentId e companions = recusa. ${key("edit")}`,
       "schedulingBook",
       {
         parameters: [IDEMPOTENCY_HEADER],
@@ -219,25 +239,25 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
   "/api/v1/scheduling/appointments/reschedule": {
     post: op(
       "Remarcar",
-      `Cria o novo agendamento e encerra o antigo (rescheduled) na mesma transação. Idempotency-Key/requestId opcional (recomendado para repetição segura). Sem resourceIds, mantém os recursos ATUAIS e nunca os troca: sala/profissional fechado ou bloqueado no novo horário = 409 de aviso (violations com severity warn; só passa com force explícito), cheio = 409 com alternatives; para mudar de sala envie resourceIds (de um Slot) ou allowResourceFallback: true. Regra impeditiva = 409. ${key("edit")}`,
+      `Cria o novo agendamento e encerra o antigo (rescheduled) na mesma transação. Idempotency-Key/requestId opcional (recomendado para repetição segura). Sem resourceIds, mantém os recursos ATUAIS e nunca os troca: sala/profissional fechado ou bloqueado no novo horário = 409 de aviso (violations com severity warn; só passa com force explícito), cheio = 409 com alternatives; para mudar de sala envie resourceIds (de um Slot) ou allowResourceFallback: true. Regra impeditiva = 409. Chave AGENTE: mesma política de mudança da IA nativa (organization.agenda.aiChangesEnabled; desligado = 409 agent_policy com reason mudancas_desligadas): auto = remarcado; propose = pedido de mudança pending_approval (o original segue valendo); bloqueado pela política = 409 code agent_policy com reason; force = 403. ${key("edit")}`,
       "schedulingReschedule",
       {
         parameters: [IDEMPOTENCY_HEADER],
-        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento a remarcar"), ...WHEN_PROPS, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, force: BOOK_PROPS.force, requestId: str("Chave de idempotência"), notifyCustomer: NOTIFY_PROP }),
+        requestBody: body(["appointmentId"], { appointmentId: str("Agendamento a remarcar"), conversationId: str("Chave agente: conversa 1:1 do cliente (padrão: a do agendamento)"), ...WHEN_PROPS, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, force: BOOK_PROPS.force, requestId: str("Chave de idempotência"), notifyCustomer: NOTIFY_PROP }),
         responses: { "200": ok("Remarcado (appointmentId = o novo)", ref("SchedBooked")), ...READ_ERRORS, "404": NOT_FOUND, "409": RULES_409 },
       }
     ),
   },
   "/api/v1/scheduling/appointments/cancel": {
-    post: op("Cancelar", `Cancela o agendamento (webhook appointment.cancelled; lateCancel indica cancelamento tardio). ${key("edit")}`, "schedulingCancel", {
-      requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), reason: str("Motivo (até 200 caracteres)"), cancelledBy: { type: "string", enum: ["staff", "client"], description: "Quem cancelou (padrão staff; client = só registra, nunca avisa o cliente)" }, notifyCustomer: NOTIFY_PROP }),
-      responses: { "200": ok("Cancelado", { type: "object", properties: { success: { type: "boolean" }, lateCancel: { type: "boolean" } } }), ...READ_ERRORS, "404": NOT_FOUND },
+    post: op("Cancelar", `Cancela o agendamento (webhook appointment.cancelled; lateCancel indica cancelamento tardio). Chave AGENTE: mesma política da IA nativa (aiChangesEnabled desligado = 409 agent_policy com reason mudancas_desligadas): pedido pendente pode ser retirado (kind withdraw); agendamento marcado só quando a organização deixa a IA cancelar (kind cancel), senão 409 code agent_policy com reason. ${key("edit")}`, "schedulingCancel", {
+      requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), conversationId: str("Chave agente: conversa 1:1 do cliente (padrão: a do agendamento)"), reason: str("Motivo (até 200 caracteres)"), cancelledBy: { type: "string", enum: ["staff", "client"], description: "Quem cancelou (padrão staff; client = só registra, nunca avisa o cliente)" }, notifyCustomer: NOTIFY_PROP }),
+      responses: { "200": ok("Cancelado", { type: "object", properties: { success: { type: "boolean" }, lateCancel: { type: "boolean" }, kind: { type: "string", enum: ["cancel", "withdraw"], description: "Só com chave agente (withdraw = pedido pendente retirado)" } } }), ...READ_ERRORS, "404": NOT_FOUND },
     }),
   },
   "/api/v1/scheduling/appointments/status": {
     post: op(
       "Mudar status (confirmar, chegou, atendido, faltou, aprovar, recusar)",
-      `to: scheduled (aprova uma proposta pendente), confirmed, checked_in, completed ou no_show. action: approve (= scheduled) ou reject (recusa uma proposta PENDENTE = cancela). reject só vale para status pending_approval: outro status = 400 «Este agendamento não é uma proposta pendente; use cancelar» e nada muda (para cancelar um agendamento ativo use /appointments/cancel). Transição inválida = 400. ${key("edit")}`,
+      `to: scheduled (aprova uma proposta pendente), confirmed, checked_in, completed ou no_show. action: approve (= scheduled) ou reject (recusa uma proposta PENDENTE = cancela). reject só vale para status pending_approval: outro status = 400 «Este agendamento não é uma proposta pendente; use cancelar» e nada muda (para cancelar um agendamento ativo use /appointments/cancel). Transição inválida = 400. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`,
       "schedulingSetStatus",
       {
         requestBody: body(["appointmentId"], { appointmentId: str("Agendamento"), to: { type: "string", enum: ["scheduled", "confirmed", "checked_in", "completed", "no_show"] }, action: { type: "string", enum: ["approve", "reject"] }, reason: str("Motivo, em reject"), notifyCustomer: NOTIFY_PROP }),
@@ -246,13 +266,13 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
     ),
   },
   "/api/v1/scheduling/appointments/undo-status": {
-    post: op("Desfazer a última mudança de status", `Volta ao estado anterior (restoredTo). Se o horário foi tomado nesse meio-tempo, 409. ${key("edit")}`, "schedulingUndoStatus", {
+    post: op("Desfazer a última mudança de status", `Volta ao estado anterior (restoredTo). Se o horário foi tomado nesse meio-tempo, 409. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`, "schedulingUndoStatus", {
       requestBody: body(["appointmentId"], { appointmentId: str("Agendamento") }),
       responses: { "200": ok("Desfeito", { type: "object", properties: { success: { type: "boolean" }, restoredTo: { type: "string" } } }), ...READ_ERRORS, "404": NOT_FOUND, "409": RULES_409 },
     }),
   },
   "/api/v1/scheduling/appointments/resources": {
-    post: op("Trocar sala, profissional ou equipamento", `Mesmas regras de capacidade de marcar. ${key("edit")}`, "schedulingReassign", {
+    post: op("Trocar sala, profissional ou equipamento", `Mesmas regras de capacidade de marcar. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`, "schedulingReassign", {
       requestBody: body(["appointmentId", "resourceIds"], { appointmentId: str("Agendamento"), resourceIds: BOOK_PROPS.resourceIds, force: BOOK_PROPS.force }),
       responses: { "200": ok("Trocado", ref("SchedBooked")), ...READ_ERRORS, "404": NOT_FOUND, "409": RULES_409 },
     }),
@@ -260,7 +280,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
   "/api/v1/scheduling/resources/day": {
     post: op(
       "Fechar recurso (ou horário especial, extra, bloqueio) com prévia",
-      `mode: preview (padrão, NÃO grava) ou commit. Fluxo seguro: faça a prévia, leia affected e items, e só então commit com expectedAffected = affected e acceptAffected = true (contagem diferente = recusa 400). Afetados: sala e equipamento realocam; pessoa vira conflito para resolver. Acima de 40 afetados o trabalho segue em lotes: acompanhe por GET /scheduling/closures/get?runId=. Sem resourceId (agenda inteira ou um tipo de recurso) exige agenda: manage. ${key("edit")}`,
+      `mode: preview (padrão, NÃO grava) ou commit. Fluxo seguro: faça a prévia, leia affected e items, e só então commit com expectedAffected = affected e acceptAffected = true (contagem diferente = recusa 400). Afetados: sala e equipamento realocam; pessoa vira conflito para resolver. Acima de 40 afetados o trabalho segue em lotes: acompanhe por GET /scheduling/closures/get?runId=. Sem resourceId (agenda inteira ou um tipo de recurso) exige agenda: manage. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`,
       "schedulingCloseResource",
       {
         requestBody: body(["fromLocalDate"], {
@@ -281,7 +301,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
     ),
   },
   "/api/v1/scheduling/resources/reopen": {
-    post: op("Reabrir recurso com prévia", `Remove as exceções MANUAIS do escopo nas datas (só o kind pedido, padrão closed); não desfaz realocações. Mesma prévia (mode) e mesmo manage para a agenda inteira. ${key("edit")}`, "schedulingReopen", {
+    post: op("Reabrir recurso com prévia", `Remove as exceções MANUAIS do escopo nas datas (só o kind pedido, padrão closed); não desfaz realocações. Mesma prévia (mode) e mesmo manage para a agenda inteira. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`, "schedulingReopen", {
       requestBody: body(["fromLocalDate"], {
         resourceId: str("Recurso (ausente = agenda inteira ou tipo: exige manage)"),
         resourceKind: { type: "string", enum: ["person", "room", "equipment"] },
@@ -302,7 +322,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
     }),
   },
   "/api/v1/scheduling/conflicts/resolve": {
-    post: op("Resolver conflito", `action.type: resource (escolher outro recurso), reschedule (novo horário), cancel ou manual (marcar como resolvido, com nota). Regra impeditiva = 409. ${key("edit")}`, "schedulingResolveConflict", {
+    post: op("Resolver conflito", `action.type: resource (escolher outro recurso), reschedule (novo horário), cancel ou manual (marcar como resolvido, com nota). Regra impeditiva = 409. SÓ PESSOA: chave agente = 403 (deixe pronto e peça a um humano). ${key("edit")}`, "schedulingResolveConflict", {
       requestBody: body(["conflictId", "action"], {
         conflictId: str("Conflito (de GET /scheduling/pending)"),
         action: { type: "object", required: ["type"], properties: { type: { type: "string", enum: ["resource", "reschedule", "cancel", "manual"] }, resourceIds: BOOK_PROPS.resourceIds, allowResourceFallback: BOOK_PROPS.allowResourceFallback, ...WHEN_PROPS, force: BOOK_PROPS.force, reason: str("Em cancel"), note: str("Em manual") } },
@@ -426,6 +446,7 @@ export const SCHEDULING_SCHEMAS: Record<string, Json> = {
       notes: { type: "string", description: "Só no detalhe" },
       forcedRules: { type: "array", items: { type: "string" } },
       needsAttention: { type: "object", properties: { code: { type: "string" }, at: { type: "number" } } },
+      expired: { type: "boolean", const: true, description: "Presente só no pedido VENCIDO: status pending_approval com needsAttention.code proposal_expired (marca do job) OU início já passado (o job é diário; a hora vale antes da marca). Mesma regra do app. Não se aprova: recuse ou marque de novo (fromAppointmentId)" },
       rescheduledFromId: { type: "string" },
       rescheduledToId: { type: "string" },
       rescheduleOfId: { type: "string" },

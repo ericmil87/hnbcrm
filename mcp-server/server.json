@@ -1,0 +1,46 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.ericmil87/hnbcrm",
+  "title": "HNBCRM",
+  "description": "CRM for teams of humans and AI agents: leads, inbox, pipeline, tasks, scheduling and WhatsApp.",
+  "repository": {
+    "url": "https://github.com/ericmil87/hnbcrm",
+    "source": "github",
+    "subfolder": "mcp-server"
+  },
+  "websiteUrl": "https://hnbcrm.com/developers",
+  "version": "0.8.0",
+  "packages": [
+    {
+      "registryType": "npm",
+      "identifier": "hnbcrm-mcp",
+      "version": "0.8.0",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "HNBCRM_API_URL",
+          "description": "HNBCRM backend URL (production: https://careful-anaconda-127.convex.site)",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": false
+        },
+        {
+          "name": "HNBCRM_API_KEY",
+          "description": "API key from HNBCRM Settings > API Keys",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": true
+        },
+        {
+          "name": "HNBCRM_READ_ONLY",
+          "description": "true blocks every write locally (default false)",
+          "isRequired": false,
+          "format": "boolean",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}

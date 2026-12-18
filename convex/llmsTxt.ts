@@ -1,5 +1,6 @@
 // llms.txt and llms-full.txt content for LLM-readable documentation
 // See https://llmstxt.org/
+import { EVENT_FEED_RETENTION_DAYS, WEBHOOK_EVENTS, webhookEventsMarkdownTable } from "./lib/webhookEvents";
 
 export const LLMS_TXT = `# HNBCRM
 
@@ -14,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (87 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (117 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -94,17 +95,22 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex. Every table is scope
 
 All REST API requests require an \`X-API-Key\` header. API keys are tied to a team member and an organization. The key is SHA-256 hashed before lookup.
 
-API keys resolve permissions in a chain: key-level permissions > team member permissions > role defaults. Keys can have:
-- Scoped permissions (restrict to specific operations, e.g. read-only leads)
+**Key model (12/2026).** Effective permissions = the INTERSECTION of the key's own permissions and the team member's (role defaults or explicit), category by category: a key restricts and never expands, and a downgraded member downgrades the key. A key without its own permissions has exactly the member's (every key created before this model). Keys can have:
+- Own permissions (presets "read-only" and "attendance", or a custom subset of the member's; creating a key above the member's or above the creator's own permissions is refused)
+- \`actsAs\`: \`agent\` (a robot using the member's access: never gives person-only acknowledgements — \`optOutAck\`, \`notOnWhatsappAck\`, contact \`relation\`, agenda force/status/closures/conflicts) or \`person\` (only the person themselves can create it, with an explicit, audited confirmation). Keys of AI members are always agents; new keys of human members are agents by default; older keys without the setting follow the member type.
 - Expiration timestamps (expired keys are automatically rejected)
+
+Start with **GET /api/v1/me** (MCP: \`crm_whoami\`, resource \`hnbcrm://me\`): organization \`{id, name, slug, timezone, defaultCountryCode, modules[], agenda {aiBookingMode, aiChangesEnabled}}\`, member \`{id, name, type, role}\`, key \`{id, name, actsAs, expiresAt, readOnly, hasOwnPermissions}\`, effective \`permissions\` per category and \`limits {requestsPerMinute, windowSeconds}\`. No e-mail, no hash. Any valid key may call it.
 
 \`\`\`
 X-API-Key: your-api-key-here
 \`\`\`
 
+A missing or invalid key answers **401** (\`{ "error": "API key required" | "Invalid API key", "code": 401 }\`) on every route. Error bodies are always \`{ error, code }\` with a readable message — never a stack trace or an internal file path; a malformed id is a 400 naming the field and the expected type, and an unknown id is a 404.
+
 ### Permission enforcement (route → permission)
 
-**EVERY \`/api/v1\` route enforces a minimum permission**, not just the data export/import ones. The check runs right after key authentication; a key that resolves to a lower level gets \`403 { "error": "Permissão insuficiente", "code": 403 }\` — identical body on every route. The required level MIRRORS the equivalent in-app function: where the app calls \`requirePermission(ctx, org, category, level)\` the route requires the same pair; where the app only requires org membership the route requires the category's lowest read level. Routes not listed below are rejected (fail-closed). The source of truth is \`ROUTE_PERMISSIONS\` in \`convex/router.ts\`.
+**EVERY \`/api/v1\` route enforces a minimum permission**, not just the data export/import ones. The check runs right after key authentication; a key that resolves to a lower level gets \`403 { "error": "Permissão insuficiente", "code": 403 }\` — identical body on every route. A **read-only key** (no write level in any category; \`key.readOnly: true\` in \`GET /me\`) gets \`403 "Permissão insuficiente: esta chave é somente leitura"\` on EVERY route that is not a GET, including the "valid API key only" ones (\`PUT /notifications/preferences\`), with no exception. Every route path is flat (no \`/:id\` segments: the Convex router has no path parameters); ids go in the query string or the body. The required level MIRRORS the equivalent in-app function: where the app calls \`requirePermission(ctx, org, category, level)\` the route requires the same pair; where the app only requires org membership the route requires the category's lowest read level. Routes not listed below are rejected (fail-closed). The source of truth is \`ROUTE_PERMISSIONS\` in \`convex/router.ts\`.
 
 Paths below omit the \`/api/v1\` prefix:
 
@@ -115,23 +121,29 @@ Paths below omit the \`/api/v1\` prefix:
 | \`campaigns: manage\` | POST /campaigns/create, POST /campaigns/update, POST /campaigns/recipients, POST /campaigns/preview-audience, POST /campaigns/pause, POST /campaigns/resume, POST /campaigns/retry-failed, POST /opt-outs, POST /whatsapp/templates/sync, POST /group-posts/create, POST /group-posts/update, POST /group-posts/pause, POST /group-posts/approve, POST /group-posts/reject |
 | \`campaigns: full\` | POST /campaigns/launch, POST /campaigns/cancel, POST /campaigns/delete, DELETE /opt-outs, POST /group-posts/activate |
 | \`contacts: edit\` | POST /contacts/create, POST /contacts/update (was \`contacts: view\` before the contact type), POST /contacts/enrich |
-| \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search |
-| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send-template, POST /conversations/receive, POST /handoffs/accept, POST /handoffs/reject |
-| \`inbox: view_own\` | POST /leads/handoff, GET /conversations, GET /conversations/channels, GET /conversations/messages, POST /conversations/send, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages, POST /groups/send |
-| \`leads: edit_own\` | POST /inbound/lead, POST /files/upload-url, POST /files, DELETE /files/:id |
+| \`contacts: view\` | GET /contacts, GET /contacts/get, GET /contacts/gaps, GET /contacts/search, GET /contacts/lookup |
+| \`inbox: reply\` | POST /conversations/start (+ \`contacts: edit\` when it creates a contact, \`leads: edit_own\` when it creates a lead), POST /conversations/send, POST /groups/send, POST /leads/handoff, POST /conversations/send-template, POST /conversations/receive, POST /conversations/archive, POST /conversations/assume, POST /conversations/ai-pause, POST /approvals/request, POST /handoffs/accept, POST /handoffs/reject |
+| \`inbox: view_own\` | GET /conversations, GET /conversations/channels, GET /conversations/messages, POST /conversations/read, GET /conversations/ai-state, GET /handoffs, GET /handoffs/pending, GET /groups, GET /groups/get, GET /groups/messages |
+| \`leads: edit_own\` | POST /inbound/lead, POST /leads/create, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, POST /files/delete |
 | \`leads: full\` | POST /leads/delete |
-| \`leads: view_own\` | GET /leads, GET /leads/get, POST /leads/update, POST /leads/move-stage, POST /leads/assign, GET /files/:id/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities, POST /activities |
+| \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`reports: view\` | GET /dashboard |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
-| \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, GET /tasks/comments, POST /tasks/comments/add |
+| \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
+| \`tasks: edit_own\` | POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, POST /tasks/comments/add |
 | \`agenda: view_own\` | GET /calendar/events, GET /calendar/events/get (view_all sees everyone's events), GET /scheduling/services, GET /scheduling/resources, GET /scheduling/slots, GET /scheduling/appointments, GET /scheduling/appointments/get, GET /scheduling/pending (view_own sees only the appointments where the key's member is the professional or the creator; view_all and up see all) |
 | \`agenda: view_all\` | GET /scheduling/closures/get |
 | \`agenda: edit\` | POST /calendar/events/create, POST /calendar/events/update, POST /calendar/events/delete, POST /calendar/events/reschedule, POST /calendar/events/complete, POST /calendar/events/cancel, POST /scheduling/appointments/preview, POST /scheduling/appointments/book, POST /scheduling/appointments/reschedule, POST /scheduling/appointments/cancel, POST /scheduling/appointments/status, POST /scheduling/appointments/undo-status, POST /scheduling/appointments/resources, POST /scheduling/resources/day, POST /scheduling/resources/reopen, POST /scheduling/conflicts/resolve (edit changes ANY event of the org; legacy keys without \`agenda\` inherit it from \`tasks\`: edit_own/edit_all/full become edit; closing or reopening the WHOLE agenda or a resource type, i.e. without \`resourceId\`, also needs \`agenda: manage\`) |
-| valid API key only | GET /team-members, GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these) |
+| valid API key only | GET /me, GET /team-members (without \`team: view\` only \`{_id, name, type, role, status}\` per member — no e-mail nor permissions), GET /notifications/preferences, PUT /notifications/preferences (self-scoped — mirrors the app, which requires only membership for these; a read-only key cannot PUT) |
+| valid API key + permission of each event's AREA | GET /events (filtered on the server; asking for a type the key cannot read = 403; portfolio-restricted key = 403 — see **Event feed**), GET /events/types (catalog of names) |
+
+**Own × everyone's (12/2026).** Lead writes (update, move-stage, assign, activities) and task writes check the record too: \`edit_all\` (or above) writes any record; \`edit_own\` writes leads assigned to the key's member or unassigned and tasks the member created or is assigned to. Exception kept for compatibility: members whose ROLE default is \`edit_own\` (\`agent\`, \`ai\`) still write any record, as before; the own-only rule applies when the level was lowered on purpose (e.g. a manager set to \`edit_own\`, or a key preset over an admin). Refusal = 403 "Permissão insuficiente: você só pode alterar os seus próprios registros".
+
+**Agenda with an agent key.** \`preview\`, \`book\`, \`reschedule\` and \`cancel\` follow the organization's AI booking policy (same as the built-in AI scheduler): \`aiBookingMode: off\` = 403; \`propose\` = created as \`pending_approval\`; \`auto\` = booked (still pending on warnings, first visit or the daily cap). \`conversationId\` (the customer's 1:1 conversation) is required; contact and lead come from it: a \`contactId\`/\`leadId\` that is not the conversation's = 409 \`agent_policy\` \`reason: "outro_contato"\`/\`"outro_lead"\` (omit them to use the conversation's). Reschedule/cancel also need the AI change tools enabled (\`agenda.aiChangesEnabled\`; off = 409 \`agent_policy\` \`reason: "mudancas_desligadas"\`); every refusal by the AI change policy = 409 \`{ error, code: "agent_policy", reason }\`. \`force\`, \`status\`, \`undo-status\`, \`appointments/resources\`, \`resources/day\`, \`resources/reopen\`, \`conflicts/resolve\` and party bookings (\`companions\`) are person-only (403).
 
 Public \`/api/v1\` routes (no API key, no permission): GET /forms/public, POST /forms/public/submit, POST /forms/public/partial, POST /forms/experiment/view, GET /embed.js, GET /openapi.json, POST /webhooks/resend (Resend signature).
 
-**Role defaults vs. the table:** \`agent\` and \`ai\` keys (defaults: leads edit_own, contacts edit, inbox reply, tasks edit_own, reports view, everything else none) are refused on POST /leads/delete, GET /audit-logs and all export/import routes. \`manager\` keys are refused on POST /leads/delete and the export/import routes. Give the key an explicit permission override (or use an admin-linked key) when an integration needs those.
+**Role defaults vs. the table:** \`agent\` and \`ai\` keys (defaults: leads edit_own, contacts edit, inbox reply, tasks edit_own, reports view, agenda edit, campaigns view, everything else none) pass every write listed above at \`edit_own\`/\`reply\` and are refused on POST /leads/delete, GET /audit-logs and all export/import routes. \`manager\` keys are refused on POST /leads/delete and the export/import routes. Give the key an explicit permission override (or use an admin-linked key) when an integration needs those.
 
 **Rate limit:** 300 requests per minute per API key (fixed 1-minute window). Exceeding it returns 429 with \`Rate limit exceeded — try again in a minute\`.
 
@@ -311,7 +323,8 @@ Authentication key for REST API and MCP access, tied to a team member.
 | teamMemberId | Id<teamMembers> | Associated team member |
 | keyHash | string | SHA-256 hash (never stored in plaintext) |
 | isActive | boolean | Whether the key is valid |
-| permissions | object | Optional permission overrides (9 categories). Null = inherit from team member |
+| permissions | object | Optional own permissions (11 categories). Effective = key ∩ member. Null = exactly the member's |
+| actsAs | "agent" \\| "person" | Agent (robot) or person in person-only acknowledgements. Null (older keys) = follows the member type |
 | expiresAt | number | Optional expiration timestamp |
 | lastUsed | number | Last successful use timestamp |
 
@@ -604,8 +617,17 @@ All endpoints are at \`/api/v1/*\` and require the \`X-API-Key\` header **plus**
 
 ### Lead Endpoints
 
+#### POST /api/v1/leads/create
+Internal lead creation (agents, integrations). **Never sends anything to the customer**: no welcome, no conversation, no outbound message. Search first with \`GET /contacts/lookup\`.
+
+**Body:** title (required); contactId OR contact \`{firstName, lastName, email, phone, company}\` (ONE search in the same transaction: an existing contact with the same phone — normalized like WhatsApp, any format — or e-mail, case-insensitive, is reused, otherwise created; a phone that belongs to another contact is never written onto the reused one); boardId + stageId (optional; without boardId the tag routing / default board, first stage, is used, with NO auto-assignment to the AI attendant); assignedTo, value, currency, priority, temperature, tags, customFields, sourceId (optional); note (optional: saved as an internal \`note\` activity on the lead, never a message). Optional \`Idempotency-Key\` header (see "Idempotency on creates").
+
+**Errors:** contactId/boardId of another organization or out of scope → 404; stageId not of boardId or invalid sourceId → 400; contactId together with contact → 400; e-mail of one contact and phone of ANOTHER → **409** \`{ code: "ambiguous_contact", emailContactId, phoneContactId }\` (nothing is created: send contactId); creating a contact, or completing the phone of the one found, needs \`contacts: edit\` on the key's effective permissions: without it an existing contact is reused UNCHANGED and a contact that would have to be created → **403** \`{ code: "contact_edit_required" }\` (nothing is created); \`assignedTo\` another member needs \`leads: edit_all\` (or a role whose default is edit_own) → 403.
+
+**Response (201):** \`{ success: true, leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }\`
+
 #### POST /api/v1/inbound/lead
-Universal lead capture. Creates lead + optional contact + optional conversation.
+Universal lead capture from a site/form. Creates lead + optional contact + optional conversation. **What it triggers:** the form \`message\` becomes a conversation (internal note on WhatsApp; on other channels a message recorded as sent by the key's member) and, when the organization turned on the automatic welcome and the contact has a phone and a consent tag, a **WhatsApp welcome message is queued to the customer**. For internal creation without any of that, use \`POST /api/v1/leads/create\`. Accepts an optional \`Idempotency-Key\`.
 
 **Body:**
 | Param | Type | Required | Description |
@@ -639,7 +661,7 @@ Universal lead capture. Creates lead + optional contact + optional conversation.
 #### GET /api/v1/leads
 List leads for the organization with cursor-based pagination.
 
-**Query params:** boardId, stageId, assignedTo, limit, cursor (all optional)
+**Query params:** boardId, stageId, assignedTo, limit, cursor, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**)
 
 **Response:** \`{ leads: [...], nextCursor, hasMore }\`
 
@@ -653,7 +675,7 @@ Get a single lead.
 #### POST /api/v1/leads/update
 Update lead fields.
 
-**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId
+**Body:** leadId (required), title, value, priority, temperature, tags, customFields, sourceId, qualification (BANT: \`{ budget?, authority?, need?, timeline? }\` booleans; \`null\` = not sent; \`score\` is recomputed as the count of true values and the change is logged on the lead timeline as \`qualification_update\`; a BANT-only update emits only \`lead.qualification_updated\`, like the app)
 
 **Response:** \`{ success: true }\`
 
@@ -690,12 +712,19 @@ Request a handoff for a lead.
 #### GET /api/v1/contacts
 List contacts for the organization with cursor-based pagination.
 
-**Query params:** limit, cursor, relation (all optional). \`relation\` = \`customer\`, \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\`, \`none\` (not classified) or \`non_customer\` (any non-customer type); with a filter a page can come back short with \`hasMore: true\` — keep following \`nextCursor\`.
+**Query params:** limit, cursor, relation, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**). \`relation\` = \`customer\`, \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\`, \`none\` (not classified) or \`non_customer\` (any non-customer type); with a filter a page can come back short with \`hasMore: true\` — keep following \`nextCursor\`.
 
 **Response:** \`{ contacts: [...], nextCursor, hasMore }\`. Each contact may carry \`relation\` (contact type; absent = not classified, treated as a customer).
 
+#### GET /api/v1/contacts/lookup
+Exact lookup by phone and/or e-mail — **search before you create**. The phone is normalized like the WhatsApp ingest (any format; Brazilian mobiles match with or without the 9th digit), the e-mail matches as sent and lowercased. Only contacts the key can see.
+
+**Query params:** phone, email (at least one)
+
+**Response:** \`{ found, contacts: [{ _id, name, firstName, lastName, phone, whatsappNumber, email, company, relation, matchedBy }], normalizedPhone }\` (oldest first, at most 20)
+
 #### POST /api/v1/contacts/create
-Create a new contact.
+Create a new contact. The phone (and whatsappNumber) is stored normalized (E.164 digits without "+"). When a contact the key can see already has the same phone or e-mail, the call answers **409** \`{ error, code: "duplicate", contactId, matchedBy }\` — use that contact; send \`allowDuplicate: true\` to create anyway. Optional \`Idempotency-Key\`.
 
 **Body:** preferredLanguage (v0.80, language code such as \`es\`/\`pt-BR\`, validated against the catalog and normalized; invalid → 400), firstName, lastName, email, phone, company, title, whatsappNumber, telegramUsername, tags, photoUrl, bio, linkedinUrl, instagramUrl, facebookUrl, twitterUrl, city, state, country, industry, companySize, cnpj, companyWebsite, preferredContactTime, deviceType, utmSource, acquisitionChannel, instagramFollowers, linkedinConnections, socialInfluenceScore, customFields
 
@@ -711,7 +740,7 @@ Get a single contact.
 #### POST /api/v1/contacts/update
 Update contact fields.
 
-**Body:** contactId (required), plus any contact fields to update. \`preferredLanguage\` (v0.80): language code, \`""\` clears it, invalid → 400. \`relation\`: contact type — \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\` mark the contact as NOT a customer (the AI attendant never replies or processes it, follow-ups and campaigns skip it, open leads are archived); \`customer\` brings it back as a lead (restores the most recent lead or creates one in the attendant's initial stage); \`null\` clears it. Changing \`relation\` needs \`contacts: edit\` and a HUMAN member key (AI member keys → 403); invalid value → 400. Emits \`contact.updated\`.
+**Body:** contactId (required), plus any contact fields to update. \`preferredLanguage\` (v0.80): language code, \`""\` clears it, invalid → 400. \`relation\`: contact type — \`personal\`, \`team\`, \`supplier\`, \`partner\`, \`automated\` mark the contact as NOT a customer (the AI attendant never replies or processes it, follow-ups and campaigns skip it, open leads are archived); \`customer\` brings it back as a lead (restores the most recent lead or creates one in the attendant's initial stage); \`null\` clears it. Changing \`relation\` needs \`contacts: edit\` and a HUMAN member key (agent keys → 403); invalid value → 400. Emits \`contact.updated\`.
 
 **Response:** \`{ success: true }\`
 
@@ -734,7 +763,9 @@ Get enrichment gaps for a contact (which fields are missing).
 #### GET /api/v1/conversations
 List conversations with cursor-based pagination.
 
-**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind (all optional)
+**Query params:** leadId, channel (whatsapp|telegram|email|webchat|internal|instagram|messenger), channelConfigId (one WhatsApp number, Facebook Page or Instagram account, from \`GET /conversations/channels\`), limit, cursor, kind, view (all optional). updatedSince = incremental sync (see **Incremental sync**; not combinable with the queue filters; raw rows, view is ignored)
+
+**Queue mode:** any of \`unread=true|false\`, \`assignedTo=me|unassigned|<memberId>\` (the conversation's assignee), \`order=lastMessage\`, \`archived=true|false\` lists the conversations ordered by the last message, newest first (page default 50, max 200; cannot be combined with leadId or channel → 400). \`view=compact\` returns only \`_id, kind, channel, channelConfigId, status, archived, leadId, leadTitle, contactId, contactName, contactRelation, assignedTo, leadAssignedTo, unreadCount, lastMessageAt, lastInboundAt, lastMessageDirection, lastMessagePreview (≤140), aiPaused, botSuspected, serviceWindowExpiresAt\`; \`view=full\` (the default) returns the same rows as before.
 
 \`kind\` selects which conversations come back: \`direct\` (the DEFAULT — 1:1 only,
 each with lead/contact/assignee), \`group\` (WhatsApp group rooms, which have no
@@ -748,22 +779,42 @@ group room.
 #### GET /api/v1/conversations/messages
 Get messages for a conversation. Works for a group room's conversation too (its id is \`group.conversationId\` from \`GET /api/v1/groups/get\`) — unlike the curated \`GET /api/v1/groups/messages\`, this returns the full message document, including \`metadata\`. On a group conversation, \`metadata.mediaDeferred\` marks an attachment the v0.62 media policy chose not to download (\`{ kind, mimeType?, filename?, fileLength?, expiresAt, reason: "policy", expired?, tooBig?, rejected? }\`) and \`metadata.mediaPurged\` marks one removed later by the storage cleanup job (\`{ at, kind }\`).
 
-**Query params:** conversationId (required)
+**Query params:** conversationId (required), limit (default 500, max 500), cursor (an invalid cursor is a 400)
+
+Pagination starts from the MOST RECENT messages: each page holds the latest messages not returned yet, in chronological order inside the page; pass \`nextCursor\` as \`cursor\` to read older ones. An unknown conversation, one from another organization or one outside the key's scope answers **404** \`Conversation not found\` (before, it answered 200 with an empty list and returned only the 500 OLDEST messages).
 
 When the translation module is on, messages may carry \`translatedText\` and \`metadata.translation\` (see "Automatic translation"). \`content\` is always the text that travelled the channel.
 
-**Response:** \`{ messages: [...] }\`
+**Response:** \`{ messages: [...], nextCursor, hasMore }\`
 
 #### POST /api/v1/conversations/send
 Send a message to a conversation. Supports file attachments and replying to (quoting) another message.
 
 **Body:** conversationId (required), content (required unless attachments given), contentType (default: text), isInternal (default: false), mentionedUserIds (optional), attachments (optional file ids), replyToMessageId (optional), language (optional, v0.80: \`"auto"\` translates to the conversation's language, \`"off"\` sends as written, or a language code such as \`es\` forces the outgoing language; absent = the conversation's own behaviour; ignored for internal notes and when the translation module is off)
 
-Also optional: \`notOnWhatsappAck\` (boolean) — when the gateway already said the contact's current number is NOT on WhatsApp (\`contacts.whatsappCheck\`), the call answers **409** \`{ error, code: 409, notOnWhatsapp: true }\` until it is resent with \`notOnWhatsappAck: true\` (explicit human acknowledgement; audited, high severity). The acknowledgement is refused (400) when the API key belongs to an AI member: a person must confirm. It also applies when the last messages to that number failed as "not found" (the number could not be marked).
+Also optional: \`notOnWhatsappAck\` (boolean) — when the gateway already said the contact's current number is NOT on WhatsApp (\`contacts.whatsappCheck\`), the call answers **409** \`{ error, code: 409, notOnWhatsapp: true }\` until it is resent with \`notOnWhatsappAck: true\` (explicit human acknowledgement; audited, high severity). The acknowledgement is refused (**403** \`{ code: "human_ack_required" }\`) when the API key acts as an agent (every AI member key; human keys created as agent): a person must confirm. It also applies when the last messages to that number failed as "not found" (the number could not be marked).
 
 Also optional: \`translation: { authoredText, sourceLang, targetLang, edited? }\` — for clients that translated the text themselves: \`content\` MUST already be the translated text, \`authoredText\` is what the author typed (stored as \`translatedText\`); malformed → 400. A per-message \`language\` code is stored in \`metadata.translationTarget\`. If translating the outgoing text fails, the message is stored with \`deliveryStatus: "failed"\` and \`metadata.deliveryError\` starting with "Tradução falhou: …" and nothing is sent.
 
-**Response:** \`{ success: true, messageId }\`
+Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins; 1 to 128 chars of letters, digits, \`. _ : -\`). Within 24 h, per organization and per API key member, the same key with the same data returns the FIRST message without sending again → **200** \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends. The MCP tool generates one per call.
+
+**Guards (customer-facing messages only; \`isInternal: true\` notes skip all of them).** Every refusal is a structured body \`{ error, code, ... }\`; nothing is stored:
+- Recipient opted out AND has not written since → **409** \`{ code: "opt_out", optOut: true }\` for any key. The suppression list is for starting contact, not for answering someone who wrote after opting out: when the conversation's last customer message is newer than the opt-out, the reply goes through with no ack. Otherwise resend with \`optOutAck: true\` only after a person confirms (audited, high severity). \`optOutAck\` from an agent key → **403** \`{ code: "human_ack_required" }\`.
+- Agent key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to a human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`; HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (not for the attendant's own key; to take over, assign the lead to yourself with \`POST /leads/assign\`, which turns the built-in attendant off for it, or pause the AI with \`POST /conversations/ai-pause\` if available).
+- \`notOnWhatsappAck\` from an agent key → **403** \`{ code: "human_ack_required" }\` (only a person confirms it).
+- Official WhatsApp (Cloud API) with the 24 h window closed (no customer message in the last 24 h) → **409** \`window_closed\` for any key: use \`POST /conversations/send-template\`. Bridge conversations have no window; a WhatsApp conversation whose channel cannot be resolved is treated as official (same rule as the app).
+- Agent key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per agent member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an agent key (every AI member key, and human keys created as agent) (on a conversation that already existed; a new one only counts toward the cap).
+
+**Response:** \`{ success: true, messageId, created }\` (201; 200 with \`created: false\` on an idempotent repeat)
+
+#### Inbox actions
+The same operations as the app buttons, on one conversation. Another organization's or an out-of-scope conversation → 404. The writes are audited with \`metadata.via: "api"\`.
+
+- **POST /api/v1/conversations/read** \`{ conversationId }\` (\`inbox: view_own\`) — zeroes the unread counter. **Response:** \`{ success, cleared }\`
+- **POST /api/v1/conversations/archive** \`{ conversationId, archived? }\` (\`inbox: reply\`; archived defaults to true, false unarchives). **Response:** \`{ success, archived, changed }\`
+- **POST /api/v1/conversations/assume** \`{ conversationId }\` (\`inbox: reply\`) — human member's key: the app's "Assume" (AI paused on the conversation, lead assigned to them) → \`mode: "assumed"\`; agent key (AI member, or a key with \`actsAs: "agent"\`): becomes the conversation's assignee without pausing the built-in attendant (needs the departments module, otherwise 400 explaining to use ai-pause or a handoff) → \`mode: "assigned"\`; refused with **409** \`{ code: "human_owns_conversation", ownerMemberId, nextStep }\` (nextStep: \`POST /leads/handoff\`) when another PERSON is the conversation's assignee, or the lead is with a person and the AI is paused. **Response:** \`{ success, mode, changed }\`
+- **GET /api/v1/conversations/ai-state?conversationId=** (\`inbox: view_own\`). **Response:** \`{ conversationId, mode: "auto"|"suggest"|"classify"|"off", paused, aiPausedUntil, leadAssignedTo, leadAssignedToType, conversationAssignedTo, handoffStatus, lastRun: { status, reason, at, afterLastInbound } | null }\`
+- **POST /api/v1/conversations/ai-pause** \`{ conversationId, paused? }\` (\`inbox: reply\`; paused defaults to true, false resumes). An agent key only resumes a pause an agent made: lead or conversation with a person, or a pause made by a person → **409** \`human_owns_conversation\` (same body as the send guard). Pause/resume by an agent key is audited as \`medium\`. **Response:** \`{ success, paused, changed }\`
 
 #### GET /api/v1/conversations/channels
 List the organization's active channel accounts: WhatsApp numbers that can start conversations (v0.66) and, when the Meta Messaging module is on, Instagram and Messenger accounts. Never exposes tokens, gateway URLs or Page/Instagram ids. Requires \`inbox: view_own\`.
@@ -781,9 +832,23 @@ Start a 1:1 WhatsApp conversation from the team side, without waiting for the co
 - Every 1:1 conversation hangs off a lead: the contact's most recent lead (and its WhatsApp conversation, unarchived) is reused; otherwise a lead is created on \`boardId\`/\`stageId\` (default: default board, first stage), assigned to the API key's team member (never to the AI attendant), source "Conversa iniciada pela equipe". An existing conversation is switched to the chosen number (\`channelSwitched\`).
 - \`content\` is accepted only on bridge. On Meta a new conversation is outside the 24h window, so the conversation opens empty and the first message must be a template via \`POST /conversations/send-template\`.
 - Instagram and Messenger accounts cannot be used here: a \`channelConfigId\` of those channels → 400 "Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro." (same for \`POST /conversations/send-template\` on their conversations).
-- Opted-out number → **409** \`{ error, code: 409, optOut: true }\` until the caller resends with \`optOutAck: true\` (explicit human acknowledgement; audited, high severity).
+- Opted-out number → **409** \`{ error, code: 409, optOut: true }\` until the caller resends with \`optOutAck: true\` (explicit human acknowledgement; audited, high severity). An agent key cannot give this acknowledgement: **403** \`{ code: "human_ack_required" }\` "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
+- Agent key with \`content\`: on a conversation that already existed the agent guards of \`POST /conversations/send\` apply (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`, structured body) and, new conversation or not, the first message counts toward the AI send cap (**429** \`send_cap\` with \`Retry-After\`). Nothing is created or changed when refused. Without \`content\` none of this applies.
 
 **Response (201):** \`{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }\`. **Errors:** 400 validation (PT-BR message), 403 permission, 409 opt-out.
+
+#### POST /api/v1/conversations/send-template
+Send an approved WhatsApp Cloud API (Meta) template to an existing conversation (re-engagement outside the 24h window). Requires \`inbox: reply\`.
+
+**Body:** conversationId, templateName, languageCode (all required, non-empty strings), components (optional array), optOutAck (optional boolean), idempotencyKey (optional; the \`Idempotency-Key\` header wins over the body field; 1 to 128 chars of letters, digits, \`. _ : -\`).
+
+**Behavior:**
+- Opt-out follows the same rule as \`POST /conversations/start\`: the contact's number (any Brazilian spelling, with or without the country code) in the opt-out list → **409** \`{ error, code: 409, optOut: true }\` and nothing is sent; resend with \`optOutAck: true\` to send anyway (explicit acknowledgement, audited with high severity). An agent key cannot give this acknowledgement: **403** \`{ code: "human_ack_required" }\` "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
+- Agent key: the agent guards and send cap of \`POST /conversations/send\` apply too (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`; **429** \`send_cap\` with \`Retry-After\`). The template reopens the window, it does not write over a person, the built-in attendant or a non-customer contact.
+- Idempotency (24 h per organization): the same key with the same data (conversation, template, language, components) returns the FIRST message without sending again → **200** with \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends.
+- Only WhatsApp conversations on the official (Meta) number: bridge → 400, Instagram/Messenger → 400, other channels → 400. A conversation of another organization (or outside the key member's portfolio) → 400 "Conversa não encontrada". Validation errors are always 4xx, so do not retry them.
+
+**Response:** 201 \`{ success: true, messageId, created: true }\` (sent) or 200 \`{ success: true, messageId, created: false }\` (idempotent replay). **Errors:** 400 validation (PT-BR message), 401/403 key, 409 opt-out or reused key, 429 rate limit.
 
 #### POST /api/v1/conversations/receive
 Inject an inbound message from a contact — for external bridges on any channel. Creates the contact and lead if they don't exist; idempotent per externalId.
@@ -792,12 +857,14 @@ Inject an inbound message from a contact — for external bridges on any channel
 
 **Response:** \`{ success: true, messageId, leadId, contactId }\`
 
+The message is stored with \`metadata.via: "api_receive"\` (whatever the body says). It is the API key's word, not proof that the customer wrote: it never reopens the official WhatsApp 24 h window, never lifts an opt-out ("the customer wrote after opting out") and never resets the agent send cap of \`POST /conversations/send\` — only messages that arrive through the connected channel do. It does not clear the "not on WhatsApp" mark either. An agent key (every AI member key, and human keys created as agent) on \`whatsapp\` (the default), \`instagram\` or \`messenger\` → **403** \`{ code: "human_ack_required", humanRequired: true, nextStep }\`: messages on those channels come in through the connected channel. On other channels an agent key may record the message, but it does not wake the built-in AI attendant.
+
 ### Handoff Endpoints
 
 #### GET /api/v1/handoffs
 List handoffs with cursor-based pagination. Each item includes \`conversationId\` (the source conversation; \`null\` when it cannot be resolved), \`title\` (the lead title, or the WhatsApp group name for a handoff raised inside a room), \`isGroup\` (true when the handoff has no lead because it came from a group) and, since v0.65, \`origin\` (see the Handoff model; \`bot_suspect\` = the anti-bot guardrail stopped the AI and wants a human to check whether the other side is a real person; \`ai_budget\` = the month's AI cap was exceeded and a person must answer — both set only by the internal core).
 
-**Query params:** status (pending, accepted, rejected, canceled), limit, cursor (all optional)
+**Query params:** status (pending, accepted, rejected, canceled), conversationId, leadId, since (created OR resolved from this instant, epoch ms or ISO; ascending by that change), limit, cursor (all optional)
 
 **Response:** \`{ handoffs: [...], nextCursor, hasMore }\`
 
@@ -855,10 +922,10 @@ Draft/canceled/completed only (campaigns:full). **Body:** campaignId
 Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` (the group those numbers came from — kept for the per-group report) + one of: \`entries: [{ phone, name?, vars? }]\` (≤500) — or \`csv\` (text ≤5 MB) / \`fileId\` (uploaded with fileType import_file) with \`mapping: { phone, name?, email?, company?, varsColumns? }\` and \`dryRun\`. Without mapping the CSV call returns headers + suggestedMapping. **Response:** \`{ success, added, invalid, duplicates, suppressed, existingContacts?, preview? }\`
 
 #### POST /api/v1/campaigns/launch
-**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`
+**Body:** campaignId, consentAck (required true), bridgeRiskAck (required true on bridge), newNumberRiskAck (required true when safe-defaults returns newNumberRisk — bridge number connected < 3 days ago), groupMembersDmAck (required true when \`audience.source = "group_members"\` — direct-messaging people who never contacted the business), overrideAck + overrideWord "ENTENDO" (only when limits exceed the safe defaults), tierAtLaunch, templateQualityAtLaunch. **Response:** \`{ success, status: "running"|"scheduled", warnings, estimatedCostUsd }\`. Launching is an act of a PERSON: an agent key (every AI member key, and human keys created as agent) is refused with **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (the agent leaves the draft ready and asks a human to launch it in the app).
 
 #### POST /api/v1/campaigns/pause · POST /api/v1/campaigns/resume · POST /api/v1/campaigns/cancel · POST /api/v1/campaigns/retry-failed
-**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors, canceled) → \`{ requeued }\`.
+**Body:** campaignId (+ reason on pause). retry-failed re-queues eligible failures (131049 elapsed, network errors) → \`{ requeued, resumeRequired, pauseCode? }\`. Allowed on \`completed\` (the campaign goes back to running; the channel must be active and the account not read-only, otherwise 400 and nothing is re-queued) and \`paused\` (failures go back to the queue but the campaign STAYS paused: \`resumeRequired: true\`, call \`/campaigns/resume\` to send; when the pause is \`pauseCode: "plan_quota"\` the monthly job resumes it by itself, so \`resumeRequired: false\` and \`pauseCode\` is returned). A \`canceled\` campaign → 400 (duplicate it to send again); running/scheduled → 400. Resuming, retrying a \`completed\` campaign (it sends again) and retrying one paused with \`pauseCode: "plan_quota"\` (it resumes by itself) are acts of a PERSON: an agent key → **403** \`{ code: "human_ack_required" }\`; pausing, canceling and retrying another \`paused\` campaign stay available to it.
 
 ### Opt-out (suppression) Endpoints
 
@@ -869,7 +936,7 @@ Add recipients to a DRAFT. **Body:** campaignId, optional \`sourceGroupChatId\` 
 **Body:** phone or contactId, reason. Idempotent. **Response:** \`{ success, optOutId }\` (201)
 
 #### DELETE /api/v1/opt-outs
-**Query params:** optOutId. campaigns:full; audited as high.
+**Query params:** optOutId. campaigns:full; audited as high. An act of a PERSON: an agent key → **403** \`{ code: "human_ack_required" }\`.
 
 ### WhatsApp Template Endpoints (Meta Cloud API)
 
@@ -896,7 +963,7 @@ WhatsApp groups are available on **bridge channels only** (the unofficial gatewa
 **Query params:** groupChatId (required), limit (default 50, max 200). **Response:** \`{ messages: [{ _id, direction, content, contentType, deliveryStatus, readBy, mentions, senderName, senderPhone, senderLid, senderContactId, senderContactName, transcriptText, imageDescription, createdAt }] }\` — NEWEST first. The author of an inbound group message is a member, not a team member: \`senderName\` comes from their WhatsApp PushName. This shape is a curated projection and does **not** include \`metadata\` — to see whether a given attachment was deferred by the media policy (\`metadata.mediaDeferred\`) or later purged (\`metadata.mediaPurged\`, v0.62), call \`GET /api/v1/conversations/messages\` with the same conversation (its id is \`group.conversationId\` from \`/groups/get\`), which returns the full message document.
 
 #### POST /api/v1/groups/send
-Send a message in a FOLLOWED group. **Body:** groupChatId (required), content (or attachments), contentType, mentions (JIDs of mentioned members → \`ContextInfo.MentionedJID\`), replyToMessageId, attachments. The "@name" in the text is your choice; \`mentions\` is what makes WhatsApp highlight and notify. Same send path as \`/conversations/send\` (pacing, webhook \`message.sent\`, dispatch). **Response:** \`{ success: true, messageId, conversationId }\` (201)
+Send a message in a FOLLOWED group. **Body:** groupChatId (required), content (or attachments), contentType, mentions (JIDs of mentioned members → \`ContextInfo.MentionedJID\`), replyToMessageId, attachments. The "@name" in the text is your choice; \`mentions\` is what makes WhatsApp highlight and notify. Same send path as \`/conversations/send\` (pacing, webhook \`message.sent\`, dispatch), including the optional \`idempotencyKey\` / \`Idempotency-Key\` (200 \`created: false\` on a repeat, 409 \`idempotency_key_reused\` with other data) and the AI send cap (429 \`send_cap\`, \`Retry-After\`; "a customer reply" is any message from someone else in the room). **Response:** \`{ success: true, messageId, conversationId, created }\` (201)
 
 #### POST /api/v1/groups/monitor
 Start or stop following a group. Following creates the group conversation in the inbox; unfollowing ARCHIVES it (the history already ingested is never deleted). **Body:** groupChatId, monitored (boolean). Requires \`settings: manage\`. **Response:** \`{ success, groupChatId, monitored }\`
@@ -915,19 +982,19 @@ A scheduled group post is "every day at noon the assistant posts in group X". It
 **Query params:** groupPostId. **Response:** \`{ post: { ...post, scheduleText, targets: [{ groupChatId, subject, jid, monitored, left }], channel } }\`
 
 #### POST /api/v1/group-posts/create
-Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), schedule (\`{ timezone, times: ["12:00"], days?: [1..7], startAt?, endAt?, jitterMinutes? }\`), content (\`{ kind: "library", library: { items: [{ text, attachmentFileIds? }], order: "sequential"|"random", noRepeatWindow? } }\` or \`{ kind: "ai", ai: { prompt, persona?, customPersona?, requiresApproval?, generateMinutesBefore?, onMissedApproval? } }\`). AI content requires the organization's AI and the group AI switch to be on; \`requiresApproval: false\` additionally requires \`campaigns: full\`. **Response:** \`{ success, groupPostId }\` (201)
+Create a DRAFT. **Body:** name, groupChatIds (all followed, same channel), schedule (\`{ timezone, times: ["12:00"], days?: [1..7], startAt?, endAt?, jitterMinutes? }\`), content (\`{ kind: "library", library: { items: [{ text, attachmentFileIds? }], order: "sequential"|"random", noRepeatWindow? } }\` or \`{ kind: "ai", ai: { prompt, persona?, customPersona?, requiresApproval?, generateMinutesBefore?, onMissedApproval? } }\`). AI content requires the organization's AI and the group AI switch to be on; \`requiresApproval: false\` additionally requires \`campaigns: full\`, and so does \`onMissedApproval: "send"\` (the pending text is published unapproved when the deadline passes); without it → 403. **Response:** \`{ success, groupPostId }\` (201)
 
 #### POST /api/v1/group-posts/update
-**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval.
+**Body:** groupPostId + any of name, groupChatIds, schedule, content. An active post is rescheduled on the spot; changing the content invalidates any text waiting for approval. With \`campaigns: manage\` only: on an ACTIVE post you may rename (sending the same groupChatIds/schedule/content back is fine), but really changing groups, schedule or content → 403 (pause it first or ask someone with \`campaigns: full\`); setting AI content with \`onMissedApproval: "send"\` (on any status) also needs \`full\`. Drafts and paused posts stay fully editable with \`manage\`, but when someone without \`full\` really changes groups, schedule or content of a post that was already activated, the post is flagged \`reactivationRequired: true\` and resuming it (\`/group-posts/activate\`) then needs \`full\` (403 "esta publicação foi alterada depois de pausada…"); activating clears the flag. Renaming does not flag. With an agent key (every AI member key, and human keys created as agent), really changing groups, schedule or content of an ACTIVE post → **403** \`{ code: "human_ack_required" }\` even with \`campaigns: full\` (pause it and leave the change ready for a person to reactivate).
 
 #### POST /api/v1/group-posts/activate
-**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`.
+**Body:** groupPostId. Re-validates every target (someone may have stopped following the room) and the schedule. Audited as \`high\`. Requires \`campaigns: full\`. An act of a PERSON (first activation and resuming): an agent key → **403** \`{ code: "human_ack_required" }\`.
 
 #### POST /api/v1/group-posts/pause
 **Body:** groupPostId, reason (optional).
 
 #### POST /api/v1/group-posts/approve · POST /api/v1/group-posts/reject
-Decide on the AI text waiting for review. **Body:** groupPostId (+ editedText on approve, reason on reject).
+Decide on the AI text waiting for review. **Body:** groupPostId (+ editedText on approve, reason on reject). Approving is the human check on that text: an agent key → **403** \`{ code: "human_ack_required" }\` with or without \`editedText\`; rejecting stays available to it.
 
 ### Reference Endpoints
 
@@ -980,7 +1047,7 @@ Note (P1): task responses from every GET/list endpoint below now include the raw
 #### GET /api/v1/tasks
 List tasks with optional filters and cursor-based pagination.
 
-**Query params:** status, priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor (all optional)
+**Query params:** status (pending, in_progress, completed, cancelled), priority, assignedTo, leadId, contactId, type, activityType, dueBefore, dueAfter, limit, cursor, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**). Task dates (\`dueDate\`, \`recurrence.endDate\`, \`dueBefore\`, \`dueAfter\`) accept unix time in MILLISECONDS (a number below 1e11 looks like seconds and is a 400; decimals are truncated) or an ISO 8601 string. With \`Z\` or an offset (\`2026-12-14T15:00:00-03:00\`) it is that instant. WITHOUT an offset (\`2026-12-14T15:00\`) it is read in the ORGANIZATION's timezone (\`settings.timezone\`). A date alone (\`2026-12-14\`) means 23:59 of that day in the organization's timezone — what the app stores when a due date is picked without a time. Impossible dates (\`2026-02-30\`), a time that does not exist in that timezone (daylight-saving gap) and anything else are a 400; a date is never silently ignored.
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 
@@ -992,14 +1059,16 @@ Get a single task.
 **Response:** \`{ task: {...} }\`. Since v0.60, the task document also carries an \`aiFollowUp\` field (\`null\` when the task is not an AI follow-up): \`{ status: "scheduled"|"queued"|"drafted"|"done"|"not_needed"|"needs_human"|"canceled", dueAt, note: string|null, reason: string|null, chainIndex, conversationId, agentMemberId }\`. This means the AI attendant that owns the task is going to re-read the conversation and act on it (send a message, or decide none is needed) at \`dueAt\` — a bot editing \`dueDate\`/\`assignedTo\` on such a task is changing when/whether a customer gets contacted, not just reassigning busywork. Scheduling or resolving a follow-up is app/attendant-only for now — there is no write endpoint for \`aiFollowUps\` yet.
 
 #### GET /api/v1/tasks/my
-Get the authenticated agent's pending and in-progress tasks.
+Get the authenticated agent's pending and in-progress tasks, most urgent first.
+
+**Query params:** limit (optional, max 500)
 
 **Response:** \`{ tasks: [...] }\`
 
 #### GET /api/v1/tasks/overdue
-List overdue tasks (due date in the past, status pending/in_progress).
+List overdue tasks (due date in the past, status pending/in_progress), most recently overdue first (due date desc). Tasks without a due date never appear.
 
-**Query params:** limit, cursor (optional)
+**Query params:** limit (1 to 500, default 200), cursor (optional, the \`nextCursor\` of the previous page; a malformed cursor, including one from before this order, → 400: restart without cursor)
 
 **Response:** \`{ tasks: [...], nextCursor, hasMore }\`
 
@@ -1021,11 +1090,11 @@ Create a new task or reminder.
 | priority | string | no | low, medium, high, urgent (default: medium) |
 | activityType | string | no | todo, call, email, follow_up, meeting, research |
 | description | string | no | Detailed description |
-| dueDate | number | no | Due date (timestamp ms) |
+| dueDate | number \\| string | no | Due date: ms or ISO 8601; without offset = organization timezone; date alone = 23:59 there (see GET /tasks) |
 | leadId | Id | no | Associated lead |
 | contactId | Id | no | Associated contact |
 | assignedTo | Id | no | Team member to assign |
-| recurrence | object | no | {pattern, endDate?} |
+| recurrence | object | no | {pattern, endDate?} (endDate: same date rules as dueDate) |
 | checklist | array | no | [{id, title, completed}] |
 | tags | string[] | no | Tags |
 
@@ -1034,7 +1103,7 @@ Create a new task or reminder.
 #### POST /api/v1/tasks/update
 Update task fields.
 
-**Body:** taskId (required), title, description, priority, activityType, dueDate, tags
+**Body:** taskId (required), title, description, priority, activityType, dueDate (same date rules as GET /tasks), tags, checklist (\`[{id, title, completed}]\`, replaces the whole list), assignedTo (team member id: if already an assignee nothing changes and the other assignees are kept; otherwise it becomes the single assignee, same rule as \`POST /tasks/assign\`; \`null\` = no assignee; omitted = unchanged; an invalid id or a member that cannot be assigned is a 400 whose message starts with \`assignedTo\`). Everything is applied in one transaction: an invalid assignee fails the whole call.
 
 **Response:** \`{ success: true }\`
 
@@ -1163,7 +1232,7 @@ Mark a scheduled calendar event as cancelled.
 
 ### Scheduling Endpoints (Agenda v2)
 
-Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`); keys of AI members can read but writing is \`403 "Chaves de agentes de IA só leem a agenda por esta API"\`.
+Appointments for services that use resources (people, rooms, equipment), with the SAME rules as the app screens (capacity, hours, buffers, closures, notice). The organization needs the optional **Scheduling** module on: otherwise every route answers \`400 { error: "Módulo não habilitado: Agenda" }\`. The key's member is the actor (origin \`api\`). An **agent key** (\`key.actsAs = agent\` in \`GET /me\`; always for AI members) books, reschedules and cancels under the SAME policy as the built-in AI: \`organization.agenda.aiBookingMode\` off = 403, propose = created as \`pending_approval\` for the team to approve, auto = booked; reschedule/cancel need \`aiChangesEnabled\` (off = \`409 { code: "agent_policy", reason: "mudancas_desligadas" }\`) and a refusal by the AI change rules is \`409 { code: "agent_policy", reason }\`; a \`contactId\`/\`leadId\` different from the conversation's = 409 \`agent_policy\` (\`outro_contato\`/\`outro_lead\`). Send the customer's 1:1 \`conversationId\` (contact and lead come from it); \`force\`, \`fromAppointmentId\` and \`companions\` are refused. Person-only (agent key = 403): status changes, undo, changing resources, closing/reopening resources and resolving conflicts.
 
 **Permissions model.** The key's own permissions apply (when stored on the key; otherwise the member's), the same on reads and writes; a key can never do more than it declares, and closing the whole agenda needs \`agenda: manage\`. **Limits (read cost):** appointment lists span at most 31 days per request (400 above; paginate with \`cursor\`), slots default to a 3-day window (max 7), \`pending\` takes \`limit\` (default 20, max 50 per section); a query that exceeds the server read cap is a 400 asking to narrow the window/resources. Appointment rows are an API projection (no \`organizationId\`, \`_creationTime\`, \`blockStart/End\`, \`createdBy\`).
 
@@ -1194,6 +1263,8 @@ Appointments for services that use resources (people, rooms, equipment), with th
 **\`conversationId\` in appointments.** Appointment reads (\`GET /scheduling/appointments\`, \`/appointments/get\`, \`/pending\`) OMIT \`conversationId\` when the key's member can see the appointment but not its conversation (its own professional slot for a customer outside its portfolio under owner-scoped access, or a member without \`inbox\` access). Treat the field as optional; its absence does not mean the appointment has no conversation.
 
 **Slots.** A key with \`agenda: edit\` or higher gets the staff audience (\`resourceNames\`, \`reasons\`, \`reasonCodes\`, \`score\`); lower keys get the same times with those fields empty. Slot = \`{ startTime, endTime, localDate, label, resourceIds, resourceNames, score, reasons, reasonCodes, startsAt, startsAtLocal, endsAt, endsAtLocal, timezone }\`. \`reasonCodes\` (staff audience): \`ADJACENT\`, \`ADJACENT_BEFORE\`, \`ADJACENT_AFTER\`, \`EDGE_OF_DAY\`, \`DEAD_GAP\`, \`NEW_RESOURCE\`, \`EARLY\`, \`BALANCE\`, \`PREFERENCE\`. \`reason\` ≠ \`ok\` explains an empty list: \`service_unavailable\`, \`no_matching_resource\`, \`unverifiable\` (a read cap stopped it from being checked safely: the time is NOT offered), \`appointment_unavailable\`. A slot is a hint, not a lock: another booking can take it before you book, so handle the 409 below.
+
+**Reads (0.8.0).** \`GET /scheduling/appointments/get\` adds \`customerNotices[]\` and \`reminders[]\` (up to 5 each, \`delivery: sent | failed | pending\`) and, for a group, \`party { size, siblings[] }\` plus \`partyNeedsResolve\`; lists do not carry delivery. Any appointment projection (list, detail, approvals, pending) carries \`expired: true\` for a pending proposal whose deadline or start passed. \`book\` and \`preview\` accept \`fromAppointmentId\` ("book again"): without \`conversationId\` it inherits the origin's conversation, and the customer only when \`contactId\` is omitted or the same; unknown, other-org or invisible origin = 404; ignored when \`rescheduleAppointmentId\` is sent.
 
 **Group booking.** \`companions: [{ guestName, resourceIds? }]\` (1 to 3) books the main person plus companions all-or-nothing (e.g. a couple in a double room); idempotent per group; the response adds \`appointmentIds\` and \`partySize\`.
 
@@ -1253,17 +1324,36 @@ Save file metadata after uploading to storage.
 - Free tier: 1GB total storage, 100 uploads/day
 - Pro tier: 10GB total storage, 1000 uploads/day
 
-**Response:** \`{ success: true, fileId }\`
+The size and type that count are the REAL ones of the uploaded blob (the declared \`size\`/\`mimeType\` are only a fallback); over the limit or not an allowed type → 400 and the uploaded blob is deleted. \`leadId\`/\`contactId\`/\`messageId\` of another organization → 404.
 
-#### GET /api/v1/files/:id/url
-Get download URL for a file.
+**Response:** \`{ success: true, fileId, size, mimeType }\`
 
-**Response:** \`{ url }\` (URL expires after a short time)
+#### GET /api/v1/files/url
+Get a download URL for a message attachment, lead document or contact photo. **Query params:** fileId (required). Any other file type, another organization's or out-of-scope file → 404. A message attachment also needs \`inbox: view_own\` on the key's effective permissions (without it → the same 404).
 
-#### DELETE /api/v1/files/:id
-Delete a file and its metadata.
+**Response:** \`{ fileId, url }\` — the URL works for as long as the file exists and needs no API key: treat it as a secret.
 
-**Response:** \`{ success: true }\`
+#### POST /api/v1/files/delete
+Delete a file the API uploaded. **Body:** \`{ fileId }\` (required). Requires \`leads: edit_own\`; a lead document of a lead assigned to someone else also follows "own × everyone's" (403). Only the types the API uploads: a message attachment NOT yet used in a message (also needs \`inbox: view_own\`), a lead document or a contact photo. An attachment already in a conversation message → **409** \`{ code: "file_in_message" }\` (the message would lose it). Another type, another organization, out of the key's scope, or deleted already → **404** \`File not found\` (deleting twice is a 404). The blob is removed only when no other file row shares it. Audited with the key id.
+
+**Response:** \`{ success: true, fileId, deleted: true }\`
+
+The \`/files/:id\` and \`/files/:id/url\` forms of older docs never matched (the Convex router has no path parameters) and were removed: use \`POST /files/delete\` and \`GET /files/url?fileId=\`.
+
+### Human approval request
+
+#### POST /api/v1/approvals/request
+For an act only a person may do (the server refused it, or a decision is needed). **Body:** \`{ kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom", entityId?, note }\` — entityId is required except for custom (campaign, group post, contact; custom also accepts a lead, conversation or task). Requires \`inbox: reply\`. Notifies the active human members holding the level of the act (campaign kinds: \`campaigns: full\`; custom: \`inbox: reply\`) AND who can see the item (portfolio), with a link to the item in the app, and writes an audit entry (\`entityType: "approval_request"\`). The \`note\` (URLs removed) shows only in the app's bell and the audit; push and Telegram carry a fixed title. It performs nothing: the human decides in the app. Limits: one request per actor + kind + item per hour (custom without an item: 3 per hour) and 10 per actor per hour in total → **429** \`{ code: "approval_throttled", retryAfterSeconds }\` with \`Retry-After\`. Item of another organization → 404.
+
+**Response (201):** \`{ success, kind, entityType, entityId, path, notified, warning? }\` (\`warning\` when nobody could be notified)
+
+### Idempotency on creates
+\`POST /leads/create\`, \`/inbound/lead\`, \`/contacts/create\`, \`/tasks/create\`, \`/campaigns/create\`, \`/activities\` and \`/calendar/events/create\` accept an optional \`Idempotency-Key\` header (or \`idempotencyKey\` in the body; 1–128 chars of \`A-Za-z0-9._:-\`, else 400). Within 24 h, per key + actor: the same body returns the first successful answer again with \`replayed: true\` and header \`Idempotent-Replayed: true\`; a different body → 409 \`idempotency_key_reused\`; the first call still running → 409 \`idempotency_in_progress\`. A failed call releases the key. Without the header nothing changes.
+
+### Request validation
+A body that is not valid JSON → **400** \`Invalid JSON body\` on every route. An invalid \`limit\` (not a number, zero or negative) → **400**; above the maximum it is capped. Argument errors name the field (\`Invalid value for <field>: …\`).
+
+**Invalid cursor → 400 on every list.** A \`cursor\` that is not the \`nextCursor\` of the same list (corrupted, truncated, from another list or another sort) → **400** \`{ "error": "Invalid cursor: …", "code": "invalid_cursor" }\` on \`GET /leads\`, \`/contacts\`, \`/conversations\` (list and queue), \`/conversations/messages\`, \`/handoffs\`, \`/activities\`, \`/audit-logs\`, \`/tasks\`, \`/tasks/overdue\`, \`/tasks/comments\`, \`/calendar/events\`, \`/scheduling/appointments\`, \`/campaigns/recipients\`, \`/opt-outs\` (and \`after\` on \`/events\`). Before 0.8.0 the first six answered 200 with an empty list and \`hasMore: false\`, which looks like the end of the list. Restart without \`cursor\`.
 
 ### Dashboard Endpoint
 
@@ -1443,13 +1533,13 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 ### Getting Started
 1. Install the MCP server: \`npx hnbcrm-mcp\` (set HNBCRM_API_URL and HNBCRM_API_KEY env vars)
 2. Copy the skill: \`cp -r .claude/skills/hnbcrm/ ~/.your-agent/skills/hnbcrm/\`
-3. The agent reads SKILL.md and bootstraps by calling \`crm_list_team\` and \`crm_list_boards\`
+3. The agent reads SKILL.md and bootstraps by calling \`crm_whoami\`, \`crm_list_team\` and \`crm_list_boards\`
 
 ---
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 87 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 117 tools for AI agents:
 
 ### Lead Management
 
@@ -1458,27 +1548,29 @@ List leads with optional filters.
 - **boardId** (string, optional): Filter by board
 - **stageId** (string, optional): Filter by stage
 - **assignedTo** (string, optional): Filter by assigned team member
+- **contactId** (string, optional): Only the leads of this contact
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_lead
 Get a single lead by ID.
 - **leadId** (string, required): The lead ID
 
 #### crm_create_lead
-Create a new lead via inbound endpoint.
+Create a lead for internal work via \`POST /api/v1/leads/create\`: never sends anything to the customer. Search first with \`crm_find_contact\`.
 - **title** (string, required): Lead title
-- **contact** (object, optional): Contact info {firstName, lastName, email, phone, company}
-- **value** (number, optional): Deal value
-- **priority** (string, optional): low, medium, high, urgent
-- **temperature** (string, optional): cold, warm, hot
-- **tags** (string[], optional): Tags
-- **customFields** (object, optional): Custom field values
-- **message** (string, optional): Initial message
-- **channel** (string, optional): Message channel
+- **contactId** (string, optional) or **contact** (object, optional): {firstName, lastName, email, phone, company}; an existing contact with the same phone/e-mail is reused
+- **boardId**, **stageId**, **assignedTo** (string, optional)
+- **value**, **currency**, **priority**, **temperature**, **tags**, **customFields**, **sourceId** (optional)
+- **note** (string, optional): Internal note on the lead timeline
+- **idempotencyKey** (string, optional): generated per call when omitted
 
 #### crm_update_lead
 Update lead fields.
 - **leadId** (string, required): The lead ID
-- **title, value, priority, temperature, tags, customFields, sourceId** (optional)
+- **title, value, priority, temperature, tags, customFields, sourceId, qualification** (optional)
+
+#### crm_list_lead_sources
+List the lead sources configured for the organization (the valid values for a lead's source). Same as \`GET /api/v1/lead-sources\`.
 
 #### crm_delete_lead
 Delete a lead.
@@ -1498,6 +1590,7 @@ Assign or unassign a lead.
 
 #### crm_list_contacts
 List all contacts in the organization.
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_contact
 Get a single contact by ID.
@@ -1523,6 +1616,10 @@ Add enrichment data to a contact from an external source.
 Identify missing/enrichable fields on a contact.
 - **contactId** (string, required): The contact ID
 
+#### crm_find_contact
+Exact lookup by phone (any format) and/or e-mail — search before you create. Same as \`GET /api/v1/contacts/lookup\`.
+- **phone** (string, optional), **email** (string, optional)
+
 #### crm_search_contacts
 Search contacts by name, email, company, or other text fields.
 - **query** (string, required): Search text
@@ -1531,9 +1628,20 @@ Search contacts by name, email, company, or other text fields.
 ### Conversations
 
 #### crm_list_conversations
-List conversations, optionally filtered by lead or account.
+The inbox queue: use \`unread=true\` and \`assignedTo=me|unassigned|<id>\` (newest message first); compact rows by default (\`view: "full"\` for the full rows).
 - **leadId** (string, optional): Filter by lead
 - **channelConfigId** (string, optional): Filter by account (WhatsApp number, Facebook Page or Instagram account)
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
+- **unread** (boolean), **assignedTo** (string), **archived** (boolean), **view** (compact|full), **limit**, **cursor** (optional)
+
+#### crm_mark_conversation_read / crm_archive_conversation / crm_assume_conversation / crm_get_conversation_ai_state / crm_pause_conversation_ai
+The inbox actions (see "Inbox actions"): **conversationId** (required); \`archived\` / \`paused\` (boolean, optional, default true). Check \`crm_get_conversation_ai_state\` before answering so you never reply on top of the built-in AI.
+
+#### crm_upload_file / crm_get_file_url / crm_delete_file
+Upload \`base64\` + \`name\`, or a local file ONLY when \`HNBCRM_UPLOAD_DIR\` is set (regular, non-hidden file inside it; closed by default against prompt injection); type from the extension, checked before sending (limit \`HNBCRM_MAX_UPLOAD_BYTES\`, 16 MB default; content never logged). Get a \`fileId\` to send with \`crm_send_message\` \`attachments\`; read the download URL of an attachment, lead document or contact photo (treat it as a secret). \`crm_delete_file\` (**fileId**) deletes one of those (\`POST /api/v1/files/delete\`); an attachment already used in a message = 409 \`file_in_message\`, deleting again = 404.
+
+#### crm_request_human_approval
+When the server refuses an act only a person may do: \`POST /api/v1/approvals/request\` (**kind**, **entityId**, **note**). Notifies who can decide and see the item; never performs the act; one request per item per hour, 10 per hour in total.
 
 #### crm_list_whatsapp_channels
 List the organization's active channel accounts (WhatsApp numbers with canStart true; Instagram/Messenger accounts with canStart false). Despite the name it also lists Meta accounts so you can pick a \`channelConfigId\` to filter conversations; only WhatsApp entries can start conversations. Same as \`GET /api/v1/conversations/channels\`.
@@ -1549,10 +1657,17 @@ Start a 1:1 WhatsApp conversation (same semantics as \`POST /api/v1/conversation
 - **optOutAck** (boolean, optional): Set ONLY after a human confirmed contacting an opted-out number
 
 #### crm_get_messages
-Get messages for a conversation. Also works for a WhatsApp group room's conversation (its id is \`group.conversationId\` from \`crm_get_group\`); on a group, \`metadata.mediaDeferred\`/\`metadata.mediaPurged\` mark an attachment the media policy skipped or later purged (v0.62) — \`crm_list_groups\`/\`crm_get_group\` do not expose this, it only shows up here (full message document) or in the app.
+Get messages for a conversation, MOST RECENT first, paginated: **limit** (default 50, max 200) and **cursor** (the \`nextCursor\` of the previous page, to read older messages); returns \`{ messages, hasMore, nextCursor }\`, chronological inside each page. An unknown conversation is a 404. Also works for a WhatsApp group room's conversation (its id is \`group.conversationId\` from \`crm_get_group\`); on a group, \`metadata.mediaDeferred\`/\`metadata.mediaPurged\` mark an attachment the media policy skipped or later purged (v0.62) — \`crm_list_groups\`/\`crm_get_group\` do not expose this, it only shows up here (full message document) or in the app.
 - **conversationId** (string, required): The conversation ID
+- **limit** (number, optional), **cursor** (string, optional)
 
 Messages may include \`translatedText\` (the team-language version) and \`metadata.translation\` (v0.80, translation module). \`content\` is always the text that travelled the channel with the customer, in the customer's language.
+
+#### crm_send_template_message
+Send an approved Meta (Cloud API) WhatsApp template into an existing conversation (Meta channels only), to re-engage a customer outside the 24h window. Sends a real message and may be billed: only when a human wants it. Same as \`POST /api/v1/conversations/send-template\`.
+- **conversationId**, **templateName**, **languageCode** (required), **components** (optional)
+- **idempotencyKey** (required in the tool; 1-128 chars of \`A-Za-z0-9._:-\`): reuse it to retry the same send; the same key with other data is 409 \`idempotency_key_reused\`
+- **optOutAck** (optional): a number in opt-out is 409 \`optOut: true\`; set it only after a human confirmed (agent keys cannot)
 
 #### crm_send_message
 Send a message to a conversation.
@@ -1575,6 +1690,8 @@ Request a handoff for a lead.
 #### crm_list_handoffs
 List handoff requests, optionally filtered by status. Each item carries \`origin\` (human, ai_keyword, ai_tool, ai_failure, bot_suspect, ai_budget — the last two are set only by the internal core).
 - **status** (string, optional): Filter by status (pending, accepted, rejected, canceled)
+- **conversationId** / **leadId** (string, optional): Only the handoffs of one conversation / lead
+- **since** (number | string, optional): Created OR resolved from this instant, ascending
 
 #### crm_accept_handoff
 Accept a pending handoff request.
@@ -1588,11 +1705,17 @@ Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the o
 
 ### Pipeline & Reference Data
 
+#### crm_whoami
+Who am I: organization, member, key (actsAs, readOnly), effective permissions and rate limits (GET /api/v1/me). Call it first.
+
 #### crm_list_boards
 List all pipeline boards with their stages.
 
 #### crm_list_team
 List all team members in the organization.
+
+#### crm_list_field_definitions
+List the organization's custom fields (keys, types, options) — read before filling \`customFields\`.
 
 #### crm_get_dashboard
 Get pipeline analytics and summary statistics.
@@ -1615,6 +1738,7 @@ Log an activity on a lead (note, call, or email).
 
 #### crm_list_tasks
 List tasks with optional filters.
+- **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 - **status** (string, optional): Filter by status (pending, in_progress, completed, cancelled)
 - **priority** (string, optional): Filter by priority
 - **assignedTo** (string, optional): Filter by assigned team member
@@ -1633,7 +1757,11 @@ Get a single task by ID.
 Get the authenticated agent's pending and in-progress tasks, sorted by urgency.
 - **limit** (number, optional): Max results
 
-Note: overdue tasks and task assignment are REST-only (\`GET /api/v1/tasks/overdue\`, \`POST /api/v1/tasks/assign\`) — there is no \`crm_get_overdue_tasks\` or \`crm_assign_task\` MCP tool.
+#### crm_assign_task
+Assign a task to a team member, or unassign it by omitting **assignedTo**. **taskId** (required). The API does not tell your own tasks from other people's: reassign someone else's only when a human asked.
+
+#### crm_list_overdue_tasks
+Open tasks past their due date, most recently overdue first. **limit** (default 200, max 500), **cursor** (the returned \`nextCursor\`). Members restricted to their own portfolio see only their own.
 
 #### crm_search_tasks
 Search tasks by text.
@@ -1657,7 +1785,7 @@ Create a new task or reminder.
 #### crm_update_task
 Update task fields.
 - **taskId** (string, required): The task ID
-- **title, description, priority, activityType, dueDate, tags** (optional)
+- **title, description, priority, activityType, dueDate, tags, checklist, assignedTo** (optional). \`assignedTo\` is applied (\`null\` removes the assignee); \`dueDate\` accepts epoch ms or ISO 8601 (an ISO date without offset is read in the organization's timezone, a date alone means 23:59 there)
 
 #### crm_complete_task
 Mark a task as completed.
@@ -1762,7 +1890,7 @@ List appointments of a day or date range (stable cursor).
 - **from** (string, required), **to** (string, optional), **status**, **limit**, **cursor** (optional)
 
 #### crm_get_appointment
-Get one appointment with open conflicts and status history. **appointmentId** (string, required)
+Get one appointment with open conflicts and status history. **appointmentId** (string, required). Also returns \`customerNotices[]\` and \`reminders[]\` with \`delivery\` (\`sent\`, \`failed\` or \`pending\`; only \`sent\` means the customer was told) and, for a group, \`party { size, siblings[] }\` and \`partyNeedsResolve\`. A pending proposal that ran out of time carries \`expired: true\`.
 
 #### crm_list_scheduling_pending
 Approvals, open conflicts, appointments without an outcome and one-tap suggestions. No parameters.
@@ -1770,7 +1898,7 @@ Approvals, open conflicts, appointments without an outcome and one-tap suggestio
 #### crm_preview_appointment
 Dry run of a booking: resource plan and warnings, nothing is written. Always call before \`crm_book_appointment\`.
 - **serviceId** (string, required), **startsAtLocal** (string, required)
-- **contactId**, **leadId**, **conversationId**, **resourceIds**, **variantKey**, **force**, **notes**, **rescheduleAppointmentId** (optional)
+- **contactId**, **leadId**, **conversationId**, **resourceIds**, **variantKey**, **force**, **notes**, **rescheduleAppointmentId**, **fromAppointmentId** (book again: inherits the origin's conversation; human keys only) (optional)
 
 #### crm_book_appointment
 Book an appointment. **idempotencyKey** (string, required) plus the preview fields. Returns the appointment; a retry with the same key returns the same appointment.
@@ -1817,6 +1945,18 @@ Create a DRAFT campaign. **name**, **channelConfigId**, **content** (required), 
 #### crm_add_campaign_recipients
 **campaignId** + **entries[]** (≤500) or **csv** + **mapping** (+ dryRun).
 
+#### crm_update_campaign / crm_delete_campaign
+Update: **campaignId**, **patch**. A draft takes any field; a paused or scheduled campaign takes only description, schedule, pacing, safeMode and safety; running or finished ones cannot be edited; never launches. Delete: **campaignId**, **confirm** (must be \`true\`, only after a human said yes); irreversible, needs campaigns:full; a running, scheduled or paused campaign must be canceled first.
+
+#### crm_preview_campaign_audience / crm_get_campaign_safe_defaults
+Preview: how many recipients a segment or group audience would reach, with a sample (**filters**, **source**, **groupChatIds**, **memberFilters**); sends nothing. Safe defaults: pacing, caps and warm-up for a **channelConfigId** (+ **tier**, **audienceSource**).
+
+#### crm_retry_failed_campaign_recipients
+Re-queue the failed recipients of **campaignId**. Refused on a canceled campaign; on a paused one it re-queues WITHOUT resuming (\`resumeRequired: true\`); on a completed one the campaign runs again and messages go out right away. Ask a human first.
+
+#### crm_sync_whatsapp_templates / crm_get_whatsapp_tier
+Refresh a Meta channel's cached templates / read its messaging-limit tier (pass it to the safe defaults and to **tierAtLaunch**). **channelConfigId**.
+
 #### crm_launch_campaign
 **campaignId**, **consentAck** (required — human confirmation of consent/legal basis), bridgeRiskAck (bridge), newNumberRiskAck (bridge number connected < 3 days ago), overrideAck/overrideWord (above safe limits), tierAtLaunch. Requires campaigns:full.
 
@@ -1846,94 +1986,67 @@ Scheduled group posts: list (status, channelConfigId) / detail (**groupPostId**)
 #### crm_create_group_post
 Create a DRAFT scheduled post. **name**, **groupChatIds** (same channel, all followed), **schedule** (timezone, times, days), **content** (library of messages or AI prompt). Never publishes — activating is done by a human in the app (campaigns:full).
 
+#### crm_get_group_messages / crm_set_group_monitored / crm_sync_groups
+Read the latest messages of a followed group (**groupChatId**, **limit** up to 200). Follow or stop following a group (**groupChatId**, **monitored**, **confirm**; stopping deletes the stored participant list and archives the room's conversation, so it needs \`confirm: true\`; settings:manage). Refresh a bridge number's group list (**channelConfigId**; follows nothing; settings:manage).
+
+#### crm_update_group_post / crm_reject_group_post
+Edit a scheduled post (**groupPostId**, name, groupChatIds, schedule, content); it never changes the status. On an ACTIVE post, changing groups, schedule or content needs campaigns:full (pause it first or ask a human), and a paused post changed this way must be reactivated by a human. Reject discards the AI text waiting for review (**groupPostId**, **confirm: true**, reason).
+
 #### crm_pause_group_post
 Pause an active scheduled post. **groupPostId**, reason (optional).
 
 #### crm_approve_group_post
 Approve the AI text waiting for review. **groupPostId**, editedText (optional).
 
+### Events
+
+#### crm_poll_events
+Pull the same events webhooks deliver (see **Event feed**). **after** (nextCursor or \`now\`), **types** (string[]), **limit** (max 200). Keep \`nextCursor\`, call again at once while \`hasMore\`, otherwise poll every 15–30 s. \`event_feed_disabled\` = the feed is off: stop and tell the user an admin turns it on in Settings → Event feed.
+
+#### crm_list_event_types
+Every event name with area, description, piiFields, feed and whether this key can read it.
+
 ---
 
 ## Webhook Events
 
-Webhooks can be configured per organization. Events are triggered after mutations.
+Webhooks can be configured per organization (Settings → Webhooks). Events fire after the change is saved. The list below is generated from the single event catalog (\`convex/lib/webhookEvents.ts\`, ${WEBHOOK_EVENTS.length} events) — the same list the settings screen, \`GET /api/v1/events/types\` and the OpenAPI use.
 
-| Event | Description |
-|-------|-------------|
-| lead.created | New lead created |
-| lead.updated | Lead fields updated |
-| lead.deleted | Lead deleted |
-| lead.stage_changed | Lead moved to different stage (payload: leadId, boardId, oldStageId, newStageId, oldStageName, newStageName, closedType \`won\`/\`lost\`/null, reopened, actorType \`human\`/\`ai\`/\`api\`/\`automation\`) |
-| lead.won | Lead closed as won — fired ONCE per closing, by every path (UI, bulk, API/MCP, AI attendant, Copilot). Payload: leadId, value, currency, reason, stageId, stageName, boardId, actorType, actorId, closedAt. Moving between two won stages does not fire it again |
-| lead.lost | Lead closed as lost — same rules and payload as lead.won (reason is the loss reason) |
-| lead.assigned | Lead assigned or unassigned |
-| contact.created | New contact created |
-| contact.updated | Contact type changed (\`relation\`; payload \`{ contactId, changes: { relation }, previous: { relation }, source }\`) |
-| conversation.created | New conversation started |
-| message.sent | Message sent to a 1:1 conversation (payload includes leadId, channel [whatsapp|instagram|messenger|...], senderType + senderId). Group rooms fire group.message.sent instead |
-| message.received | Inbound message received from a contact (payload includes channel, including instagram and messenger) |
-| handoff.requested | Handoff requested (payload includes conversationId + origin: human, ai_keyword, ai_tool, ai_failure, bot_suspect, ai_budget — bot_suspect and ai_budget are set only by the internal core) |
-| handoff.accepted | Handoff accepted (payload includes conversationId) |
-| handoff.rejected | Handoff rejected |
-| handoff.canceled | Pending handoff canceled because the conversation was returned to the AI |
-| conversation.returned_to_ai | A human gave the conversation back to the AI attendant (optionally with an instruction) |
-| conversation.bot_suspected | The AI attendant stopped replying because the other side looks like a bot (auto-reply, ticket confirmation, newsletter, another AI assistant); a handoff was opened and the lead got the bot tag. Payload: conversationId, leadId, source ("heuristic" or "model"), reason, score, signals, tag |
-| conversation.bot_cleared | A human cleared the bot suspicion (Return to AI / rejected the handoff); the tag was removed from the lead |
-| conversation.transferred | A conversation was transferred to another department and/or team member (Central module; payload: conversationId, leadId, transferId, from/to departmentId, from/to memberId, byMemberId, note) |
-| task.moved | Task moved to a different kanban column (P1) |
-| task.due_soon | Early reminder (reminderMinutesBefore) fired for a task (P1) |
-| task.followup_executed | An AI follow-up ran at its due time (payload: followUpId, taskId, conversationId, leadId, outcome \`done\`/\`not_needed\`, messageId) |
-| task.followup_needs_human | The AI could not run a follow-up it had scheduled; the task went back to a human (payload: followUpId, taskId, conversationId, leadId, reason, assignedTo) |
-| task_project.created | Task project created (P1) |
-| task_project.updated | Task project or one of its columns updated (P1) |
-| task_project.archived | Task project archived (P1) |
-| task_project.deleted | Task project deleted (P1) |
-| task_label.created | Task label created (P1) |
-| task_label.updated | Task label updated (P1) |
-| task_label.deleted | Task label deleted (P1) |
-| export.completed | Export job finished (payload: jobId, scope, entity, format, status, rowCount, fileName, size, expiresAt, requestedBy) |
-| export.failed | Export job failed (same payload, with \`error\`) |
-| import.completed | Import job finished — \`status\` is \`completed\` or \`completed_with_errors\` (payload: jobId, entity, fileName, created, updated, skipped, failed, total) |
-| import.failed | Import job failed (payload: jobId, entity, fileName, error) |
-| import.rolled_back | Import undone (payload: jobId, entity, fileName, deleted, reverted) |
-| campaign.created | Campaign draft created (payload: campaignId, name, provider, channelConfigId) |
-| campaign.started | Campaign launched (payload: campaignId, name, provider, recipients, startAt) |
-| campaign.paused | Campaign paused — manually or by a kill switch (payload: campaignId, name, reason, automatic) |
-| campaign.resumed | Campaign resumed (payload: campaignId, name) |
-| campaign.completed | Campaign finished sending (payload: campaignId, name, stats) |
-| campaign.canceled | Campaign canceled (payload: campaignId, name, stats) |
-| campaign.recipient_replied | A campaign recipient replied within 7 days (payload: campaignId, recipientId, conversationId, leadId, phone) |
-| contact.opted_out | A phone entered the suppression list (payload: phone, source, campaignId?, contactId?) |
-| channel.session_lost | A bridge WhatsApp number lost its session — logged out on the phone, temporary ban, outdated gateway, or offline across two 15-min health checks; campaigns and group posts on the channel are paused (payload: channelConfigId, provider [bridge\|instagram\|messenger], state [logged_out\|temporarily_banned\|outdated\|disconnected for bridge; reauth_required or revoked for Instagram/Messenger — the connection needs reconnecting, revoked means the authorization was removed on Facebook and the channels are disabled; campaigns are not paused and the near-expiry notice sends no webhook], detail, phoneDisplay [masked, empty on self-hosted] or accountMasked [last 4 digits, Instagram/Messenger]) |
-| group.joined | The connected number joined (or was added to) a WhatsApp group — registered with monitoring OFF (payload: groupChatId, jid, subject, channelConfigId, participantsCount, reason) |
-| group.left | The connected number left the group, or was removed (payload: groupChatId, jid, subject) |
-| group.updated | Group name/topic/admins/participants changed (payload: groupChatId, jid, subject, join, leave, promote, demote) |
-| group.message.sent | Outbound message published in a MONITORED group — manual reply, AI reply, scheduled post or campaign (payload: messageId, conversationId, kind, channel, senderType, senderId; NO leadId, a room is not a lead) |
-| group.message.received | Inbound message in a MONITORED group (payload: messageId, conversationId, groupChatId, jid, subject, senderLid, senderPhone, senderName, contactId, externalId) — 1:1 messages keep using message.received |
-| group.post.activated | A scheduled group post was activated (payload: groupPostId, name, nextRunAt, groups) |
-| group.post.pending | The AI wrote the text of the next slot (payload: groupPostId, name, slotKey, dueAt, requiresApproval, text) |
-| group.post.sent | A scheduled group post fired (payload: groupPostId, name, slotKey, generated, groups, delivered, messageIds) |
-| group.post.failed | A scheduled group post could not run — generation error, no valid group, channel down (payload: groupPostId, name, reason, slotKey?, stage?) |
-| group.post.paused | A scheduled group post was paused, manually or automatically (payload: groupPostId, name, reason, automatic) |
-| group.post.ended | A scheduled group post ended (payload: groupPostId, name, reason, stats) |
-| appointment.created | Appointment booked (any channel: app, API/MCP, AI, public link, WhatsApp message from the team). Payload: appointmentId, status, origin, serviceName, startsAt (ISO with offset), startsAtLocal, timezone, resources [{ name, role }], leadId?, contactId?, previousAppointmentId? — no phone, no e-mail, no notes |
-| appointment.approved | A pending proposal was approved (status → scheduled) |
-| appointment.confirmed | Appointment confirmed |
-| appointment.rescheduled | Moved to a new time (payload is the NEW appointment; previousAppointmentId = the old one) |
-| appointment.cancelled | Cancelled (also when a proposal is refused) |
-| appointment.completed | Marked as done |
-| appointment.no_show | Marked as no-show |
-| appointment.needs_attention | The appointment lost its resource or hit a conflict (closed resource, capacity, removed resource, expired proposal) and needs a human |
-| appointment.undone | A just-made booking was undone (not a cancellation; no late-cancel count) |
-| appointment.restored | The old appointment of an undone reschedule is back (previousAppointmentId = the undone new one) |
-| calendar_event.created | Internal calendar event created (payload: eventId, title, eventType, startTime, endTime, assignedTo) |
-| calendar_event.updated | Calendar event edited (payload: eventId, changes) |
-| calendar_event.rescheduled | Calendar event moved (payload: eventId, oldStartTime, newStartTime, newEndTime) |
-| calendar_event.completed | Calendar event completed (payload: eventId, title) |
-| calendar_event.cancelled | Calendar event cancelled (payload: eventId, title) |
-| calendar_event.deleted | Calendar event deleted (payload: eventId, title) |
+${webhookEventsMarkdownTable()}
 
-Webhook deliveries are POSTed as \`{ event, timestamp, data }\` (headers \`X-Webhook-Event\` and an HMAC \`sha256=\` signature made with the webhook secret). Subscribe with the exact event names (or \`"*"\` for all); the \`appointment.*\` and \`calendar_event.*\` groups are subscribable like any other name.
+Subscribe with the exact event names (or \`"*"\` for all); the \`appointment.*\` and \`calendar_event.*\` groups are subscribable like any other name.
+
+### Webhook delivery contract
+
+- **Body:** \`POST\` with JSON \`{ id, event, timestamp, data }\`. \`id\` (\`evt_…\`) identifies the event and is the same on every retry and manual resend: store processed ids and ignore repeats. No ordering guarantee between events. \`timestamp\` (ms) is the event time (when it was queued) and is the same on every attempt; the time of each attempt is \`X-HNBCRM-Timestamp\`.
+- **Transport:** only public \`https://\` URLs are accepted when creating a webhook or changing its URL (internal/private/loopback/link-local/metadata addresses are refused at save time and again after DNS on every attempt). Redirects are never followed (the signed body never goes to another address): 302/303 count as delivered, any other 3xx as a failure ("Redirecionamento 30x: atualize a URL para o destino final."), none is retried. Each attempt waits up to 30 s; any 2xx counts as delivered; at most 16 KB of the response is read and discarded. Webhooks saved before this rule with \`http://\` or an internal address are not delivered (permanent failure, no retry) until the URL is changed to a public \`https://\` one.
+- **Headers:** \`X-HNBCRM-Event\`, \`X-HNBCRM-Event-Id\` (= body \`id\`), \`X-HNBCRM-Delivery-Id\` (same for all attempts of one delivery), \`X-HNBCRM-Timestamp\` (Unix seconds of this attempt), \`X-HNBCRM-Signature: v1=<hex>\` = HMAC-SHA256 with the webhook secret over \`\${timestamp}.\${raw body}\`. For 24 h after a secret rotation the header carries two signatures, comma-separated (\`v1=<new>,v1=<previous>\`): accept if any matches.
+- **Verify (v1):** use the raw body bytes (before JSON parsing); reject if \`|now - X-HNBCRM-Timestamp| > 300\` s; compute the HMAC and compare in constant time (\`crypto.timingSafeEqual\` on equal-length buffers / \`hmac.compare_digest\`) with each \`v1=\` value; dedupe on \`X-HNBCRM-Event-Id\`.
+- **Legacy (still sent, unchanged):** \`X-Webhook-Event\` and \`X-Webhook-Signature: sha256=<hex>\` = HMAC-SHA256 of the raw body only (no timestamp, so no replay protection). Strip the \`sha256=\` prefix before comparing. Uses the current secret only.
+- **Secret:** generated by the server (\`whsec_\` + 32 random bytes), shown once on creation, later only via "Ver segredo" (settings:manage, audited); never returned by list endpoints. "Gerar novo segredo" rotates with the 24 h overlap above.
+- **Retries:** up to 6 attempts per delivery: immediately, then 30 s, 5 min, 30 min, 2 h and 6 h after each retryable failure (4xx/5xx or connection/DNS error), about 8.5 h in total. A timeout (30 s), a redirect and a refused address are NOT retried (the receiver may already have the event). HTTP 410 (Gone) fails the delivery at once with no retries (it still counts toward auto-disable); 404 is an ordinary failure. Each webhook has its own queue (max 10 concurrent requests); a slow receiver does not delay other webhooks.
+- **History and auto-disable:** delivery results (HTTP status, duration, attempt, short error; never the payload or response body) are kept 7 days and shown in Settings > Webhooks > Entregas with "Reenviar" and "Enviar teste" (event \`webhook.test\`, fictitious data). After 10 consecutive failures spanning more than 24 h the webhook is disabled automatically, admins get an in-app notice and the reason is shown; reactivate manually.
+- **Permissions:** reading webhooks needs \`settings: view\` (only \`settings: manage\` sees the full URL; view-only gets the origin, since the path may carry a receiver token); creating, editing, deleting, rotating/revealing the secret, testing and resending need \`settings: manage\` and an account with e-mail.
+
+**Subscription rules.** Saving a subscription with a name that is not in the catalog is refused with the closest suggestion ("you meant campaign.canceled?"); names saved before the catalog existed stay and are only flagged. \`webhook.test\` is RESERVED (the "Enviar teste" button sends it to one webhook only): it cannot be subscribed and never appears in the event feed. Legacy spellings are kept on purpose: \`task.cancelled\`, \`calendar_event.cancelled\`, \`appointment.cancelled\` (two "l") vs \`campaign.canceled\`, \`handoff.canceled\` (one); \`teamMember.*\` is camelCase. **Opt-in event:** \`message.status_updated\` (one per delivery receipt — high volume) is delivered ONLY to webhooks that list it by name; a \`"*"\` subscription does not receive it. Receipts by watermark arrive as ONE event with \`messageIds[]\` (up to 200).
+
+**"Mascarar dados pessoais" (\`redactPii\`).** Each webhook has this option; new webhooks start with it ON, webhooks created before it keep the full payload until someone turns it on. With it ON (and ALWAYS in the event feed): free text and person identifiers are removed (\`content\`, \`text\`, \`note\`, \`notes\`, \`summary\`, \`senderName\`, \`senderLid\` and any e-mail field), phone fields keep only the last 4 digits (at any depth: nested objects and arrays), \`changes\`/\`previous\` become only the field names in \`changedFields\`, \`lead.*\` events drop \`title\` and \`reason\` (the typed closing reason; \`lossReasonKey\` stays), \`handoff.*\` drop \`reason\` and \`task.followup_needs_human\` drops \`reason\` (\`reasonCode\` stays). Fetch the details through the API with the ids in the payload (\`leadId\`, \`contactId\`, \`messageId\`…), with your key's permissions. Masking happens when the event is queued, before the body is built and signed; "Reenviar" resends the same stored body.
+
+## Event feed (pull) — \`GET /api/v1/events\`
+
+For integrations without a public URL (scripts, AI agents, MCP): the same events, pulled with a cursor. **Off by default**; an admin turns it on in Settings → Event feed (\`settings: manage\`). While off, nothing is stored and the route answers **409** \`{ "error": "...", "code": "event_feed_disabled" }\`. Cost while off: one index read per transaction that emits an event, no writes. Events are kept ${EVENT_FEED_RETENTION_DAYS} days. High-volume events are webhook-only and never appear here: \`message.status_updated\` and \`group.message.received\`.
+
+- **Query:** \`after\` (the \`nextCursor\` of the previous call, or \`now\` = only what happens from now on; omitted = from the oldest kept event), \`types\` (comma-separated names; unknown or reserved name = 400), \`limit\` (default 50, max 200).
+- **Response:** \`{ events: [{ id, type, createdAt, data }], nextCursor, hasMore }\`, ascending. The cursor is opaque and never skips or repeats an event (several events in the same millisecond included). ALWAYS keep \`nextCursor\`, even when \`events\` is empty. \`hasMore: true\` = call again at once; otherwise poll every 15–30 s. Events only appear ~5 s after they happen (consolidation window). \`id\` = the webhook body \`id\` = \`X-HNBCRM-Event-Id\`.
+- **Permissions per area:** the route only needs a valid key; each event requires the permission of its area and is filtered on the server: leads, conversations/messages/handoffs, groups, tasks and agenda need the "see all" level (\`view_all\`); contacts \`contacts: view\`; campaigns \`campaigns: view\`; channels and forms \`settings: view\`; export/import \`settings: manage\`; team \`team: view\`. Asking for a type the key cannot read = 403. A key whose member only sees their own portfolio (memberScope on, role agent) gets **403**: events carry no owner, so use the lists with \`updatedSince\` instead.
+- **What is stored (7 days):** the event name, its time and \`data\` after the "Mascarar dados pessoais" policy above — ids, statuses, field names, masked phones; never message text, notes, names of senders or e-mails.
+- **Turning it off and on:** turning it off stops writing at once; events already stored stay readable by nobody (the route answers 409) and are deleted by the normal 7-day cleanup. Turning it back on starts writing again from that moment: events that happened while it was off are lost for the feed (webhooks are unaffected). A cursor saved before keeps working and continues after the last event it read; events older than 7 days are gone.
+- \`GET /api/v1/events/types\` → \`{ events: [{ name, area, areaLabel, description, descriptionEn, piiFields, feed, optIn, readable }], total, retentionDays }\`.
+- MCP: \`crm_poll_events\`, \`crm_list_event_types\`.
+
+## Incremental sync — \`updatedSince\`
+
+\`GET /api/v1/leads\`, \`/contacts\`, \`/conversations\` and \`/tasks\` accept \`updatedSince\` (epoch ms or ISO 8601; ISO without offset = organization timezone; a DATE ALONE means 00:00 of that day in the organization's timezone). The answer is the RAW records (no embedded joins) whose \`updatedAt\` is ≥ the instant, in ascending \`updatedAt\`, with \`nextCursor\`/\`hasMore\` (pass \`cursor=nextCursor\` together with the same \`updatedSince\`) and \`syncedUntil\` (server time minus 10 s). **Use \`syncedUntil\` as the next \`updatedSince\`** once \`hasMore\` is false. Delivery is at-least-once: a record changed during the scan comes back later — dedupe by \`_id\`. It cannot be combined with the other filters of the list (400). Some internal bookkeeping does not bump \`updatedAt\` (read marks, avatar refresh, translation language, search index), so it is not a change log; use the event feed for that. \`GET /api/v1/handoffs\` accepts \`conversationId\`, \`leadId\` and \`since\` (handoffs created OR resolved from the instant, ascending by that change; a malformed id = 400).
 
 ---
 

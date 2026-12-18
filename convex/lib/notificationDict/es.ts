@@ -348,6 +348,18 @@ export const es: NotificationDictionary = {
       body: (who) => `¿Reservar a ${who}? Abre Pendientes para elegir día y hora.`,
     },
   },
+  webhook_auto_disabled: {
+    title: (name: string) => `Webhook ${name} desactivado por fallos seguidos`,
+    noName: "sin nombre",
+    body: "Revisa la dirección en Configuración → Webhooks y vuelve a activarlo.",
+  },
+  approval_requested: {
+    agent: "Un agente",
+    campaign: (who: string, name: string) => `${who} pide aprobación para lanzar la campaña${name}`,
+    groupPost: (who: string, name: string) => `${who} pide aprobación para activar la publicación${name}`,
+    optOut: (who: string) => `${who} pide aprobación para quitar una baja (opt-out)`,
+    custom: (who: string) => `${who} pide una decisión tuya`,
+  },
   support_reply: {
     resolved: (ref) => `Ticket ${ref} marcado como resuelto`,
     one: (ref) => `Soporte respondió el ticket ${ref}`,

@@ -20,7 +20,9 @@ import {
 } from "./lib/campaignAuth";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
+import { maskPiiValue } from "./lib/webhookEvents";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assertHumanActor } from "./lib/agentActor";
 
 /** DDI padrão da org (telefone digitado/gravado sem código de país). */
 async function orgDefaultCountry(ctx: QueryCtx | MutationCtx, organizationId: Id<"organizations">): Promise<string> {
@@ -214,6 +216,8 @@ export async function removeOptOutHandler(ctx: MutationCtx, args: RemoveOptOutAr
     const row = await ctx.db.get(args.optOutId);
     if (!row) return null;
     const member = await authorizeCampaigns(ctx, row.organizationId, "full", args.actorMemberId);
+    // Ato só de pessoa: quem pediu para não receber só sai da lista por decisão humana.
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "opt_out_remove");
     await ctx.db.delete(row._id);
     await ctx.db.insert("auditLogs", {
       organizationId: row.organizationId,
@@ -227,6 +231,19 @@ export async function removeOptOutHandler(ctx: MutationCtx, args: RemoveOptOutAr
       description: `Removeu ${row.phone} da lista de supressão`,
       severity: "high",
       createdAt: Date.now(),
+    });
+    // O número pode voltar a receber mensagens. Sem o telefone (só os 4 últimos dígitos): o id do opt-out e o contato
+    // bastam para reconciliar com o `contact.opted_out` que o integrador já recebeu.
+    await scheduleWebhookEvent(ctx, {
+      organizationId: row.organizationId,
+      event: "contact.opted_in",
+      payload: {
+        optOutId: row._id,
+        ...(row.contactId ? { contactId: row.contactId } : {}),
+        source: row.source,
+        by: member._id,
+        phoneMasked: maskPiiValue(row.phone),
+      },
     });
     return null;
   }

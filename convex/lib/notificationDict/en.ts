@@ -347,6 +347,18 @@ export const en: NotificationDictionary = {
       body: (who) => `Book ${who}? Open Pending to pick a day and time.`,
     },
   },
+  webhook_auto_disabled: {
+    title: (name: string) => `Webhook ${name} turned off after repeated failures`,
+    noName: "unnamed",
+    body: "Check the address in Settings → Webhooks and turn it back on.",
+  },
+  approval_requested: {
+    agent: "An agent",
+    campaign: (who: string, name: string) => `${who} asks for approval to launch the campaign${name}`,
+    groupPost: (who: string, name: string) => `${who} asks for approval to activate the post${name}`,
+    optOut: (who: string) => `${who} asks for approval to remove an opt-out`,
+    custom: (who: string) => `${who} asks for your decision`,
+  },
   support_reply: {
     resolved: (ref) => `Ticket ${ref} marked as resolved`,
     one: (ref) => `Support replied to ticket ${ref}`,

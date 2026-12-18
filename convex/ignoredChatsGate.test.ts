@@ -102,7 +102,8 @@ async function footprint(t: TestConvex<typeof schema>) {
       blobs: (await ctx.db.system.query("_storage").collect()).length,
       notifications: (await ctx.db.query("notifications").collect()).length,
       activities: (await ctx.db.query("activities").collect()).length,
-      webhookJobs: jobs.filter((j) => j.name.includes("triggerWebhooks")).length,
+      // O gate agenda a mutation da fila (`webhookTrigger.internalEnqueueEvent`), não mais a action.
+      webhookJobs: jobs.filter((j) => j.name.includes("internalEnqueueEvent")).length,
       otherJobs: jobs.filter((j) => !j.name.includes("internalIngestBridgeMessage")).length,
     };
   });

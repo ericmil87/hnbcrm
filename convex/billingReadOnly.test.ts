@@ -210,7 +210,7 @@ describe("criar canal, API key e webhook em modo leitura", () => {
   test("webhook e API key novos são recusados; legacy segue", async () => {
     const s = await seed(READ_ONLY);
     await expect(
-      admin(s).mutation(api.webhooks.createWebhook, { organizationId: s.organizationId, name: "W", url: "https://example.com/h", events: ["*"], secret: "fake-secret-1" })
+      admin(s).mutation(api.webhooks.createWebhook, { organizationId: s.organizationId, name: "W", url: "https://example.com/h", events: ["*"], secret: "fake-secret-1-com-32-caracteres-no-minimo" })
     ).rejects.toThrow(/modo leitura/);
     await expect(
       t.mutation(internal.apiKeys.insertApiKey, { organizationId: s.organizationId, teamMemberId: s.adminId, name: "K", keyHash: "hash-fake-1", actorId: s.adminId })
@@ -218,7 +218,7 @@ describe("criar canal, API key e webhook em modo leitura", () => {
 
     const ok = await seed(LEGACY);
     expect(
-      await admin(ok).mutation(api.webhooks.createWebhook, { organizationId: ok.organizationId, name: "W", url: "https://example.com/h", events: ["*"], secret: "fake-secret-2" })
+      await admin(ok).mutation(api.webhooks.createWebhook, { organizationId: ok.organizationId, name: "W", url: "https://example.com/h", events: ["*"], secret: "fake-secret-2-com-32-caracteres-no-minimo" })
     ).toBeTruthy();
     expect(
       await t.mutation(internal.apiKeys.insertApiKey, { organizationId: ok.organizationId, teamMemberId: ok.adminId, name: "K", keyHash: "hash-fake-2", actorId: ok.adminId })

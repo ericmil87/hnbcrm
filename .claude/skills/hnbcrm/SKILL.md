@@ -21,24 +21,32 @@ You are a `teamMember` with `type: "ai"` and `role: "ai"`. You have the same CRM
 
 ## Permissions
 
-Your operations are governed by a granular RBAC system with 9 permission categories: leads, contacts, inbox, tasks, reports, team, settings, auditLogs, and apiKeys. Each category has hierarchical levels (e.g., leads: none < view_own < view_all < edit_own < edit_all < full).
+Your operations are governed by a granular RBAC system with 11 permission categories: leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns and agenda. Each category has hierarchical levels (e.g., leads: none < view_own < view_all < edit_own < edit_all < full).
 
 As an AI agent (`role: "ai"`), you typically have:
 - **Leads/Tasks**: `edit_own` — create and edit records assigned to you
 - **Contacts**: `edit` — full contact management
 - **Inbox**: `reply` — read and respond to conversations
 - **Reports**: `view` — read dashboard analytics
-- **Team/Settings/Audit/API Keys**: `none` — no access (admin-only)
+- **Agenda**: `edit` — read the agenda; book, reschedule and cancel under the organization's AI booking policy
+- **Team/Settings/Audit/API Keys**: `none` — no access (admin-only). Without `team: view`, `crm_list_team` returns only id, name, type, role and status of each member (enough to assign work).
+
+Writes need a WRITE level: updating, moving or assigning a lead and logging an activity need `leads: edit_own`; sending a message or requesting a handoff needs `inbox: reply`; creating or changing tasks needs `tasks: edit_own`. A key or member configured as read-only (`view_own`/`view_all`) gets 403 on every write. A member whose level was deliberately lowered to `edit_own` (for example a manager restricted on purpose, or a key created with a preset over an admin) only writes leads assigned to them or unassigned, and tasks they created or are assigned to.
 
 Your permissions may be customized by the organization admin. If an operation fails with "Permissao insuficiente", it means you lack the required permission level. In that case, hand off to a human team member with sufficient access.
 
-API keys can also have their own permission scoping that further restricts (but cannot expand) your base permissions.
+### The API key model
+
+- **Effective permissions = key ∩ member.** A key may carry its own permissions (presets "Somente leitura" / "Atendimento", or a custom subset). The API always uses the LOWER level of the two in each category: a key restricts, never expands, and if the member is later downgraded the key is downgraded too. A key without its own permissions has exactly the member's permissions (every key created before this model).
+- **Agent × person.** Every key acts either as an **agent** (a robot using the member's access) or as a **person**. Keys of AI members are always agents. Keys of human members are agents by default; only the person themselves can create a key that "acts as me, including confirmations", and that choice is audited with high severity. Older keys without this setting follow the member type (AI member = agent, human = person).
+- **Agents never give person-only acknowledgements**: `optOutAck`, `notOnWhatsappAck`, changing a contact's `relation`, agenda `force`, closing/reopening resources, resolving conflicts, changing appointment status, booking parties. The API refuses them for agent keys. When refused, leave the work ready (ids, summary, the exact request) and ask a human, e.g. with `crm_request_handoff`.
+- **Agenda with an agent key** follows the same policy as the built-in AI scheduler (`organization.agenda.aiBookingMode` in `crm_whoami`): `off` = 403; `propose` = the booking is created as `pending_approval` for the team to approve; `auto` = it is booked (still `pending_approval` on warnings, first visit or the daily cap). Always pass the customer's `conversationId` (contact and lead come from it; a different `contactId`/`leadId` = 409 `agent_policy` `outro_contato`/`outro_lead`). Rescheduling and cancelling need `agenda.aiChangesEnabled` (off = 409 `agent_policy` `mudancas_desligadas`); a scheduled appointment is only cancelled when the policy allows, otherwise 409 `code: agent_policy` with a `reason`. Confirm with the customer before cancelling.
 
 ## Getting Started
 
 When first connecting to the CRM, run this bootstrap sequence:
 
-1. **Discover yourself**: Call `crm_list_team` to find your team member entry and understand who else is on the team
+1. **Discover yourself**: Call `crm_whoami` (or read `hnbcrm://me`): your member id, your key (`actsAs`, `readOnly`), your effective permissions, the agenda policy and the rate limits. Then `crm_list_team` to see who else is on the team
 2. **Learn the pipeline**: Call `crm_list_boards` to see pipeline stages and their order
 3. **Check pending work**: Call `crm_list_handoffs` (status: pending) to see if anything is waiting for you
 4. **Review assigned leads**: Call `crm_list_leads` (assignedTo: your member ID) to see your current workload
@@ -49,27 +57,41 @@ When first connecting to the CRM, run this bootstrap sequence:
 
 If `crm_*` tools are available in your environment, use them directly. They handle authentication automatically.
 
-**Lead tools**: `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead`
+**Lead tools**: `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead`, `crm_list_lead_sources`
 
-**Contact tools**: `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts`
+**Contact tools**: `crm_find_contact` (exact phone/e-mail: **search before you create**), `crm_list_contacts`, `crm_get_contact`, `crm_create_contact` (409 `duplicate` with the existing `contactId`), `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts`
 
-**Conversation tools**: `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`
+**Conversation and inbox tools**: `crm_list_conversations` (the queue: `unread=true`, `assignedTo=me|unassigned`, newest message first, compact view), `crm_get_messages`, `crm_send_message` (with `attachments` from `crm_upload_file`), `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state` (check it before answering, so you never reply on top of the built-in AI), `crm_pause_conversation_ai`
+
+**File tools**: `crm_upload_file` (base64; a local path only inside `HNBCRM_UPLOAD_DIR`; 16 MB default limit), `crm_get_file_url`, `crm_delete_file` (only a file not used in a message yet: 409 `file_in_message` otherwise)
+
+**Approval tool**: `crm_request_human_approval` — when the server refuses an act only a person may do (launch a campaign, activate a group post, remove an opt-out) or you need a human decision; it notifies who can decide, with a link, and never performs the act
 
 **Handoff tools**: `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff`
 
-**Pipeline & reference tools**: `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`
+**Pipeline & reference tools**: `crm_whoami`, `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions`
 
 **Activity tools**: `crm_get_activities`, `crm_create_activity`
 
-**Task tools**: `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment` (overdue lookup and assignment are REST-only: `GET /api/v1/tasks/overdue`, `POST /api/v1/tasks/assign` — there is no `crm_get_overdue_tasks` or `crm_assign_task` MCP tool)
+**Task tools**: `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment`, `crm_assign_task`, `crm_list_overdue_tasks` (paginated with `cursor`). Task dates accept epoch ms or ISO 8601; an ISO date without offset is read in the organization's timezone and a date alone means 23:59 there. `crm_update_task` applies `assignedTo` (`null` unassigns) and `checklist`. Only reassign someone else's task when a human asked.
 
 > Note: the product also has task projects/kanban, colored labels, and multiple assignees per task (P1, 2026-08-14). None of that is exposed via MCP tools or the REST API yet — create/update still only take the original fields (title, description, priority, activityType, dueDate, leadId/contactId, single `assignedTo`, recurrence, checklist, tags). Project/label/multi-assignee management is app-UI only for now.
 
 > **AI follow-ups (v0.60):** `crm_get_task` (and `GET /api/v1/tasks/get`) now returns an `aiFollowUp` field on the task. When it is non-null, the AI attendant that owns the task is going to re-read the conversation and act on it (send a message, or decide none is needed) at `aiFollowUp.dueAt` — this is a *different* mechanism from a normal reminder task. Read `aiFollowUp.status` before touching the task: `scheduled`/`queued`/`drafted` mean the follow-up is still live (editing `dueDate` or reassigning it changes when/whether a customer gets contacted — do this deliberately, not as routine cleanup); `done`/`not_needed` mean it already ran (the outcome is in `aiFollowUp.reason`); `needs_human` means the AI could not execute it (reason in `aiFollowUp.reason`) and the task is now yours like any other; `canceled` means it is a plain task again. There is no MCP tool or REST endpoint to schedule or resolve a follow-up yet — that only happens through the attendant itself or the app UI.
 
+**Campaign tools** (WhatsApp bulk sending; a campaign is a draft until a human launches it): `crm_list_campaigns`, `crm_get_campaign`, `crm_campaign_report`, `crm_create_campaign`, `crm_update_campaign`, `crm_delete_campaign`, `crm_add_campaign_recipients`, `crm_preview_campaign_audience`, `crm_get_campaign_safe_defaults`, `crm_launch_campaign`, `crm_pause_campaign`, `crm_resume_campaign`, `crm_cancel_campaign`, `crm_retry_failed_campaign_recipients`, `crm_list_opt_outs`, `crm_add_opt_out`, `crm_list_whatsapp_templates`, `crm_sync_whatsapp_templates`, `crm_get_whatsapp_tier`. Never set `consentAck`/`bridgeRiskAck`/`confirm` on your own: they stand for a human's explicit yes. Retrying failures sends messages again; on a paused campaign it only re-queues (a human resumes).
+
+**WhatsApp group tools** (bridge channels only): `crm_list_groups`, `crm_get_group`, `crm_get_group_messages`, `crm_send_group_message`, `crm_set_group_monitored`, `crm_sync_groups`, `crm_list_group_posts`, `crm_get_group_post`, `crm_create_group_post`, `crm_update_group_post`, `crm_pause_group_post`, `crm_approve_group_post`, `crm_reject_group_post`. Activating a scheduled post is a human decision in the app; changing an active post needs `campaigns:full`.
+
+**Safety rules for tools that reach customers**: `crm_start_conversation` and `crm_send_template_message` answer 409 `optOut` for a number that asked not to be contacted: retry with `optOutAck: true` only after a human confirmed (AI keys cannot). `crm_send_template_message` needs an `idempotencyKey`; reuse it to retry the same send. Destructive tools (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` off) need `confirm: true` after a human said yes. Tool errors carry the HTTP status and body; the client retries 429/503 only for reads and keyed writes, and `HNBCRM_READ_ONLY=true` blocks every write.
+
 **Calendar tools**: `calendar_list_events`, `calendar_get_event`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_reschedule_event`, `calendar_complete_event`, `calendar_cancel_event`
 
 **Scheduling tools** (Agenda v2, see `references/API_REFERENCE.md`): `crm_list_scheduling_services`, `crm_list_scheduling_resources`, `crm_find_slots`, `crm_list_agenda`, `crm_get_appointment`, `crm_list_scheduling_pending`, `crm_preview_appointment`, `crm_book_appointment`, `crm_reschedule_appointment`, `crm_cancel_appointment`, `crm_set_appointment_status`, `crm_undo_appointment_status`, `crm_change_appointment_resources`, `crm_close_resource`, `crm_reopen_resource`, `crm_get_closure_run`, `crm_resolve_conflict`. Never invent a time, preview before booking, handle 409 with the alternatives, always send an `idempotencyKey`.
+
+**Event tools** (react to what happens in the CRM without a webhook URL): `crm_poll_events`, `crm_list_event_types`. Start with `after: "now"`, save `nextCursor` and pass it as `after` next time; call again at once while `hasMore`, otherwise poll every 15–30 s. The feed is off by default: `event_feed_disabled` means an admin must turn it on in Settings → Event feed — tell the user and stop polling. A key restricted to its own portfolio gets 403: use incremental sync instead.
+
+**Incremental sync**: `crm_list_leads`, `crm_list_contacts`, `crm_list_conversations` and `crm_list_tasks` accept `updatedSince` (epoch ms or ISO 8601; a date alone = 00:00 in the org timezone): only records changed from that instant, oldest first, raw records, without the other filters. Follow `nextCursor` while `hasMore`; then use the answer's `syncedUntil` as the next `updatedSince`. Delivery is at-least-once: dedupe by `_id`. `crm_list_handoffs` accepts `conversationId`, `leadId` and `since` (created or resolved from that instant; same `syncedUntil`). `crm_whoami` tells whether the event feed is on (`eventFeed.enabled`).
 
 ### REST API (Fallback)
 
@@ -81,7 +103,7 @@ When MCP tools are not available, use the REST API at `/api/v1/*` with `X-API-Ke
 
 When a lead arrives (via `crm_create_lead` or webhook):
 
-1. **Check for duplicate contacts** — search existing contacts by email/phone before creating new ones
+1. **Check for duplicate contacts** — `crm_find_contact` by phone/e-mail (and `crm_list_leads` with `contactId`) before creating; `crm_create_lead` never sends anything to the customer and reuses the contact by phone/e-mail
 2. **Assess priority** — set priority (low/medium/high/urgent) and temperature (cold/warm/hot) based on available signals
 3. **Respond promptly** — if a message came with the lead, reply within the conversation
 4. **Log your reasoning** — create an internal note or activity explaining your initial assessment
@@ -182,10 +204,12 @@ Use this to reach out first (a human asked you to contact someone) instead of wa
 | Category | MCP Tools |
 |----------|-----------|
 | Leads | `crm_create_lead`, `crm_list_leads`, `crm_get_lead`, `crm_update_lead`, `crm_delete_lead`, `crm_move_lead`, `crm_assign_lead` |
-| Contacts | `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts` |
-| Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation` |
+| Contacts | `crm_find_contact`, `crm_list_contacts`, `crm_get_contact`, `crm_create_contact`, `crm_update_contact`, `crm_enrich_contact`, `crm_get_contact_gaps`, `crm_search_contacts` |
+| Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai` |
+| Files | `crm_upload_file`, `crm_get_file_url`, `crm_delete_file` |
+| Approvals | `crm_request_human_approval` |
 | Handoffs | `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff` |
-| Pipeline | `crm_list_boards`, `crm_list_team`, `crm_get_dashboard` |
+| Pipeline | `crm_whoami`, `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions` |
 | Activities | `crm_get_activities`, `crm_create_activity` |
 | Tasks | `crm_list_tasks`, `crm_get_task`, `crm_list_my_tasks`, `crm_search_tasks`, `crm_create_task`, `crm_update_task`, `crm_complete_task`, `crm_delete_task`, `crm_snooze_task`, `crm_bulk_complete_tasks`, `crm_list_task_comments`, `crm_add_task_comment` |
 | Calendar | `calendar_list_events`, `calendar_get_event`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_reschedule_event`, `calendar_complete_event`, `calendar_cancel_event` |

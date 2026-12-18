@@ -12,7 +12,7 @@
 import { ConvexError, v } from "convex/values";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
-import { internalMutation, query } from "./_generated/server";
+import { internalMutation, query, type QueryCtx } from "./_generated/server";
 import { cronsDisabled } from "./lib/cronGuard";
 import { modulesOf } from "./lib/orgModules";
 import {
@@ -239,36 +239,49 @@ export const listForAppointment = query({
     // Mesma regra das telas (inclui a carteira por responsável): o restrito não vê lembrete de agendamento que não vê.
     const scoped = await withMemberScope(ctx, reader);
     if (!(await appointmentVisibility(ctx, scoped, await personResourceIdsOf(ctx, reader.member._id))(a))) return [];
-    const own = await ctx.db.query("schedReminders").withIndex("by_appointment", (q) => q.eq("appointmentId", args.appointmentId)).order("desc").take(5);
-    // Acompanhante enxerga o lembrete do grupo (a linha fica no titular): busca pela chave do grupo, no mesmo horário.
-    const groupKey = a.partyKey;
-    const party = groupKey
-      ? (await ctx.db.query("schedReminders").withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", args.organizationId).eq("groupKey", groupKey)).order("desc").take(10)).filter(
-          (r) => r.startTime === a.startTime
-        )
-      : [];
-    const seen = new Set<string>();
-    const rows = [...own, ...party]
-      .filter((r) => (seen.has(r._id) ? false : (seen.add(r._id), true)))
-      .sort((x, y) => y.createdAt - x.createdAt)
-      .slice(0, 5);
-    const mine = rows.filter((r) => r.organizationId === args.organizationId);
-    const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
-    return mine
-      .map((r, i) => {
-        const reason = r.reason && (REMINDER_REASON_LABEL as Record<string, string>)[r.reason] ? (r.reason as keyof typeof REMINDER_REASON_LABEL) : undefined;
-        return {
-          kind: r.kind as ReminderKind,
-          status: r.status,
-          ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
-          ...(reason
-            ? !scoped.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
-              ? { reasonLabel: "não foi possível lembrar o cliente" }
-              : { reason, reasonLabel: REMINDER_REASON_LABEL[reason] }
-            : {}),
-          ...(r.channel ? { channel: r.channel } : {}),
-          createdAt: r.createdAt,
-        };
-      });
+    return await reminderRowsFor(ctx, scoped, a);
   },
 });
+
+/**
+ * Linhas da linha do tempo de lembretes de UM agendamento (até 5, com o lembrete do grupo no mesmo horário), com `delivery`.
+ * O chamador JÁ conferiu org, módulo e visibilidade (tela: `listForAppointment`; REST/MCP: `schedulingRest.internalGetAppointment`).
+ */
+export async function reminderRowsFor(
+  ctx: QueryCtx,
+  reader: { seesAll: boolean },
+  a: Doc<"schedAppointments">
+): Promise<Array<typeof reminderRowValidator.type>> {
+  const own = await ctx.db.query("schedReminders").withIndex("by_appointment", (q) => q.eq("appointmentId", a._id)).order("desc").take(5);
+  // Acompanhante enxerga o lembrete do grupo (a linha fica no titular): busca pela chave do grupo, no mesmo horário.
+  const groupKey = a.partyKey;
+  const party = groupKey
+    ? (await ctx.db.query("schedReminders").withIndex("by_organization_and_group_key", (q) => q.eq("organizationId", a.organizationId).eq("groupKey", groupKey)).order("desc").take(10)).filter(
+        (r) => r.startTime === a.startTime
+      )
+    : [];
+  const seen = new Set<string>();
+  const rows = [...own, ...party]
+    .filter((r) => (seen.has(r._id) ? false : (seen.add(r._id), true)))
+    .sort((x, y) => y.createdAt - x.createdAt)
+    .slice(0, 5);
+  const mine = rows.filter((r) => r.organizationId === a.organizationId);
+  const deliveries = await Promise.all(mine.map((r) => noticeDeliveryOf(ctx, r)));
+  return mine
+    .map((r, i) => {
+      const reason = r.reason && (REMINDER_REASON_LABEL as Record<string, string>)[r.reason] ? (r.reason as keyof typeof REMINDER_REASON_LABEL) : undefined;
+      return {
+        kind: r.kind as ReminderKind,
+        status: r.status,
+        ...(deliveries[i] !== undefined ? { delivery: deliveries[i] } : {}),
+        ...(reason
+          ? !reader.seesAll && REMINDER_CONTACT_DETAIL_REASONS.has(reason)
+            ? { reasonLabel: "não foi possível lembrar o cliente" }
+            : { reason, reasonLabel: REMINDER_REASON_LABEL[reason] }
+          : {}),
+        ...(r.channel ? { channel: r.channel } : {}),
+        createdAt: r.createdAt,
+      };
+    });
+}
+
