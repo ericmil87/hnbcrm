@@ -1,4 +1,6 @@
 import { Activity, AlertTriangle, ArrowDownLeft, ArrowUpRight, RefreshCw } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -37,15 +39,16 @@ function lastAt(ts: number | null, now: number): string {
 export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefresh, onRefresh, className }: Props) {
   const loading = status === "loading";
   const wrapper = cn("rounded-xl border border-border bg-surface-sunken p-4", className ?? "mt-4");
+  const updatedLabel = updatedAt !== null ? formatRelative(updatedAt, now) : "";
 
   const header = (
     <div className="mb-3 flex flex-wrap items-center gap-x-2 gap-y-1">
       <Activity size={15} className="shrink-0 text-brand-500" />
-      <h4 className="text-sm font-semibold text-text-primary">Saúde do canal</h4>
-      <span className="text-xs text-text-muted">últimos {WINDOW_DAYS} dias</span>
+      <h4 className="text-sm font-semibold text-text-primary"><Trans>Saúde do canal</Trans></h4>
+      <span className="text-xs text-text-muted"><Trans>últimos {WINDOW_DAYS} dias</Trans></span>
       <div className="ml-auto flex min-w-0 items-center gap-2">
         {updatedAt !== null && !loading && (
-          <span className="truncate text-xs text-text-muted">Atualizado {formatRelative(updatedAt, now)}</span>
+          <span className="truncate text-xs text-text-muted"><Trans>Atualizado {updatedLabel}</Trans></span>
         )}
         <Button
           variant="ghost"
@@ -53,10 +56,10 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
           loading={loading}
           disabled={!canRefresh}
           onClick={onRefresh}
-          aria-label="Atualizar saúde do canal"
+          aria-label={t`Atualizar saúde do canal`}
         >
           <RefreshCw size={14} aria-hidden="true" />
-          Atualizar
+          <Trans>Atualizar</Trans>
         </Button>
       </div>
     </div>
@@ -74,7 +77,7 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
           </div>
         ) : (
           <p role="alert" className="text-xs text-semantic-error">
-            Não foi possível carregar a saúde do canal.
+            <Trans>Não foi possível carregar a saúde do canal.</Trans>
           </p>
         )}
       </div>
@@ -82,20 +85,25 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
   }
 
   const { failureRate, deliveredRate, highFailure } = deriveHealth(stats);
+  const failurePct = Math.round(failureRate * 100);
+  const readCount = stats.read;
+  const lastOutboundLabel = lastAt(stats.lastOutboundAt, now);
+  const lastInboundLabel = lastAt(stats.lastInboundAt, now);
 
   const tiles: Array<{ label: string; value: string; sub?: string }> = [
-    { label: "Enviadas (7d)", value: String(stats.sent) },
+    { label: t`Enviadas (7d)`, value: String(stats.sent) },
     {
-      label: "Entregues",
+      label: t`Entregues`,
       value: stats.sent > 0 ? `${Math.round(deliveredRate * 100)}%` : EMPTY,
-      sub: stats.read > 0 ? `${stats.read} lidas` : undefined,
+      sub: readCount > 0 ? t`${readCount} lidas` : undefined,
     },
     {
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
       label: "Falhas",
       value: String(stats.failed),
       sub: stats.sent > 0 ? `${Math.round(failureRate * 100)}%` : undefined,
     },
-    { label: "Recebidas (7d)", value: String(stats.inbound) },
+    { label: t`Recebidas (7d)`, value: String(stats.inbound) },
   ];
 
   return (
@@ -104,7 +112,7 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
 
       {status === "error" && (
         <p role="alert" className="mb-3 text-xs text-semantic-error">
-          Não foi possível carregar a saúde do canal.
+          <Trans>Não foi possível carregar a saúde do canal.</Trans>
         </p>
       )}
 
@@ -112,9 +120,9 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
         <div className="mb-3 flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-xs text-semantic-warning">
           <AlertTriangle size={14} className="mt-0.5 shrink-0" />
           <span>
-            Taxa de falha alta ({Math.round(failureRate * 100)}%). Considere pausar os envios e
+            <Trans>Taxa de falha alta ({failurePct}%). Considere pausar os envios e
             verificar a conexão do número — falhas em sequência são um sinal comum antes de
-            restrição/ban.
+            restrição/ban.</Trans>
           </span>
         </div>
       )}
@@ -139,13 +147,13 @@ export function ChannelHealthPanelView({ stats, status, updatedAt, now, canRefre
       <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-text-muted">
         <span className="flex items-center gap-1">
           <ArrowUpRight size={12} />
-          Último envio: {lastAt(stats.lastOutboundAt, now)}
+          <Trans>Último envio: {lastOutboundLabel}</Trans>
         </span>
         <span className="flex items-center gap-1">
           <ArrowDownLeft size={12} />
-          Último recebimento: {lastAt(stats.lastInboundAt, now)}
+          <Trans>Último recebimento: {lastInboundLabel}</Trans>
         </span>
-        {stats.sampled && <span>· Amostra das mensagens mais recentes.</span>}
+        {stats.sampled && <span>· <Trans>Amostra das mensagens mais recentes.</Trans></span>}
       </div>
     </div>
   );

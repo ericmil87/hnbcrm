@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Minus, Plus } from "lucide-react";
 import {
   channelStepperBounds,
@@ -30,30 +32,31 @@ export function ChannelsStepper({ plan, extra, onChange, groupsAddon = false, di
   const { included, maxExtra } = channelStepperBounds(plan);
   const value = clampExtraChannels(plan, extra);
   const total = included + value;
+  const maxTotal = included + maxExtra;
   const hint = showHint ? cheaperPlanHint(plan, value, groupsAddon, excludePlan) : null;
   return (
     <div role="group" aria-labelledby="channels-stepper-label" className="space-y-2">
       <p id="channels-stepper-label" className="text-sm font-medium text-text-secondary">
-        Canais (números de WhatsApp, Instagram ou Messenger)
+        <Trans>Canais (números de WhatsApp, Instagram ou Messenger)</Trans>
       </p>
       <div className="flex items-center gap-3">
         <button
           type="button"
           className={stepButton}
-          aria-label="Menos um canal"
+          aria-label={t`Menos um canal`}
           disabled={disabled || value <= Math.max(0, min)}
           onClick={() => onChange(clampExtraChannels(plan, value - 1))}
         >
           <Minus size={16} aria-hidden="true" />
         </button>
         <p className="min-w-[3ch] text-center text-lg font-semibold tabular-nums text-text-primary" role="status" aria-live="polite">
-          <span className="sr-only">Total de canais: </span>
+          <span className="sr-only"><Trans>Total de canais:</Trans> </span>
           {total}
         </p>
         <button
           type="button"
           className={stepButton}
-          aria-label="Mais um canal"
+          aria-label={t`Mais um canal`}
           disabled={disabled || value >= maxExtra}
           onClick={() => onChange(clampExtraChannels(plan, value + 1))}
         >
@@ -64,7 +67,7 @@ export function ChannelsStepper({ plan, extra, onChange, groupsAddon = false, di
         </p>
       </div>
       {value >= maxExtra && Number.isFinite(maxExtra) && maxExtra < 20 && (
-        <p className="text-caption text-text-muted">Este plano comporta até {included + maxExtra} canais. Para mais, escolha um plano maior.</p>
+        <p className="text-caption text-text-muted"><Trans>Este plano comporta até {maxTotal} canais. Para mais, escolha um plano maior.</Trans></p>
       )}
       {hint && (
         <p className="rounded-card border border-border bg-surface-sunken p-2 text-caption text-text-secondary">{hint.text}</p>

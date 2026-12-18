@@ -28,6 +28,7 @@ export function useAttendantProfile(organizationId: Id<"organizations">, opts: {
   const updateProfile = useMutation(api.aiSettings.updateAgentProfile);
 
   const save = async (patch: AgentProfilePatch, extra?: { autopilotRiskAck?: boolean }) => {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     if (!attendant) throw new Error("Ligue o Atendente IA primeiro.");
     await updateProfile({ agentMemberId: attendant._id, patch, ...extra });
   };

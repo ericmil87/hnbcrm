@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Textarea } from "@/components/ui/Textarea";
 import type { ConfigFormProps, PersonaTextForm } from "@/lib/attendantConfig";
 
@@ -18,8 +19,8 @@ export function AttendantPersonaForm({
   const locked = !value.loaded;
   return (
     <Textarea
-      label="Como a IA deve se apresentar e conversar"
-      hint={variant === "panel" ? "Quem é o atendente, o tom de voz e o que ele pode afirmar ao cliente." : undefined}
+      label={t`Como a IA deve se apresentar e conversar`}
+      hint={variant === "panel" ? t`Quem é o atendente, o tom de voz e o que ele pode afirmar ao cliente.` : undefined}
       rows={variant === "wizard" ? 4 : 6}
       value={value.systemPrompt}
       disabled={disabled || locked}

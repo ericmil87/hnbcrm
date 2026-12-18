@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
@@ -79,21 +80,22 @@ export function SubscriptionManagement({ organizationId, sub, mode, canManage, n
             () => cancelSubscription({ organizationId }),
             (out) => {
               const d = (out as { discardedScheduledChange?: { plan: PlanKey; effectiveAt: number; extraChannels?: number } } | null)?.discardedScheduledChange;
-              return d ? `Cancelamento agendado. ${discardedChangeText(d)}` : "Cancelamento agendado";
+              const trocaDescartada = d ? discardedChangeText(d) : "";
+              return d ? t`Cancelamento agendado. ${trocaDescartada}` : t`Cancelamento agendado`;
             },
-            "Não foi possível cancelar a assinatura.",
+            t`Não foi possível cancelar a assinatura.`,
           );
         } else if (confirm === "switch-card" || confirm === "change-card") {
-          void run(() => startSwitch({ organizationId, to: "card" }), "", "Não foi possível abrir a página do cartão. Tente de novo.");
+          void run(() => startSwitch({ organizationId, to: "card" }), "", t`Não foi possível abrir a página do cartão. Tente de novo.`);
         } else if (confirm === "refund") {
-          void run(() => requestRefund({ organizationId }), "Reembolso solicitado", "Não foi possível pedir o reembolso.");
+          void run(() => requestRefund({ organizationId }), t`Reembolso solicitado`, t`Não foi possível pedir o reembolso.`);
         }
       }}
       onReactivate={() =>
-        void run(() => reactivateSubscription({ organizationId }), () => reactivatedText(sub?.cancelAt ?? sub?.nextChargeAt), "Não foi possível reativar a assinatura.")
+        void run(() => reactivateSubscription({ organizationId }), () => reactivatedText(sub?.cancelAt ?? sub?.nextChargeAt), t`Não foi possível reativar a assinatura.`)
       }
       onUndoChange={() =>
-        void run(() => cancelScheduledChange({ organizationId }), "Troca desfeita", "Não foi possível desfazer a troca.")
+        void run(() => cancelScheduledChange({ organizationId }), t`Troca desfeita`, t`Não foi possível desfazer a troca.`)
       }
     />
   );

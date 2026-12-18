@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
@@ -35,7 +37,7 @@ export function FunnelRulesForm({
     <div className="space-y-4">
       <div className="flex flex-wrap gap-4">
         <div className="flex-1 min-w-[220px]">
-          <FormField label="Funil para novos leads">
+          <FormField label={t`Funil para novos leads`}>
             {(aria) => (
               <Select
                 {...aria}
@@ -43,7 +45,7 @@ export function FunnelRulesForm({
                 disabled={disabled}
                 onValueChange={(boardId) => set({ boardId, initialStageId: "", qualifiedStageId: "" })}
                 options={[
-                  { value: "", label: "Sem funil dedicado (comportamento atual)" },
+                  { value: "", label: t`Sem funil dedicado (comportamento atual)` },
                   ...options.boards.map((b) => ({ value: b._id, label: b.name })),
                 ]}
               />
@@ -51,7 +53,7 @@ export function FunnelRulesForm({
           </FormField>
         </div>
         <div className="flex-1 min-w-[220px]">
-          <FormField label="Etapa inicial">
+          <FormField label={t`Etapa inicial`}>
             {(aria) => (
               <Select
                 {...aria}
@@ -59,7 +61,7 @@ export function FunnelRulesForm({
                 disabled={disabled || !value.boardId}
                 onValueChange={(initialStageId) => set({ initialStageId })}
                 options={[
-                  { value: "", label: "Primeira etapa do funil" },
+                  { value: "", label: t`Primeira etapa do funil` },
                   ...options.stages.map((s) => ({ value: s._id, label: s.name })),
                 ]}
               />
@@ -70,7 +72,7 @@ export function FunnelRulesForm({
 
       <div className="flex flex-wrap gap-4 items-start">
         <div className="flex-1 min-w-[220px]">
-          <FormField label="Mover para esta etapa ao qualificar">
+          <FormField label={t`Mover para esta etapa ao qualificar`}>
             {(aria) => (
               <Select
                 {...aria}
@@ -78,7 +80,7 @@ export function FunnelRulesForm({
                 disabled={disabled || !value.boardId}
                 onValueChange={(qualifiedStageId) => set({ qualifiedStageId })}
                 options={[
-                  { value: "", label: "Não mover automaticamente" },
+                  { value: "", label: t`Não mover automaticamente` },
                   ...options.stages.map((s) => ({ value: s._id, label: s.name })),
                 ]}
               />
@@ -87,7 +89,7 @@ export function FunnelRulesForm({
         </div>
         <NumberField
           className="w-28"
-          label="Limiar BANT"
+          label={t`Limiar BANT`}
           min={1}
           max={4}
           value={String(value.qualifyThreshold)}
@@ -98,25 +100,25 @@ export function FunnelRulesForm({
       </div>
       {panel && (
         <p className="text-xs text-text-muted -mt-2">
-          Ao atingir o limiar, o lead é movido automaticamente (apenas em Responder sozinha).
+          <Trans>Ao atingir o limiar, o lead é movido automaticamente (apenas em Responder sozinha).</Trans>
         </p>
       )}
 
       <Textarea
-        label="Quando avançar o lead"
+        label={t`Quando avançar o lead`}
         rows={3}
         value={value.advanceRules}
         disabled={disabled}
         error={errors?.advanceRules}
-        placeholder='Ex.: mova para "Proposta" quando o cliente pedir orçamento; para "Agendado" quando marcar visita.'
+        placeholder={t`Ex.: mova para "Proposta" quando o cliente pedir orçamento; para "Agendado" quando marcar visita.`}
         onChange={(e) => set({ advanceRules: e.target.value })}
       />
 
       <SwitchRow
-        title="Atendente pode mover leads no funil"
+        title={t`Atendente pode mover leads no funil`}
         description={
           panel
-            ? "Desligado, a IA não move etapas por conta própria; a regra de qualificação acima continua valendo."
+            ? t`Desligado, a IA não move etapas por conta própria; a regra de qualificação acima continua valendo.`
             : undefined
         }
         checked={value.allowMoveStages}
@@ -125,16 +127,16 @@ export function FunnelRulesForm({
       />
 
       <div>
-        <p className="text-sm font-medium text-text-primary mb-1">Campos que a IA captura</p>
+        <p className="text-sm font-medium text-text-primary mb-1"><Trans>Campos que a IA captura</Trans></p>
         {panel && (
           <p className="text-xs text-text-muted mb-2">
-            A IA preenche estes campos conforme a conversa revela (com validação de opções).
+            <Trans>A IA preenche estes campos conforme a conversa revela (com validação de opções).</Trans>
           </p>
         )}
         {options.leadFields === undefined ? (
           <Spinner size="sm" />
         ) : options.leadFields.length === 0 ? (
-          <p className="text-xs text-text-muted">Nenhum campo personalizado de lead cadastrado.</p>
+          <p className="text-xs text-text-muted"><Trans>Nenhum campo personalizado de lead cadastrado.</Trans></p>
         ) : (
           <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
             {options.leadFields.map((f) => (

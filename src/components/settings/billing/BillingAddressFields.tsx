@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -32,15 +34,15 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
   // CEP incompleto também aparece ao sair do campo.
   const incompleteOnBlur = cepBlurred && value.postalCode !== "" && !isCompleteCep(value.postalCode) ? CEP_INVALID_TEXT : undefined;
   const cepError = view.error ?? incompleteOnBlur ?? (showErrors ? errors.postalCode : undefined);
-  const cepStatus = view.loading ? "Buscando o CEP…" : (view.summary ?? view.hint ?? "");
+  const cepStatus = view.loading ? t`Buscando o CEP…` : (view.summary ?? view.hint ?? "");
   return (
     <fieldset className="space-y-3">
-      <legend className="text-sm font-medium text-text-secondary">Endereço de cobrança</legend>
+      <legend className="text-sm font-medium text-text-secondary"><Trans>Endereço de cobrança</Trans></legend>
       <p className="text-caption text-text-muted">{CEP_LOOKUP_HINT}</p>
       <div>
         <Input
           id="checkout-cep"
-          label="CEP"
+          label={t`CEP`}
           inputMode="numeric"
           autoComplete="postal-code"
           className="tabular-nums"
@@ -59,7 +61,7 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
         <div className="space-y-1">
           <Input
             id="checkout-address-number"
-            label="Número"
+            label={t`Número`}
             inputMode="numeric"
             autoComplete="off"
             className="tabular-nums"
@@ -69,14 +71,14 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
             onChange={(e) => set({ addressNumber: formatAddressNumber(e.target.value) })}
           />
           <Checkbox
-            label="Sem número"
+            label={t`Sem número`}
             checked={value.noNumber}
             onChange={(e) => set({ noNumber: e.target.checked, addressNumber: e.target.checked ? "" : value.addressNumber })}
           />
         </div>
         <Input
           id="checkout-complement"
-          label="Complemento (opcional)"
+          label={t`Complemento (opcional)`}
           autoComplete="off"
           maxLength={60}
           value={value.complement}
@@ -88,7 +90,7 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
           {view.manualStreet && (
             <Input
               id="checkout-street"
-              label="Rua"
+              label={t`Rua`}
               autoComplete="address-line1"
               maxLength={120}
               value={value.street}
@@ -99,7 +101,7 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
           {view.manualProvince && (
             <Input
               id="checkout-province"
-              label="Bairro"
+              label={t`Bairro`}
               autoComplete="address-level3"
               maxLength={80}
               value={value.province}

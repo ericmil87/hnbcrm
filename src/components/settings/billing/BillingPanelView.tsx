@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { Lock, Receipt } from "lucide-react";
 import { Card } from "@/components/ui/Card";
@@ -35,7 +36,7 @@ export interface BillingPanelViewProps {
 
 function LoadingCards() {
   return (
-    <div className="space-y-4" aria-busy="true" aria-label="Carregando uso e fatura">
+    <div className="space-y-4" aria-busy="true" aria-label={t`Carregando uso e fatura`}>
       {[0, 1, 2].map((i) => (
         <Card key={i}>
           <Skeleton className="mb-3 h-5 w-40" />
@@ -52,8 +53,8 @@ export function BillingPanelView(p: BillingPanelViewProps) {
     return (
       <EmptyState
         icon={Lock}
-        title="Você não tem acesso a esta página"
-        description="Peça a um administrador para ver o plano e o uso."
+        title={t`Você não tem acesso a esta página`}
+        description={t`Peça a um administrador para ver o plano e o uso.`}
       />
     );
   }
@@ -62,8 +63,8 @@ export function BillingPanelView(p: BillingPanelViewProps) {
     return (
       <EmptyState
         icon={Receipt}
-        title="Sua conta ainda não tem um plano"
-        description="Quando houver um plano contratado, o uso do mês e a fatura aparecem aqui."
+        title={t`Sua conta ainda não tem um plano`}
+        description={t`Quando houver um plano contratado, o uso do mês e a fatura aparecem aqui.`}
       />
     );
   }

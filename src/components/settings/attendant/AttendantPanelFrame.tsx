@@ -2,6 +2,8 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { toast } from "sonner";
 import { useBlocker } from "react-router";
 import { Bot, Lock } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -34,16 +36,16 @@ export function SaveBar({
   return (
     <div
       role="region"
-      aria-label="Alterações pendentes"
+      aria-label={t`Alterações pendentes`}
       className="sticky bottom-[calc(4rem+env(safe-area-inset-bottom))] z-10 -mx-1 md:bottom-0 flex flex-wrap items-center justify-between gap-2 rounded-card border border-border bg-surface-raised p-3 shadow-lg"
     >
-      <p className="text-sm text-text-secondary">Você tem alterações não salvas.</p>
+      <p className="text-sm text-text-secondary"><Trans>Você tem alterações não salvas.</Trans></p>
       <div className="flex gap-2">
         <Button variant="secondary" onClick={onDiscard} disabled={saving}>
-          Descartar
+          <Trans>Descartar</Trans>
         </Button>
         <Button onClick={onSave} loading={saving}>
-          Salvar alterações
+          <Trans>Salvar alterações</Trans>
         </Button>
       </div>
     </div>
@@ -64,10 +66,10 @@ export function useUnsavedGuard(dirty: boolean) {
       open={blocker.state === "blocked"}
       onClose={() => blocker.reset?.()}
       onConfirm={() => blocker.proceed?.()}
-      title="Sair sem salvar?"
-      description="Você tem alterações não salvas neste painel. Se sair agora, elas serão perdidas."
-      confirmLabel="Sair sem salvar"
-      cancelLabel="Continuar editando"
+      title={t`Sair sem salvar?`}
+      description={t`Você tem alterações não salvas neste painel. Se sair agora, elas serão perdidas.`}
+      confirmLabel={t`Sair sem salvar`}
+      cancelLabel={t`Continuar editando`}
       variant="danger"
     />
   );
@@ -98,9 +100,9 @@ export function AttendantPanelFrame({
     return (
       <EmptyState
         icon={Bot}
-        title="Ligue o Atendente IA primeiro"
-        description="Estas configurações aparecem depois que a IA está ativa e o atendente foi criado."
-        action={{ label: "Ir para a visão geral", href: `${TAB_ROUTES.settings}?secao=ai` }}
+        title={t`Ligue o Atendente IA primeiro`}
+        description={t`Estas configurações aparecem depois que a IA está ativa e o atendente foi criado.`}
+        action={{ label: t`Ir para a visão geral`, href: `${TAB_ROUTES.settings}?secao=ai` }}
       />
     );
   }
@@ -109,7 +111,7 @@ export function AttendantPanelFrame({
       {!ctx.canManage && (
         <p className="flex items-center gap-2 rounded-lg border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
           <Lock size={14} className="shrink-0" aria-hidden="true" />
-          Só quem gerencia as configurações pode alterar estes campos.
+          <Trans>Só quem gerencia as configurações pode alterar estes campos.</Trans>
         </p>
       )}
       <MultiAttendantNotice count={ctx.activeAttendantCount} name={ctx.attendant.name} />
@@ -149,9 +151,9 @@ export function usePanelSave(
       await save(built.patch as AgentProfilePatch);
       // Só zera o rascunho que ainda é o que foi enviado; edição feita durante o salvar permanece.
       partsToResetAfterSave(submitted, latest.current).forEach((i) => latest.current[i].reset());
-      toast.success("Alterações salvas");
+      toast.success(t`Alterações salvas`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível salvar.`);
     } finally {
       setSaving(false);
     }

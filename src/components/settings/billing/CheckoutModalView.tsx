@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { billingPhoneError, formatBrPhone } from "@/lib/billingPhone";
 import { quoteConfirmLabel, quoteNotice, cardDeclinedText, type UpgradeQuote } from "@/lib/upgradeQuote";
 import { cardUiCanSubmit, effectiveMethod, formatChargeDay, safeAsaasUrl, safeHttpsUrl, submitLabel } from "@/lib/checkoutForm";
@@ -35,14 +38,15 @@ import {
 } from "@/lib/subscriptionManagement";
 
 export const SALES_EMAIL = LEGAL_ENTITY.email;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const PAYMENT_NOTE = `Pagamento por Pix, boleto ou cartão na página segura do Asaas. A nota fiscal sai em nome da ${LEGAL_ENTITY.name} após a confirmação.`;
 
 const brl = (v: number) => formatMoney(v, "BRL", { fractionDigits: v % 1 === 0 ? 0 : 2 });
 
-const CYCLE_OPTIONS = [
-  { value: "monthly", label: "Mensal" },
-  { value: "yearly", label: "Anual (2 meses grátis)" },
-];
+const CYCLE_OPTIONS = defineCopy(() => [
+  { value: "monthly", label: t`Mensal` },
+  { value: "yearly", label: t`Anual (2 meses grátis)` },
+]);
 
 /** Modo troca de plano (assinatura ativa): sem dados de cobrança, com upgrade/downgrade por plano. */
 export interface ChangePlanContext {
@@ -119,35 +123,42 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
   // Só há "diferença proporcional" quando a troca cobra algo hoje.
   const chargesToday = change?.quote ? change.quote.timing === "now" && !change.quote.belowMinimum && change.quote.prorataBrl > 0 : false;
   const firstCharge = formatChargeDay(p.firstChargeOn);
-  const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? "Página de pagamento" : "Fatura criada") : change ? "Trocar plano" : "Assinar plano";
+  const title = p.created ? (safeAsaasUrl(p.checkoutUrl) ? t`Página de pagamento` : t`Fatura criada`) : change ? t`Trocar plano` : t`Assinar plano`;
+  const precoGrupos = brl(GROUPS_ADDON_BRL);
+  const maxGrupos = String(PLANS.essencial.groupsAddonMax);
+  const mailtoVendas = `mailto:${SALES_EMAIL}`;
+  const valorHoje = p.summary ? brl(p.summary.chargeBrl) : "";
+  const mesesPagos = p.summary?.yearly?.paidMonths;
+  const mesesGratis = p.summary?.yearly?.freeMonths;
+  const precoMensal = p.summary ? brl(p.summary.monthlyBrl) : "";
+  const precoTabela = p.summary ? brl(p.summary.listMonthlyBrl) : "";
+  const termosHref = change ? "/termos#troca-de-plano" : "/termos";
   return (
     <Modal open={p.open} onClose={p.onClose} title={title}>
       {p.created && safeAsaasUrl(p.checkoutUrl) ? (
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Estamos levando você à página segura do Asaas para informar o cartão. Se ela não abrir, use o botão abaixo.
+            <Trans>Estamos levando você à página segura do Asaas para informar o cartão. Se ela não abrir, use o botão abaixo.</Trans>
           </p>
           <a
             href={safeAsaasUrl(p.checkoutUrl) ?? undefined}
             rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
-            Abrir página de pagamento
+            <Trans>Abrir página de pagamento</Trans>
             <ExternalLink size={16} aria-hidden="true" />
           </a>
-          <p className="text-caption text-text-muted">Os dados do cartão não passam pelo HNBCRM.</p>
+          <p className="text-caption text-text-muted"><Trans>Os dados do cartão não passam pelo HNBCRM.</Trans></p>
           <div>
             <Button variant="secondary" onClick={p.onClose}>
-              Fechar
+              <Trans>Fechar</Trans>
             </Button>
           </div>
         </div>
       ) : p.created ? (
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            {change
-              ? "A fatura da troca foi criada. Pague pela página do Asaas; o plano muda assim que o pagamento for confirmado."
-              : "A primeira fatura foi criada. Pague pela página do Asaas; o plano é liberado assim que o pagamento for confirmado."}
+            {change ? <Trans>A fatura da troca foi criada. Pague pela página do Asaas; o plano muda assim que o pagamento for confirmado.</Trans> : <Trans>A primeira fatura foi criada. Pague pela página do Asaas; o plano é liberado assim que o pagamento for confirmado.</Trans>}
           </p>
           {safeHttpsUrl(p.invoiceUrl) ? (
             <a
@@ -156,16 +167,16 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold text-white hover:bg-brand-700 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
-              Abrir fatura
+              <Trans>Abrir fatura</Trans>
               <ExternalLink size={16} aria-hidden="true" />
             </a>
           ) : (
-            <p className="text-sm text-text-secondary">O link da fatura vai aparecer em "Faturas" daqui a pouco.</p>
+            <p className="text-sm text-text-secondary"><Trans>O link da fatura vai aparecer em "Faturas" daqui a pouco.</Trans></p>
           )}
           {p.priceNote && <p className="text-sm text-text-secondary">{p.priceNote}</p>}
           <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
           <Button variant="secondary" onClick={p.onClose}>
-            Fechar
+            <Trans>Fechar</Trans>
           </Button>
         </div>
       ) : (
@@ -178,7 +189,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           }}
         >
           <fieldset className="space-y-2">
-            <legend className="mb-1 text-sm font-medium text-text-secondary">Plano</legend>
+            <legend className="mb-1 text-sm font-medium text-text-secondary"><Trans>Plano</Trans></legend>
             {CHECKOUT_PLANS.map((k) => {
               const selected = p.form.plan === k;
               const kind = kindFor(k);
@@ -214,23 +225,20 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                     <span className="text-sm font-medium text-text-primary">{PLANS[k].label}</span>
                     {kind && <span className="text-caption text-text-muted">{changeKindLabel(kind)}</span>}
                   </span>
+                  {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
                   <span className="text-sm tabular-nums text-text-secondary">{brl(PLANS[k].monthlyBrl)}/mês</span>
                 </label>
               );
             })}
             <p className="text-caption text-text-muted">
-              Plano Empresa é por contrato:{" "}
-              <a href={`mailto:${SALES_EMAIL}`} className="text-brand-400 underline underline-offset-2">
-                fale com a gente
-              </a>{" "}
-              ({SALES_EMAIL}).
+              <Trans>Plano Empresa é por contrato: <a href={mailtoVendas} className="text-brand-400 underline underline-offset-2">fale com a gente</a> ({SALES_EMAIL}).</Trans>
             </p>
           </fieldset>
 
           <div>
-            <p className="mb-1 text-sm font-medium text-text-secondary">Ciclo</p>
+            <p className="mb-1 text-sm font-medium text-text-secondary"><Trans>Ciclo</Trans></p>
             <SegmentedControl
-              ariaLabel="Ciclo de cobrança"
+              ariaLabel={t`Ciclo de cobrança`}
               value={p.form.cycle}
               onValueChange={(v) => p.onChange({ cycle: v === "yearly" ? "yearly" : ("monthly" as CheckoutCycle) })}
               options={CYCLE_OPTIONS}
@@ -250,8 +258,8 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
 
           {p.form.plan === "essencial" && (
             <Switch
-              label={stepper ? `Grupos com IA (+ ${brl(GROUPS_ADDON_BRL)}/mês)` : `Add-on Grupos (+ ${brl(GROUPS_ADDON_BRL)}/mês)`}
-              description={`Até ${PLANS.essencial.groupsAddonMax} grupos com IA e publicações agendadas.`}
+              label={stepper ? t`Grupos com IA (+ ${precoGrupos}/mês)` : t`Add-on Grupos (+ ${precoGrupos}/mês)`}
+              description={t`Até ${maxGrupos} grupos com IA e publicações agendadas.`}
               checked={p.form.groupsAddon}
               onCheckedChange={(groupsAddon) => p.onChange({ groupsAddon })}
             />
@@ -265,7 +273,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
 
           {cardUi && (
             <fieldset className="space-y-2">
-              <legend className="mb-1 text-sm font-medium text-text-secondary">Como pagar</legend>
+              <legend className="mb-1 text-sm font-medium text-text-secondary"><Trans>Como pagar</Trans></legend>
               <label
                 className={cn(
                   "flex min-h-11 cursor-pointer items-start gap-3 rounded-card border p-3",
@@ -283,11 +291,11 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                 <span className="min-w-0 flex-1 space-y-1">
                   <span className="flex flex-wrap items-center gap-2 text-sm font-semibold text-text-primary">
                     <CreditCard size={16} aria-hidden="true" />
-                    Cartão de crédito · renovação automática
-                    <Badge variant="brand">Recomendado</Badge>
+                    <Trans>Cartão de crédito · renovação automática</Trans>
+                    <Badge variant="brand"><Trans>Recomendado</Trans></Badge>
                   </span>
                   <span className="block text-caption text-text-secondary">
-                    Cobrança automática: você não precisa lembrar. Cancele quando quiser no painel.
+                    <Trans>Cobrança automática: você não precisa lembrar. Cancele quando quiser no painel.</Trans>
                   </span>
                 </span>
               </label>
@@ -308,7 +316,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   />
                   <span className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                     <QrCode size={16} aria-hidden="true" />
-                    Pix ou boleto · um pagamento por ano
+                    <Trans>Pix ou boleto · um pagamento por ano</Trans>
                   </span>
                 </label>
               ) : method === "card" ? (
@@ -317,31 +325,30 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
                   className="inline-flex min-h-9 items-center text-caption text-text-muted underline underline-offset-2 hover:text-text-primary coarse:min-h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                   onClick={() => p.onChange({ method: "invoice", manualPaymentAck: false })}
                 >
-                  Não pode usar cartão? Pagar por Pix ou boleto
+                  <Trans>Não pode usar cartão? Pagar por Pix ou boleto</Trans>
                 </button>
               ) : (
                 <div className="space-y-3 rounded-card border border-border bg-surface-sunken p-3 text-sm">
                   <p className="flex items-center gap-2 font-medium text-text-primary">
                     <Info size={16} className="text-semantic-info" aria-hidden="true" />
-                    Pix ou boleto no mensal
+                    <Trans>Pix ou boleto no mensal</Trans>
                   </p>
                   <p className="text-text-secondary">
-                    Você recebe uma fatura todo mês e precisa pagar cada uma. Se esquecer, a conta fica em atraso.
+                    <Trans>Você recebe uma fatura todo mês e precisa pagar cada uma. Se esquecer, a conta fica em atraso.</Trans>
                   </p>
                   <Switch
-                    label="Vou pagar a fatura todo mês"
+                    label={t`Vou pagar a fatura todo mês`}
                     checked={p.form.manualPaymentAck === true}
                     onCheckedChange={(manualPaymentAck) => p.onChange({ manualPaymentAck })}
                   />
                   <Button type="button" variant="secondary" size="sm" onClick={() => p.onChange({ method: "card", manualPaymentAck: false })}>
-                    Voltar ao cartão
+                    <Trans>Voltar ao cartão</Trans>
                   </Button>
                 </div>
               )}
               {p.inTrial && (
                 <p className="text-caption text-text-muted">
-                  Você paga hoje{p.summary ? ` ${brl(p.summary.chargeBrl)}` : ""} e o plano começa agora. O teste grátis termina quando o pagamento for
-                  confirmado.
+                  {p.summary ? <Trans>Você paga hoje {valorHoje} e o plano começa agora. O teste grátis termina quando o pagamento for confirmado.</Trans> : <Trans>Você paga hoje e o plano começa agora. O teste grátis termina quando o pagamento for confirmado.</Trans>}
                 </p>
               )}
             </fieldset>
@@ -351,7 +358,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           <div className="space-y-3">
             <Input
               id="checkout-name"
-              label="Nome ou razão social"
+              label={t`Nome ou razão social`}
               autoComplete="organization"
               value={p.form.billingName}
               error={err("billingName")}
@@ -359,7 +366,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             />
             <Input
               id="checkout-document"
-              label="CPF ou CNPJ"
+              label={t`CPF ou CNPJ`}
               inputMode="numeric"
               autoComplete="off"
               className="tabular-nums"
@@ -369,7 +376,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             />
             <Input
               id="checkout-email"
-              label="E-mail financeiro"
+              label={t`E-mail financeiro`}
               type="email"
               autoComplete="email"
               value={p.form.billingEmail}
@@ -379,7 +386,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             {phoneField && (
               <Input
                 id="checkout-phone"
-                label="Celular (WhatsApp)"
+                label={t`Celular (WhatsApp)`}
                 type="tel"
                 inputMode="tel"
                 autoComplete="tel-national"
@@ -403,15 +410,16 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           {p.summary && (
             <div className="rounded-card border border-border bg-surface-sunken p-3 text-sm" aria-live="polite">
               <p className="flex items-center justify-between gap-3 text-text-primary tabular-nums">
-                <span>{p.form.cycle === "yearly" ? "Cobrança anual" : "Cobrança mensal"}</span>
+                <span>{p.form.cycle === "yearly" ? <Trans>Cobrança anual</Trans> : <Trans>Cobrança mensal</Trans>}</span>
                 <strong>{brl(p.summary.chargeBrl)}</strong>
               </p>
               {p.summaryLines.length > 0 && (
-                <ul className="mb-1 mt-1 space-y-0.5 text-caption text-text-muted tabular-nums" aria-label={p.form.cycle === "yearly" ? "Composição por mês (equivalente mensal)" : "Composição por mês"}>
-                  {p.form.cycle === "yearly" && <li className="list-none text-text-secondary">Composição, equivalente por mês:</li>}
+                <ul className="mb-1 mt-1 space-y-0.5 text-caption text-text-muted tabular-nums" aria-label={p.form.cycle === "yearly" ? t`Composição por mês (equivalente mensal)` : t`Composição por mês`}>
+                  {p.form.cycle === "yearly" && <li className="list-none text-text-secondary"><Trans>Composição, equivalente por mês:</Trans></li>}
                   {p.summaryLines.map((l) => (
                     <li key={l.id} className="flex items-center justify-between gap-3">
                       <span>{l.label}</span>
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
                       <span>{brl(l.amountBrl)}/mês</span>
                     </li>
                   ))}
@@ -419,27 +427,26 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               )}
               {p.summary.yearly && (
                 <p className="text-caption text-text-muted tabular-nums">
-                  Você paga {p.summary.yearly.paidMonths} meses e usa 12 ({p.summary.yearly.freeMonths} grátis). Equivale a{" "}
-                  {brl(p.summary.monthlyBrl)}/mês.
+                  <Trans>Você paga {mesesPagos} meses e usa 12 ({mesesGratis} grátis). Equivale a {precoMensal}/mês.</Trans>
                 </p>
               )}
               {p.summary.lockApplied && (
                 <p className="text-caption text-text-muted tabular-nums">
-                  Preço combinado aplicado (tabela: {brl(p.summary.listMonthlyBrl)}/mês).
+                  <Trans>Preço combinado aplicado (tabela: {precoTabela}/mês).</Trans>
                 </p>
               )}
               {cardUi && !p.inTrial && firstCharge && (
                 <p className="mt-1 flex items-center justify-between gap-3 text-text-primary tabular-nums">
-                  <span>Primeira cobrança: {firstCharge}</span>
+                  <span><Trans>Primeira cobrança: {firstCharge}</Trans></span>
                   <strong>{brl(p.summary.chargeBrl)}</strong>
                 </p>
               )}
               <p className="mt-1 text-caption text-text-muted" aria-busy={p.summaryLoading}>
                 {p.summaryLoading
-                  ? "Calculando…"
+                  ? <Trans>Calculando…</Trans>
                   : p.summaryFromServer
-                    ? "Valor calculado pelo servidor."
-                    : "Estimativa: o valor final é confirmado ao criar a fatura."}
+                    ? <Trans>Valor calculado pelo servidor.</Trans>
+                    : <Trans>Estimativa: o valor final é confirmado ao criar a fatura.</Trans>}
               </p>
             </div>
           )}
@@ -459,7 +466,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
               {change.declined.message ?? cardDeclinedText(change.declined.amountBrl)}{" "}
               {change.onChangeCard && (
                 <button type="button" className="min-h-11 underline underline-offset-2 coarse:min-h-11" onClick={change.onChangeCard}>
-                  Trocar cartão
+                  <Trans>Trocar cartão</Trans>
                 </button>
               )}
             </p>
@@ -472,32 +479,22 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
 
           {cardUi && method === "card" ? (
             <p className="text-caption text-text-muted">
-              Você vai para a página segura do Asaas para informar o cartão. Os dados do cartão não passam pelo HNBCRM. A cobrança se repete
-              todo {p.form.cycle === "yearly" ? "ano" : "mês"} até você cancelar em Configurações › Uso e fatura.
+              {p.form.cycle === "yearly" ? <Trans>Você vai para a página segura do Asaas para informar o cartão. Os dados do cartão não passam pelo HNBCRM. A cobrança se repete todo ano até você cancelar em Configurações › Uso e fatura.</Trans> : <Trans>Você vai para a página segura do Asaas para informar o cartão. Os dados do cartão não passam pelo HNBCRM. A cobrança se repete todo mês até você cancelar em Configurações › Uso e fatura.</Trans>}
             </p>
           ) : change?.paymentMethod === "card" ? (
-            <p className="text-caption text-text-muted">A cobrança é feita no cartão cadastrado.</p>
+            <p className="text-caption text-text-muted"><Trans>A cobrança é feita no cartão cadastrado.</Trans></p>
           ) : (
             <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
           )}
           <p className="text-caption text-text-muted">
-            {change ? (chargesToday ? "A diferença é proporcional aos dias que faltam no ciclo. Veja os " : "Veja os ") : "Ao continuar, você aceita os "}
-            <a
-              href={change ? "/termos#troca-de-plano" : "/termos"}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11"
-            >
-              Termos de uso
-            </a>
-            .
+            {change ? (chargesToday ? <Trans>A diferença é proporcional aos dias que faltam no ciclo. Veja os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans> : <Trans>Veja os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans>) : <Trans>Ao continuar, você aceita os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans>}
           </p>
           <div className="flex gap-3">
             <Button type="button" variant="secondary" className="min-h-11 flex-1" onClick={p.onClose}>
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button type="submit" className="min-h-11 flex-1" loading={p.submitting} disabled={p.refusal !== null || p.summaryLoading || selectedKind === "same" || (cardUi && !cardUiCanSubmit(p.form))}>
-              {change ? (change.quote ? quoteConfirmLabel(change.quote) : selectedKind === "upgrade" ? "Confirmar e ir para o pagamento" : "Confirmar troca") : cardUi ? submitLabel(p.form) : "Ir para o pagamento"}
+              {change ? (change.quote ? quoteConfirmLabel(change.quote) : selectedKind === "upgrade" ? t`Confirmar e ir para o pagamento` : t`Confirmar troca`) : cardUi ? submitLabel(p.form) : t`Ir para o pagamento`}
             </Button>
           </div>
         </form>

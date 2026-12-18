@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { IdCard } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
@@ -37,7 +39,7 @@ function Row({ label, value }: { label: string; value: string | null }) {
   return (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4">
       <dt className="text-sm text-text-muted">{label}</dt>
-      <dd className="text-sm tabular-nums text-text-primary">{value ?? "Não informado"}</dd>
+      <dd className="text-sm tabular-nums text-text-primary">{value ?? t`Não informado`}</dd>
     </div>
   );
 }
@@ -47,24 +49,24 @@ export function BillingDetailsCardView(p: BillingDetailsCardViewProps) {
   const err = (k: keyof CheckoutErrors) => (p.showErrors ? p.errors[k] : undefined);
   return (
     <SectionCard
-      title="Dados de cobrança"
-      description="Usados na fatura e na nota fiscal"
+      title={t`Dados de cobrança`}
+      description={t`Usados na fatura e na nota fiscal`}
       icon={<IdCard size={18} />}
       actions={
         p.canManage ? (
           <Button variant="secondary" size="sm" onClick={p.onEdit}>
-            Editar
+            <Trans>Editar</Trans>
           </Button>
         ) : undefined
       }
     >
       <dl className="space-y-2">
-        <Row label="Nome ou razão social" value={p.details.billingName} />
-        <Row label="E-mail financeiro" value={p.details.billingEmail} />
-        <Row label="CPF ou CNPJ" value={maskDocument(p.details.document)} />
+        <Row label={t`Nome ou razão social`} value={p.details.billingName} />
+        <Row label={t`E-mail financeiro`} value={p.details.billingEmail} />
+        <Row label={t`CPF ou CNPJ`} value={maskDocument(p.details.document)} />
       </dl>
 
-      <Modal open={p.editing} onClose={p.onClose} title="Editar dados de cobrança">
+      <Modal open={p.editing} onClose={p.onClose} title={t`Editar dados de cobrança`}>
         <form
           className="space-y-4"
           noValidate
@@ -75,7 +77,7 @@ export function BillingDetailsCardView(p: BillingDetailsCardViewProps) {
         >
           <Input
             id="details-name"
-            label="Nome ou razão social"
+            label={t`Nome ou razão social`}
             autoComplete="organization"
             value={p.form.billingName}
             error={err("billingName")}
@@ -83,7 +85,7 @@ export function BillingDetailsCardView(p: BillingDetailsCardViewProps) {
           />
           <Input
             id="details-document"
-            label="CPF ou CNPJ"
+            label={t`CPF ou CNPJ`}
             inputMode="numeric"
             autoComplete="off"
             className="tabular-nums"
@@ -93,7 +95,7 @@ export function BillingDetailsCardView(p: BillingDetailsCardViewProps) {
           />
           <Input
             id="details-email"
-            label="E-mail financeiro"
+            label={t`E-mail financeiro`}
             type="email"
             autoComplete="email"
             value={p.form.billingEmail}
@@ -107,10 +109,10 @@ export function BillingDetailsCardView(p: BillingDetailsCardViewProps) {
           )}
           <div className="flex gap-3">
             <Button type="button" variant="secondary" className="flex-1" onClick={p.onClose}>
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button type="submit" className="flex-1" loading={p.saving}>
-              Salvar
+              <Trans>Salvar</Trans>
             </Button>
           </div>
         </form>

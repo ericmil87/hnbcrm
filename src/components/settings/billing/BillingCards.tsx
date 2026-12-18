@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { AlertTriangle, CalendarClock, ExternalLink, Gauge, Receipt, Ticket, WalletCards } from "lucide-react";
 import type { ReactNode } from "react";
 import { Badge } from "@/components/ui/Badge";
@@ -53,7 +55,7 @@ function OpenInvoiceButton({ url }: { url: string }) {
       rel="noopener noreferrer"
       className={cn(buttonClassName("secondary", "sm"), "mt-2 inline-flex w-full sm:w-auto")}
     >
-      Abrir fatura
+      <Trans>Abrir fatura</Trans>
       <ExternalLink size={14} aria-hidden="true" />
     </a>
   );
@@ -67,24 +69,26 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
   // O botão vai no aviso de pagamento (aguardando a 1ª fatura ou em atraso), onde ele aparecer.
   const invoiceButton = rawPayment && openInvoiceUrl ? <OpenInvoiceButton url={openInvoiceUrl} /> : null;
     const trialEnd = entitlements.trialEndsAt;
+    const trialEndText = trialEnd !== undefined ? formatDate(trialEnd) : "";
   const days = entitlements.mode === "trial" ? trialDaysLeft(trialEnd, now) : null;
   const lock = priceLockText(entitlements.pricing?.priceLock, now);
   const list = entitlements.pricing?.listMonthlyBrl ?? null;
+  const listPriceText = list !== null ? formatMoney(list) : "";
   // Assinatura encerrada (cancelada ou reembolsada): nada do plano antigo aparece como se estivesse ativo.
   const ended = entitlements.mode === "canceled";
   const hideLimits = ended || entitlements.readOnly === true;
   const composition = hideLimits ? { channelsText: null, groupsText: null } : planComposition(entitlements.planId, channelUsage);
   return (
-    <SectionCard title="Plano atual" icon={<WalletCards size={18} />}>
+    <SectionCard title={t`Plano atual`} icon={<WalletCards size={18} />}>
       <div className="space-y-3">
         <div className="flex flex-wrap items-center gap-2">
-          <p className="text-xl font-bold text-text-primary">{ended ? "Assinatura encerrada" : (entitlements.planLabel ?? "Sem plano")}</p>
+          <p className="text-xl font-bold text-text-primary">{ended ? <Trans>Assinatura encerrada</Trans> : (entitlements.planLabel ?? <Trans>Sem plano</Trans>)}</p>
           <Badge variant={TONE_BADGE[info.tone]}>{info.label}</Badge>
         </div>
         {composition.channelsText && <p className="text-sm text-text-secondary tabular-nums">{composition.channelsText}</p>}
         {composition.groupsText && <p className="text-sm text-text-secondary">{composition.groupsText}</p>}
         {!hideLimits && list !== null && (
-          <p className="text-sm tabular-nums text-text-secondary">Total: {formatMoney(list)} por mês</p>
+          <p className="text-sm tabular-nums text-text-secondary"><Trans>Total: {listPriceText} por mês</Trans></p>
         )}
         {!hideLimits && lock && <p className="text-sm text-text-secondary tabular-nums">{lock}</p>}
         {days !== null && (
@@ -92,7 +96,7 @@ export function PlanSummaryCard({ entitlements, now, action, openInvoiceUrl = nu
             <CalendarClock size={16} className="text-semantic-info" aria-hidden="true" />
             {trialText(days)}
             {trialEnd !== undefined && (
-              <span className="text-text-muted">Termina em {formatDate(trialEnd)}.</span>
+              <span className="text-text-muted"><Trans>Termina em {trialEndText}.</Trans></span>
             )}
           </p>
         )}
@@ -147,10 +151,17 @@ export function UsageMetersCard({ summary, channelUsage, now }: UsageMetersCardP
   const meters = buildMeters(summary, channelUsage);
   const att = summary.attendances;
   const proj = attendanceProjection(att.total, att.limit, summary.month, now);
+  const monthLabel = formatMonthValue(summary.month) ?? summary.month;
+  const daysLeft = daysLeftInMonthUtc(now);
+  const creditCount = formatCount(att.credit);
+  const overageCount = formatCount(att.overage);
+  const overageAmount = formatMoney(att.overageBrlCents / 100);
+  const suggestOnlyCount = formatCount(att.suggestOnly);
+  const projectedCount = proj ? formatCount(proj.projected) : "";
   return (
     <SectionCard
-      title="Uso do mês"
-      description={`${formatMonthValue(summary.month) ?? summary.month} · ${daysLeftInMonthUtc(now)} dias para fechar`}
+      title={t`Uso do mês`}
+      description={t`${monthLabel} · ${daysLeft} dias para fechar`}
       icon={<Gauge size={18} />}
     >
       <div className="space-y-6">
@@ -166,28 +177,27 @@ export function UsageMetersCard({ summary, channelUsage, now }: UsageMetersCardP
           >
             {m.id === "attendances" && (
               <ul className="space-y-0.5 text-caption tabular-nums text-text-muted">
-                {att.credit > 0 && <li>{formatCount(att.credit)} cobertos por crédito</li>}
+                {att.credit > 0 && <li><Trans>{creditCount} cobertos por crédito</Trans></li>}
                 {att.overage > 0 && (
                   <li>
-                    {formatCount(att.overage)} de excedente ({formatMoney(att.overageBrlCents / 100)})
+                    <Trans>{overageCount} de excedente ({overageAmount})</Trans>
                   </li>
                 )}
                 {att.suggestOnly > 0 && (
-                  <li>{formatCount(att.suggestOnly)} só sugeridos (a IA não respondeu sozinha)</li>
+                  <li><Trans>{suggestOnlyCount} só sugeridos (a IA não respondeu sozinha)</Trans></li>
                 )}
                 {proj && (
                   <li className={cn(proj.exceeds && "text-semantic-warning")}>
-                    Estimativa de fechamento: cerca de {formatCount(proj.projected)}
-                    {proj.exceeds ? ", acima da franquia" : ""}
+                    {proj.exceeds ? <Trans>Estimativa de fechamento: cerca de {projectedCount}, acima da franquia</Trans> : <Trans>Estimativa de fechamento: cerca de {projectedCount}</Trans>}
                   </li>
                 )}
               </ul>
             )}
           </UsageMeter>
         ))}
-        {!channelUsage && <p className="text-caption text-text-muted">Carregando canais e grupos…</p>}
+        {!channelUsage && <p className="text-caption text-text-muted"><Trans>Carregando canais e grupos…</Trans></p>}
         <p className="text-caption text-text-muted">
-          O mês é contado em UTC. {CYCLE_CLOSE_TEXT}
+          <Trans>O mês é contado em UTC.</Trans> {CYCLE_CLOSE_TEXT}
         </p>
       </div>
     </SectionCard>
@@ -203,12 +213,12 @@ interface InvoiceEstimateCardProps {
 export function InvoiceEstimateCard({ summary, planLabel, mode }: InvoiceEstimateCardProps) {
   const est = summary.estimate;
   return (
-    <SectionCard title="Estimativa da fatura" description="Mensalidade mais o excedente do mês até agora" icon={<Receipt size={18} />}>
+    <SectionCard title={t`Estimativa da fatura`} description={t`Mensalidade mais o excedente do mês até agora`} icon={<Receipt size={18} />}>
       {est === null ? (
         <p className="text-sm text-text-secondary">
           {mode === "trial"
-            ? "Durante o teste grátis não há fatura."
-            : "Sem estimativa: a conta não tem um plano contratado."}
+            ? <Trans>Durante o teste grátis não há fatura.</Trans>
+            : <Trans>Sem estimativa: a conta não tem um plano contratado.</Trans>}
         </p>
       ) : (
         <div className="space-y-2">
@@ -221,11 +231,11 @@ export function InvoiceEstimateCard({ summary, planLabel, mode }: InvoiceEstimat
             ))}
           </ul>
           <div className="flex items-center justify-between gap-3 border-t border-border pt-2 text-base font-semibold text-text-primary">
-            <span>Total estimado</span>
+            <span><Trans>Total estimado</Trans></span>
             <span className="tabular-nums">{formatMoney(est.totalBrl)}</span>
           </div>
           <p className="text-caption text-text-muted">
-            Estimativa: o valor final sai na fatura do fechamento. Impostos e terceiros (Meta, chave de IA própria) não entram.
+            <Trans>Estimativa: o valor final sai na fatura do fechamento. Impostos e terceiros (Meta, chave de IA própria) não entram.</Trans>
           </p>
         </div>
       )}
@@ -234,25 +244,31 @@ export function InvoiceEstimateCard({ summary, planLabel, mode }: InvoiceEstimat
 }
 
 export function CreditsCard({ summary, now }: { summary: UsageSummary; now: number }) {
+  const packBalanceCount = formatCount(summary.packBalance);
   return (
-    <SectionCard title="Créditos" description="Atendimentos pré-pagos ou de cortesia" icon={<Ticket size={18} />}>
+    <SectionCard title={t`Créditos`} description={t`Atendimentos pré-pagos ou de cortesia`} icon={<Ticket size={18} />}>
       {summary.credits.length === 0 ? (
-        <p className="text-sm text-text-secondary">Você não tem créditos ativos.</p>
+        <p className="text-sm text-text-secondary"><Trans>Você não tem créditos ativos.</Trans></p>
       ) : (
         <div className="space-y-3">
           <p className="text-sm text-text-primary tabular-nums">
-            Saldo: <strong>{formatCount(summary.packBalance)}</strong> atendimentos
+            <Trans>Saldo: <strong>{packBalanceCount}</strong> atendimentos</Trans>
           </p>
           <ul className="divide-y divide-border">
-            {summary.credits.map((c, i) => (
+            {summary.credits.map((c, i) => {
+              const remaining = formatCount(c.remaining);
+              const granted = formatCount(c.granted);
+              const expiresDate = formatDate(c.expiresAt);
+              return (
               <li key={`${c.source}:${c.expiresAt}:${i}`} className="flex flex-wrap items-center justify-between gap-2 py-2 text-sm">
                 <span className="text-text-primary">{creditSourceLabel(c.source)}</span>
                 <span className="tabular-nums text-text-secondary">
-                  {formatCount(c.remaining)} de {formatCount(c.granted)} · vence em {formatDate(c.expiresAt)}
+                  <Trans>{remaining} de {granted} · vence em {expiresDate}</Trans>
                 </span>
-                {creditExpiresSoon(c.expiresAt, now) && <Badge variant="warning">Vence em breve</Badge>}
+                {creditExpiresSoon(c.expiresAt, now) && <Badge variant="warning"><Trans>Vence em breve</Trans></Badge>}
               </li>
-            ))}
+              );
+            })}
           </ul>
         </div>
       )}
@@ -262,20 +278,20 @@ export function CreditsCard({ summary, now }: { summary: UsageSummary; now: numb
 
 export function UsageHistoryCard({ history }: { history: UsageHistory | undefined }) {
   return (
-    <SectionCard title="Histórico" description="Últimos 6 meses" icon={<CalendarClock size={18} />}>
+    <SectionCard title={t`Histórico`} description={t`Últimos 6 meses`} icon={<CalendarClock size={18} />}>
       {history === undefined ? (
-        <p className="text-sm text-text-muted">Carregando…</p>
+        <p className="text-sm text-text-muted"><Trans>Carregando…</Trans></p>
       ) : history.length === 0 ? (
-        <p className="text-sm text-text-secondary">O histórico aparece depois do primeiro mês completo.</p>
+        <p className="text-sm text-text-secondary"><Trans>O histórico aparece depois do primeiro mês completo.</Trans></p>
       ) : (
         <div className="overflow-x-auto"><table className="min-w-[28rem] w-full text-left text-sm">
-          <caption className="sr-only">Uso dos últimos meses</caption>
+          <caption className="sr-only"><Trans>Uso dos últimos meses</Trans></caption>
           <thead>
             <tr className="text-caption text-text-muted">
-              <th scope="col" className="py-1 pr-2 font-medium">Mês</th>
-              <th scope="col" className="py-1 pr-2 text-right font-medium">Atendimentos</th>
-              <th scope="col" className="py-1 pr-2 text-right font-medium">Envios</th>
-              <th scope="col" className="py-1 text-right font-medium">Excedente</th>
+              <th scope="col" className="py-1 pr-2 font-medium"><Trans>Mês</Trans></th>
+              <th scope="col" className="py-1 pr-2 text-right font-medium"><Trans>Atendimentos</Trans></th>
+              <th scope="col" className="py-1 pr-2 text-right font-medium"><Trans>Envios</Trans></th>
+              <th scope="col" className="py-1 text-right font-medium"><Trans>Excedente</Trans></th>
             </tr>
           </thead>
           <tbody>

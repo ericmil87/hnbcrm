@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -215,7 +217,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
     // Link com estilo de botão (sem <Button> dentro de <a>).
     return (
       <a href={changePlanMailto(null, planLabel)} className={cn(buttonClassName("secondary", "md"), "w-full sm:w-auto")}>
-        Trocar plano
+        <Trans>Trocar plano</Trans>
       </a>
     );
   }
@@ -239,7 +241,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         if (out.status === undefined) {
           // Fluxo antigo (flag do cartão desligada): downgrade agendado, página do Asaas ou fatura.
           if (out.kind === "downgrade") {
-            toast.success(when ? `Troca agendada para ${when}` : "Troca agendada");
+            toast.success(when ? t`Troca agendada para ${when}` : t`Troca agendada`);
             close();
           } else if (out.checkoutUrl) {
             const asaasUrl = safeAsaasUrl(out.checkoutUrl);
@@ -259,18 +261,18 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           setCreated(true);
           if (out.invoiceUrl) window.open(out.invoiceUrl, "_blank", "noopener,noreferrer");
         } else if (out.status === "processing") {
-          toast.success("Confirmando o pagamento. O painel atualiza sozinho.");
+          toast.success(t`Confirmando o pagamento. O painel atualiza sozinho.`);
           close();
         } else if (out.status === "scheduled" || out.kind === "downgrade") {
-          toast.success(when ? `Troca agendada para ${when}` : "Troca agendada");
+          toast.success(when ? t`Troca agendada para ${when}` : t`Troca agendada`);
           close();
         } else {
           // paid / applied: o plano novo já vale.
-          toast.success("Plano atualizado");
+          toast.success(t`Plano atualizado`);
           close();
         }
       } catch (e) {
-        setServerError(mutationErrorMessage(e, "Não foi possível trocar de plano. Tente de novo."));
+        setServerError(mutationErrorMessage(e, t`Não foi possível trocar de plano. Tente de novo.`));
       } finally {
         setSubmitting(false);
       }
@@ -300,7 +302,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
         return;
       }
       if (out.method === "card") {
-        setServerError("Não foi possível abrir a página de pagamento. Tente de novo.");
+        setServerError(t`Não foi possível abrir a página de pagamento. Tente de novo.`);
         return;
       }
       setInvoiceUrl(out.invoiceUrl);
@@ -309,7 +311,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
       // Depois do await o navegador pode bloquear a aba: o link "Abrir fatura" fica no modal.
       if (out.invoiceUrl) window.open(out.invoiceUrl, "_blank", "noopener,noreferrer");
     } catch (e) {
-      const message = mutationErrorMessage(e, "Não foi possível criar a fatura. Tente de novo.");
+      const message = mutationErrorMessage(e, t`Não foi possível criar a fatura. Tente de novo.`);
       // Pagamento já recebido e em processamento: aviso, não erro.
       if (isPaymentProcessingMessage(message)) setNotice(message);
       else setServerError(message);
@@ -343,20 +345,20 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           disabled={!canManage || (changeMode && (canceling || methodChangePending))}
           onClick={() => openModal()}
         >
-          {changeMode ? "Trocar plano" : mode === "canceled" ? "Assinar de novo" : checkoutButtonLabel(hasSubscription)}
+          {changeMode ? t`Trocar plano` : mode === "canceled" ? t`Assinar de novo` : checkoutButtonLabel(hasSubscription)}
         </Button>
         {fairFlow && canManage && changeMode && !canceling && !methodChangePending && (
           <Button variant="ghost" size="sm" className="w-full sm:w-auto" onClick={() => openModal(true)}>
-            Adicionar canal
+            <Trans>Adicionar canal</Trans>
           </Button>
         )}
         {mode === "trial" && !changeMode && !hasSubscription && (
-          <p className="text-caption text-text-muted">Trocar de plano e adicionar canais ficam disponíveis depois de assinar.</p>
+          <p className="text-caption text-text-muted"><Trans>Trocar de plano e adicionar canais ficam disponíveis depois de assinar.</Trans></p>
         )}
-        {!canManage && <p className="text-caption text-text-muted">Peça a um administrador para assinar.</p>}
+        {!canManage && <p className="text-caption text-text-muted"><Trans>Peça a um administrador para assinar.</Trans></p>}
         {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}
         {canManage && changeMode && canceling && (
-          <p className="text-caption text-text-muted">Reative a assinatura para trocar de plano.</p>
+          <p className="text-caption text-text-muted"><Trans>Reative a assinatura para trocar de plano.</Trans></p>
         )}
       </div>
       )}
