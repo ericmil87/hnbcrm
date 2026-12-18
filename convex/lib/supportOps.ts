@@ -391,11 +391,11 @@ export async function notifyTicketAuthor(
     organizationId: ticket.organizationId,
     memberId: author._id,
     type: "support_reply",
-    ...notificationCopy(copyArgs),
+    copyFor: (locale) => notificationCopy(copyArgs, { locale }),
     data: { ticketId: ticket._id, ticketNumber: ticket.number },
     coalesce: {
       key: supportReplyCoalesceKey(ticket._id),
-      render: (count) => notificationCopy({ ...copyArgs, count }),
+      render: (count, locale) => notificationCopy({ ...copyArgs, count }, { locale }),
     },
     email: {
       eventType: "supportReply",

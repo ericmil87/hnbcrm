@@ -10,6 +10,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, type MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { createNotification } from "./lib/notify";
+import type { UiLocale } from "./lib/uiLocale";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isMembershipRevoked } from "./lib/auth";
 import { hasPermission, resolvePermissions, type Role } from "./lib/permissions";
@@ -249,20 +250,18 @@ export const internalRequestApproval = internalMutation({
 
     const path = approvalPath(args.kind, entity);
     const recipients = await approvers(ctx, args.organizationId, args.kind, actor._id, entity);
-    const copy = notificationCopy({
-      type: "approval_requested",
-      kind: args.kind,
-      actorName: actor.name,
-      entityName: entity?.name,
-      note,
-    });
+    const copyFor = (locale: UiLocale) =>
+      notificationCopy(
+        { type: "approval_requested", kind: args.kind, actorName: actor.name, entityName: entity?.name, note },
+        { locale },
+      );
     let notified = 0;
     for (const member of recipients) {
       const id = await createNotification(ctx, {
         organizationId: args.organizationId,
         memberId: member._id,
         type: "approval_requested",
-        ...copy,
+        copyFor,
         actorId: actor._id,
         campaignId: entity?.table === "campaigns" ? (entity.id as Id<"campaigns">) : undefined,
         groupPostId: entity?.table === "groupPosts" ? (entity.id as Id<"groupPosts">) : undefined,

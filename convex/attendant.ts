@@ -4264,7 +4264,7 @@ export const internalCommitAiSuggestion = internalMutation({
             organizationId: conversation.organizationId,
             memberId: recipientId,
             type: "ai_draft_pending",
-            ...notificationCopy({ type: "ai_draft_pending", contactName: lead.title }),
+            copyFor: (locale) => notificationCopy({ type: "ai_draft_pending", contactName: lead.title }, { locale }),
             conversationId: conversation._id,
             channel: conversation.channel,
             actorId,
@@ -4275,7 +4275,7 @@ export const internalCommitAiSuggestion = internalMutation({
               key: coalesceKeys.aiDraft(conversation._id),
               telegramOnPatch: true,
               // Sem contagem no texto: cada aviso é "a resposta pendente agora" (review B2).
-              render: () => notificationCopy({ type: "ai_draft_pending", contactName: lead.title }),
+              render: (_count, locale) => notificationCopy({ type: "ai_draft_pending", contactName: lead.title }, { locale }),
             },
           });
         }

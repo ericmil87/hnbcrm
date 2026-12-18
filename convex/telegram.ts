@@ -30,6 +30,7 @@ import { canSeeConversationDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { shouldDeliver } from "./lib/notificationPolicy";
 import { loadMemberPrefs, orgDefaultsOf } from "./lib/notificationPrefs";
 import { messagePreview, notificationCopy } from "./lib/notificationCopy";
+import type { UiLocale } from "./lib/uiLocale";
 import { editMessageText } from "./lib/telegramApi";
 import {
   PROMPT_EXPIRED_COPY,
@@ -1905,20 +1906,23 @@ export const internalFlushRelayBuffer = internalMutation({
     const lead = conversation.leadId ? await ctx.db.get(conversation.leadId) : null;
     const recipient = await resolveRelayRecipient(ctx, conversation, lead, now);
     if (!recipient || recipient._id !== memberId) return null;
-    const previews: string[] = [];
+    const messages: Doc<"messages">[] = [];
     for (const id of buffer.messageIds) {
       const m = await ctx.db.get(id);
-      if (m && m.conversationId === conversation._id) previews.push(messagePreview(m));
+      if (m && m.conversationId === conversation._id) messages.push(m);
     }
-    if (previews.length === 0) return null;
+    if (messages.length === 0) return null;
     const more = buffer.droppedCount ?? 0;
-    const inWindow = previews.length + more;
-    const preview = previews.filter(Boolean).join(" · ");
+    const inWindow = messages.length + more;
+    // The preview ("Foto", "(traduzido do …)") is written in the recipient's language.
+    const previewFor = (locale: UiLocale) =>
+      messages.map((m) => messagePreview(m, undefined, locale)).filter(Boolean).join(" · ");
     await createNotification(ctx, {
       organizationId: buffer.organizationId,
       memberId,
       type: "new_message",
-      ...notificationCopy({ type: "new_message", contactName: lead?.title, count: inWindow, preview }),
+      copyFor: (locale) =>
+        notificationCopy({ type: "new_message", contactName: lead?.title, count: inWindow, preview: previewFor(locale) }, { locale }),
       conversationId: conversation._id,
       channel: conversation.channel,
       data: { messageIds: buffer.messageIds, ...(more > 0 ? { moreCount: more } : {}) },
@@ -1926,7 +1930,8 @@ export const internalFlushRelayBuffer = internalMutation({
         key: coalesceKeys.newMessage(conversation._id),
         increment: inWindow,
         telegramOnPatch: true, // one Telegram send per window (the window is the relay's unit)
-        render: (count) => notificationCopy({ type: "new_message", contactName: lead?.title, count, preview }),
+        render: (count, locale) =>
+          notificationCopy({ type: "new_message", contactName: lead?.title, count, preview: previewFor(locale) }, { locale }),
       },
     });
     return null;

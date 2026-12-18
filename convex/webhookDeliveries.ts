@@ -174,7 +174,7 @@ async function autoDisable(ctx: MutationCtx, webhook: Doc<"webhooks">, health: D
       organizationId: webhook.organizationId,
       memberId: m._id,
       type: "webhook_auto_disabled",
-      ...notificationCopy({ type: "webhook_auto_disabled", webhookName: webhook.name, reason }),
+      copyFor: (locale) => notificationCopy({ type: "webhook_auto_disabled", webhookName: webhook.name, reason }, { locale }),
       data: { webhookId: webhook._id },
     });
   }

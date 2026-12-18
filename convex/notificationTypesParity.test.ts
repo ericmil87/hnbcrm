@@ -87,7 +87,9 @@ describe("guard: agrupamentos (review B2)", () => {
       const i = text.indexOf("coalesceKeys.aiDraft(");
       expect(i, f).toBeGreaterThan(-1);
       const block = text.slice(i, i + 500);
-      expect(block, f).toMatch(/render: \(\) => notificationCopy\(/);
+      // `_count` aparece UMA vez (só na assinatura): o texto não leva contagem; `locale` é o idioma de quem recebe.
+      expect(block, f).toMatch(/render: \(_count, locale\) => notificationCopy\(/);
+      expect(block.match(/\b_count\b/g), f).toHaveLength(1);
       expect(block, f).not.toMatch(/count \}\)/);
     }
   });
