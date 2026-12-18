@@ -32,3 +32,9 @@ Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadore
 ## Carteira por responsável na REST (12/2026)
 
 Com o módulo `memberScope` ligado, a chave de API de um membro de papel `agent` enxerga só a carteira dele: `router.ts` passa `actorMemberId` às funções internas, que resolvem o escopo com `restActorScope` (`convex/lib/memberScopeRest.ts`). Registro fora da carteira responde como inexistente; exportação e importação são recusadas e `/audit-logs` vem vazio. Chave de admin, gerente ou membro IA não muda. `/conversations/receive` cria ou reaproveita o contato, o lead e a conversa do próprio dono da chave; `/inbound/lead` é ingest de sistema e nunca perde o lead por causa da carteira. Regras completas: `security.md` › Carteira por responsável.
+
+## Detalhe movido das regras (.claude/rules/backend-invariants.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| Contact type ("não é cliente" / "virar lead") | `setContactRelationCore` (`convex/lib/contactRelationOps.ts`): `contacts.relation` + mirror `conversations.contactRelation`, archive/restore leads via `setLeadArchivedCore` (`lib/leadArchive.ts`), follow-ups, handoff `canceled` + `metadata.reason:"non_customer"`, AI draft discard, audit + `contact.updated`. Human actors only (`contacts:edit`) | `contactRelation.test.ts` |

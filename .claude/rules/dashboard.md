@@ -8,7 +8,6 @@ paths:
   - "convex/handoffs.ts"
   - "convex/lib/outboundSideEffects.ts"
   - "convex/lib/leadStageMove.ts"
-  - "convex/schema.ts"
 ---
 
 # Painel v2 (rollup `metricsDaily`)

@@ -209,3 +209,22 @@ Testes: `convex/onboardingRestart.test.ts`, `src/lib/onboardingEntryChoice.test.
 ## Assistente só para o criador e org já em uso (v0.84.0, 09/12/2026)
 
 `computeShouldShowWizard` só abre o assistente de configuração inicial sozinho para o admin que CRIOU a org (`isCreator`). `createOrganization` grava `organizations.createdByMemberId` (aditivo); org anterior ao campo usa como criador o admin humano mais antigo, se nasceu até 5 min depois da org (mesmo ato do cadastro, `LEGACY_CREATOR_WINDOW_MS`); fora disso (org montada por outra pessoa ou script) ninguém é criador e o assistente não abre sozinho. Sem registro de progresso e sem lead/contato, a org também conta como em uso quando tem canal (`channelConfigs`), conversa ou mais de um membro humano ativo (sem `removedAt`, status diferente de `inactive`); quem está configurando tem registro de progresso e segue no assistente. No front, o assistente só abre sozinho na entrada do app (`src/lib/onboardingGate.ts`); deep link (ex.: `/app/configuracoes?secao=billing`) mostra a página pedida com o aviso "Configuração inicial pendente" (`AuthLayout`). Testes: `convex/onboardingV2.test.ts`, `convex/multiOrg.test.ts`, `src/lib/onboardingGate.test.ts`.
+
+## Detalhe movido das regras (convex/CLAUDE.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| `onboardingChat.ts` / `onboardingHttp.ts` / `lib/onboardingTurn.ts` | Onboarding v2 (P2.3) AI pipeline: quarantined READER (third-party text only, no tools, JSON of content fields) + INTERVIEWER (validated draft + user messages, no tools, structured `{reply, chips, blocks, draftPatch, nextStage, askForMaterials, summary}`); both write only via `internalSaveDraft`. SSE `POST /api/onboarding/stream` (JWT → `ROUTE_PERMISSIONS` → IP rate limit; the only frontend door) and `internalSendTurn` (tests/ops) share `runOnboardingTurn`; user+org rate limit once per turn, budget reserved before any fetch/vision/Whisper/LLM; first material needs `ackMaterialsNotice` (click, audit medium); history `onboardingMessages` (`listMessages`, `getChatState`); server-built blocks `lib/onboardingBlocks.ts` (`OnboardingBlock`); prompts/parse/merge `lib/onboardingInterviewer.ts`; guard `onboardingPipelinePort.test.ts` |
+
+## Detalhe movido das regras (ai-pipeline.md)
+
+Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Gates (all opt-in; `undefined` semantics differ — check before adding a flag)
+- Conversational onboarding (`convex/onboardingSessions.ts`): the AI only writes the Rascunho de Operação (`internalSaveDraft`, origin downgraded to external, releases cleared); configuration is applied only by the user click `applyOnboardingDraft` (`convex/lib/onboardingApply.ts`, `via:"onboarding"`). Never add an internal apply path.
+- Onboarding AI turn (`convex/lib/onboardingTurn.ts`, P2.3): reader and interviewer get NO tools (guard `onboardingPipelinePort.test.ts`); third-party text reaches only the reader (spotlighted, never persisted beyond the turn), the interviewer sees the validated draft; user+org rate limit consumed once at turn start; every spend (LLM, vision, Whisper) is `internalReserveOnboardingSpend` before (before fetching the site/PDF too) + `internalRecordOnboardingSpend` after (also on error); platform key only, honoring the org's `strictZdr`/`platformOrder`; audio transcriptions stay enveloped as untrusted data in every later turn; flagged draft items reach the interviewer only as "[item marcado para revisão]"; reply/notes/chips go through `sanitizeModelText` (leak guard + no external link/image); block payloads are built by the server from the draft (`lib/onboardingBlocks.ts`), the model only picks kinds.
+
+### Conversa de configuração (`/comecar`)
+- O próximo passo, os cartões de ação e a barra de etapas saem de `convex/lib/onboardingRoadmap.ts` (puro, importado pela tela); o modelo só pede cartões do rascunho. Cartão ou passo novo entra no roteiro, nunca numa instrução do prompt.
+- Ação de cartão concluída = evento sem LLM (`event` no SSE: `approve`, `notify`, `next`, `process_pending`); o servidor confere o fato antes de reconhecer. Não mande texto fingindo ser a pessoa.
+- "Responder sozinha" no onboarding só pelo clique no `ativarIa` → `aiSettings.updateAgentProfile` com `autopilotRiskAck`; `applyOnboardingDraftCore` nunca grava autopilot.

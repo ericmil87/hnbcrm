@@ -7,6 +7,7 @@ Cada arquivo tem **Estado atual** (curto) e **Decisões, pegadinhas medidas e hi
 | Arquivo | Área | Leia quando mexer em… |
 |---|---|---|
 | [`ops-dev-prod.md`](ops-dev-prod.md) | Comandos, CI, deployments dev × prod | qualquer `npx convex …`, deploy, CI, `.env.local` |
+| [`convex-guidelines.md`](convex-guidelines.md) | Guia oficial completo do Convex (o resumo carregado automaticamente é `.claude/rules/convex-official.md`) | antes de usar uma API do Convex sobre a qual haja dúvida; ao atualizar o guia com `npx convex ai-files` |
 | [`backend-core.md`](backend-core.md) | Multi-tenancy, side effects, Convex rules | qualquer mutation nova |
 | [`auth-multi-org.md`](auth-multi-org.md) | Autenticação, RBAC, convites e multi-org | `convex/lib/auth.ts`, `teamMembers.ts`, `organizations.ts`, convites, login, troca de org |
 | [`security.md`](security.md) | Segurança: login anônimo removido, Onda 0, cabeçalhos HTTP, busca segura de URL e extratores do onboarding | auth pública, `seed.ts`, `vercel.json`, ops de purga, CI, `safeFetch` e extratores de HTML/PDF |

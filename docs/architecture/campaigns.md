@@ -15,3 +15,10 @@ Plano em `docs/CAMPANHAS-WHATSAPP-PLAN.md`. Worker por campanha, opt-outs org-wi
 ### Congelamento por limite de taxa do bridge (13/11/2026)
 
 Quando o gateway devolve `rate_limited` em QUALQUER envio do canal (campanha, post de grupo, mensagem humana ou da IA), `internalDecideBridgeFailure` chama `freezeChannelForBridgeRateLimit` (`lib/campaignHooks.ts`), que reaproveita `channelPacing.campaignFrozenUntil`, o mesmo congelamento do erro de qualidade da Meta. Campanhas (`capsExceeded`) e publicações agendadas de grupo (`groupPostWorker.tick`, evento `frozen`) adiam e reagendam sozinhas, sem pausar nem descartar. A mensagem humana 1:1 e a resposta da IA não são seguradas pelo congelamento: seguem com o retry único de `bridgeRetryPlan`. A duração vem de `lib/bridgeRateFreeze.ts` (puro): 5 min, dobrando até 60 min, e volta à base após 6 h sem novo limite; são estimativas conservadoras, não medições. Uma rajada de falhas do mesmo incidente, com o canal já congelado, não escala. Estado em `channelPacing.bridgeRateLimit {strikes, lastAt}` (opcional); rastro em `auditLogs` (`channelConfig`, severidade `medium`, sem telefone). Antes, o limite só rendia uma nova tentativa da própria mensagem e o volume continuava saindo.
+
+## Detalhe movido das regras (whatsapp-bridge.md)
+
+Texto literal retirado de `.claude/rules/whatsapp-bridge.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Sending (`convex/lib/whatsappDispatch.ts`, `convex/lib/bridgeSend.ts`)
+- Campaign caps live in `convex/lib/campaignPacing.ts` (safe table by number age; hard cap bridge 200/day, 40/h, ≥ 15 s; Meta 80 % of tier); daily/hourly counters in `channelPacing.campaign*` with enforcement.
