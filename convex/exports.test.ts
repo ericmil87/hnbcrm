@@ -956,7 +956,7 @@ describe("regras do job de export", () => {
 
     const scheduled = await t.run(async (ctx) =>
       (await ctx.db.system.query("_scheduled_functions").collect()).filter((f) =>
-        f.name.includes("triggerWebhooks")
+        f.name.includes("internalEnqueueEvent")
       )
     );
     const payload = scheduled.at(-1)?.args?.[0] as any;

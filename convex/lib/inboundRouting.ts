@@ -10,6 +10,7 @@ import { phoneLookupCandidates } from "./phone";
 import { Doc, Id } from "../_generated/dataModel";
 import { autoLeadArchivePatch } from "./contactRelation";
 import { buildSearchText } from "./searchText";
+import { insertContact } from "./contactEvents";
 import { leadCreationStagePatch } from "./leadStageMove";
 import { bumpLeadCreated } from "./metricsHooks";
 import { orgAiActive } from "./agentSecurity";
@@ -185,7 +186,7 @@ export async function findOrCreateContactByPhone(
   }
 
   const now = Date.now();
-  return await ctx.db.insert("contacts", {
+  return await insertContact(ctx, {
     organizationId: args.organizationId,
     firstName: args.firstName,
     lastName: args.lastName,
@@ -195,7 +196,7 @@ export async function findOrCreateContactByPhone(
     searchText: buildSearchText(args),
     createdAt: now,
     updatedAt: now,
-  });
+  }, "inbound");
 }
 
 export async function ensureLeadForContact(

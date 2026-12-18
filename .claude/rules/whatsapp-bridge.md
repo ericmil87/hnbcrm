@@ -6,6 +6,8 @@ paths:
   - "convex/channelHealth.ts"
   - "convex/startConversation.ts"
   - "convex/groupChats.ts"
+  - "convex/testReset.ts"
+  - "convex/lib/group*.ts"
   - "convex/groupMedia*.ts"
   - "convex/lib/bridge*.ts"
   - "convex/lib/whatsappCheck.ts"
@@ -47,13 +49,14 @@ Measured gotchas of the gateways. Reasoning, history and the full wuzapi/number-
 - Media: persist only `sanitizeBridgeMediaMeta`; `stripMediaKeyMaterial` runs over the whole metadata. `MediaKey` material never reaches `messages` (group deferred media keeps it encrypted in `deferredGroupMedia`, excluded from backups). Group media default `mentions` (`convex/lib/groupMediaPolicy.ts`): download only when `shouldTriggerGroupAgent`; do not touch the `{ retry: 2 }` of `groupMediaPolicy.test.ts`.
 
 ## Numbers, sending, failures
-- One phone = one account deployment-wide (`channelConfigs.bridgePhone`, `claimBridgePhone` inside `internalRecordHealthCheck`). 9th digit: `phoneLookupCandidates`; `startConversation` passes `phoneIsCanonical:true` and the server must NOT re-normalize. Dispatch reads `whatsappNumber ?? phone`.
-- Sends go through `convex/lib/whatsappDispatch.ts` / `convex/lib/bridgeSend.ts` with two-level pacing (per conversation + `channelPacing`). Campaign caps only in `convex/lib/campaignPacing.ts`. Delivery hooks `internalMarkDispatched`/`internalMarkDispatchFailed` fan out to campaigns, follow-ups and welcome.
+- One phone = one account deployment-wide (`channelConfigs.bridgePhone`, `claimBridgePhone` inside `internalRecordHealthCheck`; it displaces other channels of the same phone: audit `high`, pauses their campaigns, schedules logout; reuse it). 9th digit: `phoneLookupCandidates`; `startConversation` passes `phoneIsCanonical:true` and the server must NOT re-normalize. Dispatch reads `whatsappNumber ?? phone`.
+- Sends go through `convex/lib/whatsappDispatch.ts` / `convex/lib/bridgeSend.ts` with two-level pacing (per conversation + `channelPacing`). Campaign caps only in `convex/lib/campaignPacing.ts`; bridge hard caps 200/day, 40/h, ≥15 s between sends (never raise). Delivery hooks `internalMarkDispatched`/`internalMarkDispatchFailed` fan out to campaigns, follow-ups and welcome.
 - Web pairing has ONE port: `channelConfigs.startBridgePairing`/`pollBridgePairing`; never call `pairphone` elsewhere. The webhook URL is built server-side (`bridgeWebhookUrl(CONVEX_SITE_URL)`).
 - Data-URI to the gateway: never hand-built; `toDataUri` keeps only the base type (codec goes in `MimeType`, `planBridgeAudioSend`). Every voice ogg passes `repairOggOpusTimeline` and `readOggOpus` (`convex/lib/oggOpus.ts`); synthetic audio fixtures come from `convex/lib/oggOpus.testkit.ts` (base64 trips `secretScan`).
-- Send errors are classified ONLY by `lib/bridgeSendError.ts` (`recipient_not_found`, `transient`, `rate_limited`, `session`, `ambiguous`, `permanent`); `ambiguous` NEVER resends on its own. Manual resend: `needsDeliveredAck` is a positive list, the rest needs `maybeDeliveredAck` (audited, humans only).
+- Send errors are classified ONLY by `lib/bridgeSendError.ts` (`recipient_not_found`, `transient`, `rate_limited`, `session`, `ambiguous`, `permanent`); `transient` = provably failed BEFORE sending (LID cache miss, connection refused/DNS); timeout/EOF/reset/5xx/2xx without id = `ambiguous`, which NEVER resends on its own. Manual resend: `needsDeliveredAck` is a positive list, the rest needs `maybeDeliveredAck` (audited, humans only).
 - One decision point: `whatsapp.internalDecideBridgeFailure`. Number lookups only through `reserveWhatsappLookup` (budget per CONTACT); a gateway phone is valid only if `isSpellingOfSameNumber`; self-heal checks opt-out in every spelling. `checkBridgeNumber` is the only answer to "registered?".
 - `contacts.whatsappCheck` via `lib/whatsappCheck.ts`; the single gate for automated sends is `dispatchMessage` (`isAutomatedSendBlocked`). Human send to a marked number needs `notOnWhatsappAck` (`NOT_ON_WHATSAPP:`, audit `high`, never an `ai` member).
+- `testReset.ts` (`/resetme`, `/resetlist`, `/resetother` hard-delete) runs only when env `WA_TEST_RESET_PHONES` lists the sender; absent = off, DEV and PROD.
 - `messageRetry.retryFailedMessage` caps at 3; ops `opsBridgeNumbers.internalRepairNoLidNumbers` never resends.
 
 ## Contact avatars

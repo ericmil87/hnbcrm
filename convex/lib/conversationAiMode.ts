@@ -12,7 +12,7 @@
  * (`Number.MAX_SAFE_INTEGER`, a de "Assumir conversa"/repasse aceito 1 a 1)
  * conta; com `now` (o cliente), vale `aiPausedUntil > now` como no cabeçalho.
  */
-import type { Doc } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import { modulesOf } from "./orgModules";
 import { effectiveRelation, isOffBusiness, type ContactRelation } from "./contactRelation";
 
@@ -37,6 +37,19 @@ export type AiModeOrg = {
 } | null;
 
 type AiMember = Pick<Doc<"teamMembers">, "_id" | "status" | "agentProfile">;
+
+/**
+ * Campos de pausa da IA, sempre gravados JUNTOS: toda escrita de `aiPausedUntil` passa por aqui. `byAgentId` só na
+ * pausa feita por agente pela REST (`setAiPausedCore`); qualquer outra escrita (pessoa pausou, assumiu, repasse,
+ * devolver à IA, desfazer) limpa a marca, então o agente nunca retoma uma pausa que não é dele
+ * (`lib/restAgentOwnership.assertAgentMayResumeAi`).
+ */
+export function aiPauseFields(
+  until: number | undefined,
+  byAgentId?: Id<"teamMembers">
+): { aiPausedUntil: number | undefined; aiPausedByAgentId: Id<"teamMembers"> | undefined } {
+  return { aiPausedUntil: until, aiPausedByAgentId: until !== undefined ? byAgentId : undefined };
+}
 
 export function isAiPaused(aiPausedUntil: number | undefined, now?: number): boolean {
   if (aiPausedUntil === undefined) return false;

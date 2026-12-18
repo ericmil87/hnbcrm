@@ -12,6 +12,7 @@
 import type { NotificationType } from "./notify";
 import { escapeHtml, expandableQuote, maskDigitRuns } from "./telegramFormat";
 import { notificationTargetPath } from "./notificationTargets";
+import { BELL_ONLY_BODY_TYPES } from "./notificationCopy";
 
 // ---------------------------------------------------------------------------
 // Types
@@ -156,6 +157,8 @@ export const TELEGRAM_TEMPLATES: Partial<Record<NotificationType, TemplateKind>>
   appointment_ai_booked: "generic",
   // Agenda v2: outra pessoa mexeu no horário do profissional (cartão genérico, sem botão).
   appointment_changed_by_other: "generic",
+  // REST/MCP: um agente pede um ato de pessoa (cartão genérico, sem botão; a decisão é no app).
+  approval_requested: "generic",
   // Contatos fora do CRM: cartão genérico (sem botão, sem nome do contato).
   private_contact_removed: "generic",
 };
@@ -166,6 +169,8 @@ export const IGNORED_FOR_TELEGRAM: ReadonlySet<NotificationType> = new Set<Notif
   // abre no app (`/app/suporte?ticket=`); o cartão genérico levaria ao Painel. Sino + push + e-mail
   // de reserva bastam.
   "support_reply",
+  // Webhook desativado: aviso administrativo que só se resolve na tela de Configurações → Webhooks. Sino basta.
+  "webhook_auto_disabled",
 ]);
 
 export function hasTelegramTemplate(type: NotificationType): boolean {
@@ -913,7 +918,9 @@ const GENERIC_EMOJI: Partial<Record<NotificationType, string>> = {
 };
 
 function genericCard(n: NotificationInput, ctx: CardContext): CardOutput {
-  return simpleCard(GENERIC_EMOJI[n.type] ?? "🔔", n, ctx, [[{ text: "🔗 Abrir no CRM", url: crmUrlFor(ctx, n) }]]);
+  // Texto livre de agente (pedido de aprovação) fica só no sino: o cartão leva o título fixo.
+  const card = BELL_ONLY_BODY_TYPES.has(n.type) ? { ...n, body: undefined } : n;
+  return simpleCard(GENERIC_EMOJI[n.type] ?? "🔔", card, ctx, [[{ text: "🔗 Abrir no CRM", url: crmUrlFor(ctx, n) }]]);
 }
 
 // ---------------------------------------------------------------------------

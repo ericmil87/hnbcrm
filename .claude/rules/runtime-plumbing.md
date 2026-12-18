@@ -8,6 +8,7 @@ paths:
   - "src/lib/featureFlags.ts"
   - "src/lib/openLink.ts"
   - "src/components/notifications/**"
+  - "src/lib/notification*.ts"
   - "src/components/analytics/**"
 ---
 

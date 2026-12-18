@@ -68,6 +68,20 @@ export async function deleteBlobIfUnreferenced(
 }
 
 /**
+ * Apaga um blob SOLTO (recém-enviado, ainda sem linha de `files`) — só se nenhuma linha o referenciar. Usado quando
+ * o blob é recusado antes de virar arquivo (ex.: `POST /api/v1/files` acima do limite ou de tipo não aceito).
+ */
+export async function deleteOrphanBlob(ctx: MutationCtx, storageId: string): Promise<boolean> {
+  if (await isStorageReferenced(ctx, storageId)) return false;
+  try {
+    await ctx.storage.delete(storageId as never);
+  } catch {
+    return false;
+  }
+  return true;
+}
+
+/**
  * Ingest repetido (o provedor reentrega, ou duas entregas em paralelo): o
  * download já gravou blob + linha de `files` para uma mensagem que JÁ existe.
  * Descarta o que não pertence a ela — blob (se ninguém mais o referencia) e a

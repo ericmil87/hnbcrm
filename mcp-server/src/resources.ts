@@ -3,6 +3,28 @@ import { HnbCrmClient } from "./client.js";
 
 export function registerResources(server: McpServer, client: HnbCrmClient) {
   server.resource(
+    "me",
+    "hnbcrm://me",
+    {
+      description:
+        "Who this API key is: organization, owning member (id, name, type, role), key (actsAs agent|person, readOnly, expiresAt), effective permissions per category, rate limits and whether the event feed is on. Read it first (same data as crm_whoami).",
+      mimeType: "application/json",
+    },
+    async () => {
+      const result = await client.get("/api/v1/me");
+      return {
+        contents: [
+          {
+            uri: "hnbcrm://me",
+            mimeType: "application/json",
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+      };
+    }
+  );
+
+  server.resource(
     "boards",
     "hnbcrm://boards",
     {
@@ -60,6 +82,28 @@ export function registerResources(server: McpServer, client: HnbCrmClient) {
         contents: [
           {
             uri: "hnbcrm://fields",
+            mimeType: "application/json",
+            text: JSON.stringify(result, null, 2),
+          },
+        ],
+      };
+    }
+  );
+
+  server.resource(
+    "lead-sources",
+    "hnbcrm://lead-sources",
+    {
+      description:
+        "Lead sources (origins such as website, referral, campaign) configured in this HNBCRM organization. Use these IDs as sourceId when creating or updating leads.",
+      mimeType: "application/json",
+    },
+    async () => {
+      const result = await client.get("/api/v1/lead-sources");
+      return {
+        contents: [
+          {
+            uri: "hnbcrm://lead-sources",
             mimeType: "application/json",
             text: JSON.stringify(result, null, 2),
           },

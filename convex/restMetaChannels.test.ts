@@ -206,7 +206,7 @@ describe("POST /receive com Meta", () => {
       msg: (await ctx.db.query("messages").collect())[0],
     }));
     expect(conv.windowOpenedByAdAt).toBeUndefined();
-    expect(msg.metadata).toEqual({ campo: "x" });
+    expect(msg.metadata).toEqual({ campo: "x", via: "api_receive" });
     expect(await enqueues()).toBe(0); // sem identidade: a IA não teria para quem responder
 
     await t.run(async (ctx) => {
