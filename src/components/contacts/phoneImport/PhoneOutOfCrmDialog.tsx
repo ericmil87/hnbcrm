@@ -144,7 +144,7 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
           </ul>
         )}
         {model && model.warnings.length > 0 && (
-          <ul className="space-y-2" aria-label="Avisos">
+          <ul className="space-y-2" aria-label={t`Avisos`}>
             {model.warnings.map((w) => (
               <li
                 key={w}

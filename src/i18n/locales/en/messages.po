@@ -5366,6 +5366,7 @@ msgstr "Phone alerts"
 msgid "Aviso sobre materiais"
 msgstr "Notice about materials"
 
+#: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 #: src/components/privateContacts/BulkIgnoreDialog.tsx
 #: src/components/privateContacts/IgnoreChatDialog.tsx
 msgid "Avisos"
