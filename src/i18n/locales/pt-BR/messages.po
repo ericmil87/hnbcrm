@@ -198,6 +198,14 @@ msgstr "{eventCount} evento"
 msgid "{eventCount} eventos"
 msgstr "{eventCount} eventos"
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "{groupCount} · {sampleGroupName}"
+msgstr "{groupCount} · {sampleGroupName}"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "{groupCount} · {sampleGroupName} e outros"
+msgstr "{groupCount} · {sampleGroupName} e outros"
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "{groupCount} grupo"
 msgstr "{groupCount} grupo"
@@ -230,6 +238,14 @@ msgstr "{label} — seletor de cor"
 msgid "{label} — valor hexadecimal"
 msgstr "{label} — valor hexadecimal"
 
+#: src/components/funnel/StageColumn.tsx
+msgid "{leadCount} lead · {totalLabel}"
+msgstr "{leadCount} lead · {totalLabel}"
+
+#: src/components/funnel/StageColumn.tsx
+msgid "{leadCount} leads · {totalLabel}"
+msgstr "{leadCount} leads · {totalLabel}"
+
 #: src/components/central/MarketingTab.tsx
 msgid "{lostText} leads não convertidos no período"
 msgstr "{lostText} leads não convertidos no período"
@@ -238,6 +254,14 @@ msgstr "{lostText} leads não convertidos no período"
 msgid "{lostText} não convertidos"
 msgstr "{lostText} não convertidos"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "{memberCount} membro"
+msgstr "{memberCount} membro"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "{memberCount} membros"
+msgstr "{memberCount} membros"
+
 #: src/components/AuditLogs.tsx
 msgid "{n} evento"
 msgstr "{n} evento"
@@ -245,6 +269,38 @@ msgstr "{n} evento"
 #: src/components/AuditLogs.tsx
 msgid "{n} eventos"
 msgstr "{n} eventos"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} lead arquivado"
+msgstr "{n} lead arquivado"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} lead atualizado"
+msgstr "{n} lead atualizado"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} lead movido"
+msgstr "{n} lead movido"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} lead restaurado"
+msgstr "{n} lead restaurado"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} leads arquivados"
+msgstr "{n} leads arquivados"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} leads atualizados"
+msgstr "{n} leads atualizados"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} leads movidos"
+msgstr "{n} leads movidos"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "{n} leads restaurados"
+msgstr "{n} leads restaurados"
 
 #: src/components/ContactsPage.tsx
 msgid "{n} selecionado"
@@ -352,6 +408,14 @@ msgstr "{quantidadeNaoAtribuidos} campo não atribuído"
 msgid "{quantidadeNaoAtribuidos} campos não atribuídos"
 msgstr "{quantidadeNaoAtribuidos} campos não atribuídos"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "{rotuloDevolver}: o que ela precisa saber (opcional)"
+msgstr "{rotuloDevolver}: o que ela precisa saber (opcional)"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "{rotuloDevolver}: responda o que ela precisa (opcional)"
+msgstr "{rotuloDevolver}: responda o que ela precisa (opcional)"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{selecionados} selecionado de {elegiveis} elegíveis"
 msgstr "{selecionados} selecionado de {elegiveis} elegíveis"
@@ -371,6 +435,10 @@ msgstr "{selecionados} selecionados de {elegiveis} elegíveis"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{selecionados} selecionados de {elegiveis} elegível"
 msgstr "{selecionados} selecionados de {elegiveis} elegível"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "{selectedCount} de {MAX_POST_TARGETS} grupos"
+msgstr "{selectedCount} de {MAX_POST_TARGETS} grupos"
 
 #: src/components/TasksPage.tsx
 msgid "{selectedCount} selecionada"
@@ -560,10 +628,18 @@ msgstr "a cada lote"
 msgid "A conversa já está neste departamento — escolha outro departamento ou uma pessoa."
 msgstr "A conversa já está neste departamento — escolha outro departamento ou uma pessoa."
 
+#: src/components/handoffs/AssumeFromPushDialog.tsx
+msgid "A conversa passa a ser sua e a IA deixa de responder nela."
+msgstr "A conversa passa a ser sua e a IA deixa de responder nela."
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "A decidir"
 msgstr "A decidir"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "A do atendente IA"
+msgstr "A do atendente IA"
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "A etiqueta \"{labelDeleteName}\" sai de todas as conversas da organização. Não dá para desfazer."
@@ -592,6 +668,10 @@ msgstr "A IA chama gente com o resumo pronto. Você devolve com uma instrução.
 #: src/components/landing/featuresCatalog.ts
 msgid "A IA consultando documentos longos, como tabelas e manuais."
 msgstr "A IA consultando documentos longos, como tabelas e manuais."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "A IA da organização (ou a IA em grupos) está desligada. Ative em Configurações → IA antes de salvar esta publicação."
+msgstr "A IA da organização (ou a IA em grupos) está desligada. Ative em Configurações → IA antes de salvar esta publicação."
 
 #: src/components/landing/dayInTheLife.ts
 msgid "A IA escreve, a equipe aprova no celular e ela é publicada na hora certa."
@@ -625,6 +705,11 @@ msgstr "A IA não responde este contato e ele fica fora do funil."
 msgid "A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer."
 msgstr "A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer."
 
+#: src/components/handoffs/AttentionRow.tsx
+#: src/components/handoffs/AttentionRow.tsx
+msgid "A IA pediu ajuda"
+msgstr "A IA pediu ajuda"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "A IA que fala com você, não com o cliente."
 msgstr "A IA que fala com você, não com o cliente."
@@ -656,6 +741,18 @@ msgstr "A mensagem contém link. Link no primeiro contato é um dos sinais que m
 #: src/components/landing/dayInTheLife.ts
 msgid "A mensagem do dia sai no grupo"
 msgstr "A mensagem do dia sai no grupo"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "A mensagem do dia, escrita antes da hora"
+msgstr "A mensagem do dia, escrita antes da hora"
+
+#: src/components/groups/posts/SendNowDialog.tsx
+msgid "A mensagem vai <0>agora</0> para {groupCount} grupo de gente real, fora da agenda. Não dá para desfazer."
+msgstr "A mensagem vai <0>agora</0> para {groupCount} grupo de gente real, fora da agenda. Não dá para desfazer."
+
+#: src/components/groups/posts/SendNowDialog.tsx
+msgid "A mensagem vai <0>agora</0> para {groupCount} grupos de gente real, fora da agenda. Não dá para desfazer."
+msgstr "A mensagem vai <0>agora</0> para {groupCount} grupos de gente real, fora da agenda. Não dá para desfazer."
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "a mensagem vai NA sala"
@@ -717,6 +814,7 @@ msgid "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. O
 msgstr "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
 
 #: src/components/central/CentralPage.tsx
+#: src/components/groups/posts/StepContent.tsx
 msgid "Abrir configurações"
 msgstr "Abrir configurações"
 
@@ -819,6 +917,12 @@ msgstr "Ações em massa"
 msgid "Ações rápidas"
 msgstr "Ações rápidas"
 
+#: src/components/handoffs/AttentionRow.tsx
+#: src/components/handoffs/AttentionRow.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Ações sugeridas"
+msgstr "Ações sugeridas"
+
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Acompanhamento"
 msgstr "Acompanhamento"
@@ -828,6 +932,7 @@ msgid "Acompanhe os grupos que escolher, sem transformar cada participante em le
 msgstr "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/groups/posts/StepSchedule.tsx
 #: src/components/LeadDocuments.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Adicionar"
@@ -875,9 +980,17 @@ msgstr "Adicionar item ao checklist"
 msgid "Adicionar item…"
 msgstr "Adicionar item…"
 
+#: src/components/funnel/StageColumn.tsx
+msgid "Adicionar lead rápido"
+msgstr "Adicionar lead rápido"
+
 #: src/components/TeamPage.tsx
 msgid "Adicionar membro"
 msgstr "Adicionar membro"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Adicionar mensagem"
+msgstr "Adicionar mensagem"
 
 #: src/components/inbox/ComposerView.tsx
 msgid "Adicionar nota"
@@ -899,6 +1012,10 @@ msgstr "Adicione campos usando a paleta acima"
 msgid "Adicione outros campos ao formulário para criar condições."
 msgstr "Adicione outros campos ao formulário para criar condições."
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Adicione pelo menos um horário"
+msgstr "Adicione pelo menos um horário"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "admin"
 msgstr "admin"
@@ -919,9 +1036,15 @@ msgstr "administradores"
 msgid "Agências"
 msgstr "Agências"
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+#: src/components/groups/posts/wizardState.ts
 #: src/components/landing/featuresCatalog.ts
 msgid "Agenda"
 msgstr "Agenda"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Agenda inválida"
+msgstr "Agenda inválida"
 
 #: src/components/calendar/constants.ts
 #: src/components/landing/kit/KitShowcase.tsx
@@ -976,6 +1099,10 @@ msgstr "Ajustar jeito de atender"
 msgid "Alcance estimado: {alcanceTexto} membros"
 msgstr "Alcance estimado: {alcanceTexto} membros"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Aleatória"
+msgstr "Aleatória"
+
 #: src/components/ErrorBoundary.tsx
 msgid "Algo deu errado"
 msgstr "Algo deu errado"
@@ -999,6 +1126,10 @@ msgstr "Alta"
 #: src/components/ViewSelector.tsx
 msgid "Alta prioridade"
 msgstr "Alta prioridade"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Alterar o responsável de {selectedCount} leads?"
+msgstr "Alterar o responsável de {selectedCount} leads?"
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Amanhã"
@@ -1072,6 +1203,10 @@ msgstr "API"
 msgid "API REST"
 msgstr "API REST"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Aplicar a etiqueta \"{tag}\" a {selectedCount} leads?"
+msgstr "Aplicar a etiqueta \"{tag}\" a {selectedCount} leads?"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Aplicativo instalável"
 msgstr "Aplicativo instalável"
@@ -1083,6 +1218,14 @@ msgstr "Aplicativo no celular"
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Após fechar ou enviar, o formulário não reaparecerá por este período"
 msgstr "Após fechar ou enviar, o formulário não reaparecerá por este período"
+
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Aprovar"
+msgstr "Aprovar"
+
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Aprovar com a edição"
+msgstr "Aprovar com a edição"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato."
@@ -1130,9 +1273,17 @@ msgstr "Arquivar “{pendingProjectName}”? Ele sai da lista de projetos, sem a
 msgid "Arquivar {quantidadeSelecionada} conversas?"
 msgstr "Arquivar {quantidadeSelecionada} conversas?"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Arquivar {selectedCount} leads?"
+msgstr "Arquivar {selectedCount} leads?"
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Arquivar conversa"
 msgstr "Arquivar conversa"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Arquivar leads"
+msgstr "Arquivar leads"
 
 #: src/components/TasksPage.tsx
 msgid "Arquivar projeto"
@@ -1198,14 +1349,23 @@ msgstr "As métricas aparecerão aqui quando o formulário receber suas primeira
 msgid "As senhas não coincidem."
 msgstr "As senhas não coincidem."
 
+#: src/components/handoffs/AssumeFromPushDialog.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Assumir"
 msgstr "Assumir"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Assumir conversa e abrir"
+msgstr "Assumir conversa e abrir"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Assumir em um toque"
 msgstr "Assumir em um toque"
+
+#: src/components/handoffs/AssumeFromPushDialog.tsx
+msgid "Assumir este pedido de ajuda?"
+msgstr "Assumir este pedido de ajuda?"
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Assunto do email"
@@ -1254,6 +1414,14 @@ msgstr "Atendimento por responsável"
 #: src/components/landing/featuresCatalog.ts
 msgid "Atendimento por Telegram"
 msgstr "Atendimento por Telegram"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Ativa"
+msgstr "Ativa"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Ativar"
+msgstr "Ativar"
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Ativar formulário multi-etapas"
@@ -1310,6 +1478,10 @@ msgstr "Atribuir"
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Atribuir a"
 msgstr "Atribuir a"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Atribuir leads"
+msgstr "Atribuir leads"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Atualizado {atualizado}"
@@ -1398,9 +1570,33 @@ msgstr "Base de conhecimento com busca"
 msgid "Bem-vindo de volta"
 msgstr "Bem-vindo de volta"
 
+#: src/components/groups/posts/postUtils.ts
+msgid "Biblioteca · {items} mensagem aleatória"
+msgstr "Biblioteca · {items} mensagem aleatória"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Biblioteca · {items} mensagem em sequência"
+msgstr "Biblioteca · {items} mensagem em sequência"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Biblioteca · {items} mensagens aleatória"
+msgstr "Biblioteca · {items} mensagens aleatória"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Biblioteca · {items} mensagens em sequência"
+msgstr "Biblioteca · {items} mensagens em sequência"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Biblioteca de mensagens"
+msgstr "Biblioteca de mensagens"
+
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Bolhas"
 msgstr "Bolhas"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Bom dia, '{{grupo}}'! Hoje é '{{dia_semana}}', '{{data}}'…"
+msgstr "Bom dia, '{{grupo}}'! Hoje é '{{dia_semana}}', '{{data}}'…"
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Borda {label}"
@@ -1664,6 +1860,10 @@ msgstr "Cancelado"
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/funnel/QuickAddLead.tsx
+#: src/components/groups/posts/PendingApprovalCard.tsx
+#: src/components/groups/posts/SendNowDialog.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
 #: src/components/inbox/central/TransferModal.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
@@ -1702,6 +1902,10 @@ msgstr "Captura parcial habilitada"
 #: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Cargo"
 msgstr "Cargo"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Carregando grupos…"
+msgstr "Carregando grupos…"
 
 #: src/components/central/CentralPage.tsx
 msgid "Carregando painel"
@@ -1862,6 +2066,10 @@ msgstr "Combinou de voltar a falar na sexta? Ela agenda e manda a mensagem na se
 msgid "Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa)."
 msgstr "Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa)."
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Começa em (opcional)"
+msgstr "Começa em (opcional)"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Começa escrevendo rascunhos para você aprovar. O automático é você quem libera, quando confiar."
 msgstr "Começa escrevendo rascunhos para você aprovar. O automático é você quem libera, quando confiar."
@@ -1965,6 +2173,10 @@ msgstr "Condição {numero}"
 msgid "Condições"
 msgstr "Condições"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "conectado"
+msgstr "conectado"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Conectado"
 msgstr "Conectado"
@@ -2041,6 +2253,10 @@ msgstr "Confirmar e pagar {valor}"
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Confirmar nova senha"
 msgstr "Confirmar nova senha"
+
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Confirmar rejeição"
+msgstr "Confirmar rejeição"
 
 #: src/lib/upgradeQuote.ts
 msgid "Confirmar troca"
@@ -2137,6 +2353,8 @@ msgid "contém link"
 msgstr "contém link"
 
 #: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
+#: src/components/groups/posts/wizardState.ts
 msgid "Conteúdo"
 msgstr "Conteúdo"
 
@@ -2169,6 +2387,11 @@ msgstr "Controle"
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Controles de divisão de tráfego"
 msgstr "Controles de divisão de tráfego"
+
+#: src/components/handoffs/AttentionRow.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Conversa"
+msgstr "Conversa"
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Conversa arquivada"
@@ -2296,9 +2519,11 @@ msgid "Copiloto HNBCRM"
 msgstr "Copiloto HNBCRM"
 
 #: src/components/EditBoardModal.tsx
+#: src/components/funnel/StageEditPopover.tsx
 msgid "Cor"
 msgstr "Cor"
 
+#: src/components/funnel/StageEditPopover.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Cor {color}"
 msgstr "Cor {color}"
@@ -2318,6 +2543,10 @@ msgstr "Cor de fundo"
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Cor do texto"
 msgstr "Cor do texto"
+
+#: src/components/funnel/StageEditPopover.tsx
+msgid "Cor personalizada"
+msgstr "Cor personalizada"
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Cor primaria"
@@ -2367,6 +2596,10 @@ msgstr "Criando experimento..."
 msgid "Criando formulário..."
 msgstr "Criando formulário..."
 
+#: src/components/funnel/QuickAddLead.tsx
+msgid "Criando lead…"
+msgstr "Criando lead…"
+
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
@@ -2376,6 +2609,7 @@ msgid "Criando..."
 msgstr "Criando..."
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/funnel/QuickAddLead.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Criar"
@@ -2544,6 +2778,10 @@ msgstr "Data e hora do envio"
 msgid "Data inválida \"{dataRaw}\""
 msgstr "Data inválida \"{dataRaw}\""
 
+#: src/components/handoffs/AttentionRow.tsx
+msgid "De"
+msgstr "De"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "De onde veio o lead"
 msgstr "De onde veio o lead"
@@ -2555,6 +2793,14 @@ msgstr "De onde vieram os leads e quanto cada campanha trouxe"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "de outro número"
 msgstr "de outro número"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Dê um nome à publicação"
+msgstr "Dê um nome à publicação"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Decisor"
+msgstr "Decisor"
 
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -2632,6 +2878,10 @@ msgstr "Depois"
 msgid "Depois dos filtros"
 msgstr "Depois dos filtros"
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Depois: {when}"
+msgstr "Depois: {when}"
+
 #: src/components/forms/FormListPage.tsx
 msgid "Desarquivando..."
 msgstr "Desarquivando..."
@@ -2662,6 +2912,10 @@ msgstr "descadastrado"
 #: src/components/CampaignsPage.tsx
 msgid "Descadastrados"
 msgstr "Descadastrados"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Descer"
+msgstr "Descer"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Desconectado"
@@ -2774,6 +3028,10 @@ msgstr "Destinatários <0>({totalFormatado})</0>"
 msgid "Destinatários finais"
 msgstr "Destinatários finais"
 
+#: src/components/groups/posts/wizardState.ts
+msgid "Destinos"
+msgstr "Destinos"
+
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Detalhamento por dimensão de tráfego"
 msgstr "Detalhamento por dimensão de tráfego"
@@ -2851,9 +3109,17 @@ msgstr "Diária"
 msgid "Dias"
 msgstr "Dias"
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Dias da semana"
+msgstr "Dias da semana"
+
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Dias de supressão"
 msgstr "Dias de supressão"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Dias úteis"
+msgstr "Dias úteis"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Diga \"o Pix é este\" e devolva. Ela segue de onde parou, sabendo o que você ensinou."
@@ -3040,6 +3306,10 @@ msgstr "E-mail na caixa de entrada"
 msgid "Editar"
 msgstr "Editar"
 
+#: src/components/funnel/StageEditPopover.tsx
+msgid "Editar etapa {stageName}"
+msgstr "Editar etapa {stageName}"
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Editar evento"
 msgstr "Editar evento"
@@ -3059,6 +3329,10 @@ msgstr "Editar informações"
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Editar nome do formulário"
 msgstr "Editar nome do formulário"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Editar publicação"
+msgstr "Editar publicação"
 
 #: src/components/landing/dayInTheLife.ts
 msgid "Ele lista as conversas e cria a tarefa de ligar para quem pediu preço."
@@ -3111,6 +3385,10 @@ msgstr "em mídia no período"
 msgid "Em progresso"
 msgstr "Em progresso"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Em sequência (uma por vez, e volta ao começo)"
+msgstr "Em sequência (uma por vez, e volta ao começo)"
+
 #: src/components/contacts/detail/ContactOptOutControl.tsx
 msgid "Em supressão: não recebe campanhas"
 msgstr "Em supressão: não recebe campanhas"
@@ -3130,6 +3408,10 @@ msgstr "em todas as variantes"
 #: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Empresa"
 msgstr "Empresa"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Encerrada"
+msgstr "Encerrada"
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Encerrado em {dataEncerramento}"
@@ -3181,6 +3463,10 @@ msgstr "Entrar ou criar conta"
 msgid "Entraremos em contato em breve."
 msgstr "Entraremos em contato em breve."
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Entre 5 e 1440 minutos. É a janela que alguém tem para ler e aprovar o texto."
+msgstr "Entre 5 e 1440 minutos. É a janela que alguém tem para ler e aprovar o texto."
+
 #: src/components/central/ServiceTab.tsx
 msgid "entre departamentos"
 msgstr "entre departamentos"
@@ -3217,6 +3503,14 @@ msgstr "Enviando…"
 msgid "Enviar"
 msgstr "Enviar"
 
+#: src/components/groups/posts/SendNowDialog.tsx
+msgid "Enviar agora"
+msgstr "Enviar agora"
+
+#: src/components/groups/posts/SendNowDialog.tsx
+msgid "Enviar agora de verdade"
+msgstr "Enviar agora de verdade"
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Enviar código"
 msgstr "Enviar código"
@@ -3252,6 +3546,10 @@ msgstr "Enviar em: {nomeEquipe} (sem tradução)"
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Enviar email de confirmacao"
 msgstr "Enviar email de confirmacao"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Enviar instrução"
+msgstr "Enviar instrução"
 
 #: src/components/ai/AttendantChatView.tsx
 #: src/components/ai/AttendantSimulator.tsx
@@ -3312,6 +3610,10 @@ msgstr "Erros"
 msgid "Escolha a coluna"
 msgstr "Escolha a coluna"
 
+#: src/components/groups/posts/postUtils.ts
+msgid "Escolha ao menos um dia e um horário"
+msgstr "Escolha ao menos um dia e um horário"
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Escolha no máximo {limiteMax} por vez. Importe uma parte e depois o resto."
 msgstr "Escolha no máximo {limiteMax} por vez. Importe uma parte e depois o resto."
@@ -3327,6 +3629,14 @@ msgstr "Escolha o número para ver o que será apagado."
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Escolha o seu tipo de negócio"
 msgstr "Escolha o seu tipo de negócio"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Escolha pelo menos um dia"
+msgstr "Escolha pelo menos um dia"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Escolha pelo menos um grupo"
+msgstr "Escolha pelo menos um grupo"
 
 #: src/components/central/CentralPage.tsx
 msgid "Escolha um início anterior ou igual ao fim."
@@ -3367,6 +3677,10 @@ msgstr "Esqueci minha senha"
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Esquerda"
 msgstr "Esquerda"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Essa agenda não tem nenhum horário futuro — revise as datas."
+msgstr "Essa agenda não tem nenhum horário futuro — revise as datas."
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
@@ -3424,6 +3738,14 @@ msgstr "Este navegador gravou o áudio num formato que não conseguimos enviar. 
 msgid "Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Safari; no computador, use Chrome, Edge, Firefox ou Safari atualizados."
 msgstr "Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Safari; no computador, use Chrome, Edge, Firefox ou Safari atualizados."
 
+#: src/components/handoffs/useCloseGoneHandoff.ts
+msgid "Este pedido de ajuda já foi assumido ou resolvido."
+msgstr "Este pedido de ajuda já foi assumido ou resolvido."
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Este pedido de ajuda não tem histórico de mensagens para exibir."
+msgstr "Este pedido de ajuda não tem histórico de mensagens para exibir."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
 msgstr "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
@@ -3467,9 +3789,21 @@ msgstr "Etapas do seu jeito, em quadro ou em lista, com quanto tempo cada negóc
 msgid "Etiqueta \"{name}\" excluída"
 msgstr "Etiqueta \"{name}\" excluída"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Etiqueta aplicada a {n} lead"
+msgstr "Etiqueta aplicada a {n} lead"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Etiqueta aplicada a {n} leads"
+msgstr "Etiqueta aplicada a {n} leads"
+
 #: src/components/Inbox.tsx
 msgid "Etiquetar {quantidadeSelecionada} conversas?"
 msgstr "Etiquetar {quantidadeSelecionada} conversas?"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Etiquetar leads"
+msgstr "Etiquetar leads"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/ContactsPage.tsx
@@ -3576,9 +3910,21 @@ msgstr "Ex.: 5 pessoas"
 msgid "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
 msgstr "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Ex.: Mensagem do dia"
+msgstr "Ex.: Mensagem do dia"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Ex.: Promoção de setembro"
 msgstr "Ex.: Promoção de setembro"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Ex.: uma mensagem curta de bom dia com uma dica prática sobre alimentação natural, sem vender nada."
+msgstr "Ex.: uma mensagem curta de bom dia com uma dica prática sobre alimentação natural, sem vender nada."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Ex.: você é o Guia, escreve em tom acolhedor, sem emojis em excesso…"
+msgstr "Ex.: você é o Guia, escreve em tom acolhedor, sem emojis em excesso…"
 
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
@@ -3603,6 +3949,7 @@ msgstr "Excluindo…"
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/funnel/StageEditPopover.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/ManageStagesModal.tsx
@@ -3632,6 +3979,8 @@ msgstr "Excluir conversa permanentemente?"
 msgid "Excluir conversa permanentemente…"
 msgstr "Excluir conversa permanentemente…"
 
+#: src/components/funnel/StageEditPopover.tsx
+#: src/components/funnel/StageEditPopover.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Excluir etapa"
@@ -3703,6 +4052,10 @@ msgstr "Executando..."
 msgid "Exibe o logo HNBCRM no rodapé do formulário"
 msgstr "Exibe o logo HNBCRM no rodapé do formulário"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Exibindo as últimas {THREAD_LIMIT} mensagens"
+msgstr "Exibindo as últimas {THREAD_LIMIT} mensagens"
+
 #: src/components/ContactsPage.tsx
 msgid "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos."
 msgstr "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos."
@@ -3710,6 +4063,10 @@ msgstr "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha."
 msgstr "Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Exigir aprovação humana antes de publicar"
+msgstr "Exigir aprovação humana antes de publicar"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -3823,10 +4180,12 @@ msgstr "Faz por você, com as suas permissões"
 msgid "fechadas no período"
 msgstr "fechadas no período"
 
+#: src/components/funnel/StageEditPopover.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Fechado - ganho"
 msgstr "Fechado - ganho"
 
+#: src/components/funnel/StageEditPopover.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Fechado - perdido"
 msgstr "Fechado - perdido"
@@ -3937,6 +4296,10 @@ msgstr "Filtros salvos"
 #: src/components/central/CentralPage.tsx
 msgid "Fim"
 msgstr "Fim"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Fim de semana"
+msgstr "Fim de semana"
 
 #: src/components/central/departmentIcons.tsx
 msgid "Financeiro"
@@ -4087,6 +4450,7 @@ msgstr "Franquia esgotada"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Frio"
 msgstr "Frio"
 
@@ -4156,11 +4520,16 @@ msgstr "Funil por etapa"
 msgid "Fuso"
 msgstr "Fuso"
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Fuso horário"
+msgstr "Fuso horário"
+
 #: src/components/TasksPage.tsx
 msgid "Futuras"
 msgstr "Futuras"
 
 #: src/components/DashboardOverview.tsx
+#: src/components/funnel/StageColumn.tsx
 msgid "Ganho"
 msgstr "Ganho"
 
@@ -4186,9 +4555,25 @@ msgstr "Gasto e receita por campanha"
 msgid "Gatilho"
 msgstr "Gatilho"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Gerada por IA"
+msgstr "Gerada por IA"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Gerada por IA · com aprovação"
+msgstr "Gerada por IA · com aprovação"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Gerada por IA · sem aprovação"
+msgstr "Gerada por IA · sem aprovação"
+
 #: src/lib/upgradeQuote.ts
 msgid "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
 msgstr "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Gerar quantos minutos antes do horário"
+msgstr "Gerar quantos minutos antes do horário"
 
 #: src/components/DashboardOverview.tsx
 msgid "Gerenciar equipe"
@@ -4234,8 +4619,13 @@ msgstr "Gravação de áudio indisponível neste aparelho. Abra o app pelo Safar
 msgid "Gravar áudio"
 msgstr "Gravar áudio"
 
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Grupo de WhatsApp"
+msgstr "Grupo de WhatsApp"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Grupos"
 msgstr "Grupos"
 
@@ -4246,6 +4636,10 @@ msgstr "Grupos de origem"
 #: src/components/landing/featuresCatalog.ts
 msgid "Grupos de WhatsApp"
 msgstr "Grupos de WhatsApp"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "grupos desligados"
+msgstr "grupos desligados"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Grupos selecionados"
@@ -4304,6 +4698,14 @@ msgstr "Horário e ritmo"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Horário preferido"
 msgstr "Horário preferido"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Horários <0>({timesCount}/{MAX_TIMES})</0>"
+msgstr "Horários <0>({timesCount}/{MAX_TIMES})</0>"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Horários aproximados: a variação só é sorteada na hora, por publicação."
+msgstr "Horários aproximados: a variação só é sorteada na hora, por publicação."
 
 #: src/components/central/centralFormat.ts
 msgid "Hóspedes"
@@ -4528,6 +4930,14 @@ msgstr "Instagram e Messenger para todas as contas"
 msgid "Instala sem loja e avisa na hora, com silêncio quando você quiser."
 msgstr "Instala sem loja e avisa na hora, com silêncio quando você quiser."
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas"
+msgstr "Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Instrução para a IA"
+msgstr "Instrução para a IA"
+
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Instruções adicionais para o usuário"
 msgstr "Instruções adicionais para o usuário"
@@ -4535,6 +4945,10 @@ msgstr "Instruções adicionais para o usuário"
 #: src/components/forms/builder/StepManager.tsx
 msgid "Instruções ou contexto exibidos ao usuário nesta etapa"
 msgstr "Instruções ou contexto exibidos ao usuário nesta etapa"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Instruir a IA em vez de assumir"
+msgstr "Instruir a IA em vez de assumir"
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Intenção de saída"
@@ -4632,6 +5046,14 @@ msgstr "Janela de envio"
 msgid "Janela, composer e chips"
 msgstr "Janela, composer e chips"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Jeito de atender"
+msgstr "Jeito de atender"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Jeito de atender personalizado"
+msgstr "Jeito de atender personalizado"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "jitter aleatório entre mín. e máx."
 msgstr "jitter aleatório entre mín. e máx."
@@ -4666,6 +5088,10 @@ msgstr "Lê o seu material"
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Lead"
 msgstr "Lead"
+
+#: src/components/funnel/QuickAddLead.tsx
+msgid "Lead criado"
+msgstr "Lead criado"
 
 #: src/components/CloseReasonModal.tsx
 msgid "Lead fechado como ganho"
@@ -4970,6 +5396,10 @@ msgstr "Máx. seguro/dia"
 msgid "Máximo"
 msgstr "Máximo"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Máximo {noRepeatMax} (uma a menos que o total, senão não sobra nada para sortear)."
+msgstr "Máximo {noRepeatMax} (uma a menos que o total, senão não sobra nada para sortear)."
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Media"
 msgstr "Media"
@@ -5039,6 +5469,10 @@ msgstr "Menos de 1 dia"
 msgid "Mensagem"
 msgstr "Mensagem"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Mensagem {position}"
+msgstr "Mensagem {position}"
+
 #: src/components/inbox/Composer.tsx
 msgid "Mensagem agendada para {quando}"
 msgstr "Mensagem agendada para {quando}"
@@ -5096,6 +5530,10 @@ msgstr "Mensagens, respostas a story e a post na mesma caixa, com o Atendente IA
 #: src/components/CreateTaskModal.tsx
 msgid "Mensal"
 msgstr "Mensal"
+
+#: src/components/funnel/StageColumn.tsx
+msgid "Menu da etapa"
+msgstr "Menu da etapa"
 
 #: src/components/calendar/CalendarHeader.tsx
 msgid "Mês"
@@ -5169,6 +5607,7 @@ msgstr "Monte um formulário, publique o link ou embuta no site, e cada envio vi
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Morno"
 msgstr "Morno"
 
@@ -5188,6 +5627,10 @@ msgstr "Mostrar"
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Mostrar \"Feito com HNBCRM\""
 msgstr "Mostrar \"Feito com HNBCRM\""
+
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Mostrar detalhes: {title}"
+msgstr "Mostrar detalhes: {title}"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Mostrar mais ({restantes} restantes)"
@@ -5213,6 +5656,10 @@ msgstr "Mostrar senha"
 msgid "Motivo"
 msgstr "Motivo"
 
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Motivo (opcional)"
+msgstr "Motivo (opcional)"
+
 #: src/components/CloseReasonModal.tsx
 msgid "Motivo da perda (obrigatório)"
 msgstr "Motivo da perda (obrigatório)"
@@ -5220,6 +5667,10 @@ msgstr "Motivo da perda (obrigatório)"
 #: src/components/CloseReasonModal.tsx
 msgid "Motivo da vitória (opcional)"
 msgstr "Motivo da vitória (opcional)"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Motivo do pedido de ajuda"
+msgstr "Motivo do pedido de ajuda"
 
 #: src/components/CloseReasonModal.tsx
 msgid "Motivo é obrigatório para leads perdidos"
@@ -5242,6 +5693,10 @@ msgstr "Mova, atribua, etiquete ou arquive vários leads de uma vez."
 msgid "Mover"
 msgstr "Mover"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Mover {selectedCount} leads para outra etapa?"
+msgstr "Mover {selectedCount} leads para outra etapa?"
+
 #: src/components/forms/builder/StepManager.tsx
 msgid "Mover etapa {numeroEtapa} para baixo"
 msgstr "Mover etapa {numeroEtapa} para baixo"
@@ -5249,6 +5704,10 @@ msgstr "Mover etapa {numeroEtapa} para baixo"
 #: src/components/forms/builder/StepManager.tsx
 msgid "Mover etapa {numeroEtapa} para cima"
 msgstr "Mover etapa {numeroEtapa} para cima"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Mover leads"
+msgstr "Mover leads"
 
 #: src/components/ManageStagesModal.tsx
 msgid "Mover para baixo"
@@ -5400,6 +5859,10 @@ msgstr "Não foi possível cancelar o evento."
 msgid "Não foi possível carregar o resumo dos funis."
 msgstr "Não foi possível carregar o resumo dos funis."
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Não foi possível concluir a ação em lote."
+msgstr "Não foi possível concluir a ação em lote."
+
 #: src/components/CampaignsPage.tsx
 msgid "Não foi possível concluir a ação."
 msgstr "Não foi possível concluir a ação."
@@ -5453,6 +5916,7 @@ msgstr "Não foi possível criar o formulário."
 
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/funnel/QuickAddLead.tsx
 msgid "Não foi possível criar o lead."
 msgstr "Não foi possível criar o lead."
 
@@ -5481,6 +5945,10 @@ msgstr "Não foi possível duplicar o formulário."
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Não foi possível encerrar. {message}"
 msgstr "Não foi possível encerrar. {message}"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Não foi possível enviar a instrução. Tente de novo."
+msgstr "Não foi possível enviar a instrução. Tente de novo."
 
 #: src/components/inbox/Composer.tsx
 msgid "Não foi possível enviar a mensagem. Tente de novo."
@@ -5567,6 +6035,11 @@ msgstr "Não foi possível iniciar a gravação. Tente de novo."
 msgid "Não foi possível iniciar. {message}"
 msgstr "Não foi possível iniciar. {message}"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Não foi possível ler a imagem."
+msgstr "Não foi possível ler a imagem."
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível ler o arquivo"
 msgstr "Não foi possível ler o arquivo"
@@ -5636,9 +6109,17 @@ msgstr "Não foi possível remover."
 msgid "Não foi possível retomar. {message}"
 msgstr "Não foi possível retomar. {message}"
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Não foi possível salvar"
+msgstr "Não foi possível salvar"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível salvar a ordem."
 msgstr "Não foi possível salvar a ordem."
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Não foi possível salvar a publicação"
+msgstr "Não foi possível salvar a publicação"
 
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Não foi possível salvar o evento."
@@ -5663,6 +6144,11 @@ msgstr "Não foi possível sincronizar os templates."
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Não foi possível tirar os contatos do CRM."
 msgstr "Não foi possível tirar os contatos do CRM."
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Não foi possível transcrever o áudio."
+msgstr "Não foi possível transcrever o áudio."
 
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Não foi possível transferir a conversa."
@@ -5696,6 +6182,10 @@ msgstr "Não preencha"
 msgid "Não recebeu campanha nos últimos"
 msgstr "Não recebeu campanha nos últimos"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Não repetir as últimas N mensagens"
+msgstr "Não repetir as últimas N mensagens"
+
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Não salvo"
 msgstr "Não salvo"
@@ -5707,6 +6197,14 @@ msgstr "não selecionado"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "não selecionados"
 msgstr "não selecionados"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "não somos admin"
+msgstr "não somos admin"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Necessidade"
+msgstr "Necessidade"
 
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Negociação"
@@ -5793,6 +6291,10 @@ msgstr "Nenhum documento"
 msgid "Nenhum evento encontrado"
 msgstr "Nenhum evento encontrado"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Nenhum grupo acompanhado"
+msgstr "Nenhum grupo acompanhado"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Nenhum grupo acompanhado neste número. Ligue \"Acompanhar\" em Configurações → Canais → Grupos."
@@ -5874,6 +6376,10 @@ msgstr "Nenhuma etapa criada ainda."
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
 msgstr "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Nenhuma mensagem nesta conversa"
+msgstr "Nenhuma mensagem nesta conversa"
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Nenhuma opção adicionada ainda"
@@ -5960,6 +6466,8 @@ msgstr "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatá
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/funnel/StageEditPopover.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Nome"
 msgstr "Nome"
@@ -5989,6 +6497,10 @@ msgstr "Nome da etapa…"
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Nome da etiqueta"
 msgstr "Nome da etiqueta"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Nome da publicação"
+msgstr "Nome da publicação"
 
 #: src/components/LeadDocuments.tsx
 msgid "Nome descritivo do documento"
@@ -6084,6 +6596,10 @@ msgstr "Nova etiqueta"
 msgid "Nova opção..."
 msgstr "Nova opção..."
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Nova publicação"
+msgstr "Nova publicação"
+
 #: src/components/auth/ForgotPasswordForm.tsx
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Nova senha"
@@ -6132,6 +6648,10 @@ msgstr "Num segmento todos já são leads; o destino só vale para números novo
 #: src/components/forms/builder/FieldPalette.tsx
 msgid "Número"
 msgstr "Número"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Número por QR code"
+msgstr "Número por QR code"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Número que vai disparar"
@@ -6205,9 +6725,21 @@ msgstr "O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ili
 msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
 msgstr "O microfone está em uso por outro app. Feche o outro app e tente de novo."
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "O nome do grupo e as últimas publicações entram no prompt para a IA não se repetir."
+msgstr "O nome do grupo e as últimas publicações entram no prompt para a IA não se repetir."
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "O pedido de ajuda continua pendente. Revise a resposta sugerida na conversa."
+msgstr "O pedido de ajuda continua pendente. Revise a resposta sugerida na conversa."
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento."
 msgstr "O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "O que a IA deve publicar"
+msgstr "O que a IA deve publicar"
 
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "O que a IA leu na imagem (ex.: comprovante de Pix de R$ 1.247,90 em 26/08)..."
@@ -6274,6 +6806,10 @@ msgstr "O teto duro não é ultrapassável nem no modo avançado: {tetoDia}/dia,
 msgid "O teto duro não é ultrapassável nem no modo avançado: {tetoDiaTexto}/dia (100% do tier)."
 msgstr "O teto duro não é ultrapassável nem no modo avançado: {tetoDiaTexto}/dia (100% do tier)."
 
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "O texto editado substitui o da IA neste horário."
+msgstr "O texto editado substitui o da IA neste horário."
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "O total deve ser 100%. Atual: {percentualTotal}%"
 msgstr "O total deve ser 100%. Atual: {percentualTotal}%"
@@ -6311,6 +6847,10 @@ msgstr "Ocorreu um erro inesperado"
 msgid "Ocultar"
 msgstr "Ocultar"
 
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Ocultar detalhes: {title}"
+msgstr "Ocultar detalhes: {title}"
+
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
@@ -6341,6 +6881,10 @@ msgstr "Onde as vendas estão escapando e quais conversas estão esfriando."
 msgid "Onde criar os leads de números novos"
 msgstr "Onde criar os leads de números novos"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Onde publicar"
+msgstr "Onde publicar"
+
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "online"
 msgstr "online"
@@ -6360,6 +6904,14 @@ msgstr "Opções de seleção"
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Operador"
 msgstr "Operador"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Orçamento"
+msgstr "Orçamento"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Ordem"
+msgstr "Ordem"
 
 #: src/components/ManageStagesModal.tsx
 msgid "Ordem salva"
@@ -6441,6 +6993,10 @@ msgstr "Outras colunas como variáveis <0>(use {exemploVariavel} na mensagem)</0
 msgid "Outro"
 msgstr "Outro"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "outro número já escolhido"
+msgstr "outro número já escolhido"
+
 #: src/components/central/centralFormat.ts
 #: src/components/central/centralFormat.ts
 msgid "Outros"
@@ -6499,9 +7055,17 @@ msgstr "Papéis e permissões"
 msgid "Papéis, permissões e histórico de quem fez o quê, pessoa ou IA."
 msgstr "Papéis, permissões e histórico de quem fez o quê, pessoa ou IA."
 
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Para"
+msgstr "Para"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Para a equipe entender o objetivo"
 msgstr "Para a equipe entender o objetivo"
+
+#: src/components/groups/posts/SendNowDialog.tsx
+msgid "Para confirmar, digite \"{CONFIRM_WORD}\""
+msgstr "Para confirmar, digite \"{CONFIRM_WORD}\""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Para empresas com mais gente"
@@ -6561,6 +7125,10 @@ msgstr "Pausa (min)"
 msgid "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente passa."
 msgstr "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente passa."
 
+#: src/components/groups/posts/postUtils.ts
+msgid "Pausada"
+msgstr "Pausada"
+
 #: src/components/CampaignsPage.tsx
 msgid "Pausadas"
 msgstr "Pausadas"
@@ -6600,6 +7168,11 @@ msgstr "Pausar se a taxa de resposta ficar abaixo de"
 msgid "Peça a um administrador a permissão de editar contatos."
 msgstr "Peça a um administrador a permissão de editar contatos."
 
+#: src/components/handoffs/AttentionRow.tsx
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Pedido de ajuda"
+msgstr "Pedido de ajuda"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Pedido de ajuda com resumo"
 msgstr "Pedido de ajuda com resumo"
@@ -6622,6 +7195,7 @@ msgid "Pelo menos {MIN_PASSWORD_LENGTH} caracteres."
 msgstr "Pelo menos {MIN_PASSWORD_LENGTH} caracteres."
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/handoffs/AttentionRow.tsx
 #: src/components/TasksPage.tsx
 msgid "Pendente"
 msgstr "Pendente"
@@ -6647,6 +7221,7 @@ msgid "Percentual"
 msgstr "Percentual"
 
 #: src/components/DashboardOverview.tsx
+#: src/components/funnel/StageColumn.tsx
 msgid "Perdido"
 msgstr "Perdido"
 
@@ -6686,6 +7261,11 @@ msgstr "Permissão do microfone negada. Libere o microfone para este site nos aj
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h."
 msgstr "Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h."
+
+#: src/components/funnel/StageEditPopover.tsx
+#: src/components/groups/posts/StepContent.tsx
+msgid "Personalizada"
+msgstr "Personalizada"
 
 #: src/components/AuditLogs.tsx
 msgid "Personalizado"
@@ -6809,9 +7389,21 @@ msgstr "Posicao da aba"
 msgid "Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:"
 msgstr "Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:"
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Postar 12:00:00 cravado todo dia parece robô. Alguns minutos de folga deixam a publicação com cara de gente."
+msgstr "Postar 12:00:00 cravado todo dia parece robô. Alguns minutos de folga deixam a publicação com cara de gente."
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Postar nas salas monitoradas"
 msgstr "Postar nas salas monitoradas"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Prazo"
+msgstr "Prazo"
+
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "prazo vencido"
+msgstr "prazo vencido"
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Pré-visualização"
@@ -6863,6 +7455,10 @@ msgstr "Previsão de vendas"
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Primeira etapa"
 msgstr "Primeira etapa"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Primeiro disparo"
+msgstr "Primeiro disparo"
 
 #: src/components/campaigns/wizardState.ts
 msgid "Primeiro nome"
@@ -6921,6 +7517,10 @@ msgstr "Procurando quem já está no CRM… {feitosBusca} de {totalBusca}"
 msgid "Produto"
 msgstr "Produto"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Produtos, preços e regras que o atendente IA já conhece."
+msgstr "Produtos, preços e regras que o atendente IA já conhece."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Programa de parceiros"
 msgstr "Programa de parceiros"
@@ -6971,12 +7571,17 @@ msgstr "Propriedades"
 
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/CalendarHeader.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Próximo"
 msgstr "Próximo"
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Próximo Mês"
 msgstr "Próximo Mês"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Próximo: {when}"
+msgstr "Próximo: {when}"
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Próximos 7 Dias"
@@ -6985,6 +7590,26 @@ msgstr "Próximos 7 Dias"
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Próximos Eventos"
 msgstr "Próximos Eventos"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Publicação"
+msgstr "Publicação"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Publicação ativada"
+msgstr "Publicação ativada"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Publicação atualizada"
+msgstr "Publicação atualizada"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Publicação não encontrada"
+msgstr "Publicação não encontrada"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Publicação retomada"
+msgstr "Publicação retomada"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Publicações programadas"
@@ -7009,6 +7634,10 @@ msgstr "Publicar"
 msgid "Publicar Formulário"
 msgstr "Publicar Formulário"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Publicar mesmo assim"
+msgstr "Publicar mesmo assim"
+
 #: src/components/campaigns/wizardState.ts
 msgid "Público"
 msgstr "Público"
@@ -7020,6 +7649,10 @@ msgstr "Público estimado"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Público maior que o teto de {tetoTexto} por campanha: {foraTexto} pessoa(s) ficam de fora. Aperte os filtros ou divida em campanhas por grupo."
 msgstr "Público maior que o teto de {tetoTexto} por campanha: {foraTexto} pessoa(s) ficam de fora. Aperte os filtros ou divida em campanhas por grupo."
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Pular este horário"
+msgstr "Pular este horário"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "qualidade {nivelQualidade}"
@@ -7135,6 +7768,7 @@ msgstr "Quem vai receber"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Quente"
 msgstr "Quente"
 
@@ -7165,12 +7799,17 @@ msgstr "Ranking dos hotéis"
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/groups/posts/postUtils.ts
 msgid "Rascunho"
 msgstr "Rascunho"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Rascunho guardado"
 msgstr "Rascunho guardado"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Rascunho salvo"
+msgstr "Rascunho salvo"
 
 #: src/components/CampaignsPage.tsx
 msgid "Rascunhos"
@@ -7237,6 +7876,10 @@ msgstr "Recolher etapa"
 msgid "Recomeçar teste"
 msgstr "Recomeçar teste"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Recomendado. Sem isso, o texto da IA vai ao ar sozinho."
+msgstr "Recomendado. Sem isso, o texto da IA vai ao ar sozinho."
+
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/CreateTaskModal.tsx
 msgid "Recorrência"
@@ -7273,14 +7916,23 @@ msgstr "Reenviar código ({cooldown}s)"
 msgid "Regras do tipo \"quando isso acontecer, faça aquilo\", sem programar."
 msgstr "Regras do tipo \"quando isso acontecer, faça aquilo\", sem programar."
 
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Rejeitar"
+msgstr "Rejeitar"
+
 #: src/components/central/CentralPage.tsx
 msgid "Relatórios desligados"
 msgstr "Relatórios desligados"
 
 #: src/components/campaigns/steps/StepMessage.tsx
+#: src/components/groups/posts/StepContent.tsx
 #: src/components/LeadDocuments.tsx
 msgid "Remover"
 msgstr "Remover"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Remover {time}"
+msgstr "Remover {time}"
 
 #: src/components/forms/builder/FieldCard.tsx
 msgid "Remover campo {rotuloCampo}"
@@ -7345,6 +7997,10 @@ msgstr "repetidos entre grupos"
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Reply-To (opcional)"
 msgstr "Reply-To (opcional)"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Requer permissão total em campanhas"
+msgstr "Requer permissão total em campanhas"
 
 #: src/components/central/departmentIcons.tsx
 #: src/components/central/MarketingTab.tsx
@@ -7414,14 +8070,46 @@ msgstr "Resposta da IA em {team}"
 msgid "Resposta em áudio · voz {voz} · {seconds} s"
 msgstr "Resposta em áudio · voz {voz} · {seconds} s"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Resposta sugerida aguardando revisão"
+msgstr "Resposta sugerida aguardando revisão"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Resposta sugerida descartada"
+msgstr "Resposta sugerida descartada"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Resposta sugerida enviada"
+msgstr "Resposta sugerida enviada"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Resposta sugerida substituída por nova versão"
+msgstr "Resposta sugerida substituída por nova versão"
+
 #: src/components/inbox/ComposerView.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Respostas rápidas"
 msgstr "Respostas rápidas"
 
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Restaurar {selectedCount} leads?"
+msgstr "Restaurar {selectedCount} leads?"
+
+#: src/components/funnel/useFunnelBulkActions.ts
+msgid "Restaurar leads"
+msgstr "Restaurar leads"
+
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Resultado"
 msgstr "Resultado"
+
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Resumo"
+msgstr "Resumo"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Resumo da IA"
+msgstr "Resumo da IA"
 
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Resumo da tarefa"
@@ -7449,6 +8137,7 @@ msgstr "Resumo por e-mail"
 
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Retomar"
 msgstr "Retomar"
 
@@ -7475,6 +8164,7 @@ msgid "Reuniões"
 msgstr "Reuniões"
 
 #: src/components/campaigns/wizardState.ts
+#: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Revisão"
 msgstr "Revisão"
 
@@ -7549,6 +8239,10 @@ msgstr "Salvando…"
 msgid "Salvar"
 msgstr "Salvar"
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Salvar alterações"
+msgstr "Salvar alterações"
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Salvar Divisão"
 msgstr "Salvar Divisão"
@@ -7560,6 +8254,10 @@ msgstr "Salvar formulário"
 #: src/components/ManageStagesModal.tsx
 msgid "Salvar ordem"
 msgstr "Salvar ordem"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "Salvar rascunho"
+msgstr "Salvar rascunho"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Salve o rascunho (avance do passo Canal) para adicionar números."
@@ -7584,6 +8282,10 @@ msgstr "Saúde do número para campanhas"
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Scroll"
 msgstr "Scroll"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Se ninguém aprovar a tempo"
+msgstr "Se ninguém aprovar a tempo"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
@@ -7707,6 +8409,10 @@ msgstr "Selecione..."
 msgid "Sem acesso"
 msgstr "Sem acesso"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Sem aprovação, o CRM publica no grupo o que a IA escrever, sem ninguém ler antes. Isso fica registrado na auditoria."
+msgstr "Sem aprovação, o CRM publica no grupo o que a IA escrever, sem ninguém ler antes. Isso fica registrado na auditoria."
+
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "sem arquivo"
 msgstr "sem arquivo"
@@ -7726,6 +8432,10 @@ msgstr "Sem contato"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
 msgstr "sem conversa no inbox"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Sem conversa vinculada"
+msgstr "Sem conversa vinculada"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "sem custo da Meta"
@@ -7771,6 +8481,10 @@ msgstr "Sem etiquetas"
 msgid "sem falar no grupo na janela"
 msgstr "sem falar no grupo na janela"
 
+#: src/components/groups/posts/GroupPostWizard.tsx
+msgid "sem horário futuro"
+msgstr "sem horário futuro"
+
 #: src/components/central/charts.tsx
 msgid "Sem investimento nem receita atribuída no período."
 msgstr "Sem investimento nem receita atribuída no período."
@@ -7786,6 +8500,10 @@ msgstr "Sem lead"
 #: src/components/ViewSelector.tsx
 msgid "Sem leads vinculados"
 msgstr "Sem leads vinculados"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "sem limite"
+msgstr "sem limite"
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Sem limite"
@@ -7840,6 +8558,14 @@ msgstr "Sem projeto"
 msgid "Sem Responsável"
 msgstr "Sem Responsável"
 
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Sem resumo"
+msgstr "Sem resumo"
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "sem sessão"
+msgstr "sem sessão"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "sem telefone"
@@ -7887,6 +8613,12 @@ msgstr "Servidor MCP"
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Sessão: <0>{sessionShort}...</0>"
 msgstr "Sessão: <0>{sessionShort}...</0>"
+
+#: src/components/groups/posts/GroupPostWizard.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Seu grupo"
+msgstr "Seu grupo"
 
 #: src/components/analytics/ConsentBannerView.tsx
 msgid "Seu navegador pede para não ser rastreado. Respeitamos esse pedido: nada é medido nesta visita."
@@ -7983,6 +8715,10 @@ msgstr "Site, PDF, flyer ou áudio: ele aproveita o que você já tem escrito."
 msgid "Slide-in"
 msgstr "Slide-in"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "só admin publica"
+msgstr "só admin publica"
+
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Só os primeiros {primeiros} telefones entram agora. {proximos} ficam para uma próxima vez."
 msgstr "Só os primeiros {primeiros} telefones entram agora. {proximos} ficam para uma próxima vez."
@@ -7995,12 +8731,28 @@ msgstr "Só quem ainda não é contato"
 msgid "Só quem tem a janela de 24h aberta"
 msgstr "Só quem tem a janela de 24h aberta"
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Só quem tem permissão total em campanhas pode desligar."
+msgstr "Só quem tem permissão total em campanhas pode desligar."
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Sobrenome"
 msgstr "Sobrenome"
+
+#: src/components/handoffs/AttentionRow.tsx
+msgid "Solicitado em {dataSolicitacao}"
+msgstr "Solicitado em {dataSolicitacao}"
+
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Solicitado em {requestedAt}"
+msgstr "Solicitado em {requestedAt}"
+
+#: src/components/funnel/StageColumn.tsx
+msgid "Solte aqui"
+msgstr "Solte aqui"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "sortear spintax"
@@ -8048,6 +8800,10 @@ msgstr "Sua escolha atual: aceitar."
 msgid "Sua escolha atual: recusar."
 msgstr "Sua escolha atual: recusar."
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Subir"
+msgstr "Subir"
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Submissão"
 msgstr "Submissão"
@@ -8084,6 +8840,10 @@ msgstr "Tamanho da empresa"
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Tamanho da equipe"
 msgstr "Tamanho da equipe"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Tamanho máximo (opcional)"
+msgstr "Tamanho máximo (opcional)"
 
 #: src/components/calendar/constants.ts
 #: src/components/calendar/TaskQuickView.tsx
@@ -8190,6 +8950,10 @@ msgstr "Tem certeza que deseja excluir \"{name}\"? Esta ação não pode ser des
 #: src/components/forms/FormListPage.tsx
 msgid "Tem certeza que deseja excluir \"{nomeExclusao}\"? Esta ação não pode ser desfeita e todas as configurações serão perdidas."
 msgstr "Tem certeza que deseja excluir \"{nomeExclusao}\"? Esta ação não pode ser desfeita e todas as configurações serão perdidas."
+
+#: src/components/funnel/StageEditPopover.tsx
+msgid "Tem certeza que deseja excluir a etapa \"{stageName}\"? Leads vinculados precisarão ser movidos primeiro."
+msgstr "Tem certeza que deseja excluir a etapa \"{stageName}\"? Leads vinculados precisarão ser movidos primeiro."
 
 #: src/components/ManageStagesModal.tsx
 msgid "Tem certeza que deseja excluir esta etapa? Leads vinculados precisarão ser movidos primeiro."
@@ -8303,6 +9067,10 @@ msgstr "Tente selecionar outro filtro de status."
 msgid "Terapeuta"
 msgstr "Terapeuta"
 
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Termina em (opcional)"
+msgstr "Termina em (opcional)"
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Terminar em outro dia"
 msgstr "Terminar em outro dia"
@@ -8339,6 +9107,10 @@ msgstr "Teste da sua IA: {attendantName}"
 msgid "Teste sem risco: nada aqui chega a um cliente de verdade nem altera seus dados. Escreva como se fosse o cliente."
 msgstr "Teste sem risco: nada aqui chega a um cliente de verdade nem altera seus dados. Escreva como se fosse o cliente."
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Teto de {MAX_POST_TARGETS} grupos por publicação. Crie outra publicação para o resto."
+msgstr "Teto de {MAX_POST_TARGETS} grupos por publicação. Crie outra publicação para o resto."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Teto de gasto em reais"
 msgstr "Teto de gasto em reais"
@@ -8348,6 +9120,10 @@ msgstr "Teto de gasto em reais"
 #: src/components/forms/builder/FieldPalette.tsx
 msgid "Texto"
 msgstr "Texto"
+
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Texto aguardando aprovação"
+msgstr "Texto aguardando aprovação"
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Texto da aba"
@@ -8388,6 +9164,10 @@ msgstr "Texto livre (só com janela aberta)"
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "texto livre na janela"
 msgstr "texto livre na janela"
+
+#: src/components/groups/posts/StepContent.tsx
+msgid "Textos prontos, em sequência ou sorteados"
+msgstr "Textos prontos, em sequência ou sorteados"
 
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/UnitsTab.tsx
@@ -8481,6 +9261,10 @@ msgstr "Título da etapa {numeroEtapa}"
 msgid "Título do lead"
 msgstr "Título do lead"
 
+#: src/components/funnel/QuickAddLead.tsx
+msgid "Título do lead…"
+msgstr "Título do lead…"
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Título é obrigatório"
 msgstr "Título é obrigatório"
@@ -8541,6 +9325,10 @@ msgstr "Todos os canais"
 #: src/components/ViewSelector.tsx
 msgid "Todos os contatos"
 msgstr "Todos os contatos"
+
+#: src/components/groups/posts/postUtils.ts
+msgid "Todos os dias"
+msgstr "Todos os dias"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Todos os funis"
@@ -8698,6 +9486,10 @@ msgstr "Últimos 30 dias"
 msgid "Últimos 7 dias"
 msgstr "Últimos 7 dias"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Um grupo com \"só admin publica\" precisa que o seu número seja administrador — senão o WhatsApp recusa a mensagem na hora do disparo."
+msgstr "Um grupo com \"só admin publica\" precisa que o seu número seja administrador — senão o WhatsApp recusa a mensagem na hora do disparo."
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Um número por linha — opcionalmente <0>telefone, nome</0>"
 msgstr "Um número por linha — opcionalmente <0>telefone, nome</0>"
@@ -8709,6 +9501,10 @@ msgstr "Uma cópia do formulário será criada como Variante B. Edite-a separada
 #: src/components/landing/featuresCatalog.ts
 msgid "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
 msgstr "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
+
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Uma publicação só pode ir para grupos que o CRM acompanha. Comece a acompanhar um grupo na aba Grupos."
+msgstr "Uma publicação só pode ir para grupos que o CRM acompanha. Comece a acompanhar um grupo na aba Grupos."
 
 #: src/components/central/CentralPage.tsx
 #: src/components/central/UnitsTab.tsx
@@ -8763,6 +9559,10 @@ msgstr "Usa as regras da sala: sem dado de outro cliente, sem confirmar pagament
 msgid "Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <0>Política de Privacidade</0>."
 msgstr "Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <0>Política de Privacidade</0>."
 
+#: src/components/groups/posts/StepContent.tsx
+msgid "Usar a base de conhecimento do atendente"
+msgstr "Usar a base de conhecimento do atendente"
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Usar os nomes da agenda nos contatos que já existem"
 msgstr "Usar os nomes da agenda nos contatos que já existem"
@@ -8807,6 +9607,10 @@ msgstr "valor"
 #: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Valor"
 msgstr "Valor"
+
+#: src/components/funnel/QuickAddLead.tsx
+msgid "Valor (R$)"
+msgstr "Valor (R$)"
 
 #: src/components/central/OverviewTab.tsx
 msgid "Valor das reservas fechadas em cada dia"
@@ -8855,6 +9659,10 @@ msgstr "Vamos criar sua conta"
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Vão entrar"
 msgstr "Vão entrar"
+
+#: src/components/groups/posts/StepSchedule.tsx
+msgid "Variação aleatória: até {jitter} min depois do horário"
+msgstr "Variação aleatória: até {jitter} min depois do horário"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "variante"
@@ -8924,6 +9732,10 @@ msgstr "Ver dashboard"
 msgid "Ver em {team}"
 msgstr "Ver em {team}"
 
+#: src/components/groups/posts/StepTargets.tsx
+msgid "Ver grupos"
+msgstr "Ver grupos"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Ver inválidos (amostra)"
 msgstr "Ver inválidos (amostra)"
@@ -8989,6 +9801,10 @@ msgstr "Vinculado a"
 msgid "Virar lead"
 msgstr "Virar lead"
 
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
+msgid "Virar lead e pedir sugestão"
+msgstr "Virar lead e pedir sugestão"
+
 #: src/components/calendar/CalendarHeader.tsx
 msgid "Visão"
 msgstr "Visão"
@@ -9042,6 +9858,10 @@ msgstr "Você liga se quiser"
 msgid "Você não tem permissão para acessar as configurações."
 msgstr "Você não tem permissão para acessar as configurações."
 
+#: src/components/groups/posts/PendingApprovalCard.tsx
+msgid "Você não tem permissão para aprovar. Peça a quem gerencia campanhas."
+msgstr "Você não tem permissão para aprovar. Peça a quem gerencia campanhas."
+
 #: src/components/inbox/Composer.tsx
 msgid "Você não tem permissão para enviar mensagens."
 msgstr "Você não tem permissão para enviar mensagens."
@@ -9088,6 +9908,7 @@ msgstr "Você: {previewText}"
 
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
+#: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/Inbox.tsx
 msgid "Voltar"
 msgstr "Voltar"

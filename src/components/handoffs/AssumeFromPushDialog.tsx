@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useSearchParams } from "react-router";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { t } from "@lingui/core/macro";
 
 interface AssumeFromPushDialogProps {
   /** `?handoff=` da URL. */
@@ -40,9 +41,9 @@ export function AssumeFromPushDialog({ handoffId, handoffs, onAccept }: AssumeFr
         clear();
         void onAccept(handoffId);
       }}
-      title="Assumir este pedido de ajuda?"
-      description="A conversa passa a ser sua e a IA deixa de responder nela."
-      confirmLabel="Assumir"
+      title={t`Assumir este pedido de ajuda?`}
+      description={t`A conversa passa a ser sua e a IA deixa de responder nela.`}
+      confirmLabel={t`Assumir`}
     />
   );
 }

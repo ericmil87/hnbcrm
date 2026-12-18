@@ -13,15 +13,17 @@ import type {
   GroupPostSchedule,
 } from "./types";
 import { dateInputToEpoch, dateInputValue } from "./postUtils";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t as tr } from "@lingui/core/macro";
 
 export const WIZARD_STEPS = ["targets", "schedule", "content"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export const WIZARD_STEP_LABELS: Record<WizardStep, string> = {
-  targets: "Destinos",
-  schedule: "Agenda",
-  content: "Conteúdo",
-};
+export const WIZARD_STEP_LABELS: Record<WizardStep, string> = defineCopy(() => ({
+  targets: tr`Destinos`,
+  schedule: tr`Agenda`,
+  content: tr`Conteúdo`,
+}));
 
 export interface PostDraft {
   name: string;

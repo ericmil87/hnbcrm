@@ -8,6 +8,8 @@ import { AlertTriangle, Send } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const CONFIRM_WORD = "ENVIAR";
 
@@ -22,6 +24,7 @@ interface SendNowDialogProps {
 export function SendNowDialog({ open, busy, targetNames, onClose, onConfirm }: SendNowDialogProps) {
   const [typed, setTyped] = useState("");
   const armed = typed.trim().toUpperCase() === CONFIRM_WORD;
+  const groupCount = targetNames.length;
 
   return (
     <Modal
@@ -30,15 +33,21 @@ export function SendNowDialog({ open, busy, targetNames, onClose, onConfirm }: S
         setTyped("");
         onClose();
       }}
-      title="Enviar agora de verdade"
+      title={t`Enviar agora de verdade`}
     >
       <div className="space-y-4">
         <div className="flex gap-3 rounded-lg border border-semantic-error/40 bg-semantic-error/10 p-3">
           <AlertTriangle size={18} className="mt-0.5 shrink-0 text-semantic-error" />
           <p className="text-sm text-text-secondary">
-            A mensagem vai <strong className="text-text-primary">agora</strong> para{" "}
-            {targetNames.length} grupo{targetNames.length === 1 ? "" : "s"} de gente real, fora da
-            agenda. Não dá para desfazer.
+            {groupCount === 1 ? (
+              <Trans>
+                A mensagem vai <strong className="text-text-primary">agora</strong> para {groupCount} grupo de gente real, fora da agenda. Não dá para desfazer.
+              </Trans>
+            ) : (
+              <Trans>
+                A mensagem vai <strong className="text-text-primary">agora</strong> para {groupCount} grupos de gente real, fora da agenda. Não dá para desfazer.
+              </Trans>
+            )}
           </p>
         </div>
 
@@ -51,7 +60,7 @@ export function SendNowDialog({ open, busy, targetNames, onClose, onConfirm }: S
         </ul>
 
         <Input
-          label={`Para confirmar, digite "${CONFIRM_WORD}"`}
+          label={t`Para confirmar, digite "${CONFIRM_WORD}"`}
           placeholder={CONFIRM_WORD}
           value={typed}
           onChange={(e) => setTyped(e.target.value)}
@@ -68,7 +77,7 @@ export function SendNowDialog({ open, busy, targetNames, onClose, onConfirm }: S
               onClose();
             }}
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             variant="danger"
@@ -80,7 +89,7 @@ export function SendNowDialog({ open, busy, targetNames, onClose, onConfirm }: S
             }}
           >
             <Send size={15} />
-            Enviar agora
+            <Trans>Enviar agora</Trans>
           </Button>
         </div>
       </div>

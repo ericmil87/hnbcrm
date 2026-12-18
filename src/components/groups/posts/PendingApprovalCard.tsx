@@ -6,6 +6,8 @@
  */
 import { useEffect, useState } from "react";
 import { Bot, Check, Clock, X } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
 import { WhatsAppPreview } from "@/components/campaigns/WhatsAppPreview";
@@ -46,22 +48,23 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
   /** Além de 1 h (o `SLOT_GRACE_MS` do worker) o slot é PULADO, não publicado. */
   const veryLate = now - pending.dueAt > 60 * 60 * 1000;
   const onMissed = post.content.ai?.onMissedApproval ?? "skip";
-  const firstGroup = post.targets[0]?.subject ?? "Seu grupo";
+  const firstGroup = post.targets[0]?.subject ?? t`Seu grupo`;
   const vars = previewVars(firstGroup, pending.dueAt, post.schedule.timezone);
 
   return (
     <section className="rounded-card border border-semantic-warning/50 bg-semantic-warning/5 p-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         <Bot size={16} className="text-semantic-warning" />
-        <h3 className="text-sm font-semibold text-text-primary">Texto aguardando aprovação</h3>
+        <h3 className="text-sm font-semibold text-text-primary"><Trans>Texto aguardando aprovação</Trans></h3>
         <Badge variant="warning">
           <span className="inline-flex items-center gap-1 tabular-nums">
             <Clock size={10} />
-            {late ? "prazo vencido" : countdown(pending.dueAt, now)}
+            {late ? <Trans>prazo vencido</Trans> : countdown(pending.dueAt, now)}
           </span>
         </Badge>
       </div>
 
+      {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
       <p className="mb-2 text-xs text-text-muted">
         Publica em {formatDateTime(pending.dueAt, post.schedule.timezone)} ·{" "}
         {late
@@ -79,6 +82,7 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
         {pending.model ? ` · ${pending.model}` : ""}
         {pending.provider ? ` (${pending.provider})` : ""}
       </p>
+      {/* eslint-enable lingui/no-unlocalized-strings */}
 
       <div className="grid gap-3 md:grid-cols-2">
         <textarea
@@ -97,7 +101,7 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
             <div className="flex flex-wrap items-center gap-2">
               <input
                 type="text"
-                placeholder="Motivo (opcional)"
+                placeholder={t`Motivo (opcional)`}
                 value={reason}
                 onChange={(e) => setReason(e.target.value)}
                 className="h-9 min-w-0 flex-1 rounded-lg border border-border bg-surface-raised px-3 text-sm text-text-primary"
@@ -112,10 +116,10 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
                   setReason("");
                 }}
               >
-                Confirmar rejeição
+                <Trans>Confirmar rejeição</Trans>
               </Button>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => setRejecting(false)}>
-                Cancelar
+                <Trans>Cancelar</Trans>
               </Button>
             </div>
           ) : (
@@ -126,15 +130,15 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
                 onClick={() => onApprove(edited ? text.trim() : undefined)}
               >
                 <Check size={15} />
-                {edited ? "Aprovar com a edição" : "Aprovar"}
+                {edited ? <Trans>Aprovar com a edição</Trans> : <Trans>Aprovar</Trans>}
               </Button>
               <Button variant="secondary" size="sm" disabled={busy} onClick={() => setRejecting(true)}>
                 <X size={15} />
-                Rejeitar
+                <Trans>Rejeitar</Trans>
               </Button>
               {edited && (
                 <span className="text-caption text-text-muted">
-                  O texto editado substitui o da IA neste horário.
+                  <Trans>O texto editado substitui o da IA neste horário.</Trans>
                 </span>
               )}
             </div>
@@ -142,7 +146,7 @@ export function PendingApprovalCard({ post, canManage, busy, onApprove, onReject
         </div>
       ) : (
         <p className="mt-3 text-xs text-text-muted">
-          Você não tem permissão para aprovar. Peça a quem gerencia campanhas.
+          <Trans>Você não tem permissão para aprovar. Peça a quem gerencia campanhas.</Trans>
         </p>
       )}
     </section>
