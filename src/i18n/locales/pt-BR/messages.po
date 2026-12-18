@@ -3332,10 +3332,6 @@ msgstr "Acompanhe o desenvolvimento, sugira melhorias ou contribua com código."
 msgid "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
 msgstr "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
 
-#: src/components/settings/BridgeGroupsPanel.tsx
-msgid "acompanhe salas em que a sua empresa tem base legal para estar."
-msgstr "acompanhe salas em que a sua empresa tem base legal para estar."
-
 #: src/components/groups/posts/GroupPostsTab.tsx
 msgid "Acompanhe um grupo antes de programar publicações"
 msgstr "Acompanhe um grupo antes de programar publicações"
@@ -22876,8 +22872,8 @@ msgid "Os limites de resposta, o horário de atendimento e as palavras que chama
 msgstr "Os limites de resposta, o horário de atendimento e as palavras que chamam a equipe continuam valendo. Você pode voltar para Sugerir respostas a qualquer momento."
 
 #: src/components/settings/BridgeGroupsPanel.tsx
-msgid "Os membros de um grupo são <0>terceiros</0> — gente que"
-msgstr "Os membros de um grupo são <0>terceiros</0> — gente que"
+msgid "Os membros de um grupo são <0>terceiros</0> — gente que nunca falou com a sua empresa. Nomes e telefones deles vão passar a aparecer no CRM. Trate isso como dado pessoal (LGPD) e só acompanhe salas em que a sua empresa tem base legal para estar."
+msgstr "Os membros de um grupo são <0>terceiros</0> — gente que nunca falou com a sua empresa. Nomes e telefones deles vão passar a aparecer no CRM. Trate isso como dado pessoal (LGPD) e só acompanhe salas em que a sua empresa tem base legal para estar."
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Os pesos de tráfego devem somar 100%."
@@ -31795,6 +31791,7 @@ msgstr "Voltando…"
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 #: src/components/onboarding-chat/OnboardingChatPage.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
+#: src/components/org/OrgSwitcher.tsx
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 #: src/components/settings/billing/SubscriptionManagementView.tsx
