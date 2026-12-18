@@ -15849,6 +15849,10 @@ msgstr "Go to latest messages, {count} new"
 msgid "Ir para as mensagens mais recentes, {count} novas"
 msgstr "Go to latest messages, {count} new"
 
+#: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
+msgid "Ir para montar a operação"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 #: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
 msgid "Ir para o aceite de IA"
@@ -22286,6 +22290,10 @@ msgstr "the draft was already reviewed by a person"
 #: src/lib/followUp.ts
 msgid "o rascunho já tinha sido revisado"
 msgstr "the draft was already reviewed"
+
+#: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
+msgid "O rascunho mudou desde esta mensagem. Os cartões acima mostram a versão mais nova."
+msgstr ""
 
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 msgid "O rascunho mudou desde que você abriu. Confira o item na lista e abra de novo; nada foi liberado."

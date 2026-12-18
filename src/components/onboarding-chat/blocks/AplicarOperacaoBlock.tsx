@@ -114,7 +114,7 @@ export function AplicarOperacaoView({
       )}
       {changedSinceMessage && !applied && (
         <p role="status" className="mt-2 text-caption text-text-secondary">
-          O rascunho mudou desde esta mensagem. Os cartões acima mostram a versão mais nova.
+          <Trans>O rascunho mudou desde esta mensagem. Os cartões acima mostram a versão mais nova.</Trans>
         </p>
       )}
       {lockedReason && !applied && (

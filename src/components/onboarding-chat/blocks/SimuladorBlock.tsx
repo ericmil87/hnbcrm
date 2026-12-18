@@ -73,7 +73,7 @@ export function SimuladorView({
             </p>
             {onAskApply && (
               <Button size="sm" variant="secondary" disabled={actionsDisabled} onClick={onAskApply}>
-                Ir para montar a operação
+                <Trans>Ir para montar a operação</Trans>
               </Button>
             )}
           </div>
