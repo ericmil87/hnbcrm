@@ -1384,6 +1384,10 @@ msgstr "{origem}: leitura"
 msgid "{overageCount} de excedente ({overageAmount})"
 msgstr "{overageCount} de excedente ({overageAmount})"
 
+#: src/lib/metaConnect.ts
+msgid "{pageName}: {names}"
+msgstr "{pageName}: {names}"
+
 #: src/components/central/MarketingTab.tsx
 msgid "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
 msgstr "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
@@ -3712,6 +3716,8 @@ msgstr "Administração"
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
 #: src/components/ui/MentionTextarea.tsx
+#: src/lib/onboardingTeam.ts
+#: src/lib/roleLabel.ts
 #: src/lib/vocab.ts
 msgid "Administrador"
 msgstr "Administrador"
@@ -5031,6 +5037,8 @@ msgstr "Atende com hora marcada?"
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
 #: src/components/ui/MentionTextarea.tsx
+#: src/lib/onboardingTeam.ts
+#: src/lib/roleLabel.ts
 #: src/lib/vocab.ts
 msgid "Atendente"
 msgstr "Atendente"
@@ -6812,6 +6820,10 @@ msgstr "Categoria <0>(opcional)</0>"
 msgid "Celular (WhatsApp)"
 msgstr "Celular (WhatsApp)"
 
+#: src/lib/push/subscription.ts
+msgid "Celular Android"
+msgstr "Celular Android"
+
 #: src/lib/billingPhone.ts
 msgid "Celular inválido. Informe DDD e 9 dígitos."
 msgstr "Celular inválido. Informe DDD e 9 dígitos."
@@ -7190,6 +7202,14 @@ msgstr "Clique (gclid)"
 #: src/components/forms/builder/StepManager.tsx
 msgid "Clique em \"Adicionar etapa\" para começar."
 msgstr "Clique em \"Adicionar etapa\" para começar."
+
+#: src/lib/push/subscription.ts
+msgid "Clique no cadeado na barra de endereço, remova o bloqueio de Notificações e recarregue a página."
+msgstr "Clique no cadeado na barra de endereço, remova o bloqueio de Notificações e recarregue a página."
+
+#: src/lib/push/subscription.ts
+msgid "Clique no ícone na barra de endereço (cadeado ou ajustes), em Notificações escolha Permitir e recarregue a página."
+msgstr "Clique no ícone na barra de endereço (cadeado ou ajustes), em Notificações escolha Permitir e recarregue a página."
 
 #: src/components/LeadDocuments.tsx
 msgid "Clique para selecionar um arquivo..."
@@ -7685,6 +7705,7 @@ msgid "Compromisso interno no mesmo horário"
 msgstr "Compromisso interno no mesmo horário"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
+#: src/lib/push/subscription.ts
 msgid "Computador"
 msgstr "Computador"
 
@@ -15161,6 +15182,8 @@ msgstr "Gerencie seus contatos e relacionamentos"
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
 #: src/components/ui/MentionTextarea.tsx
+#: src/lib/onboardingTeam.ts
+#: src/lib/roleLabel.ts
 #: src/lib/vocab.ts
 msgid "Gerente"
 msgstr "Gerente"
@@ -15712,6 +15735,7 @@ msgstr "Humanos e IAs no mesmo time, atendendo no WhatsApp."
 #: src/components/ui/MentionTextarea.tsx
 #: src/components/ui/MentionTextarea.tsx
 #: src/lib/inboxState.ts
+#: src/lib/roleLabel.ts
 #: src/lib/vocab.ts
 msgid "IA"
 msgstr "IA"
@@ -16574,6 +16598,10 @@ msgstr "Investimento em mídia no período"
 #: src/components/settings/CentralSection.tsx
 msgid "Investimento registrado"
 msgstr "Investimento registrado"
+
+#: src/lib/push/subscription.ts
+msgid "iPhone ou iPad"
+msgstr "iPhone ou iPad"
 
 #: src/components/DashboardOverview.tsx
 msgid "Ir ao funil"
@@ -21731,6 +21759,10 @@ msgstr "No Chrome ou no Edge, use o ícone de instalar na barra de endereço ou 
 msgid "No Chrome, abra o menu ⋮ e toque em Instalar app (ou Adicionar à Tela de Início)."
 msgstr "No Chrome, abra o menu ⋮ e toque em Instalar app (ou Adicionar à Tela de Início)."
 
+#: src/lib/push/subscription.ts
+msgid "No Chrome, toque no cadeado ao lado do endereço › Permissões › Notificações e escolha Permitir."
+msgstr "No Chrome, toque no cadeado ao lado do endereço › Permissões › Notificações e escolha Permitir."
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer."
 msgstr "No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer."
@@ -21750,6 +21782,10 @@ msgstr "No Instagram e no Messenger a divulgação sob demanda depende de o clie
 #: src/lib/privateContactsUi.ts
 msgid "No Instagram e no Messenger o contato é reconhecido pela identidade dele naquele canal, não por telefone. Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam."
 msgstr "No Instagram e no Messenger o contato é reconhecido pela identidade dele naquele canal, não por telefone. Se a pessoa também fala por WhatsApp, o contato e o histórico do WhatsApp ficam."
+
+#: src/lib/push/subscription.ts
+msgid "No iPhone, abra Ajustes › Notificações › HNBCRM e ative Permitir notificações."
+msgstr "No iPhone, abra Ajustes › Notificações › HNBCRM e ative Permitir notificações."
 
 #: src/components/notifications/PushActivationCard.tsx
 msgid "No iPhone, os avisos só funcionam com o app na Tela de Início."
@@ -22525,6 +22561,10 @@ msgstr "O acesso aos dados desta conta está perto de expirar."
 msgid "O add-on Grupos existe só no plano Essencial."
 msgstr "O add-on Grupos existe só no plano Essencial."
 
+#: src/lib/push/subscription.ts
+msgid "O app ainda não está pronto para avisos. Recarregue a página e tente de novo."
+msgstr "O app ainda não está pronto para avisos. Recarregue a página e tente de novo."
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é enviada."
 msgstr "O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é enviada."
@@ -23022,6 +23062,10 @@ msgstr "O motivo pode ter até {RELEASE_REASON_MAX} caracteres."
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "O motivo que você escreve nunca vai ao cliente."
 msgstr "O motivo que você escreve nunca vai ao cliente."
+
+#: src/lib/push/subscription.ts
+msgid "O navegador não devolveu uma assinatura válida."
+msgstr "O navegador não devolveu uma assinatura válida."
 
 #: src/components/notifications/PushActivationCard.tsx
 msgid "O navegador vai pedir a sua permissão. Você pode desligar quando quiser."
@@ -24115,6 +24159,10 @@ msgstr "Outras salas deste número"
 #: src/components/LeadDocuments.tsx
 msgid "Outro"
 msgstr "Outro"
+
+#: src/lib/push/subscription.ts
+msgid "Outro aparelho"
+msgstr "Outro aparelho"
 
 #: src/lib/serviceWindow.ts
 msgid "Outro app (ex.: Caixa de entrada do Meta Business Suite) controla esta conversa; o HNBCRM só recebe. Defina o HNBCRM como app padrão em Configurações da Página > Mensagens avançadas."
@@ -29981,6 +30029,10 @@ msgstr "Sua agenda está vazia. Em 3 passos preparamos salas, profissionais, ser
 #: src/components/agenda/onboarding/AgendaSetupWizard.tsx
 msgid "Sua agenda foi criada, mas a escolha de como a IA participa não foi salva ({motivo}). Ajuste em Configurações › Sugestões e IA."
 msgstr "Sua agenda foi criada, mas a escolha de como a IA participa não foi salva ({motivo}). Ajuste em Configurações › Sugestões e IA."
+
+#: src/lib/telegramLink.ts
+msgid "sua conta"
+msgstr "sua conta"
 
 #: src/components/settings/billing/BillingPanelView.tsx
 msgid "Sua conta ainda não tem um plano"

@@ -57,6 +57,7 @@ export const WIZARD_VERSION = 2;
 
 export const noEmailNotice = () => t`Para conectar o WhatsApp e ligar a IA, entre com e-mail e senha.`;
 export const noBridgeNotice = () => t`A conexão rápida do WhatsApp ainda não está disponível neste servidor. Você pode pular e conectar depois em Configurações › WhatsApp e canais.`;
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const NO_LLM_NOTICE = "A IA ainda não está disponível neste servidor.";
 export const FUNNEL_WITH_LEADS_NOTICE = "Seu funil atual tem contatos, criamos um novo ao lado.";
 /* eslint-enable lingui/no-unlocalized-strings */

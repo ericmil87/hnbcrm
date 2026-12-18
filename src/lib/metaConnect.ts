@@ -5,6 +5,7 @@ import { defineCopy } from "@/i18n/defineCopy";
 
 export const standardAccessNotice = () => t`Por enquanto este canal só funciona para contas em que o HNBCRM tem papel de teste. Fale com o suporte para liberar a sua.`;
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const DEFAULT_APP_HINT =
   "Defina o HNBCRM como app padrão em Configurações da Página > Mensagens avançadas.";
 
@@ -215,7 +216,7 @@ export function groupMetaConfigs<T extends GroupableMetaConfig>(configs: T[]): M
     );
     const pageName = (sorted.find((c) => c.channel === "messenger") ?? sorted[0]).displayName;
     const names = sorted.map((c) => CHANNEL_NAME[c.channel] ?? c.channel).join(" + ");
-    return { key, title: `${pageName}: ${names}`, configs: sorted };
+    return { key, title: t`${pageName}: ${names}`, configs: sorted };
   });
 }
 
