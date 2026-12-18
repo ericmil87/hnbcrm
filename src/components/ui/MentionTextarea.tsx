@@ -3,6 +3,8 @@ import { cn } from "@/lib/utils";
 import { autoGrowHeight } from "@/lib/composerRules";
 import { getMentionQuery, insertMention, filterMembers } from "@/lib/mentions";
 import { Badge } from "@/components/ui/Badge";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface TeamMember {
   _id: string;
@@ -31,15 +33,15 @@ interface MentionTextareaProps {
   maxRows?: number;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  ai: "IA",
-  admin: "Administrador",
-  manager: "Gerente",
-  agent: "Atendente",
-};
+const ROLE_LABELS: Record<string, string> = defineCopy(() => ({
+  ai: t`IA`,
+  admin: t`Administrador`,
+  manager: t`Gerente`,
+  agent: t`Atendente`,
+}));
 
 function getRoleLabel(member: TeamMember): string {
-  if (member.type === "ai") return "IA";
+  if (member.type === "ai") return t`IA`;
   return ROLE_LABELS[member.role] || member.role;
 }
 

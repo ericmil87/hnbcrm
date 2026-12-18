@@ -185,6 +185,10 @@ msgstr "\"{deleteDeptName}\" se eliminará. Los departamentos con conversaciones
 msgid "\"{deleteName}\" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas."
 msgstr "\"{deleteName}\" se eliminará. Las unidades con leads o conversaciones no se pueden eliminar: márcalas como inactivas."
 
+#: src/lib/agendaConfigForms.ts
+msgid "\"{role}\" é um profissional e atende uma pessoa por vez: não dá para ocupar mais de 1 vaga. Sem isso o serviço nunca teria horário livre."
+msgstr ""
+
 #: src/components/groups/GroupMediaPolicyModal.tsx
 msgid "\"Com a gente\" = mencionam o número, respondem a uma mensagem nossa, usam uma palavra-chave da IA ou fomos nós que mandamos. O que não for baixado pode ser baixado na conversa por até 14 dias. Figurinhas nunca são baixadas automaticamente."
 msgstr "\"Con nosotros\" = mencionan el número, responden a un mensaje nuestro, usan una palabra clave de la IA o el mensaje lo enviamos nosotros. Lo que no se descargue se puede descargar en la conversación hasta por 14 días. Los stickers nunca se descargan automáticamente."
@@ -1164,6 +1168,14 @@ msgstr "{n} seleccionado"
 msgid "{n} selecionados"
 msgstr "{n} seleccionados"
 
+#: src/components/ui/Avatar.tsx
+msgid "{name} (Humano)"
+msgstr ""
+
+#: src/components/ui/Avatar.tsx
+msgid "{name} (IA)"
+msgstr ""
+
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "{name} ainda não foi configurada. O que você quer fazer?"
 msgstr "{name} aún no está configurada. ¿Qué quieres hacer?"
@@ -1196,6 +1208,10 @@ msgstr "{nights} noches"
 msgid "{nome} (arquivado)"
 msgstr ""
 
+#: src/lib/agendaConfigForms.ts
+msgid "{nome} (etapa de perda)"
+msgstr ""
+
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "{nome} (IA)"
@@ -1213,6 +1229,10 @@ msgstr "{nome} (personalizado)"
 
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 msgid "{nome} (removido)"
+msgstr ""
+
+#: src/lib/agendaAutomation.ts
+msgid "{nome} aceitou o aviso do \"marca sozinha\" em {quando}."
 msgstr ""
 
 #: src/components/inbox/GroupMembersPanel.tsx
@@ -1751,6 +1771,10 @@ msgstr "{total} miembros · activo el {ativoEm}"
 msgid "{total} membros · sem conversa no inbox"
 msgstr "{total} miembros · sin conversación en el inbox"
 
+#: src/hooks/useNotificationArrivals.ts
+msgid "{total} novos avisos"
+msgstr ""
+
 #: src/lib/attentionList.ts
 msgid "{total} pendentes · o mais antigo {rel}"
 msgstr "{total} pendientes · el más antiguo {rel}"
@@ -2185,6 +2209,10 @@ msgstr "90 días"
 #: src/lib/subscriptionManagement.ts
 msgid "A 1ª cobrança no cartão é perto do fim do ciclo atual."
 msgstr "El primer cobro en la tarjeta es cerca del fin del ciclo actual."
+
+#: src/lib/agendaAutomation.ts
+msgid "A antecedência para a IA cancelar precisa ficar entre 0 (sem mínimo) e {AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} horas."
+msgstr ""
 
 #: src/lib/billingPanel.ts
 msgid "A assinatura foi cancelada. Os dados continuam disponíveis para exportação."
@@ -3043,6 +3071,8 @@ msgstr "Abriendo la prueba…"
 
 #: src/components/inbox/MetaSpecialCard.tsx
 #: src/components/layout/AuthLayout.tsx
+#: src/hooks/useNotificationArrivals.ts
+#: src/hooks/useNotificationArrivals.ts
 #: src/lib/onboardingChecklist.ts
 msgid "Abrir"
 msgstr "Abrir"
@@ -3616,6 +3646,7 @@ msgstr "Administración"
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/MentionTextarea.tsx
 #: src/lib/vocab.ts
 msgid "Administrador"
 msgstr "Administrador"
@@ -4733,6 +4764,10 @@ msgstr "Los últimos cobros de la suscripción"
 msgid "As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. Insistir em enviar pode prejudicar a reputação do número que envia. Envie só se tiver certeza de que o número está certo."
 msgstr "Los últimos mensajes a este número fallaron porque WhatsApp no lo encontró. Insistir en enviar puede perjudicar la reputación del número que envía. Envía solo si estás seguro de que el número es correcto."
 
+#: src/lib/agendaConfigForms.ts
+msgid "As variações não podem repetir o nome."
+msgstr ""
+
 #: src/components/settings/billing/PlanCheckout.tsx
 msgid "Assinar de novo"
 msgstr "Suscribirse de nuevo"
@@ -4898,6 +4933,7 @@ msgstr "¿Atiende con cita previa?"
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/MentionTextarea.tsx
 #: src/lib/vocab.ts
 msgid "Atendente"
 msgstr "Asistente"
@@ -5206,6 +5242,7 @@ msgstr "Actividad reciente"
 #: src/components/settings/advanced/WebhookList.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/Avatar.tsx
 #: src/lib/billingPanel.ts
 #: src/lib/channelBadges.ts
 msgid "Ativo"
@@ -5619,6 +5656,11 @@ msgstr "Descargar"
 #: src/components/inbox/DeferredMedia.tsx
 msgid "Baixar {labelLower}"
 msgstr "Descargar {labelLower}"
+
+#: src/components/ui/AttachmentPreview.tsx
+#: src/components/ui/AttachmentPreview.tsx
+msgid "Baixar {nomeArquivo}"
+msgstr ""
 
 #: src/components/inbox/ImageLightbox.tsx
 msgid "Baixar imagem"
@@ -6409,6 +6451,7 @@ msgstr "Cancelando…"
 #: src/components/TasksPage.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
+#: src/components/ui/ConfirmDialog.tsx
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
 #: src/lib/privateContactsUi.ts
@@ -7925,6 +7968,7 @@ msgstr "Confirmando el pago. El panel se actualiza solo."
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
+#: src/components/ui/ConfirmDialog.tsx
 msgid "Confirmar"
 msgstr "Confirmar"
 
@@ -7977,6 +8021,10 @@ msgstr "Confirma la aceptación de riesgo del número recién conectado"
 #: src/components/campaigns/CampaignWizard.tsx
 msgid "Confirme o aceite de risco do WhatsApp por QR code"
 msgstr "Confirma la aceptación de riesgo de WhatsApp por código QR"
+
+#: src/lib/agendaAutomation.ts
+msgid "Confirme o aviso para a IA agir sozinha."
+msgstr ""
 
 #: src/lib/billingAddress.ts
 msgid "Confirme o CEP para continuar."
@@ -9555,6 +9603,14 @@ msgstr "A quién le compras"
 msgid "de teste, sem cartão de crédito"
 msgstr "de prueba, sin tarjeta de crédito"
 
+#: src/lib/agendaConfigForms.ts
+msgid "Dê um nome a cada item (por exemplo, Sala)."
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+msgid "Dê um nome a cada variação (por exemplo, Retorno)."
+msgstr ""
+
 #: src/components/campaigns/CampaignWizard.tsx
 msgid "Dê um nome à campanha"
 msgstr "Ponle un nombre a la campaña"
@@ -10427,6 +10483,10 @@ msgstr "Diagnóstico y dos semanas de medición antes de cambiar"
 #: src/components/tasks/detail/TaskFields.tsx
 msgid "Diária"
 msgstr "Diaria"
+
+#: src/lib/agendaConfigForms.ts
+msgid "dias"
+msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Dias"
@@ -13938,6 +13998,10 @@ msgstr "Hecho con HNBCRM"
 msgid "Feito com você"
 msgstr "Hecho contigo"
 
+#: src/lib/agendaClosures.ts
+msgid "Feriado"
+msgstr ""
+
 #: src/lib/vocab.ts
 msgid "Feriados e fechamentos"
 msgstr "Feriados y cierres"
@@ -14179,6 +14243,10 @@ msgstr "Flujos por unidad, departamentos y accesos"
 #: src/components/landing/sections/S7Services.tsx
 msgid "Fluxos por unidade, departamentos e regras de acesso"
 msgstr "Flujos por unidad, departamentos y reglas de acceso"
+
+#: src/lib/agendaClosures.ts
+msgid "Folga"
+msgstr ""
 
 #: src/components/settings/agenda/ServiceFormFields.tsx
 msgid "Folga antes (min)"
@@ -14834,6 +14902,7 @@ msgstr "Gestiona tus contactos y relaciones"
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/MentionTextarea.tsx
 #: src/lib/vocab.ts
 msgid "Gerente"
 msgstr "Gerente"
@@ -15297,6 +15366,10 @@ msgstr ""
 msgid "Horários sugeridos, o que a IA pode marcar e o que ela entende do WhatsApp"
 msgstr "Horarios sugeridos, lo que la IA puede agendar y lo que entiende de WhatsApp"
 
+#: src/lib/agendaConfigForms.ts
+msgid "horas"
+msgstr ""
+
 #: src/components/settings/agenda/ReminderCard.tsx
 msgid "Horas antes: "
 msgstr ""
@@ -15356,6 +15429,8 @@ msgstr "Humanos e IAs en el mismo equipo, atendiendo en WhatsApp."
 #: src/components/TeamPage.tsx
 #: src/components/TeamPage.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/MentionTextarea.tsx
+#: src/components/ui/MentionTextarea.tsx
 #: src/lib/inboxState.ts
 #: src/lib/vocab.ts
 msgid "IA"
@@ -15812,6 +15887,7 @@ msgid "Inativa"
 msgstr "Inactiva"
 
 #: src/components/settings/advanced/WebhookList.tsx
+#: src/components/ui/Avatar.tsx
 msgid "Inativo"
 msgstr "Inactivo"
 
@@ -15868,6 +15944,10 @@ msgstr "Informal"
 #: src/components/settings/attendant/ConversationBehaviorForm.tsx
 msgid "Informar data e hora atuais à IA"
 msgstr "Informar a la IA la fecha y hora actuales"
+
+#: src/lib/agendaConfigForms.ts
+msgid "Informe a antecedência mínima (pode ser 0)."
+msgstr ""
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Informe a base URL do provider custom"
@@ -16337,6 +16417,14 @@ msgstr "Ya era miembro de esta organización."
 #: src/components/inbox/TranslationPreviewRow.tsx
 msgid "Já está em {targetName}. Enviando sem traduzir."
 msgstr "Ya está en {targetName}. Se envía sin traducir."
+
+#: src/lib/agendaConfigForms.ts
+msgid "Já existe \"{name}\". Escolha outro nome."
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+msgid "Já existe um serviço chamado \"{name}\". Escolha outro nome."
+msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liberarmos a qualquer cliente."
@@ -17513,6 +17601,7 @@ msgid "Manual"
 msgstr "Manual"
 
 #: src/components/central/departmentIcons.tsx
+#: src/lib/agendaClosures.ts
 msgid "Manutenção"
 msgstr "Mantenimiento"
 
@@ -18180,6 +18269,10 @@ msgstr "Mínimo 8 caracteres"
 
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 msgid "Mínimo de opções oferecidas"
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+msgid "minutos"
 msgstr ""
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
@@ -22470,6 +22563,10 @@ msgstr "El límite es por portafolio (250 → 2.000 → 10.000 → 100.000 → i
 msgid "o limite mensal de conversas foi atingido"
 msgstr "se alcanzó el límite mensual de conversaciones"
 
+#: src/lib/agendaAutomation.ts
+msgid "O limite por cliente precisa ficar entre 1 e 50."
+msgstr ""
+
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "O link da fatura vai aparecer em \"Faturas\" daqui a pouco."
 msgstr "El enlace de la factura aparecerá en \"Facturas\" en un momento."
@@ -22503,6 +22600,10 @@ msgstr "El mismo cliente escribiendo 20 veces en el mes cuenta como 1."
 msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
 msgstr "El micrófono está en uso por otra app. Cierra la otra app e inténtalo de nuevo."
 
+#: src/lib/agendaAutomation.ts
+msgid "O mínimo de opções precisa ficar entre 1 e 10."
+msgstr ""
+
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 msgid "O modelo é o mesmo do Atendente IA. Só o roteamento pode ser diferente."
 msgstr "El modelo es el mismo del Asistente de IA. Solo el enrutamiento puede ser distinto."
@@ -22535,6 +22636,10 @@ msgstr "El navegador te pedirá permiso. Puedes desactivarlos cuando quieras."
 msgid "O nome da etapa aceita até 60 caracteres"
 msgstr "El nombre de la etapa admite hasta 60 caracteres"
 
+#: src/lib/agendaConfigForms.ts
+msgid "O nome da variação pode ter no máximo 60 caracteres."
+msgstr ""
+
 #: src/lib/privateContactsUi.ts
 msgid "O nome do contato em listas de destinatários de campanhas e nos títulos de tarefas de follow-up da IA."
 msgstr "El nombre del contacto en listas de destinatarios de campañas y en los títulos de tareas de seguimiento de la IA."
@@ -22546,6 +22651,20 @@ msgstr "El nombre del embudo admite hasta 60 caracteres"
 #: src/components/groups/posts/StepContent.tsx
 msgid "O nome do grupo e as últimas publicações entram no prompt para a IA não se repetir."
 msgstr "El nombre del grupo y las últimas publicaciones entran en el prompt para que la IA no se repita."
+
+#: src/lib/agendaConfigForms.ts
+msgid "O nome do item pode ter no máximo 40 caracteres."
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+#: src/lib/agendaConfigForms.ts
+msgid "O nome é obrigatório."
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+#: src/lib/agendaConfigForms.ts
+msgid "O nome pode ter no máximo 60 caracteres."
+msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "O nome, o jeito de atender, o conhecimento e as palavras que chamam a equipe serão trocados. Você ainda pode editar antes de salvar."
@@ -22583,6 +22702,10 @@ msgstr "el número salió del grupo"
 msgid "o outro lado parece um robô ou mensagem automática — aguardando verificação"
 msgstr "el otro lado parece un robot o un mensaje automático — esperando verificación"
 
+#: src/lib/agendaConfigForms.ts
+msgid "O passo da grade precisa ser um destes: {passos} minutos."
+msgstr ""
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "O pedido de ajuda continua pendente. Revise a resposta sugerida na conversa."
 msgstr "El pedido de ayuda sigue pendiente. Revisa la respuesta sugerida en la conversación."
@@ -22598,6 +22721,10 @@ msgstr "El plan {nomePlano} incluye {needed} canales por R$ {preco}/mes, R$ {dif
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até {parcelas} vezes."
 msgstr "El plan ya incluye todo para que lo armes tú. Si prefieres tener a alguien a tu lado, la implementación se cobra aparte, una sola vez, y se puede pagar hasta en {parcelas} cuotas."
+
+#: src/lib/agendaConfigForms.ts
+msgid "O prazo é obrigatório (de 1 a 168 horas)."
+msgstr ""
 
 #: src/lib/followUp.ts
 msgid "o prazo foi alterado enquanto o follow-up esperava"
@@ -22901,6 +23028,10 @@ msgstr "El secreto anterior sigue firmando junto con el nuevo por unas horas."
 msgid "O segredo de assinatura é gerado pelo HNBCRM e aparece uma vez, logo depois de salvar."
 msgstr "El secreto de firma lo genera HNBCRM y aparece una sola vez, justo después de guardar."
 
+#: src/lib/agendaConfigForms.ts
+msgid "O serviço precisa de 1 a {MAX_REQUIREMENTS} itens (por exemplo, uma sala e um profissional)."
+msgstr ""
+
 #: src/lib/onboardingEntryChoice.ts
 msgid "O seu teste grátis já terminou: a nova empresa começa em modo leitura (a IA fica pausada) até você assinar um plano."
 msgstr "Tu prueba gratis ya terminó: la nueva empresa comienza en modo lectura (la IA queda en pausa) hasta que contrates un plan."
@@ -22964,6 +23095,10 @@ msgstr "El tope debe estar entre {minTxt} y {maxTxt}."
 #: src/lib/followUp.ts
 msgid "o teto diário de follow-ups deste número foi atingido"
 msgstr "se alcanzó el tope diario de seguimientos de este número"
+
+#: src/lib/agendaAutomation.ts
+msgid "O teto do dia precisa ficar entre 0 (sem teto) e {MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT}."
+msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "O teto duro não é ultrapassável nem no modo avançado: {tetoDia}/dia, {tetoHora}/h, delay mínimo de {tetoMinDelay}s, {tetoNovos} novos contatos/dia."
@@ -23110,6 +23245,7 @@ msgstr "Ocupa todo el equipo"
 
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
+#: src/components/ui/Avatar.tsx
 msgid "Ocupado"
 msgstr "Ocupado"
 
@@ -23466,6 +23602,10 @@ msgstr ""
 msgid "Os horários seguem o fuso da empresa: <0>{timezoneLabel}</0>. Para mudar, vá em:<1>Configurações › Dados da empresa</1>Não dá para trocar o fuso enquanto houver horários marcados no futuro."
 msgstr ""
 
+#: src/lib/agendaConfigForms.ts
+msgid "Os itens não podem repetir o nome."
+msgstr ""
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Os leads criados para este contato aparecem aqui."
 msgstr "Los leads creados para este contacto aparecen aquí."
@@ -23481,6 +23621,10 @@ msgstr ""
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Os pesos de tráfego devem somar 100%."
 msgstr "Los pesos de tráfico deben sumar 100%."
+
+#: src/lib/agendaAutomation.ts
+msgid "Os pesos precisam ser números inteiros de 0 a {MAX_WEIGHT}."
+msgstr ""
 
 #: src/components/settings/DataSection.tsx
 msgid "Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
@@ -23533,6 +23677,10 @@ msgstr "Otro color"
 msgid "Outra organização"
 msgstr "Otra organización"
 
+#: src/lib/agendaAutomation.ts
+msgid "Outra pessoa da equipe aceitou o aviso do \"marca sozinha\" em {quando}."
+msgstr ""
+
 #: src/lib/aiStateReasons.ts
 msgid "outra resposta da IA estava em andamento nesta conversa"
 msgstr "otra respuesta de la IA estaba en curso en esta conversación"
@@ -23580,6 +23728,10 @@ msgstr "Otro horario"
 #: src/components/inbox/TranslationBanner.tsx
 msgid "Outro idioma"
 msgstr "Otro idioma"
+
+#: src/lib/agendaClosures.ts
+msgid "Outro motivo"
+msgstr ""
 
 #: src/components/groups/posts/StepTargets.tsx
 msgid "outro número já escolhido"
@@ -26729,6 +26881,11 @@ msgstr "Quitar {name}"
 msgid "Remover {nome}"
 msgstr "Quitar {nome}"
 
+#: src/components/ui/AttachmentPreview.tsx
+#: src/components/ui/AttachmentPreview.tsx
+msgid "Remover {nomeArquivo}"
+msgstr ""
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Remover {nomeMembro} da equipe? O acesso a esta organização (e às chaves API do membro) é cortado na hora. O histórico fica, e dá para reativar depois."
 msgstr "¿Eliminar a {nomeMembro} del equipo? El acceso a esta organización (y a las claves de API del miembro) se corta al instante. El historial se conserva y se puede reactivar después."
@@ -28243,6 +28400,10 @@ msgstr "Sin detalles"
 msgid "Sem duplicata"
 msgstr "Sin duplicados"
 
+#: src/lib/agendaClosures.ts
+msgid "Sem equipe"
+msgstr ""
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Sem este aceite, a IA não responde pelo número conectado por QR code."
 msgstr "Sin esta aceptación, la IA no responde desde el número conectado por código QR."
@@ -29119,6 +29280,10 @@ msgstr "Solo tiene efecto con la Cartera por responsable activada."
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "Só um administrador cria chave para outro membro."
 msgstr "Solo un administrador crea claves para otro miembro."
+
+#: src/lib/agendaConfigForms.ts
+msgid "Só um profissional pode ser ligado a alguém da equipe."
+msgstr ""
 
 #: src/components/landing/pricing/ServicesBlock.tsx
 #: src/components/landing/sections/S7Services.tsx
@@ -31181,6 +31346,14 @@ msgstr "Un número de WhatsApp, o una cuenta de Instagram o de Messenger conecta
 msgid "Um número por linha — opcionalmente <0>telefone, nome</0>"
 msgstr "Un número por línea — opcionalmente <0>teléfono, nombre</0>"
 
+#: src/lib/agendaConfigForms.ts
+msgid "Um profissional atende uma pessoa por vez."
+msgstr ""
+
+#: src/lib/agendaConfigForms.ts
+msgid "Um serviço aceita no máximo {MAX_VARIANTS} variações."
+msgstr ""
+
 #: src/components/settings/TranslationPanel.tsx
 msgid "Um termo por linha"
 msgstr "Un término por línea"
@@ -32285,6 +32458,10 @@ msgstr "tú"
 #: src/lib/composerRules.ts
 msgid "Você"
 msgstr "Tú"
+
+#: src/lib/agendaAutomation.ts
+msgid "Você aceitou o aviso do \"marca sozinha\" em {quando}."
+msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Você acompanha o número em tempo real no painel Uso e fatura e pode contestar um valor em até 30 dias."

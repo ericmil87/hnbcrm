@@ -6,6 +6,7 @@
  * "Marca sozinha" só vale com o ACEITE auditado no servidor (`updateSettings({ aiAutoAck: true })`):
  * a tela avisa, pede o aceite e não trava depois (filosofia do produto: avisar, não bloquear).
  */
+import { t } from "@lingui/core/macro";
 import {
   AI_CANCEL_MIN_NOTICE_HOURS_LIMIT,
   DEFAULT_AI_CANCEL_MIN_NOTICE_HOURS,
@@ -116,25 +117,25 @@ export function automationErrors(f: AutomationForm): FormErrors<AutomationErrorK
   for (const k of WEIGHT_KEYS) {
     const n = parseIntField(f.weights[k]);
     if (n === undefined || !Number.isFinite(n) || n < 0 || n > MAX_WEIGHT) {
-      out.weights = `Os pesos precisam ser números inteiros de 0 a ${MAX_WEIGHT}.`;
+      out.weights = t`Os pesos precisam ser números inteiros de 0 a ${MAX_WEIGHT}.`;
       break;
     }
   }
   const offer = parseIntField(f.minOffer);
-  if (offer === undefined || !Number.isInteger(offer) || offer < 1 || offer > 10) out.minOffer = "O mínimo de opções precisa ficar entre 1 e 10.";
+  if (offer === undefined || !Number.isInteger(offer) || offer < 1 || offer > 10) out.minOffer = t`O mínimo de opções precisa ficar entre 1 e 10.`;
   const max = parseIntField(f.maxAiBookingsPerContactPerDay);
   if (max === undefined || !Number.isInteger(max) || max < 1 || max > 50) {
-    out.maxAiBookingsPerContactPerDay = "O limite por cliente precisa ficar entre 1 e 50.";
+    out.maxAiBookingsPerContactPerDay = t`O limite por cliente precisa ficar entre 1 e 50.`;
   }
   const orgCap = parseIntField(f.maxAiBookingsPerOrgPerDay);
   if (orgCap === undefined || !Number.isInteger(orgCap) || orgCap < 0 || orgCap > MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT) {
-    out.maxAiBookingsPerOrgPerDay = `O teto do dia precisa ficar entre 0 (sem teto) e ${MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT}.`;
+    out.maxAiBookingsPerOrgPerDay = t`O teto do dia precisa ficar entre 0 (sem teto) e ${MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT}.`;
   }
   // O campo só aparece com "cancela com a confirmação do cliente"; escondido, não trava o salvar (e não vai no patch).
   if (f.cancel === "auto" && !validCancelNotice(f.cancelMinNoticeHours)) {
-    out.cancelMinNoticeHours = `A antecedência para a IA cancelar precisa ficar entre 0 (sem mínimo) e ${AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} horas.`;
+    out.cancelMinNoticeHours = t`A antecedência para a IA cancelar precisa ficar entre 0 (sem mínimo) e ${AI_CANCEL_MIN_NOTICE_HOURS_LIMIT} horas.`;
   }
-  if (needsAutoAck(f)) out.ack = "Confirme o aviso para a IA agir sozinha.";
+  if (needsAutoAck(f)) out.ack = t`Confirme o aviso para a IA agir sozinha.`;
   return out;
 }
 
@@ -241,6 +242,7 @@ export function previewDraftArgs(f: AutomationForm): PreviewArgs {
 // ---------------------------------------------------------------------------
 
 /** Aviso do aceite, conforme as ações que passam a valer sozinhas (marcar / remarcar / cancelar). */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
 export function autoAckText(f: Pick<AutomationForm, "book" | "reschedule" | "cancel" | "firstVisitNeedsApproval">): string {
   const verbs: string[] = [];
   if (f.book === "auto") verbs.push("marcar horários");
@@ -254,11 +256,16 @@ export function autoAckText(f: Pick<AutomationForm, "book" | "reschedule" | "can
   const cancel = f.cancel === "auto" ? " Para cancelar, ela sempre pergunta ao cliente e só cancela depois que ele confirmar." : "";
   return `A IA vai ${list} sozinha, sem passar por você.${cancel} Marcação dupla continua impossível, mas ela pode fazer algo que você não faria. ${first} Você pode voltar atrás quando quiser.`;
 }
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** "Você aceitou este aviso em 12/11/2026." / "Ana aceitou este aviso em ..."; `dateText` já formatado. */
 export function ackSentence(a: { by?: string; dateText: string }, meId: string | undefined, nameOf: (id: string) => string | undefined): string {
-  const who = a.by && a.by === meId ? "Você aceitou" : `${(a.by && nameOf(a.by)) || "Outra pessoa da equipe"} aceitou`;
-  return `${who} o aviso do "marca sozinha" em ${a.dateText}.`;
+  const quando = a.dateText;
+  if (a.by && a.by === meId) return t`Você aceitou o aviso do "marca sozinha" em ${quando}.`;
+  const nome = a.by && nameOf(a.by);
+  return nome
+    ? t`${nome} aceitou o aviso do "marca sozinha" em ${quando}.`
+    : t`Outra pessoa da equipe aceitou o aviso do "marca sozinha" em ${quando}.`;
 }
 
 /** Padrões do servidor (IA consulta e propõe, confirmações marcadas sozinhas): ponto de partida do assistente. */

@@ -26,11 +26,14 @@ export interface CloseImpact {
  */
 export function closeImpactMessage({ resourceName, total, moved, unplaced }: CloseImpact): string {
   if (total <= 0) return VOCAB.scheduling.closeImpactNone;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   const head = `${total} ${plural(total, "horário marcado", "horários marcados")} em ${resourceName} neste dia`;
   const parts: string[] = [];
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   if (moved > 0) parts.push(`${moved} ${plural(moved, "muda", "mudam")} para outro recurso`);
   if (unplaced > 0) {
     parts.push(
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
       `${unplaced} ${plural(unplaced, "fica sem recurso e vai", "ficam sem recurso e vão")} para a fila de conflitos`
     );
   }
@@ -40,6 +43,7 @@ export function closeImpactMessage({ resourceName, total, moved, unplaced }: Clo
 
 /** "Aguardando aprovação (3)" no rótulo de aba; zero não mostra contador. */
 export function countLabel(label: string, count: number | undefined): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return count && count > 0 ? `${label} (${count > 99 ? "99+" : count})` : label;
 }
 
