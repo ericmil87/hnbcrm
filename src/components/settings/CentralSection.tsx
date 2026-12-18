@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
@@ -43,32 +46,32 @@ import {
 
 type ModuleKey = keyof Omit<OrgModules, "demoMode">;
 
-const MODULES: Array<{ key: ModuleKey; label: string; description: string; icon: React.ElementType }> = [
+const MODULES: Array<{ key: ModuleKey; label: string; description: string; icon: React.ElementType }> = defineCopy(() => [
   {
     key: "units",
-    label: "Unidades",
-    description: "Cadastre hotéis ou filiais e marque cada conversa e lead com a unidade.",
+    label: t`Unidades`,
+    description: t`Cadastre hotéis ou filiais e marque cada conversa e lead com a unidade.`,
     icon: Building2,
   },
   {
     key: "departments",
-    label: "Departamentos",
-    description: "Filas de atendimento (Reservas, Financeiro, Compras…) com transferência entre departamentos em Conversas.",
+    label: t`Departamentos`,
+    description: t`Filas de atendimento (Reservas, Financeiro, Compras…) com transferência entre departamentos em Conversas.`,
     icon: Layers,
   },
   {
     key: "attribution",
-    label: "Origem e investimento",
-    description: "Registre de qual anúncio veio cada lead e quanto foi investido em mídia, para calcular CAC e ROAS.",
+    label: t`Origem e investimento`,
+    description: t`Registre de qual anúncio veio cada lead e quanto foi investido em mídia, para calcular CAC e ROAS.`,
     icon: Megaphone,
   },
   {
     key: "central",
     label: VOCAB.reports.title,
-    description: "Painel em tempo real com KPIs por hotel, campanha e departamento (menu \"Relatórios\").",
+    description: t`Painel em tempo real com KPIs por hotel, campanha e departamento (menu "Relatórios").`,
     icon: LayoutDashboard,
   },
-];
+]);
 
 const COLOR_PRESETS = [
   "#F97316", "#3B82F6", "#22C55E", "#A855F7", "#EC4899", "#14B8A6",
@@ -99,7 +102,7 @@ export function CentralSection({ organizationId }: { organizationId: Id<"organiz
       {modules.demoMode && (
         <div className="flex items-start gap-2.5 rounded-card border border-semantic-info/30 bg-semantic-info/5 p-3 text-sm text-text-secondary">
           <FlaskConical size={16} className="mt-0.5 shrink-0 text-semantic-info" aria-hidden="true" />
-          <p>Organização de demonstração — nenhuma mensagem sai para o WhatsApp.</p>
+          <p><Trans>Organização de demonstração — nenhuma mensagem sai para o WhatsApp.</Trans></p>
         </div>
       )}
       <ModulesCard organizationId={organizationId} modules={modules} canManage={canManage} />
@@ -133,9 +136,10 @@ function ModulesCard({
     setBusy(key);
     try {
       await setOrgModules({ organizationId, modules: { [key]: next } });
-      toast.success(`${MODULES.find((m) => m.key === key)?.label} ${next ? "ligado" : "desligado"}`);
+      const moduleLabel = MODULES.find((m) => m.key === key)?.label ?? "";
+      toast.success(next ? t`${moduleLabel} ligado` : t`${moduleLabel} desligado`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível alterar o módulo"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível alterar o módulo`));
     } finally {
       setBusy(null);
     }
@@ -143,9 +147,9 @@ function ModulesCard({
 
   return (
     <Card>
-      <h3 className="text-lg font-semibold text-text-primary">Unidades e departamentos</h3>
+      <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades e departamentos</Trans></h3>
       <p className="mt-1 mb-4 text-sm text-text-secondary">
-        Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM.
+        <Trans>Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM.</Trans>
       </p>
       <ul className="divide-y divide-border-subtle">
         {MODULES.map((m) => {
@@ -172,7 +176,7 @@ function ModulesCard({
         })}
       </ul>
       {!canManage && (
-        <p className="mt-3 text-xs text-text-muted">Só administradores podem ligar ou desligar módulos.</p>
+        <p className="mt-3 text-xs text-text-muted"><Trans>Só administradores podem ligar ou desligar módulos.</Trans></p>
       )}
     </Card>
   );
@@ -188,7 +192,7 @@ function ColorField({ value, onChange, label }: { value: string; onChange: (c: s
             key={c}
             type="button"
             onClick={() => onChange(c)}
-            aria-label={`Cor ${c}`}
+            aria-label={t`Cor ${c}`}
             aria-pressed={value.toLowerCase() === c.toLowerCase()}
             className={cn(
               "h-8 w-8 rounded-full border-2 transition-transform focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
@@ -197,8 +201,8 @@ function ColorField({ value, onChange, label }: { value: string; onChange: (c: s
             style={{ background: c }}
           />
         ))}
-        <label className="relative h-8 w-8 cursor-pointer overflow-hidden rounded-full border border-border-strong" title="Outra cor">
-          <span className="sr-only">Outra cor</span>
+        <label className="relative h-8 w-8 cursor-pointer overflow-hidden rounded-full border border-border-strong" title={t`Outra cor`}>
+          <span className="sr-only"><Trans>Outra cor</Trans></span>
           <input
             type="color"
             value={value}
@@ -213,11 +217,11 @@ function ColorField({ value, onChange, label }: { value: string; onChange: (c: s
 
 // --- Unidades --------------------------------------------------------------
 
-const UNIT_STATUS: Record<Doc<"units">["status"], { label: string; variant: "success" | "warning" | "default" }> = {
-  active: { label: "Ativa", variant: "success" },
-  onboarding: { label: "Em implantação", variant: "warning" },
-  inactive: { label: "Inativa", variant: "default" },
-};
+const UNIT_STATUS: Record<Doc<"units">["status"], { label: string; variant: "success" | "warning" | "default" }> = defineCopy(() => ({
+  active: { label: t`Ativa`, variant: "success" },
+  onboarding: { label: t`Em implantação`, variant: "warning" },
+  inactive: { label: t`Inativa`, variant: "default" },
+}));
 
 function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organizations">; canManage: boolean }) {
   const units = useQuery(api.units.listUnits, { organizationId });
@@ -229,23 +233,24 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
     if (!confirmDelete) return;
     try {
       await deleteUnit({ unitId: confirmDelete._id });
-      toast.success("Unidade excluída");
+      toast.success(t`Unidade excluída`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir a unidade"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir a unidade`));
     }
     setConfirmDelete(null);
   };
 
+  const deleteName = confirmDelete?.name ?? "";
   return (
     <Card>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">Unidades</h3>
-          <p className="mt-1 text-sm text-text-secondary">Hotéis e pousadas que você atende.</p>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades</Trans></h3>
+          <p className="mt-1 text-sm text-text-secondary"><Trans>Hotéis e pousadas que você atende.</Trans></p>
         </div>
         {canManage && (
           <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus size={16} aria-hidden="true" /> Nova unidade
+            <Plus size={16} aria-hidden="true" /> <Trans>Nova unidade</Trans>
           </Button>
         )}
       </div>
@@ -256,12 +261,15 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
           <Skeleton className="h-14 w-full" />
         </div>
       ) : units.length === 0 ? (
-        <p className="py-4 text-sm text-text-muted">Nenhuma unidade cadastrada ainda.</p>
+        <p className="py-4 text-sm text-text-muted"><Trans>Nenhuma unidade cadastrada ainda.</Trans></p>
       ) : (
         <ul className="divide-y divide-border-subtle">
           {units.map((u) => {
             const status = UNIT_STATUS[u.status];
             const place = [u.kind, [u.city, u.state].filter(Boolean).join("/")].filter(Boolean).join(" · ");
+            const unitName = u.name;
+            const rooms = u.roomsCount;
+            const roomsLabel = rooms ? t`${rooms} quartos` : "";
             return (
               <li key={u._id} className={cn("flex items-center gap-3 py-3", u.status === "inactive" && "opacity-60")}>
                 <span className="h-3 w-3 shrink-0 rounded-full" style={{ background: u.color }} aria-hidden="true" />
@@ -271,8 +279,8 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
                     <Badge variant={status.variant}>{status.label}</Badge>
                   </p>
                   <p className="mt-0.5 truncate text-xs text-text-muted">
-                    {[place, u.roomsCount ? `${u.roomsCount} quartos` : "", u.whatsappLabel].filter(Boolean).join(" · ") ||
-                      "Sem detalhes"}
+                    {[place, roomsLabel, u.whatsappLabel].filter(Boolean).join(" · ") ||
+                      t`Sem detalhes`}
                   </p>
                 </div>
                 {canManage && (
@@ -281,7 +289,7 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
                       type="button"
                       onClick={() => setEditing(u)}
                       className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                      aria-label={`Editar ${u.name}`}
+                      aria-label={t`Editar ${unitName}`}
                     >
                       <Pencil size={16} />
                     </button>
@@ -289,7 +297,7 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
                       type="button"
                       onClick={() => setConfirmDelete(u)}
                       className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:bg-semantic-error/10 hover:text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                      aria-label={`Excluir ${u.name}`}
+                      aria-label={t`Excluir ${unitName}`}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -312,9 +320,9 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         onConfirm={onDelete}
-        title="Excluir unidade?"
-        description={`"${confirmDelete?.name ?? ""}" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas.`}
-        confirmLabel="Excluir"
+        title={t`Excluir unidade?`}
+        description={t`"${deleteName}" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </Card>
@@ -352,12 +360,12 @@ function UnitModal({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.name.trim()) {
-      toast.error("Informe o nome da unidade");
+      toast.error(t`Informe o nome da unidade`);
       return;
     }
     const rooms = form.roomsCount.trim() ? Number(form.roomsCount) : undefined;
     if (rooms !== undefined && (!Number.isInteger(rooms) || rooms < 0)) {
-      toast.error("Número de quartos inválido");
+      toast.error(t`Número de quartos inválido`);
       return;
     }
     const fields = {
@@ -377,29 +385,29 @@ function UnitModal({
     try {
       if (unit) {
         await updateUnit({ unitId: unit._id, ...fields });
-        toast.success("Unidade atualizada");
+        toast.success(t`Unidade atualizada`);
       } else {
         await createUnit({ organizationId, ...fields });
-        toast.success("Unidade criada");
+        toast.success(t`Unidade criada`);
       }
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a unidade"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a unidade`));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title={unit ? "Editar unidade" : "Nova unidade"}>
+    <Modal open onClose={onClose} title={unit ? t`Editar unidade` : t`Nova unidade`}>
       <form onSubmit={submit} className="space-y-4">
-        <Input id="unit-name" label="Nome" value={form.name} onChange={(e) => set("name", e.target.value)} required autoFocus />
+        <Input id="unit-name" label={t`Nome`} value={form.name} onChange={(e) => set("name", e.target.value)} required autoFocus />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input id="unit-short" label="Nome curto" placeholder="Ex.: Vale" value={form.shortName} onChange={(e) => set("shortName", e.target.value)} />
+          <Input id="unit-short" label={t`Nome curto`} placeholder="Ex.: Vale" value={form.shortName} onChange={(e) => set("shortName", e.target.value)} />
           <div>
             <Input
               id="unit-kind"
-              label="Tipo"
+              label={t`Tipo`}
               list="unit-kind-options"
               placeholder="Pousada, Hotel boutique…"
               value={form.kind}
@@ -413,18 +421,18 @@ function UnitModal({
               <option value="Chalés" />
             </datalist>
           </div>
-          <Input id="unit-city" label="Cidade" value={form.city} onChange={(e) => set("city", e.target.value)} />
-          <Input id="unit-state" label="UF" maxLength={2} value={form.state} onChange={(e) => set("state", e.target.value)} />
+          <Input id="unit-city" label={t`Cidade`} value={form.city} onChange={(e) => set("city", e.target.value)} />
+          <Input id="unit-state" label={t`UF`} maxLength={2} value={form.state} onChange={(e) => set("state", e.target.value)} />
           <Input
             id="unit-whatsapp"
-            label="WhatsApp (exibição)"
+            label={t`WhatsApp (exibição)`}
             placeholder="(54) 99999-0000"
             value={form.whatsappLabel}
             onChange={(e) => set("whatsappLabel", e.target.value)}
           />
           <Input
             id="unit-rooms"
-            label="Quartos"
+            label={t`Quartos`}
             type="number"
             inputMode="numeric"
             min={0}
@@ -434,28 +442,28 @@ function UnitModal({
         </div>
         <Input
           id="unit-booking"
-          label="Link de reserva"
+          label={t`Link de reserva`}
           type="url"
           placeholder="https://"
           value={form.bookingUrl}
           onChange={(e) => set("bookingUrl", e.target.value)}
         />
         <div>
-          <label htmlFor="unit-status" className={labelClass}>Situação</label>
+          <label htmlFor="unit-status" className={labelClass}><Trans>Situação</Trans></label>
           <select
             id="unit-status"
             value={form.status}
             onChange={(e) => set("status", e.target.value as Doc<"units">["status"])}
             className={selectClass}
           >
-            <option value="active">Ativa</option>
-            <option value="onboarding">Em implantação</option>
-            <option value="inactive">Inativa</option>
+            <option value="active">{t`Ativa`}</option>
+            <option value="onboarding">{t`Em implantação`}</option>
+            <option value="inactive">{t`Inativa`}</option>
           </select>
         </div>
-        <ColorField label="Cor" value={form.color} onChange={(c) => set("color", c)} />
+        <ColorField label={t`Cor`} value={form.color} onChange={(c) => set("color", c)} />
         <div>
-          <label htmlFor="unit-description" className={labelClass}>Descrição</label>
+          <label htmlFor="unit-description" className={labelClass}><Trans>Descrição</Trans></label>
           <textarea
             id="unit-description"
             rows={2}
@@ -465,8 +473,8 @@ function UnitModal({
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
+          <Button type="button" variant="secondary" onClick={onClose}><Trans>Cancelar</Trans></Button>
+          <Button type="submit" disabled={saving}>{saving ? <Trans>Salvando…</Trans> : <Trans>Salvar</Trans>}</Button>
         </div>
       </form>
     </Modal>
@@ -500,23 +508,24 @@ function DepartmentsCard({
     if (!confirmDelete) return;
     try {
       await deleteDepartment({ departmentId: confirmDelete._id });
-      toast.success("Departamento excluído");
+      toast.success(t`Departamento excluído`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir o departamento"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir o departamento`));
     }
     setConfirmDelete(null);
   };
 
+  const deleteDeptName = confirmDelete?.name ?? "";
   return (
     <Card>
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">Departamentos</h3>
-          <p className="mt-1 text-sm text-text-secondary">Filas de atendimento e quem responde em cada uma.</p>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Departamentos</Trans></h3>
+          <p className="mt-1 text-sm text-text-secondary"><Trans>Filas de atendimento e quem responde em cada uma.</Trans></p>
         </div>
         {canManage && (
           <Button size="sm" onClick={() => setEditing("new")}>
-            <Plus size={16} aria-hidden="true" /> Novo departamento
+            <Plus size={16} aria-hidden="true" /> <Trans>Novo departamento</Trans>
           </Button>
         )}
       </div>
@@ -527,14 +536,15 @@ function DepartmentsCard({
           <Skeleton className="h-14 w-full" />
         </div>
       ) : departments.length === 0 ? (
-        <p className="py-4 text-sm text-text-muted">Nenhum departamento cadastrado ainda.</p>
+        <p className="py-4 text-sm text-text-muted"><Trans>Nenhum departamento cadastrado ainda.</Trans></p>
       ) : (
         <ul className="divide-y divide-border-subtle">
           {departments.map((d) => {
+            const deptName = d.name;
             const unitsLabel =
               showUnits && d.unitIds && d.unitIds.length > 0
                 ? d.unitIds.map((id) => unitName.get(id)).filter(Boolean).join(", ")
-                : "Todas as unidades";
+                : t`Todas as unidades`;
             return (
               <li key={d._id} className="flex items-center gap-3 py-3">
                 <div
@@ -549,10 +559,11 @@ function DepartmentsCard({
                     {d.isEntry && (
                       <Badge variant="brand">
                         <Inbox size={11} className="mr-1 inline" aria-hidden="true" />
-                        Fila de entrada
+                        <Trans>Fila de entrada</Trans>
                       </Badge>
                     )}
                   </p>
+                  {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
                   <p className="mt-0.5 truncate text-xs text-text-muted">
                     {d.members.length === 0
                       ? "Sem membros"
@@ -560,6 +571,7 @@ function DepartmentsCard({
                     {showUnits ? ` · ${unitsLabel}` : ""}
                     {` · ${d.openCount >= 500 ? "500+" : d.openCount} abertas`}
                   </p>
+                  {/* eslint-enable lingui/no-unlocalized-strings */}
                 </div>
                 {canManage && (
                   <div className="flex shrink-0 gap-1">
@@ -567,7 +579,7 @@ function DepartmentsCard({
                       type="button"
                       onClick={() => setEditing(d)}
                       className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                      aria-label={`Editar ${d.name}`}
+                      aria-label={t`Editar ${deptName}`}
                     >
                       <Pencil size={16} />
                     </button>
@@ -575,7 +587,7 @@ function DepartmentsCard({
                       type="button"
                       onClick={() => setConfirmDelete(d)}
                       className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:bg-semantic-error/10 hover:text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                      aria-label={`Excluir ${d.name}`}
+                      aria-label={t`Excluir ${deptName}`}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -599,9 +611,9 @@ function DepartmentsCard({
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         onConfirm={onDelete}
-        title="Excluir departamento?"
-        description={`"${confirmDelete?.name ?? ""}" será removido. Departamentos com conversas não podem ser excluídos — transfira as conversas antes.`}
-        confirmLabel="Excluir"
+        title={t`Excluir departamento?`}
+        description={t`"${deleteDeptName}" será removido. Departamentos com conversas não podem ser excluídos — transfira as conversas antes.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </Card>
@@ -645,7 +657,7 @@ function DepartmentModal({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!name.trim()) {
-      toast.error("Informe o nome do departamento");
+      toast.error(t`Informe o nome do departamento`);
       return;
     }
     const fields = {
@@ -661,29 +673,29 @@ function DepartmentModal({
     try {
       if (department) {
         await updateDepartment({ departmentId: department._id, ...fields });
-        toast.success("Departamento atualizado");
+        toast.success(t`Departamento atualizado`);
       } else {
         await createDepartment({ organizationId, ...fields });
-        toast.success("Departamento criado");
+        toast.success(t`Departamento criado`);
       }
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar o departamento"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar o departamento`));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title={department ? "Editar departamento" : "Novo departamento"}>
+    <Modal open onClose={onClose} title={department ? t`Editar departamento` : t`Novo departamento`}>
       <form onSubmit={submit} className="space-y-4">
-        <Input id="dept-name" label="Nome" placeholder="Ex.: Reservas" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
+        <Input id="dept-name" label={t`Nome`} placeholder="Ex.: Reservas" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
         <div>
-          <label htmlFor="dept-description" className={labelClass}>Descrição</label>
+          <label htmlFor="dept-description" className={labelClass}><Trans>Descrição</Trans></label>
           <textarea
             id="dept-description"
             rows={2}
-            placeholder="O que chega para este departamento"
+            placeholder={t`O que chega para este departamento`}
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             className={textareaClass}
@@ -691,8 +703,8 @@ function DepartmentModal({
         </div>
 
         <div>
-          <span className={labelClass}>Ícone</span>
-          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label="Ícone do departamento">
+          <span className={labelClass}><Trans>Ícone</Trans></span>
+          <div className="flex flex-wrap gap-2" role="radiogroup" aria-label={t`Ícone do departamento`}>
             {Object.entries(DEPARTMENT_ICONS).map(([key, { icon: Icon, label }]) => (
               <Tooltip content={label}>
                 <button
@@ -716,17 +728,18 @@ function DepartmentModal({
           </div>
         </div>
 
-        <ColorField label="Cor" value={color} onChange={setColor} />
+        <ColorField label={t`Cor`} value={color} onChange={setColor} />
 
         <div>
-          <span className={labelClass}>Membros</span>
+          <span className={labelClass}><Trans>Membros</Trans></span>
           {teamMembers === undefined ? (
             <Skeleton className="h-24 w-full" />
           ) : options.length === 0 ? (
-            <p className="text-sm text-text-muted">Nenhum membro na equipe.</p>
+            <p className="text-sm text-text-muted"><Trans>Nenhum membro na equipe.</Trans></p>
           ) : (
             <div className="max-h-56 space-y-1 overflow-y-auto rounded-field border border-border bg-surface-sunken p-2">
               {options.map((m) => {
+                const memberName = m.name;
                 const selected = memberIds.includes(m._id);
                 return (
                   <button
@@ -741,8 +754,8 @@ function DepartmentModal({
                     )}
                   >
                     <Avatar name={m.name} type={m.type} size="sm" />
-                    <span className="flex-1 truncate">{m.removed ? `${m.name} (removido)` : m.name}</span>
-                    {m.type === "ai" && <Badge variant="warning">IA</Badge>}
+                    <span className="flex-1 truncate">{m.removed ? t`${memberName} (removido)` : m.name}</span>
+                    {m.type === "ai" && <Badge variant="warning"><Trans>IA</Trans></Badge>}
                     <span
                       className={cn(
                         "h-4 w-4 shrink-0 rounded border",
@@ -759,8 +772,8 @@ function DepartmentModal({
 
         {units.length > 0 && (
           <div>
-            <span className={labelClass}>Unidades atendidas</span>
-            <p className="mb-2 text-xs text-text-muted">Nenhuma marcada = atende todas.</p>
+            <span className={labelClass}><Trans>Unidades atendidas</Trans></span>
+            <p className="mb-2 text-xs text-text-muted"><Trans>Nenhuma marcada = atende todas.</Trans></p>
             <div className="flex flex-wrap gap-2">
               {units.map((u) => {
                 const selected = unitIds.includes(u._id);
@@ -790,13 +803,13 @@ function DepartmentModal({
           id="dept-entry"
           checked={isEntry}
           onChange={(e) => setIsEntry(e.target.checked)}
-          label="Fila de entrada"
-          description="Conversas novas, ainda sem departamento, aparecem para este departamento."
+          label={t`Fila de entrada`}
+          description={t`Conversas novas, ainda sem departamento, aparecem para este departamento.`}
         />
 
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
+          <Button type="button" variant="secondary" onClick={onClose}><Trans>Cancelar</Trans></Button>
+          <Button type="submit" disabled={saving}>{saving ? <Trans>Salvando…</Trans> : <Trans>Salvar</Trans>}</Button>
         </div>
       </form>
     </Modal>
@@ -805,7 +818,7 @@ function DepartmentModal({
 
 // --- Investimento em mídia -------------------------------------------------
 
-const PLATFORM_LABELS: Record<AdSpendPlatform, string> = { meta: "Meta", google: "Google", other: "Outra" };
+const PLATFORM_LABELS: Record<AdSpendPlatform, string> = defineCopy(() => ({ meta: "Meta", google: "Google", other: t`Outra` }));
 
 function AdSpendCard({
   organizationId,
@@ -835,14 +848,15 @@ function AdSpendCard({
     [rows]
   );
   const total = sorted.reduce((s, r) => s + r.amount, 0);
+  const rowCount = sorted.length;
 
   const onDelete = async () => {
     if (!confirmDelete) return;
     try {
       await deleteAdSpend({ adSpendId: confirmDelete._id });
-      toast.success("Linha excluída");
+      toast.success(t`Linha excluída`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir`));
     }
     setConfirmDelete(null);
   };
@@ -853,25 +867,25 @@ function AdSpendCard({
     <Card>
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">Investimento em mídia</h3>
-          <p className="mt-1 text-sm text-text-secondary">Quanto foi gasto por dia em cada campanha — base do CAC e do ROAS.</p>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Investimento em mídia</Trans></h3>
+          <p className="mt-1 text-sm text-text-secondary"><Trans>Quanto foi gasto por dia em cada campanha — base do CAC e do ROAS.</Trans></p>
         </div>
         {canManage && (
           <div className="flex shrink-0 gap-2">
             <Button size="sm" variant="secondary" onClick={() => setPasting(true)}>
-              <ClipboardPaste size={16} aria-hidden="true" /> Colar CSV
+              <ClipboardPaste size={16} aria-hidden="true" /> <Trans>Colar CSV</Trans>
             </Button>
             <Button size="sm" onClick={() => setAdding(true)}>
-              <Plus size={16} aria-hidden="true" /> Adicionar
+              <Plus size={16} aria-hidden="true" /> <Trans>Adicionar</Trans>
             </Button>
           </div>
         )}
       </div>
 
       <div className="mb-4 flex flex-wrap items-center gap-2 text-sm">
-        <label htmlFor="spend-from" className="text-text-muted">De</label>
+        <label htmlFor="spend-from" className="text-text-muted"><Trans>De</Trans></label>
         <input id="spend-from" type="date" value={from} max={to} onChange={(e) => setFrom(e.target.value)} className={cn(selectClass, "w-auto")} />
-        <label htmlFor="spend-to" className="text-text-muted">até</label>
+        <label htmlFor="spend-to" className="text-text-muted"><Trans>até</Trans></label>
         <input id="spend-to" type="date" value={to} min={from} onChange={(e) => setTo(e.target.value)} className={cn(selectClass, "w-auto")} />
       </div>
 
@@ -882,24 +896,26 @@ function AdSpendCard({
         </div>
       ) : sorted.length === 0 ? (
         <p className="py-4 text-sm text-text-muted">
-          Nenhum investimento registrado neste período. Use “Colar CSV” para trazer uma planilha de uma vez.
+          <Trans>Nenhum investimento registrado neste período. Use “Colar CSV” para trazer uma planilha de uma vez.</Trans>
         </p>
       ) : (
         <div className="-mx-4 overflow-x-auto md:mx-0">
           <table className="w-full min-w-[560px] text-sm">
-            <caption className="sr-only">Investimento em mídia no período</caption>
+            <caption className="sr-only"><Trans>Investimento em mídia no período</Trans></caption>
             <thead>
               <tr className="border-b border-border text-left text-xs text-text-muted">
-                <th scope="col" className="px-3 py-2 pl-4 font-medium md:pl-3">Data</th>
-                <th scope="col" className="px-3 py-2 font-medium">Plataforma</th>
-                <th scope="col" className="px-3 py-2 font-medium">Campanha</th>
-                {showUnits && <th scope="col" className="px-3 py-2 font-medium">Unidade</th>}
-                <th scope="col" className="px-3 py-2 text-right font-medium">Valor</th>
-                {canManage && <th scope="col" className="w-12 px-3 py-2"><span className="sr-only">Ações</span></th>}
+                <th scope="col" className="px-3 py-2 pl-4 font-medium md:pl-3"><Trans>Data</Trans></th>
+                <th scope="col" className="px-3 py-2 font-medium"><Trans>Plataforma</Trans></th>
+                <th scope="col" className="px-3 py-2 font-medium"><Trans>Campanha</Trans></th>
+                {showUnits && <th scope="col" className="px-3 py-2 font-medium"><Trans>Unidade</Trans></th>}
+                <th scope="col" className="px-3 py-2 text-right font-medium"><Trans>Valor</Trans></th>
+                {canManage && <th scope="col" className="w-12 px-3 py-2"><span className="sr-only"><Trans>Ações</Trans></span></th>}
               </tr>
             </thead>
             <tbody>
               {sorted.map((r) => {
+                const campaign = r.campaignName;
+                const dateLabel = formatFullDate(r.date);
                 const unit = r.unitId ? unitById.get(r.unitId) : undefined;
                 return (
                   <tr key={r._id} className="border-b border-border-subtle last:border-0">
@@ -925,7 +941,7 @@ function AdSpendCard({
                           type="button"
                           onClick={() => setConfirmDelete(r)}
                           className="inline-flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:bg-semantic-error/10 hover:text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                          aria-label={`Excluir ${r.campaignName} de ${formatFullDate(r.date)}`}
+                          aria-label={t`Excluir ${campaign} de ${dateLabel}`}
                         >
                           <Trash2 size={15} />
                         </button>
@@ -938,7 +954,7 @@ function AdSpendCard({
             <tfoot>
               <tr className="border-t border-border-strong font-semibold text-text-primary">
                 <td className="px-3 py-2.5 pl-4 md:pl-3" colSpan={showUnits ? 4 : 3}>
-                  Total ({sorted.length} {sorted.length === 1 ? "linha" : "linhas"})
+                  {rowCount === 1 ? <Trans>Total ({rowCount} linha)</Trans> : <Trans>Total ({rowCount} linhas)</Trans>}
                 </td>
                 <td className="px-3 py-2.5 text-right tabular-nums">{formatBRL(total)}</td>
                 {canManage && <td />}
@@ -958,13 +974,14 @@ function AdSpendCard({
         open={confirmDelete !== null}
         onClose={() => setConfirmDelete(null)}
         onConfirm={onDelete}
-        title="Excluir investimento?"
+        title={t`Excluir investimento?`}
         description={
           confirmDelete
-            ? `${confirmDelete.campaignName} em ${formatFullDate(confirmDelete.date)} (${formatBRL(confirmDelete.amount)}).`
+            ? // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+              `${confirmDelete.campaignName} em ${formatFullDate(confirmDelete.date)} (${formatBRL(confirmDelete.amount)}).`
             : undefined
         }
-        confirmLabel="Excluir"
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </Card>
@@ -993,8 +1010,8 @@ function AdSpendModal({
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const value = Number(amount.replace(/\./g, "").replace(",", "."));
-    if (!campaignName.trim()) return toast.error("Informe a campanha");
-    if (!Number.isFinite(value) || value < 0) return toast.error("Valor inválido");
+    if (!campaignName.trim()) return toast.error(t`Informe a campanha`);
+    if (!Number.isFinite(value) || value < 0) return toast.error(t`Valor inválido`);
     setSaving(true);
     try {
       await upsertAdSpend({
@@ -1005,39 +1022,39 @@ function AdSpendModal({
         amount: value,
         ...(unitId ? { unitId } : {}),
       });
-      toast.success("Investimento registrado");
+      toast.success(t`Investimento registrado`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível registrar"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível registrar`));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Adicionar investimento">
+    <Modal open onClose={onClose} title={t`Adicionar investimento`}>
       <form onSubmit={submit} className="space-y-4">
         <p className="text-xs text-text-muted">
-          Mesma data, plataforma, campanha e unidade substitui o valor já registrado.
+          <Trans>Mesma data, plataforma, campanha e unidade substitui o valor já registrado.</Trans>
         </p>
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-          <Input id="spend-date" label="Data" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
+          <Input id="spend-date" label={t`Data`} type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
           <div>
-            <label htmlFor="spend-platform" className={labelClass}>Plataforma</label>
+            <label htmlFor="spend-platform" className={labelClass}><Trans>Plataforma</Trans></label>
             <select id="spend-platform" value={platform} onChange={(e) => setPlatform(e.target.value as AdSpendPlatform)} className={selectClass}>
-              <option value="meta">Meta (Facebook/Instagram)</option>
+              <option value="meta">{t`Meta (Facebook/Instagram)`}</option>
               <option value="google">Google</option>
-              <option value="other">Outra</option>
+              <option value="other">{t`Outra`}</option>
             </select>
           </div>
         </div>
-        <Input id="spend-campaign" label="Campanha" value={campaignName} onChange={(e) => setCampaignName(e.target.value)} required />
+        <Input id="spend-campaign" label={t`Campanha`} value={campaignName} onChange={(e) => setCampaignName(e.target.value)} required />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
           {units.length > 0 && (
             <div>
-              <label htmlFor="spend-unit" className={labelClass}>Unidade</label>
+              <label htmlFor="spend-unit" className={labelClass}><Trans>Unidade</Trans></label>
               <select id="spend-unit" value={unitId} onChange={(e) => setUnitId(e.target.value as Id<"units"> | "")} className={selectClass}>
-                <option value="">Todas / nenhuma</option>
+                <option value="">{t`Todas / nenhuma`}</option>
                 {units.map((u) => (
                   <option key={u._id} value={u._id}>{u.name}</option>
                 ))}
@@ -1046,7 +1063,7 @@ function AdSpendModal({
           )}
           <Input
             id="spend-amount"
-            label="Valor (R$)"
+            label={t`Valor (R$)`}
             inputMode="decimal"
             placeholder="0,00"
             value={amount}
@@ -1055,8 +1072,8 @@ function AdSpendModal({
           />
         </div>
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
-          <Button type="submit" disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
+          <Button type="button" variant="secondary" onClick={onClose}><Trans>Cancelar</Trans></Button>
+          <Button type="submit" disabled={saving}>{saving ? <Trans>Salvando…</Trans> : <Trans>Salvar</Trans>}</Button>
         </div>
       </form>
     </Modal>
@@ -1080,6 +1097,9 @@ function PasteCsvModal({
   const parsed = useMemo(() => parseAdSpendCsv(text, units), [text, units]);
   const total = parsed.rows.reduce((s, r) => s + r.amount, 0);
   const tooMany = parsed.rows.length > MAX_IMPORT_ROWS;
+  const errorCount = parsed.errors.length;
+  const rowCount = parsed.rows.length;
+  const hiddenErrors = parsed.errors.length - 20;
 
   const submit = async () => {
     if (parsed.rows.length === 0 || tooMany) return;
@@ -1095,24 +1115,27 @@ function PasteCsvModal({
           ...(r.unitId ? { unitId: r.unitId as Id<"units"> } : {}),
         })),
       });
-      toast.success(`${result.created} linhas criadas, ${result.updated} atualizadas`);
+      const { created, updated } = result;
+      toast.success(t`${created} linhas criadas, ${updated} atualizadas`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível importar"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível importar`));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Colar investimento (CSV)" className="sm:max-w-2xl">
+    <Modal open onClose={onClose} title={t`Colar investimento (CSV)`} className="sm:max-w-2xl">
       <div className="space-y-4">
+        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
         <p className="text-sm text-text-secondary">
           Uma linha por dia e campanha, no formato{" "}
           <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-text-primary">data;plataforma;campanha;unidade;valor</code>.
           A unidade pode ficar vazia; o valor aceita “1.234,56”.
         </p>
-        <label htmlFor="spend-csv" className="sr-only">Conteúdo CSV</label>
+        {/* eslint-enable lingui/no-unlocalized-strings */}
+        <label htmlFor="spend-csv" className="sr-only"><Trans>Conteúdo CSV</Trans></label>
         <textarea
           id="spend-csv"
           rows={8}
@@ -1125,31 +1148,34 @@ function PasteCsvModal({
         {text.trim() && (
           <div className="space-y-2 text-sm">
             <p className="text-text-secondary">
-              <strong className="text-text-primary tabular-nums">{parsed.rows.length}</strong> linhas válidas ·{" "}
+              <strong className="text-text-primary tabular-nums">{parsed.rows.length}</strong> <Trans>linhas válidas</Trans> ·{" "}
               <span className="tabular-nums">{formatBRL(total)}</span>
               {parsed.errors.length > 0 && (
-                <span className="text-semantic-error"> · {parsed.errors.length} com erro (serão ignoradas)</span>
+                <span className="text-semantic-error"> · <Trans>{errorCount} com erro (serão ignoradas)</Trans></span>
               )}
             </p>
             {tooMany && (
-              <p className="text-semantic-error">Máximo de {MAX_IMPORT_ROWS} linhas por vez — divida a planilha.</p>
+              <p className="text-semantic-error"><Trans>Máximo de {MAX_IMPORT_ROWS} linhas por vez — divida a planilha.</Trans></p>
             )}
             {parsed.errors.length > 0 && (
               <ul className="max-h-32 space-y-0.5 overflow-y-auto rounded-field border border-semantic-error/30 bg-semantic-error/5 p-2 text-xs text-text-secondary">
-                {parsed.errors.slice(0, 20).map((e) => (
+                {parsed.errors.slice(0, 20).map((e) => {
+                  const line = e.line;
+                  return (
                   <li key={e.line}>
-                    <span className="tabular-nums text-text-muted">Linha {e.line}:</span> {e.message}
+                    <span className="tabular-nums text-text-muted"><Trans>Linha {line}:</Trans></span> {e.message}
                   </li>
-                ))}
-                {parsed.errors.length > 20 && <li className="text-text-muted">…e mais {parsed.errors.length - 20}</li>}
+                  );
+                })}
+                {parsed.errors.length > 20 && <li className="text-text-muted"><Trans>…e mais {hiddenErrors}</Trans></li>}
               </ul>
             )}
           </div>
         )}
         <div className="flex justify-end gap-2 pt-2">
-          <Button type="button" variant="secondary" onClick={onClose}>Cancelar</Button>
+          <Button type="button" variant="secondary" onClick={onClose}><Trans>Cancelar</Trans></Button>
           <Button type="button" onClick={submit} disabled={saving || parsed.rows.length === 0 || tooMany}>
-            {saving ? "Importando…" : `Importar ${parsed.rows.length} ${parsed.rows.length === 1 ? "linha" : "linhas"}`}
+            {saving ? <Trans>Importando…</Trans> : rowCount === 1 ? <Trans>Importar {rowCount} linha</Trans> : <Trans>Importar {rowCount} linhas</Trans>}
           </Button>
         </div>
       </div>

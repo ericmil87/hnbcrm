@@ -44,7 +44,12 @@ export function localeFromPathPrefix(pathname: string): UiLocale | undefined {
  * language would be a mismatch and would show one language to the crawler and another to the person).
  */
 export function localeFixedByPath(pathname: string): UiLocale | undefined {
-  return localeFromPathPrefix(pathname) ?? (isPrerenderPath(pathname) ? SOURCE_UI_LOCALE : undefined);
+  const prefixed = localeFromPathPrefix(pathname);
+  if (prefixed) return prefixed;
+  // An organization's public form speaks the organization's language (not built yet: Portuguese),
+  // never the language a team member happened to pick on this device.
+  if (pathname === "/f" || pathname.startsWith("/f/")) return SOURCE_UI_LOCALE;
+  return isPrerenderPath(pathname) ? SOURCE_UI_LOCALE : undefined;
 }
 
 /** The stored device language belongs to somebody else (owner recorded and different from the current user). */

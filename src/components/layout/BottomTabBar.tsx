@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { Building2, CircleHelp, LogOut, MoreHorizontal, Palette, ShieldCheck } from "lucide-react";
@@ -71,11 +73,12 @@ export function BottomTabBarView({
   const sections = useMemo(() => moreSheetSections(more), [more]);
   const isMoreActive = more.some((i) => i.id === activeTab);
   const moreHasBadge = more.some((i) => i.badge && badges[i.badge] > 0);
+  const temaAtual = themeLabel(theme);
 
   return (
     <>
       {/* Folha "Mais" */}
-      <Modal open={showMore} onClose={onToggleMore} title="Mais opções" className="supports-[height:100dvh]:max-h-[85dvh]">
+      <Modal open={showMore} onClose={onToggleMore} title={t`Mais opções`} className="supports-[height:100dvh]:max-h-[85dvh]">
         <div className="space-y-4">
           {sections.map((section) => (
             <section key={section.id} aria-label={section.label ?? undefined}>
@@ -135,11 +138,11 @@ export function BottomTabBarView({
                 onOpenOrgSwitcher();
               }}
               className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              aria-label={`Organização atual: ${orgName}. Trocar ou criar organização`}
+              aria-label={t`Organização atual: ${orgName}. Trocar ou criar organização`}
             >
               <Building2 size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
               <span className="flex-1 min-w-0 text-left">
-                <span className="block text-caption text-text-muted">Organização</span>
+                <span className="block text-caption text-text-muted"><Trans>Organização</Trans></span>
                 <span className="block truncate text-text-primary">{orgName}</span>
               </span>
             </button>
@@ -152,7 +155,7 @@ export function BottomTabBarView({
               className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Palette size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-              <span className="flex-1 text-left">{`Aparência · ${themeLabel(theme)}`}</span>
+              <span className="flex-1 text-left">{t`Aparência · ${temaAtual}`}</span>
             </button>
             {onOpenHelp && (
               <button
@@ -164,7 +167,7 @@ export function BottomTabBarView({
                 className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 <CircleHelp size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                <span className="flex-1 text-left">Ajuda</span>
+                <span className="flex-1 text-left"><Trans>Ajuda</Trans></span>
                 {helpBadge > 0 && (
                   <span role="img" aria-label={unreadAriaLabel(helpBadge)} className={BADGE_PILL}>
                     {unreadBadgeText(helpBadge)}
@@ -179,7 +182,7 @@ export function BottomTabBarView({
                 className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-secondary hover:text-text-primary hover:bg-surface-raised transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
                 <ShieldCheck size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                <span className="flex-1 text-left">Administração</span>
+                <span className="flex-1 text-left"><Trans>Administração</Trans></span>
               </Link>
             )}
             <button
@@ -191,7 +194,7 @@ export function BottomTabBarView({
               className="w-full flex items-center gap-3 px-3 py-3 rounded-lg text-sm text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <LogOut size={18} className="shrink-0" aria-hidden="true" />
-              <span className="flex-1 text-left">Sair</span>
+              <span className="flex-1 text-left"><Trans>Sair</Trans></span>
             </button>
           </div>
         </div>
@@ -199,7 +202,7 @@ export function BottomTabBarView({
 
       {/* Barra */}
       <nav
-        aria-label="Menu principal"
+        aria-label={t`Menu principal`}
         className={cn("fixed bottom-0 left-0 right-0 z-30 md:hidden bg-surface-raised border-t border-border pb-safe", hidden && "hidden")}
       >
         <div className="flex items-center justify-around h-16">
@@ -242,7 +245,7 @@ export function BottomTabBarView({
               "relative flex flex-col items-center justify-center gap-0.5 min-w-[44px] min-h-[44px] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 rounded-lg",
               isMoreActive ? "text-brand-500" : "text-text-muted"
             )}
-            aria-label={moreHasBadge ? "Mais opções, há itens com pendência" : "Mais opções"}
+            aria-label={moreHasBadge ? t`Mais opções, há itens com pendência` : t`Mais opções`}
             aria-haspopup="dialog"
             aria-expanded={showMore}
           >
@@ -252,7 +255,7 @@ export function BottomTabBarView({
                 <span className="absolute -top-0.5 -right-1 h-2 w-2 rounded-full bg-badge-unread" aria-hidden="true" />
               )}
             </span>
-            <span className="text-caption font-medium" aria-hidden="true">Mais</span>
+            <span className="text-caption font-medium" aria-hidden="true"><Trans>Mais</Trans></span>
           </button>
         </div>
       </nav>

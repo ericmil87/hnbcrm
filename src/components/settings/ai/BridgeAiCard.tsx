@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { AlertTriangle, Radio } from "lucide-react";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
@@ -44,36 +46,38 @@ export function BridgeAiAcceptModal({
     setBusy(true);
     try {
       await setBridgeAiAck({ organizationId, accept: true, riskAck: true });
-      toast.success("Atendente IA liberado no WhatsApp por QR code");
+      toast.success(t`Atendente IA liberado no WhatsApp por QR code`);
       close();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível ativar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível ativar.`);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal open={open} onClose={close} title="Atendente IA no WhatsApp por QR code">
+    <Modal open={open} onClose={close} title={t`Atendente IA no WhatsApp por QR code`}>
       <div className="space-y-4">
         <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-semantic-error/40 bg-semantic-error/10">
           <AlertTriangle size={18} className="shrink-0 text-semantic-error mt-0.5" aria-hidden="true" />
           <p className="text-sm font-semibold text-text-primary">
-            Aceito e reconheço que a API não-oficial viola os Termos do WhatsApp e pode causar
-            banimento permanente do número, inclusive com uso de IA.
+            <Trans>
+              Aceito e reconheço que a API não-oficial viola os Termos do WhatsApp e pode causar
+              banimento permanente do número, inclusive com uso de IA.
+            </Trans>
           </p>
         </div>
         <Checkbox
           checked={riskChecked}
           onChange={(e) => setRiskChecked(e.target.checked)}
-          label="Li e aceito o risco acima"
+          label={t`Li e aceito o risco acima`}
         />
         <div className="flex gap-2 pt-2">
           <Button variant="secondary" onClick={close} className="flex-1">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button onClick={() => void handleAccept()} disabled={!riskChecked || busy} className="flex-1">
-            Liberar no WhatsApp por QR code
+            <Trans>Liberar no WhatsApp por QR code</Trans>
           </Button>
         </div>
       </div>
@@ -104,9 +108,9 @@ export function BridgeAiCard({
     setBusy(true);
     try {
       await setBridgeAiAck({ organizationId, accept: false });
-      toast.success("Atendente IA bloqueado no WhatsApp por QR code");
+      toast.success(t`Atendente IA bloqueado no WhatsApp por QR code`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível desativar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível desativar.`);
     } finally {
       setBusy(false);
     }
@@ -155,9 +159,9 @@ export function BridgeAiCard({
         open={showRevokeConfirm}
         onClose={() => setShowRevokeConfirm(false)}
         onConfirm={() => void handleRevoke()}
-        title="Bloquear o Atendente IA no WhatsApp por QR code?"
-        description="O atendente para de responder no WhatsApp por QR code imediatamente, inclusive respostas já em geração."
-        confirmLabel="Bloquear"
+        title={t`Bloquear o Atendente IA no WhatsApp por QR code?`}
+        description={t`O atendente para de responder no WhatsApp por QR code imediatamente, inclusive respostas já em geração.`}
+        confirmLabel={t`Bloquear`}
         variant="danger"
       />
     </Card>

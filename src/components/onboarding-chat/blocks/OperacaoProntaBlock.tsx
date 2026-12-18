@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -95,22 +97,26 @@ export function OperacaoProntaView({
     setUpdateError(null);
     try {
       const r = await onUpdate();
-      if (!r.ok) setUpdateError(r.message ?? "Não foi possível atualizar a operação.");
+      if (!r.ok) setUpdateError(r.message ?? t`Não foi possível atualizar a operação.`);
     } finally {
       setUpdating(false);
     }
   };
 
+  const nomeAtendente = plainModelText(summary.attendantName);
+  const quantidadeConhecimento = formatCount(summary.knowledgeCount);
   const lines = [
     funnelSummaryLine(summary.funnelName, summary.stageCount),
-    `${plainModelText(summary.attendantName)} atendendo`,
-    `${formatCount(summary.knowledgeCount)} ${summary.knowledgeCount === 1 ? "informação" : "informações"} para responder`,
+    t`${nomeAtendente} atendendo`,
+    summary.knowledgeCount === 1
+      ? t`${quantidadeConhecimento} informação para responder`
+      : t`${quantidadeConhecimento} informações para responder`,
     plainModelText(summary.hoursLabel),
   ];
 
   return (
-    <BlockCard title="Sua operação está pronta" icon={PartyPopper} purpose="Falta pouco: teste, conecte o WhatsApp e comece a atender." note={note}>
-      <ul aria-label="O que foi criado" className="space-y-1">
+    <BlockCard title={t`Sua operação está pronta`} icon={PartyPopper} purpose={t`Falta pouco: teste, conecte o WhatsApp e comece a atender.`} note={note}>
+      <ul aria-label={t`O que foi criado`} className="space-y-1">
         {lines.map((l) => (
           <li key={l} className="flex items-start gap-1.5 text-text-primary">
             <Check className="mt-0.5 size-3.5 shrink-0 text-semantic-success" aria-hidden="true" />
@@ -121,11 +127,11 @@ export function OperacaoProntaView({
 
       {changedSinceApply && (
         <div role="status" className="mt-3 space-y-2 rounded-field bg-semantic-warning/10 p-2">
-          <p className="text-caption text-text-primary">Você mudou algo depois de montar. A IA ainda usa a versão anterior.</p>
+          <p className="text-caption text-text-primary"><Trans>Você mudou algo depois de montar. A IA ainda usa a versão anterior.</Trans></p>
           {onUpdate && (
             <Button size="sm" variant="secondary" loading={updating} onClick={() => void update()}>
               <RefreshCw className="size-3.5" aria-hidden="true" />
-              Atualizar a operação
+              <Trans>Atualizar a operação</Trans>
             </Button>
           )}
           {updateError && (
@@ -145,16 +151,21 @@ export function OperacaoProntaView({
           onClick={() => (onOpenTest ? onOpenTest() : setOpen(open === "test" ? null : "test"))}
         >
           {tested ? <Check className="size-4" aria-hidden="true" /> : <FlaskConical className="size-4" aria-hidden="true" />}
-          Testar a sua IA
-          {tested && <span className="sr-only"> (feito)</span>}
+          <Trans>Testar a sua IA</Trans>
+          {tested && (
+            <span className="sr-only">
+              {" "}
+              <Trans>(feito)</Trans>
+            </span>
+          )}
         </Button>
         {open === "test" && !onOpenTest && (
           <div className="rounded-field border border-border-subtle bg-surface-sunken p-2">
             {missingAttendant ? (
-              <p className="text-text-secondary">Não encontrei o atendente ainda. Atualize a operação e tente de novo.</p>
+              <p className="text-text-secondary"><Trans>Não encontrei o atendente ainda. Atualize a operação e tente de novo.</Trans></p>
             ) : (
               <div className="space-y-2">
-                <p className="text-text-secondary">Fale como se fosse um cliente. Nada aqui chega a uma pessoa de verdade.</p>
+                <p className="text-text-secondary"><Trans>Fale como se fosse um cliente. Nada aqui chega a uma pessoa de verdade.</Trans></p>
                 {simulator}
               </div>
             )}
@@ -170,15 +181,20 @@ export function OperacaoProntaView({
           onClick={() => setOpen(open === "connect" ? null : "connect")}
         >
           {connected ? <Check className="size-4" aria-hidden="true" /> : <MessageCircle className="size-4" aria-hidden="true" />}
-          Conectar o WhatsApp
-          {connected && <span className="sr-only"> (feito)</span>}
+          <Trans>Conectar o WhatsApp</Trans>
+          {connected && (
+            <span className="sr-only">
+              {" "}
+              <Trans>(feito)</Trans>
+            </span>
+          )}
         </Button>
         {open === "connect" && (
           <div className="space-y-2 rounded-field border border-border-subtle bg-surface-sunken p-2">
             {connectCard}
             {!connected && onSkipConnect && (
               <Button type="button" size="sm" variant="ghost" onClick={onSkipConnect}>
-                Conectar depois
+                <Trans>Conectar depois</Trans>
               </Button>
             )}
           </div>
@@ -186,7 +202,7 @@ export function OperacaoProntaView({
 
         <Link to={crmHref} className={cn(buttonClassName(variant("crm"), "lg"), "min-h-11 w-full")}>
           <LayoutDashboard className="size-4" aria-hidden="true" />
-          Abrir o meu CRM
+          <Trans>Abrir o meu CRM</Trans>
         </Link>
       </div>
     </BlockCard>
@@ -214,7 +230,7 @@ export function OperacaoProntaBlock({ block, ctx }: BlockProps<"operacaoPronta">
   const prompts = (Array.isArray(block.prompts) ? block.prompts : []).map((p) => plainModelText(p)).filter(Boolean).slice(0, 3);
 
   const onUpdate = async () => {
-    if (!organizationId || !sessionId || !session?.draftHash) return { ok: false, message: "A conversa ainda não está pronta. Tente em instantes." };
+    if (!organizationId || !sessionId || !session?.draftHash) return { ok: false, message: t`A conversa ainda não está pronta. Tente em instantes.` };
     // Mesmo caminho do "Ativar a sua IA": monta de novo e, se o atendente já respondia sozinho, mantém o modo.
     const mode: ActivationMode = attendant?.agentProfile?.mode === "autopilot" ? "autopilot" : "suggest";
     const draftHash = session.draftHash;

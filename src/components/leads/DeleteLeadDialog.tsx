@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface DeleteLeadDialogProps {
   leadId: Id<"leads">;
@@ -33,6 +35,9 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
   const gone = orphan && !conversationId; // lead sumiu e não há conversa para excluir: só informa
   const contactName = impact?.contactName ?? null;
   const contactIsExclusive = !!contactName && impact?.contactHasOtherLeads === false;
+  const conversationCount = impact?.conversationCount;
+  const documentCount = impact?.documentCount;
+  const taskCount = impact?.taskCount;
   const withContact = contactIsExclusive && deleteContact;
 
   const handleConfirm = async () => {
@@ -42,15 +47,15 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
       if (orphan) {
         if (!conversationId) throw new Error("Conversa não informada");
         await deleteOrphan({ conversationId });
-        toast.success("Conversa excluída permanentemente");
+        toast.success(t`Conversa excluída permanentemente`);
       } else {
         await deleteLead({ leadId, deleteContact: withContact ? true : undefined });
-        toast.success("Lead excluído permanentemente");
+        toast.success(t`Lead excluído permanentemente`);
       }
       onClose();
       onDeleted();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir o lead."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir o lead.`));
       setDeleting(false);
     }
   };
@@ -80,7 +85,7 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
       onClose={() => {
         if (!deleting) onClose();
       }}
-      title="Excluir lead permanentemente"
+      title={t`Excluir lead permanentemente`}
     >
       <div className="space-y-4">
         <div className="flex gap-3">
@@ -88,46 +93,45 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
             <AlertTriangle size={20} className="text-semantic-error" />
           </div>
           <div className="flex-1 min-w-0 space-y-2 text-sm text-text-secondary leading-relaxed">
-            {!gone && <p className="text-text-primary font-medium">Esta ação não pode ser desfeita.</p>}
+            {!gone && <p className="text-text-primary font-medium"><Trans>Esta ação não pode ser desfeita.</Trans></p>}
             {impact === undefined ? (
               <div className="flex justify-center py-2">
                 <Spinner size="sm" />
               </div>
             ) : gone ? (
-              <p>Este lead não existe mais.</p>
+              <p><Trans>Este lead não existe mais.</Trans></p>
             ) : orphan ? (
               <p>
-                O lead desta conversa não existe mais. A conversa e todas as mensagens dela serão
-                excluídas.
+                <Trans>
+                  O lead desta conversa não existe mais. A conversa e todas as mensagens dela serão
+                  excluídas.
+                </Trans>
               </p>
             ) : (
               <ul className="list-disc pl-5 space-y-1">
                 <li>
-                  <span className="tabular-nums text-text-primary font-medium">
-                    {impact.conversationCount}
-                  </span>{" "}
-                  conversa(s) deste lead e todas as mensagens serão excluídas
+                  <Trans>
+                    <span className="tabular-nums text-text-primary font-medium">{conversationCount}</span> conversa(s) deste lead e todas as mensagens serão excluídas
+                  </Trans>
                 </li>
                 <li>
-                  <span className="tabular-nums text-text-primary font-medium">
-                    {impact.documentCount}
-                  </span>{" "}
-                  documento(s) serão excluídos
+                  <Trans>
+                    <span className="tabular-nums text-text-primary font-medium">{documentCount}</span> documento(s) serão excluídos
+                  </Trans>
                 </li>
                 <li>
-                  <span className="tabular-nums text-text-primary font-medium">
-                    {impact.taskCount}
-                  </span>{" "}
-                  tarefa(s) vinculada(s) serão desvinculadas (não excluídas)
+                  <Trans>
+                    <span className="tabular-nums text-text-primary font-medium">{taskCount}</span> tarefa(s) vinculada(s) serão desvinculadas (não excluídas)
+                  </Trans>
                 </li>
               </ul>
             )}
-            {!gone && <p>Os dados excluídos permanecem no log de auditoria.</p>}
+            {!gone && <p><Trans>Os dados excluídos permanecem no log de auditoria.</Trans></p>}
           </div>
         </div>
 
         {contactName && (
-          <div role="radiogroup" aria-label="O que excluir" className="space-y-2">
+          <div role="radiogroup" aria-label={t`O que excluir`} className="space-y-2">
             <button
               type="button"
               role="radio"
@@ -138,9 +142,9 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
             >
               {dot(!withContact)}
               <span className="text-sm text-text-primary">
-                Excluir só o lead
+                <Trans>Excluir só o lead</Trans>
                 <span className="block text-xs text-text-muted">
-                  O contato {contactName} continua no CRM.
+                  <Trans>O contato {contactName} continua no CRM.</Trans>
                 </span>
               </span>
             </button>
@@ -155,13 +159,13 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
             >
               {dot(withContact)}
               <span className="text-sm text-text-primary">
-                Excluir lead e contato
+                <Trans>Excluir lead e contato</Trans>
                 <span className="block text-xs text-text-muted">
                   {contactIsExclusive
-                    ? `${contactName} não tem outros leads e também será excluído.`
+                    ? t`${contactName} não tem outros leads e também será excluído.`
                     : impact?.contactHasOtherLeads
-                      ? "O contato tem outros leads e será mantido."
-                      : "Carregando…"}
+                      ? t`O contato tem outros leads e será mantido.`
+                      : t`Carregando…`}
                 </span>
               </span>
             </button>
@@ -170,7 +174,7 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
 
         <div className="flex gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} disabled={deleting} className="flex-1">
-            {gone ? "Fechar" : "Cancelar"}
+            {gone ? t`Fechar` : t`Cancelar`}
           </Button>
           {!gone && (
             <Button
@@ -179,7 +183,7 @@ export function DeleteLeadDialog({ leadId, conversationId, onClose, onDeleted }:
               disabled={deleting || impact === undefined}
               className="flex-1"
             >
-              {deleting ? "Excluindo…" : "Excluir permanentemente"}
+              {deleting ? t`Excluindo…` : t`Excluir permanentemente`}
             </Button>
           )}
         </div>

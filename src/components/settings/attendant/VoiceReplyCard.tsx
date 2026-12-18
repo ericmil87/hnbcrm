@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -52,7 +54,7 @@ type PreviewState =
   | { status: "ready"; url: string; durationSec: number }
   | { status: "error"; message: string };
 
-const NOTICE_PLACEHOLDER = "Sou a assistente virtual da Loja Exemplo";
+const noticePlaceholder = () => t`Sou a assistente virtual da Loja Exemplo`;
 
 const normalizeNotice = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -92,7 +94,7 @@ export function VoiceReplyCardView({
   const showError = !!error && !errorHidden;
   const voiceOptions = settings.voices.map((v) => ({
     value: v,
-    label: v === settings.defaultVoice ? `${v} (padrão)` : v,
+    label: v === settings.defaultVoice ? t`${v} (padrão)` : v,
   }));
 
   const testReady = settings.aiActive && (settings.previewReady ?? settings.platformReady);
@@ -107,7 +109,7 @@ export function VoiceReplyCardView({
         ? { status: "ready", url: result.url, durationSec: result.durationSec }
         : { status: "error", message: result.message };
     } catch (e) {
-      next = { status: "error", message: mutationErrorMessage(e, "Não foi possível gerar a amostra.") };
+      next = { status: "error", message: mutationErrorMessage(e, t`Não foi possível gerar a amostra.`) };
     }
     if (previewKeyRef.current === requestedKey) setPreview(next);
   };
@@ -119,11 +121,12 @@ export function VoiceReplyCardView({
     if (ok === true) setNotice(normalized);
   };
 
+  const voz = settings.voice;
   return (
     <FeatureToggleCard
       icon={Volume2}
-      title="Responder em áudio"
-      description="Quando o cliente mandar áudio, a IA pode responder em áudio. Valores, links, Pix, endereços e telefones sempre vão por escrito. Em grupos e respostas longas, a resposta vai em texto. Por enquanto, só no WhatsApp por QR code."
+      title={t`Responder em áudio`}
+      description={t`Quando o cliente mandar áudio, a IA pode responder em áudio. Valores, links, Pix, endereços e telefones sempre vão por escrito. Em grupos e respostas longas, a resposta vai em texto. Por enquanto, só no WhatsApp por QR code.`}
       available={available}
       checked={settings.enabled}
       onChange={(next) => {
@@ -132,24 +135,24 @@ export function VoiceReplyCardView({
         void onSave({ voiceReplyEnabled: next });
       }}
       disabled={locked}
-      warning={!settings.platformReady ? "Resposta em áudio indisponível no momento. Tente de novo mais tarde." : undefined}
+      warning={!settings.platformReady ? t`Resposta em áudio indisponível no momento. Tente de novo mais tarde.` : undefined}
     >
       {!settings.aiActive && (
         <p className="text-xs text-text-muted">
-          A IA não está ativa (ligada e com o aceite da LGPD), então nada é respondido em áudio.{" "}
-          <Link to={activationHref} className="font-medium text-brand-500 hover:text-brand-400">
-            Ativar a IA
-          </Link>
+          <Trans>
+            A IA não está ativa (ligada e com o aceite da LGPD), então nada é respondido em áudio.{" "}
+            <Link to={activationHref} className="font-medium text-brand-500 hover:text-brand-400">Ativar a IA</Link>
+          </Trans>
         </p>
       )}
       {!canManage && (
-        <p className="text-xs text-text-muted">Só quem gerencia as configurações pode alterar a resposta em áudio.</p>
+        <p className="text-xs text-text-muted"><Trans>Só quem gerencia as configurações pode alterar a resposta em áudio.</Trans></p>
       )}
-      <p className="text-xs text-text-muted">As mudanças deste bloco são salvas na hora.</p>
+      <p className="text-xs text-text-muted"><Trans>As mudanças deste bloco são salvas na hora.</Trans></p>
       <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
         <div className="min-w-0 flex-1">
           <Select
-            label="Voz"
+            label={t`Voz`}
             value={settings.voice}
             options={voiceOptions}
             disabled={fieldsLocked}
@@ -169,14 +172,18 @@ export function VoiceReplyCardView({
             onClick={() => void runPreview()}
           >
             <Play size={15} aria-hidden="true" />
-            Ouvir amostra
+            <Trans>Ouvir amostra</Trans>
           </Button>
         )}
       </div>
       {onPreview && preview.status === "ready" && (
         <div className="space-y-1 rounded-field bg-surface-sunken p-2.5" data-testid="voice-preview">
           <p className="text-caption text-text-muted">
-            Amostra com a voz {settings.voice}: {normalized ? "o aviso de voz sintética e uma saudação" : "uma saudação"}.
+            {normalized ? (
+              <Trans>Amostra com a voz {voz}: o aviso de voz sintética e uma saudação.</Trans>
+            ) : (
+              <Trans>Amostra com a voz {voz}: uma saudação.</Trans>
+            )}
           </p>
           <AudioPlayer src={preview.url} isVoiceNote />
         </div>
@@ -188,11 +195,11 @@ export function VoiceReplyCardView({
       )}
       <div className="space-y-2">
         <Input
-          label="Aviso de voz sintética (opcional)"
+          label={t`Aviso de voz sintética (opcional)`}
           type="text"
           value={notice}
           maxLength={settings.noticeMaxChars}
-          placeholder={NOTICE_PLACEHOLDER}
+          placeholder={noticePlaceholder()}
           disabled={fieldsLocked}
           error={showError && noticeFailed ? error : undefined}
           onChange={(e) => {
@@ -204,7 +211,7 @@ export function VoiceReplyCardView({
         />
         <div className="flex items-start justify-between gap-3">
           <p id="voice-notice-hint" className="text-xs text-text-muted">
-            Frase dita no início do primeiro áudio de cada conversa, avisando que a voz é sintética. Sem números, links, e-mails, valores, endereços ou códigos. Em Ouvir amostra, o aviso digitado é falado mesmo antes de salvar.
+            <Trans>Frase dita no início do primeiro áudio de cada conversa, avisando que a voz é sintética. Sem números, links, e-mails, valores, endereços ou códigos. Em Ouvir amostra, o aviso digitado é falado mesmo antes de salvar.</Trans>
           </p>
           <span className="shrink-0 text-xs text-text-muted">
             {notice.length}/{settings.noticeMaxChars}
@@ -213,10 +220,10 @@ export function VoiceReplyCardView({
         {canManage && available && noticeDirty && (
           <div className="flex gap-2">
             <Button size="sm" loading={saving} onClick={() => void saveNotice()}>
-              Salvar aviso
+              <Trans>Salvar aviso</Trans>
             </Button>
             <Button size="sm" variant="secondary" disabled={saving} onClick={() => setNotice(settings.notice ?? "")}>
-              Descartar
+              <Trans>Descartar</Trans>
             </Button>
           </div>
         )}
@@ -225,11 +232,13 @@ export function VoiceReplyCardView({
         <div className="space-y-2 border-t border-border-subtle pt-3">
           <Button variant="secondary" className="min-h-11" disabled={!settings.aiActive} onClick={onTestConversation}>
             <MessagesSquare size={15} aria-hidden="true" />
-            Testar conversa com voz
+            <Trans>Testar conversa com voz</Trans>
           </Button>
           <p className="text-xs text-text-muted">
-            Abre o teste do atendente: escreva como se fosse o cliente (como nota de voz) e veja a resposta em texto e em
-            áudio, ou por que ela iria em texto. Nada chega a um cliente nem fica salvo no CRM.
+            <Trans>
+              Abre o teste do atendente: escreva como se fosse o cliente (como nota de voz) e veja a resposta em texto e em
+              áudio, ou por que ela iria em texto. Nada chega a um cliente nem fica salvo no CRM.
+            </Trans>
           </p>
         </div>
       )}
@@ -280,10 +289,10 @@ export function VoiceReplyCard({
     setError(null);
     try {
       await setFeatureToggles({ organizationId, ...patch });
-      toast.success("Resposta em áudio atualizada");
+      toast.success(t`Resposta em áudio atualizada`);
       return true;
     } catch (e) {
-      setError(mutationErrorMessage(e, "Não foi possível salvar a resposta em áudio."));
+      setError(mutationErrorMessage(e, t`Não foi possível salvar a resposta em áudio.`));
       return false;
     } finally {
       setSaving(false);

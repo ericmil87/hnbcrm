@@ -12,6 +12,8 @@ import {
   selectableLanguages,
   type ConversationLanguageState,
 } from "@/lib/translationRules";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Escolha do seletor → `translation.setConversationLanguage`. */
 export type LanguageChoice =
@@ -42,6 +44,7 @@ export function LanguageOptions({
   const [applyToContact, setApplyToContact] = useState(false);
   const selected = state.mode === "off" ? "off" : state.mode === "manual" ? state.lang ?? "auto" : "auto";
   const detected = state.lang && state.mode !== "manual" ? languageDisplayName(state.lang, { lower: true }) : null;
+  const teamLanguageName = languageDisplayName(teamLanguage);
 
   const option = (key: string, label: string, hint: string | null, choice: LanguageChoice) => (
     <button
@@ -67,18 +70,18 @@ export function LanguageOptions({
 
   return (
     <div className="flex flex-col gap-2">
-      <p className="px-3 pt-1 text-xs font-medium text-text-muted">Idioma da conversa</p>
-      <div role="radiogroup" aria-label="Idioma da conversa" className="max-h-72 overflow-y-auto">
+      <p className="px-3 pt-1 text-xs font-medium text-text-muted"><Trans>Idioma da conversa</Trans></p>
+      <div role="radiogroup" aria-label={t`Idioma da conversa`} className="max-h-72 overflow-y-auto">
         {option(
           "auto",
-          "Automático (idioma do lead)",
-          detected ? `Detectado: ${detected}` : null,
+          t`Automático (idioma do lead)`,
+          detected ? t`Detectado: ${detected}` : null,
           { mode: "auto" }
         )}
         {selectableLanguages(teamLanguage).map((l) =>
           option(l.code, l.name, null, { mode: "manual", lang: l.code, applyToContact: hasContact && applyToContact })
         )}
-        {option("off", `${languageDisplayName(teamLanguage)} (não traduzir)`, null, { mode: "off" })}
+        {option("off", t`${teamLanguageName} (não traduzir)`, null, { mode: "off" })}
       </div>
       <div className="flex flex-col gap-2 border-t border-border px-3 pt-2 pb-1">
         {hasContact && (
@@ -86,16 +89,16 @@ export function LanguageOptions({
             id="translation-apply-contact"
             checked={applyToContact}
             onChange={(e) => setApplyToContact(e.target.checked)}
-            label="Aplicar ao contato"
-            description="Vale também para as próximas conversas dele."
+            label={t`Aplicar ao contato`}
+            description={t`Vale também para as próximas conversas dele.`}
           />
         )}
         <Checkbox
           id="translation-show-both"
           checked={showBoth}
           onChange={(e) => onShowBothChange(e.target.checked)}
-          label="Mostrar original junto da tradução"
-          description="Só neste aparelho."
+          label={t`Mostrar original junto da tradução`}
+          description={t`Só neste aparelho.`}
         />
       </div>
     </div>
@@ -123,6 +126,7 @@ export function ConversationLanguageChip({
   const isMobile = useMediaQuery("(max-width: 767px)");
   const label = languageChipLabel(options.state, options.teamLanguage);
   if (!label) return null;
+  const fullLabel = label.full;
 
   const pill = cn(
     "inline-flex shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-medium tabular-nums",
@@ -153,7 +157,7 @@ export function ConversationLanguageChip({
           onClick={() => (open ? close() : setOpen(true))}
           aria-haspopup="dialog"
           aria-expanded={open}
-          aria-label={`${label.full}. Trocar idioma`}
+          aria-label={t`${fullLabel}. Trocar idioma`}
           className={cn(pill, "transition-colors hover:bg-brand-500/20", variant === "composer" && "ml-auto")}
         >
           <Languages size={12} aria-hidden />
@@ -169,7 +173,7 @@ export function ConversationLanguageChip({
         align="end"
         sheet={isMobile}
         role="dialog"
-        aria-label="Idioma da conversa"
+        aria-label={t`Idioma da conversa`}
         className={cn("py-2", !isMobile && "w-72")}
       >
         <LanguageOptions
@@ -192,7 +196,7 @@ export interface ConversationLanguageDialogProps extends LanguageOptionsProps {
 /** O mesmo seletor num diálogo (menu ⋮ "Idioma da conversa…" e aviso da conversa). */
 export function ConversationLanguageDialog({ open, onClose, ...options }: ConversationLanguageDialogProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Idioma da conversa">
+    <Modal open={open} onClose={onClose} title={t`Idioma da conversa`}>
       <LanguageOptions
         {...options}
         onSelect={(choice) => {

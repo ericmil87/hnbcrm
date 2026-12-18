@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
@@ -39,22 +41,22 @@ export function FunnelFiltersSheet({
   onClear,
 }: FunnelFiltersSheetProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Filtros">
+    <Modal open={open} onClose={onClose} title={t`Filtros`}>
       <div className="space-y-4">
         <Select
-          label="Prioridade"
+          label={t`Prioridade`}
           value={filters.priority}
           onValueChange={(priority) => onFiltersChange({ priority })}
           options={PRIORITY_FILTER_OPTIONS}
         />
         <Select
-          label="Temperatura"
+          label={t`Temperatura`}
           value={filters.temp}
           onValueChange={(temp) => onFiltersChange({ temp })}
           options={TEMPERATURE_FILTER_OPTIONS}
         />
         <Select
-          label="Responsável"
+          label={t`Responsável`}
           value={filters.owner}
           onValueChange={(owner) => onFiltersChange({ owner })}
           options={ownerOptions}
@@ -69,7 +71,7 @@ export function FunnelFiltersSheet({
         )}
         {unitOptions && (
           <Select
-            label="Unidade"
+            label={t`Unidade`}
             value={filters.unit}
             onValueChange={(unit) => onFiltersChange({ unit })}
             options={unitOptions}
@@ -78,10 +80,10 @@ export function FunnelFiltersSheet({
 
         <div className="flex items-center gap-2 pt-2">
           <Button type="button" variant="ghost" size="lg" className="flex-1" disabled={activeCount === 0} onClick={onClear}>
-            Limpar filtros
+            <Trans>Limpar filtros</Trans>
           </Button>
           <Button type="button" variant="primary" size="lg" className="flex-1" onClick={onClose}>
-            Pronto
+            <Trans>Pronto</Trans>
           </Button>
         </div>
       </div>

@@ -1,4 +1,6 @@
 import { useEffect, useRef, type FormEvent } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { ArrowLeft, Bot, RotateCcw, SendHorizontal, ShieldCheck } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -29,7 +31,7 @@ export interface AttendantChatViewProps {
   className?: string;
 }
 
-export const TEST_SAFE_NOTICE = "Teste sem risco: nada aqui chega a um cliente de verdade.";
+export const testSafeNotice = () => t`Teste sem risco: nada aqui chega a um cliente de verdade.`;
 
 /**
  * Teste da IA com cara de WhatsApp (apresentação, sem Convex): cabeçalho com o
@@ -49,7 +51,7 @@ export function AttendantChatView({
   onSuggestion,
   onReset,
   onExit,
-  exitLabel = "Voltar para a configuração",
+  exitLabel = t`Voltar para a configuração`,
   primaryAction,
   error,
   className,
@@ -72,7 +74,7 @@ export function AttendantChatView({
 
   return (
     <section
-      aria-label={`Teste da sua IA: ${attendantName}`}
+      aria-label={t`Teste da sua IA: ${attendantName}`}
       className={cn("flex min-h-0 flex-1 flex-col overflow-hidden bg-chat-bg lg:rounded-card lg:border lg:border-border-subtle lg:shadow-elevated", className)}
     >
       <header className="flex shrink-0 items-center gap-2 bg-chat-header px-2 py-1.5">
@@ -88,31 +90,31 @@ export function AttendantChatView({
             <Badge variant="brand">IA</Badge>
           </p>
           <p className="truncate text-caption text-text-secondary" aria-live="polite">
-            {busy ? "digitando…" : "Teste da sua IA"}
+            {busy ? <Trans>digitando…</Trans> : <Trans>Teste da sua IA</Trans>}
           </p>
         </div>
-        <Button type="button" variant="ghost" size="sm" aria-label="Recomeçar teste" onClick={onReset} disabled={busy || transcript.length === 0} className="min-h-11 min-w-11 shrink-0">
+        <Button type="button" variant="ghost" size="sm" aria-label={t`Recomeçar teste`} onClick={onReset} disabled={busy || transcript.length === 0} className="min-h-11 min-w-11 shrink-0">
           <RotateCcw className="size-4" aria-hidden="true" />
           <span className="hidden sm:inline" aria-hidden="true">
-            Recomeçar teste
+            <Trans>Recomeçar teste</Trans>
           </span>
         </Button>
       </header>
 
       <p role="note" className="flex shrink-0 items-center gap-1.5 border-b border-border-subtle bg-surface-sunken px-3 py-1.5 text-caption text-text-secondary">
         <ShieldCheck className="size-4 shrink-0 text-semantic-success" aria-hidden="true" />
-        {TEST_SAFE_NOTICE}
+        {testSafeNotice()}
       </p>
 
       <div
         ref={logRef}
         role="log"
         aria-live="polite"
-        aria-label="Conversa de teste"
+        aria-label={t`Conversa de teste`}
         className="chat-wallpaper flex min-h-0 flex-1 flex-col gap-1.5 overflow-y-auto overscroll-contain px-3 py-3"
       >
         {transcript.length === 0 && (
-          <Bubble variant="system">Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp.</Bubble>
+          <Bubble variant="system"><Trans>Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp.</Trans></Bubble>
         )}
         {transcript.map((m, i) =>
           m.role === "customer" ? (
@@ -125,7 +127,7 @@ export function AttendantChatView({
             </Bubble>
           )
         )}
-        {busy && <TypingDots label={`${attendantName} está digitando…`} />}
+        {busy && <TypingDots label={t`${attendantName} está digitando…`} />}
         {error && (
           <div role="alert" className="mx-2 mt-1 flex flex-wrap items-center gap-2 rounded-card border border-semantic-error/30 bg-semantic-error/10 px-3 py-2 text-sm text-text-primary">
             <p className="min-w-0 flex-1 basis-48">{error}</p>
@@ -145,21 +147,21 @@ export function AttendantChatView({
           </div>
         )}
         {chips.length > 0 && (
-          <ChipRow label="Perguntas de cliente para testar" chips={chips} onSelect={(c) => onSuggestion(c.label)} disabled={busy} className="px-2 pt-2" />
+          <ChipRow label={t`Perguntas de cliente para testar`}chips={chips} onSelect={(c) => onSuggestion(c.label)} disabled={busy} className="px-2 pt-2" />
         )}
         <form onSubmit={submit} className="flex items-center gap-2 px-2 py-2">
           <input
             ref={inputRef}
             value={input}
             onChange={(e) => onInputChange(e.target.value)}
-            aria-label="Mensagem do cliente"
-            placeholder="Escreva como cliente…"
+            aria-label={t`Mensagem do cliente`}
+            placeholder={t`Escreva como cliente…`}
             maxLength={2000}
             className="min-h-11 min-w-0 flex-1 rounded-full bg-composer-field px-4 text-base text-text-primary placeholder:text-text-muted focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 md:text-sm"
           />
           <button
             type="submit"
-            aria-label="Enviar mensagem"
+            aria-label={t`Enviar mensagem`}
             disabled={busy || !input.trim()}
             className="flex size-11 shrink-0 items-center justify-center rounded-full bg-chat-send text-bubble-out-fg transition-opacity disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
           >

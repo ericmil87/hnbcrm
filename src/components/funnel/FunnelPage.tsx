@@ -17,6 +17,7 @@ import {
   DragStartEvent,
   type CollisionDetection,
 } from "@dnd-kit/core";
+import { t } from "@lingui/core/macro";
 import { toast } from "sonner";
 import { Kanban, Plus } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
@@ -307,27 +308,28 @@ export function FunnelPage() {
     }
 
     const originStageId = lead.stageId;
+    const nomeEtapa = targetStage.name;
     const promise = moveLeadToStage({ leadId, stageId });
     if (opts?.reveal) revealLead(leadId);
     promise
       .then(() => {
         track("lead_stage_moved", { via: opts?.via ?? "drag" });
-        toast.success(`Movido para ${targetStage.name}`, {
+        toast.success(t`Movido para ${nomeEtapa}`, {
           action: plan.undo
             ? {
-                label: "Desfazer",
+                label: t`Desfazer`,
                 onClick: () => {
                   // Só desfaz se o lead ainda está onde o movemos.
                   const current = leadsRef.current?.find((l) => l._id === leadId);
                   if (!current || current.stageId !== stageId) {
-                    toast("O lead já mudou de etapa");
+                    toast(t`O lead já mudou de etapa`);
                     return;
                   }
                   const undo = moveLeadToStage({ leadId, stageId: originStageId });
                   if (opts?.reveal) revealLead(leadId);
                   undo.catch(() => {
                     clearHighlight();
-                    toast.error("Não foi possível mover o lead.");
+                    toast.error(t`Não foi possível mover o lead.`);
                   });
                 },
               }
@@ -336,7 +338,7 @@ export function FunnelPage() {
       })
       .catch(() => {
         clearHighlight();
-        toast.error("Não foi possível mover o lead.");
+        toast.error(t`Não foi possível mover o lead.`);
       });
   };
 
@@ -365,7 +367,7 @@ export function FunnelPage() {
           icon={Kanban}
           title={VOCAB.funnel.empty.title}
           description={VOCAB.funnel.empty.hint}
-          action={{ label: "Criar funil", onClick: () => openDialog({ kind: "createBoard" }) }}
+          action={{ label: t`Criar funil`, onClick: () => openDialog({ kind: "createBoard" }) }}
         />
         <FunnelDialogs
           organizationId={organizationId}
@@ -476,17 +478,17 @@ export function FunnelPage() {
                           toast.promise(
                             updateStage({ stageId, ...updates }),
                             {
-                              loading: "Atualizando…",
-                              success: "Etapa atualizada",
-                              error: "Não foi possível atualizar.",
+                              loading: t`Atualizando…`,
+                              success: t`Etapa atualizada`,
+                              error: t`Não foi possível atualizar.`,
                             }
                           );
                         }}
                         onDelete={(stageId) => {
                           toast.promise(deleteStage({ stageId }), {
-                            loading: "Excluindo…",
-                            success: "Etapa excluída",
-                            error: (e) => e.message || "Não foi possível excluir.",
+                            loading: t`Excluindo…`,
+                            success: t`Etapa excluída`,
+                            error: (e) => e.message || t`Não foi possível excluir.`,
                           });
                         }}
                       />
@@ -503,9 +505,9 @@ export function FunnelPage() {
                     toast.promise(
                       createStage({ boardId: selectedBoardId, name, color }),
                       {
-                        loading: "Criando etapa…",
-                        success: "Etapa criada",
-                        error: "Não foi possível criar a etapa.",
+                        loading: t`Criando etapa…`,
+                        success: t`Etapa criada`,
+                        error: t`Não foi possível criar a etapa.`,
                       }
                     );
                   }}
@@ -548,7 +550,7 @@ export function FunnelPage() {
           onAssign={bulk.handleBulkAssign}
           onAddTag={bulk.handleBulkAddTag}
           onArchive={bulk.handleBulkArchive}
-          archiveLabel={showArchived ? "Desarquivar" : "Arquivar"}
+          archiveLabel={showArchived ? t`Desarquivar` : t`Arquivar`}
           onDelete={() => openDialog({ kind: "bulkDelete" })}
           canDelete={canDeleteLeads}
           onClear={bulk.clearSelection}

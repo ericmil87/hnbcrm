@@ -34,6 +34,8 @@ import {
 import { AiInstructionPopover } from "@/components/inbox/AiDraftCard";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export function HandoffQueue() {
   usePageTitle(VOCAB.attention.title);
@@ -52,6 +54,7 @@ export function HandoffQueue() {
   const { open: openPeek, close: closePeek } = handoffParam;
   const location = useLocation();
   const acaoParam = new URLSearchParams(location.search).get("acao");
+  const devolver = VOCAB.attention.giveBack;
 
   // getHandoffs agora exige inbox:view_own no servidor — sem o skip, um membro
   // sem permissão que cole a URL derrubaria a página no ErrorBoundary genérico
@@ -99,7 +102,7 @@ export function HandoffQueue() {
   if (!can("inbox", "view_own")) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-20">
-        <p className="text-text-secondary text-sm">Você não tem permissão para ver o que requer atenção.</p>
+        <p className="text-text-secondary text-sm"><Trans>Você não tem permissão para ver o que requer atenção.</Trans></p>
       </div>
     );
   }
@@ -113,13 +116,13 @@ export function HandoffQueue() {
       track("handoff_accepted", { from: "queue" });
 
       if (result?.conversationId) {
-        toast.success("Conversa assumida — abrindo");
+        toast.success(t`Conversa assumida — abrindo`);
         navigate(`${TAB_ROUTES.inbox}?conversation=${result.conversationId}`);
       } else {
-        toast.success("Conversa assumida");
+        toast.success(t`Conversa assumida`);
       }
     } catch (error) {
-      toast.error(errorMessage(error, "Não foi possível assumir a conversa. Tente de novo."));
+      toast.error(errorMessage(error, t`Não foi possível assumir a conversa. Tente de novo.`));
     }
   };
 
@@ -150,14 +153,14 @@ export function HandoffQueue() {
       toast.success(
         instruction
           ? isGroup
-            ? "Devolvido à IA. Sua orientação vale a partir da próxima menção na sala"
-            : "Devolvido à IA. Ela vai responder o cliente com a sua orientação"
-          : "Devolvido à IA. Ela volta a atender"
+            ? t`Devolvido à IA. Sua orientação vale a partir da próxima menção na sala`
+            : t`Devolvido à IA. Ela vai responder o cliente com a sua orientação`
+          : t`Devolvido à IA. Ela volta a atender`
       );
       return true;
     } catch (error) {
       if (guardContext && relationGuard.intercept(error, guardContext, retry)) return false;
-      toast.error(errorMessage(error, "Não foi possível devolver à IA. Tente de novo."));
+      toast.error(errorMessage(error, t`Não foi possível devolver à IA. Tente de novo.`));
       return false;
     }
   };
@@ -256,13 +259,13 @@ export function HandoffQueue() {
             }
             actions={
               <SegmentedControl
-                ariaLabel="Densidade da lista"
+                ariaLabel={t`Densidade da lista`}
                 size="sm"
                 value={density}
                 onValueChange={changeDensity}
                 options={[
-                  { value: "compact", label: "Compacto" },
-                  { value: "comfortable", label: "Completo" },
+                  { value: "compact", label: t`Compacto` },
+                  { value: "comfortable", label: t`Completo` },
                 ]}
               />
             }
@@ -296,15 +299,15 @@ export function HandoffQueue() {
                       anchor={anchor}
                       title={
                         handoff.isGroup
-                          ? `${VOCAB.attention.giveBack}: o que ela precisa saber (opcional)`
-                          : `${VOCAB.attention.giveBack}: responda o que ela precisa (opcional)`
+                          ? t`${devolver}: o que ela precisa saber (opcional)`
+                          : t`${devolver}: responda o que ela precisa (opcional)`
                       }
                       placeholder={
                         handoff.isGroup
-                          ? 'Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.'
-                          : 'Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.'
+                          ? t`Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.`
+                          : t`Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.`
                       }
-                      submitLabel="Devolver"
+                      submitLabel={t`Devolver`}
                       onSubmit={(instruction) => {
                         setReturnPopoverFor(null);
                         void handleReject(handoff._id, instruction, handoff.isGroup);

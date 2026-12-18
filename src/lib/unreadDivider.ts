@@ -7,6 +7,8 @@
  * divisor vai para o topo do que está carregado (sem paginação extra).
  */
 
+import { t } from "@lingui/core/macro";
+
 interface MsgLike {
   _id: string;
   conversationId?: string;
@@ -74,7 +76,7 @@ export function stepUnreadMarker(
 }
 
 export function unreadDividerLabel(count: number): string {
-  if (count === 1) return "1 mensagem não lida";
-  if (count > 1) return `${count} mensagens não lidas`;
-  return "Mensagens não lidas";
+  if (count === 1) return t`1 mensagem não lida`;
+  if (count > 1) return t`${count} mensagens não lidas`;
+  return t`Mensagens não lidas`;
 }

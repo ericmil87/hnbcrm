@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { t } from "@lingui/core/macro";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { api } from "../../../convex/_generated/api";
@@ -55,7 +56,7 @@ export function OnboardingConversation({ organizationId, intent, onIntentConsume
         setSessionId(s._id);
         track("onboarding_started");
       })
-      .catch((err) => setSessionError(mutationErrorMessage(err, "Não foi possível abrir a conversa. Recarregue a página.")));
+      .catch((err) => setSessionError(mutationErrorMessage(err, t`Não foi possível abrir a conversa. Recarregue a página.`)));
   }, [organizationId, permsLoading, canManage, getOrCreateSession]);
 
   const ready = sessionId !== null;
@@ -133,14 +134,14 @@ export function OnboardingConversation({ organizationId, intent, onIntentConsume
   const restartConversation = useMutation(api.onboardingSessions.restartConversation);
   const [focusAfterRestart, setFocusAfterRestart] = useState(false);
   const onRestart = useCallback(async (): Promise<RestartResult> => {
-    if (!sessionId) return { ok: false, message: "A conversa ainda não está pronta. Tente em instantes." };
+    if (!sessionId) return { ok: false, message: t`A conversa ainda não está pronta. Tente em instantes.` };
     try {
       const r = await restartConversation({ organizationId, sessionId });
       setFocusAfterRestart(true);
       setSessionId(r.sessionId);
       return { ok: true };
     } catch (err) {
-      return { ok: false, message: mutationErrorMessage(err, "Não foi possível recomeçar a conversa. Tente de novo.") };
+      return { ok: false, message: mutationErrorMessage(err, t`Não foi possível recomeçar a conversa. Tente de novo.`) };
     }
   }, [organizationId, sessionId, restartConversation]);
   const onPreferForm = useCallback(() => writeSelectedOrgId(organizationId), [organizationId]);

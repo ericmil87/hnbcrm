@@ -4,6 +4,8 @@ import { Button } from "@/components/ui/Button";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Stepper } from "@/components/ui/Stepper";
 import { stepLabel, type WizardStepDef, type WizardStepId } from "@/lib/onboardingWizard";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface WizardNavProps {
   onBack?: () => void;
@@ -22,7 +24,7 @@ export interface WizardNavProps {
 export function WizardNav({
   onBack,
   onContinue,
-  continueLabel = "Continuar",
+  continueLabel = t`Continuar`,
   continueDisabled,
   continueLoading,
   onSkip,
@@ -34,19 +36,19 @@ export function WizardNav({
       <div className="flex flex-col-reverse gap-2 sm:flex-row">
         {onBack && (
           <Button variant="ghost" onClick={onBack} className="w-full sm:w-auto">
-            Voltar
+            <Trans>Voltar</Trans>
           </Button>
         )}
         {onSkip && !skipPrimary && (
           <Button variant="ghost" onClick={onSkip} loading={skipLoading} className="w-full sm:w-auto">
-            Pular por enquanto
+            <Trans>Pular por enquanto</Trans>
           </Button>
         )}
       </div>
       <div className="flex flex-col gap-2 sm:flex-row">
         {onSkip && skipPrimary && (
           <Button variant="primary" size="lg" onClick={onSkip} loading={skipLoading} className="w-full sm:w-auto">
-            Pular por enquanto
+            <Trans>Pular por enquanto</Trans>
           </Button>
         )}
         {onContinue && (
@@ -100,18 +102,18 @@ export function OnboardingWizardV2View({
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
       <PageHeader
-        title="Configuração inicial"
-        subtitle="Em poucos passos seu CRM e seu Atendente IA ficam prontos."
+        title={t`Configuração inicial`}
+        subtitle={t`Em poucos passos seu CRM e seu Atendente IA ficam prontos.`}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {onOpenConversation && (
               <Button variant="secondary" onClick={onOpenConversation}>
                 <MessagesSquare size={16} aria-hidden="true" />
-                Configurar conversando
+                <Trans>Configurar conversando</Trans>
               </Button>
             )}
             <Button variant="ghost" onClick={onDefer} loading={deferLoading}>
-              Continuar depois
+              <Trans>Continuar depois</Trans>
             </Button>
           </div>
         }
@@ -121,7 +123,7 @@ export function OnboardingWizardV2View({
         current={current}
         completed={completed}
         onStepClick={(id) => onStepClick(id as WizardStepId)}
-        ariaLabel="Passos da configuração inicial"
+        ariaLabel={t`Passos da configuração inicial`}
       />
       {notice && (
         <p role="status" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/10 p-3 text-sm text-text-primary">

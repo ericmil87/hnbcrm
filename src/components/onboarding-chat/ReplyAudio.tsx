@@ -1,5 +1,6 @@
 import { useState } from "react";
 import type { OnboardingReplyAudio } from "@/lib/onboardingStream";
+import { t } from "@lingui/core/macro";
 
 export interface ReplyAudioProps {
   audio: OnboardingReplyAudio;
@@ -18,7 +19,7 @@ export function ReplyAudio({ audio }: ReplyAudioProps) {
       preload="none"
       src={audio.url}
       onError={() => setFailed(true)}
-      aria-label="Resposta em áudio do Copiloto"
+      aria-label={t`Resposta em áudio do Copiloto`}
       className="mt-1 h-11 w-full max-w-xs"
     />
   );

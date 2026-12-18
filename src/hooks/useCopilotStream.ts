@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useAuthToken } from "@convex-dev/auth/react";
 import { toast } from "sonner";
@@ -14,26 +16,26 @@ import {
 } from "@/lib/copilotThreadStorage";
 
 /** Rótulos PT-BR amigáveis para os chips "consultando…" durante o streaming. */
-const TOOL_LABELS: Record<string, string> = {
-  getPipelineOverview: "consultando o funil",
-  listLeads: "listando leads",
-  getLeadDetail: "abrindo lead",
-  searchContacts: "buscando contatos",
-  getDashboardStats: "calculando métricas",
-  listTeamMembers: "consultando a equipe",
-  listBoardsAndStages: "consultando pipelines",
-  listQuickReplies: "consultando respostas rápidas",
-  listTasks: "listando tarefas",
-  getAttendantConfig: "lendo o atendente",
-  getAttendantSetupGuide: "consultando o guia do atendente",
-  updateAttendantPersona: "propondo ajuste no atendente",
-  updateAttendantKnowledge: "propondo ajuste no conhecimento do atendente",
-  setAttendantMode: "propondo o modo do atendente",
-  setAttendantHours: "propondo o horário do atendente",
-  setHandoffRules: "propondo regras de repasse",
-  setFollowUpSettings: "propondo ajuste de follow-up",
-  setAiFeatures: "propondo ajuste de áudio e imagens",
-};
+const TOOL_LABELS: Record<string, string> = defineCopy(() => ({
+  getPipelineOverview: t`consultando o funil`,
+  listLeads: t`listando leads`,
+  getLeadDetail: t`abrindo lead`,
+  searchContacts: t`buscando contatos`,
+  getDashboardStats: t`calculando métricas`,
+  listTeamMembers: t`consultando a equipe`,
+  listBoardsAndStages: t`consultando pipelines`,
+  listQuickReplies: t`consultando respostas rápidas`,
+  listTasks: t`listando tarefas`,
+  getAttendantConfig: t`lendo o atendente`,
+  getAttendantSetupGuide: t`consultando o guia do atendente`,
+  updateAttendantPersona: t`propondo ajuste no atendente`,
+  updateAttendantKnowledge: t`propondo ajuste no conhecimento do atendente`,
+  setAttendantMode: t`propondo o modo do atendente`,
+  setAttendantHours: t`propondo o horário do atendente`,
+  setHandoffRules: t`propondo regras de repasse`,
+  setFollowUpSettings: t`propondo ajuste de follow-up`,
+  setAiFeatures: t`propondo ajuste de áudio e imagens`,
+}));
 
 export function toolLabel(name: string): string {
   return TOOL_LABELS[name] ?? name;
@@ -143,12 +145,12 @@ export function useCopilotStream(
       const trimmed = text.trim();
       if (!trimmed || isStreaming) return;
       if (!token) {
-        toast.error("Sessão expirada — faça login novamente");
+        toast.error(t`Sessão expirada — faça login novamente`);
         return;
       }
       // Sem o usuário carregado não dá para guardar nem ler a thread: não envia ainda.
       if (!storageKeyRef.current) {
-        toast.error("Aguarde um instante e tente de novo.");
+        toast.error(t`Aguarde um instante e tente de novo.`);
         return;
       }
 
@@ -175,7 +177,7 @@ export function useCopilotStream(
           });
 
           if (res.ok && res.body) break;
-          let message = "Não foi possível conectar com o copiloto.";
+          let message = t`Não foi possível conectar com o copiloto.`;
           let code: string | undefined;
           try {
             const data = await res.json();
@@ -191,7 +193,7 @@ export function useCopilotStream(
           }
           throw new Error(message);
         }
-        if (!res || !res.ok || !res.body) throw new Error("Não foi possível conectar com o copiloto.");
+        if (!res || !res.ok || !res.body) throw new Error(t`Não foi possível conectar com o copiloto.`);
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -242,7 +244,7 @@ export function useCopilotStream(
         }
       } catch (e) {
         const message =
-          e instanceof Error ? e.message : "Erro inesperado ao falar com o copiloto";
+          e instanceof Error ? e.message : t`Erro inesperado ao falar com o copiloto`;
         setError(message);
         toast.error(message);
       } finally {

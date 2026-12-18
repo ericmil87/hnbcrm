@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { safeHttpsUrl } from "@/lib/checkoutForm";
 import { useQuery } from "convex/react";
 import { FileText } from "lucide-react";
@@ -24,37 +26,41 @@ const linkClass =
 
 export function InvoicesCardView({ invoices }: { invoices: InvoiceRow[] | undefined }) {
   return (
-    <SectionCard title="Faturas" description="As últimas cobranças da assinatura" icon={<FileText size={18} />}>
+    <SectionCard title={t`Faturas`} description={t`As últimas cobranças da assinatura`} icon={<FileText size={18} />}>
       {invoices === undefined ? (
         <p className="text-sm text-text-muted" aria-busy="true">
-          Carregando…
+          <Trans>Carregando…</Trans>
         </p>
       ) : invoices.length === 0 ? (
-        <p className="text-sm text-text-secondary">Nenhuma fatura ainda.</p>
+        <p className="text-sm text-text-secondary"><Trans>Nenhuma fatura ainda.</Trans></p>
       ) : (
         <ul className="divide-y divide-border">
-          {invoices.map((inv) => (
+          {invoices.map((inv) => {
+            const vencimento = formatDayUtc(inv.dueDate);
+            const numeroNf = inv.nfseNumber;
+            return (
             <li key={inv.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3">
               <div className="min-w-0">
                 <p className="truncate text-sm text-text-primary">{inv.description}</p>
-                <p className="text-caption tabular-nums text-text-muted">Vencimento {formatDayUtc(inv.dueDate)}</p>
+                <p className="text-caption tabular-nums text-text-muted"><Trans>Vencimento {vencimento}</Trans></p>
               </div>
               <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
                 <span className="text-sm font-medium tabular-nums text-text-primary">{formatMoney(inv.amountCents / 100)}</span>
                 <Badge variant={invoiceStatusTone(inv.status)}>{invoiceStatusLabel(inv.status)}</Badge>
                 {inv.status !== "canceled" && safeHttpsUrl(inv.invoiceUrl) && (
                   <a href={safeHttpsUrl(inv.invoiceUrl) ?? undefined} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                    Ver fatura
+                    <Trans>Ver fatura</Trans>
                   </a>
                 )}
                 {safeHttpsUrl(inv.nfseUrl) && (
                   <a href={safeHttpsUrl(inv.nfseUrl) ?? undefined} target="_blank" rel="noopener noreferrer" className={linkClass}>
-                    Nota fiscal{inv.nfseNumber ? ` ${inv.nfseNumber}` : ""}
+                    {numeroNf ? <Trans>Nota fiscal {numeroNf}</Trans> : <Trans>Nota fiscal</Trans>}
                   </a>
                 )}
               </div>
             </li>
-          ))}
+            );
+          })}
         </ul>
       )}
     </SectionCard>

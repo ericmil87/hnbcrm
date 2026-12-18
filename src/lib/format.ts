@@ -1,10 +1,15 @@
 /**
- * Formatadores de data, relativo, dinheiro e número (pt-BR fixo).
+ * Formatadores de data, relativo, dinheiro e número. Seguem o idioma da interface (`formatLocale`:
+ * idioma ativo + região do navegador); em português a saída é a de sempre (pt-BR).
  * Porta única do front: telas não devem chamar `toLocale*String` direto.
  * Puro: `now` é sempre argumento; `timeZone` é opcional (padrão: o do navegador).
  * Telefone NÃO entra aqui (porta única em `lib/phone`).
  */
 
+import { t } from "@lingui/core/macro";
+import { formatLocale } from "@/i18n/formatLocale";
+
+/** Idioma de origem do texto. As funções abaixo usam `formatLocale()`; isto fica para quem já importa. */
 export const LOCALE = "pt-BR";
 
 /** Marcador de valor ausente. */
@@ -25,7 +30,7 @@ function isValid(ts: Timestamp | null | undefined): ts is Timestamp {
 /** 09/03/2025 */
 export function formatDate(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;
-  return new Date(ts).toLocaleDateString(LOCALE, {
+  return new Date(ts).toLocaleDateString(formatLocale(), {
     day: "2-digit",
     month: "2-digit",
     year: "numeric",
@@ -44,7 +49,7 @@ export function formatDayUtc(ts: Timestamp): string {
 /** 14:30 */
 export function formatTime(ts: Timestamp, { timeZone }: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;
-  return new Date(ts).toLocaleTimeString(LOCALE, {
+  return new Date(ts).toLocaleTimeString(formatLocale(), {
     hour: "2-digit",
     minute: "2-digit",
     timeZone,
@@ -59,26 +64,43 @@ export function formatDateTime(ts: Timestamp, opts: TimeZoneOption = {}): string
 
 const MINUTE = 60_000;
 
+export type RelativeKind = "now" | "ago" | "date" | "empty";
+
+export interface RelativeParts {
+  /** `now` = "agora"; `ago` = "há 5 min"/"há 3h"/"há 2 dias"; `date` = data curta; `empty` = valor ausente. */
+  kind: RelativeKind;
+  text: string;
+}
+
 /**
- * Tempo decorrido: "agora", "há 5 min", "há 3h", "há 2 dias"; a partir de 7
- * dias, a data curta ("09 de mar. de 2025"). Futuro conta como "agora".
+ * Resultado estruturado de `formatRelative`: quem decide lógica (ex.: "há …" vs "de …") lê `kind`,
+ * nunca o texto, que muda com o idioma.
  */
-export function formatRelative(ts: Timestamp, now: number, { timeZone }: TimeZoneOption = {}): string {
-  if (!isValid(ts)) return EMPTY;
+export function formatRelativeParts(ts: Timestamp, now: number, { timeZone }: TimeZoneOption = {}): RelativeParts {
+  if (!isValid(ts)) return { kind: "empty", text: EMPTY };
   const time = new Date(ts).getTime();
   const minutes = Math.floor((now - time) / MINUTE);
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 1) return { kind: "now", text: t`agora` };
+  if (minutes < 60) return { kind: "ago", text: t`há ${minutes} min` };
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours}h`;
+  if (hours < 24) return { kind: "ago", text: t`há ${hours}h` };
   const days = Math.floor(hours / 24);
-  if (days < 7) return `há ${days} dia${days > 1 ? "s" : ""}`;
-  return new Date(time).toLocaleDateString(LOCALE, {
+  if (days < 7) return { kind: "ago", text: days > 1 ? t`há ${days} dias` : t`há ${days} dia` };
+  const text = new Date(time).toLocaleDateString(formatLocale(), {
     day: "2-digit",
     month: "short",
     year: "numeric",
     timeZone,
   });
+  return { kind: "date", text };
+}
+
+/**
+ * Tempo decorrido: "agora", "há 5 min", "há 3h", "há 2 dias"; a partir de 7
+ * dias, a data curta ("09 de mar. de 2025"). Futuro conta como "agora".
+ */
+export function formatRelative(ts: Timestamp, now: number, opts: TimeZoneOption = {}): string {
+  return formatRelativeParts(ts, now, opts).text;
 }
 
 /**
@@ -93,12 +115,13 @@ export function formatDueRelative(dueDate: number, now: number): string {
 
   const diffDays = Math.round((dueDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 
-  if (diffDays < -1) return `${Math.abs(diffDays)}d atrás`;
-  if (diffDays === -1) return "Ontem";
-  if (diffDays === 0) return "Hoje";
-  if (diffDays === 1) return "Amanhã";
-  if (diffDays <= 7) return `${diffDays}d`;
-  return new Date(dueDate).toLocaleDateString(LOCALE, { day: "2-digit", month: "short" });
+  const daysAgo = Math.abs(diffDays);
+  if (diffDays < -1) return t`${daysAgo}d atrás`;
+  if (diffDays === -1) return t`Ontem`;
+  if (diffDays === 0) return t`Hoje`;
+  if (diffDays === 1) return t`Amanhã`;
+  if (diffDays <= 7) return t`${diffDays}d`;
+  return new Date(dueDate).toLocaleDateString(formatLocale(), { day: "2-digit", month: "short" });
 }
 
 interface MoneyOptions {
@@ -127,24 +150,28 @@ export function formatMoney(
     ...(compact && { notation: "compact", maximumFractionDigits: fractionDigits ?? 1, minimumFractionDigits: 0 }),
   };
   try {
-    return new Intl.NumberFormat(LOCALE, options).format(value);
+    return new Intl.NumberFormat(formatLocale(), options).format(value);
   } catch {
-    return new Intl.NumberFormat(LOCALE, { ...options, currency: "BRL" }).format(value);
+    return new Intl.NumberFormat(formatLocale(), { ...options, currency: "BRL" }).format(value);
   }
 }
 
 /** Custo em dólar; abaixo de 1 centavo (e acima de zero) vira "menos de US$ 0,01". */
 export function formatUsd(value: number): string {
-  if (value > 0 && value < 0.01) return "menos de US$ 0,01";
+  if (value > 0 && value < 0.01) return t`menos de US$ 0,01`;
   return formatMoney(value, "USD");
 }
 
 /** Inteiro com separador de milhar: 1.234.567. */
 export function formatCount(n: number): string {
-  return n.toLocaleString(LOCALE);
+  return n.toLocaleString(formatLocale());
 }
 
-/** "12,5" / "12.5" → 12.5; vazio ou inválido → null. */
+/**
+ * "12,5" / "12.5" → 12.5; vazio ou inválido → null. Lê o que a pessoa digitou, em qualquer idioma:
+ * a primeira vírgula vira ponto. Em inglês "1.5" e "1,5" dão 1.5, mas "1,234.5" (milhar com vírgula) é
+ * inválido (null): não há separador de milhar na digitação.
+ */
 export function parseDecimal(raw: string): number | null {
   if (raw.trim() === "") return null;
   const value = Number(raw.replace(",", "."));
@@ -158,9 +185,9 @@ export function parseDecimal(raw: string): number | null {
 export function formatDateTimeShort(ts: Timestamp, now: number, opts: TimeZoneOption = {}): string {
   if (!isValid(ts)) return EMPTY;
   const year = (value: Timestamp | number) =>
-    new Date(value).toLocaleDateString(LOCALE, { year: "numeric", timeZone: opts.timeZone });
+    new Date(value).toLocaleDateString(formatLocale(), { year: "numeric", timeZone: opts.timeZone });
   if (year(ts) !== year(now)) return formatDateTime(ts, opts);
-  const day = new Date(ts).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit", timeZone: opts.timeZone });
+  const day = new Date(ts).toLocaleDateString(formatLocale(), { day: "2-digit", month: "2-digit", timeZone: opts.timeZone });
   return `${day} ${formatTime(ts, opts)}`;
 }
 
@@ -174,14 +201,14 @@ export function formatDayLabel(ts: Timestamp, now: number, { timeZone }: TimeZon
   const key = (value: Timestamp) =>
     new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone });
   const day = key(ts);
-  if (day === key(now)) return "Hoje";
+  if (day === key(now)) return t`Hoje`;
   // Meio-dia de "ontem" evita a borda do horário de verão.
   const [y, m, d] = key(now).split("-").map(Number);
   const yesterday = Date.UTC(y, m - 1, d - 1, 12);
-  if (day === new Date(yesterday).toISOString().slice(0, 10)) return "Ontem";
+  if (day === new Date(yesterday).toISOString().slice(0, 10)) return t`Ontem`;
   const sameYear = day.slice(0, 4) === key(now).slice(0, 4);
   return new Date(ts).toLocaleDateString(
-    LOCALE,
+    formatLocale(),
     sameYear
       ? { weekday: "short", day: "numeric", month: "short", timeZone }
       : { day: "numeric", month: "short", year: "numeric", timeZone }
@@ -206,11 +233,11 @@ export function formatListTime(ts: Timestamp, now: number, { timeZone }: TimeZon
   };
   const diff = dayIndex(now) - dayIndex(ts);
   if (diff === 0) return formatTime(ts, { timeZone });
-  if (diff === 1) return "Ontem";
+  if (diff === 1) return t`Ontem`;
   if (diff > 1 && diff < 7) {
-    return new Date(ts).toLocaleDateString(LOCALE, { weekday: "long", timeZone }).replace(/-feira$/, "");
+    return new Date(ts).toLocaleDateString(formatLocale(), { weekday: "long", timeZone }).replace(/-feira$/, "");
   }
-  return new Date(ts).toLocaleDateString(LOCALE, { day: "2-digit", month: "2-digit", year: "2-digit", timeZone });
+  return new Date(ts).toLocaleDateString(formatLocale(), { day: "2-digit", month: "2-digit", year: "2-digit", timeZone });
 }
 
 /**
@@ -223,7 +250,7 @@ export function formatMonthValue(value: string | null | undefined): string | nul
   const month = Number(match[2]);
   if (month < 1 || month > 12) return null;
   // Meio-dia UTC do dia 15: nenhum fuso muda o mês.
-  return new Date(Date.UTC(Number(match[1]), month - 1, 15, 12)).toLocaleDateString(LOCALE, {
+  return new Date(Date.UTC(Number(match[1]), month - 1, 15, 12)).toLocaleDateString(formatLocale(), {
     month: "short",
     year: "numeric",
     timeZone: "UTC",

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { SectionCard } from "@/components/ui/SectionCard";
 import {
   isClassifyMode,
@@ -24,7 +25,7 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
   const hours = useFormDraft(scheduleFromProfile(ctx.profile));
   const hoursErrors = scheduleErrors(hours.value);
   const locked = !ctx.canManage;
-  const lockedPlaceholder = ctx.canManage ? "Carregando…" : "Só quem gerencia as configurações vê e edita este texto";
+  const lockedPlaceholder = ctx.canManage ? t`Carregando…` : t`Só quem gerencia as configurações vê e edita este texto`;
 
   const { dirty, saving, onSave, onDiscard, guardDialog } = usePanelSave(
     [
@@ -37,7 +38,7 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
 
   return (
     <>
-      <SectionCard title={VOCAB.persona} description="Quem é o atendente e como ele conversa com o cliente.">
+      <SectionCard title={VOCAB.persona} description={t`Quem é o atendente e como ele conversa com o cliente.`}>
         <AttendantPersonaForm
           value={persona.value}
           onChange={persona.setValue}
@@ -45,7 +46,7 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
           lockedPlaceholder={lockedPlaceholder}
         />
       </SectionCard>
-      <SectionCard title={VOCAB.knowledge} description="A IA só afirma o que estiver escrito aqui.">
+      <SectionCard title={VOCAB.knowledge} description={t`A IA só afirma o que estiver escrito aqui.`}>
         <AttendantKnowledgeForm
           value={knowledge.value}
           onChange={knowledge.setValue}
@@ -53,9 +54,9 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
           lockedPlaceholder={lockedPlaceholder}
         />
       </SectionCard>
-      <SectionCard title="Horário de atendimento">
+      <SectionCard title={t`Horário de atendimento`}>
         {isClassifyMode(ctx.profile.mode) ? (
-          <ClassifyNotApplicableNote message="Não se aplica no modo Só classificar: nada é enviado ao cliente, então o horário não vale." />
+          <ClassifyNotApplicableNote message={t`Não se aplica no modo Só classificar: nada é enviado ao cliente, então o horário não vale.`} />
         ) : (
           <AttendantHoursForm value={hours.value} onChange={hours.setValue} disabled={locked || saving} errors={hoursErrors} />
         )}

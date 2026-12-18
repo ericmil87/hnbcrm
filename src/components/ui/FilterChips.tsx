@@ -4,6 +4,7 @@ import { X } from "lucide-react";
 import { chipsWheelDelta } from "@/lib/chipsWheel";
 import { fitChips } from "@/lib/chipsFit";
 import { cn } from "@/lib/utils";
+import { Trans } from "@lingui/react/macro";
 
 export interface FilterChip {
   id: string;
@@ -67,7 +68,7 @@ function ChipContent({ chip }: { chip: FilterChip }) {
       {chip.removable && chip.pressed && (
         <>
           <X size={14} aria-hidden="true" className="-mr-1 shrink-0 text-text-muted" />
-          <span className="sr-only">, remover filtro</span>
+          <span className="sr-only"><Trans>, remover filtro</Trans></span>
         </>
       )}
     </>

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { ExternalLink, GraduationCap, LifeBuoy, MessageSquarePlus, Users } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
@@ -34,7 +36,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
   }, [open]);
   return (
     <>
-      <Modal open={open} onClose={onClose} title="Ajuda">
+      <Modal open={open} onClose={onClose} title={t`Ajuda`}>
         <ul className="space-y-1">
           {onNewTicket && (
             <li>
@@ -48,7 +50,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
                 }}
               >
                 <MessageSquarePlus size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                <span className="flex-1">Abrir chamado</span>
+                <span className="flex-1"><Trans>Abrir chamado</Trans></span>
               </button>
             </li>
           )}
@@ -64,7 +66,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
                 }}
               >
                 <LifeBuoy size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                <span className="flex-1">Meus chamados</span>
+                <span className="flex-1"><Trans>Meus chamados</Trans></span>
                 {unreadTickets > 0 && (
                   <span
                     role="img"
@@ -88,7 +90,7 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
               }}
             >
               <GraduationCap size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-              <span className="flex-1">Tutorial do atendente</span>
+              <span className="flex-1"><Trans>Tutorial do atendente</Trans></span>
             </button>
           </li>
           {community && (
@@ -100,19 +102,16 @@ export function HelpModal({ open, onClose, onNewTicket, onMyTickets, unreadTicke
                 }}
               >
                 <Users size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
-                <span className="flex-1">Comunidade HNBCRM</span>
+                <span className="flex-1"><Trans>Comunidade HNBCRM</Trans></span>
                 <ExternalLink size={14} className="shrink-0" aria-hidden="true" />
-                <span className="sr-only">(abre em nova aba)</span>
+                <span className="sr-only"><Trans>(abre em nova aba)</Trans></span>
               </a>
             </li>
           )}
         </ul>
         {fallbackEmail && (
           <p className="mt-3 px-3 text-caption text-text-muted">
-            Se o app estiver fora do ar, escreva para{" "}
-            <a href={`mailto:${fallbackEmail}`} className="font-medium text-brand-500 underline underline-offset-2">
-              {fallbackEmail}
-            </a>
+            <Trans>Se o app estiver fora do ar, escreva para <a href={`mailto:${fallbackEmail}`} className="font-medium text-brand-500 underline underline-offset-2">{fallbackEmail}</a></Trans>
           </p>
         )}
       </Modal>

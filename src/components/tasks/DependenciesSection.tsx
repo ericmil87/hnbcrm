@@ -6,6 +6,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { Link2, Plus, X } from "lucide-react";
 import { STATUS_LABELS } from "@/components/tasks/TaskKanbanBoard";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface TaskBlocker {
   _id: Id<"tasks">;
@@ -79,12 +81,13 @@ export function DependenciesSection({
 
   return (
     <div className={cn("px-4 py-4", className)}>
-      <h4 className="text-sm font-semibold text-text-primary mb-2">Dependências</h4>
+      <h4 className="text-sm font-semibold text-text-primary mb-2"><Trans>Dependências</Trans></h4>
 
       {blockers.length > 0 && (
         <div className="space-y-1 mb-2">
           {blockers.map((blocker) => {
             const isDone = blocker.status === "completed" || blocker.status === "cancelled";
+            const blockerTitle = blocker.title;
             return (
               <div
                 key={blocker._id}
@@ -108,7 +111,7 @@ export function DependenciesSection({
                 <button
                   type="button"
                   onClick={() => removeDependency(blocker._id)}
-                  aria-label={`Remover dependência ${blocker.title}`}
+                  aria-label={tr`Remover dependência ${blockerTitle}`}
                   className="p-0.5 text-text-muted hover:text-semantic-error transition-colors shrink-0"
                 >
                   <X size={14} />
@@ -124,11 +127,11 @@ export function DependenciesSection({
           type="button"
           onClick={() => setOpen((o) => !o)}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-raised border border-border-strong text-text-secondary hover:border-brand-500 hover:text-text-primary transition-colors min-h-[28px]"
-          aria-label="Adicionar dependência"
+          aria-label={tr`Adicionar dependência`}
           aria-expanded={open}
         >
           <Plus size={12} />
-          Adicionar dependência
+          <Trans>Adicionar dependência</Trans>
         </button>
 
         {open && (
@@ -140,7 +143,7 @@ export function DependenciesSection({
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Buscar tarefa..."
+              placeholder={tr`Buscar tarefa...`}
               className="w-full px-2.5 py-1.5 bg-surface-raised border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500"
               style={{ fontSize: "16px" }}
               autoFocus
@@ -152,7 +155,7 @@ export function DependenciesSection({
                 </div>
               )}
               {results !== undefined && candidates.length === 0 && (
-                <p className="px-2 py-2 text-xs text-text-muted">Nenhuma tarefa encontrada.</p>
+                <p className="px-2 py-2 text-xs text-text-muted"><Trans>Nenhuma tarefa encontrada.</Trans></p>
               )}
               {candidates.map((t: any) => (
                 <button

@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { CheckCircle2, Clock } from "lucide-react";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { ChannelConnectCard } from "@/components/settings/channels/ChannelConnectCard";
@@ -43,8 +45,8 @@ export function StepWhatsapp({
   return (
     <div className="space-y-4">
       <SectionCard
-        title="Conectar WhatsApp"
-        description="Seus clientes falam com você pelo WhatsApp; as conversas chegam aqui."
+        title={t`Conectar WhatsApp`}
+        description={t`Seus clientes falam com você pelo WhatsApp; as conversas chegam aqui.`}
       >
         <div className="space-y-4">
           {availability.disabled && <p className="text-sm text-text-secondary">{availability.reason}</p>}
@@ -54,19 +56,19 @@ export function StepWhatsapp({
             {connected ? (
               <>
                 <CheckCircle2 size={16} className="shrink-0 text-semantic-success" aria-hidden="true" />
-                WhatsApp conectado
+                <Trans>WhatsApp conectado</Trans>
               </>
             ) : (
               <>
                 <Clock size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
-                {status.steps?.whatsapp === "skipped" ? "Você pulou este passo. Dá para conectar depois." : "Aguardando conexão"}
+                {status.steps?.whatsapp === "skipped" ? <Trans>Você pulou este passo. Dá para conectar depois.</Trans> : <Trans>Aguardando conexão</Trans>}
               </>
             )}
           </p>
 
           {connected && !addingAnother && !availability.disabled && !availability.unavailable && (
             <Button variant="secondary" onClick={() => setAddingAnother(true)}>
-              Conectar outro número
+              <Trans>Conectar outro número</Trans>
             </Button>
           )}
 
@@ -83,13 +85,13 @@ export function StepWhatsapp({
           )}
 
           {hideSettingsLink ? (
-            <p className="text-xs text-text-muted">Outras opções (API oficial da Meta, Instagram) ficam depois, em Configurações.</p>
+            <p className="text-xs text-text-muted"><Trans>Outras opções (API oficial da Meta, Instagram) ficam depois, em Configurações.</Trans></p>
           ) : (
             <Link
               to={`${TAB_ROUTES.settings}?secao=channels`}
               className="inline-flex min-h-11 items-center text-sm text-brand-500 hover:text-brand-400"
             >
-              Outras opções
+              <Trans>Outras opções</Trans>
             </Link>
           )}
         </div>

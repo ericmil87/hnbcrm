@@ -29,6 +29,9 @@ import {
   Sparkles,
 } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface InviteMemberModalProps {
   open: boolean;
@@ -50,11 +53,13 @@ function slugify(text: string): string {
     .replace(/^-|-$/g, "");
 }
 
-const HUMAN_ROLES: { value: Role; label: string; desc: string }[] = [
-  { value: "agent", label: "Atendente", desc: "Acesso básico a leads e contatos" },
-  { value: "manager", label: "Gerente", desc: "Gerencia leads, equipe e relatórios" },
-  { value: "admin", label: "Administrador", desc: "Acesso total a toda organização" },
-];
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
+const HUMAN_ROLES: { value: Role; label: string; desc: string }[] = defineCopy(() => [
+  { value: "agent", label: t`Atendente`, desc: "Acesso básico a leads e contatos" },
+  { value: "manager", label: t`Gerente`, desc: "Gerencia leads, equipe e relatórios" },
+  { value: "admin", label: t`Administrador`, desc: "Acesso total a toda organização" },
+]);
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function InviteMemberModal({
   open,
@@ -118,7 +123,7 @@ export function InviteMemberModal({
     try {
       if (memberType === "human") {
         if (!email.trim()) {
-          toast.error("E-mail é obrigatório para membros humanos.");
+          toast.error(t`E-mail é obrigatório para membros humanos.`);
           setIsSubmitting(false);
           return;
         }
@@ -139,12 +144,13 @@ export function InviteMemberModal({
         setResultOutcome(outcome);
         setResultPendingPassword(!result.isNewUser && result.pendingPasswordChange);
         setStep("result");
+        const nomeMembro = name.trim();
         toast.success(
           outcome === "new"
-            ? "Convite criado"
+            ? t`Convite criado`
             : outcome === "reactivated"
-              ? `Acesso de ${name.trim()} reativado.`
-              : `${name.trim()} já tinha conta e entrou na organização.`
+              ? t`Acesso de ${nomeMembro} reativado.`
+              : t`${nomeMembro} já tinha conta e entrou na organização.`
         );
       } else {
         // Create AI agent
@@ -170,11 +176,11 @@ export function InviteMemberModal({
 
         setResultMemberName(name.trim());
         setStep("result");
-        toast.success("Agente de IA criado");
+        toast.success(t`Agente de IA criado`);
       }
     } catch (error) {
       // Recusas do servidor vêm como ConvexError (legíveis também em produção)
-      toast.error(mutationErrorMessage(error, "Não foi possível adicionar o membro."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível adicionar o membro.`));
     } finally {
       setIsSubmitting(false);
     }
@@ -183,7 +189,7 @@ export function InviteMemberModal({
   const handleCopy = async (text: string) => {
     await navigator.clipboard.writeText(text);
     setCopied(true);
-    toast.success("Copiado");
+    toast.success(t`Copiado`);
     setTimeout(() => setCopied(false), 2000);
   };
 
@@ -212,7 +218,7 @@ export function InviteMemberModal({
   const renderTypeStep = () => (
     <div className="space-y-4">
       <p className="text-sm text-text-secondary">
-        Selecione o tipo de membro que deseja adicionar.
+        <Trans>Selecione o tipo de membro que deseja adicionar.</Trans>
       </p>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -228,9 +234,9 @@ export function InviteMemberModal({
             <User size={24} className="text-brand-500" />
           </div>
           <div className="text-center">
-            <p className="text-sm font-semibold text-text-primary">Humano</p>
+            <p className="text-sm font-semibold text-text-primary"><Trans>Humano</Trans></p>
             <p className="text-xs text-text-muted mt-1">
-              Convide por e-mail com senha temporária
+              <Trans>Convide por e-mail com senha temporária</Trans>
             </p>
           </div>
         </button>
@@ -247,9 +253,9 @@ export function InviteMemberModal({
             <Bot size={24} className="text-semantic-warning" />
           </div>
           <div className="text-center">
-            <p className="text-sm font-semibold text-text-primary">Agente de IA</p>
+            <p className="text-sm font-semibold text-text-primary"><Trans>Agente de IA</Trans></p>
             <p className="text-xs text-text-muted mt-1">
-              Crie um agente com chave de integração para automações
+              <Trans>Crie um agente com chave de integração para automações</Trans>
             </p>
           </div>
         </button>
@@ -261,25 +267,27 @@ export function InviteMemberModal({
   const renderHumanForm = () => (
     <>
       <Input
-        label="Nome *"
+        label={t`Nome *`}
         value={name}
         onChange={(e) => setName(e.target.value)}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="João Silva"
         required
       />
 
       <Input
-        label="E-mail *"
+        label={t`E-mail *`}
         type="email"
         value={email}
         onChange={(e) => setEmail(e.target.value)}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="joao@empresa.com"
         required
       />
 
       <div>
         <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-          Função
+          <Trans>Função</Trans>
         </label>
         <div className="flex flex-wrap gap-2">
           {HUMAN_ROLES.map((r) => (
@@ -303,12 +311,12 @@ export function InviteMemberModal({
       {/* Custom permissions toggle */}
       <div className="flex items-center justify-between">
         <span className="text-sm text-text-secondary">
-          Personalizar permissões
+          <Trans>Personalizar permissões</Trans>
         </span>
         <Switch
           checked={customPermissions}
           onCheckedChange={setCustomPermissions}
-          label="Personalizar permissões"
+          label={t`Personalizar permissões`}
           hideLabel
         />
       </div>
@@ -324,21 +332,24 @@ export function InviteMemberModal({
   );
 
   // --- AI agent form step ---
-  const renderAiForm = () => (
+  const renderAiForm = () => {
+    const nomeChave = slugify(name.trim());
+    return (
     <>
       {/* Descriptive header */}
       <div className="flex items-start gap-3 p-3 bg-surface-sunken rounded-lg border border-border">
         <Sparkles size={18} className="text-semantic-warning shrink-0 mt-0.5" />
         <p className="text-xs text-text-secondary leading-relaxed">
-          Agentes de IA operam via <strong>chave de integração</strong> para automações e integrações.
-          Após criar, use a chave no header <code className="text-text-primary bg-surface-overlay px-1 rounded">X-API-Key</code> das requisições.
+          <Trans>Agentes de IA operam via <strong>chave de integração</strong> para automações e integrações.
+          Após criar, use a chave no header <code className="text-text-primary bg-surface-overlay px-1 rounded">X-API-Key</code> das requisições.</Trans>
         </p>
       </div>
 
       <Input
-        label="Nome do agente *"
+        label={t`Nome do agente *`}
         value={name}
         onChange={(e) => setName(e.target.value)}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="Ex: Bot de Vendas, Agente de Qualificação"
         required
       />
@@ -349,23 +360,23 @@ export function InviteMemberModal({
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Key size={16} className="text-brand-500" />
-            <span className="text-sm font-medium text-text-primary">Gerar chave de integração</span>
+            <span className="text-sm font-medium text-text-primary"><Trans>Gerar chave de integração</Trans></span>
           </div>
           <Switch
             checked={generateApiKey}
             onCheckedChange={setGenerateApiKey}
-            label="Gerar chave de integração"
+            label={t`Gerar chave de integração`}
             hideLabel
           />
         </div>
         {generateApiKey && name.trim() && (
           <p className="text-xs text-text-muted">
-            Nome da chave: <code className="text-text-primary bg-surface-overlay px-1 rounded">{slugify(name.trim())}</code>
+            <Trans>Nome da chave: <code className="text-text-primary bg-surface-overlay px-1 rounded">{nomeChave}</code></Trans>
           </p>
         )}
         {!generateApiKey && (
           <p className="text-xs text-text-muted">
-            Você pode gerar chaves depois em Configurações &gt; Chaves de integração.
+            <Trans>Você pode gerar chaves depois em Configurações &gt; Chaves de integração.</Trans>
           </p>
         )}
       </div>
@@ -374,19 +385,19 @@ export function InviteMemberModal({
       {/* Permissions */}
       <div className="flex items-center justify-between">
         <span className="text-sm text-text-secondary">
-          Personalizar permissões
+          <Trans>Personalizar permissões</Trans>
         </span>
         <Switch
           checked={customPermissions}
           onCheckedChange={setCustomPermissions}
-          label="Personalizar permissões"
+          label={t`Personalizar permissões`}
           hideLabel
         />
       </div>
 
       {!customPermissions && (
         <p className="text-xs text-text-muted -mt-2">
-          Padrão: acesso a leads, contatos e conversas do agente.
+          <Trans>Padrão: acesso a leads, contatos e conversas do agente.</Trans>
         </p>
       )}
 
@@ -398,7 +409,8 @@ export function InviteMemberModal({
         />
       )}
     </>
-  );
+    );
+  };
 
   // --- Form step (wrapper) ---
   const renderFormStep = () => (
@@ -412,7 +424,7 @@ export function InviteMemberModal({
           onClick={() => setStep("type")}
           className="flex-1"
         >
-          Voltar
+          <Trans>Voltar</Trans>
         </Button>
         <Button
           type="submit"
@@ -420,12 +432,12 @@ export function InviteMemberModal({
           className="flex-1"
         >
           {isSubmitting
-            ? "Criando…"
+            ? t`Criando…`
             : memberType === "human"
-              ? "Convidar membro"
+              ? t`Convidar membro`
               : generateApiKey
-                ? "Criar Agente e Chave"
-                : "Criar Agente"}
+                ? t`Criar Agente e Chave`
+                : t`Criar Agente`}
         </Button>
       </div>
     </form>
@@ -443,14 +455,14 @@ export function InviteMemberModal({
         </p>
         <p className="text-sm text-text-secondary mt-1">
           {memberType === "ai"
-            ? "Agente de IA criado."
+            ? t`Agente de IA criado.`
             : resultOutcome === "reactivated"
-              ? "Já tinha sido membro: o acesso foi reativado."
+              ? t`Já tinha sido membro: o acesso foi reativado.`
               : resultOutcome === "existing"
                 ? resultPendingPassword
-                  ? "Já tinha conta, mas ainda não trocou a senha temporária. Entra com a senha temporária que já recebeu e troca no primeiro acesso."
-                  : "Já tinha conta no HNBCRM e entrou na organização com a senha de sempre."
-                : "Conta criada com senha temporária."}
+                  ? t`Já tinha conta, mas ainda não trocou a senha temporária. Entra com a senha temporária que já recebeu e troca no primeiro acesso.`
+                  : t`Já tinha conta no HNBCRM e entrou na organização com a senha de sempre.`
+                : t`Conta criada com senha temporária.`}
         </p>
       </div>
 
@@ -458,19 +470,18 @@ export function InviteMemberModal({
       {memberType === "human" && resultOutcome !== "new" && resultOutcome !== null && (
         resultEmailSent ? (
           <p className="text-xs text-text-muted text-center">
-            Avisamos por e-mail em{" "}
-            <span className="text-text-secondary">{resultEmail}</span>. A organização já aparece no
-            seletor de organizações da pessoa.
+            <Trans>Avisamos por e-mail em <span className="text-text-secondary">{resultEmail}</span>. A organização já aparece no
+            seletor de organizações da pessoa.</Trans>
           </p>
         ) : (
           <div className="flex gap-3 bg-semantic-warning/10 border border-semantic-warning/30 rounded-lg p-3">
             <MailWarning size={20} className="flex-shrink-0 text-semantic-warning mt-0.5" />
             <p className="text-sm text-text-primary leading-relaxed">
-              Não foi possível enviar o e-mail de aviso. Avise a pessoa por outro canal: basta entrar
-              {resultPendingPassword
-                ? " com a senha temporária que já recebeu (ou usar \"Esqueci a senha\")"
-                : " com a senha de sempre"}{" "}
-              e escolher esta organização no seletor.
+              {resultPendingPassword ? (
+                <Trans>Não foi possível enviar o e-mail de aviso. Avise a pessoa por outro canal: basta entrar com a senha temporária que já recebeu (ou usar "Esqueci a senha") e escolher esta organização no seletor.</Trans>
+              ) : (
+                <Trans>Não foi possível enviar o e-mail de aviso. Avise a pessoa por outro canal: basta entrar com a senha de sempre e escolher esta organização no seletor.</Trans>
+              )}
             </p>
           </div>
         )
@@ -481,7 +492,7 @@ export function InviteMemberModal({
         <>
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Senha temporária
+              <Trans>Senha temporária</Trans>
             </label>
             <div className="flex items-center gap-2 bg-surface-sunken border border-border rounded-lg p-3">
               <code className="flex-1 text-sm font-mono text-text-primary break-all select-all">
@@ -490,7 +501,7 @@ export function InviteMemberModal({
               <button
                 onClick={() => setRevealed(!revealed)}
                 className="flex-shrink-0 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-                aria-label={revealed ? "Ocultar" : "Revelar"}
+                aria-label={revealed ? t`Ocultar` : t`Revelar`}
               >
                 {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -501,16 +512,15 @@ export function InviteMemberModal({
             <div className="flex gap-3 bg-semantic-warning/10 border border-semantic-warning/30 rounded-lg p-3">
               <MailWarning size={20} className="flex-shrink-0 text-semantic-warning mt-0.5" />
               <p className="text-sm text-text-primary leading-relaxed font-medium">
-                Não foi possível enviar o e-mail de convite. Copie a senha agora e
-                envie para a pessoa por outro canal — ela não será exibida de novo.
+                <Trans>Não foi possível enviar o e-mail de convite. Copie a senha agora e
+                envie para a pessoa por outro canal — ela não será exibida de novo.</Trans>
               </p>
             </div>
           )}
 
           {resultEmailSent === true && (
             <p className="text-xs text-text-muted text-center">
-              Convite enviado por e-mail para{" "}
-              <span className="text-text-secondary">{resultEmail}</span>.
+              <Trans>Convite enviado por e-mail para <span className="text-text-secondary">{resultEmail}</span>.</Trans>
             </p>
           )}
 
@@ -521,13 +531,13 @@ export function InviteMemberModal({
             className="w-full"
           >
             {copied ? <Check size={18} /> : <Copy size={18} />}
-            {copied ? "Copiada" : "Copiar senha"}
+            {copied ? t`Copiada` : t`Copiar senha`}
           </Button>
 
           <div className="flex gap-3 bg-semantic-warning/5 border border-semantic-warning/20 rounded-lg p-3">
             <ShieldAlert size={20} className="flex-shrink-0 text-semantic-warning mt-0.5" />
             <p className="text-sm text-text-secondary leading-relaxed">
-              Envie esta senha ao membro de forma segura. Ele será obrigado a alterá-la no primeiro acesso.
+              <Trans>Envie esta senha ao membro de forma segura. Ele será obrigado a alterá-la no primeiro acesso.</Trans>
             </p>
           </div>
         </>
@@ -538,7 +548,7 @@ export function InviteMemberModal({
         <>
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Chave de integração
+              <Trans>Chave de integração</Trans>
             </label>
             <div className="flex items-center gap-2 bg-surface-sunken border border-border rounded-lg p-3">
               <code className="flex-1 text-sm font-mono text-text-primary break-all select-all">
@@ -547,7 +557,7 @@ export function InviteMemberModal({
               <button
                 onClick={() => setRevealed(!revealed)}
                 className="flex-shrink-0 p-1.5 rounded-md text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
-                aria-label={revealed ? "Ocultar" : "Revelar"}
+                aria-label={revealed ? t`Ocultar` : t`Revelar`}
               >
                 {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
               </button>
@@ -561,34 +571,34 @@ export function InviteMemberModal({
             className="w-full"
           >
             {copied ? <Check size={18} /> : <Copy size={18} />}
-            {copied ? "Copiada" : "Copiar chave de integração"}
+            {copied ? t`Copiada` : t`Copiar chave de integração`}
           </Button>
 
           <div className="flex gap-3 bg-semantic-warning/5 border border-semantic-warning/20 rounded-lg p-3">
             <ShieldAlert size={20} className="flex-shrink-0 text-semantic-warning mt-0.5" />
             <p className="text-sm text-text-secondary leading-relaxed">
-              Salve esta chave em local seguro. Você não poderá vê-la novamente.
-              Use no header <code className="bg-surface-overlay px-1 rounded text-text-primary">X-API-Key</code> das requisições.
+              <Trans>Salve esta chave em local seguro. Você não poderá vê-la novamente.
+              Use no header <code className="bg-surface-overlay px-1 rounded text-text-primary">X-API-Key</code> das requisições.</Trans>
             </p>
           </div>
         </>
       )}
 
       <Button variant="secondary" onClick={handleClose} className="w-full">
-        Fechar
+        <Trans>Fechar</Trans>
       </Button>
     </div>
   );
 
   const titles: Record<Step, string> = {
-    type: "Adicionar Membro",
-    form: memberType === "human" ? "Convidar membro" : "Criar agente de IA",
+    type: t`Adicionar Membro`,
+    form: memberType === "human" ? t`Convidar membro` : t`Criar agente de IA`,
     result:
       memberType === "ai"
-        ? "Agente de IA criado"
+        ? t`Agente de IA criado`
         : resultOutcome === "new"
-          ? "Membro Convidado"
-          : "Membro Adicionado",
+          ? t`Membro Convidado`
+          : t`Membro Adicionado`,
   };
 
   return (

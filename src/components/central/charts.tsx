@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { cn } from "@/lib/utils";
 import { formatDayMonth, formatFullDate } from "./centralFormat";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Gráficos leves de Relatórios — SVG/HTML próprio, sem dependência.
@@ -303,7 +305,7 @@ export interface BarItem {
 export function BarList({
   items,
   formatValue,
-  emptyText = "Sem dados no período.",
+  emptyText = tr`Sem dados no período.`,
   ariaLabel,
   max: maxOverride,
 }: {
@@ -357,20 +359,20 @@ export function SpendRevenueBars({
 }) {
   const max = Math.max(0, ...items.flatMap((i) => [i.spend, i.revenue]));
   if (items.length === 0 || max === 0) {
-    return <p className="text-sm text-text-muted py-4">Sem investimento nem receita atribuída no período.</p>;
+    return <p className="text-sm text-text-muted py-4"><Trans>Sem investimento nem receita atribuída no período.</Trans></p>;
   }
   const w = (v: number) => `${Math.max(v > 0 ? 1.5 : 0, (v / max) * 100)}%`;
   return (
     <div>
       <div className="mb-3 flex gap-4 text-xs text-text-secondary">
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded-sm" style={{ background: CHART_COLORS.spend }} /> Gasto
+          <span className="h-2 w-3 rounded-sm" style={{ background: CHART_COLORS.spend }} /> <Trans>Gasto</Trans>
         </span>
         <span className="flex items-center gap-1.5">
-          <span className="h-2 w-3 rounded-sm" style={{ background: CHART_COLORS.primary }} /> Receita
+          <span className="h-2 w-3 rounded-sm" style={{ background: CHART_COLORS.primary }} /> <Trans>Receita</Trans>
         </span>
       </div>
-      <ul className="space-y-3.5" aria-label="Gasto e receita por campanha">
+      <ul className="space-y-3.5" aria-label={tr`Gasto e receita por campanha`}>
         {items.map((item) => (
           <li key={item.key}>
             <div className="flex items-baseline justify-between gap-3 text-sm">

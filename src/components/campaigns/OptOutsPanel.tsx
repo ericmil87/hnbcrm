@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useEffect, useState } from "react";
 import { useMutation, usePaginatedQuery, type PaginatedQueryReference } from "convex/react";
 import { toast } from "sonner";
@@ -25,12 +28,12 @@ interface OptOutRow {
   createdAt: number;
 }
 
-const SOURCE_LABEL: Record<OptOutRow["source"], { label: string; variant: "warning" | "error" | "default" | "info" }> = {
-  keyword: { label: "Pediu para parar", variant: "warning" },
-  meta_131050: { label: "Descadastro pela Meta", variant: "error" },
-  manual: { label: "Manual", variant: "default" },
-  import: { label: "Importado", variant: "info" },
-};
+const SOURCE_LABEL: Record<OptOutRow["source"], { label: string; variant: "warning" | "error" | "default" | "info" }> = defineCopy(() => ({
+  keyword: { label: tr`Pediu para parar`, variant: "warning" },
+  meta_131050: { label: tr`Descadastro pela Meta`, variant: "error" },
+  manual: { label: tr`Manual`, variant: "default" },
+  import: { label: tr`Importado`, variant: "info" },
+}));
 
 interface OptOutsPanelProps {
   organizationId: Id<"organizations">;
@@ -79,11 +82,11 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
         phone: newPhone.trim(),
         ...(newReason.trim() ? { reason: newReason.trim() } : {}),
       });
-      toast.success(id ? "Número adicionado aos descadastrados" : "Este número já estava na lista");
+      toast.success(id ? tr`Número adicionado aos descadastrados` : tr`Este número já estava na lista`);
       setNewPhone("");
       setNewReason("");
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível adicionar."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível adicionar.`));
     } finally {
       setAdding(false);
     }
@@ -93,27 +96,29 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
     if (!confirmRemove) return;
     try {
       await removeOptOut({ optOutId: confirmRemove._id });
-      toast.success("Número removido dos descadastrados. Ele voltará a receber campanhas");
+      toast.success(tr`Número removido dos descadastrados. Ele voltará a receber campanhas`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível remover."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível remover.`));
     } finally {
       setConfirmRemove(null);
     }
   };
 
+  const removePhone = confirmRemove ? formatPhone(confirmRemove.phone) : "";
+
   return (
     <SlideOver
       open={open}
       onClose={onClose}
-      title="Descadastrados"
+      title={tr`Descadastrados`}
       titleIcon={<Ban size={18} className="text-semantic-warning" />}
       className="md:w-[560px]"
     >
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">
-          Números que pediram para não receber mensagens. Nenhuma campanha envia para quem está
+          <Trans>Números que pediram para não receber mensagens. Nenhuma campanha envia para quem está
           aqui, mesmo que o número esteja no segmento ou no CSV. Entradas automáticas vêm das
-          palavras-chave (SAIR, PARAR, STOP, CANCELAR) e do descadastro registrado pela Meta.
+          palavras-chave (SAIR, PARAR, STOP, CANCELAR) e do descadastro registrado pela Meta.</Trans>
         </p>
 
         {canManage && (
@@ -122,18 +127,18 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
               <Input
                 value={newPhone}
                 onChange={(e) => setNewPhone(e.target.value)}
-                placeholder="Telefone (ex.: 11 99999-0000)"
+                placeholder={tr`Telefone (ex.: 11 99999-0000)`}
                 className="flex-1"
                 inputMode="tel"
               />
               <Input
                 value={newReason}
                 onChange={(e) => setNewReason(e.target.value)}
-                placeholder="Motivo (opcional)"
+                placeholder={tr`Motivo (opcional)`}
                 className="flex-1"
               />
               <Button onClick={() => void handleAdd()} disabled={adding || !newPhone.trim()}>
-                <Plus size={16} /> Adicionar
+                <Plus size={16} /> <Trans>Adicionar</Trans>
               </Button>
             </div>
           </div>
@@ -144,7 +149,7 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
           <input
             value={searchInput}
             onChange={(e) => setSearchInput(e.target.value)}
-            placeholder="Buscar por telefone"
+            placeholder={tr`Buscar por telefone`}
             className="w-full h-11 pl-9 pr-3 rounded-lg border border-border bg-surface-raised text-text-primary text-base md:text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500"
             inputMode="tel"
           />
@@ -157,11 +162,11 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
         ) : rows.length === 0 ? (
           <EmptyState
             icon={ShieldOff}
-            title={search ? "Nenhum número encontrado" : "Lista vazia"}
+            title={search ? tr`Nenhum número encontrado` : tr`Lista vazia`}
             description={
               search
-                ? "Nenhum número descadastrado contém esses dígitos."
-                : "Ninguém pediu para sair ainda. Contatos que responderem SAIR entram aqui sozinhos."
+                ? tr`Nenhum número descadastrado contém esses dígitos.`
+                : tr`Ninguém pediu para sair ainda. Contatos que responderem SAIR entram aqui sozinhos.`
             }
           />
         ) : (
@@ -183,8 +188,8 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
                       type="button"
                       onClick={() => setConfirmRemove(row)}
                       className="h-11 w-11 shrink-0 inline-flex items-center justify-center rounded-full text-text-muted hover:text-semantic-error hover:bg-semantic-error/10"
-                      aria-label="Remover dos descadastrados"
-                      title="Remover dos descadastrados"
+                      aria-label={tr`Remover dos descadastrados`}
+                      title={tr`Remover dos descadastrados`}
                     >
                       <Trash2 size={16} />
                     </button>
@@ -198,7 +203,7 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
         {status === "CanLoadMore" && (
           <div className="flex justify-center">
             <Button variant="secondary" onClick={() => loadMore(50)}>
-              Carregar mais
+              <Trans>Carregar mais</Trans>
             </Button>
           </div>
         )}
@@ -208,13 +213,13 @@ export function OptOutsPanel({ organizationId, open, onClose }: OptOutsPanelProp
         open={confirmRemove !== null}
         onClose={() => setConfirmRemove(null)}
         onConfirm={() => void handleRemove()}
-        title="Remover dos descadastrados?"
+        title={tr`Remover dos descadastrados?`}
         description={
           confirmRemove
-            ? `${formatPhone(confirmRemove.phone)} voltará a receber campanhas. Faça isso apenas se a pessoa pediu para voltar a ser contatada — reenviar a quem pediu para parar é o caminho mais curto para denúncia e bloqueio.`
+            ? tr`${removePhone} voltará a receber campanhas. Faça isso apenas se a pessoa pediu para voltar a ser contatada — reenviar a quem pediu para parar é o caminho mais curto para denúncia e bloqueio.`
             : ""
         }
-        confirmLabel="Remover"
+        confirmLabel={tr`Remover`}
         variant="danger"
       />
     </SlideOver>

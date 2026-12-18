@@ -11,6 +11,8 @@ import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 
 export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organizations"> }) {
@@ -57,19 +59,19 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
         // lida antes sobrescreveria mudanças feitas em outra aba.
         settings: { timezone, currency, defaultCountryCode: dialCodeForCountryIso(SUPPORTED_DEFAULT_COUNTRIES, countryIso, "55") },
       });
-      toast.success("Organização atualizada");
+      toast.success(t`Organização atualizada`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível atualizar a organização."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível atualizar a organização.`));
     }
     setSaving(false);
   };
 
   return (
     <Card>
-      <h3 className="text-lg font-semibold text-text-primary mb-4">Perfil da organização</h3>
+      <h3 className="text-lg font-semibold text-text-primary mb-4"><Trans>Perfil da organização</Trans></h3>
       <div className="space-y-4 max-w-md">
         <Input
-          label="Nome da organização"
+          label={t`Nome da organização`}
           type="text"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -77,27 +79,29 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
 
         <div>
           <Select
-            label="Fuso horário"
+            label={t`Fuso horário`}
             value={timezoneInvalid ? "" : timezone}
             onValueChange={setTimezone}
             options={timezoneOptions(timezoneInvalid ? undefined : timezone)}
-            placeholder={timezoneInvalid ? "Escolha um fuso horário" : undefined}
-            error={timezoneInvalid ? `O fuso horário salvo${timezone ? ` ("${timezone}")` : ""} não é válido e a Agenda pode não funcionar com ele. Escolha um da lista (os outros campos podem ser salvos sem trocar).` : undefined}
+            placeholder={timezoneInvalid ? t`Escolha um fuso horário` : undefined}
+            error={timezoneInvalid ? (timezone ? t`O fuso horário salvo ("${timezone}") não é válido e a Agenda pode não funcionar com ele. Escolha um da lista (os outros campos podem ser salvos sem trocar).` : t`O fuso horário salvo não é válido e a Agenda pode não funcionar com ele. Escolha um da lista (os outros campos podem ser salvos sem trocar).`) : undefined}
           />
         </div>
 
         <div>
           <Select
-            label="Moeda"
+            label={t`Moeda`}
             value={currency}
             onValueChange={setCurrency}
             options={[
+              /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
               { value: "USD", label: "USD ($)" },
               { value: "BRL", label: "BRL (R$)" },
               { value: "EUR", label: "EUR (€)" },
               { value: "GBP", label: "GBP (£)" },
               { value: "CAD", label: "CAD" },
               { value: "AUD", label: "AUD" },
+              /* eslint-enable lingui/no-unlocalized-strings */
             ]}
           />
         </div>
@@ -105,8 +109,8 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
         <div>
           <Select
             id="org-default-country"
-            label="País padrão dos telefones"
-            hint="Usado quando um telefone é digitado ou importado sem o código do país (+DDI). Números com + sempre valem como digitados."
+            label={t`País padrão dos telefones`}
+            hint={t`Usado quando um telefone é digitado ou importado sem o código do país (+DDI). Números com + sempre valem como digitados.`}
             value={countryIso}
             onValueChange={setCountryIso}
             options={countryOptions(SUPPORTED_DEFAULT_COUNTRIES)}
@@ -114,7 +118,7 @@ export function OrgProfilePanel({ organizationId }: { organizationId: Id<"organi
         </div>
 
         <Button onClick={handleSave} disabled={saving || timezoneEditedToInvalid}>
-          {saving ? "Salvando..." : "Salvar"}
+          {saving ? <Trans>Salvando...</Trans> : <Trans>Salvar</Trans>}
         </Button>
       </div>
     </Card>

@@ -1,4 +1,5 @@
 import { Link } from "react-router";
+import { t } from "@lingui/core/macro";
 import { ArrowRight, LayoutDashboard } from "lucide-react";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -23,7 +24,7 @@ export interface NextStepBarProps {
  */
 export function NextStepBar({ label, onPress, href, disabled = false, className }: NextStepBarProps) {
   return (
-    <div role="group" aria-label="Próximo passo" className={cn("px-2 pt-2", className)}>
+    <div role="group" aria-label={t`Próximo passo`} className={cn("px-2 pt-2", className)}>
       {href ? (
         <Link to={href} className={cn(buttonClassName("primary", "lg"), "min-h-11 w-full")}>
           <LayoutDashboard className="size-4" aria-hidden="true" />

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -24,6 +26,10 @@ interface LandingFooterProps {
  */
 export function LandingFooter({ version }: LandingFooterProps) {
   const legal = legalIdentification();
+  const vendedor = legal.name;
+  const documento = legal.document;
+  const endereco = legal.address;
+  const ehCnpj = documento.replace(/\D/g, "").length === 14;
   const appVersion = version === undefined ? versionFromBuild(APP_BUILD) : version;
   return (
     <footer className="border-t border-border bg-surface-base px-4 py-12">
@@ -31,59 +37,65 @@ export function LandingFooter({ version }: LandingFooterProps) {
         <div className="grid grid-cols-2 gap-8 md:grid-cols-4">
           <div className="col-span-2 space-y-3">
             <BrandLogo variant="wordmark" size="md" />
-            <p className="max-w-xs text-sm text-text-secondary">Humanos e IAs no mesmo time, atendendo no WhatsApp.</p>
+            <p className="max-w-xs text-sm text-text-secondary">
+              <Trans>Humanos e IAs no mesmo time, atendendo no WhatsApp.</Trans>
+            </p>
           </div>
-          <nav aria-label="Produto" className="space-y-1">
-            <h2 className="text-sm font-semibold text-text-primary">Produto</h2>
+          <nav aria-label={t`Produto`} className="space-y-1">
+            <h2 className="text-sm font-semibold text-text-primary">
+              <Trans>Produto</Trans>
+            </h2>
             <ul>
               <li>
                 <a href={`#${LANDING_ANCHORS.machine}`} className={linkClass}>
-                  Como funciona
+                  <Trans>Como funciona</Trans>
                 </a>
               </li>
               <li>
                 <Link to="/funcionalidades" className={linkClass}>
-                  Funcionalidades
+                  <Trans>Funcionalidades</Trans>
                 </Link>
               </li>
               <li>
                 <Link to="/precos" className={linkClass}>
-                  Preços
+                  <Trans>Preços</Trans>
                 </Link>
               </li>
               <li>
                 <a href={`#${LANDING_ANCHORS.services}`} className={linkClass}>
-                  Feito com você
+                  <Trans>Feito com você</Trans>
                 </a>
               </li>
             </ul>
           </nav>
-          <nav aria-label="Mais" className="space-y-1">
-            <h2 className="text-sm font-semibold text-text-primary">Mais</h2>
+          <nav aria-label={t`Mais`} className="space-y-1">
+            <h2 className="text-sm font-semibold text-text-primary">
+              <Trans>Mais</Trans>
+            </h2>
             <ul>
               <li>
                 <a href={`#${LANDING_ANCHORS.community}`} className={linkClass}>
-                  Comunidade
+                  <Trans>Comunidade</Trans>
                 </a>
               </li>
               <li>
                 <Link to="/manifesto" className={linkClass}>
-                  Manifesto
+                  <Trans>Manifesto</Trans>
                 </Link>
               </li>
               <li>
                 <a href={`#${LANDING_ANCHORS.author}`} className={linkClass}>
-                  Quem faz
+                  <Trans>Quem faz</Trans>
                 </a>
               </li>
               <li>
                 <a href={`#${LANDING_ANCHORS.faq}`} className={linkClass}>
-                  Perguntas
+                  <Trans>Perguntas</Trans>
                 </a>
               </li>
               <li>
                 <Link to="/developers" className={linkClass}>
-                  Para desenvolvedores
+                  <Trans>Para desenvolvedores</Trans>
                 </Link>
               </li>
             </ul>
@@ -91,21 +103,21 @@ export function LandingFooter({ version }: LandingFooterProps) {
         </div>
 
         <p className="mt-8 text-sm text-text-secondary">
-          Código aberto, com API, webhooks e servidor MCP.{" "}
+          <Trans>Código aberto, com API, webhooks e servidor MCP.</Trans>{" "}
           <Link to="/developers" className="underline underline-offset-2 hover:text-text-primary">
-            Ver a documentação
+            <Trans>Ver a documentação</Trans>
           </Link>
         </p>
 
         <address className="mt-6 text-caption not-italic text-text-muted">
-          Vendido por {legal.name}
+          <Trans>Vendido por {vendedor}</Trans>
           {" · "}
           {legal.incomplete ? (
-            "CNPJ e endereço em atualização"
+            t`CNPJ e endereço em atualização`
+          ) : ehCnpj ? (
+            <Trans>CNPJ {documento} · {endereco}</Trans>
           ) : (
-            <>
-              {legal.document.replace(/\D/g, "").length === 14 ? "CNPJ" : "CPF"} {legal.document} · {legal.address}
-            </>
+            <Trans>CPF {documento} · {endereco}</Trans>
           )}
           {" · "}
           <a href={`mailto:${LEGAL_ENTITY.email}`} className="underline underline-offset-2 hover:text-text-primary">
@@ -116,10 +128,10 @@ export function LandingFooter({ version }: LandingFooterProps) {
         <div className="mt-6 flex flex-col gap-2 border-t border-border pt-6 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-wrap items-center gap-x-5">
             <Link to="/termos" className={linkClass}>
-              Termos
+              <Trans>Termos</Trans>
             </Link>
             <Link to="/privacidade" className={linkClass}>
-              Privacidade
+              <Trans>Privacidade</Trans>
             </Link>
             <CookiePreferencesLink className={linkClass} />
           </div>
@@ -130,7 +142,7 @@ export function LandingFooter({ version }: LandingFooterProps) {
               rel="noopener noreferrer"
               className="inline-flex min-h-11 items-center text-sm tabular-nums text-text-muted hover:text-text-primary md:min-h-0"
             >
-              Versão {appVersion}
+              <Trans>Versão {appVersion}</Trans>
             </a>
           )}
         </div>

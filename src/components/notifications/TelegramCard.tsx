@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { useQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -87,7 +89,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
       setNow(Date.now());
       setCopied(false);
       setCode(result);
-    }, "Não foi possível gerar o link do Telegram");
+    }, t`Não foi possível gerar o link do Telegram`);
 
   const copy = async () => {
     if (!code) return;
@@ -96,39 +98,40 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
       setCopied(true);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar o link");
+      toast.error(t`Não foi possível copiar o link`);
     }
   };
 
 
   const renderAssistant = (l: NonNullable<typeof link>) => {
     const a = l.assistant;
+    const delaySeconds = a.autoSendDelaySeconds;
     const autoAllowedOrg = data.org.allowAutoMode;
     const isAuto = a.mode === "auto";
     const save = (assistant: Parameters<typeof updatePrefs>[0]["assistant"]) =>
-      run(() => updatePrefs({ organizationId, assistant }), "Não foi possível salvar o assistente");
+      run(() => updatePrefs({ organizationId, assistant }), t`Não foi possível salvar o assistente`);
     const modes = [
       {
         value: "suggest" as const,
-        label: "Sugestão",
-        desc: "Eu proponho, você confirma. Nada vai para o cliente sem o seu toque.",
+        label: t`Sugestão`,
+        desc: t`Eu proponho, você confirma. Nada vai para o cliente sem o seu toque.`,
       },
       {
         value: "auto" as const,
-        label: "Automático",
-        desc: `Eu decido e executo nas conversas que você colocou em foco (ao tocar num cartão ou com /foco); o que for para o cliente fica ${a.autoSendDelaySeconds} s na sua tela para cancelar. Pedidos de ajuda e follow-ups travados sempre chegam para você decidir, com uma sugestão pronta. Tudo tem Desfazer.`,
+        label: t`Automático`,
+        desc: t`Eu decido e executo nas conversas que você colocou em foco (ao tocar num cartão ou com /foco); o que for para o cliente fica ${delaySeconds} s na sua tela para cancelar. Pedidos de ajuda e follow-ups travados sempre chegam para você decidir, com uma sugestão pronta. Tudo tem Desfazer.`,
       },
     ];
     const actions = [
-      { key: "instructAi", label: "Instruir a IA" },
-      { key: "createTask", label: "Criar tarefa" },
-      { key: "moveStage", label: "Mover etapa" },
-      { key: "replyCustomer", label: "Responder ao cliente" },
+      { key: "instructAi", label: t`Instruir a IA` },
+      { key: "createTask", label: t`Criar tarefa` },
+      { key: "moveStage", label: t`Mover etapa` },
+      { key: "replyCustomer", label: t`Responder ao cliente` },
     ] as const;
     return (
       <div className="space-y-3 border-t border-border pt-4">
-        <h4 className="text-sm font-semibold text-text-primary">Assistente</h4>
-        <div role="radiogroup" aria-label="Modo do assistente" className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        <h4 className="text-sm font-semibold text-text-primary"><Trans>Assistente</Trans></h4>
+        <div role="radiogroup" aria-label={t`Modo do assistente`} className="grid grid-cols-1 gap-2 sm:grid-cols-2">
           {modes.map((m) => {
             const selected = a.mode === m.value;
             const disabled = busy || (m.value === "auto" && !autoAllowedOrg);
@@ -147,7 +150,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
               >
                 <span className="block text-sm font-medium text-text-primary">{m.label}</span>
                 <span className="block text-xs text-text-secondary">
-                  {m.value === "auto" && !autoAllowedOrg ? "Desligado pela organização" : m.desc}
+                  {m.value === "auto" && !autoAllowedOrg ? t`Desligado pela organização` : m.desc}
                 </span>
               </button>
             );
@@ -157,24 +160,24 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
           <div className="flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 px-3.5 py-2.5 text-xs text-text-secondary">
             <TriangleAlert size={14} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden="true" />
             <span>
-              Pausado automaticamente após 3 desfazeres na última hora; escolha Automático de novo para religar.
+              <Trans>Pausado automaticamente após 3 desfazeres na última hora; escolha Automático de novo para religar.</Trans>
             </span>
           </div>
         )}
         <div className="flex min-h-[44px] items-center justify-between gap-3">
           <span className="text-sm text-text-primary">
-            Sugerir ação nos repasses (uma chamada de IA por repasse)
+            <Trans>Sugerir ação nos repasses (uma chamada de IA por repasse)</Trans>
           </span>
           <Switch hideLabel
             checked={a.suggestOnEvents}
-            label="Sugerir ação nos repasses"
+            label={t`Sugerir ação nos repasses`}
             disabled={busy}
             onCheckedChange={() => void save({ suggestOnEvents: !a.suggestOnEvents })}
           />
         </div>
         <div className={cn(!isAuto && "opacity-50")}>
           <label htmlFor="tg-auto-delay" className="mb-1 block text-xs text-text-secondary">
-            Segundos para cancelar um envio no automático
+            <Trans>Segundos para cancelar um envio no automático</Trans>
           </label>
           <input
             id="tg-auto-delay"
@@ -194,7 +197,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
           />
         </div>
         <fieldset className={cn("space-y-1", !isAuto && "opacity-50")}>
-          <legend className="mb-1 text-xs text-text-secondary">No automático ela pode</legend>
+          <legend className="mb-1 text-xs text-text-secondary"><Trans>No automático ela pode</Trans></legend>
           {actions.map(({ key, label }) => (
             <label key={key} className="flex min-h-[44px] cursor-pointer items-center gap-3">
               <input
@@ -208,7 +211,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                 {label}
                 {key === "replyCustomer" && (
                   <span className="block text-xs text-text-muted">
-                    sempre com os {a.autoSendDelaySeconds} s para cancelar
+                    <Trans>sempre com os {delaySeconds} s para cancelar</Trans>
                   </span>
                 )}
               </span>
@@ -221,15 +224,17 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
 
   const renderConnectFlow = () => {
     const expired = code ? isExpired(code.expiresAt, now) : false;
+    const clock = code ? formatClock(code.expiresAt) : "";
+    const countdown = code ? formatCountdown(code.expiresAt, now) : "";
     return (
       <div className="mt-4 space-y-4">
         {!botUsername && (
-          <p className="text-sm text-text-secondary">Telegram não está configurado neste ambiente.</p>
+          <p className="text-sm text-text-secondary"><Trans>Telegram não está configurado neste ambiente.</Trans></p>
         )}
         {(!code || expired) && (
           <>
             {expired && (
-              <p className="text-xs text-semantic-warning">O link expirou. Gere outro para conectar.</p>
+              <p className="text-xs text-semantic-warning"><Trans>O link expirou. Gere outro para conectar.</Trans></p>
             )}
             <Button
               variant="primary"
@@ -238,14 +243,14 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
               disabled={busy || !botUsername}
             >
               <Send size={16} aria-hidden="true" />
-              {busy ? "Gerando..." : "Conectar Telegram"}
+              {busy ? t`Gerando...` : t`Conectar Telegram`}
             </Button>
           </>
         )}
         {code && !expired && (
           <div className="space-y-3">
             <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
-              <div className="self-start rounded-lg bg-white p-3" aria-label="QR code do link do Telegram">
+              <div className="self-start rounded-lg bg-white p-3" aria-label={t`QR code do link do Telegram`}>
                 <QRCodeSVG value={code.url} size={192} bgColor="#ffffff" fgColor="#000000" />
               </div>
               <div className="min-w-0 flex-1 space-y-3">
@@ -257,22 +262,22 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                     className="inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full bg-brand-600 px-5 text-sm font-semibold text-white transition-colors hover:bg-brand-700 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
                   >
                     <ExternalLink size={16} aria-hidden="true" />
-                    Abrir no Telegram
+                    <Trans>Abrir no Telegram</Trans>
                   </a>
                   <Button variant="secondary" className="min-h-[44px]" onClick={copy}>
                     {copied ? <Check size={16} aria-hidden="true" /> : <Copy size={16} aria-hidden="true" />}
-                    {copied ? "Copiado" : "Copiar link"}
+                    {copied ? t`Copiado` : t`Copiar link`}
                   </Button>
                   <Button variant="ghost" className="min-h-[44px]" onClick={generate} disabled={busy}>
                     <RefreshCw size={16} aria-hidden="true" />
-                    Gerar outro link
+                    <Trans>Gerar outro link</Trans>
                   </Button>
                 </div>
                 <p className="text-xs text-text-secondary">
-                  O link vale por 10 minutos e só funciona uma vez. Abra no celular com o Telegram instalado.
+                  <Trans>O link vale por 10 minutos e só funciona uma vez. Abra no celular com o Telegram instalado.</Trans>
                 </p>
                 <p className="text-xs text-text-muted">
-                  Expira às {formatClock(code.expiresAt)} (faltam {formatCountdown(code.expiresAt, now)})
+                  <Trans>Expira às {clock} (faltam {countdown})</Trans>
                 </p>
               </div>
             </div>
@@ -288,60 +293,61 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
     body = (
       <div className="mt-4 space-y-3">
         <p className="text-sm text-text-secondary">
-          Receba repasses, tarefas e alertas no Telegram e fale com o Copiloto pelo celular. Mensagens de clientes
-          passam a existir no Telegram, por isso um administrador precisa ligar o módulo.
+          <Trans>Receba repasses, tarefas e alertas no Telegram e fale com o Copiloto pelo celular. Mensagens de clientes
+          passam a existir no Telegram, por isso um administrador precisa ligar o módulo.</Trans>
         </p>
         {isAdmin ? (
           // A linha inteira é o alvo de toque (o interruptor sozinho tem 44 × 24 px): o `<label>` repassa o toque ao botão.
           <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border border-border px-3.5">
-            <span className="text-sm font-medium text-text-primary">Ligar Telegram para a equipe</span>
+            <span className="text-sm font-medium text-text-primary"><Trans>Ligar Telegram para a equipe</Trans></span>
             <Switch hideLabel
               checked={false}
               onCheckedChange={() =>
                 void run(
                   () => setOrgModules({ organizationId, modules: { telegram: true } }),
-                  "Não foi possível ligar o módulo do Telegram",
-                  "Telegram ligado para a equipe"
+                  t`Não foi possível ligar o módulo do Telegram`,
+                  t`Telegram ligado para a equipe`
                 )
               }
-              label="Ligar Telegram para a equipe"
+              label={t`Ligar Telegram para a equipe`}
               disabled={busy}
             />
           </label>
         ) : (
-          <p className="text-sm text-text-muted">Peça a um administrador para ligar o módulo.</p>
+          <p className="text-sm text-text-muted"><Trans>Peça a um administrador para ligar o módulo.</Trans></p>
         )}
       </div>
     );
   } else if (link && link.status === "active") {
+    const nomeTelegram = telegramDisplayName(link);
+    const desde = formatDayMonth(link.linkedAt);
     body = (
       <div className="mt-4 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm text-text-primary">
-            Conectado como <span className="font-medium">{telegramDisplayName(link)}</span> · desde{" "}
-            {formatDayMonth(link.linkedAt)}
+            <Trans>Conectado como <span className="font-medium">{nomeTelegram}</span> · desde {desde}</Trans>
           </p>
           {confirmUnlink ? (
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-xs text-text-secondary">Desconectar o Telegram?</span>
+              <span className="text-xs text-text-secondary"><Trans>Desconectar o Telegram?</Trans></span>
               <Button
                 variant="danger"
                 className="min-h-[44px]"
                 disabled={busy}
                 onClick={() =>
-                  void run(() => unlink({ organizationId }), "Não foi possível desconectar", "Telegram desconectado")
+                  void run(() => unlink({ organizationId }), t`Não foi possível desconectar`, t`Telegram desconectado`)
                 }
               >
-                Desconectar
+                <Trans>Desconectar</Trans>
               </Button>
               <Button variant="secondary" className="min-h-[44px]" onClick={() => setConfirmUnlink(false)}>
-                Cancelar
+                <Trans>Cancelar</Trans>
               </Button>
             </div>
           ) : (
             <Button variant="secondary" className="min-h-[44px]" onClick={() => setConfirmUnlink(true)}>
               <Unplug size={16} aria-hidden="true" />
-              Desconectar
+              <Trans>Desconectar</Trans>
             </Button>
           )}
         </div>
@@ -349,8 +355,8 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
         <div className="divide-y divide-border">
           {(
             [
-              { key: "relayAssignedConversations", label: "Receber as mensagens das conversas que eu atendo" },
-              { key: "mediaInbound", label: "Receber fotos e áudios dos clientes" },
+              { key: "relayAssignedConversations", label: t`Receber as mensagens das conversas que eu atendo` },
+              { key: "mediaInbound", label: t`Receber fotos e áudios dos clientes` },
             ] as const
           ).map(({ key, label }) => (
             <div key={key} className="flex min-h-[44px] items-center justify-between gap-3 py-3">
@@ -362,7 +368,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                 onCheckedChange={() =>
                   void run(
                     () => updatePrefs({ organizationId, prefs: { [key]: !link.prefs[key] } }),
-                    "Não foi possível salvar a preferência"
+                    t`Não foi possível salvar a preferência`
                   )
                 }
               />
@@ -371,18 +377,18 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
 
           <div className="space-y-3 py-3">
             <div className="flex min-h-[44px] items-center justify-between gap-3">
-              <span className="text-sm font-medium text-text-primary">Relatórios diários</span>
+              <span className="text-sm font-medium text-text-primary"><Trans>Relatórios diários</Trans></span>
             </div>
             <div className="flex min-h-[44px] items-center justify-between gap-3">
-              <span className="text-sm text-text-primary">Receber relatórios no Telegram</span>
+              <span className="text-sm text-text-primary"><Trans>Receber relatórios no Telegram</Trans></span>
               <Switch hideLabel
                 checked={link.reports.enabled}
-                label="Receber relatórios no Telegram"
+                label={t`Receber relatórios no Telegram`}
                 disabled={busy}
                 onCheckedChange={() =>
                   void run(
                     () => updatePrefs({ organizationId, reports: { enabled: !link.reports.enabled } }),
-                    "Não foi possível salvar a preferência"
+                    t`Não foi possível salvar a preferência`
                   )
                 }
               />
@@ -390,8 +396,8 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
             <div className={cn("grid grid-cols-1 gap-3 sm:grid-cols-2", !link.reports.enabled && "opacity-50")}>
               {(
                 [
-                  { key: "morningHour", label: "Manhã", id: "tg-morning-hour" },
-                  { key: "eveningHour", label: "Fim do dia", id: "tg-evening-hour" },
+                  { key: "morningHour", label: t`Manhã`, id: "tg-morning-hour" },
+                  { key: "eveningHour", label: t`Fim do dia`, id: "tg-evening-hour" },
                 ] as const
               ).map(({ key, label, id }) => (
                 <div key={key}>
@@ -405,7 +411,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                     onChange={(e) =>
                       void run(
                         () => updatePrefs({ organizationId, reports: { [key]: Number(e.target.value) } }),
-                        "Não foi possível salvar o horário"
+                        t`Não foi possível salvar o horário`
                       )
                     }
                     className="w-full min-h-[44px] bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-base md:text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 disabled:cursor-not-allowed"
@@ -419,25 +425,27 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                 </div>
               ))}
             </div>
-            <p className="text-xs text-text-muted">Hora local da organização.</p>
+            <p className="text-xs text-text-muted"><Trans>Hora local da organização.</Trans></p>
             <div className={cn("flex min-h-[44px] items-center justify-between gap-3", !link.reports.enabled && "opacity-50")}>
-              <span className="text-sm text-text-primary">Também aos fins de semana</span>
+              <span className="text-sm text-text-primary"><Trans>Também aos fins de semana</Trans></span>
               <Switch hideLabel
                 checked={link.reports.weekends ?? false}
-                label="Também aos fins de semana"
+                label={t`Também aos fins de semana`}
                 disabled={busy || !link.reports.enabled}
                 onCheckedChange={() =>
                   void run(
                     () => updatePrefs({ organizationId, reports: { weekends: !(link.reports.weekends ?? false) } }),
-                    "Não foi possível salvar a preferência"
+                    t`Não foi possível salvar a preferência`
                   )
                 }
               />
             </div>
             <p className="text-xs text-text-muted">
-              De manhã: repasses pendentes, follow-ups da IA, suas tarefas, leads novos e conversas não lidas. No fim
-              do dia: leads, ganhos e perdidos, tarefas, repasses sem dono e custo de IA. /hoje no bot manda o da
-              manhã a qualquer hora.
+              <Trans>
+                De manhã: repasses pendentes, follow-ups da IA, suas tarefas, leads novos e conversas não lidas. No fim
+                do dia: leads, ganhos e perdidos, tarefas, repasses sem dono e custo de IA. /hoje no bot manda o da
+                manhã a qualquer hora.
+              </Trans>
             </p>
           </div>
         </div>
@@ -447,14 +455,14 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
     );
   } else {
     const blocked = link?.status === "blocked";
+    const botRef = botUsername ? `@${botUsername}` : t`o bot`;
     body = (
       <>
         {blocked && (
           <div className="mt-4 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 px-3.5 py-2.5 text-sm text-text-secondary">
             <TriangleAlert size={16} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden="true" />
             <span>
-              Seu Telegram bloqueou o bot. Desbloqueie {botUsername ? `@${botUsername}` : "o bot"} e conecte de
-              novo.
+              <Trans>Seu Telegram bloqueou o bot. Desbloqueie {botRef} e conecte de novo.</Trans>
             </span>
           </div>
         )}
@@ -466,11 +474,11 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
               className="min-h-[44px]"
               disabled={busy}
               onClick={() =>
-                void run(() => unlink({ organizationId }), "Não foi possível desconectar", "Telegram desconectado")
+                void run(() => unlink({ organizationId }), t`Não foi possível desconectar`, t`Telegram desconectado`)
               }
             >
               <Unplug size={16} aria-hidden="true" />
-              Desconectar
+              <Trans>Desconectar</Trans>
             </Button>
           </div>
         )}
@@ -487,56 +495,58 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
         </div>
         <p className="sr-only" role="status" aria-live="polite">
           {!moduleEnabled
-            ? "Telegram desligado para a equipe"
+            ? t`Telegram desligado para a equipe`
             : activeLink
-              ? "Telegram conectado"
+              ? t`Telegram conectado`
               : code && !isExpired(code.expiresAt, now)
-                ? "Link do Telegram gerado"
-                : "Telegram não conectado"}
+                ? t`Link do Telegram gerado`
+                : t`Telegram não conectado`}
         </p>
         {moduleEnabled && isAdmin && (
           <div className="mt-4 space-y-1">
             <div className="flex min-h-[44px] items-center justify-between gap-3 rounded-lg border border-border px-3.5">
-              <span className="text-sm font-medium text-text-primary">Telegram para a equipe</span>
+              <span className="text-sm font-medium text-text-primary"><Trans>Telegram para a equipe</Trans></span>
               <Switch hideLabel
                 checked
                 onCheckedChange={() =>
                   void run(
                     () => setOrgModules({ organizationId, modules: { telegram: false } }),
-                    "Não foi possível desligar o módulo do Telegram",
-                    "Telegram desligado para a equipe"
+                    t`Não foi possível desligar o módulo do Telegram`,
+                    t`Telegram desligado para a equipe`
                   )
                 }
-                label="Telegram para a equipe"
+                label={t`Telegram para a equipe`}
                 disabled={busy}
               />
             </div>
             <p className="text-xs text-text-muted">
-              Desligar faz o bot parar para todos da organização, mas os vínculos são mantidos e voltam a funcionar quando
-              o módulo for ligado de novo.
+              <Trans>
+                Desligar faz o bot parar para todos da organização, mas os vínculos são mantidos e voltam a funcionar quando
+                o módulo for ligado de novo.
+              </Trans>
             </p>
           </div>
         )}
         {moduleEnabled && data.canManage && (
           <div className="mt-4 space-y-1">
-            <h4 className="text-sm font-semibold text-text-primary">Configurações da organização</h4>
+            <h4 className="text-sm font-semibold text-text-primary"><Trans>Configurações da organização</Trans></h4>
             <div className="divide-y divide-border">
               {(
                 [
                   {
                     key: "discreet",
-                    label: "Modo discreto",
-                    desc: "Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram.",
+                    label: t`Modo discreto`,
+                    desc: t`Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram.`,
                   },
                   {
                     key: "protectContent",
-                    label: "Proteger conteúdo",
-                    desc: "Impede encaminhar e copiar as mensagens do bot no Telegram.",
+                    label: t`Proteger conteúdo`,
+                    desc: t`Impede encaminhar e copiar as mensagens do bot no Telegram.`,
                   },
                   {
                     key: "allowAutoMode",
-                    label: "Permitir modo automático na organização",
-                    desc: "Desligado, todo mundo fica em Sugestão.",
+                    label: t`Permitir modo automático na organização`,
+                    desc: t`Desligado, todo mundo fica em Sugestão.`,
                   },
                 ] as const
               ).map(({ key, label, desc }) => (
@@ -552,7 +562,7 @@ export function TelegramCard({ organizationId }: TelegramCardProps) {
                     onCheckedChange={() =>
                       void run(
                         () => updateOrgSettings({ organizationId, [key]: !data.org[key] }),
-                        "Não foi possível salvar a configuração"
+                        t`Não foi possível salvar a configuração`
                       )
                     }
                   />

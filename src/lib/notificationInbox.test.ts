@@ -13,7 +13,7 @@ import {
   notificationHref,
   orgNewsParts,
   otherOrgNews,
-  RESOLVED_CANNOT_REOPEN,
+  resolvedCannotReopen,
   resolvedLabel,
   shouldFillPage,
   toggleRead,
@@ -137,7 +137,7 @@ describe("toggleRead", () => {
   });
   it("markUnread false vira recusa explicada", async () => {
     const res = await toggleRead({ readAt: 3 }, { markRead: vi.fn(), markUnread: vi.fn().mockResolvedValue(false) });
-    expect(res).toEqual({ kind: "refused", message: RESOLVED_CANNOT_REOPEN });
+    expect(res).toEqual({ kind: "refused", message: resolvedCannotReopen() });
   });
   it("markUnread true reabre", async () => {
     const res = await toggleRead({ readAt: 3 }, { markRead: vi.fn(), markUnread: vi.fn().mockResolvedValue(true) });

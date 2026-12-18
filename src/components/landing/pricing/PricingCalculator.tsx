@@ -1,37 +1,37 @@
 import { useMemo, useState } from "react";
 import { calculatePricing, type BillingCycle } from "@/lib/pricing";
 import { valueToInput } from "@/lib/pricingConversation";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
 import { PricingCalculatorView, type CalculatorExample, type CalculatorValue } from "./PricingCalculatorView";
 
-const EXAMPLES: readonly (CalculatorExample & { value: CalculatorValue })[] = [
+const EXAMPLES: readonly (CalculatorExample & { value: CalculatorValue })[] = defineCopy(() => [
   {
     id: "corretor",
-    label: "Corretor autônomo",
+    label: t`Corretor autônomo`,
     value: { channels: 1, attendances: 100, byo: false, multiUnit: false, units: 2, groups: false, teamModules: false },
   },
   {
     id: "clinica",
-    label: "Clínica",
+    label: t`Clínica`,
     value: { channels: 3, attendances: 800, byo: false, multiUnit: false, units: 2, groups: false, teamModules: false },
   },
   {
     id: "imobiliaria",
-    label: "Imobiliária com 10 corretores",
+    label: t`Imobiliária com 10 corretores`,
     value: { channels: 10, attendances: 2000, byo: false, multiUnit: false, units: 2, groups: false, teamModules: false },
   },
   {
     id: "rede4",
-    label: "Rede com 4 unidades",
+    label: t`Rede com 4 unidades`,
     value: { channels: 4, attendances: 2000, byo: false, multiUnit: true, units: 4, groups: false, teamModules: false },
   },
   {
     id: "rede11",
-    label: "Rede com 11 unidades",
+    label: t`Rede com 11 unidades`,
     value: { channels: 11, attendances: 5000, byo: false, multiUnit: true, units: 11, groups: false, teamModules: false },
   },
-];
-
-const INITIAL: CalculatorValue = EXAMPLES[0].value;
+]);
 
 interface PricingCalculatorProps {
   cycle: BillingCycle;
@@ -40,7 +40,7 @@ interface PricingCalculatorProps {
 }
 
 export function PricingCalculator({ cycle, variant = "full", fullTableHref }: PricingCalculatorProps) {
-  const [value, setValue] = useState<CalculatorValue>(INITIAL);
+  const [value, setValue] = useState<CalculatorValue>(() => EXAMPLES[0].value);
 
   const result = useMemo(() => calculatePricing(valueToInput(value, cycle)), [value, cycle]);
 

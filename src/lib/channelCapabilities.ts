@@ -1,4 +1,6 @@
 import { ALLOWED_MIME_TYPES, getMaxFileSize } from "../../convex/lib/fileValidation";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 /**
  * Matriz de capacidades por canal/transporte (Meta Messaging, plano §8).
@@ -128,7 +130,7 @@ export function mediaSendBlocked(
   return (channel === "instagram" || channel === "messenger") && !channelSupports(channel, transport, "mediaSend");
 }
 
-export const MEDIA_BLOCKED_HINT = "Este canal ainda não aceita anexos";
+export const mediaBlockedHint = () => t`Este canal ainda não aceita anexos`;
 
 /** Emojis que o picker oferece neste canal; null = todos (WhatsApp). Vazio = sem envio. */
 export function allowedReactionEmojis(
@@ -140,7 +142,7 @@ export function allowedReactionEmojis(
   return null;
 }
 
-export const INSTAGRAM_REACTION_HINT = "O Instagram aceita só ❤️";
+export const instagramReactionHint = () => t`O Instagram aceita só ❤️`;
 
 const MB = 1024 * 1024;
 
@@ -204,10 +206,10 @@ function isImage(mime: string): boolean {
   return baseMime(mime).startsWith("image/");
 }
 
-export const UPLOAD_RULES_HINT: Record<string, string> = {
-  instagram: "Instagram: PNG/JPEG até 8 MB, áudio MP4/WAV até 10 MB, vídeo MP4 até 16 MB, PDF até 20 MB",
-  messenger: "Messenger: imagem, áudio, vídeo e arquivo nos formatos do CRM, com os mesmos tetos (10 a 20 MB, vídeo 16 MB)",
-};
+export const UPLOAD_RULES_HINT: Record<string, string> = defineCopy(() => ({
+  instagram: t`Instagram: PNG/JPEG até 8 MB, áudio MP4/WAV até 10 MB, vídeo MP4 até 16 MB, PDF até 20 MB`,
+  messenger: t`Messenger: imagem, áudio, vídeo e arquivo nos formatos do CRM, com os mesmos tetos (10 a 20 MB, vídeo 16 MB)`,
+}));
 
 /** Valida um arquivo contra as regras do canal. Retorna a mensagem de erro (PT-BR) ou null. */
 export function validateUpload(
@@ -218,11 +220,14 @@ export function validateUpload(
   const accepted = acceptedUploadMimes(channel, transport);
   const hint = UPLOAD_RULES_HINT[channel ?? ""] ?? "";
   if (accepted && !accepted.includes(baseMime(file.type))) {
-    return `${file.name}: formato não aceito. ${hint}`;
+    const nome = file.name;
+    return t`${nome}: formato não aceito. ${hint}`;
   }
   const max = maxUploadBytes(channel, transport, file.type);
   if (max !== null && file.size > max) {
-    return `${file.name}: passa do limite de ${Math.round(max / MB)} MB. ${hint}`;
+    const nome = file.name;
+    const limiteMb = Math.round(max / MB);
+    return t`${nome}: passa do limite de ${limiteMb} MB. ${hint}`;
   }
   return null;
 }
@@ -264,5 +269,6 @@ export function textNeedsSplit(text: string, limit: TextCounter): boolean {
 export function formatTextCounter(size: number, limit: TextCounter): string {
   const n = size.toLocaleString("pt-BR");
   const max = String(limit.max);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return limit.unit === "bytes" ? `${n} / ${max} bytes` : `${n} / ${max}`;
 }

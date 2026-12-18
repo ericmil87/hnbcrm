@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { VOCAB } from "@/lib/vocab";
 import { useMemo, useState } from "react";
@@ -41,10 +44,10 @@ import {
 
 type GroupsTab = "groups" | "posts";
 
-const TABS: { id: GroupsTab; label: string }[] = [
-  { id: "groups", label: "Grupos" },
-  { id: "posts", label: "Publicações" },
-];
+const TABS: { id: GroupsTab; label: string }[] = defineCopy(() => [
+  { id: "groups", label: t`Grupos` },
+  { id: "posts", label: t`Publicações` },
+]);
 
 /**
  * `/app/grupos` — a visão da operação de grupos, acima de qualquer conversa.
@@ -132,9 +135,10 @@ export function GroupsPage() {
     setFollowingId(group._id);
     try {
       await setMonitored({ groupChatId: group._id as Id<"groupChats">, monitored: true });
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       toast.success(`Acompanhando '${group.subject}'`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível acompanhar o grupo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível acompanhar o grupo.`));
     } finally {
       setFollowingId(null);
     }
@@ -143,9 +147,10 @@ export function GroupsPage() {
   const handleUnfollow = async (group: GroupChatDoc) => {
     try {
       await setMonitored({ groupChatId: group._id as Id<"groupChats">, monitored: false });
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       toast.success(`Parou de acompanhar '${group.subject}'`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível parar de acompanhar."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível parar de acompanhar.`));
     }
   };
 
@@ -180,8 +185,8 @@ export function GroupsPage() {
       <div className="p-6">
         <EmptyState
           icon={Users}
-          title="Sem acesso"
-          description="Você não tem permissão para ver os grupos. Peça a um administrador."
+          title={t`Sem acesso`}
+          description={t`Você não tem permissão para ver os grupos. Peça a um administrador.`}
         />
       </div>
     );
@@ -192,11 +197,11 @@ export function GroupsPage() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="mr-auto flex items-center gap-2">
           <Users size={22} className="text-brand-500" />
-          <h1 className="text-xl font-semibold text-text-primary">Grupos</h1>
+          <h1 className="text-xl font-semibold text-text-primary"><Trans>Grupos</Trans></h1>
         </div>
         <Button variant="secondary" onClick={goToChannels}>
           <SettingsIcon size={16} />
-          Gerenciar nos canais
+          <Trans>Gerenciar nos canais</Trans>
         </Button>
       </div>
 
@@ -227,13 +232,13 @@ export function GroupsPage() {
       ) : monitored.length === 0 && unmonitored.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={anyChannelEnabled ? "Nenhum grupo neste número" : "Grupos desligados nos seus números"}
+          title={anyChannelEnabled ? t`Nenhum grupo neste número` : t`Grupos desligados nos seus números`}
           description={
             anyChannelEnabled
-              ? "Sincronize a lista de salas no card do número em Configurações → Canais."
-              : "Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas."
+              ? t`Sincronize a lista de salas no card do número em Configurações → Canais.`
+              : t`Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas.`
           }
-          action={{ label: "Abrir canais", onClick: goToChannels }}
+          action={{ label: t`Abrir canais`, onClick: goToChannels }}
         />
       ) : monitored.length === 0 ? (
         // Já sabemos de sala — só falta escolher. Fica no lugar do estado
@@ -242,12 +247,12 @@ export function GroupsPage() {
         <div className="space-y-4">
           <div>
             <h2 className="text-base font-medium text-text-primary">
-              Escolha os grupos para acompanhar
+              <Trans>Escolha os grupos para acompanhar</Trans>
             </h2>
             <p className="mt-1 max-w-xl text-sm text-text-secondary">
-              Só os grupos que você acompanha aparecem em Conversas, podem
+              <Trans>Só os grupos que você acompanha aparecem em Conversas, podem
               receber publicações programadas e ter a IA ligada. Os demais ficam só
-              listados — nada é lido nem guardado.
+              listados — nada é lido nem guardado.</Trans>
             </p>
           </div>
           <UnmonitoredGroupsSection
@@ -269,8 +274,8 @@ export function GroupsPage() {
               >
                 <GroupTitle group={group} />
                 <p className="text-xs text-text-muted tabular-nums">
-                  {channelName.get(group.channelConfigId) ?? "Número por QR code"} ·{" "}
-                  {group.participantsCount} membro{group.participantsCount === 1 ? "" : "s"} ·{" "}
+                  {channelName.get(group.channelConfigId) ?? t`Número por QR code`} ·{" "}
+                  {membrosTexto(group.participantsCount)} ·{" "}
                   {activityLabel(group.lastMessageAt)}
                 </p>
                 <GroupMediaSummary group={group} />
@@ -295,11 +300,11 @@ export function GroupsPage() {
             <table className="w-full text-sm">
               <thead className="bg-surface-sunken text-left text-xs uppercase tracking-wide text-text-muted">
                 <tr>
-                  <th className="px-3 py-2 font-medium">Grupo</th>
-                  <th className="px-3 py-2 font-medium">Número</th>
-                  <th className="px-3 py-2 font-medium">Membros</th>
-                  <th className="px-3 py-2 font-medium">Última atividade</th>
-                  <th className="px-3 py-2 font-medium text-right">Ações</th>
+                  <th className="px-3 py-2 font-medium"><Trans>Grupo</Trans></th>
+                  <th className="px-3 py-2 font-medium"><Trans>Número</Trans></th>
+                  <th className="px-3 py-2 font-medium"><Trans>Membros</Trans></th>
+                  <th className="px-3 py-2 font-medium"><Trans>Última atividade</Trans></th>
+                  <th className="px-3 py-2 font-medium text-right"><Trans>Ações</Trans></th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-border">
@@ -382,9 +387,10 @@ export function GroupsPage() {
           setUnfollowTarget(null);
           if (target) void handleUnfollow(target);
         }}
-        title={unfollowTarget ? `Parar de acompanhar '${unfollowTarget.subject}'?` : "Parar de acompanhar?"}
-        description="A conversa do grupo sai de Conversas e a lista de membros é apagada do CRM. As mensagens já recebidas continuam guardadas. Publicações programadas para este grupo param de funcionar."
-        confirmLabel="Parar de acompanhar"
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+        title={unfollowTarget ? `Parar de acompanhar '${unfollowTarget.subject}'?` : t`Parar de acompanhar?`}
+        description={t`A conversa do grupo sai de Conversas e a lista de membros é apagada do CRM. As mensagens já recebidas continuam guardadas. Publicações programadas para este grupo param de funcionar.`}
+        confirmLabel={t`Parar de acompanhar`}
         variant="danger"
       />
     </div>
@@ -399,19 +405,19 @@ function GroupTitle({ group }: { group: GroupChatDoc }) {
       {group.weAreAdmin && (
         <Badge variant="info">
           <span className="inline-flex items-center gap-1">
-            <ShieldCheck size={10} /> admin
+            <ShieldCheck size={10} /> <Trans>admin</Trans>
           </span>
         </Badge>
       )}
-      {group.isAnnounce && <Badge variant="warning">anúncio</Badge>}
+      {group.isAnnounce && <Badge variant="warning"><Trans>anúncio</Trans></Badge>}
       {group.isEphemeral && (
         <Badge variant="default">
           <span className="inline-flex items-center gap-1">
-            <Timer size={10} /> temporárias
+            <Timer size={10} /> <Trans>temporárias</Trans>
           </span>
         </Badge>
       )}
-      {group.ai?.mode === "mention" && <Badge variant="brand">IA quando mencionada</Badge>}
+      {group.ai?.mode === "mention" && <Badge variant="brand"><Trans>IA quando mencionada</Trans></Badge>}
     </div>
   );
 }
@@ -426,7 +432,7 @@ function GroupMediaSummary({ group, className }: { group: GroupChatDoc; classNam
     <p className={cn("flex items-center gap-1 text-xs text-text-muted", className)}>
       <HardDrive size={11} className="shrink-0" aria-hidden />
       <span className="truncate">{summarizeGroupMedia(normalizeGroupMedia(group.effectiveMedia))}</span>
-      {custom && <span className="shrink-0 text-brand-400">· regra da sala</span>}
+      {custom && <span className="shrink-0 text-brand-400"><Trans>· regra da sala</Trans></span>}
     </p>
   );
 }
@@ -460,7 +466,7 @@ function GroupActions({
         className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400 disabled:opacity-50"
       >
         <MessageSquare size={11} />
-        Abrir no inbox
+        <Trans>Abrir no inbox</Trans>
       </button>
       <button
         type="button"
@@ -468,7 +474,7 @@ function GroupActions({
         className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
       >
         <Users size={11} />
-        Membros
+        <Trans>Membros</Trans>
       </button>
       <button
         type="button"
@@ -476,7 +482,7 @@ function GroupActions({
         className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
       >
         <HardDrive size={11} />
-        Mídia
+        <Trans>Mídia</Trans>
       </button>
       <button
         type="button"
@@ -484,13 +490,13 @@ function GroupActions({
         disabled={!onDispatchMembers}
         title={
           onDispatchMembers
-            ? "Cria uma campanha de mensagem privada para os membros deste grupo"
-            : "Precisa de permissão para gerenciar campanhas"
+            ? t`Cria uma campanha de mensagem privada para os membros deste grupo`
+            : t`Precisa de permissão para gerenciar campanhas`
         }
         className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400 disabled:cursor-not-allowed disabled:opacity-50"
       >
         <Send size={11} />
-        Disparar 1 a 1 para os membros
+        <Trans>Disparar 1 a 1 para os membros</Trans>
       </button>
       {onUnfollow && (
         <button
@@ -499,11 +505,16 @@ function GroupActions({
           className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-semantic-error hover:text-semantic-error"
         >
           <EyeOff size={11} />
-          Parar de acompanhar
+          <Trans>Parar de acompanhar</Trans>
         </button>
       )}
     </div>
   );
+}
+
+/** "1 membro" / "3 membros": uma frase inteira por ramo, para quem traduz. */
+function membrosTexto(n: number) {
+  return n === 1 ? t`${n} membro` : t`${n} membros`;
 }
 
 /**
@@ -525,7 +536,7 @@ function UnmonitoredGroupsSection({
 }) {
   return (
     <div className="space-y-2">
-      <h2 className="text-sm font-medium text-text-secondary">Outras salas deste número</h2>
+      <h2 className="text-sm font-medium text-text-secondary"><Trans>Outras salas deste número</Trans></h2>
       <ul className="space-y-2">
         {groups.map((group) => (
           <li
@@ -535,8 +546,8 @@ function UnmonitoredGroupsSection({
             <div className="min-w-0">
               <GroupTitle group={group} />
               <p className="mt-0.5 text-xs text-text-muted tabular-nums">
-                {channelName.get(group.channelConfigId) ?? "Número por QR code"} ·{" "}
-                {group.participantsCount} membro{group.participantsCount === 1 ? "" : "s"}
+                {channelName.get(group.channelConfigId) ?? t`Número por QR code`} ·{" "}
+                {membrosTexto(group.participantsCount)}
               </p>
             </div>
             {canManage ? (
@@ -548,10 +559,10 @@ function UnmonitoredGroupsSection({
                 className="shrink-0 self-start md:self-auto"
               >
                 {followingId === group._id ? <Spinner size="sm" /> : null}
-                Acompanhar
+                <Trans>Acompanhar</Trans>
               </Button>
             ) : (
-              <span className="shrink-0 text-xs text-text-muted">Peça a um administrador</span>
+              <span className="shrink-0 text-xs text-text-muted"><Trans>Peça a um administrador</Trans></span>
             )}
           </li>
         ))}

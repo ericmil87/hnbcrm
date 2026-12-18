@@ -21,6 +21,9 @@ import { toast } from "sonner";
 import { TAB_ROUTES } from "@/lib/routes";
 import { formatDate, formatTime } from "@/lib/format";
 import { mutationErrorMessage } from "@/lib/errors";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface TaskQuickViewProps {
   open: boolean;
@@ -28,12 +31,12 @@ interface TaskQuickViewProps {
   taskId: string | null;
 }
 
-const PRIORITY_LABELS: Record<string, string> = {
-  low: "Baixa",
-  medium: "Média",
-  high: "Alta",
-  urgent: "Urgente",
-};
+const PRIORITY_LABELS: Record<string, string> = defineCopy(() => ({
+  low: t`Baixa`,
+  medium: t`Média`,
+  high: t`Alta`,
+  urgent: t`Urgente`,
+}));
 
 const PRIORITY_VARIANTS: Record<string, "default" | "warning" | "error"> = {
   low: "default",
@@ -42,12 +45,12 @@ const PRIORITY_VARIANTS: Record<string, "default" | "warning" | "error"> = {
   urgent: "error",
 };
 
-const STATUS_LABELS: Record<string, string> = {
-  pending: "Pendente",
-  in_progress: "Em andamento",
-  completed: "Concluída",
-  cancelled: "Cancelada",
-};
+const STATUS_LABELS: Record<string, string> = defineCopy(() => ({
+  pending: t`Pendente`,
+  in_progress: t`Em andamento`,
+  completed: t`Concluída`,
+  cancelled: t`Cancelada`,
+}));
 
 const STATUS_VARIANTS: Record<string, "default" | "brand" | "success" | "error"> = {
   pending: "default",
@@ -56,16 +59,16 @@ const STATUS_VARIANTS: Record<string, "default" | "brand" | "success" | "error">
   cancelled: "error",
 };
 
-const ACTIVITY_TYPE_LABELS: Record<string, string> = {
-  call: "Ligação",
-  email: "E-mail",
-  meeting: "Reunião",
-  follow_up: "Acompanhamento",
-  demo: "Demonstração",
-  proposal: "Proposta",
-  negotiation: "Negociação",
-  other: "Outro",
-};
+const ACTIVITY_TYPE_LABELS: Record<string, string> = defineCopy(() => ({
+  call: t`Ligação`,
+  email: t`E-mail`,
+  meeting: t`Reunião`,
+  follow_up: t`Acompanhamento`,
+  demo: t`Demonstração`,
+  proposal: t`Proposta`,
+  negotiation: t`Negociação`,
+  other: t`Outro`,
+}));
 
 export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
   const navigate = useNavigate();
@@ -86,10 +89,10 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
         taskId: taskId as Id<"tasks">,
         status: "completed",
       });
-      toast.success("Tarefa concluída");
+      toast.success(t`Tarefa concluída`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível concluir a tarefa."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível concluir a tarefa.`));
       console.error(error);
     }
   };
@@ -101,10 +104,10 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
         taskId: taskId as Id<"tasks">,
         status: "cancelled",
       });
-      toast.success("Tarefa cancelada");
+      toast.success(t`Tarefa cancelada`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível cancelar a tarefa."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível cancelar a tarefa.`));
       console.error(error);
     }
   };
@@ -113,18 +116,18 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
     if (!taskId) return;
     try {
       await deleteTask({ taskId: taskId as Id<"tasks"> });
-      toast.success("Tarefa excluída");
+      toast.success(t`Tarefa excluída`);
       setShowDeleteConfirm(false);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir a tarefa."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir a tarefa.`));
       console.error(error);
     }
   };
 
   if (!task) {
     return (
-      <SlideOver open={open} onClose={onClose} title="Tarefa">
+      <SlideOver open={open} onClose={onClose} title={t`Tarefa`}>
         <div className="flex justify-center py-8">
           <Spinner size="lg" />
         </div>
@@ -133,12 +136,13 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
   }
 
   const dueDate = task.dueDate ? new Date(task.dueDate) : null;
+  const priorityLabel = PRIORITY_LABELS[task.priority];
 
   const openFullTask = () => navigate(`${TAB_ROUTES.tasks}?task=${task._id}`);
 
   return (
     <>
-      <SlideOver open={open} onClose={onClose} title="Resumo da tarefa">
+      <SlideOver open={open} onClose={onClose} title={t`Resumo da tarefa`}>
         <div className="p-4 md:p-6 space-y-6">
           {/* Header */}
           <div>
@@ -147,7 +151,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
                 {STATUS_LABELS[task.status]}
               </Badge>
               <Badge variant={PRIORITY_VARIANTS[task.priority] || "default"}>
-                Prioridade: {PRIORITY_LABELS[task.priority]}
+                <Trans>Prioridade: {priorityLabel}</Trans>
               </Badge>
               {task.activityType && (
                 <Badge variant="brand">
@@ -176,7 +180,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
           {/* Description */}
           {task.description && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Descrição</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Descrição</Trans></h3>
               <p className="text-sm text-text-primary whitespace-pre-wrap">{task.description}</p>
             </div>
           )}
@@ -184,13 +188,13 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
           {/* Linked Records */}
           {(task.lead || task.contact) && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Vinculado a</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Vinculado a</Trans></h3>
               <div className="space-y-2">
                 {task.lead && (
                   <div className="flex items-center gap-2 px-3 py-2 bg-surface-raised rounded-lg border border-border">
                     <User size={16} className="text-text-muted" />
                     <div>
-                      <div className="text-xs text-text-muted">Lead</div>
+                      <div className="text-xs text-text-muted"><Trans>Lead</Trans></div>
                       <div className="text-sm font-medium text-text-primary">{task.lead.title}</div>
                     </div>
                   </div>
@@ -199,7 +203,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
                   <div className="flex items-center gap-2 px-3 py-2 bg-surface-raised rounded-lg border border-border">
                     <User size={16} className="text-text-muted" />
                     <div>
-                      <div className="text-xs text-text-muted">Contato</div>
+                      <div className="text-xs text-text-muted"><Trans>Contato</Trans></div>
                       <div className="text-sm font-medium text-text-primary">
                         {task.contact.firstName} {task.contact.lastName}
                       </div>
@@ -213,7 +217,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
           {/* Assignee */}
           {task.assignee && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Responsável</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Responsável</Trans></h3>
               <div className="flex items-center gap-2">
                 <Avatar name={task.assignee.name} type={task.assignee.type} size="sm" />
                 <span className="text-sm text-text-primary">{task.assignee.name}</span>
@@ -224,7 +228,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
           {/* A edição completa fica na página de Tarefas. */}
           <Button variant="secondary" className="w-full" onClick={openFullTask}>
             <ExternalLink size={16} aria-hidden="true" />
-            Abrir tarefa
+            <Trans>Abrir tarefa</Trans>
           </Button>
 
           {/* Actions */}
@@ -237,7 +241,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
                   onClick={handleComplete}
                 >
                   <CheckCircle2 size={16} />
-                  Concluir
+                  <Trans>Concluir</Trans>
                 </Button>
                 <Button
                   variant="ghost"
@@ -245,7 +249,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
                   onClick={handleCancel}
                 >
                   <XCircle size={16} />
-                  Cancelar
+                  <Trans>Cancelar</Trans>
                 </Button>
               </>
             )}
@@ -255,7 +259,7 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
               onClick={() => setShowDeleteConfirm(true)}
             >
               <Trash2 size={16} aria-hidden="true" />
-              Excluir
+              <Trans>Excluir</Trans>
             </Button>
           </div>
         </div>
@@ -265,9 +269,9 @@ export function TaskQuickView({ open, onClose, taskId }: TaskQuickViewProps) {
         open={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={handleDelete}
-        title="Excluir tarefa"
-        description="Tem certeza que deseja excluir esta tarefa? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir tarefa`}
+        description={t`Tem certeza que deseja excluir esta tarefa? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </>

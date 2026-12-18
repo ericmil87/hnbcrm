@@ -3,6 +3,9 @@
  * formulário -> argumentos de `updateContact`. Puro, sem Convex.
  */
 
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export interface ContactForm {
   firstName: string;
   lastName: string;
@@ -135,8 +138,8 @@ export function countFilled(fields: ReadonlyArray<string | null | undefined>): n
   return fields.filter(Boolean).length;
 }
 
-export const PREFERRED_TIME_LABELS: Record<string, string> = {
-  morning: "Manhã",
-  afternoon: "Tarde",
-  evening: "Noite",
-};
+export const PREFERRED_TIME_LABELS: Record<string, string> = defineCopy(() => ({
+  morning: tr`Manhã`,
+  afternoon: tr`Tarde`,
+  evening: tr`Noite`,
+}));

@@ -3,6 +3,7 @@
  * por argumento. Um banner por vez; prioridade: só leitura > atraso > teste
  * (até 7 dias) > 100% > 80% > teste em andamento. Nunca em org legada.
  */
+import { t } from "@lingui/core/macro";
 import { formatMoney } from "./format";
 import { isEffectivelyReadOnly, monthKeyUtc, trialDaysLeft, type BillingMode } from "./billingPanel";
 
@@ -52,7 +53,7 @@ export function resolveBillingBanner(args: {
   if (!ent || ent.mode === "legacy") return null;
   const to = BILLING_PANEL_PATH;
   const cta = (label: string) => (canViewBilling ? { label, to } : null);
-  const adminHint = canViewBilling ? "" : " Peça a um administrador.";
+  const adminHint = canViewBilling ? "" : t` Peça a um administrador.`;
 
   const pick = (b: BillingBanner): BillingBanner | null =>
     b.dismissible && b.dismissKey !== null && dismissed.has(b.dismissKey) ? null : b;
@@ -64,9 +65,9 @@ export function resolveBillingBanner(args: {
     return {
       kind: "read_only",
       tone: "error",
-      title: "Sua conta está em modo leitura",
-      body: `Seus dados estão guardados e a exportação continua liberada.${adminHint}`,
-      cta: cta("Escolher plano"),
+      title: t`Sua conta está em modo leitura`,
+      body: t`Seus dados estão guardados e a exportação continua liberada.${adminHint}`,
+      cta: cta(t`Escolher plano`),
       dismissible: false,
       dismissKey: null,
     };
@@ -76,24 +77,24 @@ export function resolveBillingBanner(args: {
     return {
       kind: "past_due",
       tone: "warning",
-      title: "Pagamento pendente",
-      body: `Regularize o pagamento para a conta não passar para modo leitura.${adminHint}`,
-      cta: cta("Ver fatura"),
+      title: t`Pagamento pendente`,
+      body: t`Regularize o pagamento para a conta não passar para modo leitura.${adminHint}`,
+      cta: cta(t`Ver fatura`),
       dismissible: false,
       dismissKey: null,
     };
   }
 
   const days = ent.mode === "trial" ? trialDaysLeft(ent.trialEndsAt, now) : null;
-  const dayText = (d: number) => (d === 0 ? "O teste grátis termina hoje" : d === 1 ? "Falta 1 dia do teste grátis" : `Faltam ${d} dias do teste grátis`);
+  const dayText = (d: number) => (d === 0 ? t`O teste grátis termina hoje` : d === 1 ? t`Falta 1 dia do teste grátis` : t`Faltam ${d} dias do teste grátis`);
 
   if (days !== null && days <= 7) {
     return pick({
       kind: "trial_ending",
       tone: "warning",
       title: dayText(days),
-      body: `Depois disso a conta passa para modo leitura, com exportação liberada.${adminHint}`,
-      cta: cta("Escolher plano"),
+      body: t`Depois disso a conta passa para modo leitura, com exportação liberada.${adminHint}`,
+      cta: cta(t`Escolher plano`),
       dismissible: true,
       dismissKey: `trial_ending:${Math.floor(now / DAY)}`,
     });
@@ -101,15 +102,18 @@ export function resolveBillingBanner(args: {
 
   if (usageLevel === "limit100") {
     const overage = ent.overage;
+    const teto = overage && overage.capBrl !== null ? formatMoney(overage.capBrl, "BRL", { fractionDigits: 0 }) : "";
     const second = overage?.enabled
-      ? `Se for a de atendimentos, o excedente está ligado${overage.capBrl !== null ? `, com teto de ${formatMoney(overage.capBrl, "BRL", { fractionDigits: 0 })}` : ""}.`
-      : "Se for a de atendimentos, a IA passa a só sugerir respostas e a equipe envia.";
+      ? overage.capBrl !== null
+        ? t`Se for a de atendimentos, o excedente está ligado, com teto de ${teto}.`
+        : t`Se for a de atendimentos, o excedente está ligado.`
+      : t`Se for a de atendimentos, a IA passa a só sugerir respostas e a equipe envia.`;
     return {
       kind: "limit100",
       tone: "warning",
-      title: "Você chegou a 100% da franquia do mês",
-      body: `Atendimentos da IA ou envios de campanha: veja o detalhe em Uso e fatura. ${second}${adminHint}`,
-      cta: cta("Ver uso"),
+      title: t`Você chegou a 100% da franquia do mês`,
+      body: t`Atendimentos da IA ou envios de campanha: veja o detalhe em Uso e fatura. ${second}${adminHint}`,
+      cta: cta(t`Ver uso`),
       dismissible: false,
       dismissKey: null,
     };
@@ -119,9 +123,9 @@ export function resolveBillingBanner(args: {
     return pick({
       kind: "warn80",
       tone: "warning",
-      title: "Você usou 80% da franquia do mês",
-      body: `Atendimentos da IA ou envios de campanha: veja o detalhe em Uso e fatura.${adminHint}`,
-      cta: cta("Ver uso"),
+      title: t`Você usou 80% da franquia do mês`,
+      body: t`Atendimentos da IA ou envios de campanha: veja o detalhe em Uso e fatura.${adminHint}`,
+      cta: cta(t`Ver uso`),
       dismissible: true,
       dismissKey: `warn80:${ent.usageAlertMonth ?? monthOf(now)}`,
     });
@@ -132,8 +136,8 @@ export function resolveBillingBanner(args: {
       kind: "trial",
       tone: "info",
       title: dayText(days),
-      body: "Você está testando o plano Profissional.",
-      cta: cta("Ver planos"),
+      body: t`Você está testando o plano Profissional.`,
+      cta: cta(t`Ver planos`),
       dismissible: true,
       dismissKey: `trial:${Math.floor(now / WEEK)}`,
     });

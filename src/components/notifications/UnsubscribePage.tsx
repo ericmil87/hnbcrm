@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -22,7 +24,7 @@ export function UnsubscribePageView({ preview, busy, error, onSet }: Unsubscribe
   let body: React.ReactNode;
   if (preview === undefined) {
     body = (
-      <div className="flex justify-center py-4 text-text-muted" role="status" aria-label="Carregando">
+      <div className="flex justify-center py-4 text-text-muted" role="status" aria-label={t`Carregando`}>
         <Loader2 size={24} className="animate-spin" aria-hidden="true" />
       </div>
     );
@@ -30,38 +32,40 @@ export function UnsubscribePageView({ preview, busy, error, onSet }: Unsubscribe
     body = (
       <>
         <p className="text-text-primary">
-          Este link não vale mais. Entre no HNBCRM e ajuste em Configurações › Notificações.
+          <Trans>Este link não vale mais. Entre no HNBCRM e ajuste em Configurações › Notificações.</Trans>
         </p>
         <Link to="/entrar" className={buttonClassName("primary", "lg", "mt-5 w-full")}>
-          Entrar
+          <Trans>Entrar</Trans>
         </Link>
       </>
     );
   } else if (preview.enabled) {
+    const orgName = preview.orgName;
     body = (
       <>
         <MailX size={28} className="mx-auto mb-3 text-text-muted" aria-hidden="true" />
         <p className="text-text-primary">
-          Desativar os e-mails de cobrança e recibos do HNBCRM para <strong>{preview.orgName}</strong>?
+          {t`Desativar os e-mails de cobrança e recibos do HNBCRM para ${orgName}?`}
         </p>
         <Button size="lg" className="mt-5 w-full" loading={busy} disabled={busy} onClick={() => onSet(false)}>
-          Desativar
+          <Trans>Desativar</Trans>
         </Button>
       </>
     );
   } else {
+    const orgName = preview.orgName;
     body = (
       <>
         <MailCheck size={28} className="mx-auto mb-3 text-semantic-success" aria-hidden="true" />
         <p className="text-text-primary">
-          Pronto. Você não vai mais receber esses e-mails. Os avisos de falha de pagamento continuam, porque
-          protegem a sua conta.
+          <Trans>Pronto. Você não vai mais receber esses e-mails. Os avisos de falha de pagamento continuam, porque
+          protegem a sua conta.</Trans>
         </p>
         <p className="mt-2 flex items-center justify-center gap-1.5 text-xs text-text-muted">
-          <Lock size={12} aria-hidden="true" /> Organização: {preview.orgName}
+          <Lock size={12} aria-hidden="true" /> <Trans>Organização: {orgName}</Trans>
         </p>
         <Button variant="secondary" size="lg" className="mt-5 w-full" loading={busy} disabled={busy} onClick={() => onSet(true)}>
-          Reativar
+          <Trans>Reativar</Trans>
         </Button>
       </>
     );
@@ -79,7 +83,7 @@ export function UnsubscribePageView({ preview, busy, error, onSet }: Unsubscribe
             {body}
             {error && (
               <p role="alert" className="mt-3 text-sm text-semantic-error">
-                Não deu certo agora. Tente de novo.
+                <Trans>Não deu certo agora. Tente de novo.</Trans>
               </p>
             )}
           </div>
@@ -121,7 +125,7 @@ export function UnsubscribePage() {
 
   return (
     <>
-      <SEO title="Notificações de cobrança" description="Ajuste os e-mails de cobrança do HNBCRM." noindex />
+      <SEO title={t`Notificações de cobrança`} description={t`Ajuste os e-mails de cobrança do HNBCRM.`} noindex />
       <UnsubscribePageView
         preview={token ? (preview as UnsubscribePreview | undefined) : null}
         busy={busy}

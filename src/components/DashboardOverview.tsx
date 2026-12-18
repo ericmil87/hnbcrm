@@ -44,6 +44,9 @@ import { formatCount, formatDueRelative, formatMoney, formatRelative } from "@/l
 import { formatCappedCount, localDayBounds, pipelineTotals } from "@/lib/dashboardOverview";
 import { DASHBOARD_LEAD_CAP } from "../../convex/lib/dashboardOverview";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 /**
  * Painel atual. Não assina `getDashboardStats` (pesada, rodava a cada mensagem): o topo e as
@@ -78,12 +81,13 @@ export function DashboardOverview() {
 
   const totals = pipeline.data ? pipelineTotals(pipeline.data) : null;
   const firstName = currentMember.name.split(" ")[0];
+  const orgName = header.organizationName;
 
   return (
     <div className="space-y-6 md:space-y-8 max-w-7xl">
       <PageHeader
         title={VOCAB.dashboard.title}
-        subtitle={header.organizationName ? `Olá, ${firstName}. ${header.organizationName}` : `Olá, ${firstName}.`}
+        subtitle={orgName ? t`Olá, ${firstName}. ${orgName}` : t`Olá, ${firstName}.`}
       />
 
       {/* Banner discreto — ativação da IA (só quando ainda não está ativa) */}
@@ -99,13 +103,13 @@ export function DashboardOverview() {
       <div className={cn("grid gap-3 md:gap-4", canSeeAttention ? "grid-cols-2 md:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
         <StatCard
           icon={DollarSign}
-          label="Valor do funil"
+          label={t`Valor do funil`}
           value={totals ? formatMoney(totals.openValue, "BRL", { compact: true }) + (totals.capped ? "+" : "") : null}
           colorClass="bg-semantic-success/10 text-semantic-success"
         />
         <StatCard
           icon={Target}
-          label="Leads ativos"
+          label={t`Leads ativos`}
           value={totals ? formatCappedCount(totals.openLeads, totals.capped) : null}
           colorClass="bg-brand-500/10 text-brand-500"
         />
@@ -119,19 +123,19 @@ export function DashboardOverview() {
         )}
         <StatCard
           icon={Users}
-          label="Membros da equipe"
+          label={t`Membros da equipe`}
           value={formatCount(header.teamMemberCount)}
           colorClass="bg-semantic-info/10 text-semantic-info"
         />
       </div>
 
       <div>
-        <h2 className="text-lg font-semibold text-text-primary mb-3">Ações rápidas</h2>
+        <h2 className="text-lg font-semibold text-text-primary mb-3"><Trans>Ações rápidas</Trans></h2>
         <div className="flex gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-4 md:overflow-visible">
-          <QuickActionCard icon={Kanban} label={`Ir ao ${VOCAB.funnel.one}`} onClick={() => onTabChange("board")} />
+          <QuickActionCard icon={Kanban} label={t`Ir ao funil`} onClick={() => onTabChange("board")} />
           <QuickActionCard icon={MessageSquare} label={VOCAB.conversations.nav} onClick={() => onTabChange("inbox")} />
           <QuickActionCard icon={ArrowRightLeft} label={VOCAB.attention.nav} onClick={() => onTabChange("handoffs")} />
-          <QuickActionCard icon={Users} label="Gerenciar equipe" onClick={() => onTabChange("team")} />
+          <QuickActionCard icon={Users} label={t`Gerenciar equipe`} onClick={() => onTabChange("team")} />
         </div>
       </div>
 
@@ -173,7 +177,7 @@ function CentralShortcutCard({ onClick }: { onClick: () => void }) {
       <div className="min-w-0 flex-1">
         <p className="font-semibold text-text-primary">{VOCAB.reports.title}</p>
         <p className="text-sm text-text-secondary">
-          Reservas, receita, conversão e ROAS de mídia paga por unidade, campanha e departamento, em tempo real.
+          <Trans>Reservas, receita, conversão e ROAS de mídia paga por unidade, campanha e departamento, em tempo real.</Trans>
         </p>
       </div>
       <ChevronRight size={20} className="shrink-0 text-text-muted transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
@@ -185,12 +189,12 @@ function CentralShortcutCard({ onClick }: { onClick: () => void }) {
 // Tarefas (um cartão só: atrasadas, de hoje e as minhas)
 // ============================================================================
 
-const TASK_PRIORITY_BADGE: Record<string, { variant: "default" | "info" | "warning" | "error"; label: string }> = {
-  low: { variant: "default", label: "Baixa" },
-  medium: { variant: "info", label: "Média" },
-  high: { variant: "warning", label: "Alta" },
-  urgent: { variant: "error", label: "Urgente" },
-};
+const TASK_PRIORITY_BADGE: Record<string, { variant: "default" | "info" | "warning" | "error"; label: string }> = defineCopy(() => ({
+  low: { variant: "default", label: t`Baixa` },
+  medium: { variant: "info", label: t`Média` },
+  high: { variant: "warning", label: t`Alta` },
+  urgent: { variant: "error", label: t`Urgente` },
+}));
 
 function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizations">; memberId: Id<"teamMembers"> }) {
   const now = useNow(); // só para exibição ("Hoje", "Ontem")
@@ -204,20 +208,21 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
     try {
       await completeTask({ taskId });
       track("task_completed");
-      toast.success("Tarefa concluída");
+      toast.success(t`Tarefa concluída`);
     } catch {
-      toast.error("Não foi possível concluir a tarefa.");
+      toast.error(t`Não foi possível concluir a tarefa.`);
     }
   };
 
   const tasksRoute = TAB_ROUTES.tasks;
+  const quantidadeAtrasadas = overview ? formatCappedCount(overview.overdue, overview.overdueCapped) : "";
   // Atalhos que NAVEGAM (links, não filtros com aria-pressed): 44 px, contador com "+" só quando
   // aquele número é "pelo menos" e maior que zero.
   const shortcuts = overview
     ? [
-        { key: "overdue", label: "Atrasadas", to: `${tasksRoute}?smart=overdue`, count: overview.overdue, capped: overview.overdueCapped, alert: overview.overdue > 0 },
-        { key: "today", label: "Hoje", to: `${tasksRoute}?smart=today`, count: overview.dueToday, capped: overview.dueTodayCapped, alert: false },
-        { key: "mine", label: "Minhas", to: `${tasksRoute}?assignee=${memberId}`, count: overview.myCount, capped: overview.myCountCapped, alert: false },
+        { key: "overdue", label: t`Atrasadas`, to: `${tasksRoute}?smart=overdue`, count: overview.overdue, capped: overview.overdueCapped, alert: overview.overdue > 0 },
+        { key: "today", label: t`Hoje`, to: `${tasksRoute}?smart=today`, count: overview.dueToday, capped: overview.dueTodayCapped, alert: false },
+        { key: "mine", label: t`Minhas`, to: `${tasksRoute}?assignee=${memberId}`, count: overview.myCount, capped: overview.myCountCapped, alert: false },
       ]
     : [];
 
@@ -229,7 +234,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
           {overview && overview.overdue > 0 && (
             // Um único texto: o Badge é inline-flex e engolia o espaço entre os nós.
             <Badge variant="error" className="tabular-nums">
-              {`${formatCappedCount(overview.overdue, overview.overdueCapped)} atrasada${overview.overdue > 1 ? "s" : ""}`}
+              {overview.overdue > 1 ? t`${quantidadeAtrasadas} atrasadas` : t`${quantidadeAtrasadas} atrasada`}
             </Badge>
           )}
         </div>
@@ -237,7 +242,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
           to={tasksRoute}
           className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm font-medium text-brand-500 hover:text-brand-400 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
         >
-          Ver todas
+          <Trans>Ver todas</Trans>
           <ChevronRight size={16} aria-hidden="true" />
         </Link>
       </div>
@@ -250,7 +255,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
         </div>
       ) : (
         <>
-          <nav aria-label="Abrir tarefas" className="mb-3 flex gap-2 overflow-x-auto pb-1">
+          <nav aria-label={t`Abrir tarefas`}className="mb-3 flex gap-2 overflow-x-auto pb-1">
             {shortcuts.map((sc) => (
               <Link
                 key={sc.key}
@@ -268,7 +273,7 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
             <EmptyState
               size="sm"
               icon={ListChecks}
-              title="Nenhuma tarefa sua em aberto"
+              title={t`Nenhuma tarefa sua em aberto`}
               description={VOCAB.tasks.empty.hint}
             />
           ) : (
@@ -276,13 +281,14 @@ function TasksCard({ organizationId, memberId }: { organizationId: Id<"organizat
               {overview.myTasks.map((task) => {
                 const pb = TASK_PRIORITY_BADGE[task.priority] || TASK_PRIORITY_BADGE.medium;
                 const isOverdue = task.dueDate !== undefined && task.dueDate < now;
+                const tituloTarefa = task.title;
                 return (
                   <li key={task._id} className="flex items-center gap-2 py-1">
                     <button
                       type="button"
                       onClick={() => handleComplete(task._id)}
                       className="group/check flex h-11 w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                      aria-label={`Concluir tarefa: ${task.title}`}
+                      aria-label={t`Concluir tarefa: ${tituloTarefa}`}
                     >
                       <span className="h-5 w-5 rounded-full border-2 border-border-strong transition-colors group-hover/check:border-brand-500" />
                     </button>
@@ -329,20 +335,21 @@ interface PipelineByBoardWidgetProps {
 function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }: PipelineByBoardWidgetProps) {
   const [selectedBoardId, setSelectedBoardId] = useState<string | null>(null);
   const now = useNow();
+  const quando = fetchedAt !== null ? formatRelative(fetchedAt, now) : "";
 
   const headerRow = (
     <div className="flex items-center justify-between gap-2 mb-3">
       <div className="min-w-0">
-        <h2 className="text-lg font-semibold text-text-primary">Resumo dos funis</h2>
+        <h2 className="text-lg font-semibold text-text-primary"><Trans>Resumo dos funis</Trans></h2>
         {fetchedAt !== null && (
-          <p className="text-caption text-text-muted">Atualizado {formatRelative(fetchedAt, now)}</p>
+          <p className="text-caption text-text-muted"><Trans>Atualizado {quando}</Trans></p>
         )}
       </div>
       <Button
         variant="ghost"
         size="sm"
         iconOnly
-        aria-label="Atualizar resumo dos funis"
+        aria-label={t`Atualizar resumo dos funis`}
         onClick={onRefresh}
         disabled={loading}
       >
@@ -356,7 +363,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
       <Card>
         {headerRow}
         {failed ? (
-          <p className="text-sm text-text-muted">Não foi possível carregar o resumo dos funis.</p>
+          <p className="text-sm text-text-muted"><Trans>Não foi possível carregar o resumo dos funis.</Trans></p>
         ) : (
           <div className="space-y-3">
             {Array.from({ length: 4 }).map((_, i) => (
@@ -379,7 +386,9 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
 
   const selected = boards.find((b) => b.boardId === selectedBoardId) ?? boards[0];
   const valueBase = selected.stages.reduce((sum, s) => sum + s.totalValue, 0);
-  const leadsWord = (n: number) => (n === 1 ? VOCAB.lead.one : VOCAB.lead.many);
+  const limiteFunil = formatCount(DASHBOARD_LEAD_CAP);
+  const ativosTexto = formatCappedCount(selected.openLeads, selected.capped);
+  const valorFunil = formatMoney(selected.openValue, "BRL");
 
   return (
     <Card>
@@ -405,19 +414,21 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
           <span className="text-sm font-medium text-text-primary truncate">{selected.boardName}</span>
         </div>
         <span className="text-sm text-text-secondary tabular-nums">
-          {formatCappedCount(selected.openLeads, selected.capped)} ativos · {formatMoney(selected.openValue, "BRL")}
+          <Trans>{ativosTexto} ativos · {valorFunil}</Trans>
         </span>
       </div>
 
       {selected.capped && (
         <p className="text-caption text-text-muted mb-3">
-          {`Este funil tem mais de ${formatCount(DASHBOARD_LEAD_CAP)} ${VOCAB.lead.many}; os números contam os ${formatCount(DASHBOARD_LEAD_CAP)} mais recentes.`}
+          {t`Este funil tem mais de ${limiteFunil} leads; os números contam os ${limiteFunil} mais recentes.`}
         </p>
       )}
 
       <div className="space-y-3">
         {selected.stages.map((stage) => {
           const percentage = valueBase > 0 ? (stage.totalValue / valueBase) * 100 : 0;
+          const quantidadeLeads = formatCount(stage.leadCount);
+          const valorEtapa = formatMoney(stage.totalValue, "BRL");
           return (
             <div key={stage.stageId}>
               <div className="flex items-center justify-between gap-2 mb-1">
@@ -425,17 +436,17 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
                   <span className="text-sm font-medium text-text-primary truncate">{stage.stageName}</span>
                   {stage.isClosedWon && (
                     <Badge variant="success" className="text-caption px-1.5 py-0">
-                      Ganho
+                      <Trans>Ganho</Trans>
                     </Badge>
                   )}
                   {stage.isClosedLost && (
                     <Badge variant="error" className="text-caption px-1.5 py-0">
-                      Perdido
+                      <Trans>Perdido</Trans>
                     </Badge>
                   )}
                 </div>
                 <span className="text-sm text-text-secondary tabular-nums shrink-0">
-                  {formatCount(stage.leadCount)} {leadsWord(stage.leadCount)} · {formatMoney(stage.totalValue, "BRL")}
+                  {stage.leadCount === 1 ? <Trans>{quantidadeLeads} lead · {valorEtapa}</Trans> : <Trans>{quantidadeLeads} leads · {valorEtapa}</Trans>}
                 </span>
               </div>
               <div className="w-full bg-surface-sunken rounded-full h-2">
@@ -464,7 +475,7 @@ function AiActivationBanner({ onClick }: { onClick: () => void }) {
     >
       <Sparkles size={18} className="shrink-0 text-brand-500" aria-hidden="true" />
       <span className="flex-1 min-w-0 text-sm text-text-primary">
-        Ative o atendente IA — responda clientes no WhatsApp com revisão humana
+        <Trans>Ative o atendente IA — responda clientes no WhatsApp com revisão humana</Trans>
       </span>
       <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
     </button>

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useRef, useSyncExternalStore } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -38,8 +39,7 @@ function writeLocal(theme: UiTheme, userId: string | undefined) {
   }
 }
 
-const SAVE_ERROR =
-  "Não foi possível salvar sua preferência de tema. Tente de novo.";
+const themeSaveError = () => t`Não foi possível salvar sua preferência de tema. Tente de novo.`;
 
 /** Call only in AuthLayout, before any conditional return. */
 export function useUiTheme(
@@ -102,7 +102,7 @@ export function useUiTheme(
           });
           // Unmounted (sign-out / expired session): no toast, no data-theme on a public page, no storage write.
           if (action === "ignore") return;
-          toast.error(SAVE_ERROR);
+          toast.error(themeSaveError());
           if (action !== "toast-and-revert") return;
           const saved = serverRef.current;
           applyTheme(resolveTheme({ server: saved, local: saved }));

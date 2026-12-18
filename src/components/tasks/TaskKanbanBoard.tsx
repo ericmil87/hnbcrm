@@ -39,6 +39,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { formatDueRelative } from "@/lib/format";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Kanban do projeto: uma coluna por `taskColumns`, ordem manual por `order`
 // fracionário. Este arquivo também hospeda as primitivas visuais do card
@@ -128,31 +131,31 @@ export const ACTIVITY_ICONS: Record<string, React.ElementType> = {
   research: Microscope,
 };
 
-export const ACTIVITY_LABELS: Record<string, string> = {
-  todo: "Tarefa",
-  call: "Ligação",
-  email: "E-mail",
-  follow_up: "Follow-up",
-  meeting: "Reunião",
-  research: "Pesquisa",
-};
+export const ACTIVITY_LABELS: Record<string, string> = defineCopy(() => ({
+  todo: tr`Tarefa`,
+  call: tr`Ligação`,
+  email: tr`E-mail`,
+  follow_up: tr`Follow-up`,
+  meeting: tr`Reunião`,
+  research: tr`Pesquisa`,
+}));
 
 export const PRIORITY_BADGE: Record<
   string,
   { variant: "default" | "info" | "warning" | "error"; label: string }
-> = {
-  low: { variant: "default", label: "Baixa" },
-  medium: { variant: "info", label: "Média" },
-  high: { variant: "warning", label: "Alta" },
-  urgent: { variant: "error", label: "Urgente" },
-};
+> = defineCopy(() => ({
+  low: { variant: "default", label: tr`Baixa` },
+  medium: { variant: "info", label: tr`Média` },
+  high: { variant: "warning", label: tr`Alta` },
+  urgent: { variant: "error", label: tr`Urgente` },
+}));
 
-export const STATUS_LABELS: Record<string, string> = {
-  pending: "Pendente",
-  in_progress: "Em progresso",
-  completed: "Concluída",
-  cancelled: "Cancelada",
-};
+export const STATUS_LABELS: Record<string, string> = defineCopy(() => ({
+  pending: tr`Pendente`,
+  in_progress: tr`Em progresso`,
+  completed: tr`Concluída`,
+  cancelled: tr`Cancelada`,
+}));
 
 // ============================================================================
 // Primitivas de card (usadas no kanban e na lista)
@@ -175,6 +178,7 @@ export function TaskLeadChip({
   const navigate = useNavigate();
 
   if (lead) {
+    const tituloLead = lead.title;
     return (
       <button
         type="button"
@@ -183,7 +187,7 @@ export function TaskLeadChip({
           navigate(`${TAB_ROUTES.board}?lead=${lead._id}`);
         }}
         title={lead.title}
-        aria-label={`Abrir o lead ${lead.title} no funil`}
+        aria-label={tr`Abrir o lead ${tituloLead} no funil`}
         className={cn(
           "inline-flex items-center gap-1 max-w-[140px] min-h-[24px] px-1.5 -mx-1.5 rounded-full",
           "text-caption text-text-muted hover:text-brand-500 hover:bg-brand-500/10 transition-colors",
@@ -201,7 +205,7 @@ export function TaskLeadChip({
     const name =
       [contact.firstName, contact.lastName].filter(Boolean).join(" ") ||
       contact.email ||
-      "Sem nome";
+      tr`Sem nome`;
     return (
       <span
         className={cn(
@@ -256,6 +260,7 @@ export function TaskLabelChips({
             .map((l) => l.name)
             .join(", ")}
         >
+          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
           +{hidden}
         </span>
       )}
@@ -296,6 +301,7 @@ export function TaskAssigneeStack({
       </div>
       {hidden > 0 && (
         <span className="ml-1 text-caption font-medium text-text-muted tabular-nums">
+          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
           +{hidden}
         </span>
       )}
@@ -439,10 +445,10 @@ export function TaskKanbanBoard({
           columnId: destColumnId,
           order,
         });
-        if (destColumn?.isDoneColumn) toast.success("Tarefa concluída!");
+        if (destColumn?.isDoneColumn) toast.success(tr`Tarefa concluída!`);
       }
     } catch {
-      toast.error("Não foi possível mover a tarefa.");
+      toast.error(tr`Não foi possível mover a tarefa.`);
     }
   };
 
@@ -474,7 +480,7 @@ export function TaskKanbanBoard({
             <header className="flex items-center gap-2 px-3 py-3 border-b border-border">
               <AlertTriangle size={14} className="text-semantic-warning shrink-0" />
               <h3 className="text-sm font-semibold text-text-primary truncate">
-                Sem coluna
+                <Trans>Sem coluna</Trans>
               </h3>
               <span className="ml-auto text-xs text-text-muted tabular-nums">
                 {orphans.length}
@@ -539,6 +545,7 @@ function KanbanColumn({
 }) {
   const { setNodeRef, isOver } = useDroppable({ id: `${COLUMN_PREFIX}${column._id}` });
   const hasWipLimit = typeof column.wipLimit === "number" && column.wipLimit > 0;
+  const wipLimit = column.wipLimit ?? 0;
   const overLimit = hasWipLimit && tasks.length > column.wipLimit!;
 
   return (
@@ -562,7 +569,7 @@ function KanbanColumn({
           <Check
             size={14}
             className="text-semantic-success shrink-0"
-            aria-label="Coluna de conclusão"
+            aria-label={tr`Coluna de conclusão`}
           />
         )}
         <span
@@ -572,7 +579,7 @@ function KanbanColumn({
           )}
           title={
             hasWipLimit
-              ? `Limite de trabalho em progresso: ${column.wipLimit}`
+              ? tr`Limite de trabalho em progresso: ${wipLimit}`
               : undefined
           }
         >
@@ -582,7 +589,7 @@ function KanbanColumn({
           <AlertTriangle
             size={14}
             className="text-semantic-error shrink-0"
-            aria-label="Limite de trabalho em progresso excedido"
+            aria-label={tr`Limite de trabalho em progresso excedido`}
           />
         )}
       </header>
@@ -594,7 +601,7 @@ function KanbanColumn({
         <div className="p-2 space-y-2 min-h-[120px]">
           {tasks.length === 0 ? (
             <p className="px-2 py-6 text-center text-xs text-text-muted">
-              Arraste tarefas para cá
+              <Trans>Arraste tarefas para cá</Trans>
             </p>
           ) : (
             tasks.map((task) => (
@@ -670,6 +677,7 @@ export function TaskCard({
   const checklistTotal = task.checklist?.length ?? 0;
   const checklistDone = task.checklist?.filter((c) => c.completed).length ?? 0;
   const isClosed = task.status === "completed" || task.status === "cancelled";
+  const tituloTarefa = task.title;
 
   // O card é um <div> com um botão que cobre o conteúdo não-interativo; o chip
   // do lead fica fora dele (um <button> não pode conter outro).
@@ -684,7 +692,7 @@ export function TaskCard({
       <button
         type="button"
         onClick={() => onOpenDetail(task._id)}
-        aria-label={`Abrir tarefa ${task.title}`}
+        aria-label={tr`Abrir tarefa ${tituloTarefa}`}
         className="w-full text-left rounded focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-sunken"
       >
         <div className="flex items-start gap-2 mb-2">
@@ -692,7 +700,7 @@ export function TaskCard({
             size={14}
             className="text-text-muted mt-0.5 shrink-0"
             aria-label={
-              task.activityType ? ACTIVITY_LABELS[task.activityType] : "Tarefa"
+              task.activityType ? ACTIVITY_LABELS[task.activityType] : tr`Tarefa`
             }
           />
           <span

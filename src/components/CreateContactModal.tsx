@@ -7,6 +7,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { CustomFieldsRenderer } from "@/components/CustomFieldsRenderer";
 import { ChevronDown, ChevronUp } from "lucide-react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface CreateContactModalProps {
   organizationId: Id<"organizations">;
@@ -69,7 +71,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
       !phone.trim() &&
       !company.trim()
     ) {
-      toast.error("Forneça pelo menos um nome, e-mail, telefone ou empresa");
+      toast.error(tr`Forneça pelo menos um nome, e-mail, telefone ou empresa`);
       return;
     }
 
@@ -79,7 +81,8 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
     for (const field of requiredFields) {
       const value = customFields[field.key];
       if (value === undefined || value === null || value === "") {
-        toast.error(`Campo obrigatório: ${field.name}`);
+        const fieldName = field.name;
+        toast.error(tr`Campo obrigatório: ${fieldName}`);
         setSubmitting(false);
         return;
       }
@@ -115,12 +118,12 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
     });
 
     toast.promise(createPromise, {
-      loading: "Criando contato…",
+      loading: tr`Criando contato…`,
       success: () => {
         onClose();
-        return "Contato criado com sucesso";
+        return tr`Contato criado com sucesso`;
       },
-      error: "Não foi possível criar o contato.",
+      error: tr`Não foi possível criar o contato.`,
     });
 
     try {
@@ -131,12 +134,12 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
   };
 
   return (
-    <Modal open={true} onClose={onClose} title="Criar novo contato">
+    <Modal open={true} onClose={onClose} title={tr`Criar novo contato`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Nome
+              <Trans>Nome</Trans>
             </label>
             <input
               type="text"
@@ -148,7 +151,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
           </div>
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Sobrenome
+              <Trans>Sobrenome</Trans>
             </label>
             <input
               type="text"
@@ -162,7 +165,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            E-mail
+            <Trans>E-mail</Trans>
           </label>
           <input
             type="email"
@@ -175,7 +178,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Telefone
+            <Trans>Telefone</Trans>
           </label>
           <input
             type="text"
@@ -188,7 +191,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Empresa
+            <Trans>Empresa</Trans>
           </label>
           <input
             type="text"
@@ -201,7 +204,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Cargo
+            <Trans>Cargo</Trans>
           </label>
           <input
             type="text"
@@ -241,12 +244,13 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Etiquetas (separadas por vírgula)
+            <Trans>Etiquetas (separadas por vírgula)</Trans>
           </label>
           <input
             type="text"
             value={tags}
             onChange={(e) => setTags(e.target.value)}
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
             placeholder="cliente, vip, parceiro"
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
@@ -257,7 +261,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
         {requiredFields.length > 0 && (
           <div className="space-y-3">
             <div className="text-sm font-semibold text-text-primary border-t border-border pt-3">
-              Campos obrigatórios
+              <Trans>Campos obrigatórios</Trans>
             </div>
             <CustomFieldsRenderer
               fieldDefinitions={requiredFields}
@@ -280,7 +284,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
             ) : (
               <ChevronDown size={16} />
             )}
-            Mais campos
+            <Trans>Mais campos</Trans>
           </button>
         </div>
 
@@ -288,7 +292,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
           <div className="space-y-4 animate-in fade-in duration-200">
             {/* Social Section */}
             <div className="space-y-3">
-              <div className="text-sm font-semibold text-text-primary">Redes sociais</div>
+              <div className="text-sm font-semibold text-text-primary"><Trans>Redes sociais</Trans></div>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1">
                   LinkedIn
@@ -345,11 +349,11 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
             {/* Location Section */}
             <div className="space-y-3">
-              <div className="text-sm font-semibold text-text-primary">Localização</div>
+              <div className="text-sm font-semibold text-text-primary"><Trans>Localização</Trans></div>
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                    Cidade
+                    <Trans>Cidade</Trans>
                   </label>
                   <input
                     type="text"
@@ -361,7 +365,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
                 </div>
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                    Estado
+                    <Trans>Estado</Trans>
                   </label>
                   <input
                     type="text"
@@ -374,7 +378,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
               </div>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                  País
+                  <Trans>País</Trans>
                 </label>
                 <input
                   type="text"
@@ -388,15 +392,16 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
 
             {/* Professional Section */}
             <div className="space-y-3">
-              <div className="text-sm font-semibold text-text-primary">Dados profissionais</div>
+              <div className="text-sm font-semibold text-text-primary"><Trans>Dados profissionais</Trans></div>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                  Ramo de atividade
+                  <Trans>Ramo de atividade</Trans>
                 </label>
                 <input
                   type="text"
                   value={industry}
                   onChange={(e) => setIndustry(e.target.value)}
+                  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                   placeholder="Tecnologia, Saúde, etc."
                   className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
                   style={{ fontSize: "16px" }}
@@ -404,7 +409,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
               </div>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                  Tamanho da empresa
+                  <Trans>Tamanho da empresa</Trans>
                 </label>
                 <select
                   value={companySize}
@@ -412,12 +417,12 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
                   className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Selecionar…</option>
-                  <option value="1-10">1-10 funcionários</option>
-                  <option value="11-50">11-50 funcionários</option>
-                  <option value="51-200">51-200 funcionários</option>
-                  <option value="201-1000">201-1000 funcionários</option>
-                  <option value="1000+">1000+ funcionários</option>
+                  <option value="">{tr`Selecionar…`}</option>
+                  <option value="1-10">{tr`1-10 funcionários`}</option>
+                  <option value="11-50">{tr`11-50 funcionários`}</option>
+                  <option value="51-200">{tr`51-200 funcionários`}</option>
+                  <option value="201-1000">{tr`201-1000 funcionários`}</option>
+                  <option value="1000+">{tr`1000+ funcionários`}</option>
                 </select>
               </div>
               <div>
@@ -435,7 +440,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
               </div>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                  Site da empresa
+                  <Trans>Site da empresa</Trans>
                 </label>
                 <input
                   type="url"
@@ -458,7 +463,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
             size="md"
             className="flex-1"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -467,7 +472,7 @@ export function CreateContactModal({ organizationId, onClose }: CreateContactMod
             size="md"
             className="flex-1"
           >
-            {submitting ? "Criando..." : "Criar Contato"}
+            {submitting ? tr`Criando...` : tr`Criar Contato`}
           </Button>
         </div>
       </form>

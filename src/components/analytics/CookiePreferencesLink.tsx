@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { isAnalyticsConfigured, openConsentPreferences } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 
@@ -10,7 +11,7 @@ interface CookiePreferencesLinkProps {
  * "Preferências de cookies": reabre o aviso. Some sem `VITE_POSTHOG_KEY` (valor de build, então o HTML
  * pré-renderizado e o do navegador são iguais).
  */
-export function CookiePreferencesLink({ className, children = "Preferências de cookies" }: CookiePreferencesLinkProps) {
+export function CookiePreferencesLink({ className, children = t`Preferências de cookies` }: CookiePreferencesLinkProps) {
   if (!isAnalyticsConfigured()) return null;
   return (
     <button

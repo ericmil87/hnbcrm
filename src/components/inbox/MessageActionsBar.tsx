@@ -1,13 +1,15 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef } from "react";
 import type { KeyboardEvent, ReactNode, RefObject } from "react";
 import { Reply, Forward, FileText, ScanText, Languages, Copy, ClipboardCopy, History } from "lucide-react";
 import { Popover } from "@/components/ui/Popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { INSTAGRAM_REACTION_HINT } from "@/lib/channelCapabilities";
+import { instagramReactionHint } from "@/lib/channelCapabilities";
 
 // Reações são conteúdo do usuário: emoji unicode aqui é intencional (os
 // ícones da interface continuam lucide).
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
 export const QUICK_REACTIONS = ["👍", "❤️", "😂", "😮", "😢", "🙏"] as const;
 
 export interface CopyItem {
@@ -130,8 +132,8 @@ export function MessageActionsBar({
   };
 
   const items: ActionItem[] = [];
-  if (canInteract && onReply) items.push({ id: "reply", label: "Responder", icon: <Reply size={18} />, run: onReply });
-  if (canInteract && onForward) items.push({ id: "forward", label: "Encaminhar", icon: <Forward size={18} />, run: onForward });
+  if (canInteract && onReply) items.push({ id: "reply", label: t`Responder`, icon: <Reply size={18} />, run: onReply });
+  if (canInteract && onForward) items.push({ id: "forward", label: t`Encaminhar`, icon: <Forward size={18} />, run: onForward });
   if (onCopy)
     copyItems?.forEach((item, i) =>
       items.push({
@@ -141,13 +143,13 @@ export function MessageActionsBar({
         run: () => onCopy(item),
       })
     );
-  if (onTranscribe) items.push({ id: "transcribe", label: "Transcrever áudio", icon: <FileText size={18} />, run: onTranscribe });
-  if (onDescribeImage) items.push({ id: "vision", label: "Ler imagem", icon: <ScanText size={18} />, run: onDescribeImage });
-  if (onTranslate) items.push({ id: "translate", label: "Traduzir mesmo assim", icon: <Languages size={18} />, run: onTranslate });
+  if (onTranscribe) items.push({ id: "transcribe", label: t`Transcrever áudio`, icon: <FileText size={18} />, run: onTranscribe });
+  if (onDescribeImage) items.push({ id: "vision", label: t`Ler imagem`, icon: <ScanText size={18} />, run: onDescribeImage });
+  if (onTranslate) items.push({ id: "translate", label: t`Traduzir mesmo assim`, icon: <Languages size={18} />, run: onTranslate });
   if (onToggleHistory)
     items.push({
       id: "history",
-      label: historyOpen ? "Ocultar versões anteriores" : "Ver versões anteriores",
+      label: historyOpen ? t`Ocultar versões anteriores` : t`Ver versões anteriores`,
       icon: <History size={18} />,
       run: onToggleHistory,
     });
@@ -169,7 +171,7 @@ export function MessageActionsBar({
       <div
         ref={listRef}
         role="menu"
-        aria-label="Ações da mensagem"
+        aria-label={t`Ações da mensagem`}
         onKeyDown={onKeyDown}
         className={cn("py-1", isMobile && "pt-3")}
       >
@@ -188,7 +190,7 @@ export function MessageActionsBar({
                 role="menuitem"
                 tabIndex={-1}
                 onClick={select(() => onReact?.(emoji))}
-                aria-label={activeEmoji === emoji ? `Remover reação ${emoji}` : `Reagir com ${emoji}`}
+                aria-label={activeEmoji === emoji ? t`Remover reação ${emoji}` : t`Reagir com ${emoji}`}
                 aria-pressed={activeEmoji === emoji}
                 className={cn(
                   "flex size-11 items-center justify-center rounded-full text-2xl leading-none transition-transform md:size-9 md:text-xl",
@@ -199,7 +201,7 @@ export function MessageActionsBar({
                 {emoji}
               </button>
             ))}
-            {reactionEmojis && <span className="px-2 text-caption text-text-secondary">{INSTAGRAM_REACTION_HINT}</span>}
+            {reactionEmojis && <span className="px-2 text-caption text-text-secondary">{instagramReactionHint()}</span>}
           </div>
         )}
         {items.map((item) => (

@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { mutationErrorMessage } from "@/lib/errors";
 import { MAYBE_DELIVERED_ACK, retrySuccessText } from "@/lib/messageDelivery";
+import { t } from "@lingui/core/macro";
 
 /** O que o hook precisa saber da mensagem. */
 interface RetryTarget {
@@ -37,7 +38,7 @@ export function useRetryDelivery() {
         else if (res.reason === "maybe_delivered" && !maybeDeliveredAck) setAckFor(messageId);
         else toast.error(res.message);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível reenviar a mensagem."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível reenviar a mensagem.`));
       } finally {
         setRetryingIds((prev) => {
           const next = new Set(prev);

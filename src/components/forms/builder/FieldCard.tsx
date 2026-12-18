@@ -20,6 +20,8 @@ import {
   Star,
 } from "lucide-react";
 import type { FormField } from "./types";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface FieldCardProps {
   field: FormField;
@@ -45,22 +47,22 @@ const FIELD_ICONS: Record<FormField["type"], React.ElementType> = {
   rating: Star,
 };
 
-const FIELD_LABELS: Record<FormField["type"], string> = {
-  text: "Texto",
-  email: "E-mail",
-  phone: "Telefone",
-  number: "Número",
-  select: "Seleção",
-  textarea: "Área de Texto",
-  checkbox: "Checkbox",
-  date: "Data",
-  radio: "Radio",
-  url: "URL",
-  hidden: "Oculto",
-  heading: "Título",
-  divider: "Divisor",
-  rating: "Avaliação",
-};
+const FIELD_LABELS: Record<FormField["type"], string> = defineCopy(() => ({
+  text: t`Texto`,
+  email: t`E-mail`,
+  phone: t`Telefone`,
+  number: t`Número`,
+  select: t`Seleção`,
+  textarea: t`Área de Texto`,
+  checkbox: t`Checkbox`,
+  date: t`Data`,
+  radio: t`Radio`,
+  url: t`URL`,
+  hidden: t`Oculto`,
+  heading: t`Título`,
+  divider: t`Divisor`,
+  rating: t`Avaliação`,
+}));
 
 export function FieldCard({ field, isSelected, onSelect, onDelete }: FieldCardProps) {
   const {
@@ -78,6 +80,7 @@ export function FieldCard({ field, isSelected, onSelect, onDelete }: FieldCardPr
   };
 
   const Icon = FIELD_ICONS[field.type];
+  const rotuloCampo = field.label;
 
   return (
     <div
@@ -98,7 +101,7 @@ export function FieldCard({ field, isSelected, onSelect, onDelete }: FieldCardPr
       <button
         {...attributes}
         {...listeners}
-        aria-label="Arrastar campo"
+        aria-label={t`Arrastar campo`}
         onClick={(e) => e.stopPropagation()}
         className={cn(
           "flex-shrink-0 p-1 -ml-1 rounded touch-none",
@@ -125,7 +128,7 @@ export function FieldCard({ field, isSelected, onSelect, onDelete }: FieldCardPr
       {/* Required badge */}
       {field.isRequired && (
         <span
-          aria-label="Obrigatório"
+          aria-label={t`Obrigatório`}
           className="flex-shrink-0 text-semantic-error text-[13px] font-bold leading-none"
         >
           *
@@ -134,7 +137,7 @@ export function FieldCard({ field, isSelected, onSelect, onDelete }: FieldCardPr
 
       {/* Delete button — appears on hover or when selected */}
       <button
-        aria-label={`Remover campo ${field.label}`}
+        aria-label={t`Remover campo ${rotuloCampo}`}
         onClick={(e) => {
           e.stopPropagation();
           onDelete();

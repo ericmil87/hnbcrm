@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 import { useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -30,17 +32,19 @@ export interface ConectarCanalViewProps {
  */
 export function ConectarCanalView({ note, compact, connected, connectCard, modeChoice }: ConectarCanalViewProps) {
   return (
-    <BlockCard title="Conectar o WhatsApp" icon={MessageCircle} note={compact ? undefined : note}>
+    <BlockCard title={t`Conectar o WhatsApp`} icon={MessageCircle} note={compact ? undefined : note}>
       {!connected && (
         <div className="space-y-2">
           <p className="text-text-secondary">
-            Você escolhe como conectar: pelo WhatsApp oficial (Meta), que é o recomendado, ou por QR code, lendo o código no celular.
+            <Trans>Você escolhe como conectar: pelo WhatsApp oficial (Meta), que é o recomendado, ou por QR code, lendo o código no celular.</Trans>
           </p>
           <p className="flex items-start gap-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
             <TriangleAlert className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
             <span>
-              Por QR code a conexão não é aprovada pela Meta: o número pode ser banido. Use um número dedicado, nunca o principal do
-              seu negócio. Você confirma isso antes de conectar.
+              <Trans>
+                Por QR code a conexão não é aprovada pela Meta: o número pode ser banido. Use um número dedicado, nunca o principal do
+                seu negócio. Você confirma isso antes de conectar.
+              </Trans>
             </span>
           </p>
           {connectCard}
@@ -50,7 +54,7 @@ export function ConectarCanalView({ note, compact, connected, connectCard, modeC
         <div className="space-y-3">
           <p role="status" className="flex items-center gap-1.5 font-medium text-text-primary">
             <CheckCircle2 className="size-4 text-semantic-success" aria-hidden="true" />
-            Número conectado.
+            <Trans>Número conectado.</Trans>
           </p>
           {modeChoice}
         </div>
@@ -63,6 +67,9 @@ export function ConectarCanalView({ note, compact, connected, connectCard, modeC
 function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> }) {
   const profile = useAttendantProfile(organizationId);
   const attendant = profile.attendant;
+  const suggestLabel = VOCAB.attendant.modeSuggest;
+  const autoLabel = VOCAB.attendant.modeAuto;
+  const classifyLabel = VOCAB.attendant.modeClassify;
   const metrics = useQuery(
     api.aiSettings.getAttendantMetrics,
     attendant && profile.status?.active ? { organizationId, agentMemberId: attendant._id } : "skip"
@@ -70,7 +77,7 @@ function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> })
   if (!attendant || !profile.status?.active) {
     return (
       <p className="text-text-secondary">
-        Quando o atendente estiver ativo, ele começa em {VOCAB.attendant.modeSuggest}: ele escreve e a sua equipe revisa.
+        <Trans>Quando o atendente estiver ativo, ele começa em {suggestLabel}: ele escreve e a sua equipe revisa.</Trans>
       </p>
     );
   }
@@ -78,8 +85,10 @@ function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> })
   if (attendant.agentProfile.mode === "classify") {
     return (
       <p className="text-text-secondary">
-        Seu atendente está em {VOCAB.attendant.modeClassify}: a IA classifica o lead e move de etapa, e quem responde é a
-        equipe. Dá para mudar em Configurações.
+        <Trans>
+          Seu atendente está em {classifyLabel}: a IA classifica o lead e move de etapa, e quem responde é a equipe. Dá para mudar em
+          Configurações.
+        </Trans>
       </p>
     );
   }
@@ -87,17 +96,17 @@ function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> })
   const change = async (next: AttendantMode) => {
     try {
       await profile.save(modeToPatch(next));
-      toast.success(next === "suggest" ? `Voltou para ${VOCAB.attendant.modeSuggest}` : `${VOCAB.attendant.modeAuto} ativado`);
+      toast.success(next === "suggest" ? t`Voltou para ${suggestLabel}` : t`${autoLabel} ativado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível alterar o modo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível alterar o modo.`));
     }
   };
   return (
     <div className="space-y-2">
       <p className="text-text-secondary">
         {mode === "autopilot"
-          ? `${VOCAB.attendant.modeAuto} está ligado: as respostas saem sem revisão.`
-          : `Seu atendente começa em ${VOCAB.attendant.modeSuggest}: nada sai sozinho para um cliente. Você pode mudar depois de conhecer o jeito dele.`}
+          ? t`${autoLabel} está ligado: as respostas saem sem revisão.`
+          : t`Seu atendente começa em ${suggestLabel}: nada sai sozinho para um cliente. Você pode mudar depois de conhecer o jeito dele.`}
       </p>
       <AttendantModeSwitch
         value={mode}
@@ -111,10 +120,10 @@ function ModeChoice({ organizationId }: { organizationId: Id<"organizations"> })
         onEarlyAutopilot={async () => {
           try {
             await profile.save(modeToPatch("autopilot"), { autopilotRiskAck: true });
-            toast.success(`${VOCAB.attendant.modeAuto} ativado antes da hora. As respostas saem sem revisão`);
+            toast.success(t`${autoLabel} ativado antes da hora. As respostas saem sem revisão`);
             return true;
           } catch (e) {
-            toast.error(mutationErrorMessage(e, `Não foi possível ativar ${VOCAB.attendant.modeAuto}.`));
+            toast.error(mutationErrorMessage(e, t`Não foi possível ativar ${autoLabel}.`));
             return false;
           }
         }}

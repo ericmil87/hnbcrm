@@ -1,13 +1,15 @@
 import { FEATURE_STATUS_LABEL, type FeatureStatus } from "../featuresCatalog";
 import { FeatureStatusBadge } from "./FeatureStatusBadge";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
 
-const LEGEND: readonly { status: FeatureStatus; text: string }[] = [
-  { status: "pronto", text: "funcionando hoje" },
-  { status: "opcional", text: "pronto, mas vem desligado: o administrador liga" },
-  { status: "em-liberacao", text: "funciona, aguardando aprovação de terceiros" },
-  { status: "em-breve", text: "planejado, ainda não disponível" },
-  { status: "no-radar", text: "em estudo, sem data" },
-];
+const LEGEND: readonly { status: FeatureStatus; text: string }[] = defineCopy(() => [
+  { status: "pronto", text: t`funcionando hoje` },
+  { status: "opcional", text: t`pronto, mas vem desligado: o administrador liga` },
+  { status: "em-liberacao", text: t`funciona, aguardando aprovação de terceiros` },
+  { status: "em-breve", text: t`planejado, ainda não disponível` },
+  { status: "no-radar", text: t`em estudo, sem data` },
+]);
 
 /** Legenda das cinco situações. "Pronto" aparece com o rótulo em texto, já que não tem selo nas listas. */
 export function FeatureStatusLegend() {

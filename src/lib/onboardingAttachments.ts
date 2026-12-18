@@ -6,6 +6,7 @@
  *
  * Tetos iguais aos de `convex/onboardingChat.ts` (PDF 20 MB, imagem 5 MB, áudio 2 MB).
  */
+import { t } from "@lingui/core/macro";
 import { ONBOARDING_AUDIO_MAX_BYTES, ONBOARDING_IMAGE_MAX_BYTES, ONBOARDING_PDF_MAX_BYTES } from "../../convex/lib/onboardingLimits";
 import type { OnboardingAttachment, OnboardingErrorCode } from "./onboardingStream";
 
@@ -40,17 +41,17 @@ function mb(bytes: number): string {
 /** Endereço do site/Instagram: só `https://`, sem credenciais, com domínio. */
 export function validateAttachmentUrl(raw: string): AttachmentCheck<{ url: string }> {
   const value = raw.trim();
-  if (!value) return { ok: false, message: "Cole o endereço do site ou do Instagram." };
-  if (value.length > ATTACHMENT_URL_MAX) return { ok: false, message: "O endereço é longo demais." };
-  if (!/^https:\/\//i.test(value)) return { ok: false, message: "Use um endereço que comece com https://" };
+  if (!value) return { ok: false, message: t`Cole o endereço do site ou do Instagram.` };
+  if (value.length > ATTACHMENT_URL_MAX) return { ok: false, message: t`O endereço é longo demais.` };
+  if (!/^https:\/\//i.test(value)) return { ok: false, message: t`Use um endereço que comece com https://` };
   let u: URL;
   try {
     u = new URL(value);
   } catch {
-    return { ok: false, message: "Esse endereço não parece válido. Confira e tente de novo." };
+    return { ok: false, message: t`Esse endereço não parece válido. Confira e tente de novo.` };
   }
   if (u.username || u.password || !u.hostname.includes(".")) {
-    return { ok: false, message: "Esse endereço não parece válido. Confira e tente de novo." };
+    return { ok: false, message: t`Esse endereço não parece válido. Confira e tente de novo.` };
   }
   return { ok: true, url: u.toString() };
 }
@@ -65,29 +66,31 @@ export function validateAttachmentFile(
   kind: Exclude<FileAttachmentKind, "audio">,
   file: { name: string; type: string; size: number }
 ): AttachmentCheck<{ mimeType: string }> {
-  if (file.size <= 0) return { ok: false, message: "O arquivo está vazio." };
+  if (file.size <= 0) return { ok: false, message: t`O arquivo está vazio.` };
   const type = file.type.split(";")[0].trim().toLowerCase();
   const ext = extensionOf(file.name);
   let mimeType: string | null = null;
   if (kind === "pdf") {
     if (type === "application/pdf" || (!type && ext === "pdf")) mimeType = "application/pdf";
-    if (!mimeType) return { ok: false, message: "Envie um arquivo PDF." };
+    if (!mimeType) return { ok: false, message: t`Envie um arquivo PDF.` };
   } else {
     if (IMAGE_MIMES.has(type)) mimeType = type;
     else if (!type && IMAGE_BY_EXT[ext]) mimeType = IMAGE_BY_EXT[ext];
-    if (!mimeType) return { ok: false, message: "Envie uma imagem JPG, PNG ou WebP." };
+    if (!mimeType) return { ok: false, message: t`Envie uma imagem JPG, PNG ou WebP.` };
   }
   if (file.size > ATTACHMENT_MAX_BYTES[kind]) {
-    return { ok: false, message: `Arquivo grande demais (até ${mb(ATTACHMENT_MAX_BYTES[kind])}).` };
+    const limite = mb(ATTACHMENT_MAX_BYTES[kind]);
+    return { ok: false, message: t`Arquivo grande demais (até ${limite}).` };
   }
   return { ok: true, mimeType };
 }
 
 /** Tamanho da gravação de voz (áudio ≤ 2 MB). */
 export function validateVoiceSize(size: number): AttachmentCheck {
-  if (size <= 0) return { ok: false, message: "A gravação ficou vazia. Grave de novo." };
+  if (size <= 0) return { ok: false, message: t`A gravação ficou vazia. Grave de novo.` };
   if (size > ATTACHMENT_MAX_BYTES.audio) {
-    return { ok: false, message: `Áudio grande demais (até ${mb(ATTACHMENT_MAX_BYTES.audio)}, uns 3 minutos). Grave de novo, mais curto.` };
+    const limite = mb(ATTACHMENT_MAX_BYTES.audio);
+    return { ok: false, message: t`Áudio grande demais (até ${limite}, uns 3 minutos). Grave de novo, mais curto.` };
   }
   return { ok: true };
 }
@@ -102,16 +105,21 @@ export function attachmentTurnLabel(draft: AttachmentDraft): string {
   switch (draft.kind) {
     case "url":
       try {
-        return `Link: ${new URL(draft.url).host}`;
+        const host = new URL(draft.url).host;
+        return t`Link: ${host}`;
       } catch {
-        return "Link do site";
+        return t`Link do site`;
       }
-    case "pdf":
-      return `PDF: ${draft.name}`;
-    case "image":
-      return `Imagem: ${draft.name}`;
+    case "pdf": {
+      const nome = draft.name;
+      return t`PDF: ${nome}`;
+    }
+    case "image": {
+      const nome = draft.name;
+      return t`Imagem: ${nome}`;
+    }
     case "audio":
-      return "Áudio gravado";
+      return t`Áudio gravado`;
   }
 }
 
@@ -168,4 +176,4 @@ export function gateForErrorCode(code: OnboardingErrorCode | null | undefined): 
   return null;
 }
 
-export const UPLOAD_ERROR_MESSAGE = "Não foi possível enviar o arquivo. Confira a internet e tente de novo.";
+export const uploadErrorMessage = () => t`Não foi possível enviar o arquivo. Confira a internet e tente de novo.`;

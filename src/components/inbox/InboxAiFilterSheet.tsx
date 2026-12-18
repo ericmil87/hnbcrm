@@ -1,6 +1,7 @@
 import { InboxChoiceList } from "@/components/inbox/InboxChoiceList";
 import { Modal } from "@/components/ui/Modal";
 import { AI_FILTER_LABEL, type InboxAiFilter } from "@/lib/inboxState";
+import { t } from "@lingui/core/macro";
 
 interface InboxAiFilterSheetProps {
   open: boolean;
@@ -16,11 +17,11 @@ export function InboxAiFilterSheet({ open, onClose, value, onChoose }: InboxAiFi
     onClose();
   };
   return (
-    <Modal open={open} onClose={onClose} title="Filtrar por Atendente IA">
+    <Modal open={open} onClose={onClose} title={t`Filtrar por Atendente IA`}>
       <InboxChoiceList
-        ariaLabel="Atendente IA"
+        ariaLabel={t`Atendente IA`}
         choices={[
-          { id: "all", label: "Todas as conversas", selected: !value },
+          { id: "all", label: t`Todas as conversas`, selected: !value },
           { id: "on", label: AI_FILTER_LABEL.on, selected: value === "on" },
           { id: "off", label: AI_FILTER_LABEL.off, selected: value === "off" },
         ]}

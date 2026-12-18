@@ -18,6 +18,9 @@ import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGua
 import { teamLanguageLabel } from "@/lib/translationRules";
 import { track } from "@/lib/analytics";
 import { trackAfter } from "@/lib/analytics/after";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // v4.2: proposedActions estruturadas (aprováveis, uma a uma). Rascunhos
 // antigos ainda guardam string[] — sem checkbox, apenas informativo.
@@ -55,12 +58,14 @@ type AiDraftMeta = {
 
 // Atalhos de coaching — clicar preenche o campo, o humano ainda pode editar
 // antes de mandar reescrever.
-const INSTRUCTION_CHIPS: { label: string; instruction: string }[] = [
-  { label: "Mais formal", instruction: "Reescreva com um tom mais formal." },
-  { label: "Mais curto", instruction: "Deixe a resposta mais curta e direta." },
-  { label: "Mais caloroso", instruction: "Deixe o tom mais caloroso e próximo do cliente." },
-  { label: "Oferecer alternativa", instruction: "Ofereça uma alternativa ao cliente." },
-];
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
+const INSTRUCTION_CHIPS: { label: string; instruction: string }[] = defineCopy(() => [
+  { label: t`Mais formal`, instruction: "Reescreva com um tom mais formal." },
+  { label: t`Mais curto`, instruction: "Deixe a resposta mais curta e direta." },
+  { label: t`Mais caloroso`, instruction: "Deixe o tom mais caloroso e próximo do cliente." },
+  { label: t`Oferecer alternativa`, instruction: "Ofereça uma alternativa ao cliente." },
+]);
+/* eslint-enable lingui/no-unlocalized-strings */
 
 const MAX_INSTRUCTION_CHARS = 2000;
 
@@ -77,18 +82,24 @@ function isStructuredAction(action: ProposedAction): action is ProposedActionStr
 function actionLabel(raw: string): string {
   const name = raw.split("(")[0];
   const labels: Record<string, string> = {
-    moveThisLead: "Mover o lead de etapa",
-    scheduleFollowUp: "Agendar follow-up",
-    qualifyThisLead: "Atualizar qualificação BANT",
-    requestHandoff: "Repassar para humano",
+    moveThisLead: t`Mover o lead de etapa`,
+    scheduleFollowUp: t`Agendar follow-up`,
+    qualifyThisLead: t`Atualizar qualificação BANT`,
+    requestHandoff: t`Repassar para humano`,
   };
   const label = labels[name] ?? name;
   const argsMatch = raw.match(/\((.*)\)$/);
   if (argsMatch) {
     try {
       const args = JSON.parse(argsMatch[1]);
-      if (typeof args.stageName === "string") return `${label}: "${args.stageName}"`;
-      if (typeof args.title === "string") return `${label}: "${args.title}"`;
+      if (typeof args.stageName === "string") {
+        const nome = args.stageName;
+        return t`${label}: "${nome}"`;
+      }
+      if (typeof args.title === "string") {
+        const nome = args.title;
+        return t`${label}: "${nome}"`;
+      }
     } catch {
       // argumentos ilegíveis — mostra só o rótulo
     }
@@ -146,6 +157,10 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
   // enviar, editar e enviar, ou descartar —, e mostrar um campo "Instruir a IA"
   // que só devolve erro seria pior que não mostrar nada.
   const isGroupDraft = (message.metadata as { groupAgent?: boolean } | undefined)?.groupAgent === true;
+  const rascunho = VOCAB.attendant.draft;
+  const instrucaoAplicada = draft.instruction;
+  const confianca = typeof draft.confidence === "number" ? Math.round(draft.confidence * 100) : 0;
+  const idiomaEquipe = draft.translatedText ? teamLanguageLabel(draft.translatedTo) : "";
 
   const handleSend = async (text?: string) => {
     setBusy(true);
@@ -156,10 +171,10 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
         ...(text !== undefined ? { editedText: text } : {}),
         ...(actionIndexes ? { actionIndexes } : {}),
       });
-      toast.success("Resposta enviada");
+      toast.success(t`Resposta enviada`);
       setEditing(false);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível enviar. Tente de novo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível enviar. Tente de novo.`));
     } finally {
       setBusy(false);
     }
@@ -169,9 +184,9 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
     setBusy(true);
     try {
       await discardDraft({ draftMessageId: message._id as Id<"messages"> });
-      toast.success("Resposta sugerida descartada");
+      toast.success(t`Resposta sugerida descartada`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível descartar. Tente de novo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível descartar. Tente de novo.`));
     } finally {
       setBusy(false);
     }
@@ -189,22 +204,22 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
       });
       setInstruction("");
       track("ai_draft_requested");
-      toast.success("Instrução enviada. A IA está reescrevendo…");
+      toast.success(t`Instrução enviada. A IA está reescrevendo…`);
     } catch (e) {
       setRegenerating(false);
-      toast.error(mutationErrorMessage(e, "Não foi possível pedir uma nova versão. Tente de novo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível pedir uma nova versão. Tente de novo.`));
     }
   };
 
   if (resolved) {
     const resolvedLabel =
       draft.status === "discarded"
-        ? "Resposta sugerida descartada"
+        ? t`Resposta sugerida descartada`
         : draft.status === "revised"
-          ? "Substituída por nova versão (instrução da equipe)"
+          ? t`Substituída por nova versão (instrução da equipe)`
           : draft.status === "sent_edited"
-            ? "Resposta sugerida enviada (editada)"
-            : "Resposta sugerida enviada";
+            ? t`Resposta sugerida enviada (editada)`
+            : t`Resposta sugerida enviada`;
     return (
       <div className="flex justify-end">
         <div className="flex flex-col items-end gap-1.5 max-w-md">
@@ -242,20 +257,20 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
         {draft.followUpId && (
           <div className="flex items-center gap-1.5 px-4 pt-3 text-caption font-medium text-ai-300/80">
             <Bot size={11} className="shrink-0" />
-            Follow-up agendado: resposta sugerida
+            <Trans>Follow-up agendado: resposta sugerida</Trans>
           </div>
         )}
         <div className="flex flex-wrap items-center gap-2 px-4 pt-3">
           <Sparkles size={14} className="text-ai-400 shrink-0" />
           <span className="flex-1 min-w-0 text-xs font-medium text-ai-300">
-            {VOCAB.attendant.draft} · aguardando sua revisão
+            <Trans>{rascunho} · aguardando sua revisão</Trans>
           </span>
           {typeof draft.confidence === "number" && (
             <span
               className="ml-auto shrink-0 rounded-full bg-ai-500/15 px-2 py-0.5 text-caption font-medium text-ai-300 tabular-nums"
-              title="Confiança que a IA declarou nesta resposta"
+              title={t`Confiança que a IA declarou nesta resposta`}
             >
-              confiança {Math.round(draft.confidence * 100)}%
+              <Trans>confiança {confianca}%</Trans>
             </span>
           )}
         </div>
@@ -263,13 +278,13 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
         <div className="px-4 py-3">
           {draft.instruction && (
             <p className="mb-1.5 text-xs italic text-text-muted truncate" title={draft.instruction}>
-              Instrução aplicada: "{draft.instruction}"
+              <Trans>Instrução aplicada: "{instrucaoAplicada}"</Trans>
             </p>
           )}
           {draft.attachments && draft.attachments.length > 0 && (
             <p className="mb-1.5 flex items-center gap-1 text-xs text-text-muted">
               <Paperclip size={12} className="shrink-0" aria-hidden="true" />
-              Imagem anexada (flyer da agenda). Vai junto, com o texto como legenda.
+              <Trans>Imagem anexada (flyer da agenda). Vai junto, com o texto como legenda.</Trans>
             </p>
           )}
           {editing ? (
@@ -298,8 +313,8 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                 >
                   <Languages size={12} aria-hidden="true" />
                   {showTeamVersion
-                    ? "Ver o que será enviado"
-                    : `Ver em ${teamLanguageLabel(draft.translatedTo)}`}
+                    ? t`Ver o que será enviado`
+                    : t`Ver em ${idiomaEquipe}`}
                 </button>
               )}
             </>
@@ -308,7 +323,7 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
           {proposedActions.length > 0 && (
             <div className="mt-3 pt-3 border-t border-border">
               <p className="text-xs text-text-muted mb-1.5">
-                {hasStructuredActions ? "Ações que a IA faria — desmarque o que não quer executar:" : "Movimentos que a IA faria:"}
+                {hasStructuredActions ? t`Ações que a IA faria — desmarque o que não quer executar:` : t`Movimentos que a IA faria:`}
               </p>
               <ul className="space-y-1.5">
                 {proposedActions.map((action, i) =>
@@ -338,11 +353,11 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
           {regenerating ? (
             <p className="flex items-center gap-2 text-xs text-text-secondary">
               <Spinner size="sm" />
-              IA reescrevendo a resposta sugerida…
+              <Trans>IA reescrevendo a resposta sugerida…</Trans>
             </p>
           ) : (
             <>
-              <p className="text-xs font-medium text-text-secondary mb-2">Instruir a IA</p>
+              <p className="text-xs font-medium text-text-secondary mb-2"><Trans>Instruir a IA</Trans></p>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {INSTRUCTION_CHIPS.map((chip) => (
                   <button
@@ -367,8 +382,8 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                       void handleRegenerate();
                     }
                   }}
-                  placeholder={'Instrua a IA: "ofereça 10% de desconto e pergunte o prazo"'}
-                  aria-label="Instrução para a IA reescrever a resposta sugerida"
+                  placeholder={t`Instrua a IA: "ofereça 10% de desconto e pergunte o prazo"`}
+                  aria-label={t`Instrução para a IA reescrever a resposta sugerida`}
                   className="min-w-0 flex-1 h-10 px-3 rounded-lg bg-surface-raised border border-border-strong text-text-primary placeholder:text-text-muted text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 />
                 <Button
@@ -380,7 +395,7 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                   className="shrink-0"
                 >
                   <RefreshCw size={14} className="mr-1.5" />
-                  Regenerar
+                  <Trans>Regenerar</Trans>
                 </Button>
               </div>
             </>
@@ -402,12 +417,12 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                 className="flex-1"
               >
                 <Check size={14} className="mr-1.5" />
-                Enviar editado
+                <Trans>Enviar editado</Trans>
               </Button>
               <Button
                 variant="secondary"
                 disabled={busy || regenerating}
-                aria-label="Cancelar edição"
+                aria-label={t`Cancelar edição`}
                 onClick={() => {
                   setEditing(false);
                   setEditedText(message.content);
@@ -424,7 +439,7 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                 className="flex-1"
               >
                 <Send size={14} className="mr-1.5" />
-                Enviar
+                <Trans>Enviar</Trans>
               </Button>
               <Button
                 variant="secondary"
@@ -432,12 +447,12 @@ export function AiDraftCard({ message }: { message: InboxMessage }) {
                 onClick={() => setEditing(true)}
               >
                 <Pencil size={14} className="mr-1.5" />
-                Editar
+                <Trans>Editar</Trans>
               </Button>
               <Button
                 variant="ghost"
                 disabled={busy || regenerating}
-                aria-label="Descartar resposta sugerida"
+                aria-label={t`Descartar resposta sugerida`}
                 onClick={() => void handleDiscard()}
               >
                 <Trash2 size={14} />
@@ -541,7 +556,7 @@ function AiInstructionForm({
       <div className="flex justify-end gap-2">
         {/* type="button" obrigatório: o popover pode abrir dentro de um form */}
         <Button type="button" variant="ghost" size="sm" onClick={onClose}>
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
         <Button type="button" size="sm" onClick={() => onSubmit(trimmed || undefined)}>
           {submitLabel}
@@ -584,9 +599,9 @@ export function ReturnToAiButton({
         { conversationId, name: contactName },
         () => returnToAi({ conversationId, ...(instruction ? { instruction } : {}) }),
         {
-          loading: "Devolvendo…",
-          success: "Conversa devolvida à IA",
-          error: "Não foi possível devolver à IA. Tente de novo.",
+          loading: t`Devolvendo…`,
+          success: t`Conversa devolvida à IA`,
+          error: t`Não foi possível devolver à IA. Tente de novo.`,
         }
       )
       .then((ok) => {
@@ -607,7 +622,7 @@ export function ReturnToAiButton({
           onClick={() => setOpen((v) => !v)}
         >
           <Sparkles size={14} className="mr-1.5" />
-          Devolver à IA
+          <Trans>Devolver à IA</Trans>
         </Button>
       ) : (
         <button
@@ -618,15 +633,15 @@ export function ReturnToAiButton({
           onClick={() => setOpen((v) => !v)}
           className="text-xs text-brand-500 hover:text-brand-400 font-medium"
         >
-          Devolver à IA
+          <Trans>Devolver à IA</Trans>
         </button>
       )}
       <AiInstructionPopover
         open={open}
         anchor={anchorRef}
-        title="Devolver a conversa à IA"
-        placeholder='Instrução para a IA (opcional): responda o que ela precisa — ex. "o Pix é financeiro@empresa.com e o valor é R$ 150" — ou peça uma ação: "faça follow-up amanhã"'
-        submitLabel="Devolver"
+        title={t`Devolver a conversa à IA`}
+        placeholder={t`Instrução para a IA (opcional): responda o que ela precisa — ex. "o Pix é financeiro@empresa.com e o valor é R$ 150" — ou peça uma ação: "faça follow-up amanhã"`}
+        submitLabel={t`Devolver`}
         onSubmit={submit}
         onClose={() => setOpen(false)}
       />
@@ -661,9 +676,9 @@ export function AiConversationControls({
     const request = requestDraft({ conversationId, ...(instruction ? { instruction } : {}) });
     trackAfter(request, "ai_draft_requested");
     toast.promise(request, {
-      loading: "Pedindo à IA…",
-      success: "Pedido enviado. A IA vai propor uma resposta",
-      error: (e) => mutationErrorMessage(e, "Não foi possível pedir a sugestão. Tente de novo."),
+      loading: t`Pedindo à IA…`,
+      success: t`Pedido enviado. A IA vai propor uma resposta`,
+      error: (e) => mutationErrorMessage(e, t`Não foi possível pedir a sugestão. Tente de novo.`),
     });
   };
 
@@ -678,7 +693,7 @@ export function AiConversationControls({
         )}
       >
         <Sparkles size={12} />
-        {paused ? "IA pausada" : "IA ativa"}
+        {paused ? t`IA pausada` : t`IA ativa`}
       </span>
       {paused ? (
         <ReturnToAiButton conversationId={conversationId} />
@@ -688,14 +703,14 @@ export function AiConversationControls({
             type="button"
             onClick={() =>
               toast.promise(assumeConversation({ conversationId }), {
-                loading: "Assumindo…",
-                success: "Conversa assumida. IA pausada",
-                error: (e) => mutationErrorMessage(e, "Não foi possível assumir a conversa. Tente de novo."),
+                loading: t`Assumindo…`,
+                success: t`Conversa assumida. IA pausada`,
+                error: (e) => mutationErrorMessage(e, t`Não foi possível assumir a conversa. Tente de novo.`),
               })
             }
             className="text-xs text-brand-500 hover:text-brand-400 font-medium"
           >
-            Assumir conversa
+            <Trans>Assumir conversa</Trans>
           </button>
           {!hasPendingDraft && (
             <>
@@ -708,14 +723,14 @@ export function AiConversationControls({
                 className="inline-flex items-center gap-1 text-xs text-brand-500 hover:text-brand-400 font-medium"
               >
                 <Sparkles size={12} />
-                Pedir resposta sugerida
+                <Trans>Pedir resposta sugerida</Trans>
               </button>
               <AiInstructionPopover
                 open={askOpen}
                 anchor={askRef}
-                title="Pedir uma sugestão de resposta"
-                placeholder="Instrução para a IA (opcional): ex. responda a última dúvida e proponha uma call"
-                submitLabel="Pedir"
+                title={t`Pedir uma sugestão de resposta`}
+                placeholder={t`Instrução para a IA (opcional): ex. responda a última dúvida e proponha uma call`}
+                submitLabel={t`Pedir`}
                 onSubmit={requestSuggestion}
                 onClose={() => setAskOpen(false)}
               />

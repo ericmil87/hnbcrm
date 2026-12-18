@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { Helmet } from "react-helmet-async";
@@ -5,7 +6,7 @@ import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/Button";
 import { Footer } from "@/components/landing/Footer";
 import { PricingSection } from "@/components/landing/pricing/PricingSection";
-import { SEO_DESCRIPTION, SEO_TITLE } from "@/components/landing/pricing/pricingCopy";
+import { seoDescription, SEO_TITLE } from "@/components/landing/pricing/pricingCopy";
 import { formatMoney } from "@/lib/format";
 import { buildPricingJsonLd } from "@/lib/pricingJsonLd";
 import { PLANS } from "../../convex/lib/plans";
@@ -21,7 +22,7 @@ export function PricingPage() {
     <div className="min-h-screen bg-surface-base text-text-primary">
       <SEO
         title={SEO_TITLE(from)}
-        description={SEO_DESCRIPTION}
+        description={seoDescription()}
         canonical={`${SITE_URL}/precos`}
       />
       <Helmet>
@@ -37,13 +38,13 @@ export function PricingPage() {
             <Link to="/">
               <Button variant="ghost" size="sm">
                 <ArrowLeft size={16} />
-                <span className="sm:hidden">Voltar</span>
-                <span className="hidden sm:inline">Voltar ao início</span>
+                <span className="sm:hidden"><Trans>Voltar</Trans></span>
+                <span className="hidden sm:inline"><Trans>Voltar ao início</Trans></span>
               </Button>
             </Link>
             <Link to="/entrar">
               <Button variant="ghost" size="sm">
-                Entrar
+                <Trans>Entrar</Trans>
               </Button>
             </Link>
           </div>

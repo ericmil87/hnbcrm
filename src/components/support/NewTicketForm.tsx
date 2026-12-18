@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
@@ -36,7 +38,7 @@ export function NewTicketForm({ draft, onChange, errors, attachments, onPickFile
     >
       <div>
         <Input
-          label="Assunto"
+          label={t`Assunto`}
           value={draft.subject}
           maxLength={SUPPORT_LIMITS.subjectMax}
           onChange={(e) => set({ subject: e.target.value })}
@@ -52,11 +54,11 @@ export function NewTicketForm({ draft, onChange, errors, attachments, onPickFile
         value={draft.category}
         onValueChange={(value) => set({ category: value as SupportCategory })}
         options={CATEGORY_OPTIONS}
-        placeholder="Escolha uma categoria"
+        placeholder={t`Escolha uma categoria`}
         error={errors.category}
       />
       <Textarea
-        label="Mensagem"
+        label={t`Mensagem`}
         value={draft.body}
         maxLength={SUPPORT_LIMITS.bodyMax}
         onChange={(e) => set({ body: e.target.value })}
@@ -65,20 +67,20 @@ export function NewTicketForm({ draft, onChange, errors, attachments, onPickFile
         autoGrow
       />
       <Checkbox
-        label="Isso está me impedindo de trabalhar"
+        label={t`Isso está me impedindo de trabalhar`}
         checked={draft.blockingWork}
         onChange={(e) => set({ blockingWork: e.target.checked })}
       />
       <SupportAttachmentPicker items={attachments} onPick={onPickFiles} onRemove={onRemoveFile} disabled={submitting} inputId="support-new-attach" />
       <p className="text-caption text-text-muted">
-        Enviamos junto dados técnicos (página, versão do app e navegador), nunca o conteúdo das suas conversas.
+        <Trans>Enviamos junto dados técnicos (página, versão do app e navegador), nunca o conteúdo das suas conversas.</Trans>
       </p>
       <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
         <Button type="button" variant="secondary" size="md" onClick={onCancel} disabled={submitting}>
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
         <Button type="submit" variant="primary" size="md" loading={submitting} disabled={uploading}>
-          Enviar chamado
+          <Trans>Enviar chamado</Trans>
         </Button>
       </div>
     </form>

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useState } from "react";
 import { useSearchParams } from "react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -67,10 +68,10 @@ function useOverageControl(
     setSaving(true);
     try {
       await setOverage({ organizationId, enabled: change.enabled, capBrl: change.capBrl });
-      toast.success(change.enabled ? "Excedente salvo" : "Excedente desligado");
+      toast.success(change.enabled ? t`Excedente salvo` : t`Excedente desligado`);
       setTyped(null);
     } catch (e) {
-      toast.error(errorText(e, "Não foi possível salvar o excedente."));
+      toast.error(errorText(e, t`Não foi possível salvar o excedente.`));
     } finally {
       setSaving(false);
       setPending(null);
@@ -88,7 +89,7 @@ function useOverageControl(
     capDirty,
     saving,
     confirmOpen: pending !== null,
-    confirmTitle: enabled ? "Salvar o novo teto?" : "Ligar o excedente?",
+    confirmTitle: enabled ? t`Salvar o novo teto?` : t`Ligar o excedente?`,
     confirmText: pending ? overageConfirmText(pending.capBrl, unit) : "",
     parsedCapBrl: parsed.ok ? parsed.capBrl : null,
     onCapInputChange: (v) => {

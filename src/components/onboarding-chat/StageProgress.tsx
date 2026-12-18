@@ -1,9 +1,15 @@
 import { Check } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import type { ProgressView } from "@/lib/onboardingChat";
 import { cn } from "@/lib/utils";
 
 export interface StageProgressProps {
   progress: ProgressView;
+}
+
+/** Frase do leitor de tela de uma etapa (a frase inteira em cada ramo). */
+function srAnuncio(label: string, state: string): string {
+  return state === "done" ? t`${label}: feito` : state === "current" ? t`${label}: etapa atual` : t`${label}: a fazer`;
 }
 
 /**
@@ -13,13 +19,16 @@ export interface StageProgressProps {
  * conta ou da organização mostra "Crie a sua conta".
  */
 export function StageProgress({ progress: p }: StageProgressProps) {
-  const heading = p.index === 0 ? p.label : p.complete ? "Configuração concluída" : `Etapa ${p.index} de ${p.total}: ${p.label}`;
+  const etapa = p.index;
+  const totalEtapas = p.total;
+  const nomeEtapa = p.label;
+  const heading = p.index === 0 ? p.label : p.complete ? t`Configuração concluída` : t`Etapa ${etapa} de ${totalEtapas}: ${nomeEtapa}`;
   return (
     <div className="shrink-0 bg-chat-header px-3 pb-2">
       <p className="pb-1 text-caption font-medium text-text-secondary">{heading}</p>
       <div
         role="progressbar"
-        aria-label="Progresso da configuração"
+        aria-label={t`Progresso da configuração`}
         aria-valuemin={0}
         aria-valuemax={p.total}
         aria-valuenow={p.complete ? p.total : p.index}
@@ -45,7 +54,7 @@ export function StageProgress({ progress: p }: StageProgressProps) {
                 <span className="truncate">{s.label}</span>
               </span>
               <span className="sr-only">
-                {s.label}: {s.state === "done" ? "feito" : s.state === "current" ? "etapa atual" : "a fazer"}
+                {srAnuncio(s.label, s.state)}
               </span>
             </li>
           ))}

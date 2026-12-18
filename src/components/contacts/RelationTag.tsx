@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { relationBadge } from "@/lib/contactRelationList";
 import { cn } from "@/lib/utils";
 
@@ -21,7 +22,7 @@ export function RelationTag({ relation, className }: RelationTagProps) {
       data-relation={badge.relation}
     >
       <span aria-hidden="true" className={cn("h-2 w-2 shrink-0 rounded-full", badge.dotClass)} />
-      <span className="sr-only">Tipo de contato: </span>
+      <span className="sr-only"><Trans>Tipo de contato: </Trans></span>
       {badge.label}
     </span>
   );

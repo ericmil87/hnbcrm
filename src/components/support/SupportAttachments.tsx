@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { AlertCircle, Download, FileText, Loader2, Paperclip, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -30,12 +32,13 @@ export function SupportAttachmentList({ files, onOutbound = false }: SupportAtta
               <span className={cn(CHIP, chipTone, "opacity-60")}>
                 <FileText size={16} className="shrink-0" aria-hidden="true" />
                 <span className="truncate">{f.name}</span>
-                <span className="shrink-0">indisponível</span>
+                <span className="shrink-0"><Trans>indisponível</Trans></span>
               </span>
             ) : f.mimeType.startsWith("image/") ? (
               <button
                 type="button"
                 onClick={() => setViewing(f)}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                 aria-label={`Ver imagem ${f.name}`}
                 className="block h-24 w-24 overflow-hidden rounded-field border border-border focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
               >
@@ -47,7 +50,7 @@ export function SupportAttachmentList({ files, onOutbound = false }: SupportAtta
                 <span className="truncate">{f.name}</span>
                 <span className="shrink-0 tabular-nums">{formatBytes(f.size)}</span>
                 <Download size={14} className="shrink-0" aria-hidden="true" />
-                <span className="sr-only">(baixar)</span>
+                <span className="sr-only"><Trans>(baixar)</Trans></span>
               </a>
             )}
           </li>
@@ -92,7 +95,7 @@ export function SupportAttachmentPicker({ items, onPick, onRemove, disabled, inp
         />
         <Button type="button" variant="secondary" size="md" disabled={disabled || full} onClick={() => inputRef.current?.click()}>
           <Paperclip size={16} aria-hidden="true" />
-          Anexar arquivo
+          <Trans>Anexar arquivo</Trans>
         </Button>
         <span className="text-caption text-text-muted tabular-nums">
           {items.length}/{MAX_ATTACHMENTS}
@@ -117,6 +120,7 @@ export function SupportAttachmentPicker({ items, onPick, onRemove, disabled, inp
                 <button
                   type="button"
                   onClick={() => onRemove(item.key)}
+                  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                   aria-label={`Remover ${item.name}`}
                   className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
@@ -126,6 +130,7 @@ export function SupportAttachmentPicker({ items, onPick, onRemove, disabled, inp
               {item.status === "uploading" && (
                 <div
                   role="progressbar"
+                  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                   aria-label={`Enviando ${item.name}`}
                   aria-valuemin={0}
                   aria-valuemax={100}

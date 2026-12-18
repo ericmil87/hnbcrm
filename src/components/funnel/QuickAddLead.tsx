@@ -6,6 +6,8 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { trackAfter } from "@/lib/analytics/after";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Quick Add Form Component
 export function QuickAddLead({
@@ -39,9 +41,9 @@ export function QuickAddLead({
       });
       trackAfter(created, "lead_created", { source: "quick_add" });
       await toast.promise(created, {
-        loading: "Criando lead…",
-        success: "Lead criado",
-        error: "Não foi possível criar o lead.",
+        loading: t`Criando lead…`,
+        success: t`Lead criado`,
+        error: t`Não foi possível criar o lead.`,
       }).unwrap();
       onClose();
     } catch (error) {
@@ -56,7 +58,7 @@ export function QuickAddLead({
           type="text"
           value={title}
           onChange={(e) => setTitle(e.target.value)}
-          placeholder="Título do lead…"
+          placeholder={t`Título do lead…`}
           className="w-full px-3 py-2 bg-surface-sunken border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted text-sm"
           style={{ fontSize: "16px" }}
           autoFocus
@@ -65,16 +67,16 @@ export function QuickAddLead({
           type="number"
           value={value}
           onChange={(e) => setValue(Number(e.target.value))}
-          placeholder="Valor (R$)"
+          placeholder={t`Valor (R$)`}
           min={0}
           className="w-full px-3 py-2 bg-surface-sunken border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted text-sm"
           style={{ fontSize: "16px" }}
         />
         <div className="flex gap-2">
           <Button type="submit" variant="primary" size="sm" className="flex-1">
-            Criar
+            <Trans>Criar</Trans>
           </Button>
-          <Button type="button" onClick={onClose} variant="secondary" size="sm" aria-label="Cancelar">
+          <Button type="button" onClick={onClose} variant="secondary" size="sm" aria-label={t`Cancelar`}>
             <X size={16} />
           </Button>
         </div>

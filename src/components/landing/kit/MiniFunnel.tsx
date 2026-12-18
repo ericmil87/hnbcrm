@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface MiniFunnelColumn {
   id: string;
@@ -60,12 +62,13 @@ export function MiniFunnel({
   moving,
   enter = false,
   staggerMs = 120,
-  label = "Funil",
+  label = t`Funil`,
   className,
 }: MiniFunnelProps) {
   const template: CSSProperties = { gridTemplateColumns: `repeat(${Math.max(1, columns.length)}, minmax(0, 1fr))` };
   const movingIndex = moving ? Math.max(0, columns.findIndex((c) => c.id === moving.columnId)) : 0;
   const movingColumn = moving ? columns[movingIndex] : undefined;
+  const movingColumnTitle = movingColumn?.title;
 
   return (
     <div role="group" aria-label={label} className={cn("relative", className)}>
@@ -110,7 +113,7 @@ export function MiniFunnel({
           >
             <div className="flex h-14 flex-col justify-center rounded-field border border-brand-500 bg-surface-raised px-2 shadow-elevated">
               <CardBody title={moving.title} subtitle={moving.subtitle} />
-              <span className="sr-only">, na etapa {movingColumn.title}</span>
+              <span className="sr-only"><Trans>, na etapa {movingColumnTitle}</Trans></span>
             </div>
           </div>
         </div>

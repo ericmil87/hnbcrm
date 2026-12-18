@@ -10,6 +10,8 @@ import {
   shortId,
   type LeadAttribution,
 } from "./centralMeta";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface LeadCentralSectionProps {
   organizationId: Id<"organizations">;
@@ -40,6 +42,7 @@ export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionP
   if (!anyEnabled) return null;
 
   const unit = lead.unitId ? units?.find((u) => u._id === lead.unitId) : undefined;
+  const unitName = unit?.name ?? "";
   const attribution = modules.attribution ? lead.attribution : undefined;
   const stay = formatStayRange(lead.customFields?.checkin, lead.customFields?.checkout);
   const guests = lead.customFields?.hospedes;
@@ -48,28 +51,31 @@ export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionP
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-1.5">
         {modules.units && unit && (
-          <ColorChip name={unit.name} color={unit.color} title={`Unidade: ${unit.name}`} className="max-w-[14rem]" />
+          <ColorChip name={unit.name} color={unit.color} title={t`Unidade: ${unitName}`} className="max-w-[14rem]" />
         )}
         <span className="inline-flex items-center rounded-full bg-surface-overlay px-2 py-px text-caption font-medium text-text-secondary">
           {contactKindLabel(lead.contactKind)}
         </span>
         {stay && (
           <span className="inline-flex items-center rounded-full bg-semantic-success/10 px-2 py-px text-caption font-medium text-semantic-success tabular-nums">
-            Estadia {stay}
-            {typeof guests === "number" || typeof guests === "string" ? ` · ${guests} hósp.` : ""}
+            {typeof guests === "number" || typeof guests === "string" ? (
+              <Trans>Estadia {stay} · {guests} hósp.</Trans>
+            ) : (
+              <Trans>Estadia {stay}</Trans>
+            )}
           </span>
         )}
       </div>
 
       {attribution && (
         <div>
-          <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-text-secondary">Origem</h3>
+          <h3 className="mb-3 text-[13px] font-semibold uppercase tracking-wide text-text-secondary"><Trans>Origem</Trans></h3>
           <div className="space-y-2 rounded-card bg-surface-sunken p-4 text-sm">
             {(() => {
               const meta = attributionSourceMeta(attribution.source);
               const Icon = meta.icon;
               return (
-                <Row label="Canal">
+                <Row label={t`Canal`}>
                   <span className="inline-flex items-center gap-1.5">
                     <Icon size={14} className={meta.tone} aria-hidden />
                     {meta.label}
@@ -78,41 +84,41 @@ export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionP
               );
             })()}
             {(attribution.campaignName || attribution.utmCampaign) && (
-              <Row label="Campanha">{attribution.campaignName ?? attribution.utmCampaign}</Row>
+              <Row label={t`Campanha`}>{attribution.campaignName ?? attribution.utmCampaign}</Row>
             )}
-            {attribution.adHeadline && <Row label="Anúncio">“{attribution.adHeadline}”</Row>}
-            {attribution.utmTerm && <Row label="Termo">{attribution.utmTerm}</Row>}
+            {attribution.adHeadline && <Row label={t`Anúncio`}>“{attribution.adHeadline}”</Row>}
+            {attribution.utmTerm && <Row label={t`Termo`}>{attribution.utmTerm}</Row>}
             {(attribution.utmSource || attribution.utmMedium) && (
-              <Row label="UTM">{[attribution.utmSource, attribution.utmMedium].filter(Boolean).join(" / ")}</Row>
+              <Row label={t`UTM`}>{[attribution.utmSource, attribution.utmMedium].filter(Boolean).join(" / ")}</Row>
             )}
             {attribution.ctwaClid && (
-              <Row label="Clique (ctwa)">
+              <Row label={t`Clique (ctwa)`}>
                 <span className="font-mono text-xs" title={attribution.ctwaClid}>
                   {shortId(attribution.ctwaClid)}
                 </span>
               </Row>
             )}
             {attribution.gclid && (
-              <Row label="Clique (gclid)">
+              <Row label={t`Clique (gclid)`}>
                 <span className="font-mono text-xs" title={attribution.gclid}>
                   {shortId(attribution.gclid)}
                 </span>
               </Row>
             )}
             {attribution.adSourceUrl && /^https?:\/\//i.test(attribution.adSourceUrl) && (
-              <Row label="Link">
+              <Row label={t`Link`}>
                 <a
                   href={attribution.adSourceUrl}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="rounded text-brand-500 hover:text-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
-                  Ver anúncio
+                  <Trans>Ver anúncio</Trans>
                 </a>
               </Row>
             )}
             {attribution.capturedAt && (
-              <Row label="Captado em">
+              <Row label={t`Captado em`}>
                 <span className="tabular-nums">
                   {new Date(attribution.capturedAt).toLocaleDateString("pt-BR")}
                 </span>

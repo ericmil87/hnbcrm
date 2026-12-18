@@ -2,6 +2,7 @@ import { useDroppable } from "@dnd-kit/core";
 import { localDateKey } from "@/lib/agendaDates";
 import { cn } from "@/lib/utils";
 import { EventDot } from "./EventDot";
+import { Trans } from "@lingui/react/macro";
 
 interface DayCellProps {
   date: Date;
@@ -54,7 +55,7 @@ export function DayCell({ date, events, isToday, isCurrentMonth, onSelectDay }: 
         ))}
         {overflowCount > 0 && (
           <div className="text-caption text-text-muted font-medium">
-            +{overflowCount} mais
+            <Trans>+{overflowCount} mais</Trans>
           </div>
         )}
       </div>

@@ -18,6 +18,7 @@ export interface LegalEntity {
   dpoEmail: string;
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- dado legal da empresa (nome, CNPJ, endereço), não é texto traduzível */
 export const LEGAL_ENTITY: LegalEntity = {
   name: "INOVAWAY LTDA",
   document: "18.652.375/0001-00",
@@ -25,6 +26,7 @@ export const LEGAL_ENTITY: LegalEntity = {
   email: "contato@hnbcrm.com",
   dpoEmail: "privacidade@hnbcrm.com",
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** `true` só depois de preencher CPF/CNPJ e endereço acima. */
 export const LEGAL_ENTITY_COMPLETE = true;

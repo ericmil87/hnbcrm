@@ -6,6 +6,7 @@ import { Spinner } from "@/components/ui/Spinner";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
+import { t } from "@lingui/core/macro";
 
 /* ------------------------------------------------------------------ */
 /*  Activity Tab                                                       */
@@ -13,6 +14,7 @@ import { formatDateTime } from "@/lib/format";
 
 // `fg` per background: dark text on the light fills (semantic, brand-500, ai-500), white on the deep ones
 // (ai-600/700, brand-600/800, identical to before in Escuro) and primary text on the neutral note.
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
 const activityTypeConfig: Record<string, { color: string; fg: string; letter: string }> = {
   created: { color: "bg-semantic-success", fg: "text-surface-base", letter: "C" },
   stage_change: { color: "bg-ai-500", fg: "text-surface-base", letter: "S" },
@@ -25,6 +27,7 @@ const activityTypeConfig: Record<string, { color: string; fg: string; letter: st
   call: { color: "bg-ai-600", fg: "text-white", letter: "P" },
   email_sent: { color: "bg-semantic-info", fg: "text-surface-base", letter: "E" },
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function LeadActivityTab({ leadId }: { leadId: Id<"leads"> }) {
   const activities = useQuery(api.activities.getActivities, {
@@ -41,7 +44,7 @@ export function LeadActivityTab({ leadId }: { leadId: Id<"leads"> }) {
 
   if (activities.length === 0) {
     return (
-      <EmptyState icon={History} size="sm" title="Nenhuma atividade registrada ainda" />
+      <EmptyState icon={History} size="sm" title={t`Nenhuma atividade registrada ainda`} />
     );
   }
 
@@ -56,6 +59,7 @@ export function LeadActivityTab({ leadId }: { leadId: Id<"leads"> }) {
             const config = activityTypeConfig[activity.type] || {
               color: "bg-text-muted",
               fg: "text-surface-base",
+              // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
               letter: "?",
             };
 

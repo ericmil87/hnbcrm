@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { ChipRow } from "@/components/landing/kit";
 import { plainModelText } from "@/lib/onboardingChat";
 import { ModelText } from "../ModelText";
@@ -15,7 +16,7 @@ export function ChipsBlock({ block, ctx }: BlockProps<"chips">) {
     <div className="w-full max-w-md">
       {block.note && <ModelText text={block.note} className="mb-1 text-caption text-text-secondary" />}
       <ChipRow
-        label="Respostas sugeridas"
+        label={t`Respostas sugeridas`}
         chips={chips}
         wrap
         disabled={ctx.busy || !ctx.isLatest}

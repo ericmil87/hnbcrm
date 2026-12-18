@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, CheckCircle2, LifeBuoy, Lock } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -58,34 +60,36 @@ export function SupportTicketDetail({
   useEffect(() => {
     endRef.current?.scrollIntoView?.({ block: "end" });
   }, [ticket._id, lastId]);
+  const numero = ticket.number;
+  const criador = ticket.createdByName;
 
   return (
-    <section aria-label={`Chamado ${ticket.number}`} className="space-y-4">
+    <section aria-label={t`Chamado ${numero}`} className="space-y-4">
       <header className="space-y-2">
         <div className="flex items-start gap-2">
           {onBack && (
             <button
               type="button"
               onClick={onBack}
-              aria-label="Voltar para os chamados"
+              aria-label={t`Voltar para os chamados`}
               className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           )}
           <div className="min-w-0 flex-1">
-            <p className="text-caption font-semibold text-text-muted tabular-nums">Chamado #{ticket.number}</p>
+            <p className="text-caption font-semibold text-text-muted tabular-nums"><Trans>Chamado #{numero}</Trans></p>
             <h2 className="break-words text-lg font-bold text-text-primary">{ticket.subject}</h2>
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <SupportStatusBadge status={ticket.status} />
           <span className="text-caption text-text-secondary">{SUPPORT_CATEGORY_LABELS[ticket.category]}</span>
-          {!ticket.isMine && <span className="text-caption text-text-muted">Aberto por {ticket.createdByName}</span>}
+          {!ticket.isMine && <span className="text-caption text-text-muted"><Trans>Aberto por {criador}</Trans></span>}
           {canClose && (
             <Button variant="secondary" size="sm" className="ml-auto" onClick={() => setConfirmOpen(true)} loading={closing}>
               <CheckCircle2 size={14} aria-hidden="true" />
-              Marcar como resolvido
+              <Trans>Marcar como resolvido</Trans>
             </Button>
           )}
         </div>
@@ -110,10 +114,10 @@ export function SupportTicketDetail({
         <div role="note" className="flex flex-col items-start gap-3 rounded-card border border-border bg-surface-sunken p-4 sm:flex-row sm:items-center sm:justify-between">
           <p className="flex items-center gap-2 text-sm text-text-secondary">
             <Lock size={16} className="shrink-0" aria-hidden="true" />
-            Este chamado foi encerrado e não recebe mais mensagens.
+            <Trans>Este chamado foi encerrado e não recebe mais mensagens.</Trans>
           </p>
           <Button variant="primary" size="md" onClick={onNew}>
-            Abrir novo chamado
+            <Trans>Abrir novo chamado</Trans>
           </Button>
         </div>
       )}
@@ -125,10 +129,10 @@ export function SupportTicketDetail({
           setConfirmOpen(false);
           onMarkResolved();
         }}
-        title="Marcar como resolvido?"
-        description="O chamado será encerrado e não receberá novas mensagens. Se precisar de ajuda depois, abra um novo chamado."
-        confirmLabel="Marcar como resolvido"
-        cancelLabel="Voltar"
+        title={t`Marcar como resolvido?`}
+        description={t`O chamado será encerrado e não receberá novas mensagens. Se precisar de ajuda depois, abra um novo chamado.`}
+        confirmLabel={t`Marcar como resolvido`}
+        cancelLabel={t`Voltar`}
       />
     </section>
   );
@@ -143,9 +147,9 @@ export function SupportTicketNotFound({ onBack }: SupportTicketNotFoundProps) {
   return (
     <EmptyState
       icon={LifeBuoy}
-      title="Chamado não encontrado"
-      description="Ele pode ter sido removido ou ser de outra pessoa da equipe."
-      action={{ label: "Ver meus chamados", onClick: onBack }}
+      title={t`Chamado não encontrado`}
+      description={t`Ele pode ter sido removido ou ser de outra pessoa da equipe.`}
+      action={{ label: t`Ver meus chamados`, onClick: onBack }}
     />
   );
 }

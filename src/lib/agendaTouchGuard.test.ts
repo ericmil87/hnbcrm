@@ -58,7 +58,9 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
 
   it("a faixa de detalhes da conversa quebra linha no celular (o chip Próximo não fica cortado)", () => {
     const src = read("src/components/inbox/ConversationHeader.tsx");
-    const at = src.indexOf('aria-label="Detalhes da conversa"');
+    // O rótulo pode estar como literal ou dentro da macro de tradução (aria-label={t`…`}).
+    const at = src.search(/aria-label=(?:"|\{t\w*`)Detalhes da conversa/);
+    expect(at).toBeGreaterThan(0);
     const strip = src.slice(src.lastIndexOf("<div", at), at);
     expect(strip).toContain("flex-wrap");
     expect(strip).toContain("md:flex-nowrap");

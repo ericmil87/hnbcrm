@@ -1,5 +1,8 @@
 import { ShieldCheck } from "lucide-react";
 import { Select } from "@/components/ui/Select";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Tipos e seletores compartilhados do roteamento de modelos por produto.
 export type ProductKey =
@@ -31,22 +34,25 @@ export const PROVIDER_LABEL: Record<string, string> = {
 };
 
 export function secondsLabel(ms: number): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return `${(ms / 1000).toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} s`;
 }
 
 /** Nota de privacidade da rota escolhida — a mesma linguagem do card de baixo. */
 export function RouteNote({ route }: { route: ModelOption["route"] | undefined }) {
   if (!route) return null;
+  const residencia = route.dataResidency;
+  const retencao = route.retention;
   return (
     <p className="flex items-center gap-1.5 text-xs mt-1.5">
       {route.zdrCapable ? (
         <>
           <ShieldCheck size={13} className="text-semantic-success" />
-          <span className="text-text-muted">Zero-retention · residência {route.dataResidency}</span>
+          <span className="text-text-muted"><Trans>Zero-retention · residência {residencia}</Trans></span>
         </>
       ) : (
         <span className="text-semantic-warning">
-          Retém dados ({route.retention}) · residência {route.dataResidency}
+          <Trans>Retém dados ({retencao}) · residência {residencia}</Trans>
         </span>
       )}
     </p>
@@ -66,30 +72,30 @@ export function RoutingSelect({
   onChange: (v: string) => void;
 }) {
   const orgLabel =
-    PLATFORM_ORDER_OPTIONS.find((o) => o.value === orgOrder)?.label ?? "padrão da organização";
+    PLATFORM_ORDER_OPTIONS.find((o) => o.value === orgOrder)?.label ?? t`padrão da organização`;
   if (byoProvider) {
     return (
       <div>
         <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-          Roteamento
+          <Trans>Roteamento</Trans>
         </label>
         <div className="rounded-field border border-border bg-surface-sunken px-3.5 py-2.5 text-sm text-text-muted">
-          Chave própria da organização ({byoProvider})
+          <Trans>Chave própria da organização ({byoProvider})</Trans>
         </div>
         <p className="text-xs text-text-muted mt-1.5">
-          No modo BYO a rota é uma só, para todos os produtos — e sem fallback.
+          <Trans>No modo BYO a rota é uma só, para todos os produtos — e sem fallback.</Trans>
         </p>
       </div>
     );
   }
   return (
     <div>
-      <label className="block text-[13px] font-medium text-text-secondary mb-1.5">Roteamento</label>
+      <label className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Roteamento</Trans></label>
       <Select
         value={value}
         onValueChange={onChange}
         options={[
-          { value: "inherit", label: `Herdar da organização — ${orgLabel}` },
+          { value: "inherit", label: t`Herdar da organização — ${orgLabel}` },
           ...PLATFORM_ORDER_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
         ]}
       />
@@ -112,7 +118,7 @@ export function RoutingSelectLabeled({
   onChange: (v: string) => void;
 }) {
   const orgLabel =
-    PLATFORM_ORDER_OPTIONS.find((o) => o.value === orgOrder)?.label ?? "padrão da organização";
+    PLATFORM_ORDER_OPTIONS.find((o) => o.value === orgOrder)?.label ?? t`padrão da organização`;
   if (byoProvider) return null;
   return (
     <div>
@@ -121,7 +127,7 @@ export function RoutingSelectLabeled({
         value={value}
         onValueChange={onChange}
         options={[
-          { value: "inherit", label: `Herdar da organização — ${orgLabel}` },
+          { value: "inherit", label: t`Herdar da organização — ${orgLabel}` },
           ...PLATFORM_ORDER_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
         ]}
       />
@@ -129,10 +135,9 @@ export function RoutingSelectLabeled({
   );
 }
 
-export const PLATFORM_ORDER_OPTIONS = [
-  { value: "auto", label: "Auto — OpenCode Go, fallback OpenRouter (padrão)" },
-  { value: "openrouter-first", label: "OpenRouter primeiro, fallback OpenCode Go" },
-  { value: "openrouter-only", label: "Somente OpenRouter (sem fallback)" },
-  { value: "opencode-only", label: "Somente OpenCode Go (sem fallback)" },
-] as const;
-
+export const PLATFORM_ORDER_OPTIONS = defineCopy(() => [
+  { value: "auto", label: t`Auto — OpenCode Go, fallback OpenRouter (padrão)` },
+  { value: "openrouter-first", label: t`OpenRouter primeiro, fallback OpenCode Go` },
+  { value: "openrouter-only", label: t`Somente OpenRouter (sem fallback)` },
+  { value: "opencode-only", label: t`Somente OpenCode Go (sem fallback)` },
+] as const);

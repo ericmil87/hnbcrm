@@ -1,12 +1,15 @@
 import { Share, SquarePlus, Smartphone, type LucideIcon } from "lucide-react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
-const STEPS: ReadonlyArray<{ icon: LucideIcon; title: string; hint: string }> = [
-  { icon: Share, title: "Toque em Compartilhar (no iPhone, pode estar no menu ⋯)", hint: "Procure o ícone de quadrado com seta para cima." },
-  { icon: SquarePlus, title: "Escolha Adicionar à Tela de Início", hint: "Role a lista se não aparecer." },
-  { icon: Smartphone, title: "Abra o HNBCRM pelo ícone", hint: "Use sempre o ícone novo da Tela de Início." },
-];
+const STEPS: ReadonlyArray<{ icon: LucideIcon; title: string; hint: string }> = defineCopy(() => [
+  { icon: Share, title: t`Toque em Compartilhar (no iPhone, pode estar no menu ⋯)`, hint: t`Procure o ícone de quadrado com seta para cima.` },
+  { icon: SquarePlus, title: t`Escolha Adicionar à Tela de Início`, hint: t`Role a lista se não aparecer.` },
+  { icon: Smartphone, title: t`Abra o HNBCRM pelo ícone`, hint: t`Use sempre o ícone novo da Tela de Início.` },
+]);
 
 /** The 3 manual steps of installing on iPhone/iPad; reused by the sheet and by Settings. */
 export function InstallIosSteps() {
@@ -32,11 +35,11 @@ export function InstallIosSteps() {
 /** `onDone` = "Entendi" (iOS never fires `appinstalled`, so the invite is dismissed for 30 days). */
 export function InstallIosSheet({ open, onClose, onDone }: { open: boolean; onClose: () => void; onDone?: () => void }) {
   return (
-    <Modal open={open} onClose={onClose} title="Instalar no iPhone ou iPad">
+    <Modal open={open} onClose={onClose} title={t`Instalar no iPhone ou iPad`}>
       <div className="space-y-4">
         <InstallIosSteps />
         <Button variant="secondary" size="lg" className="w-full" onClick={onDone ?? onClose}>
-          Entendi
+          <Trans>Entendi</Trans>
         </Button>
       </div>
     </Modal>

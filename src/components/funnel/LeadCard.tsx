@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import React from "react";
 import { useDraggable } from "@dnd-kit/core";
 import { ChevronLeft, ChevronRight, Clock, Flame, MoreHorizontal } from "lucide-react";
@@ -88,6 +90,7 @@ export function LeadCardView({
 
   // Calculate days since last activity
   const daysSinceActivity = Math.floor((Date.now() - lead.lastActivityAt) / 86400000);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   const agingLabel = daysSinceActivity >= 7 ? `${Math.floor(daysSinceActivity / 7)}sem` : `${daysSinceActivity}d`;
   const agingColor = daysSinceActivity > 7
     ? "text-semantic-error"
@@ -101,6 +104,9 @@ export function LeadCardView({
     ? `${lead.contact.firstName ?? ""} ${lead.contact.lastName ?? ""}`.trim()
     : "";
   const tags = lead.tags ?? [];
+  const rotuloPrioridade = getPriorityLabel(lead.priority);
+  const rotuloTemperatura = getTemperatureLabel(lead.temperature);
+  const tagsExtras = tags.length - 2;
 
   const frame = cn(
     "bg-surface-raised rounded-card border relative transition-all",
@@ -125,7 +131,7 @@ export function LeadCardView({
       className={cn("text-caption text-text-muted", compact ? "truncate" : "mb-2 pl-2 line-clamp-2")}
       data-testid="lead-last-message"
     >
-      {lastMessage.fromContact ? "" : "Você: "}
+      {lastMessage.fromContact ? "" : t`Você: `}
       {lastMessage.text}
       <span className="ml-1 tabular-nums">· {formatRelative(lastMessage.at, Date.now())}</span>
     </p>
@@ -158,7 +164,7 @@ export function LeadCardView({
                   {lead.contact?.company && ` • ${lead.contact.company}`}
                 </span>
               ) : (
-                <span className="min-w-0 flex-1 truncate text-caption italic text-text-muted">Sem contato</span>
+                <span className="min-w-0 flex-1 truncate text-caption italic text-text-muted"><Trans>Sem contato</Trans></span>
               ))}
             {!show("contact") && <span className="flex-1" />}
             {show("value") && lead.value > 0 && (
@@ -167,13 +173,13 @@ export function LeadCardView({
               </span>
             )}
             {show("priority") && (
-              <Marker kind="dot" variant={getPriorityVariant(lead.priority)} label={`Prioridade: ${getPriorityLabel(lead.priority)}`} />
+              <Marker kind="dot" variant={getPriorityVariant(lead.priority)} label={t`Prioridade: ${rotuloPrioridade}`} />
             )}
             {show("temperature") && (
               <Marker
                 kind="flame"
                 variant={getTemperatureVariant(lead.temperature)}
-                label={`Temperatura: ${getTemperatureLabel(lead.temperature)}`}
+                label={t`Temperatura: ${rotuloTemperatura}`}
               />
             )}
             {show("tags") && tags.length > 0 && (
@@ -209,7 +215,7 @@ export function LeadCardView({
             {lead.contact.company && ` • ${lead.contact.company}`}
           </p>
         ) : (
-          <p className="text-xs text-text-muted mb-2 pl-2 italic">Sem contato</p>
+          <p className="text-xs text-text-muted mb-2 pl-2 italic"><Trans>Sem contato</Trans></p>
         ))}
 
       {lastMessageEl}
@@ -248,7 +254,7 @@ export function LeadCardView({
                     {tag}
                   </Badge>
                 ))}
-                {tags.length > 2 && <span className="text-xs text-text-muted">+{tags.length - 2} mais</span>}
+                {tags.length > 2 && <span className="text-xs text-text-muted"><Trans>+{tagsExtras} mais</Trans></span>}
               </>
             )}
           </div>
@@ -288,6 +294,8 @@ export function LeadMoveControls({
   nextStage: Stage | null;
   onMove: (stageId: Stage["_id"]) => void;
 }) {
+  const nomeAnterior = prevStage?.name ?? "";
+  const nomeSeguinte = nextStage?.name ?? "";
   // Evita que o toque abra o painel do lead ou inicie um arrasto do dnd-kit.
   const stop = {
     onClick: (e: React.MouseEvent) => e.stopPropagation(),
@@ -307,7 +315,7 @@ export function LeadMoveControls({
           <button
             type="button"
             className={cn(MOVE_BTN, "w-full justify-start pl-1.5 pr-1")}
-            aria-label={`Mover ${leadTitle} para ${prevStage.name}`}
+            aria-label={t`Mover ${leadTitle} para ${nomeAnterior}`}
             onClick={() => onMove(prevStage._id)}
           >
             <ChevronLeft size={16} aria-hidden="true" className="shrink-0" />
@@ -316,7 +324,7 @@ export function LeadMoveControls({
         )}
       </div>
       <Menu
-        ariaLabel={`Mover ${leadTitle} para…`}
+        ariaLabel={t`Mover ${leadTitle} para…`}
         align="center"
         items={stages.map((st) => ({
           id: st._id,
@@ -329,10 +337,10 @@ export function LeadMoveControls({
             type="button"
             {...props}
             className={cn(MOVE_BTN, "shrink-0 justify-center border-x border-border-subtle px-3")}
-            aria-label={`Mover ${leadTitle} para…`}
+            aria-label={t`Mover ${leadTitle} para…`}
           >
             <MoreHorizontal size={16} aria-hidden="true" className="shrink-0" />
-            Mover
+            <Trans>Mover</Trans>
           </button>
         )}
       />
@@ -341,7 +349,7 @@ export function LeadMoveControls({
           <button
             type="button"
             className={cn(MOVE_BTN, "w-full justify-end pl-1 pr-1.5")}
-            aria-label={`Mover ${leadTitle} para ${nextStage.name}`}
+            aria-label={t`Mover ${leadTitle} para ${nomeSeguinte}`}
             onClick={() => onMove(nextStage._id)}
           >
             <span className="truncate">{nextStage.name}</span>

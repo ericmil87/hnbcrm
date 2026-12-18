@@ -1,7 +1,7 @@
 // Pure rules of "Uso por funcionalidade" (/admin/uso and the org detail card): PT-BR labels, group order,
 // share/percent text, ranking and volume text. The catalogue (keys, order, groups) is the backend's single source.
 import { FEATURES, FEATURE_BY_KEY, FEATURE_GROUPS, type FeatureGroup } from "../../convex/lib/platformFeatureCatalog";
-import { EMPTY, formatCount, formatDateTime, formatRelative } from "./format";
+import { EMPTY, formatCount, formatDateTime, formatRelativeParts } from "./format";
 
 export interface FleetFeatureRow {
   key: string;
@@ -143,9 +143,9 @@ export function orgVolumeText(key: string, volume: number | null, capped: boolea
 /** "último uso há 3 dias" / "último uso em 09 de mar. de 2025"; `null` without a date. */
 export function lastUsedText(lastUsedAt: number | null, now: number, timeZone?: string): string | null {
   if (lastUsedAt === null) return null;
-  const rel = formatRelative(lastUsedAt, now, { timeZone });
-  if (rel === EMPTY) return null;
-  return rel.startsWith("há") || rel === "agora" ? `último uso ${rel}` : `último uso em ${rel}`;
+  const { kind, text: rel } = formatRelativeParts(lastUsedAt, now, { timeZone });
+  if (kind === "empty") return null;
+  return kind === "ago" || kind === "now" ? `último uso ${rel}` : `último uso em ${rel}`;
 }
 
 /** "Medido em 11/12/2026 18:00 · 38 empresas (sem contas de demonstração)" */

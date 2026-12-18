@@ -6,6 +6,7 @@
 import { ConvexError } from "convex/values";
 import type { SignInCheckNext } from "../../convex/lib/signInCheck";
 import type { AuthFlow } from "@/lib/authEntry";
+import { t } from "@lingui/core/macro";
 
 export type { SignInCheckNext };
 
@@ -27,18 +28,18 @@ const EMAIL_LIKE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 export function emailFieldError(raw: string): string | null {
   const email = raw.trim();
-  if (!email) return "Digite seu e-mail.";
-  if (email.length > 254 || !EMAIL_LIKE.test(email)) return "Confira o e-mail: algo como nome@empresa.com.";
+  if (!email) return t`Digite seu e-mail.`;
+  if (email.length > 254 || !EMAIL_LIKE.test(email)) return t`Confira o e-mail: algo como nome@empresa.com.`;
   return null;
 }
 
 export function currentPasswordError(password: string): string | null {
-  return password ? null : "Digite sua senha.";
+  return password ? null : t`Digite sua senha.`;
 }
 
 export function newPasswordError(password: string): string | null {
-  if (!password) return "Crie uma senha.";
-  if (password.length < MIN_PASSWORD_LENGTH) return `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+  if (!password) return t`Crie uma senha.`;
+  if (password.length < MIN_PASSWORD_LENGTH) return t`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
   return null;
 }
 
@@ -70,7 +71,7 @@ export function isNetworkError(error: unknown): boolean {
   return ["failed to fetch", "network", "offline", "timed out", "timeout"].some((m) => message.includes(m));
 }
 
-export const NETWORK_ERROR_MESSAGE = "Sem conexão com o servidor. Confira sua internet e tente de novo.";
+export const networkErrorMessage = () => t`Sem conexão com o servidor. Confira sua internet e tente de novo.`;
 
 export interface CheckErrorView {
   message: string;
@@ -82,27 +83,30 @@ export interface CheckErrorView {
   manualChoice: boolean;
 }
 
-export const CHECK_FALLBACK_MESSAGE = "Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta.";
+export const checkFallbackMessage = () => t`Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta.`;
 
 export function checkErrorView(error: unknown): CheckErrorView {
   const data = convexErrorData(error);
   if (data?.code === "invalid_email") {
-    return { message: data.message ?? "Digite um e-mail válido.", manualChoice: false };
+    return { message: data.message ?? t`Digite um e-mail válido.`, manualChoice: false };
   }
   if (data?.code === "rate_limited") {
     return {
-      message: data.message ?? "Muitas tentativas com este e-mail. Aguarde alguns minutos ou escolha abaixo se já tem conta.",
+      message: data.message ?? t`Muitas tentativas com este e-mail. Aguarde alguns minutos ou escolha abaixo se já tem conta.`,
       manualChoice: true,
     };
   }
   if (isNetworkError(error)) {
-    return { message: `${NETWORK_ERROR_MESSAGE} Ou escolha abaixo se já tem conta.`, manualChoice: true };
+    return {
+      message: t`Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta.`,
+      manualChoice: true,
+    };
   }
-  return { message: CHECK_FALLBACK_MESSAGE, manualChoice: true };
+  return { message: checkFallbackMessage(), manualChoice: true };
 }
 
-export const SIGN_IN_FAILED_MESSAGE = "Não foi possível entrar. Confira a senha ou use \"Esqueci a senha\".";
-export const MANUAL_SIGN_IN_HINT = "Se ainda não tem conta, volte e escolha Criar conta.";
+export const signInFailedMessage = () => t`Não foi possível entrar. Confira a senha ou use "Esqueci a senha".`;
+export const manualSignInHint = () => t`Se ainda não tem conta, volte e escolha Criar conta.`;
 
 /**
  * Mensagem do passo 2 (entrar ou criar conta). Mensagem de `ConvexError` do servidor vence.
@@ -116,13 +120,13 @@ export function passwordStepErrorMessage(
 ): string {
   const data = convexErrorData(error);
   if (data?.message) return data.message;
-  if (isNetworkError(error)) return NETWORK_ERROR_MESSAGE;
+  if (isNetworkError(error)) return networkErrorMessage();
   const raw = error instanceof Error ? error.message : "";
   if (step === "password") {
-    return options.manual ? `${SIGN_IN_FAILED_MESSAGE} ${MANUAL_SIGN_IN_HINT}` : SIGN_IN_FAILED_MESSAGE;
+    return options.manual ? `${signInFailedMessage()} ${manualSignInHint()}` : signInFailedMessage();
   }
   if (raw.includes("Invalid password")) {
-    return `A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
+    return t`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;
   }
-  return "Não foi possível criar a conta. Tente de novo.";
+  return t`Não foi possível criar a conta. Tente de novo.`;
 }

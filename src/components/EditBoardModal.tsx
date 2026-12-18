@@ -5,6 +5,8 @@ import { Id } from "../../convex/_generated/dataModel";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface EditBoardModalProps {
   board: {
@@ -39,9 +41,9 @@ export function EditBoardModal({ board, onClose }: EditBoardModalProps) {
           color,
         }),
         {
-          loading: "Atualizando funil…",
-          success: "Funil atualizado",
-          error: "Não foi possível atualizar o funil.",
+          loading: t`Atualizando funil…`,
+          success: t`Funil atualizado`,
+          error: t`Não foi possível atualizar o funil.`,
         }
       );
       onClose();
@@ -53,11 +55,11 @@ export function EditBoardModal({ board, onClose }: EditBoardModalProps) {
   };
 
   return (
-    <Modal open={true} onClose={onClose} title="Editar funil">
+    <Modal open={true} onClose={onClose} title={t`Editar funil`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Nome <span className="text-semantic-error">*</span>
+            <Trans>Nome <span className="text-semantic-error">*</span></Trans>
           </label>
           <input
             type="text"
@@ -71,12 +73,12 @@ export function EditBoardModal({ board, onClose }: EditBoardModalProps) {
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Descrição
+            <Trans>Descrição</Trans>
           </label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Opcional: descrição do funil…"
+            placeholder={t`Opcional: descrição do funil…`}
             rows={3}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted resize-none"
             style={{ fontSize: "16px" }}
@@ -84,7 +86,7 @@ export function EditBoardModal({ board, onClose }: EditBoardModalProps) {
         </div>
 
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Cor</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Cor</Trans></label>
           <div className="flex items-center gap-3">
             <input
               type="color"
@@ -113,10 +115,10 @@ export function EditBoardModal({ board, onClose }: EditBoardModalProps) {
             className="flex-1"
             disabled={submitting}
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="submit" variant="primary" size="md" className="flex-1" disabled={submitting}>
-            {submitting ? "Salvando..." : "Salvar"}
+            {submitting ? t`Salvando...` : t`Salvar`}
           </Button>
         </div>
       </form>

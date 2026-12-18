@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Eye, Mic } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -49,9 +51,9 @@ export function StepExtras({ organizationId, status, aiActive, visionEnabled, on
     setBusy(true);
     try {
       await setFeatureToggles({ organizationId, visionEnabled: next });
-      toast.success(next ? "Leitura de imagens ativada" : "Leitura de imagens desativada");
+      toast.success(next ? t`Leitura de imagens ativada` : t`Leitura de imagens desativada`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível alterar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível alterar.`));
     } finally {
       setBusy(false);
     }
@@ -63,8 +65,8 @@ export function StepExtras({ organizationId, status, aiActive, visionEnabled, on
 
       <FeatureToggleCard
         icon={Mic}
-        title="Ouvir áudios"
-        description="Transcreve as mensagens de voz dos clientes para a equipe e o Atendente IA lerem. A escolha é por número."
+        title={t`Ouvir áudios`}
+        description={t`Transcreve as mensagens de voz dos clientes para a equipe e o Atendente IA lerem. A escolha é por número.`}
         costLabel={EXTRAS_COSTS.audio}
         available={availability.audio.available && !locked}
         unavailableReason={locked ? undefined : availability.audio.reason}
@@ -73,9 +75,9 @@ export function StepExtras({ organizationId, status, aiActive, visionEnabled, on
           <Spinner size="sm" />
         ) : whatsapp.length === 0 ? (
           <p className="text-xs text-text-muted">
-            Nenhum número conectado ainda.{" "}
+            <Trans>Nenhum número conectado ainda.</Trans>{" "}
             <button type="button" onClick={onGoToWhatsapp} className="inline-flex min-h-11 items-center font-medium text-brand-500 hover:text-brand-400">
-              Conectar um número
+              <Trans>Conectar um número</Trans>
             </button>
           </p>
         ) : availability.audio.available && !locked ? (
@@ -100,8 +102,8 @@ export function StepExtras({ organizationId, status, aiActive, visionEnabled, on
 
       <FeatureToggleCard
         icon={Eye}
-        title="Ler imagens"
-        description="A IA descreve fotos, comprovantes e documentos que o cliente enviar. Vem desligado."
+        title={t`Ler imagens`}
+        description={t`A IA descreve fotos, comprovantes e documentos que o cliente enviar. Vem desligado.`}
         costLabel={EXTRAS_COSTS.vision}
         available={availability.vision.available && !locked}
         unavailableReason={locked ? undefined : availability.vision.reason}

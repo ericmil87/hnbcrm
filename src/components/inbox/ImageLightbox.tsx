@@ -1,6 +1,7 @@
 import { useEffect, useCallback } from "react";
 import { X, Download } from "lucide-react";
 import { lockBodyScroll } from "@/lib/scrollLock";
+import { t } from "@lingui/core/macro";
 
 interface ImageLightboxProps {
   open: boolean;
@@ -46,7 +47,7 @@ export function ImageLightbox({ open, onClose, src, alt, downloadName }: ImageLi
           download={downloadName}
           onClick={(e) => e.stopPropagation()}
           className="flex items-center justify-center h-11 w-11 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
-          aria-label="Baixar imagem"
+          aria-label={t`Baixar imagem`}
         >
           <Download size={20} />
         </a>
@@ -54,7 +55,7 @@ export function ImageLightbox({ open, onClose, src, alt, downloadName }: ImageLi
           type="button"
           onClick={onClose}
           className="flex items-center justify-center h-11 w-11 rounded-full bg-white/10 text-white hover:bg-white/20 transition-colors"
-          aria-label="Fechar"
+          aria-label={t`Fechar`}
         >
           <X size={22} />
         </button>

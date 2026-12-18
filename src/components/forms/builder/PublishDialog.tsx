@@ -6,6 +6,8 @@ import { cn } from "@/lib/utils";
 import { Copy, Check, ExternalLink, Globe, Code2 } from "lucide-react";
 import { toast } from "sonner";
 import { EmbedConfigPanel } from "./EmbedConfigPanel";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface PublishDialogProps {
   open: boolean;
@@ -39,10 +41,10 @@ function CopyField({
     try {
       await navigator.clipboard.writeText(value);
       setCopied(true);
-      toast.success("Link copiado!");
+      toast.success(t`Link copiado!`);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar");
+      toast.error(t`Não foi possível copiar`);
     }
   }
 
@@ -64,7 +66,7 @@ function CopyField({
         </div>
         <button
           onClick={handleCopy}
-          aria-label={`Copiar ${label}`}
+          aria-label={t`Copiar ${label}`}
           className={cn(
             "flex-shrink-0 min-w-[44px] min-h-[44px] px-3 rounded-lg border transition-all duration-150",
             "flex items-center justify-center",
@@ -116,18 +118,18 @@ export function PublishDialog({
 
   const statusLabel =
     form.status === "published"
-      ? "Publicado"
+      ? t`Publicado`
       : form.status === "archived"
-        ? "Arquivado"
-        : "Rascunho";
+        ? t`Arquivado`
+        : t`Rascunho`;
 
   async function handlePublish() {
     setIsLoading(true);
     try {
       await onPublish();
-      toast.success("Formulário publicado com sucesso!");
+      toast.success(t`Formulário publicado com sucesso!`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Não foi possível publicar o formulário.";
+      const message = err instanceof Error ? err.message : t`Não foi possível publicar o formulário.`;
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -138,9 +140,9 @@ export function PublishDialog({
     setIsLoading(true);
     try {
       await onUnpublish();
-      toast.success("Formulário despublicado");
+      toast.success(t`Formulário despublicado`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Não foi possível despublicar o formulário.";
+      const message = err instanceof Error ? err.message : t`Não foi possível despublicar o formulário.`;
       toast.error(message);
     } finally {
       setIsLoading(false);
@@ -148,7 +150,7 @@ export function PublishDialog({
   }
 
   return (
-    <Modal open={open} onClose={onClose} title="Publicar Formulário">
+    <Modal open={open} onClose={onClose} title={t`Publicar Formulário`}>
       <div className="space-y-5">
         {/* Status card */}
         <div className="flex items-center justify-between py-3 px-4 rounded-lg bg-surface-sunken border border-border">
@@ -174,7 +176,7 @@ export function PublishDialog({
                   : "border-transparent text-text-secondary hover:text-text-primary"
               )}
             >
-              Status
+              <Trans>Status</Trans>
             </button>
             <button
               onClick={() => setActiveTab("embed")}
@@ -186,7 +188,7 @@ export function PublishDialog({
                   : "border-transparent text-text-secondary hover:text-text-primary"
               )}
             >
-              Incorporação
+              <Trans>Incorporação</Trans>
             </button>
           </div>
         )}
@@ -197,8 +199,8 @@ export function PublishDialog({
             <div className="flex items-start gap-3 p-4 rounded-lg bg-surface-sunken border border-border">
               <div className="w-2 h-2 rounded-full bg-text-muted mt-1.5 flex-shrink-0" aria-hidden="true" />
               <p className="text-sm text-text-secondary leading-relaxed">
-                Este formulário está em rascunho. Publique para começar a receber envios — o
-                formulário ficará acessível publicamente via link e incorporação (iframe).
+                <Trans>Este formulário está em rascunho. Publique para começar a receber envios — o
+                formulário ficará acessível publicamente via link e incorporação (iframe).</Trans>
               </p>
             </div>
             <Button
@@ -208,7 +210,7 @@ export function PublishDialog({
               disabled={isLoading}
             >
               <Globe size={16} aria-hidden="true" />
-              {isLoading ? "Publicando..." : "Publicar"}
+              {isLoading ? t`Publicando...` : t`Publicar`}
             </Button>
           </div>
         )}
@@ -219,13 +221,13 @@ export function PublishDialog({
             {/* Green status indicator */}
             <div className="flex items-center gap-2.5 px-4 py-3 rounded-lg bg-semantic-success/10 border border-semantic-success/20">
               <div className="w-2 h-2 rounded-full bg-semantic-success flex-shrink-0" aria-hidden="true" />
-              <span className="text-sm font-medium text-semantic-success">Formulário publicado</span>
+              <span className="text-sm font-medium text-semantic-success"><Trans>Formulário publicado</Trans></span>
             </div>
 
             {/* Copy fields */}
             <div className="space-y-4">
               <h3 className="text-sm font-semibold text-text-primary">
-                Link público
+                <Trans>Link público</Trans>
               </h3>
               <CopyField
                 label="URL"
@@ -248,7 +250,7 @@ export function PublishDialog({
               )}
             >
               <ExternalLink size={14} aria-hidden="true" />
-              Abrir formulário
+              <Trans>Abrir formulário</Trans>
             </a>
 
             {/* Unpublish */}
@@ -259,7 +261,7 @@ export function PublishDialog({
                 onClick={handleUnpublish}
                 disabled={isLoading}
               >
-                {isLoading ? "Despublicando..." : "Despublicar"}
+                {isLoading ? t`Despublicando...` : t`Despublicar`}
               </Button>
             </div>
           </>

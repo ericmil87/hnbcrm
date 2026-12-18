@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { AlertTriangle, Clock, DollarSign, Gauge, MessageSquareText, Radio, Users } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { WhatsAppPreview } from "../WhatsAppPreview";
@@ -66,47 +68,52 @@ export function StepReview({
     draft.content.kind === "template"
       ? draft.content.template?.bodyText ?? `[template ${draft.content.template?.name ?? ""}]`
       : draft.content.variants[0]?.text ?? "";
+  const nomeTemplate = String(draft.content.template?.name);
+  const idiomaTemplate = String(draft.content.template?.language);
+  const categoriaTemplate = draft.content.template?.category?.toLowerCase() ?? "";
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
+  const descricaoMensagem = draft.content.kind === "template" ? t`Template «${nomeTemplate}» (${idiomaTemplate})` : `${draft.content.variants.length} variante${draft.content.variants.length > 1 ? "s" : ""} de texto${draft.content.contentType && draft.content.contentType !== "text" ? ` + ${draft.content.contentType === "image" ? "imagem" : draft.content.contentType === "audio" ? "áudio" : "arquivo"}` : ""}`;
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-4">
         <div className="grid gap-3 sm:grid-cols-2">
-          <SummaryTile icon={Radio} label="Canal" value={channelName} sub={isBridge ? "WhatsApp por QR code" : "WhatsApp oficial (Meta)"} />
+          <SummaryTile icon={Radio} label={t`Canal`} value={channelName} sub={isBridge ? t`WhatsApp por QR code` : t`WhatsApp oficial (Meta)`} />
           <SummaryTile
             icon={Users}
-            label="Destinatários"
+            label={t`Destinatários`}
             value={
               isGroups
-                ? `${groupCount} grupo${groupCount === 1 ? "" : "s"}`
+                ? (groupCount === 1 ? t`${groupCount} grupo` : t`${groupCount} grupos`)
                 : source === "segment" || isGroupMembers
-                ? "calculado no lançamento"
+                ? t`calculado no lançamento`
                 : recipientsTotal.toLocaleString("pt-BR")
             }
             sub={
               isGroups
-                ? "a mensagem vai NA sala"
+                ? t`a mensagem vai NA sala`
                 : isGroupMembers
                 ? handPicked > 0
-                  ? `${handPicked} pessoa${handPicked === 1 ? "" : "s"} escolhida${handPicked === 1 ? "" : "s"} a dedo, no privado`
-                  : `membros de ${groupCount} grupo${groupCount === 1 ? "" : "s"}, no privado`
+                  ? (handPicked === 1 ? t`${handPicked} pessoa escolhida a dedo, no privado` : t`${handPicked} pessoas escolhidas a dedo, no privado`)
+                  : (groupCount === 1 ? t`membros de ${groupCount} grupo, no privado` : t`membros de ${groupCount} grupos, no privado`)
                 : source === "segment"
-                ? "segmento congelado ao lançar"
+                ? t`segmento congelado ao lançar`
                 : source === "import"
-                ? "importados"
-                : "manuais"
+                ? t`importados`
+                : t`manuais`
             }
           />
           <SummaryTile
             icon={Clock}
-            label="Duração estimada"
-            value={source === "segment" || isGroupMembers ? "depende do público" : formatDuration(durationMs)}
+            label={t`Duração estimada`}
+            value={source === "segment" || isGroupMembers ? t`depende do público` : formatDuration(durationMs)}
             sub={schedule ? scheduleSummary(schedule) : ""}
           />
           <SummaryTile
             icon={DollarSign}
-            label="Custo estimado"
-            value={isBridge ? "sem custo da Meta" : formatUsd(estimatedCostUsd)}
-            sub={isBridge ? "custo da sua conexão" : draft.content.template?.category ? `template ${draft.content.template.category.toLowerCase()}` : "texto livre na janela"}
+            label={t`Custo estimado`}
+            value={isBridge ? t`sem custo da Meta` : formatUsd(estimatedCostUsd)}
+            sub={isBridge ? t`custo da sua conexão` : draft.content.template?.category ? t`template ${categoriaTemplate}` : t`texto livre na janela`}
           />
         </div>
 
@@ -114,7 +121,7 @@ export function StepReview({
           <div className={`rounded-lg border p-4 ${withinSafe ? "border-border bg-surface-sunken" : "border-semantic-warning/40 bg-semantic-warning/10"}`}>
             <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
               <Gauge size={16} className={withinSafe ? "text-semantic-success" : "text-semantic-warning"} />
-              {withinSafe ? "Limites no modo seguro" : "Limites ACIMA do modo seguro (override)"}
+              {withinSafe ? <Trans>Limites no modo seguro</Trans> : <Trans>Limites ACIMA do modo seguro (override)</Trans>}
             </div>
             <p className="text-xs text-text-secondary mt-1">{pacingSummary(pacing)}</p>
           </div>
@@ -123,12 +130,10 @@ export function StepReview({
         <div className="rounded-lg border border-border bg-surface-sunken p-4">
           <div className="flex items-center gap-2 text-sm font-medium text-text-primary mb-1">
             <MessageSquareText size={16} className="text-brand-500" />
-            Mensagem
+            <Trans>Mensagem</Trans>
           </div>
           <p className="text-xs text-text-secondary">
-            {draft.content.kind === "template"
-              ? `Template «${draft.content.template?.name}» (${draft.content.template?.language})`
-              : `${draft.content.variants.length} variante${draft.content.variants.length > 1 ? "s" : ""} de texto${draft.content.contentType && draft.content.contentType !== "text" ? ` + ${draft.content.contentType === "image" ? "imagem" : draft.content.contentType === "audio" ? "áudio" : "arquivo"}` : ""}`}
+            {descricaoMensagem}
           </p>
         </div>
 
@@ -147,22 +152,22 @@ export function StepReview({
           <Checkbox
             checked={consentAck}
             onChange={(e) => onConsentAck(e.target.checked)}
-            label="Declaro que a organização possui base legal (consentimento ou legítimo interesse documentado) para contatar esta lista"
-            description="Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha."
+            label={t`Declaro que a organização possui base legal (consentimento ou legítimo interesse documentado) para contatar esta lista`}
+            description={t`Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha.`}
           />
           {isBridge && (
             <Checkbox
               checked={bridgeRiskAck}
               onChange={(e) => onBridgeRiskAck(e.target.checked)}
-              label="Aceito e reconheço que conectar por QR code viola os Termos de uso do WhatsApp e pode causar banimento permanente do número"
-              description="Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros."
+              label={t`Aceito e reconheço que conectar por QR code viola os Termos de uso do WhatsApp e pode causar banimento permanente do número`}
+              description={t`Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros.`}
             />
           )}
           {isBridge && newNumberRisk && (
             <Checkbox
               checked={newNumberRiskAck}
               onChange={(e) => onNewNumberRiskAck(e.target.checked)}
-              label="Aceito disparar por este número mesmo recém-conectado, antes do aquecimento recomendado"
+              label={t`Aceito disparar por este número mesmo recém-conectado, antes do aquecimento recomendado`}
               description={newNumberRisk}
             />
           )}
@@ -170,12 +175,12 @@ export function StepReview({
             <Checkbox
               checked={groupMembersDmAck}
               onChange={(e) => onGroupMembersDmAck(e.target.checked)}
-              label="Entendo que vou mandar mensagem privada a pessoas que não iniciaram conversa com a empresa"
-              description="É o disparo mais bloqueado pelo WhatsApp e o de maior risco de denúncia. O envio é espalhado em dias, com teto por grupo de origem, e fica registrado na auditoria com os grupos e os filtros usados."
+              label={t`Entendo que vou mandar mensagem privada a pessoas que não iniciaram conversa com a empresa`}
+              description={t`É o disparo mais bloqueado pelo WhatsApp e o de maior risco de denúncia. O envio é espalhado em dias, com teto por grupo de origem, e fica registrado na auditoria com os grupos e os filtros usados.`}
             />
           )}
           {!canLaunch && (
-            <p className="text-xs text-text-muted">Você pode salvar o rascunho, mas só quem tem permissão total em Campanhas consegue lançar. Peça a um administrador.</p>
+            <p className="text-xs text-text-muted"><Trans>Você pode salvar o rascunho, mas só quem tem permissão total em Campanhas consegue lançar. Peça a um administrador.</Trans></p>
           )}
         </div>
       </div>

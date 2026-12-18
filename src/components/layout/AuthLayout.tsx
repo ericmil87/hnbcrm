@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Navigate,
@@ -197,7 +199,8 @@ function AuthLayoutContent() {
       // registros daquela org.
       const lost = lastActiveOrgRef.current;
       if (lost && lost._id === selectedOrgId) {
-        toast.info(`Você não tem mais acesso à organização "${lost.name}".`);
+        const orgNome = lost.name;
+        toast.info(t`Você não tem mais acesso à organização "${orgNome}".`);
         lastActiveOrgRef.current = null;
         navigate(pathAfterOrgSwitch(location.pathname, location.search), { replace: true });
       }
@@ -219,9 +222,10 @@ function AuthLayoutContent() {
       // Só vínculo de CONVITE avisa (`invited` do servidor): org que a própria
       // pessoa criou — aqui, em outra aba ou outro aparelho — nunca.
       if (org.invited !== true) continue;
-      toast(`Você foi adicionado à organização "${org.name}"`, {
+      const orgNome = org.name;
+      toast(t`Você foi adicionado à organização "${orgNome}"`, {
         duration: 10000,
-        action: { label: "Abrir", onClick: () => selectOrg(org._id) },
+        action: { label: t`Abrir`, onClick: () => selectOrg(org._id) },
       });
     }
     writeKnownOrgIds(userId, currentIds);
@@ -306,10 +310,11 @@ function AuthLayoutContent() {
     if (targetOrg) {
       // O item é de outra org da pessoa: troca para ela mantendo o link.
       setSelectedOrgId(targetOrg._id);
-      toast.info(`Abrimos a organização "${targetOrg.name}", onde está este item.`);
+      const orgNome = targetOrg.name;
+      toast.info(t`Abrimos a organização "${orgNome}", onde está este item.`);
     } else {
       // Não existe, ou é de uma org da qual a pessoa não é membro.
-      toast.error("Não encontramos esse item, ou você não tem acesso a ele.");
+      toast.error(t`Não encontramos esse item, ou você não tem acesso a ele.`);
       navigate(withoutSearchParam(location.pathname, location.search, deepLink.kind), {
         replace: true,
       });
@@ -367,7 +372,7 @@ function AuthLayoutContent() {
         toast.dismiss();
         if (!done && !signOutGuardRef.current.busy) {
           setSigningOut(false);
-          toast.error("Não foi possível sair. Tente de novo.");
+          toast.error(t`Não foi possível sair. Tente de novo.`);
         }
       });
   }, [signOut, convex, activeOrgId]);
@@ -495,8 +500,8 @@ function AuthLayoutContent() {
             className="mb-3 flex min-h-11 items-center gap-2 rounded-card border border-brand-500/30 bg-brand-500/10 px-3 text-sm text-text-primary transition-colors hover:bg-brand-500/15 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <Settings2 size={16} className="shrink-0 text-brand-500" aria-hidden="true" />
-            <span className="min-w-0 flex-1">Configuração inicial pendente</span>
-            <span className="shrink-0 font-medium text-brand-600">Continuar</span>
+            <span className="min-w-0 flex-1"><Trans>Configuração inicial pendente</Trans></span>
+            <span className="shrink-0 font-medium text-brand-600"><Trans>Continuar</Trans></span>
           </Link>
         )}
         <ErrorBoundary resetKey={location.pathname}>
@@ -555,12 +560,12 @@ function WelcomeScreen({
         <div className="text-center mb-8 animate-fade-in-up">
           <BrandLogo size="2xl" decorative className="mx-auto mb-6" />
           <h1 className="text-2xl md:text-3xl font-bold text-text-primary mb-2">
-            Bem-vindo ao HNBCRM
+            <Trans>Bem-vindo ao HNBCRM</Trans>
           </h1>
           <p className="text-text-secondary text-base md:text-lg">
             {organizations.length > 0
-              ? "Selecione uma organização para começar"
-              : "Crie sua organização para começar"}
+              ? <Trans>Selecione uma organização para começar</Trans>
+              : <Trans>Crie sua organização para começar</Trans>}
           </p>
         </div>
 
@@ -591,7 +596,7 @@ function WelcomeScreen({
             <div className="flex items-center justify-center h-10 w-10 rounded-lg bg-surface-overlay shrink-0">
               <Plus size={20} className="text-text-muted" />
             </div>
-            <p className="text-sm font-medium text-text-secondary">Criar organização</p>
+            <p className="text-sm font-medium text-text-secondary"><Trans>Criar organização</Trans></p>
           </Card>
 
           <button
@@ -600,14 +605,14 @@ function WelcomeScreen({
             className="w-full flex items-center justify-center gap-2 min-h-[44px] rounded-full text-sm font-medium text-text-muted hover:text-semantic-error transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
             <LogOut size={16} />
-            Sair
+            <Trans>Sair</Trans>
           </button>
         </div>
 
         <Modal
           open={showCreateModal}
           onClose={() => setShowCreateModal(false)}
-          title="Criar organização"
+          title={t`Criar organização`}
         >
           <CreateOrganizationForm
             onCancel={() => setShowCreateModal(false)}

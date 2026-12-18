@@ -2,6 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Link, useOutletContext } from "react-router";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { CheckCircle2, Lock, Smartphone, Undo2 } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -49,7 +51,7 @@ const STALE_MS = 15 * 60 * 1000;
  * O .vcf é lido aqui no navegador; só as linhas escolhidas vão ao servidor.
  */
 export function PhoneContactsImportPage() {
-  usePageTitle("Importar contatos do celular");
+  usePageTitle(t`Importar contatos do celular`);
   const { organizationId } = useOutletContext<AppOutletContext>();
   const { can, isLoading } = usePermissions(organizationId);
   const convex = useConvex();
@@ -110,8 +112,8 @@ export function PhoneContactsImportPage() {
       if (result.rows.length === 0) {
         toast.error(
           result.total === 0
-            ? "Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard)."
-            : "Nenhum contato do arquivo tem telefone ou e-mail."
+            ? t`Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard).`
+            : t`Nenhum contato do arquivo tem telefone ou e-mail.`
         );
         setFile(null);
         return;
@@ -143,7 +145,7 @@ export function PhoneContactsImportPage() {
     } catch (error) {
       if (run !== runRef.current) return;
       setMatching(null);
-      toast.error(mutationErrorMessage(error, "Não foi possível ler o arquivo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível ler o arquivo.`));
     } finally {
       if (run === runRef.current) setReading(false);
     }
@@ -177,7 +179,7 @@ export function PhoneContactsImportPage() {
       const size_bucket = sizeBucket(rows.length);
       if (size_bucket) track("import_started", { kind: "phone_contacts", size_bucket });
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível importar os contatos."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível importar os contatos.`));
     } finally {
       setSubmitting(false);
     }
@@ -185,8 +187,8 @@ export function PhoneContactsImportPage() {
 
   const header = (
     <PageHeader
-      title="Importar contatos do celular"
-      subtitle="Traga a agenda do seu celular e diga quem é lead e quem não é"
+      title={t`Importar contatos do celular`}
+      subtitle={t`Traga a agenda do seu celular e diga quem é lead e quem não é`}
       back={{ to: ROUTE_CONTACTS }}
     />
   );
@@ -208,13 +210,18 @@ export function PhoneContactsImportPage() {
         {header}
         <EmptyState
           icon={Lock}
-          title="Sem permissão para importar"
-          description="Peça a um administrador a permissão de editar contatos."
-          action={{ label: "Voltar para Contatos", href: ROUTE_CONTACTS }}
+          title={t`Sem permissão para importar`}
+          description={t`Peça a um administrador a permissão de editar contatos.`}
+          action={{ label: t`Voltar para Contatos`, href: ROUTE_CONTACTS }}
         />
       </div>
     );
   }
+
+  const totalArquivo = triage ? formatCount(triage.total) : "";
+  const comTelefone = triage ? formatCount(triage.rows.length) : "";
+  const repetidos = triage ? formatCount(triage.merged) : "";
+  const semContato = triage ? formatCount(triage.withoutContact) : "";
 
   return (
     <div className="flex max-w-4xl flex-col gap-4">
@@ -224,9 +231,9 @@ export function PhoneContactsImportPage() {
       ) : triage ? (
         <>
           <p className="text-sm text-text-secondary tabular-nums">
-            {formatCount(triage.total)} contato(s) no arquivo · {formatCount(triage.rows.length)} com telefone ou e-mail
-            {triage.merged > 0 && ` · ${formatCount(triage.merged)} repetido(s) juntado(s)`}
-            {triage.withoutContact > 0 && ` · ${formatCount(triage.withoutContact)} sem telefone nem e-mail ficaram de fora`}
+            <Trans>{totalArquivo} contato(s) no arquivo · {comTelefone} com telefone ou e-mail</Trans>
+            {triage.merged > 0 && <Trans> · {repetidos} repetido(s) juntado(s)</Trans>}
+            {triage.withoutContact > 0 && <Trans> · {semContato} sem telefone nem e-mail ficaram de fora</Trans>}
           </p>
           <PhoneImportTriageView
             rows={triage.rows}
@@ -290,28 +297,28 @@ function PhoneImportStart({ file, reading, onFile }: PhoneImportStartProps) {
       <section className="rounded-card border border-border bg-surface-raised p-4" aria-labelledby="vcf-help">
         <h2 id="vcf-help" className="flex items-center gap-2 text-base font-semibold text-text-primary">
           <Smartphone size={18} aria-hidden="true" className="text-brand-500" />
-          Como tirar os contatos do celular
+          <Trans>Como tirar os contatos do celular</Trans>
         </h2>
         <div className="mt-3 grid gap-4 sm:grid-cols-2">
           <div>
-            <h3 className="text-sm font-semibold text-text-primary">Android (Google Contatos)</h3>
+            <h3 className="text-sm font-semibold text-text-primary"><Trans>Android (Google Contatos)</Trans></h3>
             <p className="mt-1 text-sm text-text-secondary">
-              Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em
-              contacts.google.com › Exportar › vCard. Sai um arquivo .vcf.
+              <Trans>Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em
+              contacts.google.com › Exportar › vCard. Sai um arquivo .vcf.</Trans>
             </p>
           </div>
           <div>
             <h3 className="text-sm font-semibold text-text-primary">iPhone</h3>
             <p className="mt-1 text-sm text-text-secondary">
-              No app Contatos, toque em Listas, segure "Todos os contatos" › Exportar (iOS 16 ou mais novo). Ou, no
-              computador, entre em icloud.com/contacts, selecione todos › Exportar vCard.
+              <Trans>No app Contatos, toque em Listas, segure "Todos os contatos" › Exportar (iOS 16 ou mais novo). Ou, no
+              computador, entre em icloud.com/contacts, selecione todos › Exportar vCard.</Trans>
             </p>
           </div>
         </div>
         <p className="mt-3 flex items-start gap-2 text-caption text-text-muted">
           <Lock size={14} aria-hidden="true" className="mt-0.5 shrink-0" />
-          O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é
-          enviada.
+          <Trans>O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é
+          enviada.</Trans>
         </p>
       </section>
       <FileDropZone
@@ -320,11 +327,11 @@ function PhoneImportStart({ file, reading, onFile }: PhoneImportStartProps) {
         accept=".vcf,.vcard"
         maxSizeBytes={MAX_FILE_BYTES}
         disabled={reading}
-        hint="Arquivo .vcf com um ou vários contatos"
+        hint={t`Arquivo .vcf com um ou vários contatos`}
       />
       {reading && (
         <p className="flex items-center gap-2 text-sm text-text-secondary" role="status">
-          <Spinner size="sm" /> Lendo os contatos…
+          <Spinner size="sm" /> <Trans>Lendo os contatos…</Trans>
         </p>
       )}
     </div>
@@ -353,7 +360,7 @@ function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: Ph
     );
   }
   if (job === null) {
-    return <p className="text-sm text-text-secondary">Importação não encontrada.</p>;
+    return <p className="text-sm text-text-secondary"><Trans>Importação não encontrada.</Trans></p>;
   }
 
   const p = job.progress;
@@ -363,12 +370,20 @@ function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: Ph
   // Sem batimento há 15 min: a execução morreu; a próxima importação a encerra.
   const stale = running && job.heartbeatAt !== undefined && Date.now() - job.heartbeatAt > STALE_MS;
   const percent = p.total > 0 ? Math.min(100, Math.round((p.processed / p.total) * 100)) : 0;
+  const nomeArquivo = job.fileName;
+  const processados = formatCount(p.processed);
+  const totalProgresso = formatCount(p.total);
+  const novos = formatCount(p.created);
+  const atualizados = formatCount(p.updated);
+  const semMudanca = formatCount(p.skipped);
+  const comErro = formatCount(p.failed);
+  const erroJob = job.error;
 
   const handleUndo = () => {
     toast.promise(undo({ organizationId, jobId }), {
-      loading: "Desfazendo…",
-      success: "Desfazendo…",
-      error: (error) => mutationErrorMessage(error, "Não foi possível desfazer a importação."),
+      loading: t`Desfazendo…`,
+      success: t`Desfazendo…`,
+      error: (error) => mutationErrorMessage(error, t`Não foi possível desfazer a importação.`),
     });
   };
 
@@ -376,56 +391,55 @@ function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: Ph
     <section className="flex flex-col gap-4 rounded-card border border-border bg-surface-raised p-4" aria-live="polite">
       {running && (
         <>
-          <p className="text-sm font-medium text-text-primary">Importando {job.fileName}…</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Importando {nomeArquivo}…</Trans></p>
           <div
             className="h-2 overflow-hidden rounded-full bg-surface-sunken"
             role="progressbar"
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={percent}
-            aria-label="Progresso da importação"
+            aria-label={t`Progresso da importação`}
           >
             <div className="h-full rounded-full bg-brand-600 transition-all" style={{ width: `${percent}%` }} />
           </div>
           <p className="text-caption text-text-muted tabular-nums">
-            {formatCount(p.processed)} de {formatCount(p.total)} contatos
+            <Trans>{processados} de {totalProgresso} contatos</Trans>
           </p>
           {stale && (
             <p className="text-sm text-semantic-warning" role="alert">
-              A importação parou de avançar. Ela será encerrada na próxima importação, e o que já foi gravado pode ser
-              desfeito.
+              <Trans>A importação parou de avançar. Ela será encerrada na próxima importação, e o que já foi gravado pode ser
+              desfeito.</Trans>
             </p>
           )}
         </>
       )}
       {job.status === "rolling_back" && (
         <p className="flex items-center gap-2 text-sm text-text-secondary" role="status">
-          <Spinner size="sm" /> Desfazendo a importação…
+          <Spinner size="sm" /> <Trans>Desfazendo a importação…</Trans>
         </p>
       )}
       {done && (
         <>
           <p className="flex items-center gap-2 text-base font-semibold text-text-primary">
             <CheckCircle2 size={20} aria-hidden="true" className="text-semantic-success" />
-            Importação concluída
+            <Trans>Importação concluída</Trans>
           </p>
           <p className="text-sm text-text-secondary tabular-nums">
-            {formatCount(p.created)} novo(s) · {formatCount(p.updated)} atualizado(s) · {formatCount(p.skipped)} sem
-            mudança
-            {p.failed > 0 && <span className="text-semantic-error"> · {formatCount(p.failed)} com erro</span>}
+            <Trans>{novos} novo(s) · {atualizados} atualizado(s) · {semMudanca} sem mudança</Trans>
+            {p.failed > 0 && <span className="text-semantic-error"><Trans> · {comErro} com erro</Trans></span>}
           </p>
           <p className="text-caption text-text-muted">
-            Eles têm a etiqueta "importado-celular". Quem não é cliente ficou fora do funil e a IA não responde a eles.
+            <Trans>Eles têm a etiqueta "importado-celular". Quem não é cliente ficou fora do funil e a IA não responde a eles.</Trans>
           </p>
           {skippedNote && <p className="text-caption text-text-muted">{skippedNote}</p>}
         </>
       )}
       {job.status === "rolled_back" && (
-        <p className="text-sm text-text-secondary">Importação desfeita. Os contatos novos foram apagados e os que já existiam voltaram ao que eram.</p>
+        <p className="text-sm text-text-secondary"><Trans>Importação desfeita. Os contatos novos foram apagados e os que já existiam voltaram ao que eram.</Trans></p>
       )}
       {job.status === "failed" && (
         <p className="text-sm text-semantic-error" role="alert">
-          A importação falhou{job.error ? `: ${job.error}` : "."}
+          {erroJob ? <Trans>A importação falhou: {erroJob}</Trans> : <Trans>A importação falhou.</Trans>}
         </p>
       )}
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -433,17 +447,17 @@ function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: Ph
           to={ROUTE_CONTACTS}
           className="inline-flex min-h-11 items-center justify-center rounded-full bg-brand-600 px-5 text-sm font-medium text-white hover:bg-brand-700 focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
         >
-          Ver contatos
+          <Trans>Ver contatos</Trans>
         </Link>
         {(done || failedMidway) && (
           <Button variant="secondary" size="lg" onClick={() => setConfirmUndo(true)}>
             <Undo2 size={18} aria-hidden="true" />
-            Desfazer importação
+            <Trans>Desfazer importação</Trans>
           </Button>
         )}
         {!running && job.status !== "rolling_back" && (
           <Button variant="ghost" size="lg" onClick={onRestart}>
-            Importar outro arquivo
+            <Trans>Importar outro arquivo</Trans>
           </Button>
         )}
       </div>
@@ -451,9 +465,9 @@ function PhoneImportResult({ organizationId, jobId, onRestart, skippedNote }: Ph
         open={confirmUndo}
         onClose={() => setConfirmUndo(false)}
         onConfirm={handleUndo}
-        title="Desfazer a importação?"
-        description="Os contatos criados agora serão apagados e os que já existiam voltam ao tipo, nome e etiquetas de antes."
-        confirmLabel="Desfazer"
+        title={t`Desfazer a importação?`}
+        description={t`Os contatos criados agora serão apagados e os que já existiam voltam ao tipo, nome e etiquetas de antes.`}
+        confirmLabel={t`Desfazer`}
         variant="danger"
       />
     </section>

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
@@ -110,6 +112,9 @@ export function BridgeGroupsPanel({
     [groups]
   );
   const monitoredCount = visible.filter((g) => g.monitored).length;
+  const groupCount = visible.length;
+  const joinCount = joinPreview?.participantsCount ?? 0;
+  const lastSyncLabel = mine?.lastSyncAt ? relativeTime(mine.lastSyncAt) : "";
 
   const runSync = async (silent = false) => {
     setSyncing(true);
@@ -117,7 +122,7 @@ export function BridgeGroupsPanel({
       const result = await syncGroups({ channelConfigId: config._id });
       if (!silent) toast.success(result.detail);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível sincronizar os grupos."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível sincronizar os grupos.`));
     } finally {
       setSyncing(false);
     }
@@ -143,14 +148,14 @@ export function BridgeGroupsPanel({
     try {
       await setGroupsEnabled({ channelConfigId: config._id, enabled: !enabled });
       if (enabled) {
-        toast.success("Grupos desligados neste número");
+        toast.success(t`Grupos desligados neste número`);
       } else {
-        toast.success("Grupos ligados — buscando a lista de salas");
+        toast.success(t`Grupos ligados — buscando a lista de salas`);
         setExpanded(true);
         void runSync(true);
       }
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível mudar o interruptor."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível mudar o interruptor.`));
     } finally {
       setBusy(false);
     }
@@ -163,10 +168,10 @@ export function BridgeGroupsPanel({
       await setGroupsEnabled({ channelConfigId: config._id, enabled: true });
       setAckOpen(false);
       setExpanded(true);
-      toast.success("Grupos ligados — buscando a lista de salas");
+      toast.success(t`Grupos ligados — buscando a lista de salas`);
       void runSync(true);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível registrar o aceite."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível registrar o aceite.`));
     } finally {
       setBusy(false);
     }
@@ -179,13 +184,15 @@ export function BridgeGroupsPanel({
         groupChatId: group._id as Id<"groupChats">,
         monitored: !group.monitored,
       });
+      /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
       toast.success(
         group.monitored
           ? `Parou de acompanhar '${group.subject}'`
           : `Acompanhando '${group.subject}'`
       );
+      /* eslint-enable lingui/no-unlocalized-strings */
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível mudar o acompanhamento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível mudar o acompanhamento.`));
     } finally {
       setPendingId(null);
     }
@@ -203,9 +210,9 @@ export function BridgeGroupsPanel({
         await setMonitored({ groupChatId: group._id as Id<"groupChats">, monitored: true });
         count++;
       }
-      toast.success(`${count} grupo(s) em Conversas`);
+      toast.success(t`${count} grupo(s) em Conversas`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível acompanhar os grupos."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível acompanhar os grupos.`));
     } finally {
       setFollowAllBusy(false);
     }
@@ -217,7 +224,7 @@ export function BridgeGroupsPanel({
       const result = await joinByInviteLink({ channelConfigId: config._id, link: joinLink.trim() });
       setJoinPreview(result);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível ler esse convite"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível ler esse convite`));
     } finally {
       setJoinBusy(false);
     }
@@ -231,13 +238,14 @@ export function BridgeGroupsPanel({
         link: joinLink.trim(),
         confirm: true,
       });
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       toast.success(`Entrou em '${result.subject}'`);
       setJoinOpen(false);
       setJoinLink("");
       setJoinPreview(null);
       void runSync(true);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível entrar no grupo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível entrar no grupo.`));
     } finally {
       setJoinBusy(false);
     }
@@ -248,7 +256,7 @@ export function BridgeGroupsPanel({
       const result = await leaveGroup({ groupChatId: group._id as Id<"groupChats"> });
       toast.success(result.detail);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível sair do grupo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível sair do grupo.`));
     }
   };
 
@@ -263,7 +271,7 @@ export function BridgeGroupsPanel({
         >
           <Users size={15} className="shrink-0 text-text-muted" />
           <span className="min-w-0">
-            <span className="block text-sm text-text-primary">Grupos neste número</span>
+            <span className="block text-sm text-text-primary"><Trans>Grupos neste número</Trans></span>
             <span
               className={cn(
                 "block text-xs mt-0.5",
@@ -274,9 +282,9 @@ export function BridgeGroupsPanel({
             >
               {enabled
                 ? visible.length > 0 && monitoredCount === 0
-                  ? `${visible.length} grupo(s) · nenhum acompanhado ainda`
-                  : `${visible.length} grupo(s) · ${monitoredCount} acompanhado(s)`
-                : "Acompanhar e responder salas de WhatsApp dentro do CRM"}
+                  ? <Trans>{groupCount} grupo(s) · nenhum acompanhado ainda</Trans>
+                  : <Trans>{groupCount} grupo(s) · {monitoredCount} acompanhado(s)</Trans>
+                : <Trans>Acompanhar e responder salas de WhatsApp dentro do CRM</Trans>}
             </span>
           </span>
           <ChevronDown
@@ -293,14 +301,14 @@ export function BridgeGroupsPanel({
           level="manage"
           fallback={
             <Badge variant={enabled ? "success" : "default"}>
-              {enabled ? "Ativado" : "Desativado"}
+              {enabled ? <Trans>Ativado</Trans> : <Trans>Desativado</Trans>}
             </Badge>
           }
         >
           <Switch
             checked={enabled}
             onCheckedChange={() => void handleToggleEnabled()}
-            label="Grupos neste número"
+            label={t`Grupos neste número`}
             hideLabel
             disabled={busy || settings === undefined}
           />
@@ -311,10 +319,10 @@ export function BridgeGroupsPanel({
         <div className="mt-3 space-y-3 border-t border-border-subtle pt-3">
           {!enabled ? (
             <p className="text-xs text-text-muted leading-relaxed">
-              Desligado, o CRM não pede nem recebe nada de grupo neste número. Ao
+              <Trans>Desligado, o CRM não pede nem recebe nada de grupo neste número. Ao
               ligar você aceita o risco de usar grupos numa API não-oficial, e o
               CRM passa a LISTAR as salas — acompanhar cada uma continua sendo
-              uma escolha separada.
+              uma escolha separada.</Trans>
             </p>
           ) : (
             <>
@@ -327,20 +335,20 @@ export function BridgeGroupsPanel({
                     onClick={() => void runSync()}
                   >
                     {syncing ? <Spinner size="sm" /> : <RefreshCw size={14} />}
-                    Atualizar lista
+                    <Trans>Atualizar lista</Trans>
                   </Button>
                   <Button variant="secondary" size="sm" onClick={() => setJoinOpen(true)}>
                     <Link2 size={14} />
-                    Entrar por link
+                    <Trans>Entrar por link</Trans>
                   </Button>
                 </PermissionGate>
                 {mine?.lastSyncAt ? (
                   <span className="text-xs text-text-muted">
-                    Atualizado {relativeTime(mine.lastSyncAt)}
+                    <Trans>Atualizado {lastSyncLabel}</Trans>
                   </span>
                 ) : null}
                 {!paired && (
-                  <span className="text-xs text-text-muted">Número precisa estar conectado</span>
+                  <span className="text-xs text-text-muted"><Trans>Número precisa estar conectado</Trans></span>
                 )}
               </div>
 
@@ -354,19 +362,19 @@ export function BridgeGroupsPanel({
                   <div className="min-w-0 flex-1 space-y-2">
                     <div>
                       <p className="text-sm font-medium text-text-primary">
-                        Falta um passo: escolha os grupos
+                        <Trans>Falta um passo: escolha os grupos</Trans>
                       </p>
                       <p className="mt-0.5 text-xs text-text-secondary leading-relaxed">
-                        Só os grupos que você acompanha aparecem em Conversas,
+                        <Trans>Só os grupos que você acompanha aparecem em Conversas,
                         podem receber publicações programadas e ter a IA ligada. Os
-                        demais ficam só listados — nada é lido nem guardado.
+                        demais ficam só listados — nada é lido nem guardado.</Trans>
                       </p>
                     </div>
                     <PermissionGate organizationId={organizationId} category="settings" level="manage">
                       {visible.length <= 10 && (
                         <Button size="sm" disabled={followAllBusy} onClick={() => void handleFollowAll()}>
                           {followAllBusy ? <Spinner size="sm" /> : null}
-                          Acompanhar todos ({visible.length})
+                          <Trans>Acompanhar todos ({groupCount})</Trans>
                         </Button>
                       )}
                     </PermissionGate>
@@ -387,12 +395,16 @@ export function BridgeGroupsPanel({
                 </div>
               ) : visible.length === 0 ? (
                 <p className="text-xs text-text-muted">
-                  Este número não está em nenhum grupo — ou a lista ainda não foi
-                  sincronizada.
+                  <Trans>Este número não está em nenhum grupo — ou a lista ainda não foi
+                  sincronizada.</Trans>
                 </p>
               ) : (
                 <ul className="space-y-2">
-                  {visible.map((group) => (
+                  {visible.map((group) => {
+                    const participants = group.participantsCount;
+                    const lastActive = relativeTime(group.lastMessageAt);
+                    const subject = group.subject;
+                    return (
                     <li
                       key={group._id}
                       className="rounded-lg border border-border bg-surface-sunken p-2.5"
@@ -406,27 +418,29 @@ export function BridgeGroupsPanel({
                             {group.weAreAdmin && (
                               <Badge variant="info">
                                 <span className="inline-flex items-center gap-1">
-                                  <ShieldCheck size={10} /> admin
+                                  <ShieldCheck size={10} /> <Trans>admin</Trans>
                                 </span>
                               </Badge>
                             )}
-                            {group.isAnnounce && <Badge variant="warning">anúncio</Badge>}
+                            {group.isAnnounce && <Badge variant="warning"><Trans>anúncio</Trans></Badge>}
                             {group.isEphemeral && (
                               <Badge variant="default">
                                 <span className="inline-flex items-center gap-1">
-                                  <Timer size={10} /> temporárias
+                                  <Timer size={10} /> <Trans>temporárias</Trans>
                                 </span>
                               </Badge>
                             )}
                           </div>
                           <p className="mt-0.5 text-xs text-text-muted tabular-nums">
-                            {group.participantsCount} membro
-                            {group.participantsCount === 1 ? "" : "s"} · ativo{" "}
-                            {relativeTime(group.lastMessageAt)}
+                            {participants === 1 ? (
+                              <Trans>{participants} membro · ativo {lastActive}</Trans>
+                            ) : (
+                              <Trans>{participants} membros · ativo {lastActive}</Trans>
+                            )}
                           </p>
                           {!group.monitored && (
                             <p className="mt-0.5 text-caption text-text-muted">
-                              Fora de Conversas
+                              <Trans>Fora de Conversas</Trans>
                             </p>
                           )}
                         </div>
@@ -436,7 +450,7 @@ export function BridgeGroupsPanel({
                           level="manage"
                           fallback={
                             <Badge variant={group.monitored ? "success" : "default"}>
-                              {group.monitored ? "Acompanhado" : "Fora"}
+                              {group.monitored ? <Trans>Acompanhado</Trans> : <Trans>Fora</Trans>}
                             </Badge>
                           }
                         >
@@ -448,13 +462,13 @@ export function BridgeGroupsPanel({
                                 group.monitored ? "font-medium text-semantic-success" : "text-text-muted"
                               )}
                             >
-                              {group.monitored ? "Acompanhando" : "Acompanhar"}
+                              {group.monitored ? <Trans>Acompanhando</Trans> : <Trans>Acompanhar</Trans>}
                             </label>
                             <Switch
                               id={`monitor-${group._id}`}
                               checked={group.monitored}
                               onCheckedChange={() => void handleToggleMonitored(group)}
-                              label={`Acompanhar ${group.subject}`}
+                              label={t`Acompanhar ${subject}`}
                               hideLabel
                               disabled={pendingId === group._id}
                             />
@@ -472,7 +486,7 @@ export function BridgeGroupsPanel({
                             className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
                           >
                             <MessageSquare size={11} />
-                            Abrir no inbox
+                            <Trans>Abrir no inbox</Trans>
                           </button>
                         )}
                         <PermissionGate
@@ -486,7 +500,7 @@ export function BridgeGroupsPanel({
                             className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
                           >
                             <Sparkles size={11} />
-                            IA{group.ai?.mode === "mention" ? " · mencionada" : ""}
+                            {group.ai?.mode === "mention" ? <Trans>IA · mencionada</Trans> : <Trans>IA</Trans>}
                           </button>
                           {group.monitored && (
                             <button
@@ -495,10 +509,9 @@ export function BridgeGroupsPanel({
                               className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
                             >
                               <HardDrive size={11} />
-                              Mídia
                               {hasGroupMediaOverride(normalizeGroupMediaOverrides(group.mediaPolicy))
-                                ? " · própria"
-                                : ""}
+                                ? <Trans>Mídia · própria</Trans>
+                                : <Trans>Mídia</Trans>}
                             </button>
                           )}
                           <button
@@ -507,12 +520,13 @@ export function BridgeGroupsPanel({
                             className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-semantic-error hover:text-semantic-error"
                           >
                             <LogOut size={11} />
-                            Sair
+                            <Trans>Sair</Trans>
                           </button>
                         </PermissionGate>
                       </div>
                     </li>
-                  ))}
+                    );
+                  })}
                 </ul>
               )}
             </>
@@ -521,40 +535,40 @@ export function BridgeGroupsPanel({
       )}
 
       {/* Aceite de risco (D12) */}
-      <Modal open={ackOpen} onClose={() => setAckOpen(false)} title="Ligar grupos neste número">
+      <Modal open={ackOpen} onClose={() => setAckOpen(false)} title={t`Ligar grupos neste número`}>
         <div className="space-y-4">
           <div className="flex gap-3 rounded-lg border border-semantic-warning/40 bg-semantic-warning/5 p-3">
             <AlertTriangle size={20} className="mt-0.5 shrink-0 text-semantic-warning" />
             <div className="space-y-2 text-sm text-text-secondary leading-relaxed">
               <p>
-                Este número fala com o WhatsApp por uma <strong>API não-oficial</strong>.
+                <Trans>Este número fala com o WhatsApp por uma <strong>API não-oficial</strong>.
                 Ela já carrega risco de banimento; grupos <strong>aumentam a exposição</strong>,
-                porque o volume e a variedade de eventos crescem muito.
+                porque o volume e a variedade de eventos crescem muito.</Trans>
               </p>
               <p>
-                Os membros de um grupo são <strong>terceiros</strong> — gente que
+                <Trans>Os membros de um grupo são <strong>terceiros</strong> — gente que</Trans>
                 nunca falou com a sua empresa. Nomes e telefones deles vão passar
                 a aparecer no CRM. Trate isso como dado pessoal (LGPD) e só
-                acompanhe salas em que a sua empresa tem base legal para estar.
+                <Trans>acompanhe salas em que a sua empresa tem base legal para estar.</Trans>
               </p>
               <p>
-                A Meta pode banir a conta a qualquer momento, sem aviso e sem
-                recurso. Não use um número que você não pode perder.
+                <Trans>A Meta pode banir a conta a qualquer momento, sem aviso e sem
+                recurso. Não use um número que você não pode perder.</Trans>
               </p>
             </div>
           </div>
           <p className="text-xs text-text-muted">
-            Ligar registra o aceite na auditoria com o seu nome. Depois disso, o
+            <Trans>Ligar registra o aceite na auditoria com o seu nome. Depois disso, o
             CRM só LISTA os grupos — acompanhar cada sala continua sendo uma
-            escolha separada.
+            escolha separada.</Trans>
           </p>
           <div className="flex justify-end gap-2">
             <Button variant="secondary" onClick={() => setAckOpen(false)} disabled={busy}>
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button onClick={() => void handleAccept()} disabled={busy}>
               {busy ? <Spinner size="sm" /> : null}
-              Entendo o risco — ligar grupos
+              <Trans>Entendo o risco — ligar grupos</Trans>
             </Button>
           </div>
         </div>
@@ -567,11 +581,11 @@ export function BridgeGroupsPanel({
           setJoinOpen(false);
           setJoinPreview(null);
         }}
-        title="Entrar em grupo por link"
+        title={t`Entrar em grupo por link`}
       >
         <div className="space-y-3">
           <Input
-            label="Link de convite"
+            label={t`Link de convite`}
             placeholder="https://chat.whatsapp.com/…"
             value={joinLink}
             onChange={(e) => {
@@ -583,13 +597,11 @@ export function BridgeGroupsPanel({
             <div className="rounded-lg border border-border bg-surface-sunken p-3">
               <p className="text-sm font-medium text-text-primary">{joinPreview.subject}</p>
               <p className="mt-0.5 text-xs text-text-muted tabular-nums">
-                {joinPreview.participantsCount} membro
-                {joinPreview.participantsCount === 1 ? "" : "s"}
+                {joinCount === 1 ? <Trans>{joinCount} membro</Trans> : <Trans>{joinCount} membros</Trans>}
               </p>
               <p className="mt-2 text-xs text-text-muted">
-                Entrar coloca o número nesta sala de verdade. O grupo nasce{" "}
-                <strong>sem acompanhamento</strong>: nada é ingerido até você
-                marcar "Acompanhar".
+                <Trans>Entrar coloca o número nesta sala de verdade. O grupo nasce <strong>sem acompanhamento</strong>: nada é ingerido até você
+                marcar "Acompanhar".</Trans>
               </p>
             </div>
           )}
@@ -602,12 +614,12 @@ export function BridgeGroupsPanel({
               }}
               disabled={joinBusy}
             >
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             {joinPreview ? (
               <Button onClick={() => void handleConfirmJoin()} disabled={joinBusy}>
                 {joinBusy ? <Spinner size="sm" /> : null}
-                Entrar no grupo
+                <Trans>Entrar no grupo</Trans>
               </Button>
             ) : (
               <Button
@@ -615,7 +627,7 @@ export function BridgeGroupsPanel({
                 disabled={joinBusy || joinLink.trim().length === 0}
               >
                 {joinBusy ? <Spinner size="sm" /> : null}
-                Ver o grupo
+                <Trans>Ver o grupo</Trans>
               </Button>
             )}
           </div>
@@ -636,9 +648,9 @@ export function BridgeGroupsPanel({
           setConfirmDisable(false);
           void applyToggleEnabled();
         }}
-        title="Desligar os grupos deste número?"
-        description={`Os ${monitoredCount} grupo(s) acompanhados serão desmarcados e as conversas deles saem da caixa de entrada. Religar o interruptor NÃO restaura as escolhas — você terá de marcar "Acompanhar" grupo a grupo de novo. As mensagens já recebidas continuam guardadas.`}
-        confirmLabel="Desligar mesmo assim"
+        title={t`Desligar os grupos deste número?`}
+        description={t`Os ${monitoredCount} grupo(s) acompanhados serão desmarcados e as conversas deles saem da caixa de entrada. Religar o interruptor NÃO restaura as escolhas — você terá de marcar "Acompanhar" grupo a grupo de novo. As mensagens já recebidas continuam guardadas.`}
+        confirmLabel={t`Desligar mesmo assim`}
         variant="danger"
       />
 
@@ -650,9 +662,12 @@ export function BridgeGroupsPanel({
           setConfirmLeave(null);
           if (target) void handleLeave(target);
         }}
-        title={confirmLeave ? `Sair de '${confirmLeave.subject}'?` : "Sair do grupo?"}
-        description="O número sai da sala no WhatsApp — os membros veem a saída. Voltar exige um convite novo. A ação é registrada na auditoria."
-        confirmLabel="Sair do grupo"
+        title={
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+          confirmLeave ? `Sair de '${confirmLeave.subject}'?` : "Sair do grupo?"
+        }
+        description={t`O número sai da sala no WhatsApp — os membros veem a saída. Voltar exige um convite novo. A ação é registrada na auditoria.`}
+        confirmLabel={t`Sair do grupo`}
         variant="danger"
       />
     </div>

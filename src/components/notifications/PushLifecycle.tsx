@@ -11,6 +11,7 @@ import { getNotificationUiState, inviteWaitMs } from "@/lib/notificationUiState"
 import { listenToServiceWorker } from "@/lib/push/closeReadNotifications";
 import { markInviteShown, planInvite, readInviteAt } from "@/lib/push/pushInvite";
 import { closeReadDeviceNotifications } from "@/lib/push/readOnDevice";
+import { t } from "@lingui/core/macro";
 
 /** Mesma janela do sino (a query é compartilhada pelo Convex, sem custo extra). */
 const FEED_WINDOW = 10;
@@ -80,15 +81,15 @@ export function PushLifecycle({ organizationId }: { organizationId: Id<"organiza
     const showInvite = () => {
       if (statusRef.current === "needs-install") {
         markInviteShown(Date.now());
-        toast("Instale o app para receber avisos neste aparelho, mesmo com o app fechado.", {
+        toast(t`Instale o app para receber avisos neste aparelho, mesmo com o app fechado.`, {
           duration: 15000,
-          action: { label: "Como instalar", onClick: () => setInstallOpen(true) },
+          action: { label: t`Como instalar`, onClick: () => setInstallOpen(true) },
         });
       } else if (statusRef.current === "default") {
         markInviteShown(Date.now());
-        toast("Quer receber isso neste aparelho mesmo com o app fechado?", {
+        toast(t`Quer receber isso neste aparelho mesmo com o app fechado?`, {
           duration: 15000,
-          action: { label: "Ativar", onClick: () => void enableRef.current({ toastOnError: true }) },
+          action: { label: t`Ativar`, onClick: () => void enableRef.current({ toastOnError: true }) },
         });
       }
     };

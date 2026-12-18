@@ -19,19 +19,19 @@ import {
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import {
-  MACHINE_BADGE,
+  machineBadge,
   MACHINE_CAPTION,
   MACHINE_CHAPTERS,
-  MACHINE_DESCRIPTION,
-  MACHINE_EYEBROW,
+  machineDescription,
+  machineEyebrow,
   MACHINE_FUNNEL_CARDS,
   MACHINE_FUNNEL_COLUMNS,
-  MACHINE_LABEL,
+  machineLabel,
   MACHINE_PANELS,
   MACHINE_STEPS,
-  MACHINE_SUBTITLE,
+  machineSubtitle,
   MACHINE_TEXT,
-  MACHINE_TITLE,
+  machineTitle,
   MACHINE_TRANSCRIPT,
 } from "./S2MachineCopy";
 
@@ -286,20 +286,20 @@ export function S2Machine() {
   return (
     <LandingSection
       id={LANDING_ANCHORS.machine}
-      eyebrow={MACHINE_EYEBROW}
-      title={MACHINE_TITLE}
-      subtitle={MACHINE_SUBTITLE}
+      eyebrow={machineEyebrow()}
+      title={machineTitle()}
+      subtitle={machineSubtitle()}
       tone="raised"
     >
       <SceneLoop
         steps={MACHINE_STEPS}
-        label={MACHINE_LABEL}
-        description={MACHINE_DESCRIPTION}
+        label={machineLabel()}
+        description={machineDescription()}
         renderControl={false}
         header={(scene) => (
           <div data-scene-header="" className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Badge variant="default" className="order-1">
-              {MACHINE_BADGE}
+              {machineBadge()}
             </Badge>
             <SceneSteps
               items={MACHINE_CHAPTERS}

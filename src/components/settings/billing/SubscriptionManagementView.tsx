@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { formatMoney } from "@/lib/format";
 import { AlertTriangle, CreditCard, Receipt } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -85,7 +87,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         <p className="flex items-center gap-2 text-sm text-text-primary">
           {isCard ? <CreditCard size={16} aria-hidden="true" /> : <Receipt size={16} aria-hidden="true" />}
           <span>
-            <span className="text-text-muted">Forma de pagamento: </span>
+            <span className="text-text-muted"><Trans>Forma de pagamento: </Trans></span>
             {methodText}
           </span>
         </p>
@@ -94,12 +96,12 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
           {canSwitch && (
             <Button variant="secondary" size="sm" disabled={p.busy} onClick={() => p.onAsk("switch-card")}>
-              Passar para cartão automático
+              <Trans>Passar para cartão automático</Trans>
             </Button>
           )}
           {canChange && (
             <Button variant="secondary" size="sm" disabled={p.busy} onClick={() => p.onAsk("change-card")}>
-              Trocar cartão
+              <Trans>Trocar cartão</Trans>
             </Button>
           )}
         </div>
@@ -111,7 +113,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
           <p className="text-sm text-text-primary">{cancelText}</p>
           {canReactivate && (
             <Button variant="secondary" size="sm" loading={p.busy} onClick={p.onReactivate}>
-              Reativar
+              <Trans>Reativar</Trans>
             </Button>
           )}
           {canReactivate && isCardSubscription(p.sub) && (
@@ -125,7 +127,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
           <p className="text-sm text-text-primary">{changeText}</p>
           {p.canManage && (
             <Button variant="secondary" size="sm" loading={p.busy} onClick={p.onUndoChange}>
-              Cancelar mudança agendada
+              <Trans>Cancelar mudança agendada</Trans>
             </Button>
           )}
         </div>
@@ -135,12 +137,12 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         <div className="flex flex-wrap gap-x-4">
           {canRefund && (
             <button type="button" className={linkButton} disabled={p.busy} onClick={() => p.onAsk("refund")}>
-              Pedir reembolso
+              <Trans>Pedir reembolso</Trans>
             </button>
           )}
           {canCancel && (
             <button type="button" className={linkButton} disabled={p.busy} onClick={() => p.onAsk("cancel")}>
-              Cancelar assinatura
+              <Trans>Cancelar assinatura</Trans>
             </button>
           )}
         </div>
@@ -151,41 +153,41 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
         variant="danger"
-        title="Cancelar a assinatura?"
+        title={t`Cancelar a assinatura?`}
         description={cancelConfirmText(p.sub?.cancelAt, p.sub?.currentPeriodEnd)}
-        confirmLabel="Cancelar assinatura"
-        cancelLabel="Manter assinatura"
+        confirmLabel={t`Cancelar assinatura`}
+        cancelLabel={t`Manter assinatura`}
       />
       <ConfirmDialog
         open={p.confirm === "switch-card"}
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
-        title="Passar para cartão automático?"
+        title={t`Passar para cartão automático?`}
         description={switchToCardConfirmText(p.sub, p.mode)}
-        confirmLabel="Ir para o cartão"
-        cancelLabel="Voltar"
+        confirmLabel={t`Ir para o cartão`}
+        cancelLabel={t`Voltar`}
       />
       <ConfirmDialog
         open={p.confirm === "change-card"}
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
-        title="Trocar o cartão?"
+        title={t`Trocar o cartão?`}
         description={changeCardConfirmText(p.sub, p.mode)}
-        confirmLabel="Ir para o cartão"
-        cancelLabel="Voltar"
+        confirmLabel={t`Ir para o cartão`}
+        cancelLabel={t`Voltar`}
       />
       <ConfirmDialog
         open={p.confirm === "refund"}
         onClose={p.onCloseConfirm}
         onConfirm={p.onConfirm}
         variant="danger"
-        title="Pedir reembolso?"
+        title={t`Pedir reembolso?`}
         description={refundConfirmText(p.refundBreakdown?.totalBrl ?? p.refundAmountBrl)}
-        confirmLabel="Pedir reembolso"
-        cancelLabel="Voltar"
+        confirmLabel={t`Pedir reembolso`}
+        cancelLabel={t`Voltar`}
       >
         {p.refundBreakdown && p.refundBreakdown.lines.length > 0 && (
-          <ul aria-label="O que será reembolsado" className="space-y-1 rounded-card border border-border bg-surface-sunken p-3 text-sm tabular-nums">
+          <ul aria-label={t`O que será reembolsado`} className="space-y-1 rounded-card border border-border bg-surface-sunken p-3 text-sm tabular-nums">
             {p.refundBreakdown.lines.map((l, i) => (
               <li key={`${i}:${l.label}`} className="flex items-center justify-between gap-3 text-text-secondary">
                 <span>{l.label}</span>
@@ -193,7 +195,7 @@ export function SubscriptionManagementView(p: SubscriptionManagementViewProps) {
               </li>
             ))}
             <li className="flex items-center justify-between gap-3 border-t border-border pt-1 font-semibold text-text-primary">
-              <span>Total</span>
+              <span><Trans>Total</Trans></span>
               <span>{formatMoney(p.refundBreakdown.totalBrl)}</span>
             </li>
           </ul>

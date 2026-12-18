@@ -3,6 +3,7 @@
  * relógio: o `now` entra por argumento. Dinheiro e números são formatados na
  * UI por `lib/format.ts`; aqui só se decide o quê mostrar.
  */
+import { t } from "@lingui/core/macro";
 import { channelStepperBounds, channelsSummaryText } from "./channelsPlan";
 import { formatMoney, parseDecimal } from "./format";
 import { meterState, monthKeyUtc, projectUsage, usagePercent, type MeterState } from "./usageProjection";
@@ -58,29 +59,29 @@ export interface StatusInfo {
 export function statusInfo(mode: BillingMode): StatusInfo {
   switch (mode) {
     case "trial":
-      return { label: "Teste grátis", tone: "info", notice: null };
+      return { label: t`Teste grátis`, tone: "info", notice: null };
     case "active":
-      return { label: "Ativo", tone: "success", notice: null };
+      return { label: t`Ativo`, tone: "success", notice: null };
     case "past_due":
       return {
-        label: "Pagamento pendente",
+        label: t`Pagamento pendente`,
         tone: "warning",
-        notice: "Há um pagamento pendente. Fale com a gente para regularizar antes que a conta passe para só leitura.",
+        notice: t`Há um pagamento pendente. Fale com a gente para regularizar antes que a conta passe para só leitura.`,
       };
     case "read_only":
       return {
-        label: "Somente leitura",
+        label: t`Somente leitura`,
         tone: "error",
-        notice: "A conta está em só leitura: a equipe vê tudo, mas não envia nem cria nada. A exportação dos dados continua liberada.",
+        notice: t`A conta está em só leitura: a equipe vê tudo, mas não envia nem cria nada. A exportação dos dados continua liberada.`,
       };
     case "canceled":
       return {
-        label: "Cancelado",
+        label: t`Cancelado`,
         tone: "error",
-        notice: "A assinatura foi cancelada. Os dados continuam disponíveis para exportação.",
+        notice: t`A assinatura foi cancelada. Os dados continuam disponíveis para exportação.`,
       };
     default:
-      return { label: "Sem plano", tone: "default", notice: null };
+      return { label: t`Sem plano`, tone: "default", notice: null };
   }
 }
 
@@ -92,8 +93,8 @@ export function trialDaysLeft(trialEndsAt: number | undefined, now: number): num
 
 export function trialText(daysLeft: number | null): string | null {
   if (daysLeft === null) return null;
-  if (daysLeft === 0) return "O teste termina hoje.";
-  return daysLeft === 1 ? "Falta 1 dia do teste grátis." : `Faltam ${daysLeft} dias do teste grátis.`;
+  if (daysLeft === 0) return t`O teste termina hoje.`;
+  return daysLeft === 1 ? t`Falta 1 dia do teste grátis.` : t`Faltam ${daysLeft} dias do teste grátis.`;
 }
 
 export interface PriceLockInput {
@@ -107,11 +108,13 @@ export interface PriceLockInput {
 export function priceLockText(lock: PriceLockInput | null | undefined, now: number): string | null {
   if (!lock) return null;
   if (lock.until !== undefined && lock.until <= now) return null;
+  /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
   const parts: string[] = [];
   if (lock.monthlyBrl !== undefined) parts.push(`${formatMoney(lock.monthlyBrl)} por mês`);
   if (lock.discountPct !== undefined && lock.discountPct > 0) parts.push(`${lock.discountPct}% de desconto`);
   if (parts.length === 0) return null;
   return `${lock.kind === "founder" ? "Preço de fundador" : "Preço travado"}: ${parts.join(", ")}`;
+  /* eslint-enable lingui/no-unlocalized-strings */
 }
 
 // ── Medidores ───────────────────────────────────────────────────────────────
@@ -151,21 +154,21 @@ function meter(id: MeterView["id"], label: string, used: number, limit: number |
 
 export function buildMeters(summary: UsageSummaryLike, usage: ChannelUsageLike | undefined): MeterView[] {
   const list: MeterView[] = [
-    meter("attendances", "Atendimentos IA", summary.attendances.total, summary.attendances.limit),
-    meter("campaignSends", "Envios de campanha", summary.campaignSends.used, summary.campaignSends.limit),
+    meter("attendances", t`Atendimentos IA`, summary.attendances.total, summary.attendances.limit),
+    meter("campaignSends", t`Envios de campanha`, summary.campaignSends.used, summary.campaignSends.limit),
   ];
   if (usage) {
-    list.push(meter("channels", "Canais", usage.channels.active, usage.channels.limit));
-    list.push(meter("aiGroups", "Grupos com IA", usage.aiGroups.used, usage.aiGroups.limit));
+    list.push(meter("channels", t`Canais`, usage.channels.active, usage.channels.limit));
+    list.push(meter("aiGroups", t`Grupos com IA`, usage.aiGroups.used, usage.aiGroups.limit));
   }
   return list;
 }
 
 /** Texto do estado do medidor para quem não vê a cor. */
 export function meterStateText(state: MeterState): string {
-  if (state === "limit100") return "Limite atingido";
-  if (state === "warn80") return "Perto do limite";
-  return "Dentro do limite";
+  if (state === "limit100") return t`Limite atingido`;
+  if (state === "warn80") return t`Perto do limite`;
+  return t`Dentro do limite`;
 }
 
 export interface AttendanceProjection {
@@ -199,12 +202,12 @@ export function overageEligibility(mode: BillingMode): OverageEligibility {
   if (mode === "trial") {
     return {
       canEnable: false,
-      reason: "O excedente fica disponível depois que você contrata um plano. No teste grátis a IA para de responder sozinha quando a franquia acaba.",
+      reason: t`O excedente fica disponível depois que você contrata um plano. No teste grátis a IA para de responder sozinha quando a franquia acaba.`,
     };
   }
   return {
     canEnable: false,
-    reason: "O excedente só está disponível em planos contratados e ativos. Fale com a gente para ativar o seu plano.",
+    reason: t`O excedente só está disponível em planos contratados e ativos. Fale com a gente para ativar o seu plano.`,
   };
 }
 
@@ -213,12 +216,14 @@ export type CapParse = { ok: true; capBrl: number } | { ok: false; error: string
 /** Teto digitado (R$ inteiro, vírgula ou ponto) -> valor aceito pelo servidor. */
 export function parseCapBrl(raw: string): CapParse {
   const n = parseDecimal(raw);
-  if (n === null) return { ok: false, error: "Informe o teto em reais, por exemplo 250." };
-  if (!Number.isInteger(n)) return { ok: false, error: "Use um valor inteiro em reais, sem centavos." };
+  if (n === null) return { ok: false, error: t`Informe o teto em reais, por exemplo 250.` };
+  if (!Number.isInteger(n)) return { ok: false, error: t`Use um valor inteiro em reais, sem centavos.` };
   if (n < OVERAGE_CAP_MIN || n > OVERAGE_CAP_MAX) {
+    const minTxt = formatMoney(OVERAGE_CAP_MIN, "BRL", { fractionDigits: 0 });
+    const maxTxt = formatMoney(OVERAGE_CAP_MAX, "BRL", { fractionDigits: 0 });
     return {
       ok: false,
-      error: `O teto deve ficar entre ${formatMoney(OVERAGE_CAP_MIN, "BRL", { fractionDigits: 0 })} e ${formatMoney(OVERAGE_CAP_MAX, "BRL", { fractionDigits: 0 })}.`,
+      error: t`O teto deve ficar entre ${minTxt} e ${maxTxt}.`,
     };
   }
   return { ok: true, capBrl: n };
@@ -227,8 +232,11 @@ export function parseCapBrl(raw: string): CapParse {
 /** Texto do aceite: cobra R$ X por atendimento além da franquia, até o teto. */
 export function overageConfirmText(capBrl: number, unitBrlCents: number | null): string {
   const cap = formatMoney(capBrl, "BRL", { fractionDigits: 0 });
-  const unit = unitBrlCents === null ? "o valor do seu plano" : formatMoney(unitBrlCents / 100);
-  return `Você será cobrado ${unit} por atendimento IA além da franquia do plano, até o teto de ${cap} por mês. Ao chegar no teto, a IA volta a só sugerir respostas. Dá para desligar quando quiser.`;
+  if (unitBrlCents === null) {
+    return t`Você será cobrado o valor do seu plano por atendimento IA além da franquia do plano, até o teto de ${cap} por mês. Ao chegar no teto, a IA volta a só sugerir respostas. Dá para desligar quando quiser.`;
+  }
+  const unit = formatMoney(unitBrlCents / 100);
+  return t`Você será cobrado ${unit} por atendimento IA além da franquia do plano, até o teto de ${cap} por mês. Ao chegar no teto, a IA volta a só sugerir respostas. Dá para desligar quando quiser.`;
 }
 
 /** Quantos atendimentos a mais o teto cobre (arredonda para baixo). */
@@ -256,21 +264,21 @@ export interface InvoiceLine {
 }
 
 export function invoiceLines(estimate: InvoiceEstimateLike, planLabel: string | null): InvoiceLine[] {
-  const lines: InvoiceLine[] = [{ id: "plan", label: planLabel ? `Plano ${planLabel}` : "Plano", amountBrl: estimate.planBrl }];
-  if (estimate.extraChannelsBrl > 0) lines.push({ id: "extraChannels", label: "Canais extra", amountBrl: estimate.extraChannelsBrl });
-  if (estimate.groupsAddonBrl > 0) lines.push({ id: "groupsAddon", label: "Add-on Grupos", amountBrl: estimate.groupsAddonBrl });
+  const lines: InvoiceLine[] = [{ id: "plan", label: planLabel ? t`Plano ${planLabel}` : t`Plano`, amountBrl: estimate.planBrl }];
+  if (estimate.extraChannelsBrl > 0) lines.push({ id: "extraChannels", label: t`Canais extra`, amountBrl: estimate.extraChannelsBrl });
+  if (estimate.groupsAddonBrl > 0) lines.push({ id: "groupsAddon", label: t`Add-on Grupos`, amountBrl: estimate.groupsAddonBrl });
   const lockDelta = Math.round((estimate.recurringBrl - estimate.listBrl) * 100) / 100;
-  if (lockDelta !== 0) lines.push({ id: "priceLock", label: "Preço combinado", amountBrl: lockDelta });
-  if (estimate.overageBrl > 0) lines.push({ id: "overage", label: "Excedente do mês", amountBrl: estimate.overageBrl });
+  if (lockDelta !== 0) lines.push({ id: "priceLock", label: t`Preço combinado`, amountBrl: lockDelta });
+  if (estimate.overageBrl > 0) lines.push({ id: "overage", label: t`Excedente do mês`, amountBrl: estimate.overageBrl });
   return lines;
 }
 
 // ── Créditos ────────────────────────────────────────────────────────────────
 
 export function creditSourceLabel(source: "pack" | "courtesy" | "migration"): string {
-  if (source === "pack") return "Pacote de atendimentos";
-  if (source === "courtesy") return "Cortesia";
-  return "Migração";
+  if (source === "pack") return t`Pacote de atendimentos`;
+  if (source === "courtesy") return t`Cortesia`;
+  return t`Migração`;
 }
 
 /** Crédito vence em até 30 dias. */
@@ -285,15 +293,15 @@ export type AttendanceBilling = "included" | "credit" | "overage" | "suggest_onl
 export function attendanceBillingLabel(b: AttendanceBilling): string {
   switch (b) {
     case "included":
-      return "Na franquia";
+      return t`Na franquia`;
     case "credit":
-      return "Crédito";
+      return t`Crédito`;
     case "overage":
-      return "Excedente";
+      return t`Excedente`;
     case "suggest_only":
-      return "Só sugestão";
+      return t`Só sugestão`;
     default:
-      return "Antes do medidor";
+      return t`Antes do medidor`;
   }
 }
 
@@ -303,7 +311,9 @@ export function attendanceBillingLabel(b: AttendanceBilling): string {
 export const BILLING_CONTACT_EMAIL = "contato@hnbcrm.com";
 
 export function changePlanMailto(orgName: string | null, planLabel: string | null): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const subject = `Quero mudar de plano${orgName ? ` (${orgName})` : ""}`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const body = `Olá! Quero conversar sobre a troca de plano. Plano atual: ${planLabel ?? "sem plano"}.`;
   return `mailto:${BILLING_CONTACT_EMAIL}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
@@ -327,6 +337,8 @@ export function planComposition(
   const { included } = channelStepperBounds(planId);
   const channelsText = limit === null || limit < included ? null : channelsSummaryText(planId, limit - included);
   const groupsLimit = usage.aiGroups.limit;
-  const groupsText = planId === "essencial" && groupsLimit !== null ? `Grupos com IA: ${groupsLimit > 0 ? "contratado" : "não contratado"}` : null;
+  const groupsText = planId === "essencial" && groupsLimit !== null
+    ? (groupsLimit > 0 ? t`Grupos com IA: contratado` : t`Grupos com IA: não contratado`)
+    : null;
   return { channelsText, groupsText };
 }

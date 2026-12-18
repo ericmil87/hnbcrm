@@ -1,4 +1,5 @@
 import { Paperclip } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { Bubble } from "@/components/landing/kit";
 import { formatTime } from "@/lib/format";
 import { blockKey, blockKindOf, type TimelineItem } from "@/lib/onboardingChat";
@@ -41,7 +42,7 @@ export function MessageItem({ item, blockCtx, isLatest, superseded }: MessageIte
   return (
     <div className="flex flex-col gap-1.5">
       {(hasText || item.audio) && (
-        <Bubble variant="ai" side="start" label="Copiloto" time={time}>
+        <Bubble variant="ai" side="start" label={t`Copiloto`} time={time}>
           {hasText && <ModelText text={item.text} />}
           {item.audio && <ReplyAudio audio={item.audio} />}
         </Bubble>

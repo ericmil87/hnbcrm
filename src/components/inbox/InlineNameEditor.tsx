@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
@@ -39,7 +40,7 @@ export type InlineNameLead = { _id: Id<"leads">; title?: string | null } | null 
 export function InlineNameEditor({
   contact,
   lead,
-  placeholder = "Sem nome",
+  placeholder = t`Sem nome`,
   onOpen,
   openLabel,
   className,
@@ -108,13 +109,13 @@ export function InlineNameEditor({
         try {
           await updateLead({ leadId: lead._id, title: next });
         } catch (error) {
-          toast.error(mutationErrorMessage(error, "Nome salvo, mas o título do lead não foi atualizado"));
+          toast.error(mutationErrorMessage(error, t`Nome salvo, mas o título do lead não foi atualizado`));
         }
       }
-      toast.success("Nome atualizado");
+      toast.success(t`Nome atualizado`);
       setEditing(false);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível atualizar o nome."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível atualizar o nome.`));
       settledRef.current = false;
       inputRef.current?.focus();
     } finally {
@@ -143,8 +144,8 @@ export function InlineNameEditor({
         onBlur={() => {
           if (!settledRef.current) void save();
         }}
-        placeholder="Nome do contato"
-        aria-label="Nome do contato"
+        placeholder={t`Nome do contato`}
+        aria-label={t`Nome do contato`}
         maxLength={120}
         className={cn(
           "min-w-0 w-full max-w-full sm:max-w-xs px-2 py-1 -my-1 bg-surface-base border border-brand-500 rounded-field text-sm font-medium text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60",
@@ -155,11 +156,11 @@ export function InlineNameEditor({
   }
 
   const pencil = (
-    <Tooltip content="Editar nome">
+    <Tooltip content={t`Editar nome`}>
       <button
         type="button"
         onClick={startEditing}
-        aria-label="Editar nome"
+        aria-label={t`Editar nome`}
         className="shrink-0 inline-flex items-center justify-center h-7 w-7 rounded-full text-text-muted transition-colors hover:text-brand-500 hover:bg-surface-overlay focus:outline-none focus:ring-2 focus:ring-brand-500"
       >
         <Pencil size={13} aria-hidden />
@@ -170,7 +171,7 @@ export function InlineNameEditor({
   return (
     <span className={cn("flex items-center gap-1 min-w-0 max-w-full", className)}>
       {!currentName ? (
-        <Tooltip content="Dar um nome a este contato" wrapperClassName="min-w-0">
+        <Tooltip content={t`Dar um nome a este contato`} wrapperClassName="min-w-0">
           <button
             type="button"
             onClick={startEditing}

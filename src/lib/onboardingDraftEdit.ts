@@ -8,6 +8,7 @@
  * também recalcula); a liberação é sempre `release: { reason }`, sem `by`/`at`.
  */
 import { DRAFT_LIMITS, type OnboardingDraft } from "../../convex/lib/onboardingDraft";
+import { t } from "@lingui/core/macro";
 
 export type DraftUpdate = (draft: OnboardingDraft) => OnboardingDraft;
 export type Persona = OnboardingDraft["persona"];
@@ -21,10 +22,10 @@ export type ReasonCheck = { ok: true; reason: string } | { ok: false; message: s
 export function checkReleaseReason(raw: string): ReasonCheck {
   const reason = raw.replace(/\s+/g, " ").trim();
   if (reason.length < RELEASE_REASON_MIN) {
-    return { ok: false, message: `Conte em poucas palavras por que está tudo bem (mínimo ${RELEASE_REASON_MIN} letras).` };
+    return { ok: false, message: t`Conte em poucas palavras por que está tudo bem (mínimo ${RELEASE_REASON_MIN} letras).` };
   }
   if (reason.length > RELEASE_REASON_MAX) {
-    return { ok: false, message: `O motivo pode ter até ${RELEASE_REASON_MAX} caracteres.` };
+    return { ok: false, message: t`O motivo pode ter até ${RELEASE_REASON_MAX} caracteres.` };
   }
   return { ok: true, reason };
 }
@@ -34,8 +35,7 @@ export function isDraftConflictMessage(message: string): boolean {
   return /foi alterado em outro lugar/i.test(message);
 }
 
-export const DRAFT_CONFLICT_NOTICE =
-  "O rascunho mudou enquanto você editava. Carreguei a versão mais nova: confira e ajuste de novo.";
+export const draftConflictNotice = () => t`O rascunho mudou enquanto você editava. Carreguei a versão mais nova: confira e ajuste de novo.`;
 
 const replaceAt = <T,>(list: readonly T[], index: number, next: T): T[] => list.map((x, i) => (i === index ? next : x));
 const removeAt = <T,>(list: readonly T[], index: number): T[] => list.filter((_, i) => i !== index);
@@ -188,14 +188,14 @@ export async function saveDraftEdit(params: {
   errorMessage: (error: unknown) => string;
 }): Promise<SaveOutcome> {
   const { current, baseVersion, update, mutate, errorMessage } = params;
-  if (!current) return { ok: false, reason: "no_draft", message: "Ainda não há rascunho para ajustar." };
-  if (current.version !== baseVersion) return { ok: false, reason: "stale", message: DRAFT_CONFLICT_NOTICE };
+  if (!current) return { ok: false, reason: "no_draft", message: t`Ainda não há rascunho para ajustar.` };
+  if (current.version !== baseVersion) return { ok: false, reason: "stale", message: draftConflictNotice() };
   try {
     await mutate({ draft: update(current.draft), expectedVersion: baseVersion });
     return { ok: true };
   } catch (error) {
     const message = errorMessage(error);
-    if (isDraftConflictMessage(message)) return { ok: false, reason: "conflict", message: DRAFT_CONFLICT_NOTICE };
+    if (isDraftConflictMessage(message)) return { ok: false, reason: "conflict", message: draftConflictNotice() };
     return { ok: false, reason: "error", message };
   }
 }

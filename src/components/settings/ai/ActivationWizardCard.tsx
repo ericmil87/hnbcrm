@@ -11,7 +11,9 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { AiStatus, PERSONAS } from "./aiTypes";
 import { AiLgpdParagraphs } from "./AiLgpdParagraphs";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // ── Wizard de ativação em 1 fluxo (v4.2): liga IA + LGPD + atendente + bridge
 // numa única mutation (activateOneFlow). Some assim que a IA fica ativa E com
@@ -34,16 +36,16 @@ export function ActivationWizardCard({
             <Sparkles size={20} className="text-brand-500" />
           </div>
           <div className="min-w-0">
-            <h3 className="text-lg font-semibold text-text-primary">Ativar atendente IA</h3>
+            <h3 className="text-lg font-semibold text-text-primary"><Trans>Ativar atendente IA</Trans></h3>
             <p className="text-sm text-text-secondary mt-1">
-              Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada
-              resposta é revisada por você antes de sair. Leva menos de um minuto para configurar.
+              <Trans>Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada
+              resposta é revisada por você antes de sair. Leva menos de um minuto para configurar.</Trans>
             </p>
           </div>
         </div>
         <Button onClick={() => setShowWizard(true)} className="shrink-0 w-full sm:w-auto">
           <Bot size={16} className="mr-1.5" />
-          Ativar atendente IA
+          <Trans>Ativar atendente IA</Trans>
         </Button>
       </div>
 
@@ -88,25 +90,25 @@ export function ActivationWizardModal({
       });
       toast.success(
         result.bridgeEnabled
-          ? "Atendente IA ativado — inclusive no WhatsApp por QR code"
-          : "Atendente IA ativado em modo Sugerir respostas",
+          ? t`Atendente IA ativado — inclusive no WhatsApp por QR code`
+          : t`Atendente IA ativado em modo Sugerir respostas`,
       );
       onClose();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível ativar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível ativar.`);
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Ativar atendente IA">
+    <Modal open onClose={onClose} title={t`Ativar atendente IA`}>
       <div className="space-y-5">
         <ul className="space-y-2">
           {[
-            "Um Atendente IA é criado em modo Sugerir respostas: nada é enviado ao cliente sem a sua revisão",
-            "Você pode personalizar o jeito de atender, o que a IA sabe do seu negócio e o funil depois",
-            "Desativável a qualquer momento",
+            t`Um Atendente IA é criado em modo Sugerir respostas: nada é enviado ao cliente sem a sua revisão`,
+            t`Você pode personalizar o jeito de atender, o que a IA sabe do seu negócio e o funil depois`,
+            t`Desativável a qualquer momento`,
           ].map((bullet) => (
             <li key={bullet} className="flex items-start gap-2 text-sm text-text-secondary">
               <Check size={15} className="shrink-0 text-semantic-success mt-0.5" />
@@ -117,13 +119,13 @@ export function ActivationWizardModal({
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Jeito de atender
+            <Trans>Jeito de atender</Trans>
           </label>
           <Select
             value={personaId}
             onValueChange={setPersonaId}
             options={[
-              { value: "", label: "Automática (pelo meu ramo)" },
+              { value: "", label: t`Automática (pelo meu ramo)` },
               ...PERSONAS.map((p) => ({ value: p.id, label: p.label })),
             ]}
           />
@@ -134,17 +136,17 @@ export function ActivationWizardModal({
             <div className="flex items-start gap-2.5 p-3.5 rounded-lg border border-semantic-error/40 bg-semantic-error/10">
               <AlertTriangle size={18} className="shrink-0 text-semantic-error mt-0.5" />
               <p className="text-sm font-semibold text-text-primary">
-                Aceito e reconheço que a API não-oficial viola os Termos do WhatsApp e pode causar
-                banimento permanente do número, inclusive com uso de IA.
+                <Trans>Aceito e reconheço que a API não-oficial viola os Termos do WhatsApp e pode causar
+                banimento permanente do número, inclusive com uso de IA.</Trans>
               </p>
             </div>
             <Checkbox
               checked={bridgeRiskChecked}
               onChange={(e) => setBridgeRiskChecked(e.target.checked)}
-              label="Li e aceito o risco acima"
+              label={t`Li e aceito o risco acima`}
             />
             <p className="text-xs text-text-muted">
-              Sem o aceite, a IA atende apenas canais oficiais.
+              <Trans>Sem o aceite, a IA atende apenas canais oficiais.</Trans>
             </p>
           </div>
         )}
@@ -155,26 +157,26 @@ export function ActivationWizardModal({
             <Checkbox
               checked={lgpdChecked}
               onChange={(e) => setLgpdChecked(e.target.checked)}
-              label={AI_LGPD_ACK_LABEL}
+              label={aiLgpdAckLabel()}
             />
           </div>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-text-muted pt-3 border-t border-border">
             <ShieldCheck size={14} className="text-semantic-success" />
-            Reconhecimento LGPD já registrado
+            <Trans>Reconhecimento LGPD já registrado</Trans>
           </p>
         )}
 
         <div className="flex gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             onClick={() => void handleActivate()}
             disabled={!canSubmit || busy}
             className="flex-1"
           >
-            Ativar agora
+            <Trans>Ativar agora</Trans>
           </Button>
         </div>
       </div>

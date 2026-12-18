@@ -9,6 +9,7 @@ import { phoneDigits, formatBrPhone } from "./billingPhone";
 import { addressFromPrefill, isEmptyAddress, toBillingAddressArgs, type AddressFields, type PrefillAddress } from "./billingAddress";
 import { ANNUAL_MONTHS_CHARGED } from "../../convex/lib/plans";
 import type { PriceLock } from "../../convex/lib/billingMath";
+import { t } from "@lingui/core/macro";
 
 export { CHECKOUT_PLANS };
 export type { CheckoutCycle, CheckoutPlan };
@@ -66,10 +67,10 @@ export function formatCpfCnpj(raw: string): string {
 export function validateCheckoutForm(form: CheckoutForm): CheckoutErrors {
   const errors: CheckoutErrors = {};
   const name = form.billingName.trim();
-  if (name.length < 2 || name.length > 120) errors.billingName = "Informe o nome ou a razão social (2 a 120 caracteres).";
-  if (!isValidCpfCnpj(form.document)) errors.document = "CPF ou CNPJ inválido. Confira os números.";
-  if (!hasEmailShape(form.billingEmail)) errors.billingEmail = "Informe um e-mail financeiro válido.";
-  if (form.groupsAddon && form.plan !== "essencial") errors.groupsAddon = "O add-on Grupos existe só no plano Essencial.";
+  if (name.length < 2 || name.length > 120) errors.billingName = t`Informe o nome ou a razão social (2 a 120 caracteres).`;
+  if (!isValidCpfCnpj(form.document)) errors.document = t`CPF ou CNPJ inválido. Confira os números.`;
+  if (!hasEmailShape(form.billingEmail)) errors.billingEmail = t`Informe um e-mail financeiro válido.`;
+  if (form.groupsAddon && form.plan !== "essencial") errors.groupsAddon = t`O add-on Grupos existe só no plano Essencial.`;
   return errors;
 }
 
@@ -120,7 +121,7 @@ export function cardUiCanSubmit(form: Pick<CheckoutForm, "method" | "cycle" | "m
 }
 
 export function submitLabel(form: Pick<CheckoutForm, "method">): string {
-  return effectiveMethod(form) === "card" ? "Pagar no cartão" : "Gerar fatura";
+  return effectiveMethod(form) === "card" ? t`Pagar no cartão` : t`Gerar fatura`;
 }
 
 /** "2026-12-14" -> "14/12/2026" (sem passar por Date: a data já é de Brasília). */
@@ -283,7 +284,7 @@ export function canStartCheckout(mode: string): boolean {
 }
 
 export function checkoutButtonLabel(hasSubscription: boolean): string {
-  return hasSubscription ? "Trocar plano" : "Assinar plano";
+  return hasSubscription ? t`Trocar plano` : t`Assinar plano`;
 }
 
 export type InvoiceStatus = "pending" | "paid" | "overdue" | "canceled" | "refunded";
@@ -291,15 +292,15 @@ export type InvoiceStatus = "pending" | "paid" | "overdue" | "canceled" | "refun
 export function invoiceStatusLabel(s: InvoiceStatus): string {
   switch (s) {
     case "paid":
-      return "Paga";
+      return t`Paga`;
     case "overdue":
-      return "Em atraso";
+      return t`Em atraso`;
     case "canceled":
-      return "Cancelada";
+      return t`Cancelada`;
     case "refunded":
-      return "Reembolsada";
+      return t`Reembolsada`;
     default:
-      return "Aguardando pagamento";
+      return t`Aguardando pagamento`;
   }
 }
 
@@ -319,7 +320,7 @@ export type PriceSource = "price_lock" | "table";
 
 /** Nota sobre a origem do preço da fatura criada (só quando não é a tabela). */
 export function priceSourceNote(source: PriceSource | null | undefined): string | null {
-  return source === "price_lock" ? "Preço especial da sua conta aplicado nesta fatura." : null;
+  return source === "price_lock" ? t`Preço especial da sua conta aplicado nesta fatura.` : null;
 }
 
 export interface SubscriptionLike {
@@ -338,13 +339,13 @@ export function paymentNotice(
   if (sub.paymentStatus === "pending") {
     return {
       tone: "warning",
-      text: "Aguardando o pagamento da 1ª fatura. O plano é liberado assim que o pagamento for confirmado.",
+      text: t`Aguardando o pagamento da 1ª fatura. O plano é liberado assim que o pagamento for confirmado.`,
     };
   }
   if (sub.paymentStatus === "overdue") {
     return {
       tone: "error",
-      text: "Há uma fatura em atraso. Pague pelo link da fatura para evitar que a conta passe para modo leitura.",
+      text: t`Há uma fatura em atraso. Pague pelo link da fatura para evitar que a conta passe para modo leitura.`,
     };
   }
   return null;

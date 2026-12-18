@@ -28,6 +28,8 @@ import {
 import type { TriageRow } from "@/lib/phoneContactsTriage";
 import { PRIVATE_CONTACTS_COPY as COPY } from "@/lib/privateContactsUi";
 import { formatCount } from "@/lib/format";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface PhoneOutOfCrmResultView {
   lines: string[];
@@ -59,7 +61,7 @@ interface ViewProps {
  */
 export function PhoneOutOfCrmDialogView(props: ViewProps) {
   const { open, onClose, busy, result, model, contacts } = props;
-  const title = result ? "Resultado" : model?.title ?? phoneIgnoreTitle(contacts);
+  const title = result ? t`Resultado` : model?.title ?? phoneIgnoreTitle(contacts);
   return (
     <Modal open={open} onClose={busy ? () => {} : onClose} title={title}>
       <Body key={props.bodyKey} {...props} />
@@ -79,18 +81,18 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
             ) : (
               <AlertTriangle size={18} aria-hidden className="text-semantic-warning" />
             )}
-            {result.clean ? "Contatos tirados do CRM" : "Terminou com avisos"}
+            {result.clean ? t`Contatos tirados do CRM` : t`Terminou com avisos`}
           </p>
           <ul className="list-disc space-y-1 pl-5 text-sm leading-relaxed text-text-secondary">
             {result.lines.map((l) => (
               <li key={l}>{l}</li>
             ))}
           </ul>
-          <p className="text-sm text-text-secondary">Eles ficam como “Fora do CRM” na lista e não entram na importação.</p>
+          <p className="text-sm text-text-secondary"><Trans>Eles ficam como “Fora do CRM” na lista e não entram na importação.</Trans></p>
         </div>
         <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
           <Button type="button" onClick={onClose} className="w-full sm:w-auto">
-            Concluir
+            <Trans>Concluir</Trans>
           </Button>
         </div>
       </>
@@ -101,22 +103,22 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
       <div className="space-y-4">
         {numbers.length > 1 ? (
           <Select
-            label="WhatsApp da conta"
-            hint="Os contatos saem do CRM só neste número."
+            label={t`WhatsApp da conta`}
+            hint={t`Os contatos saem do CRM só neste número.`}
             value={channelId}
             onValueChange={onChannelChange}
             options={[...numbers]}
-            placeholder="Escolha o número"
+            placeholder={t`Escolha o número`}
             disabled={busy}
           />
         ) : numbers.length === 1 ? (
           <p className="text-sm text-text-primary">
-            <span className="text-text-muted">WhatsApp da conta: </span>
+            <span className="text-text-muted"><Trans>WhatsApp da conta: </Trans></span>
             {numbers[0].label}
           </p>
         ) : (
           <p role="status" className="text-sm text-text-muted">
-            Nenhum WhatsApp ativo disponível para você.
+            <Trans>Nenhum WhatsApp ativo disponível para você.</Trans>
           </p>
         )}
 
@@ -127,7 +129,7 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
             <Skeleton className="h-4 w-5/6" />
           </div>
         )}
-        {!channelId && numbers.length > 1 && <p className="text-sm text-text-secondary">Escolha o número para ver o que será apagado.</p>}
+        {!channelId && numbers.length > 1 && <p className="text-sm text-text-secondary"><Trans>Escolha o número para ver o que será apagado.</Trans></p>}
 
         {model?.message && (
           <p role="status" className="text-sm leading-relaxed text-text-secondary">
@@ -156,7 +158,7 @@ function Body({ onClose, numbers, channelId, onChannelChange, model, cutNotice, 
         )}
         {model && (model.skipped.length > 0 || cutNotice) && (
           <div className="rounded-card border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
-            <p className="font-medium text-text-primary">Ficam de fora</p>
+            <p className="font-medium text-text-primary"><Trans>Ficam de fora</Trans></p>
             <ul className="mt-1 list-disc space-y-1 pl-5">
               {model.skipped.map((t) => (
                 <li key={t}>{t}</li>
@@ -293,12 +295,14 @@ export function PhoneOutOfCrmDialog({ organizationId, open, rows, numbers, chann
     const results: PhoneIgnoreResult[] = [];
     let failedMessage: string | null = null;
     for (const c of chunks) {
-      setProgress(`Tirando ${formatCount(Math.min(results.length + c.length, frozen.phones.length))} de ${formatCount(frozen.phones.length)}…`);
+      const tirados = formatCount(Math.min(results.length + c.length, frozen.phones.length));
+      const totalTelefones = formatCount(frozen.phones.length);
+      setProgress(t`Tirando ${tirados} de ${totalTelefones}…`);
       try {
         const res = await setByPhones({ organizationId, channelConfigId: channelId as Id<"channelConfigs">, phones: c, ack: true });
         results.push(...res);
       } catch (error) {
-        failedMessage = mutationErrorMessage(error, "Não foi possível tirar os contatos do CRM.");
+        failedMessage = mutationErrorMessage(error, t`Não foi possível tirar os contatos do CRM.`);
         break;
       }
     }
@@ -312,6 +316,9 @@ export function PhoneOutOfCrmDialog({ organizationId, open, rows, numbers, chann
     if (keys.length > 0) onApplied(keys);
   };
 
+  const primeiros = frozen ? formatCount(frozen.phones.length) : "";
+  const proximos = frozen ? formatCount(frozen.cut) : "";
+
   return (
     <PhoneOutOfCrmDialogView
       open={open}
@@ -323,7 +330,7 @@ export function PhoneOutOfCrmDialog({ organizationId, open, rows, numbers, chann
       model={model}
       cutNotice={
         frozen && frozen.cut > 0
-          ? `Só os primeiros ${formatCount(frozen.phones.length)} telefones entram agora. ${formatCount(frozen.cut)} ficam para uma próxima vez.`
+          ? t`Só os primeiros ${primeiros} telefones entram agora. ${proximos} ficam para uma próxima vez.`
           : null
       }
       onConfirm={() => void confirm()}

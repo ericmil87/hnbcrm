@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useMemo, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -47,10 +48,10 @@ export function BillingDetailsCard({ organizationId }: { organizationId: Id<"org
         document: form.document,
         billingEmail: form.billingEmail.trim(),
       });
-      toast.success("Dados de cobrança atualizados");
+      toast.success(t`Dados de cobrança atualizados`);
       setEditing(false);
     } catch (e) {
-      setServerError(mutationErrorMessage(e, "Não foi possível atualizar os dados de cobrança."));
+      setServerError(mutationErrorMessage(e, t`Não foi possível atualizar os dados de cobrança.`));
     } finally {
       setSaving(false);
     }

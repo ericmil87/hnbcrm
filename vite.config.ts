@@ -1,4 +1,4 @@
-import { defineConfig } from "vite";
+import { defineConfig, loadEnv } from "vite";
 import { lingui } from "@lingui/vite-plugin";
 import path from "path";
 import { visualizer } from 'rollup-plugin-visualizer';
@@ -35,7 +35,9 @@ function vendorChunk(id: string): string | undefined {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const i18nEnabled = Boolean(loadEnv(mode, process.cwd(), "VITE_").VITE_I18N_LOCALES?.trim());
+  return {
   define: {
     __APP_BUILD__: JSON.stringify(APP_BUILD),
     __PWA_KILL_SWITCH__: JSON.stringify(process.env.PWA_KILL_SWITCH === "1"),
@@ -59,7 +61,11 @@ export default defineConfig(({ mode }) => ({
         // HTML: only the neutral SPA shell (the SW answers /app/ navigations with it); the prerendered
         // public pages are never served by the SW.
         globPatterns: ["**/*.{js,css}", "spa-fallback.html", "pwa-*-v3.png", "maskable-icon-*-v3.png", "apple-touch-icon-*-v3.png"],
-        globIgnores: ["**/*.gz", "**/*.br", "stats.html", "**/xlsx-vendor*"],
+        // Language catalogs (src/i18n/locales, ~380 kB each) are precached only when a language is
+        // enabled: with one enabled they must be the same version as the shell (a stale shell asking
+        // for a catalog hash that no longer exists would fall back to Portuguese); with none they
+        // would be dead weight on every installed PWA.
+        globIgnores: ["**/*.gz", "**/*.br", "stats.html", "**/xlsx-vendor*", ...(i18nEnabled ? [] : ["**/messages-*.js"])],
       },
       devOptions: { enabled: false },
     }),
@@ -127,4 +133,5 @@ window.addEventListener('message', async (message) => {
     },
     chunkSizeWarningLimit: 600,
   },
-}));
+};
+});

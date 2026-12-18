@@ -1,5 +1,7 @@
 import type { ReactNode } from "react";
 import { Bubble } from "@/components/landing/kit";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Bolha fixa do Copiloto (texto do app, não do modelo). */
 export function CopilotNote({ children }: { children: ReactNode }) {
@@ -44,11 +46,13 @@ export function SignedOutIntro({ intentMessage, accountCard }: SignedOutIntroPro
     <>
       {intentMessage && <IntentBubble message={intentMessage} />}
       <CopilotNote>
-        {intentMessage
-          ? "Ótimo, já anotei. Para eu continuar montando e não perder o que você já contou, entre ou crie a sua conta."
-          : "Oi! Eu sou o Copiloto do HNBCRM e vou montar o seu CRM com você, conversando. Para eu não perder nada do que você contar, entre ou crie a sua conta."}
+        {intentMessage ? (
+          <Trans>Ótimo, já anotei. Para eu continuar montando e não perder o que você já contou, entre ou crie a sua conta.</Trans>
+        ) : (
+          <Trans>Oi! Eu sou o Copiloto do HNBCRM e vou montar o seu CRM com você, conversando. Para eu não perder nada do que você contar, entre ou crie a sua conta.</Trans>
+        )}
       </CopilotNote>
-      <ConversationCard title="Entrar ou criar conta">{accountCard}</ConversationCard>
+      <ConversationCard title={t`Entrar ou criar conta`}>{accountCard}</ConversationCard>
     </>
   );
 }

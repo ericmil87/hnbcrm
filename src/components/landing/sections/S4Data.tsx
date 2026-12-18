@@ -2,6 +2,9 @@ import type { ReactNode } from "react";
 import { Bubble, AttachmentBubble, MiniFunnel, PhoneNotification } from "../kit";
 import { Building2, Globe, Megaphone, Users } from "lucide-react";
 import { HelpRequest, SceneBox, SceneChip, SceneTag } from "./S3Parts";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 /** Perfis, dores e cenas da seção S4 (copy aprovada em 11/11/2026). As cenas são exemplos (a seção avisa uma vez, no rodapé). */
 
@@ -21,11 +24,11 @@ export interface ProfileTab {
   note?: string;
 }
 
-const FUNNEL_COLUMNS = [
-  { id: "novo", title: "Novo" },
-  { id: "qualificado", title: "Qualificado" },
-  { id: "visita", title: "Visita marcada" },
-] as const;
+const FUNNEL_COLUMNS = defineCopy(() => [
+  { id: "novo", title: t`Novo` },
+  { id: "qualificado", title: t`Qualificado` },
+  { id: "visita", title: t`Visita marcada` },
+] as const);
 
 const FUNNEL_CARDS = [
   { id: "c1", title: "Camila", columnId: "novo" },
@@ -50,14 +53,15 @@ function CentralPanel() {
   return (
     <div className="flex flex-col justify-center rounded-card border border-border-subtle bg-surface-raised p-3 shadow-card">
       <p className="flex items-center justify-between gap-2 text-sm font-semibold text-text-primary">
-        Central
-        <span className="text-caption font-normal text-text-muted">números ilustrativos</span>
+        <Trans>Central</Trans>
+        <span className="text-caption font-normal text-text-muted"><Trans>números ilustrativos</Trans></span>
       </p>
       <dl className="mt-3 grid grid-cols-3 gap-2">
         {[
-          ["Primeira resposta", "1 min 40 s"],
-          ["Conversas hoje", "128"],
-          ["Convertidas", "31%"],
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+          [t`Primeira resposta`, "1 min 40 s"],
+          [t`Conversas hoje`, "128"],
+          [t`Convertidas`, "31%"],
         ].map(([label, value]) => (
           <div key={label} className="min-w-0 rounded-field bg-surface-sunken p-2">
             <dt className="text-caption leading-tight text-text-muted">{label}</dt>
@@ -65,7 +69,7 @@ function CentralPanel() {
           </div>
         ))}
       </dl>
-      <p className="mt-3 text-caption font-semibold text-text-secondary">Conversas por unidade</p>
+      <p className="mt-3 text-caption font-semibold text-text-secondary"><Trans>Conversas por unidade</Trans></p>
       <ul className="mt-1.5 space-y-2">
         {UNIT_BARS.map((u) => (
           <li key={u.name} className="grid grid-cols-[3.25rem_1fr_2rem] items-center gap-2 text-caption">
@@ -77,20 +81,20 @@ function CentralPanel() {
           </li>
         ))}
       </ul>
-      <p className="mt-3 text-caption text-text-secondary">Atendidas pelo time: IA e equipe juntas.</p>
+      <p className="mt-3 text-caption text-text-secondary"><Trans>Atendidas pelo time: IA e equipe juntas.</Trans></p>
     </div>
   );
 }
 
-export const PROFILE_TABS: readonly ProfileTab[] = [
+export const PROFILE_TABS: readonly ProfileTab[] = defineCopy(() => [
   {
     id: "clinica",
-    label: "Clínica e consultório",
+    label: t`Clínica e consultório`,
     pains: [
       {
-        today: "Paciente chama às 22h e só tem resposta no dia seguinte.",
-        with: "O Atendente responde na hora, do jeito da sua clínica, e a recepção confirma o horário.",
-        sceneLabel: "Exemplo: paciente pergunta o preço à noite",
+        today: t`Paciente chama às 22h e só tem resposta no dia seguinte.`,
+        with: t`O Atendente responde na hora, do jeito da sua clínica, e a recepção confirma o horário.`,
+        sceneLabel: t`Exemplo: paciente pergunta o preço à noite`,
         scene: (
           <SceneBox>
             <Bubble variant="in" label="Paciente" time="22:07" enter>
@@ -103,9 +107,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "A recepção atende telefone, balcão e WhatsApp ao mesmo tempo.",
-        with: "Quando a IA não sabe, ela passa para a recepção com o resumo da conversa pronto.",
-        sceneLabel: "Exemplo: pedido de ajuda para a recepção",
+        today: t`A recepção atende telefone, balcão e WhatsApp ao mesmo tempo.`,
+        with: t`Quando a IA não sabe, ela passa para a recepção com o resumo da conversa pronto.`,
+        sceneLabel: t`Exemplo: pedido de ajuda para a recepção`,
         scene: (
           <SceneBox>
             <HelpRequest title="Carla quer saber se o convênio cobre o procedimento" enter />
@@ -116,9 +120,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "Quem pediu orçamento some, e ninguém lembra de voltar a falar.",
-        with: "A IA volta a falar com quem sumiu e, antes de mandar, lê a conversa de novo. Se o cliente já resolveu, ela não manda.",
-        sceneLabel: "Exemplo: retorno agendado pela IA",
+        today: t`Quem pediu orçamento some, e ninguém lembra de voltar a falar.`,
+        with: t`A IA volta a falar com quem sumiu e, antes de mandar, lê a conversa de novo. Se o cliente já resolveu, ela não manda.`,
+        sceneLabel: t`Exemplo: retorno agendado pela IA`,
         scene: (
           <SceneBox>
             <Bubble variant="system" enter>
@@ -134,12 +138,12 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
   },
   {
     id: "terapeuta",
-    label: "Terapeuta e autônomo",
+    label: t`Terapeuta e autônomo`,
     pains: [
       {
-        today: "A mensagem chega no meio da sessão, e o cliente desiste de esperar.",
-        with: "A IA escreve a resposta e você aprova com um toque quando sair da sessão.",
-        sceneLabel: "Exemplo: sugestão da IA para aprovar",
+        today: t`A mensagem chega no meio da sessão, e o cliente desiste de esperar.`,
+        with: t`A IA escreve a resposta e você aprova com um toque quando sair da sessão.`,
+        sceneLabel: t`Exemplo: sugestão da IA para aprovar`,
         scene: (
           <SceneBox>
             <Bubble variant="in" label="Cliente" time="15:20" enter>
@@ -154,9 +158,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "O comprovante do Pix se perde no meio da conversa.",
-        with: "O cliente manda o print e a IA lê. Quem confirma o pagamento é você.",
-        sceneLabel: "Exemplo: comprovante enviado pelo cliente",
+        today: t`O comprovante do Pix se perde no meio da conversa.`,
+        with: t`O cliente manda o print e a IA lê. Quem confirma o pagamento é você.`,
+        sceneLabel: t`Exemplo: comprovante enviado pelo cliente`,
         scene: (
           <SceneBox>
             <AttachmentBubble variant="in" kind="image" name="comprovante.jpg" label="Cliente" time="18:02" enter />
@@ -167,9 +171,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "Você só vê o que ficou pendente quando abre o computador.",
-        with: "No Telegram, você recebe os pedidos de ajuda e o resumo do dia, e resolve dali mesmo.",
-        sceneLabel: "Exemplo: aviso do Copiloto no Telegram",
+        today: t`Você só vê o que ficou pendente quando abre o computador.`,
+        with: t`No Telegram, você recebe os pedidos de ajuda e o resumo do dia, e resolve dali mesmo.`,
+        sceneLabel: t`Exemplo: aviso do Copiloto no Telegram`,
         scene: (
           <SceneBox className="justify-center">
             <PhoneNotification
@@ -187,13 +191,13 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
   },
   {
     id: "corretor",
-    label: "Corretor e imobiliária",
-    note: "Estamos construindo com corretores: distribuição automática de leads e envio de book e planta ainda não existem.",
+    label: t`Corretor e imobiliária`,
+    note: t`Estamos construindo com corretores: distribuição automática de leads e envio de book e planta ainda não existem.`,
     pains: [
       {
-        today: "O lead do anúncio chega à noite e esfria até de manhã.",
-        with: "O Atendente responde no primeiro minuto e já pergunta valor, prazo e financiamento.",
-        sceneLabel: "Exemplo: lead do anúncio à noite",
+        today: t`O lead do anúncio chega à noite e esfria até de manhã.`,
+        with: t`O Atendente responde no primeiro minuto e já pergunta valor, prazo e financiamento.`,
+        sceneLabel: t`Exemplo: lead do anúncio à noite`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -212,9 +216,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "O lead some depois do primeiro contato.",
-        with: "A IA volta a falar na data certa e não manda se o lead já resolveu.",
-        sceneLabel: "Exemplo: retorno ao lead na segunda",
+        today: t`O lead some depois do primeiro contato.`,
+        with: t`A IA volta a falar na data certa e não manda se o lead já resolveu.`,
+        sceneLabel: t`Exemplo: retorno ao lead na segunda`,
         scene: (
           <SceneBox>
             <Bubble variant="system" enter>
@@ -230,21 +234,21 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "Você não sabe em que pé está cada lead.",
-        with: "Cada lead na sua etapa do Funil, com a conversa junto. Você vê quem espera visita e quem ainda precisa de resposta.",
-        sceneLabel: "Exemplo: Funil com leads",
-        scene: <MiniFunnel columns={FUNNEL_COLUMNS} cards={FUNNEL_CARDS} enter label="Funil de exemplo" className="h-full [&>div]:h-full [&>div>div]:min-h-[12rem]" />,
+        today: t`Você não sabe em que pé está cada lead.`,
+        with: t`Cada lead na sua etapa do Funil, com a conversa junto. Você vê quem espera visita e quem ainda precisa de resposta.`,
+        sceneLabel: t`Exemplo: Funil com leads`,
+        scene: <MiniFunnel columns={FUNNEL_COLUMNS} cards={FUNNEL_CARDS} enter label={t`Funil de exemplo`} className="h-full [&>div]:h-full [&>div>div]:min-h-[12rem]" />,
       },
     ],
   },
   {
     id: "comunidade",
-    label: "Comunidade e eventos",
+    label: t`Comunidade e eventos`,
     pains: [
       {
-        today: "Os grupos de WhatsApp ficam parados durante a semana.",
-        with: "Publicações programadas nos grupos, com texto seu ou mensagem do dia escrita pela IA, com aprovação se você quiser. Só na conexão por QR code.",
-        sceneLabel: "Exemplo: mensagem do dia no grupo",
+        today: t`Os grupos de WhatsApp ficam parados durante a semana.`,
+        with: t`Publicações programadas nos grupos, com texto seu ou mensagem do dia escrita pela IA, com aprovação se você quiser. Só na conexão por QR code.`,
+        sceneLabel: t`Exemplo: mensagem do dia no grupo`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -263,9 +267,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "Toda hora alguém pergunta a data do próximo encontro.",
-        with: "No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer.",
-        sceneLabel: "Exemplo: a IA responde no grupo quando é mencionada",
+        today: t`Toda hora alguém pergunta a data do próximo encontro.`,
+        with: t`No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer.`,
+        sceneLabel: t`Exemplo: a IA responde no grupo quando é mencionada`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -284,9 +288,9 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "Quem se inscreve pelo site fica sem resposta.",
-        with: "O formulário do site cria o lead no Funil, e as boas-vindas saem no WhatsApp.",
-        sceneLabel: "Exemplo: boas-vindas após inscrição pelo site",
+        today: t`Quem se inscreve pelo site fica sem resposta.`,
+        with: t`O formulário do site cria o lead no Funil, e as boas-vindas saem no WhatsApp.`,
+        sceneLabel: t`Exemplo: boas-vindas após inscrição pelo site`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -308,12 +312,12 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
   },
   {
     id: "rede",
-    label: "Rede com várias unidades",
+    label: t`Rede com várias unidades`,
     pains: [
       {
-        today: "Cada unidade atende de um jeito.",
-        with: "Unidade e departamento em cada conversa, com fila e transferência com nota.",
-        sceneLabel: "Exemplo: conversa transferida entre departamentos",
+        today: t`Cada unidade atende de um jeito.`,
+        with: t`Unidade e departamento em cada conversa, com fila e transferência com nota.`,
+        sceneLabel: t`Exemplo: conversa transferida entre departamentos`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -333,15 +337,15 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
         ),
       },
       {
-        today: "O gestor não enxerga a operação.",
-        with: "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas.",
-        sceneLabel: "Exemplo: painel Central",
+        today: t`O gestor não enxerga a operação.`,
+        with: t`A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas.`,
+        sceneLabel: t`Exemplo: painel Central`,
         scene: <CentralPanel />,
       },
       {
-        today: "O hóspede escreve em outro idioma.",
-        with: "A equipe lê e responde em português. A mensagem sai no idioma do cliente. Tradução automática é módulo opcional.",
-        sceneLabel: "Exemplo: tradução automática",
+        today: t`O hóspede escreve em outro idioma.`,
+        with: t`A equipe lê e responde em português. A mensagem sai no idioma do cliente. Tradução automática é módulo opcional.`,
+        sceneLabel: t`Exemplo: tradução automática`,
         scene: (
           <SceneBox>
             <div className="flex flex-wrap gap-1.5">
@@ -363,4 +367,4 @@ export const PROFILE_TABS: readonly ProfileTab[] = [
       },
     ],
   },
-];
+]);

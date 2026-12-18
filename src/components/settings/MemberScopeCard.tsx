@@ -9,6 +9,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Switch } from "@/components/ui/Switch";
 import { mutationErrorMessage } from "@/lib/errors";
 import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface MemberScopeCardProps {
   organizationId: Id<"organizations">;
@@ -31,7 +33,7 @@ export function MemberScopeCard({ organizationId, enabled }: MemberScopeCardProp
       await setOrgModules({ organizationId, modules: { memberScope: next } });
       toast.success(next ? MEMBER_SCOPE_COPY.turnedOn : MEMBER_SCOPE_COPY.turnedOff);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível alterar o módulo"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível alterar o módulo`));
     } finally {
       setBusy(false);
     }
@@ -52,7 +54,7 @@ export function MemberScopeCard({ organizationId, enabled }: MemberScopeCardProp
           <h3 className="text-sm font-medium text-text-primary">{MEMBER_SCOPE_COPY.name}</h3>
           <p className="mt-0.5 text-xs text-text-muted">{MEMBER_SCOPE_COPY.description}</p>
           <p className="mt-1 text-xs text-text-muted">
-            Escolha os responsáveis de cada número logo abaixo, em cada número conectado.
+            <Trans>Escolha os responsáveis de cada número logo abaixo, em cada número conectado.</Trans>
           </p>
         </div>
         <div className="pt-1.5">

@@ -12,6 +12,7 @@ import {
   nextLimit,
   scrollTopAfterPrepend,
 } from "./inboxPaging";
+import { t } from "@lingui/core/macro";
 
 /** Quão perto do rodapé (px) ainda conta como "lendo o fim da conversa". */
 export const NEAR_BOTTOM_PX = 120;
@@ -184,12 +185,14 @@ export function countInboundAfter(messages: readonly ThreadMessageLike[], baseli
   return n;
 }
 
-export const JUMP_TO_LATEST_LABEL = "Ir para as mensagens mais recentes";
+export const jumpToLatestDefaultLabel = () => t`Ir para as mensagens mais recentes`;
 
 /** `aria-label` do botão "ir para o fim", com o contador quando há novas. */
 export function jumpToLatestLabel(count: number): string {
-  if (count <= 0) return JUMP_TO_LATEST_LABEL;
-  return `${JUMP_TO_LATEST_LABEL}, ${count} ${count === 1 ? "nova" : "novas"}`;
+  if (count <= 0) return t`Ir para as mensagens mais recentes`;
+  return count === 1
+    ? t`Ir para as mensagens mais recentes, ${count} nova`
+    : t`Ir para as mensagens mais recentes, ${count} novas`;
 }
 
 /** Texto do badge (teto 99+). */
@@ -202,8 +205,8 @@ export type JumpDecision =
   | { kind: "grow"; limit: number }
   | { kind: "give-up"; message: string };
 
-export const JUMP_TOO_OLD_MESSAGE = "Mensagem antiga demais para exibir aqui";
-export const JUMP_NOT_LOADED_MESSAGE = "A mensagem original não está carregada";
+export const jumpTooOldMessage = () => t`Mensagem antiga demais para exibir aqui`;
+export const jumpNotLoadedMessage = () => t`A mensagem original não está carregada`;
 
 /**
  * Salto até uma mensagem (citação ou resultado de busca). Fora do lote
@@ -216,7 +219,7 @@ export function decideJump(input: { found: boolean; loaded: number; limit: numbe
   }
   return {
     kind: "give-up",
-    message: input.limit >= MESSAGES_MAX_LIMIT ? JUMP_TOO_OLD_MESSAGE : JUMP_NOT_LOADED_MESSAGE,
+    message: input.limit >= MESSAGES_MAX_LIMIT ? jumpTooOldMessage() : jumpNotLoadedMessage(),
   };
 }
 

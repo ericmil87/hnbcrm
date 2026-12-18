@@ -20,6 +20,8 @@ import {
 } from "@/lib/groupMedia";
 import { cn } from "@/lib/utils";
 import { mutationErrorMessage } from "@/lib/errors";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const MODE_OPTIONS: { id: GroupMediaMode; label: string; recommended?: boolean }[] = [
   { id: "all", label: GROUP_MEDIA_MODE_LABELS.all },
@@ -62,7 +64,7 @@ export function GroupMediaDefaultsSection({
     try {
       await setGroupMediaDefaults({ organizationId, channelConfigId, policy: next });
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a mídia dos grupos."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a mídia dos grupos.`));
     } finally {
       setDraft(null);
       setSaving(false);
@@ -82,7 +84,7 @@ export function GroupMediaDefaultsSection({
       >
         <HardDrive size={15} className="shrink-0 text-text-muted" aria-hidden />
         <span className="min-w-0 flex-1">
-          <span className="block text-sm text-text-primary">Mídia dos grupos</span>
+          <span className="block text-sm text-text-primary"><Trans>Mídia dos grupos</Trans></span>
           <span className="block text-xs text-text-muted">{summarizeGroupMedia(current)}</span>
         </span>
         <ChevronDown
@@ -95,10 +97,11 @@ export function GroupMediaDefaultsSection({
       {open && (
         <div className="space-y-3 border-t border-border-subtle p-2.5">
           <p className="text-xs leading-relaxed text-text-secondary">
-            Quais arquivos das salas acompanhadas o CRM baixa sozinho.{" "}
-            <strong className="font-medium text-text-primary">"Com a gente"</strong> = a
-            mensagem menciona o número, responde a uma mensagem nossa, usa uma
-            palavra-chave da IA do grupo, ou fomos nós que mandamos.
+            <Trans>
+              Quais arquivos das salas acompanhadas o CRM baixa sozinho. <strong className="font-medium text-text-primary">"Com a gente"</strong> = a
+              mensagem menciona o número, responde a uma mensagem nossa, usa uma
+              palavra-chave da IA do grupo, ou fomos nós que mandamos.
+            </Trans>
           </p>
 
           {canManage && (
@@ -109,7 +112,7 @@ export function GroupMediaDefaultsSection({
                 disabled={saving || preset === "mentions"}
                 onClick={() => void save(presetGroupMedia("mentions"))}
               >
-                Economizar espaço
+                <Trans>Economizar espaço</Trans>
               </Button>
               <Button
                 variant={preset === "all" ? "primary" : "secondary"}
@@ -117,7 +120,7 @@ export function GroupMediaDefaultsSection({
                 disabled={saving || preset === "all"}
                 onClick={() => void save(presetGroupMedia("all"))}
               >
-                Baixar tudo
+                <Trans>Baixar tudo</Trans>
               </Button>
             </div>
           )}
@@ -138,13 +141,17 @@ export function GroupMediaDefaultsSection({
 
           <ul className="list-disc space-y-1 pl-4 text-caption leading-relaxed text-text-muted">
             <li>
-              Mídia não baixada não ocupa espaço e pode ser baixada depois, na
-              própria conversa, por até 14 dias.
+              <Trans>
+                Mídia não baixada não ocupa espaço e pode ser baixada depois, na
+                própria conversa, por até 14 dias.
+              </Trans>
             </li>
-            <li>Figurinhas de grupo nunca são baixadas automaticamente.</li>
+            <li><Trans>Figurinhas de grupo nunca são baixadas automaticamente.</Trans></li>
             <li>
-              Áudios e imagens baixados são lidos pela IA conforme as opções de
-              transcrição e de leitura de imagem.
+              <Trans>
+                Áudios e imagens baixados são lidos pela IA conforme as opções de
+                transcrição e de leitura de imagem.
+              </Trans>
             </li>
           </ul>
         </div>

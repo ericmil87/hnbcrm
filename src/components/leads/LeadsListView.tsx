@@ -6,6 +6,8 @@ import { Avatar } from "@/components/ui/Avatar";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { formatRelativeTime } from "@/lib/auditUtils";
 import { formatMoney } from "@/lib/format";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Tabela de leads (view "Lista" do pipeline) + variante em cards para mobile.
 // Componente puramente apresentacional: não faz nenhuma query/mutation —
@@ -52,18 +54,18 @@ export interface LeadsListViewProps {
   onRowClick: (id: string) => void;
 }
 
-const PRIORITY_LABELS: Record<LeadPriority, string> = {
-  urgent: "Urgente",
-  high: "Alta",
-  medium: "Média",
-  low: "Baixa",
-};
+const PRIORITY_LABELS: Record<LeadPriority, string> = defineCopy(() => ({
+  urgent: t`Urgente`,
+  high: t`Alta`,
+  medium: t`Média`,
+  low: t`Baixa`,
+}));
 
-const TEMPERATURE_LABELS: Record<LeadTemperature, string> = {
-  hot: "Quente",
-  warm: "Morno",
-  cold: "Frio",
-};
+const TEMPERATURE_LABELS: Record<LeadTemperature, string> = defineCopy(() => ({
+  hot: t`Quente`,
+  warm: t`Morno`,
+  cold: t`Frio`,
+}));
 
 function getPriorityVariant(priority: LeadPriority): "error" | "warning" | "default" {
   if (priority === "urgent") return "error";
@@ -122,7 +124,7 @@ export function LeadsListView({
   onRowClick,
 }: LeadsListViewProps) {
   if (leads.length === 0) {
-    return <EmptyState icon={Search} title="Nenhum lead encontrado" />;
+    return <EmptyState icon={Search} title={t`Nenhum lead encontrado`} />;
   }
 
   return (
@@ -136,21 +138,22 @@ export function LeadsListView({
                 <Checkbox
                   checked={allSelected}
                   onChange={onToggleSelectAll}
-                  aria-label="Selecionar todos os leads"
+                  aria-label={t`Selecionar todos os leads`}
                 />
               </th>
-              <SortableHeader label="Título" columnKey="title" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Etapa" columnKey="stage" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Valor" columnKey="value" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Prioridade" columnKey="priority" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Temperatura" columnKey="temperature" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Responsável" columnKey="assignee" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
-              <SortableHeader label="Atualizado" columnKey="updatedAt" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Título`} columnKey="title" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Etapa`} columnKey="stage" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Valor`} columnKey="value" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Prioridade`} columnKey="priority" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Temperatura`} columnKey="temperature" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Responsável`} columnKey="assignee" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
+              <SortableHeader label={t`Atualizado`} columnKey="updatedAt" sortKey={sortKey} sortOrder={sortOrder} onSort={onSort} />
             </tr>
           </thead>
           <tbody>
             {leads.map((lead) => {
               const selected = selectedIds.has(lead._id);
+              const titulo = lead.title;
               return (
                 <tr
                   key={lead._id}
@@ -164,7 +167,7 @@ export function LeadsListView({
                     <Checkbox
                       checked={selected}
                       onChange={() => onToggleSelect(lead._id)}
-                      aria-label={`Selecionar ${lead.title}`}
+                      aria-label={t`Selecionar ${titulo}`}
                     />
                   </td>
                   <td className="max-w-xs px-4 py-3">
@@ -219,6 +222,7 @@ export function LeadsListView({
       <div className="divide-y divide-border-subtle md:hidden">
         {leads.map((lead) => {
           const selected = selectedIds.has(lead._id);
+          const titulo = lead.title;
           return (
             <div
               key={lead._id}
@@ -228,7 +232,7 @@ export function LeadsListView({
                 <Checkbox
                   checked={selected}
                   onChange={() => onToggleSelect(lead._id)}
-                  aria-label={`Selecionar ${lead.title}`}
+                  aria-label={t`Selecionar ${titulo}`}
                 />
               </div>
               <div className="min-w-0 flex-1 cursor-pointer" onClick={() => onRowClick(lead._id)}>

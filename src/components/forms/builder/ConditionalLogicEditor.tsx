@@ -4,6 +4,9 @@ import { Button } from "@/components/ui/Button";
 import { GitBranch, Plus, X } from "lucide-react";
 import type { ConditionalLogic } from "./types";
 import { LAYOUT_FIELD_TYPES } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ─── Types ────────────────────────────────────────────────────────────────────
 
@@ -24,16 +27,16 @@ interface ConditionalLogicEditorProps {
 
 type Operator = ConditionalLogic["conditions"][number]["operator"];
 
-const OPERATOR_LABELS: Record<Operator, string> = {
-  equals: "é igual a",
-  not_equals: "não é igual a",
-  contains: "contém",
-  not_contains: "não contém",
-  is_empty: "está vazio",
-  is_not_empty: "não está vazio",
-  greater_than: "maior que",
-  less_than: "menor que",
-};
+const OPERATOR_LABELS: Record<Operator, string> = defineCopy(() => ({
+  equals: t`é igual a`,
+  not_equals: t`não é igual a`,
+  contains: t`contém`,
+  not_contains: t`não contém`,
+  is_empty: t`está vazio`,
+  is_not_empty: t`não está vazio`,
+  greater_than: t`maior que`,
+  less_than: t`menor que`,
+}));
 
 /** Operators that have no value input */
 const VALUE_LESS_OPERATORS: Operator[] = ["is_empty", "is_not_empty"];
@@ -98,6 +101,7 @@ function ConditionRow({
   onRemove: () => void;
   index: number;
 }) {
+  const numero = index + 1;
   const showValueInput = !VALUE_LESS_OPERATORS.includes(condition.operator);
 
   const selectClass = cn(
@@ -119,16 +123,16 @@ function ConditionRow({
     <div
       className="rounded-lg bg-surface-sunken border border-border-subtle p-3 space-y-2"
       role="group"
-      aria-label={`Condição ${index + 1}`}
+      aria-label={t`Condição ${numero}`}
     >
       {/* Row header: condition index + remove button */}
       <div className="flex items-center justify-between">
         <span className="text-caption font-semibold text-text-muted uppercase tracking-wide">
-          Condição {index + 1}
+          <Trans>Condição {numero}</Trans>
         </span>
         <button
           type="button"
-          aria-label={`Remover condição ${index + 1}`}
+          aria-label={t`Remover condição ${numero}`}
           onClick={onRemove}
           className={cn(
             "p-1.5 rounded-md text-text-muted transition-colors",
@@ -146,7 +150,7 @@ function ConditionRow({
           htmlFor={`condition-field-${index}`}
           className="block text-[12px] font-medium text-text-secondary mb-1"
         >
-          Campo
+          <Trans>Campo</Trans>
         </label>
         <select
           id={`condition-field-${index}`}
@@ -156,12 +160,12 @@ function ConditionRow({
         >
           {availableFields.length === 0 ? (
             <option value="" disabled>
-              Nenhum campo disponível
+              <Trans>Nenhum campo disponível</Trans>
             </option>
           ) : (
             availableFields.map((f) => (
               <option key={f.id} value={f.id}>
-                {f.label || "(sem rótulo)"}
+                {f.label || t`(sem rótulo)`}
               </option>
             ))
           )}
@@ -174,7 +178,7 @@ function ConditionRow({
           htmlFor={`condition-operator-${index}`}
           className="block text-[12px] font-medium text-text-secondary mb-1"
         >
-          Operador
+          <Trans>Operador</Trans>
         </label>
         <select
           id={`condition-operator-${index}`}
@@ -207,7 +211,7 @@ function ConditionRow({
             htmlFor={`condition-value-${index}`}
             className="block text-[12px] font-medium text-text-secondary mb-1"
           >
-            Valor
+            <Trans>Valor</Trans>
           </label>
           <input
             id={`condition-value-${index}`}
@@ -216,7 +220,7 @@ function ConditionRow({
             onChange={(e) =>
               onUpdate({ value: e.target.value || undefined })
             }
-            placeholder="Ex: Sim"
+            placeholder={t`Ex: Sim`}
             className={inputClass}
           />
         </div>
@@ -289,7 +293,7 @@ export function ConditionalLogicEditor({
 
   return (
     <section
-      aria-label="Lógica condicional"
+      aria-label={t`Lógica condicional`}
       className="rounded-lg border border-border-subtle overflow-hidden"
     >
       {/* ── Section header / enable toggle ──────────────────────── */}
@@ -317,11 +321,11 @@ export function ConditionalLogicEditor({
                 isEnabled ? "text-text-primary" : "text-text-secondary"
               )}
             >
-              Lógica condicional
+              <Trans>Lógica condicional</Trans>
             </p>
             {!isEnabled && (
               <p className="text-[12px] text-text-muted mt-0.5 hidden sm:block">
-                Mostrar ou ocultar este campo com base em outros campos
+                <Trans>Mostrar ou ocultar este campo com base em outros campos</Trans>
               </p>
             )}
           </div>
@@ -330,7 +334,7 @@ export function ConditionalLogicEditor({
         <Switch hideLabel className="focus-visible:ring-offset-surface-overlay"
           checked={isEnabled}
           onCheckedChange={() => handleToggle()}
-          label="Ativar lógica condicional"
+          label={t`Ativar lógica condicional`}
         />
       </div>
 
@@ -341,14 +345,14 @@ export function ConditionalLogicEditor({
           {/* ── Action selector ───────────────────────────────────── */}
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-Ação
+<Trans>Ação</Trans>
             </label>
             <SegmentControl
-              label="Ação condicional"
+              label={t`Ação condicional`}
               value={logic.action}
               options={[
-                { value: "show", label: "Mostrar" },
-                { value: "hide", label: "Ocultar" },
+                { value: "show", label: t`Mostrar` },
+                { value: "hide", label: t`Ocultar` },
               ]}
               onChange={(v) => updateLogic({ action: v })}
             />
@@ -357,14 +361,14 @@ Ação
           {/* ── Logic combinator selector ─────────────────────────── */}
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Este campo quando
+              <Trans>Este campo quando</Trans>
             </label>
             <SegmentControl
-              label="Combinador de condições"
+              label={t`Combinador de condições`}
               value={logic.logic}
               options={[
-                { value: "all", label: "Todas as condições" },
-                { value: "any", label: "Qualquer condição" },
+                { value: "all", label: t`Todas as condições` },
+                { value: "any", label: t`Qualquer condição` },
               ]}
               onChange={(v) => updateLogic({ logic: v })}
             />
@@ -372,7 +376,7 @@ Ação
 
           {/* ── Condition rows ────────────────────────────────────── */}
           {logic.conditions.length > 0 ? (
-            <div className="space-y-2" role="list" aria-label="Condições">
+            <div className="space-y-2" role="list" aria-label={t`Condições`}>
               {logic.conditions.map((condition, index) => (
                 <div key={index} role="listitem">
                   <ConditionRow
@@ -387,7 +391,7 @@ Ação
             </div>
           ) : (
             <p className="text-[12px] text-text-muted text-center py-3 bg-surface-sunken rounded-lg border border-border-subtle">
-              Nenhuma condição adicionada. Clique em "Adicionar condição" abaixo.
+              <Trans>Nenhuma condição adicionada. Clique em "Adicionar condição" abaixo.</Trans>
             </p>
           )}
 
@@ -398,16 +402,16 @@ Ação
             size="sm"
             onClick={addCondition}
             disabled={availableFields.length === 0}
-            aria-label="Adicionar condição"
+            aria-label={t`Adicionar condição`}
             className="w-full"
           >
             <Plus size={14} aria-hidden="true" />
-            Adicionar condição
+            <Trans>Adicionar condição</Trans>
           </Button>
 
           {availableFields.length === 0 && (
             <p className="text-[12px] text-text-muted text-center -mt-2">
-              Adicione outros campos ao formulário para criar condições.
+              <Trans>Adicione outros campos ao formulário para criar condições.</Trans>
             </p>
           )}
         </div>

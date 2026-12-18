@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { formatCount } from "@/lib/format";
 import { meterStateText, type MeterView } from "@/lib/billingPanel";
 import type { MeterState } from "@/lib/usageProjection";
@@ -21,19 +23,23 @@ interface UsageMeterProps {
 export function UsageMeter({ meter, children, approximate }: UsageMeterProps) {
   const { label, used, limit, percent, state } = meter;
   const width = percent === null ? 0 : Math.min(100, percent);
+  const usado = formatCount(used);
+  const marca = approximate ? "+" : "";
+  const limiteFmt = limit === null ? "" : formatCount(limit);
   const numbers =
     limit === null
-      ? `${formatCount(used)}${approximate ? "+" : ""} (sem limite)`
-      : `${formatCount(used)}${approximate ? "+" : ""} de ${formatCount(limit)}`;
+      ? t`${usado}${marca} (sem limite)`
+      : t`${usado}${marca} de ${limiteFmt}`;
+  const estado = meterStateText(state);
   // Limite 0: o recurso não faz parte do plano (sem barra nem porcentagem).
   if (limit === 0) {
     return (
       <div className="space-y-1.5">
         <div className="flex items-baseline justify-between gap-3">
           <p className="text-sm font-medium text-text-primary">{label}</p>
-          <p className="text-sm text-text-secondary">Não incluído no plano</p>
+          <p className="text-sm text-text-secondary"><Trans>Não incluído no plano</Trans></p>
         </div>
-        {meter.id === "aiGroups" && <p className="text-caption text-text-muted">Contrate o add-on Grupos com IA para usar.</p>}
+        {meter.id === "aiGroups" && <p className="text-caption text-text-muted"><Trans>Contrate o add-on Grupos com IA para usar.</Trans></p>}
         {children}
       </div>
     );
@@ -47,7 +53,7 @@ export function UsageMeter({ meter, children, approximate }: UsageMeterProps) {
       {limit !== null && (
         <div
           role="meter"
-          aria-label={`${label}: ${numbers}`}
+          aria-label={t`${label}: ${numbers}`}
           aria-valuemin={0}
           aria-valuemax={limit}
           aria-valuenow={Math.min(used, limit)}
@@ -58,7 +64,7 @@ export function UsageMeter({ meter, children, approximate }: UsageMeterProps) {
       )}
       {limit !== null && (
         <p className="text-caption tabular-nums text-text-muted">
-          {percent}% · {meterStateText(state)}
+          <Trans>{percent}% · {estado}</Trans>
         </p>
       )}
       {children}

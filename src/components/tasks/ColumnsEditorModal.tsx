@@ -8,6 +8,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { ArrowDown, ArrowUp, Check, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { TaskColumnDoc } from "./TaskKanbanBoard";
 
 // Editor das colunas do kanban de um projeto: renomear, reordenar, definir
@@ -54,9 +56,9 @@ export function ColumnsEditorModal({
     try {
       await createColumn({ projectId, name });
       setNewName("");
-      toast.success("Coluna criada");
+      toast.success(t`Coluna criada`);
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível criar a coluna.");
+      toast.error(error?.message || t`Não foi possível criar a coluna.`);
     } finally {
       setCreating(false);
     }
@@ -71,7 +73,7 @@ export function ColumnsEditorModal({
       await reorderColumn({ columnId: current._id, order: neighbor.order });
       await reorderColumn({ columnId: neighbor._id, order: current.order });
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível reordenar as colunas.");
+      toast.error(error?.message || t`Não foi possível reordenar as colunas.`);
     }
   };
 
@@ -79,7 +81,7 @@ export function ColumnsEditorModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={projectName ? `Colunas — ${projectName}` : "Colunas do projeto"}
+      title={projectName ? t`Colunas — ${projectName}` : t`Colunas do projeto`}
     >
       <div className="space-y-4">
         {columns === undefined ? (
@@ -107,7 +109,7 @@ export function ColumnsEditorModal({
             htmlFor="new-column-name"
             className="block text-[13px] font-medium text-text-secondary mb-1.5"
           >
-            Nova coluna
+            <Trans>Nova coluna</Trans>
           </label>
           <div className="flex gap-2">
             <input
@@ -121,7 +123,7 @@ export function ColumnsEditorModal({
                   void handleCreate();
                 }
               }}
-              placeholder="Ex.: Em revisão"
+              placeholder={t`Ex.: Em revisão`}
               maxLength={40}
               className="flex-1 min-w-0 bg-surface-raised border border-border-strong rounded-field px-3 py-2 text-base md:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               style={{ fontSize: "16px" }}
@@ -134,14 +136,14 @@ export function ColumnsEditorModal({
               disabled={creating || !newName.trim()}
             >
               <Plus size={16} />
-              Adicionar
+              <Trans>Adicionar</Trans>
             </Button>
           </div>
         </div>
 
         <p className="text-xs text-text-muted">
-          Mover uma tarefa para a coluna de conclusão marca a tarefa como
-          concluída. O limite de WIP é apenas informativo.
+          <Trans>Mover uma tarefa para a coluna de conclusão marca a tarefa como
+          concluída. O limite de WIP é apenas informativo.</Trans>
         </p>
       </div>
     </Modal>
@@ -167,6 +169,7 @@ function ColumnRow({
   onMoveUp: () => void;
   onMoveDown: () => void;
 }) {
+  const columnName = column.name;
   const updateColumn = useMutation(api.taskProjects.updateColumn);
   const deleteColumn = useMutation(api.taskProjects.deleteColumn);
 
@@ -194,7 +197,7 @@ function ColumnRow({
       await updateColumn({ columnId: column._id, name: trimmed });
     } catch (error: any) {
       setName(column.name);
-      toast.error(error?.message || "Não foi possível renomear a coluna.");
+      toast.error(error?.message || t`Não foi possível renomear a coluna.`);
     }
   };
 
@@ -205,7 +208,7 @@ function ColumnRow({
     try {
       await updateColumn({ columnId: column._id, wipLimit: next });
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível salvar o limite.");
+      toast.error(error?.message || t`Não foi possível salvar o limite.`);
     }
   };
 
@@ -216,16 +219,16 @@ function ColumnRow({
         isDoneColumn: !column.isDoneColumn,
       });
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível definir a coluna de conclusão.");
+      toast.error(error?.message || t`Não foi possível definir a coluna de conclusão.`);
     }
   };
 
   const handleDelete = async () => {
     try {
       await deleteColumn({ columnId: column._id });
-      toast.success("Coluna excluída");
+      toast.success(t`Coluna excluída`);
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível excluir a coluna.");
+      toast.error(error?.message || t`Não foi possível excluir a coluna.`);
     } finally {
       setConfirmingDelete(false);
     }
@@ -245,14 +248,14 @@ function ColumnRow({
           }
         }}
         maxLength={40}
-        aria-label={`Nome da coluna ${column.name}`}
+        aria-label={t`Nome da coluna ${columnName}`}
         className="w-full bg-surface-sunken border border-border-strong rounded-field px-3 py-2 text-base md:text-sm font-medium text-text-primary focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
         style={{ fontSize: "16px" }}
       />
 
       <div className="flex items-center gap-2 flex-wrap">
         <label className="flex items-center gap-1.5 text-xs text-text-muted">
-          Limite
+          <Trans>Limite</Trans>
           <input
             type="number"
             inputMode="numeric"
@@ -267,7 +270,7 @@ function ColumnRow({
               }
             }}
             placeholder="—"
-            aria-label={`Limite de WIP da coluna ${column.name}`}
+            aria-label={t`Limite de WIP da coluna ${columnName}`}
             className="w-16 bg-surface-sunken border border-border-strong rounded-field px-2 py-1.5 text-base md:text-sm text-text-primary tabular-nums focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
             style={{ fontSize: "16px" }}
           />
@@ -276,13 +279,13 @@ function ColumnRow({
         <div className="flex items-center gap-1 ml-auto">
           <IconAction
             icon={ArrowUp}
-            label={`Mover ${column.name} para a esquerda`}
+            label={t`Mover ${columnName} para a esquerda`}
             onClick={onMoveUp}
             disabled={isFirst}
           />
           <IconAction
             icon={ArrowDown}
-            label={`Mover ${column.name} para a direita`}
+            label={t`Mover ${columnName} para a direita`}
             onClick={onMoveDown}
             disabled={isLast}
           />
@@ -290,8 +293,8 @@ function ColumnRow({
             icon={Check}
             label={
               column.isDoneColumn
-                ? `${column.name} é a coluna de conclusão`
-                : `Definir ${column.name} como coluna de conclusão`
+                ? t`${columnName} é a coluna de conclusão`
+                : t`Definir ${columnName} como coluna de conclusão`
             }
             onClick={() => void toggleDone()}
             pressed={column.isDoneColumn === true}
@@ -299,7 +302,7 @@ function ColumnRow({
           />
           <IconAction
             icon={Trash2}
-            label={`Excluir coluna ${column.name}`}
+            label={t`Excluir coluna ${columnName}`}
             onClick={() => setConfirmingDelete(true)}
             disabled={isOnly}
             danger
@@ -310,8 +313,8 @@ function ColumnRow({
       {confirmingDelete && (
         <div className="rounded-lg border border-semantic-error/40 bg-semantic-error/5 p-3 space-y-2">
           <p className="text-xs text-text-secondary">
-            Excluir “{column.name}”? As tarefas desta coluna vão para a primeira
-            coluna do projeto.
+            <Trans>Excluir “{columnName}”? As tarefas desta coluna vão para a primeira
+            coluna do projeto.</Trans>
           </p>
           <div className="flex gap-2">
             <Button
@@ -320,7 +323,7 @@ function ColumnRow({
               size="sm"
               onClick={() => void handleDelete()}
             >
-              Excluir
+              <Trans>Excluir</Trans>
             </Button>
             <Button
               type="button"
@@ -328,7 +331,7 @@ function ColumnRow({
               size="sm"
               onClick={() => setConfirmingDelete(false)}
             >
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
           </div>
         </div>

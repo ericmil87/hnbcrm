@@ -38,6 +38,8 @@ import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, isPersonalPanelVisibl
 import { canConfigureScheduling } from "@/lib/agendaAccess";
 import { isBillingPanelVisible, type BillingMode } from "@/lib/billingPanel";
 import type { Id } from "../../../convex/_generated/dataModel";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type SettingsGroupId = "conta" | "whatsapp" | "atendente" | "agenda" | "equipe" | "dados" | "avancado";
 
@@ -70,15 +72,15 @@ export interface SettingsPanelDef {
   href?: string;
 }
 
-export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; label: string }> = [
-  { id: "conta", label: "Conta" },
-  { id: "whatsapp", label: "WhatsApp e canais" },
+export const SETTINGS_GROUPS: ReadonlyArray<{ id: SettingsGroupId; label: string }> = defineCopy(() => [
+  { id: "conta", label: t`Conta` },
+  { id: "whatsapp", label: t`WhatsApp e canais` },
   { id: "atendente", label: VOCAB.attendant.name },
   { id: "agenda", label: VOCAB.scheduling.settings.group },
-  { id: "equipe", label: "Equipe" },
-  { id: "dados", label: "Dados" },
-  { id: "avancado", label: "Avançado" },
-];
+  { id: "equipe", label: t`Equipe` },
+  { id: "dados", label: t`Dados` },
+  { id: "avancado", label: t`Avançado` },
+]);
 
 /** Painel aberto por padrão no desktop quando `?secao=` falta ou é desconhecido. */
 export const DEFAULT_SETTINGS_PANEL_ID = "general";
@@ -96,12 +98,12 @@ const manage = (category: PermissionCategory) => ({ category, level: "manage" })
 const schedulingOn: NonNullable<SettingsPanelDef["visible"]> = ({ can, modules }) => canConfigureScheduling(modules, can);
 
 /** Painel novo = uma entrada aqui (mais o componente). */
-export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
+export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() => [
   {
     id: "general",
     group: "conta",
-    label: "Dados da empresa",
-    description: "Nome, fuso horário, moeda e país padrão",
+    label: t`Dados da empresa`,
+    description: t`Nome, fuso horário, moeda e país padrão`,
     icon: Building2,
     keywords: ["organização", "empresa", "nome", "fuso", "moeda", "país", "telefone", "ddi"],
     permission: view,
@@ -110,8 +112,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "appearance",
     group: "conta",
-    label: "Aparência",
-    description: "Tema e cores da interface",
+    label: t`Aparência`,
+    description: t`Tema e cores da interface`,
     icon: Palette,
     keywords: ["tema", "escuro", "claro", "whatsapp", "cores", "aparência"],
     // Preferência pessoal: sem permissão (agentes sem settings:view usam a sidebar / "Mais").
@@ -133,7 +135,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "billing",
     group: "conta",
     label: VOCAB.billing.name,
-    description: "Plano atual, uso do mês, estimativa da fatura e excedente",
+    description: t`Plano atual, uso do mês, estimativa da fatura e excedente`,
     icon: Receipt,
     keywords: ["plano", "fatura", "uso", "excedente", "atendimentos", "cobrança", "teto", "limite", "teste", "assinatura", "créditos"],
     permission: view,
@@ -143,8 +145,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "notifications",
     group: "conta",
-    label: "Notificações",
-    description: "Avisos no sino, no aparelho (push), por e-mail e no Telegram",
+    label: t`Notificações`,
+    description: t`Avisos no sino, no aparelho (push), por e-mail e no Telegram`,
     icon: Bell,
     keywords: ["avisos", "sino", "telegram", "copiloto", "alertas"],
     permission: view,
@@ -155,8 +157,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "device",
     group: "conta",
-    label: "Este aparelho",
-    description: "Instalar o app e receber avisos neste celular ou computador",
+    label: t`Este aparelho`,
+    description: t`Instalar o app e receber avisos neste celular ou computador`,
     icon: MonitorSmartphone,
     keywords: ["instalar", "app", "aplicativo", "tela inicial", "iphone", "android", "pwa", "celular", "push", "avisos no aparelho", "notificações"],
     // Preferência do aparelho: sem permissão.
@@ -165,8 +167,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "channels",
     group: "whatsapp",
-    label: "Números conectados",
-    description: "Números de WhatsApp: conectar, saúde e histórico",
+    label: t`Números conectados`,
+    description: t`Números de WhatsApp: conectar, saúde e histórico`,
     icon: Smartphone,
     keywords: ["whatsapp", "número", "qr code", "código de conexão", "transcrição", "saúde", "histórico", "áudio", "conectar", "canal", "carteira", "responsável", "responsáveis"],
     permission: view,
@@ -175,8 +177,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "instagram",
     group: "whatsapp",
-    label: "Instagram e Messenger",
-    description: "Receber e responder mensagens do Instagram e do Messenger",
+    label: t`Instagram e Messenger`,
+    description: t`Receber e responder mensagens do Instagram e do Messenger`,
     icon: Instagram,
     keywords: ["instagram", "messenger", "facebook", "meta", "direct", "página"],
     permission: view,
@@ -196,8 +198,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai",
     group: "atendente",
-    label: "Visão geral",
-    description: "Ligar a IA, modo de atendimento e ajustes do atendente",
+    label: t`Visão geral`,
+    description: t`Ligar a IA, modo de atendimento e ajustes do atendente`,
     icon: Bot,
     keywords: ["ia", "atendente", "inteligência artificial", "modo", "lgpd", "testar"],
     permission: view,
@@ -206,8 +208,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-attendant",
     group: "atendente",
-    label: "Jeito de atender",
-    description: "Como a IA conversa, o que ela sabe do seu negócio e o horário de atendimento",
+    label: t`Jeito de atender`,
+    description: t`Como a IA conversa, o que ela sabe do seu negócio e o horário de atendimento`,
     icon: UserRound,
     keywords: ["persona", "tom", "conhecimento", "horário", "atendimento", "apresentação", "preços"],
     permission: view,
@@ -216,8 +218,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-conversation",
     group: "atendente",
-    label: "Comportamento na conversa",
-    description: "Agrupar mensagens, limite de respostas seguidas e funil dos leads",
+    label: t`Comportamento na conversa`,
+    description: t`Agrupar mensagens, limite de respostas seguidas e funil dos leads`,
     icon: MessageSquareText,
     keywords: ["agrupar", "limite", "robô", "funil", "etapa", "qualificar", "data e hora"],
     permission: view,
@@ -226,8 +228,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-handoff",
     group: "atendente",
-    label: "Quando chamar a equipe",
-    description: "Palavras que fazem a IA parar e chamar alguém do time",
+    label: t`Quando chamar a equipe`,
+    description: t`Palavras que fazem a IA parar e chamar alguém do time`,
     icon: LifeBuoy,
     keywords: ["palavras", "humano", "pedido de ajuda", "equipe"],
     permission: view,
@@ -237,7 +239,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "ai-followup",
     group: "atendente",
     label: VOCAB.followUp.many,
-    description: "O que a IA faz quando chega a hora de um follow-up que ela marcou",
+    description: t`O que a IA faz quando chega a hora de um follow-up que ela marcou`,
     icon: CalendarClock,
     keywords: ["retorno", "lembrete", "janela de envio", "encadeamento"],
     permission: view,
@@ -246,8 +248,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-features",
     group: "atendente",
-    label: "Recursos da IA",
-    description: "Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa",
+    label: t`Recursos da IA`,
+    description: t`Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa`,
     icon: Wand2,
     keywords: ["transcrição", "áudio", "imagem", "visão", "grupos", "telegram", "copiloto", "qr code", "agenda"],
     permission: view,
@@ -256,8 +258,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-usage",
     group: "atendente",
-    label: "Uso e limites de gasto",
-    description: "Quanto a IA usou no mês e o teto de gastos",
+    label: t`Uso e limites de gasto`,
+    description: t`Quanto a IA usou no mês e o teto de gastos`,
     icon: Gauge,
     keywords: ["custo", "gasto", "teto", "orçamento", "consumo", "dólar", "reais"],
     permission: view,
@@ -322,8 +324,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "team",
     group: "equipe",
-    label: "Membros e permissões",
-    description: "Quem usa o sistema e o que cada pessoa pode fazer",
+    label: t`Membros e permissões`,
+    description: t`Quem usa o sistema e o que cada pessoa pode fazer`,
     icon: Users,
     keywords: ["equipe", "membros", "convidar", "papéis", "permissões", "usuários"],
     permission: { category: "team", level: "view" },
@@ -332,8 +334,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "data",
     group: "dados",
-    label: "Importar e exportar",
-    description: "Trazer contatos e leads ou baixar seus dados",
+    label: t`Importar e exportar`,
+    description: t`Trazer contatos e leads ou baixar seus dados`,
     icon: Database,
     keywords: ["importar", "exportar", "planilha", "csv", "backup", "baixar"],
     permission: view,
@@ -342,8 +344,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "fields",
     group: "dados",
-    label: "Campos personalizados",
-    description: "Campos extras em leads e contatos",
+    label: t`Campos personalizados`,
+    description: t`Campos extras em leads e contatos`,
     icon: ListChecks,
     keywords: ["campo", "lead", "contato", "formulário"],
     permission: view,
@@ -353,7 +355,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "sources",
     group: "dados",
     label: VOCAB.origin.leadSources,
-    description: "De onde vêm seus leads",
+    description: t`De onde vêm seus leads`,
     icon: Megaphone,
     keywords: ["origem", "fonte", "anúncio", "site", "indicação"],
     permission: view,
@@ -364,7 +366,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "central",
     group: "avancado",
     label: VOCAB.unitsAndDepartments,
-    description: "Módulos opcionais, unidades, departamentos e anúncios",
+    description: t`Módulos opcionais, unidades, departamentos e anúncios`,
     icon: Network,
     keywords: ["módulos", "unidade", "departamento", "investimento", "anúncios", "central"],
     permission: view,
@@ -374,8 +376,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "ai-models",
     group: "avancado",
-    label: "Modelo de IA e privacidade",
-    description: "Escolha do modelo, privacidade dos dados e uso de chave própria",
+    label: t`Modelo de IA e privacidade`,
+    description: t`Escolha do modelo, privacidade dos dados e uso de chave própria`,
     icon: ShieldCheck,
     keywords: ["modelo", "privacidade", "zdr", "zero-retention", "byo", "openrouter", "rota", "provedor", "lgpd"],
     permission: { category: "settings", level: "manage" },
@@ -385,7 +387,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "apikeys",
     group: "avancado",
     label: VOCAB.apiKeys,
-    description: "Chaves para outros sistemas falarem com o seu",
+    description: t`Chaves para outros sistemas falarem com o seu`,
     icon: KeyRound,
     keywords: ["api", "token", "integração", "chave"],
     permission: view,
@@ -395,7 +397,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
     id: "webhooks",
     group: "avancado",
     label: VOCAB.webhooks.name,
-    description: "Avisos automáticos para outros sistemas",
+    description: t`Avisos automáticos para outros sistemas`,
     icon: Webhook,
     keywords: ["webhook", "evento", "integração", "url"],
     permission: view,
@@ -404,11 +406,11 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = [
   {
     id: "event-feed",
     group: "avancado",
-    label: "Feed de eventos",
-    description: "Eventos do CRM para a API buscar, sem webhook",
+    label: t`Feed de eventos`,
+    description: t`Eventos do CRM para a API buscar, sem webhook`,
     icon: Webhook,
     keywords: ["eventos", "feed", "api", "integração", "polling", "mcp", "sincronizar"],
     permission: view,
     Component: lazy(() => import("./advanced/EventFeedPanel").then((m) => ({ default: m.EventFeedPanel }))),
   },
-];
+]);

@@ -15,6 +15,7 @@ import { LazyBookingSheet } from "@/components/agenda/booking/LazyBookingSheet";
 import { useSchedulingGate } from "@/components/agenda/booking/useSchedulingGate";
 import { VOCAB } from "@/lib/vocab";
 import { asContactRelation, type ContactRelation } from "@/lib/contactRelationUi";
+import { t } from "@lingui/core/macro";
 
 /* ------------------------------------------------------------------ */
 /*  Header actions ("⋮")                                               */
@@ -63,10 +64,10 @@ export function LeadActionsMenu({
     setArchiving(true);
     try {
       await archiveLeads({ organizationId, leadIds: [leadId], archived: !archived });
-      toast.success(archived ? "Lead restaurado" : "Lead arquivado");
+      toast.success(archived ? t`Lead restaurado` : t`Lead arquivado`);
     } catch (error) {
       toast.error(
-        mutationErrorMessage(error, archived ? "Não foi possível restaurar o lead." : "Não foi possível arquivar o lead.")
+        mutationErrorMessage(error, archived ? t`Não foi possível restaurar o lead.` : t`Não foi possível arquivar o lead.`)
       );
     } finally {
       setArchiving(false);
@@ -76,7 +77,7 @@ export function LeadActionsMenu({
   return (
     <div className="shrink-0">
       <Menu
-        ariaLabel="Ações do lead"
+        ariaLabel={t`Ações do lead`}
         trigger={(triggerProps, { open }) => (
           <button
             type="button"
@@ -85,7 +86,7 @@ export function LeadActionsMenu({
               "flex items-center justify-center min-h-[44px] min-w-[44px] -my-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
               open && "text-text-primary bg-surface-overlay"
             )}
-            aria-label="Ações do lead"
+            aria-label={t`Ações do lead`}
           >
             <MoreVertical size={18} aria-hidden="true" />
           </button>
@@ -104,7 +105,7 @@ export function LeadActionsMenu({
           ...(canMarkContact
             ? [
                 {
-                  label: "Não é cliente…",
+                  label: t`Não é cliente…`,
                   icon: <Home size={15} aria-hidden="true" />,
                   onSelect: () => setRelationSheetOpen(true),
                 },
@@ -113,7 +114,7 @@ export function LeadActionsMenu({
           ...(canArchive
             ? [
                 {
-                  label: archived ? "Restaurar lead" : "Arquivar lead",
+                  label: archived ? t`Restaurar lead` : t`Arquivar lead`,
                   separatorBefore: canMarkContact || scheduling.canBook,
                   icon: archived ? <ArchiveRestore size={15} aria-hidden="true" /> : <Archive size={15} aria-hidden="true" />,
                   onSelect: handleArchive,
@@ -124,7 +125,7 @@ export function LeadActionsMenu({
           ...(canDelete
             ? [
                 {
-                  label: "Excluir permanentemente",
+                  label: t`Excluir permanentemente`,
                   icon: <Trash2 size={15} aria-hidden="true" />,
                   onSelect: () => setConfirmDelete(true),
                   danger: true,

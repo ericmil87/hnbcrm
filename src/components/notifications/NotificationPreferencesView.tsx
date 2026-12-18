@@ -16,7 +16,7 @@ import {
   PRESET_OPTIONS,
   buildMatrixGroups,
   CHANNEL_LABEL,
-  EMAIL_FALLBACK_NOTE,
+  emailFallbackNote,
   pauseScopeText,
   presetHint,
   isCustomized,
@@ -27,6 +27,8 @@ import {
 } from "@/lib/notificationPrefsUi";
 import { timezoneLabel } from "@/lib/timezones";
 import { NOTIFICATION_GROUP_LABELS } from "../../../convex/lib/notificationGroups";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export type Preset = "all" | "mine" | "none";
 export type PauseMode = "1h" | "4h" | "tomorrow";
@@ -71,11 +73,11 @@ const SAVED_TOAST_ID = "notification-pref-saved";
 
 /** Toast único: cliques rápidos trocam o mesmo toast em vez de empilhar. */
 function savedToast() {
-  toast.success("Preferência salva", { id: SAVED_TOAST_ID });
+  toast.success(t`Preferência salva`, { id: SAVED_TOAST_ID });
 }
 
 function failToast(e: unknown) {
-  toast.error(mutationErrorMessage(e, "Não foi possível salvar a preferência."));
+  toast.error(mutationErrorMessage(e, t`Não foi possível salvar a preferência.`));
 }
 
 /* ------------------------------------------------- palpites otimistas da matriz */
@@ -183,14 +185,15 @@ function PauseBlock({
       setBusy(false);
     }
   };
+  const escopo = pauseScopeText(pushEnabled, prefs.urgentBypass);
   return (
     <div>
       <div className="flex items-center gap-3 mb-1">
         <BellOff size={20} className="text-brand-500" aria-hidden="true" />
-        <h3 className="text-lg font-semibold text-text-primary">Pausar avisos</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Pausar avisos</Trans></h3>
       </div>
       <p className="text-sm text-text-secondary mb-4">
-        Enquanto estiver pausado, {pauseScopeText(pushEnabled, prefs.urgentBypass)}
+        <Trans>Enquanto estiver pausado, {escopo}</Trans>
       </p>
       {paused && prefs.pausedUntil !== null ? (
         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
@@ -198,7 +201,7 @@ function PauseBlock({
             {pausedUntilLabel(prefs.pausedUntil, now)}
           </p>
           <Button variant="secondary" onClick={() => void run(onResume)} disabled={busy}>
-            Retomar
+            <Trans>Retomar</Trans>
           </Button>
         </div>
       ) : (
@@ -258,11 +261,19 @@ function PresetBlock({
       setConfirmOpen(false);
       toast.success(
         skipped > 0
-          ? `Aplicado em ${applied} ${applied === 1 ? "organização" : "organizações"}; ${skipped} não ${skipped === 1 ? "pôde" : "puderam"} ser atualizada${skipped === 1 ? "" : "s"}`
-          : `Aplicado em ${applied} ${applied === 1 ? "organização" : "organizações"}`,
+          ? applied === 1
+            ? skipped === 1
+              ? t`Aplicado em ${applied} organização; ${skipped} não pôde ser atualizada`
+              : t`Aplicado em ${applied} organização; ${skipped} não puderam ser atualizadas`
+            : skipped === 1
+              ? t`Aplicado em ${applied} organizações; ${skipped} não pôde ser atualizada`
+              : t`Aplicado em ${applied} organizações; ${skipped} não puderam ser atualizadas`
+          : applied === 1
+            ? t`Aplicado em ${applied} organização`
+            : t`Aplicado em ${applied} organizações`,
       );
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível aplicar às outras organizações."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível aplicar às outras organizações.`));
     } finally {
       setApplying(false);
     }
@@ -273,16 +284,24 @@ function PresetBlock({
   return (
     <div>
       <div className="mb-1 flex flex-wrap items-center gap-2">
-        <h3 className="text-lg font-semibold text-text-primary">O que você quer receber</h3>
-        {customized && <Badge variant="info">Personalizado</Badge>}
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>O que você quer receber</Trans></h3>
+        {customized && <Badge variant="info"><Trans>Personalizado</Trans></Badge>}
       </div>
       <p className="text-sm text-text-secondary mb-4">
-        Escolha um atalho. Tocar de novo no atalho atual apaga os ajustes por tipo de "Personalizar". O sino sempre
-        registra o que precisa de você.
-        {prefs.presetSource === "org" && " Hoje vale o padrão da organização."}
+        {prefs.presetSource === "org" ? (
+          <Trans>
+            Escolha um atalho. Tocar de novo no atalho atual apaga os ajustes por tipo de "Personalizar". O sino sempre
+            registra o que precisa de você. Hoje vale o padrão da organização.
+          </Trans>
+        ) : (
+          <Trans>
+            Escolha um atalho. Tocar de novo no atalho atual apaga os ajustes por tipo de "Personalizar". O sino sempre
+            registra o que precisa de você.
+          </Trans>
+        )}
       </p>
       <SegmentedControl
-        ariaLabel="O que você quer receber"
+        ariaLabel={t`O que você quer receber`}
         value={selected}
         onValueChange={(v) => {
           // Com ajustes por tipo, trocar ou reaplicar o atalho os substitui: pede confirmação
@@ -300,28 +319,28 @@ function PresetBlock({
           setPendingPreset(null);
           if (next) void choose(next);
         }}
-        title="Trocar o atalho?"
-        description="Isso substitui seus ajustes por tipo. Continuar?"
-        confirmLabel="Continuar"
+        title={t`Trocar o atalho?`}
+        description={t`Isso substitui seus ajustes por tipo. Continuar?`}
+        confirmLabel={t`Continuar`}
       />
       {hint && (
         <p className="mt-2 text-xs text-text-secondary">
           {hint}
-          {customized && " Há ajustes por tipo em “Personalizar”."}
+          {customized && t` Há ajustes por tipo em “Personalizar”.`}
         </p>
       )}
       <div className="mt-4 flex justify-end">
         <Button variant="secondary" size="sm" onClick={() => setConfirmOpen(true)}>
-          Aplicar a todas as minhas organizações
+          <Trans>Aplicar a todas as minhas organizações</Trans>
         </Button>
       </div>
       <ConfirmDialog
         open={confirmOpen}
         onClose={() => (applying ? undefined : setConfirmOpen(false))}
         onConfirm={() => void applyAll()}
-        title="Aplicar a todas as organizações?"
-        description="Copia estas preferências (atalho, matriz, silêncio, pedido urgente e prévia) para as outras organizações em que você participa. A pausa não é copiada."
-        confirmLabel={applying ? "Aplicando…" : "Aplicar"}
+        title={t`Aplicar a todas as organizações?`}
+        description={t`Copia estas preferências (atalho, matriz, silêncio, pedido urgente e prévia) para as outras organizações em que você participa. A pausa não é copiada.`}
+        confirmLabel={applying ? t`Aplicando…` : t`Aplicar`}
       />
     </div>
   );
@@ -363,8 +382,8 @@ function MatrixBlock({
     <div>
       <div className="flex items-start justify-between gap-3">
         <div>
-          <h3 className="text-lg font-semibold text-text-primary mb-1">Personalizar</h3>
-          <p className="text-sm text-text-secondary">Escolha, tipo por tipo, onde cada aviso chega. Salva ao tocar.</p>
+          <h3 className="text-lg font-semibold text-text-primary mb-1"><Trans>Personalizar</Trans></h3>
+          <p className="text-sm text-text-secondary"><Trans>Escolha, tipo por tipo, onde cada aviso chega. Salva ao tocar.</Trans></p>
         </div>
         <Button
           variant="secondary"
@@ -373,7 +392,7 @@ function MatrixBlock({
           aria-controls="notification-matrix"
           onClick={() => setOpen((o) => !o)}
         >
-          {open ? "Ocultar" : "Personalizar"}
+          {open ? <Trans>Ocultar</Trans> : <Trans>Personalizar</Trans>}
         </Button>
       </div>
 
@@ -381,12 +400,12 @@ function MatrixBlock({
         <div id="notification-matrix" className="mt-4 space-y-6">
           {!telegramLinked && (
             <p className="text-xs text-text-muted">
-              Conecte o Telegram no cartão acima para receber avisos por lá; a coluna aparece quando houver vínculo.
+              <Trans>Conecte o Telegram no cartão acima para receber avisos por lá; a coluna aparece quando houver vínculo.</Trans>
             </p>
           )}
           <div className={`hidden gap-2 border-b border-border pb-2 text-xs font-medium text-text-muted ${colClass}`}>
-            <span>Aviso</span>
-            <span className="text-center">Sino</span>
+            <span><Trans>Aviso</Trans></span>
+            <span className="text-center"><Trans>Sino</Trans></span>
             {columns.map((c) => (
               <span key={c} className="text-center">
                 {CHANNEL_LABEL[c]}
@@ -402,36 +421,40 @@ function MatrixBlock({
                 {rows.map((row) => {
                   const actionable = prefs.actionableFlags.includes(row.flag);
                   const bellOn = actionable || (prefs.channels.bell[row.flag] ?? true);
+                  const rotulo = row.label;
                   return (
                     <li key={row.flag} className={`grid grid-cols-1 gap-2 py-3 md:items-center ${colClass}`}>
                       <div className="min-w-0">
                         <p className="text-sm font-medium text-text-primary">{row.label}</p>
                         <p className="text-xs text-text-secondary">{row.desc}</p>
                         {row.locked && (
-                          <p className="mt-1 text-xs text-text-muted">{LOCKED_NOTE}</p>
+                          <p className="mt-1 text-xs text-text-muted">{lockedNote()}</p>
                         )}
                       </div>
                       <div className="flex min-h-11 items-center justify-between gap-2 md:justify-center">
-                        <span className="text-xs text-text-muted md:hidden">Sino</span>
+                        <span className="text-xs text-text-muted md:hidden"><Trans>Sino</Trans></span>
                         {!row.bell ? (
-                          <NoCell text={`${row.label}: não aparece no sino`} />
+                          <NoCell text={t`${rotulo}: não aparece no sino`} />
                         ) : row.locked ? (
-                          <AlwaysOnCell label={`${row.label}: sino`} />
+                          <AlwaysOnCell label={t`${rotulo}: sino`} />
                         ) : actionable ? (
                           <span className="inline-flex min-h-11 items-center gap-1 text-xs text-text-secondary">
                             <Lock size={14} aria-hidden="true" />
-                            Sempre
+                            <Trans>Sempre</Trans>
                             <span className="sr-only">
-                              {` no sino: ${row.label} precisa de uma ação sua e não pode ser desligado`}
+                              {t` no sino: ${rotulo} precisa de uma ação sua e não pode ser desligado`}
                             </span>
                           </span>
                         ) : (
                           <span className="inline-flex min-h-11 items-center text-xs text-text-secondary">
-                            {bellOn ? "Ligado" : "Desligado"}
+                            {bellOn ? <Trans>Ligado</Trans> : <Trans>Desligado</Trans>}
                           </span>
                         )}
                       </div>
-                      {columns.map((c) => (
+                      {columns.map((c) => {
+                        const nomeCanal = CHANNEL_LABEL[c];
+                        const canal = c === "email" ? t`e-mail` : c === "push" ? t`avisos no aparelho` : nomeCanal;
+                        return (
                         <div key={c} className="flex min-h-11 items-center justify-between gap-2 md:justify-center">
                           {row.channels.includes(c) && !(row.locked && c === "email") ? (
                             <label htmlFor={`pref-${c}-${row.flag}`} className="text-xs text-text-muted md:hidden">
@@ -441,21 +464,22 @@ function MatrixBlock({
                             <span className="text-xs text-text-muted md:hidden">{CHANNEL_LABEL[c]}</span>
                           )}
                           {row.channels.includes(c) && row.locked && c === "email" ? (
-                            <AlwaysOnCell label={`${row.label}: ${CHANNEL_LABEL[c]}`} />
+                            <AlwaysOnCell label={t`${rotulo}: ${nomeCanal}`} />
                           ) : row.channels.includes(c) ? (
                             <Switch
                               checked={valueOf(c, row.flag)}
                               onCheckedChange={(v) => onToggle(c, row.flag, v)}
                               id={`pref-${c}-${row.flag}`}
-                              label={`${row.label}: ${CHANNEL_LABEL[c]}`}
+                              label={t`${rotulo}: ${nomeCanal}`}
                               hideLabel
                               size="sm"
                             />
                           ) : (
-                            <NoCell text={`${row.label}: sem ${c === "email" ? "e-mail" : c === "push" ? "avisos no aparelho" : CHANNEL_LABEL[c]} para este aviso`} />
+                            <NoCell text={t`${rotulo}: sem ${canal} para este aviso`} />
                           )}
                         </div>
-                      ))}
+                        );
+                      })}
                     </li>
                   );
                 })}
@@ -463,25 +487,27 @@ function MatrixBlock({
             </section>
           ))}
           <p className="text-xs text-text-muted">
-            Avisos que pedem uma ação sua ficam sempre no sino. Nos demais, ligar um canal também religa o sino
-            daquele tipo. “—” indica que o aviso não existe naquele canal.
+            <Trans>
+              Avisos que pedem uma ação sua ficam sempre no sino. Nos demais, ligar um canal também religa o sino
+              daquele tipo. “—” indica que o aviso não existe naquele canal.
+            </Trans>
           </p>
-          <p className="text-xs text-text-muted">{EMAIL_FALLBACK_NOTE}</p>
+          <p className="text-xs text-text-muted">{emailFallbackNote()}</p>
         </div>
       )}
     </div>
   );
 }
 
-const LOCKED_NOTE = "Protege a sua conta. Não pode ser desativado.";
+const lockedNote = () => t`Protege a sua conta. Não pode ser desativado.`;
 
 /** Célula de canal obrigatório: texto visível "Sempre ligado" com cadeado, sem controle. */
 function AlwaysOnCell({ label }: { label: string }) {
   return (
     <span className="inline-flex min-h-11 items-center gap-1 text-xs font-medium text-text-secondary">
       <Lock size={14} aria-hidden="true" />
-      <span>Sempre ligado</span>
-      <span className="sr-only">{`: ${label} não pode ser desligado`}</span>
+      <span><Trans>Sempre ligado</Trans></span>
+      <span className="sr-only">{t`: ${label} não pode ser desligado`}</span>
     </span>
   );
 }
@@ -517,13 +543,15 @@ function DeliveryBlock({
   }, [q.start, q.end]);
 
   const zone = q.enabled ? q.timeZone : (deviceTimeZone ?? q.timeZone);
+  const escopo = pauseScopeText(pushEnabled, prefs.urgentBypass);
+  const fuso = timezoneLabel(zone);
 
   const save = async (input: QuietHoursInput) => {
     try {
       await onQuietHours(input);
       savedToast();
     } catch (err) {
-      setError(mutationErrorMessage(err, "Não foi possível salvar o horário de silêncio."));
+      setError(mutationErrorMessage(err, t`Não foi possível salvar o horário de silêncio.`));
     }
   };
 
@@ -571,16 +599,15 @@ function DeliveryBlock({
       <div>
         <div className="flex items-center gap-3 mb-1">
           <Moon size={20} className="text-brand-500" aria-hidden="true" />
-          <h3 className="text-lg font-semibold text-text-primary">Horário de silêncio</h3>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Horário de silêncio</Trans></h3>
         </div>
         <p className="text-sm text-text-secondary mb-3">
-          No horário de silêncio, {pauseScopeText(pushEnabled, prefs.urgentBypass)}{" "}
-          Fuso: {timezoneLabel(zone)}.
+          <Trans>No horário de silêncio, {escopo} Fuso: {fuso}.</Trans>
         </p>
-        <Switch checked={q.enabled} onCheckedChange={toggleQuiet} label="Silenciar em um horário" />
+        <Switch checked={q.enabled} onCheckedChange={toggleQuiet} label={t`Silenciar em um horário`} />
         <div className="mt-3 grid max-w-sm grid-cols-2 gap-3">
           <Input
-            label="Início"
+            label={t`Início`}
             type="time"
             value={start}
             onChange={(e) => {
@@ -590,7 +617,7 @@ function DeliveryBlock({
             onBlur={commit}
           />
           <Input
-            label="Fim"
+            label={t`Fim`}
             type="time"
             value={end}
             onChange={(e) => {
@@ -618,8 +645,8 @@ function DeliveryBlock({
               () => setUrgent(!v),
             );
           }}
-          label="Pedido de ajuda urgente fura pausa e silêncio"
-          description="Quando a IA pede ajuda com urgência, o aviso chega mesmo pausado ou no horário de silêncio."
+          label={t`Pedido de ajuda urgente fura pausa e silêncio`}
+          description={t`Quando a IA pede ajuda com urgência, o aviso chega mesmo pausado ou no horário de silêncio.`}
         />
       </div>
 
@@ -636,11 +663,11 @@ function DeliveryBlock({
                 () => setPreview(!v),
               );
             }}
-            label="Mostrar prévia na tela de bloqueio"
+            label={t`Mostrar prévia na tela de bloqueio`}
             description={
               prefs.orgHidePreview
-                ? "A organização ocultou a prévia na tela de bloqueio; o aviso chega sem o texto da mensagem."
-                : "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
+                ? t`A organização ocultou a prévia na tela de bloqueio; o aviso chega sem o texto da mensagem.`
+                : t`Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem.`
             }
           />
         </div>
@@ -675,12 +702,12 @@ function OrgDefaultsBlock({ prefs, pushEnabled, onOrgDefaults }: NotificationPre
 
   return (
     <div>
-      <h3 className="text-lg font-semibold text-text-primary mb-1">Padrões da organização</h3>
+      <h3 className="text-lg font-semibold text-text-primary mb-1"><Trans>Padrões da organização</Trans></h3>
       <p className="text-sm text-text-secondary mb-4">
-        Valem para quem ainda não escolheu o próprio atalho. Só administradores veem esta parte.
+        <Trans>Valem para quem ainda não escolheu o próprio atalho. Só administradores veem esta parte.</Trans>
       </p>
       <SegmentedControl
-        ariaLabel="Atalho inicial da organização"
+        ariaLabel={t`Atalho inicial da organização`}
         value={preset ?? ""}
         onValueChange={(v) => void save(v as Preset, hide)}
         options={PRESET_OPTIONS.map((o) => ({ value: o.value, label: o.label }))}
@@ -690,8 +717,8 @@ function OrgDefaultsBlock({ prefs, pushEnabled, onOrgDefaults }: NotificationPre
           <Switch
             checked={hide}
             onCheckedChange={(v) => void save(preset, v)}
-            label="Ocultar prévia na tela de bloqueio"
-            description="Vale para os avisos no aparelho de todos: chegam sem o texto da mensagem, mesmo para quem ligou a prévia."
+            label={t`Ocultar prévia na tela de bloqueio`}
+            description={t`Vale para os avisos no aparelho de todos: chegam sem o texto da mensagem, mesmo para quem ligou a prévia.`}
           />
         </div>
       )}

@@ -1,14 +1,17 @@
 import { cn } from "@/lib/utils";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
-const REMINDER_OPTIONS = [
-  { value: "", label: "Nenhum" },
-  { value: "10", label: "10 minutos antes" },
-  { value: "30", label: "30 minutos antes" },
-  { value: "60", label: "1 hora antes" },
-  { value: "180", label: "3 horas antes" },
-  { value: "1440", label: "1 dia antes" },
-  { value: "2880", label: "2 dias antes" },
-] as const;
+const REMINDER_OPTIONS = defineCopy(() => [
+  { value: "", label: t`Nenhum` },
+  { value: "10", label: t`10 minutos antes` },
+  { value: "30", label: t`30 minutos antes` },
+  { value: "60", label: t`1 hora antes` },
+  { value: "180", label: t`3 horas antes` },
+  { value: "1440", label: t`1 dia antes` },
+  { value: "2880", label: t`2 dias antes` },
+] as const);
 
 interface ReminderSelectProps {
   /** Antecedência em minutos, ou undefined para "sem lembrete". */
@@ -34,7 +37,7 @@ export function ReminderSelect({ value, onChange, disabled, className }: Reminde
           "disabled:opacity-50 disabled:cursor-not-allowed"
         )}
         style={{ fontSize: "16px" }}
-        aria-label="Lembrete antecipado"
+        aria-label={t`Lembrete antecipado`}
       >
         {REMINDER_OPTIONS.map((option) => (
           <option key={option.value} value={option.value}>
@@ -44,7 +47,7 @@ export function ReminderSelect({ value, onChange, disabled, className }: Reminde
       </select>
       {disabled && (
         <p className="mt-1 text-xs text-text-muted">
-          Defina uma data de vencimento para habilitar o lembrete antecipado.
+          <Trans>Defina uma data de vencimento para habilitar o lembrete antecipado.</Trans>
         </p>
       )}
     </div>

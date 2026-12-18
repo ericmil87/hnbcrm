@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { AlertTriangle, CheckCircle2, Clock, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -36,7 +37,7 @@ export function PendingCheckoutBannerView({ view, onAction, onDismiss }: Pending
       )}
       {!busy && !waiting && (
         <Button variant="ghost" size="sm" onClick={onDismiss}>
-          Fechar
+          <Trans>Fechar</Trans>
         </Button>
       )}
     </div>

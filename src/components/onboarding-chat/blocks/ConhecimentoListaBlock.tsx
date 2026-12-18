@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useState } from "react";
 import { BookOpen, FileText, Globe, Image as ImageIcon, Mic, Pencil, Plus, Trash2, User } from "lucide-react";
 import type { ComponentType } from "react";
@@ -15,14 +18,14 @@ import type { BlockOf, BlockProps } from "./types";
 
 type Item = BlockOf<"conhecimentoLista">["items"][number];
 
-const ORIGIN: Record<string, { label: string; icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }> }> = {
-  usuario: { label: "Você contou", icon: User },
-  site: { label: "Do site", icon: Globe },
-  pdf: { label: "Do PDF", icon: FileText },
-  imagem: { label: "Da imagem", icon: ImageIcon },
-  audio: { label: "Do áudio", icon: Mic },
-  template: { label: "Modelo do segmento", icon: BookOpen },
-};
+const ORIGIN: Record<string, { label: string; icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }> }> = defineCopy(() => ({
+  usuario: { label: t`Você contou`, icon: User },
+  site: { label: t`Do site`, icon: Globe },
+  pdf: { label: t`Do PDF`, icon: FileText },
+  imagem: { label: t`Da imagem`, icon: ImageIcon },
+  audio: { label: t`Do áudio`, icon: Mic },
+  template: { label: t`Modelo do segmento`, icon: BookOpen },
+}));
 
 /**
  * Origem legível: o `originLabel` do SERVIDOR ("Você contou", "Do site: host",
@@ -56,10 +59,13 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
   const items = (Array.isArray(block.items) ? block.items : []).slice(0, DRAFT_LIMITS.knowledgeMax);
   const shown = compact ? items.slice(0, COMPACT_ITEMS) : items;
   const full = items.length >= DRAFT_LIMITS.knowledgeMax;
+  const totalLabel = formatCount(block.total);
+  const flaggedLabel = formatCount(block.flagged);
+  const restantes = items.length - COMPACT_ITEMS;
 
   return (
     <ApprovableCard
-      title="O que a IA sabe"
+      title={t`O que a IA sabe`}
       icon={BookOpen}
       purpose={purposeOf(block)}
       note={compact ? undefined : block.note}
@@ -68,20 +74,35 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
       onAdjust={!editor && !compact ? onAdjust : undefined}
     >
       <p className="text-caption text-text-secondary">
-        <span className="tabular-nums">{formatCount(block.total)}</span> {block.total === 1 ? "fato" : "fatos"}
+        {block.total === 1 ? (
+          <Trans>
+            <span className="tabular-nums">{totalLabel}</span> fato
+          </Trans>
+        ) : (
+          <Trans>
+            <span className="tabular-nums">{totalLabel}</span> fatos
+          </Trans>
+        )}
         {block.flagged > 0 && (
           <>
             {" "}
-            · <span className="tabular-nums">{formatCount(block.flagged)}</span> marcado(s) para revisão
+            <Trans>
+              · <span className="tabular-nums">{flaggedLabel}</span> marcado(s) para revisão
+            </Trans>
           </>
         )}
       </p>
-      {items.length === 0 && <p className="mt-2 text-text-muted">Ainda não há nada aqui. Conte sobre o seu negócio ou envie um material.</p>}
-      <ul className="mt-2 space-y-2" aria-label="Fatos do conhecimento">
+      {items.length === 0 && (
+        <p className="mt-2 text-text-muted">
+          <Trans>Ainda não há nada aqui. Conte sobre o seu negócio ou envie um material.</Trans>
+        </p>
+      )}
+      <ul className="mt-2 space-y-2" aria-label={t`Fatos do conhecimento`}>
         {shown.map((item) => {
           const origin = ORIGIN[item.originKind] ?? ORIGIN.usuario;
           const OriginIcon = origin.icon;
           const pending = item.suspicious && !item.released;
+          const fato = item.index + 1;
           return (
             <li key={item.index} className="rounded-field border border-border-subtle bg-surface-sunken p-2">
               {editing === item.index && editor ? (
@@ -99,7 +120,7 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
                       <OriginIcon className="size-3.5" aria-hidden="true" />
                       {originText(item)}
                     </span>
-                    {item.released && <Tag tone="ok">Liberado por você</Tag>}
+                    {item.released && <Tag tone="ok"><Trans>Liberado por você</Trans></Tag>}
                   </div>
                   {pending && !compact && <div className="mt-1.5"><FlagNotice reason={item.suspicionReason} /></div>}
                   {editor && !compact && (
@@ -113,17 +134,17 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
                       )}
                       <Button size="sm" variant="ghost" disabled={editor.saving} onClick={() => setEditing(item.index)}>
                         <Pencil className="size-3.5" aria-hidden="true" />
-                        Editar
+                        <Trans>Editar</Trans>
                       </Button>
                       <Button
                         size="sm"
                         variant="ghost"
                         disabled={editor.saving}
-                        aria-label={`Remover o fato ${item.index + 1}`}
+                        aria-label={t`Remover o fato ${fato}`}
                         onClick={() => void editor.save(removeKnowledge(item.index), editor.version)}
                       >
                         <Trash2 className="size-3.5" aria-hidden="true" />
-                        Remover
+                        <Trans>Remover</Trans>
                       </Button>
                     </div>
                   )}
@@ -134,7 +155,7 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
         })}
       </ul>
       {compact && items.length > COMPACT_ITEMS && (
-        <p className="mt-1 text-caption text-text-muted">+ {items.length - COMPACT_ITEMS} na conversa</p>
+        <p className="mt-1 text-caption text-text-muted"><Trans>+ {restantes} na conversa</Trans></p>
       )}
 
       {editor && !compact && editing === "new" && (
@@ -142,7 +163,7 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
           <KnowledgeForm
             initial=""
             editor={editor}
-            saveLabel="Adicionar fato"
+            saveLabel={t`Adicionar fato`}
             onSave={(text) => addKnowledge(text)}
             onClose={() => setEditing(null)}
           />
@@ -151,7 +172,7 @@ export function ConhecimentoListaView({ block, compact, editor, onAdjust, approv
       {editor && !compact && editing !== "new" && (
         <Button size="sm" variant="secondary" className="mt-2" disabled={full} onClick={() => setEditing("new")}>
           <Plus className="size-3.5" aria-hidden="true" />
-          Adicionar fato
+          <Trans>Adicionar fato</Trans>
         </Button>
       )}
     </ApprovableCard>
@@ -176,7 +197,7 @@ function KnowledgeForm({
   return (
     <div className="space-y-2">
       <Textarea
-        label="Fato"
+        label={t`Fato`}
         value={text}
         maxLength={DRAFT_LIMITS.knowledgeText}
         autoGrow

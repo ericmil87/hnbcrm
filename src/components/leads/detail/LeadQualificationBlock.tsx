@@ -20,21 +20,24 @@ import {
   type QualificationState,
 } from "@/lib/leadFields";
 import { LeadBlockHeading, type LeadDoc } from "./LeadBlockHeading";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // As letras são as do método (Budget, Authority, Need, Timeline); os rótulos ficam em português.
-const BANT_ITEMS = [
-  { letter: "B", label: "Orçamento", desc: "O prospect tem verba para comprar?" },
-  { letter: "A", label: "Decisor", desc: "Está falando com quem decide?" },
-  { letter: "N", label: "Necessidade", desc: "Existe uma dor real que seu produto resolve?" },
-  { letter: "T", label: "Prazo", desc: "Há urgência ou prazo definido?" },
-];
+const BANT_ITEMS = defineCopy(() => [
+  { letter: "B", label: t`Orçamento`, desc: t`O prospect tem verba para comprar?` },
+  { letter: "A", label: t`Decisor`, desc: t`Está falando com quem decide?` },
+  { letter: "N", label: t`Necessidade`, desc: t`Existe uma dor real que seu produto resolve?` },
+  { letter: "T", label: t`Prazo`, desc: t`Há urgência ou prazo definido?` },
+]);
 
 function BantInfoContent() {
   return (
     <div>
-      <h4 className="text-sm font-semibold text-text-primary mb-1">O que é BANT?</h4>
+      <h4 className="text-sm font-semibold text-text-primary mb-1"><Trans>O que é BANT?</Trans></h4>
       <p className="text-xs text-text-secondary mb-3 leading-relaxed">
-        Método de qualificação de leads usado em vendas B2B. Quanto mais critérios atendidos, maior a chance de fechamento.
+        <Trans>Método de qualificação de leads usado em vendas B2B. Quanto mais critérios atendidos, maior a chance de fechamento.</Trans>
       </p>
       <div className="space-y-2.5">
         {BANT_ITEMS.map(({ letter, label, desc }) => (
@@ -64,7 +67,7 @@ function BantInfo() {
         ref={anchorRef}
         type="button"
         onClick={() => setOpen((v) => !v)}
-        aria-label="O que é BANT?"
+        aria-label={t`O que é BANT?`}
         aria-expanded={open}
         className="flex min-h-6 min-w-6 coarse:min-h-11 coarse:min-w-11 items-center justify-center rounded-full text-text-muted hover:text-brand-400 hover:bg-brand-500/10 transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
       >
@@ -86,7 +89,7 @@ export function QualificationScore({ score }: { score: number }) {
   return (
     <div className="pt-1">
       <div className="flex items-center justify-between mb-1.5">
-        <span className="text-xs text-text-muted">Pontuação</span>
+        <span className="text-xs text-text-muted"><Trans>Pontuação</Trans></span>
         <span className={cn("text-xs font-semibold tabular-nums", SCORE_TEXT[tone])}>
           {score}/{QUALIFICATION_MAX}
         </span>
@@ -114,9 +117,9 @@ export function LeadQualificationBlock({ leadId, lead }: { leadId: Id<"leads">; 
     setSaving(true);
     try {
       await updateQualification({ leadId, qualification: toQualificationPayload(state) });
-      toast.success("Qualificação atualizada");
+      toast.success(t`Qualificação atualizada`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a qualificação."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a qualificação.`));
     } finally {
       setSaving(false);
     }
@@ -125,7 +128,7 @@ export function LeadQualificationBlock({ leadId, lead }: { leadId: Id<"leads">; 
   return (
     <div>
       <div className="flex items-center gap-2 mb-3">
-        <h3 className="text-[13px] font-semibold text-text-secondary uppercase tracking-wide">Qualificação</h3>
+        <h3 className="text-[13px] font-semibold text-text-secondary uppercase tracking-wide"><Trans>Qualificação</Trans></h3>
         <BantInfo />
       </div>
       <div className="space-y-3">
@@ -146,7 +149,7 @@ export function LeadQualificationBlock({ leadId, lead }: { leadId: Id<"leads">; 
         </div>
         <QualificationScore score={qualificationScore(state)} />
         <Button onClick={() => void handleSave()} loading={saving} variant="primary" size="md" className="w-full">
-          {saving ? "Salvando…" : "Salvar qualificação"}
+          {saving ? t`Salvando…` : t`Salvar qualificação`}
         </Button>
       </div>
     </div>

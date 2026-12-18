@@ -4,6 +4,8 @@
  * `centralMeta.test.ts`.
  */
 import { formatMoney } from "@/lib/format";
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import {
   BedDouble,
   Briefcase,
@@ -23,19 +25,20 @@ import {
 
 export type ContactKind = "lead" | "guest" | "supplier" | "agency" | "other";
 
-export const CONTACT_KINDS: { id: ContactKind; label: string; icon: LucideIcon }[] = [
-  { id: "lead", label: "Lead de reserva", icon: BedDouble },
-  { id: "guest", label: "Hóspede", icon: UserRound },
-  { id: "supplier", label: "Fornecedor", icon: Truck },
-  { id: "agency", label: "Agência", icon: Briefcase },
-  { id: "other", label: "Outro", icon: Building2 },
-];
+export const CONTACT_KINDS: { id: ContactKind; label: string; icon: LucideIcon }[] = defineCopy(() => [
+  { id: "lead", label: tr`Lead de reserva`, icon: BedDouble },
+  { id: "guest", label: tr`Hóspede`, icon: UserRound },
+  { id: "supplier", label: tr`Fornecedor`, icon: Truck },
+  { id: "agency", label: tr`Agência`, icon: Briefcase },
+  { id: "other", label: tr`Outro`, icon: Building2 },
+]);
 
 export function contactKindLabel(kind: string | null | undefined): string {
-  return CONTACT_KINDS.find((k) => k.id === kind)?.label ?? "Lead de reserva";
+  return CONTACT_KINDS.find((k) => k.id === kind)?.label ?? tr`Lead de reserva`;
 }
 
 /** Motivos de "Não convertido" — o último ("Outro") abre o campo livre. */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 export const LOST_REASONS = [
   "Preço acima do esperado",
   "Sem disponibilidade nas datas",
@@ -46,6 +49,7 @@ export const LOST_REASONS = [
   "Parou de responder",
   "Outro",
 ] as const;
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export interface LeadAttribution {
   source: string;
@@ -74,22 +78,22 @@ interface SourceMeta {
   tone: string;
 }
 
-const SOURCE_META: Record<string, SourceMeta> = {
-  meta_ads: { label: "Meta Ads", phrase: "Veio do anúncio Meta", icon: Facebook, tone: "text-semantic-info" },
-  google_ads: { label: "Google Ads", phrase: "Veio do Google Ads", icon: Search, tone: "text-semantic-success" },
-  instagram: { label: "Instagram", phrase: "Veio do Instagram", icon: Instagram, tone: "text-brand-400" },
-  site: { label: "Site", phrase: "Veio do site", icon: Globe, tone: "text-text-secondary" },
-  booking: { label: "Booking", phrase: "Veio do Booking", icon: BedDouble, tone: "text-semantic-info" },
-  indicacao: { label: "Indicação", phrase: "Veio por indicação", icon: UserPlus, tone: "text-semantic-success" },
-  organico: { label: "Orgânico", phrase: "Contato orgânico", icon: Sprout, tone: "text-text-secondary" },
-  retorno: { label: "Cliente de retorno", phrase: "Cliente de retorno", icon: Repeat, tone: "text-brand-400" },
-};
+const SOURCE_META: Record<string, SourceMeta> = defineCopy(() => ({
+  meta_ads: { label: "Meta Ads", phrase: tr`Veio do anúncio Meta`, icon: Facebook, tone: "text-semantic-info" },
+  google_ads: { label: "Google Ads", phrase: tr`Veio do Google Ads`, icon: Search, tone: "text-semantic-success" },
+  instagram: { label: "Instagram", phrase: tr`Veio do Instagram`, icon: Instagram, tone: "text-brand-400" },
+  site: { label: tr`Site`, phrase: tr`Veio do site`, icon: Globe, tone: "text-text-secondary" },
+  booking: { label: "Booking", phrase: tr`Veio do Booking`, icon: BedDouble, tone: "text-semantic-info" },
+  indicacao: { label: tr`Indicação`, phrase: tr`Veio por indicação`, icon: UserPlus, tone: "text-semantic-success" },
+  organico: { label: tr`Orgânico`, phrase: tr`Contato orgânico`, icon: Sprout, tone: "text-text-secondary" },
+  retorno: { label: tr`Cliente de retorno`, phrase: tr`Cliente de retorno`, icon: Repeat, tone: "text-brand-400" },
+}));
 
 export function attributionSourceMeta(source: string | null | undefined): SourceMeta {
   return (
     (source ? SOURCE_META[source] : undefined) ?? {
-      label: source ? source.replace(/_/g, " ") : "Origem",
-      phrase: "Origem",
+      label: source ? source.replace(/_/g, " ") : tr`Origem`,
+      phrase: tr`Origem`,
       icon: Megaphone,
       tone: "text-text-secondary",
     }
@@ -127,6 +131,7 @@ function parseDay(day: string): Date | null {
   return new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 const MONTHS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 
 /**
@@ -165,7 +170,7 @@ export interface TransferMeta {
 
 /** Destino legível de uma transferência: "Financeiro · Camila". */
 export function transferTarget(t: TransferMeta): string {
-  return [t.toDept?.name, t.toMember?.name].filter(Boolean).join(" · ") || "outro responsável";
+  return [t.toDept?.name, t.toMember?.name].filter(Boolean).join(" · ") || tr`outro responsável`;
 }
 
 /** Converte "#RRGGBB" em rgba com alfa (fundo translúcido de chip). */

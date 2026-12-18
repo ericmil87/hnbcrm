@@ -11,6 +11,8 @@ import { applyBlockedReason, describeApplyResult } from "@/lib/onboardingApplyVi
 import { liveBlockContext, useDraftEditor } from "../useDraftEditor";
 import { BlockCard } from "./BlockCard";
 import type { BlockOf, BlockProps } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export type ApplyAttempt = { ok: true; result: ApplyResult } | { ok: false; message: string };
 
@@ -65,6 +67,7 @@ export function AplicarOperacaoView({
 
   const blockedReason = applyBlockedReason(state);
   const view = result ? describeApplyResult(result) : null;
+  const quantidade = state.flaggedCount;
 
   const run = async (overwrite: boolean) => {
     setBusy(true);
@@ -73,7 +76,7 @@ export function AplicarOperacaoView({
       const attempt = await onApply(overwrite);
       if (attempt.ok && overwrite && attempt.result.alreadyApplied) {
         // Pediu a troca e o servidor respondeu "já montado": nada foi sobrescrito.
-        setError("Não foi possível sobrescrever o atendente que já existe. Ele continua como estava; tente de novo.");
+        setError(t`Não foi possível sobrescrever o atendente que já existe. Ele continua como estava; tente de novo.`);
       } else if (attempt.ok) {
         setResult(attempt.result);
         setConfirming(false);
@@ -89,19 +92,23 @@ export function AplicarOperacaoView({
   const waitingAccept = (view?.needsConsent ?? false) || (view?.waitingConsent.length ?? 0) > 0 || (!state.aiActive && applied);
 
   return (
-    <BlockCard title="Montar minha operação" icon={Hammer} note={compact || applied ? undefined : note}>
+    <BlockCard title={t`Montar minha operação`} icon={Hammer} note={compact || applied ? undefined : note}>
       {!applied && (
         <p className="text-text-secondary">
-          Só depois do seu clique eu crio o funil, os campos, as respostas rápidas e o atendente. Nada acontece antes.
+          <Trans>Só depois do seu clique eu crio o funil, os campos, as respostas rápidas e o atendente. Nada acontece antes.</Trans>
         </p>
       )}
       {state.flaggedCount > 0 && !applied && (
         <p className="mt-2 flex items-start gap-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
           <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
           <span>
-            <span className="tabular-nums">{state.flaggedCount}</span>{" "}
-            {state.flaggedCount === 1 ? "item marcado fica de fora" : "itens marcados ficam de fora"}. Use mesmo assim nos cartões acima
-            para incluir.
+            {state.flaggedCount === 1 ? (
+              <Trans><span className="tabular-nums">{quantidade}</span> item marcado fica de fora. Use mesmo assim nos cartões acima
+              para incluir.</Trans>
+            ) : (
+              <Trans><span className="tabular-nums">{quantidade}</span> itens marcados ficam de fora. Use mesmo assim nos cartões acima
+              para incluir.</Trans>
+            )}
           </span>
         </p>
       )}
@@ -123,50 +130,50 @@ export function AplicarOperacaoView({
       )}
 
       {view && (
-        <div className="mt-2 space-y-2 rounded-field bg-surface-sunken p-2" role="status" aria-label="Resultado">
+        <div className="mt-2 space-y-2 rounded-field bg-surface-sunken p-2" role="status" aria-label={t`Resultado`}>
           <p className="flex items-center gap-1.5 font-medium text-text-primary">
             <CheckCircle2 className="size-4 text-semantic-success" aria-hidden="true" />
-            {view.alreadyApplied ? "Esta versão já estava montada." : "Operação montada."}
+            {view.alreadyApplied ? t`Esta versão já estava montada.` : t`Operação montada.`}
           </p>
-          <ResultList title="O que foi criado" items={view.created} />
-          <ResultList title="Já ligado" items={view.featuresOn} />
+          <ResultList title={t`O que foi criado`} items={view.created} />
+          <ResultList title={t`Já ligado`} items={view.featuresOn} />
           {view.attendantNote && <p className="text-text-secondary">{view.attendantNote}</p>}
           {(view.needsConsent || view.waitingConsent.length > 0) && (
             <div className="space-y-1.5">
               <p className="text-text-primary">
-                {view.needsConsent ? "O atendente só nasce depois do aceite de IA." : "Espera o aceite de IA:"}{" "}
+                {view.needsConsent ? t`O atendente só nasce depois do aceite de IA.` : t`Espera o aceite de IA:`}{" "}
                 {view.waitingConsent.length > 0 && view.waitingConsent.join(", ") + "."}
               </p>
             </div>
           )}
           <ResultList
-            title="Liga quando você conectar o WhatsApp"
+            title={t`Liga quando você conectar o WhatsApp`}
             items={view.waitingChannel}
           />
-          <ResultList title="Ficou de fora (marcado para revisão)" items={view.leftOut} />
+          <ResultList title={t`Ficou de fora (marcado para revisão)`} items={view.leftOut} />
           {view.keptExistingAttendant && (
             <div className="space-y-1.5 rounded-field border border-semantic-warning/40 p-2">
               <p className="text-text-primary">
-                Você já tinha um atendente, e eu mantive o dele. O jeito de atender e o conhecimento deste rascunho não foram aplicados.
+                <Trans>Você já tinha um atendente, e eu mantive o dele. O jeito de atender e o conhecimento deste rascunho não foram aplicados.</Trans>
               </p>
               {confirming ? (
                 <div className="space-y-2">
                   <p className="font-medium text-text-primary">
-                    Sobrescrever troca o jeito de atender e o conhecimento do atendente atual pelos deste rascunho. O texto anterior fica
-                    guardado no histórico de alterações.
+                    <Trans>Sobrescrever troca o jeito de atender e o conhecimento do atendente atual pelos deste rascunho. O texto anterior fica
+                    guardado no histórico de alterações.</Trans>
                   </p>
                   <div className="flex flex-wrap gap-2">
                     <Button size="sm" variant="danger" loading={busy} onClick={() => void run(true)}>
-                      Sim, sobrescrever
+                      <Trans>Sim, sobrescrever</Trans>
                     </Button>
                     <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming(false)}>
-                      Manter o atual
+                      <Trans>Manter o atual</Trans>
                     </Button>
                   </div>
                 </div>
               ) : (
                 <Button size="sm" variant="secondary" disabled={busy} onClick={() => setConfirming(true)}>
-                  Sobrescrever o atendente que já existe
+                  <Trans>Sobrescrever o atendente que já existe</Trans>
                 </Button>
               )}
             </div>
@@ -177,7 +184,7 @@ export function AplicarOperacaoView({
       {!view && state.alreadyApplied && (
         <p role="status" className="mt-2 flex items-center gap-1.5 text-text-primary">
           <CheckCircle2 className="size-4 text-semantic-success" aria-hidden="true" />
-          Esta versão do rascunho já foi montada. Se ajustar algo, dá para montar de novo.
+          <Trans>Esta versão do rascunho já foi montada. Se ajustar algo, dá para montar de novo.</Trans>
         </p>
       )}
 
@@ -185,7 +192,7 @@ export function AplicarOperacaoView({
         <div className="mt-2">
           <Button size="sm" variant="secondary" disabled={acceptDisabled} onClick={onAskAccept}>
             <ShieldCheck className="size-3.5" aria-hidden="true" />
-            Ir para o aceite de IA
+            <Trans>Ir para o aceite de IA</Trans>
           </Button>
         </div>
       )}
@@ -199,12 +206,12 @@ export function AplicarOperacaoView({
       {!state.alreadyApplied && !view && (
         <div className="mt-2">
           <Button loading={busy} disabled={busy || blockedReason !== null || lockedReason !== null} onClick={() => void run(false)}>
-            Montar minha operação
+            <Trans>Montar minha operação</Trans>
           </Button>
         </div>
       )}
       {view && !compact && state.blockedCount === 0 && (
-        <p className="mt-2 text-caption text-text-muted">Tudo isso pode ser mudado depois em Configurações.</p>
+        <p className="mt-2 text-caption text-text-muted"><Trans>Tudo isso pode ser mudado depois em Configurações.</Trans></p>
       )}
     </BlockCard>
   );
@@ -222,7 +229,7 @@ export function AplicarOperacaoBlock({ block, ctx }: BlockProps<"aplicarOperacao
   const state = live ?? block;
 
   const onApply = async (overwrite: boolean): Promise<ApplyAttempt> => {
-    if (!organizationId || !ctx.sessionId) return { ok: false, message: "A conversa ainda não está pronta. Tente em instantes." };
+    if (!organizationId || !ctx.sessionId) return { ok: false, message: t`A conversa ainda não está pronta. Tente em instantes.` };
     try {
       const result = await apply({
         organizationId,
@@ -232,7 +239,7 @@ export function AplicarOperacaoBlock({ block, ctx }: BlockProps<"aplicarOperacao
       });
       return { ok: true, result: result as ApplyResult };
     } catch (e) {
-      const message = mutationErrorMessage(e, "Não foi possível montar a operação.");
+      const message = mutationErrorMessage(e, t`Não foi possível montar a operação.`);
       return { ok: false, message };
     }
   };
@@ -243,9 +250,10 @@ export function AplicarOperacaoBlock({ block, ctx }: BlockProps<"aplicarOperacao
       note={block.note}
       compact={ctx.compact}
       onApply={onApply}
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
       onAskAccept={() => ctx.sendText("Quero dar o aceite de IA para ligar o atendente.")}
       acceptDisabled={ctx.busy}
-      lockedReason={ctx.isLatest ? null : "Esta é uma mensagem antiga. Use o botão da mensagem mais recente."}
+      lockedReason={ctx.isLatest ? null : t`Esta é uma mensagem antiga. Use o botão da mensagem mais recente.`}
       changedSinceMessage={ed.hash !== null && ed.hash !== block.draftHash}
     />
   );

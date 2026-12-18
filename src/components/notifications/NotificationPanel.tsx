@@ -74,6 +74,9 @@ import {
 import { buildOpenLink, ORG_NEWS_TARGET } from "@/lib/openLink";
 import { getSoundPref, playNotificationSound, setSoundPref } from "@/lib/notificationSound";
 import { track } from "@/lib/analytics";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type NotificationDoc = Doc<"notifications">;
 
@@ -214,7 +217,7 @@ export function NotificationPanelShell({
       sheet={sheet}
       role="dialog"
       aria-modal
-      aria-label="Notificações"
+      aria-label={t`Notificações`}
       className={cn(
         "flex flex-col overflow-hidden",
         sheet ? "h-[80dvh]" : "w-96 max-w-[calc(100vw-1rem)] max-h-[32rem]",
@@ -257,7 +260,7 @@ function ShellBody({
     <div ref={trapRef} tabIndex={-1} className="flex min-h-0 flex-1 flex-col outline-none">
       {sheet && <div className="mx-auto mt-2 h-1 w-10 shrink-0 rounded-full bg-border-strong" aria-hidden="true" />}
       <div className="flex shrink-0 items-center justify-between gap-2 border-b border-border px-4 py-2">
-        <h2 className="text-sm font-semibold text-text-primary">Notificações</h2>
+        <h2 className="text-sm font-semibold text-text-primary"><Trans>Notificações</Trans></h2>
         <div className="flex items-center gap-1">
           {headerExtra}
           <Button
@@ -267,7 +270,7 @@ function ShellBody({
             onClick={onClose}
             className="min-h-11 min-w-11 text-text-secondary"
           >
-            Fechar
+            <Trans>Fechar</Trans>
           </Button>
         </div>
       </div>
@@ -276,7 +279,7 @@ function ShellBody({
           <div className="min-w-0">{tabs}</div>
           {hasUnread && (
             <Button type="button" variant="ghost" size="sm" onClick={onMarkAllRead} className="shrink-0 text-brand-500">
-              {markAllLabel ?? "Marcar todas como lidas"}
+              {markAllLabel ?? t`Marcar todas como lidas`}
             </Button>
           )}
         </div>
@@ -308,11 +311,11 @@ interface NotificationInboxListProps {
   autoLoad?: boolean;
 }
 
-const ACTION_LABEL: Record<InboxActionId, string> = {
-  assume: "Assumir",
-  review: "Revisar rascunho",
-  snooze: "Adiar 1 h",
-};
+const ACTION_LABEL: Record<InboxActionId, string> = defineCopy(() => ({
+  assume: t`Assumir`,
+  review: t`Revisar rascunho`,
+  snooze: t`Adiar 1 h`,
+}));
 
 export function NotificationInboxList({
   items,
@@ -354,9 +357,9 @@ export function NotificationInboxList({
   if (items.length === 0 && status === "CanLoadMore" && !autoLoad) {
     return (
       <div className="flex flex-col items-center justify-center gap-2 px-6 py-10 text-center">
-        <p className="text-sm text-text-muted">Nada deste grupo nos avisos mais recentes</p>
+        <p className="text-sm text-text-muted"><Trans>Nada deste grupo nos avisos mais recentes</Trans></p>
         <Button variant="ghost" size="sm" onClick={onLoadMore}>
-          Carregar mais
+          <Trans>Carregar mais</Trans>
         </Button>
       </div>
     );
@@ -369,12 +372,12 @@ export function NotificationInboxList({
           <Bell size={22} className="text-text-muted" aria-hidden="true" />
         </div>
         <p className="text-sm font-medium text-text-primary">
-          {tab === "unread" ? "Tudo em dia" : "Nenhuma notificação por aqui"}
+          {tab === "unread" ? <Trans>Tudo em dia</Trans> : <Trans>Nenhuma notificação por aqui</Trans>}
         </p>
         <p className="mt-1 text-xs text-text-muted">
           {tab === "unread"
-            ? "Você não tem avisos novos"
-            : "Você será avisado quando algo precisar da sua atenção"}
+            ? <Trans>Você não tem avisos novos</Trans>
+            : <Trans>Você será avisado quando algo precisar da sua atenção</Trans>}
         </p>
       </div>
     );
@@ -434,7 +437,7 @@ export function NotificationInboxList({
                     {unread && !resolved && (
                       <>
                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-brand-500" aria-hidden="true" />
-                        <span className="sr-only">Não lida</span>
+                        <span className="sr-only"><Trans>Não lida</Trans></span>
                       </>
                     )}
                   </span>
@@ -473,7 +476,7 @@ export function NotificationInboxList({
                 ))}
                 {n.type === "group_opportunity" && (n.data as { hasPhone?: boolean } | undefined)?.hasPhone && (
                   <Button type="button" variant="secondary" size="sm" disabled={busy} onClick={() => onCreateLead(n)}>
-                    {busy ? "Criando…" : "Criar lead + abrir no privado"}
+                    {busy ? t`Criando…` : t`Criar lead + abrir no privado`}
                   </Button>
                 )}
                 {!resolved && (
@@ -484,7 +487,7 @@ export function NotificationInboxList({
                     onClick={() => onToggleRead(n)}
                     className="text-text-secondary"
                   >
-                    {unread ? "Marcar como lida" : "Marcar como não lida"}
+                    {unread ? t`Marcar como lida` : t`Marcar como não lida`}
                   </Button>
                 )}
               </div>
@@ -497,7 +500,7 @@ export function NotificationInboxList({
         <div ref={useSentinel ? sentinelRef : undefined} className="flex justify-center py-3">
           {!useSentinel && (
             <Button variant="ghost" size="sm" onClick={onLoadMore}>
-              Carregar mais
+              <Trans>Carregar mais</Trans>
             </Button>
           )}
         </div>
@@ -524,16 +527,17 @@ interface NotificationFiltersProps {
 const TAB_PREFIX = "notif";
 
 export function NotificationTabs({ tab, onTab, unreadCount }: Pick<NotificationFiltersProps, "tab" | "onTab" | "unreadCount">) {
+  const contagem = unreadCount >= 100 ? "99+" : unreadCount;
   return (
     <Tabs
       variant="pills"
-      ariaLabel="Mostrar notificações"
+      ariaLabel={t`Mostrar notificações`}
       idPrefix={TAB_PREFIX}
       value={tab}
       onValueChange={(id) => onTab(id as InboxTab)}
       items={[
-        { id: "unread", label: unreadCount > 0 ? `Não lidas ${unreadCount >= 100 ? "99+" : unreadCount}` : "Não lidas" },
-        { id: "all", label: "Todas" },
+        { id: "unread", label: unreadCount > 0 ? t`Não lidas ${contagem}` : t`Não lidas` },
+        { id: "all", label: t`Todas` },
       ]}
     />
   );
@@ -542,7 +546,7 @@ export function NotificationTabs({ tab, onTab, unreadCount }: Pick<NotificationF
 export function NotificationGroupChips({ group, onGroup }: Pick<NotificationFiltersProps, "group" | "onGroup">) {
   return (
     <FilterChips
-      ariaLabel="Filtrar por grupo"
+      ariaLabel={t`Filtrar por grupo`}
       className="shrink-0 px-3 py-2"
       chips={NOTIFICATION_GROUPS.map((g) => ({
         id: g,
@@ -674,7 +678,7 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
       if (result.kind === "refused") toast.info(result.message);
       else setLive(result.message);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível atualizar a notificação."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível atualizar a notificação.`));
     }
   };
 
@@ -690,21 +694,21 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
         track("handoff_accepted", { from: "notification" });
         onClose();
         if (result?.conversationId) {
-          toast.success("Conversa assumida — abrindo");
+          toast.success(t`Conversa assumida — abrindo`);
           navigate(`${TAB_ROUTES.inbox}?conversation=${result.conversationId}`);
         } else {
-          toast.success("Conversa assumida");
+          toast.success(t`Conversa assumida`);
         }
       } else if (action === "snooze" && n.taskId) {
         await snoozeTask({ taskId: n.taskId, snoozedUntil: Date.now() + SNOOZE_MS });
         if (!n.readAt) await markRead({ organizationId, notificationId: n._id }).catch(() => undefined);
-        toast.success("Lembrete adiado por 1 h");
+        toast.success(t`Lembrete adiado por 1 h`);
       }
     } catch (e) {
       toast.error(
         mutationErrorMessage(
           e,
-          action === "assume" ? "Não foi possível assumir a conversa." : "Não foi possível adiar o lembrete.",
+          action === "assume" ? t`Não foi possível assumir a conversa.` : t`Não foi possível adiar o lembrete.`,
         ),
       );
     } finally {
@@ -715,16 +719,16 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
   const handleMarkAllRead = async () => {
     try {
       await markAllRead({ organizationId, ...(group ? { group } : {}) });
-      setLive("Notificações marcadas como lidas");
+      setLive(t`Notificações marcadas como lidas`);
     } catch {
-      toast.error("Não foi possível marcar as notificações como lidas.");
+      toast.error(t`Não foi possível marcar as notificações como lidas.`);
     }
   };
 
   const handleCreateLead = async (n: InboxNotification) => {
     const participantKey = (n.data as { participantKey?: string } | undefined)?.participantKey;
     if (!n.groupChatId || !participantKey) {
-      toast.error("Esta notificação não aponta para um membro do grupo");
+      toast.error(t`Esta notificação não aponta para um membro do grupo`);
       return;
     }
     setBusyId(n._id);
@@ -747,9 +751,9 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
       navigate(`${TAB_ROUTES.inbox}?conversation=${result.conversationId}`, {
         state: suggestedDm ? { draftMessage: suggestedDm } : undefined,
       });
-      toast.success("Lead criado — a conversa privada está aberta");
+      toast.success(t`Lead criado — a conversa privada está aberta`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível criar o lead."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível criar o lead.`));
     } finally {
       setBusyId(null);
     }
@@ -766,7 +770,7 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
     setSound(next);
     // Gesto do usuário: toca uma prévia (também destrava o áudio do navegador).
     if (next) playNotificationSound();
-    setLive(next ? "Som de aviso ligado" : "Som de aviso desligado");
+    setLive(next ? t`Som de aviso ligado` : t`Som de aviso desligado`);
   };
 
   const uiStatus: ListStatus = status as ListStatus;
@@ -779,7 +783,7 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
       anchor={anchor}
       hasUnread={unreadCount > 0}
       onMarkAllRead={() => void handleMarkAllRead()}
-      markAllLabel={group ? "Marcar estas como lidas" : undefined}
+      markAllLabel={group ? t`Marcar estas como lidas` : undefined}
       tabs={<NotificationTabs tab={tab} onTab={setTab} unreadCount={unreadCount} />}
       filters={
         <>
@@ -796,7 +800,7 @@ export function NotificationPanel({ organizationId, open, onClose, anchor, unrea
             variant="ghost"
             size="sm"
             iconOnly
-            aria-label={sound ? "Desligar som de aviso" : "Ligar som de aviso"}
+            aria-label={sound ? t`Desligar som de aviso` : t`Ligar som de aviso`}
             aria-pressed={sound}
             onClick={toggleSound}
             className="text-text-secondary"

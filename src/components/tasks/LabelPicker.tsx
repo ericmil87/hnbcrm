@@ -6,6 +6,8 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { Check, Plus, Tag, X } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Paleta fixa para novas etiquetas de tarefa (independente da paleta de
 // etiquetas de conversa em ConversationActionsMenu.tsx).
@@ -94,16 +96,18 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
       onChange([...selectedIds, labelId]);
       setNewName("");
       setCreating(false);
-      toast.success("Etiqueta criada");
+      toast.success(t`Etiqueta criada`);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível criar a etiqueta.");
+      toast.error(err instanceof Error ? err.message : t`Não foi possível criar a etiqueta.`);
     }
   };
 
   return (
     <div className={cn("relative", className)} ref={rootRef}>
       <div className="flex flex-wrap items-center gap-1.5">
-        {selectedLabels.map((label) => (
+        {selectedLabels.map((label) => {
+          const nomeEtiqueta = label.name;
+          return (
           <span
             key={label._id}
             className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full text-xs font-medium min-h-[24px]"
@@ -114,22 +118,23 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
             <button
               type="button"
               onClick={() => toggle(label._id)}
-              aria-label={`Remover etiqueta ${label.name}`}
+              aria-label={t`Remover etiqueta ${nomeEtiqueta}`}
               className="p-0.5 rounded-full hover:bg-black/10 transition-colors"
             >
               <X size={10} />
             </button>
           </span>
-        ))}
+          );
+        })}
         <button
           type="button"
           onClick={() => setOpen((o) => !o)}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-surface-raised border border-border-strong text-text-secondary hover:border-brand-500 hover:text-text-primary transition-colors min-h-[28px]"
-          aria-label="Adicionar etiqueta"
+          aria-label={t`Adicionar etiqueta`}
           aria-expanded={open}
         >
           <Plus size={12} />
-          Etiqueta
+          <Trans>Etiqueta</Trans>
         </button>
       </div>
 
@@ -142,7 +147,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar etiqueta..."
+            placeholder={t`Buscar etiqueta...`}
             className="w-full px-2.5 py-1.5 mb-2 bg-surface-raised border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500"
             style={{ fontSize: "16px" }}
             autoFocus
@@ -151,11 +156,11 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
           <div className="max-h-48 overflow-y-auto space-y-0.5">
             {allLabels.length === 0 && labels !== undefined && (
               <p className="px-2 py-2 text-xs text-text-muted">
-                Nenhuma etiqueta ainda. Crie a primeira abaixo.
+                <Trans>Nenhuma etiqueta ainda. Crie a primeira abaixo.</Trans>
               </p>
             )}
             {filtered.length === 0 && allLabels.length > 0 && (
-              <p className="px-2 py-2 text-xs text-text-muted">Nenhuma etiqueta encontrada.</p>
+              <p className="px-2 py-2 text-xs text-text-muted"><Trans>Nenhuma etiqueta encontrada.</Trans></p>
             )}
             {filtered.map((label) => (
               <button
@@ -190,7 +195,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
                       handleCreate();
                     }
                   }}
-                  placeholder="Nome da etiqueta"
+                  placeholder={t`Nome da etiqueta`}
                   className="w-full px-2.5 py-1.5 bg-surface-raised border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500"
                   style={{ fontSize: "16px" }}
                   autoFocus
@@ -207,7 +212,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
                           "ring-2 ring-offset-2 ring-offset-surface-overlay ring-brand-500 scale-110"
                       )}
                       style={{ backgroundColor: color }}
-                      aria-label={`Cor ${color}`}
+                      aria-label={t`Cor ${color}`}
                       aria-pressed={newColor === color}
                     />
                   ))}
@@ -221,7 +226,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
                     disabled={!newName.trim()}
                     className="flex-1"
                   >
-                    Criar
+                    <Trans>Criar</Trans>
                   </Button>
                   <Button
                     type="button"
@@ -232,7 +237,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
                       setNewName("");
                     }}
                   >
-                    Cancelar
+                    <Trans>Cancelar</Trans>
                   </Button>
                 </div>
               </div>
@@ -243,7 +248,7 @@ export function LabelPicker({ organizationId, selectedIds, onChange, className }
                 className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg hover:bg-surface-raised text-sm text-brand-400 font-medium transition-colors"
               >
                 <Plus size={14} />
-                Nova etiqueta
+                <Trans>Nova etiqueta</Trans>
               </button>
             )}
           </div>

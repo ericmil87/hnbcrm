@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import {
-  STANDARD_ACCESS_NOTICE,
+  standardAccessNotice,
   completeConnectionMessage,
-  FINALIZE_FAILED_TEXT,
+  finalizeFailedText,
   daysUntil,
   finalizeMetaAction,
   expiringDays,
@@ -35,7 +35,7 @@ describe("metaReturnMessage", () => {
     expect(metaReturnMessage("conta_em_uso")?.text).toBe(
       "Esta conta já está conectada a outra organização."
     );
-    expect(metaReturnMessage("sem_papel")?.text).toBe(STANDARD_ACCESS_NOTICE);
+    expect(metaReturnMessage("sem_papel")?.text).toBe(standardAccessNotice());
   });
 
   it("has no message for selecionar and a generic one for unknown codes", () => {
@@ -202,7 +202,7 @@ describe("finalizeMetaAction", () => {
   it("falls back to an error when selecionar has no pending id", () => {
     expect(finalizeMetaAction({ code: "selecionar" })).toEqual({
       type: "message",
-      message: { kind: "error", text: FINALIZE_FAILED_TEXT },
+      message: { kind: "error", text: finalizeFailedText() },
     });
   });
   it("maps ok, reconnect and error codes to messages", () => {

@@ -3,6 +3,8 @@ import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -69,22 +71,25 @@ export function GroupMediaPolicyModal({
         groupChatId: group._id as Id<"groupChats">,
         policy,
       });
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       toast.success(`Mídia de '${group.subject}' salva`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a mídia do grupo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a mídia do grupo.`));
     } finally {
       setSaving(false);
     }
   };
 
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const titulo = `Mídia — ${group.subject}`;
   return (
-    <Modal open={open} onClose={onClose} title={`Mídia — ${group.subject}`}>
+    <Modal open={open} onClose={onClose} title={titulo}>
       <div className="space-y-4">
         <p className="text-sm leading-relaxed text-text-secondary">
-          Por padrão cada sala segue o que foi escolhido no número. Fixe um tipo
+          <Trans>Por padrão cada sala segue o que foi escolhido no número. Fixe um tipo
           aqui só se esta sala for diferente — um grupo de compra e venda cheio de
-          fotos, por exemplo.
+          fotos, por exemplo.</Trans>
         </p>
 
         {channels === undefined ? (
@@ -93,43 +98,46 @@ export function GroupMediaPolicyModal({
           </div>
         ) : (
           <div className="space-y-3">
-            {GROUP_MEDIA_KINDS.map((kind) => (
-              <GroupMediaModeSelector<GroupMediaOverride>
-                key={kind}
-                name={`group-media-override-${group._id}-${kind}`}
-                legend={GROUP_MEDIA_KIND_LABELS[kind]}
-                value={policy[kind]}
-                disabled={!canManage || saving}
-                options={[
-                  {
-                    id: "inherit",
-                    label: `Padrão do número (${GROUP_MEDIA_MODE_SHORT[numberDefault[kind]]})`,
-                  },
-                  { id: "all", label: GROUP_MEDIA_MODE_LABELS.all },
-                  { id: "mentions", label: GROUP_MEDIA_MODE_LABELS.mentions },
-                  { id: "off", label: GROUP_MEDIA_MODE_LABELS.off },
-                ]}
-                onChange={(value) => setPolicy((prev) => ({ ...prev, [kind]: value }))}
-              />
-            ))}
+            {GROUP_MEDIA_KINDS.map((kind) => {
+              const padrao = GROUP_MEDIA_MODE_SHORT[numberDefault[kind]];
+              return (
+                <GroupMediaModeSelector<GroupMediaOverride>
+                  key={kind}
+                  name={`group-media-override-${group._id}-${kind}`}
+                  legend={GROUP_MEDIA_KIND_LABELS[kind]}
+                  value={policy[kind]}
+                  disabled={!canManage || saving}
+                  options={[
+                    {
+                      id: "inherit",
+                      label: t`Padrão do número (${padrao})`,
+                    },
+                    { id: "all", label: GROUP_MEDIA_MODE_LABELS.all },
+                    { id: "mentions", label: GROUP_MEDIA_MODE_LABELS.mentions },
+                    { id: "off", label: GROUP_MEDIA_MODE_LABELS.off },
+                  ]}
+                  onChange={(value) => setPolicy((prev) => ({ ...prev, [kind]: value }))}
+                />
+              );
+            })}
           </div>
         )}
 
         <p className="text-xs leading-relaxed text-text-muted">
-          "Com a gente" = mencionam o número, respondem a uma mensagem nossa, usam
+          <Trans>"Com a gente" = mencionam o número, respondem a uma mensagem nossa, usam
           uma palavra-chave da IA ou fomos nós que mandamos. O que não for baixado
           pode ser baixado na conversa por até 14 dias. Figurinhas nunca são
-          baixadas automaticamente.
+          baixadas automaticamente.</Trans>
         </p>
 
         <div className="flex justify-end gap-2">
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            {canManage ? "Cancelar" : "Fechar"}
+            {canManage ? t`Cancelar` : t`Fechar`}
           </Button>
           {canManage && (
             <Button onClick={() => void handleSave()} disabled={saving || channels === undefined}>
               {saving ? <Spinner size="sm" /> : null}
-              Salvar
+              <Trans>Salvar</Trans>
             </Button>
           )}
         </div>

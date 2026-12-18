@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { Palette } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { Menu } from "@/components/ui/Menu";
 import { THEME_OPTIONS } from "@/lib/theme";
 import { getAppliedTheme, setPublicTheme, subscribe } from "@/lib/themeDom";
@@ -17,7 +18,7 @@ export function PublicThemeButton({ className }: PublicThemeButtonProps) {
   const theme = useSyncExternalStore(subscribe, getAppliedTheme, getAppliedTheme);
   return (
     <Menu
-      ariaLabel="Tema"
+      ariaLabel={t`Tema`}
       items={THEME_OPTIONS.map((option) => ({
         id: option.id,
         label: option.label,
@@ -28,7 +29,7 @@ export function PublicThemeButton({ className }: PublicThemeButtonProps) {
         <button
           type="button"
           {...props}
-          aria-label="Escolher tema"
+          aria-label={t`Escolher tema`}
           className={cn(
             "inline-flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:text-text-primary",
             "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base",

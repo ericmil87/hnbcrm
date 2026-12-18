@@ -12,6 +12,8 @@ import {
   X,
 } from "lucide-react";
 import type { FormStep, FormField } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // ── ID generator ────────────────────────────────────────────────────────────
 
@@ -120,6 +122,8 @@ function StepCard({
 
   const isFirst = index === 0;
   const isLast = index === totalSteps - 1;
+  const numeroEtapa = index + 1;
+  const quantidadeCampos = step.fieldIds.length;
 
   return (
     <div className="bg-surface-raised border border-border rounded-lg overflow-hidden">
@@ -143,8 +147,8 @@ function StepCard({
           type="text"
           value={step.title}
           onChange={(e) => onUpdate({ ...step, title: e.target.value })}
-          aria-label={`Título da etapa ${index + 1}`}
-          placeholder="Título da etapa"
+          aria-label={t`Título da etapa ${numeroEtapa}`}
+          placeholder={t`Título da etapa`}
           className={cn(
             "flex-1 min-w-0 bg-transparent text-sm font-medium text-text-primary",
             "placeholder:text-text-muted",
@@ -156,21 +160,21 @@ function StepCard({
 
         {/* Field count pill */}
         <span className="flex-shrink-0 px-2 py-0.5 rounded-full bg-surface-overlay text-text-secondary text-caption font-medium tabular-nums">
-          {step.fieldIds.length} {step.fieldIds.length === 1 ? "campo" : "campos"}
+          {quantidadeCampos === 1 ? t`${quantidadeCampos} campo` : t`${quantidadeCampos} campos`}
         </span>
 
         {/* Reorder controls */}
         <div className="flex items-center gap-0.5 flex-shrink-0">
           <IconButton
             onClick={onMoveUp}
-            aria-label={`Mover etapa ${index + 1} para cima`}
+            aria-label={t`Mover etapa ${numeroEtapa} para cima`}
             disabled={isFirst}
           >
             <ChevronUp size={15} aria-hidden="true" />
           </IconButton>
           <IconButton
             onClick={onMoveDown}
-            aria-label={`Mover etapa ${index + 1} para baixo`}
+            aria-label={t`Mover etapa ${numeroEtapa} para baixo`}
             disabled={isLast}
           >
             <ChevronDown size={15} aria-hidden="true" />
@@ -180,7 +184,7 @@ function StepCard({
         {/* Expand / collapse */}
         <IconButton
           onClick={() => setExpanded((v) => !v)}
-          aria-label={expanded ? "Recolher etapa" : "Expandir etapa"}
+          aria-label={expanded ? t`Recolher etapa` : t`Expandir etapa`}
         >
           {expanded ? (
             <ChevronUp size={15} aria-hidden="true" />
@@ -192,7 +196,7 @@ function StepCard({
         {/* Delete step */}
         <IconButton
           onClick={onDelete}
-          aria-label={`Excluir etapa ${index + 1}`}
+          aria-label={t`Excluir etapa ${numeroEtapa}`}
           danger
         >
           <Trash2 size={15} aria-hidden="true" />
@@ -208,7 +212,7 @@ function StepCard({
               htmlFor={`step-desc-${step.id}`}
               className="block text-[12px] font-medium text-text-secondary mb-1.5"
             >
-              Descrição <span className="text-text-muted font-normal">(opcional)</span>
+              <Trans>Descrição <span className="text-text-muted font-normal">(opcional)</span></Trans>
             </label>
             <textarea
               id={`step-desc-${step.id}`}
@@ -219,7 +223,7 @@ function StepCard({
                   description: e.target.value || undefined,
                 })
               }
-              placeholder="Instruções ou contexto exibidos ao usuário nesta etapa"
+              placeholder={t`Instruções ou contexto exibidos ao usuário nesta etapa`}
               rows={2}
               className={cn(
                 "w-full bg-surface-sunken border border-border-strong rounded-lg",
@@ -233,15 +237,17 @@ function StepCard({
           {/* Fields in this step */}
           <div>
             <p className="text-[12px] font-medium text-text-secondary mb-2">
-              Campos nesta etapa
+              <Trans>Campos nesta etapa</Trans>
             </p>
             {stepFields.length === 0 ? (
               <p className="text-[12px] text-text-muted italic py-1">
-                Nenhum campo atribuído. Adicione campos abaixo.
+                <Trans>Nenhum campo atribuído. Adicione campos abaixo.</Trans>
               </p>
             ) : (
               <div className="flex flex-wrap gap-1.5">
-                {stepFields.map((field) => (
+                {stepFields.map((field) => {
+                  const rotuloCampo = field.label;
+                  return (
                   <span
                     key={field.id}
                     className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium bg-brand-500/10 text-brand-400"
@@ -250,7 +256,7 @@ function StepCard({
                     <button
                       type="button"
                       onClick={() => removeField(field.id)}
-                      aria-label={`Remover campo ${field.label} desta etapa`}
+                      aria-label={t`Remover campo ${rotuloCampo} desta etapa`}
                       className={cn(
                         "flex items-center justify-center w-4 h-4 rounded-full",
                         "text-brand-400/70 hover:text-brand-300 hover:bg-brand-500/20",
@@ -261,7 +267,8 @@ function StepCard({
                       <X size={10} aria-hidden="true" />
                     </button>
                   </span>
-                ))}
+                  );
+                })}
               </div>
             )}
           </div>
@@ -270,15 +277,17 @@ function StepCard({
           {unassignedFields.length > 0 && (
             <div>
               <p className="text-[12px] font-medium text-text-secondary mb-2">
-                Campos disponíveis
+                <Trans>Campos disponíveis</Trans>
               </p>
               <div className="flex flex-wrap gap-1.5">
-                {unassignedFields.map((field) => (
+                {unassignedFields.map((field) => {
+                  const rotuloCampo = field.label;
+                  return (
                   <button
                     key={field.id}
                     type="button"
                     onClick={() => addField(field.id)}
-                    aria-label={`Adicionar campo ${field.label} a esta etapa`}
+                    aria-label={t`Adicionar campo ${rotuloCampo} a esta etapa`}
                     className={cn(
                       "inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-xs font-medium",
                       "bg-surface-sunken text-text-secondary border border-border",
@@ -290,7 +299,8 @@ function StepCard({
                     <Plus size={10} aria-hidden="true" />
                     {field.label}
                   </button>
-                ))}
+                  );
+                })}
               </div>
             </div>
           )}
@@ -314,6 +324,7 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
   const unassignedFields = fields.filter((f) => !assignedFieldIds.has(f.id));
   const hasUnassigned = isEnabled && unassignedFields.length > 0;
   const showWarning = isEnabled && (steps?.length ?? 0) >= 2 && hasUnassigned;
+  const quantidadeNaoAtribuidos = unassignedFields.length;
 
   // ── Toggle multi-step on/off ─────────────────────────────────────────────
 
@@ -325,6 +336,7 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
       // Enabling: create one step with all existing fields
       const firstStep: FormStep = {
         id: genStepId(),
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
         title: "Etapa 1",
         description: undefined,
         fieldIds: fields.map((f) => f.id),
@@ -353,6 +365,7 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
     if (!steps) return;
     const newStep: FormStep = {
       id: genStepId(),
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
       title: `Etapa ${steps.length + 1}`,
       description: undefined,
       fieldIds: [],
@@ -377,16 +390,16 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
       <div className="flex items-center justify-between gap-3 px-4 py-3 bg-surface-raised border border-border rounded-lg">
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-text-primary">
-            Formulário multi-etapas
+            <Trans>Formulário multi-etapas</Trans>
           </p>
           <p className="text-[12px] text-text-muted mt-0.5">
-            Divida o formulário em etapas para melhorar a experiência do usuário
+            <Trans>Divida o formulário em etapas para melhorar a experiência do usuário</Trans>
           </p>
         </div>
         <Switch hideLabel className="focus-visible:ring-offset-surface-overlay"
           checked={isEnabled}
           onCheckedChange={() => handleToggle()}
-          label="Ativar formulário multi-etapas"
+          label={t`Ativar formulário multi-etapas`}
         />
       </div>
 
@@ -406,14 +419,13 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
               />
               <p className="text-[12px] text-semantic-warning leading-relaxed">
                 <span className="font-semibold">
-                  {unassignedFields.length}{" "}
-                  {unassignedFields.length === 1
-                    ? "campo não atribuído"
-                    : "campos não atribuídos"}
+                  {quantidadeNaoAtribuidos === 1
+                    ? t`${quantidadeNaoAtribuidos} campo não atribuído`
+                    : t`${quantidadeNaoAtribuidos} campos não atribuídos`}
                 </span>
                 {" — "}
-                Campos sem etapa não serão exibidos no formulário. Atribua-os a
-                uma etapa abaixo.
+                <Trans>Campos sem etapa não serão exibidos no formulário. Atribua-os a
+                uma etapa abaixo.</Trans>
               </p>
             </div>
           )}
@@ -422,14 +434,14 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
           {steps.length === 0 ? (
             <div className="flex flex-col items-center justify-center py-8 text-center">
               <p className="text-sm text-text-muted">
-                Nenhuma etapa criada ainda.
+                <Trans>Nenhuma etapa criada ainda.</Trans>
               </p>
               <p className="text-[12px] text-text-muted mt-1">
-                Clique em "Adicionar etapa" para começar.
+                <Trans>Clique em "Adicionar etapa" para começar.</Trans>
               </p>
             </div>
           ) : (
-            <div className="space-y-2" role="list" aria-label="Etapas do formulário">
+            <div className="space-y-2" role="list" aria-label={t`Etapas do formulário`}>
               {steps.map((step, index) => (
                 <div key={step.id} role="listitem">
                   <StepCard
@@ -455,10 +467,10 @@ export function StepManager({ steps, onChange, fields }: StepManagerProps) {
             size="sm"
             onClick={addStep}
             className="w-full"
-            aria-label="Adicionar nova etapa ao formulário"
+            aria-label={t`Adicionar nova etapa ao formulário`}
           >
             <Plus size={15} aria-hidden="true" />
-            Adicionar etapa
+            <Trans>Adicionar etapa</Trans>
           </Button>
         </div>
       )}

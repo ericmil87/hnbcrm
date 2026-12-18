@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { followUpErrors, isClassifyMode, followUpFromProfile, followUpToPatch } from "@/lib/attendantConfig";
 import { VOCAB } from "@/lib/vocab";
@@ -19,10 +20,10 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
     <>
       <SectionCard
         title={VOCAB.followUp.many}
-        description="O que a IA faz quando chega a hora de um follow-up que ela mesma marcou. No dia, ela relê a conversa: se o assunto já foi resolvido, não manda nada."
+        description={t`O que a IA faz quando chega a hora de um follow-up que ela mesma marcou. No dia, ela relê a conversa: se o assunto já foi resolvido, não manda nada.`}
       >
         {classify ? (
-          <ClassifyNotApplicableNote message="Não se aplica no modo Só classificar: a IA não responde ao cliente e não marca nem executa follow-ups. Um follow-up já marcado antes vira tarefa da equipe no vencimento." />
+          <ClassifyNotApplicableNote message={t`Não se aplica no modo Só classificar: a IA não responde ao cliente e não marca nem executa follow-ups. Um follow-up já marcado antes vira tarefa da equipe no vencimento.`} />
         ) : (
           <FollowUpForm
             value={followUp.value}

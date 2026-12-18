@@ -13,6 +13,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { Select } from "@/components/ui/Select";
 import { Tabs, TabPanel } from "@/components/ui/Tabs";
+import { Trans } from "@lingui/react/macro";
+import { t } from "@lingui/core/macro";
 
 
 const EMPTY_FORM = { name: "", key: "", type: "text" as string, options: "", isRequired: false };
@@ -81,11 +83,11 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
   return (
     <Card>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Campos personalizados</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Campos personalizados</Trans></h3>
         <Button
           onClick={() => startCreate()}
         >
-          Adicionar campo
+          <Trans>Adicionar campo</Trans>
         </Button>
       </div>
 
@@ -93,10 +95,10 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
         value={entityTab}
         onValueChange={(v) => setEntityTab(v as "lead" | "contact")}
         items={[
-          { id: "lead", label: "Leads" },
-          { id: "contact", label: "Contatos" },
+          { id: "lead", label: t`Leads` },
+          { id: "contact", label: t`Contatos` },
         ]}
-        ariaLabel="Tipo de entidade dos campos"
+        ariaLabel={t`Tipo de entidade dos campos`}
         variant="pills"
         idPrefix="custom-fields"
         className="mb-4"
@@ -118,19 +120,19 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
                 <span className="text-sm text-text-muted">({field.key})</span>
                 <Badge variant="info">{field.type}</Badge>
                 {field.entityType && (
-                  <Badge variant="brand">{field.entityType === "lead" ? "Lead" : "Contato"}</Badge>
+                  <Badge variant="brand">{field.entityType === "lead" ? <Trans>Lead</Trans> : <Trans>Contato</Trans>}</Badge>
                 )}
-                {field.isRequired && <Badge variant="error">Obrigatório</Badge>}
+                {field.isRequired && <Badge variant="error"><Trans>Obrigatório</Trans></Badge>}
               </div>
               <div className="flex gap-2">
-                <button onClick={() => handleEdit(field)} className="text-sm text-brand-500 hover:text-brand-400">Editar</button>
-                <button onClick={() => askDelete(field._id)} className="text-sm text-semantic-error hover:text-semantic-error/80">Excluir</button>
+                <button onClick={() => handleEdit(field)} className="text-sm text-brand-500 hover:text-brand-400"><Trans>Editar</Trans></button>
+                <button onClick={() => askDelete(field._id)} className="text-sm text-semantic-error hover:text-semantic-error/80"><Trans>Excluir</Trans></button>
               </div>
             </div>
           ))}
         </div>
       ) : fieldDefs ? (
-        <p className="text-text-secondary">Nenhum campo personalizado definido.</p>
+        <p className="text-text-secondary"><Trans>Nenhum campo personalizado definido.</Trans></p>
       ) : null}
       </TabPanel>
 
@@ -140,20 +142,20 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
         onConfirm={() => {
           if (confirmDeleteId) handleDelete(confirmDeleteId);
         }}
-        title="Excluir campo personalizado"
-        description="Tem certeza que deseja excluir este campo personalizado? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir campo personalizado`}
+        description={t`Tem certeza que deseja excluir este campo personalizado? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
       <Modal
         open={showForm}
         onClose={() => cancel()}
-        title={editingId ? "Editar campo personalizado" : "Adicionar campo personalizado"}
+        title={editingId ? t`Editar campo personalizado` : t`Adicionar campo personalizado`}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Nome"
+            label={t`Nome`}
             type="text"
             value={form.name}
             onChange={(e) => patchForm({ name: e.target.value })}
@@ -161,7 +163,7 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
           />
           {!editingId && (
             <Input
-              label="Chave"
+              label={t`Chave`}
               type="text"
               value={form.key}
               onChange={(e) => patchForm({ key: e.target.value })}
@@ -171,36 +173,36 @@ export function CustomFieldsPanel({ organizationId }: { organizationId: Id<"orga
           )}
           <div>
             <Select
-            label="Tipo"
+            label={t`Tipo`}
             value={form.type}
             onValueChange={(type) => patchForm({ type })}
             options={[
-              { value: "text", label: "Texto" },
-              { value: "number", label: "Número" },
-              { value: "boolean", label: "Sim ou não" },
-              { value: "date", label: "Data" },
-              { value: "select", label: "Lista de opções" },
-              { value: "multiselect", label: "Lista de várias opções" },
+              { value: "text", label: t`Texto` },
+              { value: "number", label: t`Número` },
+              { value: "boolean", label: t`Sim ou não` },
+              { value: "date", label: t`Data` },
+              { value: "select", label: t`Lista de opções` },
+              { value: "multiselect", label: t`Lista de várias opções` },
             ]}
           />
           </div>
           {(form.type === "select" || form.type === "multiselect") && (
             <Input
-              label="Opções (separadas por vírgula)"
+              label={t`Opções (separadas por vírgula)`}
               type="text"
               value={form.options}
               onChange={(e) => patchForm({ options: e.target.value })}
-              placeholder="Opção 1, Opção 2, Opção 3"
+              placeholder={t`Opção 1, Opção 2, Opção 3`}
             />
           )}
           <Checkbox
             checked={form.isRequired}
             onChange={(e) => patchForm({ isRequired: e.target.checked })}
-            label="Obrigatório"
+            label={t`Obrigatório`}
           />
           <div className="flex gap-2 pt-4">
-            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1">Cancelar</Button>
-            <Button type="submit" className="flex-1">Salvar</Button>
+            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1"><Trans>Cancelar</Trans></Button>
+            <Button type="submit" className="flex-1"><Trans>Salvar</Trans></Button>
           </div>
         </form>
       </Modal>

@@ -3,6 +3,8 @@ import type { Id } from "../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ChevronDown, Tag, X } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { TaskProjectSummary } from "./ProjectSwitcher";
 
 // Barra de filtros da página de tarefas. Os "smart filters" (pills) e a busca
@@ -89,7 +91,7 @@ export function TaskFiltersBar({
             className={cn("transition-transform", open && "rotate-180")}
             aria-hidden="true"
           />
-          Filtros
+          <Trans>Filtros</Trans>
           {activeCount > 0 && (
             <span className="ml-1 px-1.5 py-0.5 rounded-full bg-brand-500/15 text-brand-500 text-micro font-bold tabular-nums">
               {activeCount}
@@ -104,7 +106,7 @@ export function TaskFiltersBar({
             className="flex items-center gap-1 text-xs text-text-muted hover:text-text-primary transition-colors min-h-[36px]"
           >
             <X size={14} aria-hidden="true" />
-            Limpar filtros
+            <Trans>Limpar filtros</Trans>
           </button>
         )}
 
@@ -118,7 +120,7 @@ export function TaskFiltersBar({
               htmlFor="task-filter-status"
               className="block text-xs font-medium text-text-muted mb-1"
             >
-              Status
+              <Trans>Status</Trans>
             </label>
             <select
               id="task-filter-status"
@@ -127,11 +129,11 @@ export function TaskFiltersBar({
               className={selectClass}
               style={{ fontSize: "16px" }}
             >
-              <option value="">Todos</option>
-              <option value="pending">Pendente</option>
-              <option value="in_progress">Em progresso</option>
-              <option value="completed">Concluída</option>
-              <option value="cancelled">Cancelada</option>
+              <option value="">{t`Todos`}</option>
+              <option value="pending">{t`Pendente`}</option>
+              <option value="in_progress">{t`Em progresso`}</option>
+              <option value="completed">{t`Concluída`}</option>
+              <option value="cancelled">{t`Cancelada`}</option>
             </select>
           </div>
 
@@ -140,7 +142,7 @@ export function TaskFiltersBar({
               htmlFor="task-filter-priority"
               className="block text-xs font-medium text-text-muted mb-1"
             >
-              Prioridade
+              <Trans>Prioridade</Trans>
             </label>
             <select
               id="task-filter-priority"
@@ -149,11 +151,11 @@ export function TaskFiltersBar({
               className={selectClass}
               style={{ fontSize: "16px" }}
             >
-              <option value="">Todas</option>
-              <option value="low">Baixa</option>
-              <option value="medium">Média</option>
-              <option value="high">Alta</option>
-              <option value="urgent">Urgente</option>
+              <option value="">{t`Todas`}</option>
+              <option value="low">{t`Baixa`}</option>
+              <option value="medium">{t`Média`}</option>
+              <option value="high">{t`Alta`}</option>
+              <option value="urgent">{t`Urgente`}</option>
             </select>
           </div>
 
@@ -162,7 +164,7 @@ export function TaskFiltersBar({
               htmlFor="task-filter-assignee"
               className="block text-xs font-medium text-text-muted mb-1"
             >
-              Responsável
+              <Trans>Responsável</Trans>
             </label>
             <select
               id="task-filter-assignee"
@@ -171,7 +173,7 @@ export function TaskFiltersBar({
               className={selectClass}
               style={{ fontSize: "16px" }}
             >
-              <option value="">Todos</option>
+              <option value="">{t`Todos`}</option>
               {teamMembers?.map((member) => (
                 <option key={member._id} value={member._id}>
                   {member.name}
@@ -185,7 +187,7 @@ export function TaskFiltersBar({
               htmlFor="task-filter-activity"
               className="block text-xs font-medium text-text-muted mb-1"
             >
-              Tipo de Atividade
+              <Trans>Tipo de Atividade</Trans>
             </label>
             <select
               id="task-filter-activity"
@@ -194,19 +196,19 @@ export function TaskFiltersBar({
               className={selectClass}
               style={{ fontSize: "16px" }}
             >
-              <option value="">Todos</option>
-              <option value="todo">Tarefa</option>
-              <option value="call">Ligação</option>
-              <option value="email">E-mail</option>
-              <option value="follow_up">Follow-up</option>
-              <option value="meeting">Reunião</option>
-              <option value="research">Pesquisa</option>
+              <option value="">{t`Todos`}</option>
+              <option value="todo">{t`Tarefa`}</option>
+              <option value="call">{t`Ligação`}</option>
+              <option value="email">{t`E-mail`}</option>
+              <option value="follow_up">{t`Follow-up`}</option>
+              <option value="meeting">{t`Reunião`}</option>
+              <option value="research">{t`Pesquisa`}</option>
             </select>
           </div>
 
           <div>
             <span className="block text-xs font-medium text-text-muted mb-1">
-              Etiquetas
+              <Trans>Etiquetas</Trans>
             </span>
             <LabelFilterSelect
               labels={labels}
@@ -221,7 +223,7 @@ export function TaskFiltersBar({
                 htmlFor="task-filter-project"
                 className="block text-xs font-medium text-text-muted mb-1"
               >
-                Projeto
+                <Trans>Projeto</Trans>
               </label>
               <select
                 id="task-filter-project"
@@ -230,7 +232,7 @@ export function TaskFiltersBar({
                 className={selectClass}
                 style={{ fontSize: "16px" }}
               >
-                <option value="">Todos</option>
+                <option value="">{t`Todos`}</option>
                 {projects?.map((project) => (
                   <option key={project._id} value={project._id}>
                     {project.name}
@@ -289,12 +291,13 @@ function LabelFilterSelect({
     );
   };
 
+  const quantidade = selected.length;
   const summary =
     selected.length === 0
-      ? "Todas"
+      ? t`Todas`
       : selected.length === 1
-        ? (labels?.find((l) => l._id === selected[0])?.name ?? "1 etiqueta")
-        : `${selected.length} etiquetas`;
+        ? (labels?.find((l) => l._id === selected[0])?.name ?? t`1 etiqueta`)
+        : t`${quantidade} etiquetas`;
 
   return (
     <div className="relative" ref={rootRef}>
@@ -324,10 +327,10 @@ function LabelFilterSelect({
       {open && (
         <div className="absolute z-40 top-full mt-1 left-0 w-56 max-h-56 overflow-y-auto bg-surface-overlay border border-border rounded-xl shadow-elevated p-2 animate-fade-in-up">
           {labels === undefined ? (
-            <p className="px-2 py-2 text-xs text-text-muted">Carregando...</p>
+            <p className="px-2 py-2 text-xs text-text-muted"><Trans>Carregando...</Trans></p>
           ) : labels.length === 0 ? (
             <p className="px-2 py-2 text-xs text-text-muted">
-              Nenhuma etiqueta criada ainda.
+              <Trans>Nenhuma etiqueta criada ainda.</Trans>
             </p>
           ) : (
             <>
@@ -355,7 +358,7 @@ function LabelFilterSelect({
                   onClick={() => onChange([])}
                   className="w-full mt-1 px-2 py-2 text-left text-xs text-text-muted hover:text-text-primary hover:bg-surface-raised rounded-lg transition-colors"
                 >
-                  Limpar etiquetas
+                  <Trans>Limpar etiquetas</Trans>
                 </button>
               )}
             </>

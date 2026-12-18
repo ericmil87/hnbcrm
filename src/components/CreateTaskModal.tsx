@@ -20,30 +20,33 @@ import {
   ClipboardList,
 } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
-const ACTIVITY_TYPES = [
-  { value: "todo", label: "Tarefa" },
-  { value: "call", label: "Ligação" },
-  { value: "email", label: "E-mail" },
-  { value: "follow_up", label: "Follow-up" },
-  { value: "meeting", label: "Reunião" },
-  { value: "research", label: "Pesquisa" },
-] as const;
+const ACTIVITY_TYPES = defineCopy(() => [
+  { value: "todo", label: tr`Tarefa` },
+  { value: "call", label: tr`Ligação` },
+  { value: "email", label: tr`E-mail` },
+  { value: "follow_up", label: tr`Follow-up` },
+  { value: "meeting", label: tr`Reunião` },
+  { value: "research", label: tr`Pesquisa` },
+] as const);
 
-const PRIORITIES = [
-  { value: "low", label: "Baixa", color: "bg-surface-overlay text-text-secondary" },
-  { value: "medium", label: "Média", color: "bg-semantic-info/10 text-semantic-info" },
-  { value: "high", label: "Alta", color: "bg-semantic-warning/10 text-semantic-warning" },
-  { value: "urgent", label: "Urgente", color: "bg-semantic-error/10 text-semantic-error" },
-] as const;
+const PRIORITIES = defineCopy(() => [
+  { value: "low", label: tr`Baixa`, color: "bg-surface-overlay text-text-secondary" },
+  { value: "medium", label: tr`Média`, color: "bg-semantic-info/10 text-semantic-info" },
+  { value: "high", label: tr`Alta`, color: "bg-semantic-warning/10 text-semantic-warning" },
+  { value: "urgent", label: tr`Urgente`, color: "bg-semantic-error/10 text-semantic-error" },
+] as const);
 
-const RECURRENCE_OPTIONS = [
-  { value: "", label: "Nenhuma" },
-  { value: "daily", label: "Diária" },
-  { value: "weekly", label: "Semanal" },
-  { value: "biweekly", label: "Quinzenal" },
-  { value: "monthly", label: "Mensal" },
-] as const;
+const RECURRENCE_OPTIONS = defineCopy(() => [
+  { value: "", label: tr`Nenhuma` },
+  { value: "daily", label: tr`Diária` },
+  { value: "weekly", label: tr`Semanal` },
+  { value: "biweekly", label: tr`Quinzenal` },
+  { value: "monthly", label: tr`Mensal` },
+] as const);
 
 interface CreateTaskModalProps {
   organizationId: Id<"organizations">;
@@ -134,11 +137,11 @@ export function CreateTaskModal({
       });
 
       track("task_created");
-      toast.success("Tarefa criada");
+      toast.success(tr`Tarefa criada`);
       resetForm();
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível criar a tarefa.");
+      toast.error(err instanceof Error ? err.message : tr`Não foi possível criar a tarefa.`);
     } finally {
       setSubmitting(false);
     }
@@ -200,18 +203,18 @@ export function CreateTaskModal({
   };
 
   return (
-    <Modal open={isOpen} onClose={onClose} title="Nova tarefa">
+    <Modal open={isOpen} onClose={onClose} title={tr`Nova tarefa`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Title */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Título <span className="text-semantic-error">*</span>
+            <Trans>Título <span className="text-semantic-error">*</span></Trans>
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="O que precisa ser feito?"
+            placeholder={tr`O que precisa ser feito?`}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
             required
@@ -222,12 +225,12 @@ export function CreateTaskModal({
         {/* Description */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Descrição
+            <Trans>Descrição</Trans>
           </label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
-            placeholder="Detalhes adicionais…"
+            placeholder={tr`Detalhes adicionais…`}
             rows={2}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted resize-none text-sm"
             style={{ fontSize: "16px" }}
@@ -236,7 +239,7 @@ export function CreateTaskModal({
 
         {/* Type: Tarefa / Lembrete */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Tipo</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Tipo</Trans></label>
           <div className="flex gap-2">
             <button
               type="button"
@@ -248,7 +251,7 @@ export function CreateTaskModal({
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              Tarefa
+              <Trans>Tarefa</Trans>
             </button>
             <button
               type="button"
@@ -260,7 +263,7 @@ export function CreateTaskModal({
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              Lembrete
+              <Trans>Lembrete</Trans>
             </button>
           </div>
         </div>
@@ -268,7 +271,7 @@ export function CreateTaskModal({
         {/* Activity Type */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Tipo de atividade
+            <Trans>Tipo de atividade</Trans>
           </label>
           <select
             value={activityType}
@@ -287,7 +290,7 @@ export function CreateTaskModal({
         {/* Project */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Projeto
+            <Trans>Projeto</Trans>
           </label>
           <select
             value={projectId}
@@ -295,7 +298,7 @@ export function CreateTaskModal({
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             style={{ fontSize: "16px" }}
           >
-            <option value="">Sem projeto</option>
+            <option value="">{tr`Sem projeto`}</option>
             {projects?.map((p) => (
               <option key={p._id} value={p._id}>
                 {p.name}
@@ -308,7 +311,7 @@ export function CreateTaskModal({
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Data de vencimento
+              <Trans>Data de vencimento</Trans>
             </label>
             <input
               type="date"
@@ -320,7 +323,7 @@ export function CreateTaskModal({
           </div>
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Horário
+              <Trans>Horário</Trans>
             </label>
             <input
               type="time"
@@ -335,7 +338,7 @@ export function CreateTaskModal({
         {/* Reminder */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Lembrete antecipado
+            <Trans>Lembrete antecipado</Trans>
           </label>
           <ReminderSelect
             value={reminderMinutesBefore}
@@ -347,7 +350,7 @@ export function CreateTaskModal({
         {/* Priority pill selector */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Prioridade
+            <Trans>Prioridade</Trans>
           </label>
           <div className="flex gap-2">
             {PRIORITIES.map((p) => (
@@ -371,7 +374,7 @@ export function CreateTaskModal({
         {/* Assignees */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Responsáveis
+            <Trans>Responsáveis</Trans>
           </label>
           <AssigneesPicker
             organizationId={organizationId}
@@ -383,7 +386,7 @@ export function CreateTaskModal({
         {/* Labels */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Etiquetas
+            <Trans>Etiquetas</Trans>
           </label>
           <LabelPicker organizationId={organizationId} selectedIds={labelIds} onChange={setLabelIds} />
         </div>
@@ -392,7 +395,7 @@ export function CreateTaskModal({
         {!defaultLeadId && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Lead
+              <Trans>Lead</Trans>
             </label>
             {(leads?.length ?? 0) > 8 && (
               <div className="relative mb-2">
@@ -405,8 +408,8 @@ export function CreateTaskModal({
                   type="text"
                   value={leadSearch}
                   onChange={(e) => setLeadSearch(e.target.value)}
-                  placeholder="Buscar lead pelo título…"
-                  aria-label="Buscar lead"
+                  placeholder={tr`Buscar lead pelo título…`}
+                  aria-label={tr`Buscar lead`}
                   className="w-full pl-9 pr-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                   style={{ fontSize: "16px" }}
                 />
@@ -418,7 +421,7 @@ export function CreateTaskModal({
               className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
               style={{ fontSize: "16px" }}
             >
-              <option value="">Sem lead</option>
+              <option value="">{tr`Sem lead`}</option>
               {filteredLeads.map((l) => {
                 const contactName = [l.contact?.firstName, l.contact?.lastName]
                   .filter(Boolean)
@@ -438,7 +441,7 @@ export function CreateTaskModal({
         {!defaultContactId && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1">
-              Contato
+              <Trans>Contato</Trans>
             </label>
             <select
               value={contactId}
@@ -446,10 +449,10 @@ export function CreateTaskModal({
               className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
               style={{ fontSize: "16px" }}
             >
-              <option value="">Nenhum</option>
+              <option value="">{tr`Nenhum`}</option>
               {contacts?.map((c) => (
                 <option key={c._id} value={c._id}>
-                  {[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || "Sem nome"}
+                  {[c.firstName, c.lastName].filter(Boolean).join(" ") || c.email || tr`Sem nome`}
                   {c.company ? ` (${c.company})` : ""}
                 </option>
               ))}
@@ -460,7 +463,7 @@ export function CreateTaskModal({
         {/* Recurrence */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Recorrência
+            <Trans>Recorrência</Trans>
           </label>
           <select
             value={recurrence}
@@ -479,7 +482,7 @@ export function CreateTaskModal({
         {/* Checklist */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Checklist
+            <Trans>Checklist</Trans>
           </label>
           {checklist.length > 0 && (
             <div className="space-y-1 mb-2">
@@ -496,7 +499,7 @@ export function CreateTaskModal({
                     type="button"
                     onClick={() => removeChecklistItem(item.id)}
                     className="p-0.5 text-text-muted hover:text-semantic-error transition-colors"
-                    aria-label="Remover item"
+                    aria-label={tr`Remover item`}
                   >
                     <X size={14} />
                   </button>
@@ -515,7 +518,7 @@ export function CreateTaskModal({
                   addChecklistItem();
                 }
               }}
-              placeholder="Adicionar item…"
+              placeholder={tr`Adicionar item…`}
               className="flex-1 px-3 py-1.5 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
               style={{ fontSize: "16px" }}
             />
@@ -524,7 +527,7 @@ export function CreateTaskModal({
               variant="ghost"
               size="sm"
               onClick={addChecklistItem}
-              aria-label="Adicionar item ao checklist"
+              aria-label={tr`Adicionar item ao checklist`}
             >
               <Plus size={16} />
             </Button>
@@ -533,7 +536,7 @@ export function CreateTaskModal({
 
         {/* Etiquetas */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Etiquetas</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Etiquetas</Trans></label>
           {tags.length > 0 && (
             <div className="flex flex-wrap gap-1.5 mb-2">
               {tags.map((tag) => (
@@ -546,7 +549,7 @@ export function CreateTaskModal({
                     type="button"
                     onClick={() => removeTag(tag)}
                     className="hover:text-brand-300"
-                    aria-label={`Remover etiqueta ${tag}`}
+                    aria-label={tr`Remover etiqueta ${tag}`}
                   >
                     <X size={12} />
                   </button>
@@ -565,7 +568,7 @@ export function CreateTaskModal({
                   addTag();
                 }
               }}
-              placeholder="Adicionar etiqueta…"
+              placeholder={tr`Adicionar etiqueta…`}
               className="flex-1 px-3 py-1.5 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
               style={{ fontSize: "16px" }}
             />
@@ -574,7 +577,7 @@ export function CreateTaskModal({
               variant="ghost"
               size="sm"
               onClick={addTag}
-              aria-label="Adicionar etiqueta"
+              aria-label={tr`Adicionar etiqueta`}
             >
               <Plus size={16} />
             </Button>
@@ -590,7 +593,7 @@ export function CreateTaskModal({
             size="md"
             className="flex-1"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -599,7 +602,7 @@ export function CreateTaskModal({
             size="md"
             className="flex-1"
           >
-            {submitting ? "Criando..." : "Criar Tarefa"}
+            {submitting ? tr`Criando...` : tr`Criar Tarefa`}
           </Button>
         </div>
       </form>

@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type MilestoneId =
   | "first_lead"
   | "first_contact"
@@ -12,36 +15,36 @@ export interface MilestoneConfig {
   description: string;
 }
 
-export const MILESTONES: Record<MilestoneId, MilestoneConfig> = {
+export const MILESTONES: Record<MilestoneId, MilestoneConfig> = defineCopy(() => ({
   first_lead: {
-    title: "Primeiro lead",
-    description: "Você criou seu primeiro lead no CRM.",
+    title: t`Primeiro lead`,
+    description: t`Você criou seu primeiro lead no CRM.`,
   },
   first_contact: {
-    title: "Primeiro contato",
-    description: "Seu primeiro contato foi adicionado.",
+    title: t`Primeiro contato`,
+    description: t`Seu primeiro contato foi adicionado.`,
   },
   first_invite: {
-    title: "Equipe crescendo",
-    description: "Você convidou seu primeiro membro.",
+    title: t`Equipe crescendo`,
+    description: t`Você convidou seu primeiro membro.`,
   },
   first_webhook: {
-    title: "Integrado",
-    description: "Webhook ou chave de integração configurado.",
+    title: t`Integrado`,
+    description: t`Webhook ou chave de integração configurado.`,
   },
   custom_fields: {
-    title: "Personalizado",
-    description: "Campos personalizados explorados.",
+    title: t`Personalizado`,
+    description: t`Campos personalizados explorados.`,
   },
   wizard_complete: {
-    title: "Tudo pronto",
-    description: "Seu CRM está configurado e pronto para usar.",
+    title: t`Tudo pronto`,
+    description: t`Seu CRM está configurado e pronto para usar.`,
   },
   checklist_complete: {
-    title: "Missão cumprida",
-    description: "Todos os passos iniciais foram concluídos.",
+    title: t`Missão cumprida`,
+    description: t`Todos os passos iniciais foram concluídos.`,
   },
-};
+}));
 
 export interface SpotlightConfig {
   id: string;
@@ -49,35 +52,35 @@ export interface SpotlightConfig {
   description: string;
 }
 
-export const SPOTLIGHTS: SpotlightConfig[] = [
+export const SPOTLIGHTS: SpotlightConfig[] = defineCopy(() => [
   {
     id: "board",
-    title: "Funil de vendas",
+    title: t`Funil de vendas`,
     description:
-      "Arraste cards entre etapas para atualizar o status dos seus leads.",
+      t`Arraste cards entre etapas para atualizar o status dos seus leads.`,
   },
   {
     id: "contacts",
-    title: "Contatos",
+    title: t`Contatos`,
     description:
-      "Cadastre e organize contatos. Use a busca por nome, e-mail ou empresa.",
+      t`Cadastre e organize contatos. Use a busca por nome, e-mail ou empresa.`,
   },
   {
     id: "inbox",
-    title: "Conversas",
+    title: t`Conversas`,
     description:
-      "Todas as conversas em um só lugar — WhatsApp, e-mail e chat do site.",
+      t`Todas as conversas em um só lugar — WhatsApp, e-mail e chat do site.`,
   },
   {
     id: "handoffs",
-    title: "Requer atenção",
+    title: t`Requer atenção`,
     description:
-      "Quando a IA precisar de alguém da equipe, a conversa aparece aqui.",
+      t`Quando a IA precisar de alguém da equipe, a conversa aparece aqui.`,
   },
   {
     id: "team",
-    title: "Equipe",
+    title: t`Equipe`,
     description:
-      "Gerencie pessoas e agentes de IA como uma só equipe.",
+      t`Gerencie pessoas e agentes de IA como uma só equipe.`,
   },
-];
+]);

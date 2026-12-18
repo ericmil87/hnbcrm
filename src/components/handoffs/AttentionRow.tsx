@@ -9,6 +9,8 @@ import { formatDate, formatRelative } from "@/lib/format";
 import { VOCAB } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 import type { AttentionDensity } from "@/lib/attentionPrefs";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface AttentionItem {
   _id: string;
@@ -43,7 +45,7 @@ interface AttentionRowProps {
 }
 
 function subtitleOf(h: AttentionItem): string {
-  if (h.isGroup) return "Grupo de WhatsApp";
+  if (h.isGroup) return t`Grupo de WhatsApp`;
   const name = [h.contact?.firstName, h.contact?.lastName].filter(Boolean).join(" ");
   return [name, h.contact?.company].filter(Boolean).join(" • ");
 }
@@ -77,9 +79,10 @@ export function AttentionRow({
   renderGiveBackPopover,
 }: AttentionRowProps) {
   const giveBackRef = useRef<HTMLButtonElement>(null);
-  const title = handoff.title ?? handoff.lead?.title ?? "Conversa";
+  const title = handoff.title ?? handoff.lead?.title ?? t`Conversa`;
   const subtitle = subtitleOf(handoff);
   const fromAi = handoff.fromMember?.type === "ai";
+  const dataSolicitacao = formatDate(handoff.createdAt);
 
   const comfortable = density === "comfortable";
   const btnSize = comfortable ? "md" : "sm";
@@ -138,31 +141,31 @@ export function AttentionRow({
             <p className="text-sm text-text-secondary truncate">{subtitle}</p>
           </div>
           <Badge variant="warning" className="shrink-0 self-start sm:self-auto">
-            Pendente
+            <Trans>Pendente</Trans>
           </Badge>
         </div>
 
         <div className="grid sm:grid-cols-2 gap-4 mb-4">
-          {handoff.fromMember && <Member label="De" m={handoff.fromMember} />}
-          {handoff.toMember && <Member label="Para" m={handoff.toMember} />}
+          {handoff.fromMember && <Member label={t`De`} m={handoff.fromMember} />}
+          {handoff.toMember && <Member label={t`Para`} m={handoff.toMember} />}
         </div>
 
         <div className="mb-4">
           <h4 className="text-sm font-medium text-text-primary mb-2 break-words">
-            {fromAi ? "A IA pediu ajuda" : "Pedido de ajuda"} · {handoff.reason}
+            {fromAi ? <Trans>A IA pediu ajuda</Trans> : <Trans>Pedido de ajuda</Trans>} · {handoff.reason}
           </h4>
         </div>
 
         {handoff.summary && (
           <div className="mb-4">
-            <h4 className="text-sm font-medium text-text-primary mb-2">Resumo</h4>
+            <h4 className="text-sm font-medium text-text-primary mb-2"><Trans>Resumo</Trans></h4>
             <p className="text-sm text-text-secondary break-words">{handoff.summary}</p>
           </div>
         )}
 
         {handoff.suggestedActions.length > 0 && (
           <div className="mb-6">
-            <h4 className="text-sm font-medium text-text-primary mb-2">Ações sugeridas</h4>
+            <h4 className="text-sm font-medium text-text-primary mb-2"><Trans>Ações sugeridas</Trans></h4>
             <ul className="space-y-1">
               {handoff.suggestedActions.map((action, i) => (
                 <li key={i} className="text-sm text-text-secondary flex items-start gap-2">
@@ -175,7 +178,7 @@ export function AttentionRow({
         )}
 
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 pt-4 border-t border-border">
-          <span className="text-xs text-text-muted tabular-nums">Solicitado em {formatDate(handoff.createdAt)}</span>
+          <span className="text-xs text-text-muted tabular-nums"><Trans>Solicitado em {dataSolicitacao}</Trans></span>
           {renderActions()}
         </div>
       </Card>
@@ -210,7 +213,7 @@ export function AttentionRow({
             )}
           </div>
           <p className={cn("min-w-0 break-words text-sm text-text-secondary", !expanded && "line-clamp-1")}>
-            {handoff.summary || subtitle || "Sem resumo"}
+            {handoff.summary || subtitle || t`Sem resumo`}
           </p>
         </div>
         {renderActions(
@@ -222,7 +225,7 @@ export function AttentionRow({
               onClick={onToggleExpanded}
               aria-expanded={expanded}
               aria-controls={detailsId}
-              aria-label={expanded ? `Ocultar detalhes: ${title}` : `Mostrar detalhes: ${title}`}
+              aria-label={expanded ? t`Ocultar detalhes: ${title}` : t`Mostrar detalhes: ${title}`}
             >
               <ChevronDown size={16} aria-hidden="true" className={cn("transition-transform", expanded && "rotate-180")} />
             </Button>
@@ -233,14 +236,14 @@ export function AttentionRow({
       {expanded && (
         <div id={detailsId} className="mt-3 border-t border-border pt-3 space-y-3">
           <p className="text-sm text-text-secondary break-words">
-            <span className="font-medium text-text-primary">{fromAi ? "A IA pediu ajuda" : "Pedido de ajuda"}</span>
+            <span className="font-medium text-text-primary">{fromAi ? <Trans>A IA pediu ajuda</Trans> : <Trans>Pedido de ajuda</Trans>}</span>
             {" · "}
             {handoff.reason}
             {handoff.fromMember?.name && <span className="md:hidden text-text-muted"> · {handoff.fromMember.name}</span>}
           </p>
           {handoff.suggestedActions.length > 0 && (
             <div>
-              <h4 className="text-sm font-medium text-text-primary mb-1">Ações sugeridas</h4>
+              <h4 className="text-sm font-medium text-text-primary mb-1"><Trans>Ações sugeridas</Trans></h4>
               <ul className="space-y-1">
                 {handoff.suggestedActions.map((action, i) => (
                   <li key={i} className="text-sm text-text-secondary flex items-start gap-2">

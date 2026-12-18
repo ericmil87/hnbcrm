@@ -1,4 +1,6 @@
 import { useEffect, useState } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Navigate, useNavigate, useSearchParams } from "react-router";
 import { useConvexAuth, useQuery } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -19,7 +21,7 @@ import {
 import { clearOnboardingIntent, readOnboardingIntent } from "@/lib/onboardingIntent";
 import { readSelectedOrgId, writeSelectedOrgId } from "@/lib/selectedOrg";
 import { ConversationCard, CopilotNote, IntentBubble, SignedOutIntro } from "./ConversationIntro";
-import { ENTRY_STEP_LABEL, accountProgress } from "@/lib/onboardingChat";
+import { entryStepLabel, accountProgress } from "@/lib/onboardingChat";
 import { OnboardingChatView } from "./OnboardingChatView";
 import { OnboardingConversation, WIZARD_HREF } from "./OnboardingConversation";
 import { APP_HREF } from "./OnboardingConversationController";
@@ -57,13 +59,13 @@ export function OnboardingChatPage() {
     // Analytics: `ph-no-capture` blocks the onboarding chat in any session recording (people describe
     // their business here; the façade never records /comecar). `contents` keeps it out of the layout.
     <div className="ph-no-capture contents">
-      <SEO title="Começar" description="Configure o seu CRM conversando com o Copiloto do HNBCRM." noindex />
+      <SEO title={t`Começar`} description={t`Configure o seu CRM conversando com o Copiloto do HNBCRM.`} noindex />
       {isLoading ? (
         <IdleView intro={intent?.message ? <IntentBubble message={intent.message} /> : null} />
       ) : !isAuthenticated ? (
         <IdleView
           intro={<SignedOutIntro intentMessage={intent?.message} accountCard={<EmailEntryCard compact autoFocus />} />}
-          placeholder="Entre na sua conta para continuar"
+          placeholder={t`Entre na sua conta para continuar`}
         />
       ) : (
         <SignedInConversation intent={intent} />
@@ -72,10 +74,10 @@ export function OnboardingChatPage() {
   );
 }
 
-function IdleView({ intro, placeholder = "Carregando…", entry = false }: { intro: React.ReactNode; placeholder?: string; entry?: boolean }) {
+function IdleView({ intro, placeholder = t`Carregando…`, entry = false }: { intro: React.ReactNode; placeholder?: string; entry?: boolean }) {
   return (
     <OnboardingChatView
-      progress={entry ? accountProgress(ENTRY_STEP_LABEL) : accountProgress()}
+      progress={entry ? accountProgress(entryStepLabel()) : accountProgress()}
       intro={intro}
       timeline={[]}
       typing={false}
@@ -159,6 +161,7 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
     case "create_org": {
       const chosen = decision.reason === "chosen";
       const trial = overview ? newOrgTrialNotice(overview.newOrgTrial, overview.newOrgTrialEndsAt) : null;
+      const textoTeste = trial ?? "";
       return (
         <IdleView
           intro={
@@ -166,19 +169,19 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
               {intentBubble}
               <CopilotNote>
                 {chosen
-                  ? `Vamos criar outra empresa, separada da que você já tem. ${trial ?? ""}`.trim()
-                  : "Conta pronta. Agora me diga o nome da sua empresa para eu criar o espaço dela no HNBCRM."}
+                  ? t`Vamos criar outra empresa, separada da que você já tem. ${textoTeste}`.trim()
+                  : t`Conta pronta. Agora me diga o nome da sua empresa para eu criar o espaço dela no HNBCRM.`}
               </CopilotNote>
-              <ConversationCard title="Criar organização">
+              <ConversationCard title={t`Criar organização`}>
                 <CreateOrganizationForm
-                  cancelLabel={chosen ? "Voltar" : "Voltar ao início"}
+                  cancelLabel={chosen ? t`Voltar` : t`Voltar ao início`}
                   onCancel={() => (chosen ? setChoice(null) : navigate("/"))}
                   onCreated={(orgId) => goToConversation(orgId)}
                 />
               </ConversationCard>
             </>
           }
-          placeholder="Crie a organização para continuar"
+          placeholder={t`Crie a organização para continuar`}
         />
       );
     }
@@ -200,7 +203,7 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
               onChoose={(option) => choose(option, null)}
             />
           }
-          placeholder="Escolha uma opção acima"
+          placeholder={t`Escolha uma opção acima`}
           entry
         />
       );
@@ -225,7 +228,7 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
               onChoose={(option) => choose(option, org.organizationId)}
             />
           }
-          placeholder="Escolha uma opção acima"
+          placeholder={t`Escolha uma opção acima`}
           entry
         />
       );
@@ -234,12 +237,13 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
     case "conversation": {
       const managedCount = overview?.orgs.filter((o) => o.canManage).length ?? 0;
       const current = overview?.orgs.find((o) => o.organizationId === decision.orgId);
+      const nomeOrg = current?.name;
       // Quem tem mais de uma empresa (ou chegou pela tela de escolha) vê para qual está configurando e pode trocar.
       const orgPicker =
         current && (managedCount > 1 || choice !== null) ? (
           <div className="mx-auto flex w-full max-w-md flex-wrap items-center justify-center gap-x-2 pb-1 text-caption text-text-secondary">
             <span>
-              Configurando <strong className="font-semibold text-text-primary">{current.name}</strong>
+              <Trans>Configurando <strong className="font-semibold text-text-primary">{nomeOrg}</strong></Trans>
             </span>
             <Button
               type="button"
@@ -250,7 +254,7 @@ function SignedInConversation({ intent: initialIntent }: { intent: ReturnType<ty
                 setPickedOrgId(decision.orgId);
               }}
             >
-              Trocar
+              <Trans>Trocar</Trans>
             </Button>
           </div>
         ) : null;

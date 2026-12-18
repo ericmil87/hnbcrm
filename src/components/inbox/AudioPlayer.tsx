@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Play, Pause, Mic } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatAudioSpeed, useAudioSpeed } from "@/lib/audioSpeed";
+import { t } from "@lingui/core/macro";
 
 interface AudioPlayerProps {
   src: string;
@@ -30,6 +31,7 @@ export function AudioPlayer({
   const [currentTime, setCurrentTime] = useState(0);
   const [duration, setDuration] = useState(0);
   const [speed, cycleSpeed] = useAudioSpeed();
+  const velocidade = formatAudioSpeed(speed);
 
   const outbound = variant === "outbound";
 
@@ -115,7 +117,7 @@ export function AudioPlayer({
           "shrink-0 flex items-center justify-center h-9 w-9 rounded-full transition-colors",
           tone.button
         )}
-        aria-label={playing ? "Pausar áudio" : "Reproduzir áudio"}
+        aria-label={playing ? t`Pausar áudio` : t`Reproduzir áudio`}
       >
         {playing ? <Pause size={16} fill="currentColor" /> : <Play size={16} fill="currentColor" />}
       </button>
@@ -125,7 +127,7 @@ export function AudioPlayer({
           {isVoiceNote && <Mic size={13} className={cn("shrink-0", tone.icon)} />}
           <div
             role="slider"
-            aria-label="Progresso do áudio"
+            aria-label={t`Progresso do áudio`}
             aria-valuemin={0}
             aria-valuemax={Math.round(duration)}
             aria-valuenow={Math.round(currentTime)}
@@ -157,7 +159,7 @@ export function AudioPlayer({
               "shrink-0 px-1.5 py-0.5 rounded-full text-micro font-semibold tabular-nums transition-colors",
               tone.speed
             )}
-            aria-label={`Velocidade de reprodução: ${formatAudioSpeed(speed)}. Alterar`}
+            aria-label={t`Velocidade de reprodução: ${velocidade}. Alterar`}
           >
             {formatAudioSpeed(speed)}
           </button>

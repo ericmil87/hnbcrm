@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import { ChevronUp, ChevronDown, X, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ManageStagesModalProps {
   boardId: Id<"boards">;
@@ -100,9 +102,9 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
       setLocalStages((prev) =>
         prev.map((s) => (s._id === stageId ? { ...s, ...updates, editing: false } : s))
       );
-      toast.success("Etapa atualizada");
+      toast.success(t`Etapa atualizada`);
     } catch (error) {
-      toast.error("Não foi possível atualizar a etapa.");
+      toast.error(t`Não foi possível atualizar a etapa.`);
     }
   };
 
@@ -110,12 +112,12 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
     try {
       await deleteStage({ stageId });
       setLocalStages((prev) => prev.filter((s) => s._id !== stageId));
-      toast.success("Etapa excluída");
+      toast.success(t`Etapa excluída`);
     } catch (error) {
       toast.error(
         error instanceof Error && error.message.includes("leads")
-          ? "Não é possível excluir uma etapa com leads. Mova ou exclua todos os leads primeiro."
-          : "Não foi possível excluir a etapa."
+          ? t`Não é possível excluir uma etapa com leads. Mova ou exclua todos os leads primeiro.`
+          : t`Não foi possível excluir a etapa.`
       );
     }
   };
@@ -132,9 +134,9 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
           color: newStageColor,
         }),
         {
-          loading: "Criando etapa…",
-          success: "Etapa criada",
-          error: "Não foi possível criar a etapa.",
+          loading: t`Criando etapa…`,
+          success: t`Etapa criada`,
+          error: t`Não foi possível criar a etapa.`,
         }
       );
       setNewStageName("");
@@ -153,9 +155,9 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
           stageIds: localStages.map((s) => s._id),
         }),
         {
-          loading: "Salvando ordem…",
-          success: "Ordem salva",
-          error: "Não foi possível salvar a ordem.",
+          loading: t`Salvando ordem…`,
+          success: t`Ordem salva`,
+          error: t`Não foi possível salvar a ordem.`,
         }
       );
     } catch (error) {
@@ -168,7 +170,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
   }
 
   return (
-    <Modal open={true} onClose={onClose} title="Gerenciar etapas">
+    <Modal open={true} onClose={onClose} title={t`Gerenciar etapas`}>
       <div className="space-y-3">
         {localStages.map((stage, index) => (
           <div
@@ -188,7 +190,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                   handleUpdateStage(stage._id, { color: newColor });
                 }}
                 className="w-8 h-8 rounded cursor-pointer border border-border-strong"
-                title="Cor da etapa"
+                title={t`Cor da etapa`}
               />
 
               {/* Name Input */}
@@ -214,7 +216,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                     "p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors",
                     index === 0 && "opacity-30 cursor-not-allowed"
                   )}
-                  aria-label="Mover para cima"
+                  aria-label={t`Mover para cima`}
                 >
                   <ChevronUp size={16} />
                 </button>
@@ -225,7 +227,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                     "p-1 rounded text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors",
                     index === localStages.length - 1 && "opacity-30 cursor-not-allowed"
                   )}
-                  aria-label="Mover para baixo"
+                  aria-label={t`Mover para baixo`}
                 >
                   <ChevronDown size={16} />
                 </button>
@@ -235,7 +237,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
               <button
                 onClick={() => setConfirmDeleteStageId(stage._id)}
                 className="p-1.5 rounded text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors"
-                aria-label="Excluir etapa"
+                aria-label={t`Excluir etapa`}
               >
                 <X size={18} />
               </button>
@@ -256,7 +258,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                   );
                   handleUpdateStage(stage._id, { isClosedWon: newValue, isClosedLost: false });
                 }}
-                label={<span className="text-xs">Fechado - ganho</span>}
+                label={<span className="text-xs"><Trans>Fechado - ganho</Trans></span>}
               />
 
               <Checkbox
@@ -272,7 +274,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                   );
                   handleUpdateStage(stage._id, { isClosedLost: newValue, isClosedWon: false });
                 }}
-                label={<span className="text-xs">Fechado - perdido</span>}
+                label={<span className="text-xs"><Trans>Fechado - perdido</Trans></span>}
               />
             </div>
           </div>
@@ -292,7 +294,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                 type="text"
                 value={newStageName}
                 onChange={(e) => setNewStageName(e.target.value)}
-                placeholder="Nome da etapa…"
+                placeholder={t`Nome da etapa…`}
                 className="flex-1 px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 text-sm"
                 style={{ fontSize: "16px" }}
                 autoFocus
@@ -301,7 +303,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
             </div>
             <div className="flex gap-2">
               <Button type="submit" variant="primary" size="sm" className="flex-1">
-                Adicionar
+                <Trans>Adicionar</Trans>
               </Button>
               <Button
                 type="button"
@@ -313,7 +315,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                 variant="secondary"
                 size="sm"
               >
-                Cancelar
+                <Trans>Cancelar</Trans>
               </Button>
             </div>
           </form>
@@ -325,14 +327,14 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
             className="w-full"
           >
             <Plus size={18} />
-            Adicionar etapa
+            <Trans>Adicionar etapa</Trans>
           </Button>
         )}
 
         {/* Save Order Button */}
         <div className="pt-4 border-t border-border">
           <Button onClick={handleSaveOrder} variant="primary" size="md" className="w-full">
-            Salvar ordem
+            <Trans>Salvar ordem</Trans>
           </Button>
         </div>
       </div>
@@ -343,9 +345,9 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
         onConfirm={() => {
           if (confirmDeleteStageId) handleDeleteStage(confirmDeleteStageId);
         }}
-        title="Excluir etapa"
-        description="Tem certeza que deseja excluir esta etapa? Leads vinculados precisarão ser movidos primeiro."
-        confirmLabel="Excluir"
+        title={t`Excluir etapa`}
+        description={t`Tem certeza que deseja excluir esta etapa? Leads vinculados precisarão ser movidos primeiro.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </Modal>

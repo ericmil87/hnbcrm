@@ -17,6 +17,8 @@ import {
   Video,
   type LucideIcon,
 } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 import type { SpecialIcon, SpecialMessageInfo } from "@/lib/bridgeSpecialMessage";
 
@@ -47,7 +49,7 @@ interface SpecialMessageCardProps {
 function CopyButton({ value, outbound }: { value: string; outbound: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
-    <Tooltip content={copied ? "Copiado" : "Copiar"}>
+    <Tooltip content={copied ? t`Copiado` : t`Copiar`}>
       <button
         type="button"
         onClick={async () => {
@@ -64,7 +66,7 @@ function CopyButton({ value, outbound }: { value: string; outbound: boolean }) {
           "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
           outbound ? "text-bubble-out-fg/80 hover:bg-bubble-out-fg/15" : "text-text-muted hover:bg-surface-overlay hover:text-text-primary"
         )}
-        aria-label={copied ? "Telefone copiado" : `Copiar telefone ${value}`}
+        aria-label={copied ? t`Telefone copiado` : t`Copiar telefone ${value}`}
       >
         {copied ? <Check size={16} /> : <Copy size={16} />}
       </button>
@@ -96,7 +98,7 @@ export function SpecialMessageCard({ info, variant }: SpecialMessageCardProps) {
         </span>
         <div className="min-w-0 flex-1">
           {info.kind === "poll" && (
-            <span className={cn("block text-caption font-semibold uppercase tracking-wide", muted)}>Enquete</span>
+            <span className={cn("block text-caption font-semibold uppercase tracking-wide", muted)}><Trans>Enquete</Trans></span>
           )}
           <p className={cn("break-words text-sm font-medium", unknown && muted)}>{info.title}</p>
           {info.lines.map((line, i) => (
@@ -108,7 +110,7 @@ export function SpecialMessageCard({ info, variant }: SpecialMessageCardProps) {
       </div>
 
       {info.options && info.options.length > 0 && (
-        <ul className="flex flex-col gap-1" aria-label="Opções da enquete">
+        <ul className="flex flex-col gap-1" aria-label={t`Opções da enquete`}>
           {info.options.map((opt, i) => (
             <li
               key={i}

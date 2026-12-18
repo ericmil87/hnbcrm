@@ -6,8 +6,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
-  EMAIL_CODE_OPTIONAL_LINE,
-  EMAIL_PENDING_LINE,
+  emailCodeOptionalLine,
+  emailPendingLine,
   confirmResultMessage,
   emailCodeSentLine,
   emailIntroLine,
@@ -24,6 +24,8 @@ import {
 } from "@/lib/onboardingAccount";
 import { BlockCard } from "./BlockCard";
 import type { BlockProps } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface CartaoContaViewProps {
   /** E-mail já confirmado (bloco do servidor ou status ao vivo). */
@@ -60,7 +62,7 @@ export function EmailConfirmedLine() {
       className="inline-flex max-w-md items-center gap-2 rounded-field border border-semantic-success/40 bg-semantic-success/10 px-3 py-2 text-sm text-text-primary"
     >
       <CheckCircle2 className="size-4 shrink-0 text-semantic-success" aria-hidden="true" />
-      E-mail confirmado
+      <Trans>E-mail confirmado</Trans>
     </p>
   );
 }
@@ -130,7 +132,7 @@ export function CartaoContaView({
     return (
       <p className="inline-flex max-w-md flex-wrap items-center gap-x-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-1 text-sm text-text-primary">
         <MailWarning className="size-4 shrink-0 text-semantic-warning" aria-hidden="true" />
-        <span>{EMAIL_PENDING_LINE}</span>
+        <span>{emailPendingLine()}</span>
         <span aria-hidden="true" className="text-text-muted">
           ·
         </span>
@@ -144,7 +146,7 @@ export function CartaoContaView({
             setOpen(true);
           }}
         >
-          Colar código
+          <Trans>Colar código</Trans>
         </Button>
       </p>
     );
@@ -162,7 +164,7 @@ export function CartaoContaView({
       }
       setMessage({ text: requestResultMessage(r, maskedEmail), tone: r.sent ? "info" : "error" });
     } catch {
-      setMessage({ text: "Não foi possível enviar o código. Tente de novo.", tone: "error" });
+      setMessage({ text: t`Não foi possível enviar o código. Tente de novo.`, tone: "error" });
     } finally {
       setBusy(null);
     }
@@ -198,21 +200,26 @@ export function CartaoContaView({
   };
 
   const shownMessage = message ?? (initialMessage ? { text: initialMessage, tone: "error" as const } : null);
+  const codigoEnviado = emailCodeSentLine(maskedEmail);
 
   return (
-    <BlockCard title="Confirme o seu e-mail" icon={UserCheck} note={note}>
-      <p className="text-sm text-text-primary">{compact ? emailIntroLine(maskedEmail) : `${emailCodeSentLine(maskedEmail)} Digite ou cole aqui quando chegar.`}</p>
-      <p className="mt-1 text-caption text-text-secondary">{EMAIL_CODE_OPTIONAL_LINE}</p>
+    <BlockCard title={t`Confirme o seu e-mail`} icon={UserCheck} note={note}>
+      <p className="text-sm text-text-primary">{compact ? emailIntroLine(maskedEmail) : t`${codigoEnviado} Digite ou cole aqui quando chegar.`}</p>
+      <p className="mt-1 text-caption text-text-secondary">{emailCodeOptionalLine()}</p>
       {!compact && pendingCount > 0 && (
         <p className="mt-1 text-caption text-text-secondary">
-          Guardei <span className="tabular-nums">{pendingCount}</span> {pendingCount === 1 ? "material" : "materiais"} para ler assim que você confirmar.
+          {pendingCount === 1 ? (
+            <Trans>Guardei <span className="tabular-nums">{pendingCount}</span> material para ler assim que você confirmar.</Trans>
+          ) : (
+            <Trans>Guardei <span className="tabular-nums">{pendingCount}</span> materiais para ler assim que você confirmar.</Trans>
+          )}
         </p>
       )}
       <form onSubmit={submit} className="mt-3 space-y-2" noValidate>
         <Input
           ref={inputRef}
           id={compact ? "onboarding-email-code-intro" : "onboarding-email-code"}
-          label="Código de 6 dígitos"
+          label={t`Código de 6 dígitos`}
           type="text"
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -231,18 +238,18 @@ export function CartaoContaView({
         <div className="flex flex-wrap items-center gap-2">
           <Button type="button" variant="secondary" loading={busy === "request"} disabled={busy !== null || wait > 0} onClick={() => void request()}>
             {wait > 0 ? (
-              <>
+              <Trans>
                 Reenviar código em <span className="tabular-nums">{wait}</span> s
-              </>
+              </Trans>
             ) : (
-              "Reenviar código"
+              <Trans>Reenviar código</Trans>
             )}
           </Button>
           <Button type="submit" variant="ghost" size="sm" disabled={busy !== null || !isEmailCodeComplete(code)}>
-            Confirmar
+            <Trans>Confirmar</Trans>
           </Button>
         </div>
-        <p className="text-caption text-text-muted">Não chegou? Confira o spam ou reenvie.</p>
+        <p className="text-caption text-text-muted"><Trans>Não chegou? Confira o spam ou reenvie.</Trans></p>
       </form>
       <div aria-live="polite" className="mt-2">
         {shownMessage && (
@@ -280,7 +287,7 @@ export function CartaoContaBlock({ block, ctx }: BlockProps<"cartaoConta">) {
         setAuto({ maskedEmail: r.maskedEmail ?? null, canResendAt: r.canResendAt, message: ensureResultMessage({ sent: r.sent, reason: r.reason }) });
       })
       .catch(() => {
-        if (alive) setAuto({ maskedEmail: null, message: "Não consegui enviar o código agora. Toque em reenviar." });
+        if (alive) setAuto({ maskedEmail: null, message: t`Não consegui enviar o código agora. Toque em reenviar.` });
       });
     return () => {
       alive = false;

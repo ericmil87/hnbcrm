@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Bot } from "lucide-react";
 import { Input } from "@/components/ui/Input";
 import { Select, type SelectOption } from "@/components/ui/Select";
@@ -13,8 +14,12 @@ export interface EnrichMeta {
 
 /** Texto de origem de um dado enriquecido: "Fonte: x | 09/03/2025 | Confiança: 80%". */
 export function enrichmentLabel(meta: EnrichMeta): string {
-  const confidence = meta.confidence != null ? ` | Confiança: ${Math.round(meta.confidence * 100)}%` : "";
-  return `Fonte: ${meta.source} | ${formatDate(meta.updatedAt)}${confidence}`;
+  const fonte = meta.source;
+  const quando = formatDate(meta.updatedAt);
+  const confidence = meta.confidence != null ? Math.round(meta.confidence * 100) : null;
+  return confidence != null
+    ? t`Fonte: ${fonte} | ${quando} | Confiança: ${confidence}%`
+    : t`Fonte: ${fonte} | ${quando}`;
 }
 
 /** Campo somente leitura; um ícone indica dado preenchido por enriquecimento (não manual). */
@@ -101,7 +106,7 @@ export function EditSelect({
   value,
   onChange,
   options,
-  emptyLabel = "Selecionar…",
+  emptyLabel = t`Selecionar…`,
 }: {
   label: string;
   value: string;

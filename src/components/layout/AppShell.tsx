@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useLocation } from "react-router";
 import { useQuery } from "convex/react";
@@ -134,7 +135,7 @@ export function AppShell({ onSignOut, organizationId, orgName, onOpenOrgSwitcher
               type="button"
               onClick={onOpenOrgSwitcher}
               className="shrink-0 inline-flex items-center justify-center gap-1 min-h-[44px] min-w-[44px] px-2 rounded-lg text-text-muted hover:bg-surface-overlay transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
-              aria-label={`Organização atual: ${orgName}. Trocar ou criar organização${orgNews.total > 0 ? ". Há novidades em outras organizações" : ""}`}
+              aria-label={orgNews.total > 0 ? t`Organização atual: ${orgName}. Trocar ou criar organização. Há novidades em outras organizações` : t`Organização atual: ${orgName}. Trocar ou criar organização`}
             >
               <span className="relative inline-flex">
                 <Building2 size={18} className="text-brand-500" aria-hidden="true" />

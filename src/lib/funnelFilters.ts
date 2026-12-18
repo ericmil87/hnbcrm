@@ -1,4 +1,7 @@
 
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export const getPriorityVariant = (priority: string): "error" | "warning" | "default" => {
   if (priority === "urgent") return "error";
   if (priority === "high") return "warning";
@@ -13,19 +16,19 @@ export const getTemperatureVariant = (temperature: string): "error" | "warning" 
 
 export const getPriorityLabel = (priority: string): string => {
   const labels: Record<string, string> = {
-    urgent: "Urgente",
-    high: "Alta",
-    medium: "Média",
-    low: "Baixa",
+    urgent: t`Urgente`,
+    high: t`Alta`,
+    medium: t`Média`,
+    low: t`Baixa`,
   };
   return labels[priority] || priority;
 };
 
 export const getTemperatureLabel = (temperature: string): string => {
   const labels: Record<string, string> = {
-    hot: "Quente",
-    warm: "Morno",
-    cold: "Frio",
+    hot: t`Quente`,
+    warm: t`Morno`,
+    cold: t`Frio`,
   };
   return labels[temperature] || temperature;
 };
@@ -167,8 +170,8 @@ export function sheetFilterCount(filters: FunnelFilters, unitsEnabled: boolean, 
 
 /** Nome acessível do botão "Filtros": o número ativo entra no nome, nunca só no visual. */
 export function filtersButtonLabel(count: number): string {
-  if (count <= 0) return "Filtros";
-  return count === 1 ? "Filtros, 1 ativo" : `Filtros, ${count} ativos`;
+  if (count <= 0) return t`Filtros`;
+  return count === 1 ? t`Filtros, 1 ativo` : t`Filtros, ${count} ativos`;
 }
 
 export interface FilterableLead {
@@ -262,20 +265,20 @@ export function defaultSortOrder(key: SortKey): SortOrder {
   return key === "title" || key === "stage" || key === "assignee" ? "asc" : "desc";
 }
 
-export const PRIORITY_FILTER_OPTIONS = [
-  { value: "all", label: "Todas prioridades" },
-  { value: "urgent", label: "Urgente" },
-  { value: "high", label: "Alta" },
-  { value: "medium", label: "Média" },
-  { value: "low", label: "Baixa" },
-];
+export const PRIORITY_FILTER_OPTIONS = defineCopy(() => [
+  { value: "all", label: t`Todas prioridades` },
+  { value: "urgent", label: t`Urgente` },
+  { value: "high", label: t`Alta` },
+  { value: "medium", label: t`Média` },
+  { value: "low", label: t`Baixa` },
+]);
 
-export const TEMPERATURE_FILTER_OPTIONS = [
-  { value: "all", label: "Todas temperaturas" },
-  { value: "hot", label: "Quente" },
-  { value: "warm", label: "Morno" },
-  { value: "cold", label: "Frio" },
-];
+export const TEMPERATURE_FILTER_OPTIONS = defineCopy(() => [
+  { value: "all", label: t`Todas temperaturas` },
+  { value: "hot", label: t`Quente` },
+  { value: "warm", label: t`Morno` },
+  { value: "cold", label: t`Frio` },
+]);
 
 /** Chave do "último funil visto" por organização (preferência pessoal, fica no navegador). */
 export function lastBoardStorageKey(organizationId: string): string {

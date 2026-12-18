@@ -1,6 +1,9 @@
 import { cn } from "@/lib/utils";
 import { Switch } from "@/components/ui/Switch";
 import type { FormTheme } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface ThemePanelProps {
   theme: FormTheme;
@@ -13,13 +16,13 @@ const RADIUS_OPTIONS: {
   value: FormTheme["borderRadius"];
   label: string;
   className: string;
-}[] = [
-  { value: "none", label: "Nenhum", className: "rounded-none" },
-  { value: "sm", label: "Pequeno", className: "rounded-sm" },
-  { value: "md", label: "Médio", className: "rounded-md" },
-  { value: "lg", label: "Grande", className: "rounded-lg" },
-  { value: "full", label: "Arredondado", className: "rounded-full" },
-];
+}[] = defineCopy(() => [
+  { value: "none", label: t`Nenhum`, className: "rounded-none" },
+  { value: "sm", label: t`Pequeno`, className: "rounded-sm" },
+  { value: "md", label: t`Médio`, className: "rounded-md" },
+  { value: "lg", label: t`Grande`, className: "rounded-lg" },
+  { value: "full", label: t`Arredondado`, className: "rounded-full" },
+]);
 
 // ── Shared sub-components ─────────────────────────────────────────────────
 
@@ -70,7 +73,7 @@ function ColorInput({
             type="color"
             value={isValidHex ? value : "#888888"}
             onChange={(e) => onChange(e.target.value)}
-            aria-label={`${label} — seletor de cor`}
+            aria-label={t`${label} — seletor de cor`}
             className={cn(
               "absolute inset-0 w-full h-full opacity-0 cursor-pointer rounded-lg",
               "focus:outline-none"
@@ -98,7 +101,7 @@ function ColorInput({
             onChange={(e) => handleHexChange(e.target.value)}
             maxLength={6}
             spellCheck={false}
-            aria-label={`${label} — valor hexadecimal`}
+            aria-label={t`${label} — valor hexadecimal`}
             placeholder="000000"
             className={cn(
               "flex-1 bg-transparent py-2.5 pr-2 text-base md:text-sm text-text-primary font-mono uppercase",
@@ -145,21 +148,21 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
   return (
     <div className="space-y-8 pb-6">
       {/* ── 1. Cores ──────────────────────────────────────────────── */}
-      <section aria-label="Cores do tema">
-        <SectionHeader>Cores</SectionHeader>
+      <section aria-label={t`Cores do tema`}>
+        <SectionHeader><Trans>Cores</Trans></SectionHeader>
         <div className="space-y-4">
           <ColorInput
-            label="Cor primaria"
+            label={t`Cor primaria`}
             value={theme.primaryColor}
             onChange={(v) => update({ primaryColor: v })}
           />
           <ColorInput
-            label="Cor de fundo"
+            label={t`Cor de fundo`}
             value={theme.backgroundColor}
             onChange={(v) => update({ backgroundColor: v })}
           />
           <ColorInput
-            label="Cor do texto"
+            label={t`Cor do texto`}
             value={theme.textColor}
             onChange={(v) => update({ textColor: v })}
           />
@@ -167,11 +170,11 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
       </section>
 
       {/* ── 2. Bordas ─────────────────────────────────────────────── */}
-      <section aria-label="Arredondamento das bordas">
-        <SectionHeader>Bordas</SectionHeader>
+      <section aria-label={t`Arredondamento das bordas`}>
+        <SectionHeader><Trans>Bordas</Trans></SectionHeader>
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-2">
-            Arredondamento
+            <Trans>Arredondamento</Trans>
           </label>
           <div className="flex gap-1.5 flex-wrap">
             {RADIUS_OPTIONS.map(({ value, label, className }) => {
@@ -181,7 +184,7 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
                   key={value}
                   onClick={() => update({ borderRadius: value })}
                   aria-pressed={isActive}
-                  aria-label={`Borda ${label}`}
+                  aria-label={t`Borda ${label}`}
                   className={cn(
                     "flex flex-col items-center gap-1.5 px-3 py-2.5 flex-1 min-w-[56px]",
                     "border rounded-lg transition-all duration-150",
@@ -203,40 +206,40 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
       </section>
 
       {/* ── 3. Marca ──────────────────────────────────────────────── */}
-      <section aria-label="Configurações de marca">
-        <SectionHeader>Marca</SectionHeader>
+      <section aria-label={t`Configurações de marca`}>
+        <SectionHeader><Trans>Marca</Trans></SectionHeader>
         <div className="flex items-center justify-between gap-3">
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-text-primary">
-              Mostrar "Feito com HNBCRM"
+              <Trans>Mostrar "Feito com HNBCRM"</Trans>
             </p>
             <p className="text-[12px] text-text-muted mt-0.5">
-              Exibe o logo HNBCRM no rodapé do formulário
+              <Trans>Exibe o logo HNBCRM no rodapé do formulário</Trans>
             </p>
           </div>
           <Switch hideLabel
             checked={theme.showBranding}
             onCheckedChange={() => update({ showBranding: !theme.showBranding })}
-            label='Mostrar "Feito com HNBCRM"'
+            label={t`Mostrar "Feito com HNBCRM"`}
           />
         </div>
       </section>
 
       {/* ── 4. Pre-visualizacao ───────────────────────────────────── */}
-      <section aria-label="Pré-visualização do tema">
-        <SectionHeader>Pré-visualização</SectionHeader>
+      <section aria-label={t`Pré-visualização do tema`}>
+        <SectionHeader><Trans>Pré-visualização</Trans></SectionHeader>
         <div
           className="rounded-xl border border-border p-4 transition-colors"
           style={{ backgroundColor: theme.backgroundColor }}
           role="img"
-          aria-label="Prévia do formulário com o tema atual"
+          aria-label={t`Prévia do formulário com o tema atual`}
         >
           {/* Mock field */}
           <p
             className="text-sm font-semibold mb-2"
             style={{ color: theme.textColor }}
           >
-            Nome completo
+            <Trans>Nome completo</Trans>
           </p>
           <div
             className={cn("border px-3 py-2 text-sm mb-3 w-full", currentRadiusClass)}
@@ -247,6 +250,7 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
             }}
             aria-hidden="true"
           >
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             Ex: João Silva
           </div>
 
@@ -256,7 +260,7 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
             style={{ backgroundColor: theme.primaryColor }}
             aria-hidden="true"
           >
-            Enviar
+            <Trans>Enviar</Trans>
           </div>
 
           {/* Branding badge */}
@@ -265,7 +269,7 @@ export function ThemePanel({ theme, onChange }: ThemePanelProps) {
               className="mt-3 text-center text-caption"
               style={{ color: `${theme.textColor}55` }}
             >
-              Feito com HNBCRM
+              <Trans>Feito com HNBCRM</Trans>
             </p>
           )}
         </div>

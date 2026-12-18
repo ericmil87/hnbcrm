@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, type ReactNode } from "react";
 import { AlertTriangle, ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -19,7 +21,7 @@ export function FormActions({
   onCancel,
   saving,
   saveDisabled,
-  saveLabel = "Salvar ajuste",
+  saveLabel = t`Salvar ajuste`,
 }: {
   onSave: () => void;
   onCancel: () => void;
@@ -33,7 +35,7 @@ export function FormActions({
         {saveLabel}
       </Button>
       <Button size="sm" variant="secondary" onClick={onCancel} disabled={saving}>
-        Cancelar
+        <Trans>Cancelar</Trans>
       </Button>
     </div>
   );
@@ -59,9 +61,9 @@ export function StaleNotice({ stale, onReload }: { stale: boolean; onReload: () 
   if (!stale) return null;
   return (
     <div role="alert" className="space-y-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
-      <p>O rascunho mudou enquanto você editava. Seu texto continua aqui, mas não foi salvo. Recarregue os campos para ver a versão nova.</p>
+      <p><Trans>O rascunho mudou enquanto você editava. Seu texto continua aqui, mas não foi salvo. Recarregue os campos para ver a versão nova.</Trans></p>
       <Button size="sm" variant="secondary" onClick={onReload}>
-        Recarregar os campos
+        <Trans>Recarregar os campos</Trans>
       </Button>
     </div>
   );
@@ -99,7 +101,7 @@ export function ReleaseControl({ version, onRelease, disabled }: ReleaseControlP
           setOpen(true);
         }}
       >
-        Usar mesmo assim
+        <Trans>Usar mesmo assim</Trans>
       </Button>
     );
   }
@@ -123,7 +125,7 @@ export function ReleaseControl({ version, onRelease, disabled }: ReleaseControlP
   return (
     <div className="w-full space-y-2 rounded-field border border-semantic-warning/40 bg-surface-sunken p-2">
       <Input
-        label="Por que este trecho pode entrar?"
+        label={t`Por que este trecho pode entrar?`}
         value={reason}
         maxLength={RELEASE_REASON_MAX}
         onChange={(e) => {
@@ -131,12 +133,12 @@ export function ReleaseControl({ version, onRelease, disabled }: ReleaseControlP
           setError(null);
         }}
         error={error ?? undefined}
-        placeholder="Ex.: é o telefone da minha loja"
+        placeholder={t`Ex.: é o telefone da minha loja`}
       />
-      <p className="text-caption text-text-muted">O motivo fica registrado no histórico de alterações.</p>
+      <p className="text-caption text-text-muted"><Trans>O motivo fica registrado no histórico de alterações.</Trans></p>
       {stale && (
         <p role="alert" className="text-caption text-text-primary">
-          O rascunho mudou desde que você abriu. Confira o item na lista e abra de novo; nada foi liberado.
+          <Trans>O rascunho mudou desde que você abriu. Confira o item na lista e abra de novo; nada foi liberado.</Trans>
         </p>
       )}
       <FormActions
@@ -144,7 +146,7 @@ export function ReleaseControl({ version, onRelease, disabled }: ReleaseControlP
         onCancel={() => setOpen(false)}
         saving={busy}
         saveDisabled={stale}
-        saveLabel="Usar mesmo assim"
+        saveLabel={t`Usar mesmo assim`}
       />
     </div>
   );
@@ -157,9 +159,9 @@ export function FlagNotice({ reason, children }: { reason?: string; children?: R
     <p className="flex items-start gap-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
       <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
       <span>
-        <span className="font-medium">Marcado para revisão.</span>{" "}
-        {clean ? <>Motivo: {clean}. </> : null}
-        Fica de fora da operação até você usar mesmo assim ou editar o texto.
+        <span className="font-medium"><Trans>Marcado para revisão.</Trans></span>{" "}
+        {clean ? <Trans>Motivo: {clean}. </Trans> : null}
+        <Trans>Fica de fora da operação até você usar mesmo assim ou editar o texto.</Trans>
         {children}
       </span>
     </p>
@@ -168,12 +170,13 @@ export function FlagNotice({ reason, children }: { reason?: string; children?: R
 
 /** Item bloqueado (nome estrutural): sem liberação, só edição. */
 export function BlockedNotice({ label, reason }: { label: string; reason: string }) {
+  const motivo = plainModelText(reason) || t`texto não permitido`;
   return (
     <li className="flex items-start gap-1.5 rounded-field bg-semantic-error/10 px-2 py-1.5 text-caption text-text-primary">
       <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-semantic-error" aria-hidden="true" />
       <span>
-        <span className="font-medium">{plainModelText(label)}</span>: {plainModelText(reason) || "texto não permitido"}. Edite o
-        nome para continuar; não há como liberar.
+        <span className="font-medium">{plainModelText(label)}</span>
+        <Trans>: {motivo}. Edite o nome para continuar; não há como liberar.</Trans>
       </span>
     </li>
   );

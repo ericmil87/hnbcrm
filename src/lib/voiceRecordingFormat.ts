@@ -8,6 +8,9 @@
 //
 // Kept outside the component so the onboarding can reuse it.
 
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type VoiceContainer = "ogg" | "webm" | "mp4";
 
 /** Upload format accepted by the server allowlist (convex/lib/fileValidation.ts). */
@@ -153,21 +156,21 @@ export function voiceNoteFileName(format: VoiceUploadFormat, now: number): strin
 
 // ── User-facing messages (PT-BR) ─────────────────────────────────────────────
 
-export const VOICE_MESSAGES = {
+export const VOICE_MESSAGES = defineCopy(() => ({
   noMediaRecorder:
-    "Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Safari; no computador, use Chrome, Edge, Firefox ou Safari atualizados.",
+    t`Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Safari; no computador, use Chrome, Edge, Firefox ou Safari atualizados.`,
   noGetUserMedia:
-    "Gravação de áudio indisponível neste aparelho. Abra o app pelo Safari ou por um navegador atualizado.",
+    t`Gravação de áudio indisponível neste aparelho. Abra o app pelo Safari ou por um navegador atualizado.`,
   permissionDenied:
-    "Permissão do microfone negada. Libere o microfone para este site nos ajustes do navegador (no iPhone: Ajustes > Apps > Safari > Microfone) e tente de novo.",
-  noMicrophone: "Nenhum microfone encontrado neste aparelho.",
-  micBusy: "O microfone está em uso por outro app. Feche o outro app e tente de novo.",
+    t`Permissão do microfone negada. Libere o microfone para este site nos ajustes do navegador (no iPhone: Ajustes > Apps > Safari > Microfone) e tente de novo.`,
+  noMicrophone: t`Nenhum microfone encontrado neste aparelho.`,
+  micBusy: t`O microfone está em uso por outro app. Feche o outro app e tente de novo.`,
   formatNotSupported:
-    "Este navegador gravou o áudio num formato que não conseguimos enviar. Tente pelo Safari ou pelo Chrome atualizados.",
-  emptyRecording: "A gravação ficou vazia. Grave de novo, falando por pelo menos um segundo.",
-  startFailed: "Não foi possível iniciar a gravação. Tente de novo.",
-  recordingFailed: "A gravação foi interrompida. Tente de novo.",
-} as const;
+    t`Este navegador gravou o áudio num formato que não conseguimos enviar. Tente pelo Safari ou pelo Chrome atualizados.`,
+  emptyRecording: t`A gravação ficou vazia. Grave de novo, falando por pelo menos um segundo.`,
+  startFailed: t`Não foi possível iniciar a gravação. Tente de novo.`,
+  recordingFailed: t`A gravação foi interrompida. Tente de novo.`,
+}) as const);
 
 /** Maps a getUserMedia / MediaRecorder error to a clear PT-BR message. */
 export function voiceStartErrorMessage(err: unknown): string {

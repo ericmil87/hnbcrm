@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { LifeBuoy, Plus } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
@@ -27,10 +30,10 @@ interface SupportTicketListProps {
   onLoadMore?: () => void;
 }
 
-const SCOPE_OPTIONS = [
-  { value: "mine", label: "Meus" },
-  { value: "org", label: "Da empresa" },
-] as const;
+const SCOPE_OPTIONS = defineCopy(() => [
+  { value: "mine", label: tr`Meus` },
+  { value: "org", label: tr`Da empresa` },
+] as const);
 
 /** Lista de chamados (apresentacional): carregando, vazia e com dados. */
 export function SupportTicketList({
@@ -51,18 +54,18 @@ export function SupportTicketList({
     <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         {canSeeOrg ? (
-          <SegmentedControl ariaLabel="Quais chamados mostrar" options={[...SCOPE_OPTIONS]} value={scope} onValueChange={(v) => onScopeChange(v as SupportScope)} />
+          <SegmentedControl ariaLabel={tr`Quais chamados mostrar`} options={[...SCOPE_OPTIONS]} value={scope} onValueChange={(v) => onScopeChange(v as SupportScope)} />
         ) : (
           <span />
         )}
         <Button size="md" onClick={onNew}>
           <Plus size={16} aria-hidden="true" />
-          Abrir chamado
+          <Trans>Abrir chamado</Trans>
         </Button>
       </div>
 
       {loading ? (
-        <div className="space-y-2" role="status" aria-label="Carregando chamados…">
+        <div className="space-y-2" role="status" aria-label={tr`Carregando chamados…`}>
           {[0, 1, 2].map((i) => (
             <Skeleton key={`sk:${i}`} variant="card" className="h-20" />
           ))}
@@ -70,14 +73,15 @@ export function SupportTicketList({
       ) : tickets.length === 0 ? (
         <EmptyState
           icon={LifeBuoy}
-          title={scope === "org" ? "Nenhum chamado na empresa" : "Você ainda não abriu chamados"}
-          description="Precisando de ajuda, abra um chamado e acompanhe a resposta do suporte por aqui."
-          action={{ label: "Abrir chamado", onClick: onNew }}
+          title={scope === "org" ? tr`Nenhum chamado na empresa` : tr`Você ainda não abriu chamados`}
+          description={tr`Precisando de ajuda, abra um chamado e acompanhe a resposta do suporte por aqui.`}
+          action={{ label: tr`Abrir chamado`, onClick: onNew }}
         />
       ) : (
         <ul className="space-y-2">
           {tickets.map((t) => {
             const unread = t.isMine && t.unreadByCustomer > 0;
+            const criador = t.createdByName;
             return (
               <li key={`ticket:${t._id}`}>
                 <button
@@ -99,7 +103,7 @@ export function SupportTicketList({
                   </span>
                   <span className={cn("truncate text-sm text-text-primary", unread ? "font-semibold" : "font-medium")}>{t.subject}</span>
                   <span className="truncate text-caption text-text-secondary">{t.lastMessagePreview}</span>
-                  {scope === "org" && !t.isMine && <span className="text-caption text-text-muted">Aberto por {t.createdByName}</span>}
+                  {scope === "org" && !t.isMine && <span className="text-caption text-text-muted"><Trans>Aberto por {criador}</Trans></span>}
                 </button>
               </li>
             );
@@ -110,7 +114,7 @@ export function SupportTicketList({
       {canLoadMore && onLoadMore && (
         <div className="flex justify-center">
           <Button variant="secondary" size="md" onClick={onLoadMore} loading={loadingMore}>
-            Carregar mais
+            <Trans>Carregar mais</Trans>
           </Button>
         </div>
       )}

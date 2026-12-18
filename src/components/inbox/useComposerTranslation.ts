@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { t as tr } from "@lingui/core/macro";
 import { mutationErrorMessage } from "@/lib/errors";
 import {
   PREVIEW_DEBOUNCE_MS,
@@ -94,7 +95,7 @@ export function useComposerTranslation({
           return result;
         })
         .catch((e: unknown) => {
-          errors.current.set(k, mutationErrorMessage(e, "Não foi possível traduzir agora."));
+          errors.current.set(k, mutationErrorMessage(e, tr`Não foi possível traduzir agora.`));
           return null;
         })
         .finally(() => {

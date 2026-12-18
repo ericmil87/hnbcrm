@@ -1,16 +1,16 @@
 import { describe, expect, it } from "vitest";
 import { ConvexError } from "convex/values";
 import {
-  CHECK_FALLBACK_MESSAGE,
+  checkFallbackMessage,
   checkErrorView,
   convexErrorData,
   currentPasswordError,
   emailFieldError,
   flowForStep,
-  MANUAL_SIGN_IN_HINT,
+  manualSignInHint,
   newPasswordError,
   passwordStepErrorMessage,
-  SIGN_IN_FAILED_MESSAGE,
+  signInFailedMessage,
   stepForNext,
 } from "./emailEntry";
 
@@ -70,7 +70,7 @@ describe("emailEntry", () => {
       new Error("Could not find public function for 'authEntry:checkEmailForSignIn'"),
       new ConvexError({ code: "outro", message: "x" }),
     ]) {
-      expect(checkErrorView(err)).toEqual({ message: CHECK_FALLBACK_MESSAGE, manualChoice: true });
+      expect(checkErrorView(err)).toEqual({ message: checkFallbackMessage(), manualChoice: true });
     }
   });
 
@@ -78,12 +78,12 @@ describe("emailEntry", () => {
     expect(passwordStepErrorMessage(new ConvexError("Já existe uma conta com este e-mail."), "signup")).toBe(
       "Já existe uma conta com este e-mail.",
     );
-    expect(passwordStepErrorMessage(new Error("Invalid credentials"), "password")).toBe(SIGN_IN_FAILED_MESSAGE);
+    expect(passwordStepErrorMessage(new Error("Invalid credentials"), "password")).toBe(signInFailedMessage());
     expect(passwordStepErrorMessage(new Error("Invalid credentials"), "password", { manual: true })).toBe(
-      `${SIGN_IN_FAILED_MESSAGE} ${MANUAL_SIGN_IN_HINT}`,
+      `${signInFailedMessage()} ${manualSignInHint()}`,
     );
-    expect(SIGN_IN_FAILED_MESSAGE).toBe("Não foi possível entrar. Confira a senha ou use \"Esqueci a senha\".");
-    expect(MANUAL_SIGN_IN_HINT).toBe("Se ainda não tem conta, volte e escolha Criar conta.");
+    expect(signInFailedMessage()).toBe("Não foi possível entrar. Confira a senha ou use \"Esqueci a senha\".");
+    expect(manualSignInHint()).toBe("Se ainda não tem conta, volte e escolha Criar conta.");
     expect(passwordStepErrorMessage(new Error("Uncaught Error: Invalid password"), "signup")).toMatch(/pelo menos 8/);
     expect(passwordStepErrorMessage(new Error("Server Error"), "signup")).toBe(
       "Não foi possível criar a conta. Tente de novo.",

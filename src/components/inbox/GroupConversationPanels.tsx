@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { useAction, useMutation } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { ContactDetailPanel } from "@/components/ContactDetailPanel";
@@ -82,9 +83,9 @@ export function GroupConversationPanels({
     try {
       await setGroupMonitored({ groupChatId, monitored: false });
       onLeft();
-      toast.success("Parou de acompanhar o grupo — a conversa foi arquivada");
+      toast.success(t`Parou de acompanhar o grupo — a conversa foi arquivada`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível parar de acompanhar."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível parar de acompanhar.`));
     }
   };
 
@@ -94,7 +95,7 @@ export function GroupConversationPanels({
       onLeft();
       toast.success(result.detail);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível sair do grupo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível sair do grupo.`));
     }
   };
 
@@ -135,9 +136,9 @@ export function GroupConversationPanels({
           setConfirmGroupAction(null);
           void handleStopMonitoring();
         }}
-        title={`Parar de acompanhar '${groupSubject}'?`}
-        description="O CRM deixa de receber as mensagens desta sala e a conversa é arquivada. O histórico já ingerido continua aqui, e dá para voltar a acompanhar depois."
-        confirmLabel="Parar de acompanhar"
+        title={t`Parar de acompanhar '${groupSubject}'?`}
+        description={t`O CRM deixa de receber as mensagens desta sala e a conversa é arquivada. O histórico já ingerido continua aqui, e dá para voltar a acompanhar depois.`}
+        confirmLabel={t`Parar de acompanhar`}
       />
       <ConfirmDialog
         open={confirmGroupAction === "leave"}
@@ -146,9 +147,9 @@ export function GroupConversationPanels({
           setConfirmGroupAction(null);
           void handleLeaveGroup();
         }}
-        title={`Sair de '${groupSubject}'?`}
-        description="O número sai do grupo de verdade, no WhatsApp — os membros veem a saída. Voltar exige um convite novo. Esta ação é registrada na auditoria."
-        confirmLabel="Sair do grupo"
+        title={t`Sair de '${groupSubject}'?`}
+        description={t`O número sai do grupo de verdade, no WhatsApp — os membros veem a saída. Voltar exige um convite novo. Esta ação é registrada na auditoria.`}
+        confirmLabel={t`Sair do grupo`}
         variant="danger"
       />
     </>

@@ -10,6 +10,8 @@ import { Spinner } from "@/components/ui/Spinner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { metaReturnMessage } from "@/lib/metaConnect";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface MetaPageSelectionModalProps {
   organizationId: Id<"organizations">;
@@ -39,7 +41,7 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
 
   if (selection === undefined || selection === null) {
     return (
-      <Modal open onClose={onClose} title="Escolher Páginas">
+      <Modal open onClose={onClose} title={t`Escolher Páginas`}>
         <div className="flex justify-center py-8">
           <Spinner />
         </div>
@@ -73,35 +75,37 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
       onClose();
     } catch (error) {
       finalizedRef.current = false;
-      toast.error(mutationErrorMessage(error, "Não foi possível conectar as Páginas"));
+      toast.error(mutationErrorMessage(error, t`Não foi possível conectar as Páginas`));
     } finally {
       setSaving(false);
     }
   };
 
   return (
-    <Modal open onClose={onClose} title="Escolher Páginas">
+    <Modal open onClose={onClose} title={t`Escolher Páginas`}>
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">
-          Sua conta tem mais de uma Página. Escolha o que conectar ao HNBCRM.
+          <Trans>Sua conta tem mais de uma Página. Escolha o que conectar ao HNBCRM.</Trans>
         </p>
 
         <ul className="space-y-3">
           {selection.pages.map((page) => {
             const hasIg = !!page.igAccountId;
             const pick = pickFor(page.pageId, hasIg, page.tasksOk);
+            const pageName = page.pageName;
+            const igHandle = page.igUsername ?? "";
             return (
               <li key={page.pageId} className="rounded-lg border border-border bg-surface-sunken p-3.5">
                 <p className="font-medium text-text-primary">{page.pageName}</p>
                 {!page.tasksOk && (
                   <p className="mt-1 text-xs text-semantic-warning">
-                    Você precisa das tarefas de mensagens e moderação nesta Página.
+                    <Trans>Você precisa das tarefas de mensagens e moderação nesta Página.</Trans>
                   </p>
                 )}
                 <div className="mt-2 space-y-1">
                   <Checkbox
                     id={`pick-messenger-${page.pageId}`}
-                    label={`Messenger da Página ${page.pageName}`}
+                    label={t`Messenger da Página ${pageName}`}
                     checked={pick.messenger}
                     disabled={!page.tasksOk || saving}
                     onChange={(e) => setPick(page.pageId, hasIg, page.tasksOk, { messenger: e.target.checked })}
@@ -109,7 +113,7 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
                   {hasIg && (
                     <Checkbox
                       id={`pick-instagram-${page.pageId}`}
-                      label={`Instagram @${page.igUsername ?? ""}`.trim()}
+                      label={t`Instagram @${igHandle}`.trim()}
                       checked={pick.instagram}
                       disabled={!page.tasksOk || saving}
                       onChange={(e) => setPick(page.pageId, hasIg, page.tasksOk, { instagram: e.target.checked })}
@@ -123,7 +127,7 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
 
         <div className="flex gap-2 pt-1">
           <Button variant="secondary" onClick={onClose} disabled={saving} className="flex-1 min-h-[44px]">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             onClick={() => void handleConfirm()}
@@ -131,7 +135,7 @@ export function MetaPageSelectionModal({ organizationId, pendingId, onClose }: M
             className="flex-1 min-h-[44px]"
           >
             {saving && <Spinner size="sm" />}
-            Conectar selecionadas
+            <Trans>Conectar selecionadas</Trans>
           </Button>
         </div>
       </div>

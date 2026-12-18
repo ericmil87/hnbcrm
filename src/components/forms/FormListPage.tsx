@@ -2,6 +2,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { VOCAB } from "@/lib/vocab";
 import { useState, useRef, useEffect } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useOutletContext, useNavigate } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -42,11 +44,11 @@ type FormDoc = {
 function statusLabel(status: FormDoc["status"]): { label: string; variant: "warning" | "success" | "default" } {
   switch (status) {
     case "published":
-      return { label: "Publicado", variant: "success" };
+      return { label: t`Publicado`, variant: "success" };
     case "archived":
-      return { label: "Arquivado", variant: "default" };
+      return { label: t`Arquivado`, variant: "default" };
     default:
-      return { label: "Rascunho", variant: "warning" };
+      return { label: t`Rascunho`, variant: "warning" };
   }
 }
 
@@ -80,7 +82,7 @@ function FormCardMenu({ form, onEdit, onDuplicate, onArchive, onDelete }: FormCa
           e.stopPropagation();
           setOpen((v) => !v);
         }}
-        aria-label="Abrir menu de ações"
+        aria-label={t`Abrir menu de ações`}
         className={cn(
           "p-2 rounded-full transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center",
           "text-text-muted hover:text-text-primary hover:bg-surface-overlay",
@@ -100,23 +102,23 @@ function FormCardMenu({ form, onEdit, onDuplicate, onArchive, onDelete }: FormCa
         >
           <MenuItem
             icon={<Pencil size={16} />}
-            label="Editar"
+            label={t`Editar`}
             onClick={() => { setOpen(false); onEdit(); }}
           />
           <MenuItem
             icon={<Copy size={16} />}
-            label="Duplicar"
+            label={t`Duplicar`}
             onClick={() => { setOpen(false); onDuplicate(); }}
           />
           <MenuItem
             icon={form.status === "archived" ? <ArchiveRestore size={16} /> : <Archive size={16} />}
-            label={form.status === "archived" ? "Desarquivar" : "Arquivar"}
+            label={form.status === "archived" ? t`Desarquivar` : t`Arquivar`}
             onClick={() => { setOpen(false); onArchive(); }}
           />
           <div className="my-1 border-t border-border-subtle" />
           <MenuItem
             icon={<Trash2 size={16} />}
-            label="Excluir"
+            label={t`Excluir`}
             onClick={() => { setOpen(false); onDelete(); }}
             danger
           />
@@ -183,9 +185,9 @@ export function FormListPage() {
         return newId;
       }).finally(() => setIsCreating(false)),
       {
-        loading: "Criando formulário...",
-        success: "Formulário criado!",
-        error: "Não foi possível criar o formulário.",
+        loading: t`Criando formulário...`,
+        success: t`Formulário criado!`,
+        error: t`Não foi possível criar o formulário.`,
       }
     );
   }
@@ -197,9 +199,9 @@ export function FormListPage() {
         return newId;
       }),
       {
-        loading: "Duplicando formulário...",
-        success: "Formulário duplicado!",
-        error: "Não foi possível duplicar o formulário.",
+        loading: t`Duplicando formulário...`,
+        success: t`Formulário duplicado!`,
+        error: t`Não foi possível duplicar o formulário.`,
       }
     );
   }
@@ -207,26 +209,27 @@ export function FormListPage() {
   function handleArchive(form: FormDoc) {
     toast.promise(archiveForm({ formId: form._id }), {
       loading:
-        form.status === "archived" ? "Desarquivando..." : "Arquivando...",
+        form.status === "archived" ? t`Desarquivando...` : t`Arquivando...`,
       success:
         form.status === "archived"
-          ? "Formulário desarquivado!"
-          : "Formulário arquivado!",
-      error: "Não foi possível arquivar o formulário.",
+          ? t`Formulário desarquivado!`
+          : t`Formulário arquivado!`,
+      error: t`Não foi possível arquivar o formulário.`,
     });
   }
 
   function handleDeleteConfirm() {
     if (!deleteTarget) return;
     toast.promise(deleteForm({ formId: deleteTarget._id }), {
-      loading: "Excluindo formulário...",
-      success: "Formulário excluído!",
-      error: "Não foi possível excluir o formulário.",
+      loading: t`Excluindo formulário...`,
+      success: t`Formulário excluído!`,
+      error: t`Não foi possível excluir o formulário.`,
     });
     setDeleteTarget(null);
   }
 
   const isLoading = forms === undefined;
+  const nomeExclusao = deleteTarget?.name ?? "";
 
   return (
     <main className="min-h-screen bg-surface-base">
@@ -236,10 +239,10 @@ export function FormListPage() {
         <header className="flex items-center justify-between mb-6 md:mb-8">
           <div>
             <h1 className="text-xl font-bold text-text-primary md:text-2xl">
-              Formulários
+              <Trans>Formulários</Trans>
             </h1>
             <p className="mt-0.5 text-sm text-text-secondary">
-              Crie formulários para capturar leads diretamente no seu pipeline
+              <Trans>Crie formulários para capturar leads diretamente no seu pipeline</Trans>
             </p>
           </div>
           <Button
@@ -247,10 +250,10 @@ export function FormListPage() {
             size="md"
             onClick={() => setShowCreateModal(true)}
             className="shrink-0"
-            aria-label="Novo formulário"
+            aria-label={t`Novo formulário`}
           >
             <Plus size={18} />
-            <span className="hidden sm:inline">Novo formulário</span>
+            <span className="hidden sm:inline"><Trans>Novo formulário</Trans></span>
           </Button>
         </header>
 
@@ -267,7 +270,7 @@ export function FormListPage() {
             icon={FileText}
             title={VOCAB.forms.empty.title}
             description={VOCAB.forms.empty.hint}
-            action={{ label: "Criar primeiro formulário", onClick: () => setShowCreateModal(true) }}
+            action={{ label: t`Criar primeiro formulário`, onClick: () => setShowCreateModal(true) }}
           />
         )}
 
@@ -278,6 +281,8 @@ export function FormListPage() {
               const { label, variant } = statusLabel(form.status);
               const submissionCount = form.submissionCount ?? 0;
               const lastSub = form.lastSubmissionAt;
+              const nomeFormulario = form.name;
+              const submissoesFormatadas = submissionCount.toLocaleString("pt-BR");
 
               return (
                 <article
@@ -285,7 +290,7 @@ export function FormListPage() {
                   onClick={() => navigate(`/app/formularios/${form._id}`)}
                   role="button"
                   tabIndex={0}
-                  aria-label={`Editar formulário ${form.name}`}
+                  aria-label={t`Editar formulário ${nomeFormulario}`}
                   onKeyDown={(e) => e.key === "Enter" && navigate(`/app/formularios/${form._id}`)}
                   className={cn(
                     "group relative flex flex-col gap-4 rounded-card p-4 md:p-5 cursor-pointer",
@@ -319,13 +324,13 @@ export function FormListPage() {
                     {form.status === "published" && (
                       <span className="flex items-center gap-1 text-xs text-semantic-success">
                         <Send size={12} />
-                        Ativo
+                        <Trans>Ativo</Trans>
                       </span>
                     )}
                     {experiments?.some((e: any) => e.formId === form._id && (e.status === "running" || e.status === "paused" || e.status === "draft")) && (
                       <span className="flex items-center gap-1 text-xs text-brand-400">
                         <FlaskConical size={12} />
-                        A/B
+                        <Trans>A/B</Trans>
                       </span>
                     )}
                   </div>
@@ -333,15 +338,20 @@ export function FormListPage() {
                   {/* Stats */}
                   <div className="flex items-center justify-between pt-2 border-t border-border-subtle">
                     <span className="text-sm text-text-secondary tabular-nums">
-                      <span className="font-semibold text-text-primary">
-                        {submissionCount.toLocaleString("pt-BR")}
-                      </span>{" "}
-                      {submissionCount === 1 ? "submissão" : "submissões"}
+                      {submissionCount === 1 ? (
+                        <Trans>
+                          <span className="font-semibold text-text-primary">{submissoesFormatadas}</span> submissão
+                        </Trans>
+                      ) : (
+                        <Trans>
+                          <span className="font-semibold text-text-primary">{submissoesFormatadas}</span> submissões
+                        </Trans>
+                      )}
                     </span>
                     <span className="text-xs text-text-muted">
                       {lastSub
                         ? formatRelative(lastSub, Date.now())
-                        : "Nenhuma"}
+                        : t`Nenhuma`}
                     </span>
                   </div>
 
@@ -356,7 +366,7 @@ export function FormListPage() {
                         className="flex items-center gap-1 text-xs text-text-muted hover:text-brand-400 transition-colors"
                       >
                         <Inbox size={12} />
-                        Ver submissões
+                        <Trans>Ver submissões</Trans>
                       </button>
                       <span className="text-border">|</span>
                       <button
@@ -367,7 +377,7 @@ export function FormListPage() {
                         className="flex items-center gap-1 text-xs text-text-muted hover:text-brand-400 transition-colors"
                       >
                         <BarChart3 size={12} />
-                        Analytics
+                        <Trans>Analytics</Trans>
                       </button>
                     </div>
                   )}
@@ -387,12 +397,12 @@ export function FormListPage() {
             setNewFormName("");
           }
         }}
-        title="Novo formulário"
+        title={t`Novo formulário`}
       >
         <div className="space-y-4">
           <Input
-            label="Nome do formulário"
-            placeholder="Ex: Formulário de contato, Solicitar orçamento..."
+            label={t`Nome do formulário`}
+            placeholder={t`Ex: Formulário de contato, Solicitar orçamento...`}
             value={newFormName}
             onChange={(e) => setNewFormName(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && handleCreate()}
@@ -408,7 +418,7 @@ export function FormListPage() {
               className="flex-1"
               disabled={isCreating}
             >
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button
               variant="primary"
@@ -416,7 +426,7 @@ export function FormListPage() {
               className="flex-1"
               disabled={!newFormName.trim() || isCreating}
             >
-              {isCreating ? "Criando..." : "Criar formulário"}
+              {isCreating ? <Trans>Criando...</Trans> : <Trans>Criar formulário</Trans>}
             </Button>
           </div>
         </div>
@@ -427,10 +437,10 @@ export function FormListPage() {
         open={deleteTarget !== null}
         onClose={() => setDeleteTarget(null)}
         onConfirm={handleDeleteConfirm}
-        title="Excluir formulário"
-        description={`Tem certeza que deseja excluir "${deleteTarget?.name}"? Esta ação não pode ser desfeita e todas as configurações serão perdidas.`}
-        confirmLabel="Excluir"
-        cancelLabel="Cancelar"
+        title={t`Excluir formulário`}
+        description={t`Tem certeza que deseja excluir "${nomeExclusao}"? Esta ação não pode ser desfeita e todas as configurações serão perdidas.`}
+        confirmLabel={t`Excluir`}
+        cancelLabel={t`Cancelar`}
         variant="danger"
       />
     </main>

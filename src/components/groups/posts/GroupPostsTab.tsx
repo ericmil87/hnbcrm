@@ -14,6 +14,9 @@
 import { useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery } from "convex/react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Bot, CalendarClock, Library, Plus, Users } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -40,13 +43,33 @@ import type { ChannelGroupSettings, GroupPostListItem, GroupPostStatus } from ".
 type StatusFilter = GroupPostStatus | "all";
 type ChannelFilter = Id<"channelConfigs"> | "all";
 
-const FILTERS: { id: StatusFilter; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "active", label: "Ativas" },
-  { id: "draft", label: "Rascunhos" },
-  { id: "paused", label: "Pausadas" },
-  { id: "ended", label: "Encerradas" },
-];
+const FILTERS: { id: StatusFilter; label: string }[] = defineCopy(() => [
+  { id: "all", label: t`Todas` },
+  { id: "active", label: t`Ativas` },
+  { id: "draft", label: t`Rascunhos` },
+  { id: "paused", label: t`Pausadas` },
+  { id: "ended", label: t`Encerradas` },
+]);
+
+// Frases com número: uma frase inteira por ramo, para quem traduz.
+function gruposTexto(n: number) {
+  return n === 1 ? t`${n} grupo` : t`${n} grupos`;
+}
+function enviadasTexto(n: number) {
+  return n === 1 ? t`${n} enviada` : t`${n} enviadas`;
+}
+function puladasTexto(n: number) {
+  return n === 1 ? t`${n} pulada` : t`${n} puladas`;
+}
+function falhasTexto(n: number) {
+  return n === 1 ? t`${n} falha` : t`${n} falhas`;
+}
+function proximoEnvioTexto(quando: string, falta: string) {
+  return t`Próximo envio ${quando} (${falta})`;
+}
+function pausadaTexto(motivo: string) {
+  return t`Pausada: ${motivo}`;
+}
 
 export function GroupPostsTab({ organizationId }: { organizationId: Id<"organizations"> }) {
   const navigate = useNavigate();
@@ -129,8 +152,8 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
     return (
       <EmptyState
         icon={CalendarClock}
-        title="Sem acesso às publicações"
-        description="Ver e programar publicações em grupos exige permissão na categoria Campanhas. Peça a um administrador."
+        title={t`Sem acesso às publicações`}
+        description={t`Ver e programar publicações em grupos exige permissão na categoria Campanhas. Peça a um administrador.`}
       />
     );
   }
@@ -169,7 +192,7 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
                   : "border-border-strong bg-surface-raised text-text-secondary hover:text-text-primary"
               )}
             >
-              Todos os números
+              <Trans>Todos os números</Trans>
             </button>
             {groupChannels.map((channel) => (
               <button
@@ -193,18 +216,18 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
             size="sm"
             className="ml-auto"
             disabled={monitoredCount === 0}
-            title={monitoredCount === 0 ? "Acompanhe um grupo antes de programar publicações" : undefined}
+            title={monitoredCount === 0 ? t`Acompanhe um grupo antes de programar publicações` : undefined}
             onClick={() => setWizard("new")}
           >
             <Plus size={15} />
-            Nova publicação
+            <Trans>Nova publicação</Trans>
           </Button>
         )}
       </div>
 
       {pendingCount > 0 && (
         <p className="rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-2 text-xs text-semantic-warning">
-          {pendingCount} publicação(ões) com texto da IA esperando aprovação.
+          <Trans>{pendingCount} publicação(ões) com texto da IA esperando aprovação.</Trans>
         </p>
       )}
 
@@ -215,22 +238,22 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
       ) : monitoredCount === 0 ? (
         <EmptyState
           icon={Users}
-          title="Nenhum grupo acompanhado"
-          description="Uma publicação programada precisa de pelo menos um grupo acompanhado. Acompanhe um grupo na aba Grupos, ou ligue os grupos do número em Configurações → Canais."
-          action={{ label: "Ver grupos", onClick: goToGroupsTab }}
+          title={t`Nenhum grupo acompanhado`}
+          description={t`Uma publicação programada precisa de pelo menos um grupo acompanhado. Acompanhe um grupo na aba Grupos, ou ligue os grupos do número em Configurações → Canais.`}
+          action={{ label: t`Ver grupos`, onClick: goToGroupsTab }}
         />
       ) : posts.length === 0 ? (
         <EmptyState
           icon={CalendarClock}
-          title={status === "all" ? "Nenhuma publicação programada" : "Nada com esse status"}
+          title={status === "all" ? t`Nenhuma publicação programada` : t`Nada com esse status`}
           description={
             status === "all"
-              ? "Programe mensagens que saem sozinhas nos grupos: textos prontos em sequência ou sorteados, ou a mensagem do dia escrita pela IA com aprovação antes de ir ao ar."
-              : "Troque o filtro para ver as outras publicações."
+              ? t`Programe mensagens que saem sozinhas nos grupos: textos prontos em sequência ou sorteados, ou a mensagem do dia escrita pela IA com aprovação antes de ir ao ar.`
+              : t`Troque o filtro para ver as outras publicações.`
           }
           action={
             canManage && status === "all"
-              ? { label: "Nova publicação", onClick: () => setWizard("new") }
+              ? { label: t`Nova publicação`, onClick: () => setWizard("new") }
               : undefined
           }
         />
@@ -254,11 +277,11 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
                     <>
                       <Badge variant="warning">
                         <span className="inline-flex items-center gap-1">
-                          <Bot size={10} /> aguardando aprovação
+                          <Bot size={10} /> <Trans>aguardando aprovação</Trans>
                         </span>
                       </Badge>
                       <span className="text-xs font-medium text-brand-400 underline">
-                        Revisar texto
+                        <Trans>Revisar texto</Trans>
                       </span>
                     </>
                   )}
@@ -269,7 +292,7 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
                 <p className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-text-muted">
                   <span className="inline-flex items-center gap-1">
                     <Users size={11} />
-                    {post.targets.length} grupo{post.targets.length === 1 ? "" : "s"}
+                    {gruposTexto(post.targets.length)}
                     {post.targetNames.length > 0 ? `: ${post.targetNames.slice(0, 2).join(", ")}` : ""}
                     {post.targetNames.length > 2 ? ` +${post.targetNames.length - 2}` : ""}
                   </span>
@@ -282,16 +305,18 @@ export function GroupPostsTab({ organizationId }: { organizationId: Id<"organiza
                 <div className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-caption text-text-muted">
                   {post.status === "active" && post.nextRunAt ? (
                     <span className="tabular-nums">
-                      Próximo envio {formatShortDateTime(post.nextRunAt, post.schedule.timezone)} (
-                      {untilText(post.nextRunAt, now)})
+                      {proximoEnvioTexto(
+                        formatShortDateTime(post.nextRunAt, post.schedule.timezone),
+                        untilText(post.nextRunAt, now)
+                      )}
                     </span>
                   ) : post.status === "paused" && post.pausedReason ? (
-                    <span className="text-semantic-warning">Pausada: {post.pausedReason}</span>
+                    <span className="text-semantic-warning">{pausadaTexto(post.pausedReason)}</span>
                   ) : null}
                   <span className="tabular-nums">
-                    {post.stats.sent} enviada{post.stats.sent === 1 ? "" : "s"} ·{" "}
-                    {post.stats.skipped} pulada{post.stats.skipped === 1 ? "" : "s"} ·{" "}
-                    {post.stats.failed} falha{post.stats.failed === 1 ? "" : "s"}
+                    {enviadasTexto(post.stats.sent)} ·{" "}
+                    {puladasTexto(post.stats.skipped)} ·{" "}
+                    {falhasTexto(post.stats.failed)}
                   </span>
                 </div>
               </button>

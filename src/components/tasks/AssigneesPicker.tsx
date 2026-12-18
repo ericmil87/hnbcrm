@@ -6,13 +6,16 @@ import { Avatar } from "@/components/ui/Avatar";
 import { cn } from "@/lib/utils";
 import { assignableMembers, memberLabel } from "@/lib/teamMembers";
 import { Check, Users as UsersIcon } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administrador",
-  manager: "Gerente",
-  agent: "Atendente",
-  ai: "IA",
-};
+const ROLE_LABELS: Record<string, string> = defineCopy(() => ({
+  admin: t`Administrador`,
+  manager: t`Gerente`,
+  agent: t`Atendente`,
+  ai: t`IA`,
+}));
 
 interface AssigneesPickerProps {
   organizationId: Id<"organizations">;
@@ -54,6 +57,7 @@ export function AssigneesPicker({ organizationId, selectedIds, onChange, classNa
   const selectedSet = new Set(selectedIds);
   const allMembers = teamMembers ?? [];
   const selectedMembers = allMembers.filter((m) => selectedSet.has(m._id));
+  const selectedCount = selectedMembers.length;
   // Removido da org não é opção nova — só continua na lista se já estava atribuído.
   const filtered = assignableMembers(allMembers, selectedIds).filter((m) =>
     m.name.toLowerCase().includes(search.trim().toLowerCase())
@@ -74,11 +78,11 @@ export function AssigneesPicker({ organizationId, selectedIds, onChange, classNa
         onClick={() => setOpen((o) => !o)}
         className="w-full flex items-center gap-2 px-3 py-2 bg-surface-raised border border-border-strong rounded-field text-left hover:border-brand-500 transition-colors min-h-[44px]"
         aria-expanded={open}
-        aria-label="Selecionar responsáveis"
+        aria-label={t`Selecionar responsáveis`}
       >
         {selectedMembers.length === 0 ? (
           <span className="text-sm text-text-muted flex-1" style={{ fontSize: "16px" }}>
-            Sem responsável
+            <Trans>Sem responsável</Trans>
           </span>
         ) : (
           <div className="flex items-center flex-1 min-w-0">
@@ -97,7 +101,7 @@ export function AssigneesPicker({ organizationId, selectedIds, onChange, classNa
             <span className="ml-2.5 text-sm text-text-primary truncate">
               {selectedMembers.length === 1
                 ? selectedMembers[0].name
-                : `${selectedMembers.length} responsáveis`}
+                : t`${selectedCount} responsáveis`}
             </span>
           </div>
         )}
@@ -113,7 +117,7 @@ export function AssigneesPicker({ organizationId, selectedIds, onChange, classNa
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar por nome..."
+            placeholder={t`Buscar por nome...`}
             className="w-full px-2.5 py-1.5 mb-2 bg-surface-raised border border-border-strong rounded-lg text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500"
             style={{ fontSize: "16px" }}
             autoFocus
@@ -121,7 +125,7 @@ export function AssigneesPicker({ organizationId, selectedIds, onChange, classNa
 
           <div className="max-h-56 overflow-y-auto space-y-0.5">
             {filtered.length === 0 && (
-              <p className="px-2 py-2 text-xs text-text-muted">Nenhum membro encontrado.</p>
+              <p className="px-2 py-2 text-xs text-text-muted"><Trans>Nenhum membro encontrado.</Trans></p>
             )}
             {filtered.map((member) => (
               <button

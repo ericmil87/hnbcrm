@@ -1,5 +1,6 @@
 import { createPortal } from "react-dom";
 import { Paperclip } from "lucide-react";
+import { Trans } from "@lingui/react/macro";
 
 interface FileDropOverlayProps {
   /** Coluna da conversa (precisa ser contexto de posicionamento). */
@@ -17,7 +18,7 @@ export function FileDropOverlay({ container, active }: FileDropOverlayProps) {
     >
       <div className="flex flex-col items-center gap-2 rounded-card border-2 border-dashed border-brand-500 bg-brand-500/10 px-8 py-6 text-center">
         <Paperclip size={28} className="text-brand-500" aria-hidden />
-        <p className="text-sm font-medium text-text-primary">Solte para anexar</p>
+        <p className="text-sm font-medium text-text-primary"><Trans>Solte para anexar</Trans></p>
       </div>
     </div>,
     container

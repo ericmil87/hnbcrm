@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -51,12 +52,14 @@ export function useBulkConversationSelection({
         conversationIds: ids,
         archived: !showArchived,
       });
-      toast.success(
-        `${ids.length} conversa${ids.length === 1 ? "" : "s"} ${showArchived ? "desarquivada" : "arquivada"}${ids.length === 1 ? "" : "s"}`
-      );
+      const total = ids.length;
+      const msg = showArchived
+        ? (total === 1 ? t`${total} conversa desarquivada` : t`${total} conversas desarquivadas`)
+        : (total === 1 ? t`${total} conversa arquivada` : t`${total} conversas arquivadas`);
+      toast.success(msg);
       exitSelection();
     } catch {
-      toast.error("Não foi possível concluir a ação em lote.");
+      toast.error(t`Não foi possível concluir a ação em lote.`);
     }
   };
 
@@ -68,10 +71,11 @@ export function useBulkConversationSelection({
         conversationIds: ids,
         labelId: labelId as Id<"conversationLabels">,
       });
-      toast.success(`Etiqueta aplicada a ${ids.length} conversa${ids.length === 1 ? "" : "s"}`);
+      const total = ids.length;
+      toast.success(total === 1 ? t`Etiqueta aplicada a ${total} conversa` : t`Etiqueta aplicada a ${total} conversas`);
       exitSelection();
     } catch {
-      toast.error("Não foi possível aplicar a etiqueta.");
+      toast.error(t`Não foi possível aplicar a etiqueta.`);
     }
   };
 

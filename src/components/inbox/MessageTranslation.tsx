@@ -7,6 +7,8 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { FormattedMessageText } from "./FormattedMessageText";
 import { uncertainLanguageLabel, type TranslationView } from "@/lib/translationRules";
 import { translationCaption } from "@/lib/translationCaption";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type ShownView = Exclude<TranslationView, { kind: "none" }>;
 
@@ -123,7 +125,7 @@ export function MessageTranslation({
         {caption(
           <span className="italic">
             {icon}
-            <span className="skeleton-shimmer rounded px-1">Traduzindo…</span>
+            <span className="skeleton-shimmer rounded px-1"><Trans>Traduzindo…</Trans></span>
           </span>
         )}
       </div>
@@ -136,7 +138,7 @@ export function MessageTranslation({
         {body(text)}
         {caption(
           <>
-            <span>Não foi possível traduzir.</span>
+            <span><Trans>Não foi possível traduzir.</Trans></span>
             {onRetry && (
               <>
                 {" "}
@@ -147,7 +149,7 @@ export function MessageTranslation({
                   className={cn("inline-flex items-center gap-1 font-medium align-bottom", HIT, link)}
                 >
                   {busy ? <Loader2 size={12} className="animate-spin" aria-hidden /> : <RefreshCw size={12} aria-hidden />}
-                  Tentar de novo
+                  <Trans>Tentar de novo</Trans>
                 </button>
               </>
             )}
@@ -176,7 +178,7 @@ export function MessageTranslation({
           ) : (
             <span>
               {icon}
-              Idioma incerto
+              <Trans>Idioma incerto</Trans>
             </span>
           )
         )}
@@ -191,7 +193,7 @@ export function MessageTranslation({
         {caption(
           <span className="italic">
             <Loader2 size={12} className="mr-1 inline-block animate-spin align-[-2px]" aria-hidden />
-            Traduzindo e enviando…
+            <Trans>Traduzindo e enviando…</Trans>
           </span>
         )}
       </div>
@@ -207,8 +209,8 @@ export function MessageTranslation({
             <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden />
             <span>
               {view.tooLong
-                ? "Mensagem longa demais para traduzir. A mensagem não foi enviada."
-                : "Não consegui traduzir agora. A mensagem não foi enviada."}
+                ? <Trans>Mensagem longa demais para traduzir. A mensagem não foi enviada.</Trans>
+                : <Trans>Não consegui traduzir agora. A mensagem não foi enviada.</Trans>}
             </span>
           </p>
           <div className="flex flex-wrap gap-1.5">
@@ -216,14 +218,14 @@ export function MessageTranslation({
             {onRetryOutbound && !view.tooLong && (
               <Button type="button" size="sm" variant="secondary" onClick={onRetryOutbound} loading={busy}>
                 <RefreshCw size={14} aria-hidden />
-                Tentar de novo
+                <Trans>Tentar de novo</Trans>
               </Button>
             )}
             {onSendUntranslated && (
               <Button type="button" size="sm" variant="ghost" onClick={() => setConfirmOpen(true)} disabled={busy}
                 className="text-bubble-out-fg hover:bg-bubble-out-fg/10">
                 <Send size={14} aria-hidden />
-                Enviar sem traduzir
+                <Trans>Enviar sem traduzir</Trans>
               </Button>
             )}
           </div>
@@ -236,10 +238,10 @@ export function MessageTranslation({
             setConfirmOpen(false);
             onSendUntranslated?.();
           }}
-          title="Enviar sem traduzir?"
-          description="O lead vai receber o texto exatamente como você escreveu, sem tradução."
-          confirmLabel="Enviar sem traduzir"
-          cancelLabel="Cancelar"
+          title={t`Enviar sem traduzir?`}
+          description={t`O lead vai receber o texto exatamente como você escreveu, sem tradução.`}
+          confirmLabel={t`Enviar sem traduzir`}
+          cancelLabel={t`Cancelar`}
         />
       </div>
     );
@@ -252,7 +254,7 @@ export function MessageTranslation({
       {caption(
         <span>
           {icon}
-          Enviado sem tradução
+          <Trans>Enviado sem tradução</Trans>
         </span>
       )}
     </div>

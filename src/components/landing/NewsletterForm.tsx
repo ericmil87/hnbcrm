@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/Input";
 import { submitNewsletterSignup, type NewsletterSignupResult } from "@/lib/newsletter";
 import { COMMUNITY_COPY } from "./manifestoCopy";
 import { track } from "@/lib/analytics";
+import { Trans } from "@lingui/react/macro";
 
 type Submit = typeof submitNewsletterSignup;
 
@@ -54,6 +55,7 @@ export function NewsletterForm({ source, submit = submitNewsletterSignup }: News
     );
   }
 
+  const consent = copy.consent;
   return (
     <form onSubmit={onSubmit} className="relative space-y-3">
       <Input
@@ -79,16 +81,15 @@ export function NewsletterForm({ source, submit = submitNewsletterSignup }: News
       />
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>
+          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
           Não preencha
           <input name="website" tabIndex={-1} autoComplete="off" value={values.trap} onChange={set("trap")} />
         </label>
       </div>
       <p className="text-caption text-text-muted">
-        {copy.consent} Veja a{" "}
-        <Link to="/privacidade" className="text-brand-400 underline">
-          Política de Privacidade
-        </Link>
-        .
+        <Trans>
+          {consent} Veja a <Link to="/privacidade" className="text-brand-400 underline">Política de Privacidade</Link>.
+        </Trans>
       </p>
       {failure && (
         <p role="alert" className="text-sm text-semantic-error">

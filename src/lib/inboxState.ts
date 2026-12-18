@@ -9,6 +9,8 @@ import {
   relationEmptyMessage,
   type RelationFilter,
 } from "./contactRelationList";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Lógica pura da tela de Conversas (sem React): suspeita de robô, repasse
 // pendente, chip de estado da IA, filtros da lista e a decisão "param da URL →
@@ -58,21 +60,21 @@ export function aiStateChipInfo(state: AiConvState): AiChipInfo | null {
   if (!state || state.status === "done") return null;
   const classify = state.mode === "classify";
   if (state.status === "pending" || state.status === "processing") {
-    return { label: classify ? "IA classificando…" : "IA preparando resposta…", tone: "processing" };
+    return { label: classify ? t`IA classificando…` : t`IA preparando resposta…`, tone: "processing" };
   }
   // "Só classificar": pular é normal (sem novidade, franquia, modo mudou…) e nunca é "em espera";
   // só uma falha ao classificar merece aviso.
   if (classify) {
     if (state.status === "failed" && state.afterLastInbound && state.reason !== CONTACT_RELATION_AI_REASON) {
-      return { label: "IA não conseguiu classificar a última mensagem", tone: "classify" };
+      return { label: t`IA não conseguiu classificar a última mensagem`, tone: "classify" };
     }
     return null;
   }
   if ((state.status === "skipped" || state.status === "failed") && state.afterLastInbound) {
     // Contato que não é cliente: o estado é "IA desligada · <Tipo>" (botão da IA e selo), não uma espera.
     if (state.reason === CONTACT_RELATION_AI_REASON) return null;
-    const reasonLabel = state.reason ? aiStateReasonLabel(state.reason) : "motivo desconhecido";
-    return { label: `IA em espera: ${reasonLabel}`, tone: "waiting" };
+    const reasonLabel = state.reason ? aiStateReasonLabel(state.reason) : t`motivo desconhecido`;
+    return { label: t`IA em espera: ${reasonLabel}`, tone: "waiting" };
   }
   return null;
 }
@@ -80,11 +82,11 @@ export function aiStateChipInfo(state: AiConvState): AiChipInfo | null {
 // Filtro "Todas / Diretas / Grupos" da lista de conversas.
 export type ConversationKindFilter = "all" | "direct" | "group";
 export const KIND_FILTER_KEY = "hnbcrm.inbox.kindFilter";
-export const KIND_FILTERS: { id: ConversationKindFilter; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "direct", label: "Diretas" },
-  { id: "group", label: "Grupos" },
-];
+export const KIND_FILTERS: { id: ConversationKindFilter; label: string }[] = defineCopy(() => [
+  { id: "all", label: t`Todas` },
+  { id: "direct", label: t`Diretas` },
+  { id: "group", label: t`Grupos` },
+]);
 
 export function readKindFilter(
   storage: Pick<Storage, "getItem"> | null = typeof window === "undefined" ? null : window.localStorage
@@ -265,44 +267,44 @@ export function inboxFilterChips(
 ): InboxChip[] {
   const desktop = layout === "desktop";
   const chips: InboxChip[] = [
-    { id: "all", label: "Todas", pressed: !hasChipFilters(state) },
+    { id: "all", label: t`Todas`, pressed: !hasChipFilters(state) },
     {
       id: "unread",
-      label: "Não lidas",
+      label: t`Não lidas`,
       pressed: state.unreadOnly,
       count: unreadCount > 0 ? unreadCount : undefined,
       ...(unreadCount > 0 && unreadMore ? { countMore: true } : {}),
     },
-    { id: "mine", label: "Minhas", pressed: state.mine },
+    { id: "mine", label: t`Minhas`, pressed: state.mine },
   ];
   for (const filter of MAIN_RELATION_FILTERS) {
     chips.push({ id: filter, label: RELATION_FILTER_LABEL[filter], pressed: state.relation === filter });
   }
   if (showGroups || state.kind === "group") {
-    chips.push({ id: "group", label: "Grupos", pressed: state.kind === "group" });
+    chips.push({ id: "group", label: t`Grupos`, pressed: state.kind === "group" });
   }
   // Ativos escolhidos fora da fileira: marcados, com ✕ (tocar desliga).
   const removable = desktop ? { removable: true } : {};
   const more = moreRelation(state);
   if (more) chips.push({ id: "relation", label: RELATION_FILTER_LABEL[more], pressed: true, removable: true });
-  if (state.kind === "direct") chips.push({ id: "direct", label: "Diretas", pressed: true, ...removable });
+  if (state.kind === "direct") chips.push({ id: "direct", label: t`Diretas`, pressed: true, ...removable });
   if (state.channel) chips.push({ id: "channel", label: channelLabel || state.channel, pressed: true, ...removable });
-  if (state.configId) chips.push({ id: "account", label: accountLabel || "Conta", pressed: true, ...removable });
+  if (state.configId) chips.push({ id: "account", label: accountLabel || t`Conta`, pressed: true, ...removable });
   if (desktop) {
     const label = state.labelId ? labels.find((l) => l._id === state.labelId) : undefined;
     if (label) {
       chips.push({ id: `${LABEL_CHIP}${label._id}`, label: label.name, color: label.color, pressed: true, removable: true });
     }
-    if (state.stageId) chips.push({ id: "stage", label: stageLabel || "Etapa", pressed: true, removable: true });
+    if (state.stageId) chips.push({ id: "stage", label: stageLabel || t`Etapa`, pressed: true, removable: true });
     if (state.ai) chips.push({ id: "ai", label: AI_FILTER_LABEL[state.ai], pressed: true, removable: true });
     return chips;
   }
   for (const l of labels) {
     chips.push({ id: `${LABEL_CHIP}${l._id}`, label: l.name, color: l.color, pressed: state.labelId === l._id });
   }
-  chips.push({ id: "stage", label: state.stageId ? stageLabel || "Etapa" : "Etapa", pressed: !!state.stageId });
+  chips.push({ id: "stage", label: state.stageId ? stageLabel || t`Etapa` : t`Etapa`, pressed: !!state.stageId });
   if (showAi || state.ai) {
-    chips.push({ id: "ai", label: state.ai ? AI_FILTER_LABEL[state.ai] : "IA", pressed: !!state.ai });
+    chips.push({ id: "ai", label: state.ai ? AI_FILTER_LABEL[state.ai] : t`IA`, pressed: !!state.ai });
   }
   return chips;
 }
@@ -367,11 +369,11 @@ export function inboxMoreFilters(
       ...(countMore ? { countMore } : {}),
     })),
     types: MORE_RELATION_FILTERS.map((id) => ({ id, label: RELATION_FILTER_LABEL[id], selected: state.relation === id })),
-    stage: { label: state.stageId ? stageLabel || "Etapa" : "Todas as etapas", active: !!state.stageId },
-    ai: showAi || state.ai ? { label: state.ai ? AI_FILTER_LABEL[state.ai] : "Todas", active: !!state.ai } : null,
+    stage: { label: state.stageId ? stageLabel || t`Etapa` : t`Todas as etapas`, active: !!state.stageId },
+    ai: showAi || state.ai ? { label: state.ai ? AI_FILTER_LABEL[state.ai] : t`Todas`, active: !!state.ai } : null,
     channel:
       showChannel || channelActive
-        ? { label: channelActive ? channelLabel || (state.kind === "direct" ? "Diretas" : "Filtrado") : "Todos", active: channelActive }
+        ? { label: channelActive ? channelLabel || (state.kind === "direct" ? t`Diretas` : t`Filtrado`) : t`Todos`, active: channelActive }
         : null,
     labels: labels.map((l) => ({ id: l._id, name: l.name, color: l.color, selected: state.labelId === l._id })),
     archived: showArchived,
@@ -404,10 +406,10 @@ export function showGroupsChip(input: {
   return input.relation ? input.knownHasGroups : input.rows.some((r) => r.kind === "group");
 }
 
-export const AI_FILTER_LABEL: Record<InboxAiFilter, string> = {
-  on: "IA atendendo",
-  off: "IA desligada",
-};
+export const AI_FILTER_LABEL: Record<InboxAiFilter, string> = defineCopy(() => ({
+  on: t`IA atendendo`,
+  off: t`IA desligada`,
+}));
 
 /** Próximo estado ao tocar num chip: "Todas" limpa tudo; os demais ligam/desligam. */
 export function applyInboxChip(id: string, state: InboxChipState): InboxChipState {
@@ -518,34 +520,37 @@ export function emptyListMessage(input: {
   const { kind, showArchived, queueFilterActive, labelId, unreadOnly, mine, stageId, ai, relation } = input;
   if (kind === "group") {
     return showArchived
-      ? { text: "Nenhum grupo arquivado — mude o filtro para ver as conversas diretas", chooseGroups: false }
-      : { text: "Nenhum grupo acompanhado", chooseGroups: true };
+      ? { text: t`Nenhum grupo arquivado — mude o filtro para ver as conversas diretas`, chooseGroups: false }
+      : { text: t`Nenhum grupo acompanhado`, chooseGroups: true };
   }
   if (kind === "direct") {
-    return { text: showArchived ? "Nenhuma conversa direta arquivada" : "Nenhuma conversa direta", chooseGroups: false };
+    return { text: showArchived ? t`Nenhuma conversa direta arquivada` : t`Nenhuma conversa direta`, chooseGroups: false };
   }
   if (queueFilterActive) {
     return {
-      text: showArchived ? "Nenhuma conversa arquivada nesta fila" : "Nenhuma conversa nesta fila",
+      text: showArchived ? t`Nenhuma conversa arquivada nesta fila` : t`Nenhuma conversa nesta fila`,
       chooseGroups: false,
     };
   }
-  if (mine) return { text: "Nenhuma conversa atribuída a você", chooseGroups: false };
+  if (mine) return { text: t`Nenhuma conversa atribuída a você`, chooseGroups: false };
   // Etapa e IA são pós-filtros do servidor sobre as conversas mais recentes (como "Minhas").
-  if (stageId) return { text: "Nenhuma conversa nesta etapa", chooseGroups: false };
+  if (stageId) return { text: t`Nenhuma conversa nesta etapa`, chooseGroups: false };
   if (ai) {
     return {
-      text: `Nenhuma conversa com a ${ai === "on" ? "IA atendendo" : "IA desligada"} entre as mais recentes`,
+      text: ai === "on"
+        ? t`Nenhuma conversa com a IA atendendo entre as mais recentes`
+        : t`Nenhuma conversa com a IA desligada entre as mais recentes`,
       chooseGroups: false,
     };
   }
   if (relation) {
     const { text, hint } = relationEmptyMessage(relation);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     return { text: showArchived ? `${text} entre as arquivadas` : text, chooseGroups: false, ...(hint ? { hint } : {}) };
   }
-  if (unreadOnly) return { text: "Nenhuma conversa não lida", chooseGroups: false };
-  if (showArchived) return { text: "Nenhuma conversa arquivada", chooseGroups: false };
-  if (labelId) return { text: "Nenhuma conversa com essa etiqueta", chooseGroups: false };
+  if (unreadOnly) return { text: t`Nenhuma conversa não lida`, chooseGroups: false };
+  if (showArchived) return { text: t`Nenhuma conversa arquivada`, chooseGroups: false };
+  if (labelId) return { text: t`Nenhuma conversa com essa etiqueta`, chooseGroups: false };
   return { text: VOCAB.conversations.empty.title, chooseGroups: false, isDefault: true };
 }
 

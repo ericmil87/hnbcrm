@@ -5,6 +5,7 @@ import { compareRows } from "./pricingCompare";
 import { cn } from "@/lib/utils";
 import { PLAN_KEYS, PLANS } from "../../../../convex/lib/plans";
 import { COMPARE_NOTE } from "./pricingCopy";
+import { Trans } from "@lingui/react/macro";
 
 const PANEL_ID = "compare-plans-panel";
 
@@ -35,24 +36,24 @@ export function CompareTable() {
         aria-controls={PANEL_ID}
         onClick={() => setOpen((o) => !o)}
       >
-        {open ? "Fechar comparação" : "Compare os planos"}
+        {open ? <Trans>Fechar comparação</Trans> : <Trans>Compare os planos</Trans>}
         <ChevronDown size={18} aria-hidden="true" className={cn("transition-transform", open && "rotate-180")} />
       </Button>
 
       <div id={PANEL_ID} className="mt-4 text-left">
         {open && (
           <>
-            {scrolls && <p className="mb-2 text-caption text-text-muted">Deslize para ver todos os planos</p>}
+            {scrolls && <p className="mb-2 text-caption text-text-muted"><Trans>Deslize para ver todos os planos</Trans></p>}
             <div ref={scroller} className="overflow-x-auto rounded-card border border-border bg-surface-raised">
               <table className="w-full min-w-[44rem] border-collapse text-sm">
-                <caption className="sr-only">Comparação dos planos</caption>
+                <caption className="sr-only"><Trans>Comparação dos planos</Trans></caption>
                 <thead>
                   <tr className="border-b border-border">
                     <th
                       scope="col"
                       className="sticky left-0 z-10 w-32 md:w-40 bg-surface-raised px-3 py-3 text-left text-caption font-medium text-text-muted"
                     >
-                      <span className="sr-only">Item</span>
+                      <span className="sr-only"><Trans>Item</Trans></span>
                     </th>
                     {PLAN_KEYS.map((k) => (
                       <th key={k} scope="col" className="px-3 py-3 text-left font-semibold text-text-primary">
@@ -75,6 +76,7 @@ export function CompareTable() {
                           key={PLAN_KEYS[i]}
                           className={cn(
                             "px-3 py-3 align-top tabular-nums",
+                            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
                             c === "Não incluído" || c === "Não disponível" ? "text-text-muted" : "text-text-secondary",
                           )}
                         >

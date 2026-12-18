@@ -9,6 +9,7 @@ import { Loader2, Paperclip, X } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { t } from "@lingui/core/macro";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatFileSize } from "@/components/inbox/types";
 
@@ -57,7 +58,8 @@ export function AttachmentField({ organizationId, fileId, onChange, disabled }: 
 
   const handleFile = async (file: File) => {
     if (file.size > MAX_BYTES) {
-      toast.error(`O arquivo passa de ${formatFileSize(MAX_BYTES)}`);
+      const limite = formatFileSize(MAX_BYTES);
+      toast.error(t`O arquivo passa de ${limite}`);
       return;
     }
     setUploading(true);
@@ -68,7 +70,10 @@ export function AttachmentField({ organizationId, fileId, onChange, disabled }: 
         headers: { "Content-Type": file.type },
         body: file,
       });
-      if (!response.ok) throw new Error(`Não foi possível enviar ${file.name}.`);
+      if (!response.ok) {
+        const nome = file.name;
+        throw new Error(t`Não foi possível enviar ${nome}.`);
+      }
       const { storageId } = await response.json();
       const savedId = await saveFile({
         organizationId,
@@ -80,7 +85,7 @@ export function AttachmentField({ organizationId, fileId, onChange, disabled }: 
       });
       onChange(savedId);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível anexar o arquivo"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível anexar o arquivo`));
     } finally {
       setUploading(false);
       if (inputRef.current) inputRef.current.value = "";
@@ -92,14 +97,14 @@ export function AttachmentField({ organizationId, fileId, onChange, disabled }: 
       <div className="flex items-center gap-2 rounded-lg border border-border bg-surface-sunken px-2.5 py-1.5">
         <Paperclip size={13} className="shrink-0 text-text-muted" />
         <span className="min-w-0 flex-1 truncate text-xs text-text-secondary">
-          {meta?.name ?? "anexo"}
+          {meta?.name ?? t`anexo`}
           {meta ? ` · ${formatFileSize(meta.size)}` : ""}
         </span>
         <button
           type="button"
           disabled={disabled}
           onClick={() => onChange(undefined)}
-          aria-label="Remover anexo"
+          aria-label={t`Remover anexo`}
           className="text-text-muted transition-colors hover:text-semantic-error disabled:opacity-50"
         >
           <X size={14} />
@@ -127,7 +132,7 @@ export function AttachmentField({ organizationId, fileId, onChange, disabled }: 
         className="inline-flex items-center gap-1.5 rounded-full border border-border-strong px-2.5 py-1 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400 disabled:opacity-50"
       >
         {uploading ? <Loader2 size={12} className="animate-spin" /> : <Paperclip size={12} />}
-        {uploading ? "Enviando…" : "Anexar arquivo"}
+        {uploading ? t`Enviando…` : t`Anexar arquivo`}
       </button>
     </>
   );

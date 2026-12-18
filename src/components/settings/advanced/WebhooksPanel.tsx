@@ -13,6 +13,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { mutationErrorMessage } from "@/lib/errors";
 import { webhookUrlError } from "@/lib/webhookUi";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -55,7 +57,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
     if (err) return;
     const events = form.events;
     if (events.length === 0) {
-      toast.error("Escolha ao menos um evento.");
+      toast.error(t`Escolha ao menos um evento.`);
       return;
     }
     setSaving(true);
@@ -68,7 +70,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           events,
           redactPii: form.redactPii,
         });
-        toast.success("Webhook atualizado");
+        toast.success(t`Webhook atualizado`);
         saved();
       } else {
         const { secret } = await createWebhook({
@@ -83,7 +85,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
         setSecretView({ secret, mode: "created" });
       }
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar o webhook."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar o webhook.`));
     } finally {
       setSaving(false);
     }
@@ -97,9 +99,9 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
   const handleDelete = async (id: string) => {
     try {
       await deleteWebhook({ webhookId: id as Id<"webhooks"> });
-      toast.success("Webhook excluído");
+      toast.success(t`Webhook excluído`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir o webhook."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir o webhook.`));
     }
   };
 
@@ -116,10 +118,12 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
     withBusy(w, async () => {
       try {
         const r = await sendTest({ webhookId: w._id as Id<"webhooks"> });
-        if (r.ok) toast.success(`Teste entregue${r.httpStatus ? ` (HTTP ${r.httpStatus})` : ""}`);
-        else toast.error(`O teste não foi entregue: ${r.error ?? "falha"}`);
+        const httpStatus = r.httpStatus;
+        const motivo = r.error ?? t`falha`;
+        if (r.ok) toast.success(httpStatus ? t`Teste entregue (HTTP ${httpStatus})` : t`Teste entregue`);
+        else toast.error(t`O teste não foi entregue: ${motivo}`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível enviar o teste."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível enviar o teste.`));
       }
     });
 
@@ -129,7 +133,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
         const { secret } = await revealSecret({ webhookId: w._id as Id<"webhooks"> });
         setSecretView({ secret, mode: "revealed" });
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível mostrar o segredo."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível mostrar o segredo.`));
       }
     });
 
@@ -139,23 +143,23 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
         const { secret } = await rotateSecret({ webhookId: w._id as Id<"webhooks"> });
         setSecretView({ secret, mode: "rotated" });
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível gerar um novo segredo."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível gerar um novo segredo.`));
       }
     });
 
   const handleReactivate = async (w: WebhookItem) => {
     try {
       await updateWebhook({ webhookId: w._id as Id<"webhooks">, isActive: true });
-      toast.success("Webhook reativado");
+      toast.success(t`Webhook reativado`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível reativar o webhook."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível reativar o webhook.`));
     }
   };
 
   return (
     <Card>
       <div className="flex items-center justify-between gap-3 mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Webhooks</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Webhooks</Trans></h3>
         {canManage && (
           <Button
             onClick={() => {
@@ -163,7 +167,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
               startCreate();
             }}
           >
-            Adicionar webhook
+            <Trans>Adicionar webhook</Trans>
           </Button>
         )}
       </div>
@@ -189,7 +193,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           onReactivate={handleReactivate}
         />
       ) : webhooks ? (
-        <p className="text-text-secondary">Nenhum webhook configurado.</p>
+        <p className="text-text-secondary"><Trans>Nenhum webhook configurado.</Trans></p>
       ) : null}
 
       <ConfirmDialog
@@ -198,9 +202,9 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
         onConfirm={() => {
           if (confirmDeleteId) void handleDelete(confirmDeleteId);
         }}
-        title="Excluir webhook"
-        description="Tem certeza que deseja excluir este webhook? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir webhook`}
+        description={t`Tem certeza que deseja excluir este webhook? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
@@ -211,22 +215,22 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           if (rotateOf) void handleRotate(rotateOf);
           setRotateOf(null);
         }}
-        title="Gerar novo segredo?"
-        description="O cabeçalho antigo (X-Webhook-Signature) passa a usar o novo segredo na hora. No cabeçalho X-HNBCRM-Signature o anterior continua assinando junto por 24 h, para você trocar sem perder avisos."
-        confirmLabel="Gerar novo segredo"
+        title={t`Gerar novo segredo?`}
+        description={t`O cabeçalho antigo (X-Webhook-Signature) passa a usar o novo segredo na hora. No cabeçalho X-HNBCRM-Signature o anterior continua assinando junto por 24 h, para você trocar sem perder avisos.`}
+        confirmLabel={t`Gerar novo segredo`}
       />
 
-      <Modal open={showForm} onClose={() => cancel()} title={editingId ? "Editar webhook" : "Adicionar webhook"}>
+      <Modal open={showForm} onClose={() => cancel()} title={editingId ? t`Editar webhook` : t`Adicionar webhook`}>
         <form onSubmit={handleSubmit} className="space-y-4" noValidate>
           <Input
-            label="Nome"
+            label={t`Nome`}
             type="text"
             value={form.name}
             onChange={(e) => patchForm({ name: e.target.value })}
             required
           />
           <Input
-            label="URL"
+            label={t`URL`}
             type="url"
             inputMode="url"
             value={form.url}
@@ -240,22 +244,22 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           />
           <WebhookEventPicker value={form.events} onChange={(events) => patchForm({ events })} />
           <Checkbox
-            label="Mascarar dados pessoais (telefone, e-mail, textos)"
-            description="Telefones vão só com os 4 últimos dígitos; e-mails, textos de mensagem, notas e nomes ficam de fora; campos alterados vão só pelo nome. Busque o detalhe pela API com o id do evento."
+            label={t`Mascarar dados pessoais (telefone, e-mail, textos)`}
+            description={t`Telefones vão só com os 4 últimos dígitos; e-mails, textos de mensagem, notas e nomes ficam de fora; campos alterados vão só pelo nome. Busque o detalhe pela API com o id do evento.`}
             checked={form.redactPii}
             onChange={(e) => patchForm({ redactPii: e.target.checked })}
           />
           {!editingId && (
             <p className="text-caption text-text-muted">
-              O segredo de assinatura é gerado pelo HNBCRM e aparece uma vez, logo depois de salvar.
+              <Trans>O segredo de assinatura é gerado pelo HNBCRM e aparece uma vez, logo depois de salvar.</Trans>
             </p>
           )}
           <div className="flex gap-2 pt-4">
             <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1">
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button type="submit" className="flex-1" loading={saving}>
-              Salvar
+              <Trans>Salvar</Trans>
             </Button>
           </div>
         </form>

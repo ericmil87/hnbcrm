@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { ArrowDown, ArrowUp, Plus, RotateCcw, X } from "lucide-react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -49,10 +51,10 @@ export function FunnelEditor({
   return (
     <div className="space-y-4">
       <Input
-        label="Nome do funil"
+        label={t`Nome do funil`}
         value={value.boardName}
         onChange={(e) => onChange(setBoardName(value, e.target.value))}
-        placeholder="Ex.: Funil de vendas"
+        placeholder={t`Ex.: Funil de vendas`}
         disabled={disabled}
         error={errors.boardName}
         className="coarse:min-h-11"
@@ -60,16 +62,17 @@ export function FunnelEditor({
 
       <div className="space-y-2">
         <div className="flex items-center justify-between gap-2">
-          <h3 className="text-sm font-semibold text-text-primary">Etapas</h3>
+          <h3 className="text-sm font-semibold text-text-primary"><Trans>Etapas</Trans></h3>
           <Button variant="ghost" size="sm" onClick={onRestore} disabled={disabled}>
             <RotateCcw size={14} />
-            Restaurar sugestão
+            <Trans>Restaurar sugestão</Trans>
           </Button>
         </div>
 
         <ul className="space-y-2">
           {value.stages.map((stage, index) => {
             const error = errors.stages[stage.key];
+            const numero = index + 1;
             return (
               <li key={stage.key}>
                 <div className="flex items-center gap-1.5 rounded-lg border border-border bg-surface-raised p-2">
@@ -77,7 +80,7 @@ export function FunnelEditor({
                     type="button"
                     onClick={() => onChange(cycleStageColor(value, stage.key))}
                     disabled={disabled}
-                    aria-label={`Mudar a cor da etapa ${index + 1}`}
+                    aria-label={t`Mudar a cor da etapa ${numero}`}
                     className="flex h-10 w-10 shrink-0 items-center justify-center rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 coarse:h-11 coarse:w-11"
                   >
                     <span className="h-5 w-5 rounded-full" style={{ backgroundColor: stage.color }} />
@@ -87,19 +90,19 @@ export function FunnelEditor({
                     value={stage.name}
                     onChange={(e) => onChange(renameStage(value, stage.key, e.target.value))}
                     disabled={disabled}
-                    aria-label={`Nome da etapa ${index + 1}`}
+                    aria-label={t`Nome da etapa ${numero}`}
                     aria-invalid={error ? true : undefined}
-                    placeholder="Nome da etapa"
+                    placeholder={t`Nome da etapa`}
                     className="h-10 min-w-0 flex-1 rounded-field border border-transparent bg-transparent px-2 text-sm text-text-primary focus:border-brand-500 focus:outline-none coarse:h-11"
                   />
-                  {stage.isClosedWon && <Badge variant="success">Ganho</Badge>}
-                  {stage.isClosedLost && <Badge variant="error">Perdido</Badge>}
+                  {stage.isClosedWon && <Badge variant="success"><Trans>Ganho</Trans></Badge>}
+                  {stage.isClosedLost && <Badge variant="error"><Trans>Perdido</Trans></Badge>}
                   <Button
                     iconOnly
                     variant="ghost"
                     size="sm"
                     className={iconBtn}
-                    aria-label={`Subir a etapa ${index + 1}`}
+                    aria-label={t`Subir a etapa ${numero}`}
                     disabled={disabled || !canMoveStage(value, stage.key, -1)}
                     onClick={() => onChange(moveStage(value, stage.key, -1))}
                   >
@@ -110,7 +113,7 @@ export function FunnelEditor({
                     variant="ghost"
                     size="sm"
                     className={iconBtn}
-                    aria-label={`Descer a etapa ${index + 1}`}
+                    aria-label={t`Descer a etapa ${numero}`}
                     disabled={disabled || !canMoveStage(value, stage.key, 1)}
                     onClick={() => onChange(moveStage(value, stage.key, 1))}
                   >
@@ -121,7 +124,7 @@ export function FunnelEditor({
                     variant="ghost"
                     size="sm"
                     className={cn(iconBtn, "text-semantic-error hover:bg-semantic-error/10")}
-                    aria-label={`Remover a etapa ${index + 1}`}
+                    aria-label={t`Remover a etapa ${numero}`}
                     disabled={disabled || !canRemoveStage(value, stage.key, minStages)}
                     onClick={() => onChange(removeStage(value, stage.key, minStages))}
                   >
@@ -152,7 +155,7 @@ export function FunnelEditor({
           disabled={disabled || !canAddStage(value, maxStages)}
         >
           <Plus size={16} />
-          Adicionar etapa
+          <Trans>Adicionar etapa</Trans>
         </Button>
       </div>
 

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { ShieldAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
@@ -34,19 +36,22 @@ export interface OverageCardViewProps {
 export function OverageCardView(p: OverageCardViewProps) {
   const locked = !p.eligibility.canEnable || !p.canManage;
   const covered = p.parsedCapBrl !== null ? attendancesCoveredByCap(p.parsedCapBrl, p.unitBrlCents) : null;
+  const coberto = covered !== null ? formatCount(covered) : "";
+  const precoAtendimento = p.unitBrlCents !== null ? formatMoney(p.unitBrlCents / 100) : "";
+  const tetoLigado = p.capBrl !== null ? formatMoney(p.capBrl, "BRL", { fractionDigits: 0 }) : "";
   return (
     <SectionCard
-      title="Excedente com teto"
-      description="O que acontece quando a franquia de atendimentos IA acaba"
+      title={t`Excedente com teto`}
+      description={t`O que acontece quando a franquia de atendimentos IA acaba`}
       icon={<ShieldAlert size={18} />}
     >
       <div className="space-y-4">
         <Switch
-          label="Continuar atendendo com a IA e cobrar o excedente"
+          label={t`Continuar atendendo com a IA e cobrar o excedente`}
           description={
             p.unitBrlCents === null
-              ? "Desligado: a IA passa a só sugerir respostas e a equipe envia."
-              : `${formatMoney(p.unitBrlCents / 100)} por atendimento além da franquia. Desligado: a IA passa a só sugerir respostas e a equipe envia.`
+              ? t`Desligado: a IA passa a só sugerir respostas e a equipe envia.`
+              : t`${precoAtendimento} por atendimento além da franquia. Desligado: a IA passa a só sugerir respostas e a equipe envia.`
           }
           checked={p.enabled}
           disabled={locked || p.saving}
@@ -59,17 +64,17 @@ export function OverageCardView(p: OverageCardViewProps) {
           </p>
         )}
         {p.eligibility.canEnable && !p.canManage && (
-          <p className="text-sm text-text-secondary">Peça a um administrador para ligar ou mudar o excedente.</p>
+          <p className="text-sm text-text-secondary"><Trans>Peça a um administrador para ligar ou mudar o excedente.</Trans></p>
         )}
 
         {p.eligibility.canEnable && (
           <div className="space-y-2">
             <Input
               id="overage-cap"
-              label="Teto do mês (R$)"
+              label={t`Teto do mês (R$)`}
               inputMode="numeric"
               className="tabular-nums"
-              placeholder="Ex.: 250"
+              placeholder={t`Ex.: 250`}
               value={p.capInput}
               disabled={!p.canManage || p.saving}
               error={p.capError ?? undefined}
@@ -77,17 +82,17 @@ export function OverageCardView(p: OverageCardViewProps) {
             />
             {covered !== null && (
               <p className="text-caption tabular-nums text-text-muted">
-                Com esse teto, vão até {formatCount(covered)} atendimentos a mais por mês.
+                <Trans>Com esse teto, vão até {coberto} atendimentos a mais por mês.</Trans>
               </p>
             )}
             {p.enabled && p.capBrl !== null && (
               <p className="text-caption tabular-nums text-text-muted">
-                Excedente ligado com teto de {formatMoney(p.capBrl, "BRL", { fractionDigits: 0 })} por mês.
+                <Trans>Excedente ligado com teto de {tetoLigado} por mês.</Trans>
               </p>
             )}
             {p.enabled && p.capDirty && p.canManage && (
               <Button variant="primary" loading={p.saving} onClick={p.onSaveCap}>
-                Salvar teto
+                <Trans>Salvar teto</Trans>
               </Button>
             )}
           </div>
@@ -100,7 +105,7 @@ export function OverageCardView(p: OverageCardViewProps) {
         onConfirm={p.onConfirm}
         title={p.confirmTitle}
         description={p.confirmText}
-        confirmLabel="Aceitar e salvar"
+        confirmLabel={t`Aceitar e salvar`}
       />
     </SectionCard>
   );

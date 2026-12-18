@@ -23,6 +23,9 @@ import {
   MapPin,
   User,
 } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ---------------------------------------------------------------------------
 // Types & Constants
@@ -31,20 +34,20 @@ import {
 type TimeRange = "today" | "tomorrow" | "7d" | "30d";
 type EventTypeFilter = "all" | "meeting" | "call" | "follow_up" | "demo" | "task";
 
-const TIME_RANGE_PRESETS: { value: TimeRange; label: string }[] = [
-  { value: "today", label: "Hoje" },
-  { value: "tomorrow", label: "Amanhã" },
-  { value: "7d", label: "Próximos 7 Dias" },
-  { value: "30d", label: "Próximo Mês" },
-];
+const TIME_RANGE_PRESETS: { value: TimeRange; label: string }[] = defineCopy(() => [
+  { value: "today", label: t`Hoje` },
+  { value: "tomorrow", label: t`Amanhã` },
+  { value: "7d", label: t`Próximos 7 Dias` },
+  { value: "30d", label: t`Próximo Mês` },
+]);
 
-const EVENT_TYPE_FILTERS: { value: EventTypeFilter; label: string }[] = [
-  { value: "meeting", label: "Reuniões" },
-  { value: "call", label: "Ligações" },
-  { value: "follow_up", label: "Follow-ups" },
-  { value: "demo", label: "Demos" },
-  { value: "task", label: "Tarefas" },
-];
+const EVENT_TYPE_FILTERS: { value: EventTypeFilter; label: string }[] = defineCopy(() => [
+  { value: "meeting", label: t`Reuniões` },
+  { value: "call", label: t`Ligações` },
+  { value: "follow_up", label: t`Follow-ups` },
+  { value: "demo", label: t`Demos` },
+  { value: "task", label: t`Tarefas` },
+]);
 
 // ---------------------------------------------------------------------------
 // Helpers
@@ -68,6 +71,7 @@ function computeDateRange(preset: TimeRange): { start: number; end: number } {
   }
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
 /** Format duration between two timestamps (e.g. "1h30min"). */
 function formatDuration(startTs: number, endTs: number): string {
   const diffMin = Math.round((endTs - startTs) / 60_000);
@@ -78,6 +82,7 @@ function formatDuration(startTs: number, endTs: number): string {
   if (mins === 0) return `${hours}h`;
   return `${hours}h${mins}min`;
 }
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** Get human-readable day group label from a date (HOJE, AMANHA, weekday, or date). */
 function getDayGroupLabel(date: Date): string {
@@ -89,8 +94,8 @@ function getDayGroupLabel(date: Date): string {
   const diffMs = target.getTime() - today.getTime();
   const diffDays = Math.round(diffMs / 86_400_000);
 
-  if (diffDays === 0) return "HOJE";
-  if (diffDays === 1) return "AMANHÃ";
+  if (diffDays === 0) return t`HOJE`;
+  if (diffDays === 1) return t`AMANHÃ`;
   if (diffDays >= 2 && diffDays <= 6) return WEEKDAYS_LONG[target.getDay()].toUpperCase();
 
   return formatDayLabel(target.getTime(), today.getTime()).toUpperCase();
@@ -217,12 +222,12 @@ export function UpcomingEventsWidget({
     <Card>
       {/* Header */}
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Próximos Eventos</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Próximos Eventos</Trans></h3>
         <button
           onClick={() => navigate("/app/calendario")}
           className="flex items-center gap-1 text-sm text-brand-500 hover:text-brand-400 transition-colors font-medium"
         >
-          Ver calendário
+          <Trans>Ver calendário</Trans>
           <ChevronRight size={16} />
         </button>
       </div>
@@ -276,7 +281,7 @@ export function UpcomingEventsWidget({
                 : "bg-surface-overlay text-text-secondary hover:text-text-primary"
             )}
           >
-            Todos
+            <Trans>Todos</Trans>
           </button>
           <button
             onClick={() => setAssigneeFilter("mine")}
@@ -287,7 +292,7 @@ export function UpcomingEventsWidget({
                 : "bg-surface-overlay text-text-secondary hover:text-text-primary"
             )}
           >
-            Meus Eventos
+            <Trans>Meus Eventos</Trans>
           </button>
           {teamMembers?.map((member: any) => (
             <button
@@ -330,16 +335,16 @@ export function UpcomingEventsWidget({
             <CalendarDays size={24} className="text-text-muted" />
           </div>
           <p className="text-sm font-medium text-text-primary mb-1">
-            Nenhum evento encontrado
+            <Trans>Nenhum evento encontrado</Trans>
           </p>
           <p className="text-xs text-text-muted text-center">
             {hasActiveFilters
-              ? "Tente ajustar os filtros."
-              : "Os eventos aparecerão aqui conforme forem agendados."}
+              ? <Trans>Tente ajustar os filtros.</Trans>
+              : <Trans>Os eventos aparecerão aqui conforme forem agendados.</Trans>}
           </p>
           {hasActiveFilters && (
             <Button variant="ghost" size="sm" className="mt-3" onClick={clearFilters}>
-              Limpar filtros
+              <Trans>Limpar filtros</Trans>
             </Button>
           )}
         </div>
@@ -350,6 +355,8 @@ export function UpcomingEventsWidget({
         <>
           {dayGroups.map((group) => {
             // Groups with many events can be collapsed
+            const eventCount = group.events.length;
+            const hiddenCount = group.events.length - 5;
             const isCollapsible = group.events.length > 5;
             const isCollapsed = isCollapsible && !expandedGroupKeys.has(group.key);
             const visibleEvents = isCollapsed
@@ -365,7 +372,7 @@ export function UpcomingEventsWidget({
                   </span>
                   <div className="flex-1 h-px bg-border" />
                   <span className="text-caption text-text-muted">
-                    {group.events.length} {group.events.length === 1 ? "evento" : "eventos"}
+                    {eventCount === 1 ? <Trans>{eventCount} evento</Trans> : <Trans>{eventCount} eventos</Trans>}
                   </span>
                 </div>
 
@@ -405,7 +412,7 @@ export function UpcomingEventsWidget({
                             <span className="text-xs font-medium text-text-secondary tabular-nums flex items-center gap-1">
                               <Clock size={12} className="text-text-muted" />
                               {event.allDay
-                                ? "Dia inteiro"
+                                ? <Trans>Dia inteiro</Trans>
                                 : formatTime(event.startTime)}
                               {duration && (
                                 <span className="text-text-muted">
@@ -474,8 +481,8 @@ export function UpcomingEventsWidget({
                       )}
                     />
                     {isCollapsed
-                      ? `Mostrar mais ${group.events.length - 5} eventos`
-                      : "Mostrar menos"}
+                      ? t`Mostrar mais ${hiddenCount} eventos`
+                      : t`Mostrar menos`}
                   </button>
                 )}
               </div>
@@ -490,7 +497,7 @@ export function UpcomingEventsWidget({
               className="w-full"
               onClick={() => navigate("/app/calendario")}
             >
-              Ver todos no calendário
+              <Trans>Ver todos no calendário</Trans>
               <ChevronRight size={14} />
             </Button>
           </div>

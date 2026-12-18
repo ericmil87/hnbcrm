@@ -23,6 +23,9 @@ import {
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
 import { storedUtm } from "@/lib/analytics/utm";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type PasswordStep = Exclude<EmailEntryStep, "email">;
 
@@ -51,18 +54,18 @@ export interface EmailEntryCardViewProps {
   autoFocus?: boolean;
 }
 
-const STEP_COPY: Record<PasswordStep, { title: string; lead: string; status: string }> = {
+const STEP_COPY: Record<PasswordStep, { title: string; lead: string; status: string }> = defineCopy(() => ({
   password: {
-    title: "Bem-vindo de volta",
-    lead: "Digite a senha da conta",
-    status: "Conta encontrada. Digite sua senha.",
+    title: t`Bem-vindo de volta`,
+    lead: t`Digite a senha da conta`,
+    status: t`Conta encontrada. Digite sua senha.`,
   },
   signup: {
-    title: "Vamos criar sua conta",
-    lead: "Crie uma senha para",
-    status: "Ainda não há conta com este e-mail. Crie uma senha.",
+    title: t`Vamos criar sua conta`,
+    lead: t`Crie uma senha para`,
+    status: t`Ainda não há conta com este e-mail. Crie uma senha.`,
   },
-};
+}));
 
 /**
  * Entrada unificada: um campo de e-mail e "Continuar"; no MESMO formulário, o passo
@@ -193,7 +196,7 @@ export function EmailEntryCardView({
     compact ? "text-base" : "text-xl md:text-2xl",
   );
   const leadClass = cn("text-text-secondary", compact ? "text-[13px]" : "text-sm");
-  const emailTitle = intent === "signUp" ? "Crie sua conta" : "Entrar ou criar conta";
+  const emailTitle = intent === "signUp" ? t`Crie sua conta` : t`Entrar ou criar conta`;
 
   return (
     <form noValidate onSubmit={handleSubmit} className={cn("flex flex-col", compact ? "gap-3" : "gap-5")}>
@@ -205,9 +208,9 @@ export function EmailEntryCardView({
         <>
           <div className="flex flex-col gap-1">
             <h2 className={titleClass}>{emailTitle}</h2>
-            <p className={leadClass}>Digite seu e-mail. Se já tiver conta, pedimos a senha; se não, criamos uma agora.</p>
+            <p className={leadClass}><Trans>Digite seu e-mail. Se já tiver conta, pedimos a senha; se não, criamos uma agora.</Trans></p>
           </div>
-          <FormField label="E-mail" error={emailError ?? undefined}>
+          <FormField label={t`E-mail`} error={emailError ?? undefined}>
             {(field) => (
               <Input
                 {...field}
@@ -218,6 +221,7 @@ export function EmailEntryCardView({
                 autoComplete="email"
                 autoCapitalize="none"
                 spellCheck={false}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                 placeholder="nome@empresa.com"
                 value={email}
                 onChange={(e) => {
@@ -246,7 +250,7 @@ export function EmailEntryCardView({
                 disabled={busy}
               >
                 <ArrowLeft size={16} aria-hidden="true" />
-                Trocar e-mail
+                <Trans>Trocar e-mail</Trans>
               </Button>
             </div>
           </div>
@@ -262,8 +266,8 @@ export function EmailEntryCardView({
             className="sr-only"
           />
           <FormField
-            label={step === "password" ? "Senha" : "Crie uma senha"}
-            hint={step === "signup" ? `Pelo menos ${MIN_PASSWORD_LENGTH} caracteres.` : undefined}
+            label={step === "password" ? t`Senha` : t`Crie uma senha`}
+            hint={step === "signup" ? t`Pelo menos ${MIN_PASSWORD_LENGTH} caracteres.` : undefined}
             error={passwordError ?? undefined}
           >
             {(field) => (
@@ -284,7 +288,7 @@ export function EmailEntryCardView({
                 <button
                   type="button"
                   onClick={() => setShowPassword((v) => !v)}
-                  aria-label="Mostrar senha"
+                  aria-label={t`Mostrar senha`}
                   aria-pressed={showPassword}
                   className="absolute right-0 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full text-text-muted hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
@@ -303,7 +307,7 @@ export function EmailEntryCardView({
                 onClick={() => onForgotPassword(email.trim())}
                 disabled={busy}
               >
-                Esqueci a senha
+                <Trans>Esqueci a senha</Trans>
               </Button>
             </div>
           )}
@@ -319,16 +323,16 @@ export function EmailEntryCardView({
       {step === "email" && manualChoice && (
         <div className="flex flex-col gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="min-h-11 flex-1" onClick={() => chooseManually("password")}>
-            Já tenho conta
+            <Trans>Já tenho conta</Trans>
           </Button>
           <Button type="button" variant="secondary" className="min-h-11 flex-1" onClick={() => chooseManually("signup")}>
-            Criar conta
+            <Trans>Criar conta</Trans>
           </Button>
         </div>
       )}
 
       <Button type="submit" size="lg" loading={busy} className="w-full">
-        {step === "email" ? "Continuar" : step === "password" ? "Entrar" : "Criar conta"}
+        {step === "email" ? t`Continuar` : step === "password" ? t`Entrar` : t`Criar conta`}
       </Button>
     </form>
   );

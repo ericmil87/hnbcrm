@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  CYCLE_CLOSE_TEXT,
+  cycleCloseNote,
   daysLeftInMonthUtc,
   describeUsage,
   meterState,
@@ -38,7 +38,7 @@ describe("usageProjection", () => {
     expect(v.state).toBe("ok");
     expect(v.projected).toBe(800);
     expect(v.projectedState).toBe("warn80");
-    expect(v.cycleCloseText).toBe(CYCLE_CLOSE_TEXT);
-    expect(CYCLE_CLOSE_TEXT).toContain("21h do último dia");
+    expect(v.cycleCloseText).toBe(cycleCloseNote());
+    expect(cycleCloseNote()).toContain("21h do último dia");
   });
 });

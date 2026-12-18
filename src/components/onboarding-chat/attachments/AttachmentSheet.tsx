@@ -10,6 +10,10 @@ import {
   type AttachmentDraft,
 } from "@/lib/onboardingAttachments";
 
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type SubmitAttachmentResult = { ok: true } | { ok: false; message: string };
 
 /** Fase do envio de arquivo (`null` = nada em andamento). */
@@ -25,10 +29,10 @@ export interface AttachmentSheetProps {
 
 type Step = "menu" | "url";
 
-const PHASE_TEXT: Record<Exclude<UploadPhase, null>, string> = {
-  uploading: "Enviando o arquivo…",
-  saving: "Quase pronto…",
-};
+const PHASE_TEXT: Record<Exclude<UploadPhase, null>, string> = defineCopy(() => ({
+  uploading: t`Enviando o arquivo…`,
+  saving: t`Quase pronto…`,
+}));
 
 const OPTION_CLASS =
   "flex min-h-11 w-full items-center gap-3 rounded-field border border-border-subtle bg-surface-raised px-3 py-2 text-left text-sm font-medium text-text-primary hover:bg-surface-sunken focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:opacity-50";
@@ -92,33 +96,33 @@ export function AttachmentSheet({ open, onClose, onSubmit, phase }: AttachmentSh
   };
 
   return (
-    <Modal open={open} onClose={close} title={step === "url" ? "Link do site ou Instagram" : "Enviar material"}>
+    <Modal open={open} onClose={close} title={step === "url" ? t`Link do site ou Instagram` : t`Enviar material`}>
       <div className="space-y-3">
         {step === "menu" ? (
           <>
-            <p className="text-sm text-text-secondary">Um material por mensagem. O Copiloto lê e usa para montar o seu CRM.</p>
+            <p className="text-sm text-text-secondary"><Trans>Um material por mensagem. O Copiloto lê e usa para montar o seu CRM.</Trans></p>
             <button type="button" className={OPTION_CLASS} disabled={busy} onClick={() => { setError(null); setStep("url"); }}>
               <Globe className="size-5 shrink-0 text-brand-600" aria-hidden="true" />
-              Link do site ou Instagram
+              <Trans>Link do site ou Instagram</Trans>
             </button>
             <button type="button" className={OPTION_CLASS} disabled={busy} onClick={() => pdfRef.current?.click()}>
               <FileText className="size-5 shrink-0 text-brand-600" aria-hidden="true" />
-              <span className="min-w-0 flex-1">PDF</span>
-              <span className="text-caption text-text-muted">até 20 MB</span>
+              <span className="min-w-0 flex-1"><Trans>PDF</Trans></span>
+              <span className="text-caption text-text-muted"><Trans>até 20 MB</Trans></span>
             </button>
             <button type="button" className={OPTION_CLASS} disabled={busy} onClick={() => imageRef.current?.click()}>
               <ImageIcon className="size-5 shrink-0 text-brand-600" aria-hidden="true" />
-              <span className="min-w-0 flex-1">Imagem/flyer</span>
-              <span className="text-caption text-text-muted">até 5 MB</span>
+              <span className="min-w-0 flex-1"><Trans>Imagem/flyer</Trans></span>
+              <span className="text-caption text-text-muted"><Trans>até 5 MB</Trans></span>
             </button>
-            <input ref={pdfRef} type="file" accept={ATTACHMENT_ACCEPT.pdf} className="sr-only" tabIndex={-1} aria-label="Escolher PDF" onChange={onFile("pdf")} />
-            <input ref={imageRef} type="file" accept={ATTACHMENT_ACCEPT.image} className="sr-only" tabIndex={-1} aria-label="Escolher imagem" onChange={onFile("image")} />
+            <input ref={pdfRef} type="file" accept={ATTACHMENT_ACCEPT.pdf} className="sr-only" tabIndex={-1} aria-label={t`Escolher PDF`} onChange={onFile("pdf")} />
+            <input ref={imageRef} type="file" accept={ATTACHMENT_ACCEPT.image} className="sr-only" tabIndex={-1} aria-label={t`Escolher imagem`} onChange={onFile("image")} />
           </>
         ) : (
           <form onSubmit={onUrlSubmit} className="space-y-3" noValidate>
             <Input
               id="onboarding-attach-url"
-              label="Endereço (https://…)"
+              label={t`Endereço (https://…)`}
               type="url"
               inputMode="url"
               autoComplete="url"
@@ -132,10 +136,10 @@ export function AttachmentSheet({ open, onClose, onSubmit, phase }: AttachmentSh
             />
             <div className="flex gap-2">
               <Button type="button" variant="secondary" className="flex-1" disabled={busy} onClick={() => { setError(null); setStep("menu"); }}>
-                Voltar
+                <Trans>Voltar</Trans>
               </Button>
               <Button type="submit" className="flex-1" loading={submitting}>
-                Enviar link
+                <Trans>Enviar link</Trans>
               </Button>
             </div>
           </form>

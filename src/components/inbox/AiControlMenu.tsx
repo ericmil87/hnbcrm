@@ -19,6 +19,8 @@ import {
   type ContactRelation,
 } from "@/lib/contactRelationUi";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface AiControlMenuProps {
   conversationId: Id<"conversations">;
@@ -91,11 +93,13 @@ export function AiControlMenu({
     else controls.openRelationSheet(item === "notCustomer" ? "notCustomer" : "change");
   };
 
+  const quando = followUps?.[0] ? formatFollowUpDueAt(followUps[0].dueAt) : "";
+  const total = followUps?.length ?? 0;
   const followUpText =
     followUps && followUps.length > 0
       ? followUps.length === 1
-        ? `Follow-up da IA: ${formatFollowUpDueAt(followUps[0].dueAt)}`
-        : `${followUps.length} follow-ups da IA`
+        ? t`Follow-up da IA: ${quando}`
+        : t`${total} follow-ups da IA`
       : null;
 
   return (
@@ -106,7 +110,7 @@ export function AiControlMenu({
         onClick={() => setOpen((v) => !v)}
         aria-haspopup="dialog"
         aria-expanded={open}
-        aria-label={`${triggerLabel}. Abrir controles da IA`}
+        aria-label={t`${triggerLabel}. Abrir controles da IA`}
         className={cn(
           "relative inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors hover:bg-surface-overlay md:h-9 md:px-3 md:bg-surface-overlay/60",
           "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
@@ -138,7 +142,7 @@ export function AiControlMenu({
         align="end"
         sheet={isMobile}
         role="dialog"
-        aria-label="Controles da IA"
+        aria-label={t`Controles da IA`}
         className={cn("py-2", !isMobile && "w-72")}
       >
         <div className="flex flex-col">
@@ -174,14 +178,14 @@ export function AiControlMenu({
   );
 }
 
-const ITEM_META: Record<AiMenuItem, { label: string; Icon: typeof Sparkles }> = {
-  assume: { label: "Assumir conversa", Icon: UserRoundCheck },
-  return: { label: "Devolver à IA", Icon: Undo2 },
-  ask: { label: "Pedir resposta sugerida", Icon: Sparkles },
-  turnLead: { label: "Virar lead", Icon: UserCheck },
-  changeType: { label: "Trocar tipo…", Icon: PencilLine },
-  notCustomer: { label: "Não é cliente…", Icon: Home },
-};
+const ITEM_META: Record<AiMenuItem, { label: string; Icon: typeof Sparkles }> = defineCopy(() => ({
+  assume: { label: t`Assumir conversa`, Icon: UserRoundCheck },
+  return: { label: t`Devolver à IA`, Icon: Undo2 },
+  ask: { label: t`Pedir resposta sugerida`, Icon: Sparkles },
+  turnLead: { label: t`Virar lead`, Icon: UserCheck },
+  changeType: { label: t`Trocar tipo…`, Icon: PencilLine },
+  notCustomer: { label: t`Não é cliente…`, Icon: Home },
+}));
 
 /** Rótulo e ícone de um item dos menus da IA (botão da IA e ⋮). */
 export function aiMenuItemMeta(item: AiMenuItem) {

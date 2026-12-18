@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import { Clock, Languages, X } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { formatDateTimeShort } from "@/lib/format";
 
 /* ------------------------------------------------------------------ */
@@ -37,6 +38,7 @@ export function ScheduledPendingRow({
   const progress = (elapsed / total) * 100;
   const remainingMs = Math.max(0, item.scheduledAt - tick);
 
+  /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
   const remainingLabel = (() => {
     const s = Math.ceil(remainingMs / 1000);
     if (s <= 0) return "enviando…";
@@ -46,6 +48,7 @@ export function ScheduledPendingRow({
     const h = Math.floor(m / 60);
     return `em ${h}h${String(m % 60).padStart(2, "0")}`;
   })();
+  /* eslint-enable lingui/no-unlocalized-strings */
 
   return (
     <div className="rounded-lg bg-surface-sunken border border-border overflow-hidden">
@@ -68,7 +71,7 @@ export function ScheduledPendingRow({
             aria-pressed={showAuthored}
             className="shrink-0 rounded-full px-1.5 py-0.5 coarse:min-h-11 text-brand-500 hover:underline"
           >
-            {showAuthored ? "Ver o que será enviado" : "Você escreveu"}
+            {showAuthored ? t`Ver o que será enviado` : t`Você escreveu`}
           </button>
         )}
         {languageNote && (
@@ -82,7 +85,7 @@ export function ScheduledPendingRow({
           type="button"
           onClick={onCancel}
           className="shrink-0 flex items-center justify-center p-1 coarse:min-h-11 coarse:min-w-11 rounded-full text-text-muted hover:text-semantic-error hover:bg-surface-raised transition-colors"
-          aria-label="Cancelar agendamento"
+          aria-label={t`Cancelar agendamento`}
         >
           <X size={12} />
         </button>

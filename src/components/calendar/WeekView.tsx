@@ -3,6 +3,7 @@ import { TimeGrid } from "./TimeGrid";
 import { WEEKDAYS_SHORT } from "./constants";
 import { cn } from "@/lib/utils";
 import { isSameDay, localDateKey, overlapsDay, weekDays } from "@/lib/agendaDates";
+import { Trans } from "@lingui/react/macro";
 
 interface WeekViewEvent {
   _id: string;
@@ -73,7 +74,7 @@ export function WeekView({ weekStart, events, onEventClick, onSlotClick }: WeekV
         <div className="flex border-b border-border bg-surface-raised max-h-16 md:max-h-24 overflow-y-auto">
           <div className="w-10 md:w-14 shrink-0 border-r border-border px-0.5 md:px-1 py-1 md:py-2">
             <div className="text-[8px] md:text-caption text-text-muted font-medium leading-tight">
-              Dia inteiro
+              <Trans>Dia inteiro</Trans>
             </div>
           </div>
           {allDayEventsByDay.map((dayEvents, index) => (

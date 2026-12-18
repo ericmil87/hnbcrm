@@ -3,17 +3,18 @@ import { toast } from "sonner";
 import { Badge } from "@/components/ui/Badge";
 import { Switch } from "@/components/ui/Switch";
 import { usePermissions } from "@/hooks/usePermissions";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-const TITLE = "Transcrever áudios automaticamente";
+const transcriptionTitle = () => t`Transcrever áudios automaticamente`;
 
 /** Apresentação do toggle: sem permissão vira um selo "Ativado/Desativado". */
 export function TranscriptionToggleView({
   checked,
   onToggle,
   canManage,
-  description = "Transcreve os áudios recebidos dos contatos e os enviados pela equipe. A transcrição fica no histórico e o Atendente IA a lê.",
+  description = t`Transcreve os áudios recebidos dos contatos e os enviados pela equipe. A transcrição fica no histórico e o Atendente IA a lê.`,
   busy,
 }: {
   checked: boolean;
@@ -26,13 +27,13 @@ export function TranscriptionToggleView({
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-base p-2.5">
       <div className="min-w-0">
-        <span className="text-sm text-text-primary">{TITLE}</span>
+        <span className="text-sm text-text-primary">{transcriptionTitle()}</span>
         {description && <p className="mt-0.5 text-xs text-text-muted">{description}</p>}
       </div>
       {canManage ? (
-        <Switch checked={checked} onCheckedChange={onToggle} label={TITLE} hideLabel disabled={busy} />
+        <Switch checked={checked} onCheckedChange={onToggle} label={transcriptionTitle()} hideLabel disabled={busy} />
       ) : (
-        <Badge variant={checked ? "success" : "default"}>{checked ? "Ativado" : "Desativado"}</Badge>
+        <Badge variant={checked ? "success" : "default"}>{checked ? t`Ativado` : t`Desativado`}</Badge>
       )}
     </div>
   );
@@ -59,9 +60,9 @@ export function ChannelTranscriptionToggle({
   const onToggle = () => {
     const next = !checked;
     toast.promise(updateChannelConfig({ configId, autoTranscribeAudio: next }), {
-      loading: "Atualizando…",
-      success: next ? "Transcrição automática ativada" : "Transcrição automática desativada",
-      error: "Não foi possível atualizar transcrição automática.",
+      loading: t`Atualizando…`,
+      success: next ? t`Transcrição automática ativada` : t`Transcrição automática desativada`,
+      error: t`Não foi possível atualizar transcrição automática.`,
     });
   };
   return (

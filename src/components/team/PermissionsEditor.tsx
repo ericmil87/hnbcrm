@@ -11,6 +11,8 @@ import {
 } from "../../../convex/lib/permissions";
 import { ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Derivado dos rótulos (fonte única em convex/lib/permissions): categoria nova
 // aparece aqui sozinha — a lista fixa tinha esquecido "Campanhas".
@@ -49,7 +51,7 @@ export function PermissionsEditor({
         <div className="flex items-center gap-2">
           <ShieldCheck size={18} className="text-brand-500" />
           <span className="text-sm font-semibold text-text-primary">
-            Permissões
+            <Trans>Permissões</Trans>
           </span>
         </div>
         {role && !disabled && (
@@ -59,7 +61,7 @@ export function PermissionsEditor({
             size="sm"
             onClick={handleResetToDefaults}
           >
-            Restaurar padrão
+            <Trans>Restaurar padrão</Trans>
           </Button>
         )}
       </div>
@@ -68,10 +70,10 @@ export function PermissionsEditor({
         {/* Header */}
         <div className="hidden md:grid md:grid-cols-[180px_1fr] bg-surface-sunken border-b border-border px-4 py-2.5">
           <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
-            Categoria
+            <Trans>Categoria</Trans>
           </span>
           <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
-            Nível de acesso
+            <Trans>Nível de acesso</Trans>
           </span>
         </div>
 

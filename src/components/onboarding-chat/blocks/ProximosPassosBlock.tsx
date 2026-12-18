@@ -1,6 +1,8 @@
 import type { ComponentType } from "react";
 import { Link } from "react-router";
 import { ExternalLink, Footprints, Headset, MessageCircle, UserPlus, Users } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { buttonClassName } from "@/components/ui/Button";
 import { communityUrl } from "@/lib/communityLink";
 import { contactHref } from "@/lib/contactHref";
@@ -17,32 +19,32 @@ interface StepCopy {
   icon: ComponentType<{ className?: string; "aria-hidden"?: boolean | "true" | "false" }>;
 }
 
-const COPY: Record<StepId, StepCopy> = {
+const COPY: Record<StepId, StepCopy> = defineCopy(() => ({
   conectar_whatsapp: {
-    title: "Conectar o WhatsApp",
-    hint: "É por onde os seus clientes falam com você.",
-    action: "Conectar número",
+    title: t`Conectar o WhatsApp`,
+    hint: t`É por onde os seus clientes falam com você.`,
+    action: t`Conectar número`,
     icon: MessageCircle,
   },
   convidar_equipe: {
-    title: "Convidar a equipe",
-    hint: "Quem atende junto com o atendente entra aqui.",
-    action: "Convidar pessoas",
+    title: t`Convidar a equipe`,
+    hint: t`Quem atende junto com o atendente entra aqui.`,
+    action: t`Convidar pessoas`,
     icon: UserPlus,
   },
   comunidade: {
-    title: "Entrar na comunidade",
-    hint: "Tire dúvidas e veja como outros negócios usam.",
-    action: "Abrir a comunidade",
+    title: t`Entrar na comunidade`,
+    hint: t`Tire dúvidas e veja como outros negócios usam.`,
+    action: t`Abrir a comunidade`,
     icon: Users,
   },
   consultoria: {
-    title: "Pedir uma consultoria",
-    hint: "Se preferir ajuda para montar tudo com a gente.",
-    action: "Falar com a gente",
+    title: t`Pedir uma consultoria`,
+    hint: t`Se preferir ajuda para montar tudo com a gente.`,
+    action: t`Falar com a gente`,
     icon: Headset,
   },
-};
+}));
 
 export interface ProximosPassosViewProps {
   steps: readonly { id: StepId }[];
@@ -57,8 +59,8 @@ export interface ProximosPassosViewProps {
 export function ProximosPassosView({ steps, note, compact, communityHref, consultoriaHref }: ProximosPassosViewProps) {
   const known = steps.filter((s) => Object.prototype.hasOwnProperty.call(COPY, s.id) && (s.id !== "comunidade" || communityHref));
   return (
-    <BlockCard title="Próximos passos" icon={Footprints} note={compact ? undefined : note}>
-      <ul className="space-y-2" aria-label="Próximos passos">
+    <BlockCard title={t`Próximos passos`} icon={Footprints} note={compact ? undefined : note}>
+      <ul className="space-y-2" aria-label={t`Próximos passos`}>
         {known.map((s) => {
           const c = COPY[s.id];
           const Icon = c.icon;

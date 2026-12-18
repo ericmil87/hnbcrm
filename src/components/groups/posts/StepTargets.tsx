@@ -9,6 +9,8 @@ import { Input } from "@/components/ui/Input";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { GroupChatDoc } from "@/components/inbox/types";
 import { MAX_POST_TARGETS } from "../../../../convex/lib/groupPostCore";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -49,6 +51,7 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
   }, [eligible, draft.groupChatIds]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const capReached = draft.groupChatIds.length >= MAX_POST_TARGETS;
+  const selectedCount = draft.groupChatIds.length;
 
   const toggle = (groupChatId: string) => {
     setDraft((prev) => {
@@ -68,8 +71,8 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
   return (
     <div className="space-y-5">
       <Input
-        label="Nome da publicação"
-        placeholder="Ex.: Mensagem do dia"
+        label={t`Nome da publicação`}
+        placeholder={t`Ex.: Mensagem do dia`}
         value={draft.name}
         maxLength={120}
         onChange={(e) => setDraft((prev) => ({ ...prev, name: e.target.value }))}
@@ -77,20 +80,20 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
 
       <div>
         <div className="mb-2 flex flex-wrap items-baseline justify-between gap-2">
-          <h3 className="text-sm font-medium text-text-primary">Onde publicar</h3>
+          <h3 className="text-sm font-medium text-text-primary"><Trans>Onde publicar</Trans></h3>
           <span className="text-xs text-text-muted tabular-nums">
-            {draft.groupChatIds.length} de {MAX_POST_TARGETS} grupos
+            <Trans>{selectedCount} de {MAX_POST_TARGETS} grupos</Trans>
           </span>
         </div>
 
         {groups === undefined ? (
-          <p className="text-sm text-text-muted">Carregando grupos…</p>
+          <p className="text-sm text-text-muted"><Trans>Carregando grupos…</Trans></p>
         ) : eligible.length === 0 ? (
           <EmptyState
             icon={Users}
-            title="Nenhum grupo acompanhado"
-            description="Uma publicação só pode ir para grupos que o CRM acompanha. Comece a acompanhar um grupo na aba Grupos."
-            action={{ label: "Ver grupos", onClick: onGoToGroups }}
+            title={t`Nenhum grupo acompanhado`}
+            description={t`Uma publicação só pode ir para grupos que o CRM acompanha. Comece a acompanhar um grupo na aba Grupos.`}
+            action={{ label: t`Ver grupos`, onClick: onGoToGroups }}
           />
         ) : (
           <div className="space-y-4">
@@ -103,31 +106,32 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
                 <div key={channelId} className="rounded-card border border-border bg-surface-raised">
                   <div className="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
                     <span className="text-sm font-medium text-text-primary">
-                      {info?.displayName ?? "Número por QR code"}
+                      {info?.displayName ?? t`Número por QR code`}
                     </span>
                     {connected ? (
                       <Badge variant="success">
                         <span className="inline-flex items-center gap-1">
-                          <Wifi size={10} /> conectado
+                          <Wifi size={10} /> <Trans>conectado</Trans>
                         </span>
                       </Badge>
                     ) : (
                       <Badge variant="warning">
                         <span className="inline-flex items-center gap-1">
-                          <WifiOff size={10} /> {info?.bridgeSessionState ?? "sem sessão"}
+                          <WifiOff size={10} /> {info?.bridgeSessionState ?? t`sem sessão`}
                         </span>
                       </Badge>
                     )}
-                    {groupsOff && <Badge variant="error">grupos desligados</Badge>}
+                    {groupsOff && <Badge variant="error"><Trans>grupos desligados</Trans></Badge>}
                     {channelLocked && (
                       <span className="ml-auto inline-flex items-center gap-1 text-caption text-text-muted">
-                        <Lock size={11} /> outro número já escolhido
+                        <Lock size={11} /> <Trans>outro número já escolhido</Trans>
                       </span>
                     )}
                   </div>
                   <ul className="divide-y divide-border">
                     {list.map((group) => {
                       const isSelected = selected.has(group._id);
+                      const memberCount = group.participantsCount;
                       const disabled =
                         channelLocked || groupsOff || (capReached && !isSelected);
                       return (
@@ -140,16 +144,19 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
                             label={
                               <span className="flex flex-wrap items-center gap-1.5">
                                 <span className="font-medium text-text-primary">{group.subject}</span>
-                                {group.isAnnounce && <Badge variant="warning">só admin publica</Badge>}
+                                {group.isAnnounce && <Badge variant="warning"><Trans>só admin publica</Trans></Badge>}
                                 {group.isAnnounce && !group.weAreAdmin && (
-                                  <Badge variant="error">não somos admin</Badge>
+                                  <Badge variant="error"><Trans>não somos admin</Trans></Badge>
                                 )}
                               </span>
                             }
                             description={
                               <span className="text-xs text-text-muted">
-                                {group.participantsCount} membro
-                                {group.participantsCount === 1 ? "" : "s"}
+                                {memberCount === 1 ? (
+                                  <Trans>{memberCount} membro</Trans>
+                                ) : (
+                                  <Trans>{memberCount} membros</Trans>
+                                )}
                               </span>
                             }
                           />
@@ -165,12 +172,11 @@ export function StepTargets({ draft, setDraft, groups, channels, onGoToGroups }:
 
         {capReached && (
           <p className="mt-2 text-xs text-semantic-warning">
-            Teto de {MAX_POST_TARGETS} grupos por publicação. Crie outra publicação para o resto.
+            <Trans>Teto de {MAX_POST_TARGETS} grupos por publicação. Crie outra publicação para o resto.</Trans>
           </p>
         )}
         <p className="mt-2 text-xs text-text-muted">
-          Um grupo com "só admin publica" precisa que o seu número seja administrador — senão o
-          WhatsApp recusa a mensagem na hora do disparo.
+          <Trans>Um grupo com "só admin publica" precisa que o seu número seja administrador — senão o WhatsApp recusa a mensagem na hora do disparo.</Trans>
         </p>
       </div>
     </div>

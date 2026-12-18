@@ -3,6 +3,7 @@
  * preço; aqui só os limites do stepper e a dica de "outro plano compensa" (catálogo em `convex/lib/plans`).
  */
 import { EXTRA_CHANNEL_BRL, GROUPS_ADDON_BRL, PLANS, type PlanKey } from "../../convex/lib/plans";
+import { t } from "@lingui/core/macro";
 
 /** Teto de exibição do stepper quando o plano não tem teto de canais extra. */
 export const UNCAPPED_EXTRA_STEPPER_MAX = 20;
@@ -27,18 +28,22 @@ export function clampExtraChannels(plan: PlanKey, extra: number): number {
   return Math.min(maxExtra, Math.max(0, Math.floor(extra)));
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
 const noun = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /** "3 canais (1 incluído + 2 extras)" */
 export function channelsSummaryText(plan: PlanKey, extra: number): string {
   const { included } = channelStepperBounds(plan);
   const total = included + extra;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   if (extra === 0) return `${noun(total, "canal", "canais")} (${total === 1 ? "incluído" : "todos incluídos"})`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   return `${noun(total, "canal", "canais")} (${included} ${included === 1 ? "incluído" : "incluídos"} + ${noun(extra, "extra", "extras")})`;
 }
 
 export function extraChannelsCostText(extra: number): string {
-  return extra === 0 ? "Sem custo extra" : `+ R$ ${extra * EXTRA_CHANNEL_BRL}/mês (R$ ${EXTRA_CHANNEL_BRL} por canal extra)`;
+  const custo = extra * EXTRA_CHANNEL_BRL;
+  return extra === 0 ? t`Sem custo extra` : t`+ R$ ${custo}/mês (R$ ${EXTRA_CHANNEL_BRL} por canal extra)`;
 }
 
 function monthlyListBrl(plan: PlanKey, extra: number, groupsAddon: boolean): number {
@@ -69,9 +74,14 @@ export function cheaperPlanHint(
   }
   if (!best) return null;
   const diff = current - best.price;
+  const nomePlano = PLANS[best.plan].label;
+  const preco = best.price;
   return {
     plan: best.plan,
-    text: `O plano ${PLANS[best.plan].label} comporta ${needed} canais por R$ ${best.price}/mês, ${diff === 0 ? "o mesmo valor" : `R$ ${diff} a menos`}.`,
+    text:
+      diff === 0
+        ? t`O plano ${nomePlano} comporta ${needed} canais por R$ ${preco}/mês, o mesmo valor.`
+        : t`O plano ${nomePlano} comporta ${needed} canais por R$ ${preco}/mês, R$ ${diff} a menos.`,
   };
 }
 
