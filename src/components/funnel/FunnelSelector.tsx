@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMemo } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -54,44 +56,45 @@ export function useFunnelBoardMenus({
   const handleUnarchive = async (boardId: Id<"boards">) => {
     try {
       await unarchiveBoard({ boardId });
-      toast.success("Funil restaurado");
+      toast.success(t`Funil restaurado`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível restaurar o funil.");
+      toast.error(error instanceof Error ? error.message : t`Não foi possível restaurar o funil.`);
     }
   };
 
-  const archivedItems: MenuItem[] = archivedBoards.flatMap<MenuItem>((board) =>
-        board.deletionStartedAt
-          ? [{ id: `${board._id}-deleting`, label: `${board.name} (excluindo…)`, disabled: true, onSelect: () => {} }]
+  const archivedItems: MenuItem[] = archivedBoards.flatMap<MenuItem>((board) => {
+    const nomeFunil = board.name;
+    return board.deletionStartedAt
+          ? [{ id: `${board._id}-deleting`, label: t`${nomeFunil} (excluindo…)`, disabled: true, onSelect: () => {} }]
           : [
               {
                 id: `${board._id}-restore`,
-                label: `Restaurar ${board.name}`,
+                label: t`Restaurar ${nomeFunil}`,
                 icon: <ArchiveRestore size={16} aria-hidden="true" className="shrink-0" />,
                 onSelect: () => void handleUnarchive(board._id),
               },
               {
                 id: `${board._id}-delete`,
-                label: `Excluir ${board.name}`,
+                label: t`Excluir ${nomeFunil}`,
                 icon: <Trash2 size={16} aria-hidden="true" className="shrink-0" />,
                 danger: true,
                 onSelect: () => onOpenDialog({ kind: "deleteBoard", board: { _id: board._id, name: board.name } }),
               },
-            ]
-  );
+            ];
+  });
 
   const settingsItems: MenuItem[] = [
-    { id: "edit", label: "Editar funil", onSelect: () => onOpenDialog({ kind: "editBoard" }) },
-    { id: "stages", label: "Gerenciar etapas", onSelect: () => onOpenDialog({ kind: "manageStages" }) },
+    { id: "edit", label: t`Editar funil`, onSelect: () => onOpenDialog({ kind: "editBoard" }) },
+    { id: "stages", label: t`Gerenciar etapas`, onSelect: () => onOpenDialog({ kind: "manageStages" }) },
     {
       id: "archive",
-      label: "Arquivar funil",
+      label: t`Arquivar funil`,
       icon: <Archive size={16} aria-hidden="true" className="shrink-0" />,
       onSelect: () => onOpenDialog({ kind: "archiveBoard" }),
     },
     {
       id: "delete",
-      label: "Excluir funil",
+      label: t`Excluir funil`,
       danger: true,
       onSelect: () => {
         if (selectedBoard) {
@@ -122,9 +125,10 @@ export function FunnelSelector({
     () => [
       ...boards.map((board) => {
         const count = leadCountByBoard.get(board._id);
+        const nomeFunil = board.name;
         return {
           id: board._id,
-          label: count ? `${board.name} (${count})` : board.name,
+          label: count ? t`${nomeFunil} (${count})` : board.name,
           icon:
             board._id === selectedBoardId ? (
               <Check size={16} aria-hidden="true" className="shrink-0 text-brand-500" />
@@ -147,7 +151,7 @@ export function FunnelSelector({
 
   const boardMenu = (
     <Menu
-      ariaLabel="Funis"
+      ariaLabel={t`Funis`}
       align="start"
       items={boardItems}
       trigger={(props, { open }) => (
@@ -173,13 +177,13 @@ export function FunnelSelector({
 
       {archivedBoards.length > 0 && (
         <Menu
-          ariaLabel="Funis arquivados"
+          ariaLabel={t`Funis arquivados`}
           align="start"
           items={archivedItems}
           trigger={(props) => (
-            <Button {...props} type="button" variant="secondary" aria-label="Funis arquivados">
+            <Button {...props} type="button" variant="secondary" aria-label={t`Funis arquivados`}>
               <Archive size={16} aria-hidden="true" />
-              Arquivados
+              <Trans>Arquivados</Trans>
               <span className="text-xs font-normal tabular-nums text-text-muted">({archivedBoards.length})</span>
             </Button>
           )}
@@ -188,10 +192,10 @@ export function FunnelSelector({
 
       {selectedBoardId && (
         <Menu
-          ariaLabel="Configurações do funil"
+          ariaLabel={t`Configurações do funil`}
           items={settingsItems}
           trigger={(props) => (
-            <Button {...props} type="button" variant="secondary" iconOnly aria-label="Configurações do funil">
+            <Button {...props} type="button" variant="secondary" iconOnly aria-label={t`Configurações do funil`}>
               <Settings2 size={20} aria-hidden="true" />
             </Button>
           )}
@@ -207,7 +211,7 @@ export function FunnelSelector({
           className="ml-auto whitespace-nowrap"
         >
           <Plus size={20} aria-hidden="true" />
-          Criar lead
+          <Trans>Criar lead</Trans>
         </Button>
       )}
     </div>

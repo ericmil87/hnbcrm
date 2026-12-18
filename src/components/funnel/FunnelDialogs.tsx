@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -51,6 +53,7 @@ interface FunnelDialogsProps {
   onClearPendingClose: () => void;
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 const DEFAULT_STAGES = [
   { name: "Novo Lead", color: "#71717A" },
   { name: "Qualificado", color: "#3B82F6" },
@@ -58,6 +61,7 @@ const DEFAULT_STAGES = [
   { name: "Negociação", color: "#FB923C" },
   { name: "Fechado", color: "#22C55E", isClosedWon: true },
 ];
+/* eslint-enable lingui/no-unlocalized-strings */
 
 function CreateBoardModal({
   organizationId,
@@ -85,9 +89,9 @@ function CreateBoardModal({
           stages: DEFAULT_STAGES,
         }),
         {
-          loading: "Criando funil…",
-          success: "Funil criado",
-          error: "Não foi possível criar o funil.",
+          loading: t`Criando funil…`,
+          success: t`Funil criado`,
+          error: t`Não foi possível criar o funil.`,
         }
       );
       onClose();
@@ -97,17 +101,17 @@ function CreateBoardModal({
   };
 
   return (
-    <Modal open onClose={onClose} title="Novo funil">
+    <Modal open onClose={onClose} title={t`Novo funil`}>
       <form onSubmit={handleCreateBoard} className="space-y-4">
         <div>
           <label htmlFor="funnel-new-name" className="block text-[13px] font-medium text-text-secondary mb-1">
-            Nome <span className="text-semantic-error">*</span>
+            <Trans>Nome <span className="text-semantic-error">*</span></Trans>
           </label>
           <input
             id="funnel-new-name"
             type="text"
             name="name"
-            placeholder="ex: Vendas B2B"
+            placeholder={t`ex: Vendas B2B`}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
             autoFocus
@@ -116,7 +120,7 @@ function CreateBoardModal({
         </div>
         <div>
           <label htmlFor="funnel-new-color" className="block text-[13px] font-medium text-text-secondary mb-1">
-            Cor
+            <Trans>Cor</Trans>
           </label>
           <input
             id="funnel-new-color"
@@ -127,14 +131,14 @@ function CreateBoardModal({
           />
         </div>
         <div className="text-xs text-text-muted bg-surface-sunken p-3 rounded-field">
-          Etapas padrão: Novo Lead, Qualificado, Proposta, Negociação, Fechado
+          <Trans>Etapas padrão: Novo Lead, Qualificado, Proposta, Negociação, Fechado</Trans>
         </div>
         <div className="flex gap-2 pt-2">
           <Button type="button" onClick={onClose} variant="secondary" size="md" className="flex-1">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="submit" variant="primary" size="md" className="flex-1">
-            Criar
+            <Trans>Criar</Trans>
           </Button>
         </div>
       </form>
@@ -169,10 +173,10 @@ function BulkDeleteLeadsModal({
       });
       const size_bucket = sizeBucket(count);
       if (size_bucket) track("leads_bulk_action", { action: "delete", size_bucket });
-      toast.success(`${count} lead${count === 1 ? "" : "s"} excluído${count === 1 ? "" : "s"} permanentemente`);
+      toast.success(count === 1 ? t`${count} lead excluído permanentemente` : t`${count} leads excluídos permanentemente`);
       onDeleted();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível excluir os leads.");
+      toast.error(error instanceof Error ? error.message : t`Não foi possível excluir os leads.`);
     } finally {
       setDeleting(false);
     }
@@ -184,24 +188,23 @@ function BulkDeleteLeadsModal({
       onClose={() => {
         if (!deleting) onClose();
       }}
-      title="Excluir leads"
+      title={t`Excluir leads`}
     >
       <div className="space-y-4">
         <p className="text-sm text-text-secondary leading-relaxed">
-          Excluir permanentemente {count} lead{count === 1 ? "" : "s"}? Conversas, mensagens e documentos
-          desses leads também serão excluídos. Os dados permanecem no histórico de alterações.
+          {count === 1 ? <Trans>Excluir permanentemente {count} lead? Conversas, mensagens e documentos desses leads também serão excluídos. Os dados permanecem no histórico de alterações.</Trans> : <Trans>Excluir permanentemente {count} leads? Conversas, mensagens e documentos desses leads também serão excluídos. Os dados permanecem no histórico de alterações.</Trans>}
         </p>
         <Checkbox
           checked={deleteContacts}
           onChange={(e) => setDeleteContacts(e.target.checked)}
-          label="Excluir contatos vinculados sem outros leads"
+          label={t`Excluir contatos vinculados sem outros leads`}
         />
         <div className="flex gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1" disabled={deleting}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="button" variant="danger" onClick={handleDelete} className="flex-1" disabled={deleting}>
-            {deleting ? "Excluindo…" : "Excluir permanentemente"}
+            {deleting ? <Trans>Excluindo…</Trans> : <Trans>Excluir permanentemente</Trans>}
           </Button>
         </div>
       </div>
@@ -231,12 +234,14 @@ export function FunnelDialogs({
     if (!selectedBoardId) return;
     try {
       await archiveBoard({ boardId: selectedBoardId });
-      toast.success("Funil arquivado");
+      toast.success(t`Funil arquivado`);
       onBoardArchived();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível arquivar o funil.");
+      toast.error(error instanceof Error ? error.message : t`Não foi possível arquivar o funil.`);
     }
   };
+
+  const nomeFunil = selectedBoard?.name ?? "";
 
   return (
     <>
@@ -260,9 +265,9 @@ export function FunnelDialogs({
         open={dialog?.kind === "archiveBoard"}
         onClose={onCloseDialog}
         onConfirm={handleArchiveBoard}
-        title="Arquivar funil"
-        description={`O funil "${selectedBoard?.name ?? ""}" e seus leads somem das listas ativas, mas continuam salvos e podem ser restaurados a qualquer momento.`}
-        confirmLabel="Arquivar"
+        title={t`Arquivar funil`}
+        description={t`O funil "${nomeFunil}" e seus leads somem das listas ativas, mas continuam salvos e podem ser restaurados a qualquer momento.`}
+        confirmLabel={t`Arquivar`}
       />
 
       {dialog?.kind === "deleteBoard" && (
@@ -292,7 +297,7 @@ export function FunnelDialogs({
         }}
         title={pendingBulk?.title ?? ""}
         description={pendingBulk?.description}
-        confirmLabel="Confirmar"
+        confirmLabel={t`Confirmar`}
       />
 
       {/* Motivo de fechamento ao soltar numa etapa Ganho/Perdido */}

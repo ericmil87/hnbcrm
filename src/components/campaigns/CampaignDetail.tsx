@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useState } from "react";
 import { useMutation, usePaginatedQuery, useQuery, type PaginatedQueryReference } from "convex/react";
 import { useNavigate } from "react-router";
@@ -56,13 +59,13 @@ interface CampaignDetailProps {
   onDuplicated: (campaignId: Id<"campaigns">) => void;
 }
 
-const AUDIENCE_SOURCE_LABELS: Record<string, string> = {
-  segment: "Segmento",
-  import: "Importado",
-  manual: "Manual",
-  groups: "Grupos de WhatsApp (a sala)",
-  group_members: "Membros de grupos (privado, 1 a 1)",
-};
+const AUDIENCE_SOURCE_LABELS: Record<string, string> = defineCopy(() => ({
+  segment: tr`Segmento`,
+  import: tr`Importado`,
+  manual: tr`Manual`,
+  groups: tr`Grupos de WhatsApp (a sala)`,
+  group_members: tr`Membros de grupos (privado, 1 a 1)`,
+}));
 
 export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, onDuplicated }: CampaignDetailProps) {
   const navigate = useNavigate();
@@ -88,7 +91,7 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
       await fn();
       toast.success(label);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível concluir a ação."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível concluir a ação.`));
     } finally {
       setBusy(false);
     }
@@ -96,7 +99,7 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
 
   if (campaign === undefined || report === undefined) {
     return (
-      <SlideOver open onClose={onClose} title="Campanha" className="md:w-[720px] lg:w-[980px]">
+      <SlideOver open onClose={onClose} title={tr`Campanha`} className="md:w-[720px] lg:w-[980px]">
         <div className="flex justify-center py-16">
           <Spinner size="lg" />
         </div>
@@ -105,8 +108,8 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
   }
   if (campaign === null) {
     return (
-      <SlideOver open onClose={onClose} title="Campanha" className="md:w-[720px]">
-        <p className="p-6 text-sm text-text-muted">Campanha não encontrada.</p>
+      <SlideOver open onClose={onClose} title={tr`Campanha`} className="md:w-[720px]">
+        <p className="p-6 text-sm text-text-muted"><Trans>Campanha não encontrada.</Trans></p>
       </SlideOver>
     );
   }
@@ -115,6 +118,12 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
   const isRunning = campaign.status === "running" || campaign.status === "scheduled";
   const isPaused = campaign.status === "paused";
   const canEditDraft = campaign.status === "draft" && canManage;
+  const processedLabel = (s.total - s.pending - s.queued).toLocaleString("pt-BR");
+  const totalLabel = s.total.toLocaleString("pt-BR");
+  const templateName = String(campaign.content.template?.name);
+  const variantCount = campaign.content.variants.length;
+  const creatorLabel = campaign.creatorName ?? "—";
+  const createdLabel = formatDateTime(campaign.createdAt);
 
   return (
     <SlideOver
@@ -129,22 +138,22 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
         <div className="flex items-center gap-2 flex-wrap">
           {canEditDraft && (
             <Button size="sm" onClick={() => onEdit(campaign._id)}>
-              <Pencil size={14} /> Continuar rascunho
+              <Pencil size={14} /> <Trans>Continuar rascunho</Trans>
             </Button>
           )}
           {isRunning && canManage && (
-            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run("Campanha pausada", () => pause({ campaignId }))}>
-              <Pause size={14} /> Pausar
+            <Button size="sm" variant="secondary" disabled={busy} onClick={() => void run(tr`Campanha pausada`, () => pause({ campaignId }))}>
+              <Pause size={14} /> <Trans>Pausar</Trans>
             </Button>
           )}
           {isPaused && canManage && (
-            <Button size="sm" disabled={busy} onClick={() => void run("Campanha retomada", () => resume({ campaignId }))}>
-              <Play size={14} /> Retomar
+            <Button size="sm" disabled={busy} onClick={() => void run(tr`Campanha retomada`, () => resume({ campaignId }))}>
+              <Play size={14} /> <Trans>Retomar</Trans>
             </Button>
           )}
           {(isRunning || isPaused) && canFull && (
             <Button size="sm" variant="ghost" disabled={busy} onClick={() => setConfirmCancel(true)} className="text-semantic-error">
-              <XCircle size={14} /> Cancelar
+              <XCircle size={14} /> <Trans>Cancelar</Trans>
             </Button>
           )}
           {(campaign.status === "completed" || campaign.status === "paused" || campaign.status === "canceled") && canManage && s.failed + s.skipped > 0 && (
@@ -153,13 +162,13 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
               variant="secondary"
               disabled={busy}
               onClick={() =>
-                void run("Falhas reenfileiradas", async () => {
+                void run(tr`Falhas reenfileiradas`, async () => {
                   const r = await retryFailed({ campaignId });
-                  if (r.requeued === 0) throw new Error("Nenhuma falha elegível para reenvio agora");
+                  if (r.requeued === 0) throw new Error(tr`Nenhuma falha elegível para reenvio agora`);
                 })
               }
             >
-              <RotateCcw size={14} /> Reenviar falhas elegíveis
+              <RotateCcw size={14} /> <Trans>Reenviar falhas elegíveis</Trans>
             </Button>
           )}
           {canManage && (
@@ -168,13 +177,13 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
               variant="ghost"
               disabled={busy}
               onClick={() =>
-                void run("Campanha duplicada como rascunho", async () => {
+                void run(tr`Campanha duplicada como rascunho`, async () => {
                   const id = await duplicate({ campaignId });
                   onDuplicated(id);
                 })
               }
             >
-              <Copy size={14} /> Duplicar
+              <Copy size={14} /> <Trans>Duplicar</Trans>
             </Button>
           )}
         </div>
@@ -184,12 +193,12 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
           <div className="flex items-start gap-2.5 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3.5">
             <AlertTriangle size={18} className="shrink-0 text-semantic-warning mt-0.5" />
             <div className="flex-1 min-w-0">
-              <p className="text-sm font-medium text-text-primary">Pausada automaticamente</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Pausada automaticamente</Trans></p>
               <p className="text-sm text-text-secondary">{campaign.pausedReason}</p>
             </div>
             {isPaused && canManage && (
-              <Button size="sm" onClick={() => void run("Campanha retomada", () => resume({ campaignId }))} disabled={busy}>
-                Retomar
+              <Button size="sm" onClick={() => void run(tr`Campanha retomada`, () => resume({ campaignId }))} disabled={busy}>
+                <Trans>Retomar</Trans>
               </Button>
             )}
           </div>
@@ -202,7 +211,7 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
         <div>
           <div className="flex items-center justify-between text-xs text-text-muted mb-1">
             <span>
-              {(s.total - s.pending - s.queued).toLocaleString("pt-BR")} de {s.total.toLocaleString("pt-BR")} processados
+              <Trans>{processedLabel} de {totalLabel} processados</Trans>
             </span>
             <span className="tabular-nums">{formatPercent(report.progress)}</span>
           </div>
@@ -213,18 +222,18 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
 
         {/* Tiles */}
         <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-          <Tile label="Enviadas" value={report.dispatched} />
-          <Tile label="Entregues" value={s.delivered + s.read + s.replied} sub={formatPercent(report.rates.delivered)} tone="success" />
-          <Tile label="Lidas" value={s.read + s.replied} sub={formatPercent(report.rates.read)} tone="success" />
-          <Tile label="Responderam" value={s.replied} sub={formatPercent(report.rates.replied)} tone="brand" />
-          <Tile label="Falhas" value={s.failed} sub={formatPercent(report.rates.failed)} tone={s.failed > 0 ? "error" : undefined} />
-          <Tile label="Descadastrados" value={s.optedOut} sub={formatPercent(report.rates.optedOut)} tone={s.optedOut > 0 ? "warning" : undefined} />
-          <Tile label="Pulados" value={s.skipped} tone={s.skipped > 0 ? "warning" : undefined} />
-          <Tile label="Custo" value={campaign.provider === "bridge" ? "—" : formatUsd(report.estimatedCostUsd)} />
+          <Tile label={tr`Enviadas`} value={report.dispatched} />
+          <Tile label={tr`Entregues`} value={s.delivered + s.read + s.replied} sub={formatPercent(report.rates.delivered)} tone="success" />
+          <Tile label={tr`Lidas`} value={s.read + s.replied} sub={formatPercent(report.rates.read)} tone="success" />
+          <Tile label={tr`Responderam`} value={s.replied} sub={formatPercent(report.rates.replied)} tone="brand" />
+          <Tile label={tr`Falhas`} value={s.failed} sub={formatPercent(report.rates.failed)} tone={s.failed > 0 ? "error" : undefined} />
+          <Tile label={tr`Descadastrados`} value={s.optedOut} sub={formatPercent(report.rates.optedOut)} tone={s.optedOut > 0 ? "warning" : undefined} />
+          <Tile label={tr`Pulados`} value={s.skipped} tone={s.skipped > 0 ? "warning" : undefined} />
+          <Tile label={tr`Custo`} value={campaign.provider === "bridge" ? "—" : formatUsd(report.estimatedCostUsd)} />
         </div>
         {(s.optedOut > 0 || s.failed > 0) && (
           <p className="text-xs text-text-muted">
-            Descadastros e bloqueios são os indicadores que antecedem uma restrição do número — se subirem, pause e revise a lista antes de continuar.
+            <Trans>Descadastros e bloqueios são os indicadores que antecedem uma restrição do número — se subirem, pause e revise a lista antes de continuar.</Trans>
           </p>
         )}
 
@@ -232,10 +241,10 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
         {(Object.keys(report.errorBreakdown).length > 0 || Object.keys(report.skipBreakdown).length > 0) && (
           <div className="grid gap-3 md:grid-cols-2">
             {Object.keys(report.errorBreakdown).length > 0 && (
-              <Breakdown title="Falhas por motivo" entries={report.errorBreakdown} labels={ERROR_CODE_LABELS} />
+              <Breakdown title={tr`Falhas por motivo`} entries={report.errorBreakdown} labels={ERROR_CODE_LABELS} />
             )}
             {Object.keys(report.skipBreakdown).length > 0 && (
-              <Breakdown title="Pulados por motivo" entries={report.skipBreakdown} labels={SKIP_REASON_LABELS} />
+              <Breakdown title={tr`Pulados por motivo`} entries={report.skipBreakdown} labels={SKIP_REASON_LABELS} />
             )}
           </div>
         )}
@@ -244,18 +253,18 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
         {report.byGroup.length > 0 && (
           <div className="rounded-lg border border-border bg-surface-sunken p-4">
             <p className="text-sm font-medium text-text-primary mb-2">
-              {campaign.audience.source === "groups" ? "Por grupo" : "Por grupo de origem"}
+              {campaign.audience.source === "groups" ? <Trans>Por grupo</Trans> : <Trans>Por grupo de origem</Trans>}
             </p>
             <div className="overflow-x-auto">
               <table className="w-full text-xs">
                 <thead className="text-text-muted">
                   <tr className="text-left">
-                    <th className="py-1 pr-2 font-medium">Grupo</th>
-                    <th className="py-1 px-2 font-medium text-right">Enviadas</th>
-                    <th className="py-1 px-2 font-medium text-right">Entregues</th>
-                    <th className="py-1 px-2 font-medium text-right">Lidas</th>
-                    <th className="py-1 px-2 font-medium text-right">Responderam</th>
-                    <th className="py-1 pl-2 font-medium text-right">Na fila</th>
+                    <th className="py-1 pr-2 font-medium"><Trans>Grupo</Trans></th>
+                    <th className="py-1 px-2 font-medium text-right"><Trans>Enviadas</Trans></th>
+                    <th className="py-1 px-2 font-medium text-right"><Trans>Entregues</Trans></th>
+                    <th className="py-1 px-2 font-medium text-right"><Trans>Lidas</Trans></th>
+                    <th className="py-1 px-2 font-medium text-right"><Trans>Responderam</Trans></th>
+                    <th className="py-1 pl-2 font-medium text-right"><Trans>Na fila</Trans></th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-border">
@@ -274,7 +283,7 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
             </div>
             {campaign.audience.source === "group_members" && (
               <p className="mt-2 text-caption text-text-muted">
-                O envio é espalhado em dias respeitando o teto por grupo — a coluna "Na fila" cai a cada dia.
+                <Trans>O envio é espalhado em dias respeitando o teto por grupo — a coluna "Na fila" cai a cada dia.</Trans>
               </p>
             )}
           </div>
@@ -282,22 +291,22 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
 
         {/* Config */}
         <div className="rounded-lg border border-border bg-surface-sunken p-4 text-sm space-y-1.5">
-          <Row label="Canal" value={`${campaign.channel?.displayName ?? "—"} · ${PROVIDER_LABELS[campaign.provider]}`} />
-          <Row label="Público" value={AUDIENCE_SOURCE_LABELS[campaign.audience.source] ?? campaign.audience.source} />
-          <Row label="Mensagem" value={campaign.content.kind === "template" ? `Template «${campaign.content.template?.name}»` : `${campaign.content.variants.length} variante(s)`} />
-          <Row label="Limites" value={`${pacingSummary(campaign.pacing)}${campaign.safeMode ? " · modo seguro" : " · OVERRIDE"}`} />
-          <Row label="Janela" value={scheduleSummary(campaign.schedule)} />
-          {campaign.tierAtLaunch && <Row label="Tier no lançamento" value={campaign.tierAtLaunch} />}
-          {campaign.targetBoardName && <Row label="Leads novos em" value={`${campaign.targetBoardName}${campaign.targetStageName ? ` → ${campaign.targetStageName}` : ""}`} />}
-          <Row label="Criada por" value={`${campaign.creatorName ?? "—"} em ${formatDateTime(campaign.createdAt)}`} />
-          {campaign.startedAt && <Row label="Lançada" value={formatDateTime(campaign.startedAt)} />}
-          {campaign.completedAt && <Row label="Concluída" value={formatDateTime(campaign.completedAt)} />}
+          <Row label={tr`Canal`} value={`${campaign.channel?.displayName ?? "—"} · ${PROVIDER_LABELS[campaign.provider]}`} />
+          <Row label={tr`Público`} value={AUDIENCE_SOURCE_LABELS[campaign.audience.source] ?? campaign.audience.source} />
+          <Row label={tr`Mensagem`} value={campaign.content.kind === "template" ? tr`Template «${templateName}»` : tr`${variantCount} variante(s)`} />
+          <Row label={tr`Limites`} value={`${pacingSummary(campaign.pacing)}${campaign.safeMode ? tr` · modo seguro` : tr` · OVERRIDE`}`} />
+          <Row label={tr`Janela`} value={scheduleSummary(campaign.schedule)} />
+          {campaign.tierAtLaunch && <Row label={tr`Tier no lançamento`} value={campaign.tierAtLaunch} />}
+          {campaign.targetBoardName && <Row label={tr`Leads novos em`} value={`${campaign.targetBoardName}${campaign.targetStageName ? ` → ${campaign.targetStageName}` : ""}`} />}
+          <Row label={tr`Criada por`} value={tr`${creatorLabel} em ${createdLabel}`} />
+          {campaign.startedAt && <Row label={tr`Lançada`} value={formatDateTime(campaign.startedAt)} />}
+          {campaign.completedAt && <Row label={tr`Concluída`} value={formatDateTime(campaign.completedAt)} />}
         </div>
 
         {/* Timeline */}
         {report.timeline.length > 0 && (
           <div>
-            <p className="text-sm font-medium text-text-primary mb-2">Linha do tempo</p>
+            <p className="text-sm font-medium text-text-primary mb-2"><Trans>Linha do tempo</Trans></p>
             <ol className="space-y-1.5 border-l border-border pl-3">
               {[...report.timeline].reverse().map((t, i) => (
                 <li key={`${t.at}-${i}`} className="text-xs">
@@ -318,11 +327,11 @@ export function CampaignDetail({ organizationId, campaignId, onClose, onEdit, on
         onClose={() => setConfirmCancel(false)}
         onConfirm={() => {
           setConfirmCancel(false);
-          void run("Campanha cancelada", () => cancel({ campaignId }));
+          void run(tr`Campanha cancelada`, () => cancel({ campaignId }));
         }}
-        title="Cancelar a campanha?"
-        description="Os destinatários que ainda não receberam ficam como pulados. Mensagens já enviadas não são desfeitas."
-        confirmLabel="Cancelar campanha"
+        title={tr`Cancelar a campanha?`}
+        description={tr`Os destinatários que ainda não receberam ficam como pulados. Mensagens já enviadas não são desfeitas.`}
+        confirmLabel={tr`Cancelar campanha`}
         variant="danger"
       />
     </SlideOver>
@@ -436,7 +445,7 @@ function RecipientsTable({
   return (
     <div className="rounded-lg border border-border bg-surface-sunken">
       <div className="flex items-center gap-2 flex-wrap px-3 py-2.5 border-b border-border">
-        <p className="text-sm font-medium text-text-primary mr-auto">Destinatários</p>
+        <p className="text-sm font-medium text-text-primary mr-auto"><Trans>Destinatários</Trans></p>
         <div className="relative">
           <Search size={14} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-muted" />
           <input
@@ -446,18 +455,18 @@ function RecipientsTable({
               if (e.key === "Enter") setSearch(searchInput.trim());
             }}
             onBlur={() => setSearch(searchInput.trim())}
-            placeholder="telefone ou nome"
+            placeholder={tr`telefone ou nome`}
             className="h-9 w-40 md:w-52 rounded-lg border border-border bg-surface-raised pl-8 pr-2 text-sm text-text-primary"
-            aria-label="Buscar destinatário"
+            aria-label={tr`Buscar destinatário`}
           />
         </div>
         <select
           className="h-9 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as RecipientStatus | "")}
-          aria-label="Filtrar por status"
+          aria-label={tr`Filtrar por status`}
         >
-          <option value="">Todos</option>
+          <option value=""><Trans>Todos</Trans></option>
           {RECIPIENT_STATUS_ORDER.map((st) => (
             <option key={st} value={st}>
               {RECIPIENT_STATUS_LABELS[st]}
@@ -469,16 +478,16 @@ function RecipientsTable({
         </Button>
       </div>
       {rows.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-text-muted text-center">{status === "LoadingFirstPage" ? "Carregando…" : "Nenhum destinatário."}</p>
+        <p className="px-4 py-6 text-sm text-text-muted text-center">{status === "LoadingFirstPage" ? <Trans>Carregando…</Trans> : <Trans>Nenhum destinatário.</Trans>}</p>
       ) : (
         <div className="overflow-x-auto">
           <table className="w-full text-sm">
             <thead>
               <tr className="text-left text-caption uppercase tracking-wide text-text-muted">
-                <th className="px-3 py-2 font-medium">Destinatário</th>
-                <th className="px-3 py-2 font-medium">Status</th>
-                <th className="px-3 py-2 font-medium hidden md:table-cell">Enviada</th>
-                <th className="px-3 py-2 font-medium hidden lg:table-cell">Detalhe</th>
+                <th className="px-3 py-2 font-medium"><Trans>Destinatário</Trans></th>
+                <th className="px-3 py-2 font-medium"><Trans>Status</Trans></th>
+                <th className="px-3 py-2 font-medium hidden md:table-cell"><Trans>Enviada</Trans></th>
+                <th className="px-3 py-2 font-medium hidden lg:table-cell"><Trans>Detalhe</Trans></th>
                 <th className="px-3 py-2 font-medium" />
               </tr>
             </thead>
@@ -486,16 +495,17 @@ function RecipientsTable({
               {rows.map((r) => (
                 <tr key={r._id}>
                   <td className="px-3 py-2">
-                    <p className="text-text-primary truncate max-w-[180px]">{r.displayName ?? r.vars?.nome ?? "Sem nome"}</p>
+                    <p className="text-text-primary truncate max-w-[180px]">{r.displayName ?? r.vars?.nome ?? tr`Sem nome`}</p>
                     <p className="text-xs text-text-muted tabular-nums">{formatPhone(r.phone)}</p>
                   </td>
                   <td className="px-3 py-2">
                     <Badge variant={RECIPIENT_STATUS_VARIANT[r.status]}>{RECIPIENT_STATUS_LABELS[r.status]}</Badge>
-                    {r.isNewContact && <span className="ml-1 text-caption text-text-muted">novo</span>}
+                    {r.isNewContact && <span className="ml-1 text-caption text-text-muted"><Trans>novo</Trans></span>}
                   </td>
                   <td className="px-3 py-2 hidden md:table-cell text-xs text-text-muted tabular-nums">{formatDateTime(r.sentAt)}</td>
                   <td className="px-3 py-2 hidden lg:table-cell text-xs text-text-secondary max-w-[260px] truncate">
                     {r.lastError ?? (r.skipReason ? SKIP_REASON_LABELS[r.skipReason] ?? r.skipReason : r.errorCode ? ERROR_CODE_LABELS[String(r.errorCode)] ?? r.errorCode : "")}
+                    {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                     {r.status === "pending" && r.scheduledFor && r.scheduledFor > Date.now() ? ` · retry ${formatDateTime(r.scheduledFor)}` : ""}
                   </td>
                   <td className="px-3 py-2">
@@ -505,8 +515,8 @@ function RecipientsTable({
                           type="button"
                           onClick={() => onOpenConversation(r.conversationId!)}
                           className="h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-brand-400 hover:bg-surface-overlay"
-                          aria-label="Abrir conversa"
-                          title="Abrir conversa"
+                          aria-label={tr`Abrir conversa`}
+                          title={tr`Abrir conversa`}
                         >
                           <ExternalLink size={14} />
                         </button>
@@ -516,8 +526,8 @@ function RecipientsTable({
                           type="button"
                           onClick={() => onOpenLead(r.leadId!)}
                           className="h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-brand-400 hover:bg-surface-overlay"
-                          aria-label="Abrir lead"
-                          title="Abrir lead"
+                          aria-label={tr`Abrir lead`}
+                          title={tr`Abrir lead`}
                         >
                           <Target size={14} />
                         </button>
@@ -533,7 +543,7 @@ function RecipientsTable({
       {status === "CanLoadMore" && (
         <div className="px-3 py-2 border-t border-border">
           <Button variant="ghost" size="sm" onClick={() => loadMore(50)}>
-            Carregar mais
+            <Trans>Carregar mais</Trans>
           </Button>
         </div>
       )}

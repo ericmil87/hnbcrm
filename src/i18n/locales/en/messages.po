@@ -37,6 +37,14 @@ msgstr ""
 msgid " · cobrado {anualBrl} por ano"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid " · modo seguro"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid " · OVERRIDE"
+msgstr ""
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid " · Usada {usadaEm}"
 msgstr ""
@@ -213,6 +221,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 msgid "{added} itens adicionados à base de conhecimento."
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "{added} número(s) adicionado(s) da seleção do grupo"
 msgstr ""
 
 #: src/components/onboarding/WizardInviteResults.tsx
@@ -450,6 +462,14 @@ msgstr ""
 msgid "{count} grupo(s) em Conversas"
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "{count} lead excluído permanentemente"
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "{count} leads excluídos permanentemente"
+msgstr ""
+
 #: src/lib/unreadDivider.ts
 msgid "{count} mensagens não lidas"
 msgstr ""
@@ -512,6 +532,10 @@ msgstr ""
 
 #: src/components/settings/CentralSection.tsx
 msgid "{created} linhas criadas, {updated} atualizadas"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "{creatorLabel} em {createdLabel}"
 msgstr ""
 
 #: src/components/settings/billing/BillingCards.tsx
@@ -822,6 +846,10 @@ msgstr ""
 msgid "{mapeadas} de {totalColunas} colunas mapeadas"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "{maxNewContactsPerDay} novos/dia"
+msgstr ""
+
 #: src/components/groups/posts/StepTargets.tsx
 msgid "{memberCount} membro"
 msgstr ""
@@ -852,6 +880,10 @@ msgstr ""
 
 #: src/components/settings/channels/ChannelsPanel.tsx
 msgid "{metaNotActive} contas do Instagram ou Messenger não estão ativas."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "{minDelaySec}–{maxDelaySec}s entre envios"
 msgstr ""
 
 #: src/lib/onboardingStream.ts
@@ -1035,6 +1067,14 @@ msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "{nomeEssencial}: até {extrasEssencial} extras. {nomeProfissional}: até {extrasProfissional}. {nomeEscala} e {nomeEmpresa}: sem teto."
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
+msgid "{nomeFunil} ({count})"
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
+msgid "{nomeFunil} (excluindo…)"
 msgstr ""
 
 #: src/components/team/InviteMemberModal.tsx
@@ -1223,6 +1263,10 @@ msgstr ""
 msgid "{processados} registro(s) processado(s)"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "{processedLabel} de {totalLabel} processados"
+msgstr ""
+
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "{quantidade} etiquetas"
 msgstr ""
@@ -1301,6 +1345,10 @@ msgstr ""
 
 #: src/components/settings/billing/BillingCards.tsx
 msgid "{remaining} de {granted} · vence em {expiresDate}"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "{removePhone} voltará a receber campanhas. Faça isso apenas se a pessoa pediu para voltar a ser contatada — reenviar a quem pediu para parar é o caminho mais curto para denúncia e bloqueio."
 msgstr ""
 
 #: src/lib/onboardingApplyView.ts
@@ -1605,6 +1653,10 @@ msgstr ""
 msgid "{v} (padrão)"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "{variantCount} variante(s)"
+msgstr ""
+
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "{visibleCountText} submissão exibida"
 msgstr ""
@@ -1702,6 +1754,10 @@ msgstr ""
 
 #: src/components/calendar/DayCell.tsx
 msgid "+{overflowCount} mais"
+msgstr ""
+
+#: src/components/funnel/LeadCard.tsx
+msgid "+{tagsExtras} mais"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
@@ -2339,6 +2395,10 @@ msgstr ""
 msgid "a janela de atendimento do {channelName} está fechada"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "A janela precisa terminar depois de começar"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "A lista do que os clientes perguntaram e a IA não sabia, para você ensinar de uma vez."
 msgstr ""
@@ -2361,6 +2421,10 @@ msgstr ""
 
 #: src/lib/followUp.ts
 msgid "a mensagem saiu, mas o WhatsApp não confirmou a entrega"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "A mensagem tem link — marque o aceite de risco de link ou remova"
 msgstr ""
 
 #: src/components/groups/posts/SendNowDialog.tsx
@@ -2663,6 +2727,8 @@ msgstr ""
 msgid "Abrir contato de {groupSenderName}"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Abrir conversa"
 msgstr ""
@@ -2686,6 +2752,11 @@ msgstr ""
 
 #: src/components/inbox/MessageAttachments.tsx
 msgid "Abrir imagem {fileName}"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Abrir lead"
 msgstr ""
 
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -2838,6 +2909,10 @@ msgstr ""
 msgid "Acesso restrito"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Acima de 30 destinatários no WhatsApp por QR code, use 2+ variantes ou spintax"
+msgstr ""
+
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Acima de 5% — considere reforçar a proteção"
 msgstr ""
@@ -2943,6 +3018,7 @@ msgstr ""
 msgid "Adiar 1 h"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/groups/posts/StepSchedule.tsx
 #: src/components/LeadDocuments.tsx
@@ -3000,6 +3076,7 @@ msgid "Adicionar Documento"
 msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
+#: src/components/funnel/AddStageColumn.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/pipeline/FunnelEditor.tsx
 msgid "Adicionar etapa"
@@ -3169,6 +3246,10 @@ msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Agenda: o que a IA fez sozinha na agenda"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Agendada"
 msgstr ""
 
 #: src/components/calendar/constants.ts
@@ -3832,6 +3913,11 @@ msgstr ""
 msgid "Arquivado"
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Arquivados"
+msgstr ""
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Arquivados ({totalArquivados})"
 msgstr ""
@@ -3841,6 +3927,8 @@ msgid "Arquivando..."
 msgstr ""
 
 #: src/components/forms/FormListPage.tsx
+#: src/components/funnel/FunnelDialogs.tsx
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/TasksPage.tsx
 msgid "Arquivar"
 msgstr ""
@@ -3859,6 +3947,11 @@ msgstr ""
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Arquivar conversa"
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Arquivar funil"
 msgstr ""
 
 #: src/components/leads/detail/LeadActionsMenu.tsx
@@ -4499,6 +4592,7 @@ msgstr ""
 msgid "Atualizando funil…"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/settings/channels/ChannelsPanel.tsx
 #: src/components/settings/channels/ChannelTranscriptionToggle.tsx
 msgid "Atualizando…"
@@ -4901,6 +4995,16 @@ msgstr ""
 msgid "Buscar"
 msgstr ""
 
+#: src/components/funnel/FunnelToolbar.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Buscar {termoLeads}"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Buscar {termoLeads}…"
+msgstr ""
+
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Buscar contato"
 msgstr ""
@@ -4919,6 +5023,10 @@ msgstr ""
 
 #: src/components/inbox/ForwardModal.tsx
 msgid "Buscar conversa…"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Buscar destinatário"
 msgstr ""
 
 #: src/components/tasks/LabelPicker.tsx
@@ -4981,6 +5089,10 @@ msgstr ""
 
 #: src/components/tasks/AssigneesPicker.tsx
 msgid "Buscar por nome..."
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Buscar por telefone"
 msgstr ""
 
 #: src/components/tasks/DependenciesSection.tsx
@@ -5092,6 +5204,10 @@ msgstr ""
 msgid "Calcule o seu plano"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignWizard.tsx
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/inbox/MessageBubble.tsx
@@ -5100,6 +5216,12 @@ msgstr ""
 msgid "Campanha"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Campanha agendada — calculando o público"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/CampaignsPage.tsx
 msgid "Campanha cancelada"
 msgstr ""
@@ -5113,6 +5235,10 @@ msgstr ""
 msgid "Campanha de anúncio (UTM)"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Campanha duplicada como rascunho"
+msgstr ""
+
 #: src/components/CampaignsPage.tsx
 msgid "Campanha excluída"
 msgstr ""
@@ -5122,6 +5248,16 @@ msgstr ""
 msgid "Campanha já lançada — o público não pode mais ser alterado."
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Campanha lançada"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Campanha não encontrada."
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Campanha pausada"
 msgstr ""
@@ -5130,6 +5266,8 @@ msgstr ""
 msgid "Campanha pausada por segurança"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Campanha retomada"
 msgstr ""
@@ -5197,6 +5335,10 @@ msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Campos nesta etapa"
+msgstr ""
+
+#: src/components/funnel/FunnelCardPicker.tsx
+msgid "Campos no card"
 msgstr ""
 
 #: src/components/CreateContactModal.tsx
@@ -5268,6 +5410,7 @@ msgstr ""
 msgid "Canais incluídos"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/campaigns/wizardState.ts
 #: src/components/CampaignsPage.tsx
@@ -5276,6 +5419,10 @@ msgstr ""
 #: src/components/inbox/InboxFiltersSheet.tsx
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Canal"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Canal congelado"
 msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
@@ -5319,6 +5466,8 @@ msgid "Canal simulado"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/settings/ImportWizard.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -5361,6 +5510,7 @@ msgstr ""
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/CloseReasonModal.tsx
 #: src/components/contacts/ContactRelationSheet.tsx
@@ -5379,6 +5529,9 @@ msgstr ""
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/funnel/AddStageColumn.tsx
+#: src/components/funnel/FunnelDialogs.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/components/funnel/QuickAddLead.tsx
 #: src/components/groups/posts/PendingApprovalCard.tsx
 #: src/components/groups/posts/SendNowDialog.tsx
@@ -5436,6 +5589,10 @@ msgstr ""
 msgid "Cancelar a assinatura?"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Cancelar a campanha?"
+msgstr ""
+
 #: src/components/inbox/ScheduledPendingRow.tsx
 msgid "Cancelar agendamento"
 msgstr ""
@@ -5443,6 +5600,10 @@ msgstr ""
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 msgid "Cancelar assinatura"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Cancelar campanha"
 msgstr ""
 
 #: src/components/inbox/VoiceRecorder.tsx
@@ -5509,6 +5670,10 @@ msgstr ""
 msgid "Carregando grupos…"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Carregando limites…"
+msgstr ""
+
 #: src/components/inbox/ConversationThread.tsx
 msgid "Carregando mensagens anteriores…"
 msgstr ""
@@ -5527,6 +5692,7 @@ msgstr ""
 msgid "Carregando..."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/QuickReplies.tsx
@@ -5542,6 +5708,8 @@ msgstr ""
 msgid "Carregando…"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/inbox/GroupMembersPanel.tsx
@@ -6221,6 +6389,7 @@ msgstr ""
 msgid "Como trata o cliente"
 msgstr ""
 
+#: src/components/funnel/FunnelCardPicker.tsx
 #: src/components/HandoffQueue.tsx
 msgid "Compacto"
 msgstr ""
@@ -6322,6 +6491,9 @@ msgid "Comunidade HNBCRM"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
@@ -6602,6 +6774,11 @@ msgstr ""
 msgid "Configurações de submissão"
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Configurações do funil"
+msgstr ""
+
 #: src/components/onboarding/v2/StepDone.tsx
 msgid "Configurado"
 msgstr ""
@@ -6690,6 +6867,7 @@ msgstr ""
 #: src/components/CloseReasonModal.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/copilot/CopilotPanel.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/components/Inbox.tsx
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
@@ -6731,12 +6909,28 @@ msgstr ""
 msgid "Confirmar Vencedor"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Confirme o aceite de mandar mensagem privada a quem não iniciou conversa"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Confirme o aceite de risco do número recém-conectado"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Confirme o aceite de risco do WhatsApp por QR code"
+msgstr ""
+
 #: src/lib/billingAddress.ts
 msgid "Confirme o CEP para continuar."
 msgstr ""
 
 #: src/lib/onboardingStream.ts
 msgid "Confirme o código enviado ao seu e-mail para liberar o envio de site, arquivos e áudio."
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Confirme o consentimento / base legal para contatar a lista"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
@@ -6750,6 +6944,10 @@ msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Conflito na agenda"
+msgstr ""
+
+#: src/components/funnel/FunnelCardPicker.tsx
+msgid "Confortável"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -7044,6 +7242,7 @@ msgid "Conteúdo CSV"
 msgstr ""
 
 #: src/components/auth/EmailEntryCard.tsx
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/layout/AuthLayout.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
@@ -7074,6 +7273,7 @@ msgstr ""
 msgid "Continuar editando"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Continuar rascunho"
 msgstr ""
@@ -7115,6 +7315,10 @@ msgstr ""
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Controles de divisão de tráfego"
+msgstr ""
+
+#: src/components/campaigns/LeadCampaignsSection.tsx
+msgid "conversa"
 msgstr ""
 
 #: src/components/handoffs/AttentionRow.tsx
@@ -7524,6 +7728,8 @@ msgid "Copiloto: pergunte em vez de procurar"
 msgstr ""
 
 #: src/components/EditBoardModal.tsx
+#: src/components/funnel/AddStageColumn.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/components/funnel/StageEditPopover.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -7652,6 +7858,10 @@ msgstr ""
 msgid "Criada em {criadaEm}"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Criada por"
+msgstr ""
+
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Criada por {creatorName} em {createdAtText}"
 msgstr ""
@@ -7673,6 +7883,7 @@ msgstr ""
 msgid "Criando contato…"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Criando etapa…"
 msgstr ""
@@ -7683,6 +7894,10 @@ msgstr ""
 
 #: src/components/forms/FormListPage.tsx
 msgid "Criando formulário..."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Criando funil…"
 msgstr ""
 
 #: src/components/funnel/QuickAddLead.tsx
@@ -7705,6 +7920,8 @@ msgid "Criando…"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/funnel/AddStageColumn.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/components/funnel/QuickAddLead.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/QuickReplies.tsx
@@ -7766,6 +7983,11 @@ msgstr ""
 msgid "Criar formulário"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
+msgid "Criar funil"
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
 #: src/lib/funnelHeader.ts
 msgid "Criar lead"
 msgstr ""
@@ -7927,6 +8149,7 @@ msgstr ""
 msgid "Curtiu"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Custo"
 msgstr ""
@@ -8073,6 +8296,10 @@ msgstr ""
 msgid "de teste, sem cartão de crédito"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Dê um nome à campanha"
+msgstr ""
+
 #: src/lib/funnelEditor.ts
 msgid "Dê um nome à etapa"
 msgstr ""
@@ -8151,8 +8378,16 @@ msgstr ""
 msgid "Demos"
 msgstr ""
 
+#: src/components/funnel/FunnelCardPicker.tsx
+msgid "Densidade"
+msgstr ""
+
 #: src/components/HandoffQueue.tsx
 msgid "Densidade da lista"
+msgstr ""
+
+#: src/components/funnel/FunnelCardPicker.tsx
+msgid "Densidade dos cards"
 msgstr ""
 
 #: src/lib/usageProjection.ts
@@ -8252,6 +8487,7 @@ msgid "Desarquivando..."
 msgstr ""
 
 #: src/components/forms/FormListPage.tsx
+#: src/components/funnel/FunnelPage.tsx
 msgid "Desarquivar"
 msgstr ""
 
@@ -8300,10 +8536,25 @@ msgstr ""
 msgid "descadastrado"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/campaignUtils.ts
+msgid "Descadastrado"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Descadastrados"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Descadastro pela Meta"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Descadastros e bloqueios são os indicadores que antecedem uma restrição do número — se subirem, pause e revise a lista antes de continuar."
 msgstr ""
 
 #: src/components/settings/attendant/AttendantPanelFrame.tsx
@@ -8462,6 +8713,7 @@ msgstr ""
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/inbox/TranslationBanner.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/DataSection.tsx
@@ -8592,10 +8844,15 @@ msgstr ""
 msgid "Despublicar"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Destinatário"
+msgstr ""
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Destinatário de amostra"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Destinatários"
 msgstr ""
@@ -8606,6 +8863,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Destinatários finais"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Destinatários importados"
 msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
@@ -8630,6 +8891,10 @@ msgstr ""
 
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Detalhamento por Status"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Detalhe"
 msgstr ""
 
 #: src/components/inbox/MessageBubble.tsx
@@ -8792,6 +9057,10 @@ msgstr ""
 #: src/components/onboarding-chat/OnboardingChatView.tsx
 #: src/lib/conversationHeader.ts
 msgid "digitando…"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Digite \"ENTENDO\" para seguir acima do modo seguro"
 msgstr ""
 
 #: src/components/DeleteBoardModal.tsx
@@ -9012,6 +9281,7 @@ msgstr ""
 msgid "Duplicando formulário..."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormListPage.tsx
 msgid "Duplicar"
@@ -9230,6 +9500,7 @@ msgid "Editar formulário {nomeFormulario}"
 msgstr ""
 
 #: src/components/EditBoardModal.tsx
+#: src/components/funnel/FunnelSelector.tsx
 msgid "Editar funil"
 msgstr ""
 
@@ -9324,6 +9595,7 @@ msgid "Em 3 passos"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/tasks/detail/TaskFields.tsx
 msgid "Em andamento"
 msgstr ""
@@ -9423,6 +9695,10 @@ msgstr ""
 #: src/components/leads/detail/LeadContactBlock.tsx
 #: src/lib/auditUtils.ts
 msgid "Empresa"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Empresa bloqueou o usuário (130403)"
 msgstr ""
 
 #: src/components/inbox/MessageActionsBar.tsx
@@ -9621,10 +9897,13 @@ msgstr ""
 msgid "Entre no grupo de quem está fazendo isso agora, ou receba as novidades por e-mail. Os dois são de graça."
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/inbox/MessageBubble.tsx
 msgid "Entregue"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/settings/ChannelHealthPanelView.tsx
 msgid "Entregues"
 msgstr ""
@@ -9653,12 +9932,23 @@ msgstr ""
 msgid "Envia um email para quem preencher o formulário"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/inbox/MessageBubble.tsx
 msgid "Enviada"
 msgstr ""
 
+#: src/components/campaigns/LeadCampaignsSection.tsx
+msgid "enviada {sentLabel}"
+msgstr ""
+
 #: src/components/inbox/MessageBubble.tsx
 msgid "Enviada por campanha"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Enviadas"
 msgstr ""
 
 #: src/components/settings/ChannelHealthPanelView.tsx
@@ -9695,6 +9985,10 @@ msgstr ""
 
 #: src/lib/onboardingAccount.ts
 msgid "Enviamos um código de 6 dígitos para o e-mail da sua conta."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Enviando"
 msgstr ""
 
 #: src/lib/customerNoticeUi.ts
@@ -9889,6 +10183,10 @@ msgstr ""
 msgid "Envio de campanha"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Envio iniciado"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Envio para um segmento, uma lista ou uma planilha, com variações de texto e relatório."
 msgstr ""
@@ -10010,6 +10308,10 @@ msgstr ""
 msgid "Escolha o número para ver o que será apagado."
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Escolha o número que vai disparar"
+msgstr ""
+
 #: src/components/inbox/GroupSummaryModal.tsx
 msgid "Escolha o período e gere o resumo do que aconteceu na sala."
 msgstr ""
@@ -10043,6 +10345,11 @@ msgstr ""
 msgid "Escolha pelo menos um dia"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Escolha pelo menos um dia da semana"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Escolha pelo menos um grupo"
 msgstr ""
@@ -10069,6 +10376,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PlanCards.tsx
 msgid "Escolha um plano para ver os detalhes"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Escolha um template aprovado"
 msgstr ""
 
 #: src/components/support/NewTicketForm.tsx
@@ -10129,6 +10440,10 @@ msgstr ""
 
 #: src/lib/privateContactsUi.ts
 msgid "Esconder finais dos telefones"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Escreva a mensagem (ou anexe uma mídia)"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -10435,6 +10750,10 @@ msgstr ""
 msgid "Este funil tem mais de {limiteFunil} {termoLeads}; os números contam os {limiteFunil} mais recentes."
 msgstr ""
 
+#: src/components/campaigns/LeadCampaignsSection.tsx
+msgid "Este lead ainda não recebeu nenhuma campanha."
+msgstr ""
+
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "Este lead não existe mais."
 msgstr ""
@@ -10482,6 +10801,10 @@ msgstr ""
 #: src/components/settings/channels/BridgeQrModal.tsx
 #: src/components/settings/channels/ChannelConnectCard.tsx
 msgid "Este número foi desconectado de: {desconectadoDe}"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Este número já estava na lista"
 msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -10565,14 +10888,17 @@ msgstr ""
 msgid "Etapa {etapa} de {totalEtapas}: {nomeEtapa}"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Etapa atualizada"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Etapa criada"
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Etapa excluída"
 msgstr ""
@@ -10612,6 +10938,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Etapas do seu jeito, em quadro ou em lista, com quanto tempo cada negócio está parado."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Etapas padrão: Novo Lead, Qualificado, Proposta, Negociação, Fechado"
 msgstr ""
 
 #: src/components/tasks/LabelPicker.tsx
@@ -10773,6 +11103,10 @@ msgstr ""
 msgid "Ex: Sim"
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "ex: Vendas B2B"
+msgstr ""
+
 #: src/components/HandoffQueue.tsx
 msgid "Ex.: \"o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente\". Vazio = só devolver."
 msgstr ""
@@ -10904,6 +11238,8 @@ msgid "Excluindo..."
 msgstr ""
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/funnel/FunnelDialogs.tsx
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "Excluindo…"
 msgstr ""
@@ -10958,6 +11294,10 @@ msgstr ""
 msgid "Excluir {deptName}"
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Excluir {nomeFunil}"
+msgstr ""
+
 #: src/components/settings/CentralSection.tsx
 msgid "Excluir {unitName}"
 msgstr ""
@@ -10989,6 +11329,10 @@ msgstr ""
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 msgid "Excluir contato"
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Excluir contatos vinculados sem outros leads"
 msgstr ""
 
 #: src/components/inbox/ConversationActionsMenu.tsx
@@ -11041,6 +11385,7 @@ msgid "Excluir formulário"
 msgstr ""
 
 #: src/components/DeleteBoardModal.tsx
+#: src/components/funnel/FunnelSelector.tsx
 msgid "Excluir funil"
 msgstr ""
 
@@ -11060,6 +11405,10 @@ msgstr ""
 msgid "Excluir lead permanentemente…"
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Excluir leads"
+msgstr ""
+
 #: src/components/settings/MetaChannelCards.tsx
 msgid "Excluir mesmo assim"
 msgstr ""
@@ -11073,9 +11422,18 @@ msgid "Excluir origem do lead"
 msgstr ""
 
 #: src/components/DeleteBoardModal.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/components/leads/DeleteLeadDialog.tsx
 #: src/components/leads/detail/LeadActionsMenu.tsx
 msgid "Excluir permanentemente"
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Excluir permanentemente {count} lead? Conversas, mensagens e documentos desses leads também serão excluídos. Os dados permanecem no histórico de alterações."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Excluir permanentemente {count} leads? Conversas, mensagens e documentos desses leads também serão excluídos. Os dados permanecem no histórico de alterações."
 msgstr ""
 
 #: src/components/tasks/ProjectSwitcher.tsx
@@ -11232,6 +11590,10 @@ msgstr ""
 msgid "Exibe o logo HNBCRM no rodapé do formulário"
 msgstr ""
 
+#: src/components/funnel/FunnelCardPicker.tsx
+#: src/components/funnel/FunnelCardPicker.tsx
+#: src/components/funnel/FunnelCardPicker.tsx
+#: src/components/funnel/FunnelToolbar.tsx
 #: src/lib/funnelHeader.ts
 msgid "Exibição dos cards"
 msgstr ""
@@ -11442,6 +11804,7 @@ msgstr ""
 msgid "falha técnica na geração da resposta"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Falhas"
 msgstr ""
@@ -11454,6 +11817,20 @@ msgstr ""
 msgid "Falhas consecutivas"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Falhas por motivo"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Falhas reenfileiradas"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Falhas reenviadas"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
@@ -11727,8 +12104,28 @@ msgstr ""
 msgid "Filtrar por número"
 msgstr ""
 
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por prioridade"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por responsável"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Filtrar por status"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por temperatura"
+msgstr ""
+
 #: src/components/inbox/InboxListColumn.tsx
 msgid "Filtrar por tipo e canal"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por unidade"
 msgstr ""
 
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -11763,6 +12160,7 @@ msgstr ""
 #: src/components/calendar/CalendarFilters.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -11898,6 +12296,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Fora da janela a campanha espera a próxima abertura. Fim de semana fica fora por padrão."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Fora da janela de 24h — exige template (131047)"
 msgstr ""
 
 #: src/lib/followUp.ts
@@ -12141,10 +12543,15 @@ msgstr ""
 msgid "Funil anda"
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Funil arquivado"
+msgstr ""
+
 #: src/components/EditBoardModal.tsx
 msgid "Funil atualizado"
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
 #: src/lib/onboardingApplyView.ts
 msgid "Funil criado"
 msgstr ""
@@ -12210,9 +12617,23 @@ msgstr ""
 msgid "Funil por etapa"
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Funil restaurado"
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 #: src/components/landing/sections/S7Services.tsx
 msgid "Funil, Atendente e respostas frequentes montados com você"
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Funis"
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
+#: src/components/funnel/FunnelSelector.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Funis arquivados"
 msgstr ""
 
 #: src/lib/funnelHeader.ts
@@ -12359,6 +12780,7 @@ msgstr ""
 msgid "Gerenciar equipe"
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Gerenciar etapas"
 msgstr ""
@@ -12428,6 +12850,10 @@ msgstr ""
 msgid "Grande"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "grátis"
+msgstr ""
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Grátis no WhatsApp por QR code. Enviar para número inexistente é sinal de lista comprada."
 msgstr ""
@@ -12464,6 +12890,7 @@ msgstr ""
 msgid "Gravar nota de voz"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Grupo"
 msgstr ""
@@ -12523,6 +12950,10 @@ msgstr ""
 msgid "Grupos de WhatsApp"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Grupos de WhatsApp (a sala)"
+msgstr ""
+
 #: src/components/groups/posts/StepTargets.tsx
 msgid "grupos desligados"
 msgstr ""
@@ -12551,6 +12982,10 @@ msgstr ""
 
 #: src/lib/aiStateReasons.ts
 msgid "grupos sem o aceite de risco no número"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Grupos só existem no WhatsApp por QR code"
 msgstr ""
 
 #: src/components/landing/sections/S6PriceSummary.tsx
@@ -13061,6 +13496,10 @@ msgstr ""
 msgid "Imagens"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "imediato"
+msgstr ""
+
 #: src/components/settings/ai/aiTypes.ts
 msgid "Imobiliária"
 msgstr ""
@@ -13104,6 +13543,11 @@ msgstr ""
 
 #: src/components/settings/DataSection.tsx
 msgid "Importações recentes"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Importado"
 msgstr ""
 
 #: src/components/campaigns/steps/StepReview.tsx
@@ -13707,6 +14151,10 @@ msgstr ""
 msgid "Já tinha sido membro: o acesso foi reativado."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Janela"
+msgstr ""
+
 #: src/lib/serviceWindow.ts
 msgid "Janela aberta — até 7 dias"
 msgstr ""
@@ -13789,6 +14237,14 @@ msgstr ""
 
 #: src/pages/DevKitPage.tsx
 msgid "Kit de cena (DEV)"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Lançada"
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Lançar campanha"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -13931,6 +14387,10 @@ msgstr ""
 
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Leads novos caem no funil padrão."
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Leads novos em"
 msgstr ""
 
 #: src/components/central/OverviewTab.tsx
@@ -14082,10 +14542,13 @@ msgstr ""
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/inbox/MessageBubble.tsx
 msgid "Lida"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Lidas"
 msgstr ""
@@ -14187,6 +14650,10 @@ msgstr ""
 msgid "Limite atualizado"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Limite da conta WhatsApp (80007)"
+msgstr ""
+
 #: src/lib/metaSpecialMessage.ts
 msgid "limite de armazenamento atingido"
 msgstr ""
@@ -14227,6 +14694,10 @@ msgstr ""
 msgid "Limite de trabalho em progresso: {wipLimit}"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Limite de vazão (130429)"
+msgstr ""
+
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Limite de WIP da coluna {columnName}"
 msgstr ""
@@ -14247,10 +14718,19 @@ msgstr ""
 msgid "limite mensal de conversas atingido — repasse aberto para a equipe"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Limite por destinatário (131056)"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Limite por usuário da Meta (131049)"
+msgstr ""
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Limite: {faixa}"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/wizardState.ts
 msgid "Limites"
 msgstr ""
@@ -14293,6 +14773,8 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/CalendarFilters.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
+#: src/components/funnel/FunnelToolbar.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/TeamPage.tsx
@@ -14327,6 +14809,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "linha {linha}: <0>{telefone}</0> — {motivo}"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Linha do tempo"
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
@@ -14404,6 +14890,10 @@ msgstr ""
 msgid "Lista de várias opções"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Lista vazia"
+msgstr ""
+
 #: src/hooks/useCopilotStream.ts
 msgid "listando leads"
 msgstr ""
@@ -14459,6 +14949,7 @@ msgstr ""
 msgid "Mais {total} eventos neste horário"
 msgstr ""
 
+#: src/components/funnel/FunnelToolbar.tsx
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/layout/pageHeader.tsx
 #: src/components/layout/pageHeader.tsx
@@ -14589,6 +15080,8 @@ msgstr ""
 msgid "manuais"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Manual"
 msgstr ""
@@ -14835,6 +15328,10 @@ msgstr ""
 msgid "Membros de grupos"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Membros de grupos (privado, 1 a 1)"
+msgstr ""
+
 #: src/components/settings/registry.ts
 msgid "Membros e permissões"
 msgstr ""
@@ -14863,6 +15360,7 @@ msgstr ""
 msgid "Menos um canal"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 #: src/components/campaigns/wizardState.ts
@@ -15158,6 +15656,8 @@ msgid "Modo de atribuição"
 msgstr ""
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+#: src/components/funnel/FunnelToolbar.tsx
 msgid "Modo de exibição"
 msgstr ""
 
@@ -15171,6 +15671,14 @@ msgstr ""
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
 msgid "Modo do atendente"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Modo lista"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Modo quadro"
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
@@ -15246,6 +15754,10 @@ msgstr ""
 msgid "Mostrando as últimas mensagens deste chamado."
 msgstr ""
 
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Mostrando leads arquivados"
+msgstr ""
+
 #: src/lib/funnelCap.ts
 msgid "Mostrando os {quantidade} leads mais recentes de {contagem}. Os mais antigos não aparecem aqui."
 msgstr ""
@@ -15313,6 +15825,7 @@ msgstr ""
 msgid "Motivo"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/groups/posts/PendingApprovalCard.tsx
 msgid "Motivo (opcional)"
 msgstr ""
@@ -15359,6 +15872,7 @@ msgstr ""
 msgid "Mova, atribua, etiquete ou arquive vários leads de uma vez."
 msgstr ""
 
+#: src/components/funnel/LeadCard.tsx
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/lib/auditUtils.ts
@@ -15371,6 +15885,19 @@ msgstr ""
 
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Mover {columnName} para a esquerda"
+msgstr ""
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Mover {leadTitle} para {nomeAnterior}"
+msgstr ""
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Mover {leadTitle} para {nomeSeguinte}"
+msgstr ""
+
+#: src/components/funnel/LeadCard.tsx
+#: src/components/funnel/LeadCard.tsx
+msgid "Mover {leadTitle} para…"
 msgstr ""
 
 #: src/components/funnel/useFunnelBulkActions.ts
@@ -15407,6 +15934,10 @@ msgstr ""
 
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Mover uma tarefa para a coluna de conclusão marca a tarefa como concluída. O limite de WIP é apenas informativo."
+msgstr ""
+
+#: src/components/funnel/FunnelPage.tsx
+msgid "Movido para {nomeEtapa}"
 msgstr ""
 
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
@@ -15454,6 +15985,8 @@ msgstr ""
 msgid "Muitos pedidos em pouco tempo. Tente de novo mais tarde."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/settings/DataSection.tsx
 #: src/lib/followUp.ts
 msgid "Na fila"
@@ -15529,6 +16062,7 @@ msgstr ""
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/funnel/FunnelToolbar.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Não atribuído"
@@ -15607,6 +16141,10 @@ msgstr ""
 msgid "não é cliente"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Não é cliente"
+msgstr ""
+
 #: src/components/leads/detail/LeadActionsMenu.tsx
 msgid "Não é cliente…"
 msgstr ""
@@ -15645,6 +16183,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/OnboardingTestScreen.tsx
 msgid "Não encontrei o atendente ainda. Monte a operação no cartão \"Ativar a sua IA\" e tente de novo."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Não enviado por este número"
 msgstr ""
 
 #: src/components/settings/channels/QrRiskNotice.tsx
@@ -15708,6 +16250,7 @@ msgstr ""
 msgid "Não foi possível adicionar o membro."
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível adicionar."
 msgstr ""
@@ -15767,6 +16310,10 @@ msgstr ""
 
 #: src/components/forms/FormListPage.tsx
 msgid "Não foi possível arquivar o formulário."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Não foi possível arquivar o funil."
 msgstr ""
 
 #: src/components/leads/detail/LeadActionsMenu.tsx
@@ -15900,6 +16447,10 @@ msgstr ""
 msgid "Não foi possível atualizar transcrição automática."
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
+msgid "Não foi possível atualizar."
+msgstr ""
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Não foi possível atualizar. {message}"
 msgstr ""
@@ -15972,6 +16523,7 @@ msgstr ""
 msgid "Não foi possível concluir a ação em lote."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Não foi possível concluir a ação."
 msgstr ""
@@ -16087,6 +16639,7 @@ msgstr ""
 msgid "Não foi possível criar a conta. Tente de novo."
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível criar a etapa."
 msgstr ""
@@ -16131,6 +16684,10 @@ msgstr ""
 
 #: src/components/forms/FormListPage.tsx
 msgid "Não foi possível criar o formulário."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Não foi possível criar o funil."
 msgstr ""
 
 #: src/components/CreateLeadModal.tsx
@@ -16370,6 +16927,11 @@ msgstr ""
 msgid "Não foi possível excluir o lead."
 msgstr ""
 
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Não foi possível excluir os leads."
+msgstr ""
+
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/inbox/QuickReplies.tsx
 msgid "Não foi possível excluir."
 msgstr ""
@@ -16447,6 +17009,10 @@ msgstr ""
 
 #: src/lib/newsletter.ts
 msgid "Não foi possível inscrever agora. Tente de novo mais tarde."
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Não foi possível lançar a campanha"
 msgstr ""
 
 #: src/components/inbox/ConversationThread.tsx
@@ -16530,6 +17096,8 @@ msgstr ""
 msgid "Não foi possível mover de projeto."
 msgstr ""
 
+#: src/components/funnel/FunnelPage.tsx
+#: src/components/funnel/FunnelPage.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Não foi possível mover o lead."
 msgstr ""
@@ -16658,6 +17226,7 @@ msgstr ""
 msgid "Não foi possível remover o membro."
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível remover."
 msgstr ""
@@ -16668,6 +17237,10 @@ msgstr ""
 
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Não foi possível reordenar as colunas."
+msgstr ""
+
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Não foi possível restaurar o funil."
 msgstr ""
 
 #: src/components/leads/detail/LeadActionsMenu.tsx
@@ -16804,6 +17377,10 @@ msgstr ""
 
 #: src/components/tasks/ProjectFormModal.tsx
 msgid "Não foi possível salvar o projeto."
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Não foi possível salvar o rascunho"
 msgstr ""
 
 #: src/components/onboarding/v2/StepTest.tsx
@@ -17215,6 +17792,10 @@ msgstr ""
 msgid "Nenhum destinatário ainda."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Nenhum destinatário."
+msgstr ""
+
 #: src/components/LeadDocuments.tsx
 msgid "Nenhum documento"
 msgstr ""
@@ -17324,6 +17905,14 @@ msgstr ""
 
 #: src/components/settings/channels/ChannelsPanel.tsx
 msgid "Nenhum número de WhatsApp conectado ainda."
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Nenhum número descadastrado contém esses dígitos."
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Nenhum número encontrado"
 msgstr ""
 
 #: src/lib/contactRelationList.ts
@@ -17484,6 +18073,10 @@ msgstr ""
 msgid "Nenhuma exportação gerada ainda."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Nenhuma falha elegível para reenvio agora"
+msgstr ""
+
 #: src/components/settings/billing/InvoicesCard.tsx
 msgid "Nenhuma fatura ainda."
 msgstr ""
@@ -17611,6 +18204,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Ninguém fica de fora do atendimento para economizar licença."
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Ninguém pediu para sair ainda. Contatos que responderem SAIR entram aqui sozinhos."
 msgstr ""
 
 #: src/components/team/PermissionsEditor.tsx
@@ -17743,6 +18340,10 @@ msgstr ""
 msgid "No WhatsApp oficial só é possível enviar texto livre para quem escreveu nas últimas 24h. Para números novos, use um template ou filtre o público por \"janela aberta\"."
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "No WhatsApp oficial, números fora da janela de 24h exigem template"
+msgstr ""
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatários é obrigatório variar o texto: crie 2+ variantes ou use spintax <0>{exemploSpintax}</0>. Texto idêntico em massa é o sinal de spam mais fácil de detectar."
 msgstr ""
@@ -17779,6 +18380,7 @@ msgid "Nome *"
 msgstr ""
 
 #: src/components/EditBoardModal.tsx
+#: src/components/funnel/FunnelDialogs.tsx
 msgid "Nome <0>*</0>"
 msgstr ""
 
@@ -17815,6 +18417,7 @@ msgstr ""
 msgid "Nome da empresa"
 msgstr ""
 
+#: src/components/funnel/AddStageColumn.tsx
 #: src/components/pipeline/FunnelEditor.tsx
 msgid "Nome da etapa"
 msgstr ""
@@ -18034,6 +18637,7 @@ msgstr ""
 msgid "Notificar ao receber submissão"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/CampaignsPage.tsx
 msgid "Nova campanha"
 msgstr ""
@@ -18052,6 +18656,10 @@ msgstr ""
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Nova conversa"
+msgstr ""
+
+#: src/components/funnel/AddStageColumn.tsx
+msgid "Nova etapa"
 msgstr ""
 
 #: src/components/inbox/ConversationActionsMenu.tsx
@@ -18149,6 +18757,10 @@ msgstr ""
 msgid "Novidades por e-mail"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "novo"
+msgstr ""
+
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
 #: src/components/landing/sections/S4Data.tsx
@@ -18178,6 +18790,10 @@ msgstr ""
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
 msgid "Novo formulário"
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "Novo funil"
 msgstr ""
 
 #: src/components/tasks/detail/TaskChecklist.tsx
@@ -18210,6 +18826,10 @@ msgstr ""
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Número adicionado"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Número adicionado aos descadastrados"
 msgstr ""
 
 #: src/components/settings/channels/ChannelsPanel.tsx
@@ -18302,6 +18922,22 @@ msgstr ""
 msgid "Número recém-conectado — risco alto de banimento"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Número removido dos descadastrados. Ele voltará a receber campanhas"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Número restringido por spam (131048)"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Número sem WhatsApp"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Número sem WhatsApp (131026)"
+msgstr ""
+
 #: src/components/settings/registry.ts
 msgid "Números conectados"
 msgstr ""
@@ -18321,6 +18957,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "números ilustrativos"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Números que pediram para não receber mensagens. Nenhuma campanha envia para quem está aqui, mesmo que o número esteja no segmento ou no CSV. Entradas automáticas vêm das palavras-chave (SAIR, PARAR, STOP, CANCELAR) e do descadastro registrado pela Meta."
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
@@ -18531,6 +19171,10 @@ msgstr ""
 msgid "O endereço que você abriu não existe."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "O envio é espalhado em dias respeitando o teto por grupo — a coluna \"Na fila\" cai a cada dia."
+msgstr ""
+
 #: src/lib/messageDelivery.ts
 msgid "O envio falhou sem confirmação do WhatsApp, então a mensagem pode ter chegado ao cliente. Reenviar pode duplicá-la. Confira com o contato ou no aparelho antes de reenviar."
 msgstr ""
@@ -18573,6 +19217,10 @@ msgstr ""
 
 #: src/lib/contactRequest.ts
 msgid "O formulário está indisponível agora. Fale com a gente por e-mail."
+msgstr ""
+
+#: src/components/funnel/FunnelDialogs.tsx
+msgid "O funil \"{nomeFunil}\" e seus leads somem das listas ativas, mas continuam salvos e podem ser restaurados a qualquer momento."
 msgstr ""
 
 #: src/lib/funnelEditor.ts
@@ -18661,6 +19309,10 @@ msgstr ""
 
 #: src/lib/followUp.ts
 msgid "o lead foi excluído"
+msgstr ""
+
+#: src/components/funnel/FunnelPage.tsx
+msgid "O lead já mudou de etapa"
 msgstr ""
 
 #: src/lib/followUp.ts
@@ -19506,6 +20158,10 @@ msgstr ""
 msgid "Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Os destinatários que ainda não receberam ficam como pulados. Mensagens já enviadas não são desfeitas."
+msgstr ""
+
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Os eventos aparecerão aqui conforme forem agendados."
 msgstr ""
@@ -19599,6 +20255,7 @@ msgstr ""
 
 #: src/components/calendar/constants.ts
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 #: src/components/LeadDocuments.tsx
@@ -20030,12 +20687,22 @@ msgstr ""
 msgid "Pausa (min)"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "pausa de {batchPauseMin} min a cada {batchSize}"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente passa."
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/groups/posts/postUtils.ts
 msgid "Pausada"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Pausada automaticamente"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
@@ -20063,6 +20730,7 @@ msgstr ""
 msgid "Pausado automaticamente após 3 desfazeres na última hora; escolha Automático de novo para religar."
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -20122,6 +20790,10 @@ msgstr ""
 
 #: src/components/settings/billing/PlanCheckout.tsx
 msgid "Peça a um administrador para assinar."
+msgstr ""
+
+#: src/components/campaigns/CampaignWizard.tsx
+msgid "Peça a um administrador para lançar"
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -20239,6 +20911,14 @@ msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "pediu para não receber"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Pediu para não receber marketing (131050)"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Pediu para parar"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -20594,8 +21274,13 @@ msgstr ""
 msgid "Por escrito logo depois do áudio:"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Por grupo"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Por grupo de origem"
 msgstr ""
 
 #: src/components/central/CentralPage.tsx
@@ -20925,6 +21610,7 @@ msgstr ""
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -20943,6 +21629,10 @@ msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Prioridade: {priorityLabel}"
+msgstr ""
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Prioridade: {rotuloPrioridade}"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -21058,6 +21748,9 @@ msgstr ""
 msgid "Projetos e quadro de tarefas"
 msgstr ""
 
+#: src/components/funnel/FunnelFiltersSheet.tsx
+#: src/components/funnel/FunnelToolbar.tsx
+#: src/components/funnel/FunnelToolbar.tsx
 #: src/components/inbox/InboxFiltersSheet.tsx
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/sections/S3Team.tsx
@@ -21239,8 +21932,13 @@ msgstr ""
 msgid "Publicar mesmo assim"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/wizardState.ts
 msgid "Público"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Público calculado"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -21251,9 +21949,18 @@ msgstr ""
 msgid "Público maior que o teto de {tetoTexto} por campanha: {foraTexto} pessoa(s) ficam de fora. Aperte os filtros ou divida em campanhas por grupo."
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Pulado"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/settings/ImportWizard.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Pulados"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Pulados por motivo"
 msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
@@ -21773,6 +22480,7 @@ msgstr ""
 msgid "Ranking dos hotéis"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormBuilderPage.tsx
@@ -21784,6 +22492,10 @@ msgstr ""
 
 #: src/lib/followUp.ts
 msgid "Rascunho aguardando sua revisão"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Rascunho criado"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -21798,6 +22510,7 @@ msgstr ""
 msgid "Rascunho pronto. Revise e salve."
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Rascunho salvo"
 msgstr ""
@@ -22106,6 +22819,10 @@ msgstr ""
 msgid "Reenviar convite"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Reenviar falhas elegíveis"
+msgstr ""
+
 #: src/lib/messageDelivery.ts
 msgid "Reenviar mesmo assim"
 msgstr ""
@@ -22146,6 +22863,7 @@ msgstr ""
 msgid "remarcação"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
 #: src/components/campaigns/steps/StepMessage.tsx
 #: src/components/groups/posts/StepContent.tsx
 #: src/components/LeadDocuments.tsx
@@ -22204,6 +22922,15 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Remover destinatário"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Remover dos descadastrados"
+msgstr ""
+
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Remover dos descadastrados?"
 msgstr ""
 
 #: src/components/notifications/MyDevicesList.tsx
@@ -22376,6 +23103,19 @@ msgstr ""
 msgid "Responder sozinha ativado. As respostas saem sem revisão"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Responderam"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Respondeu"
+msgstr ""
+
+#: src/components/campaigns/LeadCampaignsSection.tsx
+msgid "respondeu {repliedLabel}"
+msgstr ""
+
 #: src/components/inbox/MetaSpecialCard.tsx
 msgid "Respondeu ao seu story"
 msgstr ""
@@ -22404,6 +23144,7 @@ msgstr ""
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/central/ServiceTab.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
 #: src/components/leads/LeadsListView.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/lib/auditUtils.ts
@@ -22526,6 +23267,10 @@ msgstr ""
 msgid "Restam {attemptsLeft} códigos nesta hora."
 msgstr ""
 
+#: src/components/funnel/FunnelSelector.tsx
+msgid "Restaurar {nomeFunil}"
+msgstr ""
+
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Restaurar {selectedCount} leads?"
 msgstr ""
@@ -22635,6 +23380,12 @@ msgstr ""
 msgid "Resumos de grupo"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Retomada"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
@@ -22952,6 +23703,7 @@ msgstr ""
 msgid "Salvar qualificação"
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Salvar rascunho"
 msgstr ""
@@ -23086,6 +23838,7 @@ msgstr ""
 msgid "Seções do painel"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Segmento"
 msgstr ""
@@ -23311,6 +24064,8 @@ msgid "sem contato"
 msgstr ""
 
 #: src/components/CreateLeadModal.tsx
+#: src/components/funnel/LeadCard.tsx
+#: src/components/funnel/LeadCard.tsx
 msgid "Sem contato"
 msgstr ""
 
@@ -23447,6 +24202,7 @@ msgid "sem nome"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/ContactsPage.tsx
@@ -23536,6 +24292,10 @@ msgstr ""
 msgid "sem telefone"
 msgstr ""
 
+#: src/components/campaigns/campaignUtils.ts
+msgid "Sem telefone"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/inbox/GroupMembersPanel.tsx
@@ -23562,6 +24322,10 @@ msgstr ""
 
 #: src/components/inbox/TranslationPreviewRow.tsx
 msgid "Sem traduzir"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Sem unidade"
 msgstr ""
 
 #: src/lib/messageDelivery.ts
@@ -24170,6 +24934,7 @@ msgstr ""
 msgid "Spintax"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -24512,6 +25277,10 @@ msgstr ""
 msgid "Telefone"
 msgstr ""
 
+#: src/components/campaigns/OptOutsPanel.tsx
+msgid "Telefone (ex.: 11 99999-0000)"
+msgstr ""
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Telefone (obrigatório)"
 msgstr ""
@@ -24532,6 +25301,14 @@ msgstr ""
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "telefone inválido"
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Telefone inválido"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "telefone ou nome"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -24649,6 +25426,7 @@ msgstr ""
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/LeadsListView.tsx
 #: src/lib/auditUtils.ts
@@ -24660,8 +25438,16 @@ msgstr ""
 msgid "Temperatura padrão"
 msgstr ""
 
+#: src/components/funnel/LeadCard.tsx
+msgid "Temperatura: {rotuloTemperatura}"
+msgstr ""
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Template «{nomeTemplate}» ({idiomaTemplate})"
+msgstr ""
+
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Template «{templateName}»"
 msgstr ""
 
 #: src/components/campaigns/steps/StepReview.tsx
@@ -24674,6 +25460,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Template de marketing é cobrado por mensagem entregue; utility dentro da janela é grátis. A Meta pode segurar templates novos (pacing) e pausa os que caem para qualidade vermelha."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "Template pausado pela Meta (132015)"
 msgstr ""
 
 #: src/components/settings/channels/ChannelCard.tsx
@@ -25019,6 +25809,10 @@ msgstr ""
 msgid "Tier da Meta"
 msgstr ""
 
+#: src/components/campaigns/CampaignDetail.tsx
+msgid "Tier no lançamento"
+msgstr ""
+
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/settings/CentralSection.tsx
@@ -25277,6 +26071,10 @@ msgstr ""
 msgid "Todas temperaturas"
 msgstr ""
 
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Todas unidades"
+msgstr ""
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Todo mundo já foi atendido por um robô de menu e saiu irritado. E todo mundo já ficou horas esperando uma pessoa ocupada. Os dois extremos falham."
 msgstr ""
@@ -25286,6 +26084,7 @@ msgid "Todo período"
 msgstr ""
 
 #: src/components/calendar/CalendarFilters.tsx
+#: src/components/campaigns/CampaignDetail.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -25317,6 +26116,10 @@ msgstr ""
 
 #: src/lib/contactRelationList.ts
 msgid "Todos os contatos já têm um tipo."
+msgstr ""
+
+#: src/components/campaigns/campaignUtils.ts
+msgid "todos os dias"
 msgstr ""
 
 #: src/components/groups/posts/postUtils.ts
@@ -25353,6 +26156,10 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 msgid "Todos os tipos"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Todos responsáveis"
 msgstr ""
 
 #: src/components/CreateViewModal.tsx
@@ -25910,6 +26717,7 @@ msgstr ""
 
 #: src/components/central/CentralPage.tsx
 #: src/components/central/UnitsTab.tsx
+#: src/components/funnel/FunnelFiltersSheet.tsx
 #: src/components/landing/pricing/pricingCopy.ts
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -26369,6 +27177,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "Ver a página de preços"
+msgstr ""
+
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Ver ativos"
 msgstr ""
 
 #: src/components/UpcomingEventsWidget.tsx
@@ -27012,6 +27824,10 @@ msgstr ""
 msgid "Você vê"
 msgstr ""
 
+#: src/components/funnel/LeadCard.tsx
+msgid "Você: "
+msgstr ""
+
 #: src/components/inbox/ContactSearchResults.tsx
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Você: {previewText}"
@@ -27025,6 +27841,7 @@ msgstr ""
 msgid "Volta para a conversa de onde parou."
 msgstr ""
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
@@ -27201,6 +28018,8 @@ msgid "WhatsApp escuro"
 msgstr ""
 
 #: src/components/ai/attendantSimulatorTypes.ts
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/LeadCampaignsSection.tsx
 #: src/components/campaigns/steps/StepChannel.tsx
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/CampaignsPage.tsx
@@ -27214,6 +28033,8 @@ msgid "WhatsApp para contatos fora do CRM"
 msgstr ""
 
 #: src/components/ai/attendantSimulatorTypes.ts
+#: src/components/campaigns/campaignUtils.ts
+#: src/components/campaigns/LeadCampaignsSection.tsx
 #: src/components/campaigns/steps/StepChannel.tsx
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/CampaignsPage.tsx

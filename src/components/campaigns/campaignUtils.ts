@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type {
   CampaignPacing,
   CampaignSchedule,
@@ -9,15 +11,15 @@ import type { WhatsAppPreviewButton, WhatsAppPreviewHeader } from "./WhatsAppPre
 
 // ── Rótulos e cores ──
 
-export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = {
-  draft: "Rascunho",
-  scheduled: "Agendada",
-  running: "Em andamento",
-  paused: "Pausada",
-  completed: "Concluída",
-  canceled: "Cancelada",
-  failed: "Falhou",
-};
+export const CAMPAIGN_STATUS_LABELS: Record<CampaignStatus, string> = defineCopy(() => ({
+  draft: t`Rascunho`,
+  scheduled: t`Agendada`,
+  running: t`Em andamento`,
+  paused: t`Pausada`,
+  completed: t`Concluída`,
+  canceled: t`Cancelada`,
+  failed: t`Falhou`,
+}));
 
 export type BadgeVariant = "default" | "brand" | "success" | "error" | "warning" | "info";
 
@@ -31,17 +33,17 @@ export const CAMPAIGN_STATUS_VARIANT: Record<CampaignStatus, BadgeVariant> = {
   failed: "error",
 };
 
-export const RECIPIENT_STATUS_LABELS: Record<RecipientStatus, string> = {
-  pending: "Na fila",
-  queued: "Enviando",
-  sent: "Enviada",
-  delivered: "Entregue",
-  read: "Lida",
-  replied: "Respondeu",
-  failed: "Falhou",
-  skipped: "Pulado",
-  opted_out: "Descadastrado",
-};
+export const RECIPIENT_STATUS_LABELS: Record<RecipientStatus, string> = defineCopy(() => ({
+  pending: t`Na fila`,
+  queued: t`Enviando`,
+  sent: t`Enviada`,
+  delivered: t`Entregue`,
+  read: t`Lida`,
+  replied: t`Respondeu`,
+  failed: t`Falhou`,
+  skipped: t`Pulado`,
+  opted_out: t`Descadastrado`,
+}));
 
 export const RECIPIENT_STATUS_VARIANT: Record<RecipientStatus, BadgeVariant> = {
   pending: "default",
@@ -67,47 +69,48 @@ export const RECIPIENT_STATUS_ORDER: RecipientStatus[] = [
   "opted_out",
 ];
 
-export const PROVIDER_LABELS = { meta: "WhatsApp oficial (Meta)", bridge: "WhatsApp por QR code" } as const;
+export const PROVIDER_LABELS = defineCopy(() => ({ meta: t`WhatsApp oficial (Meta)`, bridge: t`WhatsApp por QR code` }) as const);
 
-export const SKIP_REASON_LABELS: Record<string, string> = {
-  not_on_whatsapp: "Número sem WhatsApp",
-  canceled: "Campanha cancelada",
-  no_phone: "Sem telefone",
-  invalid_phone: "Telefone inválido",
-  suppressed: "Descadastrado",
-  non_customer: "Não é cliente",
+export const SKIP_REASON_LABELS: Record<string, string> = defineCopy(() => ({
+  not_on_whatsapp: t`Número sem WhatsApp`,
+  canceled: t`Campanha cancelada`,
+  no_phone: t`Sem telefone`,
+  invalid_phone: t`Telefone inválido`,
+  suppressed: t`Descadastrado`,
+  non_customer: t`Não é cliente`,
   // Não revela o motivo real (o contato está fora do CRM neste número).
-  ignored_chat: "Não enviado por este número",
-  outro: "Outro",
-};
+  ignored_chat: t`Não enviado por este número`,
+  outro: t`Outro`,
+}));
 
-export const ERROR_CODE_LABELS: Record<string, string> = {
-  "131026": "Número sem WhatsApp (131026)",
-  "131047": "Fora da janela de 24h — exige template (131047)",
-  "131048": "Número restringido por spam (131048)",
-  "131049": "Limite por usuário da Meta (131049)",
-  "131050": "Pediu para não receber marketing (131050)",
-  "130403": "Empresa bloqueou o usuário (130403)",
-  "130429": "Limite de vazão (130429)",
-  "131056": "Limite por destinatário (131056)",
-  "132015": "Template pausado pela Meta (132015)",
-  "80007": "Limite da conta WhatsApp (80007)",
-};
+export const ERROR_CODE_LABELS: Record<string, string> = defineCopy(() => ({
+  "131026": t`Número sem WhatsApp (131026)`,
+  "131047": t`Fora da janela de 24h — exige template (131047)`,
+  "131048": t`Número restringido por spam (131048)`,
+  "131049": t`Limite por usuário da Meta (131049)`,
+  "131050": t`Pediu para não receber marketing (131050)`,
+  "130403": t`Empresa bloqueou o usuário (130403)`,
+  "130429": t`Limite de vazão (130429)`,
+  "131056": t`Limite por destinatário (131056)`,
+  "132015": t`Template pausado pela Meta (132015)`,
+  "80007": t`Limite da conta WhatsApp (80007)`,
+}));
 
-export const TIMELINE_LABELS: Record<string, string> = {
-  created: "Rascunho criado",
-  launched: "Campanha lançada",
-  snapshot: "Público calculado",
-  started: "Envio iniciado",
-  paused: "Pausada",
-  resumed: "Retomada",
-  completed: "Concluída",
-  canceled: "Cancelada",
-  retry: "Falhas reenviadas",
-  imported: "Destinatários importados",
-  frozen: "Canal congelado",
-};
+export const TIMELINE_LABELS: Record<string, string> = defineCopy(() => ({
+  created: t`Rascunho criado`,
+  launched: t`Campanha lançada`,
+  snapshot: t`Público calculado`,
+  started: t`Envio iniciado`,
+  paused: t`Pausada`,
+  resumed: t`Retomada`,
+  completed: t`Concluída`,
+  canceled: t`Cancelada`,
+  retry: t`Falhas reenviadas`,
+  imported: t`Destinatários importados`,
+  frozen: t`Canal congelado`,
+}));
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const WEEKDAY_LABELS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 
 // ── Formatação ──
@@ -124,7 +127,7 @@ export function formatDate(ts: number | null | undefined): string {
 
 export function formatUsd(value: number | null | undefined): string {
   if (value === null || value === undefined) return "—";
-  if (value === 0) return "grátis";
+  if (value === 0) return t`grátis`;
   return `US$ ${value.toFixed(2)}`;
 }
 
@@ -145,14 +148,17 @@ export function formatPhone(phone: string): string {
 }
 
 export function formatDuration(ms: number): string {
-  if (ms <= 0) return "imediato";
+  if (ms <= 0) return t`imediato`;
   const minutes = Math.round(ms / 60000);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (minutes < 60) return `${minutes} min`;
   const hours = Math.floor(minutes / 60);
   const rest = minutes % 60;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (hours < 24) return rest ? `${hours}h ${rest}min` : `${hours}h`;
   const days = Math.floor(hours / 24);
   const restHours = hours % 24;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   return restHours ? `${days} dia${days > 1 ? "s" : ""} ${restHours}h` : `${days} dia${days > 1 ? "s" : ""}`;
 }
 
@@ -178,14 +184,25 @@ export function estimateCampaignDurationMs(recipients: number, pacing: CampaignP
 }
 
 export function scheduleSummary(schedule: CampaignSchedule): string {
-  const days = schedule.days.length === 7 ? "todos os dias" : schedule.days.map((d) => WEEKDAY_LABELS[d]).join(", ");
+  const days = schedule.days.length === 7 ? t`todos os dias` : schedule.days.map((d) => WEEKDAY_LABELS[d]).join(", ");
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return `${String(schedule.windowStartHour).padStart(2, "0")}h–${String(schedule.windowEndHour).padStart(2, "0")}h · ${days}`;
 }
 
 export function pacingSummary(p: CampaignPacing): string {
-  const parts = [`${p.minDelaySec}–${p.maxDelaySec}s entre envios`, `${p.maxPerHour}/h`, `${p.maxPerDay}/dia`];
-  if (p.batchSize > 0) parts.push(`pausa de ${p.batchPauseMin} min a cada ${p.batchSize}`);
-  if (p.maxNewContactsPerDay !== undefined) parts.push(`${p.maxNewContactsPerDay} novos/dia`);
+  const minDelaySec = p.minDelaySec;
+  const maxDelaySec = p.maxDelaySec;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+  const parts = [t`${minDelaySec}–${maxDelaySec}s entre envios`, `${p.maxPerHour}/h`, `${p.maxPerDay}/dia`];
+  if (p.batchSize > 0) {
+    const batchPauseMin = p.batchPauseMin;
+    const batchSize = p.batchSize;
+    parts.push(t`pausa de ${batchPauseMin} min a cada ${batchSize}`);
+  }
+  if (p.maxNewContactsPerDay !== undefined) {
+    const maxNewContactsPerDay = p.maxNewContactsPerDay;
+    parts.push(t`${maxNewContactsPerDay} novos/dia`);
+  }
   return parts.join(" · ");
 }
 
@@ -269,6 +286,7 @@ export async function xlsxFileToCsv(file: File): Promise<string> {
   const buffer = await file.arrayBuffer();
   const workbook = XLSX.read(buffer, { type: "array" });
   const firstSheet = workbook.SheetNames[0];
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   if (!firstSheet) throw new Error("Planilha vazia");
   return XLSX.utils.sheet_to_csv(workbook.Sheets[firstSheet], { FS: ",", RS: "\n", blankrows: false });
 }
