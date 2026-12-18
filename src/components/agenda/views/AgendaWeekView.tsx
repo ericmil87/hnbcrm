@@ -17,8 +17,6 @@ import type { WeekModel, WeekPlaced } from "@/lib/agendaWeekGrid";
 import { minutesLabel, shortDateLabel, weekdayOf, zonedDayBounds } from "@/lib/agendaZone";
 import { cn } from "@/lib/utils";
 
-const w = VIEWS_COPY.dense.weekGrid;
-const blk = VIEWS_COPY.dense.block;
 const WINDOW = { startHour: 0, endHour: 24 } as const;
 const GUTTER = "2.75rem";
 
@@ -97,6 +95,8 @@ export function AgendaWeekView({
   onMoveEvent,
   className,
 }: AgendaWeekViewProps) {
+  const w = VIEWS_COPY.dense.weekGrid;
+  const blk = VIEWS_COPY.dense.block;
   const height = gridHeight(WINDOW, hourPx);
   const hours = hourLabels(WINDOW);
   // Celular: 3 dias por tela (a grade tem 7/3 da largura e a rolagem na horizontal para em cada dia).

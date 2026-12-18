@@ -4,6 +4,7 @@
  * servidor continua sendo a barreira e a mensagem dele vence; aqui só se evita pedir o que vai falhar.
  * Limites (60 dias, 6 intervalos) vêm de `convex/lib/schedConstants.ts`, a mesma fonte do servidor.
  */
+import { t as tr } from "@lingui/core/macro";
 import { ConvexError } from "convex/values";
 import { validateIntervals } from "../../convex/lib/schedAvailability";
 import { MAX_CLOSURE_DAYS, MAX_EXCEPTION_INTERVALS } from "../../convex/lib/schedConstants";
@@ -169,12 +170,16 @@ export function scopeKey(scope: ClosureScope): string {
 
 /** "09:00–12:00 e 14:00–18:00". */
 export function intervalsText(intervals: ReadonlyArray<{ startMin: number; endMin: number }> | undefined): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (lista de tamanho variável)
   return (intervals ?? []).map((i) => `${minutesLabel(i.startMin)}–${minutesLabel(i.endMin)}`).join(" e ");
 }
 
 /** "qui, 26/11" ou "qui, 26/11 a sex, 27/11". */
 export function rangeText(from: string, to: string): string {
-  return from === to ? shortDateLabel(from) : `${shortDateLabel(from)} a ${shortDateLabel(to)}`;
+  if (from === to) return shortDateLabel(from);
+  const start = shortDateLabel(from);
+  const end = shortDateLabel(to);
+  return tr`${start} a ${end}`;
 }
 
 /** Escopo escolhido em palavras ("Sala 1", "Todas as salas", "Toda a agenda"). */
@@ -232,7 +237,10 @@ function sameLevel(draft: ExceptionDraft, r: WarnRow): boolean {
 
 const listDates = (dates: readonly string[]) => {
   const labels = [...new Set(dates)].sort().map(shortDateLabel);
-  return labels.length > 1 ? `${labels.slice(0, -1).join(", ")} e ${labels[labels.length - 1]}` : (labels[0] ?? "");
+  if (labels.length <= 1) return labels[0] ?? "";
+  const head = labels.slice(0, -1).join(", ");
+  const last = labels[labels.length - 1];
+  return tr`${head} e ${last}`;
 };
 
 /**
@@ -247,7 +255,11 @@ export function exceptionWarnings(draft: ExceptionDraft, rows: ReadonlyArray<War
   if (draft.target === "kind" && !draft.resourceKind) return [];
   const inRange = rows.filter((r) => r.localDate >= draft.from && r.localDate <= draft.to && sameLevel(draft, r));
   const many = draft.from !== draft.to;
-  const withDates = (text: string, hit: readonly WarnRow[]) => (many ? `${text} Dias: ${listDates(hit.map((r) => r.localDate))}.` : text);
+  const withDates = (text: string, hit: readonly WarnRow[]) => {
+    if (!many) return text;
+    const days = listDates(hit.map((r) => r.localDate));
+    return tr`${text} Dias: ${days}.`;
+  };
   const out: string[] = [];
   if (draft.kind === "custom") {
     const customs = inRange.filter((r) => r.kind === "custom");

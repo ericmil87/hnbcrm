@@ -3,6 +3,8 @@
  * pelo humano no WhatsApp (fila de pendências) e do "Desfazer" do que foi marcado/aprovado por ela. O servidor é a
  * barreira (permissão, janela, regras); aqui só se decide o que mostrar.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "../../convex/lib/schedConstants";
 import { formatLocalDateLabel } from "../../convex/lib/schedTime";
 
@@ -20,8 +22,8 @@ export function parsedWhenLabel(parsed: { localDate?: string; timeMin?: number }
     parsed.timeMin !== undefined && Number.isInteger(parsed.timeMin)
       ? `${String(Math.floor(parsed.timeMin / 60)).padStart(2, "0")}:${String(parsed.timeMin % 60).padStart(2, "0")}`
       : "";
-  if (day && time) return `${day} às ${time}`;
-  return day || (time ? `às ${time}` : "");
+  if (day && time) return t`${day} às ${time}`;
+  return day || (time ? t`às ${time}` : "");
 }
 
 export type SuggestionKind = "marcar" | "remarcar" | "cancelar" | "aprovar" | "substituir" | "corrigir";
@@ -35,58 +37,58 @@ export function suggestionKind(s: SuggestionLike): SuggestionKind {
   return "marcar";
 }
 
-export const SUGGESTION_COPY = {
+export const SUGGESTION_COPY = defineCopy(() => ({
   headline: {
-    marcar: "Parece uma confirmação de horário",
-    remarcar: "Parece que você remarcou um horário",
-    cancelar: "Parece que você cancelou um horário",
-    aprovar: "Parece que você confirmou o pedido",
-    substituir: "O cliente já tem um pedido: substituir?",
-    corrigir: "Parece que você corrigiu o horário",
+    marcar: t`Parece uma confirmação de horário`,
+    remarcar: t`Parece que você remarcou um horário`,
+    cancelar: t`Parece que você cancelou um horário`,
+    aprovar: t`Parece que você confirmou o pedido`,
+    substituir: t`O cliente já tem um pedido: substituir?`,
+    corrigir: t`Parece que você corrigiu o horário`,
   } satisfies Record<SuggestionKind, string>,
   accept: {
-    marcar: "Marcar",
-    remarcar: "Remarcar",
-    cancelar: "Cancelar horário",
-    aprovar: "Aprovar",
-    substituir: "Substituir",
-    corrigir: "Remarcar",
+    marcar: t`Marcar`,
+    remarcar: t`Remarcar`,
+    cancelar: t`Cancelar horário`,
+    aprovar: t`Aprovar`,
+    substituir: t`Substituir`,
+    corrigir: t`Remarcar`,
   } satisfies Record<SuggestionKind, string>,
-  dismiss: "Dispensar",
-  needsWhen: "Faltam dia ou hora: abra a conversa e marque pela Agenda.",
-  toast: { accepted: "Feito", dismissed: "Sugestão dispensada", failed: "Não foi possível aplicar a sugestão." },
+  dismiss: t`Dispensar`,
+  needsWhen: t`Faltam dia ou hora: abra a conversa e marque pela Agenda.`,
+  toast: { accepted: t`Feito`, dismissed: t`Sugestão dispensada`, failed: t`Não foi possível aplicar a sugestão.` },
   /** Por que o sistema não marcou sozinho (código curto do servidor). */
   reasons: {
-    modo_sugerir: "O sistema só sugere (padrão da agenda).",
-    sem_ia: "A IA está desligada, então o sistema só sugere.",
-    resposta_curta: "Resposta curta: o horário vem da proposta do cliente.",
-    sem_dia_ou_hora: "A mensagem não tem dia e hora completos.",
-    leitura_incompleta: "A mensagem tem mais do que uma confirmação simples.",
-    sem_proposta: "Não achei o cliente pedindo esse horário.",
-    sem_proposta_coincidente: "O cliente tinha pedido outro dia ou hora.",
-    proposta_sem_intencao: "Não ficou claro que o cliente pediu esse horário para ele.",
-    servico_nao_definido: "Escolha o serviço.",
-    servico_ambiguo: "Mais de um serviço citado: escolha o serviço.",
-    data_distante: "Data muito distante.",
-    horario_passado: "O horário já passou.",
-    ato_nao_automatico: "Remarcar e cancelar nunca são automáticos.",
-    aprovar_pendente: "Há um pedido do cliente aguardando aprovação.",
-    substituir_pendente: "O cliente já tinha pedido outro horário.",
-    correcao: "Você corrigiu o que tinha confirmado há pouco.",
-    correcao_desfeita: "Você corrigiu o horário logo depois: vale o novo (a marcação automática do horário antigo foi desfeita).",
-    para_outra_pessoa: "Parece que o horário é para outra pessoa: confira o nome antes de marcar.",
-    retratacao: "Você desconsiderou a mensagem anterior.",
-    mensagem_posterior: "Você mandou outra mensagem logo depois: confira se o horário continua valendo.",
-    ia_assunto_incerto: "A IA não teve certeza de que o pedido era do próprio cliente.",
-    ia_indisponivel: "A leitura da IA falhou.",
-    ia_resposta_invalida: "A leitura da IA não foi confiável.",
-    ia_evidencia_invalida: "A leitura da IA não foi confiável.",
-    ia_divergente: "A IA leu outro dia ou hora.",
-    erro_ao_marcar: "Não foi possível marcar sozinho.",
-    nao_foi_possivel_aprovar: "Não foi possível aprovar sozinho.",
+    modo_sugerir: t`O sistema só sugere (padrão da agenda).`,
+    sem_ia: t`A IA está desligada, então o sistema só sugere.`,
+    resposta_curta: t`Resposta curta: o horário vem da proposta do cliente.`,
+    sem_dia_ou_hora: t`A mensagem não tem dia e hora completos.`,
+    leitura_incompleta: t`A mensagem tem mais do que uma confirmação simples.`,
+    sem_proposta: t`Não achei o cliente pedindo esse horário.`,
+    sem_proposta_coincidente: t`O cliente tinha pedido outro dia ou hora.`,
+    proposta_sem_intencao: t`Não ficou claro que o cliente pediu esse horário para ele.`,
+    servico_nao_definido: t`Escolha o serviço.`,
+    servico_ambiguo: t`Mais de um serviço citado: escolha o serviço.`,
+    data_distante: t`Data muito distante.`,
+    horario_passado: t`O horário já passou.`,
+    ato_nao_automatico: t`Remarcar e cancelar nunca são automáticos.`,
+    aprovar_pendente: t`Há um pedido do cliente aguardando aprovação.`,
+    substituir_pendente: t`O cliente já tinha pedido outro horário.`,
+    correcao: t`Você corrigiu o que tinha confirmado há pouco.`,
+    correcao_desfeita: t`Você corrigiu o horário logo depois: vale o novo (a marcação automática do horário antigo foi desfeita).`,
+    para_outra_pessoa: t`Parece que o horário é para outra pessoa: confira o nome antes de marcar.`,
+    retratacao: t`Você desconsiderou a mensagem anterior.`,
+    mensagem_posterior: t`Você mandou outra mensagem logo depois: confira se o horário continua valendo.`,
+    ia_assunto_incerto: t`A IA não teve certeza de que o pedido era do próprio cliente.`,
+    ia_indisponivel: t`A leitura da IA falhou.`,
+    ia_resposta_invalida: t`A leitura da IA não foi confiável.`,
+    ia_evidencia_invalida: t`A leitura da IA não foi confiável.`,
+    ia_divergente: t`A IA leu outro dia ou hora.`,
+    erro_ao_marcar: t`Não foi possível marcar sozinho.`,
+    nao_foi_possivel_aprovar: t`Não foi possível aprovar sozinho.`,
   } as Record<string, string>,
-  regra: "O horário tem um aviso de regra: confira antes de marcar.",
-};
+  regra: t`O horário tem um aviso de regra: confira antes de marcar.`,
+}));
 
 export function suggestionReasonText(reason: string | undefined): string | undefined {
   if (!reason) return undefined;
@@ -125,9 +127,9 @@ export function humanConfirmUndoKind(a: UndoCandidate, now: number): "created" |
   return approval && approval.actorName === undefined ? "approved" : null;
 }
 
-export const HUMAN_UNDO_COPY = {
-  created: { button: "Desfazer (veio de uma confirmação no WhatsApp)", hint: "O sistema marcou este horário a partir de uma confirmação no WhatsApp. Se não era isso, desfaça: nada é enviado ao cliente." },
-  approved: { button: "Desfazer a aprovação", hint: "O sistema aprovou este pedido a partir de uma confirmação no WhatsApp. Se não era isso, desfaça: ele volta a aguardar aprovação." },
-  toastDone: "Desfeito",
-  toastFailed: "Não foi possível desfazer.",
-};
+export const HUMAN_UNDO_COPY = defineCopy(() => ({
+  created: { button: t`Desfazer (veio de uma confirmação no WhatsApp)`, hint: t`O sistema marcou este horário a partir de uma confirmação no WhatsApp. Se não era isso, desfaça: nada é enviado ao cliente.` },
+  approved: { button: t`Desfazer a aprovação`, hint: t`O sistema aprovou este pedido a partir de uma confirmação no WhatsApp. Se não era isso, desfaça: ele volta a aguardar aprovação.` },
+  toastDone: t`Desfeito`,
+  toastFailed: t`Não foi possível desfazer.`,
+}));

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { ACTIVE_STATUSES, ALL_STATUSES, TERMINAL_STATUSES } from "../../convex/lib/schedStatus";
 import { VOCAB } from "./vocab";
 import { APPOINTMENT_ORIGINS, APPOINTMENT_STATUSES, type AppointmentOrigin, type AppointmentStatus } from "./agendaTypes";
@@ -25,7 +27,8 @@ export interface StatusMeta {
 
 const block = (color: string, extra = "") => `border-l-4 ${extra} ${color}`.replace(/\s+/g, " ").trim();
 
-const PRESENTATION: Record<AppointmentStatus, StatusPresentation> = {
+// Função (não constante): os rótulos de `VOCAB` dependem do idioma e não podem ser lidos na carga do módulo.
+const presentation = (): Record<AppointmentStatus, StatusPresentation> => ({
   pending_approval: {
     label: VOCAB.scheduling.status.pending_approval, tone: "warning", final: false, dashed: true,
     blockClassName: block("border-semantic-warning bg-semantic-warning/10", "border-dashed"),
@@ -58,14 +61,17 @@ const PRESENTATION: Record<AppointmentStatus, StatusPresentation> = {
     label: VOCAB.scheduling.status.rescheduled, tone: "default", final: true, dashed: false,
     blockClassName: block("border-border-strong bg-surface-overlay opacity-70"),
   },
-};
+});
 
-export const APPOINTMENT_STATUS_META = Object.fromEntries(
-  ALL_STATUSES.map((status) => [
-    status,
-    { ...PRESENTATION[status], active: ACTIVE_STATUSES.includes(status), terminal: TERMINAL_STATUSES.includes(status) },
-  ])
-) as Record<AppointmentStatus, StatusMeta>;
+export const APPOINTMENT_STATUS_META = defineCopy(() => {
+  const presentationByStatus = presentation();
+  return Object.fromEntries(
+    ALL_STATUSES.map((status) => [
+      status,
+      { ...presentationByStatus[status], active: ACTIVE_STATUSES.includes(status), terminal: TERMINAL_STATUSES.includes(status) },
+    ])
+  ) as Record<AppointmentStatus, StatusMeta>;
+});
 
 /** Status desconhecido (backend mais novo que o front) cai no `scheduled` em vez de quebrar a tela. */
 export function statusMeta(status: string): StatusMeta {
@@ -148,7 +154,11 @@ export function vacancyOf(used: number, capacity: number): Vacancy {
     over,
     label: `${u}/${cap}`,
     a11y: over
-      ? `${u} de ${cap} ${cap === 1 ? "vaga" : "vagas"}: acima da capacidade`
-      : `${u} de ${cap} ${cap === 1 ? "vaga ocupada" : "vagas ocupadas"}`,
+      ? cap === 1
+        ? t`${u} de ${cap} vaga: acima da capacidade`
+        : t`${u} de ${cap} vagas: acima da capacidade`
+      : cap === 1
+        ? t`${u} de ${cap} vaga ocupada`
+        : t`${u} de ${cap} vagas ocupadas`,
   };
 }

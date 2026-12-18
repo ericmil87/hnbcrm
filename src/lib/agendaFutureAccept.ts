@@ -6,6 +6,7 @@
  * `futureAppointments > 0`). A tela mostra o aviso, o dono aceita e a MESMA chamada segue com
  * `acceptFuture: true`.
  */
+import { t } from "@lingui/core/macro";
 
 export type FutureAccept =
   | { type: "resourceEdit"; name: string; futureOutsideHours: number; overCapacityBy: number; futureWithoutSpot: number; inServiceKept: number; capped: boolean }
@@ -18,14 +19,17 @@ export interface FutureAcceptCopy {
   confirm: string;
 }
 
-const horarios = (n: number, capped: boolean) => `${capped ? "pelo menos " : ""}${n} ${n === 1 ? "horário marcado" : "horários marcados"}`;
+const horarios = (n: number, capped: boolean) => {
+  if (capped) return n === 1 ? t`pelo menos ${n} horário marcado` : t`pelo menos ${n} horários marcados`;
+  return n === 1 ? t`${n} horário marcado` : t`${n} horários marcados`;
+};
 
 /** "N agendamentos ficarão sem lugar..." ("pelo menos N" quando a contagem foi cortada). */
 export function withoutSpotLine(n: number, capped: boolean): string {
-  const count = `${capped ? "pelo menos " : ""}${n}`;
-  return n === 1 && !capped
-    ? "1 agendamento ficará sem lugar e irá para a fila de pendências; nada é cancelado e ninguém é avisado."
-    : `${count} agendamentos ficarão sem lugar e irão para a fila de pendências; nada é cancelado e ninguém é avisado.`;
+  if (n === 1 && !capped) return t`1 agendamento ficará sem lugar e irá para a fila de pendências; nada é cancelado e ninguém é avisado.`;
+  return capped
+    ? t`pelo menos ${n} agendamentos ficarão sem lugar e irão para a fila de pendências; nada é cancelado e ninguém é avisado.`
+    : t`${n} agendamentos ficarão sem lugar e irão para a fila de pendências; nada é cancelado e ninguém é avisado.`;
 }
 
 /** Aviso mostrado DEPOIS de salvar uma redução de capacidade que soltou agendamentos (atalho para a fila). */
@@ -36,59 +40,71 @@ export function capacityExcessNotice(
   if (!r.saved || r.futureWithoutSpot <= 0) return null;
   const n = r.futureWithoutSpot;
   const one = n === 1 && !r.capped;
-  const count = r.capped ? `Pelo menos ${n}` : `${n}`;
-  const what = one ? "agendamento ficou sem lugar e foi" : "agendamentos ficaram sem lugar e foram";
+  const message = one
+    ? t`${n} agendamento ficou sem lugar e foi para a fila de pendências (${name}). Nada foi cancelado.`
+    : r.capped
+      ? t`Pelo menos ${n} agendamentos ficaram sem lugar e foram para a fila de pendências (${name}). Nada foi cancelado.`
+      : t`${n} agendamentos ficaram sem lugar e foram para a fila de pendências (${name}). Nada foi cancelado.`;
   return {
-    message: `${count} ${what} para a fila de pendências (${name}). Nada foi cancelado.`,
-    actionLabel: "Ver pendências",
+    message,
+    actionLabel: t`Ver pendências`,
     href: "/app/calendario?pendencias=1",
   };
 }
 
 export function futureAcceptCopy(a: FutureAccept): FutureAcceptCopy {
-  const nothingCancelled = "Nada é cancelado: os horários marcados continuam e você ajusta cada um na Agenda.";
+  const nothingCancelled = t`Nada é cancelado: os horários marcados continuam e você ajusta cada um na Agenda.`;
+  const name = a.name;
   if (a.type === "resourceEdit") {
     const lines: string[] = [];
     if (a.futureOutsideHours > 0) {
-      lines.push(`${horarios(a.futureOutsideHours, a.capped)} ficam fora do novo horário de ${a.name}.`);
+      const quantos = horarios(a.futureOutsideHours, a.capped);
+      lines.push(t`${quantos} ficam fora do novo horário de ${name}.`);
     }
     if (a.overCapacityBy > 0) {
+      const by = a.overCapacityBy;
       lines.push(
-        `Em algum momento já há ${a.overCapacityBy} ${a.overCapacityBy === 1 ? "pessoa" : "pessoas"} a mais do que ${a.name} comporta com a nova capacidade.`
+        by === 1
+          ? t`Em algum momento já há ${by} pessoa a mais do que ${name} comporta com a nova capacidade.`
+          : t`Em algum momento já há ${by} pessoas a mais do que ${name} comporta com a nova capacidade.`
       );
     }
     if (a.futureWithoutSpot > 0) {
       lines.push(withoutSpotLine(a.futureWithoutSpot, a.capped));
-      lines.push("Os mais antigos mantêm a vaga; os que passam da nova capacidade vão para a fila de pendências para você remarcar ou escolher outro lugar.");
+      lines.push(t`Os mais antigos mantêm a vaga; os que passam da nova capacidade vão para a fila de pendências para você remarcar ou escolher outro lugar.`);
     } else {
       lines.push(nothingCancelled);
     }
     if (a.inServiceKept > 0) {
+      const kept = a.inServiceKept;
       lines.push(
-        a.inServiceKept === 1
-          ? "1 atendimento em andamento continua até terminar."
-          : `${a.inServiceKept} atendimentos em andamento continuam até terminar.`
+        kept === 1
+          ? t`1 atendimento em andamento continua até terminar.`
+          : t`${kept} atendimentos em andamento continuam até terminar.`
       );
     }
-    return { title: "Isto afeta horários já marcados", lines, confirm: "Salvar mesmo assim" };
+    return { title: t`Isto afeta horários já marcados`, lines, confirm: t`Salvar mesmo assim` };
   }
   if (a.type === "resourceArchive") {
+    const quantos = horarios(a.futureAppointments, false);
     const lines = [
-      `${a.name} tem ${horarios(a.futureAppointments, false)}. Eles continuam, mas ninguém novo poderá marcar nesse lugar.`,
+      t`${name} tem ${quantos}. Eles continuam, mas ninguém novo poderá marcar nesse lugar.`,
     ];
     if (a.servicesAffected.length > 0) {
-      lines.push(`Só funcionam com ${a.name} e deixam de poder ser marcados: ${a.servicesAffected.join(", ")}.`);
+      const services = a.servicesAffected.join(", ");
+      lines.push(t`Só funcionam com ${name} e deixam de poder ser marcados: ${services}.`);
     }
     lines.push(nothingCancelled);
-    return { title: `Arquivar ${a.name}?`, lines, confirm: "Arquivar mesmo assim" };
+    return { title: t`Arquivar ${name}?`, lines, confirm: t`Arquivar mesmo assim` };
   }
+  const quantos = horarios(a.futureAppointments, a.capped);
   return {
-    title: `Arquivar ${a.name}?`,
+    title: t`Arquivar ${name}?`,
     lines: [
-      `Há ${horarios(a.futureAppointments, a.capped)} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo.`,
+      t`Há ${quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo.`,
       nothingCancelled,
     ],
-    confirm: "Arquivar mesmo assim",
+    confirm: t`Arquivar mesmo assim`,
   };
 }
 
