@@ -32,6 +32,7 @@ import {
 import { attendancePeriodStart, classifyNewAttendance, resolveEntitlements } from "./lib/entitlements";
 import { attendancesUsedInPeriod, firstValidCredit } from "./lib/attendanceUsage";
 import { notificationCopy } from "./lib/notificationCopy";
+import type { UiLocale } from "./lib/uiLocale";
 import { isMembershipRevoked } from "./lib/auth";
 import { agentRunsRetentionCutoff } from "./retention";
 import { CLASSIFY_COUNTS_AS_ATTENDANCE, CLASSIFY_FRANCHISE_REASON } from "./lib/attendantClassify";
@@ -193,16 +194,17 @@ async function maybeNotifySpend(
   const capBrl = formatBrl(cap.monthlyBrl ?? 0);
   const blockMode = cap.mode === "block";
   const type = crossing.reached ? ("ai_spend_reached" as const) : ("ai_spend_warning" as const);
-  const copy = crossing.reached
-    ? notificationCopy({ type: "ai_spend_reached", costBrl, capBrl, blockMode })
-    : notificationCopy({ type: "ai_spend_warning", pct, costBrl, capBrl, month: args.month });
+  const copyFor = (locale: UiLocale) =>
+    crossing.reached
+      ? notificationCopy({ type: "ai_spend_reached", costBrl, capBrl, blockMode }, { locale })
+      : notificationCopy({ type: "ai_spend_warning", pct, costBrl, capBrl, month: args.month }, { locale });
 
   for (const admin of await spendAlertRecipients(ctx, args.organizationId)) {
     await createNotification(ctx, {
       organizationId: args.organizationId,
       memberId: admin._id,
       type,
-      ...copy,
+      copyFor,
       data: { month: args.month, pct },
     });
     await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {

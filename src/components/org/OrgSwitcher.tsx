@@ -167,7 +167,7 @@ function OrgSwitcherModalContent({
     >
       {mode === "create" ? (
         <CreateOrganizationForm
-          cancelLabel="Voltar"
+          cancelLabel={t`Voltar`}
           onCancel={() => (initialMode === "create" ? onClose() : setMode("list"))}
           onCreated={(orgId) => {
             onCreated?.(orgId);

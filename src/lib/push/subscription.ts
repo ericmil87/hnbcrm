@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { isIosSafari, readPlatform, readStandalone, type InstallPlatform } from "@/lib/pwa/platform";
 
 /** Plataforma gravada na assinatura (espelha `platformValidator` de convex/push.ts). */
@@ -75,14 +76,15 @@ export function pushStatusWithServer(status: PushStatus, devices: readonly { isC
 
 /** Como reabrir a permissão bloqueada, por plataforma. */
 export function blockedHelp(platform: InstallPlatform, userAgent = ""): string {
-  if (platform === "ios") return "No iPhone, abra Ajustes › Notificações › HNBCRM e ative Permitir notificações.";
-  if (platform === "android") return "No Chrome, toque no cadeado ao lado do endereço › Permissões › Notificações e escolha Permitir.";
-  if (/Firefox/i.test(userAgent)) return "Clique no cadeado na barra de endereço, remova o bloqueio de Notificações e recarregue a página.";
-  return "Clique no ícone na barra de endereço (cadeado ou ajustes), em Notificações escolha Permitir e recarregue a página.";
+  if (platform === "ios") return t`No iPhone, abra Ajustes › Notificações › HNBCRM e ative Permitir notificações.`;
+  if (platform === "android") return t`No Chrome, toque no cadeado ao lado do endereço › Permissões › Notificações e escolha Permitir.`;
+  if (/Firefox/i.test(userAgent)) return t`Clique no cadeado na barra de endereço, remova o bloqueio de Notificações e recarregue a página.`;
+  return t`Clique no ícone na barra de endereço (cadeado ou ajustes), em Notificações escolha Permitir e recarregue a página.`;
 }
 
 /** Nome amigável do aparelho para "Meus aparelhos" (sem versão nem dado pessoal). */
 export function userAgentLabelOf(userAgent: string, platform: InstallPlatform): string {
+  /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
   let browser = "Navegador";
   if (/Edg\/|EdgA\/|EdgiOS/i.test(userAgent)) browser = "Edge";
   else if (/OPR\/|OPiOS/i.test(userAgent)) browser = "Opera";
@@ -103,12 +105,13 @@ export function userAgentLabelOf(userAgent: string, platform: InstallPlatform): 
               ? "Linux"
               : "computador";
   return `${browser} no ${where}`;
+  /* eslint-enable lingui/no-unlocalized-strings */
 }
 
 /** Nome mostrado na lista: o rótulo salvo, ou um nome genérico pela plataforma. */
 export function deviceDisplayName(d: { userAgentLabel: string | null; platform: PushPlatform }): string {
   if (d.userAgentLabel) return d.userAgentLabel;
-  return { android: "Celular Android", ios: "iPhone ou iPad", desktop: "Computador", other: "Outro aparelho" }[d.platform];
+  return { android: t`Celular Android`, ios: t`iPhone ou iPad`, desktop: t`Computador`, other: t`Outro aparelho` }[d.platform];
 }
 
 export function urlBase64ToUint8Array(base64Url: string): Uint8Array<ArrayBuffer> {
@@ -182,7 +185,7 @@ export async function getExistingSubscription(): Promise<PushSubscription | null
  */
 export async function subscribeBrowser(vapidPublicKey: string): Promise<SerializedSubscription> {
   const reg = await getPushRegistration(8000);
-  if (!reg) throw new Error("O app ainda não está pronto para avisos. Recarregue a página e tente de novo.");
+  if (!reg) throw new Error(t`O app ainda não está pronto para avisos. Recarregue a página e tente de novo.`);
   const key = urlBase64ToUint8Array(vapidPublicKey);
   let sub = await reg.pushManager.getSubscription();
   if (sub && sub.options?.applicationServerKey && !sameKey(sub.options.applicationServerKey, key)) {
@@ -191,7 +194,7 @@ export async function subscribeBrowser(vapidPublicKey: string): Promise<Serializ
   }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   const data = serializeSubscription(sub);
-  if (!data) throw new Error("O navegador não devolveu uma assinatura válida.");
+  if (!data) throw new Error(t`O navegador não devolveu uma assinatura válida.`);
   return data;
 }
 

@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Bot } from "lucide-react";
+import { t } from "@lingui/core/macro";
 
 const sizes = {
   xs: "h-6 w-6 text-micro",
@@ -37,7 +38,7 @@ export function Avatar({ name, type = "human", size = "md", status, imageUrl, cl
           "rounded-full flex items-center justify-center font-semibold text-white bg-brand-600 overflow-hidden",
           sizes[size]
         )}
-        aria-label={`${name} (${type === "ai" ? "IA" : "Humano"})`}
+        aria-label={type === "ai" ? t`${name} (IA)` : t`${name} (Humano)`}
       >
         {showImage ? (
           <img
@@ -71,7 +72,7 @@ export function Avatar({ name, type = "human", size = "md", status, imageUrl, cl
             status === "busy" && "bg-semantic-warning",
             status === "inactive" && "bg-text-muted"
           )}
-          aria-label={status === "active" ? "Ativo" : status === "busy" ? "Ocupado" : "Inativo"}
+          aria-label={status === "active" ? t`Ativo` : status === "busy" ? t`Ocupado` : t`Inativo`}
         />
       )}
     </div>

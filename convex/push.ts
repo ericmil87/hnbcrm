@@ -17,6 +17,7 @@ import { query, mutation, internalMutation, internalQuery } from "./_generated/s
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, isMembershipRevoked } from "./lib/auth";
+import { memberUiLocale } from "./lib/uiLocale";
 import { loadMemberPrefs, orgDefaultsOf } from "./lib/notificationPrefs";
 import { shouldDeliver } from "./lib/notificationPolicy";
 import { hasPermission, resolvePermissions, type Role, type Permissions } from "./lib/permissions";
@@ -379,6 +380,7 @@ export const internalGetPushSendPlan = internalQuery({
       orgLabel: multiOrg ? truncateGraphemes(org.name, 24) : undefined,
       badge: unread.length,
       renotify: renotifyOf(n.data),
+      locale: memberUiLocale(member),
     };
     const payload = buildPushPayload({ ...common, showPreview });
     const fallback = showPreview && payload.notification.body ? buildPushPayload({ ...common, showPreview: false }) : null;

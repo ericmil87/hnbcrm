@@ -22,6 +22,8 @@ import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
 import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
+import { dictionaryFor } from "./notificationDict";
+import type { UiLocale } from "./uiLocale";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import { appointmentLabel } from "./schedBookingEffects";
 
@@ -77,9 +79,9 @@ export async function notifyProposalsExpired(
   }
   const editors = await agendaEditors(ctx, args.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
-  const orgCopy = notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count });
+  const orgCopy = (locale: UiLocale) => notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count }, { locale });
   // O profissional que não edita a agenda recebe texto SEM número: a contagem é da org inteira, não dos pedidos dele.
-  const ownCopy = notificationCopy({ type: "appointment_pending_approval", expiredOwn: true });
+  const ownCopy = (locale: UiLocale) => notificationCopy({ type: "appointment_pending_approval", expiredOwn: true }, { locale });
   let sent = 0;
   for (const m of recipients) {
     // Editor restrito pela carteira também não vê a contagem da org: texto sem número, como o do profissional.
@@ -88,7 +90,7 @@ export async function notifyProposalsExpired(
       organizationId: args.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...(orgWide ? orgCopy : ownCopy),
+      copyFor: orgWide ? orgCopy : ownCopy,
       data: { reason: "proposals_expired", ...(orgWide ? { expiredCount: args.count } : {}) },
     });
     if (id) sent++;
@@ -96,9 +98,9 @@ export async function notifyProposalsExpired(
   return sent;
 }
 
-function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number | undefined): string {
-  const label = appointmentLabel(a, tz);
-  return partySize && partySize > 1 ? `${label} (grupo de ${partySize} pessoas)` : label;
+function partyLabel(a: Doc<"schedAppointments">, tz: string, partySize: number | undefined, locale?: UiLocale): string {
+  const label = appointmentLabel(a, tz, locale);
+  return partySize && partySize > 1 ? dictionaryFor(locale).slot.party(label, partySize) : label;
 }
 
 /** Primeiro nome do cliente para o título do aviso (uma linha, sem controle, até 30 caracteres); ausente sem nome. */
@@ -122,20 +124,27 @@ export async function notifyPendingApproval(
 ): Promise<number> {
   const a = args.appointment;
   const recipients = await agendaEditors(ctx, a.organizationId);
-  const label = partyLabel(a, args.tz, args.partySize);
-  const copy = notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap });
   const firstName = clientFirstName(a);
   // Com o nome do cliente: SÓ chega a quem pode ver esse cliente porque `createNotification` (porta única do sino) descarta
   // o aviso do restrito pela carteira que não vê o agendamento de `data.appointmentId` (`notificationVisibility`, a mesma
   // `appointmentVisibility` da agenda). Um filtro aqui seria a mesma regra repetida (revisão do #258: código morto).
-  const named = firstName ? notificationCopy({ type: "appointment_pending_approval", label, dailyCap: args.dailyCap, firstName }) : copy;
+  const copyFor = (locale: UiLocale) =>
+    notificationCopy(
+      {
+        type: "appointment_pending_approval",
+        label: partyLabel(a, args.tz, args.partySize, locale),
+        dailyCap: args.dailyCap,
+        ...(firstName ? { firstName } : {}),
+      },
+      { locale }
+    );
   let sent = 0;
   for (const m of recipients) {
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_pending_approval",
-      ...named,
+      copyFor,
       ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id, ...(args.dailyCap !== undefined ? { reason: "ai_daily_cap", dailyCap: args.dailyCap } : {}) },
     });
@@ -168,12 +177,16 @@ export async function notifyAiBooked(
   const skipPros = kind === "rescheduled" || kind === "cancelled";
   const skip = skipPros ? [...pros, ...(args.change?.from ? await professionalsOf(ctx, args.change.from) : [])] : [];
   const recipients = (skipPros ? editors.filter((m) => !skip.some((p) => p._id === m._id)) : [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))]).slice(0, MAX_RECIPIENTS);
-  const copy = notificationCopy({
-    type: "appointment_ai_booked",
-    label: partyLabel(a, args.tz, args.partySize),
-    ...(kind ? { kind } : {}),
-    ...(args.change?.from ? { fromLabel: appointmentLabel(args.change.from, args.tz) } : {}),
-  });
+  const copyFor = (locale: UiLocale) =>
+    notificationCopy(
+      {
+        type: "appointment_ai_booked",
+        label: partyLabel(a, args.tz, args.partySize, locale),
+        ...(kind ? { kind } : {}),
+        ...(args.change?.from ? { fromLabel: appointmentLabel(args.change.from, args.tz, locale) } : {}),
+      },
+      { locale }
+    );
   const org = await ctx.db.get(a.organizationId);
   let sent = 0;
   for (const m of recipients) {
@@ -188,7 +201,7 @@ export async function notifyAiBooked(
       organizationId: a.organizationId,
       memberId: m._id,
       type: "appointment_ai_booked",
-      ...copy,
+      copyFor,
       ...(withConversation ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
       data: { appointmentId: a._id, ...(kind ? { kind } : {}) },
     });

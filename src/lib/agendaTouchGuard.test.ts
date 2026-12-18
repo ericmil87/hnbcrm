@@ -72,7 +72,8 @@ describe("Agenda v2: alvos de toque e layout no celular", () => {
     // `min-w-[8rem] flex-1` + `flex-wrap` na linha: com 2+ turnos em 360 px a lixeira quebra para baixo, nunca sai do cartão.
     expect(src.match(/min-h-11 min-w-\[8rem\] flex-1 rounded-field/g)).toHaveLength(2);
     expect(src).toMatch(/className="flex flex-wrap items-center gap-2"/);
-    expect(src).toMatch(/className="ml-auto shrink-0" aria-label=\{`Remover turno/);
+    // O rótulo pode estar como template literal ou dentro da macro de tradução (aria-label={t`…`} / {tr`…`}).
+    expect(src).toMatch(/className="ml-auto shrink-0" aria-label=\{t\w*?`Remover turno/);
   });
 
   it("a visão Semana é a grade própria de 7 colunas (não embute mais a agenda antiga) e a barra tem alvos de 44 px no celular", () => {

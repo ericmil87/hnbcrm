@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
@@ -69,7 +71,8 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
     // Membro já ligado que saiu da equipe: continua escolhido, com o aviso, em vez de sumir do seletor.
     if (current && !options.some((o) => o.value === current)) {
       const row = (members ?? []).find((m) => m._id === current);
-      options.push({ value: current, label: `${row?.name ?? "Pessoa"} (removido)` });
+      const nome = row?.name ?? t`Pessoa`;
+      options.push({ value: current, label: t`${nome} (removido)` });
     }
     return options;
   };
@@ -120,12 +123,12 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
         if (notice) {
           toast.warning(notice.message, { duration: 12000, action: { label: notice.actionLabel, onClick: () => navigate(notice.href) } });
         } else {
-          toast.success("Alterações salvas");
+          toast.success(t`Alterações salvas`);
         }
       }
       close();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     } finally {
       setSaving(false);
     }
@@ -140,7 +143,7 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
       );
       if (outcome.done) toast.success(VOCAB.scheduling.config.kind[r.kind].archived);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível arquivar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível arquivar.`));
     }
   };
   const reactivateOne = async (r: Resource) => {
@@ -148,7 +151,7 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
       await reactivate({ organizationId, resourceId: r._id });
       toast.success(VOCAB.scheduling.config.kind[r.kind].reactivated);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível reativar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível reativar.`));
     }
   };
 
@@ -172,48 +175,48 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
         ) : (
           <>
             <ul className="divide-y divide-border">
-              {visible.map((r) => (
+              {visible.map((r) => { const nome = r.name; const capacidade = r.capacity; return (
                 <li key={r._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                       {r.name}
                       <Badge>{VOCAB.scheduling.resource[r.kind].title}</Badge>
                       {r.kind !== "person" && r.capacity > 1 && (
-                        <Badge variant="brand"><Users size={12} className="mr-1" aria-hidden="true" />{r.capacity} pessoas ao mesmo tempo</Badge>
+                        <Badge variant="brand"><Users size={12} className="mr-1" aria-hidden="true" /><Trans>{capacidade} pessoas ao mesmo tempo</Trans></Badge>
                       )}
-                      {!r.active && <Badge variant="warning">Arquivado</Badge>}
+                      {!r.active && <Badge variant="warning"><Trans>Arquivado</Trans></Badge>}
                     </p>
                     <p className="mt-0.5 text-sm text-text-muted">{weekSummary(resourceFormFrom(r).week)}</p>
                   </div>
                   <div className="flex gap-1">
                     {r.active ? (
                       <>
-                        <Button size="sm" variant="secondary" onClick={() => open(r._id, resourceFormFrom(r))} aria-label={`Editar ${r.name}`}>
-                          <Pencil size={14} aria-hidden="true" /> Editar
+                        <Button size="sm" variant="secondary" onClick={() => open(r._id, resourceFormFrom(r))} aria-label={t`Editar ${nome}`}>
+                          <Pencil size={14} aria-hidden="true" /> <Trans>Editar</Trans>
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => void archiveOne(r)} aria-label={`Arquivar ${r.name}`}>
-                          <Archive size={14} aria-hidden="true" /> Arquivar
+                        <Button size="sm" variant="ghost" onClick={() => void archiveOne(r)} aria-label={t`Arquivar ${nome}`}>
+                          <Archive size={14} aria-hidden="true" /> <Trans>Arquivar</Trans>
                         </Button>
                       </>
                     ) : (
-                      <Button size="sm" variant="secondary" onClick={() => void reactivateOne(r)} aria-label={`Reativar ${r.name}`}>
-                        <RotateCcw size={14} aria-hidden="true" /> Reativar
+                      <Button size="sm" variant="secondary" onClick={() => void reactivateOne(r)} aria-label={t`Reativar ${nome}`}>
+                        <RotateCcw size={14} aria-hidden="true" /> <Trans>Reativar</Trans>
                       </Button>
                     )}
                   </div>
                 </li>
-              ))}
+              ); })}
             </ul>
             {archivedCount > 0 && (
               <Button size="sm" variant="ghost" className="mt-2" onClick={() => setShowArchived((v) => !v)}>
-                {showArchived ? "Ocultar arquivados" : `Mostrar arquivados (${archivedCount})`}
+                {showArchived ? t`Ocultar arquivados` : t`Mostrar arquivados (${archivedCount})`}
               </Button>
             )}
           </>
         )}
       </SectionCard>
 
-      <SlideOver open={editing !== null} onClose={requestClose} title={editing?.id ? "Editar" : draft ? VOCAB.scheduling.config.kind[draft.kind].newTitle : "Novo"}>
+      <SlideOver open={editing !== null} onClose={requestClose} title={editing?.id ? t`Editar` : draft ? VOCAB.scheduling.config.kind[draft.kind].newTitle : t`Novo`}>
         {draft && editing && (
           <div className="space-y-5 p-4">
             <ResourceFormFields
@@ -225,13 +228,13 @@ export function AgendaResourcesPanel({ organizationId }: SettingsPanelProps) {
               memberOptions={memberOptions(editing.id, draft.teamMemberId)}
             />
             <div className="flex gap-2 pb-safe">
-              <Button variant="secondary" className="flex-1" onClick={requestClose} disabled={saving}>Cancelar</Button>
-              <Button className="flex-1" loading={saving} onClick={() => void save()}>Salvar</Button>
+              <Button variant="secondary" className="flex-1" onClick={requestClose} disabled={saving}><Trans>Cancelar</Trans></Button>
+              <Button className="flex-1" loading={saving} onClick={() => void save()}><Trans>Salvar</Trans></Button>
             </div>
           </div>
         )}
       </SlideOver>
-      <ConfirmDialog open={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={close} title="Descartar alterações?" description="O que você mudou aqui ainda não foi salvo." confirmLabel="Descartar" cancelLabel="Continuar editando" variant="danger" />
+      <ConfirmDialog open={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={close} title={t`Descartar alterações?`} description={t`O que você mudou aqui ainda não foi salvo.`} confirmLabel={t`Descartar`} cancelLabel={t`Continuar editando`} variant="danger" />
       {dialog}
     </>
   );

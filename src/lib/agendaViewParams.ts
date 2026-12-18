@@ -91,7 +91,9 @@ export function monthLeadingBlanks(date: LocalDate): number {
   return (weekdayOf(firstOfMonth(date)) - WEEK_STARTS_ON + 7) % 7;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"] as const;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const MONTH_ABBR = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."] as const;
 
 const dayOf = (d: LocalDate) => Number(d.slice(8));

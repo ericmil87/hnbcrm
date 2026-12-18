@@ -499,7 +499,7 @@ export function HandoffPeekSlideOver({
                   : // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                     'Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.'
               }
-              submitLabel="Devolver"
+              submitLabel={t`Devolver`}
               onSubmit={(instruction) => {
                 setReturnOpen(false);
                 void onReject(handoff._id, instruction);

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useRef, useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -77,9 +79,9 @@ export function AgendaGeneralPanel({ organizationId }: SettingsPanelProps) {
       await updateSettings({ organizationId, patch: generalToPatch(draft, saved) });
       setDraft(null);
       setShowErrors(false);
-      toast.success("Alterações salvas");
+      toast.success(t`Alterações salvas`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     } finally {
       setSaving(false);
     }
@@ -89,19 +91,19 @@ export function AgendaGeneralPanel({ organizationId }: SettingsPanelProps) {
     <div className="space-y-4">
       <SectionCard
         title={VOCAB.scheduling.enable.on}
-        description="Ajustes gerais da Agenda."
+        description={t`Ajustes gerais da Agenda.`}
         icon={<CalendarClock size={20} aria-hidden="true" />}
         actions={can("settings", "manage") ? <SchedulingDisableButton organizationId={organizationId} /> : undefined}
       >
         {config === null ? (
-          <p className="text-sm text-text-muted">Você não tem acesso às configurações da Agenda.</p>
+          <p className="text-sm text-text-muted"><Trans>Você não tem acesso às configurações da Agenda.</Trans></p>
         ) : config === undefined || !value ? (
           <div className="flex justify-center py-6"><Spinner /></div>
         ) : (
           <div className="space-y-6">
             {empty && (
               <div className="flex flex-col gap-3 rounded-card border border-brand-500/30 bg-brand-500/5 p-3 sm:flex-row sm:items-center sm:justify-between">
-                <p className="text-sm text-text-secondary">Sua agenda está vazia. Em 3 passos preparamos salas, profissionais, serviços e horários para o seu tipo de negócio.</p>
+                <p className="text-sm text-text-secondary"><Trans>Sua agenda está vazia. Em 3 passos preparamos salas, profissionais, serviços e horários para o seu tipo de negócio.</Trans></p>
                 <Button size="md" onClick={() => setWizardOpen(true)}>
                   <Wand2 size={16} aria-hidden="true" /> {VOCAB.scheduling.enable.ctaWizard}
                 </Button>
@@ -114,7 +116,10 @@ export function AgendaGeneralPanel({ organizationId }: SettingsPanelProps) {
               disabled={saving || !config.canManage}
               services={config.services
                 .filter((s) => s.active || s._id === value.defaultServiceId)
-                .map((s) => ({ _id: s._id, name: s.active ? s.name : `${s.name} (arquivado)` }))}
+                .map((s) => {
+                  const nome = s.name;
+                  return { _id: s._id, name: s.active ? nome : t`${nome} (arquivado)` };
+                })}
               boards={stages.groups}
               timezoneLabel={timezone}
             />

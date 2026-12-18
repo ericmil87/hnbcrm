@@ -74,16 +74,19 @@ export function StageChoices({ groups, loading, stageId, onChoose }: StageChoice
           <Spinner size="sm" />
         </div>
       )}
-      {groups.map((group) => (
-        <div key={`board:${group.boardId}`}>
-          <p className="px-3 pb-1 pt-2 text-caption font-semibold text-text-muted">{group.boardName}</p>
-          <InboxChoiceList
-            ariaLabel={`Etapas de ${group.boardName}`}
-            choices={group.stages.map((s) => ({ id: s._id, label: s.name, selected: stageId === s._id }))}
-            onChoose={(id) => onChoose(id)}
-          />
-        </div>
-      ))}
+      {groups.map((group) => {
+        const boardName = group.boardName;
+        return (
+          <div key={`board:${group.boardId}`}>
+            <p className="px-3 pb-1 pt-2 text-caption font-semibold text-text-muted">{group.boardName}</p>
+            <InboxChoiceList
+              ariaLabel={t`Etapas de ${boardName}`}
+              choices={group.stages.map((s) => ({ id: s._id, label: s.name, selected: stageId === s._id }))}
+              onChoose={(id) => onChoose(id)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -140,7 +143,7 @@ export function StageFilterButton({ organizationId, stageId, stageName, onChoose
         onClick={() => setOpen((v) => !v)}
         className="max-w-[12rem]"
       >
-        <span className="truncate">{stageId ? stageName || "Etapa" : "Etapa"}</span>
+        <span className="truncate">{stageId ? stageName || t`Etapa` : t`Etapa`}</span>
         <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
       </Button>
       {source}

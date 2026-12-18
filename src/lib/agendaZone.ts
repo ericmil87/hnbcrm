@@ -11,6 +11,7 @@
  *
  * Tudo aqui é `Intl` puro, sem dependência.
  */
+import { t } from "@lingui/core/macro";
 import {
   addLocalDays,
   assertValidTimezone,
@@ -41,6 +42,7 @@ export {
 /** Mesmo default do servidor (`convex/lib/promptDateTime.ts`) para org sem fuso gravado. */
 export const DEFAULT_ORG_TIMEZONE = "America/Sao_Paulo";
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 const WEEKDAY_ABBR_PT = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"] as const;
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
@@ -140,7 +142,9 @@ export function zonedDateTimeLabel(ms: number, tz: string): string {
 
 /** "qui, 26/11 às 10:00" (frase: "A IA reservou qui, 26/11 às 10:00"). */
 export function zonedWhenPhrase(ms: number, tz: string): string {
-  return `${shortDateLabel(localDateOf(ms, tz))} às ${zonedTimeLabel(ms, tz)}`;
+  const data = shortDateLabel(localDateOf(ms, tz));
+  const hora = zonedTimeLabel(ms, tz);
+  return t`${data} às ${hora}`;
 }
 
 /** "10:00 - 11:00" (início e fim no fuso da org). */

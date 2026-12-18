@@ -16,13 +16,12 @@ import { ConfigPreview } from "./ConfigPreview";
 import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
 import { track } from "@/lib/analytics";
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
-const SUGGESTIONS = [
-  "Como está meu funil?",
-  "Quais leads quentes estão sem resposta?",
-  "Resuma as métricas do mês",
+// Sent to the copilot as the user's own question, so it goes in the user's language.
+const suggestions = () => [
+  t`Como está meu funil?`,
+  t`Quais leads quentes estão sem resposta?`,
+  t`Resuma as métricas do mês`,
 ];
-/* eslint-enable lingui/no-unlocalized-strings */
 
 interface CopilotPanelProps {
   organizationId: Id<"organizations">;
@@ -268,7 +267,7 @@ function EmptyState({ onPickSuggestion }: { onPickSuggestion: (text: string) => 
         <Trans>Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:</Trans>
       </p>
       <div className="w-full max-w-xs space-y-2">
-        {SUGGESTIONS.map((s) => (
+        {suggestions().map((s) => (
           <button
             key={s}
             onClick={() => onPickSuggestion(s)}

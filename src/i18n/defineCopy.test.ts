@@ -74,6 +74,26 @@ describe("defineCopy", () => {
     expect(COPY.title).toBe("Conversaciones");
   });
 
+  it("seção guardada no nível de módulo continua viva (const t = COPY.nested)", () => {
+    const section = COPY.nested;
+    expect(section).toBe(COPY.nested);
+    expect(section.empty).toBe("Nenhuma conversa ainda");
+    useSpanish();
+    expect(section.empty).toBe("Aún no hay conversaciones");
+    expect({ ...section }).toEqual({ empty: "Aún no hay conversaciones" });
+    expect(Object.keys(section)).toEqual(["empty"]);
+  });
+
+  it("lista dentro de objeto continua sendo array e acompanha o idioma", () => {
+    const LISTS = defineCopy(() => ({ steps: [{ label: t`Primeiro` }, { label: t`Segundo` }] }));
+    const steps = LISTS.steps;
+    expect(Array.isArray(steps)).toBe(true);
+    expect(steps.map((s) => s.label)).toEqual(["Primeiro", "Segundo"]);
+    useSpanish();
+    expect(steps[0].label).toBe("Primero");
+    expect(JSON.stringify(steps)).toBe('[{"label":"Primero"},{"label":"Segundo"}]');
+  });
+
   it("é somente leitura", () => {
     expect(() => {
       (COPY as { title: string }).title = "x";

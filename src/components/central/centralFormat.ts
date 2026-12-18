@@ -92,6 +92,7 @@ export function lastNDays(n: number, today: string): { from: string; to: string 
   return { from: shiftDate(today, -(n - 1)), to: today };
 }
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
 export const SOURCE_LABELS: Record<string, string> = defineCopy(() => ({
   meta_ads: "Meta Ads",
   google_ads: "Google Ads",
@@ -104,6 +105,7 @@ export const SOURCE_LABELS: Record<string, string> = defineCopy(() => ({
   outros: t`Outros`,
   sem_origem: t`Sem origem`,
 }));
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function sourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source.replace(/_/g, " ");

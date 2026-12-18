@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { AI_AND_LINK_OFFER, AI_AND_LINK_TEXT } from "@/lib/agendaClientSelfService";
 import { useMutation, useQuery } from "convex/react";
@@ -22,6 +24,7 @@ import { hasErrors, isEmptyPatch } from "@/lib/agendaConfigForms";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatDate } from "@/lib/format";
 import { usePermissions } from "@/hooks/usePermissions";
+import { defineCopy } from "@/i18n/defineCopy";
 import { VOCAB } from "@/lib/vocab";
 import type { SettingsPanelProps } from "../registry";
 import { SaveBar, useUnsavedGuard } from "../attendant/AttendantPanelFrame";
@@ -32,14 +35,14 @@ import { SuggestionPreviewView } from "./SuggestionPreviewView";
 
 const SMART_MODES = (["off", "rank", "restrict"] as const).map((value) => ({ value, ...VOCAB.scheduling.config.smartModes[value] }));
 
-const WEIGHT_LABELS: Record<WeightKey, string> = {
-  adjacency: "Encostar um atendimento no outro",
-  deadGap: "Evitar buraquinhos pequenos demais para encaixar alguém",
-  openNewResource: "Evitar abrir outra sala ou profissional sem precisar",
-  earlyFirst: "Preferir horários mais cedo",
-  balance: "Distribuir o trabalho entre a equipe",
-  preference: "Respeitar a preferência do cliente",
-};
+const WEIGHT_LABELS: Record<WeightKey, string> = defineCopy(() => ({
+  adjacency: t`Encostar um atendimento no outro`,
+  deadGap: t`Evitar buraquinhos pequenos demais para encaixar alguém`,
+  openNewResource: t`Evitar abrir outra sala ou profissional sem precisar`,
+  earlyFirst: t`Preferir horários mais cedo`,
+  balance: t`Distribuir o trabalho entre a equipe`,
+  preference: t`Respeitar a preferência do cliente`,
+}));
 
 /** Painel "Sugestões e IA": modo inteligente com prévia, política da IA por ação e confirmações pelo WhatsApp. */
 export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
@@ -88,9 +91,9 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
       await updateSettings({ organizationId, patch, ...(aiAutoAck !== undefined ? { aiAutoAck } : {}) });
       setDraft(null);
       setShowErrors(false);
-      toast.success("Alterações salvas");
+      toast.success(t`Alterações salvas`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     } finally {
       setSaving(false);
     }
@@ -99,21 +102,22 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Horários sugeridos" description={`Quais horários ${AI_AND_LINK_TEXT} ${AI_AND_LINK_OFFER} primeiro.`}>
+      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */}
+      <SectionCard title={t`Horários sugeridos`} description={`Quais horários ${AI_AND_LINK_TEXT} ${AI_AND_LINK_OFFER} primeiro.`}>
         <div className="space-y-5">
-          <ChoiceCards label="Modo de sugestão" options={SMART_MODES} value={value.smartMode} disabled={disabled} onChange={(smartMode: SmartMode) => set({ ...value, smartMode })} />
+          <ChoiceCards label={t`Modo de sugestão`} options={SMART_MODES} value={value.smartMode} disabled={disabled} onChange={(smartMode: SmartMode) => set({ ...value, smartMode })} />
 
           <div className="space-y-3 rounded-card border border-border bg-surface-sunken p-3">
-            <p className="text-sm font-medium text-text-primary">Prévia</p>
+            <p className="text-sm font-medium text-text-primary"><Trans>Prévia</Trans></p>
             {activeServices.length === 0 ? (
-              <p className="text-sm text-text-muted">Cadastre um serviço e uma sala ou profissional para ver a prévia.</p>
+              <p className="text-sm text-text-muted"><Trans>Cadastre um serviço e uma sala ou profissional para ver a prévia.</Trans></p>
             ) : (
               <>
                 <div className="grid gap-3 sm:grid-cols-2">
-                  <FormField label="Serviço" htmlFor="preview-service">
+                  <FormField label={t`Serviço`} htmlFor="preview-service">
                     <Select id="preview-service" value={previewService} onValueChange={setServiceId} options={activeServices.map((s) => ({ value: s._id, label: s.name }))} />
                   </FormField>
-                  <FormField label="Dia de exemplo" htmlFor="preview-date">
+                  <FormField label={t`Dia de exemplo`} htmlFor="preview-date">
                     <Input id="preview-date" type="date" value={previewDate} min={today} onChange={(e) => setDate(e.target.value)} />
                   </FormField>
                 </div>
@@ -128,25 +132,25 @@ export function AgendaAutomationPanel({ organizationId }: SettingsPanelProps) {
             )}
           </div>
 
-          <CollapsibleSection title="Avançado: pesos">
+          <CollapsibleSection title={t`Avançado: pesos`}>
             <div className="space-y-3 pb-3">
-              <p className="text-sm text-text-muted">Quanto cada preferência pesa na escolha (0 a 1000). Maior = mais importante. Em geral não precisa mexer.</p>
+              <p className="text-sm text-text-muted"><Trans>Quanto cada preferência pesa na escolha (0 a 1000). Maior = mais importante. Em geral não precisa mexer.</Trans></p>
               {WEIGHT_KEYS.map((k) => (
                 <FormField key={`w:${k}`} label={WEIGHT_LABELS[k]}>
                   {(aria) => <Input {...aria} type="number" inputMode="numeric" min={0} max={1000} value={value.weights[k]} disabled={disabled} onChange={(e) => set({ ...value, weights: { ...value.weights, [k]: e.target.value } })} />}
                 </FormField>
               ))}
               {showErrors && errors.weights && <p role="alert" className="text-sm text-semantic-error">{errors.weights}</p>}
-              <FormField label="Mínimo de opções oferecidas" hint="Se houver poucos horários encostados, completa com os melhores até este número." error={showErrors ? errors.minOffer : undefined}>
+              <FormField label={t`Mínimo de opções oferecidas`} hint={t`Se houver poucos horários encostados, completa com os melhores até este número.`} error={showErrors ? errors.minOffer : undefined}>
                 {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={10} value={value.minOffer} disabled={disabled} onChange={(e) => set({ ...value, minOffer: e.target.value })} />}
               </FormField>
-              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => set({ ...value, weights: { ...DEFAULT_WEIGHTS_FORM } })}>Restaurar padrões</Button>
+              <Button size="sm" variant="secondary" disabled={disabled} onClick={() => set({ ...value, weights: { ...DEFAULT_WEIGHTS_FORM } })}><Trans>Restaurar padrões</Trans></Button>
             </div>
           </CollapsibleSection>
         </div>
       </SectionCard>
 
-      <SectionCard title="O que a IA pode fazer na agenda" description="Você escolhe, ação por ação, quanto a IA decide sozinha.">
+      <SectionCard title={t`O que a IA pode fazer na agenda`} description={t`Você escolhe, ação por ação, quanto a IA decide sozinha.`}>
         <AiPolicyForm
           value={value}
           onChange={set}

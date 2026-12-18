@@ -1,3 +1,4 @@
+import { t as tr } from "@lingui/core/macro";
 import { CalendarDays, CheckSquare, ChevronRight, DoorOpen, Lock, Plus, TriangleAlert, UserRound } from "lucide-react";
 import { Fragment } from "react";
 import { OriginMark as AppointmentOriginBadge } from "./OriginMark";
@@ -16,8 +17,6 @@ import { cn } from "@/lib/utils";
 import { VOCAB } from "@/lib/vocab";
 import type { ColumnAction } from "./ResourceDayGrid";
 import type { DayResource } from "@/lib/agendaGrid";
-
-const t = VIEWS_COPY.list;
 
 export interface AgendaDayListProps {
   groups: ListGroup[];
@@ -69,6 +68,7 @@ function EntryRow({
   onInternalClick: (item: InternalItem) => void;
   onFreeClick: (resourceId: string, startMin: number) => void;
 }) {
+  const t = VIEWS_COPY.list;
   if (entry.kind === "free") {
     if (!canBook) return null;
     const label = fillVocab(t.freeFrom, { de: minutesLabel(entry.gap.startMin), ate: minutesLabel(entry.gap.endMin) });
@@ -102,7 +102,7 @@ function EntryRow({
         onClick={() => onInternalClick(e)}
         className={cn(rowBase, "border-dashed border-ai-500 bg-ai-500/10")}
       >
-        <TimeCell start={e.allDay ? "Dia" : zonedTimeLabel(e.startTime, tz)} end={e.allDay ? "todo" : undefined} />
+        <TimeCell start={e.allDay ? tr`Dia` : zonedTimeLabel(e.startTime, tz)} end={e.allDay ? tr`todo` : undefined} />
         <Icon size={16} className="shrink-0 text-ai-400" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm font-medium text-text-primary">{e.title}</span>
@@ -160,6 +160,7 @@ function SummaryChip({
   canClose: boolean;
   onAction: AgendaDayListProps["onResourceAction"];
 }) {
+  const t = VIEWS_COPY.list;
   const feminine = s.kind === "room";
   const state =
     s.state === "closed"
@@ -223,6 +224,7 @@ function SummaryChip({
 }
 
 function groupTitle(g: ListGroup, groupBy: GroupBy): string {
+  const t = VIEWS_COPY.list;
   if (g.kind === "noPlace") return t.noPlace;
   if (g.kind === "internal") return t.internal;
   if (g.kind === "unassigned") return t.unassigned[groupBy === "room" ? "room" : "person"];
@@ -235,6 +237,7 @@ function groupTitle(g: ListGroup, groupBy: GroupBy): string {
  * Apresentacional.
  */
 export function AgendaDayList(p: AgendaDayListProps) {
+  const t = VIEWS_COPY.list;
   const resourceById = new Map(p.resources.map((r) => [r._id, r]));
   const showPlace = p.mode === "hora";
   const empty = p.groups.length === 0;

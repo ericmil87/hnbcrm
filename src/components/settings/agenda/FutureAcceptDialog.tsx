@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { futureAcceptCopy, type FutureAccept } from "@/lib/agendaFutureAccept";
 
@@ -18,7 +19,7 @@ export function FutureAcceptDialog({ info, onAccept, onCancel }: FutureAcceptDia
       title={copy?.title ?? ""}
       description={copy?.lines.join(" ")}
       confirmLabel={copy?.confirm}
-      cancelLabel="Voltar"
+      cancelLabel={t`Voltar`}
     />
   );
 }

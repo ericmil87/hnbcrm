@@ -10,6 +10,8 @@ import { zonedDateTimeLabel, zonedWhenPhrase } from "./agendaZone";
 import { fillVocab } from "./agendaCopy";
 import { isExpiredProposal, originLabel } from "./agendaStatus";
 import { DETAIL_COPY } from "./bookingCopy";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type DetailAction =
   | "approve"
@@ -170,7 +172,7 @@ export function detailBarLayout(actions: DetailActions, declineFirst = false): D
 }
 
 /** Rótulo curto do botão da barra (cabe em uma linha de 360 px); o nome acessível segue o rótulo completo. */
-export const BAR_LABEL: Partial<Record<DetailAction, string>> = { approve: "Aprovar", decline: "Recusar" };
+export const BAR_LABEL: Partial<Record<DetailAction, string>> = defineCopy(() => ({ approve: t`Aprovar`, decline: t`Recusar` }));
 
 /**
  * "Remarcado para <dia hora> ›" no agendamento antigo e "Remarcado de <dia hora> ›" no novo, a partir do par
@@ -185,7 +187,8 @@ export function rescheduleLinkOf(
   onOpen?: (id: string) => void
 ): { text: string; onOpen?: () => void } | undefined {
   if (!linkedId || !linked) return undefined;
-  const text = `${kind === "to" ? "Remarcado para" : "Remarcado de"} ${zonedDateTimeLabel(linked.startTime, tz)}`;
+  const quando = zonedDateTimeLabel(linked.startTime, tz);
+  const text = kind === "to" ? t`Remarcado para ${quando}` : t`Remarcado de ${quando}`;
   return { text, ...(onOpen ? { onOpen: () => onOpen(linkedId) } : {}) };
 }
 
@@ -209,6 +212,7 @@ export const STATUS_TARGET: Partial<Record<DetailAction, "scheduled" | "confirme
   noShow: "no_show",
 };
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia) */
 export const STATUS_TOAST: Partial<Record<DetailAction, string>> = {
   approve: DETAIL_COPY.toast.approved,
   confirm: DETAIL_COPY.toast.confirmed,
@@ -216,6 +220,7 @@ export const STATUS_TOAST: Partial<Record<DetailAction, string>> = {
   complete: DETAIL_COPY.toast.completed,
   noShow: DETAIL_COPY.toast.noShow,
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export interface HistoryInput {
   origin: string;
@@ -266,8 +271,9 @@ export function appointmentHistory(a: HistoryInput): HistoryEvent[] {
   if (a.cancelledAt) {
     // O servidor grava `UNDO_BOOKING_REASON` ao desfazer; num horário vindo de remarcação o que se desfez foi a REMARCAÇÃO.
     const raw = a.cancelReason?.trim();
-    const reason = raw === UNDO_BOOKING_REASON && a.rescheduledFromId ? "remarcação desfeita" : raw;
+    const reason = raw === UNDO_BOOKING_REASON && a.rescheduledFromId ? t`remarcação desfeita` : raw;
     const head = by("cancelled", h.cancelled, h.cancelledBy);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     events.push({ at: a.cancelledAt, label: reason ? `${head}. ${fillVocab(h.reason, { motivo: reason })}` : head });
   }
   return events.sort((x, y) => x.at - y.at).slice(-6);

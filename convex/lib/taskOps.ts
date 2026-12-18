@@ -67,10 +67,8 @@ export async function notifyNewAssignees(
       organizationId: opts.task.organizationId,
       memberId,
       type: "task_assigned",
-      ...notificationCopy(
-        { type: "task_assigned", taskTitle: opts.task.title, actorName: opts.actor.name, dueAt: opts.task.dueDate },
-        { timeZone, now }
-      ),
+      copyFor: (locale) => notificationCopy(
+        { type: "task_assigned", taskTitle: opts.task.title, actorName: opts.actor.name, dueAt: opts.task.dueDate }, { timeZone, now, locale }),
       taskId: opts.task._id,
       actorId: opts.actor._id,
       // E1: e-mail de reserva (+30 min, só se o aviso ainda não foi lido).
@@ -552,7 +550,7 @@ async function notifyMentions(
       organizationId: opts.task.organizationId,
       memberId,
       type: "task_comment_mention",
-      ...notificationCopy({ type: "task_comment_mention", actorName: opts.author.name, taskTitle: opts.task.title, excerpt: opts.content }),
+      copyFor: (locale) => notificationCopy({ type: "task_comment_mention", actorName: opts.author.name, taskTitle: opts.task.title, excerpt: opts.content }, { locale }),
       taskId: opts.task._id,
       actorId: opts.author._id,
       // E1: e-mail de reserva (+10 min, só se a menção ainda não foi lida).

@@ -243,7 +243,7 @@ export async function emitChannelSessionLost(
       organizationId: config.organizationId,
       memberId: m._id,
       type: "channel_session_lost",
-      ...notificationCopy({ type: "channel_session_lost", provider: "whatsapp", channelName: config.displayName, detail: args.detail }),
+      copyFor: (locale) => notificationCopy({ type: "channel_session_lost", provider: "whatsapp", channelName: config.displayName, detail: args.detail }, { locale }),
       channelConfigId: config._id,
       data: { channelConfigId: config._id, state: args.state },
     });
@@ -367,7 +367,7 @@ export async function emitChannelDegraded(ctx: MutationCtx, args: EmitChannelDeg
       organizationId: conn.organizationId,
       memberId: m._id,
       type: "channel_session_lost",
-      ...notificationCopy({ type: "channel_session_lost", provider: "meta", channelName: label, state: args.state, detail: args.detail }),
+      copyFor: (locale) => notificationCopy({ type: "channel_session_lost", provider: "meta", channelName: label, state: args.state, detail: args.detail }, { locale }),
       metaConnectionId: conn._id,
       data: { metaConnectionId: conn._id, state: args.state },
     });

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { ArrowLeft, Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -99,15 +101,17 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
   };
 
   const set = (next: SetupForm) => setForm(next);
+  const rotuloServico = (n: number) => t`Serviço ${n}`;
+  const removerServico = (nome: string | number) => t`Remover serviço ${nome}`;
 
   return (
     <Modal open={open} onClose={submitting ? () => undefined : requestClose} title={VOCAB.scheduling.onboarding.title} className="sm:max-w-2xl">
       <div className="space-y-5">
-        <Stepper steps={STEPS} current={step} completed={STEPS.slice(0, stepIndex).map((s) => s.id)} ariaLabel="Passos do assistente" />
+        <Stepper steps={STEPS} current={step} completed={STEPS.slice(0, stepIndex).map((s) => s.id)} ariaLabel={t`Passos do assistente`} />
 
         {step === "model" && (
           <div className="space-y-4">
-            <p className="text-sm text-text-secondary">Escolha o que mais se parece com o seu negócio. Preparamos salas, profissionais, serviços e horários para você ajustar no próximo passo.</p>
+            <p className="text-sm text-text-secondary"><Trans>Escolha o que mais se parece com o seu negócio. Preparamos salas, profissionais, serviços e horários para você ajustar no próximo passo.</Trans></p>
             <ChoiceCards
               label={VOCAB.scheduling.onboarding.steps.model}
               columns={2}
@@ -116,36 +120,36 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
               onChange={onTemplateChange}
             />
             {loading && <div className="flex justify-center py-2"><Spinner /></div>}
-            {unavailable && <p role="alert" className="text-sm text-semantic-error">Não foi possível preparar este modelo. Tente de novo.</p>}
+            {unavailable && <p role="alert" className="text-sm text-semantic-error"><Trans>Não foi possível preparar este modelo. Tente de novo.</Trans></p>}
             <div className="flex gap-2">
-              <Button variant="secondary" className="flex-1" onClick={requestClose}>Agora não</Button>
-              <Button className="flex-1" disabled={!form} onClick={toAdjust}>Continuar</Button>
+              <Button variant="secondary" className="flex-1" onClick={requestClose}><Trans>Agora não</Trans></Button>
+              <Button className="flex-1" disabled={!form} onClick={toAdjust}><Trans>Continuar</Trans></Button>
             </div>
           </div>
         )}
 
         {step === "adjust" && form && errors && (
           <div className="space-y-6">
-            <ResourceBlock title="Salas" kind="room" form={form} onChange={set} errors={showErrors ? errors : null} />
-            <ResourceBlock title="Profissionais" kind="person" form={form} onChange={set} errors={showErrors ? errors : null} />
-            {form.resources.some((r) => r.kind === "equipment") && <ResourceBlock title="Equipamentos" kind="equipment" form={form} onChange={set} errors={showErrors ? errors : null} />}
+            <ResourceBlock title={t`Salas`} kind="room" form={form} onChange={set} errors={showErrors ? errors : null} />
+            <ResourceBlock title={t`Profissionais`} kind="person" form={form} onChange={set} errors={showErrors ? errors : null} />
+            {form.resources.some((r) => r.kind === "equipment") && <ResourceBlock title={t`Equipamentos`} kind="equipment" form={form} onChange={set} errors={showErrors ? errors : null} />}
 
             <section className="space-y-3">
-              <h3 className="text-base font-semibold text-text-primary">Serviços</h3>
+              <h3 className="text-base font-semibold text-text-primary"><Trans>Serviços</Trans></h3>
               {form.services.map((s, i) => (
                 <div key={`svc:${i}`} className="flex items-end gap-2">
                   <div className="min-w-0 flex-1">
-                    <FormField label={`Serviço ${i + 1}`} error={showErrors ? errors.services[i]?.name : undefined}>
+                    <FormField label={rotuloServico(i + 1)} error={showErrors ? errors.services[i]?.name : undefined}>
                       {(aria) => <Input {...aria} value={s.name} maxLength={60} onChange={(e) => set(updateSetupService(form, i, { name: e.target.value }))} />}
                     </FormField>
                   </div>
                   <div className="w-28 shrink-0">
-                    <FormField label="Minutos" error={showErrors ? errors.services[i]?.durationMin : undefined}>
+                    <FormField label={t`Minutos`} error={showErrors ? errors.services[i]?.durationMin : undefined}>
                       {(aria) => <Input {...aria} type="number" inputMode="numeric" value={s.durationMin} onChange={(e) => set(updateSetupService(form, i, { durationMin: e.target.value }))} />}
                     </FormField>
                   </div>
                   {form.services.length > 1 && (
-                    <Button iconOnly variant="ghost" aria-label={`Remover serviço ${s.name || i + 1}`} onClick={() => set(removeSetupService(form, i))}>
+                    <Button iconOnly variant="ghost" aria-label={removerServico(s.name || i + 1)} onClick={() => set(removeSetupService(form, i))}>
                       <Trash2 size={16} aria-hidden="true" />
                     </Button>
                   )}
@@ -153,35 +157,35 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
               ))}
               {form.services.length < SETUP_MAX_SERVICES && (
                 <Button size="sm" variant="secondary" onClick={() => set(addSetupService(form))}>
-                  <Plus size={14} aria-hidden="true" /> Adicionar serviço
+                  <Plus size={14} aria-hidden="true" /> <Trans>Adicionar serviço</Trans>
                 </Button>
               )}
             </section>
 
             <section className="space-y-3">
               <div>
-                <h3 className="text-base font-semibold text-text-primary">Horário de funcionamento</h3>
-                <p className="text-sm text-text-muted">Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um.</p>
+                <h3 className="text-base font-semibold text-text-primary"><Trans>Horário de funcionamento</Trans></h3>
+                <p className="text-sm text-text-muted"><Trans>Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um.</Trans></p>
               </div>
               <WeeklyHoursEditor value={form.week} onChange={(week: WeekForm) => set({ ...form, week })} errors={showErrors ? weekErrors(form.week) : undefined} />
               {showErrors && errors.week && !Object.keys(weekErrors(form.week)).length && <p role="alert" className="text-sm text-semantic-error">{errors.week}</p>}
             </section>
 
-            <section className="space-y-1 rounded-card border border-border bg-surface-sunken p-3 text-sm text-text-primary" aria-label="Resumo">
-              <p className="font-medium">Vamos criar</p>
+            <section className="space-y-1 rounded-card border border-border bg-surface-sunken p-3 text-sm text-text-primary" aria-label={t`Resumo`}>
+              <p className="font-medium"><Trans>Vamos criar</Trans></p>
               <ul className="space-y-0.5">
                 {setupSummary(form).map((l) => <li key={l}>{l}</li>)}
                 <li className="text-text-secondary">{weekSummary(form.week)}</li>
               </ul>
-              <p className="text-text-muted">Nada é marcado ainda: isto só cria a estrutura da agenda. Você muda tudo depois em Configurações.</p>
+              <p className="text-text-muted"><Trans>Nada é marcado ainda: isto só cria a estrutura da agenda. Você muda tudo depois em Configurações.</Trans></p>
             </section>
 
             {showErrors && errors.general.map((m) => <p key={m} role="alert" className="text-sm text-semantic-error">{m}</p>)}
             <div className="flex gap-2">
               <Button variant="secondary" className="flex-1" onClick={() => setStep("model")}>
-                <ArrowLeft size={16} aria-hidden="true" /> Voltar
+                <ArrowLeft size={16} aria-hidden="true" /> <Trans>Voltar</Trans>
               </Button>
-              <Button className="flex-1" onClick={toAi}>Continuar</Button>
+              <Button className="flex-1" onClick={toAi}><Trans>Continuar</Trans></Button>
             </div>
           </div>
         )}
@@ -191,18 +195,18 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
             {partialNotice ? (
               <>
                 <p role="status" className="rounded-card border border-semantic-warning/30 bg-semantic-warning/5 p-3 text-sm text-text-primary">{partialNotice}</p>
-                <Button className="w-full" onClick={onClose}>Fechar</Button>
+                <Button className="w-full" onClick={onClose}><Trans>Fechar</Trans></Button>
               </>
             ) : (
               <>
-                <p className="text-sm text-text-secondary">Escolha quanto a IA decide sozinha na agenda. Você pode mudar isso quando quiser em Configurações › Sugestões e IA.</p>
+                <p className="text-sm text-text-secondary"><Trans>Escolha quanto a IA decide sozinha na agenda. Você pode mudar isso quando quiser em Configurações › Sugestões e IA.</Trans></p>
                 <AiPolicyForm variant="wizard" value={ai} onChange={setAi} disabled={submitting} aiActive={aiActive} onOpenAiSettings={onOpenAiSettings ? () => leave(onOpenAiSettings) : undefined} />
                 {error && <p role="alert" className="rounded-card border border-semantic-error/30 bg-semantic-error/5 p-3 text-sm text-semantic-error">{error}</p>}
                 <div className="flex gap-2">
                   <Button variant="secondary" className="flex-1" disabled={submitting} onClick={() => setStep("adjust")}>
-                    <ArrowLeft size={16} aria-hidden="true" /> Voltar
+                    <ArrowLeft size={16} aria-hidden="true" /> <Trans>Voltar</Trans>
                   </Button>
-                  <Button className="flex-1" loading={submitting} disabled={needsAutoAck(ai)} onClick={() => onApply(formToDraft(form), ai)}>Criar minha agenda</Button>
+                  <Button className="flex-1" loading={submitting} disabled={needsAutoAck(ai)} onClick={() => onApply(formToDraft(form), ai)}><Trans>Criar minha agenda</Trans></Button>
                 </div>
               </>
             )}
@@ -217,10 +221,10 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
           setPendingExit(null);
           action?.();
         }}
-        title="Descartar o que você ajustou?"
-        description="Você mudou algo no assistente e ainda não criou a agenda. Se sair agora, essas mudanças se perdem."
-        confirmLabel="Descartar e sair"
-        cancelLabel="Continuar ajustando"
+        title={t`Descartar o que você ajustou?`}
+        description={t`Você mudou algo no assistente e ainda não criou a agenda. Se sair agora, essas mudanças se perdem.`}
+        confirmLabel={t`Descartar e sair`}
+        cancelLabel={t`Continuar ajustando`}
         variant="danger"
       />
     </Modal>
@@ -229,30 +233,35 @@ export function AgendaSetupWizardView({ open, onClose, templateKey, onTemplateCh
 
 function ResourceBlock({ title, kind, form, onChange, errors }: { title: string; kind: "room" | "person" | "equipment"; form: SetupForm; onChange: (f: SetupForm) => void; errors: ReturnType<typeof setupErrors> | null }) {
   const rows = form.resources.filter((r) => r.kind === kind);
-  const addLabel = kind === "room" ? "Adicionar sala" : kind === "person" ? "Adicionar profissional" : "Adicionar equipamento";
+  const addLabel = kind === "room" ? t`Adicionar sala` : kind === "person" ? t`Adicionar profissional` : t`Adicionar equipamento`;
+  const itemLabel = (n: number) => (kind === "room" ? t`Sala ${n}` : kind === "person" ? t`Profissional ${n}` : t`Equipamento ${n}`);
+  const tituloMin = title.toLowerCase();
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const itemFallback = (n: number) => `${tituloMin} ${n}`;
+  const removerItem = (nome: string) => t`Remover ${nome}`;
   return (
     <section className="space-y-3">
       <h3 className="text-base font-semibold text-text-primary">{title}</h3>
       {rows.map((r, i) => (
         <div key={`res:${r.ref}`} className="flex items-end gap-2">
           <div className="min-w-0 flex-1">
-            <FormField label={`${kind === "room" ? "Sala" : kind === "person" ? "Profissional" : "Equipamento"} ${i + 1}`} error={errors?.resources[r.ref]?.name}>
+            <FormField label={itemLabel(i + 1)} error={errors?.resources[r.ref]?.name}>
               {(aria) => <Input {...aria} value={r.name} maxLength={60} onChange={(e) => onChange(updateSetupResource(form, r.ref, { name: e.target.value }))} />}
             </FormField>
           </div>
           {kind !== "person" && (
             <div className="w-36 shrink-0">
-              <FormField label="Pessoas ao mesmo tempo" error={errors?.resources[r.ref]?.capacity}>
+              <FormField label={t`Pessoas ao mesmo tempo`} error={errors?.resources[r.ref]?.capacity}>
                 {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={50} value={r.capacity} onChange={(e) => onChange(updateSetupResource(form, r.ref, { capacity: e.target.value }))} />}
               </FormField>
             </div>
           )}
-          <Button iconOnly variant="ghost" aria-label={`Remover ${r.name || `${title.toLowerCase()} ${i + 1}`}`} onClick={() => onChange(removeSetupResource(form, r.ref))}>
+          <Button iconOnly variant="ghost" aria-label={removerItem(r.name || itemFallback(i + 1))} onClick={() => onChange(removeSetupResource(form, r.ref))}>
             <Trash2 size={16} aria-hidden="true" />
           </Button>
         </div>
       ))}
-      {kind === "room" && <p className="text-sm text-text-muted">Uma sala que atende 2 pessoas ao mesmo tempo (um casal, por exemplo) tem <strong>2</strong> em &ldquo;Pessoas ao mesmo tempo&rdquo;.</p>}
+      {kind === "room" && <p className="text-sm text-text-muted"><Trans>Uma sala que atende 2 pessoas ao mesmo tempo (um casal, por exemplo) tem <strong>2</strong> em &ldquo;Pessoas ao mesmo tempo&rdquo;.</Trans></p>}
       {form.resources.length < SETUP_MAX_RESOURCES && (
         <Button size="sm" variant="secondary" onClick={() => onChange(addSetupResource(form, kind))}>
           <Plus size={14} aria-hidden="true" /> {addLabel}

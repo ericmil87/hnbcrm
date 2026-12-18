@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -8,18 +10,20 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { Switch } from "@/components/ui/Switch";
 import { mutationErrorMessage } from "@/lib/errors";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type EventKey = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
 type Events = Record<EventKey, boolean>;
 
-const EVENTS: Array<{ key: EventKey; label: string; hint: string }> = [
-  { key: "rescheduled", label: "Quando a equipe remarca", hint: "Diz o horário antigo e o novo." },
-  { key: "cancelled", label: "Quando a equipe cancela", hint: "O motivo que você escreve nunca vai ao cliente." },
-  { key: "approved", label: "Quando a equipe aprova um pedido", hint: "Pedido que aguardava aprovação." },
-  { key: "declined", label: "Quando a equipe recusa um pedido", hint: "Recusar um pedido que aguardava aprovação." },
-  { key: "expired", label: "Pedido que venceu sem resposta", hint: "Só quando o pedido vence pelo prazo de resposta." },
-];
+const EVENTS: Array<{ key: EventKey; label: string; hint: string }> = defineCopy(() => [
+  { key: "rescheduled", label: t`Quando a equipe remarca`, hint: t`Diz o horário antigo e o novo.` },
+  { key: "cancelled", label: t`Quando a equipe cancela`, hint: t`O motivo que você escreve nunca vai ao cliente.` },
+  { key: "approved", label: t`Quando a equipe aprova um pedido`, hint: t`Pedido que aguardava aprovação.` },
+  { key: "declined", label: t`Quando a equipe recusa um pedido`, hint: t`Recusar um pedido que aguardava aprovação.` },
+  { key: "expired", label: t`Pedido que venceu sem resposta`, hint: t`Só quando o pedido vence pelo prazo de resposta.` },
+]);
 /** Só vale com o prazo do pedido ligado (`approval.holdHours`): sem prazo, nenhum pedido vence por tempo. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const EXPIRED_NEEDS_DEADLINE = "Vale quando o prazo do pedido está ligado.";
 
 interface CustomerNoticeCardProps {
@@ -52,7 +56,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
       setLocalEvents(null);
       toast.success(ok);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     } finally {
       setSaving(false);
     }
@@ -62,33 +66,33 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
     const next = { ...events, [key]: on };
     // Desligado: só guarda a escolha (vai junto quando ligar). Ligado: salva na hora.
     if (!value.enabled) setLocalEvents(next);
-    else void save({ [key]: on }, "Alterações salvas");
+    else void save({ [key]: on }, t`Alterações salvas`);
   };
 
   const onSwitch = (on: boolean) => {
-    if (!on) return void save({ enabled: false }, "Aviso ao cliente desligado");
+    if (!on) return void save({ enabled: false }, t`Aviso ao cliente desligado`);
     if (!value.ack) return setAsking(true);
-    void save({ enabled: true, ...events }, "Aviso ao cliente ligado");
+    void save({ enabled: true, ...events }, t`Aviso ao cliente ligado`);
   };
 
   return (
     <SectionCard
-      title="Avisar o cliente quando a equipe mudar o horário"
-      description="Mensagem automática pelo WhatsApp, Instagram ou Messenger, na conversa que o cliente já tem com você. Mudanças feitas pelo próprio cliente ou pela IA normalmente não geram este aviso, porque o cliente já soube pela conversa. Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, este aviso é enviado no lugar."
+      title={t`Avisar o cliente quando a equipe mudar o horário`}
+      description={t`Mensagem automática pelo WhatsApp, Instagram ou Messenger, na conversa que o cliente já tem com você. Mudanças feitas pelo próprio cliente ou pela IA normalmente não geram este aviso, porque o cliente já soube pela conversa. Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, este aviso é enviado no lugar.`}
     >
       <div className="space-y-4">
         <Switch
           checked={value.enabled}
           onCheckedChange={onSwitch}
           disabled={disabled}
-          label="Avisar o cliente automaticamente"
-          description={value.enabled ? "Ligado: a cada mudança feita pela equipe (ou pela IA, quando a resposta dela não chega), o cliente recebe a mensagem." : "Desligado: nada é enviado ao cliente."}
+          label={t`Avisar o cliente automaticamente`}
+          description={value.enabled ? t`Ligado: a cada mudança feita pela equipe (ou pela IA, quando a resposta dela não chega), o cliente recebe a mensagem.` : t`Desligado: nada é enviado ao cliente.`}
         />
-        {!canManage && <p className="text-caption text-text-muted">Só quem administra a agenda altera isto.</p>}
+        {!canManage && <p className="text-caption text-text-muted"><Trans>Só quem administra a agenda altera isto.</Trans></p>}
 
         <fieldset className="space-y-1" disabled={disabled}>
-          <legend className="mb-1 text-sm font-medium text-text-primary">Em quais casos</legend>
-          {!value.enabled && <p className="mb-1 text-caption text-text-muted">Valem depois de ligar o aviso.</p>}
+          <legend className="mb-1 text-sm font-medium text-text-primary"><Trans>Em quais casos</Trans></legend>
+          {!value.enabled && <p className="mb-1 text-caption text-text-muted"><Trans>Valem depois de ligar o aviso.</Trans></p>}
           {EVENTS.map((ev) => {
             const needsDeadline = ev.key === "expired" && !(holdHours && holdHours > 0);
             return (
@@ -107,10 +111,10 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
         </fieldset>
 
         <div className="space-y-2 rounded-card border border-border bg-surface-sunken p-3">
-          <p className="text-sm font-medium text-text-primary">Como a mensagem chega ao cliente</p>
-          <p className="text-xs text-text-muted">Exemplo com um serviço seu. Nunca vai o nome do profissional, a sala, o preço nem o motivo.</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Como a mensagem chega ao cliente</Trans></p>
+          <p className="text-xs text-text-muted"><Trans>Exemplo com um serviço seu. Nunca vai o nome do profissional, a sala, o preço nem o motivo.</Trans></p>
           {preview === undefined ? (
-            <p className="text-sm text-text-muted">Carregando…</p>
+            <p className="text-sm text-text-muted"><Trans>Carregando…</Trans></p>
           ) : preview === null ? null : (
             <ul className="space-y-2">
               {EVENTS.map((ev) => (
@@ -121,12 +125,12 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
               ))}
             </ul>
           )}
-          <p className="text-xs text-text-muted">Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, vai a mesma mensagem de remarcação ou de cancelamento, alguns minutos depois.</p>
+          <p className="text-xs text-text-muted"><Trans>Se a IA remarcar ou cancelar e a resposta dela não chegar ao cliente, vai a mesma mensagem de remarcação ou de cancelamento, alguns minutos depois.</Trans></p>
         </div>
 
-        <p className="text-xs text-text-muted">Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada.</p>
+        <p className="text-xs text-text-muted"><Trans>Desfazer uma mudança logo depois de fazê-la não avisa o cliente: se a mensagem ainda não saiu, ela é cancelada.</Trans></p>
         <p className="text-xs text-text-muted">
-          Por integração (API ou MCP) o cliente só é avisado quando a chamada manda notifyCustomer: true; sem isso, nada é enviado. Marcar um horário novo e fechar uma sala também não avisam o cliente.
+          <Trans>Por integração (API ou MCP) o cliente só é avisado quando a chamada manda notifyCustomer: true; sem isso, nada é enviado. Marcar um horário novo e fechar uma sala também não avisam o cliente.</Trans>
         </p>
       </div>
 
@@ -135,12 +139,12 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
         onClose={() => setAsking(false)}
         onConfirm={() => {
           setAsking(false);
-          void save({ enabled: true, ...events }, "Aviso ao cliente ligado");
+          void save({ enabled: true, ...events }, t`Aviso ao cliente ligado`);
         }}
-        title="Ligar o aviso automático ao cliente?"
-        description="A partir de agora, quando alguém da equipe remarcar, cancelar, aprovar ou recusar um horário, o cliente recebe uma mensagem automática na conversa que já tem com você. Se a IA remarcar ou cancelar a pedido do cliente e a resposta dela não chegar a ele, a mesma mensagem é enviada no lugar. Quem ligou e quando fica registrado. Dá para desligar quando quiser."
-        confirmLabel="Ligar o aviso"
-        cancelLabel="Voltar"
+        title={t`Ligar o aviso automático ao cliente?`}
+        description={t`A partir de agora, quando alguém da equipe remarcar, cancelar, aprovar ou recusar um horário, o cliente recebe uma mensagem automática na conversa que já tem com você. Se a IA remarcar ou cancelar a pedido do cliente e a resposta dela não chegar a ele, a mesma mensagem é enviada no lugar. Quem ligou e quando fica registrado. Dá para desligar quando quiser.`}
+        confirmLabel={t`Ligar o aviso`}
+        cancelLabel={t`Voltar`}
       />
     </SectionCard>
   );

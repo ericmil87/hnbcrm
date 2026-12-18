@@ -29,6 +29,7 @@ import { cronsDisabled } from "./lib/cronGuard";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
 import { draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
+import { dictionaryFor } from "./lib/notificationDict";
 import {
   internalAction,
   internalMutation,
@@ -914,7 +915,8 @@ export const internalCommitGroupAiSuggestion = internalMutation({
         organizationId: conversation.organizationId,
         memberId: replier._id,
         type: "ai_draft_pending",
-        ...notificationCopy({ type: "ai_draft_pending", groupName: group?.subject ?? "Grupo" }),
+        copyFor: (locale) =>
+          notificationCopy({ type: "ai_draft_pending", groupName: group?.subject ?? dictionaryFor(locale).fallback.group }, { locale }),
         conversationId: conversation._id,
         channel: conversation.channel,
         groupChatId: args.groupChatId,
@@ -923,7 +925,7 @@ export const internalCommitGroupAiSuggestion = internalMutation({
           key: coalesceKeys.aiDraft(conversation._id),
           telegramOnPatch: true,
           // Sem contagem no texto (review B2).
-          render: () => notificationCopy({ type: "ai_draft_pending", groupName: group?.subject ?? "Grupo" }),
+          render: (_count, locale) => notificationCopy({ type: "ai_draft_pending", groupName: group?.subject ?? dictionaryFor(locale).fallback.group }, { locale }),
         },
       });
     }
@@ -1019,13 +1021,14 @@ export const internalFlagOpportunity = internalMutation({
         // B2: nem telefone mascarado no texto (pode ir à tela de bloqueio):
         // sem nome, "Um membro". O número está a um clique em "Ver membros",
         // sob `inbox:view_all` (review de segurança nº 12).
-        ...notificationCopy({
+        copyFor: (locale) => notificationCopy({
           type: "group_opportunity",
           label: opportunityLabel(args.tipo ?? ""),
+          tipo: args.tipo ?? "",
           groupName: group.subject,
           memberName: participant.name,
           summary,
-        }),
+        }, { locale }),
         conversationId: args.conversationId,
         groupChatId: args.groupChatId,
         data: {
@@ -1614,7 +1617,7 @@ export const internalNotifyDigest = internalMutation({
         organizationId: group.organizationId,
         memberId: member._id,
         type: "group_digest",
-        ...notificationCopy({ type: "group_digest", groupName: group.subject, summary: args.text }),
+        copyFor: (locale) => notificationCopy({ type: "group_digest", groupName: group.subject, summary: args.text }, { locale }),
         conversationId: group.conversationId,
         groupChatId: group._id,
         data: { hours: 24 },

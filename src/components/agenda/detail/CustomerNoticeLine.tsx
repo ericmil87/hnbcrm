@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useId } from "react";
 import { MessageSquareText, TriangleAlert } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -30,9 +32,9 @@ export function CustomerNoticeLine({
       <div className="space-y-1 rounded-card border border-border bg-surface-sunken p-3">
         <p className="flex items-start gap-2 text-sm text-text-primary">
           <MessageSquareText size={16} className="mt-0.5 shrink-0" aria-hidden />
-          <span>{skip ? "O cliente não será avisado desta vez." : "Não foi possível verificar se o cliente será avisado."}</span>
+          <span>{skip ? <Trans>O cliente não será avisado desta vez.</Trans> : <Trans>Não foi possível verificar se o cliente será avisado.</Trans>}</span>
         </p>
-        <Checkbox id={checkboxId} label="Não avisar desta vez" checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
+        <Checkbox id={checkboxId} label={t`Não avisar desta vez`} checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
       </div>
     );
   }
@@ -43,28 +45,30 @@ export function CustomerNoticeLine({
     return (
       <div role="status" className="flex items-center gap-2 text-sm text-text-muted">
         <span aria-hidden="true"><Spinner size="sm" /></span>
-        Verificando se o cliente será avisado…
+        <Trans>Verificando se o cliente será avisado…</Trans>
       </div>
     );
   }
   if (!notice || state === "hidden") return null;
   if (state === "unavailable") {
+    const motivo = notice.reasonLabel ?? t`não há como enviar agora`;
     return (
       <p className="flex items-start gap-2 text-sm text-text-muted">
         <MessageSquareText size={16} className="mt-0.5 shrink-0" aria-hidden />
-        <span>O cliente não será avisado: {notice.reasonLabel ?? "não há como enviar agora"}.</span>
+        <span><Trans>O cliente não será avisado: {motivo}.</Trans></span>
       </p>
     );
   }
+  const canal = notice.channel ?? "WhatsApp";
   return (
     <div className="space-y-1 rounded-card border border-border bg-surface-sunken p-3">
       <p className="flex items-start gap-2 text-sm text-text-primary">
         <MessageSquareText size={16} className="mt-0.5 shrink-0" aria-hidden />
         <span>
-          {skip ? "O cliente não será avisado desta vez." : `O cliente será avisado pelo ${notice.channel ?? "WhatsApp"} com uma mensagem automática.`}
+          {skip ? <Trans>O cliente não será avisado desta vez.</Trans> : <Trans>O cliente será avisado pelo {canal} com uma mensagem automática.</Trans>}
         </span>
       </p>
-      <Checkbox id={checkboxId} label="Não avisar desta vez" checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
+      <Checkbox id={checkboxId} label={t`Não avisar desta vez`} checked={skip} onChange={(e) => onSkipChange(e.target.checked)} containerClassName="flex min-h-11 w-full items-center" />
     </div>
   );
 }
@@ -76,7 +80,7 @@ export function CustomerNoticeLine({
 export function CustomerNoticeHistory({ rows, tz, onOpenConversation }: { rows: CustomerNoticeRowView[] | undefined; tz: string; onOpenConversation?: () => void }) {
   if (!rows || rows.length === 0) return null;
   return (
-    <ul className="space-y-1 border-t border-border pt-3" aria-label="Avisos ao cliente">
+    <ul className="space-y-1 border-t border-border pt-3" aria-label={t`Avisos ao cliente`}>
       {rows.map((r) => {
         const v = noticeHistoryView(r, formatDateTime(r.decidedAt ?? r.createdAt, { timeZone: tz }));
         return (
@@ -85,7 +89,7 @@ export function CustomerNoticeHistory({ rows, tz, onOpenConversation }: { rows: 
             <span>{v.text}</span>
             {v.failed && onOpenConversation && (
               <Button type="button" size="sm" variant="ghost" onClick={onOpenConversation}>
-                Abrir conversa
+                <Trans>Abrir conversa</Trans>
               </Button>
             )}
           </li>

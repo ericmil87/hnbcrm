@@ -116,7 +116,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
   const isDraft = status === "draft";
   const editableLimits = isDraft || status === "paused" || status === "scheduled";
   const recipientsTotal = existing?.stats.total ?? 0;
-  const channelName = existing?.channel?.displayName ?? "Sua empresa";
+  const channelName = existing?.channel?.displayName ?? t`Sua empresa`;
 
   const safeDefaults = useQuery(
     api.campaigns.getSafeDefaults,

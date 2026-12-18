@@ -1,3 +1,4 @@
+import { t as tr } from "@lingui/core/macro";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
@@ -184,11 +185,14 @@ export function AppointmentDetailView({
             <ul className="space-y-1">
               {party.siblings.map((sb) => {
                 const name = sb.shortName ?? t.party.siblings;
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
                 const text = `${name}${sb.isTitular ? ` · ${t.party.titular}` : ""} · ${zonedTimeLabel(sb.startTime, tz)}`;
                 return (
                   <li key={sb._id}>
                     {onOpenSibling ? (
-                      <Button type="button" variant="ghost" className="-ml-4 min-h-11 justify-start" aria-label={`${fillVocab(t.party.open, { nome: name })} (${zonedTimeLabel(sb.startTime, tz)})`} onClick={() => onOpenSibling(sb._id)}>
+                      <Button type="button" variant="ghost" className="-ml-4 min-h-11 justify-start"
+                        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
+                        aria-label={`${fillVocab(t.party.open, { nome: name })} (${zonedTimeLabel(sb.startTime, tz)})`} onClick={() => onOpenSibling(sb._id)}>
                         {text}
                         <ChevronRight size={16} aria-hidden="true" />
                       </Button>
@@ -223,10 +227,10 @@ export function AppointmentDetailView({
           )}
           {otherItems.length > 0 && (
             <Menu
-              ariaLabel="Mais ações do horário"
+              ariaLabel={tr`Mais ações do horário`}
               items={otherItems}
               trigger={(triggerProps) => (
-                <Button type="button" variant="secondary" iconOnly className="shrink-0" aria-label="Mais ações do horário" {...triggerProps}>
+                <Button type="button" variant="secondary" iconOnly className="shrink-0" aria-label={tr`Mais ações do horário`} {...triggerProps}>
                   <MoreHorizontal size={18} aria-hidden="true" />
                 </Button>
               )}

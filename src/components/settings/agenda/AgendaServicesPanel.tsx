@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { useMutation } from "convex/react";
@@ -82,10 +84,10 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
         }
         await upsert({ organizationId, serviceId: editing.id, ...patch });
       }
-      toast.success(editing.id === null ? "Serviço criado" : "Alterações salvas");
+      toast.success(editing.id === null ? t`Serviço criado` : t`Alterações salvas`);
       close();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     } finally {
       setSaving(false);
     }
@@ -98,23 +100,23 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
         (r) => serviceArchiveAccept(s.name, r),
         ask
       );
-      if (outcome.done) toast.success("Serviço arquivado");
+      if (outcome.done) toast.success(t`Serviço arquivado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível arquivar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível arquivar.`));
     }
   };
   const reactivateOne = async (s: Service) => {
     try {
       await reactivate({ organizationId, serviceId: s._id });
-      toast.success("Serviço reativado");
+      toast.success(t`Serviço reativado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível reativar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível reativar.`));
     }
   };
 
   const newButton = (
     <Button size="sm" onClick={() => open(null, newServiceForm())}>
-      <Plus size={14} aria-hidden="true" /> Novo serviço
+      <Plus size={14} aria-hidden="true" /> <Trans>Novo serviço</Trans>
     </Button>
   );
 
@@ -122,18 +124,18 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
     <>
       <SectionCard title={VOCAB.scheduling.settings.services.label} description={VOCAB.scheduling.settings.services.description} actions={all.length > 0 ? newButton : undefined}>
         {all.length === 0 ? (
-          <EmptyState icon={Scissors} size="sm" title={VOCAB.scheduling.empty.services.title} description={VOCAB.scheduling.empty.services.hint} action={{ label: "Novo serviço", onClick: () => open(null, newServiceForm()) }} />
+          <EmptyState icon={Scissors} size="sm" title={VOCAB.scheduling.empty.services.title} description={VOCAB.scheduling.empty.services.hint} action={{ label: t`Novo serviço`, onClick: () => open(null, newServiceForm()) }} />
         ) : (
           <>
             <ul className="divide-y divide-border">
-              {visible.map((s) => (
+              {visible.map((s) => { const nome = s.name; return (
                 <li key={s._id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                   <div className="min-w-0">
                     <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                       {s.name}
-                      {!s.active && <Badge variant="warning">Arquivado</Badge>}
-                      {s.aiBookable === false && <Badge>Sem IA</Badge>}
-                      {CLIENT_SELF_SERVICE_READY && s.publicBookable === true && <Badge variant="brand">Link público</Badge>}
+                      {!s.active && <Badge variant="warning"><Trans>Arquivado</Trans></Badge>}
+                      {s.aiBookable === false && <Badge><Trans>Sem IA</Trans></Badge>}
+                      {CLIENT_SELF_SERVICE_READY && s.publicBookable === true && <Badge variant="brand"><Trans>Link público</Trans></Badge>}
                     </p>
                     <p className="mt-0.5 text-sm text-text-muted tabular-nums">
                       {durationLabel(s.durationMin)}
@@ -145,32 +147,32 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
                   <div className="flex gap-1">
                     {s.active ? (
                       <>
-                        <Button size="sm" variant="secondary" onClick={() => open(s._id, serviceFormFrom(s))} aria-label={`Editar ${s.name}`}>
-                          <Pencil size={14} aria-hidden="true" /> Editar
+                        <Button size="sm" variant="secondary" onClick={() => open(s._id, serviceFormFrom(s))} aria-label={t`Editar ${nome}`}>
+                          <Pencil size={14} aria-hidden="true" /> <Trans>Editar</Trans>
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => void archiveOne(s)} aria-label={`Arquivar ${s.name}`}>
-                          <Archive size={14} aria-hidden="true" /> Arquivar
+                        <Button size="sm" variant="ghost" onClick={() => void archiveOne(s)} aria-label={t`Arquivar ${nome}`}>
+                          <Archive size={14} aria-hidden="true" /> <Trans>Arquivar</Trans>
                         </Button>
                       </>
                     ) : (
-                      <Button size="sm" variant="secondary" onClick={() => void reactivateOne(s)} aria-label={`Reativar ${s.name}`}>
-                        <RotateCcw size={14} aria-hidden="true" /> Reativar
+                      <Button size="sm" variant="secondary" onClick={() => void reactivateOne(s)} aria-label={t`Reativar ${nome}`}>
+                        <RotateCcw size={14} aria-hidden="true" /> <Trans>Reativar</Trans>
                       </Button>
                     )}
                   </div>
                 </li>
-              ))}
+              ); })}
             </ul>
             {archivedCount > 0 && (
               <Button size="sm" variant="ghost" className="mt-2" onClick={() => setShowArchived((v) => !v)}>
-                {showArchived ? "Ocultar arquivados" : `Mostrar arquivados (${archivedCount})`}
+                {showArchived ? t`Ocultar arquivados` : t`Mostrar arquivados (${archivedCount})`}
               </Button>
             )}
           </>
         )}
       </SectionCard>
 
-      <SlideOver open={editing !== null} onClose={requestClose} title={editing?.id ? "Editar serviço" : "Novo serviço"}>
+      <SlideOver open={editing !== null} onClose={requestClose} title={editing?.id ? t`Editar serviço` : t`Novo serviço`}>
         {draft && editing && (
           <div className="space-y-5 p-4">
             <ServiceFormFields
@@ -181,13 +183,13 @@ export function AgendaServicesPanel({ organizationId }: SettingsPanelProps) {
               resources={config.resources.map((r) => ({ _id: r._id, name: r.name, kind: r.kind, active: r.active }))}
             />
             <div className="flex gap-2 pb-safe">
-              <Button variant="secondary" className="flex-1" onClick={requestClose} disabled={saving}>Cancelar</Button>
-              <Button className="flex-1" loading={saving} onClick={() => void save()}>Salvar</Button>
+              <Button variant="secondary" className="flex-1" onClick={requestClose} disabled={saving}><Trans>Cancelar</Trans></Button>
+              <Button className="flex-1" loading={saving} onClick={() => void save()}><Trans>Salvar</Trans></Button>
             </div>
           </div>
         )}
       </SlideOver>
-      <ConfirmDialog open={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={close} title="Descartar alterações?" description="O que você mudou aqui ainda não foi salvo." confirmLabel="Descartar" cancelLabel="Continuar editando" variant="danger" />
+      <ConfirmDialog open={confirmDiscard} onClose={() => setConfirmDiscard(false)} onConfirm={close} title={t`Descartar alterações?`} description={t`O que você mudou aqui ainda não foi salvo.`} confirmLabel={t`Descartar`} cancelLabel={t`Continuar editando`} variant="danger" />
       {dialog}
     </>
   );

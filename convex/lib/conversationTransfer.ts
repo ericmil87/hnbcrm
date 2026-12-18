@@ -111,14 +111,14 @@ export async function transferConversationCore(
       organizationId: orgId,
       memberId,
       type: "conversation_transferred",
-      ...notificationCopy({
+      copyFor: (locale) => notificationCopy({
         type: "conversation_transferred",
         kind: "transfer",
         actorName: actor.name,
         contactName,
-        ...(!toMember ? { departmentName: toDept?.name ?? "o setor" } : {}),
+        ...(!toMember ? { departmentName: toDept?.name ?? "" } : {}),
         ...(note ? { note } : {}),
-      }),
+      }, { locale }),
       conversationId: conversation._id,
       channel: conversation.channel,
       actorId: actor._id,

@@ -11,6 +11,8 @@
  *  - Agendamento sem recurso alocado do tipo agrupado e com recurso em conflito vai para "Sem lugar".
  *  - `view_own`: os blocos `busy` entram como "Ocupado", sem dado algum (o servidor já omite o resto).
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { gridHourRange, layoutOverlaps, MIN_EVENT_MINUTES } from "./agendaLayout";
 import { isExpiredProposal, statusMeta } from "./agendaStatus";
 import type { ResourceKind, SchedAppointmentView } from "./agendaTypes";
@@ -45,13 +47,13 @@ export interface BusyBlock {
  * Motivos do fechamento (cópia de `CLOSURE_REASON_LABELS` em `agendaClosures`, que o teste confere): importar
  * aquele módulo daqui o separava num chunk compartilhado com as Configurações (o pré-carregamento delas crescia).
  */
-export const CLOSURE_REASON_TEXT = {
-  no_staff: "Sem equipe",
-  maintenance: "Manutenção",
-  day_off: "Folga",
-  holiday: "Feriado",
-  other: "Outro motivo",
-} as const;
+export const CLOSURE_REASON_TEXT = defineCopy(() => ({
+  no_staff: t`Sem equipe`,
+  maintenance: t`Manutenção`,
+  day_off: t`Folga`,
+  holiday: t`Feriado`,
+  other: t`Outro motivo`,
+}) as const);
 
 export interface DayException {
   resourceId?: string;
@@ -109,7 +111,7 @@ export function toInternalItems(raw: readonly unknown[] | undefined | null): Int
     }
     out.push({
       id: e._id,
-      title: typeof e.title === "string" && e.title.trim() ? e.title : "Sem título",
+      title: typeof e.title === "string" && e.title.trim() ? e.title : t`Sem título`,
       startTime: e.startTime,
       endTime: end,
       eventType: typeof e.eventType === "string" ? e.eventType : "other",
@@ -262,7 +264,7 @@ export function isOnList(status: string): boolean {
 }
 
 export function appointmentLabel(a: Pick<GridAppointment, "contactName" | "guestName">): string {
-  return a.contactName?.trim() || a.guestName?.trim() || "Sem nome";
+  return a.contactName?.trim() || a.guestName?.trim() || t`Sem nome`;
 }
 
 /** Motivo do fechamento do dia: texto livre, depois o código; `null` se nada foi gravado (ou não pode ver). */
@@ -369,7 +371,7 @@ export const UNASSIGNED_KEY = "unassigned";
 export const INTERNAL_KEY = "internal";
 
 export function kindLabel(groupBy: GroupBy): { one: string; unassigned: string } {
-  return groupBy === "room" ? { one: "sala", unassigned: "Sem sala" } : { one: "profissional", unassigned: "Sem profissional" };
+  return groupBy === "room" ? { one: t`sala`, unassigned: t`Sem sala` } : { one: t`profissional`, unassigned: t`Sem profissional` };
 }
 
 /** Constrói o modelo da grade do dia. */
@@ -493,7 +495,7 @@ export function buildDayGridModel(input: {
       key: INTERNAL_KEY,
       resource: null,
       kind: "internal",
-      label: "Compromissos e tarefas",
+      label: t`Compromissos e tarefas`,
       capacity: 1,
       closed: false,
       closedReason: null,

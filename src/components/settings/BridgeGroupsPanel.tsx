@@ -546,10 +546,10 @@ export function BridgeGroupsPanel({
                 porque o volume e a variedade de eventos crescem muito.</Trans>
               </p>
               <p>
-                <Trans>Os membros de um grupo são <strong>terceiros</strong> — gente que</Trans>
+                <Trans>Os membros de um grupo são <strong>terceiros</strong> — gente que
                 nunca falou com a sua empresa. Nomes e telefones deles vão passar
                 a aparecer no CRM. Trate isso como dado pessoal (LGPD) e só
-                <Trans>acompanhe salas em que a sua empresa tem base legal para estar.</Trans>
+                acompanhe salas em que a sua empresa tem base legal para estar.</Trans>
               </p>
               <p>
                 <Trans>A Meta pode banir a conta a qualquer momento, sem aviso e sem

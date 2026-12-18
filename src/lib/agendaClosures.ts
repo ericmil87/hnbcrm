@@ -2,6 +2,8 @@
  * Agenda v2: lista de fechamentos e exceções (`getConfig.closures`) para o painel de Configurações, agrupada por
  * data, com o que a remoção precisa (`removeResourceClosure`). PURO. A escrita passa por `agendaExceptions.ts`.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { EXCEPTIONS_COPY } from "./agendaExceptionsCopy";
 import { fillVocab } from "./agendaCopy";
@@ -14,13 +16,13 @@ export const CLOSURE_MODE_LABELS: Record<Doc<"schedExceptions">["mode"], string>
   extra: EXCEPTIONS_COPY.kinds.extra.label,
   block: EXCEPTIONS_COPY.kinds.block.label,
 };
-export const CLOSURE_REASON_LABELS = {
-  no_staff: "Sem equipe",
-  maintenance: "Manutenção",
-  day_off: "Folga",
-  holiday: "Feriado",
-  other: "Outro motivo",
-} as const;
+export const CLOSURE_REASON_LABELS = defineCopy(() => ({
+  no_staff: t`Sem equipe`,
+  maintenance: t`Manutenção`,
+  day_off: t`Folga`,
+  holiday: t`Feriado`,
+  other: t`Outro motivo`,
+}) as const);
 
 export interface ClosureRow {
   id: string;
@@ -66,6 +68,7 @@ export function closureRows(closures: ReadonlyArray<ClosureInput>, resources: Re
       count: 1,
       kind: c.mode,
       mode: CLOSURE_MODE_LABELS[c.mode],
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
       intervals: (c.intervals ?? []).map((i) => `${minutesLabel(i.startMin)}–${minutesLabel(i.endMin)}`).join(" e "),
       reason: [c.reasonCode ? CLOSURE_REASON_LABELS[c.reasonCode] : "", c.reason ?? ""].filter(Boolean).join(": "),
       source: c.source ?? "manual",
@@ -103,6 +106,7 @@ function mergeSiblings(rows: readonly ClosureRow[]): ClosureRow[] {
       continue;
     }
     head.count += 1;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
     head.intervals = [head.intervals, row.intervals].filter(Boolean).join(" e ");
     if (row.reason && !head.reason.split(" / ").includes(row.reason)) head.reason = [head.reason, row.reason].filter(Boolean).join(" / ");
   }
@@ -119,6 +123,7 @@ export function groupClosureRows(rows: readonly ClosureRow[], today: string): Cl
       continue;
     }
     const isToday = row.localDate === today;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
     groups.push({ localDate: row.localDate, dateLabel: isToday ? `${row.dateLabel} (${EXCEPTIONS_COPY.today})` : row.dateLabel, isToday, rows: [row] });
   }
   for (const g of groups) g.rows = mergeSiblings(g.rows);
@@ -133,6 +138,7 @@ export function canRemoveRow(row: Pick<ClosureRow, "scopeType" | "source">, acce
 
 /** Rótulo de leitor de tela do botão remover. */
 export function removeAriaLabel(row: Pick<ClosureRow, "mode" | "dateLabel" | "scope" | "count" | "kind">): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
   const tipo = row.count > 1 ? `${row.count} ${EXCEPTIONS_COPY.plural[row.kind]}` : row.mode.toLowerCase();
   return fillVocab(EXCEPTIONS_COPY.removeAria, { tipo, data: row.dateLabel, escopo: row.scope });
 }

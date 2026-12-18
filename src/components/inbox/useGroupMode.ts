@@ -24,6 +24,7 @@ export function useGroupMode(
     | { subject: string; jid: string; participantsCount: number }
     | null
     | undefined;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const groupSubject = groupChat?.subject ?? groupSummary?.subject ?? "Grupo";
   const groupParticipantsCount =
     groupChat?.participantsCount ?? groupSummary?.participantsCount ?? 0;

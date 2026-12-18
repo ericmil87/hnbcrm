@@ -10,6 +10,7 @@ export interface EditableCalendarItem {
   status?: string | null;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CALENDAR_READONLY_NOTE = "Seu acesso à Agenda não permite alterar este compromisso.";
 
 /** `false` só quando o servidor disse explicitamente que não. */

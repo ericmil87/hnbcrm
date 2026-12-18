@@ -190,6 +190,7 @@ function TemplateHeader({ header }: { header: WhatsAppPreviewHeader }) {
   }
   return (
     <DocumentChip
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       name={header.filename ?? "documento.pdf"}
       mimeType="application/pdf"
       url={header.url ?? null}
@@ -259,7 +260,7 @@ export function WhatsAppPreview({
             </p>
           ) : (
             !hasContent && (
-              <p className={cn("text-[14.2px] italic px-0.5", BUBBLE_MUTED)}>Sua mensagem aparece aqui…</p>
+              <p className={cn("text-[14.2px] italic px-0.5", BUBBLE_MUTED)}><Trans>Sua mensagem aparece aqui…</Trans></p>
             )
           )}
           {footer && <p className={cn("text-xs px-0.5", BUBBLE_MUTED)}>{footer}</p>}

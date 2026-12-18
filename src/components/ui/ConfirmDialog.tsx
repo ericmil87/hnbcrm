@@ -1,6 +1,7 @@
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { AlertTriangle } from "lucide-react";
+import { t } from "@lingui/core/macro";
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -21,8 +22,8 @@ export function ConfirmDialog({
   onConfirm,
   title,
   description,
-  confirmLabel = "Confirmar",
-  cancelLabel = "Cancelar",
+  confirmLabel = t`Confirmar`,
+  cancelLabel = t`Cancelar`,
   variant = "default",
   children,
 }: ConfirmDialogProps) {

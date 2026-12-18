@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Checkbox } from "@/components/ui/Checkbox";
 import {
   WEBHOOK_EVENT_AREAS,
@@ -35,16 +37,16 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
 
   return (
     <div className="space-y-3">
-      <span className="block text-sm font-medium text-text-primary">Eventos</span>
+      <span className="block text-sm font-medium text-text-primary"><Trans>Eventos</Trans></span>
       <Checkbox
-        label="Todos os eventos (*)"
-        description="Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome."
+        label={t`Todos os eventos (*)`}
+        description={t`Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome.`}
         checked={all}
         onChange={(e) => toggle(WEBHOOK_WILDCARD, e.target.checked)}
       />
       {unknown.length > 0 && (
         <div className="rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3 text-sm text-text-secondary">
-          <p className="mb-2">Estes nomes não existem e nunca disparam. Desmarque para remover:</p>
+          <p className="mb-2"><Trans>Estes nomes não existem e nunca disparam. Desmarque para remover:</Trans></p>
           <div className="flex flex-col gap-1.5">
             {unknown.map((name) => (
               <Checkbox key={name} id={`wh-unknown-${name}`} label={<code className="font-mono text-xs">{name}</code>} checked onChange={() => toggle(name, false)} />
@@ -54,7 +56,7 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
       )}
       {all && (
         <div className="space-y-1.5 rounded-lg border border-border p-3">
-          <p className="text-xs text-text-muted">Alto volume, fora do &quot;todos&quot;: marque se quiser receber também.</p>
+          <p className="text-xs text-text-muted"><Trans>Alto volume, fora do &quot;todos&quot;: marque se quiser receber também.</Trans></p>
           {WEBHOOK_EVENTS.filter((e) => isOptInEvent(e.name)).map((event) => {
             const def = event as WebhookEventDef;
             return (
@@ -85,7 +87,7 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
                     className="text-xs font-medium normal-case tracking-normal text-brand-500 hover:text-brand-400"
                     onClick={() => toggleArea(area, !allInArea)}
                   >
-                    {allInArea ? "Desmarcar todos" : "Marcar todos"}
+                    {allInArea ? <Trans>Desmarcar todos</Trans> : <Trans>Marcar todos</Trans>}
                   </button>
                 </legend>
                 {events.map((event) => {
@@ -97,7 +99,7 @@ export function WebhookEventPicker({ value, onChange }: { value: string[]; onCha
                       label={
                         <>
                           <code className="font-mono text-xs">{def.name}</code>
-                          {def.optIn && <span className="ml-2 text-xs text-semantic-warning">alto volume, só pelo nome</span>}
+                          {def.optIn && <span className="ml-2 text-xs text-semantic-warning"><Trans>alto volume, só pelo nome</Trans></span>}
                         </>
                       }
                       description={def.description}

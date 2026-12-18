@@ -403,8 +403,10 @@ function UnitModal({
       <form onSubmit={submit} className="space-y-4">
         <Input id="unit-name" label={t`Nome`} value={form.name} onChange={(e) => set("name", e.target.value)} required autoFocus />
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
           <Input id="unit-short" label={t`Nome curto`} placeholder="Ex.: Vale" value={form.shortName} onChange={(e) => set("shortName", e.target.value)} />
           <div>
+            {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <Input
               id="unit-kind"
               label={t`Tipo`}
@@ -413,6 +415,8 @@ function UnitModal({
               value={form.kind}
               onChange={(e) => set("kind", e.target.value)}
             />
+            {/* eslint-enable lingui/no-unlocalized-strings */}
+            {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */}
             <datalist id="unit-kind-options">
               <option value="Pousada" />
               <option value="Hotel" />
@@ -420,9 +424,11 @@ function UnitModal({
               <option value="Resort" />
               <option value="Chalés" />
             </datalist>
+            {/* eslint-enable lingui/no-unlocalized-strings */}
           </div>
           <Input id="unit-city" label={t`Cidade`} value={form.city} onChange={(e) => set("city", e.target.value)} />
           <Input id="unit-state" label={t`UF`} maxLength={2} value={form.state} onChange={(e) => set("state", e.target.value)} />
+          {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
           <Input
             id="unit-whatsapp"
             label={t`WhatsApp (exibição)`}
@@ -430,6 +436,7 @@ function UnitModal({
             value={form.whatsappLabel}
             onChange={(e) => set("whatsappLabel", e.target.value)}
           />
+          {/* eslint-enable lingui/no-unlocalized-strings */}
           <Input
             id="unit-rooms"
             label={t`Quartos`}
@@ -689,6 +696,7 @@ function DepartmentModal({
   return (
     <Modal open onClose={onClose} title={department ? t`Editar departamento` : t`Novo departamento`}>
       <form onSubmit={submit} className="space-y-4">
+        {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
         <Input id="dept-name" label={t`Nome`} placeholder="Ex.: Reservas" value={name} onChange={(e) => setName(e.target.value)} required autoFocus />
         <div>
           <label htmlFor="dept-description" className={labelClass}><Trans>Descrição</Trans></label>
@@ -861,6 +869,10 @@ function AdSpendCard({
     setConfirmDelete(null);
   };
 
+  const deleteCampaign = confirmDelete?.campaignName ?? "";
+  const deleteDate = confirmDelete ? formatFullDate(confirmDelete.date) : "";
+  const deleteAmount = confirmDelete ? formatBRL(confirmDelete.amount) : "";
+
   if (!canView) return null;
 
   return (
@@ -975,12 +987,7 @@ function AdSpendCard({
         onClose={() => setConfirmDelete(null)}
         onConfirm={onDelete}
         title={t`Excluir investimento?`}
-        description={
-          confirmDelete
-            ? // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-              `${confirmDelete.campaignName} em ${formatFullDate(confirmDelete.date)} (${formatBRL(confirmDelete.amount)}).`
-            : undefined
-        }
+        description={confirmDelete ? t`${deleteCampaign} em ${deleteDate} (${deleteAmount}).` : undefined}
         confirmLabel={t`Excluir`}
         variant="danger"
       />
@@ -1061,6 +1068,7 @@ function AdSpendModal({
               </select>
             </div>
           )}
+          {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
           <Input
             id="spend-amount"
             label={t`Valor (R$)`}
@@ -1070,6 +1078,7 @@ function AdSpendModal({
             onChange={(e) => setAmount(e.target.value)}
             required
           />
+          {/* eslint-enable lingui/no-unlocalized-strings */}
         </div>
         <div className="flex justify-end gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose}><Trans>Cancelar</Trans></Button>
@@ -1080,6 +1089,8 @@ function AdSpendModal({
   );
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
+const CSV_FORMATO = "data;plataforma;campanha;unidade;valor";
 const MAX_IMPORT_ROWS = 1000;
 
 function PasteCsvModal({
@@ -1128,14 +1139,11 @@ function PasteCsvModal({
   return (
     <Modal open onClose={onClose} title={t`Colar investimento (CSV)`} className="sm:max-w-2xl">
       <div className="space-y-4">
-        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
         <p className="text-sm text-text-secondary">
-          Uma linha por dia e campanha, no formato{" "}
-          <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-text-primary">data;plataforma;campanha;unidade;valor</code>.
-          A unidade pode ficar vazia; o valor aceita “1.234,56”.
+          <Trans>Uma linha por dia e campanha, no formato <code className="rounded bg-surface-sunken px-1.5 py-0.5 text-xs text-text-primary">{CSV_FORMATO}</code>. A unidade pode ficar vazia; o valor aceita “1.234,56”.</Trans>
         </p>
-        {/* eslint-enable lingui/no-unlocalized-strings */}
         <label htmlFor="spend-csv" className="sr-only"><Trans>Conteúdo CSV</Trans></label>
+        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
         <textarea
           id="spend-csv"
           rows={8}
@@ -1145,6 +1153,7 @@ function PasteCsvModal({
           className={cn(textareaClass, "font-mono text-sm")}
           spellCheck={false}
         />
+        {/* eslint-enable lingui/no-unlocalized-strings */}
         {text.trim() && (
           <div className="space-y-2 text-sm">
             <p className="text-text-secondary">

@@ -6,6 +6,7 @@ import { Trans } from "@lingui/react/macro";
 /** Bolha fixa do Copiloto (texto do app, não do modelo). */
 export function CopilotNote({ children }: { children: ReactNode }) {
   return (
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     <Bubble variant="ai" side="start" label="Copiloto">
       <p className="whitespace-pre-wrap">{children}</p>
     </Bubble>

@@ -292,11 +292,9 @@ export const conversationFromProfile = (p: AttendantProfileInput): ConversationF
 });
 
 export function validateConversation(form: ConversationForm): ValidationResult {
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const porConversa = readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa");
+  const porConversa = readReplyLimit(form.maxPerConversation, tr`Máx. respostas por conversa`);
   if (!porConversa.ok) return porConversa;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const porHora = readReplyLimit(form.maxPerHour, "Máx. respostas por hora");
+  const porHora = readReplyLimit(form.maxPerHour, tr`Máx. respostas por hora`);
   if (!porHora.ok) return porHora;
   const agrupamento = readDebounceSeconds(form.debounceSeconds);
   if (!agrupamento.ok) return agrupamento;
@@ -311,10 +309,8 @@ export function conversationWarnings(form: ConversationForm): {
   const notNull = (w: string | null): w is string => w !== null;
   return {
     limits: [
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-      replyLimitWarning(form.maxPerConversation, "Por conversa"),
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-      replyLimitWarning(form.maxPerHour, "Por hora"),
+      replyLimitWarning(form.maxPerConversation, tr`Por conversa`),
+      replyLimitWarning(form.maxPerHour, tr`Por hora`),
     ].filter(notNull),
     debounce: [debounceWarning(form.debounceSeconds)].filter(notNull),
   };
@@ -322,11 +318,9 @@ export function conversationWarnings(form: ConversationForm): {
 
 export const conversationToPatch = (form: ConversationForm) => ({
   maxRepliesPerConversation: valueOrUndefined(
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-    readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa"),
+    readReplyLimit(form.maxPerConversation, tr`Máx. respostas por conversa`),
   ),
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  maxRepliesPerHour: valueOrUndefined(readReplyLimit(form.maxPerHour, "Máx. respostas por hora")),
+  maxRepliesPerHour: valueOrUndefined(readReplyLimit(form.maxPerHour, tr`Máx. respostas por hora`)),
   messageDebounceSeconds: valueOrUndefined(readDebounceSeconds(form.debounceSeconds)),
   includeCurrentDateTime: form.includeCurrentDateTime,
 });
@@ -387,11 +381,9 @@ const conversationOf = (f: BehaviorForm): ConversationForm => ({
 
 export function behaviorErrors(form: BehaviorForm): FieldErrors<BehaviorForm> {
   const errors: FieldErrors<BehaviorForm> = {};
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const perConv = readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa");
+  const perConv = readReplyLimit(form.maxPerConversation, tr`Máx. respostas por conversa`);
   if (!perConv.ok) errors.maxPerConversation = perConv.message;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const perHour = readReplyLimit(form.maxPerHour, "Máx. respostas por hora");
+  const perHour = readReplyLimit(form.maxPerHour, tr`Máx. respostas por hora`);
   if (!perHour.ok) errors.maxPerHour = perHour.message;
   const debounce = readDebounceSeconds(form.debounceSeconds);
   if (!debounce.ok) errors.debounceSeconds = debounce.message;
@@ -442,11 +434,9 @@ export const followUpResetDefaults = (form: FollowUpForm): FollowUpForm => ({
 export function validateFollowUp(form: FollowUpForm): ValidationResult {
   const maxChain = readFollowUpMaxChain(form.maxChain);
   if (!maxChain.ok) return maxChain;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const quietStart = readFollowUpHour(form.quietStart, "Início da janela de envio");
+  const quietStart = readFollowUpHour(form.quietStart, tr`Início da janela de envio`);
   if (!quietStart.ok) return quietStart;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const quietEnd = readFollowUpHour(form.quietEnd, "Fim da janela de envio");
+  const quietEnd = readFollowUpHour(form.quietEnd, tr`Fim da janela de envio`);
   if (!quietEnd.ok) return quietEnd;
   const dailyCap = readFollowUpDailyCap(form.dailyCap);
   if (!dailyCap.ok) return dailyCap;
@@ -465,11 +455,9 @@ export function followUpErrors(form: FollowUpForm): FieldErrors<FollowUpForm> {
   const errors: FieldErrors<FollowUpForm> = {};
   const maxChain = readFollowUpMaxChain(form.maxChain);
   if (!maxChain.ok) errors.maxChain = maxChain.message;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const start = readFollowUpHour(form.quietStart, "Início da janela de envio");
+  const start = readFollowUpHour(form.quietStart, tr`Início da janela de envio`);
   if (!start.ok) errors.quietStart = start.message;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  const end = readFollowUpHour(form.quietEnd, "Fim da janela de envio");
+  const end = readFollowUpHour(form.quietEnd, tr`Fim da janela de envio`);
   if (!end.ok) errors.quietEnd = end.message;
   const cap = readFollowUpDailyCap(form.dailyCap);
   if (!cap.ok) errors.dailyCap = cap.message;
@@ -486,11 +474,9 @@ export const followUpToPatch = (form: FollowUpForm) => ({
     mode: form.mode,
     maxChain: valueOrUndefined(readFollowUpMaxChain(form.maxChain)),
     quietStartHour: valueOrUndefined(
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-      readFollowUpHour(form.quietStart, "Início da janela de envio"),
+      readFollowUpHour(form.quietStart, tr`Início da janela de envio`),
     ),
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-    quietEndHour: valueOrUndefined(readFollowUpHour(form.quietEnd, "Fim da janela de envio")),
+    quietEndHour: valueOrUndefined(readFollowUpHour(form.quietEnd, tr`Fim da janela de envio`)),
     dailyCap: valueOrUndefined(readFollowUpDailyCap(form.dailyCap)),
     eventDateField: form.eventDateField.trim() || undefined,
   },

@@ -12,6 +12,7 @@
  *  - `alternatives` tem hoje o formato `{ startTime, resourceIds }`; passará ao formato `Slot` da busca.
  *    `readAlternatives` aceita os DOIS e é o único lugar do front que lê esse campo.
  */
+import { t as tr } from "@lingui/core/macro";
 import { ConvexError } from "convex/values";
 import type { Id } from "../../convex/_generated/dataModel";
 import {
@@ -651,17 +652,24 @@ export function timeInputValue(timeMin: number | undefined): string {
 // Frases por extenso no fuso da org
 // ---------------------------------------------------------------------------
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 const WEEKDAY_LONG = ["domingo", "segunda-feira", "terça-feira", "quarta-feira", "quinta-feira", "sexta-feira", "sábado"] as const;
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
 const MONTH_LONG = [
   "janeiro", "fevereiro", "março", "abril", "maio", "junho",
   "julho", "agosto", "setembro", "outubro", "novembro", "dezembro",
 ] as const;
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** "quinta-feira, 26 de novembro às 10:00" (fuso da ORG, nunca o do navegador). */
 export function longWhenPhrase(ms: number, tz: string): string {
   const key = zonedDateKey(ms, tz);
   const [, m, d] = key.split("-");
-  return `${WEEKDAY_LONG[weekdayOf(key)]}, ${Number(d)} de ${MONTH_LONG[Number(m) - 1]} às ${zonedTimeLabel(ms, tz)}`;
+  const diaSemana = WEEKDAY_LONG[weekdayOf(key)];
+  const dia = Number(d);
+  const mes = MONTH_LONG[Number(m) - 1];
+  const hora = zonedTimeLabel(ms, tz);
+  return tr`${diaSemana}, ${dia} de ${mes} às ${hora}`;
 }
 
 /** Início e fim: "quinta-feira, 26 de novembro, das 10:00 às 11:00" (sem fim conhecido, só o início). */
@@ -669,7 +677,12 @@ export function longRangePhrase(startMs: number, endMs: number | null, tz: strin
   if (endMs === null) return longWhenPhrase(startMs, tz);
   const key = zonedDateKey(startMs, tz);
   const [, m, d] = key.split("-");
-  return `${WEEKDAY_LONG[weekdayOf(key)]}, ${Number(d)} de ${MONTH_LONG[Number(m) - 1]}, das ${zonedTimeLabel(startMs, tz)} às ${zonedTimeLabel(endMs, tz)}`;
+  const diaSemana = WEEKDAY_LONG[weekdayOf(key)];
+  const dia = Number(d);
+  const mes = MONTH_LONG[Number(m) - 1];
+  const horaInicio = zonedTimeLabel(startMs, tz);
+  const horaFim = zonedTimeLabel(endMs, tz);
+  return tr`${diaSemana}, ${dia} de ${mes}, das ${horaInicio} às ${horaFim}`;
 }
 
 /** "Sala 1 e Ana" / "Sala 1, Ana e Bia"; sem nomes, `null`. */
@@ -677,7 +690,9 @@ export function joinNames(names: readonly string[]): string | null {
   const list = names.map((n) => n.trim()).filter(Boolean);
   if (list.length === 0) return null;
   if (list.length === 1) return list[0];
-  return `${list.slice(0, -1).join(", ")} e ${list[list.length - 1]}`;
+  const anteriores = list.slice(0, -1).join(", ");
+  const ultimo = list[list.length - 1];
+  return tr`${anteriores} e ${ultimo}`;
 }
 
 /** Duração em minutos do serviço/variação escolhidos. */
@@ -803,7 +818,7 @@ export function violationText(v: ViolationView, resourceNames?: ReadonlyMap<stri
   }
   const base = rules[v.code] ?? (v.message.trim() || VOCAB.scheduling.rules.WRONG_ORG_OR_INACTIVE);
   return name && ["RESOURCE_CLOSED", "OUTSIDE_HOURS", "RESOURCE_BLOCKED", "BUFFER_OVERLAP", "INTERNAL_EVENT_OVERLAP"].includes(v.code)
-    ? `${base}: ${name}`
+    ? tr`${base}: ${name}`
     : base;
 }
 
