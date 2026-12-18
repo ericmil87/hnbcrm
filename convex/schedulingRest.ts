@@ -24,15 +24,18 @@ import { addLocalDays, diffLocalDays, isValidLocalDate } from "./lib/schedTime";
 import { resourceDocValidator, serviceDocValidator, slotValidator, type Slot } from "./lib/schedViews";
 import { MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./lib/schedConstants";
 import {
+  appointmentDetailFields,
   appointmentDetailFor,
-  appointmentDetailResultValidator,
   findSlotsFor,
   findSlotsReason,
   listAppointmentsFor,
   listPendingFor,
+  partyDetailFields,
   pendingResultValidator,
   redact,
 } from "./scheduling";
+import { noticeRowsFor, noticeRowValidator } from "./schedulingCustomerNotices";
+import { reminderRowsFor, reminderRowValidator } from "./schedulingReminders";
 import { appointmentRowValidator } from "./lib/schedViews";
 import { closureResultValidator } from "./schedulingExceptions";
 import { permissionsValidator } from "./schema";
@@ -218,18 +221,31 @@ export const internalListAppointments = internalQuery({
   },
 });
 
+/**
+ * Detalhe da REST/MCP: o MESMO núcleo do app (`appointmentDetailFor` com `includePartyState`: grupo e `partyNeedsResolve`,
+ * irmãos só os que a chave vê) mais a linha do tempo de avisos e lembretes ao cliente com o estado REAL de entrega
+ * (`noticeRowsFor`/`reminderRowsFor`, as mesmas da tela). Sem `contactPhone`.
+ */
+export const restAppointmentDetailValidator = v.object({
+  ...appointmentDetailFields,
+  ...partyDetailFields,
+  customerNotices: v.array(noticeRowValidator),
+  reminders: v.array(reminderRowValidator),
+});
+
 /** Um agendamento da org; inexistente, de outra org ou que o leitor não pode ver = `null` (a mesma resposta). */
 export const internalGetAppointment = internalQuery({
   args: { ...keyArgs, appointmentId: v.id("schedAppointments") },
-  returns: v.union(v.null(), v.object({ timezone: v.string(), detail: appointmentDetailResultValidator })),
+  returns: v.union(v.null(), v.object({ timezone: v.string(), detail: restAppointmentDetailValidator })),
   handler: async (ctx, args) => {
     const reader = await enterRead(ctx, args);
     const appt = await ctx.db.get(args.appointmentId);
     if (!appt || appt.organizationId !== args.organizationId) return null;
-    const detail = await appointmentDetailFor(ctx, reader, appt);
+    const detail = await appointmentDetailFor(ctx, reader, appt, { includePartyState: true });
     if (!detail) return null;
     const org = await ctx.db.get(args.organizationId);
-    return { timezone: org?.settings.timezone ?? "", detail };
+    const [customerNotices, reminders] = await Promise.all([noticeRowsFor(ctx, reader, appt), reminderRowsFor(ctx, reader, appt)]);
+    return { timezone: org?.settings.timezone ?? "", detail: { ...detail, customerNotices, reminders } };
   },
 });
 

@@ -192,7 +192,7 @@ describe("POST /webhooks/meta-messaging/deauthorize", () => {
     expect(await res.text()).toBe("");
 
     const hooks = await t.run(async (ctx) =>
-      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("triggerWebhooks"))
+      (await ctx.db.system.query("_scheduled_functions").collect()).filter((j) => j.name.includes("internalEnqueueEvent"))
     );
     expect(hooks).toHaveLength(1);
     await cancelPendingJobs(t);

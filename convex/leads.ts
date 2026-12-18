@@ -6,6 +6,9 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission, isActiveMemberOf, assertAssignableMember } from "./lib/auth";
 import { assertAgentCan } from "./lib/agentSecurity";
+import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
+import { permissionsValidator } from "./schema";
+import type { Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
@@ -45,13 +48,17 @@ import {
   listLeadsOfChannel,
   CONTACT_NOT_FOUND,
   LEAD_NOT_FOUND,
+  filterVisibleLeads,
 } from "./lib/memberScopeDb";
+import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
+/** `GET /leads?contactId=`: leads de UM contato lidos pelo índice `by_contact` (um contato tem poucos). */
+const CONTACT_LEADS_SCAN_CAP = 200;
 const ASSIGN_SELF_ONLY = "Na carteira por responsável você só pode atribuir leads a você mesmo";
 
 /**
@@ -372,6 +379,8 @@ export const updateLead = mutation({
     const userMember = await requireAuth(ctx, lead.organizationId);
     const scope = await loadMemberScope(ctx, userMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+    // P0-3: escrever exige `leads: edit_own`; lead de outro membro exige `edit_all` (regra em lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
     if (args.contactId !== lead.contactId) await assertScopedContact(ctx, scope, args.contactId);
 
     const now = Date.now();
@@ -461,6 +470,8 @@ export const linkContact = mutation({
     const userMember = await requireAuth(ctx, lead.organizationId);
     const scope = await loadMemberScope(ctx, userMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+    // P0-3: escrever exige `leads: edit_own`; lead de outro membro exige `edit_all` (regra em lib/recordAccess).
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
     if (args.contactId !== lead.contactId) await assertScopedContact(ctx, scope, args.contactId);
 
     const now = Date.now();
@@ -715,6 +726,7 @@ export const moveLeadToStage = mutation({
 
     const userMember = await requireAuth(ctx, lead.organizationId);
     await assertLeadAccess(ctx, userMember, lead);
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
     const newStage = await ctx.db.get(args.stageId);
     if (!newStage || newStage.organizationId !== lead.organizationId) {
       throw new Error("Estágio não encontrado");
@@ -756,6 +768,7 @@ export const assignLead = mutation({
     // Carteira por responsável: só lead da carteira, e só para ele mesmo ou sem responsável.
     const scope = await loadMemberScope(ctx, userMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
 
     const oldAssignedTo = lead.assignedTo;
     const now = Date.now();
@@ -870,6 +883,7 @@ export const updateLeadQualification = mutation({
 
     const userMember = await requireAuth(ctx, lead.organizationId);
     await assertLeadAccess(ctx, userMember, lead);
+    assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
 
     const now = Date.now();
 
@@ -1086,16 +1100,56 @@ export const internalGetLeads = internalQuery({
     boardId: v.optional(v.id("boards")),
     stageId: v.optional(v.id("stages")),
     assignedTo: v.optional(v.id("teamMembers")),
+    // Frente N (P1-7): os leads (ativos) de um contato — "procure antes de criar".
+    contactId: v.optional(v.id("contacts")),
     limit: v.optional(v.number()),
     cursor: v.optional(v.string()),
     // Carteira por responsável: membro da API key. Ausente (sistema) = sem escopo.
     actorMemberId: v.optional(v.id("teamMembers")),
+    // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
+    updatedSince: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.updatedSince !== undefined) {
+      const sync = decodeSyncCursor(args.cursor);
+      if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");
+      const page = await pageUpdatedSince(ctx, "leads", {
+        organizationId: args.organizationId,
+        since: args.updatedSince,
+        cursor: sync,
+        limit,
+        visible: scope.all ? undefined : (doc) => canSeeLeadDoc(ctx, scope, doc),
+      });
+      return { leads: page.items as any[], nextCursor: page.nextCursor, hasMore: page.hasMore };
+    }
+
+    if (args.contactId) {
+      // Um contato tem poucos leads: lê os do contato pelo índice (teto), filtra org, arquivados, carteira e os
+      // demais filtros, e pagina pela criação como o resto da rota.
+      const contactId = args.contactId;
+      const ofContact = (
+        await ctx.db
+          .query("leads")
+          .withIndex("by_contact", (q) => q.eq("contactId", contactId))
+          .order("desc")
+          .take(CONTACT_LEADS_SCAN_CAP)
+      ).filter(
+        (l) =>
+          l.organizationId === args.organizationId &&
+          l.archivedAt === undefined &&
+          (!args.boardId || l.boardId === args.boardId) &&
+          (!args.stageId || l.stageId === args.stageId) &&
+          (!args.assignedTo || l.assignedTo === args.assignedTo) &&
+          (!cursor || l._creationTime < cursor.ts || (l._creationTime === cursor.ts && l._id < cursor.id))
+      );
+      const visible = scope.all ? ofContact : await filterVisibleLeads(ctx, scope, ofContact);
+      const { items, nextCursor, hasMore } = paginateResults(visible, limit, buildCursorFromCreationTime);
+      return { leads: await withLeadRelations(ctx, items), nextCursor, hasMore };
+    }
 
     // Restrito: linhas só dos índices dele (como `getLeads`), nunca `take` da org + filtro.
     if (!scope.all) {
@@ -1325,11 +1379,25 @@ export const internalCreateLead = internalMutation({
      * (`memberScopeEdgeFixesC.test.ts` varre o código); nenhuma rota de leitura/escrita de membro.
      */
     systemIngest: v.optional(v.boolean()),
+    /**
+     * REST `POST /leads/create` (frente N): permissões EFETIVAS da chave (chave ∩ membro). Com `assignedTo` de
+     * OUTRO membro vale "próprio × de todos" (`lib/recordAccess.ts`): criar o lead já na mão de um colega é
+     * escrever em registro de outro. Ausente = como antes (captura, app).
+     */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("leads"),
   handler: async (ctx, args) => {
     const teamMember = await ctx.db.get(args.teamMemberId);
     if (!teamMember) throw new Error("Team member not found");
+    if (args.actorPermissions !== undefined) {
+      assertCanEditRecord({
+        member: teamMember,
+        permissions: args.actorPermissions as Permissions,
+        category: "leads",
+        isOwn: args.assignedTo === undefined || args.assignedTo === teamMember._id,
+      });
+    }
     // Guardas de org: ator e board têm de pertencer à org informada
     if (teamMember.organizationId !== args.organizationId) {
       throw new Error("Membro não pertence a esta organização");
@@ -1452,7 +1520,19 @@ export const internalUpdateLead = internalMutation({
     tags: v.optional(v.array(v.string())),
     customFields: v.optional(v.record(v.string(), v.any())),
     sourceId: v.optional(v.id("leadSources")),
+    // BANT pela REST/MCP (antes descartado pela rota com `success: true`). `score` é recalculado aqui.
+    qualification: v.optional(v.object({
+      budget: v.optional(v.boolean()),
+      authority: v.optional(v.boolean()),
+      need: v.optional(v.boolean()),
+      timeline: v.optional(v.boolean()),
+      score: v.optional(v.number()),
+    })),
+    // `qualification: null` na REST: apaga a qualificação BANT gravada (frente N, N9).
+    clearQualification: v.optional(v.boolean()),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1468,6 +1548,7 @@ export const internalUpdateLead = internalMutation({
     // Carteira por responsável: lead fora dela responde como inexistente.
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "leads", isOwn: isLeadOfMember(lead, teamMember._id) });
 
     const now = Date.now();
     const changes: Record<string, any> = {};
@@ -1501,6 +1582,28 @@ export const internalUpdateLead = internalMutation({
       changes.sourceId = args.sourceId;
       before.sourceId = lead.sourceId;
     }
+    if (args.qualification !== undefined) {
+      const q = args.qualification;
+      const score = [q.budget, q.authority, q.need, q.timeline].filter(Boolean).length;
+      const cur = lead.qualification;
+      // BANT idêntico ao gravado (mesmos 4 campos e o mesmo score): não é mudança — sem
+      // atividade, auditoria nem webhook (o agente costuma reenviar o lead inteiro).
+      const same =
+        cur !== undefined &&
+        cur.budget === q.budget &&
+        cur.authority === q.authority &&
+        cur.need === q.need &&
+        cur.timeline === q.timeline &&
+        cur.score === score;
+      if (!same) {
+        changes.qualification = { ...q, score };
+        before.qualification = lead.qualification;
+      }
+    } else if (args.clearQualification && lead.qualification !== undefined) {
+      // `undefined` no patch remove o campo.
+      changes.qualification = undefined;
+      before.qualification = lead.qualification;
+    }
 
     if (Object.keys(changes).length === 0) return null;
 
@@ -1527,12 +1630,49 @@ export const internalUpdateLead = internalMutation({
       createdAt: now,
     });
 
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: lead.organizationId,
-      event: "lead.updated",
-      payload: { leadId: args.leadId, changes },
-    });
+    // Trigger webhooks — só BANT dispara só `lead.qualification_updated`, como `updateLeadQualification` no app.
+    if (Object.keys(changes).some((k) => k !== "qualification")) {
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.updated",
+        payload: { leadId: args.leadId, changes },
+      });
+    }
+
+    // BANT: mesma linha do tempo e mesmo evento de `updateLeadQualification` (app).
+    if (changes.qualification) {
+      await ctx.db.insert("activities", {
+        organizationId: lead.organizationId,
+        leadId: args.leadId,
+        type: "qualification_update",
+        actorId: teamMember._id,
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        content: `BANT qualification updated (${changes.qualification.score}/4)`,
+        metadata: { qualification: changes.qualification },
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.qualification_updated",
+        payload: { leadId: args.leadId, qualification: changes.qualification },
+      });
+    } else if ("qualification" in changes) {
+      // `qualification: null` apagou a qualificação: mesma linha do tempo e o mesmo evento, com `null`.
+      await ctx.db.insert("activities", {
+        organizationId: lead.organizationId,
+        leadId: args.leadId,
+        type: "qualification_update",
+        actorId: teamMember._id,
+        actorType: teamMember.type === "ai" ? "ai" : "human",
+        content: "BANT qualification cleared",
+        createdAt: now,
+      });
+      await scheduleWebhookEvent(ctx, {
+        organizationId: lead.organizationId,
+        event: "lead.qualification_updated",
+        payload: { leadId: args.leadId, qualification: null },
+      });
+    }
 
     return null;
   },
@@ -1544,6 +1684,8 @@ export const internalDeleteLead = internalMutation({
     leadId: v.id("leads"),
     teamMemberId: v.id("teamMembers"),
     deleteContact: v.optional(v.boolean()),
+    /** REST: a chave usada vai para a auditoria da exclusão (P2-3). */
+    apiKeyId: v.optional(v.id("apiKeys")),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1565,6 +1707,7 @@ export const internalDeleteLead = internalMutation({
       actorId: teamMember._id,
       actorType: teamMember.type === "ai" ? "ai" : "human",
       deleteContact: args.deleteContact,
+      ...(args.apiKeyId ? { extraMetadata: { apiKeyId: args.apiKeyId } } : {}),
     });
 
     await scheduleLeadCascade(ctx, {
@@ -1587,6 +1730,8 @@ export const internalMoveLeadToStage = internalMutation({
     teamMemberId: v.id("teamMembers"),
     closedReason: v.optional(v.string()),
     finalValue: v.optional(v.number()),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1603,6 +1748,7 @@ export const internalMoveLeadToStage = internalMutation({
     // Camada 1 (assertAgentCan): RBAC do ator + org do ator == org do lead.
     // Vale para qualquer chamador desta internal (REST, runtime de IA).
     await assertAgentCan(ctx, args.teamMemberId, "leads", "edit_own", lead);
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "leads", isOwn: isLeadOfMember(lead, teamMember._id) });
     if (args.finalValue !== undefined && (!Number.isFinite(args.finalValue) || args.finalValue < 0)) {
       throw new Error("finalValue inválido");
     }
@@ -1626,6 +1772,8 @@ export const internalAssignLead = internalMutation({
     leadId: v.id("leads"),
     assignedTo: v.optional(v.id("teamMembers")),
     teamMemberId: v.id("teamMembers"),
+    /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1641,6 +1789,7 @@ export const internalAssignLead = internalMutation({
     // Carteira por responsável: lead fora dela responde como inexistente.
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "leads", isOwn: isLeadOfMember(lead, teamMember._id) });
 
     const oldAssignedTo = lead.assignedTo;
     const now = Date.now();

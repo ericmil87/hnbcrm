@@ -14,7 +14,8 @@ import { requireAuth, requirePermission } from "./auth";
 import { assertAgentCan } from "./agentSecurity";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 
-export type InternalActorArgs = { actorMemberId?: Id<"teamMembers">; via?: string };
+/** `apiKeyActsAs`: `actsAs` da chave REST (frente K) para `assertHumanActor`; ausente = decide o tipo do membro. */
+export type InternalActorArgs = { actorMemberId?: Id<"teamMembers">; via?: string; apiKeyActsAs?: "agent" | "person" };
 
 export async function authorizeCampaigns(
   ctx: QueryCtx | MutationCtx,

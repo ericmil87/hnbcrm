@@ -103,7 +103,7 @@ async function getScheduledWebhookEvents(t: TestConvex<typeof schema>) {
   return await t.run(async (ctx) => {
     const scheduled = await ctx.db.system.query("_scheduled_functions").collect();
     return scheduled
-      .filter((s) => s.name.includes("triggerWebhooks"))
+      .filter((s) => s.name.includes("internalEnqueueEvent"))
       .map((s) => s.args[0] as { event: string; payload: Record<string, unknown> });
   });
 }

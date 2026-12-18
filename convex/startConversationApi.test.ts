@@ -161,7 +161,7 @@ describe("GET /api/v1/conversations/channels", () => {
     expect((await call(t, VIEWER_KEY, "GET", "/api/v1/conversations/channels")).status).toBe(200);
     const res = await call(t, VIEWER_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" });
     expect(res.status).toBe(403);
-    expect(res.json.error).toBe("Permissão insuficiente");
+    expect(res.json.error).toMatch(/^Permissão insuficiente/);
     const n = await t.run(async (ctx) => (await ctx.db.query("contacts").collect()).length);
     expect(n).toBe(0);
   });
@@ -226,6 +226,42 @@ describe("POST /api/v1/conversations/start", () => {
     expect(ok.json.success).toBe(true);
   });
 
+  test("opt-out: chave de membro IA não dá o aceite (403 human_ack_required, mesma regra do notOnWhatsappAck)", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: Date.now() } as any);
+      await ctx.db.patch(s.agentId, { type: "ai" }); // a AGENT_KEY passa a ser de um membro IA
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", optOutAck: true });
+    expect(res.status).toBe(403);
+    expect(res.json.code).toBe("human_ack_required");
+    expect(res.json.error).toMatch(/^Somente uma pessoa pode confirmar este envio/);
+    expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(0);
+  });
+
+  test("opt-out: chave de HUMANO que age como agente também não dá o aceite; a que age como pessoa dá, com apiKeyId na auditoria", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const keyId = await t.run(async (ctx) => {
+      await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: Date.now() } as any);
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.name === AGENT_KEY)!;
+      await ctx.db.patch(key._id, { actsAs: "agent" });
+      return key._id;
+    });
+    const body = { channelConfigId: s.bridgeId, phone: "85 99999-4444", optOutAck: true };
+    const refused = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", body);
+    expect(refused.status).toBe(403);
+    expect(refused.json.code).toBe("human_ack_required");
+    expect(await t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length)).toBe(0);
+
+    await t.run((ctx) => ctx.db.patch(keyId, { actsAs: "person" }));
+    const ok = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", body);
+    expect(ok.status).toBe(201);
+    const audits = await t.run((ctx) => ctx.db.query("auditLogs").collect());
+    expect(audits.some((l) => (l.metadata as any)?.apiKeyId === keyId)).toBe(true);
+  });
+
   test("telefone inválido e número sem WhatsApp → 400 com a mensagem PT-BR", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
@@ -261,5 +297,87 @@ describe("POST /api/v1/conversations/start", () => {
     });
     const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" });
     expect(res.status).toBe(403);
+  });
+});
+
+describe("POST /api/v1/conversations/start com content por agente (guardas do envio REST)", () => {
+  async function asAi(t: TestConvex<typeof schema>, s: Awaited<ReturnType<typeof seed>>) {
+    await t.run(async (ctx) => ctx.db.patch(s.agentId, { type: "ai" })); // a AGENT_KEY passa a ser de um membro IA
+  }
+
+  test("conversa que já existia, assumida por humano: 409 human_owns_conversation e nada sai; sem content reabre", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" });
+    expect(first.status).toBe(201);
+    const humanId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, userId: await ctx.db.insert("users", {}), name: "Ana", role: "admin", type: "human",
+        status: "active", createdAt: NOW, updatedAt: NOW,
+      });
+      await ctx.db.patch(first.json.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(first.json.leadId, { assignedTo: id });
+      return id;
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi de novo" });
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    const messages = await t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => !m.isInternal));
+    expect(messages).toHaveLength(1);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" })).status).toBe(201);
+  });
+
+  test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.agentId, minuteStart: NOW - 10_000,
+        minuteCount: 30, hourStart: NOW - 10_000, hourCount: 30, updatedAt: NOW,
+      });
+    });
+    const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" });
+    expect(res.status).toBe(429);
+    expect(res.json).toMatchObject({ code: "send_cap", scope: "agent_minute" });
+    expect(await t.run(async (ctx) => (await ctx.db.query("contacts").collect()).length)).toBe(0);
+    // Sem content não é envio: não passa pelo teto.
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" })).status).toBe(201);
+  });
+
+  test("conversa nova com content soma 1 no contador do agente", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444", content: "Oi" })).status).toBe(201);
+    const rows = await t.run(async (ctx) => await ctx.db.query("agentSendCounters").collect());
+    expect(rows).toMatchObject([{ memberId: s.agentId, minuteCount: 1, hourCount: 1 }]);
+  });
+
+  test("contato \"não é cliente\" (pessoal/equipe) SEM conversa: 409 non_customer e nada criado nem enviado", async () => {
+    for (const relation of ["personal", "team"] as const) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await asAi(t, s);
+      const contactId = await t.run(async (ctx) =>
+        ctx.db.insert("contacts", {
+          organizationId: s.organizationId, firstName: "Mãe", phone: "5585999994444", whatsappNumber: "5585999994444",
+          relation, tags: [], createdAt: NOW, updatedAt: NOW,
+        } as any)
+      );
+      const res = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, contactId, content: "Oi" });
+      expect(res.status, relation).toBe(409);
+      expect(res.json).toMatchObject({ code: "non_customer" });
+      const counts = await t.run(async (ctx) => ({
+        conversations: (await ctx.db.query("conversations").collect()).length,
+        leads: (await ctx.db.query("leads").collect()).length,
+        messages: (await ctx.db.query("messages").collect()).length,
+        counters: (await ctx.db.query("agentSendCounters").collect()).length,
+      }));
+      expect(counts).toEqual({ conversations: 0, leads: 0, messages: 0, counters: 0 });
+      // Sem content não é envio: abrir a conversa continua liberado.
+      expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, contactId })).status).toBe(201);
+    }
   });
 });

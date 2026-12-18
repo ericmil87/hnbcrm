@@ -29,7 +29,7 @@ Gotchas that change how code must be written. Reasoning and flows (OAuth, delete
 
 ## Module, callbacks, REST
 - Module `metaMessaging` is off by default: `assertModule(ctx, org, "metaMessaging")` guards connect/finalize/reconnect, never disconnect/delete; it is NOT part of `assertAnyModule`. Turning it off sets configs `disabled` + `disabledByModuleAt`.
-- `deleteChannelConfig` refuses a Meta config that has conversations. REST `/receive` on Meta drops `metadata.referral`/`metadata.standby`. `/inbound/lead` refuses `instagram`/`messenger`.
+- `deleteChannelConfig` refuses a Meta config that has conversations. REST `/receive` on Meta drops `metadata.referral`/`metadata.standby`. `/inbound/lead` refuses `instagram`/`messenger`. REST: `/start` and `/send-template` refuse Meta (`META_NO_START_ERROR`); `/receive` needs `contactId` + a `channelConfigId` of the SAME org. `internalHealthTick`: network/5xx never marks a connection invalid. `internalRelinkMetaOrphans` only when the org has a single config of that channel.
 - `deauthorize`/`data-deletion` verify the `signed_request` first (`lib/metaSignedRequest.ts`; invalid = 400), revoke the connection and NEVER delete conversations/contacts/leads.
 - Account label is never denormalized into conversations: the UI joins via `getInboxChannelAccounts` (`ChannelOriginBadge`).
 - Parser `convex/lib/metaMessagingParse.ts` is pure and never throws; `entry[].standby[]` → `standby:true` (the AI must not answer).
