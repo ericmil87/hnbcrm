@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { useConvex, useMutation } from "convex/react";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
@@ -64,7 +66,7 @@ function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }
             </ul>
           )}
           {model.warnings.length > 0 && (
-            <ul className="space-y-2" aria-label="Avisos">
+            <ul className="space-y-2" aria-label={tr`Avisos`}>
               {model.warnings.map((w) => (
                 <li
                   key={w}
@@ -78,7 +80,7 @@ function BulkIgnoreBody({ onClose, model, cutNotice, onConfirm, busy, progress }
           )}
           {(model.skipped.length > 0 || cutNotice) && (
             <div className="rounded-card border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
-              <p className="font-medium text-text-primary">{model.canConfirm ? "Ficam de fora" : "Nada para tirar"}</p>
+              <p className="font-medium text-text-primary">{model.canConfirm ? <Trans>Ficam de fora</Trans> : <Trans>Nada para tirar</Trans>}</p>
               <ul className="mt-1 list-disc space-y-1 pl-5">
                 {model.skipped.map((t) => (
                   <li key={t}>{t}</li>
@@ -211,7 +213,9 @@ export function BulkIgnoreDialog({ organizationId, open, conversationIds, cut = 
     let ok = 0;
     let failed = 0;
     for (const id of eligible) {
-      setProgress(`Tirando ${ok + failed + 1} de ${eligible.length}…`);
+      const atual = ok + failed + 1;
+      const total = eligible.length;
+      setProgress(tr`Tirando ${atual} de ${total}…`);
       try {
         await setChatIgnored({ organizationId, conversationId: id as Id<"conversations">, ack: true });
         ok += 1;

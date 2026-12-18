@@ -16,6 +16,8 @@ import {
 } from "@/lib/pwa/installInvite";
 import { promptInstall } from "@/lib/pwa/installStore";
 import { InstallIosSheet } from "./InstallIosSteps";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Contextual install invite: from the 3rd logged-in visit, never inside the installed app, quiet for 30 days
@@ -95,20 +97,20 @@ export function InstallPrompt() {
       {showBanner && (
         <div
           role="region"
-          aria-label="Convite para instalar o app"
+          aria-label={t`Convite para instalar o app`}
           className="fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] z-40 flex items-center gap-3 rounded-card border border-border bg-surface-overlay p-3 shadow-elevated md:inset-x-auto md:bottom-4 md:right-4 md:w-96"
         >
           <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-brand-500/10 text-brand-500">
             <Download size={20} aria-hidden="true" />
           </span>
           <div className="min-w-0 flex-1">
-            <p className="text-sm font-medium text-text-primary">Instale o HNBCRM</p>
-            <p className="text-caption text-text-muted">Abra direto da Tela de Início, como um app.</p>
+            <p className="text-sm font-medium text-text-primary"><Trans>Instale o HNBCRM</Trans></p>
+            <p className="text-caption text-text-muted"><Trans>Abra direto da Tela de Início, como um app.</Trans></p>
           </div>
           <Button size="sm" onClick={install}>
-            Instalar app
+            <Trans>Instalar app</Trans>
           </Button>
-          <Button iconOnly variant="ghost" size="sm" aria-label="Dispensar convite" onClick={dismiss}>
+          <Button iconOnly variant="ghost" size="sm" aria-label={t`Dispensar convite`} onClick={dismiss}>
             <X size={18} aria-hidden="true" />
           </Button>
         </div>

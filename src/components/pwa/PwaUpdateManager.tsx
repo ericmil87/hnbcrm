@@ -13,6 +13,8 @@ import { checkForUpdate, registerAppServiceWorker } from "@/lib/pwa/register";
 import { isSafeMomentToReload } from "@/lib/pwa/safeMoment";
 import { applyWaitingUpdate, getUpdateState, subscribeUpdateState } from "@/lib/pwa/updateStore";
 import { consumeUpdatedFlag, markUpdatedReload } from "@/lib/pwa/updatedFlag";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const TOAST_ID = "pwa-update";
 
@@ -45,7 +47,7 @@ export function PwaUpdateManager() {
 
   // "Atualizado" after an update reload that really changed the build.
   useEffect(() => {
-    if (consumeUpdatedFlag()) toast("Atualizado");
+    if (consumeUpdatedFlag()) toast(t`Atualizado`);
   }, []);
 
   const applyNow = useCallback(() => {
@@ -86,12 +88,12 @@ export function PwaUpdateManager() {
     if (!needsUpdate) return;
     // Below the minimum the top bar already offers the action: no second prompt.
     if (!trySilent(false) && waiting && !belowMin) {
-      toast("Nova versão disponível", {
+      toast(t`Nova versão disponível`, {
         id: TOAST_ID,
         duration: Infinity,
         position: "top-center",
         closeButton: true,
-        action: { label: "Atualizar", onClick: applyNow },
+        action: { label: t`Atualizar`, onClick: applyNow },
         actionButtonStyle: { minHeight: 44, minWidth: 44, paddingInline: 16 },
       });
     }
@@ -117,10 +119,10 @@ export function PwaUpdateManager() {
       role="alert"
       className="fixed inset-x-0 top-0 z-[60] flex items-center justify-center gap-3 bg-semantic-warning px-4 py-2 pt-[max(0.5rem,env(safe-area-inset-top))] text-sm font-medium text-surface-base"
     >
-      <span>Atualize para continuar</span>
+      <span><Trans>Atualize para continuar</Trans></span>
       <Button size="sm" variant="dark" onClick={applyNow}>
         <RefreshCw className="h-4 w-4" aria-hidden="true" />
-        Atualizar
+        <Trans>Atualizar</Trans>
       </Button>
     </div>
   );

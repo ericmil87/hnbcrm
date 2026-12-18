@@ -280,6 +280,14 @@ msgstr ""
 msgid "{contagemRespostas} respostas rápidas"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "{conversasMes} conversas atendidas pela IA"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "{conversasMes} de ~{limiteConversas} conversas atendidas pela IA"
+msgstr ""
+
 #: src/lib/unreadDivider.ts
 msgid "{count} mensagens não lidas"
 msgstr ""
@@ -366,6 +374,14 @@ msgstr ""
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "{eventCount} eventos"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "{execucoes} execuções de IA no mês · valores aproximados (custo estimado em dólar × cotação de R$ {cotacao})"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "{execucoes} execuções de IA no mês · valores aproximados (custo estimado em dólar × cotação de R$ {cotacao}) · {estimadas} com modelo sem preço conhecido (contadas pelo preço mais alto)"
 msgstr ""
 
 #: src/components/onboarding/WizardInviteResults.tsx
@@ -813,6 +829,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "{textoValor} pessoas"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "{tokensEntrada} tokens de entrada ({tokensCache} em cache) · {tokensSaida} de saída · valor exato: US$ {custoExato}"
 msgstr ""
 
 #: src/components/inbox/FollowUpChip.tsx
@@ -1443,8 +1463,16 @@ msgstr ""
 msgid "Abertas agora"
 msgstr ""
 
+#: src/components/pwa/InstallPrompt.tsx
+msgid "Abra direto da Tela de Início, como um app."
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
+msgstr ""
+
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Abra o HNBCRM pelo ícone"
 msgstr ""
 
 #: src/components/layout/AuthLayout.tsx
@@ -1577,6 +1605,10 @@ msgstr ""
 msgid "Aceito disparar por este número mesmo recém-conectado, antes do aquecimento recomendado"
 msgstr ""
 
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Aceito e reconheço que a API não-oficial viola os Termos do WhatsApp e pode causar banimento permanente do número, inclusive com uso de IA."
+msgstr ""
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Aceito e reconheço que conectar por QR code viola os Termos de uso do WhatsApp e pode causar banimento permanente do número"
 msgstr ""
@@ -1689,6 +1721,7 @@ msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
 #: src/components/ManageStagesModal.tsx
+#: src/components/pipeline/FunnelEditor.tsx
 msgid "Adicionar etapa"
 msgstr ""
 
@@ -2030,6 +2063,14 @@ msgstr ""
 msgid "Anúncio, campanha e origem ficam gravados no lead."
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Ao atingir o limite, a IA não atende conversas novas até o próximo mês (as já iniciadas continuam) e abre um pedido de ajuda para a equipe responder."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Ao atingir o teto"
+msgstr ""
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Ao se inscrever, você aceita receber e-mails do HNBCRM. Para sair, é só responder qualquer e-mail pedindo."
 msgstr ""
@@ -2057,6 +2098,8 @@ msgstr ""
 #: src/components/layout/Sidebar.tsx
 #: src/components/layout/Sidebar.tsx
 #: src/components/layout/Sidebar.tsx
+#: src/components/settings/AppearancePanel.tsx
+#: src/components/settings/AppearancePicker.tsx
 msgid "Aparência"
 msgstr ""
 
@@ -2368,6 +2411,7 @@ msgstr ""
 
 #: src/components/landing/sections/S3Team.tsx
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 #: src/components/TeamPage.tsx
 msgid "Atendente"
 msgstr ""
@@ -2387,6 +2431,22 @@ msgstr ""
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Atendente IA"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Atendente IA bloqueado no WhatsApp por QR code"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Atendente IA criado em modo Sugerir respostas"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Atendente IA liberado no WhatsApp por QR code"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Atendente IA no WhatsApp por QR code"
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -2413,6 +2473,10 @@ msgstr ""
 #: src/components/central/CentralPage.tsx
 #: src/components/central/departmentIcons.tsx
 msgid "Atendimento"
+msgstr ""
+
+#: src/components/settings/ai/aiTypes.ts
+msgid "Atendimento geral"
 msgstr ""
 
 #: src/components/central/ServiceTab.tsx
@@ -2445,6 +2509,10 @@ msgstr ""
 msgid "Ativar a sua IA"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Ativar atendente"
+msgstr ""
+
 #: src/components/notifications/PushActivationCard.tsx
 msgid "Ativar avisos"
 msgstr ""
@@ -2470,6 +2538,7 @@ msgid "Ative a captura parcial nas configurações do formulário para começar 
 msgstr ""
 
 #: src/components/onboarding/v2/StepTest.tsx
+#: src/components/settings/ai/AttendantCard.tsx
 msgid "Ative a IA para testar o atendente"
 msgstr ""
 
@@ -2532,6 +2601,7 @@ msgid "Atualiza sozinho"
 msgstr ""
 
 #: src/components/leads/LeadsListView.tsx
+#: src/components/pwa/PwaUpdateManager.tsx
 msgid "Atualizado"
 msgstr ""
 
@@ -2548,6 +2618,8 @@ msgid "Atualizando funil…"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/pwa/PwaUpdateManager.tsx
+#: src/components/pwa/PwaUpdateManager.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Atualizar"
 msgstr ""
@@ -2558,6 +2630,10 @@ msgstr ""
 
 #: src/components/DashboardOverview.tsx
 msgid "Atualizar resumo dos funis"
+msgstr ""
+
+#: src/components/pwa/PwaUpdateManager.tsx
+msgid "Atualize para continuar"
 msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
@@ -2585,6 +2661,10 @@ msgstr ""
 msgid "Automações"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Automática (pelo meu ramo)"
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Automático"
 msgstr ""
@@ -2601,6 +2681,14 @@ msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Avisamos por e-mail. Se o atraso passar de {LATE_DAYS} dias, a conta pode ficar só para leitura: a equipe continua vendo tudo e exportando, e as mensagens que chegam continuam sendo gravadas. Nunca apagamos dados por atraso."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Avisar (a IA continua funcionando)"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Avisar ao chegar em (%)"
 msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
@@ -2622,6 +2710,11 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/AvisoMateriaisBlock.tsx
 msgid "Aviso sobre materiais"
+msgstr ""
+
+#: src/components/privateContacts/BulkIgnoreDialog.tsx
+#: src/components/privateContacts/IgnoreChatDialog.tsx
+msgid "Avisos"
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -2723,6 +2816,18 @@ msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
 msgid "Biblioteca de mensagens"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Bloquear"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Bloquear (atendente só sugere respostas e chama a equipe; demais recursos suspensos)"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Bloquear o Atendente IA no WhatsApp por QR code?"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
@@ -3108,6 +3213,7 @@ msgstr ""
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 #: src/components/onboarding-chat/RestartConversationDialog.tsx
 #: src/components/org/OrgSwitcher.tsx
+#: src/components/settings/ai/BridgeAiCard.tsx
 #: src/components/TasksPage.tsx
 msgid "Cancelar"
 msgstr ""
@@ -3261,6 +3367,10 @@ msgstr ""
 msgid "Chat do site"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Chave própria (BYO): o custo é do cliente — cobrado na conta do provider da sua empresa. O medidor conta igual, para o teto valer."
+msgstr ""
+
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldPalette.tsx
 msgid "Checkbox"
@@ -3327,6 +3437,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Clínica e consultório"
+msgstr ""
+
+#: src/components/settings/ai/aiTypes.ts
+msgid "Clínica e saúde"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
@@ -3696,6 +3810,10 @@ msgstr ""
 msgid "Conexões no LinkedIn"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Conferência das respostas sobre horário"
+msgstr ""
+
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Config"
 msgstr ""
@@ -3714,6 +3832,7 @@ msgid "Configuração inicial pendente"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Configuração por conversa"
 msgstr ""
 
@@ -4221,6 +4340,10 @@ msgstr ""
 msgid "Convite antigo"
 msgstr ""
 
+#: src/components/pwa/InstallPrompt.tsx
+msgid "Convite para instalar o app"
+msgstr ""
+
 #: src/components/onboarding/WizardInviteResults.tsx
 msgid "Convites da equipe"
 msgstr ""
@@ -4300,6 +4423,7 @@ msgstr ""
 #: src/components/landing/sections/S3Team.tsx
 #: src/components/onboarding-chat/MessageItem.tsx
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Copiloto"
 msgstr ""
 
@@ -4377,6 +4501,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Corretor e imobiliária"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Cotação do dólar (R$)"
 msgstr ""
 
 #: src/components/landing/sections/Footer.tsx
@@ -4839,6 +4967,10 @@ msgstr ""
 msgid "Descadastrados"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Descartar alterações"
+msgstr ""
+
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Descartar gravação"
 msgstr ""
@@ -4853,6 +4985,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
 msgid "Descer a etapa {etapa}"
+msgstr ""
+
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Descer a etapa {numero}"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -4966,6 +5102,10 @@ msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Desligado"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Desligado (sem avisos)"
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -5245,6 +5385,10 @@ msgstr ""
 msgid "Dispensar aviso"
 msgstr ""
 
+#: src/components/pwa/InstallPrompt.tsx
+msgid "Dispensar convite"
+msgstr ""
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Dispositivo"
@@ -5399,6 +5543,10 @@ msgstr ""
 
 #: src/components/landing/sections/S9Faq.tsx
 msgid "E se eu quiser assumir a conversa?"
+msgstr ""
+
+#: src/components/settings/ai/aiTypes.ts
+msgid "E-commerce"
 msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
@@ -5589,6 +5737,10 @@ msgstr ""
 msgid "Em quantos números de WhatsApp?"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
+msgstr ""
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Em sequência (uma por vez, e volta ao começo)"
 msgstr ""
@@ -5675,6 +5827,7 @@ msgid "Entende texto, áudio, foto e PDF. Sugere primeiro; o automático é voc�
 msgstr ""
 
 #: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
+#: src/components/pwa/InstallIosSteps.tsx
 msgid "Entendi"
 msgstr ""
 
@@ -5983,6 +6136,10 @@ msgstr ""
 msgid "Escolha a coluna"
 msgstr ""
 
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Escolha Adicionar à Tela de Início"
+msgstr ""
+
 #: src/components/groups/posts/postUtils.ts
 msgid "Escolha ao menos um dia e um horário"
 msgstr ""
@@ -6088,6 +6245,10 @@ msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Escrever com IA"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Escrever com IA (atendente)"
 msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
@@ -6317,6 +6478,7 @@ msgstr ""
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
+#: src/components/pipeline/FunnelEditor.tsx
 msgid "Etapas"
 msgstr ""
 
@@ -6484,6 +6646,10 @@ msgstr ""
 
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 msgid "ex.: enterprise, urgente, follow-up"
+msgstr ""
+
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Ex.: Funil de vendas"
 msgstr ""
 
 #: src/components/inbox/central/TransferModal.tsx
@@ -7034,6 +7200,7 @@ msgid "Fica no seu celular como um aplicativo, e avisa só o que importa."
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
+#: src/components/privateContacts/BulkIgnoreDialog.tsx
 msgid "Ficam de fora"
 msgstr ""
 
@@ -7449,6 +7616,7 @@ msgstr ""
 #: src/components/funnel/StageColumn.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 #: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+#: src/components/pipeline/FunnelEditor.tsx
 msgid "Ganho"
 msgstr ""
 
@@ -7464,6 +7632,14 @@ msgstr ""
 
 #: src/components/central/MarketingTab.tsx
 msgid "Gasto × receita"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Gasto aproximado: <0>{gastoBrl}</0> <1>({gastoUsd})</1>"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Gasto aproximado: <0>{gastoBrl}</0> de {tetoBrl} <1>({gastoUsd})</1>"
 msgstr ""
 
 #: src/components/central/charts.tsx
@@ -7787,6 +7963,10 @@ msgstr ""
 msgid "IA e equipe no mesmo time"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "IA em grupos"
+msgstr ""
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "IA ligada"
 msgstr ""
@@ -7881,6 +8061,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 msgid "Imagem/flyer"
+msgstr ""
+
+#: src/components/settings/ai/aiTypes.ts
+msgid "Imobiliária"
 msgstr ""
 
 #: src/components/landing/pricing/PricingCalculator.tsx
@@ -8036,12 +8220,24 @@ msgstr ""
 msgid "Instala sem loja e avisa na hora, com silêncio quando você quiser."
 msgstr ""
 
+#: src/components/pwa/InstallPrompt.tsx
+msgid "Instalar app"
+msgstr ""
+
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Instalar no iPhone ou iPad"
+msgstr ""
+
 #: src/components/notifications/PushActivationCard.tsx
 msgid "Instale o app para receber avisos"
 msgstr ""
 
 #: src/components/notifications/PushLifecycle.tsx
 msgid "Instale o app para receber avisos neste aparelho, mesmo com o app fechado."
+msgstr ""
+
+#: src/components/pwa/InstallPrompt.tsx
+msgid "Instale o HNBCRM"
 msgstr ""
 
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
@@ -8127,6 +8323,10 @@ msgstr ""
 
 #: src/components/DashboardOverview.tsx
 msgid "Ir ao {funilNome}"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Ir para a ativação da IA"
 msgstr ""
 
 #: src/components/inbox/QuotedBlock.tsx
@@ -8269,6 +8469,7 @@ msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
 #: src/components/onboarding-chat/blocks/PersonaCardBlock.tsx
+#: src/components/settings/ai/AttendantCard.tsx
 msgid "Jeito de atender"
 msgstr ""
 
@@ -8395,6 +8596,14 @@ msgstr ""
 msgid "Leads e reservas por dia: {leadsText} leads e {convertedText} reservas no período"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Leads novos caem em: <0>{boardLabel}</0> → <1>{stageLabel}</1>"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Leads novos caem no funil padrão."
+msgstr ""
+
 #: src/components/central/OverviewTab.tsx
 msgid "Leads por etapa do funil"
 msgstr ""
@@ -8413,6 +8622,14 @@ msgstr ""
 
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Leia o QR code com o celular do negócio e ligue. Você escolhe quando liberar o automático."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Leitura de confirmações de horário"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Leitura de imagens"
 msgstr ""
 
 #: src/components/onboarding/v2/StepExtras.tsx
@@ -8465,6 +8682,10 @@ msgstr ""
 msgid "Ler o manifesto"
 msgstr ""
 
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Li e aceito o risco acima"
+msgstr ""
+
 #: src/components/org/OrgSwitcher.tsx
 msgid "Li e aceito os <0>Termos de Uso</0> e a <1>Política de Privacidade</1>"
 msgstr ""
@@ -8476,6 +8697,10 @@ msgstr ""
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Liberado por você"
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Liberar no WhatsApp por QR code"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -8529,12 +8754,20 @@ msgstr ""
 msgid "Ligar Telegram para a equipe"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Limite atualizado"
+msgstr ""
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Limite de envios (opcional)"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Limite do portfólio: {limiteTexto} destinatários/dia"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Limite mensal de conversas"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -9267,6 +9500,10 @@ msgstr ""
 msgid "Mover para cima"
 msgstr ""
 
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Mudar a cor da etapa {numero}"
+msgstr ""
+
 #: src/components/central/CentralPage.tsx
 msgid "Muito movimento neste período — os números abaixo são parciais. Escolha um período menor para ver tudo."
 msgstr ""
@@ -9293,6 +9530,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Nada muda no seu CRM sem o seu clique para montar. O atendente que já existe é mantido."
+msgstr ""
+
+#: src/components/privateContacts/BulkIgnoreDialog.tsx
+msgid "Nada para tirar"
 msgstr ""
 
 #: src/components/CreateViewModal.tsx
@@ -9433,6 +9674,7 @@ msgid "Não foi possível alterar a pausa."
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
+#: src/components/settings/ai/AttendantCard.tsx
 msgid "Não foi possível alterar o modo."
 msgstr ""
 
@@ -9479,6 +9721,14 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/CartaoAceiteBlock.tsx
 msgid "Não foi possível ativar a IA. Tente de novo."
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Não foi possível ativar Responder sozinha."
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Não foi possível ativar."
 msgstr ""
 
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
@@ -9616,6 +9866,7 @@ msgid "Não foi possível criar a tarefa."
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
+#: src/components/settings/ai/AttendantCard.tsx
 msgid "Não foi possível criar o atendente."
 msgstr ""
 
@@ -9640,6 +9891,10 @@ msgstr ""
 #: src/components/funnel/QuickAddLead.tsx
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Não foi possível criar o lead."
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "Não foi possível desativar."
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -10019,6 +10274,10 @@ msgstr ""
 msgid "Não foi possível salvar o teste."
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Não foi possível salvar o teto."
+msgstr ""
+
 #: src/components/leads/detail/LeadCustomFieldsBlock.tsx
 msgid "Não foi possível salvar os campos personalizados."
 msgstr ""
@@ -10031,6 +10290,7 @@ msgstr ""
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 #: src/components/onboarding/v2/StepBusiness.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Não foi possível salvar."
 msgstr ""
 
@@ -10171,6 +10431,10 @@ msgstr ""
 
 #: src/components/landing/sections/S9Faq.tsx
 msgid "Não. São {dias} dias grátis, sem cartão. Se você não assinar, nada é apagado: a conta fica só para leitura e você exporta tudo quando quiser."
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Nasce pronto: jeito de atender pelo seu ramo, o que a IA sabe do seu negócio a partir das suas respostas rápidas, horário comercial. Começa em <0>Sugerir respostas</0>: cada resposta vira uma resposta sugerida que sua equipe aprova antes de enviar. Funciona em canais WhatsApp oficiais (Meta)."
 msgstr ""
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
@@ -10530,6 +10794,10 @@ msgstr ""
 msgid "No horário de silêncio, {escopo} Fuso: {fuso}."
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "No Instagram e no Messenger a divulgação sob demanda depende de o cliente perguntar; considere \"sempre\" para esses canais."
+msgstr ""
+
 #: src/components/notifications/PushActivationCard.tsx
 msgid "No iPhone, os avisos só funcionam com o app na Tela de Início."
 msgstr ""
@@ -10592,6 +10860,14 @@ msgstr ""
 msgid "Nome da empresa"
 msgstr ""
 
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Nome da etapa"
+msgstr ""
+
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Nome da etapa {numero}"
+msgstr ""
+
 #: src/components/ManageStagesModal.tsx
 msgid "Nome da etapa…"
 msgstr ""
@@ -10646,6 +10922,7 @@ msgid "Nome do formulário"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/FunilPreviewBlock.tsx
+#: src/components/pipeline/FunnelEditor.tsx
 msgid "Nome do funil"
 msgstr ""
 
@@ -10778,6 +11055,10 @@ msgstr ""
 msgid "Nova tarefa"
 msgstr ""
 
+#: src/components/pwa/PwaUpdateManager.tsx
+msgid "Nova versão disponível"
+msgstr ""
+
 #: src/components/landing/Footer.tsx
 msgid "Novidades"
 msgstr ""
@@ -10885,6 +11166,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "O atendente entende nota de voz (transcrita) e lê imagens, como um comprovante. Isso depende de a IA estar ativa."
+msgstr ""
+
+#: src/components/settings/ai/BridgeAiCard.tsx
+msgid "O atendente para de responder no WhatsApp por QR code imediatamente, inclusive respostas já em geração."
 msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
@@ -11241,6 +11526,10 @@ msgstr ""
 msgid "O rascunho mudou enquanto você editava. Seu texto continua aqui, mas não foi salvo. Recarregue os campos para ver a versão nova."
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "O teste só roda com a IA ativa e os termos aceitos."
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/SimuladorBlock.tsx
 msgid "O teste usa a IA da sua organização, e ela ainda não está ativa. Dê o aceite de IA e eu libero a conversa de teste."
 msgstr ""
@@ -11479,6 +11768,10 @@ msgstr ""
 
 #: src/components/inbox/MessageBubble.tsx
 msgid "Original copiado"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Os administradores recebem um aviso (sino e e-mail) ao chegar no percentual escolhido e outro ao atingir o teto — uma vez por mês cada. Em \"Bloquear\", ao atingir o teto o atendente passa a deixar respostas sugeridas para a equipe (abrindo um pedido de ajuda) e os demais recursos de IA ficam suspensos até virar o mês."
 msgstr ""
 
 #: src/components/notifications/PushActivationCard.tsx
@@ -11998,6 +12291,7 @@ msgstr ""
 #: src/components/funnel/StageColumn.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 #: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
+#: src/components/pipeline/FunnelEditor.tsx
 msgid "Perdido"
 msgstr ""
 
@@ -12403,6 +12697,10 @@ msgstr ""
 msgid "Previsão de vendas"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "primeira etapa"
+msgstr ""
+
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Primeira etapa"
@@ -12482,6 +12780,10 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Procurando quem já está no CRM… {feitosBusca} de {totalBusca}"
+msgstr ""
+
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Procure o ícone de quadrado com seta para cima."
 msgstr ""
 
 #: src/components/landing/Footer.tsx
@@ -12617,6 +12919,10 @@ msgstr ""
 
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Publicação retomada"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Publicações por IA"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -12947,6 +13253,10 @@ msgstr ""
 msgid "Quinzenal"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Radar de oportunidades"
+msgstr ""
+
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
@@ -13228,6 +13538,10 @@ msgstr ""
 msgid "Remover {time}"
 msgstr ""
 
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Remover a etapa {numero}"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Remover a resposta /{atalho}"
 msgstr ""
@@ -13347,6 +13661,10 @@ msgstr ""
 msgid "Resp."
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Responde clientes sozinha e chama a equipe quando precisa."
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Responde em áudio"
 msgstr ""
@@ -13365,6 +13683,14 @@ msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
 msgid "Responder ao cliente"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Responder sozinha ativado antes da hora. As respostas saem sem revisão"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Responder sozinha ativado. As respostas saem sem revisão"
 msgstr ""
 
 #: src/components/inbox/MetaSpecialCard.tsx
@@ -13445,6 +13771,10 @@ msgstr ""
 msgid "Resposta sugerida substituída por nova versão"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Respostas em áudio"
+msgstr ""
+
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/landing/featuresCatalog.ts
@@ -13468,6 +13798,10 @@ msgstr ""
 
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Restaurar leads"
+msgstr ""
+
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Restaurar sugestão"
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
@@ -13521,6 +13855,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Resumo por e-mail"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Resumos de grupo"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
@@ -13605,6 +13943,10 @@ msgstr ""
 msgid "Rodizio"
 msgstr ""
 
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Role a lista se não aparecer."
+msgstr ""
+
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Rótulo *"
 msgstr ""
@@ -13656,6 +13998,7 @@ msgstr ""
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/detail/LeadCustomFieldsBlock.tsx
 #: src/components/leads/detail/LeadQualificationBlock.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Salvando…"
 msgstr ""
 
@@ -13663,6 +14006,7 @@ msgstr ""
 #: src/components/EditBoardModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/inbox/QuickReplies.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Salvar"
 msgstr ""
 
@@ -13709,6 +14053,10 @@ msgstr ""
 
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Salvar rascunho"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Salvar teto"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -14063,6 +14411,7 @@ msgid "sem limite"
 msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Sem limite"
 msgstr ""
 
@@ -14148,6 +14497,10 @@ msgstr ""
 msgid "sem teto"
 msgstr ""
 
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Sem teto"
+msgstr ""
+
 #: src/components/contacts/ContactRelationSheet.tsx
 msgid "Sem tipo"
 msgstr ""
@@ -14211,6 +14564,10 @@ msgstr ""
 
 #: src/components/inbox/TranslationPreviewRow.tsx
 msgid "Será traduzido ao enviar."
+msgstr ""
+
+#: src/components/settings/ai/aiTypes.ts
+msgid "Serviços B2B"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -14351,6 +14708,7 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
+#: src/components/settings/ai/UsagePanel.tsx
 msgid "Simulador"
 msgstr ""
 
@@ -14418,6 +14776,10 @@ msgstr ""
 msgid "Só administradores fazem a configuração inicial"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Só classificar ativado. A IA classifica e move de etapa; a equipe responde"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Só depois do seu clique eu crio o funil, os campos, as respostas rápidas e o atendente. Nada acontece antes."
 msgstr ""
@@ -14436,6 +14798,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Só quem ainda não é contato"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Só quem gerencia as configurações pode trocar o modo."
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -14581,6 +14947,10 @@ msgstr ""
 msgid "Subir a etapa {etapa}"
 msgstr ""
 
+#: src/components/pipeline/FunnelEditor.tsx
+msgid "Subir a etapa {numero}"
+msgstr ""
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Submissão"
 msgstr ""
@@ -14608,6 +14978,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Sugere antes de responder sozinha"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Sugere respostas que sua equipe revisa e envia: nada sai sozinho."
 msgstr ""
 
 #: src/components/inbox/NewConversationModal.tsx
@@ -15006,6 +15380,10 @@ msgstr ""
 msgid "Termos aceitos"
 msgstr ""
 
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Testar a IA"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "Testar a sua IA"
 msgstr ""
@@ -15044,6 +15422,26 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Teto de gasto em reais"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Teto de gastos atualizado"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Teto de gastos do mês"
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Teto de gastos do mês atingido. Modo avisar: a IA continua funcionando."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Teto de gastos do mês atingido. O atendente está deixando as respostas como resposta sugerida (chamando a equipe) e copiloto, leitura de imagens, IA em grupos, publicações e resumos estão suspensos até o próximo mês — ou até você aumentar o teto."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Teto mensal (R$)"
 msgstr ""
 
 #: src/components/forms/builder/FieldCard.tsx
@@ -15177,6 +15575,10 @@ msgstr ""
 
 #: src/components/contacts/useBulkContactRelation.ts
 msgid "Tipos anteriores restaurados"
+msgstr ""
+
+#: src/components/privateContacts/BulkIgnoreDialog.tsx
+msgid "Tirando {atual} de {total}…"
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
@@ -15349,6 +15751,10 @@ msgstr ""
 
 #: src/components/landing/sections/S9Faq.tsx
 msgid "Toque em Assumir e a IA para naquela conversa. Depois, se quiser, devolva para ela com uma instrução, como \"o Pix é este\". Ela segue de onde parou."
+msgstr ""
+
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Toque em Compartilhar (no iPhone, pode estar no menu ⋯)"
 msgstr ""
 
 #: src/components/central/UnitsTab.tsx
@@ -15764,6 +16170,18 @@ msgstr ""
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Use <0>{chaveCampo}</0> para inserir valores das respostas"
+msgstr ""
+
+#: src/components/pwa/InstallIosSteps.tsx
+msgid "Use sempre o ícone novo da Tela de Início."
+msgstr ""
+
+#: src/components/settings/ai/UsagePanel.tsx
+msgid "Uso do mês"
+msgstr ""
+
+#: src/components/settings/ai/AiOverviewPanel.tsx
+msgid "Uso e limites de gasto"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCompare.ts
@@ -16442,6 +16860,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
 msgid "Voltou para {suggestLabel}"
+msgstr ""
+
+#: src/components/settings/ai/AttendantCard.tsx
+msgid "Voltou para Sugerir respostas"
 msgstr ""
 
 #: src/components/central/ServiceTab.tsx

@@ -1,4 +1,5 @@
 import { useRef } from "react";
+import { t } from "@lingui/core/macro";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { THEME_OPTIONS, type ThemePreview, type UiTheme } from "@/lib/theme";
@@ -60,7 +61,7 @@ export function AppearancePicker({ value, onValueChange, disabled }: AppearanceP
   };
 
   return (
-    <div role="radiogroup" aria-label="Aparência" className="grid grid-cols-2 gap-3">
+    <div role="radiogroup" aria-label={t`Aparência`} className="grid grid-cols-2 gap-3">
       {THEME_OPTIONS.map((option, index) => {
         const selected = option.id === value;
         return (

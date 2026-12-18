@@ -1,12 +1,15 @@
 
 
-export const PERSONAS = [
-  { id: "geral", label: "Atendimento geral" },
-  { id: "imobiliaria", label: "Imobiliária" },
-  { id: "clinica", label: "Clínica e saúde" },
-  { id: "ecommerce", label: "E-commerce" },
-  { id: "servicos_b2b", label: "Serviços B2B" },
-];
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
+export const PERSONAS = defineCopy(() => [
+  { id: "geral", label: t`Atendimento geral` },
+  { id: "imobiliaria", label: t`Imobiliária` },
+  { id: "clinica", label: t`Clínica e saúde` },
+  { id: "ecommerce", label: t`E-commerce` },
+  { id: "servicos_b2b", label: t`Serviços B2B` },
+]);
 
 export type AiStatus = {
   enabled: boolean;

@@ -1,5 +1,6 @@
 import { Fragment, type ReactNode } from "react";
 import { Link } from "react-router";
+import { Trans } from "@lingui/react/macro";
 import { useQuery } from "convex/react";
 import { Gauge } from "lucide-react";
 import { buttonClassName } from "@/components/ui/Button";
@@ -42,7 +43,7 @@ export function AiOverviewPanel({ organizationId }: { organizationId: Id<"organi
       ))}
       <Link to={`${TAB_ROUTES.settings}?secao=ai-usage`} className={buttonClassName("secondary", "md")}>
         <Gauge size={16} aria-hidden="true" />
-        Uso e limites de gasto
+        <Trans>Uso e limites de gasto</Trans>
       </Link>
     </div>
   );
