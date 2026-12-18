@@ -9,6 +9,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNow } from "@/hooks/useNow";
 import { mutationErrorMessage } from "@/lib/errors";
 import { PAUSE_OPTIONS, isPaused, pauseArgs, pausedUntilLabel } from "@/lib/notificationPrefsUi";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface PauseMenuViewProps {
   pausedUntil: number | null;
@@ -29,10 +31,10 @@ export function NotificationPauseMenuView({ pausedUntil, now, onPause, onResume 
     if (narrow) {
       return (
         <Menu
-          ariaLabel="Avisos pausados"
+          ariaLabel={t`Avisos pausados`}
           items={[
             { id: "status", label, onSelect: () => undefined, disabled: true },
-            { id: "resume", label: "Retomar", onSelect: onResume },
+            { id: "resume", label: t`Retomar`, onSelect: onResume },
           ]}
           trigger={(triggerProps) => (
             <Button
@@ -40,7 +42,7 @@ export function NotificationPauseMenuView({ pausedUntil, now, onPause, onResume 
               variant="ghost"
               size="sm"
               iconOnly
-              aria-label={`${label}. Abrir opções`}
+              aria-label={t`${label}. Abrir opções`}
               className="text-brand-500"
               {...triggerProps}
             >
@@ -56,14 +58,14 @@ export function NotificationPauseMenuView({ pausedUntil, now, onPause, onResume 
           {label}
         </span>
         <Button type="button" variant="ghost" size="sm" onClick={onResume}>
-          Retomar
+          <Trans>Retomar</Trans>
         </Button>
       </div>
     );
   }
   return (
     <Menu
-      ariaLabel="Pausar avisos"
+      ariaLabel={t`Pausar avisos`}
       items={PAUSE_OPTIONS.map((o) => ({ id: o.mode, label: o.label, onSelect: () => onPause(o.mode) }))}
       trigger={(triggerProps) => (
         <Button
@@ -71,7 +73,7 @@ export function NotificationPauseMenuView({ pausedUntil, now, onPause, onResume 
           variant="ghost"
           size="sm"
           iconOnly
-          aria-label="Pausar avisos"
+          aria-label={t`Pausar avisos`}
           className="text-text-secondary"
           {...triggerProps}
         >
@@ -91,16 +93,16 @@ export function NotificationPauseMenu({ organizationId }: { organizationId: Id<"
   const run = (fn: () => Promise<unknown>, ok: string) =>
     fn().then(
       () => toast.success(ok, { id: "notification-pause" }),
-      (e) => toast.error(mutationErrorMessage(e, "Não foi possível alterar a pausa.")),
+      (e) => toast.error(mutationErrorMessage(e, t`Não foi possível alterar a pausa.`)),
     );
   return (
     <NotificationPauseMenuView
       pausedUntil={prefs.pausedUntil}
       now={now}
       onPause={(mode) =>
-        void run(() => pauseFor({ organizationId, ...pauseArgs(mode, Date.now()) }), "Avisos pausados")
+        void run(() => pauseFor({ organizationId, ...pauseArgs(mode, Date.now()) }), t`Avisos pausados`)
       }
-      onResume={() => void run(() => resume({ organizationId }), "Avisos retomados")}
+      onResume={() => void run(() => resume({ organizationId }), t`Avisos retomados`)}
     />
   );
 }

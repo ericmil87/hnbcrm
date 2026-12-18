@@ -13,6 +13,8 @@ import { useNow } from "@/hooks/useNow";
 import { formatRelative } from "@/lib/format";
 import { mutationErrorMessage } from "@/lib/errors";
 import { clearLinkedOrgs, deviceDisplayName, unsubscribeBrowser, type PushPlatform } from "@/lib/push/subscription";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface DeviceRow {
   subscriptionId: string;
@@ -35,12 +37,15 @@ export function MyDevicesListView({ devices, now, onRemove }: MyDevicesListViewP
   const [pending, setPending] = useState<DeviceRow | null>(null);
   return (
     <SectionCard
-      title="Meus aparelhos"
-      description="Aparelhos que recebem seus avisos. Ao remover, os avisos param só naquele aparelho."
+      title={t`Meus aparelhos`}
+      description={t`Aparelhos que recebem seus avisos. Ao remover, os avisos param só naquele aparelho.`}
       icon={<Smartphone size={20} aria-hidden="true" />}
     >
       <ul className="divide-y divide-border-subtle">
-        {devices.map((d) => (
+        {devices.map((d) => {
+          const quando = formatRelative(d.lastSeenAt ?? d.createdAt, now);
+          const nome = deviceDisplayName(d);
+          return (
           <li key={d.subscriptionId} className="flex items-center gap-3 py-3 first:pt-0 last:pb-0">
             <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-surface-overlay text-text-secondary">
               {d.platform === "desktop" ? <Laptop size={18} aria-hidden="true" /> : <Smartphone size={18} aria-hidden="true" />}
@@ -48,17 +53,18 @@ export function MyDevicesListView({ devices, now, onRemove }: MyDevicesListViewP
             <div className="min-w-0 flex-1">
               <p className="flex flex-wrap items-center gap-2 text-sm font-medium text-text-primary">
                 <span className="truncate">{deviceDisplayName(d)}</span>
-                {d.isCurrent && <Badge variant="brand">Este aparelho</Badge>}
-                {!d.linkedHere && <Badge variant="default">Outra organização</Badge>}
+                {d.isCurrent && <Badge variant="brand"><Trans>Este aparelho</Trans></Badge>}
+                {!d.linkedHere && <Badge variant="default"><Trans>Outra organização</Trans></Badge>}
               </p>
-              <p className="text-caption text-text-muted">Visto {formatRelative(d.lastSeenAt ?? d.createdAt, now)}</p>
+              <p className="text-caption text-text-muted"><Trans>Visto {quando}</Trans></p>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => setPending(d)} aria-label={`Remover ${deviceDisplayName(d)}`}>
+            <Button variant="ghost" size="sm" onClick={() => setPending(d)} aria-label={t`Remover ${nome}`}>
               <Trash2 size={16} aria-hidden="true" />
-              Remover
+              <Trans>Remover</Trans>
             </Button>
           </li>
-        ))}
+          );
+        })}
       </ul>
       <ConfirmDialog
         open={pending !== null}
@@ -68,13 +74,13 @@ export function MyDevicesListView({ devices, now, onRemove }: MyDevicesListViewP
           setPending(null);
           if (target) void onRemove(target.subscriptionId);
         }}
-        title="Remover este aparelho?"
+        title={t`Remover este aparelho?`}
         description={
           pending?.isCurrent
-            ? "Este aparelho deixa de receber avisos com o app fechado. Você pode ativar de novo quando quiser."
-            : "Ele deixa de receber seus avisos em todas as organizações."
+            ? t`Este aparelho deixa de receber avisos com o app fechado. Você pode ativar de novo quando quiser.`
+            : t`Ele deixa de receber seus avisos em todas as organizações.`
         }
-        confirmLabel="Remover"
+        confirmLabel={t`Remover`}
         variant="danger"
       />
     </SectionCard>
@@ -104,9 +110,9 @@ export function MyDevicesList({ organizationId }: { organizationId: Id<"organiza
             clearLinkedOrgs();
             window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
           }
-          toast.success("Aparelho removido");
+          toast.success(t`Aparelho removido`);
         } catch (e) {
-          toast.error(mutationErrorMessage(e, "Não foi possível remover o aparelho."));
+          toast.error(mutationErrorMessage(e, t`Não foi possível remover o aparelho.`));
         }
       }}
     />

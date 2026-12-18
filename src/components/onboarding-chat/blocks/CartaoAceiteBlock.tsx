@@ -11,6 +11,8 @@ import { AiLgpdParagraphs } from "@/components/settings/ai/AiLgpdParagraphs";
 import { BlockCard } from "./BlockCard";
 import type { BlockProps } from "./types";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface CartaoAceiteViewProps {
   /** IA já ativa (bloco do servidor ou status ao vivo). */
@@ -36,10 +38,10 @@ export function CartaoAceiteView({ active, note, disabled = false, onAccept }: C
   if (active || done) {
     return (
       // Ativo: nada de convite ("Clique para autorizar…") vindo da nota do modelo.
-      <BlockCard title="IA ativa" icon={ShieldCheck}>
+      <BlockCard title={t`IA ativa`} icon={ShieldCheck}>
         <p role="status" className="flex items-start gap-2 text-sm text-text-primary">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-semantic-success" aria-hidden="true" />
-          A IA está ativa na sua organização. Reconhecimento LGPD registrado.
+          <Trans>A IA está ativa na sua organização. Reconhecimento LGPD registrado.</Trans>
         </p>
       </BlockCard>
     );
@@ -53,14 +55,14 @@ export function CartaoAceiteView({ active, note, disabled = false, onAccept }: C
       await onAccept();
       setDone(true);
     } catch (err) {
-      setError(mutationErrorMessage(err, "Não foi possível ativar a IA. Tente de novo."));
+      setError(mutationErrorMessage(err, t`Não foi possível ativar a IA. Tente de novo.`));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <BlockCard title="Ativar a IA" icon={ShieldCheck} note={note}>
+    <BlockCard title={t`Ativar a IA`} icon={ShieldCheck} note={note}>
       <div className="space-y-2">
         <AiLgpdParagraphs />
         <Checkbox
@@ -71,7 +73,7 @@ export function CartaoAceiteView({ active, note, disabled = false, onAccept }: C
           label={AI_LGPD_ACK_LABEL}
         />
         <Button type="button" loading={busy} disabled={disabled || !checked || busy} onClick={() => void accept()}>
-          Ativar IA
+          <Trans>Ativar IA</Trans>
         </Button>
         <div aria-live="polite">{error && <p className="text-sm text-semantic-error">{error}</p>}</div>
       </div>

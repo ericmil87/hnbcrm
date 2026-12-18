@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Sparkles } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -131,9 +133,9 @@ export function StepAttendant({
         // Sempre nasce em "Sugerir respostas": a IA escreve e a equipe aprova.
         personaId: segmentTemplate(status.segment).personaId,
       });
-      toast.success("Atendente criado");
+      toast.success(t`Atendente criado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível criar o atendente."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível criar o atendente.`));
     } finally {
       setBusy(null);
     }
@@ -144,9 +146,9 @@ export function StepAttendant({
     setBusy("ack");
     try {
       await setBridgeAck({ organizationId, accept: true, riskAck: true });
-      toast.success("Aceite registrado");
+      toast.success(t`Aceite registrado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível registrar o aceite."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível registrar o aceite.`));
     } finally {
       setBusy(null);
     }
@@ -158,9 +160,9 @@ export function StepAttendant({
     try {
       await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
       track("ai_enabled");
-      toast.success("IA ligada");
+      toast.success(t`IA ligada`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível ligar a IA."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível ligar a IA.`));
     } finally {
       setBusy(null);
     }
@@ -173,9 +175,9 @@ export function StepAttendant({
       const next = attendantFormsFromDraft(draft);
       setForms((f) => (f ? { ...f, ...next } : f));
       setWarnings(draft.warnings);
-      toast.success("Rascunho pronto. Revise e salve.");
+      toast.success(t`Rascunho pronto. Revise e salve.`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível escrever com IA."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível escrever com IA.`));
     } finally {
       setBusy(null);
     }
@@ -200,10 +202,10 @@ export function StepAttendant({
       });
       const rename = attendantRename(forms.name, attendant.name);
       await updateProfile({ agentMemberId: attendant._id, patch, ...(rename ? { rename } : {}) });
-      toast.success("Atendente salvo");
+      toast.success(t`Atendente salvo`);
       onNext();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar o atendente."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar o atendente.`));
     } finally {
       setBusy(null);
     }
@@ -215,11 +217,16 @@ export function StepAttendant({
         containerClassName="min-h-11 items-center"
         checked={bridgeChecked}
         onChange={(e) => setBridgeChecked(e.target.checked)}
-        label="Entendo o risco de usar IA no WhatsApp por QR code"
-        description="Sem este aceite, a IA não responde pelo número conectado por QR code."
+        label={t`Entendo o risco de usar IA no WhatsApp por QR code`}
+        description={t`Sem este aceite, a IA não responde pelo número conectado por QR code.`}
       />
     </div>
   );
+
+  const atendenteNome = VOCAB.attendant.name;
+  const modoSugerir = VOCAB.attendant.modeSuggest;
+  const modoAutomatico = VOCAB.attendant.modeAuto;
+  const modoClassificar = VOCAB.attendant.modeClassify;
 
   let body: React.ReactNode;
   if (availability.disabled) {
@@ -228,7 +235,7 @@ export function StepAttendant({
     body = (
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">
-          Seu {VOCAB.attendant.name} começa em {VOCAB.attendant.modeSuggest}: a IA escreve e sua equipe aprova antes de enviar.
+          <Trans>Seu {atendenteNome} começa em {modoSugerir}: a IA escreve e sua equipe aprova antes de enviar.</Trans>
         </p>
         {availability.notice && <p className="text-sm text-text-muted">{availability.notice}</p>}
         {gate.needsLgpd && (
@@ -238,7 +245,7 @@ export function StepAttendant({
               containerClassName="min-h-11 items-center"
               checked={lgpdChecked}
               onChange={(e) => setLgpdChecked(e.target.checked)}
-              label="Confirmo o uso de IA com dados de clientes (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)"
+              label={t`Confirmo o uso de IA com dados de clientes (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)`}
             />
           </div>
         )}
@@ -250,7 +257,7 @@ export function StepAttendant({
           loading={busy === "create"}
           className="w-full sm:w-auto"
         >
-          Criar meu atendente
+          <Trans>Criar meu atendente</Trans>
         </Button>
       </div>
     );
@@ -266,27 +273,27 @@ export function StepAttendant({
       <div className="space-y-5">
         {attendant?.agentProfile.mode === "autopilot" ? (
           <p className="text-sm text-text-secondary">
-            Seu atendente está em {VOCAB.attendant.modeAuto}. Para mudar o modo, use Configurações › {VOCAB.attendant.name}.
+            <Trans>Seu atendente está em {modoAutomatico}. Para mudar o modo, use Configurações › {atendenteNome}.</Trans>
           </p>
         ) : attendant?.agentProfile.mode === "classify" ? (
           <p className="text-sm text-text-secondary">
-            Seu atendente está em {VOCAB.attendant.modeClassify}: a IA classifica o lead e move de etapa, e quem responde é a
-            equipe. Para mudar o modo, use Configurações › {VOCAB.attendant.name}.
+            <Trans>Seu atendente está em {modoClassificar}: a IA classifica o lead e move de etapa, e quem responde é a
+            equipe. Para mudar o modo, use Configurações › {atendenteNome}.</Trans>
           </p>
         ) : (
           <p className="text-sm text-text-secondary">
-            Em {VOCAB.attendant.modeSuggest}, a IA escreve e sua equipe aprova antes de enviar.
+            <Trans>Em {modoSugerir}, a IA escreve e sua equipe aprova antes de enviar.</Trans>
           </p>
         )}
         {!aiActive && (
           <div className="space-y-2 rounded-card border border-semantic-warning/40 bg-semantic-warning/10 p-3">
-            <p className="text-sm text-text-primary">A IA está desligada, então seu atendente não responde por enquanto.</p>
+            <p className="text-sm text-text-primary"><Trans>A IA está desligada, então seu atendente não responde por enquanto.</Trans></p>
             {aiStatus && !aiStatus.lgpdAckDone && (
               <Checkbox
                 containerClassName="min-h-11 items-center"
                 checked={lgpdChecked}
                 onChange={(e) => setLgpdChecked(e.target.checked)}
-                label="Confirmo o uso de IA com dados de clientes (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)"
+                label={t`Confirmo o uso de IA com dados de clientes (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)`}
               />
             )}
             <Button
@@ -295,7 +302,7 @@ export function StepAttendant({
               disabled={!aiStatus || (!aiStatus.lgpdAckDone && !lgpdChecked)}
               loading={busy === "enable"}
             >
-              Ligar a IA
+              <Trans>Ligar a IA</Trans>
             </Button>
           </div>
         )}
@@ -308,22 +315,22 @@ export function StepAttendant({
             loading={busy === "generate"}
           >
             <Sparkles size={16} aria-hidden="true" />
-            Escrever com IA
+            <Trans>Escrever com IA</Trans>
           </Button>
         )}
         {warnings.length > 0 && (
-          <ul className="space-y-1 text-caption text-text-muted" aria-label="Avisos do rascunho">
+          <ul className="space-y-1 text-caption text-text-muted" aria-label={t`Avisos do rascunho`}>
             {warnings.map((w) => (
               <li key={w}>{w}</li>
             ))}
           </ul>
         )}
-        <Input label="Nome do atendente" value={forms.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />
+        <Input label={t`Nome do atendente`} value={forms.name} maxLength={60} onChange={(e) => set({ name: e.target.value })} />
         <AttendantPersonaForm variant="wizard" value={forms.persona} onChange={(persona) => set({ persona })} />
         <AttendantKnowledgeForm variant="wizard" value={forms.knowledge} onChange={(knowledge) => set({ knowledge })} />
         <HandoffRulesForm variant="wizard" value={forms.handoff} onChange={(handoff) => set({ handoff })} />
         <div className="space-y-2">
-          <p className="text-[13px] font-medium text-text-secondary">Horário de atendimento</p>
+          <p className="text-[13px] font-medium text-text-secondary"><Trans>Horário de atendimento</Trans></p>
           <AttendantHoursForm
             variant="wizard"
             presets={HOURS_PRESETS}
@@ -340,7 +347,7 @@ export function StepAttendant({
             disabled={!bridgeChecked}
             loading={busy === "ack"}
           >
-            Registrar aceite
+            <Trans>Registrar aceite</Trans>
           </Button>
         )}
       </div>
@@ -349,7 +356,7 @@ export function StepAttendant({
 
   return (
     <div className="space-y-4">
-      <SectionCard title={VOCAB.attendant.name} description="Quem atende seus clientes quando a equipe não está por perto.">
+      <SectionCard title={VOCAB.attendant.name} description={t`Quem atende seus clientes quando a equipe não está por perto.`}>
         {body}
       </SectionCard>
       <ConfirmDialog
@@ -359,16 +366,16 @@ export function StepAttendant({
           setConfirmReplace(false);
           void handleGenerate();
         }}
-        title="Substituir o texto atual pelo rascunho da IA?"
-        description="O nome, o jeito de atender, o conhecimento e as palavras que chamam a equipe serão trocados. Você ainda pode editar antes de salvar."
-        confirmLabel="Substituir"
+        title={t`Substituir o texto atual pelo rascunho da IA?`}
+        description={t`O nome, o jeito de atender, o conhecimento e as palavras que chamam a equipe serão trocados. Você ainda pode editar antes de salvar.`}
+        confirmLabel={t`Substituir`}
       />
       <WizardNav
         onBack={onBack}
         onSkip={hasAttendant ? undefined : onSkip}
         skipLoading={skipLoading}
         onContinue={hasAttendant ? () => void handleSave() : onNext}
-        continueLabel={hasAttendant ? "Salvar e continuar" : "Continuar"}
+        continueLabel={hasAttendant ? t`Salvar e continuar` : t`Continuar`}
         continueDisabled={hasAttendant ? !forms : !availability.disabled}
         continueLoading={busy === "save"}
       />

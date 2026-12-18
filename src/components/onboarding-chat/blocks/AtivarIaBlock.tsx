@@ -34,6 +34,8 @@ import { BlockCard } from "./BlockCard";
 import { buildBlock } from "../../../../convex/lib/onboardingBlocks";
 import type { BlockOf, BlockProps } from "./types";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type Summary = BlockOf<"ativarIa">["summary"];
 
@@ -68,19 +70,25 @@ export interface AtivarIaViewProps {
 const STEP_ORDER: ActivationStepId[] = ["accept", "apply", "mode"];
 
 /** Aviso de quem já montou a operação antes e recomeçou a conversa. */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const REAPPLY_NOTICE =
   "Você já montou uma operação antes. Montar de novo mantém o atendente que já existe, não apaga funil com leads e não cria de novo um funil igual ao atual; um funil diferente entra como um funil a mais.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 function SummaryList({ summary }: { summary: Summary }) {
+  const atendente = VOCAB.attendant.name;
+  const nomeAtendente = plainModelText(summary.attendantName);
+  const contagemConhecimento = formatCount(summary.knowledgeCount);
+  const contagemRespostas = formatCount(summary.quickReplyCount);
   const lines = [
     funnelSummaryLine(summary.funnelName, summary.stageCount),
-    `${VOCAB.attendant.name} chamada ${plainModelText(summary.attendantName)}`,
-    `${formatCount(summary.knowledgeCount)} ${summary.knowledgeCount === 1 ? "informação" : "informações"} para ela responder`,
-    ...(summary.quickReplyCount > 0 ? [`${formatCount(summary.quickReplyCount)} ${summary.quickReplyCount === 1 ? "resposta rápida" : "respostas rápidas"}`] : []),
+    t`${atendente} chamada ${nomeAtendente}`,
+    summary.knowledgeCount === 1 ? t`${contagemConhecimento} informação para ela responder` : t`${contagemConhecimento} informações para ela responder`,
+    ...(summary.quickReplyCount > 0 ? [summary.quickReplyCount === 1 ? t`${contagemRespostas} resposta rápida` : t`${contagemRespostas} respostas rápidas`] : []),
     plainModelText(summary.hoursLabel),
   ];
   return (
-    <ul aria-label="O que será montado" className="space-y-1">
+    <ul aria-label={t`O que será montado`} className="space-y-1">
       {lines.map((l) => (
         <li key={l} className="flex items-start gap-1.5 text-text-primary">
           <Check className="mt-0.5 size-3.5 shrink-0 text-semantic-success" aria-hidden="true" />
@@ -204,6 +212,8 @@ export function AtivarIaView({
 
   const blocked = applyBlockedReason({ canApply, blockedCount, alreadyApplied: false });
   const blockedHint = activateBlockedReason({ aiActive, accepted, blockedReason: blocked });
+  const modoAutomatico = VOCAB.attendant.modeAuto;
+  const modoSugestao = VOCAB.attendant.modeSuggest;
 
   const go = async (overwrite = false) => {
     if (running) return;
@@ -224,6 +234,7 @@ export function AtivarIaView({
 
   const applied = state.steps.apply === "done" && state.result !== null;
   const view = state.result ? describeApplyResult(state.result, state.finalMode ?? "suggest") : null;
+  const ficouDeFora = view?.leftOut.join(", ") ?? "";
 
   // ── Pronto ────────────────────────────────────────────────────────────────
   if (state.complete) {
@@ -238,37 +249,37 @@ export function AtivarIaView({
           <div className="space-y-1 rounded-card border border-border-subtle bg-surface-raised p-3 text-sm shadow-card">
             {view.created.length > 0 && <p className="text-text-primary">{view.created.join(" · ")}.</p>}
             {view.attendantNote && !kept && <p className="text-text-secondary">{view.attendantNote}</p>}
-            {view.leftOut.length > 0 && <p className="text-caption text-text-secondary">Ficou de fora (marcado para revisão): {view.leftOut.join(", ")}.</p>}
+            {view.leftOut.length > 0 && <p className="text-caption text-text-secondary"><Trans>Ficou de fora (marcado para revisão): {ficouDeFora}.</Trans></p>}
             {kept && (
               <div className="space-y-1.5 rounded-field border border-semantic-warning/40 p-2">
                 <p className="text-text-primary">
-                  Você já tinha um atendente e eu mantive o dele, com o modo que ele já tinha. O jeito de atender e o que ele sabe neste
-                  rascunho não foram aplicados. Para usar os daqui, e deixar a IA responder sozinha, é preciso sobrescrever.
+                  <Trans>Você já tinha um atendente e eu mantive o dele, com o modo que ele já tinha. O jeito de atender e o que ele sabe neste
+                  rascunho não foram aplicados. Para usar os daqui, e deixar a IA responder sozinha, é preciso sobrescrever.</Trans>
                 </p>
                 {confirmingOverwrite ? (
                   <div className="space-y-2">
                     <p className="font-medium text-text-primary">
-                      Sobrescrever troca o jeito de atender e o que o atendente sabe pelos deste rascunho. O texto anterior fica guardado no
-                      histórico de alterações.
+                      <Trans>Sobrescrever troca o jeito de atender e o que o atendente sabe pelos deste rascunho. O texto anterior fica guardado no
+                      histórico de alterações.</Trans>
                     </p>
                     <div className="flex flex-wrap gap-2">
                       <Button size="sm" variant="danger" loading={running} onClick={() => void go(true)}>
-                        Sim, sobrescrever
+                        <Trans>Sim, sobrescrever</Trans>
                       </Button>
                       <Button size="sm" variant="secondary" disabled={running} onClick={() => setConfirmingOverwrite(false)}>
-                        Manter o atual
+                        <Trans>Manter o atual</Trans>
                       </Button>
                     </div>
                   </div>
                 ) : (
                   <Button size="sm" variant="secondary" onClick={() => setConfirmingOverwrite(true)}>
-                    Sobrescrever o atendente que já existe
+                    <Trans>Sobrescrever o atendente que já existe</Trans>
                   </Button>
                 )}
               </div>
             )}
             {state.errors.apply && <p role="alert" className="text-caption text-semantic-error">{state.errors.apply}</p>}
-            <p className="text-caption text-text-muted">Tudo isso pode ser mudado depois em Configurações.</p>
+            <p className="text-caption text-text-muted"><Trans>Tudo isso pode ser mudado depois em Configurações.</Trans></p>
           </div>
         )}
       </div>
@@ -291,9 +302,9 @@ export function AtivarIaView({
 
   return (
     <BlockCard
-      title="Ativar a sua IA"
+      title={t`Ativar a sua IA`}
       icon={Power}
-      purpose={alreadyApplied && aiActive ? "A sua operação mudou depois de montada. Dá para atualizar com um clique." : "Falta só o seu OK. Eu monto tudo de uma vez e a IA começa a atender."}
+      purpose={alreadyApplied && aiActive ? t`A sua operação mudou depois de montada. Dá para atualizar com um clique.` : t`Falta só o seu OK. Eu monto tudo de uma vez e a IA começa a atender.`}
       note={note}
     >
       <div className="space-y-3">
@@ -328,21 +339,21 @@ export function AtivarIaView({
         )}
 
         <fieldset className="space-y-2" disabled={running}>
-          <legend className="mb-1 text-caption font-medium text-text-secondary">Como a IA vai responder</legend>
-          <div role="radiogroup" aria-label="Como a IA vai responder" className="space-y-2">
+          <legend className="mb-1 text-caption font-medium text-text-secondary"><Trans>Como a IA vai responder</Trans></legend>
+          <div role="radiogroup" aria-label={t`Como a IA vai responder`} className="space-y-2">
             <ModeOption
               value="autopilot"
               checked={mode === "autopilot"}
               onChange={setMode}
-              title={`${VOCAB.attendant.modeAuto} (24h)`}
-              hint="A IA atende os seus clientes na hora, a qualquer horário."
-              badge={recommendedMode === "autopilot" ? "Recomendado" : undefined}
+              title={t`${modoAutomatico} (24h)`}
+              hint={t`A IA atende os seus clientes na hora, a qualquer horário.`}
+              badge={recommendedMode === "autopilot" ? t`Recomendado` : undefined}
             >
               <span className="mt-1 flex items-start gap-1.5 pl-6 text-caption text-text-primary">
                 <Info className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
                 <span>
-                  A IA responde aos seus clientes sem você revisar antes. Ela chama você quando não souber ou quando o cliente pedir uma pessoa.
-                  Dá para mudar a qualquer momento em Configurações.
+                  <Trans>A IA responde aos seus clientes sem você revisar antes. Ela chama você quando não souber ou quando o cliente pedir uma pessoa.
+                  Dá para mudar a qualquer momento em Configurações.</Trans>
                 </span>
               </span>
             </ModeOption>
@@ -350,9 +361,9 @@ export function AtivarIaView({
               value="suggest"
               checked={mode === "suggest"}
               onChange={setMode}
-              title={`${VOCAB.attendant.modeSuggest} (você aprova cada uma)`}
-              hint="A IA escreve a resposta e você confere antes de enviar."
-              badge={recommendedMode === "suggest" ? "Recomendado" : undefined}
+              title={t`${modoSugestao} (você aprova cada uma)`}
+              hint={t`A IA escreve a resposta e você confere antes de enviar.`}
+              badge={recommendedMode === "suggest" ? t`Recomendado` : undefined}
             />
           </div>
         </fieldset>
@@ -361,13 +372,17 @@ export function AtivarIaView({
           <p className="flex items-start gap-1.5 rounded-field bg-semantic-warning/10 px-2 py-1.5 text-caption text-text-primary">
             <AlertTriangle className="mt-0.5 size-3.5 shrink-0 text-semantic-warning" aria-hidden="true" />
             <span>
-              <span className="tabular-nums">{flaggedCount}</span> {flaggedCount === 1 ? "item marcado fica de fora" : "itens marcados ficam de fora"} da operação.
+              {flaggedCount === 1 ? (
+                <Trans><span className="tabular-nums">{flaggedCount}</span> item marcado fica de fora da operação.</Trans>
+              ) : (
+                <Trans><span className="tabular-nums">{flaggedCount}</span> itens marcados ficam de fora da operação.</Trans>
+              )}
             </span>
           </p>
         )}
 
         {showSteps && (
-          <ol aria-live="polite" aria-label="Andamento" className="space-y-1.5 rounded-field bg-surface-sunken p-2 text-sm">
+          <ol aria-live="polite" aria-label={t`Andamento`} className="space-y-1.5 rounded-field bg-surface-sunken p-2 text-sm">
             {relevant.map((id) => (
               <StepRow key={id} id={id} status={state.steps[id]} error={state.errors[id]} />
             ))}
@@ -377,11 +392,10 @@ export function AtivarIaView({
         {modeFailed && (
           <div role="status" className="space-y-2 rounded-field border border-semantic-warning/40 p-2">
             <p className="text-text-primary">
-              A operação ficou montada em {VOCAB.attendant.modeSuggest}: a IA escreve e você aprova cada resposta. Não consegui ligar o modo{" "}
-              {VOCAB.attendant.modeAuto}.
+              <Trans>A operação ficou montada em {modoSugestao}: a IA escreve e você aprova cada resposta. Não consegui ligar o modo {modoAutomatico}.</Trans>
             </p>
             <Button size="sm" variant="secondary" loading={running} onClick={() => void go(false)}>
-              Tentar ligar de novo
+              <Trans>Tentar ligar de novo</Trans>
             </Button>
           </div>
         )}
@@ -397,7 +411,7 @@ export function AtivarIaView({
               onClick={() => void go(false)}
             >
               {state.errors.accept || state.errors.apply
-                ? "Tentar de novo"
+                ? t`Tentar de novo`
                 : activateButtonLabel({ mode, aiActive, alreadyApplied: alreadyApplied && aiActive })}
             </Button>
             {blockedHint && !running && (
@@ -441,13 +455,13 @@ export function AtivarIaBlock({ block, ctx }: BlockProps<"ativarIa">) {
     expectedDraftHash: state.draftHash,
     errorMessage: mutationErrorMessage,
     setAiEnabled: async (a) => {
-      if (!organizationId) throw new Error("A conversa ainda não está pronta. Tente em instantes.");
+      if (!organizationId) throw new Error(t`A conversa ainda não está pronta. Tente em instantes.`);
       const result = await setAiEnabled({ ...a, organizationId });
       if (a.enabled) track("ai_enabled");
       return result;
     },
     applyDraft: async (a) => {
-      if (!organizationId || !sessionId) throw new Error("A conversa ainda não está pronta. Tente em instantes.");
+      if (!organizationId || !sessionId) throw new Error(t`A conversa ainda não está pronta. Tente em instantes.`);
       return (await apply({ ...a, organizationId, sessionId: sessionId })) as ApplyResult;
     },
     updateAgentProfile: (a) => updateProfile({ ...a, agentMemberId: a.agentMemberId as Id<"teamMembers"> }),

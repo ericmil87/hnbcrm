@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate, useOutletContext, useSearchParams } from "react-router";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import { Building2, ChevronsUpDown, Lock, LogOut } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -56,7 +57,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
   const outlet = useOutletContext<AppOutletContext | undefined>();
   const organizationId = (orgProp ?? outlet?.organizationId) as Id<"organizations">;
   const [searchParams, setSearchParams] = useSearchParams();
-  usePageTitle("Configuração inicial");
+  usePageTitle(t`Configuração inicial`);
   const navigate = useNavigate();
   const { can, isLoading: permsLoading } = usePermissions(organizationId);
 
@@ -133,9 +134,9 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
       <EmptyState
         icon={Lock}
         headingLevel="h2"
-        title="Só administradores fazem a configuração inicial"
-        description="Peça a um administrador da sua conta para continuar."
-        action={{ label: "Ir para o painel", href: TAB_ROUTES.dashboard }}
+        title={t`Só administradores fazem a configuração inicial`}
+        description={t`Peça a um administrador da sua conta para continuar.`}
+        action={{ label: t`Ir para o painel`, href: TAB_ROUTES.dashboard }}
       />
     );
   }
@@ -152,7 +153,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
       if (skipIsPersisted(step)) await markStep({ organizationId, step, status: "skipped" });
       goTo(next);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível pular."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível pular.`));
     } finally {
       setSkipping(false);
     }
@@ -164,7 +165,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
       await deferWizard({ organizationId });
       navigate(TAB_ROUTES.dashboard);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
       setDeferring(false);
     }
   };
@@ -177,7 +178,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
       if (!status.legacy) await completeWizard({ organizationId, version: 2 });
       navigate(TAB_ROUTES.dashboard);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível concluir."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível concluir.`));
       setFinishing(false);
     }
   };
@@ -190,7 +191,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
       try {
         await markStep({ organizationId, step: current as "test" | "extras" | "team", status: mark });
       } catch (e) {
-        toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+        toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
         return;
       }
     }
@@ -361,7 +362,7 @@ function FullScreenChrome({
             type="button"
             onClick={onOpenOrgSwitcher}
             className="flex min-h-11 min-w-0 max-w-[200px] items-center gap-2 rounded-full px-3 text-sm font-medium text-text-secondary transition-colors hover:bg-surface-raised hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            aria-label={`Organização atual: ${organizationName}. Trocar ou criar organização`}
+            aria-label={t`Organização atual: ${organizationName}. Trocar ou criar organização`}
           >
             <Building2 size={16} className="shrink-0 text-brand-500" aria-hidden="true" />
             <span className="truncate">{organizationName}</span>
@@ -371,7 +372,7 @@ function FullScreenChrome({
             type="button"
             onClick={onSignOut}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-semantic-error/10 hover:text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            aria-label="Sair"
+            aria-label={t`Sair`}
           >
             <LogOut size={18} aria-hidden="true" />
           </button>

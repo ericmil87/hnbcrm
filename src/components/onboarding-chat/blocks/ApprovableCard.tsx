@@ -6,6 +6,7 @@ import { CARD_PURPOSE, type OnboardingBlock } from "../../../../convex/lib/onboa
 import type { DraftCardKind } from "../../../../convex/lib/onboardingRoadmap";
 import { focusFirstField, revealInScroller } from "@/lib/onboardingScroll";
 import { BlockCard, type BlockCardProps } from "./BlockCard";
+import { Trans } from "@lingui/react/macro";
 
 /** "Para que serve" do cartão: a frase do servidor, ou a fixa para mensagens antigas que não a trazem. */
 export function purposeOf(block: Pick<OnboardingBlock, "kind"> & { purpose?: string }): string | undefined {
@@ -28,10 +29,10 @@ export function ApprovalBadge({ approved }: { approved: boolean }) {
   return approved ? (
     <Badge variant="success" className="gap-1">
       <Check className="size-3" aria-hidden="true" />
-      Aprovado
+      <Trans>Aprovado</Trans>
     </Badge>
   ) : (
-    <Badge variant="warning">Falta conferir</Badge>
+    <Badge variant="warning"><Trans>Falta conferir</Trans></Badge>
   );
 }
 
@@ -84,7 +85,7 @@ export function ApprovableCard({ approval, compact, formOpen = false, onAdjust, 
           <>
             <Button type="button" size="sm" variant="ghost" aria-expanded={false} onClick={() => setExpanded(true)}>
               <ChevronDown className="size-3.5" aria-hidden="true" />
-              Ver
+              <Trans>Ver</Trans>
             </Button>
             {onAdjust && (
               <Button
@@ -97,7 +98,7 @@ export function ApprovableCard({ approval, compact, formOpen = false, onAdjust, 
                 }}
               >
                 <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-                Ajustar
+                <Trans>Ajustar</Trans>
               </Button>
             )}
           </>
@@ -112,20 +113,20 @@ export function ApprovableCard({ approval, compact, formOpen = false, onAdjust, 
       {canApprove && (
         <Button type="button" onClick={() => approval?.onApprove?.(approval.sig)}>
           <Check className="size-4" aria-hidden="true" />
-          Está bom, seguir
+          <Trans>Está bom, seguir</Trans>
         </Button>
       )}
       {onAdjust && (
         <Button type="button" size={canApprove ? "md" : "sm"} variant="secondary" onClick={onAdjust}>
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          Ajustar
+          <Trans>Ajustar</Trans>
         </Button>
       )}
       {extraActions}
       {approval?.approved && expanded && !compact && (
         <Button type="button" size="sm" variant="ghost" aria-expanded onClick={() => setExpanded(false)}>
           <ChevronUp className="size-3.5" aria-hidden="true" />
-          Recolher
+          <Trans>Recolher</Trans>
         </Button>
       )}
     </>

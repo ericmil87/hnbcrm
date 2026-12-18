@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { segmentTemplate } from "../../../../convex/lib/onboardingTemplates";
@@ -93,7 +95,7 @@ function FunnelForm({
       if (result.mode === "created") setCreated(result.boardId);
       else onApplied(result.boardId);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar o funil."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar o funil.`));
     } finally {
       setSaving(false);
     }
@@ -102,8 +104,8 @@ function FunnelForm({
   return (
     <div className="space-y-4">
       <SectionCard
-        title="Seu funil"
-        description="Estas são as etapas que o contato percorre até virar cliente. Ajuste como quiser."
+        title={t`Seu funil`}
+        description={t`Estas são as etapas que o contato percorre até virar cliente. Ajuste como quiser.`}
       >
         <div className="space-y-5">
           <FunnelEditor
@@ -120,8 +122,8 @@ function FunnelForm({
           />
           {template.fields.length > 0 && (
             <fieldset className="space-y-1">
-              <legend className="text-[13px] font-medium text-text-secondary">Campos que importam (opcional)</legend>
-              <p className="text-caption text-text-muted">Aparecem no contato para você anotar o que a IA descobrir.</p>
+              <legend className="text-[13px] font-medium text-text-secondary"><Trans>Campos que importam (opcional)</Trans></legend>
+              <p className="text-caption text-text-muted"><Trans>Aparecem no contato para você anotar o que a IA descobrir.</Trans></p>
               {template.fields.map((f) => (
                 <div key={f.key}>
                   <Checkbox

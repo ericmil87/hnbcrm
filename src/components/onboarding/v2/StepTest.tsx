@@ -1,6 +1,7 @@
 import { useMemo, useRef } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import { Bot } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -39,6 +40,7 @@ export function StepTest({ organizationId, status, onAdjustPersona, onBack, onNe
   const attendant = pickEditableAttendant(attendants);
   const suggestions = useMemo(() => segmentTemplate(status.segment).simulatorPrompts, [status.segment]);
   const tested = status.steps?.test === "done";
+  const nomeAtendente = VOCAB.attendant.name;
 
   const handleFirstReply = () => {
     if (marked.current || tested) return;
@@ -48,15 +50,15 @@ export function StepTest({ organizationId, status, onAdjustPersona, onBack, onNe
       .then(() => onMarked?.())
       .catch((e) => {
         marked.current = false;
-        toast.error(mutationErrorMessage(e, "Não foi possível salvar o teste."));
+        toast.error(mutationErrorMessage(e, t`Não foi possível salvar o teste.`));
       });
   };
 
   return (
     <div className="space-y-4">
       <SectionCard
-        title="Teste seu atendente"
-        description="Converse como se fosse um cliente. A IA responde e mostra o que faria com a conversa. Nada chega a um cliente de verdade."
+        title={t`Teste seu atendente`}
+        description={t`Converse como se fosse um cliente. A IA responde e mostra o que faria com a conversa. Nada chega a um cliente de verdade.`}
       >
         {attendants === undefined || aiStatus === undefined ? (
           <div className="flex justify-center py-8">
@@ -66,18 +68,18 @@ export function StepTest({ organizationId, status, onAdjustPersona, onBack, onNe
           <EmptyState
             icon={Bot}
             size="sm"
-            title={`Crie o ${VOCAB.attendant.name} primeiro`}
-            description="Sem atendente não há o que testar. Volte ao passo anterior para criar o seu."
-            action={{ label: "Voltar para o Atendente IA", onClick: onAdjustPersona }}
+            title={t`Crie o ${nomeAtendente} primeiro`}
+            description={t`Sem atendente não há o que testar. Volte ao passo anterior para criar o seu.`}
+            action={{ label: t`Voltar para o Atendente IA`, onClick: onAdjustPersona }}
           />
         ) : !aiStatus.active ? (
           // O simulador gasta IA da plataforma: só roda com a IA ativa (aceite dado por clique humano).
           <EmptyState
             icon={Bot}
             size="sm"
-            title="Ative a IA para testar o atendente"
-            description="O teste usa a IA da sua organização. Ative a IA e aceite os termos no passo anterior, depois volte aqui."
-            action={{ label: "Voltar para o Atendente IA", onClick: onAdjustPersona }}
+            title={t`Ative a IA para testar o atendente`}
+            description={t`O teste usa a IA da sua organização. Ative a IA e aceite os termos no passo anterior, depois volte aqui.`}
+            action={{ label: t`Voltar para o Atendente IA`, onClick: onAdjustPersona }}
           />
         ) : (
           <AttendantSimulator

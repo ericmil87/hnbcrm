@@ -8,6 +8,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { ModelText } from "../ModelText";
 import { BlockCard } from "./BlockCard";
 import type { BlockProps } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface AvisoMateriaisViewProps {
   /** Texto fixo do servidor (aviso de LGPD / transferência internacional). */
@@ -33,24 +35,24 @@ export function AvisoMateriaisView({ text, acknowledged, note, disabled = false,
       await onAck();
       setDone(true);
     } catch (err) {
-      setError(mutationErrorMessage(err, "Não foi possível registrar. Tente de novo."));
+      setError(mutationErrorMessage(err, t`Não foi possível registrar. Tente de novo.`));
     } finally {
       setBusy(false);
     }
   };
 
   return (
-    <BlockCard title="Aviso sobre materiais" icon={Info} note={note}>
+    <BlockCard title={t`Aviso sobre materiais`} icon={Info} note={note}>
       <ModelText text={text} className="text-sm text-text-primary" />
       {ok ? (
         <p role="status" className="mt-2 flex items-start gap-2 text-sm text-text-secondary">
           <CheckCircle2 className="mt-0.5 size-4 shrink-0 text-semantic-success" aria-hidden="true" />
-          Ciência registrada. Já pode enviar materiais.
+          <Trans>Ciência registrada. Já pode enviar materiais.</Trans>
         </p>
       ) : (
         <div className="mt-2">
           <Button type="button" loading={busy} disabled={disabled || busy} onClick={() => void ack()}>
-            Li e entendi
+            <Trans>Li e entendi</Trans>
           </Button>
         </div>
       )}

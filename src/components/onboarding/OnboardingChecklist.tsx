@@ -15,6 +15,8 @@ import {
 } from "@/lib/onboardingChecklist";
 import { ONBOARDING_ROUTE } from "@/lib/routes";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface OnboardingChecklistProps {
   organizationId: Id<"organizations">;
@@ -48,12 +50,12 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
       <Card className="mb-6 animate-fade-in-up">
         <div className="flex items-center gap-3">
           <PartyPopper size={20} className="shrink-0 text-semantic-success" aria-hidden="true" />
-          <p className="flex-1 text-sm font-medium text-semantic-success">Parabéns! Tudo configurado.</p>
+          <p className="flex-1 text-sm font-medium text-semantic-success"><Trans>Parabéns! Tudo configurado.</Trans></p>
           <button
             type="button"
             onClick={() => setCelebrating(false)}
             className="flex h-11 w-11 items-center justify-center rounded-lg text-text-muted hover:bg-surface-overlay hover:text-text-primary"
-            aria-label="Fechar"
+            aria-label={t`Fechar`}
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -71,7 +73,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
       <div className="flex items-center justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <h3 className="text-base font-semibold text-text-primary">Primeiros passos</h3>
+            <h3 className="text-base font-semibold text-text-primary"><Trans>Primeiros passos</Trans></h3>
             <span className="text-xs tabular-nums text-text-muted">
               {completed}/{total}
             </span>
@@ -82,7 +84,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
             aria-valuenow={percent}
             aria-valuemin={0}
             aria-valuemax={100}
-            aria-label="Progresso dos primeiros passos"
+            aria-label={t`Progresso dos primeiros passos`}
           >
             <div className="h-full rounded-full bg-brand-500 transition-all duration-500 ease-out" style={{ width: `${percent}%` }} />
           </div>
@@ -92,7 +94,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
             type="button"
             onClick={() => setExpanded(!expanded)}
             className="flex h-11 w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary md:hidden"
-            aria-label={expanded ? "Recolher" : "Expandir"}
+            aria-label={expanded ? t`Recolher` : t`Expandir`}
             aria-expanded={expanded}
           >
             {expanded ? <ChevronUp size={18} aria-hidden="true" /> : <ChevronDown size={18} aria-hidden="true" />}
@@ -101,7 +103,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
             type="button"
             onClick={handleDismiss}
             className="flex h-11 w-11 items-center justify-center rounded-lg text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary"
-            aria-label="Dispensar"
+            aria-label={t`Dispensar`}
           >
             <X size={18} aria-hidden="true" />
           </button>
@@ -126,7 +128,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
                 {item.label}
               </span>
               {item.completed ? (
-                <span className="text-xs font-medium text-semantic-success">Concluído</span>
+                <span className="text-xs font-medium text-semantic-success"><Trans>Concluído</Trans></span>
               ) : action ? (
                 <span className="flex items-center gap-1 text-xs font-medium text-brand-500">
                   {action.label}
@@ -159,7 +161,7 @@ export function OnboardingChecklist({ organizationId }: OnboardingChecklistProps
             to={ONBOARDING_ROUTE}
             className="inline-flex min-h-11 items-center gap-1 text-sm font-medium text-brand-500 hover:text-brand-400"
           >
-            Continuar configuração
+            <Trans>Continuar configuração</Trans>
             <ArrowRight size={14} aria-hidden="true" />
           </Link>
         </div>
