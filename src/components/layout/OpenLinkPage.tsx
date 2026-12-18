@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef } from "react";
 import { useLocation, useNavigate, useOutletContext } from "react-router";
 import { toast } from "sonner";
@@ -28,12 +29,12 @@ export function OpenLinkRedirect({ search, activeOrgId, organizationIds, selectO
   useEffect(() => {
     const link = parseOpenLink(search);
     if (!link) {
-      toast.error("Este link não é válido.");
+      toast.error(t`Este link não é válido.`);
       navigate(TAB_ROUTES.dashboard, { replace: true });
       return;
     }
     if (!organizationIds.includes(link.org)) {
-      toast.error("Você não tem acesso a essa organização.");
+      toast.error(t`Você não tem acesso a essa organização.`);
       navigate(TAB_ROUTES.dashboard, { replace: true });
       return;
     }
@@ -50,7 +51,7 @@ export function OpenLinkRedirect({ search, activeOrgId, organizationIds, selectO
   }, [search, activeOrgId, organizationIds, selectOrganization, navigate]);
 
   return (
-    <div className="flex justify-center py-16" role="status" aria-label="Abrindo">
+    <div className="flex justify-center py-16" role="status" aria-label={t`Abrindo`}>
       <Spinner size="lg" />
     </div>
   );

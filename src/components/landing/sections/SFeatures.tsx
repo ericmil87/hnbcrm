@@ -3,15 +3,17 @@ import { buttonClassName } from "@/components/ui/Button";
 import { FEATURE_HIGHLIGHTS } from "../featuresCatalog";
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Resumo das funcionalidades na landing: só o que está pronto. O catálogo completo fica em `/funcionalidades`. */
 export function SFeatures() {
   return (
     <LandingSection
       id={LANDING_ANCHORS.features}
-      eyebrow="Funcionalidades"
-      title="Tudo num lugar só"
-      subtitle="O que você precisa para atender, vender e acompanhar, sem juntar cinco ferramentas."
+      eyebrow={t`Funcionalidades`}
+      title={t`Tudo num lugar só`}
+      subtitle={t`O que você precisa para atender, vender e acompanhar, sem juntar cinco ferramentas.`}
       tone="raised"
     >
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
@@ -27,7 +29,7 @@ export function SFeatures() {
       </ul>
       <div className="mt-8 flex justify-center md:justify-start">
         <Link to="/funcionalidades" className={buttonClassName("secondary", "lg")}>
-          Ver todas as funcionalidades
+          <Trans>Ver todas as funcionalidades</Trans>
         </Link>
       </div>
     </LandingSection>

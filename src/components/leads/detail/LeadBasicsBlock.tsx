@@ -15,19 +15,22 @@ import {
   type LeadTemperature,
 } from "@/lib/leadFields";
 import { LeadBlockHeading, type LeadDoc } from "./LeadBlockHeading";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
-const PRIORITY_OPTIONS = [
-  { value: "low", label: "Baixa" },
-  { value: "medium", label: "Média" },
-  { value: "high", label: "Alta" },
-  { value: "urgent", label: "Urgente" },
-];
+const PRIORITY_OPTIONS = defineCopy(() => [
+  { value: "low", label: t`Baixa` },
+  { value: "medium", label: t`Média` },
+  { value: "high", label: t`Alta` },
+  { value: "urgent", label: t`Urgente` },
+]);
 
-const TEMPERATURE_OPTIONS = [
-  { value: "cold", label: "Frio" },
-  { value: "warm", label: "Morno" },
-  { value: "hot", label: "Quente" },
-];
+const TEMPERATURE_OPTIONS = defineCopy(() => [
+  { value: "cold", label: t`Frio` },
+  { value: "warm", label: t`Morno` },
+  { value: "hot", label: t`Quente` },
+]);
 
 function formFromLead(lead: LeadDoc): LeadDetailsForm {
   return {
@@ -62,9 +65,9 @@ export function LeadBasicsBlock({ leadId, lead }: { leadId: Id<"leads">; lead: L
     setSaving(true);
     try {
       await updateLead({ leadId, ...toLeadDetailsUpdate(form) });
-      toast.success("Detalhes do lead atualizados");
+      toast.success(t`Detalhes do lead atualizados`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar os detalhes."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar os detalhes.`));
     } finally {
       setSaving(false);
     }
@@ -72,11 +75,11 @@ export function LeadBasicsBlock({ leadId, lead }: { leadId: Id<"leads">; lead: L
 
   return (
     <div>
-      <LeadBlockHeading>Detalhes do lead</LeadBlockHeading>
+      <LeadBlockHeading><Trans>Detalhes do lead</Trans></LeadBlockHeading>
       <div className="space-y-4">
-        <Input label="Título" type="text" value={form.title} onChange={(e) => set("title", e.target.value)} />
+        <Input label={t`Título`} type="text" value={form.title} onChange={(e) => set("title", e.target.value)} />
         <Input
-          label="Valor"
+          label={t`Valor`}
           type="number"
           inputMode="decimal"
           min={0}
@@ -84,26 +87,26 @@ export function LeadBasicsBlock({ leadId, lead }: { leadId: Id<"leads">; lead: L
           onChange={(e) => set("value", Number(e.target.value))}
         />
         <Select
-          label="Prioridade"
+          label={t`Prioridade`}
           value={form.priority}
           onValueChange={(v) => set("priority", v as LeadPriority)}
           options={PRIORITY_OPTIONS}
         />
         <Select
-          label="Temperatura"
+          label={t`Temperatura`}
           value={form.temperature}
           onValueChange={(v) => set("temperature", v as LeadTemperature)}
           options={TEMPERATURE_OPTIONS}
         />
         <Input
-          label="Etiquetas (separadas por vírgula)"
+          label={t`Etiquetas (separadas por vírgula)`}
           type="text"
           value={form.tags}
           onChange={(e) => set("tags", e.target.value)}
-          placeholder="ex.: enterprise, urgente, follow-up"
+          placeholder={t`ex.: enterprise, urgente, follow-up`}
         />
         <Button onClick={() => void handleSave()} loading={saving} variant="primary" size="md" className="w-full">
-          {saving ? "Salvando…" : "Salvar detalhes"}
+          {saving ? t`Salvando…` : t`Salvar detalhes`}
         </Button>
       </div>
     </div>

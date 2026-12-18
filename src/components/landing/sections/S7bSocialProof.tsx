@@ -13,6 +13,8 @@ import {
 } from "../socialProof";
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface S7bSocialProofProps {
   /** Itens (padrão: `SOCIAL_PROOF`). Só para teste. */
@@ -47,7 +49,7 @@ function ExampleBadge() {
  */
 function DayTimeline({ moments }: { moments: readonly DayMoment[] }) {
   return (
-    <ol aria-label="Um dia de exemplo" className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:gap-4">
+    <ol aria-label={tr`Um dia de exemplo`} className="grid grid-cols-1 gap-6 lg:grid-cols-5 lg:gap-4">
       {moments.map((m, i) => {
         const Icon = ICONS[m.icon];
         const last = i === moments.length - 1;
@@ -100,13 +102,13 @@ export function S7bSocialProof({
       id={LANDING_ANCHORS.socialProof}
       title={title}
       subtitle={
-        isDefaultTitle ? "Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas." : undefined
+        isDefaultTitle ? tr`Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas.` : undefined
       }
       tone="raised"
     >
       <div className="space-y-10">
         {testimonials.length > 0 && (
-          <ul className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label="Depoimentos">
+          <ul className="grid grid-cols-1 gap-4 md:grid-cols-3" aria-label={tr`Depoimentos`}>
             {testimonials.map((t) => (
               <li key={t.id} className="flex flex-col gap-3 rounded-card border border-border bg-surface-base p-4">
                 <Quote className="size-5 text-brand-500" aria-hidden="true" />
@@ -125,7 +127,7 @@ export function S7bSocialProof({
 
         <div>
           <DayTimeline moments={moments} />
-          <p className="mt-6 text-caption text-text-muted">Cenas de exemplo.</p>
+          <p className="mt-6 text-caption text-text-muted"><Trans>Cenas de exemplo.</Trans></p>
         </div>
 
         {facts.length > 0 && (
@@ -141,7 +143,7 @@ export function S7bSocialProof({
 
         {logos.length > 0 && (
           <div>
-            <h3 className="text-sm font-semibold text-text-secondary">Quem usa</h3>
+            <h3 className="text-sm font-semibold text-text-secondary"><Trans>Quem usa</Trans></h3>
             <ul className={cn("mt-3 flex flex-wrap items-center gap-6")}>
               {logos.map((l) => (
                 <li key={l.id} className="flex flex-col items-start gap-1">

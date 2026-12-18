@@ -10,6 +10,8 @@
  * depoimento real, acrescente um item `{ kind: "depoimento", real: true, ... }`.
  */
 import { TRIAL } from "../../../convex/lib/plans";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t as tr } from "@lingui/core/macro";
 
 export type SocialProofKind = "depoimento" | "fato" | "logo";
 
@@ -44,12 +46,13 @@ export interface LogoItem extends SocialProofBase {
 export type SocialProofItem = TestimonialItem | FactItem | LogoItem;
 
 /** Itens reais: os únicos que vão para o bundle de produção. */
-const REAL_ITEMS: readonly SocialProofItem[] = [
-  { kind: "fato", id: "fato-usuarios", real: true, title: "Usuários ilimitados", text: "em todos os planos: a equipe inteira entra, sem preço por pessoa" },
-  { kind: "fato", id: "fato-teste", real: true, title: `${TRIAL.days} dias grátis`, text: "de teste, sem cartão de crédito" },
-  { kind: "fato", id: "fato-aberto", real: true, title: "Código aberto", text: "com histórico público de mudanças, em português" },
-  { kind: "fato", id: "fato-dados", real: true, title: "Seus dados são seus", text: "e podem ser exportados a qualquer momento" },
-];
+const diasTeste = TRIAL.days;
+const REAL_ITEMS: readonly SocialProofItem[] = defineCopy(() => [
+  { kind: "fato", id: "fato-usuarios", real: true, title: tr`Usuários ilimitados`, text: tr`em todos os planos: a equipe inteira entra, sem preço por pessoa` },
+  { kind: "fato", id: "fato-teste", real: true, title: tr`${diasTeste} dias grátis`, text: tr`de teste, sem cartão de crédito` },
+  { kind: "fato", id: "fato-aberto", real: true, title: tr`Código aberto`, text: tr`com histórico público de mudanças, em português` },
+  { kind: "fato", id: "fato-dados", real: true, title: tr`Seus dados são seus`, text: tr`e podem ser exportados a qualquer momento` },
+]);
 
 /** Exemplos falsos para ver os cartões em DEV. Nunca entram no bundle de produção (ver `SOCIAL_PROOF`). */
 const EXAMPLE_ITEMS: readonly SocialProofItem[] = [
@@ -111,7 +114,8 @@ export function itemsOfKind<K extends SocialProofKind>(
 /** Título da seção: o dos depoimentos só com depoimento de verdade à mostra. */
 export function socialProofTitle(items: readonly SocialProofItem[]): string {
   const realTestimonials = itemsOfKind(items, "depoimento").some((t) => t.real);
-  return realTestimonials ? "O que dizem quem já usa" : "Um dia com o HNBCRM";
+  return realTestimonials ? tr`O que dizem quem já usa` : tr`Um dia com o HNBCRM`;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const EXAMPLE_BADGE_LABEL = "Exemplo ilustrativo";

@@ -85,6 +85,10 @@ msgstr "\"Quem pediu preço hoje?\" Ele responde e já oferece o próximo passo.
 msgid "({tipos})"
 msgstr "({tipos})"
 
+#: src/components/layout/HelpModal.tsx
+msgid "(abre em nova aba)"
+msgstr "(abre em nova aba)"
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "(controle)"
 msgstr "(controle)"
@@ -163,6 +167,10 @@ msgstr "{consent} Veja a <0>Política de Privacidade</0>."
 msgid "{contactLabel} está digitando…"
 msgstr "{contactLabel} está digitando…"
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "{contactName} não tem outros leads e também será excluído."
+msgstr "{contactName} não tem outros leads e também será excluído."
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "{contagemEmpresa} + {contagemUnidade} por unidade"
 msgstr "{contagemEmpresa} + {contagemUnidade} por unidade"
@@ -170,6 +178,14 @@ msgstr "{contagemEmpresa} + {contagemUnidade} por unidade"
 #: src/lib/unreadDivider.ts
 msgid "{count} mensagens não lidas"
 msgstr "{count} mensagens não lidas"
+
+#: src/components/leads/LeadsBulkActionBar.tsx
+msgid "{count} selecionado"
+msgstr "{count} selecionado"
+
+#: src/components/leads/LeadsBulkActionBar.tsx
+msgid "{count} selecionados"
+msgstr "{count} selecionados"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{destinatariosTexto} destinatários → ~{estimadoDias} dia no modo seguro ({porGrupoDia} por grupo/dia)"
@@ -190,6 +206,10 @@ msgstr "{devolver}: responda o que ela precisa (opcional)"
 #: src/components/landing/sections/landingCopy.ts
 msgid "{diasGratis} dias grátis · sem cartão · reembolso em {REFUND_DAYS} dias"
 msgstr "{diasGratis} dias grátis · sem cartão · reembolso em {REFUND_DAYS} dias"
+
+#: src/components/landing/socialProof.ts
+msgid "{diasTeste} dias grátis"
+msgstr "{diasTeste} dias grátis"
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "{durationDays} dia"
@@ -432,6 +452,14 @@ msgstr "{notFound} não foram encontrados"
 msgid "{novos} novo(s) · {atualizados} atualizado(s) · {semMudanca} sem mudança"
 msgstr "{novos} novo(s) · {atualizados} atualizado(s) · {semMudanca} sem mudança"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "{numbers} número de WhatsApp"
+msgstr "{numbers} número de WhatsApp"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "{numbers} números de WhatsApp"
+msgstr "{numbers} números de WhatsApp"
+
 #: src/components/central/MarketingTab.tsx
 msgid "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
 msgstr "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
@@ -455,6 +483,10 @@ msgstr "{pending} não foram alterados: {motivoFalha}"
 #: src/components/central/CentralPage.tsx
 msgid "{periodFrom} a {periodTo}"
 msgstr "{periodFrom} a {periodTo}"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "{pessoas} pessoas atendidas pela IA por mês"
+msgstr "{pessoas} pessoas atendidas pela IA por mês"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "{precoCanal}/mês cada"
@@ -720,6 +752,14 @@ msgstr "% (após 50 envios)"
 msgid "+ {preco} por unidade adicional"
 msgstr "+ {preco} por unidade adicional"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "+ {precoUnidade} por unidade"
+msgstr "+ {precoUnidade} por unidade"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "+ {precoUnidade} por unidade adicional"
+msgstr "+ {precoUnidade} por unidade adicional"
+
 #: src/components/landing/pricing/PlanCards.tsx
 msgid "+ {unidadeBrl} por unidade"
 msgstr "+ {unidadeBrl} por unidade"
@@ -731,6 +771,14 @@ msgstr "+ Criar resposta rápida"
 #: src/components/calendar/DayCell.tsx
 msgid "+{overflowCount} mais"
 msgstr "+{overflowCount} mais"
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "<0>{conversationCount}</0> conversa(s) deste lead e todas as mensagens serão excluídas"
+msgstr "<0>{conversationCount}</0> conversa(s) deste lead e todas as mensagens serão excluídas"
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "<0>{documentCount}</0> documento(s) serão excluídos"
+msgstr "<0>{documentCount}</0> documento(s) serão excluídos"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "<0>{resAdicionados}</0> adicionados · {resRepetidos} repetidos · {resDescadastrados} descadastrados · {resInvalidos} inválidos"
@@ -744,9 +792,17 @@ msgstr "<0>{submissoesFormatadas}</0> submissão"
 msgid "<0>{submissoesFormatadas}</0> submissões"
 msgstr "<0>{submissoesFormatadas}</0> submissões"
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "<0>{taskCount}</0> tarefa(s) vinculada(s) serão desvinculadas (não excluídas)"
+msgstr "<0>{taskCount}</0> tarefa(s) vinculada(s) serão desvinculadas (não excluídas)"
+
 #: src/components/landing/pricing/ServicesBlock.tsx
 msgid "<0>Acompanhamento mensal (opcional):</0> <1>{textoAcompanhamento}</1>"
 msgstr "<0>Acompanhamento mensal (opcional):</0> <1>{textoAcompanhamento}</1>"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "<0>Acompanhamento mensal:</0> <1>{mensal}/mês, com {horas} horas de ajustes e orientação depois da implantação.</1> Opcional."
+msgstr "<0>Acompanhamento mensal:</0> <1>{mensal}/mês, com {horas} horas de ajustes e orientação depois da implantação.</1> Opcional."
 
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "<0>Uma pessoa atendida pela IA</0> é cada pessoa com quem a IA conversou no mês. <1>O mesmo cliente falando 20 vezes conta 1.</1>"
@@ -818,6 +874,10 @@ msgstr "90 dias"
 msgid "a cada lote"
 msgstr "a cada lote"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
+msgstr "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "A contagem recomeça todo mês, do dia 1 ao último dia."
 msgstr "A contagem recomeça todo mês, do dia 1 ao último dia."
@@ -842,6 +902,14 @@ msgstr "A decidir"
 #: src/components/groups/posts/StepContent.tsx
 msgid "A do atendente IA"
 msgstr "A do atendente IA"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "A equipe inteira, sem cobrar por pessoa. Você paga pelas pessoas que a IA atende."
+msgstr "A equipe inteira, sem cobrar por pessoa. Você paga pelas pessoas que a IA atende."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A equipe lê e responde em português. A mensagem sai no idioma do cliente. Tradução automática é módulo opcional."
+msgstr "A equipe lê e responde em português. A mensagem sai no idioma do cliente. Tradução automática é módulo opcional."
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "A etiqueta \"{labelDeleteName}\" sai de todas as conversas da organização. Não dá para desfazer."
@@ -882,6 +950,10 @@ msgstr "A IA é boa no que cansa gente: responder a mesma pergunta pela vigésim
 #: src/components/landing/manifestoCopy.ts
 msgid "A IA é boa no que cansa gente. Gente é boa no que a IA não deve decidir. O HNBCRM existe para os dois trabalharem no mesmo time."
 msgstr "A IA é boa no que cansa gente. Gente é boa no que a IA não deve decidir. O HNBCRM existe para os dois trabalharem no mesmo time."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A IA escreve a resposta e você aprova com um toque quando sair da sessão."
+msgstr "A IA escreve a resposta e você aprova com um toque quando sair da sessão."
 
 #: src/components/landing/dayInTheLife.ts
 msgid "A IA escreve, a equipe aprova no celular e ela é publicada na hora certa."
@@ -933,6 +1005,18 @@ msgstr "A IA que fala com você, não com o cliente."
 msgid "A IA responde e deixa o agendamento anotado. De manhã, a equipe confirma."
 msgstr "A IA responde e deixa o agendamento anotado. De manhã, a equipe confirma."
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "A IA vai falar besteira?"
+msgstr "A IA vai falar besteira?"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A IA volta a falar com quem sumiu e, antes de mandar, lê a conversa de novo. Se o cliente já resolveu, ela não manda."
+msgstr "A IA volta a falar com quem sumiu e, antes de mandar, lê a conversa de novo. Se o cliente já resolveu, ela não manda."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A IA volta a falar na data certa e não manda se o lead já resolveu."
+msgstr "A IA volta a falar na data certa e não manda se o lead já resolveu."
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "A importação falhou: {erroJob}"
 msgstr "A importação falhou: {erroJob}"
@@ -952,6 +1036,10 @@ msgstr "A Inovaway é a empresa por trás do HNBCRM: tecnologia e times de IA pa
 #: src/components/landing/featuresCatalog.ts
 msgid "A lista do que os clientes perguntaram e a IA não sabia, para você ensinar de uma vez."
 msgstr "A lista do que os clientes perguntaram e a IA não sabia, para você ensinar de uma vez."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A mensagem chega no meio da sessão, e o cliente desiste de esperar."
+msgstr "A mensagem chega no meio da sessão, e o cliente desiste de esperar."
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "A mensagem contém link. Link no primeiro contato é um dos sinais que mais levam a bloqueio no protocolo não oficial."
@@ -997,6 +1085,10 @@ msgstr "A nova senha deve ter pelo menos 8 caracteres."
 msgid "a partir de"
 msgstr "a partir de"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "a partir de "
+msgstr "a partir de "
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "a partir de {precoEmpresa} + {precoUnidade} por unidade"
 msgstr "a partir de {precoEmpresa} + {precoUnidade} por unidade"
@@ -1012,6 +1104,10 @@ msgstr "a próxima cobrança"
 #: src/lib/upgradeQuote.ts
 msgid "a próxima renovação"
 msgstr "a próxima renovação"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "A recepção atende telefone, balcão e WhatsApp ao mesmo tempo."
+msgstr "A recepção atende telefone, balcão e WhatsApp ao mesmo tempo."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "A trilha de cada resposta: o que ela leu, o que decidiu e por quê."
@@ -1044,9 +1140,26 @@ msgstr "Abertas agora"
 msgid "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
 msgstr "Abra o app Contatos › Corrigir e gerenciar › Exportar para arquivo. Ou, no computador, entre em contacts.google.com › Exportar › vCard. Sai um arquivo .vcf."
 
+#: src/components/layout/AuthLayout.tsx
+msgid "Abrimos a organização \"{orgNome}\", onde está este item."
+msgstr "Abrimos a organização \"{orgNome}\", onde está este item."
+
+#: src/components/layout/OpenLinkPage.tsx
+msgid "Abrindo"
+msgstr "Abrindo"
+
 #: src/components/inbox/MetaSpecialCard.tsx
+#: src/components/layout/AuthLayout.tsx
 msgid "Abrir"
 msgstr "Abrir"
+
+#: src/components/leads/detail/LeadTasksTab.tsx
+msgid "Abrir a tarefa {titulo}"
+msgstr "Abrir a tarefa {titulo}"
+
+#: src/components/layout/HelpModal.tsx
+msgid "Abrir chamado"
+msgstr "Abrir chamado"
 
 #: src/components/central/CentralPage.tsx
 #: src/components/groups/posts/StepContent.tsx
@@ -1165,6 +1278,11 @@ msgstr "Ações da conversa"
 msgid "Ações da mensagem"
 msgstr "Ações da mensagem"
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Ações do lead"
+msgstr "Ações do lead"
+
 #: src/components/ContactsPage.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Ações em massa"
@@ -1183,6 +1301,10 @@ msgstr "Ações sugeridas"
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Acompanhamento"
 msgstr "Acompanhamento"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Acompanhamento nos primeiros 30 dias"
+msgstr "Acompanhamento nos primeiros 30 dias"
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Acompanhe o desenvolvimento, sugira melhorias ou contribua com código."
@@ -1238,6 +1360,7 @@ msgid "Adicionar etapa"
 msgstr "Adicionar etapa"
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/leads/LeadsBulkActionBar.tsx
 msgid "Adicionar etiqueta"
 msgstr "Adicionar etiqueta"
 
@@ -1292,6 +1415,13 @@ msgstr "Adicione pelo menos um horário"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "admin"
 msgstr "admin"
+
+#: src/components/layout/BottomTabBar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+msgid "Administração"
+msgstr "Administração"
 
 #: src/components/TeamPage.tsx
 msgid "Administrador"
@@ -1373,6 +1503,18 @@ msgstr "Ainda não iniciado"
 msgid "Ainda sem movimento nas unidades em implantação."
 msgstr "Ainda sem movimento nas unidades em implantação."
 
+#: src/components/layout/BottomTabBar.tsx
+#: src/components/layout/HelpModal.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+msgid "Ajuda"
+msgstr "Ajuda"
+
+#: src/components/layout/Sidebar.tsx
+msgid "Ajuda, {unreadLabel}"
+msgstr "Ajuda, {unreadLabel}"
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Ajustar jeito de atender"
 msgstr "Ajustar jeito de atender"
@@ -1406,12 +1548,19 @@ msgstr "Alimentos e bebidas"
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Alta"
 msgstr "Alta"
 
 #: src/components/ViewSelector.tsx
 msgid "Alta prioridade"
 msgstr "Alta prioridade"
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Alterar"
+msgstr "Alterar"
 
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Alterar o responsável de {selectedCount} leads?"
@@ -1497,6 +1646,16 @@ msgstr "Ao vivo"
 #: src/components/contacts/detail/ContactGroupsTab.tsx
 msgid "Aparecem aqui os grupos de WhatsApp acompanhados pelo CRM em que este contato é participante."
 msgstr "Aparecem aqui os grupos de WhatsApp acompanhados pelo CRM em que este contato é participante."
+
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+msgid "Aparência"
+msgstr "Aparência"
+
+#: src/components/layout/BottomTabBar.tsx
+msgid "Aparência · {temaAtual}"
+msgstr "Aparência · {temaAtual}"
 
 #: src/components/AuditLogs.tsx
 msgid "API"
@@ -1600,6 +1759,10 @@ msgstr "Arquivar {selectedCount} leads?"
 msgid "Arquivar conversa"
 msgstr "Arquivar conversa"
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Arquivar lead"
+msgstr "Arquivar lead"
+
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Arquivar leads"
 msgstr "Arquivar leads"
@@ -1655,6 +1818,10 @@ msgstr "Arredondamento das bordas"
 #: src/components/RecentActivityWidget.tsx
 msgid "As atividades aparecerão aqui automaticamente."
 msgstr "As atividades aparecerão aqui automaticamente."
+
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "As cenas são exemplos."
+msgstr "As cenas são exemplos."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "As conversas da sua página, junto com as outras."
@@ -1741,6 +1908,10 @@ msgstr "Atendente e equipe"
 msgid "Atendente IA"
 msgstr "Atendente IA"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
+msgstr "Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em todos os planos. Passou da franquia? A IA só sugere, e a sua equipe envia. O excedente é opcional, com o teto que você escolher."
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
 msgstr "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
@@ -1749,6 +1920,10 @@ msgstr "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equip
 #: src/components/landing/featuresCatalog.ts
 msgid "Atender o seu cliente também pelo Telegram."
 msgstr "Atender o seu cliente também pelo Telegram."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Atendidas pelo time: IA e equipe juntas."
+msgstr "Atendidas pelo time: IA e equipe juntas."
 
 #: src/components/central/CentralPage.tsx
 #: src/components/central/departmentIcons.tsx
@@ -1796,6 +1971,10 @@ msgstr "Ative a captura parcial nas configurações do formulário para começar
 msgid "Ative o atendente IA — responda clientes no WhatsApp com revisão humana"
 msgstr "Ative o atendente IA — responda clientes no WhatsApp com revisão humana"
 
+#: src/components/leads/detail/LeadDetailPanel.tsx
+msgid "Atividade"
+msgstr "Atividade"
+
 #: src/components/RecentActivityWidget.tsx
 msgid "Atividade recente"
 msgstr "Atividade recente"
@@ -1821,9 +2000,11 @@ msgstr "Atrasadas"
 
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Atribuído a"
 msgstr "Atribuído a"
 
+#: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Atribuir"
 msgstr "Atribuir"
@@ -1839,6 +2020,10 @@ msgstr "Atribuir leads"
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Atualiza sozinho"
 msgstr "Atualiza sozinho"
+
+#: src/components/leads/LeadsListView.tsx
+msgid "Atualizado"
+msgstr "Atualizado"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Atualizado {atualizado}"
@@ -1924,6 +2109,9 @@ msgstr "Avulsos"
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Baixa"
 msgstr "Baixa"
 
@@ -1947,6 +2135,10 @@ msgstr "Banimento temporário"
 #: src/components/landing/featuresCatalog.ts
 msgid "Base de conhecimento com busca"
 msgstr "Base de conhecimento com busca"
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Bem-vindo ao HNBCRM"
+msgstr "Bem-vindo ao HNBCRM"
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Bem-vindo de volta"
@@ -2003,6 +2195,14 @@ msgstr "Botões com URL dinâmica"
 #: src/components/landing/featuresCatalog.ts
 msgid "Busca que acha de verdade"
 msgstr "Busca que acha de verdade"
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Buscar contato"
+msgstr "Buscar contato"
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Buscar contato…"
+msgstr "Buscar contato…"
 
 #: src/components/ContactsPage.tsx
 msgid "Buscar contatos"
@@ -2077,6 +2277,14 @@ msgstr "Cada cliente na etapa certa, e o combinado virando tarefa com lembrete."
 msgid "Cada empresa isolada"
 msgstr "Cada empresa isolada"
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Cada empresa só vê os próprios dados. A IA só liga depois que o administrador aceita. Você exporta tudo quando quiser, e quem sai da equipe perde o acesso na hora."
+msgstr "Cada empresa só vê os próprios dados. A IA só liga depois que o administrador aceita. Você exporta tudo quando quiser, e quem sai da equipe perde o acesso na hora."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Cada lead na sua etapa do Funil, com a conversa junto. Você vê quem espera visita e quem ainda precisa de resposta."
+msgstr "Cada lead na sua etapa do Funil, com a conversa junto. Você vê quem espera visita e quem ainda precisa de resposta."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Cada lead novo vai para a próxima pessoa da vez."
 msgstr "Cada lead novo vai para a próxima pessoa da vez."
@@ -2088,6 +2296,10 @@ msgstr "Cada pessoa vê e faz só o que o papel dela permite."
 #: src/components/landing/sections/S3Team.tsx
 msgid "Cada um tem o seu papel. Ninguém atropela ninguém."
 msgstr "Cada um tem o seu papel. Ninguém atropela ninguém."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Cada unidade atende de um jeito."
+msgstr "Cada unidade atende de um jeito."
 
 #: src/components/central/UnitsTab.tsx
 msgid "Cadastre os hotéis em Configurações → Unidades e departamentos para ver o desempenho de cada um."
@@ -2151,6 +2363,7 @@ msgid "Campanha vazia"
 msgstr "Campanha vazia"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/leads/detail/LeadDetailPanel.tsx
 msgid "Campanhas"
 msgstr "Campanhas"
 
@@ -2207,8 +2420,15 @@ msgid "Campos obrigatórios"
 msgstr "Campos obrigatórios"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
 msgid "Campos personalizados"
 msgstr "Campos personalizados"
+
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+msgid "Campos personalizados atualizados"
+msgstr "Campos personalizados atualizados"
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Campos sem etapa não serão exibidos no formulário. Atribua-os a uma etapa abaixo."
@@ -2309,6 +2529,7 @@ msgstr "Cancelando…"
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/LeadDocuments.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/TasksPage.tsx
 msgid "Cancelar"
@@ -2329,6 +2550,7 @@ msgstr "Cancelar resposta"
 #: src/components/ContactsPage.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/inbox/InboxListColumn.tsx
+#: src/components/leads/LeadsBulkActionBar.tsx
 msgid "Cancelar seleção"
 msgstr "Cancelar seleção"
 
@@ -2372,6 +2594,7 @@ msgstr "Carregando..."
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/QuickReplies.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
 msgid "Carregando…"
 msgstr "Carregando…"
 
@@ -2404,11 +2627,20 @@ msgstr "Cena ilustrativa: a máquina funcionando"
 msgid "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix."
 msgstr "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix."
 
+#: src/components/landing/sections/S7bSocialProof.tsx
+msgid "Cenas de exemplo."
+msgstr "Cenas de exemplo."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Central"
+msgstr "Central"
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Central com várias unidades e custo por unidade"
 msgstr "Central com várias unidades e custo por unidade"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S6PriceSummary.tsx
 msgid "Central e painel por unidade"
 msgstr "Central e painel por unidade"
 
@@ -2423,6 +2655,10 @@ msgstr "Cerca de {precoDia} por dia."
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Cerca de {precoDiaCompacto} por dia."
 msgstr "Cerca de {precoDiaCompacto} por dia."
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Cerca de 2 minutos"
+msgstr "Cerca de 2 minutos"
 
 #: src/components/CreateViewModal.tsx
 msgid "Chat do site"
@@ -2472,6 +2708,10 @@ msgstr "Cliente pergunta se abre no sábado"
 msgid "Clínica"
 msgstr "Clínica"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Clínica e consultório"
+msgstr "Clínica e consultório"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Clínicas e equipes"
 msgstr "Clínicas e equipes"
@@ -2507,6 +2747,7 @@ msgstr "Cobrar por usuário faz as empresas deixarem gente de fora para economiz
 
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/manifestoCopy.ts
+#: src/components/landing/socialProof.ts
 msgid "Código aberto"
 msgstr "Código aberto"
 
@@ -2562,6 +2803,14 @@ msgstr "Com {numeroCanais} números, o {nomePlanoExcedido} não comporta. Mostra
 msgid "Com a sua permissão, usamos cookies para medir o uso do site e gravar a navegação nas páginas públicas, com os campos mascarados. Sem ela, só contamos as visitas, sem cookies."
 msgstr "Com a sua permissão, usamos cookies para medir o uso do site e gravar a navegação nas páginas públicas, com os campos mascarados. Sem ela, só contamos as visitas, sem cookies."
 
+#: src/components/landing/socialProof.ts
+msgid "com histórico público de mudanças, em português"
+msgstr "com histórico público de mudanças, em português"
+
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "Com o HNBCRM"
+msgstr "Com o HNBCRM"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Com telefone"
 msgstr "Com telefone"
@@ -2597,6 +2846,10 @@ msgstr "Comercial"
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Como {rotulo}"
 msgstr "Como {rotulo}"
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Como começa"
+msgstr "Como começa"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Como eu pago?"
@@ -2667,7 +2920,16 @@ msgstr "Computador"
 msgid "Comunidade"
 msgstr "Comunidade"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Comunidade e eventos"
+msgstr "Comunidade e eventos"
+
+#: src/components/layout/HelpModal.tsx
+msgid "Comunidade HNBCRM"
+msgstr "Comunidade HNBCRM"
+
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/TasksPage.tsx
 msgid "Concluída"
 msgstr "Concluída"
@@ -2685,6 +2947,7 @@ msgstr "Concluído"
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/TasksPage.tsx
 msgid "Concluir"
 msgstr "Concluir"
@@ -2718,6 +2981,10 @@ msgstr "Conectado"
 msgid "Conectando"
 msgstr "Conectando"
 
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Conecte o WhatsApp."
+msgstr "Conecte o WhatsApp."
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Conexão desatualizada"
 msgstr "Conexão desatualizada"
@@ -2730,6 +2997,10 @@ msgstr "Conexões no LinkedIn"
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Config"
 msgstr "Config"
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Configuração inicial pendente"
+msgstr "Configuração inicial pendente"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Configuração por conversa"
@@ -2849,6 +3120,10 @@ msgstr "Contato atualizado"
 msgid "Contato criado com sucesso"
 msgstr "Contato criado com sucesso"
 
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Contato desvinculado"
+msgstr "Contato desvinculado"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Contato e lead são criados só no momento do envio — importar não é contatar. Se você cancelar a campanha, nada é criado."
 msgstr "Contato e lead são criados só no momento do envio — importar não é contatar. Se você cancelar a campanha, nada é criado."
@@ -2868,6 +3143,11 @@ msgstr "Contato não é cliente"
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 msgid "Contato não encontrado"
 msgstr "Contato não encontrado"
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Contato vinculado"
+msgstr "Contato vinculado"
 
 #: src/components/central/OverviewTab.tsx
 msgid "contatos com intenção de reserva"
@@ -2893,6 +3173,10 @@ msgstr "Conte como é o seu negócio e ele monta atendente, funil e respostas r�
 msgid "Conte como é o seu negócio. A sua IA começa daí."
 msgstr "Conte como é o seu negócio. A sua IA começa daí."
 
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Conte o seu negócio."
+msgstr "Conte o seu negócio."
+
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Conte sobre o seu negócio"
 msgstr "Conte sobre o seu negócio"
@@ -2912,6 +3196,7 @@ msgid "Conteúdo"
 msgstr "Conteúdo"
 
 #: src/components/auth/EmailEntryCard.tsx
+#: src/components/layout/AuthLayout.tsx
 msgid "Continuar"
 msgstr "Continuar"
 
@@ -2928,6 +3213,10 @@ msgstr "Contrato"
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Contrato anual ou trimestral"
 msgstr "Contrato anual ou trimestral"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Contrato e nota fiscal"
+msgstr "Contrato e nota fiscal"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Contrato, SLA e nota fiscal"
@@ -2953,6 +3242,7 @@ msgstr "Controles de divisão de tráfego"
 #: src/components/handoffs/AttentionRow.tsx
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
+#: src/components/leads/detail/LeadDetailPanel.tsx
 msgid "Conversa"
 msgstr "Conversa"
 
@@ -3008,11 +3298,16 @@ msgstr "Conversa desarquivada"
 msgid "Conversa devolvida à IA"
 msgstr "Conversa devolvida à IA"
 
+#: src/components/leads/detail/LeadConversationTab.tsx
+msgid "Conversa do lead"
+msgstr "Conversa do lead"
+
 #: src/components/inbox/TranslationBanner.tsx
 msgid "Conversa em {languageName}: traduzindo para {teamLabel}."
 msgstr "Conversa em {languageName}: traduzindo para {teamLabel}."
 
 #: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
 msgid "Conversa excluída permanentemente"
 msgstr "Conversa excluída permanentemente"
 
@@ -3064,18 +3359,34 @@ msgstr "Conversas e reservas de cada pessoa ou agente de IA"
 msgid "conversas em andamento"
 msgstr "conversas em andamento"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Conversas hoje"
+msgstr "Conversas hoje"
+
 #: src/components/central/OverviewTab.tsx
 msgid "Conversas por tipo de contato"
 msgstr "Conversas por tipo de contato"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Conversas por unidade"
+msgstr "Conversas por unidade"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Converse com a sua IA como se fosse cliente antes de conectar um número."
 msgstr "Converse com a sua IA como se fosse cliente antes de conectar um número."
 
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Converse com ela como se fosse um cliente, ali mesmo, antes de ligar qualquer coisa."
+msgstr "Converse com ela como se fosse um cliente, ali mesmo, antes de ligar qualquer coisa."
+
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Conversoes"
 msgstr "Conversoes"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Convertidas"
+msgstr "Convertidas"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Convertido"
@@ -3216,6 +3527,10 @@ msgstr "Corretor"
 msgid "Corretor autônomo"
 msgstr "Corretor autônomo"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Corretor e imobiliária"
+msgstr "Corretor e imobiliária"
+
 #: src/components/landing/sections/Footer.tsx
 msgid "CPF {documento} · {endereco}"
 msgstr "CPF {documento} · {endereco}"
@@ -3327,6 +3642,11 @@ msgstr "Criar novo contato"
 msgid "Criar novo lead"
 msgstr "Criar novo lead"
 
+#: src/components/layout/AuthLayout.tsx
+#: src/components/layout/AuthLayout.tsx
+msgid "Criar organização"
+msgstr "Criar organização"
+
 #: src/components/forms/FormListPage.tsx
 msgid "Criar primeiro formulário"
 msgstr "Criar primeiro formulário"
@@ -3347,6 +3667,10 @@ msgstr "Crie formulários para capturar leads diretamente no seu pipeline"
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Crie sua conta"
 msgstr "Crie sua conta"
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Crie sua organização para começar"
+msgstr "Crie sua organização para começar"
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Crie uma senha"
@@ -3393,6 +3717,10 @@ msgstr "Custo estimado"
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Dá {precoPorPessoa} por pessoa atendida, usando a franquia inteira."
 msgstr "Dá {precoPorPessoa} por pessoa atendida, usando a franquia inteira."
+
+#: src/components/landing/sections/S7bSocialProof.tsx
+msgid "Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas."
+msgstr "Da primeira mensagem da manhã ao último áudio da noite, a IA e a equipe trabalham juntas."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Da tarefa para a conversa em um toque, e de volta."
@@ -3464,11 +3792,16 @@ msgstr "De onde vieram os leads e quanto cada campanha trouxe"
 msgid "de outro número"
 msgstr "de outro número"
 
+#: src/components/landing/socialProof.ts
+msgid "de teste, sem cartão de crédito"
+msgstr "de teste, sem cartão de crédito"
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Dê um nome à publicação"
 msgstr "Dê um nome à publicação"
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Decisor"
 msgstr "Decisor"
 
@@ -3548,6 +3881,10 @@ msgstr "Departamentos, tradução ou API"
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "depende do público"
 msgstr "depende do público"
+
+#: src/components/landing/sections/S7bSocialProof.tsx
+msgid "Depoimentos"
+msgstr "Depoimentos"
 
 #: src/components/AuditLogs.tsx
 #: src/components/landing/kit/KitShowcase.tsx
@@ -3637,6 +3974,10 @@ msgstr "Descrição (opcional)"
 msgid "Descrição <0>(opcional)</0>"
 msgstr "Descrição <0>(opcional)</0>"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Descubra o seu plano em 20 segundos"
+msgstr "Descubra o seu plano em 20 segundos"
+
 #: src/components/TeamPage.tsx
 msgid "Desde {desde}"
 msgstr "Desde {desde}"
@@ -3657,6 +3998,10 @@ msgstr "Desempenho por hotel"
 #: src/components/central/MarketingTab.tsx
 msgid "Desempenho por origem e campanha"
 msgstr "Desempenho por origem e campanha"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Desenho do Funil e das regras de pedido de ajuda"
+msgstr "Desenho do Funil e das regras de pedido de ajuda"
 
 #: src/components/landing/Footer.tsx
 msgid "Desenvolvedores"
@@ -3732,6 +4077,10 @@ msgstr "Destinatários finais"
 msgid "Destinos"
 msgstr "Destinos"
 
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Desvincular contato"
+msgstr "Desvincular contato"
+
 #: src/components/forms/FormAnalyticsPage.tsx
 msgid "Detalhamento por dimensão de tráfego"
 msgstr "Detalhamento por dimensão de tráfego"
@@ -3745,6 +4094,7 @@ msgid "Detalhamento por Status"
 msgstr "Detalhamento por Status"
 
 #: src/components/inbox/MessageBubble.tsx
+#: src/components/leads/detail/LeadDetailPanel.tsx
 msgid "Detalhes"
 msgstr "Detalhes"
 
@@ -3759,6 +4109,15 @@ msgstr "Detalhes do evento"
 #: src/components/calendar/EventDetailSlideOver.tsx
 msgid "Detalhes do Evento"
 msgstr "Detalhes do Evento"
+
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadDetailPanel.tsx
+msgid "Detalhes do lead"
+msgstr "Detalhes do lead"
+
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+msgid "Detalhes do lead atualizados"
+msgstr "Detalhes do lead atualizados"
 
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Detectar pela resposta do lead"
@@ -3821,9 +4180,17 @@ msgstr "Dia, semana e mês, com arrastar para remarcar."
 msgid "Diagnóstico do atendimento"
 msgstr "Diagnóstico do atendimento"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Diagnóstico do atendimento que você tem hoje"
+msgstr "Diagnóstico do atendimento que você tem hoje"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Diagnóstico e duas semanas de medição"
 msgstr "Diagnóstico e duas semanas de medição"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Diagnóstico e duas semanas de medição antes de mudar"
+msgstr "Diagnóstico e duas semanas de medição antes de mudar"
 
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
@@ -3978,6 +4345,10 @@ msgstr "Documentos"
 msgid "Dois jeitos de conectar"
 msgstr "Dois jeitos de conectar"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Duas semanas com a IA em modo sugestão, revisando com você"
+msgstr "Duas semanas com a IA em modo sugestão, revisando com você"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Duas semanas em modo sugestão, revisando com você"
 msgstr "Duas semanas em modo sugestão, revisando com você"
@@ -4007,6 +4378,10 @@ msgstr "Duração estimada"
 msgid "Dúvida respondida por quem já passou por ela"
 msgstr "Dúvida respondida por quem já passou por ela"
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos e campanhas não contam."
+msgstr "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos e campanhas não contam."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos, campanhas e o Copiloto não contam."
 msgstr "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos, campanhas e o Copiloto não contam."
@@ -4031,9 +4406,21 @@ msgstr "é o nosso número"
 msgid "É o plano do teste grátis."
 msgstr "É o plano do teste grátis."
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "E os meus dados?"
+msgstr "E os meus dados?"
+
+#: src/components/landing/socialProof.ts
+msgid "e podem ser exportados a qualquer momento"
+msgstr "e podem ser exportados a qualquer momento"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "E se eu atrasar o pagamento?"
 msgstr "E se eu atrasar o pagamento?"
+
+#: src/components/landing/sections/S9Faq.tsx
+msgid "E se eu quiser assumir a conversa?"
+msgstr "E se eu quiser assumir a conversa?"
 
 #: src/components/auth/EmailEntryCard.tsx
 #: src/components/auth/ForgotPasswordForm.tsx
@@ -4054,6 +4441,7 @@ msgstr "E se eu atrasar o pagamento?"
 #: src/components/forms/builder/FieldPalette.tsx
 #: src/components/landing/ContactRequestForm.tsx
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "E-mail"
 msgstr "E-mail"
 
@@ -4119,6 +4507,10 @@ msgstr "Editar nome do formulário"
 msgid "Editar publicação"
 msgstr "Editar publicação"
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Ela começa em modo sugestão: escreve, e você aprova. Tudo o que ela manda passa por um filtro antes de sair, e ela nunca confirma pagamento sozinha. Quando não sabe, chama uma pessoa. Quando confiar, você libera o automático."
+msgstr "Ela começa em modo sugestão: escreve, e você aprova. Tudo o que ela manda passa por um filtro antes de sair, e ela nunca confirma pagamento sozinha. Quando não sabe, chama uma pessoa. Quando confiar, você libera o automático."
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Ela só existe na sua conta depois que o administrador aceita. Tudo o que ela manda passa por um filtro antes de sair. Ela nunca confirma um pagamento sozinha. E quando não sabe, chama alguém."
 msgstr "Ela só existe na sua conta depois que o administrador aceita. Tudo o que ela manda passa por um filtro antes de sair. Ela nunca confirma um pagamento sozinha. E quando não sabe, chama alguém."
@@ -4138,6 +4530,10 @@ msgstr "Eles ficam como “Fora do CRM” na lista e não entram na importação
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Eles têm a etiqueta \"importado-celular\". Quem não é cliente ficou fora do funil e a IA não responde a eles."
 msgstr "Eles têm a etiqueta \"importado-celular\". Quem não é cliente ficou fora do funil e a IA não responde a eles."
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Em 3 passos"
+msgstr "Em 3 passos"
 
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Em andamento"
@@ -4191,6 +4587,10 @@ msgstr "Em supressão: não recebe campanhas"
 msgid "em todas as variantes"
 msgstr "em todas as variantes"
 
+#: src/components/landing/socialProof.ts
+msgid "em todos os planos: a equipe inteira entra, sem preço por pessoa"
+msgstr "em todos os planos: a equipe inteira entra, sem preço por pessoa"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Emitem nota fiscal?"
 msgstr "Emitem nota fiscal?"
@@ -4204,6 +4604,7 @@ msgstr "Emitem nota fiscal?"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Empresa"
 msgstr "Empresa"
 
@@ -4529,6 +4930,10 @@ msgstr "Escolha o número"
 msgid "Escolha o número para ver o que será apagado."
 msgstr "Escolha o número para ver o que será apagado."
 
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "Escolha o seu perfil. Três dores, três cenas."
+msgstr "Escolha o seu perfil. Três dores, três cenas."
+
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Escolha o seu tipo de negócio"
@@ -4578,6 +4983,10 @@ msgstr "Escreva como cliente…"
 msgid "Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp."
 msgstr "Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp."
 
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Escreva, fale ou mande o link do site. O Copiloto monta o Funil e o Atendente."
+msgstr "Escreva, fale ou mande o link do site. O Copiloto monta o Funil e o Atendente."
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Específico"
 msgstr "Específico"
@@ -4602,9 +5011,17 @@ msgstr "Esquerda"
 msgid "Essa agenda não tem nenhum horário futuro — revise as datas."
 msgstr "Essa agenda não tem nenhum horário futuro — revise as datas."
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Esta ação não pode ser desfeita."
+msgstr "Esta ação não pode ser desfeita."
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
 msgstr "Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Está falando com quem decide?"
+msgstr "Está falando com quem decide?"
 
 #: src/components/inbox/ConversationThread.tsx
 msgid "Esta mensagem já está no idioma da equipe"
@@ -4634,6 +5051,10 @@ msgstr "está vazio"
 msgid "Estado"
 msgstr "Estado"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Estamos construindo com corretores: distribuição automática de leads e envio de book e planta ainda não existem."
+msgstr "Estamos construindo com corretores: distribuição automática de leads e envio de book e planta ainda não existem."
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "estão no grupo excluído"
 msgstr "estão no grupo excluído"
@@ -4658,9 +5079,17 @@ msgstr "Este formulário está em rascunho. Publique para começar a receber env
 msgid "Este funil tem mais de {limiteFunil} {termoLeads}; os números contam os {limiteFunil} mais recentes."
 msgstr "Este funil tem mais de {limiteFunil} {termoLeads}; os números contam os {limiteFunil} mais recentes."
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Este lead não existe mais."
+msgstr "Este lead não existe mais."
+
 #: src/components/inbox/TranslationBanner.tsx
 msgid "Este lead parece falar {languageName}. Traduzir esta conversa?"
 msgstr "Este lead parece falar {languageName}. Traduzir esta conversa?"
+
+#: src/components/layout/OpenLinkPage.tsx
+msgid "Este link não é válido."
+msgstr "Este link não é válido."
 
 #: src/lib/voiceRecordingFormat.ts
 msgid "Este navegador gravou o áudio num formato que não conseguimos enviar. Tente pelo Safari ou pelo Chrome atualizados."
@@ -4694,6 +5123,7 @@ msgstr "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 #: src/components/inbox/NewConversationModal.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Etapa"
 msgstr "Etapa"
 
@@ -4739,6 +5169,10 @@ msgstr "Etiqueta aplicada a {n} lead"
 msgid "Etiqueta aplicada a {n} leads"
 msgstr "Etiqueta aplicada a {n} leads"
 
+#: src/components/leads/LeadsBulkActionBar.tsx
+msgid "Etiquetar"
+msgstr "Etiquetar"
+
 #: src/components/Inbox.tsx
 msgid "Etiquetar {quantidadeSelecionada} conversas?"
 msgstr "Etiquetar {quantidadeSelecionada} conversas?"
@@ -4762,6 +5196,7 @@ msgstr "Etiquetas"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/CreateContactModal.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
 msgid "Etiquetas (separadas por vírgula)"
 msgstr "Etiquetas (separadas por vírgula)"
 
@@ -4851,6 +5286,10 @@ msgstr "Ex.: \"o preço do plano é R$ 150\" — vale a partir da próxima menç
 msgid "Ex.: 5 pessoas"
 msgstr "Ex.: 5 pessoas"
 
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+msgid "ex.: enterprise, urgente, follow-up"
+msgstr "ex.: enterprise, urgente, follow-up"
+
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
 msgstr "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
@@ -4897,6 +5336,7 @@ msgid "Excluindo..."
 msgstr "Excluindo..."
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
 msgid "Excluindo…"
 msgstr "Excluindo…"
 
@@ -4913,6 +5353,7 @@ msgstr "Excluindo…"
 #: src/components/funnel/StageEditPopover.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/components/TasksPage.tsx
@@ -4981,11 +5422,21 @@ msgstr "Excluir formulário"
 msgid "Excluir funil"
 msgstr "Excluir funil"
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Excluir lead e contato"
+msgstr "Excluir lead e contato"
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Excluir lead permanentemente"
+msgstr "Excluir lead permanentemente"
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Excluir lead permanentemente…"
 msgstr "Excluir lead permanentemente…"
 
 #: src/components/DeleteBoardModal.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
+#: src/components/leads/detail/LeadActionsMenu.tsx
 msgid "Excluir permanentemente"
 msgstr "Excluir permanentemente"
 
@@ -5000,6 +5451,10 @@ msgstr "Excluir quem já respondeu a alguma campanha"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Excluir quem também está em"
 msgstr "Excluir quem também está em"
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Excluir só o lead"
+msgstr "Excluir só o lead"
 
 #: src/components/DeleteBoardModal.tsx
 msgid "Excluir também os {contatos} contato(s) vinculados apenas a este funil"
@@ -5021,6 +5476,38 @@ msgstr "Executando..."
 msgid "Exemplo: a IA pede ajuda e a equipe assume"
 msgstr "Exemplo: a IA pede ajuda e a equipe assume"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: a IA responde no grupo quando é mencionada"
+msgstr "Exemplo: a IA responde no grupo quando é mencionada"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: aviso do Copiloto no Telegram"
+msgstr "Exemplo: aviso do Copiloto no Telegram"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: boas-vindas após inscrição pelo site"
+msgstr "Exemplo: boas-vindas após inscrição pelo site"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: comprovante enviado pelo cliente"
+msgstr "Exemplo: comprovante enviado pelo cliente"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: conversa transferida entre departamentos"
+msgstr "Exemplo: conversa transferida entre departamentos"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: Funil com leads"
+msgstr "Exemplo: Funil com leads"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: lead do anúncio à noite"
+msgstr "Exemplo: lead do anúncio à noite"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: mensagem do dia no grupo"
+msgstr "Exemplo: mensagem do dia no grupo"
+
 #: src/components/landing/sections/S3Team.tsx
 msgid "Exemplo: o Atendente sugere e você aprova"
 msgstr "Exemplo: o Atendente sugere e você aprova"
@@ -5028,6 +5515,34 @@ msgstr "Exemplo: o Atendente sugere e você aprova"
 #: src/components/landing/sections/S3Team.tsx
 msgid "Exemplo: o Copiloto responde sobre o seu CRM"
 msgstr "Exemplo: o Copiloto responde sobre o seu CRM"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: paciente pergunta o preço à noite"
+msgstr "Exemplo: paciente pergunta o preço à noite"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: painel Central"
+msgstr "Exemplo: painel Central"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: pedido de ajuda para a recepção"
+msgstr "Exemplo: pedido de ajuda para a recepção"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: retorno agendado pela IA"
+msgstr "Exemplo: retorno agendado pela IA"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: retorno ao lead na segunda"
+msgstr "Exemplo: retorno ao lead na segunda"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: sugestão da IA para aprovar"
+msgstr "Exemplo: sugestão da IA para aprovar"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Exemplo: tradução automática"
+msgstr "Exemplo: tradução automática"
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Exibe o logo HNBCRM no rodapé do formulário"
@@ -5052,6 +5567,10 @@ msgstr "Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos
 #: src/components/groups/posts/StepContent.tsx
 msgid "Exigir aprovação humana antes de publicar"
 msgstr "Exigir aprovação humana antes de publicar"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Existe uma dor real que seu produto resolve?"
+msgstr "Existe uma dor real que seu produto resolve?"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -5132,6 +5651,7 @@ msgstr "Fala com você. Responde sobre o seu CRM, resume o dia e ajuda a configu
 #: src/components/landing/pricing/PlanCards.tsx
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 #: src/components/landing/pricing/ServicesBlock.tsx
+#: src/components/landing/sections/S7Services.tsx
 msgid "Falar com a gente"
 msgstr "Falar com a gente"
 
@@ -5180,6 +5700,10 @@ msgstr "Faturamento"
 msgid "Faz por você, com as suas permissões"
 msgstr "Faz por você, com as suas permissões"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Fazemos poucas implantações por mês para cuidar bem de cada uma. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar."
+msgstr "Fazemos poucas implantações por mês para cuidar bem de cada uma. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar."
+
 #: src/components/central/OverviewTab.tsx
 msgid "fechadas no período"
 msgstr "fechadas no período"
@@ -5217,6 +5741,7 @@ msgstr "Fechando como perdido…"
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/landing/ContactRequestForm.tsx
+#: src/components/leads/DeleteLeadDialog.tsx
 msgid "Fechar"
 msgstr "Fechar"
 
@@ -5357,6 +5882,10 @@ msgstr "Fiz o HNBCRM porque eu não queria um robô de menu. Queria um colega qu
 msgid "Fluxos por unidade, departamentos e acessos"
 msgstr "Fluxos por unidade, departamentos e acessos"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Fluxos por unidade, departamentos e regras de acesso"
+msgstr "Fluxos por unidade, departamentos e regras de acesso"
+
 #: src/components/inbox/MessageBubble.tsx
 msgid "follow-up"
 msgstr "follow-up"
@@ -5454,6 +5983,7 @@ msgid "Formulário despublicado!"
 msgstr "Formulário despublicado!"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S7Services.tsx
 msgid "Formulário do site, campanhas e uma integração simples"
 msgstr "Formulário do site, campanhas e uma integração simples"
 
@@ -5523,6 +6053,8 @@ msgstr "Franquia esgotada"
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Frio"
 msgstr "Frio"
 
@@ -5537,6 +6069,7 @@ msgstr "funciona, aguardando aprovação de terceiros"
 #: src/components/landing/Footer.tsx
 #: src/components/landing/LandingHeader.tsx
 #: src/components/landing/sections/Footer.tsx
+#: src/components/landing/sections/SFeatures.tsx
 msgid "Funcionalidades"
 msgstr "Funcionalidades"
 
@@ -5553,6 +6086,8 @@ msgstr "funcionando hoje"
 #: src/components/landing/kit/FunnelRail.tsx
 #: src/components/landing/kit/MiniFunnel.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Funil"
 msgstr "Funil"
 
@@ -5569,6 +6104,10 @@ msgstr "Funil atualizado"
 msgid "Funil de arrastar e soltar"
 msgstr "Funil de arrastar e soltar"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Funil de exemplo"
+msgstr "Funil de exemplo"
+
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Funil e aviso no celular"
 msgstr "Funil e aviso no celular"
@@ -5576,6 +6115,10 @@ msgstr "Funil e aviso no celular"
 #: src/components/landing/featuresCatalog.ts
 msgid "Funil e contatos"
 msgstr "Funil e contatos"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Funil e etapa"
+msgstr "Funil e etapa"
 
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Funil e etapa: <0>{funilEtapa}</0>"
@@ -5602,6 +6145,7 @@ msgid "Funil por etapa"
 msgstr "Funil por etapa"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S7Services.tsx
 msgid "Funil, Atendente e respostas frequentes montados com você"
 msgstr "Funil, Atendente e respostas frequentes montados com você"
 
@@ -5619,6 +6163,7 @@ msgstr "Futuras"
 
 #: src/components/DashboardOverview.tsx
 #: src/components/funnel/StageColumn.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Ganho"
 msgstr "Ganho"
 
@@ -5685,6 +6230,7 @@ msgid "Gerente"
 msgstr "Gerente"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S6PriceSummary.tsx
 msgid "Gerente de conta"
 msgstr "Gerente de conta"
 
@@ -5774,9 +6320,17 @@ msgstr "grupos desligados"
 msgid "Grupos selecionados"
 msgstr "Grupos selecionados"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Grupos, departamentos, tradução e API"
+msgstr "Grupos, departamentos, tradução e API"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Grupos, setores, tradução e API"
 msgstr "Grupos, setores, tradução e API"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Há urgência ou prazo definido?"
+msgstr "Há urgência ou prazo definido?"
 
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 msgid "Hipótese<0>(opcional)</0>"
@@ -5797,6 +6351,7 @@ msgstr "HNBCRM, início"
 #: src/components/calendar/CalendarHeader.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/landing/sections/S4Profiles.tsx
 #: src/components/TasksPage.tsx
 #: src/components/TasksPage.tsx
 #: src/components/UpcomingEventsWidget.tsx
@@ -5988,6 +6543,10 @@ msgstr "Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo
 msgid "Imobiliária com 10 corretores"
 msgstr "Imobiliária com 10 corretores"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Implantação {nome}"
+msgstr "Implantação {nome}"
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Importação concluída"
 msgstr "Importação concluída"
@@ -6160,6 +6719,10 @@ msgstr "Instruir a IA em vez de assumir"
 msgid "Integrações (site, formulários, API)"
 msgstr "Integrações (site, formulários, API)"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Integrações: site, formulários e API"
+msgstr "Integrações: site, formulários e API"
+
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Intenção de saída"
 msgstr "Intenção de saída"
@@ -6301,6 +6864,10 @@ msgstr "Jeito de atender personalizado"
 msgid "Jeito de falar e conhecimento da IA"
 msgstr "Jeito de falar e conhecimento da IA"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Jeito de falar e o que a IA precisa saber"
+msgstr "Jeito de falar e o que a IA precisa saber"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "jitter aleatório entre mín. e máx."
 msgstr "jitter aleatório entre mín. e máx."
@@ -6336,9 +6903,25 @@ msgstr "Lê o seu material"
 msgid "Lead"
 msgstr "Lead"
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Lead arquivado"
+msgstr "Lead arquivado"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Lead atribuído"
+msgstr "Lead atribuído"
+
 #: src/components/funnel/QuickAddLead.tsx
 msgid "Lead criado"
 msgstr "Lead criado"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Lead desatribuído"
+msgstr "Lead desatribuído"
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Lead excluído permanentemente"
+msgstr "Lead excluído permanentemente"
 
 #: src/components/CloseReasonModal.tsx
 msgid "Lead fechado como ganho"
@@ -6347,6 +6930,14 @@ msgstr "Lead fechado como ganho"
 #: src/components/CloseReasonModal.tsx
 msgid "Lead fechado como perdido"
 msgstr "Lead fechado como perdido"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Lead movido"
+msgstr "Lead movido"
+
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Lead restaurado"
+msgstr "Lead restaurado"
 
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Lead vinculado"
@@ -6399,6 +6990,10 @@ msgstr "Leads quentes"
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Leia a versão {version} e confirme o aceite. Você pode continuar usando o HNBCRM enquanto isso."
 msgstr "Leia a versão {version} e confirme o aceite. Você pode continuar usando o HNBCRM enquanto isso."
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Leia o QR code com o celular do negócio e ligue. Você escolhe quando liberar o automático."
+msgstr "Leia o QR code com o celular do negócio e ligue. Você escolhe quando liberar o automático."
 
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
@@ -6574,6 +7169,7 @@ msgstr "maior que"
 
 #: src/components/landing/sections/Footer.tsx
 #: src/components/landing/sections/Footer.tsx
+#: src/components/layout/BottomTabBar.tsx
 msgid "Mais"
 msgstr "Mais"
 
@@ -6582,6 +7178,8 @@ msgid "Mais {total} eventos neste horário"
 msgstr "Mais {total} eventos neste horário"
 
 #: src/components/inbox/InboxListColumn.tsx
+#: src/components/layout/pageHeader.tsx
+#: src/components/layout/pageHeader.tsx
 msgid "Mais ações"
 msgstr "Mais ações"
 
@@ -6602,6 +7200,7 @@ msgid "Mais de um fluxo"
 msgstr "Mais de um fluxo"
 
 #: src/components/landing/pricing/PlanCards.tsx
+#: src/components/landing/sections/S6PriceSummary.tsx
 msgid "Mais escolhido"
 msgstr "Mais escolhido"
 
@@ -6626,8 +7225,18 @@ msgstr "Mais jeitos de entrar, e mais proteção na conta."
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ComposerView.tsx
+#: src/components/layout/BottomTabBar.tsx
+#: src/components/layout/BottomTabBar.tsx
 msgid "Mais opções"
 msgstr "Mais opções"
+
+#: src/components/layout/BottomTabBar.tsx
+msgid "Mais opções, há itens com pendência"
+msgstr "Mais opções, há itens com pendência"
+
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Mais perguntas sobre preço"
+msgstr "Mais perguntas sobre preço"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Mais um número de WhatsApp, ou uma conta de Instagram ou Messenger. {limiteCanais}"
@@ -6721,6 +7330,9 @@ msgstr "Media"
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Média"
 msgstr "Média"
 
@@ -6879,6 +7491,11 @@ msgstr "Mensal"
 msgid "Menu da etapa"
 msgstr "Menu da etapa"
 
+#: src/components/layout/BottomTabBar.tsx
+#: src/components/layout/Sidebar.tsx
+msgid "Menu principal"
+msgstr "Menu principal"
+
 #: src/components/calendar/CalendarHeader.tsx
 msgid "Mês"
 msgstr "Mês"
@@ -6892,9 +7509,17 @@ msgstr "Mesma caixa de entrada"
 msgid "Mesmo dia"
 msgstr "Mesmo dia"
 
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Método de qualificação de leads usado em vendas B2B. Quanto mais critérios atendidos, maior a chance de fechamento."
+msgstr "Método de qualificação de leads usado em vendas B2B. Quanto mais critérios atendidos, maior a chance de fechamento."
+
 #: src/components/central/UnitsTab.tsx
 msgid "Métrica do ranking"
 msgstr "Métrica do ranking"
+
+#: src/components/layout/HelpModal.tsx
+msgid "Meus chamados"
+msgstr "Meus chamados"
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Meus Eventos"
@@ -6962,6 +7587,8 @@ msgstr "Monte um formulário, publique o link ou embuta no site, e cada envio vi
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Morno"
 msgstr "Morno"
 
@@ -6970,6 +7597,7 @@ msgid "Mostrando as primeiras {limiteTexto} de {totalTexto} pessoas. Escolher um
 msgstr "Mostrando as primeiras {limiteTexto} de {totalTexto} pessoas. Escolher uma a uma cortaria em silêncio quem não aparece aqui — aperte os filtros ou divida em campanhas por grupo."
 
 #: src/components/CreateLeadModal.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Mostrando os primeiros 500 contatos."
 msgstr "Mostrando os primeiros 500 contatos."
 
@@ -7043,6 +7671,7 @@ msgstr "Motivos de perda e radar de risco"
 msgid "Mova, atribua, etiquete ou arquive vários leads de uma vez."
 msgstr "Mova, atribua, etiquete ou arquive vários leads de uma vez."
 
+#: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Mover"
 msgstr "Mover"
@@ -7103,6 +7732,8 @@ msgstr "não acompanhados"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Não atribuído"
 msgstr "Não atribuído"
 
@@ -7138,6 +7769,10 @@ msgstr "Não disponível"
 msgid "não é cliente"
 msgstr "não é cliente"
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Não é cliente…"
+msgstr "Não é cliente…"
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não é igual a"
 msgstr "não é igual a"
@@ -7153,6 +7788,10 @@ msgstr "Não é um sistema estrangeiro traduzido. É o sistema que eu queria ter
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard)."
 msgstr "Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard)."
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Não encontramos esse item, ou você não tem acesso a ele."
+msgstr "Não encontramos esse item, ou você não tem acesso a ele."
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não está vazio"
@@ -7190,10 +7829,18 @@ msgstr "Não foi possível arquivar a conversa."
 msgid "Não foi possível arquivar o formulário."
 msgstr "Não foi possível arquivar o formulário."
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Não foi possível arquivar o lead."
+msgstr "Não foi possível arquivar o lead."
+
 #: src/components/HandoffQueue.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Não foi possível assumir a conversa. Tente de novo."
 msgstr "Não foi possível assumir a conversa. Tente de novo."
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Não foi possível atribuir o lead."
+msgstr "Não foi possível atribuir o lead."
 
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível atualizar a etapa."
@@ -7258,6 +7905,7 @@ msgstr "Não foi possível concluir a ação."
 
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/TasksPage.tsx
 msgid "Não foi possível concluir a tarefa."
 msgstr "Não foi possível concluir a tarefa."
@@ -7326,6 +7974,10 @@ msgstr "Não foi possível desfazer."
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Não foi possível despublicar o formulário."
 msgstr "Não foi possível despublicar o formulário."
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Não foi possível desvincular o contato."
+msgstr "Não foi possível desvincular o contato."
 
 #: src/components/HandoffQueue.tsx
 #: src/components/inbox/useConversationAiControls.tsx
@@ -7410,6 +8062,10 @@ msgstr "Não foi possível excluir o formulário."
 msgid "Não foi possível excluir o funil."
 msgstr "Não foi possível excluir o funil."
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Não foi possível excluir o lead."
+msgstr "Não foi possível excluir o lead."
+
 #: src/components/inbox/QuickReplies.tsx
 msgid "Não foi possível excluir."
 msgstr "Não foi possível excluir."
@@ -7480,6 +8136,10 @@ msgstr "Não foi possível limpar."
 msgid "Não foi possível mover a tarefa."
 msgstr "Não foi possível mover a tarefa."
 
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Não foi possível mover o lead."
+msgstr "Não foi possível mover o lead."
+
 #: src/components/contacts/useContactRelationChange.ts
 msgid "Não foi possível mudar o tipo do contato."
 msgstr "Não foi possível mudar o tipo do contato."
@@ -7533,9 +8193,17 @@ msgstr "Não foi possível remover o documento."
 msgid "Não foi possível remover."
 msgstr "Não foi possível remover."
 
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Não foi possível restaurar o lead."
+msgstr "Não foi possível restaurar o lead."
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Não foi possível retomar. {message}"
 msgstr "Não foi possível retomar. {message}"
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Não foi possível sair. Tente de novo."
+msgstr "Não foi possível sair. Tente de novo."
 
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Não foi possível salvar"
@@ -7549,6 +8217,10 @@ msgstr "Não foi possível salvar a ordem."
 msgid "Não foi possível salvar a publicação"
 msgstr "Não foi possível salvar a publicação"
 
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Não foi possível salvar a qualificação."
+msgstr "Não foi possível salvar a qualificação."
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Não foi possível salvar o evento."
 msgstr "Não foi possível salvar o evento."
@@ -7560,6 +8232,14 @@ msgstr "Não foi possível salvar o formulário."
 #: src/components/settings/LanguagePicker.tsx
 msgid "Não foi possível salvar o idioma. Tente de novo."
 msgstr "Não foi possível salvar o idioma. Tente de novo."
+
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+msgid "Não foi possível salvar os campos personalizados."
+msgstr "Não foi possível salvar os campos personalizados."
+
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+msgid "Não foi possível salvar os detalhes."
+msgstr "Não foi possível salvar os detalhes."
 
 #: src/components/inbox/QuickReplies.tsx
 msgid "Não foi possível salvar."
@@ -7619,6 +8299,10 @@ msgstr "Não foi possível validar a audiência."
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Não foi possível verificar agora — a conversa será criada sem confirmação"
 msgstr "Não foi possível verificar agora — a conversa será criada sem confirmação"
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Não foi possível vincular o contato."
+msgstr "Não foi possível vincular o contato."
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Não importar"
@@ -7680,7 +8364,12 @@ msgstr "Não. A IA já vem incluída no plano. A chave própria é opcional, do 
 msgid "Não. O excedente vem desligado. Você recebe aviso em {USAGE_WARN_PCT}% e 100% da franquia e vê o uso do mês em tempo real."
 msgstr "Não. O excedente vem desligado. Você recebe aviso em {USAGE_WARN_PCT}% e 100% da franquia e vê o uso do mês em tempo real."
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Não. São {dias} dias grátis, sem cartão. Se você não assinar, nada é apagado: a conta fica só para leitura e você exporta tudo quando quiser."
+msgstr "Não. São {dias} dias grátis, sem cartão. Se você não assinar, nada é apagado: a conta fica só para leitura e você exporta tudo quando quiser."
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Necessidade"
 msgstr "Necessidade"
 
@@ -7723,6 +8412,10 @@ msgstr "Nenhum campo disponível"
 msgid "Nenhum campo personalizado definido."
 msgstr "Nenhum campo personalizado definido."
 
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+msgid "Nenhum campo personalizado. Criar em Configurações"
+msgstr "Nenhum campo personalizado. Criar em Configurações"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais."
 msgstr "Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais."
@@ -7732,6 +8425,7 @@ msgid "Nenhum contato do arquivo tem telefone ou e-mail."
 msgstr "Nenhum contato do arquivo tem telefone ou e-mail."
 
 #: src/components/ContactsPage.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Nenhum contato encontrado"
 msgstr "Nenhum contato encontrado"
 
@@ -7742,6 +8436,10 @@ msgstr "Nenhum contato encontrado. Digite o telefone para um contato novo."
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Nenhum contato neste filtro."
 msgstr "Nenhum contato neste filtro."
+
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Nenhum contato vinculado"
+msgstr "Nenhum contato vinculado"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -7797,6 +8495,10 @@ msgstr "Nenhum grupo em comum"
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead ativo. Veja os arquivados abaixo."
 msgstr "Nenhum lead ativo. Veja os arquivados abaixo."
+
+#: src/components/leads/LeadsListView.tsx
+msgid "Nenhum lead encontrado"
+msgstr "Nenhum lead encontrado"
 
 #: src/components/central/MarketingTab.tsx
 msgid "Nenhum lead nem investimento no período."
@@ -7857,9 +8559,17 @@ msgstr "Nenhuma alteração encontrada"
 msgid "Nenhuma atividade encontrada"
 msgstr "Nenhuma atividade encontrada"
 
+#: src/components/leads/detail/LeadActivityTab.tsx
+msgid "Nenhuma atividade registrada ainda"
+msgstr "Nenhuma atividade registrada ainda"
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Nenhuma condição adicionada. Clique em \"Adicionar condição\" abaixo."
 msgstr "Nenhuma condição adicionada. Clique em \"Adicionar condição\" abaixo."
+
+#: src/components/leads/detail/LeadConversationTab.tsx
+msgid "Nenhuma conversa ainda. Envie uma mensagem para iniciar."
+msgstr "Nenhuma conversa ainda. Envie uma mensagem para iniciar."
 
 #: src/components/inbox/ForwardModal.tsx
 msgid "Nenhuma conversa encontrada"
@@ -7874,6 +8584,14 @@ msgstr "Nenhuma conversa no período."
 #: src/components/forms/builder/StepManager.tsx
 msgid "Nenhuma etapa criada ainda."
 msgstr "Nenhuma etapa criada ainda."
+
+#: src/components/leads/LeadsBulkActionBar.tsx
+msgid "Nenhuma etapa disponível"
+msgstr "Nenhuma etapa disponível"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Nenhuma etapa encontrada"
+msgstr "Nenhuma etapa encontrada"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
@@ -7922,6 +8640,10 @@ msgstr "Nenhuma tarefa em {selectedProjectName} ainda."
 #: src/components/TasksPage.tsx
 msgid "Nenhuma tarefa encontrada"
 msgstr "Nenhuma tarefa encontrada"
+
+#: src/components/leads/detail/LeadTasksTab.tsx
+msgid "Nenhuma tarefa para este lead"
+msgstr "Nenhuma tarefa para este lead"
 
 #: src/components/DashboardOverview.tsx
 msgid "Nenhuma tarefa sua em aberto"
@@ -7975,6 +8697,10 @@ msgstr "No Brasil, o WhatsApp virou o balcão de quase todo negócio. É por ali
 msgid "No celular"
 msgstr "No celular"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer."
+msgstr "No grupo, a IA só responde quando é mencionada. Ela consulta a agenda que você indicar e manda o flyer."
+
 #: src/components/landing/manifestoCopy.ts
 msgid "No HNBCRM a equipe é ilimitada. O preço acompanha o quanto a IA trabalhou por você no mês, e não quantas pessoas têm acesso."
 msgstr "No HNBCRM a equipe é ilimitada. O preço acompanha o quanto a IA trabalhou por você no mês, e não quantas pessoas têm acesso."
@@ -7986,6 +8712,10 @@ msgstr "No radar"
 #: src/components/landing/featuresCatalog.ts
 msgid "No Telegram"
 msgstr "No Telegram"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "No Telegram, você recebe os pedidos de ajuda e o resumo do dia, e resolve dali mesmo."
+msgstr "No Telegram, você recebe os pedidos de ajuda e o resumo do dia, e resolve dali mesmo."
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "No WhatsApp oficial só é possível enviar texto livre para quem escreveu nas últimas 24h. Para números novos, use um template ou filtre o público por \"janela aberta\"."
@@ -8003,6 +8733,7 @@ msgstr "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatá
 #: src/components/funnel/StageEditPopover.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/landing/ContactRequestForm.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Nome"
 msgstr "Nome"
 
@@ -8152,6 +8883,7 @@ msgid "Nova conversa"
 msgstr "Nova conversa"
 
 #: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/leads/LeadsBulkActionBar.tsx
 msgid "Nova etiqueta"
 msgstr "Nova etiqueta"
 
@@ -8177,6 +8909,7 @@ msgid "Nova senha é obrigatória."
 msgstr "Nova senha é obrigatória."
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/TasksPage.tsx
 #: src/components/TasksPage.tsx
 msgid "Nova tarefa"
@@ -8196,6 +8929,7 @@ msgstr "Novidades por e-mail"
 
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
+#: src/components/landing/sections/S4Data.tsx
 msgid "Novo"
 msgstr "Novo"
 
@@ -8266,6 +9000,10 @@ msgstr "Números de qualquer país"
 msgid "Números de WhatsApp"
 msgstr "Números de WhatsApp"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "números ilustrativos"
+msgstr "números ilustrativos"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "números sem conversa prévia — o maior risco"
 msgstr "números sem conversa prévia — o maior risco"
@@ -8273,6 +9011,14 @@ msgstr "números sem conversa prévia — o maior risco"
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é enviada."
 msgstr "O arquivo é lido aqui no seu aparelho. Só os contatos que você escolher vão para o CRM, e nenhuma mensagem é enviada."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O Atendente responde na hora, do jeito da sua clínica, e a recepção confirma o horário."
+msgstr "O Atendente responde na hora, do jeito da sua clínica, e a recepção confirma o horário."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O Atendente responde no primeiro minuto e já pergunta valor, prazo e financiamento."
+msgstr "O Atendente responde no primeiro minuto e já pergunta valor, prazo e financiamento."
 
 #: src/components/landing/dayInTheLife.ts
 msgid "O Atendente sugere a resposta com o horário certo. A recepção aprova com um toque."
@@ -8310,9 +9056,25 @@ msgstr "O cliente escreve em outra língua, você lê em português e a resposta
 msgid "O cliente manda do jeito que quiser: comprovante, cardápio, exame, voz."
 msgstr "O cliente manda do jeito que quiser: comprovante, cardápio, exame, voz."
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "O cliente manda o print e a IA lê. Quem confirma o pagamento é você."
+msgstr "O cliente manda o print e a IA lê. Quem confirma o pagamento é você."
+
 #: src/components/landing/manifestoCopy.ts
 msgid "O código do HNBCRM é aberto, com licença MIT. Qualquer pessoa pode ler, auditar, rodar no próprio servidor e adaptar. Cada mudança fica num histórico público, escrito em português."
 msgstr "O código do HNBCRM é aberto, com licença MIT. Qualquer pessoa pode ler, auditar, rodar no próprio servidor e adaptar. Cada mudança fica num histórico público, escrito em português."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O comprovante do Pix se perde no meio da conversa."
+msgstr "O comprovante do Pix se perde no meio da conversa."
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "O contato {contactName} continua no CRM."
+msgstr "O contato {contactName} continua no CRM."
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "O contato tem outros leads e será mantido."
+msgstr "O contato tem outros leads e será mantido."
 
 #: src/components/landing/dayInTheLife.ts
 msgid "O Copiloto resume o dia"
@@ -8334,6 +9096,14 @@ msgstr "O excedente só é cobrado se você ligar, com o teto que escolher. Valo
 msgid "O fim deve ser depois do início."
 msgstr "O fim deve ser depois do início."
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "O formulário do site cria o lead no Funil, e as boas-vindas saem no WhatsApp."
+msgstr "O formulário do site cria o lead no Funil, e as boas-vindas saem no WhatsApp."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O gestor não enxerga a operação."
+msgstr "O gestor não enxerga a operação."
+
 #: src/components/landing/manifestoCopy.ts
 msgid "O HNBCRM existe para que ninguém fique sem resposta, sem que o dono do negócio precise viver com o celular na mão."
 msgstr "O HNBCRM existe para que ninguém fique sem resposta, sem que o dono do negócio precise viver com o celular na mão."
@@ -8346,6 +9116,22 @@ msgstr "O HNBCRM nasceu no Recife, em português, pensando em clínica, consult�
 msgid "O HNBCRM para equipes que não trabalham em português."
 msgstr "O HNBCRM para equipes que não trabalham em português."
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "O hóspede escreve em outro idioma."
+msgstr "O hóspede escreve em outro idioma."
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "O lead desta conversa não existe mais. A conversa e todas as mensagens dela serão excluídas."
+msgstr "O lead desta conversa não existe mais. A conversa e todas as mensagens dela serão excluídas."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O lead do anúncio chega à noite e esfria até de manhã."
+msgstr "O lead do anúncio chega à noite e esfria até de manhã."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "O lead some depois do primeiro contato."
+msgstr "O lead some depois do primeiro contato."
+
 #: src/components/inbox/MessageTranslation.tsx
 msgid "O lead vai receber o texto exatamente como você escreveu, sem tradução."
 msgstr "O lead vai receber o texto exatamente como você escreveu, sem tradução."
@@ -8353,6 +9139,10 @@ msgstr "O lead vai receber o texto exatamente como você escreveu, sem traduçã
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ilimitado). Sem leitura, o modo seguro assume 250."
 msgstr "O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ilimitado). Sem leitura, o modo seguro assume 250."
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "O mesmo cliente falando 20 vezes no mês conta 1."
+msgstr "O mesmo cliente falando 20 vezes no mês conta 1."
 
 #: src/lib/voiceRecordingFormat.ts
 msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
@@ -8382,6 +9172,10 @@ msgstr "O preço aumenta?"
 msgid "O preço fica travado por 12 meses. Depois, o reajuste é anual, pela variação do IPCA, com aviso de 30 dias e direito de cancelar sem multa."
 msgstr "O preço fica travado por 12 meses. Depois, o reajuste é anual, pela variação do IPCA, com aviso de 30 dias e direito de cancelar sem multa."
 
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "O prospect tem verba para comprar?"
+msgstr "O prospect tem verba para comprar?"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento."
 msgstr "O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento."
@@ -8403,6 +9197,15 @@ msgstr "O que acontece quando a franquia acaba?"
 msgid "O que conta e o que não conta"
 msgstr "O que conta e o que não conta"
 
+#: src/components/landing/socialProof.ts
+msgid "O que dizem quem já usa"
+msgstr "O que dizem quem já usa"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "O que é BANT?"
+msgstr "O que é BANT?"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O que é seu continua seu, e sai com você quando quiser."
 msgstr "O que é seu continua seu, e sai com você quando quiser."
@@ -8412,12 +9215,17 @@ msgid "O que é uma pessoa atendida pela IA"
 msgstr "O que é uma pessoa atendida pela IA"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S9Faq.tsx
 msgid "O que é uma pessoa atendida pela IA?"
 msgstr "O que é uma pessoa atendida pela IA?"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "O que está esperando resposta sobe e aparece no menu."
 msgstr "O que está esperando resposta sobe e aparece no menu."
+
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "O que excluir"
+msgstr "O que excluir"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "O que ficou sem ler chega no e-mail, e o resumo do dia sai de manhã."
@@ -8426,6 +9234,10 @@ msgstr "O que ficou sem ler chega no e-mail, e o resumo do dia sai de manhã."
 #: src/components/landing/featuresCatalog.ts
 msgid "O que foi combinado com o cliente não fica na memória de ninguém."
 msgstr "O que foi combinado com o cliente não fica na memória de ninguém."
+
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "O que muda no seu dia"
+msgstr "O que muda no seu dia"
 
 #: src/components/landing/manifestoCopy.ts
 msgid "O que mudou em cada versão"
@@ -8466,6 +9278,10 @@ msgstr "O que você manda do celular também entra"
 #: src/components/landing/ContactRequestForm.tsx
 msgid "O que você precisa"
 msgstr "O que você precisa"
+
+#: src/components/landing/sections/SFeatures.tsx
+msgid "O que você precisa para atender, vender e acompanhar, sem juntar cinco ferramentas."
+msgstr "O que você precisa para atender, vender e acompanhar, sem juntar cinco ferramentas."
 
 #: src/components/landing/ContactRequestForm.tsx
 #: src/components/landing/ContactRequestForm.tsx
@@ -8576,6 +9392,7 @@ msgid "online agora"
 msgstr "online agora"
 
 #: src/components/landing/pricing/ServicesBlock.tsx
+#: src/components/landing/sections/S7Services.tsx
 msgid "Opcional"
 msgstr "Opcional"
 
@@ -8596,6 +9413,7 @@ msgid "Operador"
 msgstr "Operador"
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Orçamento"
 msgstr "Orçamento"
 
@@ -8618,6 +9436,23 @@ msgstr "Ordenar por"
 #: src/components/central/centralFormat.ts
 msgid "Orgânico"
 msgstr "Orgânico"
+
+#: src/components/layout/BottomTabBar.tsx
+msgid "Organização"
+msgstr "Organização"
+
+#: src/components/layout/AppShell.tsx
+#: src/components/layout/BottomTabBar.tsx
+msgid "Organização atual: {orgName}. Trocar ou criar organização"
+msgstr "Organização atual: {orgName}. Trocar ou criar organização"
+
+#: src/components/layout/AppShell.tsx
+msgid "Organização atual: {orgName}. Trocar ou criar organização. Há novidades em outras organizações"
+msgstr "Organização atual: {orgName}. Trocar ou criar organização. Há novidades em outras organizações"
+
+#: src/components/layout/Sidebar.tsx
+msgid "Organização: {orgName}"
+msgstr "Organização: {orgName}"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -8651,6 +9486,10 @@ msgstr "Os contatos saem do CRM só neste número."
 msgid "Os dados de uma empresa nunca aparecem para outra."
 msgstr "Os dados de uma empresa nunca aparecem para outra."
 
+#: src/components/leads/DeleteLeadDialog.tsx
+msgid "Os dados excluídos permanecem no log de auditoria."
+msgstr "Os dados excluídos permanecem no log de auditoria."
+
 #: src/components/CampaignsPage.tsx
 msgid "Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas."
 msgstr "Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas."
@@ -8658,6 +9497,10 @@ msgstr "Os destinatários e o relatório desta campanha serão apagados. As mens
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Os eventos aparecerão aqui conforme forem agendados."
 msgstr "Os eventos aparecerão aqui conforme forem agendados."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Os grupos de WhatsApp ficam parados durante a semana."
+msgstr "Os grupos de WhatsApp ficam parados durante a semana."
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Os leads criados para este contato aparecem aqui."
@@ -8721,6 +9564,10 @@ msgstr "Outros termos"
 msgid "Ouvir as respostas em áudio"
 msgstr "Ouvir as respostas em áudio"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Paciente chama às 22h e só tem resposta no dia seguinte."
+msgstr "Paciente chama às 22h e só tem resposta no dia seguinte."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Pacote de {contagemPacote} pessoas atendidas"
 msgstr "Pacote de {contagemPacote} pessoas atendidas"
@@ -8782,6 +9629,14 @@ msgstr "Para a equipe entender o objetivo"
 msgid "Para acompanhar sem barulho"
 msgstr "Para acompanhar sem barulho"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Para clínicas e equipes que atendem todo dia."
+msgstr "Para clínicas e equipes que atendem todo dia."
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Para clínicas e equipes."
+msgstr "Para clínicas e equipes."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Para clínicas, equipes comerciais, escolas e espaços de eventos."
 msgstr "Para clínicas, equipes comerciais, escolas e espaços de eventos."
@@ -8818,6 +9673,11 @@ msgstr "Para quem"
 msgid "Para quem atende sozinho ou com equipe pequena: corretor, terapeuta, consultório."
 msgstr "Para quem atende sozinho ou com equipe pequena: corretor, terapeuta, consultório."
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+#: src/components/landing/sections/S7Services.tsx
+msgid "Para quem atende sozinho ou com equipe pequena."
+msgstr "Para quem atende sozinho ou com equipe pequena."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Para quem indica, implanta ou revende o HNBCRM."
 msgstr "Para quem indica, implanta ou revende o HNBCRM."
@@ -8834,9 +9694,18 @@ msgstr "Para quem quer ver por dentro"
 msgid "Para quem tem volume e vários números, como imobiliária com um número por corretor."
 msgstr "Para quem tem volume e vários números, como imobiliária com um número por corretor."
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Para quem tem volume e vários números."
+msgstr "Para quem tem volume e vários números."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Para redes com várias unidades: clínicas, hotéis, casas de eventos."
 msgstr "Para redes com várias unidades: clínicas, hotéis, casas de eventos."
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+#: src/components/landing/sections/S7Services.tsx
+msgid "Para redes com várias unidades."
+msgstr "Para redes com várias unidades."
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Para trocar ideia"
@@ -8883,6 +9752,10 @@ msgstr "Participantes"
 #: src/components/landing/featuresCatalog.ts
 msgid "Passagem para a equipe"
 msgstr "Passagem para a equipe"
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Passo {passo}: "
+msgstr "Passo {passo}: "
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausa (min)"
@@ -8972,6 +9845,7 @@ msgid "Pedir"
 msgstr "Pedir"
 
 #: src/components/landing/pricing/ServicesBlock.tsx
+#: src/components/landing/sections/S7Services.tsx
 msgid "Pedir orçamento"
 msgstr "Pedir orçamento"
 
@@ -9024,8 +9898,13 @@ msgstr "Percentual"
 
 #: src/components/DashboardOverview.tsx
 #: src/components/funnel/StageColumn.tsx
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Perdido"
 msgstr "Perdido"
+
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "Perfis"
+msgstr "Perfis"
 
 #: src/components/landing/sections/Footer.tsx
 msgid "Perguntas"
@@ -9038,6 +9917,10 @@ msgstr "Perguntas de cliente para testar"
 #: src/components/landing/featuresCatalog.ts
 msgid "Perguntas que ficaram sem resposta"
 msgstr "Perguntas que ficaram sem resposta"
+
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Perguntas rápidas"
+msgstr "Perguntas rápidas"
 
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Perguntas sobre preço"
@@ -9179,6 +10062,10 @@ msgstr "Pode. O QR code usa uma conexão não oficial do WhatsApp, e existe risc
 msgid "Política de privacidade"
 msgstr "Política de privacidade"
 
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Pontuação"
+msgstr "Pontuação"
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Pontuação de influência (0 a 100)"
@@ -9219,6 +10106,10 @@ msgstr "Por isso, aqui a IA é um membro do time. Tem nome, tem função, tem pe
 #: src/components/central/MarketingTab.tsx
 msgid "Por origem e campanha"
 msgstr "Por origem e campanha"
+
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "Por perfil"
+msgstr "Por perfil"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Por que a IA respondeu isso"
@@ -9286,6 +10177,7 @@ msgid "Postar nas salas monitoradas"
 msgstr "Postar nas salas monitoradas"
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Prazo"
 msgstr "Prazo"
 
@@ -9309,9 +10201,21 @@ msgstr "Precisa da permissão de editar todos os leads. Quem for Lead entra só 
 msgid "Precisa de algum destes?"
 msgstr "Precisa de algum destes?"
 
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Preciso de cartão?"
+msgstr "Preciso de cartão?"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Preciso ter chave de IA própria?"
 msgstr "Preciso ter chave de IA própria?"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Preço"
+msgstr "Preço"
+
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Preço em 20 segundos"
+msgstr "Preço em 20 segundos"
 
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Preço mensal"
@@ -9374,6 +10278,10 @@ msgstr "Primeira etapa"
 msgid "Primeira mensagem (opcional)"
 msgstr "Primeira mensagem (opcional)"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Primeira resposta"
+msgstr "Primeira resposta"
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Primeiro disparo"
 msgstr "Primeiro disparo"
@@ -9386,6 +10294,8 @@ msgstr "Primeiro nome"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Prioridade"
 msgstr "Prioridade"
 
@@ -9546,6 +10456,10 @@ msgstr "Publicação retomada"
 msgid "Publicações programadas"
 msgstr "Publicações programadas"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Publicações programadas nos grupos, com texto seu ou mensagem do dia escrita pela IA, com aprovação se você quiser. Só na conexão por QR code."
+msgstr "Publicações programadas nos grupos, com texto seu ou mensagem do dia escrita pela IA, com aprovação se você quiser. Só na conexão por QR code."
+
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
@@ -9589,9 +10503,25 @@ msgstr "Pular este horário"
 msgid "QR code do grupo do WhatsApp"
 msgstr "QR code do grupo do WhatsApp"
 
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "QR code ou API oficial"
+msgstr "QR code ou API oficial"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "qualidade {nivelQualidade}"
 msgstr "qualidade {nivelQualidade}"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Qualificação"
+msgstr "Qualificação"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Qualificação atualizada"
+msgstr "Qualificação atualizada"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Qualificado"
+msgstr "Qualificado"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -9630,6 +10560,10 @@ msgstr "Quando a conversa pede gente, a IA chama a equipe e entrega o resumo pro
 msgid "Quando a franquia acaba"
 msgstr "Quando a franquia acaba"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Quando a IA não sabe, ela passa para a recepção com o resumo da conversa pronto."
+msgstr "Quando a IA não sabe, ela passa para a recepção com o resumo da conversa pronto."
+
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Quando alguém preencher o formulário, as submissões aparecerão aqui."
 msgstr "Quando alguém preencher o formulário, as submissões aparecerão aqui."
@@ -9645,6 +10579,10 @@ msgstr "Quando o cliente fala por áudio, a IA pode responder por áudio."
 #: src/components/landing/sections/S3Team.tsx
 msgid "Quando o cliente manda áudio, a IA pode responder em áudio (só na conexão por QR code)."
 msgstr "Quando o cliente manda áudio, a IA pode responder em áudio (só na conexão por QR code)."
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Quando o seu caso não cabe num pacote."
+msgstr "Quando o seu caso não cabe num pacote."
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Quando um sinal de risco aparece a campanha pausa sozinha e avisa você. O que derruba um número é bloqueio e denúncia, então taxa de resposta e de entrega valem mais que qualquer delay."
@@ -9727,6 +10665,10 @@ msgstr "Quem já está fora do CRM neste número é pulado na importação."
 msgid "Quem mudou o quê e quando, pessoa ou IA."
 msgstr "Quem mudou o quê e quando, pessoa ou IA."
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Quem pediu orçamento some, e ninguém lembra de voltar a falar."
+msgstr "Quem pediu orçamento some, e ninguém lembra de voltar a falar."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Quem pediu para sair, sai"
 msgstr "Quem pediu para sair, sai"
@@ -9735,9 +10677,17 @@ msgstr "Quem pediu para sair, sai"
 msgid "Quem respondeu virou conversa — trate no inbox, não em massa."
 msgstr "Quem respondeu virou conversa — trate no inbox, não em massa."
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Quem se inscreve pelo site fica sem resposta."
+msgstr "Quem se inscreve pelo site fica sem resposta."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Quem trabalha em mais de uma empresa troca de uma para outra sem sair."
 msgstr "Quem trabalha em mais de uma empresa troca de uma para outra sem sair."
+
+#: src/components/landing/sections/S7bSocialProof.tsx
+msgid "Quem usa"
+msgstr "Quem usa"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -9749,10 +10699,13 @@ msgstr "Quem vai receber"
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Quente"
 msgstr "Quente"
 
 #: src/components/landing/pricing/ServicesBlock.tsx
+#: src/components/landing/sections/S7Services.tsx
 msgid "Quer que a gente monte junto?"
 msgstr "Quer que a gente monte junto?"
 
@@ -9909,6 +10862,10 @@ msgstr "Rede com 11 unidades"
 msgid "Rede com 4 unidades"
 msgstr "Rede com 4 unidades"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Rede com várias unidades"
+msgstr "Rede com várias unidades"
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Redefinindo…"
 msgstr "Redefinindo…"
@@ -10001,6 +10958,10 @@ msgstr "Remover opção {opt}"
 #: src/components/inbox/MessageActionsBar.tsx
 msgid "Remover reação {emoji}"
 msgstr "Remover reação {emoji}"
+
+#: src/components/leads/LeadsBulkActionBar.tsx
+msgid "Remover responsável"
+msgstr "Remover responsável"
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Remover tag {tag}"
@@ -10099,6 +11060,7 @@ msgstr "Responsáveis"
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/central/ServiceTab.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Responsável"
 msgstr "Responsável"
 
@@ -10159,6 +11121,10 @@ msgstr "Respostas rápidas"
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Restaurar {selectedCount} leads?"
 msgstr "Restaurar {selectedCount} leads?"
+
+#: src/components/leads/detail/LeadActionsMenu.tsx
+msgid "Restaurar lead"
+msgstr "Restaurar lead"
 
 #: src/components/funnel/useFunnelBulkActions.ts
 msgid "Restaurar leads"
@@ -10295,6 +11261,11 @@ msgstr "Saber em que pé está cada cliente, sem planilha."
 msgid "Sai só nos dias e horas que você definir, na velocidade segura para o seu número."
 msgstr "Sai só nos dias e horas que você definir, na velocidade segura para o seu número."
 
+#: src/components/layout/AuthLayout.tsx
+#: src/components/layout/BottomTabBar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
+#: src/components/layout/Sidebar.tsx
 #: src/SignOutButton.tsx
 msgid "Sair"
 msgstr "Sair"
@@ -10324,6 +11295,9 @@ msgid "Salvando..."
 msgstr "Salvando..."
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+#: src/components/leads/detail/LeadQualificationBlock.tsx
 msgid "Salvando…"
 msgstr "Salvando…"
 
@@ -10338,6 +11312,14 @@ msgstr "Salvar"
 msgid "Salvar alterações"
 msgstr "Salvar alterações"
 
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+msgid "Salvar campos"
+msgstr "Salvar campos"
+
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+msgid "Salvar detalhes"
+msgstr "Salvar detalhes"
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Salvar Divisão"
 msgstr "Salvar Divisão"
@@ -10349,6 +11331,10 @@ msgstr "Salvar formulário"
 #: src/components/ManageStagesModal.tsx
 msgid "Salvar ordem"
 msgstr "Salvar ordem"
+
+#: src/components/leads/detail/LeadQualificationBlock.tsx
+msgid "Salvar qualificação"
+msgstr "Salvar qualificação"
 
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Salvar rascunho"
@@ -10386,9 +11372,17 @@ msgstr "Scroll"
 msgid "Se ninguém aprovar a tempo"
 msgstr "Se ninguém aprovar a tempo"
 
+#: src/components/layout/HelpModal.tsx
+msgid "Se o app estiver fora do ar, escreva para <0>{fallbackEmail}</0>"
+msgstr "Se o app estiver fora do ar, escreva para <0>{fallbackEmail}</0>"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
 msgstr "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Se o número cair, os administradores recebem aviso na hora e as campanhas daquele número param sozinhas."
+msgstr "Se o número cair, os administradores recebem aviso na hora e as campanhas daquele número param sozinhas."
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Se passar de {limiteUpgrade} pessoas por mês, o <0>{nomeUpgrade}</0> passa a sair mais barato."
@@ -10413,6 +11407,10 @@ msgstr "Seções da página"
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 msgid "Seções do contato"
 msgstr "Seções do contato"
+
+#: src/components/leads/detail/LeadDetailPanel.tsx
+msgid "Seções do lead"
+msgstr "Seções do lead"
 
 #: src/components/central/CentralPage.tsx
 msgid "Seções do painel"
@@ -10466,6 +11464,11 @@ msgstr "Selecionar {displayName}"
 msgid "Selecionar {nomeSelecao}"
 msgstr "Selecionar {nomeSelecao}"
 
+#: src/components/leads/LeadsListView.tsx
+#: src/components/leads/LeadsListView.tsx
+msgid "Selecionar {titulo}"
+msgstr "Selecionar {titulo}"
+
 #: src/components/ContactsPage.tsx
 msgid "Selecionar contatos"
 msgstr "Selecionar contatos"
@@ -10495,6 +11498,10 @@ msgstr "Selecionar todos desta página"
 msgid "Selecionar todos os elegíveis"
 msgstr "Selecionar todos os elegíveis"
 
+#: src/components/leads/LeadsListView.tsx
+msgid "Selecionar todos os leads"
+msgstr "Selecionar todos os leads"
+
 #: src/components/CustomFieldsRenderer.tsx
 msgid "Selecionar..."
 msgstr "Selecionar..."
@@ -10516,6 +11523,14 @@ msgstr "Selecione um contato."
 msgid "Selecione um contato…"
 msgstr "Selecione um contato…"
 
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Selecione um funil"
+msgstr "Selecione um funil"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Selecione um funil acima"
+msgstr "Selecione um funil acima"
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Selecione um membro"
 msgstr "Selecione um membro"
@@ -10523,6 +11538,10 @@ msgstr "Selecione um membro"
 #: src/components/Inbox.tsx
 msgid "Selecione uma conversa para ver as mensagens"
 msgstr "Selecione uma conversa para ver as mensagens"
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Selecione uma organização para começar"
+msgstr "Selecione uma organização para começar"
 
 #: src/components/LeadDocuments.tsx
 msgid "Selecione..."
@@ -10559,6 +11578,10 @@ msgstr "Sem código do país, assumimos +{defaultDial} ({defaultCountryName}). P
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Sem código do país, assumimos +{defaultDial}. Para outro país, digite com +, ex.: +1 212 555 1234."
 msgstr "Sem código do país, assumimos +{defaultDial}. Para outro país, digite com +, ex.: +1 212 555 1234."
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Sem conectar número"
+msgstr "Sem conectar número"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "sem contato"
@@ -10611,6 +11634,10 @@ msgstr "Sem departamento"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Sem duplicata"
 msgstr "Sem duplicata"
+
+#: src/components/leads/detail/LeadOwnerStageBlock.tsx
+msgid "Sem etapa"
+msgstr "Sem etapa"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Sem etiquetas"
@@ -10678,8 +11705,13 @@ msgstr "sem nome"
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/NewConversationModal.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Sem nome"
 msgstr "Sem nome"
+
+#: src/components/leads/detail/LeadCustomFieldsBlock.tsx
+msgid "Sem opções configuradas."
+msgstr "Sem opções configuradas."
 
 #: src/components/central/centralFormat.ts
 msgid "Sem origem"
@@ -10814,6 +11846,7 @@ msgid "Seus dados"
 msgstr "Seus dados"
 
 #: src/components/landing/featuresCatalog.ts
+#: src/components/landing/socialProof.ts
 msgid "Seus dados são seus"
 msgstr "Seus dados são seus"
 
@@ -10929,6 +11962,7 @@ msgid "Só quem tem permissão total em campanhas pode desligar."
 msgstr "Só quem tem permissão total em campanhas pode desligar."
 
 #: src/components/landing/pricing/ServicesBlock.tsx
+#: src/components/landing/sections/S7Services.tsx
 msgid "Sob orçamento"
 msgstr "Sob orçamento"
 
@@ -11061,6 +12095,7 @@ msgid "Suporte"
 msgstr "Suporte"
 
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S6PriceSummary.tsx
 msgid "Suporte prioritário"
 msgstr "Suporte prioritário"
 
@@ -11106,6 +12141,7 @@ msgstr "Tarefa cancelada"
 
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/TasksPage.tsx
 msgid "Tarefa concluída"
 msgstr "Tarefa concluída"
@@ -11126,10 +12162,15 @@ msgstr "Tarefa excluída"
 msgid "Tarefa ligada ao lead"
 msgstr "Tarefa ligada ao lead"
 
+#: src/components/leads/detail/LeadDetailPanel.tsx
 #: src/components/TasksPage.tsx
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Tarefas"
 msgstr "Tarefas"
+
+#: src/components/leads/detail/LeadTasksTab.tsx
+msgid "Tarefas ({totalTarefas})"
+msgstr "Tarefas ({totalTarefas})"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Tarefas e agenda"
@@ -11161,6 +12202,7 @@ msgstr "Taxa de spam"
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
+#: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Telefone"
 msgstr "Telefone"
 
@@ -11246,6 +12288,8 @@ msgstr "Tema"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Temperatura"
 msgstr "Temperatura"
 
@@ -11341,6 +12385,10 @@ msgstr "Tente selecionar outro filtro de status."
 msgid "Terapeuta"
 msgstr "Terapeuta"
 
+#: src/components/landing/sections/S4Data.tsx
+msgid "Terapeuta e autônomo"
+msgstr "Terapeuta e autônomo"
+
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Terceiros, sem margem nossa"
 msgstr "Terceiros, sem margem nossa"
@@ -11369,6 +12417,10 @@ msgstr "Termos"
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Termos aceitos"
 msgstr "Termos aceitos"
+
+#: src/components/landing/sections/S5HowItStarts.tsx
+msgid "Teste a sua IA."
+msgstr "Teste a sua IA."
 
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Teste A/B: <0>{experimentName}</0>"
@@ -11533,6 +12585,8 @@ msgstr "Tirando {tirados} de {totalTelefones}…"
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Título"
 msgstr "Título"
 
@@ -11568,6 +12622,10 @@ msgstr "Título do lead…"
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Título é obrigatório"
 msgstr "Título é obrigatório"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Toda hora alguém pergunta a data do próximo encontro."
+msgstr "Toda hora alguém pergunta a data do próximo encontro."
 
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -11666,6 +12724,10 @@ msgstr "Todos os tipos"
 #: src/components/CreateViewModal.tsx
 msgid "Toggle compartilhamento"
 msgstr "Toggle compartilhamento"
+
+#: src/components/landing/sections/S9Faq.tsx
+msgid "Toque em Assumir e a IA para naquela conversa. Depois, se quiser, devolva para ela com uma instrução, como \"o Pix é este\". Ela segue de onde parou."
+msgstr "Toque em Assumir e a IA para naquela conversa. Depois, se quiser, devolva para ela com uma instrução, como \"o Pix é este\". Ela segue de onde parou."
 
 #: src/components/central/UnitsTab.tsx
 msgid "Toque no título da coluna para ordenar"
@@ -11796,7 +12858,12 @@ msgstr "Transfira conversas entre setores e acompanhe cada unidade."
 msgid "Treinamento"
 msgstr "Treinamento"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Treinamento da equipe"
+msgstr "Treinamento da equipe"
+
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S7Services.tsx
 msgid "Treinamento por equipe"
 msgstr "Treinamento por equipe"
 
@@ -11822,6 +12889,14 @@ msgstr "Tudo"
 msgid "Tudo do Express"
 msgstr "Tudo do Express"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Tudo do Express, com mais de um fluxo de atendimento"
+msgstr "Tudo do Express, com mais de um fluxo de atendimento"
+
+#: src/components/landing/sections/SFeatures.tsx
+msgid "Tudo num lugar só"
+msgstr "Tudo num lugar só"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Tudo o que a IA manda passa por uma checagem. Ela nunca confirma pagamento sozinha."
 msgstr "Tudo o que a IA manda passa por uma checagem. Ela nunca confirma pagamento sozinha."
@@ -11829,6 +12904,10 @@ msgstr "Tudo o que a IA manda passa por uma checagem. Ela nunca confirma pagamen
 #: src/components/landing/featuresCatalog.ts
 msgid "Tudo o que a tela faz, com chave e permissão por rota."
 msgstr "Tudo o que a tela faz, com chave e permissão por rota."
+
+#: src/components/layout/HelpModal.tsx
+msgid "Tutorial do atendente"
+msgstr "Tutorial do atendente"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Última atividade"
@@ -11863,6 +12942,14 @@ msgstr "Últimos 7 dias"
 msgid "Um CRM guarda o que um negócio tem de mais valioso: a relação com os clientes. Agora some a isso uma IA que conversa com eles. Você tem o direito de saber como isso funciona por dentro."
 msgstr "Um CRM guarda o que um negócio tem de mais valioso: a relação com os clientes. Agora some a isso uma IA que conversa com eles. Você tem o direito de saber como isso funciona por dentro."
 
+#: src/components/landing/socialProof.ts
+msgid "Um dia com o HNBCRM"
+msgstr "Um dia com o HNBCRM"
+
+#: src/components/landing/sections/S7bSocialProof.tsx
+msgid "Um dia de exemplo"
+msgstr "Um dia de exemplo"
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Um e-mail quando sair coisa nova: o que mudou, por que mudou e como usar. Só quando valer o seu tempo."
 msgstr "Um e-mail quando sair coisa nova: o que mudou, por que mudou e como usar. Só quando valer o seu tempo."
@@ -11882,6 +12969,10 @@ msgstr "Um número de WhatsApp, ou uma conta de Instagram ou de Messenger conect
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Um número por linha — opcionalmente <0>telefone, nome</0>"
 msgstr "Um número por linha — opcionalmente <0>telefone, nome</0>"
+
+#: src/components/landing/sections/S7Services.tsx
+msgid "Um treinamento com a sua equipe"
+msgstr "Um treinamento com a sua equipe"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Um treinamento da equipe"
@@ -11915,6 +13006,10 @@ msgstr "Uma publicação só pode ir para grupos que o CRM acompanha. Comece a a
 msgid "Uma semana de ajustes"
 msgstr "Uma semana de ajustes"
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Uma semana de ajustes depois de ligar"
+msgstr "Uma semana de ajustes depois de ligar"
+
 #: src/components/central/CentralPage.tsx
 #: src/components/central/UnitsTab.tsx
 #: src/components/landing/pricing/pricingCopy.ts
@@ -11924,6 +13019,10 @@ msgstr "Unidade"
 #: src/components/central/adSpendCsv.ts
 msgid "Unidade \"{unitRaw}\" não encontrada"
 msgstr "Unidade \"{unitRaw}\" não encontrada"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Unidade e departamento em cada conversa, com fila e transferência com nota."
+msgstr "Unidade e departamento em cada conversa, com fila e transferência com nota."
 
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Unidade: {unitName}"
@@ -11948,6 +13047,9 @@ msgstr "Unidades em implantação"
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Urgente"
 msgstr "Urgente"
 
@@ -12000,6 +13102,8 @@ msgstr "Usuários"
 
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/pricing/pricingCopy.ts
+#: src/components/landing/sections/S6PriceSummary.tsx
+#: src/components/landing/socialProof.ts
 msgid "Usuários ilimitados"
 msgstr "Usuários ilimitados"
 
@@ -12040,6 +13144,8 @@ msgstr "valor"
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/leads/detail/LeadBasicsBlock.tsx
+#: src/components/leads/LeadsListView.tsx
 msgid "Valor"
 msgstr "Valor"
 
@@ -12224,6 +13330,10 @@ msgstr "Ver o que foi enviado"
 msgid "Ver o que será enviado"
 msgstr "Ver o que será enviado"
 
+#: src/components/landing/sections/S4Profiles.tsx
+msgid "Ver o que vem depois"
+msgstr "Ver o que vem depois"
+
 #: src/lib/translationRules.ts
 msgid "Ver original"
 msgstr "Ver original"
@@ -12234,9 +13344,17 @@ msgstr "Ver original"
 msgid "Ver submissões"
 msgstr "Ver submissões"
 
+#: src/components/landing/sections/S6PriceSummary.tsx
+msgid "Ver tabela completa"
+msgstr "Ver tabela completa"
+
 #: src/components/DashboardOverview.tsx
 msgid "Ver todas"
 msgstr "Ver todas"
+
+#: src/components/landing/sections/SFeatures.tsx
+msgid "Ver todas as funcionalidades"
+msgstr "Ver todas as funcionalidades"
 
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Ver todos no calendário"
@@ -12291,6 +13409,10 @@ msgstr "Vídeo do cabeçalho"
 msgid "Vinculado a"
 msgstr "Vinculado a"
 
+#: src/components/leads/detail/LeadContactBlock.tsx
+msgid "Vincular contato"
+msgstr "Vincular contato"
+
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactRelationField.tsx
 msgid "Virar lead"
@@ -12312,6 +13434,10 @@ msgstr "Visão"
 #: src/components/central/CentralPage.tsx
 msgid "Visão geral"
 msgstr "Visão geral"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Visita marcada"
+msgstr "Visita marcada"
 
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -12368,9 +13494,25 @@ msgstr "Você entra, a IA para naquela conversa e o lead fica com você."
 msgid "Você escreveu"
 msgstr "Você escreveu"
 
+#: src/components/layout/AuthLayout.tsx
+msgid "Você foi adicionado à organização \"{orgNome}\""
+msgstr "Você foi adicionado à organização \"{orgNome}\""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Você liga se quiser"
 msgstr "Você liga se quiser"
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Você não sabe em que pé está cada lead."
+msgstr "Você não sabe em que pé está cada lead."
+
+#: src/components/layout/OpenLinkPage.tsx
+msgid "Você não tem acesso a essa organização."
+msgstr "Você não tem acesso a essa organização."
+
+#: src/components/layout/AuthLayout.tsx
+msgid "Você não tem mais acesso à organização \"{orgNome}\"."
+msgstr "Você não tem mais acesso à organização \"{orgNome}\"."
 
 #: src/components/Settings.tsx
 msgid "Você não tem permissão para acessar as configurações."
@@ -12428,9 +13570,17 @@ msgstr "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} di
 msgid "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} dias que faltam no ciclo. A próxima cobrança continua em {next}, já com o valor novo de {novoValor}."
 msgstr "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} dias que faltam no ciclo. A próxima cobrança continua em {next}, já com o valor novo de {novoValor}."
 
+#: src/components/landing/sections/S7Services.tsx
+msgid "Você pode fazer tudo sozinho, conversando com o Copiloto. Se preferir alguém do lado, a implantação é à parte e pode ser parcelada em até {parcelas} vezes."
+msgstr "Você pode fazer tudo sozinho, conversando com o Copiloto. Se preferir alguém do lado, a implantação é à parte e pode ser parcelada em até {parcelas} vezes."
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Você pode salvar o rascunho, mas só quem tem permissão total em Campanhas consegue lançar. Peça a um administrador."
 msgstr "Você pode salvar o rascunho, mas só quem tem permissão total em Campanhas consegue lançar. Peça a um administrador."
+
+#: src/components/landing/sections/S4Data.tsx
+msgid "Você só vê o que ficou pendente quando abre o computador."
+msgstr "Você só vê o que ficou pendente quando abre o computador."
 
 #: src/components/inbox/ContactSearchResults.tsx
 #: src/components/inbox/ConversationListItem.tsx

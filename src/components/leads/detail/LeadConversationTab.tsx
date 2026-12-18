@@ -13,6 +13,8 @@ import {
   ConversationInteractionProvider,
   useInteractionState,
 } from "@/components/inbox/conversationInteraction";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface LeadConversationTabProps {
   leadId: Id<"leads">;
@@ -62,11 +64,12 @@ export function LeadConversationTab({ leadId, organizationId }: LeadConversation
         <div className="shrink-0 border-b border-border bg-surface-raised px-4 py-2">
           <Select
             size="sm"
-            aria-label="Conversa do lead"
+            aria-label={t`Conversa do lead`}
             value={selected._id}
             onValueChange={setChosenId}
             options={leadConversations.map((c) => ({
               value: c._id,
+              // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
               label: `${channelLabel(c.channel)} · ${formatDate(c.lastMessageAt ?? c.createdAt)}`,
             }))}
           />
@@ -108,7 +111,7 @@ function LeadConversation({
         />
       ) : (
         <div className="flex-1 min-h-0 flex items-center justify-center p-4 text-center text-text-muted text-sm">
-          Nenhuma conversa ainda. Envie uma mensagem para iniciar.
+          <Trans>Nenhuma conversa ainda. Envie uma mensagem para iniciar.</Trans>
         </div>
       )}
       <Composer
