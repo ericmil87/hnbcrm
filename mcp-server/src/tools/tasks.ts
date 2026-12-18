@@ -52,7 +52,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
-    { destructiveHint: false },
+    { title: "Create task", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async ({ idempotencyKey, ...args }) => {
       try {
         // Dates go as received: the server converts them (organization timezone when there is no offset).
@@ -119,7 +119,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Pagination cursor from previous response"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List tasks", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -150,7 +150,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     {
       id: z.string().describe("The task ID to retrieve"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get task", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get("/api/v1/tasks/get", { id: args.id });
@@ -197,7 +197,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Replace the whole checklist (send every item, including the unchanged ones)"),
     },
-    { destructiveHint: false },
+    { title: "Update task", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         // Dates go as received: the server converts them.
@@ -215,7 +215,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     {
       taskId: z.string().describe("ID of the task to complete"),
     },
-    { destructiveHint: false },
+    { title: "Complete task", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/tasks/complete", args);
@@ -232,7 +232,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     {
       taskId: z.string().describe("ID of the task to delete"),
     },
-    { destructiveHint: true },
+    { title: "Delete task", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/tasks/delete", args);
@@ -252,7 +252,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Maximum number of tasks to return"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List my tasks", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -274,7 +274,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .number()
         .describe("New time to surface the task (unix milliseconds)"),
     },
-    { destructiveHint: false },
+    { title: "Snooze task", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/tasks/snooze", args);
@@ -292,7 +292,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       taskId: z.string().describe("ID of the task to comment on"),
       content: z.string().describe("Comment text"),
     },
-    { destructiveHint: false },
+    { title: "Add task comment", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/tasks/comments/add", args);
@@ -309,7 +309,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
     {
       taskId: z.string().describe("ID of the task to get comments for"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List task comments", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get("/api/v1/tasks/comments", {
@@ -332,7 +332,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Maximum number of results to return"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Search tasks", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         // The API reads `q` (not `query`).
@@ -358,7 +358,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Bulk action to perform (default: 'complete')"),
     },
-    { destructiveHint: false },
+    { title: "Bulk complete tasks", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/tasks/bulk", {
@@ -382,7 +382,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Team member ID (human or AI) to assign to; omit to clear the assignee"),
     },
-    { destructiveHint: false },
+    { title: "Assign task", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/tasks/assign", args));
@@ -399,7 +399,7 @@ export function registerTaskTools(server: McpServer, client: HnbCrmClient) {
       limit: z.number().int().min(1).max(500).optional().describe("Maximum results (default 200, max 500)"),
       cursor: z.string().optional().describe("Opaque nextCursor from the previous response (do not build or edit it)"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List overdue tasks", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};

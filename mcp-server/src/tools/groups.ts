@@ -71,7 +71,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Also list groups the number has left or been removed from"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List groups", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -88,7 +88,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
     "crm_get_group",
     "Get one WhatsApp group with its full participant list (name from PushName, phone, LID, admin flags, linked contact when the phone is already a contact), the AI policy for the room, the group settings and the media download policy (mediaPolicy/effectiveMedia, v0.62 — per media type: all, mentions-only, or off). Requires inbox:view_own.",
     { groupChatId: z.string().describe("Group ID (from crm_list_groups)") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get group", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(
@@ -121,7 +121,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the key a previous call reported to repeat the SAME send safely; omitted = a new key per call"),
     },
-    { destructiveHint: false, openWorldHint: true },
+    { title: "Send group message", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async ({ idempotencyKey: givenKey, ...body }) => {
       const idempotencyKey = sendIdempotencyKey(givenKey);
       try {
@@ -139,7 +139,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       status: z.enum(["draft", "active", "paused", "ended"]).optional(),
       channelConfigId: z.string().optional(),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List group posts", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -156,7 +156,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
     "crm_get_group_post",
     "Get a scheduled group post: targets, schedule, content (message library or AI prompt), stats and any text waiting for approval. Requires campaigns:view.",
     { groupPostId: z.string() },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get group post", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(
@@ -177,7 +177,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       schedule: postSchedule,
       content: postContent,
     },
-    { destructiveHint: false },
+    { title: "Create group post", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/group-posts/create", args));
@@ -191,7 +191,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
     "crm_pause_group_post",
     "Pause an active scheduled group post — publishing stops immediately and it can be activated again later. Requires campaigns:manage.",
     { groupPostId: z.string(), reason: z.string().optional() },
-    { destructiveHint: false },
+    { title: "Pause group post", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/group-posts/pause", args));
@@ -208,7 +208,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       groupPostId: z.string(),
       editedText: z.string().optional().describe("Publish this text instead of the generated one"),
     },
-    { destructiveHint: false },
+    { title: "Approve group post", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/group-posts/approve", args));
@@ -225,7 +225,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       groupChatId: z.string().describe("Group ID (from crm_list_groups)"),
       limit: z.number().int().min(1).max(200).optional().describe("Maximum messages (default 50, max 200)"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get group messages", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = { groupChatId: args.groupChatId };
@@ -245,7 +245,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       monitored: z.boolean().describe("true = follow (ingest messages), false = stop following (deletes participant list)"),
       confirm: z.literal(true).optional().describe("Required (true) when monitored is false"),
     },
-    { destructiveHint: true },
+    { title: "Set group monitoring", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         if (!args.monitored && args.confirm !== true) {
@@ -265,7 +265,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
     "crm_sync_groups",
     "Refresh the list of WhatsApp groups of one bridge channel from the phone (new groups appear, left groups are flagged). It does not start following any group. Requires settings:manage.",
     { channelConfigId: z.string().describe("WhatsApp channel (number) to sync") },
-    { destructiveHint: false },
+    { title: "Sync groups", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/groups/sync", args));
@@ -285,7 +285,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       schedule: postSchedule.optional(),
       content: postContent.optional(),
     },
-    { destructiveHint: false },
+    { title: "Update group post", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/group-posts/update", args));
@@ -303,7 +303,7 @@ export function registerGroupTools(server: McpServer, client: HnbCrmClient) {
       reason: z.string().optional().describe("Why it was rejected"),
       confirm: z.literal(true).describe("Must be true: confirms discarding the pending text"),
     },
-    { destructiveHint: true },
+    { title: "Reject group post", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         const { confirm: _confirm, ...body } = args;

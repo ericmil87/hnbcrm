@@ -5,7 +5,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ## [Unreleased]
 
 
-### Segurança: limite de envios no formulário público
+### MCP pronto para os diretórios de conectores
 
-- **O que acontecia:** o formulário público aceitava envios sem limite. Alguém podia mandar milhares de envios num formulário (cada um vira lead, atividade e e-mail para a equipe) ou digitar o e-mail de outra pessoa várias vezes num formulário com confirmação ligada e lotar a caixa dela com e-mails do HNBCRM.
-- **Agora:** cada endereço de internet pode enviar até 60 vezes por hora no mesmo formulário; acima disso a pessoa vê "Muitos envios em pouco tempo. Tente de novo mais tarde." e nada é gravado. O e-mail de confirmação vai no máximo 3 vezes por dia para o mesmo endereço, somando todos os formulários; o envio continua valendo, só a confirmação extra deixa de sair. Quem preenche normalmente não percebe diferença.
+- **Toda ferramenta do MCP tem nome legível e dicas de comportamento:** as 117 ferramentas ganharam um título (por exemplo "Send message", "Delete lead") e dizem de forma explícita se só leem, se apagam algo e se falam com alguém fora do CRM. Claude, ChatGPT e outros clientes usam isso para pedir confirmação antes de enviar mensagem ao cliente ou excluir dados, e os diretórios de conectores exigem essas marcações. Um teste de build impede ferramenta nova sem elas.
+
+### Eventos: lista única, eventos novos, feed para puxar e sincronização

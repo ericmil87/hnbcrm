@@ -19,7 +19,7 @@ export function registerEventTools(server: McpServer, client: HnbCrmClient) {
         .describe("Only these event names (from crm_list_event_types). Omit for every type your key can read"),
       limit: z.number().int().min(1).max(200).optional().describe("Events per call (default 50, max 200)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Poll events", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -37,7 +37,7 @@ export function registerEventTools(server: McpServer, client: HnbCrmClient) {
     "crm_list_event_types",
     "List every CRM event name (webhooks and the crm_poll_events feed) with its area, description, piiFields (fields carrying phone/e-mail, masked in the feed), feed (false = webhook only), optIn (true = a webhook only receives it when it lists the name; \"*\" does not include it) and readable (whether this API key can read it in the feed). Use it to pick the types for crm_poll_events or for a webhook subscription.",
     {},
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "List event types", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async () => {
       try {
         return successResult(await client.get("/api/v1/events/types"));

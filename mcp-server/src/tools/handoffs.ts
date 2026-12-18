@@ -26,7 +26,7 @@ export function registerHandoffTools(
         .optional()
         .describe("Suggested next steps for the human"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Request handoff", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/handoff", args);
       return {
@@ -52,7 +52,7 @@ export function registerHandoffTools(
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "List handoffs", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
       if (args.cursor) params.cursor = args.cursor;
@@ -74,7 +74,7 @@ export function registerHandoffTools(
       handoffId: z.string().describe("ID of the handoff to accept"),
       notes: z.string().optional().describe("Notes about accepting the handoff"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Accept handoff", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/handoffs/accept", args);
       return {
@@ -90,7 +90,7 @@ export function registerHandoffTools(
       handoffId: z.string().describe("ID of the handoff to reject"),
       notes: z.string().optional().describe("Reason for rejecting the handoff"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Reject handoff", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/handoffs/reject", args);
       return {

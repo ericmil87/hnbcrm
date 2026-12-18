@@ -53,7 +53,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       limit: z.number().int().min(1).max(500).optional().describe("Page size (max 500)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List contacts", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -75,7 +75,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
     {
       contactId: z.string().describe("The contact ID to retrieve"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get contact", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get("/api/v1/contacts/get", { id: args.contactId });
@@ -93,7 +93,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       phone: z.string().optional().describe("Phone number in any format"),
       email: z.string().optional().describe("E-mail address (case-insensitive)"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Find contact", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       if (!args.phone && !args.email) {
         return errorResult(new Error("Pass phone, email or both"));
@@ -123,7 +123,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
-    { destructiveHint: false },
+    { title: "Create contact", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async ({ idempotencyKey, ...args }) => {
       try {
         const result = await client.post("/api/v1/contacts/create", args, createWriteOptions(idempotencyKey));
@@ -146,7 +146,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Contact type: customer (lead), personal, team, supplier, partner, automated; null clears (not classified = treated as customer: on a non-customer contact this restores or CREATES a lead)"),
     },
-    { destructiveHint: false, idempotentHint: true },
+    { title: "Update contact", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/contacts/update", args);
@@ -166,7 +166,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       source: z.string().describe("Source of the enrichment data (e.g. 'linkedin', 'web_research', 'manual')"),
       confidence: z.number().min(0).max(1).optional().describe("Confidence score from 0 to 1"),
     },
-    { destructiveHint: false },
+    { title: "Enrich contact", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.post("/api/v1/contacts/enrich", args);
@@ -183,7 +183,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
     {
       contactId: z.string().describe("The contact ID to check for gaps"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get missing contact fields", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get("/api/v1/contacts/gaps", { id: args.contactId });
@@ -201,7 +201,7 @@ export function registerContactTools(server: McpServer, client: HnbCrmClient) {
       query: z.string().describe("Search text to match against contact fields"),
       limit: z.number().optional().describe("Maximum results to return (default 20, max 100)"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Search contacts", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = { q: args.query };

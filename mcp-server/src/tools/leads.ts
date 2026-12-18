@@ -56,7 +56,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("REMOVED together with message. Passing it is an error: use crm_start_conversation to talk to the customer"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Create lead", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async ({ idempotencyKey, message, channel, ...args }) => {
       // Mudança incompatível (frente N): antes `message`/`channel` criavam conversa e boas-vindas. Descartar em
       // silêncio faria o agente achar que o cliente recebeu algo.
@@ -92,7 +92,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "List leads", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const params: Record<string, string> = { limit: pageLimit(args.limit, 200) };
       if (args.cursor) params.cursor = args.cursor;
@@ -114,7 +114,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     {
       leadId: z.string().describe("The lead ID to retrieve"),
     },
-    { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
+    { title: "Get lead", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.get("/api/v1/leads/get", { id: args.leadId });
       return {
@@ -156,7 +156,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("BANT qualification scoring (replaces the previous one); null clears it; omitted = unchanged"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Update lead", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/update", args);
       return {
@@ -171,7 +171,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     {
       leadId: z.string().describe("ID of the lead to delete"),
     },
-    { readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
+    { title: "Delete lead", readOnlyHint: false, destructiveHint: true, idempotentHint: true, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/delete", args);
       return {
@@ -195,7 +195,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Final deal value when closing as won/lost (overwrites the lead value)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Move lead", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/move-stage", args);
       return {
@@ -214,7 +214,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .optional()
         .describe("Team member ID to assign to (omit to unassign)"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
+    { title: "Assign lead", readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
     async (args) => {
       const result = await client.post("/api/v1/leads/assign", args);
       return {
@@ -227,7 +227,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
     "crm_list_lead_sources",
     "List the lead sources configured for the organization (the valid values for a lead's source). Requires leads:view_own.",
     {},
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List lead sources", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async () => {
       try {
         return successResult(await client.get("/api/v1/lead-sources"));

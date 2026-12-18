@@ -75,7 +75,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_list_scheduling_services",
     "List the active services that can be booked (name, duration, variants, buffers, required resources, price). Use the returned `_id` as serviceId. Needs agenda: view_own and the Scheduling module on.",
     {},
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List scheduling services", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async () => {
       try {
         return successResult(await client.get("/api/v1/scheduling/services"));
@@ -89,7 +89,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_list_scheduling_resources",
     "List the active resources (people, rooms, equipment) with their weekly hours and capacity. Use the returned `_id` values as resourceIds.",
     {},
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List scheduling resources", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async () => {
       try {
         return successResult(await client.get("/api/v1/scheduling/resources"));
@@ -113,7 +113,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       variantKey: z.string().optional().describe("Service variant key, when the service has variants"),
       limit: z.number().int().min(1).max(50).optional().describe("Maximum number of slots (default 3)"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Find free slots", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const result = await client.get(
@@ -152,7 +152,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       limit: z.number().int().min(1).max(100).optional().describe("Page size (default 50)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List agenda", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(
@@ -174,7 +174,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       "`party` (only for groups): `size` = active members of the group (including ones this key cannot see), `siblings` = the OTHER members this key can see (first name or companion name, time, status, isTitular). Rescheduling or cancelling one member changes ONLY that appointment: the siblings keep their time and status, so say so and act on each one the user asked about. `partyNeedsResolve: true` = approving this pending group is refused until a sibling without room/professional is resolved. " +
       EXPIRED_HELP,
     { appointmentId: z.string().describe("Appointment ID") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get appointment", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/scheduling/appointments/get", { id: args.appointmentId }));
@@ -191,7 +191,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     {
       limit: z.number().int().min(1).max(50).optional().describe("Items per list (default and max 50); a small value keeps the answer short"),
     },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "List pending scheduling items", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         const params: Record<string, string> = {};
@@ -226,7 +226,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_preview_appointment",
     "Dry run of a booking: returns the resource plan and warnings WITHOUT writing anything. ALWAYS call this before crm_book_appointment, and again after any change of time or resources. A 409 here carries `violations` and up to 3 `alternatives` (Slot format): offer one of them. With rescheduleAppointmentId it simulates moving that appointment (fromAppointmentId is then ignored). Use fromAppointmentId to preview a booking again from an old appointment. AGENT KEYS (crm_whoami key.actsAs = agent): follow the organization's AI booking policy (organization.agenda.aiBookingMode): off = 403; propose = created as pending_approval for the team to approve (tell the customer it is a request); auto = booked. Always send the customer's conversationId (contact and lead come from it; a contactId/leadId that is not the conversation's = 409 agent_policy reason outro_contato/outro_lead, so omit them); force, fromAppointmentId and companions are refused.",
     { ...bookFields, rescheduleAppointmentId: z.string().optional().describe("Simulate rescheduling this appointment instead of a new booking") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Preview appointment", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/preview", compact(args)));
@@ -254,7 +254,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
         .regex(/^[A-Za-z0-9._:-]+$/, "Letters, digits and . _ : - only")
         .describe("Required. Unique per booking intent (e.g. a UUID); reuse only to retry the identical request"),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    { title: "Book appointment", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ idempotencyKey, ...rest }) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/book", compact({ ...rest, requestId: idempotencyKey })));
@@ -277,7 +277,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       idempotencyKey: z.string().min(1).max(128).regex(/^[A-Za-z0-9._:-]+$/).optional().describe("Recommended: makes a retry return the same result"),
       notifyCustomer: notifyCustomer.optional(),
     },
-    { readOnlyHint: false, destructiveHint: false, idempotentHint: true },
+    { title: "Reschedule appointment", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: true },
     async ({ idempotencyKey, ...rest }) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/reschedule", compact({ ...rest, requestId: idempotencyKey })));
@@ -297,7 +297,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       cancelledBy: z.enum(["staff", "client"]).optional().describe("Who asked for the cancellation (default staff; client = only records it, never notifies the customer)"),
       notifyCustomer: notifyCustomer.optional(),
     },
-    { destructiveHint: true },
+    { title: "Cancel appointment", readOnlyHint: false, destructiveHint: true, openWorldHint: true },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/cancel", compact(args)));
@@ -324,7 +324,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       reason: z.string().max(200).optional().describe("Reason (used with reject; never sent to the customer)"),
       notifyCustomer: notifyCustomer.optional().describe("approve/reject only: see crm_cancel_appointment"),
     },
-    { destructiveHint: false },
+    { title: "Set appointment status", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(
@@ -340,7 +340,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_undo_appointment_status",
     "Undo the last status change of an appointment (e.g. a wrong check-in). Returns `restoredTo`. A 409 means the slot was taken in the meantime. PERSON-ONLY: agent keys get 403; leave it ready and ask a human.",
     { appointmentId: z.string().describe("Appointment ID") },
-    { destructiveHint: false },
+    { title: "Undo appointment status", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/undo-status", args));
@@ -358,7 +358,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       resourceIds: resourceIds.describe("The full new set of resources"),
       force: force.optional(),
     },
-    { destructiveHint: false },
+    { title: "Change appointment resources", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/appointments/resources", compact(args)));
@@ -392,7 +392,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       reasonCode: z.enum(["no_staff", "maintenance", "day_off", "holiday", "other"]).optional().describe("Reason category"),
       reason: z.string().max(120).optional().describe("Free-text reason"),
     },
-    { destructiveHint: true },
+    { title: "Close scheduling resource", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/resources/day", compact(args)));
@@ -409,7 +409,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       ...scope,
       kind: z.enum(["closed", "custom", "extra", "block"]).optional().describe("Which kind of exception to remove (default closed)"),
     },
-    { destructiveHint: true },
+    { title: "Reopen scheduling resource", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/resources/reopen", compact(args)));
@@ -423,7 +423,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
     "crm_get_closure_run",
     "Progress and result of a closure that runs in batches (the runId comes from crm_close_resource). Needs agenda: view_all.",
     { runId: z.string().describe("Closure run ID") },
-    { readOnlyHint: true, destructiveHint: false },
+    { title: "Get resource closure run", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {
       try {
         return successResult(await client.get("/api/v1/scheduling/closures/get", { runId: args.runId }));
@@ -451,7 +451,7 @@ export function registerSchedulingTools(server: McpServer, client: HnbCrmClient)
       force: force.optional(),
       notifyCustomer: notifyCustomer.optional().describe("For reschedule/cancel: see crm_cancel_appointment"),
     },
-    { destructiveHint: true },
+    { title: "Resolve scheduling conflict", readOnlyHint: false, destructiveHint: true, openWorldHint: false },
     async ({ conflictId, action, notifyCustomer: notify, ...rest }) => {
       try {
         return successResult(await client.post("/api/v1/scheduling/conflicts/resolve", compact({ conflictId, action: compact({ type: action, ...rest }), notifyCustomer: notify })));
