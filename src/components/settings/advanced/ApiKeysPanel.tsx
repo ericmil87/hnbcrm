@@ -14,6 +14,8 @@ import { ApiKeyRevealModal } from "@/components/ui/ApiKeyRevealModal";
 import { Spinner } from "@/components/ui/Spinner";
 import { Select } from "@/components/ui/Select";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 
 const EMPTY_FORM = { name: "", agentId: "", expiresAt: "" };
@@ -52,7 +54,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
 
     const agentId = selectedAgentId || aiAgents[0]?._id;
     if (!agentId) {
-      toast.error("Nenhum agente de IA encontrado. Crie um membro IA primeiro.");
+      toast.error(t`Nenhum agente de IA encontrado. Crie um membro IA primeiro.`);
       return;
     }
 
@@ -68,7 +70,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       track("api_key_created");
       saved();
     } catch (error) {
-      toast.error("Não foi possível criar a chave de integração.");
+      toast.error(t`Não foi possível criar a chave de integração.`);
     }
   };
 
@@ -78,19 +80,19 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         apiKeyId: apiKeyId as Id<"apiKeys">,
         organizationId,
       });
-      toast.success("Chave revogada");
+      toast.success(t`Chave revogada`);
       cancelDelete();
     } catch (error) {
-      toast.error("Não foi possível revogar a chave.");
+      toast.error(t`Não foi possível revogar a chave.`);
     }
   };
 
   return (
     <Card>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Chaves de integração</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Chaves de integração</Trans></h3>
         <Button onClick={() => openForm()}>
-          Criar chave
+          <Trans>Criar chave</Trans>
         </Button>
       </div>
 
@@ -102,35 +104,40 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
 
       {apiKeys && apiKeys.length > 0 ? (
         <div className="space-y-3">
-          {apiKeys.map((key: any) => (
+          {apiKeys.map((key: any) => {
+            const criadaEm = new Date(key.createdAt).toLocaleDateString("pt-BR");
+            const ultimoUso = key.lastUsed ? new Date(key.lastUsed).toLocaleDateString("pt-BR") : null;
+            const expiraEm = key.expiresAt ? new Date(key.expiresAt).toLocaleDateString("pt-BR") : null;
+            return (
             <div key={key._id} className="flex items-center justify-between p-3 bg-surface-sunken rounded-lg gap-3">
               <div className="min-w-0 flex-1">
                 <h4 className="font-medium text-text-primary">{key.name}</h4>
                 <p className="text-sm text-text-secondary">
                   {key.teamMemberName && <span className="text-text-muted">{key.teamMemberName} &bull; </span>}
-                  Criada em {new Date(key.createdAt).toLocaleDateString("pt-BR")}
-                  {key.lastUsed && ` \u2022 Último uso ${new Date(key.lastUsed).toLocaleDateString("pt-BR")}`}
-                  {key.expiresAt && ` \u2022 Expira ${new Date(key.expiresAt).toLocaleDateString("pt-BR")}`}
+                  <Trans>Criada em {criadaEm}</Trans>
+                  {ultimoUso && t` \u2022 Último uso ${ultimoUso}`}
+                  {expiraEm && t` \u2022 Expira ${expiraEm}`}
                 </p>
               </div>
               <div className="flex items-center gap-2 shrink-0">
                 <Badge variant={key.isActive ? "success" : "default"}>
-                  {key.isActive ? "Ativa" : "Revogada"}
+                  {key.isActive ? <Trans>Ativa</Trans> : <Trans>Revogada</Trans>}
                 </Badge>
                 {key.isActive && (
                   <button
                     onClick={() => askDelete(key._id)}
                     className="text-sm text-semantic-error hover:text-semantic-error/80"
                   >
-                    Revogar
+                    <Trans>Revogar</Trans>
                   </button>
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : apiKeys ? (
-        <p className="text-text-secondary">Nenhuma chave de integração criada.</p>
+        <p className="text-text-secondary"><Trans>Nenhuma chave de integração criada.</Trans></p>
       ) : null}
 
       <ConfirmDialog
@@ -139,30 +146,30 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         onConfirm={() => {
           if (confirmRevokeId) handleRevoke(confirmRevokeId);
         }}
-        title="Revogar chave de integração"
-        description="Tem certeza que deseja revogar esta chave? Todas as integrações que a utilizam pararão de funcionar imediatamente."
-        confirmLabel="Revogar"
+        title={t`Revogar chave de integração`}
+        description={t`Tem certeza que deseja revogar esta chave? Todas as integrações que a utilizam pararão de funcionar imediatamente.`}
+        confirmLabel={t`Revogar`}
         variant="danger"
       />
 
       <Modal
         open={showCreateApiKey}
         onClose={() => cancel()}
-        title="Criar chave de integração"
+        title={t`Criar chave de integração`}
       >
         <form onSubmit={handleCreateApiKey} className="space-y-4">
           <Input
-            label="Nome da chave"
+            label={t`Nome da chave`}
             type="text"
             value={newApiKeyName}
             onChange={(e) => patchForm({ name: e.target.value })}
-            placeholder="ex: Chave de Produção"
+            placeholder={t`ex: Chave de Produção`}
             required
           />
           {aiAgents.length > 1 && (
             <div>
               <Select
-                label="Agente de IA"
+                label={t`Agente de IA`}
                 value={selectedAgentId}
                 onValueChange={(agentId) => patchForm({ agentId })}
                 options={aiAgents.map((agent) => ({ value: agent._id, label: agent.name }))}
@@ -171,7 +178,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
           )}
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Expiração (opcional)
+              <Trans>Expiração (opcional)</Trans>
             </label>
             <input
               type="date"
@@ -184,7 +191,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
           </div>
           {aiAgents.length === 0 && (
             <p className="text-sm text-semantic-warning">
-              Nenhum agente de IA encontrado. Crie um membro IA na página de Equipe primeiro.
+              <Trans>Nenhum agente de IA encontrado. Crie um membro IA na página de Equipe primeiro.</Trans>
             </p>
           )}
           <div className="flex gap-2 pt-4">
@@ -194,10 +201,10 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
               onClick={() => cancel()}
               className="flex-1"
             >
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button type="submit" className="flex-1" disabled={aiAgents.length === 0}>
-              Criar chave
+              <Trans>Criar chave</Trans>
             </Button>
           </div>
         </form>

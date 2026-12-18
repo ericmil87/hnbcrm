@@ -10,6 +10,8 @@ import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 
 const EMPTY_FORM = { name: "", url: "", events: "", secret: "" };
@@ -67,11 +69,11 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
   return (
     <Card>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Webhooks</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Webhooks</Trans></h3>
         <Button
           onClick={() => startCreate()}
         >
-          Adicionar Webhook
+          <Trans>Adicionar Webhook</Trans>
         </Button>
       </div>
 
@@ -92,10 +94,10 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
                 </div>
                 <div className="flex items-center gap-2 flex-shrink-0 ml-3">
                   <Badge variant={webhook.isActive ? "success" : "default"}>
-                    {webhook.isActive ? "Ativo" : "Inativo"}
+                    {webhook.isActive ? <Trans>Ativo</Trans> : <Trans>Inativo</Trans>}
                   </Badge>
-                  <button onClick={() => handleEdit(webhook)} className="text-sm text-brand-500 hover:text-brand-400">Editar</button>
-                  <button onClick={() => askDelete(webhook._id)} className="text-sm text-semantic-error hover:text-semantic-error/80">Excluir</button>
+                  <button onClick={() => handleEdit(webhook)} className="text-sm text-brand-500 hover:text-brand-400"><Trans>Editar</Trans></button>
+                  <button onClick={() => askDelete(webhook._id)} className="text-sm text-semantic-error hover:text-semantic-error/80"><Trans>Excluir</Trans></button>
                 </div>
               </div>
               <div className="flex gap-1 flex-wrap">
@@ -107,7 +109,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           ))}
         </div>
       ) : webhooks ? (
-        <p className="text-text-secondary">Nenhum webhook configurado.</p>
+        <p className="text-text-secondary"><Trans>Nenhum webhook configurado.</Trans></p>
       ) : null}
 
       <ConfirmDialog
@@ -116,27 +118,27 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
         onConfirm={() => {
           if (confirmDeleteId) handleDelete(confirmDeleteId);
         }}
-        title="Excluir Webhook"
-        description="Tem certeza que deseja excluir este webhook? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir Webhook`}
+        description={t`Tem certeza que deseja excluir este webhook? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
       <Modal
         open={showForm}
         onClose={() => cancel()}
-        title={editingId ? "Editar Webhook" : "Adicionar Webhook"}
+        title={editingId ? t`Editar Webhook` : t`Adicionar Webhook`}
       >
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Nome"
+            label={t`Nome`}
             type="text"
             value={form.name}
             onChange={(e) => patchForm({ name: e.target.value })}
             required
           />
           <Input
-            label="URL"
+            label={t`URL`}
             type="url"
             value={form.url}
             onChange={(e) => patchForm({ url: e.target.value })}
@@ -144,7 +146,7 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
             required
           />
           <Input
-            label="Eventos (separados por vírgula)"
+            label={t`Eventos (separados por vírgula)`}
             type="text"
             value={form.events}
             onChange={(e) => patchForm({ events: e.target.value })}
@@ -153,16 +155,16 @@ export function WebhooksPanel({ organizationId }: { organizationId: Id<"organiza
           />
           {!editingId && (
             <Input
-              label="Segredo (gerado automaticamente se vazio)"
+              label={t`Segredo (gerado automaticamente se vazio)`}
               type="text"
               value={form.secret}
               onChange={(e) => patchForm({ secret: e.target.value })}
-              placeholder="Auto-gerado"
+              placeholder={t`Auto-gerado`}
             />
           )}
           <div className="flex gap-2 pt-4">
-            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1">Cancelar</Button>
-            <Button type="submit" className="flex-1">Salvar</Button>
+            <Button type="button" variant="secondary" onClick={() => cancel()} className="flex-1"><Trans>Cancelar</Trans></Button>
+            <Button type="submit" className="flex-1"><Trans>Salvar</Trans></Button>
           </div>
         </form>
       </Modal>

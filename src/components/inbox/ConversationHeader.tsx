@@ -58,6 +58,8 @@ import { TAB_ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { VOCAB } from "@/lib/vocab";
 import { trackAfter } from "@/lib/analytics/after";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type ConversationDoc = Record<string, any>;
 
@@ -244,7 +246,7 @@ export function ConversationHeader({
         <button
           type="button"
           onClick={onOpenLead}
-          aria-label="Ver detalhes do lead"
+          aria-label={t`Ver detalhes do lead`}
           className={cn(chipClass, "hover:text-brand-500")}
         >
           <span>{VOCAB.funnel.nav}:</span>
@@ -261,7 +263,7 @@ export function ConversationHeader({
       <button
         type="button"
         onClick={() => navigate(`${TAB_ROUTES.board}?board=${leadBoardId}` + (openLeadId ? `&lead=${openLeadId}` : ""))}
-        aria-label="Abrir no funil"
+        aria-label={t`Abrir no funil`}
         className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 coarse:h-9 coarse:w-9"
       >
         <ExternalLink size={14} aria-hidden />
@@ -327,11 +329,11 @@ export function ConversationHeader({
     const accepted = acceptHandoff({ handoffId: pendingHandoff._id as Id<"handoffs"> });
     trackAfter(accepted, "handoff_accepted", { from: "inbox" });
     toast.promise(accepted, {
-      loading: "Assumindo conversa…",
+      loading: t`Assumindo conversa…`,
       success: isGroup
-        ? "Conversa assumida. A IA da sala fica em silêncio por 24 h"
-        : "Conversa assumida. IA pausada",
-      error: (e) => mutationErrorMessage(e, "Não foi possível assumir a conversa. Tente de novo."),
+        ? t`Conversa assumida. A IA da sala fica em silêncio por 24 h`
+        : t`Conversa assumida. IA pausada`,
+      error: (e) => mutationErrorMessage(e, t`Não foi possível assumir a conversa. Tente de novo.`),
     });
   };
 
@@ -375,7 +377,7 @@ export function ConversationHeader({
           <>
             {menuAiItems.length > 0 && (
               <>
-                <p className={menuSectionClass}>Atendimento por IA</p>
+                <p className={menuSectionClass}><Trans>Atendimento por IA</Trans></p>
                 {menuAiItems.map((item) => {
                   const { label, Icon } = aiMenuItemMeta(item);
                   return (
@@ -395,7 +397,7 @@ export function ConversationHeader({
                 })}
               </>
             )}
-            {(canEditContact || aiControls.openIgnore) && <p className={menuSectionClass}>Contato</p>}
+            {(canEditContact || aiControls.openIgnore) && <p className={menuSectionClass}><Trans>Contato</Trans></p>}
             {canEditContact && (
               <>
                 <button
@@ -408,7 +410,7 @@ export function ConversationHeader({
                 >
                   <Home size={15} aria-hidden />
                   <span className="min-w-0 flex-1 truncate">
-                    Tipo de contato… <span className="text-text-muted">({relationLabel(contactRelation)})</span>
+                    <Trans>Tipo de contato…</Trans> <span className="text-text-muted">({relationLabel(contactRelation)})</span>
                   </span>
                 </button>
               </>
@@ -465,7 +467,7 @@ export function ConversationHeader({
                   className="w-full coarse:min-h-11 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-raised transition-colors"
                 >
                   <Languages size={15} />
-                  Idioma da conversa…
+                  <Trans>Idioma da conversa…</Trans>
                 </button>
               )
             : undefined
@@ -498,12 +500,16 @@ export function ConversationHeader({
         : subtitle?.tone === "ai"
           ? "text-ai-400"
           : "text-text-muted";
+  const attentionItem = VOCAB.attention.item;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
   const displayName = isGroup ? groupSubject : contactName || "Sem nome";
   const primaryAction = isGroup ? onOpenMembers : onOpenContact;
   const canOpenPrimary = isGroup || !!openContactId;
   const primaryLabel = isGroup
-    ? "Ver participantes da sala"
-    : `Ver detalhes do contato${contactName ? ` ${contactName}` : ""}`;
+    ? t`Ver participantes da sala`
+    : contactName
+      ? t`Ver detalhes do contato ${contactName}`
+      : t`Ver detalhes do contato`;
 
   const avatar = isGroup ? (
     <GroupAvatar imageUrl={(conversation as { groupAvatarUrl?: string | null }).groupAvatarUrl} size="md" />
@@ -546,7 +552,7 @@ export function ConversationHeader({
             type="button"
             onClick={onBack}
             className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-primary transition-colors hover:bg-surface-overlay md:hidden"
-            aria-label="Voltar"
+            aria-label={t`Voltar`}
           >
             <ArrowLeft size={22} aria-hidden />
           </button>
@@ -597,7 +603,7 @@ export function ConversationHeader({
                       contact={conversation.contact as InlineNameContact}
                       lead={conversation.lead as InlineNameLead}
                       onOpen={onOpenContact}
-                      openLabel={`Ver detalhes do contato${contactName ? ` ${contactName}` : ""}`}
+                      openLabel={contactName ? t`Ver detalhes do contato ${contactName}` : t`Ver detalhes do contato`}
                     />
                   </h2>
                   {relationBadge}
@@ -641,7 +647,7 @@ export function ConversationHeader({
               type="button"
               onClick={toggleDetails}
               aria-expanded={detailsOpen}
-              aria-label={detailsOpen ? "Ocultar detalhes da conversa" : "Mostrar detalhes da conversa"}
+              aria-label={detailsOpen ? t`Ocultar detalhes da conversa` : t`Mostrar detalhes da conversa`}
               className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary md:hidden"
             >
               <ChevronDown size={20} aria-hidden className={cn("transition-transform", detailsOpen && "rotate-180")} />
@@ -665,7 +671,7 @@ export function ConversationHeader({
             <div
               className="flex flex-wrap items-center gap-2 overflow-x-auto px-3 pb-1.5 [scrollbar-width:none] md:flex-nowrap md:px-4 [&::-webkit-scrollbar]:hidden"
               role="toolbar"
-              aria-label="Detalhes da conversa"
+              aria-label={t`Detalhes da conversa`}
             >
               {funnelChip}
               {originLine}
@@ -702,7 +708,7 @@ export function ConversationHeader({
             <p className="flex min-w-0 flex-1 basis-48 items-center gap-2 text-xs">
               <ArrowLeftRight size={14} className="shrink-0 text-semantic-warning" aria-hidden />
               <span className="min-w-0 truncate" title={handoffReason}>
-                <span className="font-medium text-semantic-warning">A IA pediu ajuda</span>
+                <span className="font-medium text-semantic-warning"><Trans>A IA pediu ajuda</Trans></span>
                 {handoffReason && <span className="text-text-secondary"> — {handoffReason}</span>}
               </span>
             </p>
@@ -725,7 +731,7 @@ export function ConversationHeader({
                     size="sm"
                     onClick={() => navigate(`${TAB_ROUTES.handoffs}?handoff=${pendingHandoff._id}`)}
                   >
-                    Ver {VOCAB.attention.item}
+                    <Trans>Ver {attentionItem}</Trans>
                   </Button>
                 )}
               </div>
@@ -755,7 +761,7 @@ export function ConversationHeader({
               <Bot size={14} className="shrink-0 text-semantic-warning" aria-hidden />
               <span className="min-w-0 truncate" title={botSuspicion.reason || undefined}>
                 <span className="font-medium text-semantic-warning">
-                  A IA parou de responder: o outro lado parece um robô ou mensagem automática
+                  <Trans>A IA parou de responder: o outro lado parece um robô ou mensagem automática</Trans>
                 </span>
                 {botSuspicion.reason && <span className="text-text-secondary"> — {botSuspicion.reason}</span>}
               </span>
@@ -763,7 +769,7 @@ export function ConversationHeader({
             {canReply && (
               <div className="flex shrink-0 flex-wrap items-center gap-2">
                 <Button type="button" size="sm" disabled={returningFromBot} onClick={() => void handleNotABot()}>
-                  É uma pessoa — devolver para a IA
+                  <Trans>É uma pessoa — devolver para a IA</Trans>
                 </Button>
                 <Button
                   type="button"
