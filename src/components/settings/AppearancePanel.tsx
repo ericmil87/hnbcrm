@@ -3,6 +3,7 @@ import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { AppearancePicker } from "./AppearancePicker";
 import { APPEARANCE_SUBTITLE } from "./appearanceCopy";
 import { CopilotFabSwitch } from "./CopilotFabSwitch";
+import { LanguagePicker } from "./LanguagePicker";
 
 export function AppearancePanel() {
   const { theme, setTheme, organizationId } = useOutletContext<AppOutletContext>();
@@ -13,6 +14,7 @@ export function AppearancePanel() {
         <p className="mt-1 text-sm text-text-secondary">{APPEARANCE_SUBTITLE}</p>
       </div>
       <AppearancePicker value={theme} onValueChange={setTheme} />
+      <LanguagePicker organizationId={organizationId} />
       <CopilotFabSwitch organizationId={organizationId} />
     </section>
   );

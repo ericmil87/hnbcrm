@@ -57,7 +57,7 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 ## Where to look
 
 - `docs/architecture/README.md` — map of 31 area files + `convex-guidelines.md` (official Convex guide) (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
-- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `inbox-ui`, `runtime-plumbing`, `tests` (*.test.ts). Rules are short on purpose: the detail lives in the area file.
+- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `i18n` (src/**), `inbox-ui`, `runtime-plumbing`, `tests` (*.test.ts). Rules are short on purpose: the detail lives in the area file.
 - Skills: `/convex-ops` (dev×prod runbook, ops catalog), `/release` (version bump, CHANGELOG, docs). Agents: `frontend-specialist`, `convex-backend`, `reviewer`.
 - `CHANGELOG.md` (PT-BR, user-facing). Plans, status logs, ops runbooks and `docs/perf/` are LOCAL files (gitignored, see `CLAUDE.local.md`); `docs/architecture/` is the public, anonymized record.
 

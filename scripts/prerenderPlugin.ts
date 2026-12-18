@@ -14,7 +14,8 @@
 //
 // A render error fails the build: shipping a public page without content would regress SEO silently.
 import { build, type Plugin, type ResolvedConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
+import { reactWithLingui } from "./linguiVite";
 import { brotliCompressSync, gzipSync, constants as zlib } from "node:zlib";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
@@ -75,7 +76,7 @@ export function prerenderPublicPages(): Plugin {
           logLevel: "warn",
           define: config.define,
           resolve: { alias: { "@": resolve(config.root, "src") } },
-          plugins: [react()],
+          plugins: [reactWithLingui(), lingui()],
           // CommonJS without named ESM exports: bundled instead of imported by Node at render time.
           ssr: { noExternal: ["react-helmet-async"] },
           build: {

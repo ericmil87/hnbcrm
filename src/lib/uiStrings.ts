@@ -3,7 +3,9 @@
  * Puro (sem dependências); usado por `vocabGuard.test.ts`.
  *
  * Considera: texto JSX entre `>` e `<` (sem `{`), literais em atributos/propriedades
- * `title|label|placeholder|aria-label|description` e argumentos de `toast.*(`.
+ * `title|label|placeholder|aria-label|description` e argumentos de `toast.*(`. O texto marcado
+ * para tradução com as macros do Lingui é visto do mesmo jeito: `<Trans>texto</Trans>` cai no texto
+ * JSX, e `` t`texto` `` é aceito onde antes havia um literal (atributo, toast, ramo de ternário).
  * Ignora: comentários, `className`, partes dinâmicas de template, identificadores.
  *
  * Limitação: strings fora desses padrões (objetos com outras chaves, argumentos de função,
@@ -153,14 +155,14 @@ export function extractUiStrings(source: string): UiString[] {
 
   // 2) atributos e propriedades de rótulo
   const attr =
-    /(?:\b(?:title|label|placeholder|description|name|desc|hint|subtitle|header)|aria-label)\s*(?:=\s*\{?\s*|:\s*)(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g;
+    /(?:\b(?:title|label|placeholder|description|name|desc|hint|subtitle|header)|aria-label)\s*(?:=\s*\{?\s*|:\s*)(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|(?:\bt)?`((?:[^`\\]|\\.)*)`)/g;
   while ((m = attr.exec(src))) {
     if (m[3] !== undefined) push(templateStatic(m[3]) ?? "", m.index);
     else push(unescapeJs(m[1] ?? m[2] ?? ""), m.index);
   }
 
   // 3) toast.*( "..." ) e toast("...")
-  const toastRe = /\btoast(?:\.\w+)?\(\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|`((?:[^`\\]|\\.)*)`)/g;
+  const toastRe = /\btoast(?:\.\w+)?\(\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)'|(?:\bt)?`((?:[^`\\]|\\.)*)`)/g;
   while ((m = toastRe.exec(src))) {
     if (m[3] !== undefined) push(templateStatic(m[3]) ?? "", m.index);
     else push(unescapeJs(m[1] ?? m[2] ?? ""), m.index);
@@ -168,6 +170,15 @@ export function extractUiStrings(source: string): UiString[] {
   // ramos de ternário com frase (`? "a b" : "c d"`); palavras soltas são valores de código
   const tern = /[?:]\s*"((?:[^"\\\n]|\\.)*\s(?:[^"\\\n]|\\.)*)"/g;
   while ((m = tern.exec(src))) push(unescapeJs(m[1]), m.index);
+  // o mesmo com a macro do Lingui: `? t\`a b\` : t\`c d\``
+  const ternT = /[?:]\s*t`((?:[^`\\]|\\.)*)`/g;
+  while ((m = ternT.exec(src))) {
+    const text = templateStatic(m[1]) ?? "";
+    // `label: t\`…\`` já foi visto como propriedade de rótulo
+    const line = lineAt(src, m.index);
+    const norm = normalize(text);
+    if (/\S\s+\S/.test(text) && !found.some((f) => f.line === line && f.text === norm)) push(text, m.index);
+  }
 
   // toast.promise(p, { loading: "...", success: "...", error: "..." })
   const promiseKeys = /\b(?:loading|success|error)\s*:\s*(?:"((?:[^"\\\n]|\\.)*)"|'((?:[^'\\\n]|\\.)*)')/g;

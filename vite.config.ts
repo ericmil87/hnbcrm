@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
 import path from "path";
 import { visualizer } from 'rollup-plugin-visualizer';
 import viteCompression from 'vite-plugin-compression';
@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { WEB_MANIFEST } from "./src/lib/pwa/manifestConfig";
 import { makeBuildId } from "./src/lib/pwa/buildVersion";
 import { prerenderPublicPages } from "./scripts/prerenderPlugin";
+import { reactWithLingui } from "./scripts/linguiVite";
 import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "./src/lib/analytics/hosts";
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
@@ -40,7 +41,9 @@ export default defineConfig(({ mode }) => ({
     __PWA_KILL_SWITCH__: JSON.stringify(process.env.PWA_KILL_SWITCH === "1"),
   },
   plugins: [
-    react(),
+    // React + Lingui macros (scripts/linguiVite.ts); lingui() compiles the .po catalogs imported by src/i18n.
+    reactWithLingui(),
+    lingui(),
     // PWA: custom service worker (src/sw.ts), registered by hand in production only (src/lib/pwa/register.ts).
     // Emergency kill switch: build with PWA_KILL_SWITCH=1 to publish a self-destroying SW (docs/architecture/frontend.md).
     VitePWA({
