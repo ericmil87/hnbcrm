@@ -27,6 +27,7 @@ import {
 import { normalizeEmail } from "./lib/emailAddress";
 import { stripAgentTexts } from "./lib/agentProfileTexts";
 import { uiThemeValidator } from "./lib/uiTheme";
+import { uiLocaleValidator } from "./lib/uiLocale";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { revokeTelegramLinksForMember } from "./lib/telegramLinks";
 import { revokePushLinksForMember } from "./lib/pushStore";
@@ -178,6 +179,29 @@ export const setMyUiTheme = mutation({
       if (row.type !== "human" || isMembershipRevoked(row)) continue;
       if (row.uiTheme === args.theme) continue;
       await ctx.db.patch(row._id, { uiTheme: args.theme, updatedAt: now });
+    }
+    return null;
+  },
+});
+
+// Personal interface language. Lives on teamMembers (not users) because that is
+// where the server finds the recipient when building e-mail, notification and push.
+// Same shape as setMyUiTheme: no audit/webhook, replicated to every active human membership.
+export const setMyUiLocale = mutation({
+  args: { organizationId: v.id("organizations"), locale: uiLocaleValidator },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const me = await requireAuth(ctx, args.organizationId);
+    if (!me.userId) throw new Error("Not authorized");
+    const rows = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_user", (q) => q.eq("userId", me.userId))
+      .collect();
+    const now = Date.now();
+    for (const row of rows) {
+      if (row.type !== "human" || isMembershipRevoked(row)) continue;
+      if (row.uiLocale === args.locale) continue;
+      await ctx.db.patch(row._id, { uiLocale: args.locale, updatedAt: now });
     }
     return null;
   },

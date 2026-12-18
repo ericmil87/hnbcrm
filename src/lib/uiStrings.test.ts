@@ -56,6 +56,29 @@ describe("extractUiStrings", () => {
   });
 });
 
+describe("extractUiStrings com as macros do Lingui", () => {
+  it("vê o texto dentro de <Trans> como texto JSX", () => {
+    expect(texts(`<h1><Trans>Requer atenção</Trans></h1>`)).toEqual(["Requer atenção"]);
+  });
+  it("vê t\`…\` em atributo de rótulo, com a parte dinâmica ignorada", () => {
+    expect(texts("<input placeholder={t`Buscar contato`} aria-label={t`Campo de busca`} />")).toEqual([
+      "Buscar contato",
+      "Campo de busca",
+    ]);
+    expect(texts("<Tip label={t`Olá, ${name}`} />")).toEqual(["Olá,"]);
+    expect(texts("const o = { title: t`Nenhuma conversa ainda` }")).toEqual(["Nenhuma conversa ainda"]);
+  });
+  it("vê t\`…\` em toast e em ramo de ternário", () => {
+    expect(texts("toast.error(t`Não foi possível salvar`)")).toEqual(["Não foi possível salvar"]);
+    expect(texts("const x = ok ? t`Tudo certo` : t`Algo deu errado`")).toEqual(["Tudo certo", "Algo deu errado"]);
+  });
+  it("lê o rótulo do Button com <Trans>", () => {
+    expect(extractButtonLabels(`<Button><Trans>Salvar alterações</Trans></Button>`).map((s) => s.text)).toEqual([
+      "Salvar alterações",
+    ]);
+  });
+});
+
 describe("extractButtonLabels", () => {
   it("lê o texto direto do Button, mesmo com arrow function nas props", () => {
     const src = `<Button onClick={() => go()} variant="primary">Assumir conversa</Button>`;

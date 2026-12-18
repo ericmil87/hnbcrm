@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Base para outros idiomas (espanhol e inglês)
+
+- **Preparação, sem mudança visível.** O sistema ganhou a base para ser oferecido em espanhol e inglês: a escolha de idioma fica guardada na conta de cada pessoa e acompanha qualquer aparelho, como o tema. O seletor de idioma (em Aparência) só aparece quando as traduções forem liberadas; até lá tudo continua em português, exatamente como antes.
+
 ## [0.92.0] - 2026-12-16
 
 ### Painel da plataforma: histórico do "1º atendimento da IA" e `except:` seguro

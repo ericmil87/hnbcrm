@@ -24,6 +24,7 @@ import { ONBOARDING_ROUTE } from "@/lib/routes";
 import { toast } from "sonner";
 import { useOrgNews } from "@/hooks/useOrgNews";
 import { useUiTheme } from "@/hooks/useUiTheme";
+import { useUiLocaleSync } from "@/hooks/useUiLocale";
 import { clearStoredTheme } from "@/lib/themeDom";
 import { clearStoredCopilotThreads } from "@/lib/copilotThreadStorage";
 import { clearStoredDrafts } from "@/lib/pwa/composerDraft";
@@ -237,6 +238,7 @@ function AuthLayoutContent() {
     activeOrgId ? { organizationId: activeOrgId } : "skip"
   );
   const { theme, setTheme } = useUiTheme(currentMember, activeOrgId);
+  useUiLocaleSync(currentMember, activeOrgId);
   // Sessão expirada (sem "Sair"): o tema do aparelho também não pode passar para o próximo usuário.
   useEffect(() => {
     if (!isLoading && !isAuthenticated) {

@@ -1,15 +1,19 @@
 import { defineConfig } from "vitest/config";
-import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
+import { linguiMacroOnly, reactWithLingui } from "./scripts/linguiVite";
 import path from "node:path";
 
 const alias = { "@": path.resolve(__dirname, "./src") };
 
 export default defineConfig({
   resolve: { alias },
+  // Compiles the .po catalogs imported by src/i18n (both projects inherit it).
+  plugins: [lingui()],
   test: {
     projects: [
       {
         extends: true,
+        plugins: [linguiMacroOnly()],
         test: {
           name: "backend-e-lib",
           environment: "edge-runtime",
@@ -24,7 +28,7 @@ export default defineConfig({
       },
       {
         extends: true,
-        plugins: [react()],
+        plugins: [reactWithLingui()],
         test: {
           name: "componentes",
           environment: "jsdom",
