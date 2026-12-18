@@ -51,3 +51,6 @@ jobs:
           npm ci
           npm run build
           npm run smoke
+
+      - name: MCP (função da Vercel em /mcp, fumaça)
+        run: node scripts/smoke-mcp-vercel-function.mjs

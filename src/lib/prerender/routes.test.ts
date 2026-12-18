@@ -131,11 +131,13 @@ describe("vercel.json: prerendered files win, everything else gets the neutral s
   const isProxy = (rw: { source: string }) => rw.source.startsWith("/ingest/");
   // llms.txt / llms-full.txt / openapi.json go to the production backend (contract in src/lib/agentDocsRewrites.test.ts).
   const isBackendDoc = (rw: { destination: string }) => /^https:\/\/[a-z0-9-]+\.convex\.site\//.test(rw.destination);
+  // The remote MCP endpoint (/mcp) runs as a Vercel function (contract in src/lib/mcpVercelFunction.test.ts).
+  const isFunction = (rw: { destination: string }) => rw.destination.startsWith("/api/");
 
   it("explicit page rewrites come before the catch-all and point at existing outputs", () => {
     const last = vercel.rewrites[vercel.rewrites.length - 1];
     expect(last.destination).toBe(SPA_FALLBACK_URL);
-    const pages = vercel.rewrites.slice(0, -1).filter((rw) => !isProxy(rw) && !isBackendDoc(rw));
+    const pages = vercel.rewrites.slice(0, -1).filter((rw) => !isProxy(rw) && !isBackendDoc(rw) && !isFunction(rw));
     for (const rw of pages) {
       expect(isPrerenderPath(rw.source), rw.source).toBe(true);
       expect(rw.destination).toBe(`/${prerenderOutFile(rw.source as (typeof PRERENDER_PATHS)[number])}`);
