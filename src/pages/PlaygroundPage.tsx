@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, Download } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -24,7 +26,7 @@ export function PlaygroundPage() {
     <>
       <SEO
         title="API Playground"
-        description="Teste a API REST do HNBCRM interativamente. 113 endpoints para leads, contatos, conversas, campanhas, grupos, tarefas e webhooks."
+        description={t`Teste a API REST do HNBCRM interativamente. 113 endpoints para leads, contatos, conversas, campanhas, grupos, tarefas e webhooks.`}
       />
       <PlaygroundConfigProvider>
         <div className="h-screen flex flex-col bg-surface-base text-text-primary">
@@ -37,7 +39,7 @@ export function PlaygroundPage() {
               </HomeLogoLink>
               <span className="text-text-muted text-xs hidden sm:inline">/</span>
               <Link to="/developers" className="text-xs text-text-secondary hover:text-text-primary transition-colors hidden sm:inline">
-                Developers
+                <Trans>Developers</Trans>
               </Link>
               <span className="text-text-muted text-xs">/</span>
               <span className="text-xs font-medium text-text-primary">Playground</span>
@@ -54,7 +56,7 @@ export function PlaygroundPage() {
               <Link to="/developers">
                 <Button variant="ghost" size="sm">
                   <ArrowLeft size={14} />
-                  Voltar
+                  <Trans>Voltar</Trans>
                 </Button>
               </Link>
             </div>

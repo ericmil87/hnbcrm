@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { UI_THEMES, isUiTheme, type UiTheme } from "../../convex/lib/uiTheme";
 
 export { UI_THEMES, isUiTheme };
@@ -94,32 +96,32 @@ export interface ThemeOption {
   preview: ThemePreview;
 }
 
-export const THEME_OPTIONS: ReadonlyArray<ThemeOption> = [
+export const THEME_OPTIONS: ReadonlyArray<ThemeOption> = defineCopy(() => [
   {
     id: "whatsapp",
-    label: "Estilo WhatsApp",
-    description: "Padrão do HNBCRM. Cores e conversas com a cara do WhatsApp.",
+    label: t`Estilo WhatsApp`,
+    description: t`Padrão do HNBCRM. Cores e conversas com a cara do WhatsApp.`,
     preview: { sidebar: "#F0F2F5", background: "#EFEAE2", row: "#FFFFFF", bubbleIn: "#FFFFFF", bubbleOut: "#D9FDD3" },
   },
   {
     id: "whatsapp-dark",
-    label: "WhatsApp escuro",
-    description: "O modo escuro do WhatsApp, confortável à noite.",
+    label: t`WhatsApp escuro`,
+    description: t`O modo escuro do WhatsApp, confortável à noite.`,
     preview: { sidebar: "#202C33", background: "#0B141A", row: "#2A3942", bubbleIn: "#202C33", bubbleOut: "#005C4B" },
   },
   {
     id: "dark",
-    label: "Escuro",
-    description: "Grafite com destaques em laranja. Confortável para longas jornadas.",
+    label: t`Escuro`,
+    description: t`Grafite com destaques em laranja. Confortável para longas jornadas.`,
     preview: { sidebar: "#18181B", background: "#0F0F11", row: "#27272A", bubbleIn: "#27272A", bubbleOut: "#EA580C" },
   },
   {
     id: "light",
-    label: "Claro",
-    description: "Fundo branco, ideal para ambientes iluminados.",
+    label: t`Claro`,
+    description: t`Fundo branco, ideal para ambientes iluminados.`,
     preview: { sidebar: "#F4F4F5", background: "#FFFFFF", row: "#E4E4E7", bubbleIn: "#F4F4F5", bubbleOut: "#9A3412" },
   },
-];
+]);
 
 export function themeLabel(theme: UiTheme): string {
   return THEME_OPTIONS.find((o) => o.id === theme)?.label ?? THEME_OPTIONS[0].label;

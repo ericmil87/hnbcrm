@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { SEO } from "@/components/SEO";
@@ -44,13 +46,13 @@ export function ManifestoPage() {
             <Link to="/">
               <Button variant="ghost" size="sm">
                 <ArrowLeft size={16} />
-                <span className="sm:hidden">Voltar</span>
-                <span className="hidden sm:inline">Voltar ao início</span>
+                <span className="sm:hidden"><Trans>Voltar</Trans></span>
+                <span className="hidden sm:inline"><Trans>Voltar ao início</Trans></span>
               </Button>
             </Link>
             <Link to="/entrar">
               <Button variant="ghost" size="sm">
-                Entrar
+                <Trans>Entrar</Trans>
               </Button>
             </Link>
           </div>
@@ -95,14 +97,14 @@ export function ManifestoPage() {
 
           <section aria-labelledby="manifesto-novidades" className="rounded-card border border-border bg-surface-raised p-5 md:p-6">
             <h2 id="manifesto-novidades" className="font-display text-xl font-bold text-text-primary md:text-2xl">
-              Receba as novidades
+              <Trans>Receba as novidades</Trans>
             </h2>
             <div className="mt-4">
               <NewsletterForm source="manifesto" />
             </div>
           </section>
 
-          <section aria-label="Experimente o HNBCRM" className="text-center">
+          <section aria-label={t`Experimente o HNBCRM`} className="text-center">
             <Link
               to={startHref()}
               className={buttonClassName("primary", "lg", "w-full sm:w-auto")}
@@ -115,7 +117,7 @@ export function ManifestoPage() {
               to="/funcionalidades"
               className="mt-2 inline-flex min-h-11 items-center text-sm font-medium text-brand-400 underline-offset-4 hover:underline"
             >
-              Ver todas as funcionalidades
+              <Trans>Ver todas as funcionalidades</Trans>
             </Link>
           </section>
         </div>

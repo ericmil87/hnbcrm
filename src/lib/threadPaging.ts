@@ -12,6 +12,7 @@ import {
   nextLimit,
   scrollTopAfterPrepend,
 } from "./inboxPaging";
+import { t } from "@lingui/core/macro";
 
 /** Quão perto do rodapé (px) ainda conta como "lendo o fim da conversa". */
 export const NEAR_BOTTOM_PX = 120;
@@ -184,12 +185,15 @@ export function countInboundAfter(messages: readonly ThreadMessageLike[], baseli
   return n;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const JUMP_TO_LATEST_LABEL = "Ir para as mensagens mais recentes";
 
 /** `aria-label` do botão "ir para o fim", com o contador quando há novas. */
 export function jumpToLatestLabel(count: number): string {
-  if (count <= 0) return JUMP_TO_LATEST_LABEL;
-  return `${JUMP_TO_LATEST_LABEL}, ${count} ${count === 1 ? "nova" : "novas"}`;
+  if (count <= 0) return t`Ir para as mensagens mais recentes`;
+  return count === 1
+    ? t`Ir para as mensagens mais recentes, ${count} nova`
+    : t`Ir para as mensagens mais recentes, ${count} novas`;
 }
 
 /** Texto do badge (teto 99+). */
@@ -202,8 +206,10 @@ export type JumpDecision =
   | { kind: "grow"; limit: number }
   | { kind: "give-up"; message: string };
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const JUMP_TOO_OLD_MESSAGE = "Mensagem antiga demais para exibir aqui";
 export const JUMP_NOT_LOADED_MESSAGE = "A mensagem original não está carregada";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /**
  * Salto até uma mensagem (citação ou resultado de busca). Fora do lote

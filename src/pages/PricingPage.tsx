@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { Helmet } from "react-helmet-async";
@@ -37,13 +38,13 @@ export function PricingPage() {
             <Link to="/">
               <Button variant="ghost" size="sm">
                 <ArrowLeft size={16} />
-                <span className="sm:hidden">Voltar</span>
-                <span className="hidden sm:inline">Voltar ao início</span>
+                <span className="sm:hidden"><Trans>Voltar</Trans></span>
+                <span className="hidden sm:inline"><Trans>Voltar ao início</Trans></span>
               </Button>
             </Link>
             <Link to="/entrar">
               <Button variant="ghost" size="sm">
-                Entrar
+                <Trans>Entrar</Trans>
               </Button>
             </Link>
           </div>
