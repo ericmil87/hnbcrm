@@ -7,11 +7,13 @@ import { LEGAL_ENTITY } from "./legalEntity";
 
 export type ContactTopic = "implantacao" | "consultoria" | "empresa";
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
 const SUBJECTS: Record<ContactTopic, string> = {
   implantacao: "Implantação HNBCRM",
   consultoria: "Consultoria HNBCRM",
   empresa: "Plano Empresa",
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function contactHref(topic: ContactTopic): string {
   return `mailto:${LEGAL_ENTITY.email}?subject=${encodeURIComponent(SUBJECTS[topic])}`;

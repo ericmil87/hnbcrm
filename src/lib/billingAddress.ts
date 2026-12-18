@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+
 /**
  * Endereço de cobrança do checkout no cartão: CEP com máscara, busca no servidor (`lookupPostalCode`),
  * rua e bairro editáveis só quando o servidor não os traz, validação e argumentos do `startCheckout`.
@@ -56,9 +58,13 @@ export function lookupFor(state: AddressLookupState, postalCode: string): Addres
   return state && state.cep === cepDigits(postalCode) ? state : null;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CEP_NOT_FOUND_TEXT = "Não encontramos esse CEP. Confira os números e tente de novo.";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CEP_INVALID_TEXT = "CEP inválido. Informe os 8 números do CEP.";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CEP_UNAVAILABLE_TEXT = "Não conseguimos buscar o CEP agora. Informe a rua e o bairro.";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CEP_LOOKUP_HINT = "Usamos para preencher a página de pagamento: você só digita o cartão.";
 
 export interface LookupView {
@@ -111,11 +117,11 @@ export function validateAddress(addr: AddressFields, view: LookupView): AddressE
   const errors: AddressErrors = {};
   if (!isCompleteCep(addr.postalCode)) errors.postalCode = CEP_INVALID_TEXT;
   else if (view.error) errors.postalCode = view.error;
-  else if (view.loading) errors.postalCode = "Buscando o CEP…";
-  else if (!view.summary && !view.manualStreet) errors.postalCode = "Confirme o CEP para continuar.";
-  if (!addr.noNumber && addr.addressNumber.trim() === "") errors.addressNumber = "Informe o número ou marque “Sem número”.";
-  if (view.manualStreet && addr.street.trim() === "") errors.street = "Informe a rua.";
-  if (view.manualProvince && addr.province.trim() === "") errors.province = "Informe o bairro.";
+  else if (view.loading) errors.postalCode = t`Buscando o CEP…`;
+  else if (!view.summary && !view.manualStreet) errors.postalCode = t`Confirme o CEP para continuar.`;
+  if (!addr.noNumber && addr.addressNumber.trim() === "") errors.addressNumber = t`Informe o número ou marque “Sem número”.`;
+  if (view.manualStreet && addr.street.trim() === "") errors.street = t`Informe a rua.`;
+  if (view.manualProvince && addr.province.trim() === "") errors.province = t`Informe o bairro.`;
   return errors;
 }
 

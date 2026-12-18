@@ -7,6 +7,8 @@ import {
   type ContactRelationSource,
 } from "../../convex/lib/contactRelation";
 import { formatDate } from "./format";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Lógica pura do "Não é cliente / Virar lead" (sem React): rótulo do botão da
 // IA, modelo dos menus (botão da IA e ⋮), textos dos toasts, linha "Marcado
@@ -40,7 +42,7 @@ export function offBusinessRelation(relation: ContactRelation | null | undefined
 
 /** "Lead", "Pessoal"…; sem tipo = "Sem tipo". */
 export function relationLabel(relation: ContactRelation | null | undefined): string {
-  return relation ? CONTACT_RELATION_LABEL[relation] : "Sem tipo";
+  return relation ? CONTACT_RELATION_LABEL[relation] : t`Sem tipo`;
 }
 
 export type RelationTone = "default" | "brand" | "success" | "warning" | "info";
@@ -73,22 +75,28 @@ export interface AiControlState {
 /** Texto do botão da IA no cabeçalho (celular e computador). */
 export function aiTriggerLabel(s: AiControlState): string {
   const off = offBusinessRelation(s.relation);
-  if (off) return `IA desligada · ${CONTACT_RELATION_LABEL[off]}`;
-  if (s.classify) return "IA só classificando";
-  if (s.paused) return "IA pausada";
-  if (s.off) return "IA desligada";
-  if (s.waiting) return "IA em espera";
-  return "IA ativa";
+  if (off) {
+    const tipo = CONTACT_RELATION_LABEL[off];
+    return t`IA desligada · ${tipo}`;
+  }
+  if (s.classify) return t`IA só classificando`;
+  if (s.paused) return t`IA pausada`;
+  if (s.off) return t`IA desligada`;
+  if (s.waiting) return t`IA em espera`;
+  return t`IA ativa`;
 }
 
 /** Linha de estado no topo do menu da IA. */
 export function aiStateLine(s: AiControlState): string {
   const off = offBusinessRelation(s.relation);
-  if (off) return `IA desligada · contato ${CONTACT_RELATION_LABEL[off]}`;
-  if (s.classify) return "IA só classificando nesta conversa";
-  if (s.paused) return "IA pausada nesta conversa";
-  if (s.off) return "IA desligada nesta conversa";
-  return "IA ativa nesta conversa";
+  if (off) {
+    const tipo = CONTACT_RELATION_LABEL[off];
+    return t`IA desligada · contato ${tipo}`;
+  }
+  if (s.classify) return t`IA só classificando nesta conversa`;
+  if (s.paused) return t`IA pausada nesta conversa`;
+  if (s.off) return t`IA desligada nesta conversa`;
+  return t`IA ativa nesta conversa`;
 }
 
 /** IA silenciosa (cor apagada no botão). */
@@ -153,21 +161,22 @@ export function actionsMenuAiItems(input: AiMenuInput & { showAiControls: boolea
 /** Primeiro nome para os toasts ("Davi agora está como Pessoal"); sem nome, "Contato". */
 export function shortName(name: string | null | undefined): string {
   const first = (name ?? "").trim().split(/\s+/)[0];
-  return first || "Contato";
+  return first || t`Contato`;
 }
 
 /** Toast depois de trocar o tipo. */
 export function relationChangedText(name: string | null | undefined, relation: ContactRelation | null): string {
   const who = shortName(name);
-  if (relation === "customer") return `${who} agora é lead`;
-  if (relation === null) return `${who} agora está sem tipo`;
-  return `${who} agora está como ${CONTACT_RELATION_LABEL[relation]}`;
+  if (relation === "customer") return t`${who} agora é lead`;
+  if (relation === null) return t`${who} agora está sem tipo`;
+  const tipo = CONTACT_RELATION_LABEL[relation];
+  return t`${who} agora está como ${tipo}`;
 }
 
 /** Título da folha de tipos ("Trocar tipo…"). */
 export function relationSheetTitle(name: string | null | undefined): string {
   const n = (name ?? "").trim();
-  return n ? `Quem é ${n}?` : "Quem é este contato?";
+  return n ? t`Quem é ${n}?` : t`Quem é este contato?`;
 }
 
 // ---------------------------------------------------------------------------
@@ -193,34 +202,37 @@ export const RELATION_SHEET_TYPES: readonly RelationSheetType[] = [
 ];
 
 /** Frase curta de cada tipo, embaixo do nome na folha. */
-export const RELATION_PHRASE: Record<RelationSheetType, string> = {
-  personal: "Família e amigos",
-  team: "Quem trabalha com você",
-  supplier: "De quem você compra",
-  partner: "Indica ou trabalha junto",
-  automated: "Mensagens automáticas",
-};
+export const RELATION_PHRASE: Record<RelationSheetType, string> = defineCopy(() => ({
+  personal: t`Família e amigos`,
+  team: t`Quem trabalha com você`,
+  supplier: t`De quem você compra`,
+  partner: t`Indica ou trabalha junto`,
+  automated: t`Mensagens automáticas`,
+}));
 
 /** Linha "Cliente ou lead" (Trocar tipo… sem tipo e lote). */
-export const RELATION_CUSTOMER_ROW = {
-  label: "Cliente ou lead",
-  phrase: "A IA atende e o contato fica no funil",
-} as const;
+export const RELATION_CUSTOMER_ROW = defineCopy(() => ({
+  label: t`Cliente ou lead`,
+  phrase: t`A IA atende e o contato fica no funil`,
+} as const));
 
 /** Botão "Virar lead" no topo da folha de um contato já marcado. */
-export const RELATION_TURN_LEAD = {
-  label: "Virar lead",
-  phrase: "A IA volta a atender e o contato volta ao funil.",
-  divider: "ou trocar o tipo",
-} as const;
+export const RELATION_TURN_LEAD = defineCopy(() => ({
+  label: t`Virar lead`,
+  phrase: t`A IA volta a atender e o contato volta ao funil.`,
+  divider: t`ou trocar o tipo`,
+} as const));
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const RELATION_CURRENT_BADGE = "atual";
 
 /** "Não é cliente…": o que acontece ao escolher um tipo. */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const RELATION_NOT_CUSTOMER_SUBTITLE =
   "A IA para de responder e o contato sai do funil. Dá para desfazer.";
 export const RELATION_NOT_CUSTOMER_SUBTITLE_BULK =
   "A IA para de responder e os contatos saem do funil. Dá para desfazer.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export interface RelationSheetModelInput {
   mode: RelationSheetMode;
@@ -268,7 +280,7 @@ export function relationSheetTitleFor(
   current?: ContactRelation | null
 ): string {
   const n = (name ?? "").trim();
-  if (mode === "notCustomer" && !offBusinessRelation(current)) return n ? `${n} não é cliente?` : "Este contato não é cliente?";
+  if (mode === "notCustomer" && !offBusinessRelation(current)) return n ? t`${n} não é cliente?` : t`Este contato não é cliente?`;
   return relationSheetTitle(name);
 }
 
@@ -308,15 +320,15 @@ export function undoArgs<LeadId extends string>(
 // "Marcado por …"
 // ---------------------------------------------------------------------------
 
-const SOURCE_TEXT: Record<ContactRelationSource, string> = {
-  manual: "pelo app",
-  import: "por importação",
-  suggestion: "por sugestão",
-  telegram: "pelo Telegram",
-  api: "por integração",
-  team_phone: "por ser número da equipe",
-  ops: "pelo suporte",
-};
+const SOURCE_TEXT: Record<ContactRelationSource, string> = defineCopy(() => ({
+  manual: t`pelo app`,
+  import: t`por importação`,
+  suggestion: t`por sugestão`,
+  telegram: t`pelo Telegram`,
+  api: t`por integração`,
+  team_phone: t`por ser número da equipe`,
+  ops: t`pelo suporte`,
+}));
 
 export interface RelationMeta {
   setAt: number;
@@ -327,9 +339,11 @@ export interface RelationMeta {
 /** "Marcado por Davi em 18/11/2026 (pelo Telegram)". Sem meta = `null`. */
 export function relationMetaLine(meta: RelationMeta | null | undefined, memberName?: string | null): string | null {
   if (!meta || typeof meta.setAt !== "number") return null;
-  const who = memberName?.trim() ? ` por ${memberName.trim()}` : "";
-  const source = meta.source ? SOURCE_TEXT[meta.source as ContactRelationSource] : undefined;
-  return `Marcado${who} em ${formatDate(meta.setAt)}${source ? ` (${source})` : ""}`;
+  const nome = memberName?.trim();
+  const fonte = meta.source ? SOURCE_TEXT[meta.source as ContactRelationSource] : undefined;
+  const quando = formatDate(meta.setAt);
+  if (nome) return fonte ? t`Marcado por ${nome} em ${quando} (${fonte})` : t`Marcado por ${nome} em ${quando}`;
+  return fonte ? t`Marcado em ${quando} (${fonte})` : t`Marcado em ${quando}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -354,14 +368,16 @@ export function needsRelationFrom(value: unknown): ContactRelation | null {
 
 /** Texto do diálogo "Virar lead e devolver à IA". */
 export function needsRelationText(name: string | null | undefined, relation: ContactRelation): string {
-  const n = (name ?? "").trim() || "Este contato";
-  return `${n} está como ${CONTACT_RELATION_LABEL[relation]}. A IA não responde contatos que não são clientes.`;
+  const n = (name ?? "").trim() || t`Este contato`;
+  const tipo = CONTACT_RELATION_LABEL[relation];
+  return t`${n} está como ${tipo}. A IA não responde contatos que não são clientes.`;
 }
 
 /** Sem `contacts:edit`: só explica e pede a quem pode mudar o tipo. */
 export function needsRelationNoPermissionText(name: string | null | undefined, relation: ContactRelation): string {
-  const n = (name ?? "").trim() || "Este contato";
-  return `${n} está como ${CONTACT_RELATION_LABEL[relation]}. Peça a um admin para mudar o tipo.`;
+  const n = (name ?? "").trim() || t`Este contato`;
+  const tipo = CONTACT_RELATION_LABEL[relation];
+  return t`${n} está como ${tipo}. Peça a um admin para mudar o tipo.`;
 }
 
 /**
@@ -369,8 +385,10 @@ export function needsRelationNoPermissionText(name: string | null | undefined, r
  * bloqueia). Sem `contacts:edit` não pergunta "Virar lead?".
  */
 export function offBusinessLeadWarning(relation: ContactRelation, canEdit: boolean): string {
-  const base = `Este contato está como ${CONTACT_RELATION_LABEL[relation]}. Ao criar o lead ele continua sem IA.`;
-  return canEdit ? `${base} Virar lead?` : base;
+  const tipo = CONTACT_RELATION_LABEL[relation];
+  return canEdit
+    ? t`Este contato está como ${tipo}. Ao criar o lead ele continua sem IA. Virar lead?`
+    : t`Este contato está como ${tipo}. Ao criar o lead ele continua sem IA.`;
 }
 
 /** Parâmetro do deep link que abre a folha de tipos (`?conversation=…&marcar=1`). */

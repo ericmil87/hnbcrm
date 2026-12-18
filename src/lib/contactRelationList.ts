@@ -8,6 +8,8 @@ import {
   matchesContactRelationFilter,
   type ContactRelationFilter,
 } from "../../convex/lib/contactRelationFilter";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Lógica pura de "Ver e filtrar" por tipo de contato (PR2, sem React): filtro
 // por tipo (arg `relation` do servidor e `?tipo=` da URL), selo da linha
@@ -55,15 +57,15 @@ export function relationParamFromFilter(filter: RelationFilter | null): string |
 }
 
 /** Rótulo do chip/opção do filtro (plural: é um grupo de conversas). */
-export const RELATION_FILTER_LABEL: Record<RelationFilter, string> = {
-  leads: "Leads",
-  personal: "Pessoais",
-  team: "Equipe",
-  supplier: "Fornecedores",
-  partner: "Parceiros",
-  automated: "Robôs",
-  none: "Sem tipo",
-};
+export const RELATION_FILTER_LABEL: Record<RelationFilter, string> = defineCopy(() => ({
+  leads: t`Leads`,
+  personal: t`Pessoais`,
+  team: t`Equipe`,
+  supplier: t`Fornecedores`,
+  partner: t`Parceiros`,
+  automated: t`Robôs`,
+  none: t`Sem tipo`,
+}));
 
 /** Os dois filtros da fileira principal de chips. */
 export const MAIN_RELATION_FILTERS: readonly RelationFilter[] = ["leads", "personal"];
@@ -89,39 +91,40 @@ export function matchesRelationFilter(relation: unknown, filter: RelationFilter 
 
 /** Estado vazio da lista de Conversas com o filtro de tipo ligado. */
 export function relationEmptyMessage(filter: RelationFilter): { text: string; hint?: string } {
-  const hint = "Use ⋮ › Não é cliente… numa conversa para marcar o contato.";
+  const hint = t`Use ⋮ › Não é cliente… numa conversa para marcar o contato.`;
   switch (filter) {
     case "leads":
-      return { text: "Nenhuma conversa com lead" };
+      return { text: t`Nenhuma conversa com lead` };
     case "personal":
-      return { text: "Nenhum contato pessoal", hint };
+      return { text: t`Nenhum contato pessoal`, hint };
     case "team":
-      return { text: "Nenhum contato da equipe", hint };
+      return { text: t`Nenhum contato da equipe`, hint };
     case "supplier":
-      return { text: "Nenhum fornecedor", hint };
+      return { text: t`Nenhum fornecedor`, hint };
     case "partner":
-      return { text: "Nenhum parceiro", hint };
+      return { text: t`Nenhum parceiro`, hint };
     case "automated":
-      return { text: "Nenhum robô", hint };
+      return { text: t`Nenhum robô`, hint };
     case "none":
-      return { text: "Nenhum contato sem tipo" };
+      return { text: t`Nenhum contato sem tipo` };
   }
 }
 
 /** Estado vazio da página Contatos com o filtro de tipo ligado. */
 export function contactsRelationEmptyMessage(filter: RelationFilter): { title: string; hint: string } {
+  const nomeFiltro = RELATION_FILTER_LABEL[filter];
   switch (filter) {
     case "leads":
-      return { title: "Nenhum lead", hint: "Contatos sem tipo ou marcados como Lead aparecem aqui." };
+      return { title: t`Nenhum lead`, hint: t`Contatos sem tipo ou marcados como Lead aparecem aqui.` };
     case "personal":
       return {
-        title: "Nenhum contato pessoal",
-        hint: "Selecione contatos e use Definir tipo… para marcar quem não é cliente.",
+        title: t`Nenhum contato pessoal`,
+        hint: t`Selecione contatos e use Definir tipo… para marcar quem não é cliente.`,
       };
     case "none":
-      return { title: "Nenhum contato sem tipo", hint: "Todos os contatos já têm um tipo." };
+      return { title: t`Nenhum contato sem tipo`, hint: t`Todos os contatos já têm um tipo.` };
     default:
-      return { title: `Nenhum contato em ${RELATION_FILTER_LABEL[filter]}`, hint: "Mude o filtro para ver outros contatos." };
+      return { title: t`Nenhum contato em ${nomeFiltro}`, hint: t`Mude o filtro para ver outros contatos.` };
   }
 }
 
@@ -222,19 +225,21 @@ export function commonCurrentRelation(previous: readonly (ContactRelation | null
 
 /** Título da folha de tipos no lote. */
 export function bulkRelationSheetTitle(count: number): string {
-  return count === 1 ? "Quem é este contato?" : `Quem são esses ${count} contatos?`;
+  return count === 1 ? t`Quem é este contato?` : t`Quem são esses ${count} contatos?`;
 }
 
 /** Toast do lote: "3 contatos agora estão como Pessoal". */
 export function bulkRelationChangedText(count: number, relation: ContactRelation | null): string {
   if (count === 1) {
-    if (relation === "customer") return "1 contato agora é lead";
-    if (relation === null) return "1 contato agora está sem tipo";
-    return `1 contato agora está como ${CONTACT_RELATION_LABEL[relation]}`;
+    if (relation === "customer") return t`1 contato agora é lead`;
+    if (relation === null) return t`1 contato agora está sem tipo`;
+    const rotuloUnico = CONTACT_RELATION_LABEL[relation];
+    return t`1 contato agora está como ${rotuloUnico}`;
   }
-  if (relation === "customer") return `${count} contatos agora são leads`;
-  if (relation === null) return `${count} contatos agora estão sem tipo`;
-  return `${count} contatos agora estão como ${CONTACT_RELATION_LABEL[relation]}`;
+  if (relation === "customer") return t`${count} contatos agora são leads`;
+  if (relation === null) return t`${count} contatos agora estão sem tipo`;
+  const rotulo = CONTACT_RELATION_LABEL[relation];
+  return t`${count} contatos agora estão como ${rotulo}`;
 }
 
 /** Um item do retorno de `contacts.bulkSetContactRelation`. */
@@ -292,7 +297,7 @@ export function bulkUndoGroups<C extends string, L extends string>(
 
 /** Progresso do lote fatiado: "Alterando 50 de 120 contatos…". */
 export function bulkProgressText(done: number, total: number): string {
-  return `Alterando ${done} de ${total} contatos…`;
+  return t`Alterando ${done} de ${total} contatos…`;
 }
 
 
@@ -314,7 +319,7 @@ export interface RelationChip {
  */
 export function contactsRelationChips(filter: RelationFilter | null): RelationChip[] {
   const chips: RelationChip[] = [
-    { id: "all", label: "Todos", pressed: !filter },
+    { id: "all", label: t`Todos`, pressed: !filter },
     ...CONTACTS_RELATION_FILTERS.map((id) => ({ id, label: RELATION_FILTER_LABEL[id], pressed: filter === id })),
   ];
   if (filter && !CONTACTS_RELATION_FILTERS.includes(filter)) {

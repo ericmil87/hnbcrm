@@ -5,6 +5,8 @@
  * para o e-mail (`contactHref`).
  */
 import { convexSiteUrl } from "./onboardingStream";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type ContactRequestKind = "implantacao" | "consultoria" | "empresa";
 
@@ -24,12 +26,12 @@ type FailCode = "invalid" | "rate_limited" | "unavailable" | "error";
 
 export type ContactRequestResult = { ok: true } | { ok: false; code: FailCode; message: string };
 
-const FALLBACK: Record<FailCode, string> = {
-  invalid: "Confira os campos e tente de novo.",
-  rate_limited: "Muitos pedidos em pouco tempo. Tente de novo mais tarde.",
-  unavailable: "O formulário está indisponível agora. Fale com a gente por e-mail.",
-  error: "Não foi possível enviar agora. Fale com a gente por e-mail.",
-};
+const FALLBACK: Record<FailCode, string> = defineCopy(() => ({
+  invalid: t`Confira os campos e tente de novo.`,
+  rate_limited: t`Muitos pedidos em pouco tempo. Tente de novo mais tarde.`,
+  unavailable: t`O formulário está indisponível agora. Fale com a gente por e-mail.`,
+  error: t`Não foi possível enviar agora. Fale com a gente por e-mail.`,
+}));
 
 function isFailCode(x: unknown): x is FailCode {
   return typeof x === "string" && x in FALLBACK;

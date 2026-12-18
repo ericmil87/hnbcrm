@@ -8,6 +8,7 @@
 // verdade é a mutation — aqui só se evita uma volta por erro óbvio.
 import type { Id } from "../../convex/_generated/dataModel";
 import { DEFAULT_BOT_TAG, validateBotGuardTag } from "../../convex/lib/botGuard";
+import { t as tr } from "@lingui/core/macro";
 
 export type ReadResult = { ok: true; value: number | undefined } | { ok: false; message: string };
 
@@ -66,7 +67,7 @@ export function readDebounceSeconds(raw: string): ReadResult {
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_DEBOUNCE_SECONDS) {
     return {
       ok: false,
-      message: `Agrupar mensagens por: use um número inteiro de segundos entre 1 e ${MAX_DEBOUNCE_SECONDS}.`,
+      message: tr`Agrupar mensagens por: use um número inteiro de segundos entre 1 e ${MAX_DEBOUNCE_SECONDS}.`,
     };
   }
   return { ok: true, value: parsed };
@@ -76,7 +77,7 @@ export function debounceWarning(raw: string): string | null {
   const parsed = Number(raw.trim());
   if (raw.trim() === "" || !Number.isInteger(parsed)) return null;
   return parsed > SLOW_DEBOUNCE_SECONDS
-    ? `Agrupar por ${parsed}s: as respostas vão demorar mais para sair.`
+    ? tr`Agrupar por ${parsed}s: as respostas vão demorar mais para sair.`
     : null;
 }
 
@@ -87,7 +88,7 @@ export function readReplyLimit(raw: string, label: string): ReadResult {
   if (!Number.isInteger(parsed) || parsed < 0) {
     return {
       ok: false,
-      message: `${label}: use um número inteiro maior ou igual a zero (0 = sem limite).`,
+      message: tr`${label}: use um número inteiro maior ou igual a zero (0 = sem limite).`,
     };
   }
   return { ok: true, value: parsed };
@@ -98,8 +99,8 @@ export function replyLimitWarning(raw: string, label: string): string | null {
   if (trimmed === "") return null;
   const parsed = Number(trimmed);
   if (!Number.isInteger(parsed) || parsed < 0) return null; // erro tratado no salvar
-  if (parsed === 0) return `${label}: sem limite — a IA responde indefinidamente. Só para testes.`;
-  if (parsed > 100) return `${label}: ${parsed} é alto demais para servir de limite.`;
+  if (parsed === 0) return tr`${label}: sem limite — a IA responde indefinidamente. Só para testes.`;
+  if (parsed > 100) return tr`${label}: ${parsed} é alto demais para servir de limite.`;
   return null;
 }
 
@@ -110,7 +111,7 @@ export function readFollowUpMaxChain(raw: string): ReadResult {
   if (!Number.isInteger(parsed) || parsed < 1 || parsed > FOLLOW_UP_MAX_CHAIN_LIMIT) {
     return {
       ok: false,
-      message: `Máximo de follow-ups seguidos: use um número inteiro entre 1 e ${FOLLOW_UP_MAX_CHAIN_LIMIT}.`,
+      message: tr`Máximo de follow-ups seguidos: use um número inteiro entre 1 e ${FOLLOW_UP_MAX_CHAIN_LIMIT}.`,
     };
   }
   return { ok: true, value: parsed };
@@ -121,7 +122,7 @@ export function readFollowUpHour(raw: string, label: string): ReadResult {
   if (trimmed === "") return { ok: true, value: undefined }; // mantém o default
   const parsed = Number(trimmed);
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > 24) {
-    return { ok: false, message: `${label}: use uma hora inteira entre 0 e 24.` };
+    return { ok: false, message: tr`${label}: use uma hora inteira entre 0 e 24.` };
   }
   return { ok: true, value: parsed };
 }
@@ -133,7 +134,7 @@ export function readFollowUpDailyCap(raw: string): ReadResult {
   if (!Number.isInteger(parsed) || parsed < 0 || parsed > FOLLOW_UP_MAX_DAILY_CAP) {
     return {
       ok: false,
-      message: `Teto diário de follow-ups: use um número inteiro entre 0 e ${FOLLOW_UP_MAX_DAILY_CAP} (0 = sem teto).`,
+      message: tr`Teto diário de follow-ups: use um número inteiro entre 0 e ${FOLLOW_UP_MAX_DAILY_CAP} (0 = sem teto).`,
     };
   }
   return { ok: true, value: parsed };
@@ -232,13 +233,13 @@ export function scheduleErrors(form: ScheduleForm): FieldErrors<ScheduleForm> {
   const errors: FieldErrors<ScheduleForm> = {};
   if (form.allDay) return errors;
   if (!Number.isInteger(form.startHour) || form.startHour < 0 || form.startHour > 23) {
-    errors.startHour = "Horário: use uma hora de início inteira entre 0 e 23.";
+    errors.startHour = tr`Horário: use uma hora de início inteira entre 0 e 23.`;
   }
   if (!Number.isInteger(form.endHour) || form.endHour < 1 || form.endHour > 24) {
-    errors.endHour = "Horário: use uma hora de fim inteira entre 1 e 24.";
+    errors.endHour = tr`Horário: use uma hora de fim inteira entre 1 e 24.`;
   }
   if (!errors.startHour && !errors.endHour && form.startHour >= form.endHour) {
-    errors.endHour = "Horário: o fim precisa ser depois do início.";
+    errors.endHour = tr`Horário: o fim precisa ser depois do início.`;
   }
   return errors;
 }
@@ -291,8 +292,10 @@ export const conversationFromProfile = (p: AttendantProfileInput): ConversationF
 });
 
 export function validateConversation(form: ConversationForm): ValidationResult {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const porConversa = readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa");
   if (!porConversa.ok) return porConversa;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const porHora = readReplyLimit(form.maxPerHour, "Máx. respostas por hora");
   if (!porHora.ok) return porHora;
   const agrupamento = readDebounceSeconds(form.debounceSeconds);
@@ -308,7 +311,9 @@ export function conversationWarnings(form: ConversationForm): {
   const notNull = (w: string | null): w is string => w !== null;
   return {
     limits: [
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       replyLimitWarning(form.maxPerConversation, "Por conversa"),
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       replyLimitWarning(form.maxPerHour, "Por hora"),
     ].filter(notNull),
     debounce: [debounceWarning(form.debounceSeconds)].filter(notNull),
@@ -317,8 +322,10 @@ export function conversationWarnings(form: ConversationForm): {
 
 export const conversationToPatch = (form: ConversationForm) => ({
   maxRepliesPerConversation: valueOrUndefined(
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa"),
   ),
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   maxRepliesPerHour: valueOrUndefined(readReplyLimit(form.maxPerHour, "Máx. respostas por hora")),
   messageDebounceSeconds: valueOrUndefined(readDebounceSeconds(form.debounceSeconds)),
   includeCurrentDateTime: form.includeCurrentDateTime,
@@ -341,9 +348,10 @@ export const botGuardFromProfile = (p: AttendantProfileInput): BotGuardForm => (
 export function validateBotGuard(form: BotGuardForm): ValidationResult {
   const check = validateBotGuardTag(form.tag);
   if (!check.ok && form.enabled) {
+    const erro = check.error;
     return {
       ok: false,
-      message: `Proteção contra robôs: ${check.error}`,
+      message: tr`Proteção contra robôs: ${erro}`,
       field: "botGuardTag",
       fieldError: check.error,
     };
@@ -379,8 +387,10 @@ const conversationOf = (f: BehaviorForm): ConversationForm => ({
 
 export function behaviorErrors(form: BehaviorForm): FieldErrors<BehaviorForm> {
   const errors: FieldErrors<BehaviorForm> = {};
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const perConv = readReplyLimit(form.maxPerConversation, "Máx. respostas por conversa");
   if (!perConv.ok) errors.maxPerConversation = perConv.message;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const perHour = readReplyLimit(form.maxPerHour, "Máx. respostas por hora");
   if (!perHour.ok) errors.maxPerHour = perHour.message;
   const debounce = readDebounceSeconds(form.debounceSeconds);
@@ -432,8 +442,10 @@ export const followUpResetDefaults = (form: FollowUpForm): FollowUpForm => ({
 export function validateFollowUp(form: FollowUpForm): ValidationResult {
   const maxChain = readFollowUpMaxChain(form.maxChain);
   if (!maxChain.ok) return maxChain;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const quietStart = readFollowUpHour(form.quietStart, "Início da janela de envio");
   if (!quietStart.ok) return quietStart;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const quietEnd = readFollowUpHour(form.quietEnd, "Fim da janela de envio");
   if (!quietEnd.ok) return quietEnd;
   const dailyCap = readFollowUpDailyCap(form.dailyCap);
@@ -443,7 +455,7 @@ export function validateFollowUp(form: FollowUpForm): ValidationResult {
   if (start >= end) {
     return {
       ok: false,
-      message: "Follow-ups: a janela de envio precisa começar antes de terminar.",
+      message: tr`Follow-ups: a janela de envio precisa começar antes de terminar.`,
     };
   }
   return { ok: true };
@@ -453,8 +465,10 @@ export function followUpErrors(form: FollowUpForm): FieldErrors<FollowUpForm> {
   const errors: FieldErrors<FollowUpForm> = {};
   const maxChain = readFollowUpMaxChain(form.maxChain);
   if (!maxChain.ok) errors.maxChain = maxChain.message;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const start = readFollowUpHour(form.quietStart, "Início da janela de envio");
   if (!start.ok) errors.quietStart = start.message;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const end = readFollowUpHour(form.quietEnd, "Fim da janela de envio");
   if (!end.ok) errors.quietEnd = end.message;
   const cap = readFollowUpDailyCap(form.dailyCap);
@@ -462,7 +476,7 @@ export function followUpErrors(form: FollowUpForm): FieldErrors<FollowUpForm> {
   if (start.ok && end.ok) {
     const s = start.value ?? FOLLOW_UP_DEFAULT_QUIET_START_HOUR;
     const e = end.value ?? FOLLOW_UP_DEFAULT_QUIET_END_HOUR;
-    if (s >= e) errors.quietEnd = "Follow-ups: a janela de envio precisa começar antes de terminar.";
+    if (s >= e) errors.quietEnd = tr`Follow-ups: a janela de envio precisa começar antes de terminar.`;
   }
   return errors;
 }
@@ -472,8 +486,10 @@ export const followUpToPatch = (form: FollowUpForm) => ({
     mode: form.mode,
     maxChain: valueOrUndefined(readFollowUpMaxChain(form.maxChain)),
     quietStartHour: valueOrUndefined(
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       readFollowUpHour(form.quietStart, "Início da janela de envio"),
     ),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     quietEndHour: valueOrUndefined(readFollowUpHour(form.quietEnd, "Fim da janela de envio")),
     dailyCap: valueOrUndefined(readFollowUpDailyCap(form.dailyCap)),
     eventDateField: form.eventDateField.trim() || undefined,
@@ -508,7 +524,7 @@ export function pipelineErrors(form: PipelineForm): FieldErrors<PipelineForm> {
   const t = form.qualifyThreshold;
   return Number.isInteger(t) && t >= 1 && t <= 4
     ? {}
-    : { qualifyThreshold: "Limiar BANT: use um número inteiro entre 1 e 4." };
+    : { qualifyThreshold: tr`Limiar BANT: use um número inteiro entre 1 e 4.` };
 }
 
 /**
@@ -549,6 +565,7 @@ export type AttendantMode = "suggest" | "autopilot" | "classify";
 export const isClassifyMode = (mode: AttendantMode | undefined | null): boolean => mode === "classify";
 
 /** Aviso único das seções que não valem em "Só classificar". */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CLASSIFY_NOT_APPLICABLE = "Não se aplica no modo Só classificar: a IA não responde ao cliente.";
 
 export const modeFromProfile = (p: AttendantProfileInput): AttendantMode => p.mode ?? "suggest";

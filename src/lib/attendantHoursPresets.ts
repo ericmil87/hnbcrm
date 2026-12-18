@@ -1,4 +1,6 @@
 import type { ScheduleForm } from "@/lib/attendantConfig";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Atalhos de horário do passo "Atendimento" da configuração inicial.
 // "Personalizado" não é um valor: o formulário só abre os campos de hora.
@@ -12,17 +14,19 @@ export interface HoursPresetDef {
 }
 
 export const CUSTOM_PRESET_ID = "custom";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const CUSTOM_PRESET_LABEL = "Personalizado";
 
-export const HOURS_PRESETS: ReadonlyArray<HoursPresetDef> = [
-  { id: "always", label: "Sempre", detail: "Atende 24 horas, todos os dias", value: { allDay: true, startHour: 8, endHour: 18 } },
+export const HOURS_PRESETS: ReadonlyArray<HoursPresetDef> = defineCopy(() => [
+  { id: "always", label: t`Sempre`, detail: t`Atende 24 horas, todos os dias`, value: { allDay: true, startHour: 8, endHour: 18 } },
   {
     id: "business",
-    label: "Comercial",
+    label: t`Comercial`,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
     detail: "seg–sex, 8h às 18h",
     value: { allDay: false, startHour: 8, endHour: 18, days: [1, 2, 3, 4, 5] },
   },
-];
+]);
 
 /** Aplica o preset preservando o fuso já configurado. */
 export function applyHoursPreset(preset: { value: ScheduleForm }, current: ScheduleForm): ScheduleForm {
@@ -49,6 +53,7 @@ export function matchHoursPreset(
   return hit?.id ?? CUSTOM_PRESET_ID;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 const DAY_NAMES = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"];
 
 /** `[1,2,3,4,5]` vira "seg–sex"; outras listas viram "seg, qua, sex". */

@@ -4,6 +4,9 @@
  * Os rótulos dos motivos vêm do servidor (`reasonLabel`): nada é inventado aqui.
  */
 
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
 
 /** Retorno de `schedulingCustomerNotices.getCustomerNoticePlan`. */
@@ -29,13 +32,13 @@ export interface CustomerNoticeRowView {
 }
 
 /** Espelho de `CUSTOMER_NOTICE_EVENT_LABEL` (`convex/lib/schedCustomerNotice.ts`; não importado para não puxar código do servidor): a paridade é testada. */
-export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = {
-  rescheduled: "remarcação",
-  cancelled: "cancelamento",
-  approved: "aprovação do pedido",
-  declined: "recusa do pedido",
-  expired: "pedido vencido sem resposta",
-};
+export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = defineCopy(() => ({
+  rescheduled: t`remarcação`,
+  cancelled: t`cancelamento`,
+  approved: t`aprovação do pedido`,
+  declined: t`recusa do pedido`,
+  expired: t`pedido vencido sem resposta`,
+}));
 
 /** Retorno de `schedulingCustomerNotices.getUndoNoticeState`: `null` = sem acesso (nada aparece); `{}` = cliente não avisado. */
 export type UndoNoticeStateView = { customerAlreadyNotified?: { event: NoticeEvent; sentAt: number; conversationId?: string } } | null;
@@ -91,9 +94,10 @@ export function undoNoticeWarning(
 
 /** Texto do aviso antes de desfazer. */
 export function undoNoticeText(w: UndoNoticeWarning): string {
+  const evento = NOTICE_EVENT_PT[w.event];
   return w.kind === "sent"
-    ? `O cliente já recebeu o aviso de ${NOTICE_EVENT_PT[w.event]}. Combine com ele pela conversa (o desfazer não manda mensagem).`
-    : "O aviso ao cliente ainda não saiu e será cancelado.";
+    ? t`O cliente já recebeu o aviso de ${evento}. Combine com ele pela conversa (o desfazer não manda mensagem).`
+    : t`O aviso ao cliente ainda não saiu e será cancelado.`;
 }
 
 /** Tom da linha da história: `error` (não entregue) ganha cor e ícone de alerta; `muted` é o resto. */
@@ -112,15 +116,19 @@ export function deliveryState(status: string, delivery: "sent" | "failed" | "pen
 export function noticeHistoryView(r: CustomerNoticeRowView, when: string): { text: string; tone: HistoryTone; failed: boolean } {
   const ev = NOTICE_EVENT_PT[r.event];
   const d = deliveryState(r.status, r.delivery);
-  if (d === "failed") return { text: `Aviso não entregue ao cliente (${ev}) em ${when}`, tone: "error", failed: true };
-  if (d === "pending") return { text: `Enviando aviso ao cliente (${ev})…`, tone: "muted", failed: false };
+  if (d === "failed") return { text: t`Aviso não entregue ao cliente (${ev}) em ${when}`, tone: "error", failed: true };
+  if (d === "pending") return { text: t`Enviando aviso ao cliente (${ev})…`, tone: "muted", failed: false };
   return { text: noticeHistoryText(r, when), tone: "muted", failed: false };
 }
 
 /** Linha da história do agendamento. Campo ausente (leitor sem detalhe) não quebra: "não avisado" genérico. */
 export function noticeHistoryText(r: CustomerNoticeRowView, when: string): string {
   const ev = NOTICE_EVENT_PT[r.event];
-  if (r.status === "sent") return `Cliente avisado pelo ${r.channel ?? "WhatsApp"} (${ev}) em ${when}`;
-  if (r.status === "pending") return `Aviso ao cliente (${ev}) sai em instantes`;
-  return r.reasonLabel ? `Cliente não avisado (${ev}): ${r.reasonLabel}` : `Cliente não avisado (${ev})`;
+  if (r.status === "sent") {
+    const canal = r.channel ?? "WhatsApp";
+    return t`Cliente avisado pelo ${canal} (${ev}) em ${when}`;
+  }
+  if (r.status === "pending") return t`Aviso ao cliente (${ev}) sai em instantes`;
+  const motivo = r.reasonLabel;
+  return motivo ? t`Cliente não avisado (${ev}): ${motivo}` : t`Cliente não avisado (${ev})`;
 }

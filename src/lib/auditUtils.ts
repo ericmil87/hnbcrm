@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import {
   Users,
   UserCircle,
@@ -32,32 +34,32 @@ export const ENTITY_ICONS: Record<string, any> = {
 };
 
 // Action badge mapping
-export const ACTION_LABELS: Record<string, { label: string; variant: string }> = {
-  create: { label: "Criar", variant: "success" },
-  update: { label: "Atualizar", variant: "info" },
-  delete: { label: "Excluir", variant: "error" },
-  move: { label: "Mover", variant: "brand" },
-  assign: { label: "Atribuir", variant: "info" },
-  handoff: { label: "Pedir ajuda", variant: "warning" },
-};
+export const ACTION_LABELS: Record<string, { label: string; variant: string }> = defineCopy(() => ({
+  create: { label: t`Criar`, variant: "success" },
+  update: { label: t`Atualizar`, variant: "info" },
+  delete: { label: t`Excluir`, variant: "error" },
+  move: { label: t`Mover`, variant: "brand" },
+  assign: { label: t`Atribuir`, variant: "info" },
+  handoff: { label: t`Pedir ajuda`, variant: "warning" },
+}));
 
 // Field label mapping for diff table
-export const FIELD_LABELS: Record<string, string> = {
-  stageId: "Etapa",
-  assignedTo: "Responsável",
-  status: "Status",
-  priority: "Prioridade",
-  title: "Título",
-  name: "Nome",
-  value: "Valor",
-  email: "E-mail",
-  phone: "Telefone",
-  company: "Empresa",
-  temperature: "Temperatura",
-  tags: "Etiquetas",
-  qualification: "Qualificação",
-  contactId: "Contato",
-};
+export const FIELD_LABELS: Record<string, string> = defineCopy(() => ({
+  stageId: t`Etapa`,
+  assignedTo: t`Responsável`,
+  status: t`Status`,
+  priority: t`Prioridade`,
+  title: t`Título`,
+  name: t`Nome`,
+  value: t`Valor`,
+  email: t`E-mail`,
+  phone: t`Telefone`,
+  company: t`Empresa`,
+  temperature: t`Temperatura`,
+  tags: t`Etiquetas`,
+  qualification: t`Qualificação`,
+  contactId: t`Contato`,
+}));
 
 // Date grouping utility
 export function getDateGroup(timestamp: number): string {
@@ -68,11 +70,11 @@ export function getDateGroup(timestamp: number): string {
   const weekAgo = new Date(today.getTime() - 7 * 86400000);
   const monthAgo = new Date(today.getTime() - 30 * 86400000);
 
-  if (date >= today) return "Hoje";
-  if (date >= yesterday) return "Ontem";
-  if (date >= weekAgo) return "Esta Semana";
-  if (date >= monthAgo) return "Este Mês";
-  return "Anteriores";
+  if (date >= today) return t`Hoje`;
+  if (date >= yesterday) return t`Ontem`;
+  if (date >= weekAgo) return t`Esta Semana`;
+  if (date >= monthAgo) return t`Este Mês`;
+  return t`Anteriores`;
 }
 
 // Relative time utility
@@ -80,18 +82,23 @@ export function formatRelativeTime(timestamp: number): string {
   const now = Date.now();
   const diff = now - timestamp;
   const mins = Math.floor(diff / 60000);
-  if (mins < 1) return "agora";
+  if (mins < 1) return t`agora`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (mins < 60) return `${mins}min atrás`;
   const hours = Math.floor(mins / 60);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (hours < 24) return `${hours}h atrás`;
   const days = Math.floor(hours / 24);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (days < 7) return `${days}d atrás`;
   const weeks = Math.floor(days / 7);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (weeks < 5) return `${weeks}sem atrás`;
   return new Date(timestamp).toLocaleDateString("pt-BR");
 }
 
 // Client-side description fallback
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
 export const ACTION_VERBS_PTBR: Record<string, string> = {
   create: "Criou",
   update: "Atualizou",
@@ -117,25 +124,29 @@ export const ENTITY_LABELS_PTBR: Record<string, { article: string; label: string
   savedView: { article: "a", label: "visualização salva" },
   supportTicket: { article: "o", label: "chamado de suporte" },
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function buildClientDescription(log: any): string {
   const verb = ACTION_VERBS_PTBR[log.action] || log.action;
   const entity = ENTITY_LABELS_PTBR[log.entityType];
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   const article = entity?.article || "o";
   const label = entity?.label || log.entityType;
   const meta = log.metadata as Record<string, unknown> | undefined;
   const name = (meta?.title as string) || (meta?.name as string) || "";
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   const nameStr = name ? ` '${name}'` : "";
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   return `${verb} ${article} ${label}${nameStr}`;
 }
 
 // Value formatter for diff
 export function formatDiffValue(val: unknown): string {
   if (val === undefined || val === null) return "—";
-  if (typeof val === "boolean") return val ? "Sim" : "Não";
+  if (typeof val === "boolean") return val ? t`Sim` : t`Não`;
   if (typeof val === "number") return String(val);
   if (Array.isArray(val)) return val.join(", ") || "—";
-  if (typeof val === "object") return "Atualizado";
+  if (typeof val === "object") return t`Atualizado`;
   return String(val);
 }
 

@@ -2,6 +2,7 @@
  * Campo "Celular (WhatsApp)" dos dados de cobrança: máscara BR e validação (a regra do celular vem de
  * `convex/lib/phone`, a mesma do servidor). O número nunca vai para log nem para storage.
  */
+import { t } from "@lingui/core/macro";
 import { isValidBrMobile } from "../../convex/lib/phone";
 
 /** Só dígitos, sem o DDI 55 digitado/colado, no máximo 11 (DDD + 9 dígitos). */
@@ -26,6 +27,6 @@ export function isValidBillingPhone(raw: string): boolean {
 
 /** Erro do campo: obrigatório no cartão; vazio no resto é aceito. */
 export function billingPhoneError(raw: string, required: boolean): string | undefined {
-  if (raw.trim() === "") return required ? "Informe o celular com WhatsApp (DDD + número)." : undefined;
-  return isValidBillingPhone(raw) ? undefined : "Celular inválido. Informe DDD e 9 dígitos.";
+  if (raw.trim() === "") return required ? t`Informe o celular com WhatsApp (DDD + número).` : undefined;
+  return isValidBillingPhone(raw) ? undefined : t`Celular inválido. Informe DDD e 9 dígitos.`;
 }

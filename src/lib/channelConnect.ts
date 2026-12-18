@@ -64,6 +64,7 @@ export function codePollWindowEnd(startedAt: number, resumedAt: number | null): 
   return resumedAt !== null ? resumedAt + CODE_RESUME_MS : startedAt + CODE_POLL_MAX_MS;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const GENERIC_PAIRING_ERROR = "Não foi possível conectar agora. Tente de novo em instantes.";
 
 /** Erros com termos técnicos (gateway, bridge, HTTP 5xx) viram um texto genérico em PT-BR. */

@@ -3,6 +3,7 @@
  * lead). Sem React nem Convex: o `ComposerView` só apresenta o que sai daqui.
  */
 import { isMediaPlaceholder, isVoiceNote, type InboxMessage } from "@/components/inbox/types";
+import { t } from "@lingui/core/macro";
 
 export type OutgoingContentType = "text" | "image" | "audio" | "file";
 
@@ -22,12 +23,12 @@ export function deriveContentType(files: readonly { mimeType: string }[]): Outgo
 export function replyPreviewText(replyTo: InboxMessage | null): string {
   if (!replyTo) return "";
   if (replyTo.content && !isMediaPlaceholder(replyTo.content)) return replyTo.content;
-  return isVoiceNote(replyTo) ? "Mensagem de voz" : "Mídia";
+  return isVoiceNote(replyTo) ? t`Mensagem de voz` : t`Mídia`;
 }
 
 export function replyAuthorLabel(replyTo: InboxMessage | null, contactName: string): string {
   if (!replyTo) return "";
-  return replyTo.direction === "inbound" || replyTo.senderType === "contact" ? contactName || "Contato" : "Você";
+  return replyTo.direction === "inbound" || replyTo.senderType === "contact" ? contactName || t`Contato` : t`Você`;
 }
 
 /** Enter envia; Shift+Enter quebra a linha (e Enter durante composição IME não conta). */
@@ -119,9 +120,9 @@ export function placeholderFor(opts: {
   group: boolean;
   readOnly?: boolean;
 }): string {
-  if (opts.readOnly) return "Conta em modo leitura. Fale com a gente para voltar a enviar.";
-  if (opts.internal) return "Escreva uma nota interna... Use @ para mencionar";
-  if (opts.blocked) return "Janela fechada — aguarde o cliente escrever de novo";
-  if (opts.group) return "Mensagem para o grupo... Use @ para mencionar um membro";
-  return "Digite uma mensagem...";
+  if (opts.readOnly) return t`Conta em modo leitura. Fale com a gente para voltar a enviar.`;
+  if (opts.internal) return t`Escreva uma nota interna... Use @ para mencionar`;
+  if (opts.blocked) return t`Janela fechada — aguarde o cliente escrever de novo`;
+  if (opts.group) return t`Mensagem para o grupo... Use @ para mencionar um membro`;
+  return t`Digite uma mensagem...`;
 }
