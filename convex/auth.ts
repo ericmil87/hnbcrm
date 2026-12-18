@@ -26,7 +26,7 @@ type CredentialsAuthorize = (
  * cadastro com variante de conta existente é recusado.
  *
  * O `authorize` real mora em `options` (é o que o convexAuth mescla no
- * provider materializado — provider_utils.ts `providerDefaults`, v0.0.80).
+ * provider materializado — provider_utils.ts `providerDefaults`, v0.0.80 e v0.0.100).
  * Se uma versão nova mudar isso, o módulo QUEBRA no carregamento (deploy
  * falha alto) em vez de desligar a normalização em silêncio.
  */

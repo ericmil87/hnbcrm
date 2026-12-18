@@ -16,6 +16,10 @@ Login por senha (Convex Auth), `requireAuth`/`requirePermission`, convite de hum
 
 **Auth flow:** `requireAuth(ctx, organizationId)` from `convex/lib/auth.ts` handles auth + org membership. Returns the team member. `requirePermission(ctx, organizationId, category, level)` extends this with granular RBAC checks. A few functions without org context (e.g. `getUserOrganizations`) still use `getAuthUserId` directly.
 
+### Versão da biblioteca de login (12/2026)
+
+`@convex-dev/auth` 0.0.80 → 0.0.100 e `@auth/core` 0.37.4 → 0.41.3, para fechar força bruta no código de verificação (o código de redefinição de senha), força bruta de senha contornando o limite de tentativas do pacote e alteração de documento de outra tabela por id vindo do cliente (GHSA-hmvv-g278-4x95, GHSA-8294-qrgq-r2pw, GHSA-c3rg-jwq9-3233, GHSA-579h-4cfp-fh53; no `@auth/core`, GHSA-7rqj-j65f-68wh, GHSA-xmf8-cvqr-rfgj, GHSA-x445-f3h2-j279). Ficou na linha 0.0.x (a 2.x pede `convex` ≥ 1.48 e muda a API). Conferido no código do pacote: `providerDefaults` continua mesclando `options` no provider (o `withCanonicalEmail` segue valendo), `authTables` não mudou (nenhuma mudança de schema) e o flow `reset` agora recusa `code` (o front já manda o código só no `reset-verification`). O pacote deixou de depender de `arctic`/`oslo` (saem os binários `@node-rs/*` do lock). Guard `convex/authLibVersion.test.ts` quebra o build se o lock voltar para versão abaixo das corrigidas.
+
 ### Permissions (RBAC)
 
 **Permissions (RBAC):** 10 permission categories (leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns) with hierarchical levels. Defined in `convex/lib/permissions.ts`. Each role (admin, manager, agent, ai) has sensible defaults; admins can override per-member. Frontend uses `usePermissions(organizationId)` hook and `<PermissionGate>` component.
