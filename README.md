@@ -163,7 +163,7 @@ Rules of thumb that make this cheap and safe:
 
 **Webhooks** — HMAC-SHA256 signed webhook events for lead, conversation, and handoff state changes.
 
-**llms.txt** — AI-readable documentation at `/llms.txt` (summary) and `/llms-full.txt` (full reference) for LLM-powered tools and agents.
+**llms.txt** — AI-readable documentation at [hnbcrm.com/llms.txt](https://hnbcrm.com/llms.txt) (summary) and [hnbcrm.com/llms-full.txt](https://hnbcrm.com/llms-full.txt) (full reference) for LLM-powered tools and agents; the OpenAPI spec is also at [hnbcrm.com/openapi.json](https://hnbcrm.com/openapi.json). `vercel.json` proxies these paths to the production backend, which generates them.
 
 ## Email Setup (Resend)
 
