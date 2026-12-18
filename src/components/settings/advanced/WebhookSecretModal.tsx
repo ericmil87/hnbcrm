@@ -1,23 +1,26 @@
 import { useState } from "react";
 import { Check, Copy, Eye, EyeOff, ShieldAlert } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 
 export type WebhookSecretMode = "created" | "rotated" | "revealed";
 
-const TITLE: Record<WebhookSecretMode, string> = {
-  created: "Webhook criado",
-  rotated: "Novo segredo gerado",
-  revealed: "Segredo do webhook",
-};
+const TITLE: Record<WebhookSecretMode, string> = defineCopy(() => ({
+  created: t`Webhook criado`,
+  rotated: t`Novo segredo gerado`,
+  revealed: t`Segredo do webhook`,
+}));
 
-const HINT: Record<WebhookSecretMode, string> = {
-  created: "Guarde este segredo no sistema que recebe os avisos: ele confere a assinatura de cada envio. Ele não aparece de novo na lista.",
+const HINT: Record<WebhookSecretMode, string> = defineCopy(() => ({
+  created: t`Guarde este segredo no sistema que recebe os avisos: ele confere a assinatura de cada envio. Ele não aparece de novo na lista.`,
   rotated:
-    "Troque o segredo no sistema que recebe os avisos. Por 24 h o segredo anterior continua assinando junto no cabeçalho X-HNBCRM-Signature; o cabeçalho antigo (X-Webhook-Signature) já usa o novo.",
-  revealed: "Não compartilhe este segredo. Quem o tiver consegue forjar avisos em nome do HNBCRM.",
-};
+    t`Troque o segredo no sistema que recebe os avisos. Por 24 h o segredo anterior continua assinando junto no cabeçalho X-HNBCRM-Signature; o cabeçalho antigo (X-Webhook-Signature) já usa o novo.`,
+  revealed: t`Não compartilhe este segredo. Quem o tiver consegue forjar avisos em nome do HNBCRM.`,
+}));
 
 interface WebhookSecretModalProps {
   open: boolean;
@@ -35,10 +38,10 @@ export function WebhookSecretModal({ open, onClose, secret, mode }: WebhookSecre
     try {
       await navigator.clipboard.writeText(secret);
       setCopied(true);
-      toast.success("Segredo copiado");
+      toast.success(t`Segredo copiado`);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar.");
+      toast.error(t`Não foi possível copiar.`);
     }
   };
 
@@ -54,7 +57,7 @@ export function WebhookSecretModal({ open, onClose, secret, mode }: WebhookSecre
             size="sm"
             iconOnly
             onClick={() => setRevealed(!revealed)}
-            aria-label={revealed ? "Ocultar segredo" : "Mostrar segredo"}
+            aria-label={revealed ? t`Ocultar segredo` : t`Mostrar segredo`}
           >
             {revealed ? <EyeOff size={16} /> : <Eye size={16} />}
           </Button>
@@ -62,7 +65,7 @@ export function WebhookSecretModal({ open, onClose, secret, mode }: WebhookSecre
 
         <Button variant="primary" size="lg" onClick={handleCopy} className="w-full">
           {copied ? <Check size={18} /> : <Copy size={18} />}
-          {copied ? "Copiado" : "Copiar segredo"}
+          {copied ? <Trans>Copiado</Trans> : <Trans>Copiar segredo</Trans>}
         </Button>
 
         <div className="flex gap-3 bg-semantic-warning/5 border border-semantic-warning/20 rounded-field p-3">
@@ -71,7 +74,7 @@ export function WebhookSecretModal({ open, onClose, secret, mode }: WebhookSecre
         </div>
 
         <Button variant="secondary" size="lg" onClick={onClose} className="w-full">
-          Fechar
+          <Trans>Fechar</Trans>
         </Button>
       </div>
     </Modal>

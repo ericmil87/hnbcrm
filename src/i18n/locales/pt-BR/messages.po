@@ -686,6 +686,10 @@ msgstr "{escaneados} leads analisados (amostra — o total real é calculado no 
 msgid "{escolhidos} de {MAX_CHANNEL_OWNERS} escolhidos"
 msgstr "{escolhidos} de {MAX_CHANNEL_OWNERS} escolhidos"
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "{event} (não existe)"
+msgstr "{event} (não existe)"
+
 #: src/components/UpcomingEventsWidget.tsx
 msgid "{eventCount} evento"
 msgstr "{eventCount} evento"
@@ -2166,9 +2170,17 @@ msgstr "a cada lote"
 msgid "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
 msgstr "A Central mostra a primeira resposta, as conversas por unidade e por departamento e quantas foram convertidas."
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "A chave confirma envios e muda tipo de contato como você."
+msgstr "A chave confirma envios e muda tipo de contato como você."
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "A chave é cifrada e nunca sai do servidor. No modo BYO não há fallback para as keys da plataforma — a org paga a própria conta."
 msgstr "A chave é cifrada e nunca sai do servidor. No modo BYO não há fallback para as keys da plataforma — a org paga a própria conta."
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "A chave nunca pode mais do que o membro. Se o membro perder acesso, a chave perde junto."
+msgstr "A chave nunca pode mais do que o membro. Se o membro perder acesso, a chave perde junto."
 
 #: src/lib/subscriptionManagement.ts
 msgid "A cobrança de {value} foi recusada pelo banco. Sua conta continua funcionando. Para trocar o cartão, fale com a gente."
@@ -3185,6 +3197,11 @@ msgstr "Aceito os Termos"
 msgid "Acesse sua conta HNBCRM"
 msgstr "Acesse sua conta HNBCRM"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Acesso"
+msgstr "Acesso"
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Acesso de {nomeMembro} reativado."
 msgstr "Acesso de {nomeMembro} reativado."
@@ -3523,6 +3540,14 @@ msgstr "administrador do grupo"
 msgid "administradores"
 msgstr "administradores"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Age como agente (recomendado)"
+msgstr "Age como agente (recomendado)"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Age como eu"
+msgstr "Age como eu"
+
 #: src/components/settings/advanced/ApiKeysPanel.tsx
 msgid "Age como pessoa"
 msgstr "Age como pessoa"
@@ -3657,6 +3682,7 @@ msgstr "Agente de IA criado."
 msgid "Agente de IA criado. Gere a chave de integração em Configurações quando for usar."
 msgstr "Agente de IA criado. Gere a chave de integração em Configurações quando for usar."
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/TeamPage.tsx
 msgid "Agentes de IA"
 msgstr "Agentes de IA"
@@ -3961,6 +3987,18 @@ msgstr "Alterar o responsável de {selectedCount} leads?"
 #: src/components/team/ChangePasswordScreen.tsx
 msgid "Alterar Senha"
 msgstr "Alterar Senha"
+
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Alto volume, fora do \"todos\": marque se quiser receber também."
+msgstr "Alto volume, fora do \"todos\": marque se quiser receber também."
+
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "alto volume, só pelo nome"
+msgstr "alto volume, só pelo nome"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Alto volume: só chega porque foi marcado pelo nome"
+msgstr "Alto volume: só chega porque foi marcado pelo nome"
 
 #: src/components/UpcomingEventsWidget.tsx
 #: src/lib/format.ts
@@ -4812,6 +4850,7 @@ msgstr "Atendido"
 
 #: src/components/central/CentralPage.tsx
 #: src/components/central/departmentIcons.tsx
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/lib/nav.ts
 msgid "Atendimento"
 msgstr "Atendimento"
@@ -5001,6 +5040,7 @@ msgid "Atividade recente"
 msgstr "Atividade recente"
 
 #: src/components/forms/FormListPage.tsx
+#: src/components/settings/advanced/WebhookList.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
 #: src/lib/billingPanel.ts
@@ -5657,6 +5697,10 @@ msgstr "CAC (mídia paga)"
 msgid "Cada atendente vê só as conversas, leads, contatos e tarefas dos números de que é responsável. Administradores e gerentes continuam vendo tudo."
 msgstr "Cada atendente vê só as conversas, leads, contatos e tarefas dos números de que é responsável. Administradores e gerentes continuam vendo tudo."
 
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Cada aviso é tentado até {maxAttempts} vezes (na hora, 30 s, 5 min, 30 min, 2 h e 6 h). Guardamos o resultado por 7 dias, sem o conteúdo."
+msgstr "Cada aviso é tentado até {maxAttempts} vezes (na hora, 30 s, 5 min, 30 min, 2 h e 6 h). Guardamos o resultado por 7 dias, sem o conteúdo."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Cada cliente na etapa certa, e o combinado virando tarefa com lembrete."
 msgstr "Cada cliente na etapa certa, e o combinado virando tarefa com lembrete."
@@ -6040,6 +6084,7 @@ msgstr "Canal simulado"
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/tasks/TaskKanbanBoard.tsx
 #: src/lib/checkoutForm.ts
+#: src/lib/webhookUi.ts
 msgid "Cancelada"
 msgstr "Cancelada"
 
@@ -6124,6 +6169,7 @@ msgstr "Cancelando…"
 #: src/components/onboarding-chat/RestartConversationDialog.tsx
 #: src/components/org/OrgSwitcher.tsx
 #: src/components/settings/advanced/AiModelsPanel.tsx
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 #: src/components/settings/ai/ActivationCard.tsx
 #: src/components/settings/ai/ActivationWizardCard.tsx
@@ -7013,6 +7059,11 @@ msgstr "Comercial"
 msgid "Como {rotulo}"
 msgstr "Como {rotulo}"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Como a chave age"
+msgstr "Como a chave age"
+
 #: src/components/settings/TranslationPanel.tsx
 msgid "Como a equipe lê e responde."
 msgstr "Como a equipe lê e responde."
@@ -7096,6 +7147,10 @@ msgstr "Como tirar os contatos do celular"
 msgid "Como trata o cliente"
 msgstr "Como trata o cliente"
 
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Como usar: veja \"Puxar eventos\" na página de desenvolvedores (/developers#puxar-eventos)."
+msgstr "Como usar: veja \"Puxar eventos\" na página de desenvolvedores (/developers#puxar-eventos)."
+
 #: src/lib/vocab.ts
 msgid "Como você atende?"
 msgstr "Como você atende?"
@@ -7160,6 +7215,10 @@ msgstr "Completa o registro existente com os dados do arquivo."
 #: src/components/HandoffQueue.tsx
 msgid "Completo"
 msgstr "Completo"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Completo do membro"
+msgstr "Completo do membro"
 
 #: src/components/settings/attendant/ConversationPanel.tsx
 #: src/components/settings/registry.ts
@@ -7717,6 +7776,10 @@ msgstr "Consulta a sua agenda"
 #: src/lib/vocab.ts
 msgid "Consulta e reserva para você aprovar"
 msgstr "Consulta e reserva para você aprovar"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Consulta tudo o que o membro vê; não grava nada."
+msgstr "Consulta tudo o que o membro vê; não grava nada."
 
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Consultando a conexão…"
@@ -8429,6 +8492,7 @@ msgstr "Copiada!"
 
 #: src/components/inbox/SpecialMessageCard.tsx
 #: src/components/notifications/TelegramCard.tsx
+#: src/components/settings/advanced/WebhookSecretModal.tsx
 #: src/components/team/InviteMemberModal.tsx
 msgid "Copiado"
 msgstr "Copiado"
@@ -8481,6 +8545,10 @@ msgstr "Copiar original"
 #: src/components/copilot/CopilotPanel.tsx
 msgid "Copiar resposta"
 msgstr "Copiar resposta"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Copiar segredo"
+msgstr "Copiar segredo"
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Copiar senha"
@@ -8805,6 +8873,7 @@ msgstr "Criar agente de IA"
 msgid "Criar Agente e Chave"
 msgstr "Criar Agente e Chave"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/settings/advanced/ApiKeysPanel.tsx
 msgid "Criar chave"
 msgstr "Criar chave"
@@ -9094,6 +9163,10 @@ msgstr "Dados de cobrança"
 msgid "Dados de cobrança atualizados"
 msgstr "Dados de cobrança atualizados"
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Dados pessoais mascarados"
+msgstr "Dados pessoais mascarados"
+
 #: src/components/CreateContactModal.tsx
 msgid "Dados profissionais"
 msgstr "Dados profissionais"
@@ -9242,6 +9315,10 @@ msgstr "Definir {columnName} como coluna de conclusão"
 #: src/components/ContactsPage.tsx
 msgid "Definir tipo…"
 msgstr "Definir tipo…"
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Deixa sistemas e agentes de IA buscarem os eventos do CRM (lead criado, mensagem recebida, tarefa concluída…) pela API, sem precisar de um endereço de webhook. São os mesmos eventos dos webhooks, guardados por {retentionDays} dias. Cada chave de API só recebe as áreas que pode ver."
+msgstr "Deixa sistemas e agentes de IA buscarem os eventos do CRM (lead criado, mensagem recebida, tarefa concluída…) pela API, sem precisar de um endereço de webhook. São os mesmos eventos dos webhooks, guardados por {retentionDays} dias. Cada chave de API só recebe as áreas que pode ver."
 
 #: src/components/settings/ExternalAgendaSection.tsx
 msgid "Deixe em branco para manter"
@@ -9417,6 +9494,10 @@ msgstr "Desativada"
 #: src/lib/channelBadges.ts
 msgid "Desativado"
 msgstr "Desativado"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Desativado automaticamente"
+msgstr "Desativado automaticamente"
 
 #: src/lib/metaConnect.ts
 msgid "Desativado pelo módulo"
@@ -9716,6 +9797,10 @@ msgstr "Desligado: a IA passa a só sugerir respostas e a equipe envia."
 msgid "Desligado: a IA só responde no WhatsApp oficial (Meta)."
 msgstr "Desligado: a IA só responde no WhatsApp oficial (Meta)."
 
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Desligado: nada é guardado e a API responde que o feed está desligado. Ao religar, volta a guardar dali em diante; o que aconteceu enquanto esteve desligado não entra (os webhooks não são afetados)."
+msgstr "Desligado: nada é guardado e a API responde que o feed está desligado. Ao religar, volta a guardar dali em diante; o que aconteceu enquanto esteve desligado não entra (os webhooks não são afetados)."
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Desligado: o nome só é preenchido quando o contato está sem nome."
 msgstr "Desligado: o nome só é preenchido quando o contato está sem nome."
@@ -9780,6 +9865,10 @@ msgstr "Deslize para ver todos os planos"
 #: src/lib/channelBadges.ts
 msgid "Deslogado"
 msgstr "Deslogado"
+
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Desmarcar todos"
+msgstr "Desmarcar todos"
 
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
@@ -10469,6 +10558,7 @@ msgstr "editada"
 #: src/components/inbox/TranslationPreviewRow.tsx
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
+#: src/components/settings/advanced/WebhookList.tsx
 #: src/components/settings/billing/BillingDetailsCardView.tsx
 #: src/components/settings/channels/ChannelCard.tsx
 #: src/components/settings/CustomFieldsPanel.tsx
@@ -10846,6 +10936,10 @@ msgstr "Entendi que não dá para desfazer"
 msgid "Entendi, ligar"
 msgstr "Entendi, ligar"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Entendo e assumo as confirmações feitas com esta chave"
+msgstr "Entendo e assumo as confirmações feitas com esta chave"
+
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Entendo e assumo o risco de banimento do número, também com a IA respondendo nele."
 msgstr "Entendo e assumo o risco de banimento do número, também com a IA respondendo nele."
@@ -10962,8 +11056,17 @@ msgstr "Entre na sua conta para continuar."
 msgid "Entre no grupo de quem está fazendo isso agora, ou receba as novidades por e-mail. Os dois são de graça."
 msgstr "Entre no grupo de quem está fazendo isso agora, ou receba as novidades por e-mail. Os dois são de graça."
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Entregas"
+msgstr "Entregas"
+
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Entregas: {webhookName}"
+msgstr "Entregas: {webhookName}"
+
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/inbox/MessageBubble.tsx
+#: src/lib/webhookUi.ts
 msgid "Entregue"
 msgstr "Entregue"
 
@@ -11239,6 +11342,10 @@ msgstr "Enviar site, PDF ou imagem"
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "Enviar sozinho"
 msgstr "Enviar sozinho"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Enviar teste"
+msgstr "Enviar teste"
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Envie esta senha ao membro de forma segura. Ele será obrigado a alterá-la no primeiro acesso."
@@ -11694,6 +11801,10 @@ msgstr "Está bom, conectar o WhatsApp"
 msgid "Está bom, seguir"
 msgstr "Está bom, seguir"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Esta chave só lê"
+msgstr "Esta chave só lê"
+
 #: src/lib/metaConnect.ts
 msgid "Esta conexão foi desconectada. Conecte de novo."
 msgstr "Esta conexão foi desconectada. Conecte de novo."
@@ -11761,6 +11872,10 @@ msgstr "Esta Semana"
 #: src/lib/vocab.ts
 msgid "Esta tela de configuração chega na próxima etapa do agendamento."
 msgstr "Esta tela de configuração chega na próxima etapa do agendamento."
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Esta URL redireciona para <0>{redirectOrigin}</0>; atualize. As entregas continuam chegando."
+msgstr "Esta URL redireciona para <0>{redirectOrigin}</0>; atualize. As entregas continuam chegando."
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "está vazio"
@@ -11905,6 +12020,14 @@ msgstr "Este contato veio de campanha ou anúncio."
 msgid "Este conteúdo não pode ser exibido nesta versão. Atualize a página para ver."
 msgstr "Este conteúdo não pode ser exibido nesta versão. Atualize a página para ver."
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Este endereço usa http e não recebe os avisos: só endereços https são entregues. Troque a URL para voltar a receber."
+msgstr "Este endereço usa http e não recebe os avisos: só endereços https são entregues. Troque a URL para voltar a receber."
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Este evento não existe e nunca dispara"
+msgstr "Este evento não existe e nunca dispara"
+
 #: src/lib/followUp.ts
 msgid "este follow-up já tinha sido enviado"
 msgstr "este follow-up já tinha sido enviado"
@@ -12013,6 +12136,10 @@ msgstr "Este serviço não pode ser cancelado pelo cliente"
 #: src/lib/vocab.ts
 msgid "Este serviço não pode ser remarcado pelo cliente"
 msgstr "Este serviço não pode ser remarcado pelo cliente"
+
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Estes nomes não existem e nunca disparam. Desmarque para remover:"
+msgstr "Estes nomes não existem e nunca disparam. Desmarque para remover:"
 
 #: src/lib/theme.ts
 msgid "Estilo WhatsApp"
@@ -12261,6 +12388,7 @@ msgstr "Evento: {name}"
 
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
+#: src/components/settings/advanced/WebhookEventPicker.tsx
 msgid "Eventos"
 msgstr "Eventos"
 
@@ -12303,6 +12431,10 @@ msgstr "Ex: Nome completo"
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Ex: Sim"
 msgstr "Ex: Sim"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "ex: Site, n8n, agente de vendas"
+msgstr "ex: Site, n8n, agente de vendas"
 
 #: src/components/funnel/FunnelDialogs.tsx
 msgid "ex: Vendas B2B"
@@ -12467,6 +12599,7 @@ msgstr "Excluindo…"
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/RecentActivityWidget.tsx
+#: src/components/settings/advanced/WebhookList.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -12913,6 +13046,10 @@ msgstr "expira em {days} dias"
 msgid "expira em menos de 1 dia"
 msgstr "expira em menos de 1 dia"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Expiração (opcional)"
+msgstr "Expiração (opcional)"
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Expirada"
 msgstr "Expirada"
@@ -13073,6 +13210,7 @@ msgstr "Falhas reenviadas"
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
 #: src/components/settings/TranslationPanel.tsx
+#: src/lib/webhookUi.ts
 msgid "Falhou"
 msgstr "Falhou"
 
@@ -13224,6 +13362,7 @@ msgstr "fechar"
 #: src/components/leads/DeleteLeadDialog.tsx
 #: src/components/notifications/NotificationPanel.tsx
 #: src/components/onboarding/OnboardingChecklist.tsx
+#: src/components/settings/advanced/WebhookSecretModal.tsx
 #: src/components/settings/billing/CheckoutModalView.tsx
 #: src/components/settings/billing/CheckoutModalView.tsx
 #: src/components/settings/billing/PendingCheckoutBannerView.tsx
@@ -13271,9 +13410,18 @@ msgstr "Fechar mesmo assim"
 msgid "Fechar pesquisa"
 msgstr "Fechar pesquisa"
 
+#: src/components/settings/advanced/EventFeedPanel.tsx
 #: src/components/settings/registry.ts
 msgid "Feed de eventos"
 msgstr "Feed de eventos"
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Feed de eventos desligado."
+msgstr "Feed de eventos desligado."
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Feed de eventos ligado."
+msgstr "Feed de eventos ligado."
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Feito aqui, para quem vende conversando"
@@ -14109,6 +14257,7 @@ msgstr "Gerar fatura"
 msgid "Gerar novo QR code"
 msgstr "Gerar novo QR code"
 
+#: src/components/settings/advanced/WebhookList.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 msgid "Gerar novo segredo"
 msgstr "Gerar novo segredo"
@@ -14375,6 +14524,14 @@ msgstr "Grupos, departamentos, tradução e API"
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Grupos, setores, tradução e API"
 msgstr "Grupos, setores, tradução e API"
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Guardar eventos para a API"
+msgstr "Guardar eventos para a API"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Guarde este segredo no sistema que recebe os avisos: ele confere a assinatura de cada envio. Ele não aparece de novo na lista."
+msgstr "Guarde este segredo no sistema que recebe os avisos: ele confere a assinatura de cada envio. Ele não aparece de novo na lista."
 
 #: src/components/onboarding-chat/OnboardingConversationController.tsx
 msgid "Guardei {nomeDoArquivo} aqui no seu navegador. Assim que você confirmar o e-mail eu leio (mantenha esta página aberta)."
@@ -15116,6 +15273,14 @@ msgstr "Importar planilha"
 msgid "Inativa"
 msgstr "Inativa"
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Inativo"
+msgstr "Inativo"
+
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome."
+msgstr "Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome."
+
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Incluído"
 msgstr "Incluído"
@@ -15193,6 +15358,10 @@ msgstr "Informe o celular com WhatsApp (DDD + número)."
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Informe o código recebido por e-mail."
 msgstr "Informe o código recebido por e-mail."
+
+#: src/lib/webhookUi.ts
+msgid "Informe o endereço do webhook."
+msgstr "Informe o endereço do webhook."
 
 #: src/components/settings/CentralSection.tsx
 msgid "Informe o nome da unidade"
@@ -16152,6 +16321,10 @@ msgstr "Ligado"
 msgid "Ligado: a IA responde nos números por QR code."
 msgstr "Ligado: a IA responde nos números por QR code."
 
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Ligado: os eventos novos ficam disponíveis em GET /api/v1/events. Desligar para de guardar na hora; o que já foi guardado deixa de ser entregue e é apagado em até 7 dias."
+msgstr "Ligado: os eventos novos ficam disponíveis em GET /api/v1/events. Desligar para de guardar na hora; o que já foi guardado deixa de ser entregue e é apagado em até 7 dias."
+
 #: src/lib/onboardingActivate.ts
 msgid "Ligando o modo Responder sozinha"
 msgstr "Ligando o modo Responder sozinha"
@@ -16840,6 +17013,10 @@ msgstr "Marcar outro horário"
 msgid "Marcar todas como lidas"
 msgstr "Marcar todas como lidas"
 
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Marcar todos"
+msgstr "Marcar todos"
+
 #: src/components/central/CentralPage.tsx
 msgid "Marketing"
 msgstr "Marketing"
@@ -16973,6 +17150,10 @@ msgstr "Membro atualizado!"
 #: src/components/team/InviteMemberModal.tsx
 msgid "Membro Convidado"
 msgstr "Membro Convidado"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Membro dono da chave"
+msgstr "Membro dono da chave"
 
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Membro reativado!"
@@ -17570,6 +17751,10 @@ msgstr "Mostrar prévia na tela de bloqueio"
 msgid "Mostrar QR code"
 msgstr "Mostrar QR code"
 
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Mostrar segredo"
+msgstr "Mostrar segredo"
+
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Mostrar senha"
 msgstr "Mostrar senha"
@@ -17751,6 +17936,7 @@ msgstr "Muitos pedidos em pouco tempo. Tente de novo mais tarde."
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/settings/DataSection.tsx
 #: src/lib/followUp.ts
+#: src/lib/webhookUi.ts
 msgid "Na fila"
 msgstr "Na fila"
 
@@ -17869,6 +18055,10 @@ msgstr "Não atribuídos"
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Não chegou? Confira o spam ou reenvie."
 msgstr "Não chegou? Confira o spam ou reenvie."
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Não compartilhe este segredo. Quem o tiver consegue forjar avisos em nome do HNBCRM."
+msgstr "Não compartilhe este segredo. Quem o tiver consegue forjar avisos em nome do HNBCRM."
 
 #: src/lib/onboardingStream.ts
 msgid "Não consegui entender essa mensagem. Confira e tente de novo."
@@ -17994,6 +18184,10 @@ msgstr "Não encontrei o atendente ainda. Monte a operação e tente de novo."
 #: src/components/onboarding-chat/OnboardingTestScreen.tsx
 msgid "Não encontrei o atendente ainda. Monte a operação no cartão \"Ativar a sua IA\" e tente de novo."
 msgstr "Não encontrei o atendente ainda. Monte a operação no cartão \"Ativar a sua IA\" e tente de novo."
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Não entregue (http)"
+msgstr "Não entregue (http)"
 
 #: src/components/campaigns/campaignUtils.ts
 msgid "Não enviado por este número"
@@ -18460,6 +18654,7 @@ msgid "Não foi possível copiar o link"
 msgstr "Não foi possível copiar o link"
 
 #: src/components/inbox/MessageBubble.tsx
+#: src/components/settings/advanced/WebhookSecretModal.tsx
 msgid "Não foi possível copiar."
 msgstr "Não foi possível copiar."
 
@@ -19105,6 +19300,10 @@ msgstr "Não foi possível reenviar a mensagem."
 msgid "Não foi possível reenviar o convite."
 msgstr "Não foi possível reenviar o convite."
 
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Não foi possível reenviar."
+msgstr "Não foi possível reenviar."
+
 #: src/components/settings/CentralSection.tsx
 msgid "Não foi possível registrar"
 msgstr "Não foi possível registrar"
@@ -19344,6 +19543,7 @@ msgstr "Não foi possível salvar sua preferência de tema. Tente de novo."
 #: src/components/onboarding/v2/StepBusiness.tsx
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/AiModelsPanel.tsx
+#: src/components/settings/advanced/EventFeedPanel.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
@@ -19872,6 +20072,10 @@ msgstr "Nenhum lead novo no período."
 msgid "Nenhum lead vinculado"
 msgstr "Nenhum lead vinculado"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Nenhum membro ativo encontrado."
+msgstr "Nenhum membro ativo encontrado."
+
 #: src/components/inbox/GroupMembersPanel.tsx
 msgid "Nenhum membro com esse nome ou telefone."
 msgstr "Nenhum membro com esse nome ou telefone."
@@ -20078,6 +20282,10 @@ msgstr "Nenhuma conversa nesta fila"
 #: src/components/central/ServiceTab.tsx
 msgid "Nenhuma conversa no período."
 msgstr "Nenhuma conversa no período."
+
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Nenhuma entrega nos últimos 7 dias."
+msgstr "Nenhuma entrega nos últimos 7 dias."
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Nenhuma etapa criada ainda."
@@ -20452,6 +20660,10 @@ msgstr "Nome curto"
 msgid "Nome da campanha"
 msgstr "Nome da campanha"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Nome da chave"
+msgstr "Nome da chave"
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Nome da Chave"
 msgstr "Nome da Chave"
@@ -20776,6 +20988,10 @@ msgstr "Nova senha é obrigatória."
 msgid "Nova tarefa"
 msgstr "Nova tarefa"
 
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Nova tentativa às {hora}"
+msgstr "Nova tentativa às {hora}"
+
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Nova unidade"
@@ -20886,6 +21102,10 @@ msgstr "Novo profissional"
 #: src/components/tasks/ProjectSwitcher.tsx
 msgid "Novo projeto"
 msgstr "Novo projeto"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Novo segredo gerado"
+msgstr "Novo segredo gerado"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Novos contatos por dia"
@@ -21690,6 +21910,10 @@ msgstr "O que é uma pessoa atendida pela IA"
 msgid "O que é uma pessoa atendida pela IA?"
 msgstr "O que é uma pessoa atendida pela IA?"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "O que esta chave pode fazer"
+msgstr "O que esta chave pode fazer"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O que está esperando resposta sobe e aparece no menu."
 msgstr "O que está esperando resposta sobe e aparece no menu."
@@ -21701,6 +21925,10 @@ msgstr "O que excluir"
 #: src/lib/privateContactsUi.ts
 msgid "O que faz"
 msgstr "O que faz"
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "O que fica guardado: o nome do evento, a hora e os identificadores (lead, contato, mensagem…), situações e os nomes dos campos alterados. Nunca o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails nem motivos digitados; telefones ficam só com os 4 últimos dígitos. Quem integra busca o detalhe pela API com o identificador do evento. O status de entrega de cada mensagem e as mensagens de grupo não entram aqui (volume alto; só por webhook)."
+msgstr "O que fica guardado: o nome do evento, a hora e os identificadores (lead, contato, mensagem…), situações e os nomes dos campos alterados. Nunca o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails nem motivos digitados; telefones ficam só com os 4 últimos dígitos. Quem integra busca o detalhe pela API com o identificador do evento. O status de entrega de cada mensagem e as mensagens de grupo não entram aqui (volume alto; só por webhook)."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "O que ficou sem ler chega no e-mail, e o resumo do dia sai de manhã."
@@ -21853,6 +22081,10 @@ msgstr "O reenvio automático não foi concluído."
 #: src/lib/privateContactsUi.ts
 msgid "O responsável pelo número"
 msgstr "O responsável pelo número"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "O segredo anterior ainda assina junto por algumas horas."
+msgstr "O segredo anterior ainda assina junto por algumas horas."
 
 #: src/components/settings/advanced/WebhooksPanel.tsx
 msgid "O segredo de assinatura é gerado pelo HNBCRM e aparece uma vez, logo depois de salvar."
@@ -22029,6 +22261,10 @@ msgstr "Ocultar prévia na tela de bloqueio"
 #: src/components/settings/MetaChannelCards.tsx
 msgid "Ocultar saúde do canal"
 msgstr "Ocultar saúde do canal"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Ocultar segredo"
+msgstr "Ocultar segredo"
 
 #: src/components/inbox/MessageActionsBar.tsx
 msgid "Ocultar versões anteriores"
@@ -22900,6 +23136,10 @@ msgstr "Parâmetros UTM"
 msgid "Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro."
 msgstr "Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro."
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Paramos de enviar depois de falhas seguidas."
+msgstr "Paramos de enviar depois de falhas seguidas."
+
 #: src/components/groups/GroupsPage.tsx
 #: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupConversationPanels.tsx
@@ -23391,6 +23631,10 @@ msgstr "Permissão do microfone negada. Libere o microfone para este site nos aj
 msgid "Permissões"
 msgstr "Permissões"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Permissões efetivas"
+msgstr "Permissões efetivas"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h."
 msgstr "Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h."
@@ -23469,6 +23713,10 @@ msgstr "Pessoal demais para o CRM: apaga a conversa que já existir neste WhatsA
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "pessoas"
 msgstr "pessoas"
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Pessoas"
+msgstr "Pessoas"
 
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Pessoas atendidas pela IA por mês"
@@ -24940,6 +25188,10 @@ msgstr "Quem são seus clientes"
 msgid "Quem se inscreve pelo site fica sem resposta."
 msgstr "Quem se inscreve pelo site fica sem resposta."
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Quem tiver esta chave poderá confirmar envios para números que pediram para não receber mensagens, para números sem WhatsApp e mudar o tipo de contato, tudo em seu nome. Use só em ferramentas que você controla."
+msgstr "Quem tiver esta chave poderá confirmar envios para números que pediram para não receber mensagens, para números sem WhatsApp e mudar o tipo de contato, tudo em seu nome. Use só em ferramentas que você controla."
+
 #: src/lib/contactRelationUi.ts
 msgid "Quem trabalha com você"
 msgstr "Quem trabalha com você"
@@ -25092,6 +25344,7 @@ msgid "Reativação do número por QR code"
 msgstr "Reativação do número por QR code"
 
 #: src/components/notifications/UnsubscribePage.tsx
+#: src/components/settings/advanced/WebhookList.tsx
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 msgid "Reativar"
 msgstr "Reativar"
@@ -25380,6 +25633,10 @@ msgstr "Reenviando automaticamente…"
 msgid "Reenviando…"
 msgstr "Reenviando…"
 
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Reenviar"
+msgstr "Reenviar"
+
 #: src/components/auth/ForgotPasswordForm.tsx
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Reenviar código"
@@ -25404,6 +25661,14 @@ msgstr "Reenviar falhas elegíveis"
 #: src/lib/messageDelivery.ts
 msgid "Reenviar mesmo assim"
 msgstr "Reenviar mesmo assim"
+
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Reenvio"
+msgstr "Reenvio"
+
+#: src/components/settings/advanced/WebhookDeliveries.tsx
+msgid "Reenvio na fila"
+msgstr "Reenvio na fila"
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Regenerar"
@@ -25706,6 +25971,10 @@ msgstr "Responde quando mencionada no grupo, resume a conversa e aponta oportuni
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Responde só quando alguém @menciona o número ou responde a uma mensagem nossa."
 msgstr "Responde só quando alguém @menciona o número ou responde a uma mensagem nossa."
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Responde, registra e agenda; não mexe em configurações nem em chaves."
+msgstr "Responde, registra e agenda; não mexe em configurações nem em chaves."
 
 #: src/components/inbox/ComposerView.tsx
 msgid "Respondendo {replyAuthor}"
@@ -26623,6 +26892,18 @@ msgstr "Segmento"
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "segmento congelado ao lançar"
 msgstr "segmento congelado ao lançar"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Segredo copiado"
+msgstr "Segredo copiado"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Segredo do webhook"
+msgstr "Segredo do webhook"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Segredo terminado em {secretLast4}"
+msgstr "Segredo terminado em {secretLast4}"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -27573,6 +27854,10 @@ msgstr "Slide-in"
 msgid "Só a IA da organização"
 msgstr "Só a IA da organização"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Só a própria pessoa pode criar uma chave que age como ela."
+msgstr "Só a própria pessoa pode criar uma chave que age como ela."
+
 #: src/lib/privateContactsUi.ts
 msgid "Só a quantidade"
 msgstr "Só a quantidade"
@@ -27686,6 +27971,10 @@ msgstr "Só quem administra a organização pode montar a operação por aqui. P
 msgid "Só quem administra as configurações pode exportar ou importar dados da organização. Peça acesso a um administrador."
 msgstr "Só quem administra as configurações pode exportar ou importar dados da organização. Peça acesso a um administrador."
 
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Só quem administra as configurações pode ligar ou desligar."
+msgstr "Só quem administra as configurações pode ligar ou desligar."
+
 #: src/components/settings/TranslationPanel.tsx
 msgid "Só quem administra as configurações pode mudar este painel."
 msgstr "Só quem administra as configurações pode mudar este painel."
@@ -27737,6 +28026,10 @@ msgstr "Só sugestão"
 #: src/lib/memberScopeUi.ts
 msgid "Só tem efeito com a Carteira por responsável ligada."
 msgstr "Só tem efeito com a Carteira por responsável ligada."
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Só um administrador cria chave para outro membro."
+msgstr "Só um administrador cria chave para outro membro."
 
 #: src/components/landing/pricing/ServicesBlock.tsx
 #: src/components/landing/sections/S7Services.tsx
@@ -27800,6 +28093,7 @@ msgstr "Somente .csv · até 10 MB · máximo de 10.000 linhas"
 msgid "Somente {extensionLabel} · até {sizeLabel}"
 msgstr "Somente {extensionLabel} · até {sizeLabel}"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/settings/advanced/ApiKeysPanel.tsx
 #: src/lib/billingPanel.ts
 msgid "Somente leitura"
@@ -28489,6 +28783,10 @@ msgstr "Tentar ligar de novo"
 msgid "Tentar novamente"
 msgstr "Tentar novamente"
 
+#: src/lib/webhookUi.ts
+msgid "tentativa {attempt} de {maxAttempts}"
+msgstr "tentativa {attempt} de {maxAttempts}"
+
 #: src/components/ContactsPage.tsx
 msgid "Tente ajustar a busca ou adicione um novo contato."
 msgstr "Tente ajustar a busca ou adicione um novo contato."
@@ -28617,6 +28915,7 @@ msgstr "Testar conversa com voz"
 msgid "Testar grátis"
 msgstr "Testar grátis"
 
+#: src/components/settings/advanced/WebhookDeliveries.tsx
 #: src/lib/onboardingWizard.ts
 msgid "Teste"
 msgstr "Teste"
@@ -29138,6 +29437,10 @@ msgstr "todos os dias"
 msgid "Todos os dias"
 msgstr "Todos os dias"
 
+#: src/components/settings/advanced/WebhookEventPicker.tsx
+msgid "Todos os eventos (*)"
+msgstr "Todos os eventos (*)"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Todos os funis"
 msgstr "Todos os funis"
@@ -29536,6 +29839,10 @@ msgstr "Trocar tipo…"
 msgid "Troque o filtro para ver as outras publicações."
 msgstr "Troque o filtro para ver as outras publicações."
 
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Troque o segredo no sistema que recebe os avisos. Por 24 h o segredo anterior continua assinando junto no cabeçalho X-HNBCRM-Signature; o cabeçalho antigo (X-Webhook-Signature) já usa o novo."
+msgstr "Troque o segredo no sistema que recebe os avisos. Por 24 h o segredo anterior continua assinando junto no cabeçalho X-HNBCRM-Signature; o cabeçalho antigo (X-Webhook-Signature) já usa o novo."
+
 #: src/lib/metaConnect.ts
 msgid "Troque para a organização em que você iniciou a conexão e tente de novo."
 msgstr "Troque para a organização em que você iniciou a conexão e tente de novo."
@@ -29580,6 +29887,10 @@ msgstr "Tudo o que a tela faz, com chave e permissão por rota."
 msgid "Tudo o que o HNBCRM faz hoje, e o que vem depois"
 msgstr "Tudo o que o HNBCRM faz hoje, e o que vem depois"
 
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Tudo o que o membro pode, e acompanha o membro se ele mudar."
+msgstr "Tudo o que o membro pode, e acompanha o membro se ele mudar."
+
 #: src/components/onboarding/v2/StepDone.tsx
 #: src/lib/celebrations.ts
 msgid "Tudo pronto"
@@ -29618,6 +29929,18 @@ msgstr "Última atividade depois de"
 #: src/components/CreateViewModal.tsx
 msgid "Última atualização"
 msgstr "Última atualização"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Última entrega {quando}"
+msgstr "Última entrega {quando}"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Última falha {quando}"
+msgstr "Última falha {quando}"
+
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Última falha {quando}: {lastError}"
+msgstr "Última falha {quando}: {lastError}"
 
 #: src/lib/funnelCardPrefs.ts
 msgid "Última mensagem"
@@ -29929,6 +30252,10 @@ msgstr "Usa a voz e o aviso de Responder em áudio, com as mesmas regras do aten
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Usa as regras da sala: sem dado de outro cliente, sem confirmar pagamento, assunto individual vai para o privado."
 msgstr "Usa as regras da sala: sem dado de outro cliente, sem confirmar pagamento, assunto individual vai para o privado."
+
+#: src/components/settings/advanced/ApiKeyCreateForm.tsx
+msgid "Usa o acesso do membro, mas não confirma nada em nome de uma pessoa."
+msgstr "Usa o acesso do membro, mas não confirma nada em nome de uma pessoa."
 
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Usa o modo configurado em Configurações → IA."
@@ -30589,6 +30916,10 @@ msgstr "Ver preços"
 msgid "Ver saúde do canal (7 dias)"
 msgstr "Ver saúde do canal (7 dias)"
 
+#: src/components/settings/advanced/WebhookList.tsx
+msgid "Ver segredo"
+msgstr "Ver segredo"
+
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormListPage.tsx
@@ -30918,6 +31249,10 @@ msgstr "Você não tem permissão para enviar mensagens."
 #: src/components/CampaignsPage.tsx
 msgid "Você não tem permissão para ver campanhas. Peça a um administrador."
 msgstr "Você não tem permissão para ver campanhas. Peça a um administrador."
+
+#: src/components/settings/advanced/EventFeedPanel.tsx
+msgid "Você não tem permissão para ver esta configuração."
+msgstr "Você não tem permissão para ver esta configuração."
 
 #: src/components/AuditLogs.tsx
 msgid "Você não tem permissão para ver o histórico de alterações."
@@ -31267,6 +31602,10 @@ msgstr "WABA ID"
 #: src/components/settings/advanced/WebhooksPanel.tsx
 msgid "Webhook atualizado"
 msgstr "Webhook atualizado"
+
+#: src/components/settings/advanced/WebhookSecretModal.tsx
+msgid "Webhook criado"
+msgstr "Webhook criado"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Webhook desativado"

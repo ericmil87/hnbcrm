@@ -2,6 +2,8 @@
  * Regras puras da tela de webhooks (Configurações → Webhooks). A validação de
  * URL é a MESMA do servidor (`convex/lib/webhookDelivery.validateWebhookUrl`).
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { validateWebhookUrl } from "../../convex/lib/webhookDelivery";
 
 export type DeliveryStatus = "pending" | "succeeded" | "failed" | "canceled";
@@ -22,12 +24,12 @@ export interface DeliveryRow {
   createdAt: number;
 }
 
-export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = {
-  pending: "Na fila",
-  succeeded: "Entregue",
-  failed: "Falhou",
-  canceled: "Cancelada",
-};
+export const DELIVERY_STATUS_LABEL: Record<DeliveryStatus, string> = defineCopy(() => ({
+  pending: t`Na fila`,
+  succeeded: t`Entregue`,
+  failed: t`Falhou`,
+  canceled: t`Cancelada`,
+}));
 
 export const DELIVERY_STATUS_VARIANT: Record<DeliveryStatus, "info" | "success" | "error" | "default"> = {
   pending: "info",
@@ -55,7 +57,10 @@ export function deliveryDetail(row: DeliveryRow, maxAttempts: number): string {
   else if (row.httpStatus) parts.push(`HTTP ${row.httpStatus}`);
   const d = formatDurationMs(row.durationMs);
   if (d) parts.push(d);
-  if (row.attempt > 0 && !row.isTest) parts.push(`tentativa ${row.attempt} de ${maxAttempts}`);
+  if (row.attempt > 0 && !row.isTest) {
+    const attempt = row.attempt;
+    parts.push(t`tentativa ${attempt} de ${maxAttempts}`);
+  }
   return parts.join(" · ");
 }
 
@@ -64,7 +69,7 @@ export function deliveryDetail(row: DeliveryRow, maxAttempts: number): string {
  * quando muda: editar só o nome de um webhook antigo (http ou destino interno) passa.
  */
 export function webhookUrlError(url: string, originalUrl?: string): string | null {
-  if (!url.trim()) return "Informe o endereço do webhook.";
+  if (!url.trim()) return t`Informe o endereço do webhook.`;
   if (originalUrl !== undefined && url.trim() === originalUrl.trim()) return null;
   const r = validateWebhookUrl(url);
   return r.ok ? null : r.message;
