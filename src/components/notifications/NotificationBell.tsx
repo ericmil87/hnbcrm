@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router";
 import { useMutation, useQuery } from "convex/react";
@@ -45,6 +46,7 @@ export function NotificationBell({ organizationId }: NotificationBellProps) {
   const unseen = summary?.unseen ?? 0;
   const unread = summary?.unread ?? 0;
   const badgeLabel = bellBadgeLabel(unseen);
+  const ariaLabel = bellAriaLabel(unseen, unread);
 
   // Abrir o sino marca como visto: o badge zera, as não lidas continuam.
   const handleOpen = useCallback(() => {
@@ -113,7 +115,7 @@ export function NotificationBell({ organizationId }: NotificationBellProps) {
           "focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base",
           open && "text-text-primary bg-surface-overlay"
         )}
-        aria-label={`${bellAriaLabel(unseen, unread)}${pausedNow ? ", avisos pausados" : ""}`}
+        aria-label={pausedNow ? t`${ariaLabel}, avisos pausados` : ariaLabel}
         aria-expanded={open}
         aria-haspopup="dialog"
       >

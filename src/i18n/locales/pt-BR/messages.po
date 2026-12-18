@@ -325,6 +325,10 @@ msgstr "{appNote} nada muda."
 msgid "{aprovados} templates aprovados de {sincronizados} sincronizados"
 msgstr "{aprovados} templates aprovados de {sincronizados} sincronizados"
 
+#: src/components/notifications/NotificationBell.tsx
+msgid "{ariaLabel}, avisos pausados"
+msgstr "{ariaLabel}, avisos pausados"
+
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 msgid "{atendente} chamada {nomeAtendente}"
 msgstr "{atendente} chamada {nomeAtendente}"
