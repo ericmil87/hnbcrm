@@ -1,5 +1,6 @@
 // Regras puras do teste da resposta em áudio (amostra de voz e simulador com voz).
 // Os rótulos dos motivos vêm do servidor (`convex/lib/voicePreview.ts`, fonte única).
+import { t } from "@lingui/core/macro";
 import type { SimulatedVoice } from "../../convex/lib/voicePreview";
 
 export type { SimulatedVoice };
@@ -28,23 +29,25 @@ export interface SimulatedVoiceView {
   warning: string | null;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const OFF_WARNING = "A resposta em áudio está desligada: em produção esta resposta iria em texto.";
 
 /** Como a bolha do simulador apresenta o resultado da voz. */
 export function simulatedVoiceView(voice: SimulatedVoice): SimulatedVoiceView {
   if (voice.mode === "audio") {
     const seconds = Math.max(1, Math.round(voice.durationSec));
+    const voz = voice.voice;
     return {
       tone: "audio",
-      title: `Resposta em áudio · voz ${voice.voice} · ${seconds} s`,
-      detail: voice.noticeIncluded ? "Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa)." : null,
+      title: t`Resposta em áudio · voz ${voz} · ${seconds} s`,
+      detail: voice.noticeIncluded ? t`Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa).` : null,
       warning: voice.enabledInOrg ? null : OFF_WARNING,
     };
   }
   if (voice.rule) {
-    return { tone: "text", title: "Esta resposta iria em texto", detail: voice.message, warning: null };
+    return { tone: "text", title: t`Esta resposta iria em texto`, detail: voice.message, warning: null };
   }
-  return { tone: "error", title: "Não foi possível gerar o áudio de teste", detail: voice.message, warning: null };
+  return { tone: "error", title: t`Não foi possível gerar o áudio de teste`, detail: voice.message, warning: null };
 }
 
 /** Aviso digitado (salvo ou não) → o que a amostra fala; vazio = só a saudação. */

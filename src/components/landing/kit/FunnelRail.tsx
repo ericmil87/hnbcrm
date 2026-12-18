@@ -1,5 +1,7 @@
 import type { CSSProperties } from "react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface FunnelRailStage {
   id: string;
@@ -99,7 +101,7 @@ export function FunnelRail({
   moving,
   highlight = false,
   orientation = "responsive",
-  label = "Funil",
+  label = t`Funil`,
   className,
 }: FunnelRailProps) {
   const count = Math.max(1, stages.length);
@@ -107,6 +109,7 @@ export function FunnelRail({
   const movingStage = moving ? stages[movingIndex] : undefined;
   const shown = Boolean(moving) && moving?.visible !== false;
   const vars = { "--rail-n": count, "--rail-i": movingIndex } as CSSProperties;
+  const movingStageTitle = movingStage?.title;
 
   return (
     <div
@@ -178,7 +181,7 @@ export function FunnelRail({
               )}
             >
               <CardBody title={moving.title} subtitle={moving.subtitle} />
-              <span className="sr-only">, na etapa {movingStage.title}</span>
+              <span className="sr-only"><Trans>, na etapa {movingStageTitle}</Trans></span>
             </div>
           </div>
         </div>

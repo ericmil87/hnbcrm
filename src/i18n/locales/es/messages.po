@@ -13,14 +13,1831 @@ msgstr ""
 "Language-Team: \n"
 "Plural-Forms: \n"
 
-#: src/components/settings/LanguagePicker.tsx:48
+#: src/components/inbox/ComposerView.tsx
+msgid " — a mensagem será enviada em cerca de {textParts} partes"
+msgstr ""
+
+#: src/components/landing/kit/MiniFunnel.tsx
+msgid ", na etapa {movingColumnTitle}"
+msgstr ""
+
+#: src/components/landing/kit/FunnelRail.tsx
+msgid ", na etapa {movingStageTitle}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "\"Quem pediu preço hoje?\" Ele responde e já oferece o próximo passo."
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "{codigo} · auto"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "{codigo} · fixo"
+msgstr ""
+
+#: src/lib/unreadDivider.ts
+msgid "{count} mensagens não lidas"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "{prefix} · Tradução editada por você"
+msgstr ""
+
+#: src/lib/translationRules.ts
+#: src/lib/translationRules.ts
+msgid "{prefix} · Você escreveu"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "{total} pessoa"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "{total} pessoas"
+msgstr ""
+
+#: src/components/inbox/ContactSearchResults.tsx
+msgid "{unread} mensagens não lidas"
+msgstr ""
+
+#: src/lib/unreadDivider.ts
+msgid "1 mensagem não lida"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "2026 HNBCRM. Todos os direitos reservados."
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "A conversa já está neste departamento — escolha outro departamento ou uma pessoa."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "A etiqueta \"{labelDeleteName}\" sai de todas as conversas da organização. Não dá para desfazer."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "A gravação ficou vazia. Grave de novo, falando por pelo menos um segundo."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "A gravação foi interrompida. Tente de novo."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A IA chama gente com o resumo pronto. Você devolve com uma instrução."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A IA consultando documentos longos, como tabelas e manuais."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "A IA escreve, a equipe aprova no celular e ela é publicada na hora certa."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "A IA está atendendo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A IA fica desligada até o administrador ligar e aceitar o aviso de privacidade."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "A IA lê o valor e chama a equipe. Quem confirma o pagamento é uma pessoa, nunca a IA."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A IA que fala com você, não com o cliente."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "A IA responde e deixa o agendamento anotado. De manhã, a equipe confirma."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A lista do que os clientes perguntaram e a IA não sabia, para você ensinar de uma vez."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "A mensagem do dia sai no grupo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A mesma caixa de entrada para onde o seu cliente estiver."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A passagem entre a IA e as pessoas é a parte mais cuidada do produto."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "a próxima cobrança"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "a próxima renovação"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "A trilha de cada resposta: o que ela leu, o que decidiu e por quê."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Ações da conversa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Ações em massa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Adicionar nota"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Agenda"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Agendado"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Agendamento cancelado"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Agendar"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Agendar mensagem"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Agent Skills"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Anda com o lead no funil"
+msgstr ""
+
+#: src/components/landing/kit/Composer.tsx
+msgid "Anexar arquivo"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Anexar arquivo (site, PDF ou imagem)"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Anúncio, campanha e origem ficam gravados no lead."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "API REST"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Aplicativo instalável"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Aplicativo no celular"
+msgstr ""
+
+#: src/components/landing/features/FeatureRoadmap.tsx
+msgid "Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar."
+msgstr ""
+
+#: src/components/inbox/ContactSearchResults.tsx
+msgid "Arquivada"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Arquivar conversa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "As conversas da sua página, junto com as outras."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Assumir"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Assumir em um toque"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Atende clientes do Brasil e de fora, com o país padrão da sua empresa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "Atendente IA"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "Atender o seu cliente também pelo Telegram."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "Atendimento por Telegram"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Áudio, foto, vídeo e arquivo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Automações"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Avança a etapa quando a conversa mostra que o cliente avançou."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Aviso antes e na hora do vencimento."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Avisos e aplicativo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Avisos onde você estiver"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Base de conhecimento com busca"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Bolhas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Busca que acha de verdade"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cada cliente na etapa certa, e o combinado virando tarefa com lembrete."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cada empresa isolada"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cada lead novo vai para a próxima pessoa da vez."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cada pessoa vê e faz só o que o papel dela permite."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "Caixa de entrada única"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Campanhas de WhatsApp"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "Campanhas e grupos"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+#: src/components/inbox/ComposerView.tsx
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Cancelar"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Cancelar resposta"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Carregando…"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Cena em loop (SceneLoop)"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Cena ilustrativa: a máquina funcionando"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "Chega um comprovante de Pix por foto"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Cliente chama"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "Cliente manda áudio fora do horário"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "Cliente pergunta se abre no sábado"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Clínica"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Código aberto"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Código aberto e portas abertas para as suas integrações e os seus agentes."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Colunas, etiquetas, subtarefas e mais de um responsável, que pode ser gente ou IA."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Combinou de voltar a falar na sexta? Ela agenda e manda a mensagem na sexta."
+msgstr ""
+
+#: src/lib/voiceTest.ts
+msgid "Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa)."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Começa escrevendo rascunhos para você aprovar. O automático é você quem libera, quando confiar."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Comece a conversa pelo CRM. O número é conferido no WhatsApp antes de virar contato."
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Como funciona"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Comunidade"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Configuração por conversa"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Confirmar e gerar fatura"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Confirmar e pagar {valor}"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Confirmar troca"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Consulta a sua agenda"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Conta em modo leitura: você continua vendo tudo e pode <0>exportar os dados</0>."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Conte como é o seu negócio e ele monta atendente, funil e respostas rápidas para você ajustar."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Conte sobre o seu negócio"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Contribuir"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Conversa arquivada"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Conversa desarquivada"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Conversa excluída permanentemente"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Conversa transferida para {deptName}"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Conversa transferida para {deptName} · {memberName}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Conversas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Converse com a sua IA como se fosse cliente antes de conectar um número."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/kit/KitShowcase.tsx
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Copiloto"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Copiloto HNBCRM"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Cor {color}"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Cor da etiqueta"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Corretor"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cresce com a operação, sem cobrar por cabeça."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Cria tarefa, move lead, agenda mensagem. Ação sensível pede confirmação."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Criar"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Da tarefa para a conversa em um toque, e de volta."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Data e hora do envio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "De onde veio o lead"
+msgstr ""
+
+#: src/lib/usageProjection.ts
+msgid "Dentro da franquia"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Departamento atual"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Depois"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Desarquivar conversa"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Desativar nota interna"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Desenvolvedores"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Devolver com instrução"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Dia, semana e mês, com arrastar para remarcar."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Diga \"o Pix é este\" e devolva. Ela segue de onde parou, sabendo o que você ensinou."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Digite / e mande em um toque o que você responde vinte vezes por dia."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Distribuição automática de leads"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Documentação"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Documentação e área de testes"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Dois jeitos de conectar"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "E-mail"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/featuresCatalog.ts
+msgid "E-mail na caixa de entrada"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "Ele lista as conversas e cria a tarefa de ligar para quem pediu preço."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Em breve"
+msgstr ""
+
+#: src/components/landing/features/FeatureStatusLegend.tsx
+msgid "em estudo, sem data"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Em liberação"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Entende áudio, foto e PDF"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Entende texto, áudio, foto e PDF. Sugere primeiro; o automático é você quem libera."
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Entrar"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Entrar com Google e verificação em duas etapas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Envia e recebe tudo, com os tiques de entregue e lido e o \"digitando…\"."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+#: src/components/landing/kit/Composer.tsx
+msgid "Enviar"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Enviar em"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Enviar em: {name} (auto)"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Enviar em: {name} (fixo)"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Enviar em: {nomeEquipe} (sem tradução)"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Enviar pedido"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Enviar por e-mail"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Envio para um segmento, uma lista ou uma planilha, com variações de texto e relatório."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Envios em horário e ritmo seguros, e grupos com publicações programadas."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "Equipe"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Equipe ilimitada"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Escolha o seu tipo de negócio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Escreva agora e deixe sair na hora certa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Espiar antes de assumir"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
+msgstr ""
+
+#: src/lib/voiceTest.ts
+msgid "Esta resposta iria em texto"
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Este navegador gravou o áudio num formato que não conseguimos enviar. Tente pelo Safari ou pelo Chrome atualizados."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Safari; no computador, use Chrome, Edge, Firefox ou Safari atualizados."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Etapas do seu jeito, em quadro ou em lista, com quanto tempo cada negócio está parado."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Etiqueta \"{name}\" excluída"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Etiquetas"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Eventos"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Ex.: 5 pessoas"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir conversa permanentemente?"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir conversa permanentemente…"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir etiqueta {labelName}"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir etiqueta?"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Excluir lead permanentemente…"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Experimente as chamadas no navegador antes de escrever código."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Exportar tudo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Exporte tudo quando quiser. Código aberto, com API, webhooks e MCP."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Facebook Messenger"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Falar com a gente"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Falar com muita gente sem perder o tom de conversa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Faz por você, com as suas permissões"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Fechamento com motivo e valor, venha de quem vier: pessoa, IA ou integração."
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Fechar"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Fica no seu celular como um aplicativo, e avisa só o que importa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Ficha completa do contato"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Fila com pausas e simulação de digitação para não tratar o seu número como robô."
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Fila do departamento (quem estiver livre pega)"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Filtro antes de sair"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Follow-up que ela mesma faz"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Formulários"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Formulários de anúncio da Meta e portais de imóveis entrando direto no funil."
+msgstr ""
+
+#: src/lib/usageProjection.ts
+msgid "Franquia esgotada"
+msgstr ""
+
+#: src/components/landing/features/FeatureStatusLegend.tsx
+msgid "funciona, aguardando aprovação de terceiros"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Funcionalidades"
+msgstr ""
+
+#: src/components/landing/features/FeatureStatusLegend.tsx
+msgid "funcionando hoje"
+msgstr ""
+
+#: src/components/landing/kit/FunnelRail.tsx
+#: src/components/landing/kit/MiniFunnel.tsx
+msgid "Funil"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Funil anda"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Funil de arrastar e soltar"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Funil e aviso no celular"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Funil e contatos"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Funil e tarefas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Ganhou, perdeu e por quê"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Gravação de áudio indisponível neste aparelho. Abra o app pelo Safari ou por um navegador atualizado."
+msgstr ""
+
+#: src/components/landing/kit/Composer.tsx
+msgid "Gravar áudio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Grupos de WhatsApp"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Histórico de alterações"
+msgstr ""
+
+#: src/components/landing/HomeLogoLink.tsx
+msgid "HNBCRM, início"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Horário e ritmo"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "IA"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "IA + equipe"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "IA e equipe no mesmo time"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "IA no grupo"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "IA responde"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "IA só com o seu aceite"
+msgstr ""
+
+#: src/components/settings/LanguagePicker.tsx
 msgid "Idioma"
 msgstr ""
 
-#: src/components/settings/LanguagePicker.tsx:39
+#: src/lib/translationRules.ts
+msgid "Idioma incerto · Traduzir como {idioma}?"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Importar planilha"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Instagram Direct"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Instagram e Messenger para todas as contas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Instala sem loja e avisa na hora, com silêncio quando você quiser."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Interessado"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Interface em inglês"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liberarmos a qualquer cliente."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Janela, composer e chips"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Lê a agenda de eventos e horários que você publicar e responde com a informação atual."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Lê o seu material"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Leads de anúncios e portais"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Lembretes"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Lista de descadastro respeitada em todo envio."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Loja"
+msgstr ""
+
+#: src/lib/usageProjection.ts
+msgid "Mais de {USAGE_WARN_PCT}% da franquia usada"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mais de 20 campos, campos personalizados e idioma preferido."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mais jeitos de entrar, e mais proteção na conta."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+#: src/components/inbox/ComposerView.tsx
+msgid "Mais opções"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Manifesto"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Mensagem agendada para {quando}"
+msgstr ""
+
+#: src/components/landing/kit/AudioBubble.tsx
+msgid "Mensagem de voz, {duration}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mensagem nova e pedido de ajuda chegam mesmo com o app fechado."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Mensagem para o Copiloto"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Mensagem traduzida e agendada para {quando}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mensagens agendadas"
+msgstr ""
+
+#: src/lib/unreadDivider.ts
+msgid "Mensagens não lidas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mensagens, respostas a story e a post na mesma caixa, com o Atendente IA."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Monte um formulário, publique o link ou embuta no site, e cada envio vira lead."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Motivos de perda e radar de risco"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Mova, atribua, etiquete ou arquive vários leads de uma vez."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Não conversa com robô"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Não foi possível agendar."
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Não foi possível anexar agora. Tente de novo em instantes."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Não foi possível aplicar a etiqueta."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Não foi possível arquivar a conversa."
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Não foi possível cancelar o agendamento."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Não foi possível criar a etiqueta."
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Não foi possível enviar a mensagem. Tente de novo."
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Não foi possível enviar a nota de voz."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Não foi possível excluir a conversa."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Não foi possível excluir a etiqueta."
+msgstr ""
+
+#: src/lib/voiceTest.ts
+msgid "Não foi possível gerar o áudio de teste"
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Não foi possível iniciar a gravação. Tente de novo."
+msgstr ""
+
+#: src/components/settings/LanguagePicker.tsx
 msgid "Não foi possível salvar o idioma. Tente de novo."
 msgstr ""
 
-#: src/components/settings/LanguagePicker.tsx:51
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Não foi possível transferir a conversa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Não lidas em destaque"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Não preencha"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Nenhum departamento cadastrado. Crie departamentos em Configurações → Unidades e departamentos."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Nenhum microfone encontrado neste aparelho."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Ninguém fica de fora do atendimento para economizar licença."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "No Android, no iPhone e no computador, sem loja de aplicativos."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "No radar"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "No Telegram"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Nome"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Nome da etiqueta"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Nome, interesse, orçamento: o que o cliente conta vai para o lugar certo."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Nota interna"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Nota interna · visível só para a equipe"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Nota interna <0>(o cliente não vê)</0>"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Notificações no celular"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Nova conversa"
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Nova etiqueta"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Novidades"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Novo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Números de qualquer país"
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "O Atendente sugere a resposta com o horário certo. A recepção aprova com um toque."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O áudio do cliente vira texto para ler, buscar e para a IA entender."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O balcão do seu negócio, ligado ao CRM do jeito que você preferir."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "O cartão recusou a cobrança de {valor}. Troque o cartão em Configurações › Uso e fatura e tente de novo."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "O cartão recusou a cobrança. Troque o cartão em Configurações › Uso e fatura e tente de novo."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O cliente escreve em outra língua, você lê em português e a resposta sai na língua dele."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O cliente manda do jeito que quiser: comprovante, cardápio, exame, voz."
+msgstr ""
+
+#: src/components/landing/dayInTheLife.ts
+msgid "O Copiloto resume o dia"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "O CRM onde humanos e IA trabalham juntos."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O HNBCRM para equipes que não trabalham em português."
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que é seu continua seu, e sai com você quando quiser."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que está esperando resposta sobe e aparece no menu."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que ficou sem ler chega no e-mail, e o resumo do dia sai de manhã."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que foi combinado com o cliente não fica na memória de ninguém."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que mudou em cada versão, em linguagem de gente, dentro do site."
+msgstr ""
+
+#: src/components/landing/features/FeatureRoadmap.tsx
+msgid "O que vem depois"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "O que você escrever aqui fica só no seu navegador até você criar a conta."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que você estava digitando continua lá quando você volta."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "O que você manda do celular também entra"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "O que você precisa"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+#: src/components/landing/ContactRequestForm.tsx
+msgid "O que você quer resolver"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Onde as vendas estão escapando e quais conversas estão esfriando."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "online agora"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Original ({origem})"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Os dados de uma empresa nunca aparecem para outra."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Outro"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Outros canais"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Página de novidades"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Palco de altura fixa (ChatFeed, FunnelRail, PhoneFrame, SceneSteps)"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Papéis e permissões"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Papéis, permissões e histórico de quem fez o quê, pessoa ou IA."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Para empresas com mais gente"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Para qual departamento?"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Para quem indica, implanta ou revende o HNBCRM."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Para quem programa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Passagem para a equipe"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente passa."
+msgstr ""
+
+#: src/components/landing/kit/Composer.tsx
+msgid "Pausar animação"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Pedido de ajuda com resumo"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Pela API oficial da Meta ou por QR code, como no WhatsApp Web. Você escolhe, e nós avisamos os riscos de cada um."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Percebe quando do outro lado é um bot e para, em vez de entrar em loop."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Perguntas que ficaram sem resposta"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Pergunte ao seu CRM"
+msgstr ""
+
+#: src/lib/voiceRecordingFormat.ts
+msgid "Permissão do microfone negada. Libere o microfone para este site nos ajustes do navegador (no iPhone: Ajustes > Apps > Safari > Microfone) e tente de novo."
+msgstr ""
+
+#: src/components/inbox/ConversationActionsMenu.tsx
+msgid "Pesquisar na conversa"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Pessoa do departamento <0>(opcional)</0>"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Placeholder rotativo sozinho"
+msgstr ""
+
+#: src/components/landing/features/FeatureStatusLegend.tsx
+msgid "planejado, ainda não disponível"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Planilha por tipo de dado ou uma cópia completa da conta."
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Playground"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Por que a IA respondeu isso"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+#: src/components/landing/Footer.tsx
+msgid "Preços"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Preenche o CRM enquanto conversa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Previsão de vendas"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Privacidade"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Procura em mensagens, em áudios transcritos e até no texto das imagens, sem ligar para acento."
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Produto"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Programa de parceiros"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Projetos e quadro de tarefas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Pronto"
+msgstr ""
+
+#: src/components/landing/features/FeatureStatusLegend.tsx
+msgid "pronto, mas vem desligado: o administrador liga"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Publicações programadas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quando a conversa pede gente, a IA chama a equipe e entrega o resumo pronto."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quando o cliente fala por áudio, a IA pode responder por áudio."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quanto custou e quanto vendeu cada origem de anúncio."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quanto deve fechar no mês, pela chance de cada etapa."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quatro temas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quem mudou o quê e quando, pessoa ou IA."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quem pediu para sair, sai"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Quem trabalha em mais de uma empresa troca de uma para outra sem sair."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Rascunho guardado"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Recebemos seu pedido. Vamos responder por e-mail em breve."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Receber e responder e-mail como mais uma conversa do cliente, ao lado do WhatsApp."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Receber e responder e-mail como mais uma conversa do cliente."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Regras do tipo \"quando isso acontecer, faça aquilo\", sem programar."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Responde em áudio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Responde quando é chamada e faz o resumo do que rolou."
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Respondendo {replyAuthor}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Respondeu pelo aparelho? A conversa fica completa no CRM."
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Resposta da IA"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Resposta da IA em {team}"
+msgstr ""
+
+#: src/lib/voiceTest.ts
+msgid "Resposta em áudio · voz {voz} · {seconds} s"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+#: src/components/landing/featuresCatalog.ts
+msgid "Respostas rápidas"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Resumo do dia, pedidos de ajuda com botões e conversa por texto ou voz, direto no celular."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Resumo por e-mail"
+msgstr ""
+
+#: src/components/landing/kit/Composer.tsx
+msgid "Retomar animação"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Retorno dos anúncios"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Ritmo seguro de envio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Saber em que pé está cada cliente, sem planilha."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Sai só nos dias e horas que você definir, na velocidade segura para o seu número."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Saúde do número"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Segurança"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Sem cobrança agora; o valor novo vale a partir de {proxima}."
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Sem departamento"
+msgstr ""
+
+#: src/components/inbox/ContactSearchResults.tsx
+msgid "Sem mensagens"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Sem tradução"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "será enviada em {scheduledLang}"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+#: src/components/landing/Footer.tsx
+msgid "Servidor MCP"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Seu negócio"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Seu sistema é avisado quando algo acontece no CRM, com assinatura para conferir a origem."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Seus agentes de IA trabalham dentro do CRM com as mesmas regras da equipe."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Seus dados"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Seus dados são seus"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Silêncio quando você quer"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Simulador"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Sino, push no celular, e-mail e Telegram."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Site, PDF, flyer ou áudio: ele aproveita o que você já tem escrito."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Sou corretor e perco lead fora do horário…"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Sugere antes de responder sozinha"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Tamanho da equipe"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Tarefa ligada ao lead"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Tarefas e agenda"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Telefone (opcional)"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Tenho uma clínica de estética em Recife…"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Terapeuta"
+msgstr ""
+
+#: src/components/landing/Footer.tsx
+msgid "Termos"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Teto de gasto em reais"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Texto fixo ou escrito pela IA, com aprovação antes de sair, se você quiser."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Todas as conversas num lugar só, com cara de WhatsApp e memória de CRM."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Todas as conversas num lugar, com busca até dentro de áudio e imagem."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Tradução automática"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "traduzida para {idiomaAlvo}"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Traduzindo…"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Traga contatos e leads, com simulação antes e desfazer depois."
+msgstr ""
+
+#: src/components/landing/kit/AudioBubble.tsx
+msgid "Transcrição"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Transcrição de áudio"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Transferindo…"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Transferir"
+msgstr ""
+
+#: src/components/inbox/central/TransferModal.tsx
+msgid "Transferir conversa"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Transfira conversas entre setores e acompanhe cada unidade."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Tudo o que a IA manda passa por uma checagem. Ela nunca confirma pagamento sozinha."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Tudo o que a tela faz, com chave e permissão por rota."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Unidades e setores"
+msgstr ""
+
+#: src/components/landing/ContactRequestForm.tsx
+msgid "Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <0>Política de Privacidade</0>."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Usuários ilimitados"
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Vale a partir de {quando}, sem devolução."
+msgstr ""
+
+#: src/components/settings/LanguagePicker.tsx
 msgid "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Várias empresas, um login"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Veja a conversa e o que já foi levantado antes de entrar."
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Ver"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Ver em {team}"
+msgstr ""
+
+#: src/lib/translationRules.ts
+#: src/lib/translationRules.ts
+msgid "Ver o que foi enviado"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Ver original"
+msgstr ""
+
+#: src/lib/translationRules.ts
+msgid "Ver tradução"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Você define o máximo do mês e é avisado antes de chegar lá."
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Você entra"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Você entra, a IA para naquela conversa e o lead fica com você."
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Você liga se quiser"
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "Você não tem permissão para enviar mensagens."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Você paga hoje {amount}, diferença proporcional ao 1 dia que falta no ciclo."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Você paga hoje {amount}, diferença proporcional ao 1 dia que falta no ciclo. A próxima cobrança continua em {next}, já com o valor novo de {novoValor}."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} dias que faltam no ciclo."
+msgstr ""
+
+#: src/lib/upgradeQuote.ts
+msgid "Você paga hoje {amount}, diferença proporcional aos {diasRestantes} dias que faltam no ciclo. A próxima cobrança continua em {next}, já com o valor novo de {novoValor}."
+msgstr ""
+
+#: src/components/inbox/ContactSearchResults.tsx
+msgid "Você: {previewText}"
+msgstr ""
+
+#: src/components/inbox/ComposerView.tsx
+msgid "Voltar para mensagem ao cliente"
+msgstr ""
+
+#: src/components/landing/kit/KitShowcase.tsx
+msgid "Vou mandar o flyer do meu evento"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "Webhooks"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "WhatsApp"
+msgstr ""
+
+#: src/components/landing/featuresCatalog.ts
+msgid "WhatsApp, Instagram e Messenger na mesma lista, com notas internas, reações, respostas e encaminhamento."
+msgstr ""
+
+#: src/components/inbox/Composer.tsx
+msgid "WhatsApp: apenas o primeiro anexo será enviado"
 msgstr ""

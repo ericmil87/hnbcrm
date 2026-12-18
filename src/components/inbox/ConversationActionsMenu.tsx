@@ -13,6 +13,8 @@ import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { mutationErrorMessage } from "@/lib/errors";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Menu "..." do header da conversa: arquivar/desarquivar + etiquetas (toggle,
 // criar, excluir). Paleta fixa — a cor vive no doc da etiqueta.
@@ -101,11 +103,11 @@ export function ConversationActionsMenu({
   const handleArchive = async () => {
     try {
       await setArchived({ conversationId, archived: !archived });
-      toast.success(archived ? "Conversa desarquivada" : "Conversa arquivada");
+      toast.success(archived ? t`Conversa desarquivada` : t`Conversa arquivada`);
       setOpen(false);
       onArchivedChange?.(!archived);
     } catch {
-      toast.error("Não foi possível arquivar a conversa.");
+      toast.error(t`Não foi possível arquivar a conversa.`);
     }
   };
 
@@ -113,7 +115,7 @@ export function ConversationActionsMenu({
     try {
       await toggleLabel({ conversationId, labelId });
     } catch {
-      toast.error("Não foi possível aplicar a etiqueta.");
+      toast.error(t`Não foi possível aplicar a etiqueta.`);
     }
   };
 
@@ -127,7 +129,7 @@ export function ConversationActionsMenu({
       setNewName("");
       setCreating(false);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message.split("\n")[0].replace(/^.*Error: /, "") : "Não foi possível criar a etiqueta.");
+      toast.error(err instanceof Error ? err.message.split("\n")[0].replace(/^.*Error: /, "") : t`Não foi possível criar a etiqueta.`);
     } finally {
       setSaving(false);
     }
@@ -136,12 +138,13 @@ export function ConversationActionsMenu({
   const handleDeleteLabel = async (labelId: Id<"conversationLabels">, name: string) => {
     try {
       await deleteLabel({ labelId });
-      toast.success(`Etiqueta "${name}" excluída`);
+      toast.success(t`Etiqueta "${name}" excluída`);
     } catch {
-      toast.error("Não foi possível excluir a etiqueta.");
+      toast.error(t`Não foi possível excluir a etiqueta.`);
     }
   };
 
+  const labelDeleteName = labelToDelete?.name ?? "";
   return (
     <div className="relative shrink-0">
       <button
@@ -152,7 +155,7 @@ export function ConversationActionsMenu({
           "flex h-11 w-11 items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors md:h-9 md:w-9",
           open && "text-text-primary bg-surface-overlay"
         )}
-        aria-label="Ações da conversa"
+        aria-label={t`Ações da conversa`}
         aria-haspopup="dialog"
         aria-expanded={open}
       >
@@ -166,7 +169,7 @@ export function ConversationActionsMenu({
         align="end"
         sheet={isMobile}
         role="dialog"
-        aria-label="Ações da conversa"
+        aria-label={t`Ações da conversa`}
         className={cn("py-1", !isMobile && "w-64")}
       >
         <div>
@@ -184,6 +187,7 @@ export function ConversationActionsMenu({
                 className="w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-raised transition-colors"
               >
                 <Bot size={15} />
+                {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                 Copiloto
               </button>
             </div>
@@ -199,7 +203,7 @@ export function ConversationActionsMenu({
                 className="w-full coarse:min-h-11 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-raised transition-colors"
               >
                 <Search size={15} aria-hidden />
-                Pesquisar na conversa
+                <Trans>Pesquisar na conversa</Trans>
               </button>
             </div>
           )}
@@ -214,17 +218,18 @@ export function ConversationActionsMenu({
             className="w-full coarse:min-h-11 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-raised transition-colors"
           >
             {archived ? <ArchiveRestore size={15} /> : <Archive size={15} />}
-            {archived ? "Desarquivar conversa" : "Arquivar conversa"}
+            {archived ? t`Desarquivar conversa` : t`Arquivar conversa`}
           </button>
 
           <p className="px-3 pt-2 pb-1 text-caption font-semibold uppercase tracking-wide text-text-muted border-t border-border mt-1">
-            Etiquetas
+            <Trans>Etiquetas</Trans>
           </p>
           {labels === undefined ? (
-            <p className="px-3 py-1.5 text-xs text-text-muted">Carregando…</p>
+            <p className="px-3 py-1.5 text-xs text-text-muted"><Trans>Carregando…</Trans></p>
           ) : (
             labels.map((label) => {
               const active = labelIds.includes(label._id);
+              const labelName = label.name;
               return (
                 <div
                   key={label._id}
@@ -251,7 +256,7 @@ export function ConversationActionsMenu({
                       setLabelToDelete({ id: label._id, name: label.name });
                     }}
                     className="shrink-0 p-1 rounded-full text-text-muted opacity-0 coarse:opacity-100 group-hover:opacity-100 coarse:p-2.5 hover:text-semantic-error transition-all"
-                    aria-label={`Excluir etiqueta ${label.name}`}
+                    aria-label={t`Excluir etiqueta ${labelName}`}
                   >
                     <Trash2 size={12} />
                   </button>
@@ -270,7 +275,7 @@ export function ConversationActionsMenu({
               }}
               className="px-3 py-2 space-y-2 border-t border-border mt-1"
             >
-              <div className="flex items-center gap-1.5 coarse:gap-2.5" role="group" aria-label="Cor da etiqueta">
+              <div className="flex items-center gap-1.5 coarse:gap-2.5" role="group" aria-label={t`Cor da etiqueta`}>
                 {LABEL_COLORS.map((color) => (
                   <button
                     key={color}
@@ -281,7 +286,7 @@ export function ConversationActionsMenu({
                       newColor === color && "ring-2 ring-offset-1 ring-brand-500 ring-offset-surface-overlay"
                     )}
                     style={{ backgroundColor: color }}
-                    aria-label={`Cor ${color}`}
+                    aria-label={t`Cor ${color}`}
                   />
                 ))}
               </div>
@@ -291,8 +296,8 @@ export function ConversationActionsMenu({
                 onChange={(e) => setNewName(e.target.value)}
                 enterKeyHint="done"
                 maxLength={30}
-                placeholder="Nome da etiqueta"
-                aria-label="Nome da etiqueta"
+                placeholder={t`Nome da etiqueta`}
+                aria-label={t`Nome da etiqueta`}
                 className="w-full h-10 md:h-8 px-2.5 rounded-lg text-base md:text-sm bg-surface-sunken border border-border-strong text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
               />
               <div className="flex items-center justify-end gap-2">
@@ -305,10 +310,10 @@ export function ConversationActionsMenu({
                     setNewName("");
                   }}
                 >
-                  Cancelar
+                  <Trans>Cancelar</Trans>
                 </Button>
                 <Button type="submit" size="sm" disabled={!newName.trim()} loading={saving}>
-                  Criar
+                  <Trans>Criar</Trans>
                 </Button>
               </div>
             </form>
@@ -319,7 +324,7 @@ export function ConversationActionsMenu({
               className="w-full coarse:min-h-11 flex items-center gap-2.5 px-3 py-2 text-left text-xs text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
             >
               <Plus size={13} />
-              Nova etiqueta
+              <Trans>Nova etiqueta</Trans>
             </button>
           )}
 
@@ -335,7 +340,7 @@ export function ConversationActionsMenu({
                 className="w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-semantic-error hover:bg-semantic-error/10 transition-colors"
               >
                 <Trash2 size={15} />
-                {leadId ? "Excluir lead permanentemente…" : "Excluir conversa permanentemente…"}
+                {leadId ? t`Excluir lead permanentemente…` : t`Excluir conversa permanentemente…`}
               </button>
             </div>
           )}
@@ -349,9 +354,9 @@ export function ConversationActionsMenu({
           if (labelToDelete) void handleDeleteLabel(labelToDelete.id, labelToDelete.name);
           setLabelToDelete(null);
         }}
-        title="Excluir etiqueta?"
-        description={`A etiqueta "${labelToDelete?.name ?? ""}" sai de todas as conversas da organização. Não dá para desfazer.`}
-        confirmLabel="Excluir"
+        title={t`Excluir etiqueta?`}
+        description={t`A etiqueta "${labelDeleteName}" sai de todas as conversas da organização. Não dá para desfazer.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 
@@ -362,15 +367,15 @@ export function ConversationActionsMenu({
           setConfirmDeleteOrphan(false);
           try {
             await deleteOrphan({ conversationId });
-            toast.success("Conversa excluída permanentemente");
+            toast.success(t`Conversa excluída permanentemente`);
             onLeadDeleted?.();
           } catch (error) {
-            toast.error(mutationErrorMessage(error, "Não foi possível excluir a conversa."));
+            toast.error(mutationErrorMessage(error, t`Não foi possível excluir a conversa.`));
           }
         }}
-        title="Excluir conversa permanentemente?"
-        description="Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
-        confirmLabel="Excluir"
+        title={t`Excluir conversa permanentemente?`}
+        description={t`Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
 

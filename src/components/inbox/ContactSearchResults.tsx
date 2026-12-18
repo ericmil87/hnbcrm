@@ -4,6 +4,8 @@ import { channelIcon, channelLabel } from "@/lib/channelAccounts";
 import { formatListTime } from "@/lib/format";
 import { contactResultName } from "@/lib/inboxSearch";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Linha de `conversations.searchConversationsByContact`. */
 export interface InboxContactResult {
@@ -44,6 +46,9 @@ interface ContactSearchRowProps {
 export function ContactSearchRow({ result, onOpen, now }: ContactSearchRowProps) {
   const name = contactResultName(result);
   const unread = result.unreadCount;
+  const previewText = result.lastMessagePreview
+    ? conversationPreviewText(result.lastMessagePreview, result.lastMessageBridgeType, result.lastMessageRevoked)
+    : "";
   const ChannelIcon = channelIcon(result.channel, null);
   return (
     <button
@@ -63,7 +68,7 @@ export function ContactSearchRow({ result, onOpen, now }: ContactSearchRowProps)
           <span className="sr-only">{channelLabel(result.channel)}</span>
           {result.archived && (
             <span className="shrink-0 rounded-full bg-surface-sunken px-2 py-0.5 text-micro text-text-muted">
-              Arquivada
+              <Trans>Arquivada</Trans>
             </span>
           )}
           {result.lastMessageAt !== null && (
@@ -80,17 +85,15 @@ export function ContactSearchRow({ result, onOpen, now }: ContactSearchRowProps)
         <span className="mt-1 flex items-center gap-2">
           <span className="min-w-0 flex-1 truncate text-sm leading-tight text-text-muted">
             {result.lastMessagePreview
-              ? `${result.lastMessageDirection === "outbound" ? "Você: " : ""}${conversationPreviewText(
-                  result.lastMessagePreview,
-                  result.lastMessageBridgeType,
-                  result.lastMessageRevoked
-                )}`
-              : "Sem mensagens"}
+              ? result.lastMessageDirection === "outbound"
+                ? t`Você: ${previewText}`
+                : previewText
+              : t`Sem mensagens`}
           </span>
           {unread > 0 && (
             <span
               className="flex h-5 min-w-[20px] shrink-0 items-center justify-center rounded-full bg-badge-unread px-1.5 text-micro font-semibold leading-none text-badge-unread-fg tabular-nums"
-              aria-label={`${unread} mensagens não lidas`}
+              aria-label={t`${unread} mensagens não lidas`}
             >
               {unread > 99 ? "99+" : unread}
             </span>

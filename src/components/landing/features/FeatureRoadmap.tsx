@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import { FEATURE_ROADMAP, FEATURE_STATUS_LABEL } from "../featuresCatalog";
 import { FeatureItemCard } from "./FeatureItemCard";
 
@@ -8,10 +9,10 @@ export function FeatureRoadmap() {
   return (
     <section id="o-que-vem" aria-labelledby="o-que-vem-titulo" className="scroll-mt-28 py-8 md:scroll-mt-24 md:py-10">
       <h2 id="o-que-vem-titulo" className="font-display text-xl font-bold text-text-primary md:text-2xl">
-        O que vem depois
+        <Trans>O que vem depois</Trans>
       </h2>
       <p className="mt-1 max-w-2xl text-sm text-text-secondary md:text-base">
-        Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar.
+        <Trans>Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar.</Trans>
       </p>
       <div className="mt-6 space-y-8">
         {GROUPS.map((status) => {

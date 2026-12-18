@@ -1,6 +1,8 @@
 import type { ClipboardEvent, FormEvent, KeyboardEvent, ReactNode, Ref, RefObject } from "react";
 import { Clock, Ellipsis, Loader2, MessageSquareText, Send, StickyNote, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { composerMaxRows, isSendKeyFor } from "@/lib/composerRules";
 import { decidePaste } from "@/lib/composerFiles";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -147,13 +149,15 @@ export function ComposerView({
     onAttachFiles(decision.files);
   };
 
-  const sendLabel = sending && sendingLabel ? sendingLabel : isInternal ? "Adicionar nota" : "Enviar";
+  const replyAuthor = replyBar?.author ?? "";
+  const textParts = textCounter?.parts ?? 0;
+  const sendLabel = sending && sendingLabel ? sendingLabel : isInternal ? t`Adicionar nota` : t`Enviar`;
 
   const menuItems: MenuItem[] = [];
   if (showInternalToggle) {
     menuItems.push({
       id: "internal",
-      label: isInternal ? "Voltar para mensagem ao cliente" : "Nota interna",
+      label: isInternal ? t`Voltar para mensagem ao cliente` : t`Nota interna`,
       icon: <StickyNote size={16} aria-hidden />,
       onSelect: () => onInternalChange(!isInternal),
     });
@@ -161,7 +165,7 @@ export function ComposerView({
   if (schedule) {
     menuItems.push({
       id: "schedule",
-      label: "Agendar mensagem",
+      label: t`Agendar mensagem`,
       icon: <Clock size={16} aria-hidden />,
       onSelect: schedule.onToggle,
     });
@@ -169,7 +173,7 @@ export function ComposerView({
   if (onOpenQuickReplies && !isInternal) {
     menuItems.push({
       id: "quick",
-      label: "Respostas rápidas",
+      label: t`Respostas rápidas`,
       icon: <MessageSquareText size={16} aria-hidden />,
       onSelect: onOpenQuickReplies,
     });
@@ -195,12 +199,12 @@ export function ComposerView({
         {showNoteBar && (
           <div className="mb-1 flex items-center gap-1.5 pl-2 text-caption text-bubble-note-label">
             <StickyNote size={13} className="shrink-0" aria-hidden />
-            <span className="min-w-0 flex-1 truncate">Nota interna · visível só para a equipe</span>
+            <span className="min-w-0 flex-1 truncate"><Trans>Nota interna · visível só para a equipe</Trans></span>
             <button
               type="button"
               onClick={() => onInternalChange(false)}
               className="-my-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary coarse:h-11 coarse:w-11"
-              aria-label="Desativar nota interna"
+              aria-label={t`Desativar nota interna`}
             >
               <X size={14} />
             </button>
@@ -211,14 +215,14 @@ export function ComposerView({
           <div className="mb-1.5 flex items-stretch overflow-hidden rounded-xl bg-surface-sunken">
             <span className="w-1 shrink-0 bg-brand-500" aria-hidden />
             <div className="min-w-0 flex-1 px-2.5 py-1.5">
-              <p className="truncate text-caption font-semibold text-brand-400">Respondendo {replyBar.author}</p>
+              <p className="truncate text-caption font-semibold text-brand-400"><Trans>Respondendo {replyAuthor}</Trans></p>
               <p className="truncate text-caption text-text-secondary">{replyBar.preview}</p>
             </div>
             <button
               type="button"
               onClick={replyBar.onCancel}
               className="flex h-11 w-11 shrink-0 items-center justify-center self-center text-text-muted transition-colors hover:text-text-primary"
-              aria-label="Cancelar resposta"
+              aria-label={t`Cancelar resposta`}
             >
               <X size={16} />
             </button>
@@ -270,7 +274,7 @@ export function ComposerView({
                 )}
                 {menuItems.length > 0 && (
                   <Menu
-                    ariaLabel="Mais opções"
+                    ariaLabel={t`Mais opções`}
                     items={menuItems}
                     trigger={(triggerProps, { open }) => (
                       <button
@@ -280,7 +284,7 @@ export function ComposerView({
                           "flex h-11 w-9 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:text-brand-500",
                           open && "text-brand-500"
                         )}
-                        aria-label="Mais opções"
+                        aria-label={t`Mais opções`}
                       >
                         <Ellipsis size={20} />
                       </button>
@@ -293,22 +297,22 @@ export function ComposerView({
 
           {schedule?.open && (
             <div className="absolute bottom-full right-0 z-40 mb-2 w-64 space-y-2.5 rounded-xl border border-border bg-surface-overlay p-3 shadow-elevated">
-              <p className="text-xs font-medium text-text-primary">Enviar em</p>
+              <p className="text-xs font-medium text-text-primary"><Trans>Enviar em</Trans></p>
               <input
                 type="datetime-local"
                 value={schedule.value}
                 onChange={(e) => schedule.onChange(e.target.value)}
-                aria-label="Data e hora do envio"
+                aria-label={t`Data e hora do envio`}
                 className="h-11 w-full rounded-lg border border-border-strong bg-surface-sunken px-2.5 text-base text-text-primary focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 md:h-9 md:text-sm"
               />
               <div className="flex justify-end gap-2">
                 {/* type="button" obrigatório: dentro do form, o default
                     "submit" dispararia o envio imediato junto do agendamento */}
                 <Button type="button" variant="ghost" size="sm" onClick={schedule.onClose}>
-                  Cancelar
+                  <Trans>Cancelar</Trans>
                 </Button>
                 <Button type="button" size="sm" onClick={schedule.onSubmit}>
-                  Agendar
+                  <Trans>Agendar</Trans>
                 </Button>
               </div>
             </div>
@@ -343,7 +347,7 @@ export function ComposerView({
             aria-live="polite"
           >
             {textCounter.label}
-            {textCounter.over && ` — a mensagem será enviada em cerca de ${textCounter.parts} partes`}
+            {textCounter.over && t` — a mensagem será enviada em cerca de ${textParts} partes`}
           </p>
         )}
       </div>

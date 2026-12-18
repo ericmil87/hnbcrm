@@ -17,6 +17,9 @@ import { FunnelRail } from "./FunnelRail";
 import { PhoneFrame } from "./PhoneFrame";
 import { SceneSteps } from "./SceneSteps";
 import type { SceneStep } from "./useSceneTimeline";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Vitrine do kit de cena para revisão visual e para os próximos pacotes
@@ -24,22 +27,24 @@ import type { SceneStep } from "./useSceneTimeline";
  * landing; nada aqui vai para a página de produção.
  */
 
-const PLACEHOLDERS = [
-  "Tenho uma clínica de estética em Recife…",
+const PLACEHOLDERS = defineCopy(() => [
+  t`Tenho uma clínica de estética em Recife…`,
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   "instagram.com/minhaloja",
-  "Sou corretor e perco lead fora do horário…",
-  "Vou mandar o flyer do meu evento",
-] as const;
+  t`Sou corretor e perco lead fora do horário…`,
+  t`Vou mandar o flyer do meu evento`,
+] as const);
 
-const CHIPS: Chip[] = [
-  { id: "clinica", label: "Clínica" },
-  { id: "terapeuta", label: "Terapeuta" },
-  { id: "corretor", label: "Corretor" },
-  { id: "loja", label: "Loja" },
-  { id: "eventos", label: "Eventos" },
-  { id: "outro", label: "Outro" },
-];
+const CHIPS: Chip[] = defineCopy(() => [
+  { id: "clinica", label: t`Clínica` },
+  { id: "terapeuta", label: t`Terapeuta` },
+  { id: "corretor", label: t`Corretor` },
+  { id: "loja", label: t`Loja` },
+  { id: "eventos", label: t`Eventos` },
+  { id: "outro", label: t`Outro` },
+]);
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 const CHIP_TEXT: Record<string, string> = {
   clinica: "Tenho uma clínica e quero atender os pacientes no WhatsApp",
   terapeuta: "Sou terapeuta e atendo online e presencial",
@@ -48,12 +53,13 @@ const CHIP_TEXT: Record<string, string> = {
   eventos: "Organizo eventos e quero atender o público",
   outro: "",
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
-const FUNNEL_COLUMNS = [
-  { id: "novo", title: "Novo" },
-  { id: "interessado", title: "Interessado" },
-  { id: "agendado", title: "Agendado" },
-];
+const FUNNEL_COLUMNS = defineCopy(() => [
+  { id: "novo", title: t`Novo` },
+  { id: "interessado", title: t`Interessado` },
+  { id: "agendado", title: t`Agendado` },
+]);
 
 const SCENE_STEPS: SceneStep[] = [
   { id: "inicio", duration: 900 },
@@ -92,33 +98,35 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
 
   return (
     <div className="space-y-10">
-      <Panel title="Janela, composer e chips">
+      <Panel title={t`Janela, composer e chips`}>
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
           <ChatWindow
-            title="Copiloto HNBCRM"
-            subtitle="online agora"
-            badge={<Badge variant="brand">IA</Badge>}
+            title={t`Copiloto HNBCRM`}
+            subtitle={t`online agora`}
+            badge={<Badge variant="brand"><Trans>IA</Trans></Badge>}
             bodyClassName="min-h-[16rem]"
             composer={
               <Composer
                 value={draft}
                 onChange={setDraft}
                 onSubmit={send}
-                placeholder="Conte sobre o seu negócio"
+                placeholder={t`Conte sobre o seu negócio`}
                 placeholders={PLACEHOLDERS}
-                label="Mensagem para o Copiloto"
-                attachLabel="Anexar arquivo (site, PDF ou imagem)"
-                hint="O que você escrever aqui fica só no seu navegador até você criar a conta."
+                label={t`Mensagem para o Copiloto`}
+                attachLabel={t`Anexar arquivo (site, PDF ou imagem)`}
+                hint={t`O que você escrever aqui fica só no seu navegador até você criar a conta.`}
                 reducedMotion={reducedMotion}
               />
             }
           >
-            <Bubble variant="ai" side="start" label="Copiloto" time="09:41" enter>
+            {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
+            <Bubble variant="ai" side="start" label={t`Copiloto`} time="09:41" enter>
               Oi! Me conta: o que você vende e como atende hoje?
             </Bubble>
-            <Bubble variant="ai" side="start" label="Copiloto" time="09:41" tail={false} enter enterDelayMs={400}>
+            <Bubble variant="ai" side="start" label={t`Copiloto`} time="09:41" tail={false} enter enterDelayMs={400}>
               Pode escrever, mandar um áudio, o link do site ou o flyer.
             </Bubble>
+            {/* eslint-enable lingui/no-unlocalized-strings */}
             {sent.map((text, i) => (
               <Bubble key={`sent:${i}`} variant="out" time="09:42" ticks="read" enter>
                 {text}
@@ -129,18 +137,19 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
             <ChipRow
               className="-mx-4 px-4 md:mx-0 md:px-0"
               chips={CHIPS}
-              label="Escolha o seu tipo de negócio"
+              label={t`Escolha o seu tipo de negócio`}
               onSelect={(chip) => setDraft(CHIP_TEXT[chip.id] ?? "")}
             />
             <div className="rounded-card border border-border bg-surface-raised p-4 text-sm text-text-secondary">
-              <p className="mb-2 font-medium text-text-primary">Placeholder rotativo sozinho</p>
+              <p className="mb-2 font-medium text-text-primary"><Trans>Placeholder rotativo sozinho</Trans></p>
               <RotatingPlaceholder phrases={PLACEHOLDERS} reducedMotion={reducedMotion} />
             </div>
           </div>
         </div>
       </Panel>
 
-      <Panel title="Bolhas">
+      <Panel title={t`Bolhas`}>
+        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
         <ChatWindow
           title="Marina"
           subtitle="online"
@@ -166,9 +175,11 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
           </Bubble>
           <TypingDots />
         </ChatWindow>
+        {/* eslint-enable lingui/no-unlocalized-strings */}
       </Panel>
 
-      <Panel title="Funil e aviso no celular">
+      <Panel title={t`Funil e aviso no celular`}>
+        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
         <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
           <MiniFunnel
             columns={FUNNEL_COLUMNS}
@@ -181,24 +192,26 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
           />
           <PhoneNotification
             title="Marina quer fechar. Assumir?"
-            actions={[{ label: "Depois" }, { label: "Assumir", primary: true }]}
+            actions={[{ label: t`Depois` }, { label: t`Assumir`, primary: true }]}
             enter
           />
         </div>
+        {/* eslint-enable lingui/no-unlocalized-strings */}
       </Panel>
 
-      <Panel title="Palco de altura fixa (ChatFeed, FunnelRail, PhoneFrame, SceneSteps)">
+      <Panel title={t`Palco de altura fixa (ChatFeed, FunnelRail, PhoneFrame, SceneSteps)`}>
         <SceneSteps
           items={[
-            { id: "cliente", label: "Cliente chama" },
-            { id: "ia", label: "IA responde" },
-            { id: "funil", label: "Funil anda" },
-            { id: "voce", label: "Você entra" },
+            { id: "cliente", label: t`Cliente chama` },
+            { id: "ia", label: t`IA responde` },
+            { id: "funil", label: t`Funil anda` },
+            { id: "voce", label: t`Você entra` },
           ]}
           activeIndex={1}
           className="mb-4 max-w-xl"
         />
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,5fr)_minmax(0,3fr)_minmax(0,4fr)]">
+          {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
           <ChatWindow
             title="Marina"
             subtitle="online"
@@ -224,21 +237,23 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
           <PhoneFrame time="23:14" className="h-80">
             <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 text-center">
               <p className="font-display text-4xl font-semibold tabular-nums text-text-primary">23:14</p>
-              <p className="text-sm text-text-secondary">A IA está atendendo</p>
+              <p className="text-sm text-text-secondary"><Trans>A IA está atendendo</Trans></p>
             </div>
           </PhoneFrame>
+          {/* eslint-enable lingui/no-unlocalized-strings */}
         </div>
       </Panel>
 
-      <Panel title="Cena em loop (SceneLoop)">
+      <Panel title={t`Cena em loop (SceneLoop)`}>
         <SceneLoop
           steps={SCENE_STEPS}
-          label="Cena ilustrativa: a máquina funcionando"
-          description="Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix."
+          label={t`Cena ilustrativa: a máquina funcionando`}
+          description={t`Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix.`}
           reducedMotion={reducedMotion}
         >
           {(scene) => (
             <div key={`ciclo:${scene.cycle}`} className="grid grid-cols-1 gap-4 md:grid-cols-3">
+              {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               <ChatWindow
                 title="Marina"
                 subtitle="online"
@@ -287,7 +302,7 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
                 {scene.reached("aviso") && (
                   <PhoneNotification
                     title="Marina quer fechar. Assumir?"
-                    actions={[{ label: "Depois" }, { label: "Assumir", primary: true }]}
+                    actions={[{ label: t`Depois` }, { label: t`Assumir`, primary: true }]}
                     enter
                   />
                 )}
@@ -301,6 +316,7 @@ export function KitShowcase({ reducedMotion }: KitShowcaseProps) {
                   </ChatWindow>
                 )}
               </div>
+              {/* eslint-enable lingui/no-unlocalized-strings */}
             </div>
           )}
         </SceneLoop>
