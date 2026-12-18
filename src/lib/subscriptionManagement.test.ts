@@ -11,7 +11,7 @@ import {
   switchToCardConfirmText,
   changeCardConfirmText,
   methodChangeInFlight,
-  METHOD_CHANGE_HINT,
+  methodChangeHint,
   pendingChangeText,
   canSwitchToCard,
   canChangeCard,
@@ -224,7 +224,7 @@ describe("cartão recorrente", () => {
     expect(methodChangeInFlight({ ...base, pendingCheckout: pending }, NOW)).toBe(true);
     expect(methodChangeInFlight({ ...base, pendingCheckout: pending }, NOW + 2 * 3600_000)).toBe(false);
     expect(methodChangeInFlight(base, NOW)).toBe(false);
-    expect(METHOD_CHANGE_HINT).toBe("Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.");
+    expect(methodChangeHint()).toBe("Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.");
   });
   it("datas-dia do Asaas em UTC: não adianta um dia no fuso do Brasil", () => {
     const day = Date.UTC(2026, 11, 8); // 08/12/2026 00:00 UTC

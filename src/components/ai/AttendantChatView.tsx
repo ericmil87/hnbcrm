@@ -31,8 +31,7 @@ export interface AttendantChatViewProps {
   className?: string;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const TEST_SAFE_NOTICE = "Teste sem risco: nada aqui chega a um cliente de verdade.";
+export const testSafeNotice = () => t`Teste sem risco: nada aqui chega a um cliente de verdade.`;
 
 /**
  * Teste da IA com cara de WhatsApp (apresentação, sem Convex): cabeçalho com o
@@ -104,7 +103,7 @@ export function AttendantChatView({
 
       <p role="note" className="flex shrink-0 items-center gap-1.5 border-b border-border-subtle bg-surface-sunken px-3 py-1.5 text-caption text-text-secondary">
         <ShieldCheck className="size-4 shrink-0 text-semantic-success" aria-hidden="true" />
-        {TEST_SAFE_NOTICE}
+        {testSafeNotice()}
       </p>
 
       <div

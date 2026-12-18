@@ -13,7 +13,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { mutationErrorMessage } from "@/lib/errors";
 import {
-  NO_EMAIL_NOTICE,
+  noEmailNotice,
   WIZARD_STEP_PARAM,
   firstPendingStep,
   markOnContinue,
@@ -334,7 +334,7 @@ export function OnboardingWizardV2({ organizationId: orgProp, chrome }: Onboardi
           onStepClick={(id) => goTo(id)}
           onDefer={() => void handleDefer()}
           deferLoading={deferring}
-          notice={status?.accountHasEmail === false ? NO_EMAIL_NOTICE : undefined}
+          notice={status?.accountHasEmail === false ? noEmailNotice() : undefined}
           onOpenConversation={openConversation}
         >
           {content}

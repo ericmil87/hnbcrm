@@ -10,7 +10,7 @@ import { Button, buttonClassName } from "@/components/ui/Button";
 import { Menu } from "@/components/ui/Menu";
 import { Modal } from "@/components/ui/Modal";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { AI_PROCESSING_NOTICE, supersededBlockKeys, type ProgressView, type TimelineItem } from "@/lib/onboardingChat";
+import { aiProcessingNotice, supersededBlockKeys, type ProgressView, type TimelineItem } from "@/lib/onboardingChat";
 import { isNearBottom, newContentScroll } from "@/lib/onboardingScroll";
 import { cn } from "@/lib/utils";
 import { MessageItem } from "./MessageItem";
@@ -306,7 +306,7 @@ export function OnboardingChatView({
               </div>
             )}
             <p role="note" className="mx-2 rounded-card bg-surface-sunken px-3 py-2 text-caption text-text-muted">
-              {AI_PROCESSING_NOTICE}
+              {aiProcessingNotice()}
             </p>
             {intro}
             {timeline.map((item) => (

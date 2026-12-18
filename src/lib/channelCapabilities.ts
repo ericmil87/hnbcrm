@@ -130,8 +130,7 @@ export function mediaSendBlocked(
   return (channel === "instagram" || channel === "messenger") && !channelSupports(channel, transport, "mediaSend");
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MEDIA_BLOCKED_HINT = "Este canal ainda não aceita anexos";
+export const mediaBlockedHint = () => t`Este canal ainda não aceita anexos`;
 
 /** Emojis que o picker oferece neste canal; null = todos (WhatsApp). Vazio = sem envio. */
 export function allowedReactionEmojis(
@@ -143,8 +142,7 @@ export function allowedReactionEmojis(
   return null;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const INSTAGRAM_REACTION_HINT = "O Instagram aceita só ❤️";
+export const instagramReactionHint = () => t`O Instagram aceita só ❤️`;
 
 const MB = 1024 * 1024;
 

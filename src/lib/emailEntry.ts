@@ -71,8 +71,7 @@ export function isNetworkError(error: unknown): boolean {
   return ["failed to fetch", "network", "offline", "timed out", "timeout"].some((m) => message.includes(m));
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const NETWORK_ERROR_MESSAGE = "Sem conexão com o servidor. Confira sua internet e tente de novo.";
+export const networkErrorMessage = () => t`Sem conexão com o servidor. Confira sua internet e tente de novo.`;
 
 export interface CheckErrorView {
   message: string;
@@ -84,8 +83,7 @@ export interface CheckErrorView {
   manualChoice: boolean;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CHECK_FALLBACK_MESSAGE = "Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta.";
+export const checkFallbackMessage = () => t`Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta.`;
 
 export function checkErrorView(error: unknown): CheckErrorView {
   const data = convexErrorData(error);
@@ -104,13 +102,11 @@ export function checkErrorView(error: unknown): CheckErrorView {
       manualChoice: true,
     };
   }
-  return { message: CHECK_FALLBACK_MESSAGE, manualChoice: true };
+  return { message: checkFallbackMessage(), manualChoice: true };
 }
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const SIGN_IN_FAILED_MESSAGE = "Não foi possível entrar. Confira a senha ou use \"Esqueci a senha\".";
-export const MANUAL_SIGN_IN_HINT = "Se ainda não tem conta, volte e escolha Criar conta.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const signInFailedMessage = () => t`Não foi possível entrar. Confira a senha ou use "Esqueci a senha".`;
+export const manualSignInHint = () => t`Se ainda não tem conta, volte e escolha Criar conta.`;
 
 /**
  * Mensagem do passo 2 (entrar ou criar conta). Mensagem de `ConvexError` do servidor vence.
@@ -124,10 +120,10 @@ export function passwordStepErrorMessage(
 ): string {
   const data = convexErrorData(error);
   if (data?.message) return data.message;
-  if (isNetworkError(error)) return NETWORK_ERROR_MESSAGE;
+  if (isNetworkError(error)) return networkErrorMessage();
   const raw = error instanceof Error ? error.message : "";
   if (step === "password") {
-    return options.manual ? `${SIGN_IN_FAILED_MESSAGE} ${MANUAL_SIGN_IN_HINT}` : SIGN_IN_FAILED_MESSAGE;
+    return options.manual ? `${signInFailedMessage()} ${manualSignInHint()}` : signInFailedMessage();
   }
   if (raw.includes("Invalid password")) {
     return t`A senha precisa ter pelo menos ${MIN_PASSWORD_LENGTH} caracteres.`;

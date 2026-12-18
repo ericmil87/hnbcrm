@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import {
   CONTACT_RELATIONS,
   CONTACT_RELATION_LABEL,
-  RELATION_CURRENT_BADGE,
+  relationCurrentBadge,
   RELATION_CUSTOMER_ROW,
   RELATION_PHRASE,
   RELATION_TURN_LEAD,
@@ -111,7 +111,7 @@ function CurrentRow({ icon: Icon, label, phrase }: { icon: LucideIcon; label: st
         {phrase && <span className="block text-caption text-text-muted">{phrase}</span>}
       </span>
       <Badge variant="brand" aria-hidden className="shrink-0">
-        {RELATION_CURRENT_BADGE}
+        {relationCurrentBadge()}
       </Badge>
     </div>
   );

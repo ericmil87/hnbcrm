@@ -6,7 +6,7 @@ import { SEO } from "@/components/SEO";
 import { Button } from "@/components/ui/Button";
 import { Footer } from "@/components/landing/Footer";
 import { PricingSection } from "@/components/landing/pricing/PricingSection";
-import { SEO_DESCRIPTION, SEO_TITLE } from "@/components/landing/pricing/pricingCopy";
+import { seoDescription, SEO_TITLE } from "@/components/landing/pricing/pricingCopy";
 import { formatMoney } from "@/lib/format";
 import { buildPricingJsonLd } from "@/lib/pricingJsonLd";
 import { PLANS } from "../../convex/lib/plans";
@@ -22,7 +22,7 @@ export function PricingPage() {
     <div className="min-h-screen bg-surface-base text-text-primary">
       <SEO
         title={SEO_TITLE(from)}
-        description={SEO_DESCRIPTION}
+        description={seoDescription()}
         canonical={`${SITE_URL}/precos`}
       />
       <Helmet>

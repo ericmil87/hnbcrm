@@ -5,10 +5,10 @@ import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import {
   DEFINITIONS,
   NOT_CHARGED,
-  QUOTA_END_TEXT,
+  quotaEndText,
   THIRD_PARTY_POINTS,
   WHAT_IS_ATTENDED,
-  WHAT_IS_ATTENDED_INTRO,
+  whatIsAttendedIntro,
   addonLines,
   faqItems,
 } from "./pricingCopy";
@@ -76,7 +76,7 @@ export function DefinitionsBlock() {
         <h3 className="mb-1 text-lg font-semibold text-text-primary">
           <Trans>O que é uma pessoa atendida pela IA</Trans>
         </h3>
-        <p className="mb-3 text-sm text-text-secondary">{WHAT_IS_ATTENDED_INTRO}</p>
+        <p className="mb-3 text-sm text-text-secondary">{whatIsAttendedIntro()}</p>
         <CheckList items={WHAT_IS_ATTENDED} />
       </Card>
 
@@ -92,7 +92,7 @@ export function DefinitionsBlock() {
             <h3 className="mb-2 text-lg font-semibold text-text-primary">
               <Trans>Quando a franquia acaba</Trans>
             </h3>
-            <p className="text-sm text-text-secondary">{QUOTA_END_TEXT}</p>
+            <p className="text-sm text-text-secondary">{quotaEndText()}</p>
           </Card>
           <Card>
             <h3 className="mb-3 text-lg font-semibold text-text-primary">

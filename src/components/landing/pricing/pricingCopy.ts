@@ -59,9 +59,7 @@ export function planCardLines(plan: PlanDisplay): string[] {
   }
 }
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const ALL_PLANS_BAND =
-  "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.";
+export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.`;
 
 export const COMPARE_NOTE =
   "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.";
@@ -76,10 +74,7 @@ export const NOT_CHARGED: readonly string[] = defineCopy(() => [
   t`**Exportar os seus dados:** sempre liberado, até com a conta só para leitura.`,
 ]);
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const WHAT_IS_ATTENDED_INTRO =
-  "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe aprovar.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const whatIsAttendedIntro = () => t`É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe aprovar.`;
 
 export const WHAT_IS_ATTENDED: readonly string[] = defineCopy(() => [
   t`**O mesmo cliente falando 20 vezes no mês conta 1.**`,
@@ -89,10 +84,7 @@ export const WHAT_IS_ATTENDED: readonly string[] = defineCopy(() => [
   t`Você acompanha o número em tempo real no painel Uso e fatura e pode contestar um valor em até 30 dias.`,
 ]);
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const QUOTA_END_TEXT =
-  "A IA passa a só sugerir, e a sua equipe envia. Nada é cobrado a mais. Se quiser que ela continue respondendo sozinha, ligue o excedente e escolha um teto em reais. Ao chegar no teto, ela volta a só sugerir.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const quotaEndText = () => t`A IA passa a só sugerir, e a sua equipe envia. Nada é cobrado a mais. Se quiser que ela continue respondendo sozinha, ligue o excedente e escolha um teto em reais. Ao chegar no teto, ela volta a só sugerir.`;
 
 export const THIRD_PARTY_POINTS: readonly string[] = defineCopy(() => [
   t`O canal por QR code está incluído no plano.`,
@@ -266,14 +258,16 @@ export function followUpText(): string {
   return t`${precoMensal}/mês, com ${horas} horas de ajustes e orientação depois da implantação.`;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const SERVICES_FOOTER = `Fazemos poucas implantações por mês. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar. A garantia de reembolso de ${REFUND_DAYS} dias vale para o plano; o trabalho de implantação já feito não é reembolsado.`;
+export const servicesFooter = () => t`Fazemos poucas implantações por mês. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar. A garantia de reembolso de ${REFUND_DAYS} dias vale para o plano; o trabalho de implantação já feito não é reembolsado.`;
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CTA_LABEL = `Testar ${TRIAL.days} dias grátis`;
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CTA_NOTE = "Sem cartão de crédito.";
+export function ctaLabel(): string {
+  const dias = TRIAL.days;
+  return t`Testar ${dias} dias grátis`;
+}
+export const ctaNote = () => t`Sem cartão de crédito.`;
 
 export const SEO_TITLE = (fromPrice: string) => t`Preços do HNBCRM: a partir de ${fromPrice}/mês, equipe ilimitada`;
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const SEO_DESCRIPTION = `Você paga pelas pessoas que a IA atende, não por usuário. ${TRIAL.days} dias grátis sem cartão. Excedente só se você ligar, com teto.`;
+export function seoDescription(): string {
+  const dias = TRIAL.days;
+  return t`Você paga pelas pessoas que a IA atende, não por usuário. ${dias} dias grátis sem cartão. Excedente só se você ligar, com teto.`;
+}

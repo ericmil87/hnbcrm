@@ -15,7 +15,7 @@ import { track } from "@/lib/analytics";
 import { ContactRequestButton } from "../ContactRequestForm";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { PLANS, TRIAL } from "../../../../convex/lib/plans";
-import { CTA_LABEL, PLAN_AUDIENCE, planCardLines } from "./pricingCopy";
+import { ctaLabel, PLAN_AUDIENCE, planCardLines } from "./pricingCopy";
 
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 const brl2 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 2 });
@@ -84,7 +84,7 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
           ) : (
             <Link to={startHref(plan.key)} className="block" onClick={() => track("pricing_plan_clicked", { plan: plan.key, cycle })}>
               <Button variant={plan.featured ? "primary" : "secondary"} size="lg" className="w-full">
-                {CTA_LABEL}
+                {ctaLabel()}
               </Button>
             </Link>
           )}

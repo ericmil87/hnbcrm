@@ -185,8 +185,7 @@ export function countInboundAfter(messages: readonly ThreadMessageLike[], baseli
   return n;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const JUMP_TO_LATEST_LABEL = "Ir para as mensagens mais recentes";
+export const jumpToLatestDefaultLabel = () => t`Ir para as mensagens mais recentes`;
 
 /** `aria-label` do botão "ir para o fim", com o contador quando há novas. */
 export function jumpToLatestLabel(count: number): string {
@@ -206,10 +205,8 @@ export type JumpDecision =
   | { kind: "grow"; limit: number }
   | { kind: "give-up"; message: string };
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const JUMP_TOO_OLD_MESSAGE = "Mensagem antiga demais para exibir aqui";
-export const JUMP_NOT_LOADED_MESSAGE = "A mensagem original não está carregada";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const jumpTooOldMessage = () => t`Mensagem antiga demais para exibir aqui`;
+export const jumpNotLoadedMessage = () => t`A mensagem original não está carregada`;
 
 /**
  * Salto até uma mensagem (citação ou resultado de busca). Fora do lote
@@ -222,7 +219,7 @@ export function decideJump(input: { found: boolean; loaded: number; limit: numbe
   }
   return {
     kind: "give-up",
-    message: input.limit >= MESSAGES_MAX_LIMIT ? JUMP_TOO_OLD_MESSAGE : JUMP_NOT_LOADED_MESSAGE,
+    message: input.limit >= MESSAGES_MAX_LIMIT ? jumpTooOldMessage() : jumpNotLoadedMessage(),
   };
 }
 

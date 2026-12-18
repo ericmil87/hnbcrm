@@ -6,7 +6,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { NumberField, SwitchRow } from "./fields";
 import {
   CUSTOM_PRESET_ID,
-  CUSTOM_PRESET_LABEL,
+  customPresetLabel,
   applyHoursPreset,
   formatDays,
   matchHoursPreset,
@@ -81,7 +81,7 @@ export function AttendantHoursForm({
           onValueChange={pick}
           options={[
             ...wizardPresets.map((p) => ({ value: p.id, label: p.label })),
-            { value: CUSTOM_PRESET_ID, label: CUSTOM_PRESET_LABEL },
+            { value: CUSTOM_PRESET_ID, label: customPresetLabel() },
           ]}
           className={disabled ? "pointer-events-none opacity-60" : undefined}
         />

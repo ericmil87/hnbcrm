@@ -12,14 +12,14 @@ import {
   HERO_CHAT_LABELS,
   type HeroChatVariant,
   HERO_BUBBLES,
-  HERO_CHAT_STATUS,
-  HERO_CHAT_TITLE,
+  heroChatStatus,
+  heroChatTitle,
   HERO_CHIPS,
   HERO_CHIP_MESSAGES,
-  HERO_HINT,
+  heroHint,
   HERO_PLACEHOLDERS,
-  HERO_STATIC_PLACEHOLDER,
-  HERO_UPLOAD_NOTICE,
+  heroStaticPlaceholder,
+  heroUploadNotice,
 } from "./S1HeroCopy";
 
 /**
@@ -54,7 +54,7 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
   }
 
   function needsAccount() {
-    toast.info(HERO_UPLOAD_NOTICE);
+    toast.info(heroUploadNotice());
     track("hero_chat_submitted", { location: ctaLocation, via: "attachment" });
     goToOnboarding(draft, null, navigate);
   }
@@ -62,9 +62,9 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
   return (
     <div ref={windowRef} className="min-w-0">
       <ChatWindow
-        title={HERO_CHAT_TITLE}
+        title={heroChatTitle()}
         label={labels.region}
-        subtitle={HERO_CHAT_STATUS}
+        subtitle={heroChatStatus()}
         avatar={<AiAvatar />}
         badge={<Badge variant="brand"><Trans>IA</Trans></Badge>}
         bodyClassName="min-h-[11rem]"
@@ -80,13 +80,13 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
               value={draft}
               onChange={setDraft}
               onSubmit={send}
-              placeholder={HERO_STATIC_PLACEHOLDER}
+              placeholder={heroStaticPlaceholder()}
               placeholders={HERO_PLACEHOLDERS}
               label={labels.field}
               attachLabel={labels.attach}
               micLabel={labels.mic}
               sendLabel={labels.send}
-              hint={HERO_HINT}
+              hint={heroHint()}
               maxLength={2000}
               onAttach={needsAccount}
               onMic={needsAccount}

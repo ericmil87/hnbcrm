@@ -3,9 +3,7 @@
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const STANDARD_ACCESS_NOTICE =
-  "Por enquanto este canal só funciona para contas em que o HNBCRM tem papel de teste. Fale com o suporte para liberar a sua.";
+export const standardAccessNotice = () => t`Por enquanto este canal só funciona para contas em que o HNBCRM tem papel de teste. Fale com o suporte para liberar a sua.`;
 
 export const DEFAULT_APP_HINT =
   "Defina o HNBCRM como app padrão em Configurações da Página > Mensagens avançadas.";
@@ -34,7 +32,7 @@ const MESSAGES: Record<string, MetaReturnMessage> = defineCopy(() => ({
     kind: "error",
     text: t`Nenhuma Página do Facebook com permissão de mensagens foi encontrada. É preciso ter uma Página com a conta do Instagram vinculada.`,
   },
-  sem_papel: { kind: "error", text: STANDARD_ACCESS_NOTICE },
+  sem_papel: { kind: "error", text: standardAccessNotice() },
   modulo_off: {
     kind: "error",
     text: t`Ative o módulo "Mais canais: Instagram e Facebook Messenger" antes de conectar.`,
@@ -89,20 +87,17 @@ export function metaConnectionState(c: MetaConnectionStateInput): MetaConnection
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const REAUTH_DEFAULT_DETAIL =
-  "A Meta invalidou a credencial: senha trocada, app revogado ou papel perdido.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const reauthDefaultDetail = () => t`A Meta invalidou a credencial: senha trocada, app revogado ou papel perdido.`;
 
 const AUTH_DETAIL_TEXT: Record<string, string> = defineCopy(() => ({
   data_access_expiring: t`O acesso aos dados desta conta está perto de expirar.`,
-  token_invalid: REAUTH_DEFAULT_DETAIL,
+  token_invalid: reauthDefaultDetail(),
 }));
 
 /** Texto humano do `metaAuthDetail`; detalhe desconhecido cai na explicação padrão. */
 export function humanizeAuthDetail(detail: string | null | undefined): string {
-  if (!detail) return REAUTH_DEFAULT_DETAIL;
-  return AUTH_DETAIL_TEXT[detail] ?? REAUTH_DEFAULT_DETAIL;
+  if (!detail) return reauthDefaultDetail();
+  return AUTH_DETAIL_TEXT[detail] ?? reauthDefaultDetail();
 }
 
 /** Dias inteiros (arredondados para cima) até `expiresAt`; null sem data; 0 se já passou. */
@@ -264,12 +259,8 @@ export function completeConnectionMessage(code: string | undefined): string {
   return t`Não foi possível concluir a conexão com a Meta. Tente novamente em instantes.`;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const FINALIZE_FAILED_TEXT = "Não foi possível concluir a conexão. Tente de novo.";
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const FINALIZE_WRONG_ORG_HINT =
-  "Troque para a organização em que você iniciou a conexão e tente de novo.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const finalizeFailedText = () => t`Não foi possível concluir a conexão. Tente de novo.`;
+export const finalizeWrongOrgHint = () => t`Troque para a organização em que você iniciou a conexão e tente de novo.`;
 
 export interface FinalizeMetaResult {
   code: string;
@@ -284,11 +275,11 @@ export type FinalizeAction =
 export function finalizeMetaAction(result: FinalizeMetaResult, reconnecting = false): FinalizeAction {
   if (result.code === "selecionar") {
     if (result.pendingId) return { type: "select", pendingId: result.pendingId };
-    return { type: "message", message: { kind: "error", text: FINALIZE_FAILED_TEXT } };
+    return { type: "message", message: { kind: "error", text: finalizeFailedText() } };
   }
   return {
     type: "message",
-    message: metaReturnMessage(result.code, reconnecting) ?? { kind: "error", text: FINALIZE_FAILED_TEXT },
+    message: metaReturnMessage(result.code, reconnecting) ?? { kind: "error", text: finalizeFailedText() },
   };
 }
 

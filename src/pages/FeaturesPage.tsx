@@ -11,17 +11,14 @@ import { FeatureAreaSection } from "@/components/landing/features/FeatureAreaSec
 import { FeatureRoadmap } from "@/components/landing/features/FeatureRoadmap";
 import { FeatureStatusLegend } from "@/components/landing/features/FeatureStatusLegend";
 import { FEATURE_AREAS } from "@/components/landing/featuresCatalog";
-import { PRIMARY_CTA_LABEL, trustLine } from "@/components/landing/sections/landingCopy";
+import { primaryCtaLabel, trustLine } from "@/components/landing/sections/landingCopy";
 import { startHref } from "@/lib/onboardingEntry";
 import { track } from "@/lib/analytics";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 
 const SITE_URL = import.meta.env.VITE_SITE_URL || "https://hnbcrm.com";
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-const SEO_DESCRIPTION =
-  "Veja o que o HNBCRM já faz hoje, o que vem desligado e o que ainda não existe: conversas, WhatsApp, Atendente IA, funil, campanhas e API.";
-/* eslint-enable lingui/no-unlocalized-strings */
+const seoDescription = () => t`Veja o que o HNBCRM já faz hoje, o que vem desligado e o que ainda não existe: conversas, WhatsApp, Atendente IA, funil, campanhas e API.`;
 
 const chipClass =
   "inline-flex min-h-11 shrink-0 items-center rounded-full border border-border bg-surface-raised px-4 text-sm font-medium text-text-secondary transition-colors hover:text-text-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base";
@@ -31,7 +28,7 @@ export function FeaturesPage() {
     <div className="min-h-screen bg-surface-base text-text-primary">
       <SEO
         title={t`Funcionalidades do HNBCRM: tudo o que já funciona e o que vem aí`}
-        description={SEO_DESCRIPTION}
+        description={seoDescription()}
         canonical={`${SITE_URL}/funcionalidades`}
       />
       <header className="px-4 pt-6">
@@ -58,7 +55,7 @@ export function FeaturesPage() {
               className={buttonClassName("primary", "sm", "shrink-0 whitespace-nowrap")}
               onClick={() => track("cta_clicked", { location: "features", target: "signup" })}
             >
-              {PRIMARY_CTA_LABEL}
+              {primaryCtaLabel()}
             </Link>
           </div>
         </div>
@@ -109,7 +106,7 @@ export function FeaturesPage() {
               className={buttonClassName("primary", "lg")}
               onClick={() => track("cta_clicked", { location: "features", target: "signup" })}
             >
-              {PRIMARY_CTA_LABEL}
+              {primaryCtaLabel()}
             </Link>
           </div>
           <p className="mt-3 text-sm text-text-secondary">{trustLine()}</p>

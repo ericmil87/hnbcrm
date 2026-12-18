@@ -5,7 +5,7 @@ import { Reply, Forward, FileText, ScanText, Languages, Copy, ClipboardCopy, His
 import { Popover } from "@/components/ui/Popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { cn } from "@/lib/utils";
-import { INSTAGRAM_REACTION_HINT } from "@/lib/channelCapabilities";
+import { instagramReactionHint } from "@/lib/channelCapabilities";
 
 // Reações são conteúdo do usuário: emoji unicode aqui é intencional (os
 // ícones da interface continuam lucide).
@@ -201,7 +201,7 @@ export function MessageActionsBar({
                 {emoji}
               </button>
             ))}
-            {reactionEmojis && <span className="px-2 text-caption text-text-secondary">{INSTAGRAM_REACTION_HINT}</span>}
+            {reactionEmojis && <span className="px-2 text-caption text-text-secondary">{instagramReactionHint()}</span>}
           </div>
         )}
         {items.map((item) => (

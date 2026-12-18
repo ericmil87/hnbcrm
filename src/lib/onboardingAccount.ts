@@ -117,13 +117,10 @@ export function emailIntroLine(maskedEmail: string | null | undefined): string {
 }
 
 /** O código não trava a conversa: dito no cartão, para a pessoa não ficar esperando. */
-export const EMAIL_CODE_OPTIONAL_LINE =
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-  "Pode seguir conversando; o código só é necessário para eu ler site, PDF, imagem ou áudio.";
+export const emailCodeOptionalLine = () => t`Pode seguir conversando; o código só é necessário para eu ler site, PDF, imagem ou áudio.`;
 
 /** Linha recolhida do cartão de e-mail (depois da primeira resposta da pessoa). */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const EMAIL_PENDING_LINE = "E-mail por confirmar";
+export const emailPendingLine = () => t`E-mail por confirmar`;
 
 /** Mensagem de quando o envio automático não saiu (o botão de reenviar fica à vista). */
 export function ensureResultMessage(r: { sent: boolean; reason?: EnsureReason }): string | null {

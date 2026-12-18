@@ -4,7 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { formatDayUtc } from "@/lib/format";
-import { METHOD_CHANGE_HINT, type SubscriptionCycle } from "@/lib/subscriptionManagement";
+import { methodChangeHint, type SubscriptionCycle } from "@/lib/subscriptionManagement";
 import { useDebouncedValue } from "@/hooks/useDebouncedValue";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -356,7 +356,7 @@ export function PlanCheckout({ organizationId, mode, hasSubscription, planLabel,
           <p className="text-caption text-text-muted"><Trans>Trocar de plano e adicionar canais ficam disponíveis depois de assinar.</Trans></p>
         )}
         {!canManage && <p className="text-caption text-text-muted"><Trans>Peça a um administrador para assinar.</Trans></p>}
-        {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{METHOD_CHANGE_HINT}</p>}
+        {canManage && changeMode && methodChangePending && !canceling && <p className="text-caption text-text-muted">{methodChangeHint()}</p>}
         {canManage && changeMode && canceling && (
           <p className="text-caption text-text-muted"><Trans>Reative a assinatura para trocar de plano.</Trans></p>
         )}

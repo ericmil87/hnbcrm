@@ -88,7 +88,6 @@ export const QUALIFICATION_CRITERIA = defineCopy(() => [
 export type QualificationKey = (typeof QUALIFICATION_CRITERIA)[number]["key"];
 export type QualificationState = Record<QualificationKey, boolean>;
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
 export const QUALIFICATION_MAX = QUALIFICATION_CRITERIA.length;
 
 export const EMPTY_QUALIFICATION: QualificationState = {

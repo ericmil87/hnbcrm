@@ -13,7 +13,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Spinner } from "@/components/ui/Spinner";
 import { MessageCircle, Plus, ShieldAlert } from "lucide-react";
 import { mutationErrorMessage } from "@/lib/errors";
-import { FINALIZE_FAILED_TEXT, FINALIZE_WRONG_ORG_HINT, RECONNECT_FLAG_KEY, finalizeMetaAction, metaReturnMessage, safeSession } from "@/lib/metaConnect";
+import { finalizeFailedText, finalizeWrongOrgHint, RECONNECT_FLAG_KEY, finalizeMetaAction, metaReturnMessage, safeSession } from "@/lib/metaConnect";
 import { MetaPageSelectionModal } from "@/components/settings/MetaPageSelectionModal";
 import { ChannelHealthPanel } from "@/components/settings/ChannelHealthPanel";
 import type { ChannelConfig } from "./types";
@@ -142,7 +142,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
         }
       } catch {
         setFinalizeError(true);
-        toast.error(FINALIZE_FAILED_TEXT);
+        toast.error(finalizeFailedText());
       } finally {
         setFinalizing(false);
       }
@@ -272,7 +272,7 @@ export function ChannelsPanel({ organizationId }: { organizationId: Id<"organiza
           className="flex flex-col gap-3 rounded-card border border-semantic-error/30 bg-semantic-error/10 p-4 text-sm sm:flex-row sm:items-center sm:justify-between"
         >
           <p className="text-text-primary">
-            {FINALIZE_FAILED_TEXT} {FINALIZE_WRONG_ORG_HINT}
+            {finalizeFailedText()} {finalizeWrongOrgHint()}
           </p>
           <Button
             variant="secondary"

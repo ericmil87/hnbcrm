@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { serviceDisplays } from "@/lib/pricingCatalog";
 import { ContactRequestButton } from "../ContactRequestForm";
 import { SERVICES } from "../../../../convex/lib/plans";
-import { CUSTOM_SERVICE_COPY, SERVICES_FOOTER, SERVICE_COPY, followUpText, servicesSubtitle } from "./pricingCopy";
+import { CUSTOM_SERVICE_COPY, servicesFooter, SERVICE_COPY, followUpText, servicesSubtitle } from "./pricingCopy";
 
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 
@@ -93,7 +93,7 @@ export function ServicesBlock() {
         </ContactRequestButton>
       </div>
 
-      <p className="text-sm text-text-muted">{SERVICES_FOOTER}</p>
+      <p className="text-sm text-text-muted">{servicesFooter()}</p>
     </section>
   );
 }

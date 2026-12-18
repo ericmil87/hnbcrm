@@ -82,7 +82,6 @@ export function DashboardOverview() {
   const totals = pipeline.data ? pipelineTotals(pipeline.data) : null;
   const firstName = currentMember.name.split(" ")[0];
   const orgName = header.organizationName;
-  const funilNome = VOCAB.funnel.one;
 
   return (
     <div className="space-y-6 md:space-y-8 max-w-7xl">
@@ -133,7 +132,7 @@ export function DashboardOverview() {
       <div>
         <h2 className="text-lg font-semibold text-text-primary mb-3"><Trans>Ações rápidas</Trans></h2>
         <div className="flex gap-3 overflow-x-auto pb-2 md:grid md:grid-cols-4 md:overflow-visible">
-          <QuickActionCard icon={Kanban} label={t`Ir ao ${funilNome}`} onClick={() => onTabChange("board")} />
+          <QuickActionCard icon={Kanban} label={t`Ir ao funil`} onClick={() => onTabChange("board")} />
           <QuickActionCard icon={MessageSquare} label={VOCAB.conversations.nav} onClick={() => onTabChange("inbox")} />
           <QuickActionCard icon={ArrowRightLeft} label={VOCAB.attention.nav} onClick={() => onTabChange("handoffs")} />
           <QuickActionCard icon={Users} label={t`Gerenciar equipe`} onClick={() => onTabChange("team")} />
@@ -387,9 +386,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
 
   const selected = boards.find((b) => b.boardId === selectedBoardId) ?? boards[0];
   const valueBase = selected.stages.reduce((sum, s) => sum + s.totalValue, 0);
-  const leadsWord = (n: number) => (n === 1 ? VOCAB.lead.one : VOCAB.lead.many);
   const limiteFunil = formatCount(DASHBOARD_LEAD_CAP);
-  const termoLeads = VOCAB.lead.many;
   const ativosTexto = formatCappedCount(selected.openLeads, selected.capped);
   const valorFunil = formatMoney(selected.openValue, "BRL");
 
@@ -423,7 +420,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
 
       {selected.capped && (
         <p className="text-caption text-text-muted mb-3">
-          {t`Este funil tem mais de ${limiteFunil} ${termoLeads}; os números contam os ${limiteFunil} mais recentes.`}
+          {t`Este funil tem mais de ${limiteFunil} leads; os números contam os ${limiteFunil} mais recentes.`}
         </p>
       )}
 
@@ -431,7 +428,6 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
         {selected.stages.map((stage) => {
           const percentage = valueBase > 0 ? (stage.totalValue / valueBase) * 100 : 0;
           const quantidadeLeads = formatCount(stage.leadCount);
-          const palavraLeads = leadsWord(stage.leadCount);
           const valorEtapa = formatMoney(stage.totalValue, "BRL");
           return (
             <div key={stage.stageId}>
@@ -450,7 +446,7 @@ function PipelineByBoardWidget({ boards, fetchedAt, loading, failed, onRefresh }
                   )}
                 </div>
                 <span className="text-sm text-text-secondary tabular-nums shrink-0">
-                  <Trans>{quantidadeLeads} {palavraLeads} · {valorEtapa}</Trans>
+                  {stage.leadCount === 1 ? <Trans>{quantidadeLeads} lead · {valorEtapa}</Trans> : <Trans>{quantidadeLeads} leads · {valorEtapa}</Trans>}
                 </span>
               </div>
               <div className="w-full bg-surface-sunken rounded-full h-2">

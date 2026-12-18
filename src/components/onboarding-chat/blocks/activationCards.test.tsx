@@ -3,7 +3,7 @@ import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import type { ApplyResult } from "../../../../convex/lib/onboardingApply";
 import { RECOMMENDED_ATTENDANT_MODE } from "../../../../convex/lib/onboardingBlocks";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
 import type { ActivationDeps } from "@/lib/onboardingActivate";
 import { MemoryRouter } from "react-router";
 import { renderWithRouter } from "@/test/render";
@@ -62,7 +62,7 @@ describe("AtivarIaView: conteúdo", () => {
 
   it("caixa DESMARCADA com o rótulo jurídico; botão desabilitado com a dica do porquê", () => {
     view();
-    const box = screen.getByRole("checkbox", { name: AI_LGPD_ACK_LABEL }) as HTMLInputElement;
+    const box = screen.getByRole("checkbox", { name: aiLgpdAckLabel() }) as HTMLInputElement;
     expect(box.checked).toBe(false);
     const button = screen.getByRole("button", { name: AUTO_LABEL });
     expect(button).toBeDisabled();

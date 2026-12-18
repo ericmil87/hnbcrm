@@ -71,10 +71,7 @@ export function deviceViaLabel(viaApp: unknown, channel?: string | null): string
   return t`fora do CRM`;
 }
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const STANDBY_BANNER_TEXT =
-  "Outro app (ex.: Caixa de entrada do Meta Business Suite) controla esta conversa; o HNBCRM só recebe. Defina o HNBCRM como app padrão em Configurações da Página > Mensagens avançadas.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const standbyBannerText = () => t`Outro app (ex.: Caixa de entrada do Meta Business Suite) controla esta conversa; o HNBCRM só recebe. Defina o HNBCRM como app padrão em Configurações da Página > Mensagens avançadas.`;
 
 /**
  * Tipo de janela de uma conversa. `serviceWindowApplies === false` (bridge, não

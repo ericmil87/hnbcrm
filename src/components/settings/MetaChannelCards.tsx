@@ -15,7 +15,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import {
   DEFAULT_APP_HINT,
   RECONNECT_FLAG_KEY,
-  STANDARD_ACCESS_NOTICE,
+  standardAccessNotice,
   groupMetaConfigs,
   metaCardView,
   metaConnectionState,
@@ -367,7 +367,7 @@ function MetaChannelCard({
       <div className="mt-3 space-y-1.5 rounded-lg border border-border-subtle bg-surface-base p-2.5 text-xs text-text-muted">
         <p className="flex items-start gap-2">
           <ShieldAlert size={13} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden="true" />
-          <span>{STANDARD_ACCESS_NOTICE}</span>
+          <span>{standardAccessNotice()}</span>
         </p>
         <p>{DEFAULT_APP_HINT}</p>
       </div>

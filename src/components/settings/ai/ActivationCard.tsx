@@ -11,7 +11,7 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { AiStatus } from "./aiTypes";
 import { AiLgpdParagraphs } from "./AiLgpdParagraphs";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
 import { track } from "@/lib/analytics";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -98,7 +98,7 @@ export function ActivationCard({
           <Checkbox
             checked={ackChecked}
             onChange={(e) => setAckChecked(e.target.checked)}
-            label={AI_LGPD_ACK_LABEL}
+            label={aiLgpdAckLabel()}
           />
           <div className="flex gap-2 pt-2">
             <Button variant="secondary" onClick={() => setShowAckModal(false)} className="flex-1">

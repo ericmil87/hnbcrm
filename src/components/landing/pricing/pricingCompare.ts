@@ -24,13 +24,11 @@ export type CompareRow = {
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 const brl2 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 2 });
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const INCLUDED = "Incluído";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const NOT_INCLUDED = "Não incluído";
+const includedLabel = () => t`Incluído`;
+const notIncludedLabel = () => t`Não incluído`;
 
 const perPlan = (fn: (k: PlanKey) => string) => PLAN_KEYS.map(fn);
-const moduleCell = (m: GatedModule) => perPlan((k) => (PLANS[k].modules.includes(m) ? INCLUDED : NOT_INCLUDED));
+const moduleCell = (m: GatedModule) => perPlan((k) => (PLANS[k].modules.includes(m) ? includedLabel() : notIncludedLabel()));
 
 export function compareRows(): CompareRow[] {
   const e = PLANS.empresa;
@@ -93,14 +91,14 @@ export function compareRows(): CompareRow[] {
     },
     {
       label: t`Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular`,
-      cells: perPlan(() => INCLUDED),
+      cells: perPlan(() => includedLabel()),
     },
     {
       label: t`Grupos de WhatsApp`,
       cells: perPlan((k) => {
-        if (PLANS[k].modules.includes("groups")) return INCLUDED;
+        if (PLANS[k].modules.includes("groups")) return includedLabel();
         const max = PLANS[k].groupsAddonMax;
-        return max === undefined ? NOT_INCLUDED : t`Add-on de ${precoAddon}/mês (até ${max} grupos com IA)`;
+        return max === undefined ? notIncludedLabel() : t`Add-on de ${precoAddon}/mês (até ${max} grupos com IA)`;
       }),
     },
     { label: t`Departamentos e filas`, cells: moduleCell("departments") },

@@ -16,7 +16,7 @@ import {
   PRESET_OPTIONS,
   buildMatrixGroups,
   CHANNEL_LABEL,
-  EMAIL_FALLBACK_NOTE,
+  emailFallbackNote,
   pauseScopeText,
   presetHint,
   isCustomized,
@@ -428,7 +428,7 @@ function MatrixBlock({
                         <p className="text-sm font-medium text-text-primary">{row.label}</p>
                         <p className="text-xs text-text-secondary">{row.desc}</p>
                         {row.locked && (
-                          <p className="mt-1 text-xs text-text-muted">{LOCKED_NOTE}</p>
+                          <p className="mt-1 text-xs text-text-muted">{lockedNote()}</p>
                         )}
                       </div>
                       <div className="flex min-h-11 items-center justify-between gap-2 md:justify-center">
@@ -492,15 +492,14 @@ function MatrixBlock({
               daquele tipo. “—” indica que o aviso não existe naquele canal.
             </Trans>
           </p>
-          <p className="text-xs text-text-muted">{EMAIL_FALLBACK_NOTE}</p>
+          <p className="text-xs text-text-muted">{emailFallbackNote()}</p>
         </div>
       )}
     </div>
   );
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const LOCKED_NOTE = "Protege a sua conta. Não pode ser desativado.";
+const lockedNote = () => t`Protege a sua conta. Não pode ser desativado.`;
 
 /** Célula de canal obrigatório: texto visível "Sempre ligado" com cadeado, sem controle. */
 function AlwaysOnCell({ label }: { label: string }) {

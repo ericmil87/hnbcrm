@@ -17,7 +17,7 @@ import { convexErrorOr, mutationErrorMessage } from "@/lib/errors";
 import { useNotOnWhatsappAck } from "@/components/inbox/useNotOnWhatsappAck";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
-  MEDIA_BLOCKED_HINT,
+  mediaBlockedHint,
   channelSupports,
   formatTextCounter,
   measureText,
@@ -183,7 +183,7 @@ export function Composer({
   const attachDisabled = sending || blocked || mediaBlocked || recorderActive;
   const attachFiles = (files: File[]) => {
     // Mesmo aviso do botão desligado; conversa encerrada não faz nada.
-    if (mediaBlocked && !blocked) toast.error(MEDIA_BLOCKED_HINT);
+    if (mediaBlocked && !blocked) toast.error(mediaBlockedHint());
     // Enviando ou gravando: o colar/soltar já foi interceptado, então avisa em vez de engolir o arquivo.
     else if (!blocked && (sending || recorderActive)) toast.error(t`Não foi possível anexar agora. Tente de novo em instantes.`);
     if (attachDisabled) return;
@@ -625,7 +625,7 @@ export function Composer({
             // Botão de 44 px redondo; os arquivos anexados viram uma bandeja acima da linha.
             variant="composer"
             disabled={sending || blocked || mediaBlocked}
-            disabledHint={mediaBlocked ? MEDIA_BLOCKED_HINT : undefined}
+            disabledHint={mediaBlocked ? mediaBlockedHint() : undefined}
             channel={channel}
             transport={transport}
           />

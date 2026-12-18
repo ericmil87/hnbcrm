@@ -271,8 +271,7 @@ export function withCountPrefix(title: string, unread: number): string {
 
 // ===== Marcar como lida / não lida =====
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const RESOLVED_CANNOT_REOPEN = "Esta notificação já foi resolvida e não volta para não lidas.";
+export const resolvedCannotReopen = () => tr`Esta notificação já foi resolvida e não volta para não lidas.`;
 
 /**
  * Alterna lida/não lida. `markUnread` devolve `false` quando o servidor recusa
@@ -289,5 +288,5 @@ export async function toggleRead(
   const reopened = await deps.markUnread();
   return reopened
     ? { kind: "unread", message: tr`Marcada como não lida` }
-    : { kind: "refused", message: RESOLVED_CANNOT_REOPEN };
+    : { kind: "refused", message: resolvedCannotReopen() };
 }

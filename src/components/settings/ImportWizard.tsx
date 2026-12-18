@@ -221,15 +221,13 @@ function stepFromStatus(status: ImportStatus | undefined): number {
   }
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
-const WIZARD_STEPS = STEPS.map((label, index) => ({ id: String(index), label }));
-
 function StepTrail({ current }: { current: number }) {
+  const wizardSteps = STEPS.map((label, index) => ({ id: String(index), label }));
   return (
     <Stepper
-      steps={WIZARD_STEPS}
+      steps={wizardSteps}
       current={String(current)}
-      completed={WIZARD_STEPS.slice(0, current).map((s) => s.id)}
+      completed={wizardSteps.slice(0, current).map((s) => s.id)}
       ariaLabel={t`Etapas da importação`}
       className="mb-5"
     />

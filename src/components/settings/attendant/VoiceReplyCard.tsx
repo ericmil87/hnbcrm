@@ -54,8 +54,7 @@ type PreviewState =
   | { status: "ready"; url: string; durationSec: number }
   | { status: "error"; message: string };
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const NOTICE_PLACEHOLDER = "Sou a assistente virtual da Loja Exemplo";
+const noticePlaceholder = () => t`Sou a assistente virtual da Loja Exemplo`;
 
 const normalizeNotice = (text: string) => text.replace(/\s+/g, " ").trim();
 
@@ -200,7 +199,7 @@ export function VoiceReplyCardView({
           type="text"
           value={notice}
           maxLength={settings.noticeMaxChars}
-          placeholder={NOTICE_PLACEHOLDER}
+          placeholder={noticePlaceholder()}
           disabled={fieldsLocked}
           error={showError && noticeFailed ? error : undefined}
           onChange={(e) => {

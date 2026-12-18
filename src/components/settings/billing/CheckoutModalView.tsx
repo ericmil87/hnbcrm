@@ -38,8 +38,10 @@ import {
 } from "@/lib/subscriptionManagement";
 
 export const SALES_EMAIL = LEGAL_ENTITY.email;
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const PAYMENT_NOTE = `Pagamento por Pix, boleto ou cartão na página segura do Asaas. A nota fiscal sai em nome da ${LEGAL_ENTITY.name} após a confirmação.`;
+export function paymentNote(): string {
+  const empresa = LEGAL_ENTITY.name;
+  return t`Pagamento por Pix, boleto ou cartão na página segura do Asaas. A nota fiscal sai em nome da ${empresa} após a confirmação.`;
+}
 
 const brl = (v: number) => formatMoney(v, "BRL", { fractionDigits: v % 1 === 0 ? 0 : 2 });
 
@@ -174,7 +176,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
             <p className="text-sm text-text-secondary"><Trans>O link da fatura vai aparecer em "Faturas" daqui a pouco.</Trans></p>
           )}
           {p.priceNote && <p className="text-sm text-text-secondary">{p.priceNote}</p>}
-          <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
+          <p className="text-caption text-text-muted">{paymentNote()}</p>
           <Button variant="secondary" onClick={p.onClose}>
             <Trans>Fechar</Trans>
           </Button>
@@ -484,7 +486,7 @@ export function CheckoutModalView(p: CheckoutModalViewProps) {
           ) : change?.paymentMethod === "card" ? (
             <p className="text-caption text-text-muted"><Trans>A cobrança é feita no cartão cadastrado.</Trans></p>
           ) : (
-            <p className="text-caption text-text-muted">{PAYMENT_NOTE}</p>
+            <p className="text-caption text-text-muted">{paymentNote()}</p>
           )}
           <p className="text-caption text-text-muted">
             {change ? (chargesToday ? <Trans>A diferença é proporcional aos dias que faltam no ciclo. Veja os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans> : <Trans>Veja os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans>) : <Trans>Ao continuar, você aceita os <a href={termosHref} target="_blank" rel="noopener noreferrer" className="inline-flex min-h-11 items-center text-brand-400 underline underline-offset-2 coarse:min-h-11">Termos de uso</a>.</Trans>}

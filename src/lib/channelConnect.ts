@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 /**
  * Lógica pura da conexão de número do WhatsApp por QR code (`ChannelConnectCard`):
  * modo padrão por tela, formato do código de conexão e janelas de tempo do poll.
@@ -64,12 +65,11 @@ export function codePollWindowEnd(startedAt: number, resumedAt: number | null): 
   return resumedAt !== null ? resumedAt + CODE_RESUME_MS : startedAt + CODE_POLL_MAX_MS;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const GENERIC_PAIRING_ERROR = "Não foi possível conectar agora. Tente de novo em instantes.";
+export const genericPairingError = () => t`Não foi possível conectar agora. Tente de novo em instantes.`;
 
 /** Erros com termos técnicos (gateway, bridge, HTTP 5xx) viram um texto genérico em PT-BR. */
 export function friendlyPairingError(message: string | null | undefined, fallback?: string): string {
   const m = (message ?? "").trim();
-  if (!m) return fallback ?? GENERIC_PAIRING_ERROR;
-  return /gateway|bridge|HTTP \d/i.test(m) ? GENERIC_PAIRING_ERROR : m;
+  if (!m) return fallback ?? genericPairingError();
+  return /gateway|bridge|HTTP \d/i.test(m) ? genericPairingError() : m;
 }

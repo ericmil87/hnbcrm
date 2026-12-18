@@ -6,7 +6,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { mutationErrorMessage } from "@/lib/errors";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
 import { AiLgpdParagraphs } from "@/components/settings/ai/AiLgpdParagraphs";
 import { BlockCard } from "./BlockCard";
 import type { BlockProps } from "./types";
@@ -70,7 +70,7 @@ export function CartaoAceiteView({ active, note, disabled = false, onAccept }: C
           checked={checked}
           onChange={(e) => setChecked(e.target.checked)}
           disabled={disabled || busy}
-          label={AI_LGPD_ACK_LABEL}
+          label={aiLgpdAckLabel()}
         />
         <Button type="button" loading={busy} disabled={disabled || !checked || busy} onClick={() => void accept()}>
           <Trans>Ativar IA</Trans>

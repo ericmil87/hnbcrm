@@ -13,10 +13,8 @@ import { Trans } from "@lingui/react/macro";
 
 type AttendantRow = { _id: Id<"teamMembers">; name: string; status: string; removedAt?: number | null; agentProfile?: { mode?: string } };
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const TEST_EXIT_LABEL = "Voltar para a configuração";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const TEST_CONNECT_LABEL = "Está bom, conectar o WhatsApp";
+export const testExitLabel = () => t`Voltar para a configuração`;
+export const testConnectLabel = () => t`Está bom, conectar o WhatsApp`;
 
 /**
  * Tela dedicada do teste da IA na conversa `/comecar` (container: acha o atendente e liga o
@@ -49,7 +47,7 @@ export function OnboardingTestScreen({
         <p className="max-w-sm text-sm text-text-secondary"><Trans>Não encontrei o atendente ainda. Monte a operação no cartão "Ativar a sua IA" e tente de novo.</Trans></p>
         <Button type="button" variant="secondary" onClick={onClose}>
           <ArrowLeft className="size-4" aria-hidden="true" />
-          {TEST_EXIT_LABEL}
+          {testExitLabel()}
         </Button>
       </div>
     );
@@ -63,8 +61,8 @@ export function OnboardingTestScreen({
       attendantName={(attendant as AttendantRow).name || t`Atendente IA`}
       suggestions={suggestions}
       onExit={onClose}
-      exitLabel={TEST_EXIT_LABEL}
-      primaryAction={done && !connected ? { label: TEST_CONNECT_LABEL, onClick: onConnect } : undefined}
+      exitLabel={testExitLabel()}
+      primaryAction={done && !connected ? { label: testConnectLabel(), onClick: onConnect } : undefined}
       onFirstReply={() => {
         setTestedHere(true);
         onTested();

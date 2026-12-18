@@ -55,10 +55,8 @@ export const WIZARD_STEPS: ReadonlyArray<WizardStepDef> = defineCopy(() => [
 
 export const WIZARD_VERSION = 2;
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const NO_EMAIL_NOTICE = "Para conectar o WhatsApp e ligar a IA, entre com e-mail e senha.";
-export const NO_BRIDGE_NOTICE =
-  "A conexão rápida do WhatsApp ainda não está disponível neste servidor. Você pode pular e conectar depois em Configurações › WhatsApp e canais.";
+export const noEmailNotice = () => t`Para conectar o WhatsApp e ligar a IA, entre com e-mail e senha.`;
+export const noBridgeNotice = () => t`A conexão rápida do WhatsApp ainda não está disponível neste servidor. Você pode pular e conectar depois em Configurações › WhatsApp e canais.`;
 export const NO_LLM_NOTICE = "A IA ainda não está disponível neste servidor.";
 export const FUNNEL_WITH_LEADS_NOTICE = "Seu funil atual tem contatos, criamos um novo ao lado.";
 /* eslint-enable lingui/no-unlocalized-strings */
@@ -211,7 +209,7 @@ export interface AiCheckboxState {
 /** Checkbox "Quero que a IA me ajude": some sem IA no servidor; trava sem e-mail. */
 export function aiCheckboxState(status: Pick<OnboardingStatus, "accountHasEmail" | "capabilities"> | undefined): AiCheckboxState {
   if (status?.capabilities?.llm === false) return { visible: false, disabled: true };
-  if (status?.accountHasEmail === false) return { visible: true, disabled: true, reason: NO_EMAIL_NOTICE };
+  if (status?.accountHasEmail === false) return { visible: true, disabled: true, reason: noEmailNotice() };
   return { visible: true, disabled: false };
 }
 
@@ -259,10 +257,10 @@ export function stepAvailability(
   const ok: StepAvailability = { disabled: false, unavailable: false };
   const needsEmail = step === "whatsapp" || step === "attendant" || step === "extras";
   if (needsEmail && status?.accountHasEmail === false) {
-    return { disabled: true, reason: NO_EMAIL_NOTICE, unavailable: false };
+    return { disabled: true, reason: noEmailNotice(), unavailable: false };
   }
   if (step === "whatsapp" && status?.capabilities?.managedBridge === false) {
-    return { ...ok, unavailable: true, notice: NO_BRIDGE_NOTICE };
+    return { ...ok, unavailable: true, notice: noBridgeNotice() };
   }
   if (step === "attendant" && status?.capabilities?.llm === false) {
     return { ...ok, notice: NO_LLM_NOTICE };
@@ -421,10 +419,8 @@ export const EXTRAS_COSTS = defineCopy(() => ({
   audio: t`Incluído no plano.`,
   vision: t`Cerca de R$ 0,002 por imagem.`,
 } as const));
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const TRANSCRIPTION_UNAVAILABLE = "Indisponível neste servidor";
-export const VISION_NEEDS_AI = "Ligue o Atendente IA primeiro";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const transcriptionUnavailable = () => t`Indisponível neste servidor`;
+export const visionNeedsAi = () => t`Ligue o Atendente IA primeiro`;
 
 export interface ExtrasAvailability {
   audio: { available: boolean; reason?: string };
@@ -437,8 +433,8 @@ export function extrasAvailability(
 ): ExtrasAvailability {
   const transcription = status?.capabilities?.transcription !== false;
   return {
-    audio: transcription ? { available: true } : { available: false, reason: TRANSCRIPTION_UNAVAILABLE },
-    vision: aiActive ? { available: true } : { available: false, reason: VISION_NEEDS_AI },
+    audio: transcription ? { available: true } : { available: false, reason: transcriptionUnavailable() },
+    vision: aiActive ? { available: true } : { available: false, reason: visionNeedsAi() },
   };
 }
 

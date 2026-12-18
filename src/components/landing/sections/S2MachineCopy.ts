@@ -6,22 +6,14 @@ import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import type { SceneStep } from "../kit";
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MACHINE_EYEBROW = "Veja acontecendo";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MACHINE_TITLE = "A máquina funcionando, às 23h14";
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const MACHINE_SUBTITLE =
-  "Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.";
+export const machineEyebrow = () => t`Veja acontecendo`;
+export const machineTitle = () => t`A máquina funcionando, às 23h14`;
+export const machineSubtitle = () => t`Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.`;
 export const MACHINE_CAPTION =
   "Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.";
 /* eslint-enable lingui/no-unlocalized-strings */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MACHINE_LABEL = "Cena ilustrativa: a máquina funcionando";
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const MACHINE_DESCRIPTION =
-  "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const machineLabel = () => t`Cena ilustrativa: a máquina funcionando`;
+export const machineDescription = () => t`Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.`;
 
 export const MACHINE_PANELS = defineCopy(() => [
   { id: "conversa", title: t`Conversa`, badge: "WhatsApp" },
@@ -72,8 +64,7 @@ export const MACHINE_CHAPTERS = defineCopy(() => [
   { id: "voce", label: t`Você entra`, from: "aviso" },
 ] as const);
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MACHINE_BADGE = "Cena ilustrativa";
+export const machineBadge = () => t`Cena ilustrativa`;
 
 // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
 export const MACHINE_TRANSCRIPT = "Oi, vocês têm horário no sábado? Queria saber o valor da limpeza de pele.";

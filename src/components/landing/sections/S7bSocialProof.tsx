@@ -3,7 +3,7 @@ import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { ACTOR_LABEL, DAY_IN_THE_LIFE, type DayMoment, type MomentActor, type MomentIcon } from "../dayInTheLife";
 import {
-  EXAMPLE_BADGE_LABEL,
+  exampleBadgeLabel,
   SOCIAL_PROOF,
   itemsOfKind,
   needsExampleBadge,
@@ -40,7 +40,7 @@ const ACTOR_VARIANT: Record<MomentActor, "brand" | "default" | "info"> = {
 };
 
 function ExampleBadge() {
-  return <Badge variant="warning">{EXAMPLE_BADGE_LABEL}</Badge>;
+  return <Badge variant="warning">{exampleBadgeLabel()}</Badge>;
 }
 
 /**

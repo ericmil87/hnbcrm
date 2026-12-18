@@ -21,7 +21,7 @@ import {
 import { clearOnboardingIntent, readOnboardingIntent } from "@/lib/onboardingIntent";
 import { readSelectedOrgId, writeSelectedOrgId } from "@/lib/selectedOrg";
 import { ConversationCard, CopilotNote, IntentBubble, SignedOutIntro } from "./ConversationIntro";
-import { ENTRY_STEP_LABEL, accountProgress } from "@/lib/onboardingChat";
+import { entryStepLabel, accountProgress } from "@/lib/onboardingChat";
 import { OnboardingChatView } from "./OnboardingChatView";
 import { OnboardingConversation, WIZARD_HREF } from "./OnboardingConversation";
 import { APP_HREF } from "./OnboardingConversationController";
@@ -77,7 +77,7 @@ export function OnboardingChatPage() {
 function IdleView({ intro, placeholder = t`Carregando…`, entry = false }: { intro: React.ReactNode; placeholder?: string; entry?: boolean }) {
   return (
     <OnboardingChatView
-      progress={entry ? accountProgress(ENTRY_STEP_LABEL) : accountProgress()}
+      progress={entry ? accountProgress(entryStepLabel()) : accountProgress()}
       intro={intro}
       timeline={[]}
       typing={false}

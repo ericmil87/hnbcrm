@@ -223,13 +223,10 @@ export const RELATION_TURN_LEAD = defineCopy(() => ({
   divider: t`ou trocar o tipo`,
 } as const));
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const RELATION_CURRENT_BADGE = "atual";
+export const relationCurrentBadge = () => t`atual`;
 
 /** "Não é cliente…": o que acontece ao escolher um tipo. */
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const RELATION_NOT_CUSTOMER_SUBTITLE =
-  "A IA para de responder e o contato sai do funil. Dá para desfazer.";
+export const relationNotCustomerSubtitle = () => t`A IA para de responder e o contato sai do funil. Dá para desfazer.`;
 export const RELATION_NOT_CUSTOMER_SUBTITLE_BULK =
   "A IA para de responder e os contatos saem do funil. Dá para desfazer.";
 /* eslint-enable lingui/no-unlocalized-strings */
@@ -287,7 +284,7 @@ export function relationSheetTitleFor(
 /** Frase embaixo do título; só "Não é cliente…" tem (contato já marcado já tem "Virar lead"). */
 export function relationSheetSubtitle(input: RelationSheetModelInput): string | null {
   if (input.mode !== "notCustomer" || relationSheetModel(input).lead === "button") return null;
-  return input.bulk ? RELATION_NOT_CUSTOMER_SUBTITLE_BULK : RELATION_NOT_CUSTOMER_SUBTITLE;
+  return input.bulk ? RELATION_NOT_CUSTOMER_SUBTITLE_BULK : relationNotCustomerSubtitle();
 }
 
 /**

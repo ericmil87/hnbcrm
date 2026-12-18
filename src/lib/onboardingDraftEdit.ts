@@ -35,10 +35,7 @@ export function isDraftConflictMessage(message: string): boolean {
   return /foi alterado em outro lugar/i.test(message);
 }
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const DRAFT_CONFLICT_NOTICE =
-  "O rascunho mudou enquanto você editava. Carreguei a versão mais nova: confira e ajuste de novo.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const draftConflictNotice = () => t`O rascunho mudou enquanto você editava. Carreguei a versão mais nova: confira e ajuste de novo.`;
 
 const replaceAt = <T,>(list: readonly T[], index: number, next: T): T[] => list.map((x, i) => (i === index ? next : x));
 const removeAt = <T,>(list: readonly T[], index: number): T[] => list.filter((_, i) => i !== index);
@@ -192,13 +189,13 @@ export async function saveDraftEdit(params: {
 }): Promise<SaveOutcome> {
   const { current, baseVersion, update, mutate, errorMessage } = params;
   if (!current) return { ok: false, reason: "no_draft", message: t`Ainda não há rascunho para ajustar.` };
-  if (current.version !== baseVersion) return { ok: false, reason: "stale", message: DRAFT_CONFLICT_NOTICE };
+  if (current.version !== baseVersion) return { ok: false, reason: "stale", message: draftConflictNotice() };
   try {
     await mutate({ draft: update(current.draft), expectedVersion: baseVersion });
     return { ok: true };
   } catch (error) {
     const message = errorMessage(error);
-    if (isDraftConflictMessage(message)) return { ok: false, reason: "conflict", message: DRAFT_CONFLICT_NOTICE };
+    if (isDraftConflictMessage(message)) return { ok: false, reason: "conflict", message: draftConflictNotice() };
     return { ok: false, reason: "error", message };
   }
 }

@@ -47,8 +47,7 @@ export function daysLeftInMonthUtc(now: number): number {
   return Math.max(1, Math.ceil((end - now) / DAY_MS));
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CYCLE_CLOSE_TEXT ="O ciclo fecha às 21h do último dia (horário de Brasília).";
+export const cycleCloseNote = () => t`O ciclo fecha às 21h do último dia (horário de Brasília).`;
 
 export type UsageMeterView = {
   state: MeterState;
@@ -72,6 +71,6 @@ export function describeUsage(args: {
     projected,
     projectedState: meterState(projected, args.included),
     daysLeft: daysLeftInMonthUtc(args.now),
-    cycleCloseText: CYCLE_CLOSE_TEXT,
+    cycleCloseText: cycleCloseNote(),
   };
 }

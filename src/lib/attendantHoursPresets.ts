@@ -14,8 +14,7 @@ export interface HoursPresetDef {
 }
 
 export const CUSTOM_PRESET_ID = "custom";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CUSTOM_PRESET_LABEL = "Personalizado";
+export const customPresetLabel = () => t`Personalizado`;
 
 export const HOURS_PRESETS: ReadonlyArray<HoursPresetDef> = defineCopy(() => [
   { id: "always", label: t`Sempre`, detail: t`Atende 24 horas, todos os dias`, value: { allDay: true, startHour: 8, endHour: 18 } },

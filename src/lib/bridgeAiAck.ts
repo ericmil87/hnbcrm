@@ -54,5 +54,4 @@ export function asksAiAckOnQrConnect(s: Pick<BridgeAiStatusInput, "active" | "at
 }
 
 /** Frase a mais no aviso de risco do QR code quando o aceite da IA vem junto. */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const QR_CONNECT_AI_SENTENCE = "A IA da sua empresa também vai responder neste número.";
+export const qrConnectAiSentence = () => t`A IA da sua empresa também vai responder neste número.`;

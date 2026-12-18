@@ -21,8 +21,7 @@ import { safeAudioUrl, type OnboardingReplyAudio } from "./onboardingStream";
 // ── Progresso (roteiro de 6 etapas, em português, nunca regride) ────────────
 
 /** Rótulo da etapa anterior ao roteiro (sem login ou sem organização). */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const ACCOUNT_STEP_LABEL = "Crie a sua conta";
+export const accountStepLabel = () => tr`Crie a sua conta`;
 
 export interface ProgressStepView {
   id: string;
@@ -52,11 +51,10 @@ function stepsView(current: number, complete: boolean): ProgressStepView[] {
 }
 
 /** Rótulo da barra na tela de entrada de quem já tem empresa (não é "criar a conta"). */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const ENTRY_STEP_LABEL = "Escolha o que fazer";
+export const entryStepLabel = () => tr`Escolha o que fazer`;
 
 /** Antes do login / sem organização: o passo é criar a conta. Na tela de entrada, `ENTRY_STEP_LABEL`. */
-export function accountProgress(label: string = ACCOUNT_STEP_LABEL): ProgressView {
+export function accountProgress(label: string = accountStepLabel()): ProgressView {
   const total = ROADMAP_STEPS.length;
   return {
     index: 0,
@@ -160,10 +158,8 @@ const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\
  * escapa; quebras de linha com `whitespace-pre-wrap`), nunca como HTML.
  */
 /** Aviso de LGPD da conversa (informação, não aceite: não grava nada). Texto único: conversa e hero. */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const AI_PROCESSING_NOTICE_CORE = "A conversa é processada por IA de provedores parceiros, inclusive fora do Brasil.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const AI_PROCESSING_NOTICE = `${AI_PROCESSING_NOTICE_CORE} Não envie dados de clientes.`;
+export const aiProcessingNoticeCore = () => tr`A conversa é processada por IA de provedores parceiros, inclusive fora do Brasil.`;
+export const aiProcessingNotice = () => tr`A conversa é processada por IA de provedores parceiros, inclusive fora do Brasil. Não envie dados de clientes.`;
 
 export function plainModelText(raw: unknown): string {
   if (typeof raw !== "string") return "";

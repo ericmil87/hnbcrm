@@ -11,7 +11,7 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { AiStatus, PERSONAS } from "./aiTypes";
 import { AiLgpdParagraphs } from "./AiLgpdParagraphs";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
@@ -157,7 +157,7 @@ export function ActivationWizardModal({
             <Checkbox
               checked={lgpdChecked}
               onChange={(e) => setLgpdChecked(e.target.checked)}
-              label={AI_LGPD_ACK_LABEL}
+              label={aiLgpdAckLabel()}
             />
           </div>
         ) : (

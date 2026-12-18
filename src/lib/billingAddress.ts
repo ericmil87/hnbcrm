@@ -58,14 +58,10 @@ export function lookupFor(state: AddressLookupState, postalCode: string): Addres
   return state && state.cep === cepDigits(postalCode) ? state : null;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CEP_NOT_FOUND_TEXT = "Não encontramos esse CEP. Confira os números e tente de novo.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CEP_INVALID_TEXT = "CEP inválido. Informe os 8 números do CEP.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CEP_UNAVAILABLE_TEXT = "Não conseguimos buscar o CEP agora. Informe a rua e o bairro.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CEP_LOOKUP_HINT = "Usamos para preencher a página de pagamento: você só digita o cartão.";
+export const cepNotFoundText = () => t`Não encontramos esse CEP. Confira os números e tente de novo.`;
+export const cepInvalidText = () => t`CEP inválido. Informe os 8 números do CEP.`;
+export const cepUnavailableText = () => t`Não conseguimos buscar o CEP agora. Informe a rua e o bairro.`;
+export const cepLookupHint = () => t`Usamos para preencher a página de pagamento: você só digita o cartão.`;
 
 export interface LookupView {
   loading: boolean;
@@ -101,12 +97,12 @@ export function lookupView(state: AddressLookupState): LookupView {
       };
     }
     case "not_found":
-      return { ...IDLE_VIEW, error: CEP_NOT_FOUND_TEXT };
+      return { ...IDLE_VIEW, error: cepNotFoundText() };
     case "invalid":
-      return { ...IDLE_VIEW, error: CEP_INVALID_TEXT };
+      return { ...IDLE_VIEW, error: cepInvalidText() };
     default:
       // unavailable / rate_limited: o servidor completa cidade e UF depois; rua e bairro à mão.
-      return { ...IDLE_VIEW, manualStreet: true, manualProvince: true, hint: CEP_UNAVAILABLE_TEXT };
+      return { ...IDLE_VIEW, manualStreet: true, manualProvince: true, hint: cepUnavailableText() };
   }
 }
 
@@ -115,7 +111,7 @@ export type AddressErrors = Partial<Record<"postalCode" | "addressNumber" | "str
 /** Validação do bloco (só no cartão). */
 export function validateAddress(addr: AddressFields, view: LookupView): AddressErrors {
   const errors: AddressErrors = {};
-  if (!isCompleteCep(addr.postalCode)) errors.postalCode = CEP_INVALID_TEXT;
+  if (!isCompleteCep(addr.postalCode)) errors.postalCode = cepInvalidText();
   else if (view.error) errors.postalCode = view.error;
   else if (view.loading) errors.postalCode = t`Buscando o CEP…`;
   else if (!view.summary && !view.manualStreet) errors.postalCode = t`Confirme o CEP para continuar.`;

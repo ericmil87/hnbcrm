@@ -340,7 +340,6 @@ function StreamingBubble({ text, tools }: { text: string; tools: string[] }) {
               className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/10 text-brand-400 px-2.5 py-0.5 text-xs font-medium"
             >
               <Spinner size="sm" className="h-3 w-3 border-[1.5px]" />
-              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia) */}
               {toolLabel(name)}…
             </span>
           ))}

@@ -176,5 +176,4 @@ export function gateForErrorCode(code: OnboardingErrorCode | null | undefined): 
   return null;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const UPLOAD_ERROR_MESSAGE = "Não foi possível enviar o arquivo. Confira a internet e tente de novo.";
+export const uploadErrorMessage = () => t`Não foi possível enviar o arquivo. Confira a internet e tente de novo.`;

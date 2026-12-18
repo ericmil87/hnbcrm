@@ -33,5 +33,4 @@ export function trustLine(): string {
 }
 
 /** Rótulo do botão principal do cabeçalho. */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const PRIMARY_CTA_LABEL = "Testar grátis";
+export const primaryCtaLabel = () => t`Testar grátis`;

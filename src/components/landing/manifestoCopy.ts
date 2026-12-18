@@ -7,14 +7,9 @@ import { t } from "@lingui/core/macro";
  * Nenhum número de clientes, depoimento ou métrica entra aqui.
  */
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MANIFESTO_TITLE = "Gente e IA no mesmo time";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MANIFESTO_EYEBROW = "Manifesto";
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const MANIFESTO_LEAD =
-  "HNB quer dizer Humans and Bots. O nome é a ideia inteira: atendimento bom, daqui para a frente, é feito por pessoas e por IA trabalhando juntas. Este texto explica por que eu acredito nisso, e por que o HNBCRM é do jeito que é.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const manifestoTitle = () => t`Gente e IA no mesmo time`;
+export const manifestoEyebrow = () => t`Manifesto`;
+export const manifestoLead = () => t`HNB quer dizer Humans and Bots. O nome é a ideia inteira: atendimento bom, daqui para a frente, é feito por pessoas e por IA trabalhando juntas. Este texto explica por que eu acredito nisso, e por que o HNBCRM é do jeito que é.`;
 
 export interface ManifestoChapter {
   id: string;
@@ -86,10 +81,8 @@ export const MANIFESTO_CHAPTERS: readonly ManifestoChapter[] = defineCopy(() => 
   },
 ]);
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MANIFESTO_CLOSING = "Um time só, de gente e de IA. E ninguém esperando resposta.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const MANIFESTO_SIGNATURE = "Eric Milfont, Recife";
+export const manifestoClosing = () => t`Um time só, de gente e de IA. E ninguém esperando resposta.`;
+export const manifestoSignature = () => t`Eric Milfont, Recife`;
 
 /** Trecho que aparece na landing, com link para o texto completo. */
 export const MANIFESTO_TEASER = defineCopy(() => ({

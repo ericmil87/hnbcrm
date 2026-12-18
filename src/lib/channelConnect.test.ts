@@ -11,7 +11,7 @@ import {
   keepLinkingCode,
   codePollWindowEnd,
   friendlyPairingError,
-  GENERIC_PAIRING_ERROR,
+  genericPairingError,
 } from "./channelConnect";
 
 describe("channelConnect", () => {
@@ -59,8 +59,8 @@ describe("channelConnect", () => {
   });
 
   it("troca erros técnicos por um texto genérico", () => {
-    expect(friendlyPairingError("gateway HTTP 502")).toBe(GENERIC_PAIRING_ERROR);
-    expect(friendlyPairingError("Erro do bridge")).toBe(GENERIC_PAIRING_ERROR);
+    expect(friendlyPairingError("gateway HTTP 502")).toBe(genericPairingError());
+    expect(friendlyPairingError("Erro do bridge")).toBe(genericPairingError());
     expect(friendlyPairingError("Número inválido. Informe o número com DDD.")).toBe("Número inválido. Informe o número com DDD.");
     expect(friendlyPairingError(undefined, "Falhou")).toBe("Falhou");
   });

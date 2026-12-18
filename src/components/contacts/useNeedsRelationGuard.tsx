@@ -25,8 +25,7 @@ interface Pending extends NeedsRelationContext {
   retry: () => unknown;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const DEFAULT_CONFIRM = "Virar lead e devolver à IA";
+const defaultConfirm = () => t`Virar lead e devolver à IA`;
 
 /**
  * Ações da IA (devolver, rejeitar repasse, pedir sugestão) num contato que não
@@ -105,7 +104,7 @@ export function useNeedsRelationGuard(canEditContact: boolean) {
       onClose={() => !busy && setPending(null)}
       name={pending.name}
       relation={pending.relation}
-      confirmLabel={pending.confirmLabel ?? DEFAULT_CONFIRM}
+      confirmLabel={pending.confirmLabel ?? defaultConfirm()}
       onConfirm={() => void confirm()}
       busy={busy}
       canEdit={canEditContact}

@@ -6,7 +6,7 @@ import type { OnboardingDraft } from "../../../../convex/lib/onboardingDraft";
 import { cardSignature } from "../../../../convex/lib/onboardingRoadmap";
 import type { RoadmapFacts } from "../../../../convex/lib/onboardingRoadmap";
 import type { ApplyResult } from "../../../../convex/lib/onboardingApply";
-import { ENTRY_STEP_LABEL, accountProgress, chatProgress, nextStepFor, type TimelineItem } from "@/lib/onboardingChat";
+import { entryStepLabel, accountProgress, chatProgress, nextStepFor, type TimelineItem } from "@/lib/onboardingChat";
 import { newOrgTrialNotice } from "@/lib/onboardingEntryChoice";
 import { EntryChoiceView } from "../EntryChoice";
 import { RestartConversationDialog } from "../RestartConversationDialog";
@@ -152,7 +152,7 @@ function EntryShowcase({ estado }: { estado: EntryState }) {
     );
   return (
     <OnboardingChatView
-      progress={accountProgress(ENTRY_STEP_LABEL)}
+      progress={accountProgress(entryStepLabel())}
       intro={intro}
       timeline={[]}
       typing={false}

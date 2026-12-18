@@ -19,9 +19,7 @@ const CODE_LENGTH = 8;
 const RESEND_COOLDOWN_SECONDS = 60;
 
 // Mensagem ÚNICA para sucesso e "falha mascarada" — nunca revela se a conta existe.
-const NEUTRAL_RESET_MESSAGE =
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-  "Se existir uma conta com este e-mail, enviamos um código de 8 dígitos. Ele vale por 15 minutos.";
+const neutralResetMessage = () => t`Se existir uma conta com este e-mail, enviamos um código de 8 dígitos. Ele vale por 15 minutos.`;
 
 interface FieldErrors {
   code?: string;
@@ -106,7 +104,7 @@ export function ForgotPasswordForm({
       }
       setStep("code");
       setCooldown(RESEND_COOLDOWN_SECONDS);
-      toast.success(NEUTRAL_RESET_MESSAGE);
+      toast.success(neutralResetMessage());
     } catch {
       toast.error(
         t`Não foi possível enviar o código agora. Verifique sua conexão e tente novamente.`
@@ -230,7 +228,7 @@ export function ForgotPasswordForm({
         <Trans>Redefinir senha</Trans>
       </h2>
       <p className="text-sm text-text-secondary mb-5" aria-live="polite">
-        {NEUTRAL_RESET_MESSAGE}
+        {neutralResetMessage()}
       </p>
 
       <form className="flex flex-col gap-5" onSubmit={handleResetPassword}>

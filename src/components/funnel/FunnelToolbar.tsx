@@ -35,7 +35,6 @@ import {
   type FunnelView,
 } from "@/lib/funnelFilters";
 import { cn } from "@/lib/utils";
-import { VOCAB } from "@/lib/vocab";
 import { FunnelCardPicker, FunnelCardPrefsFields } from "./FunnelCardPicker";
 import { FunnelFiltersSheet } from "./FunnelFiltersSheet";
 import type { FunnelCardPrefs } from "@/lib/funnelCardPrefs";
@@ -114,7 +113,6 @@ export function FunnelToolbar({
   const closeSheet = () => setSheet(null);
   const { archivedItems, settingsItems } = useFunnelBoardMenus(selector);
   const sheetCount = sheetFilterCount(filters, units !== null, numberOptions !== null);
-  const termoLeads = VOCAB.lead.many;
 
   // Cabeçalho do AppShell no celular: o plano (ids, rótulos, ordem) é puro em
   // `lib/funnelHeader.ts`; aqui só entram ícones e handlers.
@@ -192,8 +190,8 @@ export function FunnelToolbar({
             variant="pill"
             value={filters.q}
             onValueChange={(q) => onFiltersChange({ q })}
-            placeholder={t`Buscar ${termoLeads}…`}
-            ariaLabel={t`Buscar ${termoLeads}`}
+            placeholder={t`Buscar leads…`}
+            ariaLabel={t`Buscar leads`}
             className="min-w-0 flex-1"
           />
           <Button
@@ -299,8 +297,8 @@ export function FunnelToolbar({
         <SearchInput
           value={filters.q}
           onValueChange={(q) => onFiltersChange({ q })}
-          placeholder={t`Buscar ${termoLeads}…`}
-          ariaLabel={t`Buscar ${termoLeads}`}
+          placeholder={t`Buscar leads…`}
+          ariaLabel={t`Buscar leads`}
           className="min-w-[200px] flex-1"
         />
 

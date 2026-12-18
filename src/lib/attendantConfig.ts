@@ -565,8 +565,7 @@ export type AttendantMode = "suggest" | "autopilot" | "classify";
 export const isClassifyMode = (mode: AttendantMode | undefined | null): boolean => mode === "classify";
 
 /** Aviso único das seções que não valem em "Só classificar". */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const CLASSIFY_NOT_APPLICABLE = "Não se aplica no modo Só classificar: a IA não responde ao cliente.";
+export const classifyNotApplicable = () => tr`Não se aplica no modo Só classificar: a IA não responde ao cliente.`;
 
 export const modeFromProfile = (p: AttendantProfileInput): AttendantMode => p.mode ?? "suggest";
 

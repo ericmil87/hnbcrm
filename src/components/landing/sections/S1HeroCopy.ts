@@ -7,16 +7,10 @@ import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import type { Chip } from "../kit";
 import type { OnboardingNiche } from "@/lib/onboardingEntry";
-import { AI_PROCESSING_NOTICE_CORE } from "@/lib/onboardingChat";
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_EYEBROW = "Humanos e IAs no mesmo time";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_TITLE = "Seu WhatsApp atende na hora. Até quando você não pode.";
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const HERO_SUBTITLE =
-  "Conte como é o seu negócio, do jeito que contaria a um amigo. Em minutos nasce uma IA que atende como você atenderia e chama a equipe quando a conversa pede gente. Você testa tudo antes de conectar o seu número.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const heroEyebrow = () => t`Humanos e IAs no mesmo time`;
+export const heroTitle = () => t`Seu WhatsApp atende na hora. Até quando você não pode.`;
+export const heroSubtitle = () => t`Conte como é o seu negócio, do jeito que contaria a um amigo. Em minutos nasce uma IA que atende como você atenderia e chama a equipe quando a conversa pede gente. Você testa tudo antes de conectar o seu número.`;
 
 export const HERO_PLACEHOLDERS = defineCopy(() => [
   t`Tenho uma clínica de estética em Recife…`,
@@ -26,24 +20,16 @@ export const HERO_PLACEHOLDERS = defineCopy(() => [
   t`Vou mandar o flyer do meu evento`,
 ] as const);
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_STATIC_PLACEHOLDER = "Conte sobre o seu negócio";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_FIELD_LABEL = "Mensagem para o Copiloto";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_ATTACH_LABEL = "Anexar arquivo (site, PDF ou imagem)";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_MIC_LABEL = "Gravar áudio";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_SEND_LABEL = "Enviar";
+export const heroStaticPlaceholder = () => t`Conte sobre o seu negócio`;
+export const heroFieldLabel = () => t`Mensagem para o Copiloto`;
+export const heroAttachLabel = () => t`Anexar arquivo (site, PDF ou imagem)`;
+export const heroMicLabel = () => t`Gravar áudio`;
+export const heroSendLabel = () => t`Enviar`;
 /** Aviso do hero: a parte informativa do aviso de IA, sem o tom de proibição (o aviso completo aparece na conversa). */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
-export const HERO_HINT = `O que você escrever aqui fica só no seu navegador até você criar a conta. ${AI_PROCESSING_NOTICE_CORE} Para começar, basta falar do seu negócio.`;
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_UPLOAD_NOTICE = "Envio de arquivo e de áudio acontece depois de criar a conta.";
+export const heroHint = () => t`O que você escrever aqui fica só no seu navegador até você criar a conta. A conversa é processada por IA de provedores parceiros, inclusive fora do Brasil. Para começar, basta falar do seu negócio.`;
+export const heroUploadNotice = () => t`Envio de arquivo e de áudio acontece depois de criar a conta.`;
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_CHIPS_LABEL = "Escolha o seu tipo de negócio";
+export const heroChipsLabel = () => t`Escolha o seu tipo de negócio`;
 export const HERO_CHIPS: readonly (Chip & { id: OnboardingNiche })[] = defineCopy(() => [
   { id: "clinica", label: t`Clínica` },
   { id: "terapeuta", label: t`Terapeuta` },
@@ -65,12 +51,9 @@ export const HERO_CHIP_MESSAGES: Record<OnboardingNiche, string> = {
 };
 /* eslint-enable lingui/no-unlocalized-strings */
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_SECONDARY_CTA = "Ver como funciona";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_PAUSE_LABEL = "Pausar animação";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_RESUME_LABEL = "Retomar animação";
+export const heroSecondaryCta = () => t`Ver como funciona`;
+export const heroPauseLabel = () => t`Pausar animação`;
+export const heroResumeLabel = () => t`Retomar animação`;
 
 export type HeroChatVariant = "hero" | "final";
 
@@ -104,10 +87,8 @@ export const HERO_CHAT_LABELS: Record<
   },
 }));
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_CHAT_TITLE = "Copiloto HNBCRM";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const HERO_CHAT_STATUS = "online agora";
+export const heroChatTitle = () => t`Copiloto HNBCRM`;
+export const heroChatStatus = () => t`online agora`;
 export const HERO_BUBBLES = defineCopy(() => [
   t`Oi! Me conta: o que você vende e como atende hoje?`,
   t`Pode escrever, mandar um áudio, o link do site ou o flyer.`,

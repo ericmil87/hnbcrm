@@ -8,7 +8,7 @@ import { Card } from "@/components/ui/Card";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Switch } from "@/components/ui/Switch";
 import { mutationErrorMessage } from "@/lib/errors";
-import { MODULE_OFF_CONFIRMATION, STANDARD_ACCESS_NOTICE } from "@/lib/metaConnect";
+import { MODULE_OFF_CONFIRMATION, standardAccessNotice } from "@/lib/metaConnect";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
@@ -70,7 +70,7 @@ export function MetaMessagingCard({ organizationId, enabled, hasActiveMetaChanne
       {enabled && (
         <div className="mt-3 flex items-start gap-2 rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 px-3.5 py-2.5 text-xs text-text-secondary">
           <ShieldAlert size={14} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden="true" />
-          <span>{STANDARD_ACCESS_NOTICE}</span>
+          <span>{standardAccessNotice()}</span>
         </div>
       )}
 

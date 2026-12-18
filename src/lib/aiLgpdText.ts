@@ -21,10 +21,7 @@ export const AI_LGPD_PARAGRAPHS: readonly (readonly AiLgpdPart[])[] = defineCopy
   ],
 ]);
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const AI_LGPD_ACK_LABEL =
-  "Confirmo que minha política de privacidade divulga o uso de IA e a transferência internacional de dados";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const aiLgpdAckLabel = () => t`Confirmo que minha política de privacidade divulga o uso de IA e a transferência internacional de dados`;
 
 /** Texto corrido de um parágrafo (sem marcação). */
 export function aiLgpdPlainText(paragraph: readonly AiLgpdPart[]): string {
@@ -41,5 +38,4 @@ export const AI_LGPD_HUMAN_SUMMARY: readonly string[] = defineCopy(() => [
   t`A sua empresa é a responsável pelos dados dos seus clientes.`,
 ]);
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const AI_LGPD_DETAILS_LABEL = "Ver detalhes";
+export const aiLgpdDetailsLabel = () => t`Ver detalhes`;

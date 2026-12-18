@@ -94,9 +94,7 @@ export const FLAG_COPY: Record<
 export const CHANNEL_LABEL: Record<MatrixChannel, string> = defineCopy(() => ({ email: t`E-mail`, telegram: "Telegram", push: t`No aparelho` }));
 
 /** Prazo do e-mail de reserva (aviso sem leitura); texto fixo sob a matriz. */
-export const EMAIL_FALLBACK_NOTE =
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-  "E-mail de pedido de ajuda e menção sai se o aviso continuar sem leitura por 10 min; de tarefas, 30 min.";
+export const emailFallbackNote = () => t`E-mail de pedido de ajuda e menção sai se o aviso continuar sem leitura por 10 min; de tarefas, 30 min.`;
 
 /** Frase de pausa/silêncio: o pedido de ajuda urgente fura quando o bypass está ligado. */
 export function pauseScopeText(pushEnabled: boolean, urgentBypass: boolean): string {

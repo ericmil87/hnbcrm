@@ -6,8 +6,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import {
-  EMAIL_CODE_OPTIONAL_LINE,
-  EMAIL_PENDING_LINE,
+  emailCodeOptionalLine,
+  emailPendingLine,
   confirmResultMessage,
   emailCodeSentLine,
   emailIntroLine,
@@ -132,7 +132,7 @@ export function CartaoContaView({
     return (
       <p className="inline-flex max-w-md flex-wrap items-center gap-x-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/10 px-3 py-1 text-sm text-text-primary">
         <MailWarning className="size-4 shrink-0 text-semantic-warning" aria-hidden="true" />
-        <span>{EMAIL_PENDING_LINE}</span>
+        <span>{emailPendingLine()}</span>
         <span aria-hidden="true" className="text-text-muted">
           ·
         </span>
@@ -205,7 +205,7 @@ export function CartaoContaView({
   return (
     <BlockCard title={t`Confirme o seu e-mail`} icon={UserCheck} note={note}>
       <p className="text-sm text-text-primary">{compact ? emailIntroLine(maskedEmail) : t`${codigoEnviado} Digite ou cole aqui quando chegar.`}</p>
-      <p className="mt-1 text-caption text-text-secondary">{EMAIL_CODE_OPTIONAL_LINE}</p>
+      <p className="mt-1 text-caption text-text-secondary">{emailCodeOptionalLine()}</p>
       {!compact && pendingCount > 0 && (
         <p className="mt-1 text-caption text-text-secondary">
           {pendingCount === 1 ? (

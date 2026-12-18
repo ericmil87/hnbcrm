@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { assignableMembers } from "@/lib/teamMembers";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { channelSupports } from "@/lib/channelCapabilities";
-import { STANDBY_BANNER_TEXT } from "@/lib/serviceWindow";
+import { standbyBannerText } from "@/lib/serviceWindow";
 import { Spinner } from "@/components/ui/Spinner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useInboxFilters } from "@/hooks/useInboxFilters";
@@ -307,7 +307,7 @@ export function Inbox() {
                     <div className="shrink-0 border-b border-semantic-warning/40 bg-semantic-warning/5 px-3 py-1.5 md:px-4">
                       <p className="mx-auto flex w-full max-w-4xl items-start gap-2 text-xs text-text-secondary">
                         <ArrowLeftRight size={14} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden />
-                        <span className="min-w-0">{STANDBY_BANNER_TEXT}</span>
+                        <span className="min-w-0">{standbyBannerText()}</span>
                       </p>
                     </div>
                   ) : undefined

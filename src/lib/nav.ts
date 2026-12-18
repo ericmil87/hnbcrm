@@ -53,7 +53,7 @@ export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId | "topo"; label: string 
 ]);
 
 /** Item novo no menu = uma linha aqui (mais a rota em `TAB_ROUTES`). */
-export const NAV_ITEMS: ReadonlyArray<NavItemDef> = [
+export const NAV_ITEMS: ReadonlyArray<NavItemDef> = defineCopy(() => [
   { id: "dashboard", label: VOCAB.dashboard.nav, title: VOCAB.dashboard.title, icon: LayoutDashboard, group: null, mobile: "primary" },
   { id: "inbox", label: VOCAB.conversations.nav, title: VOCAB.conversations.title, icon: MessageSquare, group: "atendimento", permission: { category: "inbox", level: "view_own" }, badge: "inboxUnread", mobile: "primary" },
   { id: "handoffs", label: VOCAB.attention.nav, title: VOCAB.attention.title, icon: BellRing, group: "atendimento", permission: { category: "inbox", level: "view_own" }, badge: "pendingAttention", mobile: "primary" },
@@ -68,7 +68,7 @@ export const NAV_ITEMS: ReadonlyArray<NavItemDef> = [
   { id: "team", label: VOCAB.team.nav, title: VOCAB.team.title, icon: Users, group: "gestao", permission: { category: "team", level: "view" }, mobile: "more" },
   { id: "audit", label: VOCAB.audit.nav, title: VOCAB.audit.title, icon: ScrollText, group: "gestao", permission: { category: "auditLogs", level: "view" }, mobile: "more" },
   { id: "settings", label: VOCAB.settings.nav, title: VOCAB.settings.title, icon: Settings, group: "gestao", permission: { category: "settings", level: "view" }, mobile: "more" },
-];
+]);
 
 /** Filtra por permissão e módulo. Pura: recebe `can` e `modules`. */
 export function visibleNavItems(

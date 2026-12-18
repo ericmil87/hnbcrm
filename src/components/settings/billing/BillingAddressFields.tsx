@@ -4,11 +4,11 @@ import { useState } from "react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import {
-  CEP_LOOKUP_HINT,
+  cepLookupHint,
   formatAddressNumber,
   formatCep,
   isCompleteCep,
-  CEP_INVALID_TEXT,
+  cepInvalidText,
   lookupFor,
   lookupView,
   validateAddress,
@@ -32,13 +32,13 @@ export function BillingAddressFields({ value, onChange, lookup, showErrors }: Bi
   const set = (patch: Partial<AddressFields>) => onChange({ ...value, ...patch });
   // O erro do CEP inexistente aparece na hora; os demais só depois da primeira tentativa de enviar.
   // CEP incompleto também aparece ao sair do campo.
-  const incompleteOnBlur = cepBlurred && value.postalCode !== "" && !isCompleteCep(value.postalCode) ? CEP_INVALID_TEXT : undefined;
+  const incompleteOnBlur = cepBlurred && value.postalCode !== "" && !isCompleteCep(value.postalCode) ? cepInvalidText() : undefined;
   const cepError = view.error ?? incompleteOnBlur ?? (showErrors ? errors.postalCode : undefined);
   const cepStatus = view.loading ? t`Buscando o CEP…` : (view.summary ?? view.hint ?? "");
   return (
     <fieldset className="space-y-3">
       <legend className="text-sm font-medium text-text-secondary"><Trans>Endereço de cobrança</Trans></legend>
-      <p className="text-caption text-text-muted">{CEP_LOOKUP_HINT}</p>
+      <p className="text-caption text-text-muted">{cepLookupHint()}</p>
       <div>
         <Input
           id="checkout-cep"

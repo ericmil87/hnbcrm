@@ -76,10 +76,8 @@ export interface DeliveryFailureView {
 /** Folga do servidor para o reenvio automático: passou disso, não foi concluído. */
 export const AUTO_RETRY_GRACE_MS = 30 * 60 * 1000;
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const ACK_HINT = "Confira com o contato ou no aparelho antes de reenviar, para não duplicar.";
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const CAMPAIGN_NOTE = "Mensagem de campanha: o reenvio é feito na tela da campanha.";
+const ackHint = () => t`Confira com o contato ou no aparelho antes de reenviar, para não duplicar.`;
+const campaignNote = () => t`Mensagem de campanha: o reenvio é feito na tela da campanha.`;
 
 const checks = new Set(["unavailable", "inconclusive"]);
 
@@ -190,7 +188,7 @@ export function deliveryFailureView(
     hint = t`Já conferimos este número várias vezes. Confira o número do contato ou escreva uma nova mensagem.`;
   } else if (!hint && requiresAck && !noRetry) {
     // Falha sem classe conhecida: o texto cru não diz se chegou; o aviso combina com o diálogo do reenvio.
-    hint = ACK_HINT;
+    hint = ackHint();
   }
   if (!text) return null;
   return {
@@ -205,7 +203,7 @@ export function deliveryFailureView(
     checksExhausted,
     ...(waitUntil !== undefined ? { waitUntil } : {}),
     requiresDeliveredAck: requiresAck,
-    ...(fromCampaign ? { note: CAMPAIGN_NOTE } : {}),
+    ...(fromCampaign ? { note: campaignNote() } : {}),
     ...(waitUntil !== undefined ? { nextChangeAt: waitUntil } : {}),
   };
 }

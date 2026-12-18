@@ -5,7 +5,7 @@ import { buttonClassName } from "@/components/ui/Button";
 import { startHref } from "@/lib/onboardingEntry";
 import { track } from "@/lib/analytics";
 import { LandingSection } from "./LandingSection";
-import { LANDING_ANCHORS, PRIMARY_CTA_LABEL } from "./landingCopy";
+import { LANDING_ANCHORS, primaryCtaLabel } from "./landingCopy";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { defineCopy } from "@/i18n/defineCopy";
@@ -28,9 +28,7 @@ export const HOW_STEPS = defineCopy(() => [
   },
 ] as const);
 
-export const QR_WARNING =
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-  "A conexão por QR code não é oficial do WhatsApp e existe risco de o número ser banido. Antes de ligar, a gente explica o risco e pede o seu aceite. Se o seu atendimento não pode parar, use a API oficial da Meta, que também funciona aqui (a Meta cobra as mensagens direto de você).";
+export const qrWarning = () => t`A conexão por QR code não é oficial do WhatsApp e existe risco de o número ser banido. Antes de ligar, a gente explica o risco e pede o seu aceite. Se o seu atendimento não pode parar, use a API oficial da Meta, que também funciona aqui (a Meta cobra as mensagens direto de você).`;
 
 /** S5: três passos, aviso honesto sobre o QR code (sempre visível) e o botão "Testar grátis". */
 export function S5HowItStarts() {
@@ -62,7 +60,7 @@ export function S5HowItStarts() {
       <div role="note" className="mt-6 flex items-start gap-3 rounded-card border border-border bg-surface-sunken p-4">
         <Info className="mt-0.5 size-5 shrink-0 text-semantic-info" aria-hidden="true" />
         <div className="text-sm text-text-secondary md:text-base">
-          <p>{QR_WARNING}</p>
+          <p>{qrWarning()}</p>
           <p className="mt-2 text-text-muted">
             <Trans>Se o número cair, os administradores recebem aviso na hora e as campanhas daquele número param sozinhas.</Trans>
           </p>
@@ -75,7 +73,7 @@ export function S5HowItStarts() {
           className={buttonClassName("primary", "lg")}
           onClick={() => track("cta_clicked", { location: "how_it_starts", target: "signup" })}
         >
-          {PRIMARY_CTA_LABEL}
+          {primaryCtaLabel()}
         </Link>
       </div>
     </LandingSection>

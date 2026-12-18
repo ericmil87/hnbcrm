@@ -297,8 +297,7 @@ export interface CheckoutBannerView {
 }
 
 /** Cobrança imediata: o plano pago começa quando o Asaas confirma o pagamento. */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const PAYMENT_RECEIVED_TEXT = "Pagamento recebido? Assim que o Asaas confirmar, o seu plano começa.";
+const paymentReceivedText = () => t`Pagamento recebido? Assim que o Asaas confirmar, o seu plano começa.`;
 
 function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | undefined): string {
   switch (kind) {
@@ -309,7 +308,7 @@ function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | unde
     case "reactivate":
       return t`Estamos confirmando o cartão da reativação com o Asaas… Pode levar alguns segundos.`;
     default:
-      return PAYMENT_RECEIVED_TEXT;
+      return paymentReceivedText();
   }
 }
 
@@ -368,7 +367,7 @@ export function checkoutBannerView(args: {
   if (waiting) return { kind: "waiting", text: waiting, action: null };
   const paidActive = args.mode === "active" || args.mode === "past_due";
   if (args.returned === "ok" && isCardSubscription(args.sub) && !paidActive) {
-    return { kind: "linked", text: PAYMENT_RECEIVED_TEXT, action: null };
+    return { kind: "linked", text: paymentReceivedText(), action: null };
   }
   return null;
 }
@@ -429,8 +428,7 @@ export function methodChangeInFlight(sub: SubscriptionInfo | null | undefined, n
   return sub.pendingChange?.kind === "switch" || (sub.pendingCheckout != null && sub.pendingCheckout.expiresAt > now);
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const METHOD_CHANGE_HINT = "Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.";
+export const methodChangeHint = () => t`Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.`;
 
 /** Reativar no cartão: o cartão é informado de novo e a 1ª cobrança é no fim do período pago. */
 export function reactivateCardText(cancelAt: number | null | undefined): string {

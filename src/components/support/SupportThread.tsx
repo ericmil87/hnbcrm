@@ -13,8 +13,7 @@ interface SupportThreadProps {
 }
 
 /** Conversa: quem escreve à direita, o suporte à esquerda (com o nome), linhas de sistema centralizadas. */
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const INTERNAL_NOTE_LABEL = "Nota interna — o cliente não vê";
+export const internalNoteLabel = () => t`Nota interna — o cliente não vê`;
 
 export function SupportThread({ messages, truncated = false, truncatedHint = t`Mostrando as últimas mensagens deste chamado.` }: SupportThreadProps) {
   return (
@@ -37,7 +36,7 @@ export function SupportThread({ messages, truncated = false, truncatedHint = t`M
             <div className="max-w-[85%] rounded-card border border-dashed border-semantic-warning/60 bg-semantic-warning/10 px-3 py-2 text-text-primary sm:max-w-[75%]">
               <p className="mb-0.5 flex items-center gap-1.5 text-caption font-semibold text-semantic-warning">
                 <StickyNote size={14} aria-hidden="true" />
-                {INTERNAL_NOTE_LABEL}
+                {internalNoteLabel()}
               </p>
               <p className="text-caption text-text-secondary">{m.authorName}</p>
               <p className="mt-0.5 whitespace-pre-wrap break-words text-sm">{m.body}</p>

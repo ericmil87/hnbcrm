@@ -16,7 +16,7 @@ import { PlanCards } from "./PlanCards";
 import { PricingCalculator } from "./PricingCalculator";
 import { AddonsBlock, DefinitionsBlock, PricingFaq } from "./PricingInfoBlocks";
 import { ServicesBlock } from "./ServicesBlock";
-import { ALL_PLANS_BAND, CTA_LABEL, CTA_NOTE } from "./pricingCopy";
+import { allPlansBand, ctaLabel, ctaNote } from "./pricingCopy";
 
 interface PricingSectionProps {
   /** "page" = /precos (h1 da página); "section" = landing (h2). */
@@ -89,7 +89,7 @@ export function PricingSection({ variant = "section" }: PricingSectionProps) {
           <PlanCards plans={plans} cycle={cycle} />
           <p className="flex items-start justify-center gap-2 text-center text-sm text-text-secondary">
             <Sparkles size={16} className="mt-0.5 shrink-0 text-brand-500" aria-hidden="true" />
-            <span>{ALL_PLANS_BAND}</span>
+            <span>{allPlansBand()}</span>
           </p>
         </div>
 
@@ -118,10 +118,10 @@ export function PricingSection({ variant = "section" }: PricingSectionProps) {
             }
           >
             <Button variant="primary" size="lg">
-              {CTA_LABEL}
+              {ctaLabel()}
             </Button>
           </Link>
-          <p className="mt-3 text-sm text-text-muted">{CTA_NOTE}</p>
+          <p className="mt-3 text-sm text-text-muted">{ctaNote()}</p>
           {variant === "section" && (
             <p className="mt-2 text-sm">
               <Link to="/precos" className="text-text-secondary hover:text-text-primary underline underline-offset-2">

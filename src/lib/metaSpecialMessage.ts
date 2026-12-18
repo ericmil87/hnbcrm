@@ -116,8 +116,7 @@ export function isDeletedByCustomer(metadata: Meta): boolean {
   return metadata?.deletedByCustomer === true;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const DELETED_BY_CUSTOMER_LABEL = "Mensagem apagada pelo cliente";
+export const deletedByCustomerLabel = () => tr`Mensagem apagada pelo cliente`;
 
 export interface EditVersion {
   content: string;

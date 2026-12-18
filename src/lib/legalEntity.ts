@@ -18,7 +18,7 @@ export interface LegalEntity {
   dpoEmail: string;
 }
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
+/* eslint-disable lingui/no-unlocalized-strings -- dado legal da empresa (nome, CNPJ, endereço), não é texto traduzível */
 export const LEGAL_ENTITY: LegalEntity = {
   name: "INOVAWAY LTDA",
   document: "18.652.375/0001-00",

@@ -7,8 +7,7 @@ import { t } from "@lingui/core/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const TITLE = "Transcrever áudios automaticamente";
+const transcriptionTitle = () => t`Transcrever áudios automaticamente`;
 
 /** Apresentação do toggle: sem permissão vira um selo "Ativado/Desativado". */
 export function TranscriptionToggleView({
@@ -28,11 +27,11 @@ export function TranscriptionToggleView({
   return (
     <div className="flex items-center justify-between gap-3 rounded-lg border border-border-subtle bg-surface-base p-2.5">
       <div className="min-w-0">
-        <span className="text-sm text-text-primary">{TITLE}</span>
+        <span className="text-sm text-text-primary">{transcriptionTitle()}</span>
         {description && <p className="mt-0.5 text-xs text-text-muted">{description}</p>}
       </div>
       {canManage ? (
-        <Switch checked={checked} onCheckedChange={onToggle} label={TITLE} hideLabel disabled={busy} />
+        <Switch checked={checked} onCheckedChange={onToggle} label={transcriptionTitle()} hideLabel disabled={busy} />
       ) : (
         <Badge variant={checked ? "success" : "default"}>{checked ? t`Ativado` : t`Desativado`}</Badge>
       )}

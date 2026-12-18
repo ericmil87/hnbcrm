@@ -2,7 +2,7 @@ import { ArrowDown, ShieldCheck } from "lucide-react";
 import { buttonClassName } from "@/components/ui/Button";
 import { HeroChat } from "./HeroChat";
 import { LANDING_ANCHORS, trustLine } from "./landingCopy";
-import { HERO_EYEBROW, HERO_SECONDARY_CTA, HERO_SUBTITLE, HERO_TITLE } from "./S1HeroCopy";
+import { heroEyebrow, heroSecondaryCta, heroSubtitle, heroTitle } from "./S1HeroCopy";
 
 /**
  * Hero: título A (único `<h1>`, elemento de LCP, nunca anima), subtítulo, janela
@@ -19,17 +19,17 @@ export function S1Hero() {
     >
       <div className="mx-auto grid max-w-6xl gap-10 lg:grid-cols-2 lg:items-center lg:gap-12">
         <div className="min-w-0">
-          <p className="text-caption font-semibold uppercase tracking-wide text-brand-600">{HERO_EYEBROW}</p>
+          <p className="text-caption font-semibold uppercase tracking-wide text-brand-600">{heroEyebrow()}</p>
           <h1
             id={`${LANDING_ANCHORS.hero}-titulo`}
             className="mt-2 font-display text-3xl font-bold leading-tight text-text-primary md:text-5xl"
           >
-            {HERO_TITLE}
+            {heroTitle()}
           </h1>
-          <p className="mt-4 text-base text-text-secondary md:text-lg">{HERO_SUBTITLE}</p>
+          <p className="mt-4 text-base text-text-secondary md:text-lg">{heroSubtitle()}</p>
           <div className="mt-6">
             <a href={`#${LANDING_ANCHORS.machine}`} className={buttonClassName("secondary", "lg")}>
-              {HERO_SECONDARY_CTA}
+              {heroSecondaryCta()}
               <ArrowDown className="size-4" aria-hidden="true" />
             </a>
           </div>

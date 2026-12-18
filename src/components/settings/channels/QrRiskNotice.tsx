@@ -1,7 +1,7 @@
 import { AlertTriangle } from "lucide-react";
 import { Trans } from "@lingui/react/macro";
 import { Checkbox } from "@/components/ui/Checkbox";
-import { QR_CONNECT_AI_SENTENCE } from "@/lib/bridgeAiAck";
+import { qrConnectAiSentence } from "@/lib/bridgeAiAck";
 
 /**
  * Aviso de risco do WhatsApp por QR code, com o aceite obrigatório antes de "Conectar número".
@@ -32,7 +32,7 @@ export function QrRiskNotice({
         <li><Trans>Não envie mensagens para desconhecidos (é o motivo número 1 de banimento).</Trans></li>
         <li><Trans>O HNBCRM não se responsabiliza por banimento ou perda de acesso.</Trans></li>
       </ul>
-      {aiAlsoAnswers && <p className="text-xs font-medium text-text-primary">{QR_CONNECT_AI_SENTENCE}</p>}
+      {aiAlsoAnswers && <p className="text-xs font-medium text-text-primary">{qrConnectAiSentence()}</p>}
       <p className="text-xs text-text-secondary">
         <Trans>
           Consulte os <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-brand-500 underline hover:text-brand-400">Termos de uso</a> para os detalhes sobre o WhatsApp por QR code.

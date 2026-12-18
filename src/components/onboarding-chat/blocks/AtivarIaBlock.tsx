@@ -9,7 +9,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
-import { AI_LGPD_ACK_LABEL, AI_LGPD_DETAILS_LABEL, AI_LGPD_HUMAN_SUMMARY } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel, aiLgpdDetailsLabel, AI_LGPD_HUMAN_SUMMARY } from "@/lib/aiLgpdText";
 import { mutationErrorMessage } from "@/lib/errors";
 import { formatCount } from "@/lib/format";
 import {
@@ -70,10 +70,7 @@ export interface AtivarIaViewProps {
 const STEP_ORDER: ActivationStepId[] = ["accept", "apply", "mode"];
 
 /** Aviso de quem já montou a operação antes e recomeçou a conversa. */
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
-export const REAPPLY_NOTICE =
-  "Você já montou uma operação antes. Montar de novo mantém o atendente que já existe, não apaga funil com leads e não cria de novo um funil igual ao atual; um funil diferente entra como um funil a mais.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const reapplyNotice = () => t`Você já montou uma operação antes. Montar de novo mantém o atendente que já existe, não apaga funil com leads e não cria de novo um funil igual ao atual; um funil diferente entra como um funil a mais.`;
 
 function SummaryList({ summary }: { summary: Summary }) {
   const atendente = VOCAB.attendant.name;
@@ -310,7 +307,7 @@ export function AtivarIaView({
       <div className="space-y-3">
         <SummaryList summary={summary} />
         {priorApplied && !alreadyApplied && (
-          <p className="rounded-field bg-surface-sunken p-2 text-caption text-text-secondary">{REAPPLY_NOTICE}</p>
+          <p className="rounded-field bg-surface-sunken p-2 text-caption text-text-secondary">{reapplyNotice()}</p>
         )}
 
         {!aiActive && state.steps.accept !== "done" && (
@@ -322,7 +319,7 @@ export function AtivarIaView({
             ))}
             <details className="group">
               <summary className="min-h-11 cursor-pointer list-none py-2.5 text-caption font-medium text-brand-600 underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500">
-                {AI_LGPD_DETAILS_LABEL}
+                {aiLgpdDetailsLabel()}
               </summary>
               <div className="space-y-2 pb-1">
                 <AiLgpdParagraphs className="text-caption text-text-secondary" />
@@ -333,7 +330,7 @@ export function AtivarIaView({
               checked={accepted}
               onChange={(e) => setAccepted(e.target.checked)}
               disabled={disabled || running}
-              label={AI_LGPD_ACK_LABEL}
+              label={aiLgpdAckLabel()}
             />
           </div>
         )}

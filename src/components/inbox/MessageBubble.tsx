@@ -28,7 +28,7 @@ import { DeferredMedia } from "./DeferredMedia";
 import { SpecialMessageCard } from "./SpecialMessageCard";
 import { MediaUnavailablePlaceholder, MetaSpecialCard, StoryReplyStrip } from "./MetaSpecialCard";
 import {
-  DELETED_BY_CUSTOMER_LABEL,
+  deletedByCustomerLabel,
   describeMetaCard,
   describeStoryReply,
   editHistoryOf,
@@ -779,7 +779,7 @@ export function MessageBubble({
               )}
             >
               <Ban size={14} className="shrink-0" aria-hidden />
-              {deletedByCustomer ? DELETED_BY_CUSTOMER_LABEL : tr`Mensagem apagada`}
+              {deletedByCustomer ? deletedByCustomerLabel() : tr`Mensagem apagada`}
             </div>
           )}
 

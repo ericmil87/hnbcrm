@@ -21,7 +21,7 @@ import {
 } from "@/lib/billingPanel";
 import { paymentNotice } from "@/lib/checkoutForm";
 import { formatCount, formatDate, formatMonthValue, formatMoney } from "@/lib/format";
-import { CYCLE_CLOSE_TEXT, daysLeftInMonthUtc } from "@/lib/usageProjection";
+import { cycleCloseNote, daysLeftInMonthUtc } from "@/lib/usageProjection";
 import { cn } from "@/lib/utils";
 import type { ChannelAndGroupUsage, Entitlements, UsageHistory, UsageSummary } from "./billingTypes";
 import { UsageMeter } from "./UsageMeter";
@@ -197,7 +197,7 @@ export function UsageMetersCard({ summary, channelUsage, now }: UsageMetersCardP
         ))}
         {!channelUsage && <p className="text-caption text-text-muted"><Trans>Carregando canais e grupos…</Trans></p>}
         <p className="text-caption text-text-muted">
-          <Trans>O mês é contado em UTC.</Trans> {CYCLE_CLOSE_TEXT}
+          <Trans>O mês é contado em UTC.</Trans> {cycleCloseNote()}
         </p>
       </div>
     </SectionCard>

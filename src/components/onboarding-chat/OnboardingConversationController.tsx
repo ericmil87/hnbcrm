@@ -27,7 +27,7 @@ import type { NextStepBarProps } from "./NextStepBar";
 import { Button } from "@/components/ui/Button";
 import { MATERIALS_NOTICE_TEXT } from "../../../convex/lib/onboardingBlocks";
 import {
-  UPLOAD_ERROR_MESSAGE,
+  uploadErrorMessage,
   attachmentTurnLabel,
   gateForErrorCode,
   toStreamAttachment,
@@ -403,11 +403,11 @@ export function OnboardingConversationController({
     async (draft: AttachmentDraft): Promise<{ started: Promise<OnboardingTurnResult> | null } | { error: string }> => {
       let storageId: string | undefined;
       if (draft.kind !== "url") {
-        if (!uploadFile) return { error: UPLOAD_ERROR_MESSAGE };
+        if (!uploadFile) return { error: uploadErrorMessage() };
         try {
           storageId = await uploadFile({ blob: draft.file, name: draft.name, mimeType: draft.mimeType }, setUploadPhase);
         } catch {
-          return { error: UPLOAD_ERROR_MESSAGE };
+          return { error: uploadErrorMessage() };
         } finally {
           setUploadPhase(null);
         }

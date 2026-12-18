@@ -33,9 +33,6 @@ const EXAMPLES: readonly (CalculatorExample & { value: CalculatorValue })[] = de
   },
 ]);
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia)
-const INITIAL: CalculatorValue = EXAMPLES[0].value;
-
 interface PricingCalculatorProps {
   cycle: BillingCycle;
   variant?: "full" | "compact";
@@ -43,7 +40,7 @@ interface PricingCalculatorProps {
 }
 
 export function PricingCalculator({ cycle, variant = "full", fullTableHref }: PricingCalculatorProps) {
-  const [value, setValue] = useState<CalculatorValue>(INITIAL);
+  const [value, setValue] = useState<CalculatorValue>(() => EXAMPLES[0].value);
 
   const result = useMemo(() => calculatePricing(valueToInput(value, cycle)), [value, cycle]);
 

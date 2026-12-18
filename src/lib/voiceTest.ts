@@ -29,8 +29,7 @@ export interface SimulatedVoiceView {
   warning: string | null;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-const OFF_WARNING = "A resposta em áudio está desligada: em produção esta resposta iria em texto.";
+const offWarning = () => t`A resposta em áudio está desligada: em produção esta resposta iria em texto.`;
 
 /** Como a bolha do simulador apresenta o resultado da voz. */
 export function simulatedVoiceView(voice: SimulatedVoice): SimulatedVoiceView {
@@ -41,7 +40,7 @@ export function simulatedVoiceView(voice: SimulatedVoice): SimulatedVoiceView {
       tone: "audio",
       title: t`Resposta em áudio · voz ${voz} · ${seconds} s`,
       detail: voice.noticeIncluded ? t`Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa).` : null,
-      warning: voice.enabledInOrg ? null : OFF_WARNING,
+      warning: voice.enabledInOrg ? null : offWarning(),
     };
   }
   if (voice.rule) {

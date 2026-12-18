@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import { formatRelative } from "./format";
+import { formatRelativeParts } from "./format";
 
 /**
  * Regras puras da lista "Requer atenção" no celular (uma linha de duas linhas
@@ -67,9 +67,8 @@ export function attentionSummaryLine(items: { createdAt: number }[], now: number
   const total = items.length;
   if (total < 2) return pendingCountLabel(total);
   const oldest = Math.min(...items.map((i) => i.createdAt));
-  const rel = formatRelative(oldest, now);
-  // Depois de 7 dias o formatador devolve a data ("07 de nov. de 2026").
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
-  if (rel === "agora" || rel.startsWith("há ")) return t`${total} pendentes · o mais antigo ${rel}`;
+  const { kind, text: rel } = formatRelativeParts(oldest, now);
+  // Depois de 7 dias o formatador devolve a data ("07 de nov. de 2026"); a lógica lê `kind`, não o texto.
+  if (kind === "now" || kind === "ago") return t`${total} pendentes · o mais antigo ${rel}`;
   return t`${total} pendentes · o mais antigo de ${rel}`;
 }

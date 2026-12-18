@@ -21,7 +21,7 @@ import {
 import { planDisplay } from "@/lib/pricingCatalog";
 import { cn } from "@/lib/utils";
 import { EXTRA_CHANNEL_BRL, PLANS } from "../../../../convex/lib/plans";
-import { CTA_LABEL } from "./pricingCopy";
+import { ctaLabel } from "./pricingCopy";
 import { t as tr } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { defineCopy } from "@/i18n/defineCopy";
@@ -506,7 +506,7 @@ export function PricingCalculatorView({
 
         <Link to={startHref(result.plan)} className="mt-3 block">
           <Button variant={isEmpresa ? "secondary" : "primary"} size="lg" className="w-full">
-            {isEmpresa ? <Trans>Falar com a gente</Trans> : CTA_LABEL}
+            {isEmpresa ? <Trans>Falar com a gente</Trans> : ctaLabel()}
           </Button>
         </Link>
 

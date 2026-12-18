@@ -117,5 +117,4 @@ export function socialProofTitle(items: readonly SocialProofItem[]): string {
   return realTestimonials ? tr`O que dizem quem já usa` : tr`Um dia com o HNBCRM`;
 }
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
-export const EXAMPLE_BADGE_LABEL = "Exemplo ilustrativo";
+export const exampleBadgeLabel = () => tr`Exemplo ilustrativo`;
