@@ -14,6 +14,7 @@ import { UI_LOCALES, type UiLocale } from "./lib/uiLocale";
 import { buildPushPayload } from "./lib/webPush";
 import { createNotification } from "./lib/notify";
 import { notifyBillingAdmins } from "./lib/billingNotify";
+import { notifyClosureConflicts } from "./lib/schedConflictNotify";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -180,6 +181,31 @@ const SAMPLES: Record<CopyInput["type"], CopyInput[]> = {
   private_contact_removed: [{ type: "private_contact_removed", actorName: "Bruno", stageName: "Proposta", channelName: "Principal", phoneLast4: "••• 1234" }],
 };
 
+/** Títulos que são iguais em português e no idioma (cognatos). */
+const SAME_TITLE_OK: Record<"es" | "en", Set<string>> = {
+  es: new Set(["Reembolso solicitado"]),
+  en: new Set(),
+};
+
+/** Tipos cujo corpo, nos exemplos, é só texto de quem escreveu (prévia, motivo, tarefa): pode ser igual nos idiomas. */
+const BODY_IS_USER_TEXT: ReadonlySet<CopyInput["type"]> = new Set([
+  "task_assigned",
+  "handoff_requested",
+  "task_comment_mention",
+  "campaign_paused",
+  "group_post_pending",
+  "group_post_failed",
+  "group_mention",
+  "group_opportunity",
+  "group_digest",
+  "ai_followup_needs_human",
+  "conversation_transferred",
+  "channel_session_lost",
+  "new_message",
+  "support_reply",
+  "private_contact_removed", // "Etapa" é igual em es (termo fixo do glossário)
+]);
+
 const RAW = /undefined|\[object|NaN|\$\{|\{\{|\bnull\b/;
 // Letras que só existem em português: nenhuma frase es/en pode tê-las (os dados de exemplo são acentuados de propósito, então limpamos antes).
 const PT_ONLY = /[ãõç]/i;
@@ -197,8 +223,9 @@ describe("dicionários de notificação", () => {
       const pt = notificationCopy(input, { now: NOW });
       const out = notificationCopy(input, { now: NOW, locale });
       const label = `${input.type}:${JSON.stringify(input)}`;
-      // Título e corpo juntos: há cognatos legítimos ("Reembolso solicitado" é igual em es).
-      expect(`${out.title}\n${out.body ?? ""}`, label).not.toBe(`${pt.title}\n${pt.body ?? ""}`);
+      // Título e corpo separados; só os cognatos legítimos (lista curta e explícita) podem repetir o título.
+      if (!SAME_TITLE_OK[locale].has(pt.title)) expect(out.title, label).not.toBe(pt.title);
+      if (pt.body !== undefined && !BODY_IS_USER_TEXT.has(input.type)) expect(out.body, label).not.toBe(pt.body);
       expect(out.title, label).toBeTruthy();
       if (pt.body !== undefined) expect(out.body, label).toBeTruthy();
       for (const text of [out.title, out.body ?? ""]) {
@@ -355,6 +382,59 @@ describe("sino no idioma de quem recebe (convex-test)", () => {
     expect(es[0].title).toBe("2 mensajes nuevos de Ana Souza");
     expect(pt).toHaveLength(1);
     expect(pt[0].title).toBe("2 mensagens novas de Ana Souza");
+  });
+
+  test("fan-out real com coalesce.render: membros es, en e pt no mesmo evento, também no patch", async () => {
+    const s = await seed();
+    const run = () =>
+      t.run((ctx) =>
+        notifyClosureConflicts(ctx, {
+          organizationId: s.organizationId,
+          closureKey: "fechamento-1",
+          kind: "resource_closed",
+          count: 1,
+          resourceName: "Sala 1",
+          firstDate: "2026-11-10",
+          lastDate: "2026-11-12",
+        })
+      );
+    await run();
+    expect((await notesOf(s.ptId))[0].title).toBe("1 agendamento precisa de novo lugar");
+    expect((await notesOf(s.ptId))[0].body).toContain("Sala 1 fechou em 10/11 a 12/11");
+    expect((await notesOf(s.esId))[0].body).toContain("Sala 1 cerró el 10/11 al 12/11");
+    expect((await notesOf(s.enId))[0].body).toContain("Sala 1 closed on Nov 10 to Nov 12");
+    await run(); // mesmo closureKey: o patch regrava com a contagem acumulada, no idioma de cada um
+    const [pt] = await notesOf(s.ptId);
+    const [es] = await notesOf(s.esId);
+    const [en] = await notesOf(s.enId);
+    expect(pt.title).toBe("2 agendamentos precisam de novo lugar");
+    expect(es.title).toBe("2 citas necesitan un nuevo lugar");
+    expect(en.title).toBe("2 appointments need a new place");
+    expect(await notesOf(s.esId)).toHaveLength(1);
+  });
+
+  test("datas de cobrança: inglês usa mês abreviado, espanhol e português mantêm DD/MM/AAAA", () => {
+    const input = { type: "trial_ending", daysLeft: 3, endsAt: "10/11/2026" } as const;
+    expect(notificationCopy(input).body).toContain("em 10/11/2026");
+    expect(notificationCopy(input, { locale: "es" }).body).toContain("el 10/11/2026");
+    expect(notificationCopy(input, { locale: "en" }).body).toContain("on Nov 10, 2026");
+    expect(notificationCopy({ type: "ai_spend_warning", pct: 80, costBrl: "R$ 1,00", capBrl: "R$ 2,00", month: "2026-11" }, { locale: "en" }).body).toContain("in Nov 2026");
+  });
+
+  test("tipo de oportunidade, setor e 'nenhum grupo' saem no idioma de quem recebe", () => {
+    const opp = (locale?: "es" | "en") =>
+      notificationCopy({ type: "group_opportunity", groupName: "Sementes", label: "Pedido de orçamento", tipo: "orcamento", summary: "x" }, { locale }).title;
+    expect(opp()).toBe("Pedido de orçamento no grupo Sementes");
+    expect(opp("es")).toBe("Solicitud de presupuesto en el grupo Sementes");
+    expect(opp("en")).toBe("Quote request in the group Sementes");
+    const dept = (locale?: "es" | "en") =>
+      notificationCopy({ type: "conversation_transferred", kind: "transfer", actorName: "Bruno", contactName: "Ana", departmentName: "" }, { locale }).title;
+    expect(dept()).toBe("Bruno transferiu a conversa com Ana para o setor");
+    expect(dept("en")).toBe("Bruno transferred the conversation with Ana to the department");
+    const none = (locale?: "es" | "en") =>
+      notificationCopy({ type: "group_post_failed", kind: "not_sent", postName: "Oferta", noneReceived: true }, { locale }).body;
+    expect(none()).toBe("Nenhum grupo recebeu a mensagem");
+    expect(none("es")).toBe("Ningún grupo recibió el mensaje");
   });
 
   test("título e corpo já prontos (sem copyFor) continuam gravados como vieram", async () => {

@@ -48,8 +48,8 @@ export type CopyInput =
       count?: number;
     }
   | { type: "group_post_pending"; postName: string; preview?: string }
-  | { type: "group_post_failed"; postName: string; reason?: string; kind: "paused" | "not_sent" | "ai_failed" }
-  | { type: "group_opportunity"; groupName: string; label: string; memberName?: string; summary: string }
+  | { type: "group_post_failed"; postName: string; reason?: string; /** Sem `reason`: nenhum grupo recebeu (texto fixo no idioma de quem recebe). */ noneReceived?: boolean; kind: "paused" | "not_sent" | "ai_failed" }
+  | { type: "group_opportunity"; groupName: string; label: string; /** Código do tipo (orcamento, compra…): quando presente o rótulo sai no idioma de quem recebe e `label` é só o texto em português. */ tipo?: string; memberName?: string; summary: string }
   | { type: "group_digest"; groupName: string; summary: string }
   | { type: "ai_followup_needs_human"; contactName?: string; taskTitle?: string; reason: string }
   | {
@@ -249,6 +249,43 @@ export function whenLabel(ts: number, opts: CopyOptions): string {
 }
 
 // ---------------------------------------------------------------------------
+// Datas já formatadas que chegam de fora ("10/11/2026", "2026-11")
+// ---------------------------------------------------------------------------
+
+const MONTH_ABBR = {
+  es: ["ene", "feb", "mar", "abr", "may", "jun", "jul", "ago", "sep", "oct", "nov", "dic"],
+  en: ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"],
+} as const;
+
+/**
+ * Data ou mês que o chamador formatou em DD/MM/AAAA, "AAAA-MM" ou "MM/AAAA" → idioma de quem recebe.
+ * Português e o que não reconhece passam como vieram. Espanhol mantém DD/MM/AAAA (é a ordem dele);
+ * inglês vira mês abreviado ("Nov 10, 2026") para não ter leitura dupla DD/MM × MM/DD.
+ */
+export function localizeDateText(text: string | undefined, locale?: UiLocale): string | undefined {
+  if (!text || !locale || locale === "pt-BR") return text;
+  const months = MONTH_ABBR[locale];
+  const full = /^(\d{2})\/(\d{2})\/(\d{4})$/.exec(text);
+  if (full) {
+    const name = months[Number(full[2]) - 1];
+    return locale === "en" && name ? `${name} ${Number(full[1])}, ${full[3]}` : text;
+  }
+  const ym = /^(\d{4})-(\d{2})$/.exec(text);
+  const my = /^(\d{2})\/(\d{4})$/.exec(text);
+  const [year, month] = ym ? [ym[1], ym[2]] : my ? [my[2], my[1]] : [undefined, undefined];
+  const name = month ? months[Number(month) - 1] : undefined;
+  return name ? `${name} ${year}` : text;
+}
+
+/** "AAAA-MM-DD" → "10/11" (pt/es) ou "Nov 10" (en); inválido = undefined. */
+export function shortIsoDate(iso: string | undefined, locale?: UiLocale): string | undefined {
+  const m = iso ? /^(\d{4})-(\d{2})-(\d{2})$/.exec(iso) : null;
+  if (!m) return undefined;
+  if (locale === "en") return `${MONTH_ABBR.en[Number(m[2]) - 1]} ${Number(m[3])}`;
+  return `${m[3]}/${m[2]}`;
+}
+
+// ---------------------------------------------------------------------------
 // Prévia de mensagem (multilíngue)
 // ---------------------------------------------------------------------------
 
@@ -397,10 +434,10 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     case "group_post_pending":
       return { title: L.group_post_pending.title(ent(input.postName, F.unnamed)), body: body(input.preview) };
     case "group_post_failed":
-      return { title: L.group_post_failed[input.kind](ent(input.postName, F.unnamed)), body: body(input.reason) };
+      return { title: L.group_post_failed[input.kind](ent(input.postName, F.unnamed)), body: body(input.reason ?? (input.noneReceived ? L.group_post_failed.noneReceived : undefined)) };
     case "group_opportunity":
       return {
-        title: L.group_opportunity.title(input.label, ent(input.groupName, F.unnamed)),
+        title: L.group_opportunity.title(input.tipo !== undefined ? L.group_opportunity.label(input.tipo) : input.label, ent(input.groupName, F.unnamed)),
         body: body(`${safeName(input.memberName, CONTACT_MAX, F.aMember)}: ${input.summary}`),
       };
     case "group_digest":
@@ -417,7 +454,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       const title =
         input.kind === "assign"
           ? T.assign(actor, contact)
-          : input.departmentName
+          : input.departmentName !== undefined
             ? T.toDepartment(actor, contact, ent(input.departmentName, F.sector))
             : T.toYou(actor, contact);
       return { title, body: body(input.note) };
@@ -436,7 +473,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     case "ai_spend_warning":
       return {
         title: L.ai_spend_warning.title(Math.round(input.pct)),
-        body: L.ai_spend_warning.body(input.costBrl, input.capBrl, input.month),
+        body: L.ai_spend_warning.body(input.costBrl, input.capBrl, localizeDateText(input.month, opts.locale) ?? input.month),
       };
     case "ai_spend_reached":
       return input.blockMode
@@ -461,7 +498,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       const pct = Math.round(input.pct);
       return {
         title: T.title(input.meter === "ai" ? T.meterAi : T.meterCampaign, pct),
-        body: T.body(input.month, pct),
+        body: T.body(localizeDateText(input.month, opts.locale) ?? input.month, pct),
       };
     }
     case "plan_usage_reached": {
@@ -474,14 +511,15 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       return { title: L.plan_overage_cap_reached.title, body: L.plan_overage_cap_reached.body(input.capBrl) };
     case "trial_ending": {
       const T = L.trial_ending;
+      const endsAt = localizeDateText(input.endsAt, opts.locale) ?? input.endsAt;
       return {
         title: T.title(input.daysLeft),
-        body: input.cardPending ? T.cardPendingBody(input.endsAt) : T.body(input.endsAt),
+        body: input.cardPending ? T.cardPendingBody(endsAt) : T.body(endsAt),
       };
     }
     case "plan_read_only": {
       const T = L.plan_read_only;
-      if (input.reason === "trial_ended") return { title: T.trialEndedTitle, body: T.trialEndedBody(input.endsAt) };
+      if (input.reason === "trial_ended") return { title: T.trialEndedTitle, body: T.trialEndedBody(localizeDateText(input.endsAt, opts.locale)) };
       return { title: T.title, body: T.body };
     }
     case "plan_payment_overdue": {
@@ -490,10 +528,10 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
         const charge = T.charge(input.amountBrl);
         return {
           title: T.cardTitle,
-          body: input.worksUntil ? T.cardUntil(charge, input.worksUntil) : T.cardOngoing(charge),
+          body: input.worksUntil ? T.cardUntil(charge, localizeDateText(input.worksUntil, opts.locale) ?? input.worksUntil) : T.cardOngoing(charge),
         };
       }
-      return { title: T.title, body: T.body(input.dueDate) };
+      return { title: T.title, body: T.body(localizeDateText(input.dueDate, opts.locale)) };
     }
     case "plan_payment_received": {
       const T = L.plan_payment_received;
@@ -503,7 +541,7 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     }
     case "plan_charge_upcoming": {
       const T = L.plan_charge_upcoming;
-      const when = input.dueDate ? T.onDate(input.dueDate) : T.soon;
+      const when = input.dueDate ? T.onDate(localizeDateText(input.dueDate, opts.locale) ?? input.dueDate) : T.soon;
       const what = input.amountBrl ?? T.nextCharge;
       return {
         title: T.title,
@@ -513,9 +551,9 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     case "plan_changed":
       return { title: L.plan_changed.title, body: L.plan_changed.body(input.planLabel) };
     case "plan_change_scheduled":
-      return { title: L.plan_change_scheduled.title, body: L.plan_change_scheduled.body(input.planLabel, input.effectiveAt) };
+      return { title: L.plan_change_scheduled.title, body: L.plan_change_scheduled.body(input.planLabel, localizeDateText(input.effectiveAt, opts.locale) ?? input.effectiveAt) };
     case "plan_cancel_scheduled":
-      return { title: L.plan_cancel_scheduled.title, body: L.plan_cancel_scheduled.body(input.endsAt) };
+      return { title: L.plan_cancel_scheduled.title, body: L.plan_cancel_scheduled.body(localizeDateText(input.endsAt, opts.locale) ?? input.endsAt) };
     case "plan_canceled":
       return { title: L.plan_canceled.title, body: L.plan_canceled.body };
     case "plan_refunded": {

@@ -8,14 +8,10 @@ import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { createNotification } from "./notify";
 import type { UiLocale } from "./uiLocale";
-import { notificationCopy } from "./notificationCopy";
+import { notificationCopy, shortIsoDate } from "./notificationCopy";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 
 const MAX_RECIPIENTS = 25;
-
-function shortDate(d: string | undefined): string | undefined {
-  return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? `${d.slice(8, 10)}/${d.slice(5, 7)}` : undefined;
-}
 
 export async function notifyClosureConflicts(
   ctx: MutationCtx,
@@ -40,10 +36,13 @@ export async function notifyClosureConflicts(
   const recipients = members
     .filter((m) => !isMembershipRevoked(m) && !!m.userId && hasPermission(resolvePermissions(m.role as Role, m.permissions as Permissions | undefined), "agenda", "edit"))
     .slice(0, MAX_RECIPIENTS);
-  const first = shortDate(args.firstDate);
-  const last = shortDate(args.lastDate);
   const rangeJoiner = { "pt-BR": "a", es: "al", en: "to" } as const;
-  const dateLabelFor = (locale: UiLocale) => (first && last && first !== last ? `${first} ${rangeJoiner[locale]} ${last}` : first);
+  // "10/11" em pt/es e "Nov 10" em inglês (sem DD/MM × MM/DD ambíguo).
+  const dateLabelFor = (locale: UiLocale) => {
+    const first = shortIsoDate(args.firstDate, locale);
+    const last = shortIsoDate(args.lastDate, locale);
+    return first && last && first !== last ? `${first} ${rangeJoiner[locale]} ${last}` : first;
+  };
   for (const m of recipients) {
     await createNotification(ctx, {
       organizationId: args.organizationId,

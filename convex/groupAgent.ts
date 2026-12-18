@@ -1024,6 +1024,7 @@ export const internalFlagOpportunity = internalMutation({
         copyFor: (locale) => notificationCopy({
           type: "group_opportunity",
           label: opportunityLabel(args.tipo ?? ""),
+          tipo: args.tipo ?? "",
           groupName: group.subject,
           memberName: participant.name,
           summary,

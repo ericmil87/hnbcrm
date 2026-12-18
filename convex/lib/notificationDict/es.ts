@@ -103,8 +103,19 @@ export const es: NotificationDictionary = {
     paused: (post) => `La publicación ${post} fue pausada`,
     not_sent: (post) => `La publicación ${post} no se envió`,
     ai_failed: (post) => `La IA no pudo escribir la publicación ${post}`,
+    noneReceived: "Ningún grupo recibió el mensaje",
   },
   group_opportunity: {
+    label: (tipo) =>
+      tipo === "orcamento"
+        ? "Solicitud de presupuesto"
+        : tipo === "compra"
+          ? "Intención de compra"
+          : tipo === "duvida"
+            ? "Duda sobre un producto"
+            : tipo === "reclamacao"
+              ? "Reclamo"
+              : "Oportunidad",
     title: (label, group) => `${label} en el grupo ${group}`,
   },
   group_digest: {

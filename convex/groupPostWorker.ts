@@ -788,7 +788,8 @@ export const tick = internalMutation({
           type: "group_post_failed",
           kind: "not_sent",
           postName: post.name,
-          reason: sends.find((s) => s.error)?.error ?? "Nenhum grupo recebeu a mensagem",
+          reason: sends.find((s) => s.error)?.error,
+          noneReceived: true,
         }, { locale }),
         emailEvent: "groupPostFailed",
         templateData: {

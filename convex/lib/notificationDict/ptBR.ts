@@ -116,8 +116,20 @@ export const ptBR = {
     paused: (post: string) => `Publicação ${post} foi pausada`,
     not_sent: (post: string) => `Publicação ${post} não foi enviada`,
     ai_failed: (post: string) => `A IA não conseguiu escrever a publicação ${post}`,
+    noneReceived: "Nenhum grupo recebeu a mensagem",
   },
   group_opportunity: {
+    /** Rótulo do tipo de oportunidade (`groupAgentCore.opportunityLabel` devolve o mesmo em português). */
+    label: (tipo: string): string =>
+      tipo === "orcamento"
+        ? "Pedido de orçamento"
+        : tipo === "compra"
+          ? "Intenção de compra"
+          : tipo === "duvida"
+            ? "Dúvida sobre produto"
+            : tipo === "reclamacao"
+              ? "Reclamação"
+              : "Oportunidade",
     title: (label: string, group: string) => `${label} no grupo ${group}`,
   },
   group_digest: {

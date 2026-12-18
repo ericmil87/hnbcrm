@@ -103,8 +103,19 @@ export const en: NotificationDictionary = {
     paused: (post) => `Post ${post} was paused`,
     not_sent: (post) => `Post ${post} was not sent`,
     ai_failed: (post) => `The AI couldn't write the post ${post}`,
+    noneReceived: "No group received the message",
   },
   group_opportunity: {
+    label: (tipo) =>
+      tipo === "orcamento"
+        ? "Quote request"
+        : tipo === "compra"
+          ? "Purchase intent"
+          : tipo === "duvida"
+            ? "Product question"
+            : tipo === "reclamacao"
+              ? "Complaint"
+              : "Opportunity",
     title: (label, group) => `${label} in the group ${group}`,
   },
   group_digest: {

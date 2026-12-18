@@ -116,7 +116,7 @@ export async function transferConversationCore(
         kind: "transfer",
         actorName: actor.name,
         contactName,
-        ...(!toMember ? { departmentName: toDept?.name ?? "o setor" } : {}),
+        ...(!toMember ? { departmentName: toDept?.name ?? "" } : {}),
         ...(note ? { note } : {}),
       }, { locale }),
       conversationId: conversation._id,
