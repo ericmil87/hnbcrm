@@ -7045,6 +7045,10 @@ msgstr "Cómo empieza"
 msgid "Como conectar o número"
 msgstr "Cómo conectar el número"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Como está meu funil?"
+msgstr "¿Cómo va mi embudo?"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Como eu pago?"
 msgstr "¿Cómo pago?"
@@ -11312,6 +11316,7 @@ msgstr "equipos"
 #: src/components/TeamPage.tsx
 #: src/lib/celebrations.ts
 #: src/lib/contactRelationList.ts
+#: src/lib/contactRelationUi.ts
 #: src/lib/onboardingWizard.ts
 #: src/lib/phoneContactsTriage.ts
 #: src/lib/vocab.ts
@@ -13772,6 +13777,7 @@ msgid "Forneça pelo menos um nome, e-mail, telefone ou empresa"
 msgstr "Ingresa al menos un nombre, correo, teléfono o empresa"
 
 #: src/components/inbox/central/centralMeta.ts
+#: src/lib/contactRelationUi.ts
 #: src/lib/phoneContactsTriage.ts
 msgid "Fornecedor"
 msgstr "Proveedor"
@@ -15790,6 +15796,7 @@ msgstr "lead"
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/settings/CustomFieldsPanel.tsx
 #: src/components/tasks/detail/TaskFields.tsx
+#: src/lib/contactRelationUi.ts
 #: src/lib/phoneContactsTriage.ts
 msgid "Lead"
 msgstr "Lead"
@@ -22863,6 +22870,7 @@ msgstr "¿Dejar de seguir?"
 msgid "Parar gravação"
 msgstr "Detener grabación"
 
+#: src/lib/contactRelationUi.ts
 #: src/lib/phoneContactsTriage.ts
 msgid "Parceiro"
 msgstr "Socio"
@@ -23399,6 +23407,7 @@ msgstr "Persona del departamento <0>(opcional)</0>"
 msgid "Pessoais"
 msgstr "Personales"
 
+#: src/lib/contactRelationUi.ts
 #: src/lib/phoneContactsTriage.ts
 msgid "Pessoal"
 msgstr "Personal"
@@ -24423,6 +24432,10 @@ msgstr "Qué archivos de las salas seguidas descarga el CRM automáticamente. <0
 #: src/components/support/SupportTicketList.tsx
 msgid "Quais chamados mostrar"
 msgstr "Qué tickets mostrar"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Quais leads quentes estão sem resposta?"
+msgstr "¿Qué leads calientes están sin respuesta?"
 
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Qual é o seu segmento?"
@@ -25911,6 +25924,10 @@ msgstr "Resultado más antiguo"
 msgid "Resultado mais recente"
 msgstr "Resultado más reciente"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Resuma as métricas do mês"
+msgstr "Resume las métricas del mes"
+
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Resumo"
 msgstr "Resumen"
@@ -26135,6 +26152,10 @@ msgstr "Ritmo seguro de envío"
 #: src/components/central/UnitsTab.tsx
 msgid "ROAS (mídia paga)"
 msgstr "ROAS (medios pagados)"
+
+#: src/lib/contactRelationUi.ts
+msgid "Robô"
+msgstr "Robot"
 
 #: src/lib/contactRelationList.ts
 msgid "Robôs"

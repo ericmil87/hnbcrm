@@ -1,6 +1,5 @@
 import {
   CONTACT_RELATIONS,
-  CONTACT_RELATION_LABEL,
   NEEDS_RELATION_CODE,
   isOffBusiness,
   type ContactRelation,
@@ -16,7 +15,18 @@ import { defineCopy } from "@/i18n/defineCopy";
 // ao tentar acionar a IA num contato que não é cliente. Testada em
 // `contactRelationUi.test.ts`.
 
-export { CONTACT_RELATIONS, CONTACT_RELATION_LABEL, isOffBusiness, type ContactRelation };
+export { CONTACT_RELATIONS, isOffBusiness, type ContactRelation };
+
+// Display labels by language. The server keeps its own Portuguese map
+// (`convex/lib/contactRelation.ts`) for export/import files; do not use this one to match data.
+export const CONTACT_RELATION_LABEL: Record<ContactRelation, string> = defineCopy(() => ({
+  customer: t`Lead`,
+  personal: t`Pessoal`,
+  team: t`Equipe`,
+  supplier: t`Fornecedor`,
+  partner: t`Parceiro`,
+  automated: t`Robô`,
+}));
 
 /** Valor desconhecido (servidor mais novo, dado solto) vira `undefined`. */
 export function asContactRelation(value: unknown): ContactRelation | undefined {
