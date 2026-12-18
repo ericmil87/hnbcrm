@@ -2,6 +2,9 @@ import { useState } from "react";
 import { useAction } from "convex/react";
 import { Sparkles, RefreshCw, X } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Spinner } from "@/components/ui/Spinner";
@@ -27,10 +30,10 @@ interface GroupSummaryModalProps {
   onClose: () => void;
 }
 
-const WINDOWS = [
-  { hours: 24 as const, label: "24 horas" },
-  { hours: 168 as const, label: "7 dias" },
-];
+const WINDOWS = defineCopy(() => [
+  { hours: 24 as const, label: t`24 horas` },
+  { hours: 168 as const, label: t`7 dias` },
+]);
 
 export function GroupSummaryModal({
   open,
@@ -47,6 +50,8 @@ export function GroupSummaryModal({
 
   if (!open) return null;
 
+  const geradoEm = at ? new Date(at).toLocaleString("pt-BR") : "";
+
   const run = async (window: 24 | 168) => {
     setLoading(true);
     try {
@@ -54,7 +59,7 @@ export function GroupSummaryModal({
       if (result.error) {
         toast.error(
           result.error === "sem_mensagens_no_periodo"
-            ? "Nenhuma mensagem nesse período"
+            ? t`Nenhuma mensagem nesse período`
             : result.error
         );
         return;
@@ -63,7 +68,7 @@ export function GroupSummaryModal({
       setAt(result.at);
       setHours(window);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message.split("\n")[0] : "Não foi possível gerar o resumo.");
+      toast.error(e instanceof Error ? e.message.split("\n")[0] : t`Não foi possível gerar o resumo.`);
     } finally {
       setLoading(false);
     }
@@ -77,14 +82,14 @@ export function GroupSummaryModal({
             <Sparkles size={17} className="text-brand-500" />
           </div>
           <div className="min-w-0 flex-1">
-            <h3 className="text-base font-semibold text-text-primary truncate">Resumo por IA</h3>
+            <h3 className="text-base font-semibold text-text-primary truncate"><Trans>Resumo por IA</Trans></h3>
             <p className="text-xs text-text-muted truncate">{groupSubject}</p>
           </div>
           <button
             type="button"
             onClick={onClose}
             className="p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay"
-            aria-label="Fechar"
+            aria-label={t`Fechar`}
           >
             <X size={16} />
           </button>
@@ -114,7 +119,7 @@ export function GroupSummaryModal({
             className="ml-auto flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium text-text-muted hover:text-text-primary hover:bg-surface-overlay disabled:opacity-50"
           >
             <RefreshCw size={13} className={cn(loading && "animate-spin")} />
-            {text ? "Atualizar" : "Gerar"}
+            {text ? <Trans>Atualizar</Trans> : <Trans>Gerar</Trans>}
           </button>
         </div>
 
@@ -122,21 +127,24 @@ export function GroupSummaryModal({
           {loading ? (
             <div className="flex items-center gap-2 text-sm text-text-muted py-6 justify-center">
               <Spinner />
-              Lendo a conversa…
+              <Trans>Lendo a conversa…</Trans>
             </div>
           ) : text ? (
             <>
               <p className="whitespace-pre-wrap text-sm text-text-primary leading-relaxed">{text}</p>
               {at && (
                 <p className="mt-3 text-caption text-text-muted">
-                  Gerado em {new Date(at).toLocaleString("pt-BR")} · últimas{" "}
-                  {hours === 168 ? "168 h" : "24 h"}
+                  {hours === 168 ? (
+                    <Trans>Gerado em {geradoEm} · últimas 168 h</Trans>
+                  ) : (
+                    <Trans>Gerado em {geradoEm} · últimas 24 h</Trans>
+                  )}
                 </p>
               )}
             </>
           ) : (
             <p className="text-sm text-text-muted py-6 text-center">
-              Escolha o período e gere o resumo do que aconteceu na sala.
+              <Trans>Escolha o período e gere o resumo do que aconteceu na sala.</Trans>
             </p>
           )}
         </div>

@@ -3,6 +3,8 @@ import { useNavigate } from "react-router";
 import { useMutation } from "convex/react";
 import { Bot, MessageSquare, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
@@ -83,7 +85,7 @@ export function FollowUpCard({
           className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-brand-500 hover:text-brand-400 transition-colors disabled:opacity-60"
         >
           <Bot size={13} />
-          {adoptBusy ? "Pedindo…" : "Pedir para a IA executar"}
+          {adoptBusy ? t`Pedindo…` : t`Pedir para a IA executar`}
         </button>
       </div>
     );
@@ -94,6 +96,7 @@ export function FollowUpCard({
   const isActive = status === "scheduled" || status === "queued" || status === "drafted";
   const isNeedsHuman = status === "needs_human";
   const reasonLabel = humanizeFollowUpReason(followUp.reason, followUp.channelLabel);
+  const followUpNote = followUp.note;
 
   return (
     <div className="px-4 pt-1">
@@ -121,15 +124,16 @@ export function FollowUpCard({
               )}
             >
               {headline}
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               {isNeedsHuman && reasonLabel ? `: ${reasonLabel}` : ""}
             </p>
             {followUp.note && (
               <p className="text-xs text-text-secondary mt-1 break-words">
-                Nota da IA: &ldquo;{followUp.note}&rdquo;
+                <Trans>Nota da IA: &ldquo;{followUpNote}&rdquo;</Trans>
               </p>
             )}
             {!isNeedsHuman && reasonLabel && (
-              <p className="text-xs text-text-muted mt-1 break-words">Motivo: {reasonLabel}</p>
+              <p className="text-xs text-text-muted mt-1 break-words"><Trans>Motivo: {reasonLabel}</Trans></p>
             )}
           </div>
         </div>
@@ -143,13 +147,13 @@ export function FollowUpCard({
               onClick={() => onOpenConversation(followUp.conversationId)}
             >
               <MessageSquare size={13} aria-hidden="true" />
-              {status === "drafted" ? "Ver conversa" : "Ver mensagem"}
+              {status === "drafted" ? t`Ver conversa` : t`Ver mensagem`}
             </Button>
           )}
           {status === "scheduled" && (
             <Button type="button" variant="secondary" size="sm" disabled={runBusy} onClick={onRunNow}>
               <Send size={13} aria-hidden="true" />
-              {runBusy ? "Executando…" : "Executar agora"}
+              {runBusy ? t`Executando…` : t`Executar agora`}
             </Button>
           )}
           {/* Desligou a execução automática (ou a IA não conseguiu) e a tarefa
@@ -157,7 +161,7 @@ export function FollowUpCard({
           {(status === "canceled" || status === "needs_human") && canAdopt && (
             <Button type="button" variant="secondary" size="sm" disabled={adoptBusy} onClick={onAdopt}>
               <Bot size={13} aria-hidden="true" />
-              {adoptBusy ? "Pedindo…" : "Pedir para a IA executar"}
+              {adoptBusy ? t`Pedindo…` : t`Pedir para a IA executar`}
             </Button>
           )}
           {isActive && !cancelConfirm && (
@@ -166,26 +170,26 @@ export function FollowUpCard({
               onClick={onCancelAutoClick}
               className="min-h-11 text-xs text-text-muted hover:text-semantic-error transition-colors"
             >
-              Não executar automaticamente
+              <Trans>Não executar automaticamente</Trans>
             </button>
           )}
           {isActive && cancelConfirm && (
             <span className="inline-flex flex-wrap items-center gap-2 text-xs text-text-secondary">
-              Desligar a execução automática?
+              <Trans>Desligar a execução automática?</Trans>
               <button
                 type="button"
                 disabled={cancelBusy}
                 onClick={onCancelAutoConfirm}
                 className="min-h-11 font-medium text-semantic-error hover:text-semantic-error/80 disabled:opacity-60"
               >
-                {cancelBusy ? "Desligando…" : "Confirmar"}
+                {cancelBusy ? t`Desligando…` : t`Confirmar`}
               </button>
               <button
                 type="button"
                 onClick={onCancelAutoAbort}
                 className="min-h-11 text-text-muted hover:text-text-secondary"
               >
-                Voltar
+                <Trans>Voltar</Trans>
               </button>
             </span>
           )}
@@ -226,16 +230,19 @@ export function TaskAiFollowUp({ taskId, followUp, task }: TaskAiFollowUpProps) 
     try {
       const result = await runNow({ followUpId: followUp._id });
       if (result.ok) {
-        toast.success("A IA está executando o follow-up agora");
+        toast.success(t`A IA está executando o follow-up agora`);
       } else {
+        const reasonText = result.reason
+          ? humanizeFollowUpReason(result.reason, followUp.channelLabel)
+          : null;
         toast.error(
-          result.reason
-            ? `A IA não conseguiu: ${humanizeFollowUpReason(result.reason, followUp.channelLabel)}`
-            : "A IA não conseguiu executar agora."
+          reasonText !== null
+            ? t`A IA não conseguiu: ${reasonText}`
+            : t`A IA não conseguiu executar agora.`
         );
       }
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível pedir a execução agora."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível pedir a execução agora.`));
     } finally {
       setRunBusy(false);
     }
@@ -246,10 +253,10 @@ export function TaskAiFollowUp({ taskId, followUp, task }: TaskAiFollowUpProps) 
     setCancelBusy(true);
     try {
       await cancelAuto({ followUpId: followUp._id });
-      toast.success("Execução automática desligada. A tarefa continua com você");
+      toast.success(t`Execução automática desligada. A tarefa continua com você`);
       setCancelConfirm(false);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível desligar a execução automática."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível desligar a execução automática.`));
     } finally {
       setCancelBusy(false);
     }
@@ -260,12 +267,12 @@ export function TaskAiFollowUp({ taskId, followUp, task }: TaskAiFollowUpProps) 
     try {
       const result = await adoptTask({ taskId });
       if (result.ok) {
-        toast.success("A IA vai executar esta tarefa no vencimento");
+        toast.success(t`A IA vai executar esta tarefa no vencimento`);
       } else {
         toast.error(result.reason);
       }
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível pedir para a IA executar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível pedir para a IA executar.`));
     } finally {
       setAdoptBusy(false);
     }

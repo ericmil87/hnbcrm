@@ -1,6 +1,8 @@
 import { useMutation } from "convex/react";
 import { EyeOff, LogOut, Send, Sparkles, Users } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -49,9 +51,9 @@ export function GroupMenuItems({
     try {
       await returnToAi({ conversationId });
       track("conversation_returned_to_ai", { with_instruction: false });
-      toast.success("A IA volta a responder quando for mencionada na sala");
+      toast.success(t`A IA volta a responder quando for mencionada na sala`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível devolver à IA. Tente de novo."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível devolver à IA. Tente de novo.`));
     }
   };
 
@@ -66,7 +68,7 @@ export function GroupMenuItems({
         className={itemClass}
       >
         <Users size={15} />
-        Ver membros
+        <Trans>Ver membros</Trans>
       </button>
       {/*
         Resumo por IA (F4). Fica visível mesmo com a IA de grupos desligada,
@@ -83,11 +85,11 @@ export function GroupMenuItems({
           className={itemClass}
         >
           <Sparkles size={15} />
-          Resumo por IA
+          <Trans>Resumo por IA</Trans>
         </button>
       ) : (
         <Tooltip
-          content="Ative a IA em grupos em Configurações → IA para usar o resumo"
+          content={t`Ative a IA em grupos em Configurações → IA para usar o resumo`}
           wrapperClassName="flex w-full"
           asInfo
         >
@@ -97,8 +99,8 @@ export function GroupMenuItems({
             className="w-full flex items-center gap-2.5 px-3 py-2 coarse:min-h-11 text-left text-sm text-text-muted opacity-60 cursor-not-allowed"
           >
             <Sparkles size={15} />
-            Resumo por IA
-            <span className="ml-auto text-micro uppercase tracking-wide">IA desligada</span>
+            <Trans>Resumo por IA</Trans>
+            <span className="ml-auto text-micro uppercase tracking-wide"><Trans>IA desligada</Trans></span>
           </button>
         </Tooltip>
       )}
@@ -112,7 +114,7 @@ export function GroupMenuItems({
           className={itemClass}
         >
           <Send size={15} />
-          Disparar 1 a 1 para os membros
+          <Trans>Disparar 1 a 1 para os membros</Trans>
         </button>
       )}
       {/*
@@ -145,7 +147,7 @@ export function GroupMenuItems({
             className={itemClass}
           >
             <EyeOff size={15} />
-            Parar de acompanhar
+            <Trans>Parar de acompanhar</Trans>
           </button>
           <button
             type="button"
@@ -156,7 +158,7 @@ export function GroupMenuItems({
             className="w-full flex items-center gap-2.5 px-3 py-2 coarse:min-h-11 text-left text-sm text-semantic-error hover:bg-semantic-error/10 transition-colors"
           >
             <LogOut size={15} />
-            Sair do grupo
+            <Trans>Sair do grupo</Trans>
           </button>
         </>
       )}

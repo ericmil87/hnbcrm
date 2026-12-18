@@ -113,6 +113,22 @@ msgstr ""
 msgid "…e mais {hiddenErrors}"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "· {encontrados} encontrado"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "· {encontrados} encontrados"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "· {encontrados}+ encontrado"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "· {encontrados}+ encontrados"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 msgid "· <0>{flaggedLabel}</0> marcado(s) para revisão"
 msgstr ""
@@ -265,6 +281,10 @@ msgstr ""
 msgid "{codigoEnviado} Digite ou cole aqui quando chegar."
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "{columnName} é a coluna de conclusão"
+msgstr ""
+
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "{completedCount} de {totalCount} campos"
 msgstr ""
@@ -331,6 +351,14 @@ msgstr ""
 
 #: src/components/onboarding/WizardInviteResults.tsx
 msgid "{created} convites criados"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{created} lead(s) criado(s)"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{created} lead(s) criado(s), {failed} falharam"
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
@@ -708,6 +736,10 @@ msgstr ""
 msgid "{nome} (personalizado)"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{nome} já era contato — lead vinculado"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "{nomeAtendente} atendendo"
 msgstr ""
@@ -787,6 +819,14 @@ msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "{participants} membros · ativo {lastActive}"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{participantsCount} membro"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{participantsCount} membros"
 msgstr ""
 
 #: src/components/contacts/useBulkContactRelation.ts
@@ -939,6 +979,10 @@ msgstr ""
 msgid "{rotuloDevolver}: responda o que ela precisa (opcional)"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{selecionados} selecionado"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{selecionados} selecionado de {elegiveis} elegíveis"
 msgstr ""
@@ -951,6 +995,10 @@ msgstr ""
 msgid "{selecionados} selecionado(s)"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{selecionados} selecionados"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{selecionados} selecionados de {elegiveis} elegíveis"
 msgstr ""
@@ -961,6 +1009,10 @@ msgstr ""
 
 #: src/components/groups/posts/StepTargets.tsx
 msgid "{selectedCount} de {MAX_POST_TARGETS} grupos"
+msgstr ""
+
+#: src/components/tasks/AssigneesPicker.tsx
+msgid "{selectedCount} responsáveis"
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -1071,6 +1123,14 @@ msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "{totalCaracteres} caracteres"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{totalMembers} membro"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "{totalMembers} membros"
 msgstr ""
 
 #: src/components/TeamPage.tsx
@@ -1327,6 +1387,10 @@ msgstr ""
 msgid "2026 HNBCRM. Todos os direitos reservados."
 msgstr ""
 
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "24 horas"
+msgstr ""
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "3 horas antes"
 msgstr ""
@@ -1351,6 +1415,7 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 #: src/components/central/CentralPage.tsx
+#: src/components/inbox/GroupSummaryModal.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "7 dias"
 msgstr ""
@@ -1516,6 +1581,10 @@ msgstr ""
 msgid "A IA está desligada, então seu atendente não responde por enquanto."
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "A IA está executando o follow-up agora"
+msgstr ""
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "A IA faria:"
 msgstr ""
@@ -1538,6 +1607,14 @@ msgstr ""
 
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "A IA manda a mensagem sem o cliente ter escrito nada antes. No WhatsApp por QR code isso conta como envio frio; no oficial (Meta), fora da janela de 24h o texto vira resposta sugerida automaticamente."
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "A IA não conseguiu executar agora."
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "A IA não conseguiu: {reasonText}"
 msgstr ""
 
 #: src/components/settings/attendant/VoiceReplyCard.tsx
@@ -1594,6 +1671,10 @@ msgstr ""
 msgid "A IA também vai responder neste número"
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "A IA vai executar esta tarefa no vencimento"
+msgstr ""
+
 #: src/components/landing/sections/S9Faq.tsx
 msgid "A IA vai falar besteira?"
 msgstr ""
@@ -1604,6 +1685,10 @@ msgstr ""
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "A IA volta a falar na data certa e não manda se o lead já resolveu."
+msgstr ""
+
+#: src/components/inbox/GroupMenuItems.tsx
+msgid "A IA volta a responder quando for mencionada na sala"
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
@@ -1791,6 +1876,10 @@ msgstr ""
 msgid "Abre o teste do atendente: escreva como se fosse o cliente (como nota de voz) e veja a resposta em texto e em áudio, ou por que ela iria em texto. Nada chega a um cliente nem fica salvo no CRM."
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Abre uma campanha com os números selecionados"
+msgstr ""
+
 #: src/components/layout/AuthLayout.tsx
 msgid "Abrimos a organização \"{orgNome}\", onde está este item."
 msgstr ""
@@ -1834,6 +1923,10 @@ msgstr ""
 #: src/components/central/CentralPage.tsx
 #: src/components/groups/posts/StepContent.tsx
 msgid "Abrir configurações"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Abrir contato"
 msgstr ""
 
 #: src/components/inbox/MessageBubble.tsx
@@ -2094,6 +2187,7 @@ msgstr ""
 #: src/components/LeadDocuments.tsx
 #: src/components/ManageStagesModal.tsx
 #: src/components/settings/CentralSection.tsx
+#: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Adicionar"
 msgstr ""
 
@@ -2122,9 +2216,22 @@ msgstr ""
 msgid "Adicionar canal"
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Adicionar comentário… (use @ para mencionar)"
+msgstr ""
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Adicionar condição"
+msgstr ""
+
+#: src/components/tasks/DependenciesSection.tsx
+#: src/components/tasks/DependenciesSection.tsx
+msgid "Adicionar dependência"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Adicionar descrição…"
 msgstr ""
 
 #: src/components/LeadDocuments.tsx
@@ -2157,10 +2264,12 @@ msgid "Adicionar investimento"
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskChecklist.tsx
 msgid "Adicionar item ao checklist"
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskChecklist.tsx
 msgid "Adicionar item…"
 msgstr ""
 
@@ -2233,6 +2342,10 @@ msgstr ""
 msgid "admin"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Admin"
+msgstr ""
+
 #: src/components/layout/BottomTabBar.tsx
 #: src/components/layout/Sidebar.tsx
 #: src/components/layout/Sidebar.tsx
@@ -2240,6 +2353,7 @@ msgstr ""
 msgid "Administração"
 msgstr ""
 
+#: src/components/tasks/AssigneesPicker.tsx
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
@@ -2469,6 +2583,7 @@ msgstr ""
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/leads/LeadsListView.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "Alta"
 msgstr ""
@@ -3054,6 +3169,7 @@ msgstr ""
 #: src/components/landing/sections/S3Team.tsx
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 #: src/components/settings/ai/UsagePanel.tsx
+#: src/components/tasks/AssigneesPicker.tsx
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
@@ -3068,6 +3184,7 @@ msgstr ""
 msgid "Atendente e equipe"
 msgstr ""
 
+#: src/components/inbox/InboxAiFilterSheet.tsx
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/featuresCatalog.ts
@@ -3239,6 +3356,10 @@ msgstr ""
 msgid "Ative a captura parcial nas configurações do formulário para começar a recuperar dados de visitantes que não completam o envio."
 msgstr ""
 
+#: src/components/inbox/GroupMenuItems.tsx
+msgid "Ative a IA em grupos em Configurações → IA para usar o resumo"
+msgstr ""
+
 #: src/components/onboarding/v2/StepTest.tsx
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Ative a IA para testar o atendente"
@@ -3303,6 +3424,10 @@ msgstr ""
 msgid "Atualiza sozinho"
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Atualizada em {updatedAtText}"
+msgstr ""
+
 #: src/components/leads/LeadsListView.tsx
 #: src/components/pwa/PwaUpdateManager.tsx
 msgid "Atualizado"
@@ -3339,6 +3464,7 @@ msgid "Atualizando…"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/inbox/GroupSummaryModal.tsx
 #: src/components/pwa/PwaUpdateManager.tsx
 #: src/components/pwa/PwaUpdateManager.tsx
 #: src/components/RecentActivityWidget.tsx
@@ -3546,6 +3672,7 @@ msgstr ""
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/leads/LeadsListView.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "Baixa"
 msgstr ""
@@ -3564,12 +3691,20 @@ msgstr ""
 msgid "Baixar {labelLower}"
 msgstr ""
 
+#: src/components/inbox/ImageLightbox.tsx
+msgid "Baixar imagem"
+msgstr ""
+
 #: src/components/settings/ImportWizard.tsx
 msgid "Baixar linhas com erro"
 msgstr ""
 
 #: src/components/settings/GroupMediaDefaultsSection.tsx
 msgid "Baixar tudo"
+msgstr ""
+
+#: src/components/inbox/ImageDescription.tsx
+msgid "Banco"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -3610,6 +3745,10 @@ msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
 msgid "Biblioteca de mensagens"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Bloqueada"
 msgstr ""
 
 #: src/components/settings/ai/BridgeAiCard.tsx
@@ -3664,6 +3803,10 @@ msgstr ""
 msgid "Buscando o CEP…"
 msgstr ""
 
+#: src/components/inbox/GroupMentionComposer.tsx
+msgid "Buscando…"
+msgstr ""
+
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Buscar contato"
 msgstr ""
@@ -3700,6 +3843,10 @@ msgstr ""
 msgid "Buscar lead pelo título…"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Buscar membro"
+msgstr ""
+
 #: src/components/TeamPage.tsx
 msgid "Buscar membros"
 msgstr ""
@@ -3718,6 +3865,10 @@ msgstr ""
 msgid "Buscar pessoa da equipe"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Buscar por nome ou começo do telefone"
+msgstr ""
+
 #: src/components/TeamPage.tsx
 msgid "Buscar por nome ou e-mail…"
 msgstr ""
@@ -3732,6 +3883,14 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Buscar por nome, telefone ou e-mail…"
+msgstr ""
+
+#: src/components/tasks/AssigneesPicker.tsx
+msgid "Buscar por nome..."
+msgstr ""
+
+#: src/components/tasks/DependenciesSection.tsx
+msgid "Buscar tarefa..."
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -4103,6 +4262,8 @@ msgstr ""
 #: src/components/settings/MetaPageSelectionModal.tsx
 #: src/components/settings/TranslationPanel.tsx
 #: src/components/support/NewTicketForm.tsx
+#: src/components/tasks/ColumnsEditorModal.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/LabelPicker.tsx
 #: src/components/tasks/ProjectFormModal.tsx
 #: src/components/tasks/SavedFiltersMenu.tsx
@@ -4146,6 +4307,10 @@ msgstr ""
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/leads/LeadsBulkActionBar.tsx
 msgid "Cancelar seleção"
+msgstr ""
+
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Cancelar tarefa"
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -4218,6 +4383,7 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/inbox/GroupMembersPanel.tsx
 #: src/components/notifications/NotificationPanel.tsx
 #: src/components/notifications/NotificationPanel.tsx
 #: src/components/settings/billing/AttendancesStatement.tsx
@@ -4359,6 +4525,10 @@ msgstr ""
 msgid "Chave de integração"
 msgstr ""
 
+#: src/components/inbox/ImageDescription.tsx
+msgid "Chave Pix"
+msgstr ""
+
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "Chave própria (BYO): o custo é do cliente — cobrado na conta do provider da sua empresa. O medidor conta igual, para o teto valer."
 msgstr ""
@@ -4381,6 +4551,7 @@ msgid "Checkbox"
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskChecklist.tsx
 msgid "Checklist"
 msgstr ""
 
@@ -4580,8 +4751,24 @@ msgstr ""
 msgid "Coluna"
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Coluna criada"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Coluna excluída"
+msgstr ""
+
 #: src/components/settings/ImportWizard.tsx
 msgid "Colunas"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Colunas — {projectName}"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Colunas do projeto"
 msgstr ""
 
 #: src/components/ContactsPage.tsx
@@ -4663,6 +4850,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Comece a conversa pelo CRM. O número é conferido no WhatsApp antes de virar contato."
+msgstr ""
+
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Comentários"
 msgstr ""
 
 #: src/components/central/departmentIcons.tsx
@@ -4836,6 +5027,7 @@ msgstr ""
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/TasksPage.tsx
@@ -4868,6 +5060,8 @@ msgstr ""
 #: src/components/onboarding-chat/tutorial/OnboardingTutorial.tsx
 #: src/components/settings/channels/PairingPanel.tsx
 #: src/components/settings/ImportWizard.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/TasksPage.tsx
 msgid "Concluir"
 msgstr ""
@@ -5143,6 +5337,7 @@ msgstr ""
 #: src/components/Inbox.tsx
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Confirmar"
 msgstr ""
 
@@ -5930,6 +6125,10 @@ msgstr ""
 msgid "Criada em {criadaEm}"
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Criada por {creatorName} em {createdAtText}"
+msgstr ""
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Criado em {criadoEm}"
 msgstr ""
@@ -6047,8 +6246,16 @@ msgstr ""
 msgid "Criar lead + abrir no privado"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Criar lead deste membro"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Criar lead no funil para quem for Lead"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Criar leads dos selecionados ({semLead})"
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -6258,6 +6465,7 @@ msgstr ""
 #: src/components/forms/builder/FieldPalette.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CustomFieldsPanel.tsx
@@ -6274,6 +6482,10 @@ msgstr ""
 
 #: src/components/CreateTaskModal.tsx
 msgid "Data de vencimento"
+msgstr ""
+
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Data do lembrete"
 msgstr ""
 
 #: src/components/inbox/ComposerView.tsx
@@ -6345,6 +6557,10 @@ msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
 msgid "Definida por você"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Definir {columnName} como coluna de conclusão"
 msgstr ""
 
 #: src/components/ContactsPage.tsx
@@ -6430,6 +6646,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "depende do público"
+msgstr ""
+
+#: src/components/tasks/DependenciesSection.tsx
+msgid "Dependências"
 msgstr ""
 
 #: src/components/landing/sections/S7bSocialProof.tsx
@@ -6578,6 +6798,7 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
+#: src/components/tasks/detail/TaskComments.tsx
 msgid "Desconhecido"
 msgstr ""
 
@@ -6596,6 +6817,7 @@ msgstr ""
 #: src/components/EditBoardModal.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/ProjectFormModal.tsx
 msgid "Descrição"
 msgstr ""
@@ -6606,6 +6828,10 @@ msgstr ""
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Descrição <0>(opcional)</0>"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Descrição da tarefa"
 msgstr ""
 
 #: src/components/landing/sections/S6PriceSummary.tsx
@@ -6720,10 +6946,18 @@ msgstr ""
 msgid "Desligado: quem for Lead entra só como contato, sem negócio no funil."
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Desligando…"
+msgstr ""
+
 #: src/components/notifications/PushActivationCard.tsx
 #: src/components/settings/MetaMessagingCard.tsx
 #: src/components/settings/PrivateContactsCard.tsx
 msgid "Desligar"
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Desligar a execução automática?"
 msgstr ""
 
 #: src/components/settings/PrivateContactsCard.tsx
@@ -6815,6 +7049,10 @@ msgstr ""
 
 #: src/components/CreateTaskModal.tsx
 msgid "Detalhes adicionais…"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Detalhes da tarefa"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
@@ -7009,6 +7247,18 @@ msgstr ""
 msgid "Direita"
 msgstr ""
 
+#: src/components/inbox/GroupMenuItems.tsx
+msgid "Disparar 1 a 1 para os membros"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Disparar para membros exige permissão de campanhas."
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Disparar para selecionados"
+msgstr ""
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros."
 msgstr ""
@@ -7098,6 +7348,10 @@ msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Dois jeitos de conectar"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Dono"
 msgstr ""
 
 #: src/components/settings/DataSection.tsx
@@ -7776,6 +8030,10 @@ msgstr ""
 msgid "Enviar código"
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Enviar comentário"
+msgstr ""
+
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "Enviar como arquivo — só o NOME chega à IA, que não consegue abrir o conteúdo"
 msgstr ""
@@ -7984,6 +8242,10 @@ msgstr ""
 msgid "Escolha o número para ver o que será apagado."
 msgstr ""
 
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Escolha o período e gere o resumo do que aconteceu na sala."
+msgstr ""
+
 #: src/components/landing/sections/S4Profiles.tsx
 msgid "Escolha o seu perfil. Três dores, três cenas."
 msgstr ""
@@ -8150,6 +8412,10 @@ msgstr ""
 
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "Esta ação não pode ser desfeita."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Esta ação não pode ser desfeita. Deseja excluir esta tarefa permanentemente?"
 msgstr ""
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
@@ -8484,6 +8750,7 @@ msgstr ""
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/detail/TaskFields.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "Etiquetas"
@@ -8610,6 +8877,10 @@ msgstr ""
 msgid "Ex.: é o telefone da minha loja"
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Ex.: Em revisão"
+msgstr ""
+
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 msgid "ex.: enterprise, urgente, follow-up"
 msgstr ""
@@ -8734,8 +9005,15 @@ msgstr ""
 #: src/components/settings/LeadSourcesPanel.tsx
 #: src/components/settings/MetaChannelCards.tsx
 #: src/components/settings/MetaChannelCards.tsx
+#: src/components/tasks/ColumnsEditorModal.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/TasksPage.tsx
 msgid "Excluir"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Excluir “{columnName}”? As tarefas desta coluna vão para a primeira coluna do projeto."
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -8772,6 +9050,10 @@ msgstr ""
 
 #: src/components/settings/MetaChannelCards.tsx
 msgid "Excluir canal com histórico?"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Excluir coluna {columnName}"
 msgstr ""
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
@@ -8888,6 +9170,7 @@ msgid "Excluir também os {contatos} contato(s) vinculados apenas a este funil"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Excluir tarefa"
 msgstr ""
 
@@ -8899,8 +9182,20 @@ msgstr ""
 msgid "Execução automática desligada"
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Execução automática desligada. A tarefa continua com você"
+msgstr ""
+
 #: src/components/copilot/CopilotPanel.tsx
 msgid "Executando..."
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Executando…"
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Executar agora"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/FunnelAnimation.tsx
@@ -9269,6 +9564,8 @@ msgstr ""
 
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/inbox/GroupSummaryModal.tsx
+#: src/components/inbox/ImageLightbox.tsx
 #: src/components/landing/ContactRequestForm.tsx
 #: src/components/leads/DeleteLeadDialog.tsx
 #: src/components/notifications/NotificationPanel.tsx
@@ -9298,6 +9595,10 @@ msgstr ""
 
 #: src/components/onboarding/SpotlightTooltip.tsx
 msgid "Fechar dica"
+msgstr ""
+
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Fechar lembrete"
 msgstr ""
 
 #: src/components/inbox/ConversationSearchBar.tsx
@@ -9386,6 +9687,10 @@ msgstr ""
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Filtrar parciais por status"
+msgstr ""
+
+#: src/components/inbox/InboxAiFilterSheet.tsx
+msgid "Filtrar por Atendente IA"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
@@ -9862,6 +10167,14 @@ msgstr ""
 msgid "Gerada por IA · sem aprovação"
 msgstr ""
 
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Gerado em {geradoEm} · últimas 168 h"
+msgstr ""
+
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Gerado em {geradoEm} · últimas 24 h"
+msgstr ""
+
 #: src/lib/upgradeQuote.ts
 msgid "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
 msgstr ""
@@ -9872,6 +10185,10 @@ msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
 msgid "Gerando..."
+msgstr ""
+
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Gerar"
 msgstr ""
 
 #: src/components/team/InviteMemberModal.tsx
@@ -9932,6 +10249,7 @@ msgstr ""
 msgid "Gerencie seus contatos e relacionamentos"
 msgstr ""
 
+#: src/components/tasks/AssigneesPicker.tsx
 #: src/components/team/InviteMemberModal.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
@@ -10013,6 +10331,10 @@ msgstr ""
 
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Grupo de WhatsApp"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Grupo não encontrado."
 msgstr ""
 
 #: src/components/landing/manifestoCopy.ts
@@ -10136,6 +10458,10 @@ msgstr ""
 msgid "Honeypot habilitado"
 msgstr ""
 
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Hora do lembrete"
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Hora local da organização."
 msgstr ""
@@ -10218,6 +10544,7 @@ msgstr ""
 #: src/components/landing/sections/HeroChat.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 #: src/components/settings/CentralSection.tsx
+#: src/components/tasks/AssigneesPicker.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 #: src/components/TeamPage.tsx
@@ -10259,6 +10586,7 @@ msgid "IA da organização: desligada"
 msgstr ""
 
 #: src/components/inbox/ConversationListItem.tsx
+#: src/components/inbox/GroupMenuItems.tsx
 msgid "IA desligada"
 msgstr ""
 
@@ -10317,6 +10645,10 @@ msgstr ""
 
 #: src/components/settings/channels/ChannelCard.tsx
 msgid "ID da conexão: <0>{bridgeInstanceId}</0>"
+msgstr ""
+
+#: src/components/inbox/ImageDescription.tsx
+msgid "ID da transação"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -11060,6 +11392,10 @@ msgstr ""
 msgid "Lead criado — a conversa privada está aberta"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Lead criado para {nome}"
+msgstr ""
+
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Lead desatribuído"
 msgstr ""
@@ -11176,6 +11512,8 @@ msgstr ""
 
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Lembrete"
 msgstr ""
 
@@ -11184,13 +11522,30 @@ msgid "Lembrete adiado por 1 h"
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/ReminderSelect.tsx
 msgid "Lembrete antecipado"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Lembrete salvo"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Lembrete: {snoozedText}"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 #: src/components/TasksPage.tsx
 msgid "Lembretes"
+msgstr ""
+
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Lendo a conversa…"
+msgstr ""
+
+#: src/components/inbox/ImageDescription.tsx
+msgid "Lendo imagem…"
 msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
@@ -11205,6 +11560,7 @@ msgstr ""
 msgid "Ler colunas"
 msgstr ""
 
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/MessageActionsBar.tsx
 msgid "Ler imagem"
 msgstr ""
@@ -11322,6 +11678,10 @@ msgstr ""
 msgid "Limiar BANT"
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Limite"
+msgstr ""
+
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "Limite atualizado"
 msgstr ""
@@ -11332,6 +11692,10 @@ msgstr ""
 
 #: src/components/settings/attendant/ConversationBehaviorForm.tsx
 msgid "Limite de respostas seguidas"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Limite de WIP da coluna {columnName}"
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -11367,6 +11731,7 @@ msgid "Limites no modo seguro"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
+#: src/components/inbox/GroupMembersPanel.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/TasksPage.tsx
 msgid "Limpar"
@@ -11526,7 +11891,12 @@ msgstr ""
 #: src/components/inbox/InboxListColumn.tsx
 #: src/components/layout/pageHeader.tsx
 #: src/components/layout/pageHeader.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
 msgid "Mais ações"
+msgstr ""
+
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Mais ações da tarefa"
 msgstr ""
 
 #: src/components/CreateContactModal.tsx
@@ -11763,6 +12133,7 @@ msgstr ""
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/leads/LeadsListView.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "Média"
 msgstr ""
@@ -11804,8 +12175,13 @@ msgid "Membro removido."
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/inbox/GroupMembersPanel.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Membros"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Membros · {assunto}"
 msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
@@ -12252,6 +12628,10 @@ msgstr ""
 msgid "Motivo: {clean}. "
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Motivo: {reasonLabel}"
+msgstr ""
+
 #: src/components/central/MarketingTab.tsx
 #: src/components/central/MarketingTab.tsx
 msgid "Motivos de perda"
@@ -12268,6 +12648,14 @@ msgstr ""
 #: src/components/leads/LeadsBulkActionBar.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Mover"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Mover {columnName} para a direita"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Mover {columnName} para a esquerda"
 msgstr ""
 
 #: src/components/funnel/useFunnelBulkActions.ts
@@ -12300,6 +12688,10 @@ msgstr ""
 
 #: src/components/settings/attendant/FunnelRulesForm.tsx
 msgid "Mover para esta etapa ao qualificar"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Mover uma tarefa para a coluna de conclusão marca a tarefa como concluída. O limite de WIP é apenas informativo."
 msgstr ""
 
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
@@ -12460,6 +12852,10 @@ msgstr ""
 msgid "não está vazio"
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Não executar automaticamente"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "não falou no grupo"
 msgstr ""
@@ -12492,6 +12888,14 @@ msgstr ""
 msgid "Não foi possível adicionar à lista de supressão."
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Não foi possível adicionar o comentário."
+msgstr ""
+
+#: src/components/tasks/detail/TaskChecklist.tsx
+msgid "Não foi possível adicionar o item."
+msgstr ""
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Não foi possível adicionar o membro."
 msgstr ""
@@ -12506,6 +12910,10 @@ msgstr ""
 
 #: src/components/notifications/NotificationPauseMenu.tsx
 msgid "Não foi possível alterar a pausa."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível alterar a prioridade."
 msgstr ""
 
 #: src/components/team/ChangePasswordScreen.tsx
@@ -12585,6 +12993,10 @@ msgstr ""
 msgid "Não foi possível atribuir o lead."
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar a descrição."
+msgstr ""
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível atualizar a etapa."
 msgstr ""
@@ -12605,6 +13017,14 @@ msgstr ""
 msgid "Não foi possível atualizar a subtarefa."
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar as dependências."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar as etiquetas."
+msgstr ""
+
 #: src/components/settings/channels/ChannelsPanel.tsx
 msgid "Não foi possível atualizar as notificações no celular."
 msgstr ""
@@ -12620,6 +13040,14 @@ msgstr ""
 
 #: src/components/EditBoardModal.tsx
 msgid "Não foi possível atualizar o funil."
+msgstr ""
+
+#: src/components/tasks/detail/TaskChecklist.tsx
+msgid "Não foi possível atualizar o item."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar o lembrete."
 msgstr ""
 
 #: src/components/team/MemberDetailSlideOver.tsx
@@ -12638,12 +13066,20 @@ msgstr ""
 msgid "Não foi possível atualizar o projeto."
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar o título."
+msgstr ""
+
 #: src/components/tasks/detail/TaskFields.tsx
 msgid "Não foi possível atualizar o vínculo com o lead."
 msgstr ""
 
 #: src/components/settings/billing/BillingDetailsCard.tsx
 msgid "Não foi possível atualizar os dados de cobrança."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível atualizar os responsáveis."
 msgstr ""
 
 #: src/components/settings/channels/ChannelsPanel.tsx
@@ -12676,6 +13112,7 @@ msgid "Não foi possível cancelar a importação."
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Não foi possível cancelar a tarefa."
 msgstr ""
 
@@ -12715,6 +13152,7 @@ msgstr ""
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/TasksPage.tsx
 msgid "Não foi possível concluir a tarefa."
 msgstr ""
@@ -12791,6 +13229,10 @@ msgstr ""
 msgid "Não foi possível criar a chave de integração."
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível criar a coluna."
+msgstr ""
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível criar a etapa."
 msgstr ""
@@ -12840,8 +13282,13 @@ msgstr ""
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/funnel/QuickAddLead.tsx
+#: src/components/inbox/GroupMembersPanel.tsx
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Não foi possível criar o lead."
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível definir a coluna de conclusão."
 msgstr ""
 
 #: src/components/settings/ai/BridgeAiCard.tsx
@@ -12869,6 +13316,10 @@ msgstr ""
 msgid "Não foi possível desfazer."
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Não foi possível desligar a execução automática."
+msgstr ""
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Não foi possível desligar o módulo do Telegram"
 msgstr ""
@@ -12883,6 +13334,7 @@ msgid "Não foi possível desvincular o contato."
 msgstr ""
 
 #: src/components/HandoffQueue.tsx
+#: src/components/inbox/GroupMenuItems.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Não foi possível devolver à IA. Tente de novo."
 msgstr ""
@@ -12966,6 +13418,10 @@ msgstr ""
 msgid "Não foi possível excluir"
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível excluir a coluna."
+msgstr ""
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Não foi possível excluir a conversa."
 msgstr ""
@@ -12979,6 +13435,7 @@ msgid "Não foi possível excluir a etiqueta."
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Não foi possível excluir a tarefa."
 msgstr ""
 
@@ -13061,6 +13518,10 @@ msgstr ""
 msgid "Não foi possível gerar o link do Telegram"
 msgstr ""
 
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Não foi possível gerar o resumo."
+msgstr ""
+
 #: src/components/settings/CentralSection.tsx
 msgid "Não foi possível importar"
 msgstr ""
@@ -13100,6 +13561,7 @@ msgstr ""
 
 #: src/components/inbox/ConversationThread.tsx
 #: src/components/inbox/ConversationThread.tsx
+#: src/components/inbox/ImageDescription.tsx
 msgid "Não foi possível ler a imagem"
 msgstr ""
 
@@ -13196,8 +13658,16 @@ msgstr ""
 msgid "Não foi possível obter o QR code."
 msgstr ""
 
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "Não foi possível parar de acompanhar."
+msgstr ""
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Não foi possível pausar. {message}"
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Não foi possível pedir a execução agora."
 msgstr ""
 
 #: src/components/inbox/useConversationAiControls.tsx
@@ -13206,6 +13676,10 @@ msgstr ""
 
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível pedir o reembolso."
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Não foi possível pedir para a IA executar."
 msgstr ""
 
 #: src/components/forms/builder/PublishDialog.tsx
@@ -13276,12 +13750,24 @@ msgstr ""
 msgid "Não foi possível remover o documento."
 msgstr ""
 
+#: src/components/tasks/detail/TaskChecklist.tsx
+msgid "Não foi possível remover o item."
+msgstr ""
+
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Não foi possível remover o membro."
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível remover."
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível renomear a coluna."
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível reordenar as colunas."
 msgstr ""
 
 #: src/components/leads/detail/LeadActionsMenu.tsx
@@ -13296,6 +13782,7 @@ msgstr ""
 msgid "Não foi possível revogar a chave."
 msgstr ""
 
+#: src/components/inbox/GroupConversationPanels.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível sair do grupo."
 msgstr ""
@@ -13401,6 +13888,14 @@ msgstr ""
 
 #: src/components/settings/LanguagePicker.tsx
 msgid "Não foi possível salvar o idioma. Tente de novo."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Não foi possível salvar o lembrete."
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Não foi possível salvar o limite."
 msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
@@ -13706,6 +14201,10 @@ msgstr ""
 msgid "Nenhum chamado na empresa"
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Nenhum comentário ainda."
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Nenhum contato do arquivo tem telefone ou e-mail."
 msgstr ""
@@ -13814,8 +14313,17 @@ msgstr ""
 msgid "Nenhum lead vinculado"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Nenhum membro com esse nome ou telefone."
+msgstr ""
+
 #: src/components/TeamPage.tsx
 msgid "Nenhum membro encontrado"
+msgstr ""
+
+#: src/components/tasks/AssigneesPicker.tsx
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Nenhum membro encontrado."
 msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
@@ -13840,6 +14348,10 @@ msgstr ""
 
 #: src/components/settings/channels/ChannelsPanel.tsx
 msgid "Nenhum número de WhatsApp conectado ainda."
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Nenhum participante conhecido ainda — atualize a lista de grupos."
 msgstr ""
 
 #: src/components/settings/TranslationPanel.tsx
@@ -13957,6 +14469,10 @@ msgstr ""
 msgid "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
 msgstr ""
 
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Nenhuma mensagem nesse período"
+msgstr ""
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Nenhuma mensagem nesta conversa"
 msgstr ""
@@ -14007,6 +14523,10 @@ msgstr ""
 
 #: src/components/TasksPage.tsx
 msgid "Nenhuma tarefa encontrada"
+msgstr ""
+
+#: src/components/tasks/DependenciesSection.tsx
+msgid "Nenhuma tarefa encontrada."
 msgstr ""
 
 #: src/components/leads/detail/LeadTasksTab.tsx
@@ -14212,6 +14732,10 @@ msgstr ""
 msgid "Nome da chave: <0>{nomeChave}</0>"
 msgstr ""
 
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Nome da coluna {columnName}"
+msgstr ""
+
 #: src/components/CreateViewModal.tsx
 msgid "Nome da empresa"
 msgstr ""
@@ -14345,6 +14869,10 @@ msgstr ""
 msgid "Nome, interesse, orçamento: o que o cliente conta vai para o lugar certo."
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Nota da IA: “{followUpNote}”"
+msgstr ""
+
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "nota de voz (transcrita)"
 msgstr ""
@@ -14420,6 +14948,10 @@ msgstr ""
 
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Nova Chave"
+msgstr ""
+
+#: src/components/tasks/ColumnsEditorModal.tsx
+msgid "Nova coluna"
 msgstr ""
 
 #: src/components/copilot/CopilotPanel.tsx
@@ -14507,6 +15039,10 @@ msgstr ""
 msgid "Novo"
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Novo comentário"
+msgstr ""
+
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Novo contato: <0>{phoneDisplay}</0>"
 msgstr ""
@@ -14526,6 +15062,10 @@ msgstr ""
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
 msgid "Novo formulário"
+msgstr ""
+
+#: src/components/tasks/detail/TaskChecklist.tsx
+msgid "Novo item do checklist"
 msgstr ""
 
 #: src/components/tasks/ProjectFormModal.tsx
@@ -14770,6 +15310,10 @@ msgstr ""
 msgid "O Copiloto resume o dia"
 msgstr ""
 
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "O CRM deixa de receber as mensagens desta sala e a conversa é arquivada. O histórico já ingerido continua aqui, e dá para voltar a acompanhar depois."
+msgstr ""
+
 #: src/components/landing/Footer.tsx
 msgid "O CRM onde humanos e IA trabalham juntos."
 msgstr ""
@@ -14920,6 +15464,10 @@ msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "O número sai da sala no WhatsApp — os membros veem a saída. Voltar exige um convite novo. A ação é registrada na auditoria."
+msgstr ""
+
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "O número sai do grupo de verdade, no WhatsApp — os membros veem a saída. Voltar exige um convite novo. Esta ação é registrada na auditoria."
 msgstr ""
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
@@ -15499,6 +16047,10 @@ msgstr ""
 msgid "Os segredos ficam sempre mascarados. Deixe em branco para manter os valores atuais ou cole novos valores para substituí-los."
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Os selecionados já são contatos (ou não expõem telefone)"
+msgstr ""
+
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Os Termos de Uso foram atualizados"
 msgstr ""
@@ -15610,6 +16162,10 @@ msgstr ""
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Padrões da organização"
+msgstr ""
+
+#: src/components/inbox/ImageDescription.tsx
+msgid "Pagador"
 msgstr ""
 
 #: src/components/AuditLogs.tsx
@@ -15821,6 +16377,15 @@ msgstr ""
 msgid "Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro."
 msgstr ""
 
+#: src/components/inbox/GroupConversationPanels.tsx
+#: src/components/inbox/GroupMenuItems.tsx
+msgid "Parar de acompanhar"
+msgstr ""
+
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "Parar de acompanhar '{groupSubject}'?"
+msgstr ""
+
 #: src/components/inbox/VoiceRecorder.tsx
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Parar gravação"
@@ -15832,6 +16397,10 @@ msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Parecem família"
+msgstr ""
+
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "Parou de acompanhar o grupo — a conversa foi arquivada"
 msgstr ""
 
 #: src/components/calendar/CalendarEventModal.tsx
@@ -15988,6 +16557,11 @@ msgstr ""
 msgid "Pedindo à IA…"
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Pedindo…"
+msgstr ""
+
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Pedir"
 msgstr ""
@@ -15995,6 +16569,11 @@ msgstr ""
 #: src/components/landing/pricing/ServicesBlock.tsx
 #: src/components/landing/sections/S7Services.tsx
 msgid "Pedir orçamento"
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Pedir para a IA executar"
 msgstr ""
 
 #: src/components/settings/billing/SubscriptionManagementView.tsx
@@ -16452,6 +17031,10 @@ msgstr ""
 msgid "Precisa de algum destes?"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Precisa de permissão para gerenciar campanhas"
+msgstr ""
+
 #: src/components/support/SupportTicketList.tsx
 msgid "Precisando de ajuda, abra um chamado e acompanhe a resposta do suporte por aqui."
 msgstr ""
@@ -16622,6 +17205,10 @@ msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Prioridade padrão"
+msgstr ""
+
+#: src/components/tasks/detail/TaskActionsBar.tsx
+msgid "Prioridade: {optionLabel}"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
@@ -17348,6 +17935,10 @@ msgstr ""
 msgid "Receba repasses, tarefas e alertas no Telegram e fale com o Copiloto pelo celular. Mensagens de clientes passam a existir no Telegram, por isso um administrador precisa ligar o módulo."
 msgstr ""
 
+#: src/components/inbox/ImageDescription.tsx
+msgid "Recebedor"
+msgstr ""
+
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Recebemos seu pedido. Vamos responder por e-mail em breve."
 msgstr ""
@@ -17624,6 +18215,10 @@ msgstr ""
 msgid "Remover convite {numero}"
 msgstr ""
 
+#: src/components/tasks/DependenciesSection.tsx
+msgid "Remover dependência {blockerTitle}"
+msgstr ""
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Remover destinatário"
 msgstr ""
@@ -17649,12 +18244,20 @@ msgstr ""
 msgid "Remover membro"
 msgstr ""
 
+#: src/components/tasks/detail/TaskComments.tsx
+msgid "Remover menção a {name}"
+msgstr ""
+
 #: src/components/LeadDocuments.tsx
 msgid "Remover o documento \"{name}\"?"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 msgid "Remover o fato {fato}"
+msgstr ""
+
+#: src/components/tasks/detail/TaskChecklist.tsx
+msgid "Remover o item {title}"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -17787,6 +18390,7 @@ msgid "Respondeu pelo aparelho? A conversa fica completa no CRM."
 msgstr ""
 
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Responsáveis"
 msgstr ""
 
@@ -17968,6 +18572,12 @@ msgstr ""
 msgid "Resumo por e-mail"
 msgstr ""
 
+#: src/components/inbox/GroupMenuItems.tsx
+#: src/components/inbox/GroupMenuItems.tsx
+#: src/components/inbox/GroupSummaryModal.tsx
+msgid "Resumo por IA"
+msgstr ""
+
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "Resumos de grupo"
 msgstr ""
@@ -18126,6 +18736,12 @@ msgstr ""
 msgid "Sair"
 msgstr ""
 
+#: src/components/inbox/GroupConversationPanels.tsx
+msgid "Sair de '{groupSubject}'?"
+msgstr ""
+
+#: src/components/inbox/GroupConversationPanels.tsx
+#: src/components/inbox/GroupMenuItems.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Sair do grupo"
 msgstr ""
@@ -18203,6 +18819,8 @@ msgstr ""
 #: src/components/settings/CustomFieldsPanel.tsx
 #: src/components/settings/LeadSourcesPanel.tsx
 #: src/components/settings/OrgProfilePanel.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/ProjectFormModal.tsx
 #: src/components/tasks/SavedFiltersMenu.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
@@ -18437,6 +19055,10 @@ msgstr ""
 msgid "Selecionar {displayName}"
 msgstr ""
 
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Selecionar {label}"
+msgstr ""
+
 #: src/components/ContactsPage.tsx
 msgid "Selecionar {nomeSelecao}"
 msgstr ""
@@ -18457,6 +19079,10 @@ msgstr ""
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Selecionar nenhum"
+msgstr ""
+
+#: src/components/tasks/AssigneesPicker.tsx
+msgid "Selecionar responsáveis"
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -18752,6 +19378,10 @@ msgstr ""
 msgid "Sem projeto"
 msgstr ""
 
+#: src/components/tasks/AssigneesPicker.tsx
+msgid "Sem responsável"
+msgstr ""
+
 #: src/components/TasksPage.tsx
 msgid "Sem Responsável"
 msgstr ""
@@ -18772,6 +19402,7 @@ msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/inbox/GroupMembersPanel.tsx
 msgid "sem telefone visível"
 msgstr ""
 
@@ -19387,6 +20018,10 @@ msgstr ""
 msgid "Substituir o texto atual pelo rascunho da IA?"
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Subtarefa de {parentTitle}"
+msgstr ""
+
 #: src/components/tasks/SubtasksSection.tsx
 msgid "Subtarefas"
 msgstr ""
@@ -19478,20 +20113,28 @@ msgstr ""
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/TasksPage.tsx
 msgid "Tarefa"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Tarefa cancelada"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 #: src/components/TasksPage.tsx
 msgid "Tarefa concluída"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Tarefa concluída, mas ainda há dependências pendentes."
 msgstr ""
 
 #: src/components/TasksPage.tsx
@@ -19503,11 +20146,20 @@ msgid "Tarefa criada"
 msgstr ""
 
 #: src/components/calendar/TaskQuickView.tsx
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Tarefa excluída"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Tarefa ligada ao lead"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Tarefa não encontrada."
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "tarefa removida"
 msgstr ""
 
 #: src/components/leads/detail/LeadDetailPanel.tsx
@@ -19769,6 +20421,7 @@ msgstr ""
 msgid "Tenho uma clínica de estética em Recife…"
 msgstr ""
 
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/MessageTranslation.tsx
 #: src/components/inbox/MessageTranslation.tsx
 #: src/components/inbox/TranslationPreviewRow.tsx
@@ -20143,6 +20796,10 @@ msgstr ""
 msgid "Título da etapa {numeroEtapa}"
 msgstr ""
 
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Título da tarefa"
+msgstr ""
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Título do lead"
 msgstr ""
@@ -20182,6 +20839,10 @@ msgstr ""
 
 #: src/components/inbox/InboxFiltersSheet.tsx
 msgid "Todas as contas"
+msgstr ""
+
+#: src/components/inbox/InboxAiFilterSheet.tsx
+msgid "Todas as conversas"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -20842,6 +21503,7 @@ msgstr ""
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/detail/LeadTasksTab.tsx
 #: src/components/leads/LeadsListView.tsx
+#: src/components/tasks/detail/TaskActionsBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 msgid "Urgente"
 msgstr ""
@@ -21032,6 +21694,7 @@ msgstr ""
 #: src/components/CreateViewModal.tsx
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 #: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 #: src/components/leads/LeadsListView.tsx
 #: src/components/settings/billing/AttendancesStatement.tsx
@@ -21205,6 +21868,10 @@ msgstr ""
 msgid "Ver contatos"
 msgstr ""
 
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Ver conversa"
+msgstr ""
+
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Ver dashboard"
 msgstr ""
@@ -21237,6 +21904,7 @@ msgstr ""
 msgid "Ver lead"
 msgstr ""
 
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Ver mais"
 msgstr ""
@@ -21245,8 +21913,21 @@ msgstr ""
 msgid "Ver mais no histórico de alterações"
 msgstr ""
 
+#: src/components/inbox/GroupMenuItems.tsx
+msgid "Ver membros"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "Ver membros do grupo"
+msgstr ""
+
+#: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Ver menos"
+msgstr ""
+
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
+msgid "Ver mensagem"
 msgstr ""
 
 #: src/components/support/SupportTicketDetail.tsx
@@ -21444,6 +22125,10 @@ msgstr ""
 
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Visualizar versão mobile"
+msgstr ""
+
+#: src/components/inbox/GroupMembersPanel.tsx
+msgid "você"
 msgstr ""
 
 #: src/components/inbox/QuotedBlock.tsx
@@ -21720,6 +22405,7 @@ msgstr ""
 #: src/components/settings/channels/MetaForm.tsx
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 #: src/components/support/SupportTicketDetail.tsx
+#: src/components/tasks/detail/TaskAiFollowUp.tsx
 #: src/components/team/InviteMemberModal.tsx
 msgid "Voltar"
 msgstr ""
@@ -21751,6 +22437,10 @@ msgstr ""
 
 #: src/components/ai/AttendantChatView.tsx
 msgid "Voltar para a configuração"
+msgstr ""
+
+#: src/components/tasks/detail/TaskDetailSlideOver.tsx
+msgid "Voltar para a tarefa anterior"
 msgstr ""
 
 #: src/components/inbox/InboxMoreFilters.tsx

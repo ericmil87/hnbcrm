@@ -1,6 +1,9 @@
 import { useState } from "react";
 import { Loader2, ScanText, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { VisionFields, VisionMeta } from "./types";
 
 interface ImageDescriptionProps {
@@ -21,15 +24,15 @@ const COLLAPSE_LIMIT = 160;
 
 // Rótulos PT-BR dos campos estruturados, na ordem em que fazem sentido ler um
 // comprovante. Chaves fora desta lista são ignoradas (o modelo pode inventar).
-const FIELD_LABELS: Array<[string, string]> = [
-  ["valor", "Valor"],
-  ["data", "Data"],
-  ["pagador", "Pagador"],
-  ["recebedor", "Recebedor"],
-  ["chave_pix", "Chave Pix"],
-  ["id_transacao", "ID da transação"],
-  ["banco", "Banco"],
-];
+const FIELD_LABELS: Array<[string, string]> = defineCopy(() => [
+  ["valor", t`Valor`],
+  ["data", t`Data`],
+  ["pagador", t`Pagador`],
+  ["recebedor", t`Recebedor`],
+  ["chave_pix", t`Chave Pix`],
+  ["id_transacao", t`ID da transação`],
+  ["banco", t`Banco`],
+]);
 
 // Campos só valem a pena para documentos com dados — numa foto qualquer o
 // modelo devolve tudo nulo.
@@ -63,7 +66,7 @@ export function ImageDescription({
     return (
       <div className={cn("flex items-center gap-1.5 text-xs italic", muted)}>
         <Loader2 size={13} className="animate-spin shrink-0" />
-        Lendo imagem…
+        <Trans>Lendo imagem…</Trans>
       </div>
     );
   }
@@ -109,7 +112,7 @@ export function ImageDescription({
             )}
           >
             {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            {expanded ? "Ver menos" : "Ver mais"}
+            {expanded ? <Trans>Ver menos</Trans> : <Trans>Ver mais</Trans>}
           </button>
         )}
       </div>
@@ -120,7 +123,7 @@ export function ImageDescription({
     return (
       <div className="flex items-center gap-2">
         <span className={cn("text-xs italic", outbound ? "text-bubble-out-fg/75" : "text-semantic-error")}>
-          Não foi possível ler a imagem
+          <Trans>Não foi possível ler a imagem</Trans>
         </span>
         {canDescribe && (
           <button
@@ -132,7 +135,7 @@ export function ImageDescription({
             )}
           >
             <RefreshCw size={12} />
-            Tentar de novo
+            <Trans>Tentar de novo</Trans>
           </button>
         )}
       </div>
@@ -155,7 +158,7 @@ export function ImageDescription({
       )}
     >
       <ScanText size={12} />
-      Ler imagem
+      <Trans>Ler imagem</Trans>
     </button>
   );
 }
