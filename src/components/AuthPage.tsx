@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect } from "react";
 import { Link, Navigate, useLocation, useSearchParams } from "react-router";
 import { useConvexAuth } from "convex/react";
@@ -39,8 +41,8 @@ export function AuthPage() {
     <>
       <SEO
         preloadDisplayFont
-        title="Entrar"
-        description="Acesse sua conta HNBCRM"
+        title={t`Entrar`}
+        description={t`Acesse sua conta HNBCRM`}
         noindex={true}
       />
       {/* Analytics: data-ph-mask-text = session replay masks every text on /entrar (inputs are always masked). */}
@@ -55,14 +57,14 @@ export function AuthPage() {
             className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-primary transition-colors mb-6"
           >
             <ArrowLeft size={16} />
-            Voltar ao início
+            <Trans>Voltar ao início</Trans>
           </Link>
           <BrandLogo size="xl" decorative className="mx-auto mb-4" />
           <h1 className="font-display text-3xl md:text-4xl font-bold text-text-primary mb-2">
             HNBCRM
           </h1>
           <p className="text-lg md:text-xl text-text-secondary">
-            CRM multi-tenant com colaboração humano-IA
+            <Trans>CRM multi-tenant com colaboração humano-IA</Trans>
           </p>
         </div>
         <div className="animate-fade-in-up rounded-card border border-border-subtle bg-surface-raised p-5 shadow-card sm:p-6">

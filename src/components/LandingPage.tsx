@@ -16,6 +16,7 @@ import { S9Faq } from "@/components/landing/sections/S9Faq";
 import { FinalCta } from "@/components/landing/sections/FinalCta";
 import { LandingFooter } from "@/components/landing/sections/Footer";
 import { TRIAL } from "../../convex/lib/plans";
+import { t } from "@lingui/core/macro";
 
 /**
  * Landing (`/`): só compõe o cabeçalho e as seções. Cada seção vive no seu
@@ -24,13 +25,14 @@ import { TRIAL } from "../../convex/lib/plans";
  * fica só em `/precos`.
  */
 export function LandingPage() {
+  const diasTeste = TRIAL.days;
   return (
     <>
       <SEO
         ogImage="/og-image.png"
         preloadDisplayFont
-        title="HNBCRM — CRM com atendimento IA no WhatsApp"
-        description={`CRM para vender pelo WhatsApp: funil, conversas e tarefas num lugar só, com atendente de IA que sugere respostas e chama a equipe na hora certa. Usuários ilimitados. Teste ${TRIAL.days} dias, sem cartão.`}
+        title={t`HNBCRM — CRM com atendimento IA no WhatsApp`}
+        description={t`CRM para vender pelo WhatsApp: funil, conversas e tarefas num lugar só, com atendente de IA que sugere respostas e chama a equipe na hora certa. Usuários ilimitados. Teste ${diasTeste} dias, sem cartão.`}
       />
       <OrganizationStructuredData />
       <div className="min-h-screen bg-surface-base text-text-primary">

@@ -12,6 +12,8 @@ import { OffBusinessLeadWarning } from "@/components/contacts/ContactRelationShe
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
 import { asContactRelation } from "@/lib/contactRelationUi";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface CreateLeadModalProps {
   organizationId: Id<"organizations">;
@@ -83,7 +85,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
 
       if (contactMode === "create") {
         if (!firstName.trim() && !lastName.trim() && !email.trim()) {
-          setError("Forneça pelo menos um nome ou email.");
+          setError(t`Forneça pelo menos um nome ou email.`);
           setSubmitting(false);
           return;
         }
@@ -98,7 +100,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
         });
       } else if (contactMode === "select") {
         if (!selectedContactId) {
-          setError("Selecione um contato.");
+          setError(t`Selecione um contato.`);
           setSubmitting(false);
           return;
         }
@@ -120,15 +122,15 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
 
       onClose();
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível criar o lead.");
-      setError(err instanceof Error ? err.message : "Não foi possível criar o lead.");
+      toast.error(err instanceof Error ? err.message : t`Não foi possível criar o lead.`);
+      setError(err instanceof Error ? err.message : t`Não foi possível criar o lead.`);
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal open={true} onClose={onClose} title="Criar novo lead">
+    <Modal open={true} onClose={onClose} title={t`Criar novo lead`}>
       {error && (
         <div className="mb-4 p-3 bg-semantic-error/10 text-semantic-error text-sm rounded-lg border border-semantic-error/20">
           {error}
@@ -139,12 +141,13 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
         {/* Title */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Título <span className="text-semantic-error">*</span>
+            <Trans>Título <span className="text-semantic-error">*</span></Trans>
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
             placeholder="ex: Negócio SaaS Enterprise"
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
@@ -154,7 +157,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
 
         {/* Contact Selection */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-2">Contato</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-2"><Trans>Contato</Trans></label>
 
           {/* Mode selector */}
           <div className="flex gap-2 mb-3">
@@ -171,7 +174,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              Sem contato
+              <Trans>Sem contato</Trans>
             </button>
             <button
               type="button"
@@ -186,7 +189,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              Selecionar
+              <Trans>Selecionar</Trans>
             </button>
             <button
               type="button"
@@ -201,7 +204,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              Criar novo
+              <Trans>Criar novo</Trans>
             </button>
           </div>
 
@@ -213,17 +216,17 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                 className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
                 style={{ fontSize: "16px" }}
               >
-                <option value="">Selecione um contato…</option>
+                <option value="">{t`Selecione um contato…`}</option>
                 {contacts?.map((contact) => (
                   <option key={contact._id} value={contact._id}>
-                    {[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || contact.phone || "Sem nome"}
+                    {[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || contact.phone || t`Sem nome`}
                     {contact.company ? ` (${contact.company})` : ""}
                   </option>
                 ))}
               </select>
               {contacts && contacts.length >= 500 && (
                 <p className="text-xs text-text-muted mt-1">
-                  Mostrando os primeiros 500 contatos.
+                  <Trans>Mostrando os primeiros 500 contatos.</Trans>
                 </p>
               )}
               <OffBusinessLeadWarning
@@ -240,7 +243,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
             <div className="space-y-3 p-3 bg-surface-sunken rounded-card border border-border">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Nome</label>
+                  <label className="block text-xs font-medium text-text-secondary mb-1"><Trans>Nome</Trans></label>
                   <input
                     type="text"
                     value={firstName}
@@ -250,7 +253,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-medium text-text-secondary mb-1">Sobrenome</label>
+                  <label className="block text-xs font-medium text-text-secondary mb-1"><Trans>Sobrenome</Trans></label>
                   <input
                     type="text"
                     value={lastName}
@@ -261,7 +264,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                 </div>
               </div>
               <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">E-mail</label>
+                <label className="block text-xs font-medium text-text-secondary mb-1"><Trans>E-mail</Trans></label>
                 <input
                   type="email"
                   value={email}
@@ -271,7 +274,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Telefone</label>
+                <label className="block text-xs font-medium text-text-secondary mb-1"><Trans>Telefone</Trans></label>
                 <input
                   type="text"
                   value={phone}
@@ -281,7 +284,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                 />
               </div>
               <div>
-                <label className="block text-xs font-medium text-text-secondary mb-1">Empresa</label>
+                <label className="block text-xs font-medium text-text-secondary mb-1"><Trans>Empresa</Trans></label>
                 <input
                   type="text"
                   value={company}
@@ -296,7 +299,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
 
         {/* Value */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Valor</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Valor</Trans></label>
           <input
             type="number"
             value={value}
@@ -309,45 +312,45 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
 
         {/* Priority */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Prioridade</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Prioridade</Trans></label>
           <select
             value={priority}
             onChange={(e) => setPriority(e.target.value as typeof priority)}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             style={{ fontSize: "16px" }}
           >
-            <option value="low">Baixa</option>
-            <option value="medium">Média</option>
-            <option value="high">Alta</option>
-            <option value="urgent">Urgente</option>
+            <option value="low">{t`Baixa`}</option>
+            <option value="medium">{t`Média`}</option>
+            <option value="high">{t`Alta`}</option>
+            <option value="urgent">{t`Urgente`}</option>
           </select>
         </div>
 
         {/* Temperature */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Temperatura</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Temperatura</Trans></label>
           <select
             value={temperature}
             onChange={(e) => setTemperature(e.target.value as typeof temperature)}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             style={{ fontSize: "16px" }}
           >
-            <option value="cold">Frio</option>
-            <option value="warm">Morno</option>
-            <option value="hot">Quente</option>
+            <option value="cold">{t`Frio`}</option>
+            <option value="warm">{t`Morno`}</option>
+            <option value="hot">{t`Quente`}</option>
           </select>
         </div>
 
         {/* Assigned To */}
         <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">Atribuído a</label>
+          <label className="block text-[13px] font-medium text-text-secondary mb-1"><Trans>Atribuído a</Trans></label>
           <select
             value={assignedTo}
             onChange={(e) => setAssignedTo(e.target.value)}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             style={{ fontSize: "16px" }}
           >
-            <option value="">Não atribuído</option>
+            <option value="">{t`Não atribuído`}</option>
             {assignableMembers(teamMembers).map((member) => (
               <option key={member._id} value={member._id}>
                 {member.name} ({member.role})
@@ -365,7 +368,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
             size="md"
             className="flex-1"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -374,7 +377,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
             size="md"
             className="flex-1"
           >
-            {submitting ? "Criando..." : "Criar Lead"}
+            {submitting ? t`Criando...` : t`Criar Lead`}
           </Button>
         </div>
       </form>

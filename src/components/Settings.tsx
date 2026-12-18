@@ -22,6 +22,8 @@ import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, settingsAccess } from
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../convex/_generated/api";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /** Painel que falhou ao abrir (ex.: pedaço lazy não carregou): só ele quebra, o resto da tela segue. */
 function PanelError() {
@@ -37,6 +39,7 @@ function PanelError() {
   );
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
 const GENERIC_LABELS: ReadonlySet<string> = new Set(["Visão geral"]);
 
 /** Fallback estático dos painéis lazy (sem spinner piscando). */
@@ -84,7 +87,9 @@ export function Settings() {
     resolved ?? (isMobile ? null : (visible.find((p) => p.id === DEFAULT_SETTINGS_PANEL_ID) ?? visible.find((p) => p.Component) ?? null));
 
   // Rótulo genérico ("Visão geral") ganha o grupo na frente: "Atendente IA · Visão geral".
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const panelTitle = active && can("settings", "view") ? (GENERIC_LABELS.has(active.label) ? `${groupOf(active).label} · ${active.label}` : active.label) : null;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   usePageTitle(panelTitle ? `${VOCAB.settings.title} · ${panelTitle}` : VOCAB.settings.title);
 
   // Quem atende sem `settings:view` só abre a lista pessoal de Contatos fora do CRM (menu ⋯ da lista de Conversas).
@@ -120,7 +125,7 @@ export function Settings() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-20">
         <ShieldAlert size={48} className="text-text-muted" />
-        <p className="text-text-secondary text-sm">Você não tem permissão para acessar as configurações.</p>
+        <p className="text-text-secondary text-sm"><Trans>Você não tem permissão para acessar as configurações.</Trans></p>
       </div>
     );
   }
@@ -156,7 +161,7 @@ export function Settings() {
     return (
       <div className="space-y-4">
         <PageHeader title={VOCAB.settings.title} />
-        <SearchInput value={query} onValueChange={setQuery} placeholder="Buscar nas configurações" ariaLabel="Buscar nas configurações" />
+        <SearchInput value={query} onValueChange={setQuery} placeholder={t`Buscar nas configurações`} ariaLabel={t`Buscar nas configurações`} />
         {found.length === 0 ? (
           <EmptyState icon={SearchX} size="sm" title={VOCAB.settings.empty.title} description={VOCAB.settings.empty.hint} />
         ) : (
@@ -171,6 +176,7 @@ export function Settings() {
       {denied && requested && active && (
         <p role="status" className="flex items-center gap-2 rounded-lg border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
           <Lock size={14} className="shrink-0" aria-hidden="true" />
+          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
           {schedulingLockedNotice(requested, modules, can) ?? `Você não tem permissão para abrir «${requested.label}».`} Mostrando {active.label}.
         </p>
       )}

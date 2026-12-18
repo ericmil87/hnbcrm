@@ -7,6 +7,9 @@ import { Modal } from "@/components/ui/Modal";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import {
   FileText,
   Download,
@@ -22,12 +25,12 @@ interface LeadDocumentsProps {
   organizationId: Id<"organizations">;
 }
 
-const CATEGORY_LABELS: Record<string, string> = {
-  contract: "Contrato",
-  proposal: "Proposta",
-  invoice: "Fatura",
-  other: "Outro",
-};
+const CATEGORY_LABELS: Record<string, string> = defineCopy(() => ({
+  contract: t`Contrato`,
+  proposal: t`Proposta`,
+  invoice: t`Fatura`,
+  other: t`Outro`,
+}));
 
 function formatFileSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -68,18 +71,18 @@ export function LeadDocuments({ leadId, organizationId }: LeadDocumentsProps) {
   const removeDocument = useMutation(api.leads.removeLeadDocument);
 
   const handleDelete = async (documentId: Id<"leadDocuments">, name: string) => {
-    if (!confirm(`Remover o documento "${name}"?`)) return;
+    if (!confirm(t`Remover o documento "${name}"?`)) return;
     try {
       await removeDocument({ documentId });
-      toast.success("Documento removido");
+      toast.success(t`Documento removido`);
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível remover o documento.");
+      toast.error(error.message || t`Não foi possível remover o documento.`);
     }
   };
 
   const handleDownload = (url: string | null, name: string) => {
     if (!url) {
-      toast.error("URL do arquivo indisponível");
+      toast.error(t`URL do arquivo indisponível`);
       return;
     }
     const a = document.createElement("a");
@@ -96,7 +99,7 @@ export function LeadDocuments({ leadId, organizationId }: LeadDocumentsProps) {
     <div>
       <div className="flex items-center justify-between mb-3">
         <h3 className="text-[13px] font-semibold text-text-secondary uppercase tracking-wide">
-          Documentos
+          <Trans>Documentos</Trans>
         </h3>
         <Button
           variant="ghost"
@@ -104,7 +107,7 @@ export function LeadDocuments({ leadId, organizationId }: LeadDocumentsProps) {
           onClick={() => setShowUploadModal(true)}
         >
           <Plus size={14} />
-          Adicionar
+          <Trans>Adicionar</Trans>
         </Button>
       </div>
 
@@ -115,7 +118,7 @@ export function LeadDocuments({ leadId, organizationId }: LeadDocumentsProps) {
       ) : documents.length === 0 ? (
         <div className="bg-surface-sunken rounded-card p-4 text-center">
           <FileText size={24} className="mx-auto text-text-muted mb-2" />
-          <p className="text-sm text-text-muted">Nenhum documento</p>
+          <p className="text-sm text-text-muted"><Trans>Nenhum documento</Trans></p>
         </div>
       ) : (
         <div className="space-y-1">
@@ -151,14 +154,14 @@ export function LeadDocuments({ leadId, organizationId }: LeadDocumentsProps) {
                 <button
                   onClick={() => handleDownload(doc.url, doc.name)}
                   className="p-1.5 rounded-full text-text-muted hover:text-brand-400 hover:bg-brand-500/10 transition-colors opacity-0 group-hover:opacity-100"
-                  aria-label="Baixar"
+                  aria-label={t`Baixar`}
                 >
                   <Download size={14} />
                 </button>
                 <button
                   onClick={() => handleDelete(doc.documentId, doc.title || doc.name)}
                   className="p-1.5 rounded-full text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors opacity-0 group-hover:opacity-100"
-                  aria-label="Remover"
+                  aria-label={t`Remover`}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -241,7 +244,7 @@ function UploadDocumentModal({
         body: selectedFile,
       });
 
-      if (!response.ok) throw new Error("Não foi possível enviar o arquivo.");
+      if (!response.ok) throw new Error(t`Não foi possível enviar o arquivo.`);
 
       const { storageId } = await response.json();
 
@@ -264,21 +267,21 @@ function UploadDocumentModal({
         category: category || undefined,
       });
 
-      toast.success("Documento adicionado com sucesso");
+      toast.success(t`Documento adicionado com sucesso`);
       handleClose();
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível enviar o documento.");
+      toast.error(error.message || t`Não foi possível enviar o documento.`);
       setUploading(false);
     }
   };
 
   return (
-    <Modal open={open} onClose={handleClose} title="Adicionar Documento">
+    <Modal open={open} onClose={handleClose} title={t`Adicionar Documento`}>
       <div className="space-y-4">
         {/* File input */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Arquivo
+            <Trans>Arquivo</Trans>
           </label>
           <input
             ref={fileInputRef}
@@ -306,7 +309,7 @@ function UploadDocumentModal({
                 </span>
               </span>
             ) : (
-              "Clique para selecionar um arquivo..."
+              t`Clique para selecionar um arquivo...`
             )}
           </button>
         </div>
@@ -314,13 +317,13 @@ function UploadDocumentModal({
         {/* Title */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Título <span className="text-text-muted font-normal">(opcional)</span>
+            <Trans>Título <span className="text-text-muted font-normal">(opcional)</span></Trans>
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Nome descritivo do documento"
+            placeholder={t`Nome descritivo do documento`}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
           />
@@ -329,7 +332,7 @@ function UploadDocumentModal({
         {/* Category */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Categoria <span className="text-text-muted font-normal">(opcional)</span>
+            <Trans>Categoria <span className="text-text-muted font-normal">(opcional)</span></Trans>
           </label>
           <select
             value={category}
@@ -337,11 +340,11 @@ function UploadDocumentModal({
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500"
             style={{ fontSize: "16px" }}
           >
-            <option value="">Selecione...</option>
-            <option value="contract">Contrato</option>
-            <option value="proposal">Proposta</option>
-            <option value="invoice">Fatura</option>
-            <option value="other">Outro</option>
+            <option value=""><Trans>Selecione...</Trans></option>
+            <option value="contract"><Trans>Contrato</Trans></option>
+            <option value="proposal"><Trans>Proposta</Trans></option>
+            <option value="invoice"><Trans>Fatura</Trans></option>
+            <option value="other"><Trans>Outro</Trans></option>
           </select>
         </div>
 
@@ -353,7 +356,7 @@ function UploadDocumentModal({
             onClick={handleClose}
             className="flex-1"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             variant="primary"
@@ -362,7 +365,7 @@ function UploadDocumentModal({
             disabled={!selectedFile || uploading}
             className="flex-1"
           >
-            {uploading ? "Enviando..." : "Enviar"}
+            {uploading ? t`Enviando...` : t`Enviar`}
           </Button>
         </div>
       </div>

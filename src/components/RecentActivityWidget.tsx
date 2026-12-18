@@ -29,26 +29,30 @@ import {
   Globe,
   Monitor,
 } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type DatePreset = "24h" | "7d" | "30d" | "all";
 type ActionFilter = "all" | "create" | "update" | "delete" | "move" | "assign" | "handoff";
 
-const DATE_PRESETS: { value: DatePreset; label: string }[] = [
+const DATE_PRESETS: { value: DatePreset; label: string }[] = defineCopy(() => [
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   { value: "24h", label: "24h" },
-  { value: "7d", label: "7 dias" },
-  { value: "30d", label: "30 dias" },
-  { value: "all", label: "Tudo" },
-];
+  { value: "7d", label: t`7 dias` },
+  { value: "30d", label: t`30 dias` },
+  { value: "all", label: t`Tudo` },
+]);
 
-const ACTION_FILTERS: { value: ActionFilter; label: string }[] = [
-  { value: "all", label: "Tudo" },
-  { value: "create", label: "Criar" },
-  { value: "update", label: "Atualizar" },
-  { value: "move", label: "Mover" },
-  { value: "assign", label: "Atribuir" },
-  { value: "delete", label: "Excluir" },
-  { value: "handoff", label: "Repassar" },
-];
+const ACTION_FILTERS: { value: ActionFilter; label: string }[] = defineCopy(() => [
+  { value: "all", label: t`Tudo` },
+  { value: "create", label: t`Criar` },
+  { value: "update", label: t`Atualizar` },
+  { value: "move", label: t`Mover` },
+  { value: "assign", label: t`Atribuir` },
+  { value: "delete", label: t`Excluir` },
+  { value: "handoff", label: t`Repassar` },
+]);
 
 export function RecentActivityWidget({
   organizationId,
@@ -102,13 +106,13 @@ export function RecentActivityWidget({
     <Card>
       {/* Header */}
       <div className="flex items-center justify-between gap-2 mb-4">
-        <h2 className="text-lg font-semibold text-text-primary">Atividade recente</h2>
+        <h2 className="text-lg font-semibold text-text-primary"><Trans>Atividade recente</Trans></h2>
         <button
           type="button"
           onClick={() => navigate("/app/auditoria")}
           className="inline-flex min-h-11 items-center gap-1 rounded-full px-2 text-sm text-brand-500 hover:text-brand-400 transition-colors font-medium focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
         >
-          Ver tudo
+          <Trans>Ver tudo</Trans>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
@@ -116,7 +120,7 @@ export function RecentActivityWidget({
       {/* Filtros (FilterChips: 44 px no toque) */}
       <div className="space-y-2 mb-4">
         <FilterChips
-          ariaLabel="Período"
+          ariaLabel={t`Período`}
           onToggle={(id) => setDatePreset(id as DatePreset)}
           chips={DATE_PRESETS.map((preset) => ({
             id: preset.value,
@@ -125,7 +129,7 @@ export function RecentActivityWidget({
           }))}
         />
         <FilterChips
-          ariaLabel="Tipo de alteração"
+          ariaLabel={t`Tipo de alteração`}
           onToggle={(id) => setSelectedAction(id as ActionFilter)}
           chips={ACTION_FILTERS.map((action) => ({
             id: action.value,
@@ -157,9 +161,9 @@ export function RecentActivityWidget({
         <EmptyState
           size="sm"
           icon={Shield}
-          title="Nenhuma atividade encontrada"
-          description={hasActiveFilters ? "Tente ajustar os filtros." : "As atividades aparecerão aqui automaticamente."}
-          action={hasActiveFilters ? { label: "Limpar filtros", onClick: clearFilters } : undefined}
+          title={t`Nenhuma atividade encontrada`}
+          description={hasActiveFilters ? t`Tente ajustar os filtros.` : t`As atividades aparecerão aqui automaticamente.`}
+          action={hasActiveFilters ? { label: t`Limpar filtros`, onClick: clearFilters } : undefined}
         />
       )}
 
@@ -175,6 +179,7 @@ export function RecentActivityWidget({
                 </span>
                 <div className="flex-1 h-px bg-border" />
                 <span className="text-caption text-text-muted">
+                  {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                   {group.logs.length} {group.logs.length === 1 ? "evento" : "eventos"}
                 </span>
               </div>
@@ -286,13 +291,13 @@ export function RecentActivityWidget({
                                 {/* Header */}
                                 <div className="grid grid-cols-1 sm:grid-cols-3 bg-surface-sunken">
                                   <div className="px-3 py-1.5 text-caption font-medium text-text-muted">
-                                    Campo
+                                    <Trans>Campo</Trans>
                                   </div>
                                   <div className="px-3 py-1.5 text-caption font-medium text-semantic-error/70 hidden sm:block">
-                                    Antes
+                                    <Trans>Antes</Trans>
                                   </div>
                                   <div className="px-3 py-1.5 text-caption font-medium text-semantic-success/70 hidden sm:block">
-                                    Depois
+                                    <Trans>Depois</Trans>
                                   </div>
                                 </div>
                                 {/* Rows */}
@@ -371,7 +376,7 @@ export function RecentActivityWidget({
                 className="w-full"
                 onClick={() => navigate("/app/auditoria")}
               >
-                Ver mais no histórico de alterações
+                <Trans>Ver mais no histórico de alterações</Trans>
                 <ChevronRight size={14} />
               </Button>
             </div>

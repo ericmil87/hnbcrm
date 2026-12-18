@@ -16,7 +16,9 @@ interface SEOProps {
 }
 
 export function SEO({
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   title = 'HNBCRM — Humans & Bots CRM',
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   description = 'CRM multi-tenancy com colaboração humano-IA. Gerencie leads, pipeline, contatos e conversas com agentes de IA integrados.',
   // Neutral wordmark-only card: index.html is served for every route (client forms included), so the
   // default must never carry marketing copy. Pages that want the marketing image pass it explicitly.
