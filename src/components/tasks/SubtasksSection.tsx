@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import { ChevronRight, Plus } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface SubtasksSectionProps {
   taskId: Id<"tasks">;
@@ -46,7 +48,7 @@ export function SubtasksSection({
         await completeTask({ taskId: subtask._id });
       }
     } catch {
-      toast.error("Não foi possível atualizar a subtarefa.");
+      toast.error(t`Não foi possível atualizar a subtarefa.`);
     }
   };
 
@@ -66,7 +68,7 @@ export function SubtasksSection({
       });
       setNewTitle("");
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : "Não foi possível criar a subtarefa.");
+      toast.error(err instanceof Error ? err.message : t`Não foi possível criar a subtarefa.`);
     } finally {
       setAdding(false);
     }
@@ -75,7 +77,7 @@ export function SubtasksSection({
   return (
     <div className={cn("px-4 py-4", className)}>
       <div className="flex items-center justify-between mb-2">
-        <h4 className="text-sm font-semibold text-text-primary">Subtarefas</h4>
+        <h4 className="text-sm font-semibold text-text-primary"><Trans>Subtarefas</Trans></h4>
         {total > 0 && (
           <span className="text-xs text-text-muted tabular-nums">
             {completed}/{total}
@@ -115,7 +117,7 @@ export function SubtasksSection({
                         ? "border-semantic-success bg-semantic-success"
                         : "border-border-strong hover:border-brand-500"
                     )}
-                    aria-label={isDone ? "Reabrir subtarefa" : "Concluir subtarefa"}
+                    aria-label={isDone ? t`Reabrir subtarefa` : t`Concluir subtarefa`}
                   >
                     {isDone && (
                       <svg width="10" height="8" viewBox="0 0 10 8" fill="none" className="text-surface-base">
@@ -173,7 +175,7 @@ export function SubtasksSection({
               handleAdd();
             }
           }}
-          placeholder="Adicionar subtarefa..."
+          placeholder={t`Adicionar subtarefa...`}
           className="flex-1 px-3 py-1.5 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 placeholder:text-text-muted"
           style={{ fontSize: "16px" }}
         />
@@ -182,7 +184,7 @@ export function SubtasksSection({
           size="sm"
           onClick={handleAdd}
           disabled={!newTitle.trim() || adding}
-          aria-label="Adicionar subtarefa"
+          aria-label={t`Adicionar subtarefa`}
         >
           <Plus size={16} />
         </Button>

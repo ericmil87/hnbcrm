@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { Send } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -44,9 +45,9 @@ export function SupportComposer({
   error,
   inputId,
   variant = "reply",
-  fieldLabel = "Sua resposta",
-  placeholder = "Escreva sua resposta",
-  sendLabel = "Enviar",
+  fieldLabel = t`Sua resposta`,
+  placeholder = t`Escreva sua resposta`,
+  sendLabel = t`Enviar`,
   toolbar,
   secondaryAction,
 }: SupportComposerProps) {

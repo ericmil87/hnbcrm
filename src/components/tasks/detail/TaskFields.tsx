@@ -11,20 +11,23 @@ import { Select } from "@/components/ui/Select";
 import { TAB_ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
-const STATUS_OPTIONS = [
-  { value: "pending", label: "Pendente" },
-  { value: "in_progress", label: "Em andamento" },
-  { value: "completed", label: "Concluída" },
-  { value: "cancelled", label: "Cancelada" },
-];
+const STATUS_OPTIONS = defineCopy(() => [
+  { value: "pending", label: t`Pendente` },
+  { value: "in_progress", label: t`Em andamento` },
+  { value: "completed", label: t`Concluída` },
+  { value: "cancelled", label: t`Cancelada` },
+]);
 
-const RECURRENCE_LABELS: Record<string, string> = {
-  daily: "Diária",
-  weekly: "Semanal",
-  biweekly: "Quinzenal",
-  monthly: "Mensal",
-};
+const RECURRENCE_LABELS: Record<string, string> = defineCopy(() => ({
+  daily: t`Diária`,
+  weekly: t`Semanal`,
+  biweekly: t`Quinzenal`,
+  monthly: t`Mensal`,
+}));
 
 type TaskStatus = "pending" | "in_progress" | "completed" | "cancelled";
 
@@ -115,50 +118,54 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
   };
 
   const linkedLead = task.lead;
+  const tituloLead = linkedLead?.title ?? "";
   const linkedContact = task.contact;
   const contactName = linkedContact
-    ? [linkedContact.firstName, linkedContact.lastName].filter(Boolean).join(" ") || linkedContact.email || "Sem nome"
+    ? [linkedContact.firstName, linkedContact.lastName].filter(Boolean).join(" ") || linkedContact.email || t`Sem nome`
     : null;
 
   return (
     <div className="px-4 py-4 space-y-4">
       <SelectRow
-        label="Status"
+        label={t`Status`}
         value={task.status}
         options={STATUS_OPTIONS}
         onValueChange={(status) =>
-          run(() => updateTask({ taskId, status: status as TaskStatus }), "Não foi possível alterar o status.")
+          run(() => updateTask({ taskId, status: status as TaskStatus }), t`Não foi possível alterar o status.`)
         }
       />
 
       <SelectRow
-        label="Projeto"
+        label={t`Projeto`}
         value={task.project?._id ?? ""}
         options={[
-          { value: "", label: "Sem projeto" },
+          { value: "", label: t`Sem projeto` },
           ...(projects ?? []).map((p: { _id: string; name: string }) => ({ value: p._id, label: p.name })),
         ]}
         onValueChange={(value) =>
           run(
             () => updateTask({ taskId, projectId: value ? (value as Id<"taskProjects">) : null }),
-            "Não foi possível mover de projeto."
+            t`Não foi possível mover de projeto.`
           )
         }
       />
 
       {task.project && (
         <SelectRow
-          label="Coluna"
+          label={t`Coluna`}
           value={task.column?._id ?? ""}
-          options={(columns ?? []).map((c: { _id: string; name: string; isDoneColumn?: boolean }) => ({
-            value: c._id,
-            label: `${c.name}${c.isDoneColumn ? " · Concluído" : ""}`,
-          }))}
+          options={(columns ?? []).map((c: { _id: string; name: string; isDoneColumn?: boolean }) => {
+            const nomeColuna = c.name;
+            return {
+              value: c._id,
+              label: c.isDoneColumn ? t`${nomeColuna} · Concluído` : nomeColuna,
+            };
+          })}
           onValueChange={(columnId) => {
             if (!columnId) return;
             void run(
               () => moveTaskToColumn({ taskId, columnId: columnId as Id<"taskColumns"> }),
-              "Não foi possível mover de coluna."
+              t`Não foi possível mover de coluna.`
             );
           }}
         />
@@ -167,11 +174,11 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
       {/* Lead vinculado + atalhos para o funil e a conversa */}
       <div className="space-y-2">
         <SelectRow
-          label="Lead"
-          ariaLabel="Lead vinculado à tarefa"
+          label={t`Lead`}
+          ariaLabel={t`Lead vinculado à tarefa`}
           value={task.leadId ?? ""}
           options={[
-            { value: "", label: "Sem lead" },
+            { value: "", label: t`Sem lead` },
             ...(linkedLead && !leadOptions?.some((l) => l._id === linkedLead._id)
               ? [{ value: linkedLead._id as string, label: linkedLead.title }]
               : []),
@@ -180,8 +187,8 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
           onValueChange={(value) =>
             run(async () => {
               await updateTask({ taskId, leadId: value ? (value as Id<"leads">) : null });
-              toast.success(value ? "Lead vinculado à tarefa" : "Vínculo com o lead removido");
-            }, "Não foi possível atualizar o vínculo com o lead.")
+              toast.success(value ? t`Lead vinculado à tarefa` : t`Vínculo com o lead removido`);
+            }, t`Não foi possível atualizar o vínculo com o lead.`)
           }
         />
 
@@ -192,20 +199,20 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
               size="sm"
               className="max-w-full"
               onClick={() => navigate(`${TAB_ROUTES.board}?lead=${task.leadId}`)}
-              aria-label={`Abrir o lead ${linkedLead?.title ?? ""} no funil`}
+              aria-label={t`Abrir o lead ${tituloLead} no funil`}
             >
               <Target size={14} className="shrink-0" aria-hidden="true" />
-              <span className="truncate">{linkedLead?.title ?? "Ver no funil"}</span>
+              <span className="truncate">{linkedLead?.title ?? t`Ver no funil`}</span>
             </Button>
             {leadConversationId && (
               <Button
                 variant="ghost"
                 size="sm"
                 onClick={() => navigate(`${TAB_ROUTES.inbox}?conversation=${leadConversationId}`)}
-                aria-label="Abrir a conversa deste lead"
+                aria-label={t`Abrir a conversa deste lead`}
               >
                 <MessageSquare size={14} aria-hidden="true" />
-                Conversa
+                <Trans>Conversa</Trans>
               </Button>
             )}
           </div>
@@ -214,7 +221,7 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
 
       {/* Contato: sem rota própria na URL, só exibe o nome */}
       {contactName && (
-        <FieldRow label="Contato">
+        <FieldRow label={t`Contato`}>
           <span className="flex items-center gap-1.5 text-sm text-text-primary truncate">
             <User size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
             {contactName}
@@ -222,7 +229,7 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
         </FieldRow>
       )}
 
-      <FieldRow label="Vencimento">
+      <FieldRow label={t`Vencimento`}>
         {task.dueDate ? (
           <span
             className={cn(
@@ -233,12 +240,12 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
             {formatDateTime(task.dueDate)}
           </span>
         ) : (
-          <span className="text-sm text-text-muted">Sem data</span>
+          <span className="text-sm text-text-muted"><Trans>Sem data</Trans></span>
         )}
       </FieldRow>
 
       {task.recurrence && (
-        <FieldRow label="Recorrência">
+        <FieldRow label={t`Recorrência`}>
           <span className="text-sm text-text-primary">
             {RECURRENCE_LABELS[task.recurrence.pattern] || task.recurrence.pattern}
           </span>
@@ -246,7 +253,7 @@ export function TaskFields({ taskId, organizationId, task, isCompleted, now }: T
       )}
 
       {task.tags && task.tags.length > 0 && (
-        <FieldRow label="Etiquetas">
+        <FieldRow label={t`Etiquetas`}>
           <div className="flex flex-wrap gap-1">
             {task.tags.map((tag) => (
               <span

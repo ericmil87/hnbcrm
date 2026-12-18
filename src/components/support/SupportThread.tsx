@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { StickyNote } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
@@ -12,11 +13,12 @@ interface SupportThreadProps {
 }
 
 /** Conversa: quem escreve à direita, o suporte à esquerda (com o nome), linhas de sistema centralizadas. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const INTERNAL_NOTE_LABEL = "Nota interna — o cliente não vê";
 
-export function SupportThread({ messages, truncated = false, truncatedHint = "Mostrando as últimas mensagens deste chamado." }: SupportThreadProps) {
+export function SupportThread({ messages, truncated = false, truncatedHint = t`Mostrando as últimas mensagens deste chamado.` }: SupportThreadProps) {
   return (
-    <ol className="space-y-3" aria-label="Mensagens do chamado">
+    <ol className="space-y-3" aria-label={t`Mensagens do chamado`}>
       {truncated && (
         <li className="text-center text-caption text-text-muted" role="note">
           {truncatedHint}

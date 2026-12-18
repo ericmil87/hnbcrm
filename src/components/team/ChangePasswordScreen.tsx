@@ -6,6 +6,8 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Lock, LogOut } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ChangePasswordScreenProps {
   organizationId: Id<"organizations">;
@@ -31,18 +33,18 @@ export function ChangePasswordScreen({
     const newErrors: Record<string, string> = {};
 
     if (!currentPassword) {
-      newErrors.currentPassword = "Senha atual é obrigatória.";
+      newErrors.currentPassword = t`Senha atual é obrigatória.`;
     }
     if (!newPassword) {
-      newErrors.newPassword = "Nova senha é obrigatória.";
+      newErrors.newPassword = t`Nova senha é obrigatória.`;
     } else if (newPassword.length < 8) {
-      newErrors.newPassword = "A nova senha deve ter pelo menos 8 caracteres.";
+      newErrors.newPassword = t`A nova senha deve ter pelo menos 8 caracteres.`;
     }
     if (newPassword !== confirmPassword) {
-      newErrors.confirmPassword = "As senhas não coincidem.";
+      newErrors.confirmPassword = t`As senhas não coincidem.`;
     }
     if (newPassword === currentPassword && newPassword) {
-      newErrors.newPassword = "A nova senha deve ser diferente da atual.";
+      newErrors.newPassword = t`A nova senha deve ser diferente da atual.`;
     }
 
     setErrors(newErrors);
@@ -60,10 +62,10 @@ export function ChangePasswordScreen({
         currentPassword,
         newPassword,
       });
-      toast.success("Senha alterada com sucesso!");
+      toast.success(t`Senha alterada com sucesso!`);
       onSuccess();
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível alterar a senha.");
+      toast.error(error.message || t`Não foi possível alterar a senha.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -77,16 +79,16 @@ export function ChangePasswordScreen({
             <Lock size={32} className="text-brand-500" />
           </div>
           <h1 className="text-2xl font-bold text-text-primary mb-2">
-            Alterar Senha
+            <Trans>Alterar Senha</Trans>
           </h1>
           <p className="text-text-secondary text-sm">
-            Você precisa alterar sua senha temporária antes de continuar.
+            <Trans>Você precisa alterar sua senha temporária antes de continuar.</Trans>
           </p>
         </div>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <Input
-            label="Senha Atual"
+            label={t`Senha Atual`}
             type="password"
             value={currentPassword}
             onChange={(e) => {
@@ -94,12 +96,12 @@ export function ChangePasswordScreen({
               setErrors((prev) => ({ ...prev, currentPassword: "" }));
             }}
             error={errors.currentPassword}
-            placeholder="Digite sua senha atual"
+            placeholder={t`Digite sua senha atual`}
             autoComplete="current-password"
           />
 
           <Input
-            label="Nova Senha"
+            label={t`Nova Senha`}
             type="password"
             value={newPassword}
             onChange={(e) => {
@@ -107,12 +109,12 @@ export function ChangePasswordScreen({
               setErrors((prev) => ({ ...prev, newPassword: "" }));
             }}
             error={errors.newPassword}
-            placeholder="Minimo 8 caracteres"
+            placeholder={t`Minimo 8 caracteres`}
             autoComplete="new-password"
           />
 
           <Input
-            label="Confirmar Nova Senha"
+            label={t`Confirmar Nova Senha`}
             type="password"
             value={confirmPassword}
             onChange={(e) => {
@@ -120,7 +122,7 @@ export function ChangePasswordScreen({
               setErrors((prev) => ({ ...prev, confirmPassword: "" }));
             }}
             error={errors.confirmPassword}
-            placeholder="Repita a nova senha"
+            placeholder={t`Repita a nova senha`}
             autoComplete="new-password"
           />
 
@@ -130,7 +132,7 @@ export function ChangePasswordScreen({
             className="w-full"
             size="lg"
           >
-            {isSubmitting ? "Alterando..." : "Alterar Senha"}
+            {isSubmitting ? t`Alterando...` : t`Alterar Senha`}
           </Button>
         </form>
 
@@ -140,7 +142,7 @@ export function ChangePasswordScreen({
           className="mt-4 w-full flex items-center justify-center gap-2 min-h-[44px] rounded-full text-sm font-medium text-text-muted hover:text-semantic-error transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
         >
           <LogOut size={16} />
-          Sair
+          <Trans>Sair</Trans>
         </button>
       </div>
     </div>

@@ -10,6 +10,8 @@ import {
   Plus,
   Trash2,
 } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { TaskColumnDoc } from "./TaskKanbanBoard";
 
 // Seletor de projetos de tarefas: linha de pills com rolagem horizontal
@@ -52,21 +54,22 @@ export function ProjectSwitcher({
 }: ProjectSwitcherProps) {
   const selectedProject =
     projects?.find((p) => p._id === selectedProjectId) ?? null;
+  const nomeProjeto = selectedProject?.name ?? "";
 
   // O menu vive num portal do `Menu` (popover no desktop, folha no mobile): a nav
   // é um container de rolagem horizontal e recortaria um dropdown absoluto.
   const manageItems = (project: TaskProjectSummary): MenuItem[] => [
-    { id: "edit", label: "Editar projeto", icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => onEdit(project) },
+    { id: "edit", label: t`Editar projeto`, icon: <Pencil size={16} aria-hidden="true" />, onSelect: () => onEdit(project) },
     {
       id: "columns",
-      label: "Gerenciar colunas",
+      label: t`Gerenciar colunas`,
       icon: <Columns3 size={16} aria-hidden="true" />,
       onSelect: () => onManageColumns(project),
     },
-    { id: "archive", label: "Arquivar projeto", icon: <Archive size={16} aria-hidden="true" />, onSelect: () => onArchive(project) },
+    { id: "archive", label: t`Arquivar projeto`, icon: <Archive size={16} aria-hidden="true" />, onSelect: () => onArchive(project) },
     {
       id: "delete",
-      label: "Excluir projeto",
+      label: t`Excluir projeto`,
       icon: <Trash2 size={16} aria-hidden="true" />,
       danger: true,
       separatorBefore: true,
@@ -76,7 +79,7 @@ export function ProjectSwitcher({
 
   return (
     <nav
-      aria-label="Projetos de tarefas"
+      aria-label={t`Projetos de tarefas`}
       className="flex items-center gap-2 overflow-x-auto pb-1 -mx-4 px-4 md:mx-0 md:px-0"
     >
       <button
@@ -92,7 +95,7 @@ export function ProjectSwitcher({
         )}
       >
         <ListChecks size={16} aria-hidden="true" />
-        Todas as tarefas
+        <Trans>Todas as tarefas</Trans>
       </button>
 
       {projects?.map((project) => {
@@ -142,20 +145,20 @@ export function ProjectSwitcher({
           )}
         >
           <Plus size={16} aria-hidden="true" />
-          <span className="hidden sm:inline">Novo projeto</span>
-          <span className="sr-only sm:hidden">Novo projeto</span>
+          <span className="hidden sm:inline"><Trans>Novo projeto</Trans></span>
+          <span className="sr-only sm:hidden"><Trans>Novo projeto</Trans></span>
         </button>
       )}
 
       {canManage && selectedProject && (
         <Menu
-          ariaLabel={`Gerenciar projeto ${selectedProject.name}`}
+          ariaLabel={t`Gerenciar projeto ${nomeProjeto}`}
           items={manageItems(selectedProject)}
           trigger={(props) => (
             <button
               type="button"
               {...props}
-              aria-label={`Gerenciar projeto ${selectedProject.name}`}
+              aria-label={t`Gerenciar projeto ${nomeProjeto}`}
               className={cn(
                 "flex items-center justify-center min-w-[44px] min-h-[44px] rounded-full transition-colors shrink-0",
                 "bg-surface-raised border border-border text-text-secondary hover:text-text-primary hover:bg-surface-overlay",
