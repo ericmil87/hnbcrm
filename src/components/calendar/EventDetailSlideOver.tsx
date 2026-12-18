@@ -26,6 +26,8 @@ import { EVENT_TYPE_LABELS, EVENT_STATUS_LABELS } from "./constants";
 import { toast } from "sonner";
 import { mutationErrorMessage } from "@/lib/errors";
 import { CALENDAR_READONLY_NOTE, canEditCalendarItem } from "@/lib/agendaPermissions";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface EventDetailSlideOverProps {
   open: boolean;
@@ -50,10 +52,10 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
     if (!eventId) return;
     try {
       await completeEvent({ eventId: eventId as Id<"calendarEvents"> });
-      toast.success("Evento concluído!");
+      toast.success(t`Evento concluído!`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível concluir o evento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível concluir o evento.`));
       console.error(error);
     }
   };
@@ -62,10 +64,10 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
     if (!eventId) return;
     try {
       await cancelEvent({ eventId: eventId as Id<"calendarEvents"> });
-      toast.success("Evento cancelado!");
+      toast.success(t`Evento cancelado!`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível cancelar o evento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível cancelar o evento.`));
       console.error(error);
     }
   };
@@ -74,11 +76,11 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
     if (!eventId) return;
     try {
       await deleteEvent({ eventId: eventId as Id<"calendarEvents"> });
-      toast.success("Evento excluído!");
+      toast.success(t`Evento excluído!`);
       setShowDeleteConfirm(false);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível excluir o evento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível excluir o evento.`));
       console.error(error);
     }
   };
@@ -92,7 +94,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
 
   if (!event) {
     return (
-      <SlideOver open={open} onClose={onClose} title="Evento">
+      <SlideOver open={open} onClose={onClose} title={t`Evento`}>
         <div className="flex justify-center py-8">
           <Spinner size="lg" />
         </div>
@@ -118,7 +120,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
 
   return (
     <>
-      <SlideOver open={open} onClose={onClose} title="Detalhes do Evento">
+      <SlideOver open={open} onClose={onClose} title={t`Detalhes do Evento`}>
         <div className="p-4 md:p-6 space-y-6">
           {/* Header */}
           <div>
@@ -145,7 +147,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
                   </div>
                 )}
                 {isAllDay && (
-                  <div className="text-xs text-text-muted">Dia inteiro</div>
+                  <div className="text-xs text-text-muted"><Trans>Dia inteiro</Trans></div>
                 )}
               </div>
             </div>
@@ -166,7 +168,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
                   rel="noopener noreferrer"
                   className="text-sm text-brand-500 hover:text-brand-400 transition-colors flex items-center gap-1"
                 >
-                  Link da reunião
+                  <Trans>Link da reunião</Trans>
                   <ExternalLink size={14} />
                 </a>
               </div>
@@ -176,7 +178,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
           {/* Description */}
           {event.description && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Descrição</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Descrição</Trans></h3>
               <p className="text-sm text-text-primary whitespace-pre-wrap">{event.description}</p>
             </div>
           )}
@@ -184,13 +186,13 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
           {/* Linked Records */}
           {(event.lead || event.contact) && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Vinculado a</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Vinculado a</Trans></h3>
               <div className="space-y-2">
                 {event.lead && (
                   <div className="flex items-center gap-2 px-3 py-2 bg-surface-raised rounded-lg border border-border">
                     <User size={16} className="text-text-muted" />
                     <div>
-                      <div className="text-xs text-text-muted">Lead</div>
+                      <div className="text-xs text-text-muted"><Trans>Lead</Trans></div>
                       <div className="text-sm font-medium text-text-primary">{event.lead.title}</div>
                     </div>
                   </div>
@@ -199,10 +201,10 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
                   <div className="flex items-center gap-2 px-3 py-2 bg-surface-raised rounded-lg border border-border">
                     <User size={16} className="text-text-muted" />
                     <div>
-                      <div className="text-xs text-text-muted">Contato</div>
+                      <div className="text-xs text-text-muted"><Trans>Contato</Trans></div>
                       <div className="text-sm font-medium text-text-primary">
                         {`${event.contact.firstName ?? ""} ${event.contact.lastName ?? ""}`.trim() ||
-                          "Contato"}
+                          t`Contato`}
                       </div>
                     </div>
                   </div>
@@ -214,7 +216,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
           {/* Assignee */}
           {event.assignee && (
             <div>
-              <h3 className="text-sm font-medium text-text-secondary mb-2">Responsável</h3>
+              <h3 className="text-sm font-medium text-text-secondary mb-2"><Trans>Responsável</Trans></h3>
               <div className="flex items-center gap-2">
                 <Avatar name={event.assignee.name} type={event.assignee.type} size="sm" />
                 <span className="text-sm text-text-primary">{event.assignee.name}</span>
@@ -227,7 +229,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
             <div>
               <h3 className="text-sm font-medium text-text-secondary mb-2 flex items-center gap-2">
                 <Users size={16} />
-                Participantes
+                <Trans>Participantes</Trans>
               </h3>
               <div className="space-y-2">
                 {event.attendeesResolved.map((attendee) => (
@@ -245,7 +247,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
             <div>
               <h3 className="text-sm font-medium text-text-secondary mb-2 flex items-center gap-2">
                 <FileText size={16} />
-                Notas
+                <Trans>Notas</Trans>
               </h3>
               <p className="text-sm text-text-primary whitespace-pre-wrap">{event.notes}</p>
             </div>
@@ -264,7 +266,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
                   onClick={handleComplete}
                 >
                   <CheckCircle2 size={16} />
-                  Concluir
+                  <Trans>Concluir</Trans>
                 </Button>
                 <Button
                   variant="ghost"
@@ -272,7 +274,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
                   onClick={handleCancel}
                 >
                   <XCircle size={16} />
-                  Cancelar
+                  <Trans>Cancelar</Trans>
                 </Button>
               </>
             )}
@@ -285,7 +287,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
               }}
             >
               <Edit size={16} />
-              Editar
+              <Trans>Editar</Trans>
             </Button>
             <Button
               variant="ghost"
@@ -293,7 +295,7 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
               onClick={() => setShowDeleteConfirm(true)}
             >
               <Trash2 size={16} />
-              Excluir
+              <Trans>Excluir</Trans>
             </Button>
           </div>
           )}
@@ -304,9 +306,9 @@ export function EventDetailSlideOver({ open, onClose, eventId, onEdit }: EventDe
         open={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={handleDelete}
-        title="Excluir Evento"
-        description="Tem certeza que deseja excluir este evento? Esta ação não pode ser desfeita."
-        confirmLabel="Excluir"
+        title={t`Excluir Evento`}
+        description={t`Tem certeza que deseja excluir este evento? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </>

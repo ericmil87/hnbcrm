@@ -1,4 +1,6 @@
 import { ChevronLeft, ChevronRight, Plus } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 import { addDays, startOfWeek } from "@/lib/agendaDates";
 import { Button } from "../ui/Button";
@@ -78,7 +80,7 @@ export function CalendarHeader({
       <div className={cn("flex items-center gap-2", showViewToggle ? "justify-between" : "justify-end")}>
         {/* View toggle pills - compact on mobile */}
         {showViewToggle && (
-        <div role="group" aria-label="Visão" className="flex gap-1 bg-surface-sunken rounded-full p-0.5 md:p-1">
+        <div role="group" aria-label={t`Visão`} className="flex gap-1 bg-surface-sunken rounded-full p-0.5 md:p-1">
           <button
             onClick={() => onViewChange("day")}
             className={cn(
@@ -88,7 +90,7 @@ export function CalendarHeader({
                 : "text-text-secondary hover:text-text-primary"
             )}
           >
-            Dia
+            <Trans>Dia</Trans>
           </button>
           <button
             onClick={() => onViewChange("week")}
@@ -99,7 +101,7 @@ export function CalendarHeader({
                 : "text-text-secondary hover:text-text-primary"
             )}
           >
-            Semana
+            <Trans>Semana</Trans>
           </button>
           <button
             onClick={() => onViewChange("month")}
@@ -110,7 +112,7 @@ export function CalendarHeader({
                 : "text-text-secondary hover:text-text-primary"
             )}
           >
-            Mês
+            <Trans>Mês</Trans>
           </button>
         </div>
         )}
@@ -118,7 +120,7 @@ export function CalendarHeader({
         {/* Right side: Hoje + Filters + Create */}
         <div className="flex items-center gap-2">
           <Button variant="secondary" size="sm" onClick={onGoToToday} className="px-2 md:px-3 min-h-[44px]">
-            Hoje
+            <Trans>Hoje</Trans>
           </Button>
           <CalendarFilters
             teamMembers={teamMembers}
@@ -130,7 +132,7 @@ export function CalendarHeader({
           {canCreate && (
             <Button onClick={onCreateEvent} size="sm" className="hidden md:flex">
               <Plus size={16} />
-              Novo evento
+              <Trans>Novo evento</Trans>
             </Button>
           )}
         </div>
@@ -141,7 +143,7 @@ export function CalendarHeader({
         <button
           onClick={onNavigatePrev}
           className="p-1.5 md:p-2 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-          aria-label="Anterior"
+          aria-label={t`Anterior`}
         >
           <ChevronLeft size={20} />
         </button>
@@ -155,7 +157,7 @@ export function CalendarHeader({
         <button
           onClick={onNavigateNext}
           className="p-1.5 md:p-2 rounded-full text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center"
-          aria-label="Próximo"
+          aria-label={t`Próximo`}
         >
           <ChevronRight size={20} />
         </button>

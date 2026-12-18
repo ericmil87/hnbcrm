@@ -14,6 +14,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { formatLocalTime, localDateKey, addDays, parseLocalDateTime } from "@/lib/agendaDates";
 import { buildEventTimes, endDateFieldValue } from "@/lib/agendaForm";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const pad2 = (n: number) => String(n).padStart(2, "0");
 
@@ -138,7 +140,7 @@ export function CalendarEventModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!title.trim()) {
-      toast.error("Título é obrigatório");
+      toast.error(t`Título é obrigatório`);
       return;
     }
 
@@ -148,8 +150,8 @@ export function CalendarEventModal({
       if (!times.ok) {
         toast.error(
           times.error === "end_before_start"
-            ? "O fim deve ser depois do início."
-            : "Informe uma data e um horário válidos."
+            ? t`O fim deve ser depois do início.`
+            : t`Informe uma data e um horário válidos.`
         );
         return;
       }
@@ -173,16 +175,16 @@ export function CalendarEventModal({
 
       if (isEdit && eventId) {
         await updateEvent({ eventId: eventId as Id<"calendarEvents">, ...eventData });
-        toast.success("Evento atualizado!");
+        toast.success(t`Evento atualizado!`);
       } else {
         await createEvent({ organizationId, ...eventData });
         track("appointment_created", { via: "manual" });
-        toast.success("Evento criado!");
+        toast.success(t`Evento criado!`);
       }
 
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar o evento."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar o evento.`));
       console.error(error);
     } finally {
       setIsSubmitting(false);
@@ -198,12 +200,12 @@ export function CalendarEventModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title={isEdit ? "Editar evento" : "Novo evento"}>
+    <Modal open={open} onClose={onClose} title={isEdit ? t`Editar evento` : t`Novo evento`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {/* Title */}
         <Input
-          label="Título"
-          placeholder="Nome do evento"
+          label={t`Título`}
+          placeholder={t`Nome do evento`}
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           required
@@ -212,7 +214,7 @@ export function CalendarEventModal({
         {/* Event Type */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Tipo
+            <Trans>Tipo</Trans>
           </label>
           <div className="flex flex-wrap gap-2">
             {Object.entries(EVENT_TYPE_LABELS).map(([type, label]) => (
@@ -236,7 +238,7 @@ export function CalendarEventModal({
         {/* Date & Time */}
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <Input
-            label="Data"
+            label={t`Data`}
             type="date"
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
@@ -245,14 +247,14 @@ export function CalendarEventModal({
           {!allDay && (
             <>
               <Input
-                label="Horário de início"
+                label={t`Horário de início`}
                 type="time"
                 value={startTime}
                 onChange={(e) => setStartTime(e.target.value)}
                 required
               />
               <Input
-                label="Horário de fim"
+                label={t`Horário de fim`}
                 type="time"
                 value={endTime}
                 onChange={(e) => setEndTime(e.target.value)}
@@ -267,7 +269,7 @@ export function CalendarEventModal({
           <div className="flex items-end gap-3">
             <div className="flex-1">
               <Input
-                label="Data de término"
+                label={t`Data de término`}
                 type="date"
                 value={endDate}
                 min={startDate || undefined}
@@ -276,7 +278,7 @@ export function CalendarEventModal({
               />
             </div>
             <Button type="button" variant="secondary" onClick={() => setEndDate("")}>
-              Mesmo dia
+              <Trans>Mesmo dia</Trans>
             </Button>
           </div>
         ) : (
@@ -290,7 +292,7 @@ export function CalendarEventModal({
                 if (start !== null) setEndDate(localDateKey(addDays(start, 1)));
               }}
             >
-              Terminar em outro dia
+              <Trans>Terminar em outro dia</Trans>
             </Button>
           )
         )}
@@ -299,20 +301,20 @@ export function CalendarEventModal({
         <Checkbox
           checked={allDay}
           onChange={(e) => setAllDay(e.target.checked)}
-          label={<span className="text-text-primary">Dia inteiro</span>}
+          label={<span className="text-text-primary"><Trans>Dia inteiro</Trans></span>}
         />
 
         {/* Description */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Descrição
+            <Trans>Descrição</Trans>
           </label>
           <textarea
             value={description}
             onChange={(e) => setDescription(e.target.value)}
             rows={3}
             className="w-full px-3.5 py-2.5 bg-surface-raised border border-border-strong rounded-field text-base md:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-            placeholder="Detalhes do evento"
+            placeholder={t`Detalhes do evento`}
           />
         </div>
 
@@ -320,14 +322,14 @@ export function CalendarEventModal({
         {leads && leads.length > 0 && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Lead vinculado
+              <Trans>Lead vinculado</Trans>
             </label>
             <select
               value={leadId}
               onChange={(e) => setLeadId(e.target.value)}
               className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm"
             >
-              <option value="">Nenhum</option>
+              <option value=""><Trans>Nenhum</Trans></option>
               {leads.map((lead) => (
                 <option key={lead._id} value={lead._id}>
                   {lead.title}
@@ -341,17 +343,17 @@ export function CalendarEventModal({
         {contacts && contacts.length > 0 && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Contato
+              <Trans>Contato</Trans>
             </label>
             <select
               value={contactId}
               onChange={(e) => setContactId(e.target.value)}
               className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm"
             >
-              <option value="">Nenhum</option>
+              <option value=""><Trans>Nenhum</Trans></option>
               {contacts.map((contact) => (
                 <option key={contact._id} value={contact._id}>
-                  {[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || "Sem nome"}
+                  {[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || t`Sem nome`}
                 </option>
               ))}
             </select>
@@ -362,14 +364,14 @@ export function CalendarEventModal({
         {teamMembers && teamMembers.length > 0 && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Responsável
+              <Trans>Responsável</Trans>
             </label>
             <select
               value={assignedTo}
               onChange={(e) => setAssignedTo(e.target.value)}
               className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm"
             >
-              <option value="">Nenhum</option>
+              <option value=""><Trans>Nenhum</Trans></option>
               {assignableMembers(teamMembers, [assignedTo]).map((member) => (
                 <option key={member._id} value={member._id}>
                   {memberLabel(member)}
@@ -383,7 +385,7 @@ export function CalendarEventModal({
         {teamMembers && teamMembers.length > 0 && (
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Participantes
+              <Trans>Participantes</Trans>
             </label>
             <div className="flex flex-wrap gap-2">
               {assignableMembers(teamMembers, attendees).map((member) => (
@@ -407,15 +409,15 @@ export function CalendarEventModal({
 
         {/* Location */}
         <Input
-          label="Local"
-          placeholder="Endereço ou sala"
+          label={t`Local`}
+          placeholder={t`Endereço ou sala`}
           value={location}
           onChange={(e) => setLocation(e.target.value)}
         />
 
         {/* Meeting URL */}
         <Input
-          label="Link da reunião"
+          label={t`Link da reunião`}
           type="url"
           placeholder="https://..."
           value={meetingUrl}
@@ -425,7 +427,7 @@ export function CalendarEventModal({
         {/* Recurrence */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Recorrência
+            <Trans>Recorrência</Trans>
           </label>
           <select
             value={recurrence}
@@ -443,24 +445,24 @@ export function CalendarEventModal({
         {/* Notes */}
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Notas
+            <Trans>Notas</Trans>
           </label>
           <textarea
             value={notes}
             onChange={(e) => setNotes(e.target.value)}
             rows={2}
             className="w-full px-3.5 py-2.5 bg-surface-raised border border-border-strong rounded-field text-base md:text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-            placeholder="Notas internas"
+            placeholder={t`Notas internas`}
           />
         </div>
 
         {/* Actions */}
         <div className="flex gap-3 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="submit" disabled={isSubmitting} className="flex-1">
-            {isSubmitting ? "Salvando..." : isEdit ? "Atualizar" : "Criar"}
+            {isSubmitting ? t`Salvando...` : isEdit ? t`Atualizar` : t`Criar`}
           </Button>
         </div>
       </form>

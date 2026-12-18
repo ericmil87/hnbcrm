@@ -1,4 +1,7 @@
 import { useState } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useAction, useQuery } from "convex/react";
 import { toast } from "sonner";
 import { AlertTriangle, Cloud, Gauge, Radio, ShieldAlert } from "lucide-react";
@@ -21,16 +24,16 @@ interface StepChannelProps {
   now: number;
 }
 
-const SESSION_LABELS: Record<string, { label: string; variant: "success" | "warning" | "error" | "default" }> = {
-  connected: { label: "Conectado", variant: "success" },
-  connecting: { label: "Conectando", variant: "warning" },
-  qr: { label: "Aguardando QR", variant: "warning" },
-  disconnected: { label: "Desconectado", variant: "error" },
-  banned: { label: "Banido", variant: "error" },
-  logged_out: { label: "Deslogado", variant: "error" },
-  temporarily_banned: { label: "Banimento temporário", variant: "error" },
-  outdated: { label: "Conexão desatualizada", variant: "error" },
-};
+const SESSION_LABELS: Record<string, { label: string; variant: "success" | "warning" | "error" | "default" }> = defineCopy(() => ({
+  connected: { label: t`Conectado`, variant: "success" },
+  connecting: { label: t`Conectando`, variant: "warning" },
+  qr: { label: t`Aguardando QR`, variant: "warning" },
+  disconnected: { label: t`Desconectado`, variant: "error" },
+  banned: { label: t`Banido`, variant: "error" },
+  logged_out: { label: t`Deslogado`, variant: "error" },
+  temporarily_banned: { label: t`Banimento temporário`, variant: "error" },
+  outdated: { label: t`Conexão desatualizada`, variant: "error" },
+}));
 
 export function StepChannel({ organizationId, draft, setDraft, locked, now }: StepChannelProps) {
   const channels = useQuery(api.channelConfigs.getChannelConfigs, { organizationId }) as
@@ -45,30 +48,30 @@ export function StepChannel({ organizationId, draft, setDraft, locked, now }: St
     <div className="space-y-6">
       <div className="grid gap-4 md:grid-cols-2">
         <Input
-          label="Nome da campanha"
+          label={t`Nome da campanha`}
           value={draft.name}
           onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
-          placeholder="Ex.: Promoção de setembro"
+          placeholder={t`Ex.: Promoção de setembro`}
           maxLength={80}
         />
         <Input
-          label="Descrição (opcional)"
+          label={t`Descrição (opcional)`}
           value={draft.description}
           onChange={(e) => setDraft((d) => ({ ...d, description: e.target.value }))}
-          placeholder="Para a equipe entender o objetivo"
+          placeholder={t`Para a equipe entender o objetivo`}
           maxLength={200}
         />
       </div>
 
       <div>
-        <p className="text-[13px] font-medium text-text-secondary mb-2">Número que vai disparar</p>
+        <p className="text-[13px] font-medium text-text-secondary mb-2"><Trans>Número que vai disparar</Trans></p>
         {channels === undefined ? (
           <div className="flex justify-center py-6">
             <Spinner />
           </div>
         ) : whatsappChannels.length === 0 ? (
           <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-text-muted">
-            Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais.
+            <Trans>Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais.</Trans>
           </div>
         ) : (
           <div className="grid gap-3 md:grid-cols-2">
@@ -121,19 +124,19 @@ export function StepChannel({ organizationId, draft, setDraft, locked, now }: St
                     <Badge variant={isBridge ? "warning" : "brand"}>
                       <span className="inline-flex items-center gap-1">
                         {isBridge ? <Radio size={11} /> : <Cloud size={11} />}
-                        {isBridge ? "WhatsApp por QR code" : "WhatsApp oficial (Meta)"}
+                        {isBridge ? t`WhatsApp por QR code` : t`WhatsApp oficial (Meta)`}
                       </span>
                     </Badge>
                     {session && <Badge variant={session.variant}>{session.label}</Badge>}
-                    {channel.status === "error" && <Badge variant="error">Erro</Badge>}
+                    {channel.status === "error" && <Badge variant="error"><Trans>Erro</Trans></Badge>}
                   </div>
                   {channel.displayPhoneNumber && (
                     <p className="text-sm text-text-secondary mt-1 tabular-nums">{channel.displayPhoneNumber}</p>
                   )}
                   <p className="text-xs text-text-muted mt-1">
                     {isBridge
-                      ? "Sem janela de 24h nem templates. Risco de banimento — limites conservadores."
-                      : "Templates aprovados pela Meta para números novos; cobrança por mensagem."}
+                      ? t`Sem janela de 24h nem templates. Risco de banimento — limites conservadores.`
+                      : t`Templates aprovados pela Meta para números novos; cobrança por mensagem.`}
                   </p>
                 </button>
               );
@@ -175,11 +178,13 @@ function ChannelHealth({
     try {
       const result = await readTier({ channelConfigId });
       setDraft((d) => ({ ...d, tierAtLaunch: result.tier }));
+      const limiteTexto = result.limit?.toLocaleString("pt-BR") ?? "";
+      const faixa = result.tier;
       toast.success(
-        result.limit ? `Limite do portfólio: ${result.limit.toLocaleString("pt-BR")} destinatários/dia` : `Limite: ${result.tier}`
+        result.limit ? t`Limite do portfólio: ${limiteTexto} destinatários/dia` : t`Limite: ${faixa}`
       );
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível ler o limite na Meta"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível ler o limite na Meta`));
     } finally {
       setReadingTier(false);
     }
@@ -189,26 +194,33 @@ function ChannelHealth({
     <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
       <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
         <Gauge size={16} className="text-brand-500" />
-        Saúde do número para campanhas
+        <Trans>Saúde do número para campanhas</Trans>
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-sm">
-        <Stat label={isBridge ? "Idade da conexão" : "Idade do canal"} value={`${ageDays} dia${ageDays > 1 ? "s" : ""}`} />
+        <Stat
+          label={isBridge ? t`Idade da conexão` : t`Idade do canal`}
+          value={ageDays > 1 ? t`${ageDays} dias` : t`${ageDays} dia`}
+        />
         {isBridge ? (
-          <Stat label="Dia de aquecimento" value={`${defaults.warmupDay}`} />
+          <Stat label={t`Dia de aquecimento`} value={`${defaults.warmupDay}`} />
         ) : (
-          <Stat label="Tier da Meta" value={draft.tierAtLaunch ?? defaults.tier ?? "não lido"} />
+          <Stat label={t`Tier da Meta`} value={draft.tierAtLaunch ?? defaults.tier ?? t`não lido`} />
         )}
-        <Stat label="Máx. seguro/dia" value={`${defaults.safe.maxPerDay}`} />
-        <Stat label="Delay seguro" value={`${defaults.safe.minDelaySec}–${defaults.safe.maxDelaySec}s`} />
+        <Stat label={t`Máx. seguro/dia`} value={`${defaults.safe.maxPerDay}`} />
+        <Stat
+          label={t`Delay seguro`}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
+          value={`${defaults.safe.minDelaySec}–${defaults.safe.maxDelaySec}s`}
+        />
       </div>
       {!isBridge && (
         <div className="flex items-center gap-2 flex-wrap">
           <Button variant="secondary" size="sm" onClick={() => void handleReadTier()} disabled={readingTier}>
             {readingTier ? <Spinner size="sm" /> : null}
-            Ler limite na Meta
+            <Trans>Ler limite na Meta</Trans>
           </Button>
           <span className="text-xs text-text-muted">
-            O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ilimitado). Sem leitura, o modo seguro assume 250.
+            <Trans>O limite é por portfólio (250 → 2.000 → 10.000 → 100.000 → ilimitado). Sem leitura, o modo seguro assume 250.</Trans>
           </span>
         </div>
       )}
@@ -216,7 +228,7 @@ function ChannelHealth({
         <div className="flex items-start gap-2 rounded-lg border border-semantic-error/40 bg-semantic-error/10 p-3 text-sm text-text-primary">
           <ShieldAlert size={16} className="shrink-0 text-semantic-error mt-0.5" />
           <div>
-            <p className="font-medium">Número recém-conectado — risco alto de banimento</p>
+            <p className="font-medium"><Trans>Número recém-conectado — risco alto de banimento</Trans></p>
             <p className="mt-0.5 text-text-secondary">{defaults.newNumberRisk}</p>
           </div>
         </div>
@@ -229,7 +241,7 @@ function ChannelHealth({
       )}
       {isBridge && (
         <p className="text-xs text-text-muted">
-          Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato.
+          <Trans>Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato.</Trans>
         </p>
       )}
     </div>

@@ -2,6 +2,7 @@ import { Link } from "react-router";
 import { AlertTriangle, Info, X } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { BannerTone, BillingBanner as BillingBannerModel } from "@/lib/billingBanner";
+import { t } from "@lingui/core/macro";
 
 const TONE: Record<BannerTone, string> = {
   error: "border-semantic-error/40 bg-semantic-error/5",
@@ -37,7 +38,7 @@ export function BillingBanner({ banner, onDismiss, className }: BillingBannerPro
         <button
           type="button"
           onClick={onDismiss}
-          aria-label="Dispensar aviso"
+          aria-label={t`Dispensar aviso`}
           className="-m-1 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-full text-text-muted hover:bg-surface-overlay coarse:h-11 coarse:w-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <X size={16} aria-hidden="true" />

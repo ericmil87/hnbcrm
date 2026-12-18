@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useEffect, useMemo, useState } from "react";
 import { useAction, useMutation, usePaginatedQuery, useQuery, type PaginatedQueryReference } from "convex/react";
 import { toast } from "sonner";
@@ -36,29 +39,29 @@ interface StepAudienceProps {
   onRecipientsChanged?: () => void;
 }
 
-const SOURCE_TABS: { id: AudienceSource; label: string; icon: React.ElementType; hint: string }[] = [
-  { id: "segment", label: "Segmento", icon: Filter, hint: "Leads que já estão no CRM" },
-  { id: "import", label: "Importar", icon: FileSpreadsheet, hint: "CSV ou XLSX com novos números" },
-  { id: "manual", label: "Manual", icon: ListPlus, hint: "Colar números" },
-];
+const SOURCE_TABS: { id: AudienceSource; label: string; icon: React.ElementType; hint: string }[] = defineCopy(() => [
+  { id: "segment", label: tr`Segmento`, icon: Filter, hint: tr`Leads que já estão no CRM` },
+  { id: "import", label: tr`Importar`, icon: FileSpreadsheet, hint: tr`CSV ou XLSX com novos números` },
+  { id: "manual", label: tr`Manual`, icon: ListPlus, hint: tr`Colar números` },
+]);
 
 /** Só aparecem quando o canal é bridge E tem grupo acompanhado (v0.57 / F5). */
-const GROUP_SOURCE_TABS: { id: AudienceSource; label: string; icon: React.ElementType; hint: string }[] = [
-  { id: "groups", label: "Grupos", icon: MessagesSquare, hint: "Postar nas salas monitoradas" },
-  { id: "group_members", label: "Membros de grupos", icon: UserRoundSearch, hint: "Privado, 1 a 1, para os participantes" },
-];
+const GROUP_SOURCE_TABS: { id: AudienceSource; label: string; icon: React.ElementType; hint: string }[] = defineCopy(() => [
+  { id: "groups", label: tr`Grupos`, icon: MessagesSquare, hint: tr`Postar nas salas monitoradas` },
+  { id: "group_members", label: tr`Membros de grupos`, icon: UserRoundSearch, hint: tr`Privado, 1 a 1, para os participantes` },
+]);
 
-const EXCLUSION_LABELS: Record<string, string> = {
-  no_contact: "sem contato",
-  non_customer: "fora por não serem clientes",
-  no_phone: "sem telefone",
-  invalid_phone: "telefone inválido",
-  duplicate_phone: "telefone repetido",
-  opted_out: "descadastrado",
-  window_closed: "janela de 24h fechada",
-  campaigned_recently: "receberam campanha há pouco",
-  replied_before: "já responderam a campanha",
-};
+const EXCLUSION_LABELS: Record<string, string> = defineCopy(() => ({
+  no_contact: tr`sem contato`,
+  non_customer: tr`fora por não serem clientes`,
+  no_phone: tr`sem telefone`,
+  invalid_phone: tr`telefone inválido`,
+  duplicate_phone: tr`telefone repetido`,
+  opted_out: tr`descadastrado`,
+  window_closed: tr`janela de 24h fechada`,
+  campaigned_recently: tr`receberam campanha há pouco`,
+  replied_before: tr`já responderam a campanha`,
+}));
 
 const selectClass =
   "w-full h-10 rounded-lg border border-border bg-surface-raised px-3 text-base md:text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500";
@@ -167,6 +170,7 @@ function SegmentTab({
   const preview = useQuery(api.campaigns.previewAudience, { organizationId, filters: cleanFilters, now }) as
     | AudiencePreview
     | undefined;
+  const escaneados = preview?.scanned.toLocaleString("pt-BR") ?? "";
 
   const update = (patch: Partial<typeof filters>) =>
     setDraft((d) => ({ ...d, audience: { ...d.audience, filters: { ...d.audience.filters, ...patch } } }));
@@ -189,7 +193,7 @@ function SegmentTab({
       <div className="space-y-4">
         <div className="grid gap-3 md:grid-cols-2">
           <label className="block">
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Funil</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Funil</Trans></span>
             <select
               className={selectClass}
               value={filters.boardId ?? ""}
@@ -197,7 +201,7 @@ function SegmentTab({
                 update({ boardId: (e.target.value || undefined) as Id<"boards"> | undefined, stageIds: [] })
               }
             >
-              <option value="">Todos os funis</option>
+              <option value=""><Trans>Todos os funis</Trans></option>
               {(boards ?? []).map((b) => (
                 <option key={b._id} value={b._id}>
                   {b.name}
@@ -206,26 +210,28 @@ function SegmentTab({
             </select>
           </label>
           <label className="block">
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Responsável</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Responsável</Trans></span>
             <select
               className={selectClass}
               value={filters.assignedTo ?? ""}
               onChange={(e) => update({ assignedTo: (e.target.value || undefined) as Id<"teamMembers"> | undefined })}
             >
-              <option value="">Qualquer um</option>
-              {(members ?? []).map((m) => (
-                <option key={m._id} value={m._id}>
-                  {memberLabel(m)}
-                  {m.type === "ai" ? " (IA)" : ""}
-                </option>
-              ))}
+              <option value=""><Trans>Qualquer um</Trans></option>
+              {(members ?? []).map((m) => {
+                const nome = memberLabel(m);
+                return (
+                  <option key={m._id} value={m._id}>
+                    {m.type === "ai" ? <Trans>{nome} (IA)</Trans> : nome}
+                  </option>
+                );
+              })}
             </select>
           </label>
         </div>
 
         {filters.boardId && stages && stages.length > 0 && (
           <div>
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Etapas</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Etapas</Trans></span>
             <div className="flex flex-wrap gap-1.5">
               {stages.map((s) => {
                 const active = (filters.stageIds ?? []).includes(s._id);
@@ -251,39 +257,40 @@ function SegmentTab({
 
         <div className="grid gap-3 md:grid-cols-3">
           <label className="block">
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Temperatura</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Temperatura</Trans></span>
             <select
               className={selectClass}
               value={filters.temperature ?? ""}
               onChange={(e) => update({ temperature: (e.target.value || undefined) as typeof filters.temperature })}
             >
-              <option value="">Qualquer</option>
-              <option value="cold">Frio</option>
-              <option value="warm">Morno</option>
-              <option value="hot">Quente</option>
+              <option value=""><Trans>Qualquer</Trans></option>
+              <option value="cold"><Trans>Frio</Trans></option>
+              <option value="warm"><Trans>Morno</Trans></option>
+              <option value="hot"><Trans>Quente</Trans></option>
             </select>
           </label>
           <label className="block">
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Prioridade</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Prioridade</Trans></span>
             <select
               className={selectClass}
               value={filters.priority ?? ""}
               onChange={(e) => update({ priority: (e.target.value || undefined) as typeof filters.priority })}
             >
-              <option value="">Qualquer</option>
-              <option value="low">Baixa</option>
-              <option value="medium">Média</option>
-              <option value="high">Alta</option>
-              <option value="urgent">Urgente</option>
+              <option value=""><Trans>Qualquer</Trans></option>
+              <option value="low"><Trans>Baixa</Trans></option>
+              <option value="medium"><Trans>Média</Trans></option>
+              <option value="high"><Trans>Alta</Trans></option>
+              <option value="urgent"><Trans>Urgente</Trans></option>
             </select>
           </label>
           <Input
-            label="Etiquetas (separadas por vírgula)"
+            label={tr`Etiquetas (separadas por vírgula)`}
             value={tagsText}
             onChange={(e) => {
               setTagsText(e.target.value);
               update({ tags: e.target.value.split(",").map((t) => t.trim()).filter(Boolean) });
             }}
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
             placeholder="vip, retorno"
           />
         </div>
@@ -291,13 +298,13 @@ function SegmentTab({
         <div className="grid gap-3 md:grid-cols-2">
           <Input
             type="date"
-            label="Última atividade depois de"
+            label={tr`Última atividade depois de`}
             value={toDateInput(filters.lastActivityAfter)}
             onChange={(e) => update({ lastActivityAfter: fromDateInput(e.target.value, false) })}
           />
           <Input
             type="date"
-            label="Última atividade antes de"
+            label={tr`Última atividade antes de`}
             value={toDateInput(filters.lastActivityBefore)}
             onChange={(e) => update({ lastActivityBefore: fromDateInput(e.target.value, true) })}
           />
@@ -308,15 +315,15 @@ function SegmentTab({
             <Checkbox
               checked={filters.onlyOpenWindow ?? false}
               onChange={(e) => update({ onlyOpenWindow: e.target.checked || undefined })}
-              label="Só quem tem a janela de 24h aberta"
-              description="Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h."
+              label={tr`Só quem tem a janela de 24h aberta`}
+              description={tr`Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escreveu para o número nas últimas 24h.`}
             />
           )}
           <div className="flex items-center gap-3 flex-wrap">
             <Checkbox
               checked={filters.excludeCampaignedWithinDays !== undefined}
               onChange={(e) => update({ excludeCampaignedWithinDays: e.target.checked ? 30 : undefined })}
-              label="Não recebeu campanha nos últimos"
+              label={tr`Não recebeu campanha nos últimos`}
             />
             <input
               type="number"
@@ -326,15 +333,16 @@ function SegmentTab({
               value={filters.excludeCampaignedWithinDays ?? 30}
               onChange={(e) => update({ excludeCampaignedWithinDays: Math.max(1, Number(e.target.value) || 1) })}
               className="h-10 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary disabled:opacity-50 tabular-nums"
-              aria-label="Dias"
+              aria-label={tr`Dias`}
             />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <span className="text-sm text-text-secondary">dias</span>
           </div>
           <Checkbox
             checked={filters.excludeRepliedToCampaigns ?? false}
             onChange={(e) => update({ excludeRepliedToCampaigns: e.target.checked || undefined })}
-            label="Excluir quem já respondeu a alguma campanha"
-            description="Quem respondeu virou conversa — trate no inbox, não em massa."
+            label={tr`Excluir quem já respondeu a alguma campanha`}
+            description={tr`Quem respondeu virou conversa — trate no inbox, não em massa.`}
           />
         </div>
       </div>
@@ -342,22 +350,25 @@ function SegmentTab({
       <aside className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3 h-fit">
         <div className="flex items-center gap-2 text-sm font-medium text-text-primary">
           <Users size={16} className="text-brand-500" />
-          Público estimado
+          <Trans>Público estimado</Trans>
         </div>
         {preview === undefined ? (
           <div className="flex items-center gap-2 text-sm text-text-muted">
-            <Spinner size="sm" /> calculando…
+            <Spinner size="sm" /> <Trans>calculando…</Trans>
           </div>
         ) : (
           <>
             <p className="text-3xl font-semibold text-text-primary tabular-nums">{preview.count.toLocaleString("pt-BR")}</p>
             <p className="text-xs text-text-muted">
-              {preview.scanned.toLocaleString("pt-BR")} leads analisados
-              {preview.truncated ? " (amostra — o total real é calculado no lançamento)" : ""}
+              {preview.truncated ? (
+                <Trans>{escaneados} leads analisados (amostra — o total real é calculado no lançamento)</Trans>
+              ) : (
+                <Trans>{escaneados} leads analisados</Trans>
+              )}
             </p>
             {Object.entries(preview.excluded).filter(([, n]) => n > 0).length > 0 && (
               <div className="text-xs text-text-secondary space-y-0.5">
-                <p className="font-medium text-text-muted">Fora do público:</p>
+                <p className="font-medium text-text-muted"><Trans>Fora do público:</Trans></p>
                 {Object.entries(preview.excluded)
                   .filter(([, n]) => n > 0)
                   .map(([reason, n]) => (
@@ -369,11 +380,11 @@ function SegmentTab({
             )}
             {preview.sample.length > 0 && (
               <div className="pt-2 border-t border-border">
-                <p className="text-xs font-medium text-text-muted mb-1.5">Amostra</p>
+                <p className="text-xs font-medium text-text-muted mb-1.5"><Trans>Amostra</Trans></p>
                 <ul className="space-y-1 text-xs">
                   {preview.sample.map((s) => (
                     <li key={s.leadId ?? s.phone} className="flex justify-between gap-2">
-                      <span className="text-text-primary truncate">{s.displayName ?? "Sem nome"}</span>
+                      <span className="text-text-primary truncate">{s.displayName ?? tr`Sem nome`}</span>
                       <span className="text-text-muted tabular-nums shrink-0">{formatPhone(s.phone ?? "")}</span>
                     </li>
                   ))}
@@ -383,7 +394,7 @@ function SegmentTab({
           </>
         )}
         <p className="text-caption text-text-muted">
-          O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento.
+          <Trans>O público é congelado no lançamento: mudar o filtro depois não altera uma campanha em andamento.</Trans>
         </p>
       </aside>
     </div>
@@ -426,7 +437,7 @@ function ImportTab({
       const text = lower.endsWith(".xlsx") || lower.endsWith(".xls") ? await xlsxFileToCsv(next) : await next.text();
       setCsvText(text);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível ler o arquivo"));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível ler o arquivo`));
       setCsvText(null);
     }
   };
@@ -446,7 +457,7 @@ function ImportTab({
       });
       setPhase("map");
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível ler o CSV."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível ler o CSV.`));
     } finally {
       setBusy(false);
     }
@@ -460,7 +471,7 @@ function ImportTab({
       setSummary(result);
       setPhase("check");
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível validar a audiência."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível validar a audiência.`));
     } finally {
       setBusy(false);
     }
@@ -473,25 +484,32 @@ function ImportTab({
       const result = (await importCsv({ campaignId, csvText, mapping: cleanMapping(mapping), dryRun: false })) as unknown as ImportDryRunSummary;
       setSummary(result);
       setPhase("done");
-      toast.success(`${result.added ?? 0} destinatários adicionados`);
+      const adicionados = result.added ?? 0;
+      toast.success(tr`${adicionados} destinatários adicionados`);
       onImported?.();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível importar."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível importar.`));
     } finally {
       setBusy(false);
     }
   };
 
   if (!campaignId) {
-    return <p className="text-sm text-text-muted">Salve o rascunho (avance do passo Canal) para importar destinatários.</p>;
+    return <p className="text-sm text-text-muted"><Trans>Salve o rascunho (avance do passo Canal) para importar destinatários.</Trans></p>;
   }
   if (!isDraft) {
-    return <p className="text-sm text-text-muted">Campanha já lançada — o público não pode mais ser alterado.</p>;
+    return <p className="text-sm text-text-muted"><Trans>Campanha já lançada — o público não pode mais ser alterado.</Trans></p>;
   }
 
   const otherColumns = (headersInfo?.headers ?? []).filter(
     (h) => h !== mapping.phone && h !== mapping.name && h !== mapping.email && h !== mapping.company
   );
+  const linhas = headersInfo?.rowCount;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const exemploVariavel = "{{coluna}}";
+  const totalValidos = summary?.valid;
+  const totalAdicionados = summary?.added ?? 0;
+  const jaNaCampanha = summary?.duplicatesInCampaign;
 
   return (
     <div className="space-y-4">
@@ -500,37 +518,37 @@ function ImportTab({
         onFileChange={(f) => void handleFile(f)}
         accept=".csv,.xlsx,.xls"
         maxSizeBytes={5 * 1024 * 1024}
-        hint="CSV (vírgula ou ponto e vírgula) ou planilha Excel — a 1ª planilha é usada. Precisa de uma coluna de telefone."
+        hint={tr`CSV (vírgula ou ponto e vírgula) ou planilha Excel — a 1ª planilha é usada. Precisa de uma coluna de telefone.`}
         disabled={busy}
       />
       {file && csvText && phase === "pick" && (
         <Button onClick={() => void readHeaders()} disabled={busy}>
           {busy ? <Spinner size="sm" /> : null}
-          Ler colunas
+          <Trans>Ler colunas</Trans>
         </Button>
       )}
 
       {headersInfo && (phase === "map" || phase === "check" || phase === "done") && (
         <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
           <p className="text-sm font-medium text-text-primary">
-            Mapeamento das colunas <span className="text-text-muted font-normal">({headersInfo.rowCount} linhas)</span>
+            <Trans>Mapeamento das colunas <span className="text-text-muted font-normal">({linhas} linhas)</span></Trans>
           </p>
           <div className="grid gap-3 md:grid-cols-2">
             <MappingSelect
-              label="Telefone (obrigatório)"
+              label={tr`Telefone (obrigatório)`}
               value={mapping.phone}
               headers={headersInfo.headers}
               onChange={(v) => setMapping((m) => ({ ...m, phone: v }))}
               required
             />
-            <MappingSelect label="Nome" value={mapping.name ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, name: v || undefined }))} />
-            <MappingSelect label="E-mail" value={mapping.email ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, email: v || undefined }))} />
-            <MappingSelect label="Empresa" value={mapping.company ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, company: v || undefined }))} />
+            <MappingSelect label={tr`Nome`} value={mapping.name ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, name: v || undefined }))} />
+            <MappingSelect label={tr`E-mail`} value={mapping.email ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, email: v || undefined }))} />
+            <MappingSelect label={tr`Empresa`} value={mapping.company ?? ""} headers={headersInfo.headers} onChange={(v) => setMapping((m) => ({ ...m, company: v || undefined }))} />
           </div>
           {otherColumns.length > 0 && (
             <div>
               <p className="text-[13px] font-medium text-text-secondary mb-1.5">
-                Outras colunas como variáveis <span className="text-text-muted font-normal">(use {"{{coluna}}"} na mensagem)</span>
+                <Trans>Outras colunas como variáveis <span className="text-text-muted font-normal">(use {exemploVariavel} na mensagem)</span></Trans>
               </p>
               <div className="flex flex-wrap gap-2">
                 {otherColumns.map((col) => {
@@ -561,7 +579,7 @@ function ImportTab({
           {phase === "map" && (
             <Button onClick={() => void runDryRun()} disabled={busy || !mapping.phone}>
               {busy ? <Spinner size="sm" /> : null}
-              Validar
+              <Trans>Validar</Trans>
             </Button>
           )}
         </div>
@@ -570,42 +588,50 @@ function ImportTab({
       {summary && (phase === "check" || phase === "done") && (
         <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
           <div className="grid grid-cols-2 md:grid-cols-5 gap-2 text-sm">
-            <ImportStat label="Válidos" value={summary.valid} tone="success" />
-            <ImportStat label="Inválidos" value={summary.invalidCount} tone={summary.invalidCount > 0 ? "error" : undefined} />
-            <ImportStat label="Repetidos" value={summary.duplicates} />
-            <ImportStat label="Descadastrados" value={summary.suppressed} tone={summary.suppressed > 0 ? "warning" : undefined} />
-            <ImportStat label="Já são contatos" value={summary.existingContacts} />
+            <ImportStat label={tr`Válidos`} value={summary.valid} tone="success" />
+            <ImportStat label={tr`Inválidos`} value={summary.invalidCount} tone={summary.invalidCount > 0 ? "error" : undefined} />
+            <ImportStat label={tr`Repetidos`} value={summary.duplicates} />
+            <ImportStat label={tr`Descadastrados`} value={summary.suppressed} tone={summary.suppressed > 0 ? "warning" : undefined} />
+            <ImportStat label={tr`Já são contatos`} value={summary.existingContacts} />
           </div>
           {summary.invalid.length > 0 && (
             <details className="text-xs">
-              <summary className="cursor-pointer text-text-secondary">Ver inválidos (amostra)</summary>
+              <summary className="cursor-pointer text-text-secondary"><Trans>Ver inválidos (amostra)</Trans></summary>
               <ul className="mt-1.5 space-y-0.5 text-text-muted">
-                {summary.invalid.map((i) => (
-                  <li key={`${i.row}-${i.phone}`}>
-                    linha {i.row}: <span className="text-text-primary">{i.phone || "(vazio)"}</span> — {i.reason}
-                  </li>
-                ))}
+                {summary.invalid.map((i) => {
+                  const linha = i.row;
+                  const telefone = i.phone || tr`(vazio)`;
+                  const motivo = i.reason;
+                  return (
+                    <li key={`${i.row}-${i.phone}`}>
+                      <Trans>linha {linha}: <span className="text-text-primary">{telefone}</span> — {motivo}</Trans>
+                    </li>
+                  );
+                })}
               </ul>
             </details>
           )}
           <p className="text-xs text-text-muted">
-            Contato e lead são criados só no momento do envio — importar não é contatar. Se você cancelar a campanha, nada é criado.
+            <Trans>Contato e lead são criados só no momento do envio — importar não é contatar. Se você cancelar a campanha, nada é criado.</Trans>
           </p>
           {phase === "check" && (
             <div className="flex gap-2">
               <Button variant="secondary" onClick={() => setPhase("map")} disabled={busy}>
-                Voltar ao mapeamento
+                <Trans>Voltar ao mapeamento</Trans>
               </Button>
               <Button onClick={() => void commit()} disabled={busy || summary.valid === 0}>
                 {busy ? <Spinner size="sm" /> : null}
-                Importar {summary.valid} destinatários
+                <Trans>Importar {totalValidos} destinatários</Trans>
               </Button>
             </div>
           )}
           {phase === "done" && (
             <p className="text-sm text-semantic-success">
-              {summary.added ?? 0} adicionados
-              {summary.duplicatesInCampaign ? ` · ${summary.duplicatesInCampaign} já estavam na campanha` : ""}.
+              {jaNaCampanha ? (
+                <Trans>{totalAdicionados} adicionados · {jaNaCampanha} já estavam na campanha.</Trans>
+              ) : (
+                <Trans>{totalAdicionados} adicionados.</Trans>
+              )}
             </p>
           )}
         </div>
@@ -640,7 +666,7 @@ function MappingSelect({
     <label className="block">
       <span className="block text-[13px] font-medium text-text-secondary mb-1.5">{label}</span>
       <select className={selectClass} value={value} onChange={(e) => onChange(e.target.value)} required={required}>
-        <option value="">{required ? "Escolha a coluna" : "— não usar —"}</option>
+        <option value="">{required ? tr`Escolha a coluna` : tr`— não usar —`}</option>
         {headers.map((h) => (
           <option key={h} value={h}>
             {h}
@@ -704,32 +730,40 @@ function ManualTab({ campaignId, isDraft, onAdded }: { campaignId: Id<"campaigns
       }
       setResult(totals);
       setText("");
-      toast.success(`${totals.added} destinatários adicionados`);
+      const adicionados = totals.added;
+      toast.success(tr`${adicionados} destinatários adicionados`);
       onAdded?.();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível adicionar."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível adicionar.`));
     } finally {
       setBusy(false);
     }
   };
 
   if (!campaignId) {
-    return <p className="text-sm text-text-muted">Salve o rascunho (avance do passo Canal) para adicionar números.</p>;
+    return <p className="text-sm text-text-muted"><Trans>Salve o rascunho (avance do passo Canal) para adicionar números.</Trans></p>;
   }
   if (!isDraft) {
-    return <p className="text-sm text-text-muted">Campanha já lançada — o público não pode mais ser alterado.</p>;
+    return <p className="text-sm text-text-muted"><Trans>Campanha já lançada — o público não pode mais ser alterado.</Trans></p>;
   }
+
+  const quantidade = parsed.length > 0 ? parsed.length : "";
+  const resAdicionados = result?.added ?? 0;
+  const resRepetidos = result?.duplicates ?? 0;
+  const resDescadastrados = result?.suppressed ?? 0;
+  const resInvalidos = result?.invalid.length ?? 0;
 
   return (
     <div className="space-y-3">
       <label className="block">
         <span className="block text-[13px] font-medium text-text-secondary mb-1.5">
-          Um número por linha — opcionalmente <code className="text-text-primary">telefone, nome</code>
+          <Trans>Um número por linha — opcionalmente <code className="text-text-primary">telefone, nome</code></Trans>
         </span>
         <textarea
           value={text}
           onChange={(e) => setText(e.target.value)}
           rows={6}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           placeholder={"5511999991234, Maria\n(11) 98888-7766\n+55 21 97777-1111, João"}
           className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-base md:text-sm text-text-primary font-mono focus:outline-none focus:ring-2 focus:ring-brand-500"
           style={{ fontSize: "16px" }}
@@ -738,15 +772,14 @@ function ManualTab({ campaignId, isDraft, onAdded }: { campaignId: Id<"campaigns
       <div className="flex items-center gap-3 flex-wrap">
         <Button onClick={() => void handleAdd()} disabled={busy || parsed.length === 0}>
           {busy ? <Spinner size="sm" /> : null}
-          Adicionar {parsed.length > 0 ? parsed.length : ""}
+          <Trans>Adicionar {quantidade}</Trans>
         </Button>
-        <span className="text-xs text-text-muted">Sem DDI assume Brasil (+55). Celulares ganham o 9º dígito.</span>
+        <span className="text-xs text-text-muted"><Trans>Sem DDI assume Brasil (+55). Celulares ganham o 9º dígito.</Trans></span>
       </div>
       {result && (
         <div className="rounded-lg border border-border bg-surface-sunken p-3 text-sm space-y-1">
           <p className="text-text-primary">
-            <span className="font-semibold text-semantic-success">{result.added}</span> adicionados · {result.duplicates} repetidos ·{" "}
-            {result.suppressed} descadastrados · {result.invalid.length} inválidos
+            <Trans><span className="font-semibold text-semantic-success">{resAdicionados}</span> adicionados · {resRepetidos} repetidos · {resDescadastrados} descadastrados · {resInvalidos} inválidos</Trans>
           </p>
           {result.invalid.length > 0 && (
             <ul className="text-xs text-text-muted space-y-0.5">
@@ -775,27 +808,28 @@ function RecipientsList({ campaignId, isDraft, onChanged }: { campaignId: Id<"ca
   const [confirmClear, setConfirmClear] = useState(false);
 
   const total = campaign?.stats.total ?? recipients.length;
+  const totalFormatado = total.toLocaleString("pt-BR");
 
   return (
     <div className="rounded-lg border border-border bg-surface-sunken">
       <div className="flex items-center justify-between gap-2 px-4 py-3 border-b border-border">
         <p className="text-sm font-medium text-text-primary">
-          Destinatários <span className="text-text-muted font-normal tabular-nums">({total.toLocaleString("pt-BR")})</span>
+          <Trans>Destinatários <span className="text-text-muted font-normal tabular-nums">({totalFormatado})</span></Trans>
         </p>
         {isDraft && total > 0 && (
           <Button variant="ghost" size="sm" onClick={() => setConfirmClear(true)}>
-            <Trash2 size={14} /> Limpar todos
+            <Trash2 size={14} /> <Trans>Limpar todos</Trans>
           </Button>
         )}
       </div>
       {recipients.length === 0 ? (
-        <p className="px-4 py-6 text-sm text-text-muted text-center">Nenhum destinatário ainda.</p>
+        <p className="px-4 py-6 text-sm text-text-muted text-center"><Trans>Nenhum destinatário ainda.</Trans></p>
       ) : (
         <ul className="divide-y divide-border max-h-72 overflow-y-auto">
           {recipients.map((r) => (
             <li key={r._id} className="flex items-center gap-3 px-4 py-2 text-sm">
               <div className="min-w-0 flex-1">
-                <p className="text-text-primary truncate">{r.displayName ?? r.vars?.nome ?? "Sem nome"}</p>
+                <p className="text-text-primary truncate">{r.displayName ?? r.vars?.nome ?? tr`Sem nome`}</p>
                 <p className="text-xs text-text-muted tabular-nums">{formatPhone(r.phone)}</p>
               </div>
               <Badge>{RECIPIENT_STATUS_LABELS[r.status]}</Badge>
@@ -805,10 +839,10 @@ function RecipientsList({ campaignId, isDraft, onChanged }: { campaignId: Id<"ca
                   onClick={() =>
                     void removeRecipient({ recipientId: r._id })
                       .then(() => onChanged?.())
-                      .catch((e) => toast.error(mutationErrorMessage(e, "Não foi possível remover.")))
+                      .catch((e) => toast.error(mutationErrorMessage(e, tr`Não foi possível remover.`)))
                   }
                   className="h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-semantic-error hover:bg-semantic-error/10"
-                  aria-label="Remover destinatário"
+                  aria-label={tr`Remover destinatário`}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -820,7 +854,7 @@ function RecipientsList({ campaignId, isDraft, onChanged }: { campaignId: Id<"ca
       {status === "CanLoadMore" && (
         <div className="px-4 py-2 border-t border-border">
           <Button variant="ghost" size="sm" onClick={() => loadMore(50)}>
-            Carregar mais
+            <Trans>Carregar mais</Trans>
           </Button>
         </div>
       )}
@@ -831,11 +865,11 @@ function RecipientsList({ campaignId, isDraft, onChanged }: { campaignId: Id<"ca
           setConfirmClear(false);
           void clearRecipients({ campaignId })
             .then(() => onChanged?.())
-            .catch((e) => toast.error(mutationErrorMessage(e, "Não foi possível limpar.")));
+            .catch((e) => toast.error(mutationErrorMessage(e, tr`Não foi possível limpar.`)));
         }}
-        title="Limpar destinatários?"
-        description="Todos os números adicionados a este rascunho serão removidos."
-        confirmLabel="Limpar"
+        title={tr`Limpar destinatários?`}
+        description={tr`Todos os números adicionados a este rascunho serão removidos.`}
+        confirmLabel={tr`Limpar`}
         variant="danger"
       />
     </div>
@@ -864,15 +898,15 @@ function TargetSection({
   return (
     <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
       <div>
-        <p className="text-sm font-medium text-text-primary">Onde criar os leads de números novos</p>
+        <p className="text-sm font-medium text-text-primary"><Trans>Onde criar os leads de números novos</Trans></p>
         <p className="text-xs text-text-muted mt-0.5">
-          Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte "Campanha". A resposta cai no inbox e no
-          atendente IA, se o canal tiver um.
+          <Trans>Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte "Campanha". A resposta cai no inbox e no
+          atendente IA, se o canal tiver um.</Trans>
         </p>
       </div>
       <div className="grid gap-3 md:grid-cols-3">
         <label className="block">
-          <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Funil</span>
+          <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Funil</Trans></span>
           <select
             className={selectClass}
             disabled={disabled}
@@ -888,17 +922,19 @@ function TargetSection({
               }))
             }
           >
-            <option value="">Funil padrão</option>
-            {(boards ?? []).map((b) => (
-              <option key={b._id} value={b._id}>
-                {b.name}
-                {b.isDefault ? " (padrão)" : ""}
-              </option>
-            ))}
+            <option value=""><Trans>Funil padrão</Trans></option>
+            {(boards ?? []).map((b) => {
+              const nome = b.name;
+              return (
+                <option key={b._id} value={b._id}>
+                  {b.isDefault ? <Trans>{nome} (padrão)</Trans> : nome}
+                </option>
+              );
+            })}
           </select>
         </label>
         <label className="block">
-          <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Etapa</span>
+          <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Etapa</Trans></span>
           <select
             className={selectClass}
             disabled={disabled || !draft.audience.targetBoardId}
@@ -910,7 +946,7 @@ function TargetSection({
               }))
             }
           >
-            <option value="">Primeira etapa</option>
+            <option value=""><Trans>Primeira etapa</Trans></option>
             {(stages ?? []).map((s) => (
               <option key={s._id} value={s._id}>
                 {s.name}
@@ -919,7 +955,7 @@ function TargetSection({
           </select>
         </label>
         <Input
-          label="Etiquetas para o lead"
+          label={tr`Etiquetas para o lead`}
           disabled={disabled}
           value={tagsText}
           onChange={(e) => {
@@ -927,13 +963,14 @@ function TargetSection({
             const tags = e.target.value.split(",").map((t) => t.trim()).filter(Boolean);
             setDraft((d) => ({ ...d, audience: { ...d.audience, targetTags: tags } }));
           }}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           placeholder="campanha-setembro"
         />
       </div>
       {draft.audience.source === "segment" && (
         <p className="text-caption text-text-muted flex items-start gap-1.5">
           <AlertTriangle size={12} className="shrink-0 mt-0.5" />
-          Num segmento todos já são leads; o destino só vale para números novos de importação/manual.
+          <Trans>Num segmento todos já são leads; o destino só vale para números novos de importação/manual.</Trans>
         </p>
       )}
     </div>

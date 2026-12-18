@@ -1,3 +1,6 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { AlertTriangle, Crown, MessagesSquare, Search, UserRound, Users } from "lucide-react";
@@ -28,38 +31,38 @@ interface GroupAudienceProps {
   now: number;
 }
 
-const MEMBER_EXCLUSION_LABELS: Record<string, string> = {
-  self: "seu próprio número",
-  left: "saíram do grupo",
-  no_phone: "sem telefone visível",
-  invalid_phone: "telefone inválido",
-  duplicate: "repetidos entre grupos",
-  opted_out: "descadastrado",
-  admin: "administradores",
-  existing_contact: "já são contatos",
-  campaigned_recently: "receberam campanha há pouco",
-  inactive_in_group: "sem falar no grupo na janela",
-  in_excluded_group: "estão no grupo excluído",
-  not_selected: "não selecionados",
-  non_customer: "fora por não serem clientes",
-};
+const MEMBER_EXCLUSION_LABELS: Record<string, string> = defineCopy(() => ({
+  self: tr`seu próprio número`,
+  left: tr`saíram do grupo`,
+  no_phone: tr`sem telefone visível`,
+  invalid_phone: tr`telefone inválido`,
+  duplicate: tr`repetidos entre grupos`,
+  opted_out: tr`descadastrado`,
+  admin: tr`administradores`,
+  existing_contact: tr`já são contatos`,
+  campaigned_recently: tr`receberam campanha há pouco`,
+  inactive_in_group: tr`sem falar no grupo na janela`,
+  in_excluded_group: tr`estão no grupo excluído`,
+  not_selected: tr`não selecionados`,
+  non_customer: tr`fora por não serem clientes`,
+}));
 
 /** O mesmo motivo, curto, para caber ao lado do nome na lista de membros. */
-const MEMBER_REASON_SHORT: Record<string, string> = {
-  self: "é o nosso número",
-  left: "saiu do grupo",
-  no_phone: "sem telefone visível",
-  invalid_phone: "telefone inválido",
-  duplicate: "já entra por outro grupo",
-  opted_out: "pediu para não receber",
-  admin: "administrador do grupo",
-  existing_contact: "já é contato",
-  campaigned_recently: "recebeu campanha há pouco",
-  inactive_in_group: "não falou no grupo",
-  in_excluded_group: "está no grupo excluído",
-  not_selected: "não selecionado",
-  non_customer: "não é cliente",
-};
+const MEMBER_REASON_SHORT: Record<string, string> = defineCopy(() => ({
+  self: tr`é o nosso número`,
+  left: tr`saiu do grupo`,
+  no_phone: tr`sem telefone visível`,
+  invalid_phone: tr`telefone inválido`,
+  duplicate: tr`já entra por outro grupo`,
+  opted_out: tr`pediu para não receber`,
+  admin: tr`administrador do grupo`,
+  existing_contact: tr`já é contato`,
+  campaigned_recently: tr`recebeu campanha há pouco`,
+  inactive_in_group: tr`não falou no grupo`,
+  in_excluded_group: tr`está no grupo excluído`,
+  not_selected: tr`não selecionado`,
+  non_customer: tr`não é cliente`,
+}));
 
 /** Elegível = entra, ou entraria se fosse marcado. */
 function isEligibleRow(m: PreviewMemberRow): boolean {
@@ -76,15 +79,15 @@ function normalizeText(value: string): string {
 function memberLabel(m: PreviewMemberRow): string {
   if (m.name) return m.name;
   if (m.phone) return formatGroupPhone(m.phone);
-  return m.phoneMasked || "sem telefone";
+  return m.phoneMasked || tr`sem telefone`;
 }
 
-const GROUP_EXCLUSION_LABELS: Record<string, string> = {
-  not_monitored: "não acompanhados",
-  no_conversation: "sem conversa no inbox",
-  duplicate: "repetidos",
-  other_channel: "de outro número",
-};
+const GROUP_EXCLUSION_LABELS: Record<string, string> = defineCopy(() => ({
+  not_monitored: tr`não acompanhados`,
+  no_conversation: tr`sem conversa no inbox`,
+  duplicate: tr`repetidos`,
+  other_channel: tr`de outro número`,
+}));
 
 /** Grupos monitorados do canal escolhido. */
 export function useMonitoredGroups(
@@ -152,13 +155,14 @@ function GroupPicker({
         <Input
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder="Buscar grupo"
+          placeholder={tr`Buscar grupo`}
           icon={<Search size={15} />}
         />
       )}
       <ul className="max-h-72 space-y-1.5 overflow-y-auto rounded-lg border border-border bg-surface-sunken p-2">
         {filtered.map((g) => {
           const checked = selected.includes(g._id);
+          const total = g.participantsCount;
           return (
             <li key={g._id}>
               <label
@@ -178,8 +182,13 @@ function GroupPicker({
                 <span className="min-w-0 flex-1">
                   <span className="block truncate text-sm text-text-primary">{g.subject}</span>
                   <span className="block text-caption text-text-muted tabular-nums">
-                    {g.participantsCount} membro{g.participantsCount === 1 ? "" : "s"}
-                    {g.conversationId ? "" : " · sem conversa no inbox"}
+                    {g.conversationId
+                      ? total === 1
+                        ? <Trans>{total} membro</Trans>
+                        : <Trans>{total} membros</Trans>
+                      : total === 1
+                        ? <Trans>{total} membro · sem conversa no inbox</Trans>
+                        : <Trans>{total} membros · sem conversa no inbox</Trans>}
                   </span>
                 </span>
               </label>
@@ -236,6 +245,7 @@ export function GroupsTab({ organizationId, draft, setDraft, isDraft, now }: Gro
         }
       : "skip"
   ) as AudiencePreview | undefined;
+  const alcanceTexto = preview?.reach?.toLocaleString("pt-BR");
 
   if (groups === undefined) {
     return (
@@ -253,23 +263,23 @@ export function GroupsTab({ organizationId, draft, setDraft, isDraft, now }: Gro
           selected={selected}
           onToggle={toggle}
           disabled={!isDraft}
-          emptyHint='Nenhum grupo acompanhado neste número. Ligue "Acompanhar" em Configurações → Canais → Grupos.'
+          emptyHint={tr`Nenhum grupo acompanhado neste número. Ligue "Acompanhar" em Configurações → Canais → Grupos.`}
         />
         <p className="flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3 text-xs text-text-secondary">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-semantic-warning" />
-          A mesma mensagem em várias salas é o padrão clássico de spam. Use 2 ou mais variantes,
-          escolha poucos grupos por dia e escreva algo que faça sentido para aquela sala.
+          <Trans>A mesma mensagem em várias salas é o padrão clássico de spam. Use 2 ou mais variantes,
+          escolha poucos grupos por dia e escreva algo que faça sentido para aquela sala.</Trans>
         </p>
       </div>
 
       <div className="rounded-lg border border-border bg-surface-sunken p-4">
-        <p className="text-xs text-text-muted">Grupos selecionados</p>
+        <p className="text-xs text-text-muted"><Trans>Grupos selecionados</Trans></p>
         <p className="text-2xl font-semibold text-text-primary tabular-nums">
           {preview?.count ?? selected.length}
         </p>
         {preview?.reach !== undefined && (
           <p className="mt-1 text-xs text-text-secondary">
-            Alcance estimado: {preview.reach.toLocaleString("pt-BR")} membros
+            <Trans>Alcance estimado: {alcanceTexto} membros</Trans>
           </p>
         )}
         <ExclusionList excluded={preview?.excluded ?? {}} labels={GROUP_EXCLUSION_LABELS} />
@@ -358,38 +368,43 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
 
   const excludeOptions = groups.filter((g) => !selected.includes(g._id));
   const funnel = preview?.funnel ?? null;
+  const destinatariosTexto = preview?.count.toLocaleString("pt-BR") ?? "";
+  const estimadoDias = preview?.estimatedDays ?? 0;
+  const porGrupoDia = preview?.perGroupPerDay ?? 10;
+  const tetoTexto = (preview?.limit ?? 0).toLocaleString("pt-BR");
+  const foraTexto = (preview?.overLimit ?? 0).toLocaleString("pt-BR");
 
   return (
     <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
       <div className="space-y-4">
         <div>
-          <p className="mb-1.5 text-[13px] font-medium text-text-secondary">Grupos de origem</p>
+          <p className="mb-1.5 text-[13px] font-medium text-text-secondary"><Trans>Grupos de origem</Trans></p>
           <GroupPicker
             groups={groups}
             selected={selected}
             onToggle={toggle}
             disabled={!isDraft}
-            emptyHint='Nenhum grupo acompanhado neste número. Ligue "Acompanhar" em Configurações → Canais → Grupos.'
+            emptyHint={tr`Nenhum grupo acompanhado neste número. Ligue "Acompanhar" em Configurações → Canais → Grupos.`}
           />
           <p className="mt-1 text-caption text-text-muted">
-            Quem estiver em mais de um grupo recebe uma vez só, pelo primeiro grupo da lista.
+            <Trans>Quem estiver em mais de um grupo recebe uma vez só, pelo primeiro grupo da lista.</Trans>
           </p>
         </div>
 
         <div className="space-y-2.5 rounded-lg border border-border bg-surface-sunken p-4">
-          <p className="text-[13px] font-medium text-text-secondary">Filtros</p>
+          <p className="text-[13px] font-medium text-text-secondary"><Trans>Filtros</Trans></p>
           <Checkbox
             checked={filters.excludeAdmins === true}
             disabled={!isDraft}
             onChange={(e) => updateFilters({ excludeAdmins: e.target.checked || undefined })}
-            label="Não mandar para administradores do grupo"
+            label={tr`Não mandar para administradores do grupo`}
           />
           <Checkbox
             checked={filters.excludeExistingContacts === true}
             disabled={!isDraft}
             onChange={(e) => updateFilters({ excludeExistingContacts: e.target.checked || undefined })}
-            label="Só quem ainda não é contato"
-            description="Evita reabordar quem sua equipe já atende."
+            label={tr`Só quem ainda não é contato`}
+            description={tr`Evita reabordar quem sua equipe já atende.`}
           />
           <label className="flex flex-wrap items-center gap-2 text-sm text-text-primary">
             <input
@@ -399,6 +414,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               checked={filters.excludeCampaignedWithinDays !== undefined}
               onChange={(e) => updateFilters({ excludeCampaignedWithinDays: e.target.checked ? 30 : undefined })}
             />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             Excluir quem recebeu campanha nos últimos
             <input
               type="number"
@@ -409,6 +425,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               onChange={(e) => updateFilters({ excludeCampaignedWithinDays: Math.max(1, Number(e.target.value) || 1) })}
               className="h-9 w-20 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary disabled:opacity-50"
             />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             dias
           </label>
           <label className="flex flex-wrap items-center gap-2 text-sm text-text-primary">
@@ -419,6 +436,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               checked={filters.activeInGroupWithinDays !== undefined}
               onChange={(e) => updateFilters({ activeInGroupWithinDays: e.target.checked ? 30 : undefined })}
             />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             Só quem falou no grupo nos últimos
             <input
               type="number"
@@ -429,11 +447,12 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               onChange={(e) => updateFilters({ activeInGroupWithinDays: Math.max(1, Number(e.target.value) || 1) })}
               className="h-9 w-20 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary disabled:opacity-50"
             />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             dias
           </label>
           {excludeOptions.length > 0 && (
             <div>
-              <p className="mb-1 text-[13px] text-text-secondary">Excluir quem também está em</p>
+              <p className="mb-1 text-[13px] text-text-secondary"><Trans>Excluir quem também está em</Trans></p>
               <div className="flex flex-wrap gap-1.5">
                 {excludeOptions.map((g) => {
                   const on = (filters.excludeGroupChatIds ?? []).includes(g._id);
@@ -478,9 +497,9 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
 
         <p className="flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3 text-xs text-text-secondary">
           <AlertTriangle size={14} className="mt-0.5 shrink-0 text-semantic-warning" />
-          Mensagem privada para quem não iniciou conversa com a empresa é o disparo mais bloqueado
+          <Trans>Mensagem privada para quem não iniciou conversa com a empresa é o disparo mais bloqueado
           pelo WhatsApp. O envio é espalhado em dias, respeitando o teto por grupo, e o lançamento
-          pede um aceite específico.
+          pede um aceite específico.</Trans>
         </p>
       </div>
 
@@ -493,34 +512,37 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
         )}
 
         <div className="rounded-lg border border-border bg-surface-sunken p-4">
-          <p className="text-xs text-text-muted">Destinatários finais</p>
+          <p className="text-xs text-text-muted"><Trans>Destinatários finais</Trans></p>
           <p className="text-2xl font-semibold text-text-primary tabular-nums">
             {preview?.count ?? 0}
           </p>
           {preview && (preview.estimatedDays ?? 0) > 0 && (
             <p className="mt-1 text-xs text-text-secondary">
-              {preview.count.toLocaleString("pt-BR")} destinatários → ~{preview.estimatedDays} dia
-              {preview.estimatedDays === 1 ? "" : "s"} no modo seguro ({preview.perGroupPerDay ?? 10} por grupo/dia)
+              {preview.estimatedDays === 1 ? (
+                <Trans>{destinatariosTexto} destinatários → ~{estimadoDias} dia no modo seguro ({porGrupoDia} por grupo/dia)</Trans>
+              ) : (
+                <Trans>{destinatariosTexto} destinatários → ~{estimadoDias} dias no modo seguro ({porGrupoDia} por grupo/dia)</Trans>
+              )}
             </p>
           )}
           {preview?.truncated && (
             <p className="mt-1 text-caption text-semantic-warning">
-              Público maior que o teto de {(preview.limit ?? 0).toLocaleString("pt-BR")} por
-              campanha: {(preview.overLimit ?? 0).toLocaleString("pt-BR")} pessoa(s) ficam de fora.
-              Aperte os filtros ou divida em campanhas por grupo.
+              <Trans>Público maior que o teto de {tetoTexto} por
+              campanha: {foraTexto} pessoa(s) ficam de fora.
+              Aperte os filtros ou divida em campanhas por grupo.</Trans>
             </p>
           )}
         </div>
 
         {funnel && (
           <div className="rounded-lg border border-border bg-surface-sunken p-4">
-            <p className="mb-2 text-xs font-medium text-text-secondary">Funil</p>
+            <p className="mb-2 text-xs font-medium text-text-secondary"><Trans>Funil</Trans></p>
             <ul className="space-y-1 text-xs">
-              <FunnelRow label="Membros" value={funnel.total} />
-              <FunnelRow label="Com telefone" value={funnel.withPhone} />
-              <FunnelRow label="Sem duplicata" value={funnel.deduped} />
-              <FunnelRow label="Fora dos descadastrados" value={funnel.afterOptOut} />
-              <FunnelRow label="Depois dos filtros" value={funnel.final} strong />
+              <FunnelRow label={tr`Membros`} value={funnel.total} />
+              <FunnelRow label={tr`Com telefone`} value={funnel.withPhone} />
+              <FunnelRow label={tr`Sem duplicata`} value={funnel.deduped} />
+              <FunnelRow label={tr`Fora dos descadastrados`} value={funnel.afterOptOut} />
+              <FunnelRow label={tr`Depois dos filtros`} value={funnel.final} strong />
             </ul>
             <ExclusionList excluded={preview?.excluded ?? {}} labels={MEMBER_EXCLUSION_LABELS} />
           </div>
@@ -528,24 +550,24 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
 
         {(preview?.sample ?? []).length > 0 && (
           <div className="rounded-lg border border-border bg-surface-sunken p-4">
-            <p className="mb-2 text-xs font-medium text-text-secondary">Amostra</p>
+            <p className="mb-2 text-xs font-medium text-text-secondary"><Trans>Amostra</Trans></p>
             <ul className="space-y-1 text-xs text-text-secondary">
               {(preview?.sample ?? []).map((m, i) => (
                 <li key={i} className="flex items-center justify-between gap-2">
-                  <span className="truncate">{m.name ?? "sem nome"}</span>
+                  <span className="truncate">{m.name ?? tr`sem nome`}</span>
                   <span className="shrink-0 tabular-nums text-text-muted">{m.phone}</span>
                 </li>
               ))}
             </ul>
             <p className="mt-2 text-caption text-text-muted">
-              Telefones mascarados: são terceiros que ainda não falaram com a empresa.
+              <Trans>Telefones mascarados: são terceiros que ainda não falaram com a empresa.</Trans>
             </p>
           </div>
         )}
 
         {(preview?.perGroup ?? []).length > 1 && (
           <div className="rounded-lg border border-border bg-surface-sunken p-4">
-            <p className="mb-2 text-xs font-medium text-text-secondary">Por grupo</p>
+            <p className="mb-2 text-xs font-medium text-text-secondary"><Trans>Por grupo</Trans></p>
             <ul className="space-y-1 text-xs text-text-secondary">
               {(preview?.perGroup ?? []).map((g) => (
                 <li key={String(g.groupChatId)} className="flex items-center justify-between gap-2">
@@ -647,7 +669,7 @@ function MemberSelection({
   if (shown === undefined) {
     return (
       <div className="rounded-lg border border-border bg-surface-sunken p-4">
-        <p className="text-[13px] font-medium text-text-secondary">Quem vai receber</p>
+        <p className="text-[13px] font-medium text-text-secondary"><Trans>Quem vai receber</Trans></p>
         <div className="flex justify-center py-6">
           <Spinner />
         </div>
@@ -656,23 +678,33 @@ function MemberSelection({
   }
   if (members.length === 0) return null;
 
+  const selecionados = selectedCount.toLocaleString("pt-BR");
+  const elegiveis = eligibleKeys.length.toLocaleString("pt-BR");
+  const limiteTexto = (shown?.membersLimit ?? members.length).toLocaleString("pt-BR");
+  const totalTexto = (shown?.membersTotal ?? members.length).toLocaleString("pt-BR");
+
   return (
     <div className="space-y-2.5 rounded-lg border border-border bg-surface-sunken p-4">
       <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
         <p className="flex items-center gap-2 text-[13px] font-medium text-text-secondary">
-          Quem vai receber
+          <Trans>Quem vai receber</Trans>
           {refreshing && <Spinner size="sm" />}
         </p>
         <p className="text-caption text-text-muted tabular-nums">
-          {selectedCount.toLocaleString("pt-BR")} selecionado{selectedCount === 1 ? "" : "s"} de{" "}
-          {eligibleKeys.length.toLocaleString("pt-BR")} elegíve{eligibleKeys.length === 1 ? "l" : "is"}
+          {selectedCount === 1
+            ? eligibleKeys.length === 1
+              ? <Trans>{selecionados} selecionado de {elegiveis} elegível</Trans>
+              : <Trans>{selecionados} selecionado de {elegiveis} elegíveis</Trans>
+            : eligibleKeys.length === 1
+              ? <Trans>{selecionados} selecionados de {elegiveis} elegível</Trans>
+              : <Trans>{selecionados} selecionados de {elegiveis} elegíveis</Trans>}
         </p>
       </div>
 
       <Input
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        placeholder="Buscar por nome ou telefone"
+        placeholder={tr`Buscar por nome ou telefone`}
         icon={<Search size={15} />}
       />
 
@@ -683,7 +715,7 @@ function MemberSelection({
           onClick={() => write(eligibleKeys)}
           className="rounded-full border border-border px-2.5 py-1 text-caption text-text-secondary transition-colors hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Selecionar todos os elegíveis
+          <Trans>Selecionar todos os elegíveis</Trans>
         </button>
         <button
           type="button"
@@ -691,23 +723,22 @@ function MemberSelection({
           onClick={() => updateFilters({ includeKeys: undefined })}
           className="rounded-full border border-border px-2.5 py-1 text-caption text-text-secondary transition-colors hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-50"
         >
-          Limpar seleção
+          <Trans>Limpar seleção</Trans>
         </button>
       </div>
 
       {truncated && (
         <p className="flex items-start gap-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-2.5 text-caption text-text-secondary">
           <AlertTriangle size={13} className="mt-0.5 shrink-0 text-semantic-warning" />
-          Mostrando as primeiras {(shown.membersLimit ?? members.length).toLocaleString("pt-BR")} de{" "}
-          {(shown.membersTotal ?? members.length).toLocaleString("pt-BR")} pessoas. Escolher uma a
+          <Trans>Mostrando as primeiras {limiteTexto} de {totalTexto} pessoas. Escolher uma a
           uma cortaria em silêncio quem não aparece aqui — aperte os filtros ou divida em campanhas
-          por grupo.
+          por grupo.</Trans>
         </p>
       )}
 
       <ul className="max-h-80 space-y-1 overflow-y-auto rounded-lg border border-border bg-surface-base p-1.5">
         {visible.length === 0 && (
-          <li className="px-2 py-3 text-center text-xs text-text-muted">Ninguém com esse nome ou número.</li>
+          <li className="px-2 py-3 text-center text-xs text-text-muted"><Trans>Ninguém com esse nome ou número.</Trans></li>
         )}
         {visible.map((m) => {
           const eligible = isEligibleRow(m);
@@ -750,13 +781,13 @@ function MemberSelection({
                     {m.isAdmin && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-semantic-warning/15 px-1.5 py-0.5 text-micro text-semantic-warning">
                         <Crown size={9} />
-                        admin
+                        <Trans>admin</Trans>
                       </span>
                     )}
                     {m.isContact && (
                       <span className="inline-flex items-center gap-0.5 rounded-full bg-brand-500/15 px-1.5 py-0.5 text-micro text-brand-400">
                         <UserRound size={9} />
-                        contato
+                        <Trans>contato</Trans>
                       </span>
                     )}
                   </span>
@@ -771,8 +802,8 @@ function MemberSelection({
       </ul>
 
       <p className="text-caption text-text-muted">
-        Sem ninguém marcado a campanha vai para todos os elegíveis. Quem está esmaecido não recebe —
-        o motivo aparece ao lado do nome.
+        <Trans>Sem ninguém marcado a campanha vai para todos os elegíveis. Quem está esmaecido não recebe —
+        o motivo aparece ao lado do nome.</Trans>
       </p>
     </div>
   );

@@ -7,6 +7,7 @@ import { capClusterColumns, clipToDay, gridHourRange, layoutOverlaps, MIN_EVENT_
 import { EventBlock } from "./EventBlock";
 import { Modal } from "../ui/Modal";
 import { formatTime } from "@/lib/format";
+import { t } from "@lingui/core/macro";
 
 interface TimeGridEvent {
   _id: string;
@@ -154,7 +155,7 @@ export function TimeGrid({
       <Modal
         open={overflowList !== null}
         onClose={() => setOverflowList(null)}
-        title="Eventos no mesmo horário"
+        title={t`Eventos no mesmo horário`}
       >
         <ul className="space-y-2">
           {overflowList?.events.map((event) => (
@@ -255,6 +256,7 @@ function TimeGridColumn({
           Math.max(gridHeight - top, 1)
         );
         const widthPct = 100 / o.columns;
+        const total = o.events.length;
         return (
           <button
             key={o.key}
@@ -267,7 +269,7 @@ function TimeGridColumn({
               left: `calc(${o.column * widthPct}% + ${pad}px)`,
               width: `calc(${widthPct}% - ${pad * 2}px)`,
             }}
-            aria-label={`Mais ${o.events.length} eventos neste horário`}
+            aria-label={t`Mais ${total} eventos neste horário`}
           >
             +{o.events.length}
           </button>
