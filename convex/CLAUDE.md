@@ -4,7 +4,7 @@ Deployments, commands, ops: root `CLAUDE.md` + `docs/architecture/ops-dev-prod.m
 
 ## Where things live (when the name does not say it)
 - `schema.ts` is the source of truth for tables and indexes (`by_organization…` first; child tables index by parent). `auth.ts` = Password provider only (never add `Anonymous`); `convex.config.ts` registers components; `crons.ts` all scheduled jobs; `http.ts` wires routes, `router.ts` is REST `/api/v1/*`.
-- Pure logic and shared cores: `lib/*.ts` (no `ctx`, tested directly; a cycle between modules breaks the build). Registered functions in `<module>.ts` stay thin. Cross-module triggers: `ctx.scheduler.runAfter(0, internal.…)`.
+- Pure helpers and shared cores: `lib/*.ts` (helpers take no `ctx`, cores take `ctx` and run in the caller's transaction; tested directly; a cycle between modules breaks the build). Registered functions in `<module>.ts` stay thin. Cross-module triggers: `ctx.scheduler.runAfter(0, internal.…)`, except webhooks (`scheduleWebhookEvent`) and notification e-mail/push (`createNotification`).
 - Ops: `ops*.ts` (`internal*`, `dryRun`). Build guards: `convex/**/*.test.ts` named `*Port.test.ts` / `routerPermissions.test.ts` / `agentToolSecurity.test.ts` / `webhookDispatchPort.test.ts` — read the failure message, never delete them.
 - User-facing errors: `ConvexError` with PT-BR text.
 
@@ -38,7 +38,7 @@ const m3 = await requirePermission(ctx, args.organizationId, "leads", "edit_own"
 1. `activities`: `ctx.db.insert("activities", { organizationId, leadId, type, actorId, actorType, content, metadata, createdAt })`.
 2. `auditLogs`: `ctx.db.insert("auditLogs", { organizationId, entityType, entityId, action, actorId, actorType, changes: { before, after }, description: buildAuditDescription({...}), severity, createdAt })`.
 3. Webhook: `await scheduleWebhookEvent(ctx, { organizationId, event: "entity.action", payload })` (`lib/webhookDispatch.ts`; never schedule the action directly).
-4. E-mail: `ctx.scheduler.runAfter(0, internal.email.dispatchNotification, { organizationId, recipientMemberId, eventType, templateData })`.
+4. Notification (bell, e-mail, push): `createNotification(...)` + `dispatchNotificationChannels` (`lib/notificationChannels.ts`); never schedule `internal.email.dispatchNotification` or push directly.
 
 ## REST route (`router.ts`)
 ```typescript
