@@ -28450,6 +28450,7 @@ msgstr "Your account is in read-only mode"
 msgid "Sua conta tem mais de uma Página. Escolha o que conectar ao HNBCRM."
 msgstr "Your account has more than one Page. Choose which to connect to HNBCRM."
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "Sua empresa"
 msgstr "Your business"
@@ -28469,6 +28470,10 @@ msgstr "Your current choice: decline."
 #: src/lib/onboardingApplyView.ts
 msgid "Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações."
 msgstr "Your AI replies on its own, 24/7. It calls you when it doesn't know or when the customer asks for a person. You can change this in Settings."
+
+#: src/components/campaigns/WhatsAppPreview.tsx
+msgid "Sua mensagem aparece aqui…"
+msgstr ""
 
 #: src/components/onboarding-chat/DraftPreviewPanel.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx

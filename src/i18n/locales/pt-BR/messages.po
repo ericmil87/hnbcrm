@@ -28450,6 +28450,7 @@ msgstr "Sua conta está em modo leitura"
 msgid "Sua conta tem mais de uma Página. Escolha o que conectar ao HNBCRM."
 msgstr "Sua conta tem mais de uma Página. Escolha o que conectar ao HNBCRM."
 
+#: src/components/campaigns/CampaignWizard.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "Sua empresa"
 msgstr "Sua empresa"
@@ -28469,6 +28470,10 @@ msgstr "Sua escolha atual: recusar."
 #: src/lib/onboardingApplyView.ts
 msgid "Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações."
 msgstr "Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações."
+
+#: src/components/campaigns/WhatsAppPreview.tsx
+msgid "Sua mensagem aparece aqui…"
+msgstr "Sua mensagem aparece aqui…"
 
 #: src/components/onboarding-chat/DraftPreviewPanel.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx
