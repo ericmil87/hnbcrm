@@ -3031,6 +3031,10 @@ msgstr "Abrir contato"
 msgid "Abrir contato de {groupSenderName}"
 msgstr "Abrir contato de {groupSenderName}"
 
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+#: src/components/agenda/detail/ReminderHistory.tsx
+#: src/components/agenda/detail/useCustomerNotice.tsx
+#: src/components/agenda/detail/useCustomerNotice.tsx
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/groups/posts/GroupPostDetail.tsx
@@ -3410,6 +3414,10 @@ msgstr "Adicionar descrição…"
 msgid "Adicionar Documento"
 msgstr "Adicionar Documento"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Adicionar equipamento"
+msgstr "Adicionar equipamento"
+
 #: src/components/forms/builder/StepManager.tsx
 #: src/components/funnel/AddStageColumn.tsx
 #: src/components/ManageStagesModal.tsx
@@ -3489,6 +3497,18 @@ msgstr "Adicionar origem do lead"
 #: src/components/onboarding/v2/StepTeam.tsx
 msgid "Adicionar outra pessoa"
 msgstr "Adicionar outra pessoa"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Adicionar profissional"
+msgstr "Adicionar profissional"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Adicionar sala"
+msgstr "Adicionar sala"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Adicionar serviço"
+msgstr "Adicionar serviço"
 
 #: src/components/tasks/SubtasksSection.tsx
 msgid "Adicionar subtarefa"
@@ -3585,6 +3605,11 @@ msgstr "Agências"
 #: src/lib/vocab.ts
 msgid "Agenda"
 msgstr "Agenda"
+
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+msgid "Agenda criada"
+msgstr "Agenda criada"
 
 #: src/components/settings/ExternalAgendaSection.tsx
 msgid "Agenda externa"
@@ -3713,6 +3738,10 @@ msgstr "Agentes de IA operam via <0>chave de integração</0> para automações 
 #: src/lib/groupDisplay.ts
 msgid "agora"
 msgstr "agora"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Agora não"
+msgstr "Agora não"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Agrupadas, quando a IA não está no comando"
@@ -5342,6 +5371,10 @@ msgstr "Aviso sobre materiais"
 msgid "Avisos"
 msgstr "Avisos"
 
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "Avisos ao cliente"
+msgstr "Avisos ao cliente"
+
 #: src/lib/vocab.ts
 msgid "avisos automáticos para outros sistemas"
 msgstr "avisos automáticos para outros sistemas"
@@ -6729,6 +6762,10 @@ msgstr "Cliente chama"
 msgid "Cliente de retorno"
 msgstr "Cliente de retorno"
 
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Cliente lembrado pelo {canal} ({what}) em {when}"
+msgstr "Cliente lembrado pelo {canal} ({what}) em {when}"
+
 #: src/components/landing/dayInTheLife.ts
 msgid "Cliente manda áudio fora do horário"
 msgstr "Cliente manda áudio fora do horário"
@@ -6740,6 +6777,14 @@ msgstr "Cliente não avisado ({ev})"
 #: src/lib/customerNoticeUi.ts
 msgid "Cliente não avisado ({ev}): {motivo}"
 msgstr "Cliente não avisado ({ev}): {motivo}"
+
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Cliente não lembrado ({what})"
+msgstr "Cliente não lembrado ({what})"
+
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Cliente não lembrado ({what}): {motivo}"
+msgstr "Cliente não lembrado ({what}): {motivo}"
 
 #: src/lib/contactRelationUi.ts
 msgid "Cliente ou lead"
@@ -8107,6 +8152,8 @@ msgstr "Conteúdo compartilhado"
 msgid "Conteúdo CSV"
 msgstr "Conteúdo CSV"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/auth/EmailEntryCard.tsx
 #: src/components/campaigns/CampaignWizard.tsx
 #: src/components/layout/AuthLayout.tsx
@@ -8122,6 +8169,10 @@ msgstr "Continuar"
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Continuar a configuração"
 msgstr "Continuar a configuração"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Continuar ajustando"
+msgstr "Continuar ajustando"
 
 #: src/components/settings/billing/OverageCard.tsx
 msgid "Continuar atendendo com a IA e cobrar o excedente"
@@ -8981,6 +9032,10 @@ msgstr "Criar leads dos selecionados ({semLead})"
 msgid "Criar meu atendente"
 msgstr "Criar meu atendente"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Criar minha agenda"
+msgstr "Criar minha agenda"
+
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Criar no meu servidor"
 msgstr "Criar no meu servidor"
@@ -9599,6 +9654,10 @@ msgstr "Descartar"
 msgid "Descartar alterações"
 msgstr "Descartar alterações"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Descartar e sair"
+msgstr "Descartar e sair"
+
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Descartar gravação"
 msgstr "Descartar gravação"
@@ -9606,6 +9665,10 @@ msgstr "Descartar gravação"
 #: src/components/inbox/VoiceRecorder.tsx
 msgid "Descartar nota de voz"
 msgstr "Descartar nota de voz"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Descartar o que você ajustou?"
+msgstr "Descartar o que você ajustou?"
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Descartar resposta sugerida"
@@ -9747,6 +9810,8 @@ msgstr "Desfazendo a importação…"
 msgid "Desfazendo…"
 msgstr "Desfazendo…"
 
+#: src/components/agenda/detail/useCustomerNotice.tsx
+#: src/components/agenda/detail/useCustomerNotice.tsx
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
@@ -9776,6 +9841,10 @@ msgstr "Desfazer desfecho?"
 #: src/components/settings/DataSection.tsx
 msgid "Desfazer importação"
 msgstr "Desfazer importação"
+
+#: src/components/agenda/detail/useCustomerNotice.tsx
+msgid "Desfazer mesmo assim"
+msgstr "Desfazer mesmo assim"
 
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Desfecho desfeito — lead voltou para \"{nomeEtapa}\""
@@ -11206,6 +11275,10 @@ msgstr "Enviando"
 msgid "Enviando aviso ao cliente ({ev})…"
 msgstr "Enviando aviso ao cliente ({ev})…"
 
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Enviando lembrete ao cliente ({tipo})…"
+msgstr "Enviando lembrete ao cliente ({tipo})…"
+
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 #: src/components/onboarding-chat/OnboardingConversationController.tsx
 msgid "Enviando o arquivo…"
@@ -11442,6 +11515,10 @@ msgstr "equipamento"
 msgid "Equipamento"
 msgstr "Equipamento"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Equipamento {n}"
+msgstr "Equipamento {n}"
+
 #: src/lib/vocab.ts
 msgid "Equipamento arquivado"
 msgstr "Equipamento arquivado"
@@ -11457,6 +11534,10 @@ msgstr "Equipamento reativado"
 #: src/lib/vocab.ts
 msgid "equipamentos"
 msgstr "equipamentos"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Equipamentos"
+msgstr "Equipamentos"
 
 #: src/components/central/departmentIcons.tsx
 #: src/components/inbox/MessageBubble.tsx
@@ -11501,6 +11582,10 @@ msgstr "Erro"
 #: src/pages/NotFoundPage.tsx
 msgid "Erro 404"
 msgstr "Erro 404"
+
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+msgid "erro ao salvar"
+msgstr "erro ao salvar"
 
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
@@ -11587,6 +11672,10 @@ msgstr "Escolha o período e gere o resumo do que aconteceu na sala."
 msgid "Escolha o que fazer"
 msgstr "Escolha o que fazer"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Escolha o que mais se parece com o seu negócio. Preparamos salas, profissionais, serviços e horários para você ajustar no próximo passo."
+msgstr "Escolha o que mais se parece com o seu negócio. Preparamos salas, profissionais, serviços e horários para você ajustar no próximo passo."
+
 #: src/lib/onboardingWizard.ts
 msgid "Escolha o segmento do seu negócio"
 msgstr "Escolha o segmento do seu negócio"
@@ -11637,6 +11726,10 @@ msgstr "Escolha pelo menos um dia da semana"
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Escolha pelo menos um grupo"
 msgstr "Escolha pelo menos um grupo"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Escolha quanto a IA decide sozinha na agenda. Você pode mudar isso quando quiser em Configurações › Sugestões e IA."
+msgstr "Escolha quanto a IA decide sozinha na agenda. Você pode mudar isso quando quiser em Configurações › Sugestões e IA."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Escolha um atalho. Tocar de novo no atalho atual apaga os ajustes por tipo de \"Personalizar\". O sino sempre registra o que precisa de você."
@@ -12106,6 +12199,10 @@ msgstr "Este link não vale mais. Entre no HNBCRM e ajuste em Configurações �
 #: src/lib/auditUtils.ts
 msgid "Este Mês"
 msgstr "Este Mês"
+
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+msgid "Este modelo já foi aplicado nesta agenda, então nada foi criado de novo. Para mudar salas, profissionais e serviços, use Configurações › Salas e profissionais e Serviços."
+msgstr "Este modelo já foi aplicado nesta agenda, então nada foi criado de novo. Para mudar salas, profissionais e serviços, use Configurações › Salas e profissionais e Serviços."
 
 #: src/lib/voiceRecordingFormat.ts
 msgid "Este navegador gravou o áudio num formato que não conseguimos enviar. Tente pelo Safari ou pelo Chrome atualizados."
@@ -13401,6 +13498,7 @@ msgid "fechar"
 msgstr "fechar"
 
 #: src/components/agenda/AgendaSheet.tsx
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/groups/GroupMediaPolicyModal.tsx
@@ -14745,6 +14843,10 @@ msgstr "Horário de atendimento"
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Horário de fim"
 msgstr "Horário de fim"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Horário de funcionamento"
+msgstr "Horário de funcionamento"
 
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Horário de início"
@@ -16220,9 +16322,21 @@ msgstr "Lembrete adiado por 1 h"
 msgid "Lembrete antecipado"
 msgstr "Lembrete antecipado"
 
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "lembrete antes do horário"
+msgstr "lembrete antes do horário"
+
 #: src/lib/notificationPrefsUi.ts
 msgid "Lembrete antes do vencimento de uma tarefa sua"
 msgstr "Lembrete antes do vencimento de uma tarefa sua"
+
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "lembrete da véspera"
+msgstr "lembrete da véspera"
+
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Lembrete não entregue ao cliente ({tipo}) em {when}"
+msgstr "Lembrete não entregue ao cliente ({tipo}) em {when}"
 
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
 msgid "Lembrete salvo"
@@ -16236,6 +16350,10 @@ msgstr "Lembrete: {snoozedText}"
 #: src/components/TasksPage.tsx
 msgid "Lembretes"
 msgstr "Lembretes"
+
+#: src/components/agenda/detail/ReminderHistory.tsx
+msgid "Lembretes ao cliente"
+msgstr "Lembretes ao cliente"
 
 #: src/components/inbox/GroupSummaryModal.tsx
 msgid "Lendo a conversa…"
@@ -16790,6 +16908,11 @@ msgstr "Mais ações"
 #: src/components/tasks/detail/TaskActionsBar.tsx
 msgid "Mais ações da tarefa"
 msgstr "Mais ações da tarefa"
+
+#: src/components/agenda/detail/AppointmentDetailView.tsx
+#: src/components/agenda/detail/AppointmentDetailView.tsx
+msgid "Mais ações do horário"
+msgstr "Mais ações do horário"
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Mais caloroso"
@@ -17573,6 +17696,10 @@ msgstr "Mínimo"
 msgid "Minimo 8 caracteres"
 msgstr "Minimo 8 caracteres"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Minutos"
+msgstr "Minutos"
+
 #: src/lib/celebrations.ts
 msgid "Missão cumprida"
 msgstr "Missão cumprida"
@@ -18024,6 +18151,10 @@ msgstr "Nada deste grupo nos avisos mais recentes"
 msgid "Nada é cancelado."
 msgstr "Nada é cancelado."
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Nada é marcado ainda: isto só cria a estrutura da agenda. Você muda tudo depois em Configurações."
+msgstr "Nada é marcado ainda: isto só cria a estrutura da agenda. Você muda tudo depois em Configurações."
+
 #: src/lib/vocab.ts
 msgid "Nada encontrado"
 msgstr "Nada encontrado"
@@ -18099,6 +18230,11 @@ msgstr "Não atribuído"
 #: src/components/ViewSelector.tsx
 msgid "Não atribuídos"
 msgstr "Não atribuídos"
+
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "Não avisar desta vez"
+msgstr "Não avisar desta vez"
 
 #: src/components/onboarding-chat/blocks/CartaoContaBlock.tsx
 msgid "Não chegou? Confira o spam ou reenvie."
@@ -18718,6 +18854,10 @@ msgstr "Não foi possível copiar. Copie manualmente."
 msgid "Não foi possível copiar. Selecione a senha e copie manualmente."
 msgstr "Não foi possível copiar. Selecione a senha e copie manualmente."
 
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+msgid "Não foi possível criar a agenda."
+msgstr "Não foi possível criar a agenda."
+
 #: src/components/settings/advanced/ApiKeysPanel.tsx
 #: src/components/team/MemberDetailSlideOver.tsx
 msgid "Não foi possível criar a chave de integração."
@@ -19302,6 +19442,10 @@ msgstr "Não foi possível pedir para a IA executar."
 msgid "Não foi possível pedir uma nova versão. Tente de novo."
 msgstr "Não foi possível pedir uma nova versão. Tente de novo."
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Não foi possível preparar este modelo. Tente de novo."
+msgstr "Não foi possível preparar este modelo. Tente de novo."
+
 #: src/components/forms/builder/PublishDialog.tsx
 msgid "Não foi possível publicar o formulário."
 msgstr "Não foi possível publicar o formulário."
@@ -19709,6 +19853,10 @@ msgstr "Não foi possível verificar agora — a conversa será criada sem confi
 msgid "Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta."
 msgstr "Não foi possível verificar o e-mail agora. Escolha abaixo se já tem conta."
 
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "Não foi possível verificar se o cliente será avisado."
+msgstr "Não foi possível verificar se o cliente será avisado."
+
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Não foi possível vincular o contato."
 msgstr "Não foi possível vincular o contato."
@@ -19716,6 +19864,10 @@ msgstr "Não foi possível vincular o contato."
 #: src/lib/followUp.ts
 msgid "não há atendente IA ativo para este canal"
 msgstr "não há atendente IA ativo para este canal"
+
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "não há como enviar agora"
+msgstr "não há como enviar agora"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/lib/phoneContactsTriage.ts
@@ -21479,6 +21631,19 @@ msgstr "O cliente manda o print e a IA lê. Quem confirma o pagamento é você."
 #: src/lib/followUp.ts
 msgid "o cliente não respondeu aos follow-ups anteriores"
 msgstr "o cliente não respondeu aos follow-ups anteriores"
+
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "O cliente não será avisado desta vez."
+msgstr "O cliente não será avisado desta vez."
+
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "O cliente não será avisado: {motivo}."
+msgstr "O cliente não será avisado: {motivo}."
+
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "O cliente será avisado pelo {canal} com uma mensagem automática."
+msgstr "O cliente será avisado pelo {canal} com uma mensagem automática."
 
 #: src/components/landing/manifestoCopy.ts
 msgid "O código do HNBCRM é aberto, com licença MIT. Qualquer pessoa pode ler, auditar, rodar no próprio servidor e adaptar. Cada mudança fica num histórico público, escrito em português."
@@ -23270,6 +23435,10 @@ msgstr "Passo {passoAtual} de {totalPassos} · {nomePassoAtual}"
 msgid "Passos da configuração inicial"
 msgstr "Passos da configuração inicial"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Passos do assistente"
+msgstr "Passos do assistente"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausa (min)"
 msgstr "Pausa (min)"
@@ -23773,6 +23942,10 @@ msgstr "pessoas"
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "Pessoas"
 msgstr "Pessoas"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Pessoas ao mesmo tempo"
+msgstr "Pessoas ao mesmo tempo"
 
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Pessoas atendidas pela IA por mês"
@@ -24388,6 +24561,10 @@ msgstr "Produtos, preços e regras que o atendente IA já conhece."
 msgid "profissionais"
 msgstr "profissionais"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Profissionais"
+msgstr "Profissionais"
+
 #: src/lib/vocab.ts
 msgid "profissional"
 msgstr "profissional"
@@ -24395,6 +24572,10 @@ msgstr "profissional"
 #: src/lib/vocab.ts
 msgid "Profissional"
 msgstr "Profissional"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Profissional {n}"
+msgstr "Profissional {n}"
 
 #: src/lib/vocab.ts
 msgid "Profissional arquivado"
@@ -25800,6 +25981,7 @@ msgstr "Remover"
 msgid "Remover {name}"
 msgstr "Remover {name}"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/notifications/MyDevicesList.tsx
 msgid "Remover {nome}"
 msgstr "Remover {nome}"
@@ -25905,6 +26087,10 @@ msgstr "Remover reação {emoji}"
 #: src/components/leads/LeadsBulkActionBar.tsx
 msgid "Remover responsável"
 msgstr "Remover responsável"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Remover serviço {nome}"
+msgstr "Remover serviço {nome}"
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Remover tag {tag}"
@@ -26311,6 +26497,7 @@ msgstr "Resultado mais recente"
 msgid "Resuma as métricas do mês"
 msgstr "Resuma as métricas do mês"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Resumo"
 msgstr "Resumo"
@@ -26637,6 +26824,10 @@ msgstr "sala"
 msgid "Sala"
 msgstr "Sala"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Sala {n}"
+msgstr "Sala {n}"
+
 #: src/lib/vocab.ts
 msgid "Sala aberta"
 msgstr "Sala aberta"
@@ -26660,6 +26851,10 @@ msgstr "Sala reativada"
 #: src/lib/vocab.ts
 msgid "salas"
 msgstr "salas"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Salas"
+msgstr "Salas"
 
 #: src/lib/vocab.ts
 #: src/lib/vocab.ts
@@ -27610,6 +27805,10 @@ msgstr "serviço"
 msgid "Serviço"
 msgstr "Serviço"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Serviço {n}"
+msgstr "Serviço {n}"
+
 #: src/lib/vocab.ts
 msgid "Serviço ou recurso indisponível"
 msgstr "Serviço ou recurso indisponível"
@@ -27622,6 +27821,7 @@ msgstr "Serviço que a IA não marca"
 msgid "serviços"
 msgstr "serviços"
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/lib/vocab.ts
 msgid "Serviços"
 msgstr "Serviços"
@@ -28233,6 +28433,10 @@ msgstr "Sticker"
 #: src/lib/metaSpecialMessage.ts
 msgid "Story expirado"
 msgstr "Story expirado"
+
+#: src/components/agenda/onboarding/AgendaSetupWizard.tsx
+msgid "Sua agenda foi criada, mas a escolha de como a IA participa não foi salva ({motivo}). Ajuste em Configurações › Sugestões e IA."
+msgstr "Sua agenda foi criada, mas a escolha de como a IA participa não foi salva ({motivo}). Ajuste em Configurações › Sugestões e IA."
 
 #: src/components/settings/billing/BillingPanelView.tsx
 msgid "Sua conta ainda não tem um plano"
@@ -30193,6 +30397,10 @@ msgstr "Uma publicação só pode ir para grupos que o CRM acompanha. Comece a a
 msgid "Uma sala comum atende 1 pessoa por vez. Se esta comporta mais, coloque aqui: com 2, duas pessoas marcam o mesmo horário (por exemplo, um casal na sala dupla) e só então o horário fica cheio."
 msgstr "Uma sala comum atende 1 pessoa por vez. Se esta comporta mais, coloque aqui: com 2, duas pessoas marcam o mesmo horário (por exemplo, um casal na sala dupla) e só então o horário fica cheio."
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Uma sala que atende 2 pessoas ao mesmo tempo (um casal, por exemplo) tem <0>2</0> em “Pessoas ao mesmo tempo”."
+msgstr "Uma sala que atende 2 pessoas ao mesmo tempo (um casal, por exemplo) tem <0>2</0> em “Pessoas ao mesmo tempo”."
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Uma semana de ajustes"
 msgstr "Uma semana de ajustes"
@@ -30507,6 +30715,10 @@ msgstr "Vale para os avisos no aparelho de todos: chegam sem o texto da mensagem
 msgid "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 msgstr "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
+msgstr "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Vale para todos os produtos de IA; cada um pode sobrescrever em \"Modelo e rota por produto\". O fallback assume automaticamente em caso de quota esgotada ou instabilidade do provider primário."
 msgstr "Vale para todos os produtos de IA; cada um pode sobrescrever em \"Modelo e rota por produto\". O fallback assume automaticamente em caso de quota esgotada ou instabilidade do provider primário."
@@ -30623,6 +30835,10 @@ msgstr "Valor padrão"
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Valor pré-preenchido"
 msgstr "Valor pré-preenchido"
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Vamos criar"
+msgstr "Vamos criar"
 
 #: src/components/onboarding-chat/OnboardingChatPage.tsx
 msgid "Vamos criar outra empresa, separada da que você já tem. {textoTeste}"
@@ -31047,6 +31263,10 @@ msgstr "Verificando no WhatsApp…"
 msgid "Verificando número…"
 msgstr "Verificando número…"
 
+#: src/components/agenda/detail/CustomerNoticeLine.tsx
+msgid "Verificando se o cliente será avisado…"
+msgstr "Verificando se o cliente será avisado…"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Verificar se o número tem WhatsApp antes de enviar"
 msgstr "Verificar se o número tem WhatsApp antes de enviar"
@@ -31271,6 +31491,10 @@ msgstr "Você liga se quiser"
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "Você mudou algo depois de montar. A IA ainda usa a versão anterior."
 msgstr "Você mudou algo depois de montar. A IA ainda usa a versão anterior."
+
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+msgid "Você mudou algo no assistente e ainda não criou a agenda. Se sair agora, essas mudanças se perdem."
+msgstr "Você mudou algo no assistente e ainda não criou a agenda. Se sair agora, essas mudanças se perdem."
 
 #: src/lib/subscriptionManagement.ts
 msgid "Você não concluiu o cadastro do cartão. Nada foi cobrado."
@@ -31533,6 +31757,10 @@ msgstr "Volta para a conversa de onde parou."
 msgid "Voltando…"
 msgstr "Voltando…"
 
+#: src/components/agenda/detail/useCustomerNotice.tsx
+#: src/components/agenda/detail/useCustomerNotice.tsx
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+#: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 #: src/components/campaigns/CampaignWizard.tsx
 #: src/components/forms/FormAnalyticsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
