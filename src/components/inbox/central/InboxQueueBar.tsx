@@ -4,6 +4,7 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { hexAlpha } from "./centralMeta";
+import { t } from "@lingui/core/macro";
 
 /** Fila escolhida no inbox: "all" | "mine" | "none" (sem departamento) | id do departamento. */
 export type QueueSelection = "all" | "mine" | "none" | Id<"departments">;
@@ -80,7 +81,7 @@ function QueueChip({ active, onClick, color, icon, label, count, unread }: ChipP
             unread && unread > 0 ? "text-brand-500 font-semibold" : "text-text-muted"
           )}
           aria-label={
-            unread && unread > 0 ? `${count} abertas, ${unread} não lidas` : `${count} abertas`
+            unread && unread > 0 ? t`${count} abertas, ${unread} não lidas` : t`${count} abertas`
           }
         >
           {countLabel(count)}
@@ -125,25 +126,25 @@ export function InboxQueueBar({
   return (
     <div className="space-y-1.5">
       {showDepartments && (
-        <div role="group" aria-label="Filas de atendimento" className={rowClass}>
+        <div role="group" aria-label={t`Filas de atendimento`} className={rowClass}>
           <QueueChip
             active={value.queue === "all"}
             onClick={() => setQueue("all")}
             icon={<InboxIcon size={12} aria-hidden />}
-            label="Todas"
+            label={t`Todas`}
           />
           <QueueChip
             active={value.queue === "mine"}
             onClick={() => setQueue("mine")}
             icon={<UserRound size={12} aria-hidden />}
-            label="Minhas"
+            label={t`Minhas`}
             count={queues.mineCount}
           />
           <QueueChip
             active={value.queue === "none"}
             onClick={() => setQueue("none")}
             icon={<CircleDashed size={12} aria-hidden />}
-            label="Sem departamento"
+            label={t`Sem departamento`}
             count={queues.noDepartmentCount}
           />
           {departments.length > 0 && <span className="shrink-0 h-4 w-px bg-border-strong mx-0.5" />}
@@ -161,12 +162,12 @@ export function InboxQueueBar({
         </div>
       )}
       {units.length > 0 && (
-        <div role="group" aria-label="Filtrar por unidade" className={rowClass}>
+        <div role="group" aria-label={t`Filtrar por unidade`} className={rowClass}>
           <Building2 size={13} className="shrink-0 text-text-muted" aria-hidden />
           <QueueChip
             active={value.unitId === null}
             onClick={() => onChange({ ...value, unitId: null })}
-            label="Todas as unidades"
+            label={t`Todas as unidades`}
           />
           {units.map((u) => (
             <QueueChip

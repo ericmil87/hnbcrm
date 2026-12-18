@@ -4,6 +4,7 @@ import { ArrowLeftRight } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { TAB_ROUTES } from "@/lib/routes";
+import { Trans } from "@lingui/react/macro";
 
 interface AttentionBannerProps {
   /** Pedidos de ajuda pendentes na org (`handoffs.getPendingHandoffCount`). */
@@ -23,10 +24,15 @@ export function AttentionBanner({ count }: AttentionBannerProps) {
     >
       <ArrowLeftRight size={16} className="shrink-0 text-semantic-warning" aria-hidden="true" />
       <p className="min-w-0 flex-1 text-text-primary">
-        <span className="font-semibold tabular-nums">{count}</span>{" "}
-        <span className="font-semibold">
-          {count === 1 ? "conversa precisa" : "conversas precisam"} de você
-        </span>
+        {count === 1 ? (
+          <Trans>
+            <span className="font-semibold tabular-nums">{count}</span> <span className="font-semibold">conversa precisa de você</span>
+          </Trans>
+        ) : (
+          <Trans>
+            <span className="font-semibold tabular-nums">{count}</span> <span className="font-semibold">conversas precisam de você</span>
+          </Trans>
+        )}
       </p>
       <span aria-hidden="true" className="text-text-muted">
         ·
@@ -35,7 +41,7 @@ export function AttentionBanner({ count }: AttentionBannerProps) {
         to={TAB_ROUTES.handoffs}
         className="inline-flex min-h-9 shrink-0 items-center rounded-full px-2 font-medium text-brand-500 hover:text-brand-400 coarse:min-h-11 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
       >
-        Ver
+        <Trans>Ver</Trans>
       </Link>
     </div>
   );

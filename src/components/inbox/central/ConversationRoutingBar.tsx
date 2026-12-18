@@ -28,6 +28,8 @@ import {
 import { AttributionStrip } from "./CentralChips";
 import { TransferModal, type DepartmentOption } from "./TransferModal";
 import { OutcomeModal, type OutcomeKind } from "./OutcomeModal";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface PillSelectOption {
   value: string;
@@ -149,6 +151,7 @@ export function ConversationRoutingBar({
   };
 
   const dept = routing.department;
+  const nomeFila = dept?.name ?? "";
   const deptList = departments ?? [];
   const deptMembers = dept ? deptList.find((d) => d._id === dept._id)?.members : undefined;
   const memberPool = (
@@ -170,13 +173,14 @@ export function ConversationRoutingBar({
     .filter((s) => !s.isClosedWon && !s.isClosedLost)
     .sort((a, b) => a.order - b.order)
     .at(-1);
+  const nomeEtapa = reopenStage?.name ?? "";
 
   const handleReopen = () => {
     if (!lead || !reopenStage) return;
     run(
       moveLeadToStage({ leadId: lead._id, stageId: reopenStage._id }),
-      `Desfecho desfeito — lead voltou para "${reopenStage.name}"`,
-      "Não foi possível desfazer o desfecho."
+      t`Desfecho desfeito — lead voltou para "${nomeEtapa}"`,
+      t`Não foi possível desfazer o desfecho.`
     );
   };
 
@@ -185,27 +189,27 @@ export function ConversationRoutingBar({
       <div className="shrink-0 border-b border-border px-3 py-1.5 md:px-4 md:py-2">
         <div
           role="toolbar"
-          aria-label="Roteamento e desfecho da conversa"
+          aria-label={t`Roteamento e desfecho da conversa`}
           className="flex w-full items-center gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
         >
           {modules.units && (
             <PillSelect
-              label="Unidade da conversa"
+              label={t`Unidade da conversa`}
               value={routing.unit?._id ?? ""}
-              display={routing.unit?.name ?? "Sem unidade"}
+              display={routing.unit?.name ?? t`Sem unidade`}
               color={routing.unit?.color}
               muted={!routing.unit}
               icon={<Building2 size={13} className="text-text-muted" aria-hidden />}
               disabled={!canReply || units === undefined}
               options={[
-                { value: "", label: "Sem unidade" },
+                { value: "", label: t`Sem unidade` },
                 ...(units ?? []).map((u) => ({ value: u._id, label: u.name })),
               ]}
               onChange={(v) =>
                 run(
                   setUnit({ conversationId, unitId: v ? (v as Id<"units">) : null }),
-                  v ? "Unidade definida" : "Unidade removida",
-                  "Não foi possível definir a unidade."
+                  v ? t`Unidade definida` : t`Unidade removida`,
+                  t`Não foi possível definir a unidade.`
                 )
               }
             />
@@ -214,46 +218,49 @@ export function ConversationRoutingBar({
           {modules.departments && (
             <>
               <PillSelect
-                label="Departamento da conversa"
+                label={t`Departamento da conversa`}
                 value={dept?._id ?? ""}
-                display={dept?.name ?? "Sem departamento"}
+                display={dept?.name ?? t`Sem departamento`}
                 color={dept?.color}
                 muted={!dept}
                 icon={<Layers size={13} className="text-text-muted" aria-hidden />}
                 disabled={!canReply || departments === undefined}
                 options={[
-                  ...(dept ? [] : [{ value: "", label: "Sem departamento" }]),
+                  ...(dept ? [] : [{ value: "", label: t`Sem departamento` }]),
                   ...deptList.map((d) => ({ value: d._id, label: d.name })),
                 ]}
                 onChange={(v) => {
                   if (!v || v === dept?._id) return;
-                  const name = deptList.find((d) => d._id === v)?.name ?? "departamento";
+                  const nomeDepto = deptList.find((d) => d._id === v)?.name ?? null;
                   run(
                     transfer({ conversationId, toDepartmentId: v as Id<"departments"> }),
-                    `Conversa movida para ${name}`,
-                    "Não foi possível mudar o departamento."
+                    nomeDepto !== null ? t`Conversa movida para ${nomeDepto}` : t`Conversa movida para departamento`,
+                    t`Não foi possível mudar o departamento.`
                   );
                 }}
               />
               <PillSelect
-                label="Responsável pela conversa"
+                label={t`Responsável pela conversa`}
                 value={routing.assignee?._id ?? ""}
-                display={routing.assignee?.name ?? "Sem responsável"}
+                display={routing.assignee?.name ?? t`Sem responsável`}
                 muted={!routing.assignee}
                 icon={<UserRound size={13} className="text-text-muted" aria-hidden />}
                 disabled={!canReply}
                 options={[
-                  { value: "", label: dept ? `Fila de ${dept.name}` : "Sem responsável" },
-                  ...memberPool.map((m) => ({
-                    value: m._id,
-                    label: m.type === "ai" ? `${m.name} (IA)` : m.name,
-                  })),
+                  { value: "", label: dept ? t`Fila de ${nomeFila}` : t`Sem responsável` },
+                  ...memberPool.map((m) => {
+                    const nome = m.name;
+                    return {
+                      value: m._id,
+                      label: m.type === "ai" ? t`${nome} (IA)` : nome,
+                    };
+                  }),
                 ]}
                 onChange={(v) =>
                   run(
                     assign({ conversationId, memberId: v ? (v as Id<"teamMembers">) : null }),
-                    v ? "Responsável definido" : "Conversa voltou para a fila",
-                    "Não foi possível definir o responsável."
+                    v ? t`Responsável definido` : t`Conversa voltou para a fila`,
+                    t`Não foi possível definir o responsável.`
                   )
                 }
               />
@@ -261,7 +268,7 @@ export function ConversationRoutingBar({
           )}
 
           <PillSelect
-            label="Tipo de contato"
+            label={t`Tipo de contato`}
             value={kind}
             display={kindMeta.label}
             icon={<KindIcon size={13} className="text-text-muted" aria-hidden />}
@@ -270,8 +277,8 @@ export function ConversationRoutingBar({
             onChange={(v) =>
               run(
                 setKind({ conversationId, contactKind: v as ContactKind }),
-                "Tipo de contato atualizado",
-                "Não foi possível classificar o contato."
+                t`Tipo de contato atualizado`,
+                t`Não foi possível classificar o contato.`
               )
             }
           />
@@ -283,7 +290,7 @@ export function ConversationRoutingBar({
               className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-primary transition-colors hover:border-brand-500 hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
             >
               <ArrowRightLeft size={13} aria-hidden />
-              Transferir
+              <Trans>Transferir</Trans>
             </button>
           )}
 
@@ -305,19 +312,19 @@ export function ConversationRoutingBar({
                     <CircleX size={14} aria-hidden />
                   )}
                   {outcome.status === "converted"
-                    ? ["Reserva confirmada", outcome.value > 0 ? formatBRL(outcome.value) : null, stay]
+                    ? [t`Reserva confirmada`, outcome.value > 0 ? formatBRL(outcome.value) : null, stay]
                         .filter(Boolean)
                         .join(" · ")
-                    : ["Não convertido", outcome.reason].filter(Boolean).join(" · ")}
+                    : [t`Não convertido`, outcome.reason].filter(Boolean).join(" · ")}
                   {canEditLead && reopenStage && (
                     <button
                       type="button"
                       onClick={() => setConfirmReopen(true)}
                       className="-mr-1.5 ml-0.5 inline-flex h-7 items-center gap-1 rounded-full px-2 text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500"
-                      aria-label="Desfazer desfecho"
+                      aria-label={t`Desfazer desfecho`}
                     >
                       <Undo2 size={13} aria-hidden />
-                      <span className="hidden sm:inline">Desfazer</span>
+                      <span className="hidden sm:inline"><Trans>Desfazer</Trans></span>
                     </button>
                   )}
                 </span>
@@ -330,7 +337,7 @@ export function ConversationRoutingBar({
                       className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-semantic-success/10 px-2.5 text-xs font-semibold text-semantic-success transition-colors hover:bg-semantic-success/20 focus:outline-none focus:ring-2 focus:ring-semantic-success focus:ring-offset-2 focus:ring-offset-surface-base"
                     >
                       <CircleCheck size={14} aria-hidden />
-                      Convertido
+                      <Trans>Convertido</Trans>
                     </button>
                     <button
                       type="button"
@@ -338,7 +345,7 @@ export function ConversationRoutingBar({
                       className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-semantic-error hover:text-semantic-error focus:outline-none focus:ring-2 focus:ring-semantic-error focus:ring-offset-2 focus:ring-offset-surface-base"
                     >
                       <CircleX size={14} aria-hidden />
-                      Não convertido
+                      <Trans>Não convertido</Trans>
                     </button>
                   </>
                 )
@@ -348,7 +355,7 @@ export function ConversationRoutingBar({
           {!isSalesLead && (
             <span className="inline-flex shrink-0 items-center gap-1 text-caption text-text-muted md:ml-auto">
               <Tag size={11} aria-hidden />
-              fora das métricas de venda
+              <Trans>fora das métricas de venda</Trans>
             </span>
           )}
         </div>
@@ -383,15 +390,15 @@ export function ConversationRoutingBar({
           setConfirmReopen(false);
           handleReopen();
         }}
-        title="Desfazer desfecho?"
+        title={t`Desfazer desfecho?`}
         description={
           reopenStage
-            ? `O lead volta para a etapa "${reopenStage.name}" e deixa de contar como ${
-                outcome?.status === "converted" ? "convertido" : "perdido"
-              } no painel.`
+            ? outcome?.status === "converted"
+              ? t`O lead volta para a etapa "${nomeEtapa}" e deixa de contar como convertido no painel.`
+              : t`O lead volta para a etapa "${nomeEtapa}" e deixa de contar como perdido no painel.`
             : undefined
         }
-        confirmLabel="Desfazer"
+        confirmLabel={t`Desfazer`}
       />
     </>
   );

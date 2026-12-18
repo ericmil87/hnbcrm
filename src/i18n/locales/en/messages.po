@@ -149,12 +149,20 @@ msgstr ""
 msgid "· <0>{flaggedLabel}</0> marcado(s) para revisão"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "· regra da sala"
+msgstr ""
+
 #: src/components/settings/CentralSection.tsx
 msgid "\"{deleteDeptName}\" será removido. Departamentos com conversas não podem ser excluídos — transfira as conversas antes."
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
 msgid "\"{deleteName}\" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas."
+msgstr ""
+
+#: src/components/groups/GroupMediaPolicyModal.tsx
+msgid "\"Com a gente\" = mencionam o número, respondem a uma mensagem nossa, usam uma palavra-chave da IA ou fomos nós que mandamos. O que não for baixado pode ser baixado na conversa por até 14 dias. Figurinhas nunca são baixadas automaticamente."
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -430,6 +438,14 @@ msgstr ""
 msgid "{conversasMes} de ~{limiteConversas} conversas atendidas pela IA"
 msgstr ""
 
+#: src/components/inbox/central/InboxQueueBar.tsx
+msgid "{count} abertas"
+msgstr ""
+
+#: src/components/inbox/central/InboxQueueBar.tsx
+msgid "{count} abertas, {unread} não lidas"
+msgstr ""
+
 #: src/lib/supportUi.ts
 msgid "{count} chamado com resposta"
 msgstr ""
@@ -544,6 +560,10 @@ msgstr ""
 
 #: src/components/settings/DataSection.tsx
 msgid "{criados} criado(s) · {atualizados} atualizado(s) · {pulados} pulado(s) · <0>{comErro} com erro</0>"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "{dataProximoEnvio} ({faltaProximoEnvio})"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -666,6 +686,10 @@ msgstr ""
 msgid "{flagged} itens marcados para você revisar antes de usar."
 msgstr ""
 
+#: src/components/inbox/central/CentralChips.tsx
+msgid "{fonte}: {detail}"
+msgstr ""
+
 #: src/components/settings/TranslationPanel.tsx
 msgid "{glossaryCount} de {MAX_GLOSSARY_TERMS} termos"
 msgstr ""
@@ -776,6 +800,11 @@ msgstr ""
 
 #: src/lib/onboardingChat.ts
 msgid "{label}, antes da etapa 1 de {total}"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/AiDraftCard.tsx
+msgid "{label}: \"{nome}\""
 msgstr ""
 
 #: src/components/settings/billing/UsageMeter.tsx
@@ -935,6 +964,14 @@ msgstr ""
 msgid "{n} conversas serão apagadas do CRM, com cerca de 1 mensagem e os arquivos delas."
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} enviada"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} enviadas"
+msgstr ""
+
 #: src/lib/contactRelationUi.ts
 msgid "{n} está como {tipo}. A IA não responde contatos que não são clientes."
 msgstr ""
@@ -949,6 +986,22 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 msgid "{n} eventos"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} falha"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} falhas"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} grupo"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} grupos"
 msgstr ""
 
 #: src/components/funnel/useFunnelBulkActions.ts
@@ -983,12 +1036,28 @@ msgstr ""
 msgid "{n} leads restaurados"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "{n} membro"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "{n} membros"
+msgstr ""
+
 #: src/lib/contactRelationUi.ts
 msgid "{n} não é cliente?"
 msgstr ""
 
 #: src/lib/conversationHeader.ts
 msgid "{n} participantes"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} pulada"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{n} puladas"
 msgstr ""
 
 #: src/lib/phoneIgnoreUi.ts
@@ -1028,6 +1097,7 @@ msgid "{naoProcessados} telefones não foram processados. Tente de novo."
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "{nome} (IA)"
 msgstr ""
 
@@ -1194,6 +1264,10 @@ msgstr ""
 msgid "{pending} não foram alterados: {motivoFalha}"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "{pendingCount} publicação(ões) com texto da IA esperando aprovação."
+msgstr ""
+
 #: src/components/settings/billing/UsageMeter.tsx
 msgid "{percent}% · {estado}"
 msgstr ""
@@ -1299,6 +1373,10 @@ msgstr ""
 msgid "{quantidadeConhecimento} informações para responder"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "{quantidadeForaDoAr} destino(s) fora do ar: {nomesForaDoAr}. O worker pula quem saiu ou deixou de ser acompanhado."
+msgstr ""
+
 #: src/components/DashboardOverview.tsx
 msgid "{quantidadeLeads} {palavraLeads} · {valorEtapa}"
 msgstr ""
@@ -1321,6 +1399,10 @@ msgstr ""
 
 #: src/lib/phoneIgnoreUi.ts
 msgid "{quantos} telefones saem do CRM em {canal}."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "{rascunho} · aguardando sua revisão"
 msgstr ""
 
 #: src/components/settings/ChannelHealthPanelView.tsx
@@ -1522,6 +1604,7 @@ msgstr ""
 msgid "{total} conversas desarquivadas"
 msgstr ""
 
+#: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/FollowUpChip.tsx
 msgid "{total} follow-ups da IA"
 msgstr ""
@@ -1622,6 +1705,10 @@ msgstr ""
 
 #: src/components/central/OverviewTab.tsx
 msgid "{transfersText} transferências de departamento"
+msgstr ""
+
+#: src/components/inbox/AiControlMenu.tsx
+msgid "{triggerLabel}. Abrir controles da IA"
 msgstr ""
 
 #: src/components/forms/FormAnalyticsPage.tsx
@@ -1772,6 +1859,14 @@ msgstr ""
 msgid "<0>{conversationCount}</0> conversa(s) deste lead e todas as mensagens serão excluídas"
 msgstr ""
 
+#: src/components/inbox/AttentionBanner.tsx
+msgid "<0>{count}</0> <1>conversa precisa de você</1>"
+msgstr ""
+
+#: src/components/inbox/AttentionBanner.tsx
+msgid "<0>{count}</0> <1>conversas precisam de você</1>"
+msgstr ""
+
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "<0>{documentCount}</0> documento(s) serão excluídos"
 msgstr ""
@@ -1790,6 +1885,14 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "<0>{quantidade}</0> itens marcados ficam de fora. Use mesmo assim nos cartões acima para incluir."
+msgstr ""
+
+#: src/components/inbox/central/CentralChips.tsx
+msgid "<0>{quem}</0> transferiu de <1>{from}</1> para <2>{destino}</2> <3>· {time}</3>"
+msgstr ""
+
+#: src/components/inbox/central/CentralChips.tsx
+msgid "<0>{quem}</0> transferiu para <1>{destino}</1> <2>· {time}</2>"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -1975,6 +2078,10 @@ msgstr ""
 msgid "A assinatura não será renovada. Você usa até o fim do período pago; depois a conta fica em modo leitura e você pode exportar tudo."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "A cada 15 minutos a IA lê as mensagens novas e avisa quando alguém demonstra intenção de compra. Ela nunca manda mensagem privada — quem decide é você."
+msgstr ""
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "a cada lote"
 msgstr ""
@@ -2053,6 +2160,10 @@ msgstr ""
 
 #: src/lib/privateContactsUi.ts
 msgid "A conversa deste contato está hoje em outro número. Ela não será apagada: só as próximas mensagens deste número deixam de entrar."
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "A conversa do grupo sai de Conversas e a lista de membros é apagada do CRM. As mensagens já recebidas continuam guardadas. Publicações programadas para este grupo param de funcionar."
 msgstr ""
 
 #: src/lib/followUp.ts
@@ -2286,6 +2397,10 @@ msgstr ""
 
 #: src/lib/bridgeAiAck.ts
 msgid "A IA não está respondendo no seu número por QR code"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "A IA não participa desta sala."
 msgstr ""
 
 #: src/lib/followUp.ts
@@ -2707,6 +2822,10 @@ msgstr ""
 msgid "Abrir a tarefa {titulo}"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Abrir canais"
+msgstr ""
+
 #: src/components/layout/HelpModal.tsx
 #: src/components/support/NewTicketModal.tsx
 #: src/components/support/SupportTicketList.tsx
@@ -2729,6 +2848,7 @@ msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/campaigns/CampaignDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Abrir conversa"
 msgstr ""
@@ -2772,6 +2892,8 @@ msgstr ""
 msgid "Abrir menu de ações"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Abrir no inbox"
 msgstr ""
@@ -2918,6 +3040,7 @@ msgid "Acima de 5% — considere reforçar a proteção"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Ações"
 msgstr ""
@@ -2940,6 +3063,10 @@ msgstr ""
 #: src/components/ContactsPage.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Ações em massa"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Ações que a IA faria — desmarque o que não quer executar:"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
@@ -2968,6 +3095,7 @@ msgstr ""
 msgid "Acompanhando"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 #: src/components/settings/DataSection.tsx
 msgid "Acompanhar"
@@ -2995,6 +3123,10 @@ msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "acompanhe salas em que a sua empresa tem base legal para estar."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Acompanhe um grupo antes de programar publicações"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCompare.ts
@@ -3180,6 +3312,7 @@ msgid "Adicione pelo menos um horário"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "admin"
 msgstr ""
@@ -3210,10 +3343,15 @@ msgstr ""
 msgid "administradores"
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
+msgid "Agência"
+msgstr ""
+
 #: src/components/central/centralFormat.ts
 msgid "Agências"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/groups/posts/wizardState.ts
 #: src/components/landing/featuresCatalog.ts
@@ -3265,6 +3403,10 @@ msgstr ""
 
 #: src/components/inbox/ComposerView.tsx
 msgid "Agendar"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Agendar follow-up"
 msgstr ""
 
 #: src/components/inbox/ComposerView.tsx
@@ -3337,6 +3479,11 @@ msgstr ""
 
 #: src/lib/followUp.ts
 msgid "aguardando a transcrição de um áudio"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "aguardando aprovação"
 msgstr ""
 
 #: src/lib/aiStateReasons.ts
@@ -3505,6 +3652,10 @@ msgstr ""
 msgid "Algo deu errado. Tente de novo em instantes."
 msgstr ""
 
+#: src/components/inbox/central/CentralChips.tsx
+msgid "Alguém"
+msgstr ""
+
 #: src/lib/followUp.ts
 msgid "alguém do time assumiu a conversa"
 msgstr ""
@@ -3641,6 +3792,7 @@ msgstr ""
 msgid "Android (Google Contatos)"
 msgstr ""
 
+#: src/components/groups/posts/AttachmentField.tsx
 #: src/components/landing/kit/Composer.tsx
 #: src/components/support/SupportAttachments.tsx
 #: src/components/ui/FileUploadButton.tsx
@@ -3655,6 +3807,10 @@ msgstr ""
 
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Anexar arquivo e começar (site, PDF ou imagem)"
+msgstr ""
+
+#: src/components/groups/posts/AttachmentField.tsx
+msgid "anexo"
 msgstr ""
 
 #: src/components/campaigns/steps/StepMessage.tsx
@@ -3698,6 +3854,7 @@ msgstr ""
 msgid "Anual (2 meses grátis)"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "anúncio"
 msgstr ""
@@ -3738,6 +3895,10 @@ msgstr ""
 
 #: src/components/central/CentralPage.tsx
 msgid "Ao vivo"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Apaga a publicação e todo o histórico de disparos dela. As mensagens já enviadas aos grupos continuam lá."
 msgstr ""
 
 #: src/components/contacts/detail/ContactGroupsTab.tsx
@@ -4163,6 +4324,7 @@ msgstr ""
 msgid "Assumido por {assumidoPor}"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Assumindo…"
 msgstr ""
@@ -4172,6 +4334,11 @@ msgstr ""
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Assumir"
+msgstr ""
+
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Assumir conversa"
 msgstr ""
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
@@ -4210,6 +4377,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Até (hora)"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "até {jitter} min depois do horário"
 msgstr ""
 
 #: src/components/landing/pricing/pricingCompare.ts
@@ -4411,6 +4582,7 @@ msgstr ""
 msgid "Ativando número..."
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/notifications/PushLifecycle.tsx
 msgid "Ativar"
@@ -4471,6 +4643,7 @@ msgid "Ativar tradução automática"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
 msgid "Ativas"
 msgstr ""
 
@@ -4619,6 +4792,10 @@ msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Atualizar lista"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Atualizar qualificação BANT"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
@@ -5457,6 +5634,7 @@ msgstr ""
 msgid "Canal reconectado"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/lib/aiStateReasons.ts
 msgid "canal removido"
 msgstr ""
@@ -5533,9 +5711,12 @@ msgstr ""
 #: src/components/funnel/FunnelDialogs.tsx
 #: src/components/funnel/FunnelDialogs.tsx
 #: src/components/funnel/QuickAddLead.tsx
+#: src/components/groups/GroupAiPolicyModal.tsx
+#: src/components/groups/GroupMediaPolicyModal.tsx
 #: src/components/groups/posts/PendingApprovalCard.tsx
 #: src/components/groups/posts/SendNowDialog.tsx
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/central/TransferModal.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
@@ -5604,6 +5785,10 @@ msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
 msgid "Cancelar campanha"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Cancelar edição"
 msgstr ""
 
 #: src/components/inbox/VoiceRecorder.tsx
@@ -5693,6 +5878,7 @@ msgid "Carregando..."
 msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/inbox/QuickReplies.tsx
@@ -6003,6 +6189,11 @@ msgstr ""
 msgid "Cliente chama"
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
+#: src/components/inbox/central/centralMeta.ts
+msgid "Cliente de retorno"
+msgstr ""
+
 #: src/components/landing/dayInTheLife.ts
 msgid "Cliente manda áudio fora do horário"
 msgstr ""
@@ -6224,6 +6415,10 @@ msgstr ""
 msgid "Com {numeroCanais} números, o {nomePlanoExcedido} não comporta. Mostramos o plano que comporta."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Com 0 a IA responde sem teto nesta sala. Se a intenção é parar de responder, escolha “Desligada” no modo."
+msgstr ""
+
 #: src/lib/privateContactsUi.ts
 msgid "Com a Carteira por responsável desligada, as conversas de um contato com vários números da conta ficam numa conversa só, e o histórico dos outros números some junto. Ligue a Carteira se isso importa."
 msgstr ""
@@ -6261,6 +6456,10 @@ msgstr ""
 msgid "Com mais de um WhatsApp na conta, ligue a Carteira por responsável: sem ela, as conversas de um contato com todos os números ficam numa conversa só."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Com o Atendente IA 1 a 1 já em Responder sozinha, esta sala salva sem o aceite — ele existe para quando o atendente está em Sugerir respostas e só a sala vai sozinha."
+msgstr ""
+
 #: src/components/landing/sections/S4Profiles.tsx
 msgid "Com o HNBCRM"
 msgstr ""
@@ -6283,6 +6482,10 @@ msgstr ""
 
 #: src/lib/voiceTest.ts
 msgid "Começa com o aviso de voz sintética (só no primeiro áudio de cada conversa)."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Começa em"
 msgstr ""
 
 #: src/components/groups/posts/StepSchedule.tsx
@@ -6375,6 +6578,10 @@ msgstr ""
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Como pagar"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Como responder"
 msgstr ""
 
 #: src/components/onboarding/v2/StepBusiness.tsx
@@ -6718,6 +6925,14 @@ msgstr ""
 
 #: src/lib/messageDelivery.ts
 msgid "Conferimos o número há pouco. Você poderá tentar de novo às {clock}."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "confiança {confianca}%"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Confiança que a IA declarou nesta resposta"
 msgstr ""
 
 #: src/components/forms/FormBuilderPage.tsx
@@ -7121,6 +7336,10 @@ msgstr ""
 msgid "contato optou por não falar com IA"
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
+msgid "Contato orgânico"
+msgstr ""
+
 #: src/lib/privateContactsUi.ts
 msgid "Contato tirado do CRM neste número"
 msgstr ""
@@ -7313,6 +7532,10 @@ msgstr ""
 msgid "Controle"
 msgstr ""
 
+#: src/components/inbox/AiControlMenu.tsx
+msgid "Controles da IA"
+msgstr ""
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Controles de divisão de tráfego"
 msgstr ""
@@ -7356,6 +7579,7 @@ msgstr ""
 msgid "Conversa assumida — abrindo"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Conversa assumida. IA pausada"
 msgstr ""
@@ -7388,6 +7612,7 @@ msgstr ""
 msgid "Conversa desarquivada"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Conversa devolvida à IA"
 msgstr ""
@@ -7417,6 +7642,14 @@ msgstr ""
 msgid "Conversa iniciada"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Conversa movida para {nomeDepto}"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Conversa movida para departamento"
+msgstr ""
+
 #: src/lib/aiStateReasons.ts
 msgid "conversa não é um grupo"
 msgstr ""
@@ -7443,6 +7676,10 @@ msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Conversa transferida para você"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Conversa voltou para a fila"
 msgstr ""
 
 #: src/components/central/MarketingTab.tsx
@@ -7516,6 +7753,7 @@ msgid "Convertidas"
 msgstr ""
 
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Convertido"
 msgstr ""
 
@@ -7852,6 +8090,10 @@ msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
 msgid "Cria um novo registro mesmo que já exista um parecido."
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Cria uma campanha de mensagem privada para os membros deste grupo"
 msgstr ""
 
 #: src/components/team/MemberDetailSlideOver.tsx
@@ -8418,6 +8660,10 @@ msgstr ""
 msgid "Departamento criado"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Departamento da conversa"
+msgstr ""
+
 #: src/components/settings/CentralSection.tsx
 msgid "Departamento excluído"
 msgstr ""
@@ -8574,6 +8820,10 @@ msgstr ""
 msgid "Descartar nota de voz"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Descartar resposta sugerida"
+msgstr ""
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Descer"
 msgstr ""
@@ -8714,6 +8964,8 @@ msgstr ""
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
 #: src/components/funnel/FunnelPage.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/TranslationBanner.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/DataSection.tsx
@@ -8724,15 +8976,28 @@ msgstr ""
 msgid "Desfazer a importação?"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Desfazer desfecho"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Desfazer desfecho?"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 #: src/components/settings/DataSection.tsx
 msgid "Desfazer importação"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Desfecho desfeito — lead voltou para \"{nomeEtapa}\""
 msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
 msgid "Desfeita"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
 #: src/components/onboarding-chat/blocks/TraducaoCartaoBlock.tsx
 msgid "Desligada"
 msgstr ""
@@ -8877,6 +9142,10 @@ msgstr ""
 msgid "Destinos"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Destinos ({totalDestinos})"
+msgstr ""
+
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Desvincular contato"
 msgstr ""
@@ -8944,17 +9213,26 @@ msgstr ""
 msgid "Developers"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Devolvendo…"
 msgstr ""
 
 #: src/components/HandoffQueue.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Devolver"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Devolver a conversa à IA"
+msgstr ""
+
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Devolver à IA"
 msgstr ""
 
 #: src/lib/privateContactsUi.ts
@@ -9141,6 +9419,7 @@ msgstr ""
 msgid "Diretas"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupMenuItems.tsx
 msgid "Disparar 1 a 1 para os membros"
 msgstr ""
@@ -9155,6 +9434,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Disparos"
 msgstr ""
 
 #: src/components/onboarding/OnboardingChecklist.tsx
@@ -9449,6 +9732,8 @@ msgstr ""
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/TranslationPreviewRow.tsx
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
@@ -9534,6 +9819,7 @@ msgstr ""
 msgid "Editar projeto"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Editar publicação"
 msgstr ""
@@ -9659,6 +9945,10 @@ msgstr ""
 msgid "Em quantos números de WhatsApp?"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Em Responder sozinha, a IA publica direto na sala, sem ninguém revisar — para todos os participantes, inclusive gente que nunca falou com a empresa. O aceite vale para a organização inteira e fica registrado no histórico de alterações."
+msgstr ""
+
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
 msgstr ""
@@ -9717,8 +10007,25 @@ msgstr ""
 msgid "Encerrada"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Encerradas"
+msgstr ""
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Encerrado em {dataEncerramento}"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Encerrar"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Encerrar é definitivo: a publicação para de disparar e não pode ser reativada — para voltar a publicar, crie outra."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Encerrar publicação"
 msgstr ""
 
 #: src/lib/inboxSearch.ts
@@ -9795,6 +10102,10 @@ msgstr ""
 
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Entendo e quero continuar"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Entendo o risco — ativar"
 msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -9916,6 +10227,10 @@ msgstr ""
 msgid "Env."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Envia direto, sem revisão humana."
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Envia e recebe tudo, com os tiques de entregue e lido e o \"digitando…\"."
 msgstr ""
@@ -10010,6 +10325,7 @@ msgid "Enviando..."
 msgstr ""
 
 #: src/components/auth/ForgotPasswordForm.tsx
+#: src/components/groups/posts/AttachmentField.tsx
 msgid "Enviando…"
 msgstr ""
 
@@ -10019,6 +10335,7 @@ msgstr ""
 
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/forms/builder/ThemePanel.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/landing/kit/Composer.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
@@ -10031,6 +10348,7 @@ msgstr ""
 msgid "Enviar agora"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/SendNowDialog.tsx
 msgid "Enviar agora de verdade"
 msgstr ""
@@ -10085,6 +10403,10 @@ msgstr ""
 
 #: src/components/settings/ImportWizard.tsx
 msgid "Enviar e mapear"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Enviar editado"
 msgstr ""
 
 #: src/components/inbox/ComposerView.tsx
@@ -10337,6 +10659,10 @@ msgstr ""
 msgid "Escolha o WhatsApp e digite o telefone do contato. Serve também para quem nunca escreveu."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Escolha os grupos para acompanhar"
+msgstr ""
+
 #: src/components/settings/MemberScopeCard.tsx
 msgid "Escolha os responsáveis de cada número logo abaixo, em cada número conectado."
 msgstr ""
@@ -10472,6 +10798,10 @@ msgstr ""
 
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Escreva, fale ou mande o link do site. O Copiloto monta o Funil e o Atendente."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Escreve uma resposta sugerida para alguém revisar em Conversas."
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -11159,6 +11489,10 @@ msgstr ""
 msgid "Ex.: mova para \"Proposta\" quando o cliente pedir orçamento; para \"Agendado\" quando marcar visita."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Ex.: neste grupo só responda sobre horários de aula."
+msgstr ""
+
 #: src/components/tasks/ProjectFormModal.tsx
 msgid "Ex.: Onboarding de clientes"
 msgstr ""
@@ -11255,6 +11589,8 @@ msgstr ""
 #: src/components/forms/FormListPage.tsx
 #: src/components/forms/FormListPage.tsx
 #: src/components/funnel/StageEditPopover.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/leads/LeadsBulkActionBar.tsx
@@ -11439,6 +11775,10 @@ msgstr ""
 #: src/components/tasks/ProjectSwitcher.tsx
 #: src/components/TasksPage.tsx
 msgid "Excluir projeto"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Excluir publicação"
 msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
@@ -11806,6 +12146,7 @@ msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Falhas"
 msgstr ""
 
@@ -11831,6 +12172,7 @@ msgstr ""
 
 #: src/components/campaigns/campaignUtils.ts
 #: src/components/campaigns/campaignUtils.ts
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
@@ -11953,8 +12295,13 @@ msgstr ""
 msgid "Fechando como perdido…"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "fechar"
+msgstr ""
+
 #: src/components/analytics/ConsentBannerView.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/groups/GroupMediaPolicyModal.tsx
 #: src/components/inbox/GroupSummaryModal.tsx
 #: src/components/inbox/ImageLightbox.tsx
 #: src/components/landing/ContactRequestForm.tsx
@@ -12051,6 +12398,10 @@ msgstr ""
 msgid "Fila com pausas e simulação de digitação para não tratar o seu número como robô."
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Fila de {nomeFila}"
+msgstr ""
+
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Fila de entrada"
@@ -12058,6 +12409,10 @@ msgstr ""
 
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Fila do departamento (quem estiver livre pega)"
+msgstr ""
+
+#: src/components/inbox/central/InboxQueueBar.tsx
+msgid "Filas de atendimento"
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
@@ -12125,6 +12480,7 @@ msgid "Filtrar por tipo e canal"
 msgstr ""
 
 #: src/components/funnel/FunnelToolbar.tsx
+#: src/components/inbox/central/InboxQueueBar.tsx
 msgid "Filtrar por unidade"
 msgstr ""
 
@@ -12232,6 +12588,10 @@ msgstr ""
 msgid "Follow-up"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Follow-up agendado: resposta sugerida"
+msgstr ""
+
 #: src/lib/followUp.ts
 msgid "Follow-up da IA"
 msgstr ""
@@ -12242,6 +12602,10 @@ msgstr ""
 
 #: src/components/inbox/FollowUpChip.tsx
 msgid "Follow-up da IA: {prazo}"
+msgstr ""
+
+#: src/components/inbox/AiControlMenu.tsx
+msgid "Follow-up da IA: {quando}"
 msgstr ""
 
 #: src/components/inbox/MessageBubble.tsx
@@ -12304,6 +12668,10 @@ msgstr ""
 
 #: src/lib/followUp.ts
 msgid "fora da janela de envio configurada"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "fora das métricas de venda"
 msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -12453,6 +12821,7 @@ msgstr ""
 msgid "Forneça pelo menos um nome, e-mail, telefone ou empresa"
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
 #: src/lib/phoneContactsTriage.ts
 msgid "Fornecedor"
 msgstr ""
@@ -12699,6 +13068,10 @@ msgstr ""
 msgid "Gatilho"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Gera uma notificação no sino. Não usa IA e não faz a IA responder."
+msgstr ""
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Gerada por IA"
 msgstr ""
@@ -12783,6 +13156,10 @@ msgstr ""
 #: src/components/funnel/FunnelSelector.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Gerenciar etapas"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Gerenciar nos canais"
 msgstr ""
 
 #: src/components/tasks/ProjectSwitcher.tsx
@@ -12891,6 +13268,7 @@ msgid "Gravar nota de voz"
 msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Grupo"
 msgstr ""
@@ -12918,6 +13296,8 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/lib/inboxState.ts
 #: src/lib/inboxState.ts
@@ -12964,6 +13344,10 @@ msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Grupos desligados neste número"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Grupos desligados nos seus números"
 msgstr ""
 
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -13045,10 +13429,15 @@ msgstr ""
 msgid "Há urgência ou prazo definido?"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Herdar do atendente"
+msgstr ""
+
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
 msgid "Hipótese<0>(opcional)</0>"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/settings/billing/BillingCards.tsx
 msgid "Histórico"
 msgstr ""
@@ -13176,6 +13565,10 @@ msgstr ""
 msgid "Horários aproximados: a variação só é sorteada na hora, por publicação."
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
+msgid "Hóspede"
+msgstr ""
+
 #: src/components/central/centralFormat.ts
 msgid "Hóspedes"
 msgstr ""
@@ -13249,6 +13642,7 @@ msgstr ""
 msgid "IA atendendo"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/onboarding-chat/blocks/CartaoAceiteBlock.tsx
 #: src/lib/contactRelationUi.ts
 #: src/lib/onboardingActivate.ts
@@ -13344,6 +13738,7 @@ msgstr ""
 msgid "IA no grupo"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/lib/contactRelationUi.ts
 msgid "IA pausada"
 msgstr ""
@@ -13360,6 +13755,14 @@ msgstr ""
 #: src/lib/conversationHeader.ts
 #: src/lib/inboxState.ts
 msgid "IA preparando resposta…"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "IA quando mencionada"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "IA reescrevendo a resposta sugerida…"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
@@ -13466,6 +13869,10 @@ msgstr ""
 
 #: src/components/ai/attendantSimulatorTypes.ts
 msgid "imagem (lida pela IA)"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Imagem anexada (flyer da agenda). Vai junto, com o texto como legenda."
 msgstr ""
 
 #: src/components/campaigns/WhatsAppPreview.tsx
@@ -13648,6 +14055,7 @@ msgid "Indica ou trabalha junto"
 msgstr ""
 
 #: src/components/central/centralFormat.ts
+#: src/components/inbox/central/centralMeta.ts
 #: src/components/settings/LeadSourcesPanel.tsx
 msgid "Indicação"
 msgstr ""
@@ -13869,6 +14277,18 @@ msgstr ""
 msgid "Instale o HNBCRM para abrir direto da Tela de Início."
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Instrua a IA: \"ofereça 10% de desconto e pergunte o prazo\""
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Instrução aplicada: \"{instrucaoAplicada}\""
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Instrução enviada. A IA está reescrevendo…"
+msgstr ""
+
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 msgid "Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas"
 msgstr ""
@@ -13877,22 +14297,33 @@ msgstr ""
 msgid "Instrução para a IA"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Instrução para a IA (opcional): ex. responda a última dúvida e proponha uma call"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Instrução para a IA (opcional): responda o que ela precisa — ex. \"o Pix é financeiro@empresa.com e o valor é R$ 150\" — ou peça uma ação: \"faça follow-up amanhã\""
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Instrução para a IA reescrever a resposta sugerida"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Instruções adicionais para o usuário"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Instruções extras para esta sala (opcional, até 2000 caracteres)"
+msgstr ""
+
 #: src/components/forms/builder/StepManager.tsx
 msgid "Instruções ou contexto exibidos ao usuário nesta etapa"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/notifications/TelegramCard.tsx
 msgid "Instruir a IA"
 msgstr ""
@@ -14306,6 +14737,11 @@ msgstr ""
 msgid "Lead criado para {nome}"
 msgstr ""
 
+#: src/components/inbox/central/centralMeta.ts
+#: src/components/inbox/central/centralMeta.ts
+msgid "Lead de reserva"
+msgstr ""
+
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
 msgid "Lead desatribuído"
 msgstr ""
@@ -14628,6 +15064,10 @@ msgstr ""
 
 #: src/components/settings/attendant/AttendantPanelFrame.tsx
 msgid "Ligue o Atendente IA primeiro"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas."
 msgstr ""
 
 #: src/components/settings/attendant/FunnelRulesForm.tsx
@@ -14961,12 +15401,20 @@ msgstr ""
 msgid "Mais ações da tarefa"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Mais caloroso"
+msgstr ""
+
 #: src/components/CreateContactModal.tsx
 msgid "Mais campos"
 msgstr ""
 
 #: src/components/settings/MetaMessagingCard.tsx
 msgid "Mais canais: Instagram e Facebook Messenger"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Mais curto"
 msgstr ""
 
 #: src/lib/usageProjection.ts
@@ -15014,6 +15462,10 @@ msgstr ""
 
 #: src/components/inbox/InboxMoreFilters.tsx
 msgid "Mais filtros ({activeCount} ativos)"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Mais formal"
 msgstr ""
 
 #: src/components/landing/featuresCatalog.ts
@@ -15195,10 +15647,12 @@ msgid "Máx. por conversa"
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
+#: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Máx. por dia"
 msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
+#: src/components/groups/GroupAiPolicyModal.tsx
 #: src/components/settings/attendant/ConversationBehaviorForm.tsx
 msgid "Máx. por hora"
 msgstr ""
@@ -15299,6 +15753,8 @@ msgid "Membro removido."
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupMembersPanel.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Membros"
@@ -15419,6 +15875,7 @@ msgstr ""
 msgid "Mensagem encaminhada"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Mensagem enviada"
 msgstr ""
@@ -15571,6 +16028,7 @@ msgid "Meus leads"
 msgstr ""
 
 #: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/QuotedBlock.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 #: src/lib/composerRules.ts
@@ -15623,6 +16081,7 @@ msgid "Minha Semana"
 msgstr ""
 
 #: src/components/DashboardOverview.tsx
+#: src/components/inbox/central/InboxQueueBar.tsx
 #: src/lib/inboxState.ts
 msgid "Minhas"
 msgstr ""
@@ -15699,6 +16158,10 @@ msgstr ""
 
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Moeda: <0>{moeda}</0>"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Monitoramento"
 msgstr ""
 
 #: src/components/campaigns/steps/StepMessage.tsx
@@ -15920,6 +16383,10 @@ msgstr ""
 msgid "Mover leads"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Mover o lead de etapa"
+msgstr ""
+
 #: src/components/ManageStagesModal.tsx
 msgid "Mover para baixo"
 msgstr ""
@@ -15938,6 +16405,10 @@ msgstr ""
 
 #: src/components/funnel/FunnelPage.tsx
 msgid "Movido para {nomeEtapa}"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Movimentos que a IA faria:"
 msgstr ""
 
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
@@ -16016,6 +16487,10 @@ msgstr ""
 msgid "Nada com esse filtro"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Nada com esse status"
+msgstr ""
+
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Nada deste grupo nos avisos mais recentes"
 msgstr ""
@@ -16054,6 +16529,10 @@ msgstr ""
 #: src/components/settings/ImportWizard.tsx
 #: src/lib/auditUtils.ts
 msgid "Não"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "não acompanhado"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
@@ -16121,6 +16600,11 @@ msgstr ""
 msgid "Não conversa com robô"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não convertido"
+msgstr ""
+
 #: src/lib/privateContactsUi.ts
 msgid "Não dá para desfazer"
 msgstr ""
@@ -16145,6 +16629,7 @@ msgstr ""
 msgid "Não é cliente"
 msgstr ""
 
+#: src/components/inbox/AiControlMenu.tsx
 #: src/components/leads/detail/LeadActionsMenu.tsx
 msgid "Não é cliente…"
 msgstr ""
@@ -16226,6 +16711,10 @@ msgstr ""
 msgid "Não foi possível abrir o chamado."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Não foi possível acompanhar o grupo."
+msgstr ""
+
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível acompanhar os grupos."
 msgstr ""
@@ -16295,6 +16784,10 @@ msgstr ""
 msgid "Não foi possível anexar agora. Tente de novo em instantes."
 msgstr ""
 
+#: src/components/groups/posts/AttachmentField.tsx
+msgid "Não foi possível anexar o arquivo"
+msgstr ""
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/hooks/useBulkConversationSelection.ts
 msgid "Não foi possível aplicar a etiqueta."
@@ -16325,6 +16818,7 @@ msgid "Não foi possível assumir a conversa."
 msgstr ""
 
 #: src/components/HandoffQueue.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Não foi possível assumir a conversa. Tente de novo."
 msgstr ""
@@ -16518,6 +17012,14 @@ msgstr ""
 msgid "Não foi possível carregar."
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não foi possível classificar o contato."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Não foi possível concluir a ação"
+msgstr ""
+
 #: src/components/funnel/useFunnelBulkActions.ts
 #: src/hooks/useBulkConversationSelection.ts
 msgid "Não foi possível concluir a ação em lote."
@@ -16702,8 +17204,20 @@ msgstr ""
 msgid "Não foi possível definir a coluna de conclusão."
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não foi possível definir a unidade."
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não foi possível definir o responsável."
+msgstr ""
+
 #: src/components/settings/ai/BridgeAiCard.tsx
 msgid "Não foi possível desativar."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Não foi possível descartar. Tente de novo."
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -16720,6 +17234,10 @@ msgstr ""
 
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível desfazer a troca."
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não foi possível desfazer o desfecho."
 msgstr ""
 
 #: src/components/contacts/useBulkContactRelation.ts
@@ -16749,6 +17267,7 @@ msgid "Não foi possível desvincular o contato."
 msgstr ""
 
 #: src/components/HandoffQueue.tsx
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/GroupMenuItems.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Não foi possível devolver à IA. Tente de novo."
@@ -16778,6 +17297,7 @@ msgstr ""
 msgid "Não foi possível entrar no grupo."
 msgstr ""
 
+#: src/components/groups/posts/AttachmentField.tsx
 #: src/hooks/useAttachmentUpload.ts
 msgid "Não foi possível enviar {nome}."
 msgstr ""
@@ -16851,6 +17371,10 @@ msgstr ""
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Não foi possível enviar o e-mail de convite. Copie a senha agora e envie para a pessoa por outro canal — ela não será exibida de novo."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Não foi possível enviar. Tente de novo."
 msgstr ""
 
 #: src/components/onboarding/v2/StepAttendant.tsx
@@ -17106,6 +17630,10 @@ msgstr ""
 msgid "Não foi possível mudar o acompanhamento."
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Não foi possível mudar o departamento."
+msgstr ""
+
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível mudar o interruptor."
 msgstr ""
@@ -17126,6 +17654,7 @@ msgstr ""
 msgid "Não foi possível obter o QR code."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupConversationPanels.tsx
 msgid "Não foi possível parar de acompanhar."
 msgstr ""
@@ -17138,6 +17667,7 @@ msgstr ""
 msgid "Não foi possível pedir a execução agora."
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Não foi possível pedir a sugestão. Tente de novo."
 msgstr ""
@@ -17148,6 +17678,10 @@ msgstr ""
 
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Não foi possível pedir para a IA executar."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Não foi possível pedir uma nova versão. Tente de novo."
 msgstr ""
 
 #: src/components/forms/builder/PublishDialog.tsx
@@ -17201,6 +17735,7 @@ msgid "Não foi possível registrar"
 msgstr ""
 
 #: src/components/billing/TermsAcceptanceBanner.tsx
+#: src/components/groups/GroupAiPolicyModal.tsx
 #: src/components/onboarding/v2/StepAttendant.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível registrar o aceite."
@@ -17281,12 +17816,20 @@ msgstr ""
 msgid "Não foi possível salvar a escolha."
 msgstr ""
 
+#: src/components/groups/GroupMediaPolicyModal.tsx
+msgid "Não foi possível salvar a mídia do grupo."
+msgstr ""
+
 #: src/components/settings/GroupMediaDefaultsSection.tsx
 msgid "Não foi possível salvar a mídia dos grupos."
 msgstr ""
 
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível salvar a ordem."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Não foi possível salvar a política."
 msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
@@ -17796,6 +18339,10 @@ msgstr ""
 msgid "Nenhum destinatário."
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Nenhum disparo ainda."
+msgstr ""
+
 #: src/components/LeadDocuments.tsx
 msgid "Nenhum documento"
 msgstr ""
@@ -17816,6 +18363,7 @@ msgstr ""
 msgid "Nenhum funil ativo — crie um funil antes"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
 #: src/components/groups/posts/StepTargets.tsx
 #: src/lib/inboxState.ts
 msgid "Nenhum grupo acompanhado"
@@ -17832,6 +18380,14 @@ msgstr ""
 
 #: src/components/contacts/detail/ContactGroupsTab.tsx
 msgid "Nenhum grupo em comum"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Nenhum grupo neste número"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Nenhum grupo recebeu a mensagem"
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
@@ -18128,6 +18684,10 @@ msgstr ""
 
 #: src/lib/memberScopeUi.ts
 msgid "Nenhuma pessoa da equipe encontrada."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Nenhuma publicação programada"
 msgstr ""
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -18683,6 +19243,8 @@ msgstr ""
 msgid "Nova organização"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Nova publicação"
 msgstr ""
@@ -18817,6 +19379,8 @@ msgstr ""
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/settings/billing/BillingAddressFields.tsx
 #: src/components/settings/CustomFieldsPanel.tsx
 #: src/lib/memberScopeUi.ts
@@ -18905,6 +19469,8 @@ msgstr ""
 msgid "Número oficial: não dá para verificar antes de enviar."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/groups/posts/StepTargets.tsx
 msgid "Número por QR code"
 msgstr ""
@@ -18993,6 +19559,10 @@ msgstr ""
 
 #: src/lib/onboardingAttachments.ts
 msgid "O arquivo está vazio."
+msgstr ""
+
+#: src/components/groups/posts/AttachmentField.tsx
+msgid "O arquivo passa de {limite}"
 msgstr ""
 
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
@@ -19325,6 +19895,14 @@ msgstr ""
 
 #: src/components/inbox/MessageTranslation.tsx
 msgid "O lead vai receber o texto exatamente como você escreveu, sem tradução."
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como convertido no painel."
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como perdido no painel."
 msgstr ""
 
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
@@ -19887,6 +20465,10 @@ msgstr ""
 msgid "Ocupado"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Oferecer alternativa"
+msgstr ""
+
 #: src/components/onboarding-chat/ConversationIntro.tsx
 msgid "Oi! Eu sou o Copiloto do HNBCRM e vou montar o seu CRM com você, conversando. Para eu não perder nada do que você contar, entre ou crie a sua conta."
 msgstr ""
@@ -20030,6 +20612,7 @@ msgid "Ordenar por"
 msgstr ""
 
 #: src/components/central/centralFormat.ts
+#: src/components/inbox/central/centralMeta.ts
 msgid "Orgânico"
 msgstr ""
 
@@ -20083,7 +20666,13 @@ msgstr ""
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/inbox/central/centralMeta.ts
+#: src/components/inbox/central/centralMeta.ts
 msgid "Origem"
+msgstr ""
+
+#: src/components/inbox/central/CentralChips.tsx
+msgid "Origem — {label}"
 msgstr ""
 
 #: src/components/central/MarketingTab.tsx
@@ -20253,9 +20842,14 @@ msgstr ""
 msgid "Outras opções (API oficial da Meta, Instagram) ficam depois, em Configurações."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Outras salas deste número"
+msgstr ""
+
 #: src/components/calendar/constants.ts
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/campaigns/campaignUtils.ts
+#: src/components/inbox/central/centralMeta.ts
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 #: src/components/LeadDocuments.tsx
@@ -20274,6 +20868,10 @@ msgstr ""
 
 #: src/components/groups/posts/StepTargets.tsx
 msgid "outro número já escolhido"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "outro responsável"
 msgstr ""
 
 #: src/lib/followUp.ts
@@ -20331,6 +20929,10 @@ msgstr ""
 
 #: src/lib/theme.ts
 msgid "Padrão do HNBCRM. Cores e conversas com a cara do WhatsApp."
+msgstr ""
+
+#: src/components/groups/GroupMediaPolicyModal.tsx
+msgid "Padrão do número ({padrao})"
 msgstr ""
 
 #: src/components/team/InviteMemberModal.tsx
@@ -20421,6 +21023,10 @@ msgstr ""
 msgid "País padrão dos telefones"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Palavras que avisam a equipe (opcional, separadas por vírgula)"
+msgstr ""
+
 #: src/components/settings/attendant/HandoffRulesForm.tsx
 msgid "Palavras que chamam a equipe (separadas por vírgula)"
 msgstr ""
@@ -20431,6 +21037,10 @@ msgstr ""
 
 #: src/components/settings/attendant/HandoffPanel.tsx
 msgid "Palavras que fazem a IA parar na hora e chamar alguém do time."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Palavras que também chamam a IA (opcional, separadas por vírgula)"
 msgstr ""
 
 #: src/components/landing/kit/KitShowcase.tsx
@@ -20612,6 +21222,8 @@ msgstr ""
 msgid "Paramos de consultar. Se já digitou o código, toque em “Já digitei o código”; senão, gere outro."
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupConversationPanels.tsx
 #: src/components/inbox/GroupMenuItems.tsx
 msgid "Parar de acompanhar"
@@ -20619,6 +21231,10 @@ msgstr ""
 
 #: src/components/inbox/GroupConversationPanels.tsx
 msgid "Parar de acompanhar '{groupSubject}'?"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Parar de acompanhar?"
 msgstr ""
 
 #: src/components/inbox/VoiceRecorder.tsx
@@ -20705,7 +21321,16 @@ msgstr ""
 msgid "Pausada automaticamente"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Pausada: {motivo}"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Pausada: {motivoPausa}"
+msgstr ""
+
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
 msgid "Pausadas"
 msgstr ""
 
@@ -20734,6 +21359,7 @@ msgstr ""
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Pausar"
 msgstr ""
 
@@ -20748,6 +21374,10 @@ msgstr ""
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausar após"
+msgstr ""
+
+#: src/components/inbox/AudioPlayer.tsx
+msgid "Pausar áudio"
 msgstr ""
 
 #: src/components/notifications/NotificationPauseMenu.tsx
@@ -20780,12 +21410,20 @@ msgstr ""
 msgid "PDF: {nome}"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Peça a um administrador"
+msgstr ""
+
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Peça a um administrador a permissão de editar contatos."
 msgstr ""
 
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 msgid "Peça a um administrador da sua conta para continuar."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Peça a um administrador para aceitar o risco em Configurações → IA."
 msgstr ""
 
 #: src/components/settings/billing/PlanCheckout.tsx
@@ -20839,6 +21477,7 @@ msgstr ""
 msgid "Pedido de ajuda urgente fura pausa e silêncio"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Pedido enviado. A IA vai propor uma resposta"
 msgstr ""
@@ -20860,6 +21499,7 @@ msgstr ""
 msgid "Pedidos e itens seus. Avisos gerais de campanhas, grupos e gastos ficam só no sino."
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Pedindo à IA…"
 msgstr ""
@@ -20869,6 +21509,7 @@ msgstr ""
 msgid "Pedindo…"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Pedir"
 msgstr ""
@@ -20896,10 +21537,16 @@ msgstr ""
 msgid "Pedir reembolso?"
 msgstr ""
 
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Pedir resposta sugerida"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
 msgid "Pedir uma consultoria"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Pedir uma sugestão de resposta"
 msgstr ""
@@ -21237,6 +21884,10 @@ msgstr ""
 msgid "Pode. O QR code usa uma conexão não oficial do WhatsApp, e existe risco de banimento do número. Explicamos o risco antes de ligar e recomendamos a API oficial da Meta quando o atendimento não pode parar. Se acontecer, oferecemos a reativação por {reativacao}, e a primeira do ano é grátis."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Política de IA salva"
+msgstr ""
+
 #: src/components/analytics/ConsentBannerView.tsx
 msgid "Política de privacidade"
 msgstr ""
@@ -21305,6 +21956,10 @@ msgstr ""
 
 #: src/components/central/MarketingTab.tsx
 msgid "Por origem e campanha"
+msgstr ""
+
+#: src/components/groups/GroupMediaPolicyModal.tsx
+msgid "Por padrão cada sala segue o que foi escolhido no número. Fixe um tipo aqui só se esta sala for diferente — um grupo de compra e venda cheio de fotos, por exemplo."
 msgstr ""
 
 #: src/components/landing/sections/S4Profiles.tsx
@@ -21422,6 +22077,7 @@ msgstr ""
 msgid "Precisa de algum destes?"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupMembersPanel.tsx
 msgid "Precisa de permissão para gerenciar campanhas"
 msgstr ""
@@ -21469,6 +22125,10 @@ msgstr ""
 
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Preço mensal"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "preço, horário, agendar"
 msgstr ""
 
 #: src/components/landing/Footer.tsx
@@ -21527,6 +22187,10 @@ msgstr ""
 msgid "Prévia"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Prévia — nada foi enviado"
+msgstr ""
+
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Prévia da gravação"
 msgstr ""
@@ -21542,6 +22206,10 @@ msgstr ""
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Prévia do formulário com o tema atual"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Prévia gerada"
 msgstr ""
 
 #: src/components/inbox/TranslationPreviewRow.tsx
@@ -21700,6 +22368,10 @@ msgstr ""
 msgid "Programa de parceiros"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Programe mensagens que saem sozinhas nos grupos: textos prontos em sequência ou sorteados, ou a mensagem do dia escrita pela IA com aprovação antes de ir ao ar."
+msgstr ""
+
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "Progresso"
@@ -21712,6 +22384,10 @@ msgstr ""
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Progresso da importação"
+msgstr ""
+
+#: src/components/inbox/AudioPlayer.tsx
+msgid "Progresso do áudio"
 msgstr ""
 
 #: src/components/onboarding/OnboardingChecklist.tsx
@@ -21848,6 +22524,14 @@ msgstr ""
 msgid "Próximo"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Próximo envio"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Próximo envio {quando} ({falta})"
+msgstr ""
+
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Próximo Mês"
 msgstr ""
@@ -21873,6 +22557,8 @@ msgstr ""
 msgid "Próximos passos"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Publicação"
 msgstr ""
@@ -21881,6 +22567,7 @@ msgstr ""
 msgid "Publicação aguardando aprovação"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Publicação ativada"
 msgstr ""
@@ -21889,12 +22576,32 @@ msgstr ""
 msgid "Publicação atualizada"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Publicação encerrada"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Publicação excluída"
+msgstr ""
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Publicação não encontrada"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Publicação não encontrada — pode ter sido excluída."
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Publicação pausada"
+msgstr ""
+
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Publicação retomada"
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Publicações"
 msgstr ""
 
 #: src/components/settings/ai/UsagePanel.tsx
@@ -21912,6 +22619,7 @@ msgstr ""
 #: src/components/forms/builder/PublishDialog.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/forms/FormListPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Publicado"
 msgstr ""
 
@@ -21950,10 +22658,12 @@ msgid "Público maior que o teto de {tetoTexto} por campanha: {foraTexto} pessoa
 msgstr ""
 
 #: src/components/campaigns/campaignUtils.ts
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Pulado"
 msgstr ""
 
 #: src/components/campaigns/CampaignDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/settings/ImportWizard.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Pulados"
@@ -22060,6 +22770,7 @@ msgid "Qualquer um"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Quando"
 msgstr ""
 
@@ -22132,6 +22843,10 @@ msgstr ""
 msgid "Quando houver um plano contratado, o uso do mês e a fatura aparecem aqui."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Quando mencionada"
+msgstr ""
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Quando o assunto é delicado ou o cliente pede uma pessoa, o atendente chama a sua equipe. A conversa aparece em Requer atenção, com um resumo."
 msgstr ""
@@ -22186,6 +22901,10 @@ msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando outra pessoa (colega, Copiloto, API ou a IA) marca, remarca ou cancela um horário em que você é o profissional"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Quando responder"
 msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
@@ -22459,6 +23178,10 @@ msgstr ""
 msgid "Quinzenal"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Radar de oportunidade"
+msgstr ""
+
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "Radar de oportunidades"
 msgstr ""
@@ -22520,6 +23243,7 @@ msgid "Rascunho:"
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
 msgid "Rascunhos"
 msgstr ""
 
@@ -22656,6 +23380,10 @@ msgstr ""
 msgid "Recepção"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "reclamação, cancelar, processo"
+msgstr ""
+
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
 #: src/components/onboarding/OnboardingChecklist.tsx
 msgid "Recolher"
@@ -22685,6 +23413,10 @@ msgstr ""
 #: src/components/ai/AttendantChatView.tsx
 #: src/components/ai/AttendantChatView.tsx
 msgid "Recomeçar teste"
+msgstr ""
+
+#: src/components/groups/GroupMediaModeSelector.tsx
+msgid "recomendado"
 msgstr ""
 
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
@@ -22827,6 +23559,10 @@ msgstr ""
 msgid "Reenviar mesmo assim"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Regenerar"
+msgstr ""
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Registrar aceite"
 msgstr ""
@@ -22898,6 +23634,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Remover a resposta /{atalho}"
+msgstr ""
+
+#: src/components/groups/posts/AttachmentField.tsx
+msgid "Remover anexo"
 msgstr ""
 
 #: src/components/forms/builder/FieldCard.tsx
@@ -22999,6 +23739,10 @@ msgstr ""
 msgid "Repassar"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Repassar para humano"
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "repetidos"
 msgstr ""
@@ -23019,12 +23763,23 @@ msgstr ""
 msgid "Reply-To (opcional)"
 msgstr ""
 
+#: src/components/inbox/AudioPlayer.tsx
+msgid "Reproduzir áudio"
+msgstr ""
+
 #: src/lib/celebrations.ts
 msgid "Requer atenção"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Requer permissão total em campanhas"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Reserva confirmada"
 msgstr ""
 
 #: src/components/central/departmentIcons.tsx
@@ -23074,6 +23829,10 @@ msgstr ""
 msgid "Responde quando é chamada e faz o resumo do que rolou."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Responde só quando alguém @menciona o número ou responde a uma mensagem nossa."
+msgstr ""
+
 #: src/components/inbox/ComposerView.tsx
 msgid "Respondendo {replyAuthor}"
 msgstr ""
@@ -23089,6 +23848,10 @@ msgstr ""
 #: src/components/settings/attendant/ConversationPanel.tsx
 #: src/components/settings/attendant/VoiceReplyCard.tsx
 msgid "Responder em áudio"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Responder sozinha"
 msgstr ""
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
@@ -23152,6 +23915,14 @@ msgstr ""
 msgid "Responsável"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Responsável definido"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Responsável pela conversa"
+msgstr ""
+
 #: src/components/inbox/ConversationListItem.tsx
 msgid "Responsável: {assigneeName}"
 msgstr ""
@@ -23201,6 +23972,10 @@ msgstr ""
 msgid "Resposta em áudio indisponível no momento. Tente de novo mais tarde."
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Resposta enviada"
+msgstr ""
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Resposta que falhou não conta."
 msgstr ""
@@ -23218,11 +23993,18 @@ msgid "Resposta sugerida aguardando revisão"
 msgstr ""
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/AiDraftCard.tsx
 msgid "Resposta sugerida descartada"
 msgstr ""
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
+#: src/components/inbox/AiDraftCard.tsx
 msgid "Resposta sugerida enviada"
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Resposta sugerida enviada (editada)"
 msgstr ""
 
 #: src/lib/notificationPrefsUi.ts
@@ -23337,6 +24119,10 @@ msgstr ""
 msgid "Resumo diário"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Resumo diário no sino (opcional, HH:MM)"
+msgstr ""
+
 #: src/lib/notificationPrefsUi.ts
 msgid "Resumo diário, para quem gerencia a agenda, dos atendimentos do dia anterior que ainda não foram concluídos, cancelados ou marcados como falta"
 msgstr ""
@@ -23388,6 +24174,7 @@ msgstr ""
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormExperimentPage.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 #: src/components/notifications/NotificationPauseMenu.tsx
 #: src/components/notifications/NotificationPauseMenu.tsx
@@ -23467,6 +24254,10 @@ msgstr ""
 msgid "Revisar rascunho"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Revisar texto"
+msgstr ""
+
 #: src/components/inbox/TranslationPreviewRow.tsx
 msgid "Revise e confirme: Enter de novo envia."
 msgstr ""
@@ -23496,6 +24287,10 @@ msgstr ""
 msgid "Riscado"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Risco aceito — a IA pode publicar sozinha nas salas"
+msgstr ""
+
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Risco de banimento: por sua conta e risco"
 msgstr ""
@@ -23519,6 +24314,10 @@ msgstr ""
 
 #: src/components/pwa/InstallIosSteps.tsx
 msgid "Role a lista se não aparecer."
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Roteamento e desfecho da conversa"
 msgstr ""
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
@@ -23573,6 +24372,7 @@ msgid "saíram do grupo"
 msgstr ""
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/groups/posts/GroupPostDetail.tsx
 msgid "saiu do grupo"
 msgstr ""
 
@@ -23621,6 +24421,8 @@ msgstr ""
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/EditBoardModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
+#: src/components/groups/GroupAiPolicyModal.tsx
+#: src/components/groups/GroupMediaPolicyModal.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/settings/ai/UsagePanel.tsx
 #: src/components/settings/billing/BillingDetailsCardView.tsx
@@ -23999,7 +24801,12 @@ msgid "Sem a Carteira por responsável, as conversas deste contato com outros n�
 msgstr ""
 
 #: src/components/CampaignsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 msgid "Sem acesso"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Sem acesso às publicações"
 msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
@@ -24110,6 +24917,9 @@ msgstr ""
 msgid "Sem DDI assume Brasil (+55). Celulares ganham o 9º dígito."
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/InboxQueueBar.tsx
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Sem departamento"
 msgstr ""
@@ -24146,6 +24956,7 @@ msgstr ""
 msgid "Sem funil dedicado (comportamento atual)"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "sem horário futuro"
 msgstr ""
@@ -24156,6 +24967,10 @@ msgstr ""
 
 #: src/components/central/charts.tsx
 msgid "Sem investimento nem receita atribuída no período."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Sem isto a IA só responde quando alguém a menciona ou responde a uma mensagem nossa."
 msgstr ""
 
 #: src/components/campaigns/steps/StepChannel.tsx
@@ -24261,6 +25076,8 @@ msgstr ""
 msgid "Sem projeto"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/tasks/AssigneesPicker.tsx
 #: src/lib/memberScopeUi.ts
 msgid "Sem responsável"
@@ -24325,6 +25142,8 @@ msgid "Sem traduzir"
 msgstr ""
 
 #: src/components/funnel/FunnelToolbar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Sem unidade"
 msgstr ""
 
@@ -24658,6 +25477,10 @@ msgstr ""
 msgid "Sincronizar com a Meta"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
+msgid "Sincronize a lista de salas no card do número em Configurações → Canais."
+msgstr ""
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Sino"
@@ -24672,6 +25495,7 @@ msgid "Sistema"
 msgstr ""
 
 #: src/components/central/centralFormat.ts
+#: src/components/inbox/central/centralMeta.ts
 #: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 #: src/components/settings/LeadSourcesPanel.tsx
 msgid "Site"
@@ -24767,6 +25591,7 @@ msgstr ""
 msgid "Só o servidor próprio"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Só os grupos que você acompanha aparecem em Conversas, podem receber publicações programadas e ter a IA ligada. Os demais ficam só listados — nada é lido nem guardado."
 msgstr ""
@@ -25035,6 +25860,10 @@ msgstr ""
 msgid "Submissões por Dia"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Substituída por nova versão (instrução da equipe)"
+msgstr ""
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Substituir"
 msgstr ""
@@ -25077,6 +25906,10 @@ msgstr ""
 
 #: src/components/notifications/TelegramCard.tsx
 msgid "Sugerir ação nos repasses (uma chamada de IA por repasse)"
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Sugerir respostas"
 msgstr ""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
@@ -25503,6 +26336,7 @@ msgstr ""
 msgid "Tempo na etapa"
 msgstr ""
 
+#: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "temporárias"
 msgstr ""
@@ -25580,6 +26414,10 @@ msgstr ""
 msgid "Terceiros, sem margem nossa"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Termina em"
+msgstr ""
+
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Termina em (opcional)"
 msgstr ""
@@ -25627,6 +26465,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "Testar a sua IA"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Testar agora"
 msgstr ""
 
 #: src/components/settings/channels/ChannelCard.tsx
@@ -25742,6 +26584,10 @@ msgstr ""
 msgid "Texto anterior: {previousText}"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Texto aprovado"
+msgstr ""
+
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/inbox/MessageBubble.tsx
@@ -25790,6 +26636,10 @@ msgstr ""
 
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 msgid "texto não permitido"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Texto rejeitado"
 msgstr ""
 
 #: src/components/groups/posts/StepContent.tsx
@@ -25842,9 +26692,14 @@ msgstr ""
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactRelationField.tsx
 #: src/components/contacts/detail/ContactRelationField.tsx
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
 msgid "Tipo de contato"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Tipo de contato atualizado"
 msgstr ""
 
 #: src/components/contacts/RelationTag.tsx
@@ -26004,6 +26859,8 @@ msgstr ""
 
 #: src/components/CampaignsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/groups/posts/GroupPostsTab.tsx
+#: src/components/inbox/central/InboxQueueBar.tsx
 #: src/components/notifications/NotificationPanel.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -26059,6 +26916,7 @@ msgid "Todas as tarefas"
 msgstr ""
 
 #: src/components/central/CentralPage.tsx
+#: src/components/inbox/central/InboxQueueBar.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Todas as unidades"
 msgstr ""
@@ -26134,6 +26992,7 @@ msgstr ""
 msgid "Todos os leads"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
 #: src/lib/memberScopeUi.ts
 msgid "Todos os números"
 msgstr ""
@@ -26396,6 +27255,7 @@ msgstr ""
 msgid "Transferindo…"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/TransferModal.tsx
 msgid "Transferir"
 msgstr ""
@@ -26489,6 +27349,14 @@ msgstr ""
 msgid "Trocar plano"
 msgstr ""
 
+#: src/components/inbox/AiControlMenu.tsx
+msgid "Trocar tipo…"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Troque o filtro para ver as outras publicações."
+msgstr ""
+
 #: src/components/RecentActivityWidget.tsx
 #: src/components/RecentActivityWidget.tsx
 #: src/lib/notificationPrefsUi.ts
@@ -26551,6 +27419,7 @@ msgid "UF"
 msgstr ""
 
 #: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/groups/GroupsPage.tsx
 msgid "Última atividade"
 msgstr ""
 
@@ -26584,6 +27453,14 @@ msgstr ""
 
 #: src/components/settings/ChannelHealthPanelView.tsx
 msgid "Último envio: {lastOutboundLabel}"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Último envio: {ultimoEnvio}"
+msgstr ""
+
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Último erro: {ultimoErro}"
 msgstr ""
 
 #: src/components/settings/ChannelHealthPanelView.tsx
@@ -26703,6 +27580,10 @@ msgstr ""
 msgid "uma pessoa da equipe respondeu primeiro"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Uma publicação programada precisa de pelo menos um grupo acompanhado. Acompanhe um grupo na aba Grupos, ou ligue os grupos do número em Configurações → Canais."
+msgstr ""
+
 #: src/components/groups/posts/StepTargets.tsx
 msgid "Uma publicação só pode ir para grupos que o CRM acompanha. Comece a acompanhar um grupo na aba Grupos."
 msgstr ""
@@ -26736,12 +27617,24 @@ msgstr ""
 msgid "Unidade criada"
 msgstr ""
 
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Unidade da conversa"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Unidade definida"
+msgstr ""
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "Unidade e departamento em cada conversa, com fila e transferência com nota."
 msgstr ""
 
 #: src/components/settings/CentralSection.tsx
 msgid "Unidade excluída"
+msgstr ""
+
+#: src/components/inbox/central/ConversationRoutingBar.tsx
+msgid "Unidade removida"
 msgstr ""
 
 #: src/components/inbox/ConversationListItem.tsx
@@ -26824,6 +27717,10 @@ msgstr ""
 
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Usa as regras da sala: sem dado de outro cliente, sem confirmar pagamento, assunto individual vai para o privado."
+msgstr ""
+
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Usa o modo configurado em Configurações → IA."
 msgstr ""
 
 #: src/components/settings/OrgProfilePanel.tsx
@@ -26978,6 +27875,10 @@ msgstr ""
 msgid "Vale por {mesesPacote} meses, para quem tem meses de pico. Para contratar, fale com a gente."
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver desligada em Configurações → IA."
+msgstr ""
+
 #: src/components/settings/LanguagePicker.tsx
 msgid "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
 msgstr ""
@@ -27086,6 +27987,10 @@ msgstr ""
 msgid "Vão entrar"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostDetail.tsx
+msgid "Variação"
+msgstr ""
+
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Variação aleatória: até {jitter} min depois do horário"
 msgstr ""
@@ -27126,6 +28031,34 @@ msgstr ""
 msgid "variável"
 msgstr ""
 
+#: src/components/groups/GroupAiPolicyModal.tsx
+msgid "Vazio usa o padrão (10/hora e 30/dia). <0>0 = sem limite</0> — para calar a IA nesta sala, use o modo “Desligada” acima."
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio do anúncio Meta"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio do Booking"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio do Google Ads"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio do Instagram"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio do site"
+msgstr ""
+
+#: src/components/inbox/central/centralMeta.ts
+msgid "Veio por indicação"
+msgstr ""
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Veja a conversa e o que já foi levantado antes de entrar."
 msgstr ""
@@ -27140,6 +28073,10 @@ msgstr ""
 
 #: src/components/AuditLogs.tsx
 msgid "Veja quem fez o quê na sua organização"
+msgstr ""
+
+#: src/components/inbox/AudioPlayer.tsx
+msgid "Velocidade de reprodução: {velocidade}. Alterar"
 msgstr ""
 
 #: src/components/settings/billing/BillingCards.tsx
@@ -27162,6 +28099,7 @@ msgstr ""
 msgid "Vendido por {vendedor}"
 msgstr ""
 
+#: src/components/inbox/AttentionBanner.tsx
 #: src/components/onboarding-chat/blocks/ApprovableCard.tsx
 #: src/lib/translationRules.ts
 msgid "Ver"
@@ -27177,6 +28115,10 @@ msgstr ""
 
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "Ver a página de preços"
+msgstr ""
+
+#: src/components/inbox/central/CentralChips.tsx
+msgid "Ver anúncio"
 msgstr ""
 
 #: src/components/funnel/FunnelToolbar.tsx
@@ -27211,6 +28153,14 @@ msgstr ""
 msgid "Ver de novo"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
+msgid "Ver e programar publicações em grupos exige permissão na categoria Campanhas. Peça a um administrador."
+msgstr ""
+
+#: src/components/inbox/AiDraftCard.tsx
+msgid "Ver em {idiomaEquipe}"
+msgstr ""
+
 #: src/lib/translationRules.ts
 msgid "Ver em {team}"
 msgstr ""
@@ -27228,6 +28178,7 @@ msgstr ""
 msgid "Ver finais dos telefones"
 msgstr ""
 
+#: src/components/groups/posts/GroupPostsTab.tsx
 #: src/components/groups/posts/StepTargets.tsx
 msgid "Ver grupos"
 msgstr ""
@@ -27300,6 +28251,7 @@ msgstr ""
 msgid "Ver o que foi enviado"
 msgstr ""
 
+#: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/ScheduledPendingRow.tsx
 msgid "Ver o que será enviado"
 msgstr ""
@@ -27443,6 +28395,7 @@ msgstr ""
 
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactRelationField.tsx
+#: src/components/inbox/AiControlMenu.tsx
 #: src/lib/contactRelationUi.ts
 msgid "Virar lead"
 msgstr ""
@@ -27662,6 +28615,10 @@ msgstr ""
 
 #: src/components/HandoffQueue.tsx
 msgid "Você não tem permissão para ver o que requer atenção."
+msgstr ""
+
+#: src/components/groups/GroupsPage.tsx
+msgid "Você não tem permissão para ver os grupos. Peça a um administrador."
 msgstr ""
 
 #: src/components/central/CentralPage.tsx
