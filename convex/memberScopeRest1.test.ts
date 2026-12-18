@@ -374,12 +374,12 @@ describe("tarefas", () => {
     expect(delegated.contact).toBeNull();
     expect((mine.find((x: any) => x.title === "TAREFA-DO-B") as any).lead.title).toBe("LEAD-DO-B");
     expect(leaks(mine)).toEqual([]);
-    const overdue = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, actorMemberId: s.B.memberId });
+    const overdue = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now(), actorMemberId: s.B.memberId });
     expect((overdue.tasks as any[]).map((x) => x.title).sort()).toEqual(["TAREFA-DELEGADA", "TAREFA-DO-B"]);
     expect(leaks(overdue)).toEqual([]);
-    const all = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, actorMemberId: s.admin.memberId });
+    const all = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now(), actorMemberId: s.admin.memberId });
     expect(leaks(all)).toContain("TAREFA-DO-A");
-    const sys = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId });
+    const sys = await t.query(internal.tasks.internalGetOverdueTasks, { organizationId: s.organizationId, now: Date.now() });
     expect(leaks(sys)).toContain("TAREFA-DO-A");
   });
 
@@ -534,6 +534,18 @@ describe("agenda: eventos e agendamentos", () => {
     const off = await seed({ moduleOn: false });
     await t.mutation(internal.calendar.internalUpdateEvent, { organizationId: off.organizationId, teamMemberId: off.B.memberId, eventId: off.eventA, title: "novo" });
     expect((await row(async (ctx) => await ctx.db.get(off.eventA)))?.title).toBe("novo");
+  });
+
+  test("marcar de novo pela REST: `fromAppointmentId` de agendamento fora da carteira = não encontrado (404 na rota); o dono passa", async () => {
+    const s = await seed();
+    const serviceId = (await row(async (ctx) => await ctx.db.get(s.apptA)))!.serviceId;
+    const preview = (memberId: Id<"teamMembers">) =>
+      t.mutation(internal.schedulingMutations.internalBookAppointment, {
+        organizationId: s.organizationId, serviceId,
+        startTime: Math.floor((s.now + 2 * DAY) / 3_600_000) * 3_600_000, actor: { type: "human", memberId, via: "rest" }, origin: "api", mode: "preview", fromAppointmentId: s.apptA,
+      });
+    await expect(preview(s.B.memberId)).rejects.toThrow(/Agendamento não encontrado$/);
+    await expect(preview(s.A.memberId)).resolves.toBeDefined();
   });
 
   test("schedulingRest.internalGetAppointment: agendamento da carteira do A = null para B (view_all inclusive)", async () => {

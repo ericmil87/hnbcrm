@@ -146,6 +146,20 @@ export const nodeSafeFetchDeps: SafeFetchDeps = { resolve: nodeResolve, connect:
 
 let testDeps: SafeFetchDeps | null = null;
 
+/**
+ * Sob vitest SEM conector falso, nenhuma rede real: o DNS falha (DNS_FAILED) e
+ * IP literal falha na conexão (NETWORK). Ex.: um teste que roda os jobs
+ * agendados e acorda o worker de webhooks nunca faz POST de verdade.
+ */
+const offlineDeps: SafeFetchDeps = {
+  resolve: async () => {
+    throw new Error("rede desligada em teste");
+  },
+  connect: async () => {
+    throw new Error("rede desligada em teste");
+  },
+};
+
 export function setSafeFetchDepsForTests(deps: SafeFetchDeps | null): void {
   if (process.env.VITEST !== "true") throw new Error("somente em teste");
   testDeps = deps;
@@ -154,9 +168,8 @@ export function setSafeFetchDepsForTests(deps: SafeFetchDeps | null): void {
 /**
  * Rede de teste que usa o `fetch` global (stubado pelo teste) e resolve todo
  * nome para `resolveTo` (público por padrão). Sem pinagem: só para teste.
- * Também é o padrão sob vitest quando o teste não trocou a rede, para que
- * testes que só stubam o `fetch` (ex.: os que disparam webhook) nunca façam
- * DNS ou conexão de verdade.
+ * Ligada pelo teste (`useFetchBackedSafeFetchForTests` em
+ * `safeFetchNode.test-helper.ts`); o padrão sob vitest é `offlineDeps`.
  */
 export function fetchBackedSafeFetchDeps(
   opts: { resolveTo?: string | ((host: string) => string[]); onConnect?: (req: SafeFetchConnectRequest) => void } = {}
@@ -196,7 +209,7 @@ export function fetchBackedSafeFetchDeps(
 
 function activeDeps(): SafeFetchDeps {
   if (testDeps) return testDeps;
-  if (process.env.VITEST === "true") return fetchBackedSafeFetchDeps();
+  if (process.env.VITEST === "true") return offlineDeps;
   return nodeSafeFetchDeps;
 }
 

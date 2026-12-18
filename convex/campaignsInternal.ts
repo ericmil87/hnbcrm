@@ -41,6 +41,7 @@ import {
   cancelCampaignHandler,
   retryFailedArgs,
   retryFailedHandler,
+  retryFailedReturns,
 } from "./campaigns";
 import {
   listOptOutsArgs,
@@ -62,6 +63,8 @@ import {
 const actor = {
   actorMemberId: v.id("teamMembers"),
   via: v.optional(v.string()),
+  // `actsAs` da chave (frente K): chave de pessoa "age como agente" cai nos atos só de pessoa (`assertHumanActor`).
+  apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
 };
 
 // ── Leitura ──
@@ -144,7 +147,7 @@ export const internalCancelCampaign = internalMutation({
 });
 export const internalRetryFailed = internalMutation({
   args: { ...retryFailedArgs, ...actor },
-  returns: v.object({ requeued: v.number() }),
+  returns: retryFailedReturns,
   handler: retryFailedHandler,
 });
 

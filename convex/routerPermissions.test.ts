@@ -6,9 +6,11 @@ import {
   ROUTE_PERMISSIONS,
   PUBLIC_API_ROUTES,
   PERMISSION_DENIED_MESSAGE,
+  READ_ONLY_KEY_DENIED_MESSAGE,
   requireRoutePermission,
   routeKey,
 } from "./router";
+import { isReadOnlyPermissions, presetPermissions } from "./lib/apiKeyModel";
 import {
   DEFAULT_PERMISSIONS,
   getLevelsForCategory,
@@ -117,6 +119,15 @@ describe("completude do mapa rota → permissão", () => {
     expect(publicasComChave).toEqual([]);
   });
 
+  test("nenhum caminho registrado tem parâmetro (`:`): o router do Convex só casa caminho exato (E2E-3)", () => {
+    // `/api/v1/files/:id` respondia 404 em texto puro para qualquer id: o `:id` só casa o texto literal.
+    const comParametro = REGISTERED.filter((r) => r.path.includes(":")).map((r) => r.key);
+    expect(comParametro).toEqual([]);
+    const outros = [...ROUTER_SOURCE.matchAll(/(?:path|pathPrefix):\s*"([^"]*:[^"]*)"/g)].map((m) => m[1]);
+    expect(outros).toEqual([]);
+    expect(Object.keys(ROUTE_PERMISSIONS).filter((k) => k.includes(":"))).toEqual([]);
+  });
+
   test("nenhuma rota ficou com o gate antigo denyDataOps", () => {
     const chamadas = ROUTER_SOURCE.match(/denyDataOps\s*\(/g) ?? [];
     expect(chamadas).toEqual([]);
@@ -158,7 +169,12 @@ describe("validade dos pares categoria:nível", () => {
     const sentinela = Object.keys(ROUTE_PERMISSIONS)
       .filter((key) => ROUTE_PERMISSIONS[key] === "authenticated")
       .sort();
+    // Feed de eventos (frente M): o gate da rota é só a chave; a permissão é POR ÁREA do evento, no handler
+    // (`readableEventNames`), e nenhuma área legível = 403 (eventFeed.test.ts).
     expect(sentinela).toEqual([
+      "GET /api/v1/events",
+      "GET /api/v1/events/types",
+      "GET /api/v1/me",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
       "PUT /api/v1/notifications/preferences",
@@ -224,7 +240,32 @@ describe("sanidade dos mapeamentos-chave", () => {
 
   test("authenticateApiKey completa a chave legada (sem agenda) antes de qualquer checagem", () => {
     const bloco = ROUTER_SOURCE.slice(ROUTER_SOURCE.indexOf("async function authenticateApiKey"));
-    expect(bloco.slice(0, 1500)).toContain("completeLegacyPermissions(apiKeyRecord.permissions)");
+    // effectiveKeyPermissions = completeLegacyPermissions da chave, depois interseção com o membro.
+    expect(bloco.slice(0, 1500)).toContain("effectiveKeyPermissions(teamMember, apiKeyRecord.permissions)");
+  });
+
+  test("P0-3: escritas exigem nível de escrita (leads edit_own, inbox reply, tasks edit_own); leituras de tarefa seguem view_own", () => {
+    const expected: Record<string, { category: string; level: string }> = {
+      "POST /api/v1/leads/update": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/move-stage": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/assign": { category: "leads", level: "edit_own" },
+      "POST /api/v1/activities": { category: "leads", level: "edit_own" },
+      "POST /api/v1/leads/handoff": { category: "inbox", level: "reply" },
+      "POST /api/v1/conversations/send": { category: "inbox", level: "reply" },
+      "POST /api/v1/groups/send": { category: "inbox", level: "reply" },
+      "POST /api/v1/tasks/create": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/update": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/complete": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/delete": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/assign": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/snooze": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/bulk": { category: "tasks", level: "edit_own" },
+      "POST /api/v1/tasks/comments/add": { category: "tasks", level: "edit_own" },
+      "GET /api/v1/tasks": { category: "tasks", level: "view_own" },
+      "GET /api/v1/tasks/comments": { category: "tasks", level: "view_own" },
+    };
+    for (const [key, level] of Object.entries(expected)) expect(ROUTE_PERMISSIONS[key], key).toEqual(level);
+    expect(ROUTE_PERMISSIONS["GET /api/v1/me"]).toBe("authenticated");
   });
 
   test("apagar lead exige leads:full, como leads.deleteLead", () => {
@@ -296,10 +337,37 @@ describe("comportamento do gate requireRoutePermission", () => {
       .sort();
     // Só as self-scoped/requireAuth-puro passam com key válida sem níveis.
     expect(liberadas).toEqual([
+      "GET /api/v1/events", // filtra por área no handler; sem área legível = 403
+      "GET /api/v1/events/types", // catálogo de nomes, sem dado da org
+      "GET /api/v1/me",
       "GET /api/v1/notifications/preferences",
       "GET /api/v1/team-members",
-      "PUT /api/v1/notifications/preferences",
     ]);
+  });
+
+  test("chave somente leitura: TODA rota mapeada que não é GET responde 403 (sem exceções), inclusive as \"authenticated\" (E2E-3)", async () => {
+    // Exceções intencionais: nenhuma. Se um dia uma escrita precisar aceitar chave somente leitura, liste-a aqui com o motivo.
+    const EXCECOES: Record<string, string> = {};
+    const readOnly = presetPermissions("readOnly", { role: "admin" })!;
+    expect(isReadOnlyPermissions(readOnly)).toBe(true);
+    const escritas = Object.keys(ROUTE_PERMISSIONS).filter((k) => !k.startsWith("GET ") && !(k in EXCECOES));
+    expect(escritas).toContain("PUT /api/v1/notifications/preferences");
+    const liberadas = escritas.filter((key) => {
+      const [method, routePath] = key.split(" ");
+      return requireRoutePermission({ permissions: readOnly }, method, routePath) === null;
+    });
+    expect(liberadas).toEqual([]);
+    const denied = requireRoutePermission({ permissions: readOnly }, "PUT", "/api/v1/notifications/preferences")!;
+    expect(denied.status).toBe(403);
+    expect(await denied.json()).toEqual({ error: READ_ONLY_KEY_DENIED_MESSAGE, code: 403 });
+    // As leituras seguem valendo para a mesma chave.
+    for (const key of ["GET /api/v1/me", "GET /api/v1/notifications/preferences", "GET /api/v1/leads"]) {
+      const [method, routePath] = key.split(" ");
+      expect(requireRoutePermission({ permissions: readOnly }, method, routePath), key).toBeNull();
+    }
+    // Chave com UMA escrita qualquer não é somente leitura: o PUT self-scoped volta a passar.
+    const attendance = presetPermissions("attendance", { role: "admin" })!;
+    expect(requireRoutePermission({ permissions: attendance }, "PUT", "/api/v1/notifications/preferences")).toBeNull();
   });
 
   test("rota fora do mapa é negada (fail-closed)", () => {

@@ -33,6 +33,7 @@ import {
   campaignMemberFiltersValidator,
   campaignStatusValidator,
   campaignRecipientStatusValidator,
+  campaignPauseCodeValidator,
 } from "./schema";
 import {
   safeDefaultsFor,
@@ -84,6 +85,7 @@ import {
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
+import { assertHumanActor } from "./lib/agentActor";
 
 const SNAPSHOT_BATCH_LEADS = 400;
 const MANUAL_CHUNK = 500;
@@ -2142,6 +2144,8 @@ export type LaunchCampaignArgs = ObjectType<typeof launchCampaignArgs> & Interna
 export async function launchCampaignHandler(ctx: MutationCtx, args: LaunchCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "full", args.actorMemberId);
+    // Ato só de pessoa: os aceites (consentAck, bridgeRiskAck, groupMembersDmAck, overrideAck…) nunca vêm de agente.
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_launch");
     const launchScope = await assertCampaignInScope(ctx, member, campaign);
     // Rascunho de segmento criado por admin no número do restrito congelaria a org inteira.
     if (campaign.audience.source === "segment") assertAudienceInScope(launchScope, "segment");
@@ -2509,6 +2513,8 @@ export type ResumeCampaignArgs = ObjectType<typeof resumeCampaignArgs> & Interna
 export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampaignArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
+    // Ato só de pessoa (o Copiloto chega aqui com o membro HUMANO que pediu).
+    assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_resume");
     await assertCampaignInScope(ctx, member, campaign);
     if (campaign.status !== "paused") throw new ConvexError("A campanha não está pausada");
     const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
@@ -2609,32 +2615,59 @@ export const internalSkipPendingRecipients = internalMutation({
   },
 });
 
-/** Reenfileira falhas elegíveis: 131049 vencido, falhas de rede, pulados por cancelamento. */
+/**
+ * Reenfileira falhas elegíveis: 131049 vencido, falhas de rede.
+ *
+ * Frente F (F3), por estado:
+ *  - `completed`: reenfileira e volta a `running` (relança só as falhas). Antes confere canal
+ *    ativo e modo leitura (erro na hora, em vez de o tique pausar depois);
+ *  - `paused`: reenfileira SEM mudar o status — quem volta a enviar é o `resume`, com as
+ *    checagens dele (canal ativo, modo leitura, `pauseCode`, webhook `campaign.resumed`).
+ *    `resumeRequired` é false na pausa `plan_quota` (o cron do mês retoma sozinho); o
+ *    `pauseCode` volta junto para o chamador entender;
+ *  - `canceled`: recusado. Cancelar exige `campaigns:full` e a exclusão marca `canceled`
+ *    antes de apagar em lotes; reenfileirar daqui desfaria o cancelamento com `manage`.
+ *    (Por isso os "pulados por cancelamento" deixaram de ser elegíveis: só existem em cancelada.)
+ */
 export const retryFailedArgs = { campaignId: v.id("campaigns") };
 export type RetryFailedArgs = ObjectType<typeof retryFailedArgs> & InternalActorArgs;
 export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs) {
     const campaign = await getCampaignInOrg(ctx, args.campaignId);
     const member = await authorize(ctx, campaign.organizationId, "manage", args.actorMemberId);
     await assertCampaignInScope(ctx, member, campaign);
-    if (!["paused", "completed", "canceled"].includes(campaign.status)) {
+    if (campaign.status === "canceled") {
+      throw new ConvexError("Campanha cancelada não reenvia falhas — duplique a campanha para enviar de novo");
+    }
+    if (!["paused", "completed"].includes(campaign.status)) {
       throw new ConvexError("Pause ou conclua a campanha antes de reenviar falhas");
     }
+    const paused = campaign.status === "paused";
+    // Concluída volta a ENVIAR na hora: ato só de pessoa. Na pausada só reenfileira (quem envia é o `resume`), exceto
+    // a pausa `plan_quota`: o cron do mês retoma sozinho, então reenfileirar ali também é decidir um envio.
+    if (!paused) assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_retry_completed");
+    else if (campaign.pauseCode === "plan_quota") assertHumanActor({ member, apiKey: { actsAs: args.apiKeyActsAs } }, "campaign_retry_auto_resume");
     const now = Date.now();
     const failed = await ctx.db
       .query("campaignRecipients")
       .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "failed"))
       .take(500);
-    const skipped = await ctx.db
-      .query("campaignRecipients")
-      .withIndex("by_campaign_and_status", (q) => q.eq("campaignId", args.campaignId).eq("status", "skipped"))
-      .take(500);
     const NEVER = new Set([131026, 131047, 131050, 130403, 131048, 132015]);
+    const eligibleRows = failed.filter(
+      (r) =>
+        r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now)
+    );
+    // Nada elegível: responde "nenhuma" (requeued 0) antes de reclamar do canal — não há o que enviar.
+    if (eligibleRows.length === 0) {
+      return { requeued: 0, resumeRequired: false, ...(paused && campaign.pauseCode ? { pauseCode: campaign.pauseCode } : {}) };
+    }
+    if (!paused) {
+      // Volta a enviar já: as mesmas portas do `resume`.
+      const config = await getChannelInOrg(ctx, campaign.channelConfigId, campaign.organizationId);
+      if (config.status !== "active") throw new ConvexError("O canal não está ativo");
+      await assertOutboundAllowed(ctx, campaign.organizationId, now);
+    }
     let requeued = 0;
-    for (const r of [...failed, ...skipped]) {
-      const eligible =
-        (r.status === "skipped" && r.skipReason === "canceled") ||
-        (r.status === "failed" && (r.errorCode === undefined || (!NEVER.has(r.errorCode) && r.errorCode !== 131049) || (r.errorCode === 131049 && (r.scheduledFor ?? 0) <= now)));
-      if (!eligible) continue;
+    for (const r of eligibleRows) {
       const ok = await transitionRecipient(
         ctx,
         r,
@@ -2645,25 +2678,44 @@ export async function retryFailedHandler(ctx: MutationCtx, args: RetryFailedArgs
       if (ok) requeued++;
     }
     if (requeued > 0) {
-      const fresh = (await ctx.db.get(campaign._id))!;
-      await ctx.db.patch(campaign._id, {
-        status: "running",
-        pausedReason: undefined,
-        completedAt: undefined,
-        stats: { ...fresh.stats, consecutiveFailures: 0 },
-        updatedAt: now,
-      });
+      if (!paused) {
+        const fresh = (await ctx.db.get(campaign._id))!;
+        await ctx.db.patch(campaign._id, {
+          status: "running",
+          pausedReason: undefined,
+          completedAt: undefined,
+          stats: { ...fresh.stats, consecutiveFailures: 0 },
+          updatedAt: now,
+        });
+      } else {
+        await ctx.db.patch(campaign._id, { updatedAt: now });
+      }
       let again = (await ctx.db.get(campaign._id))!;
-      await addTimeline(ctx, again, { kind: "retry", detail: `${requeued} reenfileirados`, actorId: member._id }, now);
+      await addTimeline(
+        ctx,
+        again,
+        { kind: "retry", detail: paused ? `${requeued} reenfileirados (retome a campanha para enviar)` : `${requeued} reenfileirados`, actorId: member._id },
+        now
+      );
       again = (await ctx.db.get(campaign._id))!;
-      await audit(ctx, again, { actorId: member._id, action: "update", description: `Reenviou ${requeued} falhas da campanha «${campaign.name}»`, severity: "medium", metadata: viaMeta(args.via) }, now);
-      await scheduleCampaignTick(ctx, again, now, now);
+      await audit(ctx, again, { actorId: member._id, action: "update", description: `Reenviou ${requeued} falhas da campanha «${campaign.name}»`, severity: "medium", metadata: { ...viaMeta(args.via), ...(paused ? { keptPaused: true } : {}) } }, now);
+      if (!paused) await scheduleCampaignTick(ctx, again, now, now);
     }
-    return { requeued };
+    return {
+      requeued,
+      // `plan_quota`: o cron do mês retoma sozinho; nenhuma ação humana é necessária.
+      resumeRequired: paused && requeued > 0 && campaign.pauseCode !== "plan_quota",
+      ...(paused && campaign.pauseCode ? { pauseCode: campaign.pauseCode } : {}),
+    };
   }
+export const retryFailedReturns = v.object({
+  requeued: v.number(),
+  resumeRequired: v.boolean(),
+  pauseCode: v.optional(campaignPauseCodeValidator),
+});
 export const retryFailed = mutation({
   args: retryFailedArgs,
-  returns: v.object({ requeued: v.number() }),
+  returns: retryFailedReturns,
   handler: retryFailedHandler,
 });
 

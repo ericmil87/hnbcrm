@@ -38,7 +38,7 @@ HNBCRM (Humans & Bots CRM) is a multi-tenant CRM built for teams that combine hu
 - **Contact Enrichment** — 20+ fields with social profiles, company data, and custom fields
 - **Data Export/Import** — Per-entity CSV exports (denormalized columns + custom fields, BOM, formula-injection safe) and versioned full-org JSON backup (secrets always stripped, LGPD art. 18 portability); CSV import wizard for contacts and leads with PT-BR/EN header mapping suggestions, dry-run preview, duplicate strategies, and one-click rollback
 - **REST API** — Full CRUD at `/api/v1/` with API key authentication, per-route RBAC enforcement (mirrors in-app permissions, fail-closed 403), 300 req/min rate limit per key, and HMAC webhooks
-- **MCP Server** — AI agents connect via Model Context Protocol with 68 tools for full CRM access (leads, pipeline, tasks, calendar, WhatsApp campaigns, WhatsApp groups)
+- **MCP Server** — AI agents connect via Model Context Protocol with 117 tools for full CRM access (leads, inbox, pipeline, tasks, calendar, scheduling, files, WhatsApp campaigns, WhatsApp groups); listed in the official MCP Registry manifest (`mcp-server/server.json`)
 - **Agent Skills** — Open skill package (AgentSkills.io standard) with workflows, data model, and setup guides
 - **Multi-tenant** — Organization-level isolation with role-based access (Admin, Manager, Agent, AI)
 - **Real-time** — Powered by Convex for instant updates across all connected clients
@@ -155,15 +155,15 @@ Rules of thumb that make this cheap and safe:
 
 ## API & Integrations
 
-**REST API** — RESTful endpoints at `/api/v1/` authenticated via `X-API-Key` header. Covers leads, contacts, conversations, handoffs, tasks, calendar, boards, team members, and data export/import. Every route enforces the RBAC permission of the key's member (fail-closed, 403), rate-limited at 300 req/min per key. Route → permission table at `/llms-full.txt`; OpenAPI spec at `/openapi.json`. See `convex/router.ts` for the source of truth.
+**REST API** — RESTful endpoints at `/api/v1/` authenticated via `X-API-Key` header. Covers leads, contacts, conversations, handoffs, tasks, calendar, boards, team members, and data export/import. Every route enforces the RBAC permission of the key's member (fail-closed, 403), rate-limited at 300 req/min per key. Route → permission table at `/llms-full.txt`; OpenAPI spec at `/api/v1/openapi.json`. See `convex/router.ts` for the source of truth.
 
-**MCP Server** — The `mcp-server/` directory contains an MCP server (`hnbcrm-mcp`) with 68 tools and 4 resources for AI agent integration. See [mcp-server/README.md](mcp-server/README.md) for setup.
+**MCP Server** — The `mcp-server/` directory contains an MCP server (`hnbcrm-mcp`) with 117 tools, 5 resources and 3 prompts for AI agent integration. See [mcp-server/README.md](mcp-server/README.md) for setup.
 
 **Agent Skills** — The `.claude/skills/hnbcrm/` directory contains a portable Agent Skill following the [AgentSkills.io](https://agentskills.io) open standard. Includes workflows, data model reference, API mapping, and platform setup guides. Copy the skill into any compatible agent workspace — [Hermes Agent](https://github.com/NousResearch/hermes-agent) (`~/.hermes/skills/`), Claude Code, Cursor, OpenClaw, and more.
 
 **Webhooks** — HMAC-SHA256 signed webhook events for lead, conversation, and handoff state changes.
 
-**llms.txt** — AI-readable documentation at `/llms.txt` (summary) and `/llms-full.txt` (full reference) for LLM-powered tools and agents.
+**llms.txt** — AI-readable documentation at [hnbcrm.com/llms.txt](https://hnbcrm.com/llms.txt) (summary) and [hnbcrm.com/llms-full.txt](https://hnbcrm.com/llms-full.txt) (full reference) for LLM-powered tools and agents; the OpenAPI spec is also at [hnbcrm.com/openapi.json](https://hnbcrm.com/openapi.json). `vercel.json` proxies these paths to the production backend, which generates them.
 
 ## Email Setup (Resend)
 

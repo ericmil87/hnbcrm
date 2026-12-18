@@ -59,6 +59,8 @@ interface MemberDetailSlideOverProps {
   canManage: boolean;
   /** The current user's member id (to prevent self-removal) */
   currentMemberId?: Id<"teamMembers">;
+  /** Só admin cria chave de API para outro membro; os demais só para si. */
+  canCreateKeysForOthers?: boolean;
 }
 
 const ROLE_LABELS: Record<string, string> = {
@@ -82,6 +84,7 @@ export function MemberDetailSlideOver({
   organizationId,
   canManage,
   currentMemberId,
+  canCreateKeysForOthers = false,
 }: MemberDetailSlideOverProps) {
   const [isEditing, setIsEditing] = useState(false);
   const [editName, setEditName] = useState("");
@@ -421,7 +424,7 @@ export function MemberDetailSlideOver({
                   <Key size={16} className="text-brand-500" />
                   <span className="text-sm font-semibold text-text-primary">Chaves API</span>
                 </div>
-                {canManage && !newKeyValue && (
+                {canManage && (canCreateKeysForOthers || currentMemberId === member._id) && !newKeyValue && (
                   <button
                     type="button"
                     onClick={() => {

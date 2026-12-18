@@ -22,7 +22,7 @@ Deployments, commands, ops: root `CLAUDE.md` + `docs/architecture/ops-dev-prod.m
 | `tasks.ts`, `task*.ts`; `exports.ts`, `imports.ts`, `importRun.ts`, `phoneContactsImport.ts` | `tasks.md`; `data-export-import.md` |
 | `onboarding*.ts`, `lib/onboarding*.ts` | `onboarding.md` |
 | `platform*.ts`, `supportAdmin*.ts`, `lib/platform*.ts`, billing (`lib/entitlements*.ts`) | `platform-admin.md`, `billing.md`; rule `billing.md` |
-| `router.ts`, `apiKeys.ts`, `mcp-server/` | `api.md` |
+| `router.ts`, `apiKeys.ts`, `restInbox.ts`, `restLeads.ts`, `approvals.ts` (`approval_requested`), `restIdempotencyStore.ts` (`beginCreateIdempotency`), `mcp-server/` | `api.md` |
 | `lib/auth.ts`, `lib/permissions.ts`, `lib/memberScope*.ts`, `authEntry.ts`, `teamMembers.ts` | `auth-multi-org.md`, `security.md` |
 
 ## Auth pattern (every public function)

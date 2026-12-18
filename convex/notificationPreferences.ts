@@ -207,7 +207,16 @@ export const internalGetPreferences = internalQuery({
       };
     }
 
+    // Todo flag de PREF_DEFAULTS sai na leitura (a escrita aceita todos): o que não está gravado vem do padrão.
+    // Antes a lista era só à mão e `agendaConflict`/`agendaAiBooked`/`agendaChanged` ficavam de fora (E2E D15).
+    const allFlags = Object.fromEntries(
+      (Object.keys(DEFAULTS) as (keyof typeof DEFAULTS)[]).map((key) => [
+        key,
+        (prefs as Record<string, unknown>)[key] ?? DEFAULTS[key],
+      ])
+    );
     return {
+      ...allFlags,
       invite: prefs.invite,
       handoffRequested: prefs.handoffRequested,
       handoffResolved: prefs.handoffResolved,

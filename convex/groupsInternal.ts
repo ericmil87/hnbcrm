@@ -15,6 +15,7 @@ import { internalAction, internalMutation, internalQuery } from "./_generated/se
 import { Doc } from "./_generated/dataModel";
 import { assertGroupVisible, authorizeGroupsScoped } from "./lib/groupAuth";
 import { batchGet } from "./lib/batchGet";
+import { permissionsValidator } from "./schema";
 import {
   listGroupsArgs,
   listGroupsHandler,
@@ -47,7 +48,16 @@ import {
 const actor = {
   actorMemberId: v.id("teamMembers"),
   via: v.optional(v.string()),
+  // `actsAs` da chave (frente K): chave de pessoa "age como agente" cai nos atos só de pessoa (`assertHumanActor`).
+  apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
 };
+
+/**
+ * Permissões da API key como TETO (create/update exigem `campaigns:full` DENTRO do handler,
+ * acima do nível `manage` da rota): o membro E a chave precisam ter o nível. Mesmo padrão de
+ * `POST /conversations/start` (`startConversation.resolveStartActor`).
+ */
+const keyCeiling = { keyPermissions: v.optional(permissionsValidator) };
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Grupos
@@ -124,15 +134,21 @@ export const internalResolveGroupConversation = internalQuery({
  * telefone já era conhecido (D3).
  */
 export const internalListGroupMessages = internalQuery({
-  args: { groupChatId: v.id("groupChats"), limit: v.optional(v.number()), ...actor },
+  args: {
+    groupChatId: v.id("groupChats"),
+    limit: v.optional(v.number()),
+    // E2E N10: `true` = `{ messages, monitored }` (a rota avisa quando a sala não é acompanhada). Ausente = a lista.
+    withMeta: v.optional(v.boolean()),
+    ...actor,
+  },
   returns: v.any(),
-  handler: async (ctx, args) => {
+  handler: async (ctx, { withMeta, ...args }) => {
     const group = await ctx.db.get(args.groupChatId);
     if (!group) throw new Error("Grupo não encontrado");
     // Carteira por responsável: sala fora dela = o MESMO "Grupo não encontrado" de sala inexistente.
     const { scope } = await authorizeGroupsScoped(ctx, group.organizationId, "inbox", "view_own", args.actorMemberId);
     await assertGroupVisible(ctx, scope, group);
-    if (!group.conversationId) return [];
+    if (!group.conversationId) return withMeta ? { messages: [], monitored: group.monitored } : [];
 
     const limit = Math.max(1, Math.min(200, args.limit ?? 50));
     const conversationId = group.conversationId;
@@ -151,7 +167,7 @@ export const internalListGroupMessages = internalQuery({
       messages.map((m) => m.senderContactId)
     );
 
-    return messages.map((m: Doc<"messages">) => ({
+    const rows = messages.map((m: Doc<"messages">) => ({
       _id: m._id,
       conversationId: m.conversationId,
       direction: m.direction,
@@ -174,6 +190,7 @@ export const internalListGroupMessages = internalQuery({
       transcriptText: m.transcriptText ?? null,
       imageDescription: m.imageDescription ?? null,
     }));
+    return withMeta ? { messages: rows, monitored: group.monitored } : rows;
   },
 });
 
@@ -194,13 +211,13 @@ export const internalGetGroupPost = internalQuery({
 });
 
 export const internalCreateGroupPost = internalMutation({
-  args: { ...createGroupPostArgs, ...actor },
+  args: { ...createGroupPostArgs, ...actor, ...keyCeiling },
   returns: v.id("groupPosts"),
   handler: createGroupPostHandler,
 });
 
 export const internalUpdateGroupPost = internalMutation({
-  args: { ...updateGroupPostArgs, ...actor },
+  args: { ...updateGroupPostArgs, ...actor, ...keyCeiling },
   returns: v.null(),
   handler: updateGroupPostHandler,
 });

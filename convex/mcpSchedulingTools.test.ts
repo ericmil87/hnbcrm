@@ -105,6 +105,57 @@ describe("MCP da agenda", () => {
     expect(src).toMatch(/never invent one/);
   });
 
+  test("rodada do MCP: entrega do aviso, grupo, pedido vencido e marcar de novo estão nas descrições", () => {
+    const src = read(path.join(TOOLS_DIR, "scheduling.ts"));
+    // entrega: failed/pending não autorizam dizer que o cliente foi avisado
+    const getAppt = byName("crm_get_appointment").block;
+    expect(getAppt).toMatch(/customerNotices/);
+    expect(getAppt).toMatch(/failed = the channel REFUSED it/);
+    expect(getAppt).toMatch(/Only say the customer was notified when delivery is sent/);
+    // grupo: irmãos visíveis e remarcar/cancelar um não mexe nos outros
+    expect(getAppt).toMatch(/siblings/);
+    expect(getAppt).toMatch(/changes ONLY that appointment/);
+    // vencido: explicado no detalhe, na lista e nas pendências (texto único EXPIRED_HELP)
+    expect(src).toMatch(/const EXPIRED_HELP =[\s\S]{0,80}`expired: true`/);
+    for (const name of ["crm_get_appointment", "crm_list_agenda", "crm_list_scheduling_pending"]) expect(byName(name).block, name).toContain("EXPIRED_HELP");
+    expect(byName("crm_list_agenda").block).toMatch(/call crm_get_appointment for `customerNotices`/);
+    // marcar de novo: argumento compartilhado por prévia e marcação, e citado nas duas descrições
+    expect(src).toMatch(/fromAppointmentId: z\s*\.string\(\)\s*\.optional\(\)/);
+    expect(src).toMatch(/const bookFields = \{[\s\S]*fromAppointmentId:[\s\S]*\};/);
+    expect(byName("crm_preview_appointment").block).toContain("...bookFields");
+    expect(byName("crm_book_appointment").block).toContain("...bookFields");
+    expect(byName("crm_preview_appointment").block).toMatch(/fromAppointmentId/);
+    expect(byName("crm_book_appointment").block).toMatch(/fromAppointmentId/);
+    // a rota aceita o campo (router repassa às mesmas internal* do app)
+    const router = read(path.join(__dirname, "router.ts"));
+    expect(router).toMatch(/const fromAppointmentId = optional\("fromAppointmentId"\)/);
+  });
+
+  test("frente K: chave agente segue a política da IA; atos só de pessoa avisados; whoami e instructions", () => {
+    for (const name of ["crm_preview_appointment", "crm_book_appointment", "crm_reschedule_appointment", "crm_cancel_appointment"]) {
+      expect(byName(name).block, name).toMatch(/AGENT KEYS/);
+    }
+    expect(byName("crm_book_appointment").block).toMatch(/aiBookingMode\): off = 403; propose = created as pending_approval[\s\S]{0,120}auto = booked/);
+    expect(byName("crm_reschedule_appointment").block).toMatch(/agent_policy/);
+    expect(byName("crm_cancel_appointment").block).toMatch(/agent_policy/);
+    for (const name of ["crm_reschedule_appointment", "crm_cancel_appointment"]) {
+      expect(byName(name).block, name).toMatch(/conversationId: z\.string\(\)\.optional\(\)/);
+    }
+    for (const name of [
+      "crm_set_appointment_status", "crm_undo_appointment_status", "crm_change_appointment_resources",
+      "crm_close_resource", "crm_reopen_resource", "crm_resolve_conflict",
+    ]) {
+      expect(byName(name).block, name).toMatch(/PERSON-ONLY: agent keys get 403/);
+    }
+    const whoami = byName("crm_whoami");
+    expect(whoami.calls).toEqual([{ method: "GET", path: "/api/v1/me" }]);
+    const index = read(path.join(ROOT, "mcp-server/src/index.ts"));
+    expect(index).toMatch(/export const SERVER_INSTRUCTIONS/);
+    expect(index).toMatch(/instructions: SERVER_INSTRUCTIONS/);
+    expect(index).toMatch(/crm_whoami/);
+    expect(read(path.join(ROOT, "mcp-server/src/resources.ts"))).toContain("hnbcrm://me");
+  });
+
   test("o 409 volta ao agente com violations e alternatives (schedulingError)", () => {
     const src = read(path.join(TOOLS_DIR, "scheduling.ts"));
     expect(src).toMatch(/error\.status === 409/);
@@ -115,7 +166,7 @@ describe("MCP da agenda", () => {
 
   test("a contagem documentada (README, llms, skill, package.json) bate com as tools registradas", () => {
     const total = TOOLS.length;
-    expect(read(path.join(ROOT, "mcp-server/README.md"))).toContain(`**${total} tools across 12 categories**`);
+    expect(read(path.join(ROOT, "mcp-server/README.md"))).toMatch(new RegExp(`\\*\\*${total} tools across \\d+ categories\\*\\*`));
     expect(read(path.join(ROOT, "mcp-server/package.json"))).toContain(`${total} tools to manage`);
     const llms = read(path.join(__dirname, "llmsTxt.ts"));
     expect(llms).toContain(`(${total} tools for AI agents)`);
@@ -127,8 +178,5 @@ describe("MCP da agenda", () => {
     }
   });
 
-  test("versão do pacote e do servidor andam juntas", () => {
-    const pkg = JSON.parse(read(path.join(ROOT, "mcp-server/package.json")));
-    expect(read(path.join(ROOT, "mcp-server/src/index.ts"))).toContain(`version: "${pkg.version}"`);
-  });
+  // "versão do pacote e do servidor andam juntas": o índice agora lê a versão do package.json (guarda em mcpTools.test.ts).
 });

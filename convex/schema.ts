@@ -1042,7 +1042,15 @@ const applicationTables = {
     rateWindowStart: v.optional(v.number()), // fixed-window rate limit state
     rateWindowCount: v.optional(v.number()),
     isActive: v.boolean(),
+    // Permissões PRÓPRIAS da chave (preset ou subconjunto): as efetivas são a interseção com as do membro
+    // (`lib/apiKeyModel.ts`). Ausente = as do membro.
     permissions: v.optional(permissionsValidator),
+    // Agente (robô) × pessoa nos aceites "só de pessoa" (`lib/agentActor.ts`). Ausente = chave antiga: decide o
+    // tipo do membro. Chave nova: membro IA = `agent`; humano = `agent` salvo aceite explícito e auditado.
+    actsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    // Membro que criou a chave. Criador removido (e diferente do dono) = a chave para de valer
+    // (`getByKeyHash`). Ausente = chave antiga: segue como antes.
+    createdBy: v.optional(v.id("teamMembers")),
     expiresAt: v.optional(v.number()),
     createdAt: v.number(),
   })
@@ -1259,6 +1267,8 @@ const applicationTables = {
     .index("by_organization_and_city", ["organizationId", "city"])
     // PR2: filtro por tipo de contato (Contatos, campanhas, Central) por range.
     .index("by_organization_and_relation", ["organizationId", "relation"])
+    // Sincronização incremental (`GET /contacts?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .searchIndex("search_contacts", { searchField: "searchText", filterFields: ["organizationId"] }),
 
   // Leads
@@ -1330,6 +1340,8 @@ const applicationTables = {
     .index("by_organization_and_unit", ["organizationId", "unitId"])
     // Painel da Central: leads criados/fechados no período sem varrer a org.
     .index("by_organization_and_created", ["organizationId", "createdAt"])
+    // Sincronização incremental (`GET /leads?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .index("by_organization_and_closed", ["organizationId", "closedAt"])
     .index("by_board", ["boardId"])
     .index("by_stage", ["stageId"])
@@ -1667,6 +1679,11 @@ const applicationTables = {
     status: v.union(v.literal("active"), v.literal("closed")),
     lastMessageAt: v.optional(v.number()),
     lastInboundAt: v.optional(v.number()), // set by ingress — drives the 24h customer-service window
+    // Última mensagem do cliente vinda de um canal REAL (bridge, Meta, webhook do provedor), nunca da REST
+    // `/conversations/receive`. Só existe depois que a REST gravou uma entrada nesta conversa (congela ali o valor
+    // anterior de `lastInboundAt`); ausente = `lastInboundAt` inteiro é verificado. Lido por `verifiedInboundAt`
+    // (`lib/restSendGuard.ts`): opt-out, janela de 24 h e teto do agente não destravam com entrada pela REST.
+    lastVerifiedInboundAt: v.optional(v.number()),
     // Instagram/Messenger: 1ª inbound veio de anúncio (referral.source "ADS") →
     // janela de 7 dias a partir daqui (Meta Messaging F1). Ausente = 24 h.
     windowOpenedByAdAt: v.optional(v.number()),
@@ -1685,6 +1702,9 @@ const applicationTables = {
     // "Assumir conversa"/"Pausar IA" explícito: IA não responde até este timestamp
     // (Number.MAX_SAFE_INTEGER = pausa indefinida até reativar).
     aiPausedUntil: v.optional(v.number()),
+    // Quem pausou, quando foi um AGENTE pela REST/MCP (`setAiPausedCore`); qualquer outra pausa limpa. O agente só
+    // retoma a pausa que um agente fez (`lib/restAgentOwnership.ts`); ausente = pausa de pessoa ou de outro caminho.
+    aiPausedByAgentId: v.optional(v.id("teamMembers")),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
     // rejeitar repasse, turno instruído); itens skipped/failed da fila
     // anteriores a ele não descrevem mais o estado (o chip "IA em espera" some).
@@ -1811,7 +1831,9 @@ const applicationTables = {
     // no inbox. Um range por (valor, kind ∈ {ausente, "direct"}) — grupo não tem
     // tipo e fica fora do range sem precisar de pós-filtro —, mesclados por
     // última mensagem em `getConversations` (lib/contactRelationFilter.ts).
-    .index("by_org_and_contact_relation_and_kind_and_archived_and_last_msg", ["organizationId", "contactRelation", "kind", "archivedAt", "lastMessageAt"]),
+    .index("by_org_and_contact_relation_and_kind_and_archived_and_last_msg", ["organizationId", "contactRelation", "kind", "archivedAt", "lastMessageAt"])
+    // Sincronização incremental (`GET /conversations?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"]),
 
   // Estado EFÊMERO e quente da conversa, fora do doc `conversations` (perf
   // Convex I/O, fase 4b): cada patch na conversa reexecuta toda query reativa
@@ -2245,6 +2267,9 @@ const applicationTables = {
     channelRetries: v.optional(v.number()),
     pausedReason: v.optional(v.string()),
     pausedBy: v.optional(v.id("teamMembers")),
+    // Frente F (F2): alguém SEM `campaigns:full` mudou grupos, agenda ou conteúdo de uma publicação
+    // já iniciada (pausada). Com o carimbo, retomar exige `full` como a 1ª ativação; ativar limpa.
+    reactivationRequired: v.optional(v.boolean()),
     createdBy: v.id("teamMembers"),
     startedAt: v.optional(v.number()),
     endedAt: v.optional(v.number()),
@@ -2369,7 +2394,9 @@ const applicationTables = {
     .index("by_conversation_and_status", ["conversationId", "status"])
     .index("by_status_and_created", ["status", "createdAt"])
     // Painel da Central: repasses abertos no período.
-    .index("by_organization_and_created", ["organizationId", "createdAt"]),
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    // `GET /handoffs?since=`: repasses resolvidos (aceitos/recusados/cancelados) desde um instante (frente M).
+    .index("by_organization_and_resolved", ["organizationId", "resolvedAt"]),
 
   // Activities (timeline events on leads)
   activities: defineTable({
@@ -2522,6 +2549,8 @@ const applicationTables = {
     // Cron de resgate da recorrência: concluídas recorrentes que nunca geraram sucessor.
     .index("by_status_and_recurrence_pattern_and_generated", ["status", "recurrence.pattern", "recurrence.lastGeneratedAt"])
     .index("by_organization_and_assigned_and_status", ["organizationId", "assignedTo", "status"])
+    // `GET /tasks/overdue` do membro restrito (frente F, F4): atrasadas do responsável por prazo.
+    .index("by_organization_and_assigned_and_status_and_due_date", ["organizationId", "assignedTo", "status", "dueDate"])
     .index("by_lead", ["leadId"])
     .index("by_contact", ["contactId"])
     .index("by_assigned_to", ["assignedTo"])
@@ -2534,6 +2563,8 @@ const applicationTables = {
     // Digest diário (email.sendDailyDigest): atrasadas e concluídas por range.
     .index("by_organization_and_status_and_due_date", ["organizationId", "status", "dueDate"])
     .index("by_organization_and_completed_at", ["organizationId", "completedAt"])
+    // Sincronização incremental (`GET /tasks?updatedSince=`, frente M).
+    .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .searchIndex("search_tasks", { searchField: "searchText", filterFields: ["organizationId"] }),
 
   // Task Comments
@@ -2669,6 +2700,11 @@ const applicationTables = {
       v.literal("appointment_changed_by_other"),
       // Suporte — o suporte respondeu (ou resolveu) o chamado que o membro abriu. `data.ticketId`.
       v.literal("support_reply"),
+      // Webhook de saída desativado sozinho depois de falhas seguidas (admins, settings:manage). `data.webhookId`.
+      v.literal("webhook_auto_disabled"),
+      // REST/MCP — um agente pediu a um humano um ato que só pessoa faz (lançar campanha, ativar
+      // publicação, remover opt-out, outro). `data.kind`, `data.path` (link no app), `data.note`.
+      v.literal("approval_requested"),
       // Contatos fora do CRM: um membro tirou do CRM um contato que tinha negócio aberto (só admin/gerente).
       // `channelConfigId` = o número; `data.phoneLast4`. Nunca nome nem telefone inteiro.
       v.literal("private_contact_removed")
@@ -3263,11 +3299,131 @@ const applicationTables = {
     name: v.string(),
     url: v.string(),
     events: v.array(v.string()),
-    secret: v.string(),
+    // Segredo LEGADO em texto (webhooks criados antes da rodada de segurança, 12/2026).
+    // Novos e rotacionados usam `secretEncrypted` (AES-256-GCM, `lib/secretCrypto`);
+    // a entrega lê `secretEncrypted` primeiro. Nunca volta ao cliente.
+    secret: v.optional(v.string()),
+    secretEncrypted: v.optional(v.string()),
+    secretLast4: v.optional(v.string()),
+    secretRotatedAt: v.optional(v.number()),
+    // Rotação: o segredo anterior continua assinando (2ª assinatura `v1=`) até `previousSecretExpiresAt`.
+    previousSecretEncrypted: v.optional(v.string()),
+    previousSecretExpiresAt: v.optional(v.number()),
     isActive: v.boolean(),
+    // Desativação automática por falhas seguidas (`lib/webhookDelivery.shouldAutoDisable`); reativar limpa.
+    autoDisabledAt: v.optional(v.number()),
+    autoDisabledReason: v.optional(v.string()),
     lastTriggered: v.optional(v.number()),
     createdAt: v.number(),
+    updatedAt: v.optional(v.number()),
+    // Mascara telefone/e-mail dos eventos que os carregam (`piiFields` em `lib/webhookEvents.ts`) antes da
+    // assinatura. Ausente = como sempre foi (dado completo); webhooks criados pela tela nascem com `true`.
+    redactPii: v.optional(v.boolean()),
   }).index("by_organization", ["organizationId"]),
+
+  // Feed de eventos para PUXAR (`GET /api/v1/events`, frente M): uma linha por evento emitido pela porta
+  // `scheduleWebhookEvent`, SÓ nas orgs que ligaram o recurso (`eventFeedSettings`). `payload` já mascarado
+  // (telefone/e-mail). Retenção de `EVENT_FEED_RETENTION_DAYS` com limpeza por cron em lotes. Fora do backup
+  // (registro técnico), dentro da purga da org.
+  eventFeed: defineTable({
+    organizationId: v.id("organizations"),
+    /** Mesmo id da entrega do webhook (`X-HNBCRM-Event-Id`). */
+    eventId: v.string(),
+    event: v.string(),
+    payload: v.any(),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_created", ["createdAt"]),
+
+  // Liga/desliga o feed de eventos por org (1 linha, criada ao ligar pela tela; ausente = desligado). Tabela à parte
+  // (não `organizations`): a porta de eventos lê isto em toda mutation que emite, e o doc da org é muito escrito.
+  eventFeedSettings: defineTable({
+    organizationId: v.id("organizations"),
+    enabled: v.boolean(),
+    updatedAt: v.number(),
+    updatedBy: v.optional(v.id("teamMembers")),
+  }).index("by_organization", ["organizationId"]),
+
+  // Arrendamento da limpeza do feed (plataforma, sem org): 1 linha, `key` = "cleanup". Só a cadeia com o `token` atual
+  // continua; o cron de hora em hora não abre uma segunda cadeia enquanto `leaseUntil` não vence.
+  eventFeedMaintenance: defineTable({
+    key: v.string(),
+    token: v.string(),
+    leaseUntil: v.number(),
+  }).index("by_key", ["key"]),
+
+  // Fila/histórico de entregas de webhook: uma linha por (evento, webhook) e por
+  // reenvio/teste. Guarda só o resultado (status HTTP, duração, erro curto) —
+  // nunca o corpo da resposta. Retenção 7 dias (cron). Fora do backup.
+  webhookDeliveries: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    eventId: v.string(),
+    event: v.string(),
+    payloadId: v.id("webhookPayloads"),
+    status: v.union(v.literal("pending"), v.literal("succeeded"), v.literal("failed"), v.literal("canceled")),
+    attempt: v.number(),
+    nextAttemptAt: v.number(),
+    lastAttemptAt: v.optional(v.number()),
+    httpStatus: v.optional(v.number()),
+    durationMs: v.optional(v.number()),
+    error: v.optional(v.string()),
+    isTest: v.optional(v.boolean()),
+    manual: v.optional(v.boolean()),
+    createdAt: v.number(),
+    completedAt: v.optional(v.number()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_webhook_and_status_and_next_attempt", ["webhookId", "status", "nextAttemptAt"])
+    .index("by_payload_and_status", ["payloadId", "status"])
+    .index("by_organization", ["organizationId"]),
+
+  // Corpo JSON de um evento (`{id, event, timestamp, data}`), compartilhado pelas
+  // entregas do mesmo evento: é o que se reenvia nas tentativas e no "Reenviar".
+  // Retenção 7 dias (cron). Fora do backup.
+  webhookPayloads: defineTable({
+    organizationId: v.id("organizations"),
+    eventId: v.string(),
+    event: v.string(),
+    body: v.string(),
+    // Corpo gravado com dados pessoais mascarados (`redactPii`). Ausente = completo (ou anterior a este campo): o
+    // "Reenviar" recusa mandar corpo completo a webhook que hoje mascara.
+    redacted: v.optional(v.boolean()),
+    createdAt: v.number(),
+  }).index("by_organization", ["organizationId"]),
+
+  // Agendamento do worker de entrega por webhook. É o que o ENFILEIRAMENTO lê, então
+  // só é gravado quando o agendamento muda (nunca a cada lote). Tabela à parte: o doc
+  // `webhooks` está no read set de toda mutation que emite evento.
+  webhookDeliveryState: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    // Worker único por webhook: só o de `workerSeq` atual trabalha; `workerRunAt` = quando roda.
+    workerSeq: v.number(),
+    workerRunAt: v.optional(v.number()),
+    // Job agendado do worker (cancelado ao reagendar para mais cedo).
+    workerJobId: v.optional(v.id("_scheduled_functions")),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_worker_run_at", ["workerRunAt"])
+    .index("by_organization", ["organizationId"]),
+
+  // Saúde da entrega por webhook: contadores gravados pelo worker a cada lote (o
+  // enfileiramento NÃO lê esta tabela, então a escrita frequente não disputa com ele).
+  webhookDeliveryHealth: defineTable({
+    organizationId: v.id("organizations"),
+    webhookId: v.id("webhooks"),
+    consecutiveFailures: v.number(),
+    failingSince: v.optional(v.number()),
+    lastSuccessAt: v.optional(v.number()),
+    lastFailureAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    // A URL redireciona (307/308) para outra origem: aviso "atualize a URL" (só a origin).
+    redirectOrigin: v.optional(v.string()),
+  })
+    .index("by_webhook", ["webhookId"])
+    .index("by_organization", ["organizationId"]),
 
   // File Storage
   files: defineTable({
@@ -4145,6 +4301,60 @@ const applicationTables = {
   })
     .index("by_organization", ["organizationId"])
     .index("by_organization_and_phone", ["organizationId", "phone"]),
+
+  // Idempotência das escritas REST com efeito externo que não têm doc próprio para guardar a chave
+  // (hoje: POST /conversations/send-template). Uma linha por (org, escopo, ator, chave), válida por
+  // 24 h (`lib/restIdempotency.ts`); linhas vencidas são apagadas aos poucos pelo próprio gravador.
+  // O ator (membro da API key) entra na chave: dois agentes da mesma org não colidem.
+  // Registro técnico: fora do backup (EXCLUDED_BACKUP_TABLES), apagado no purge da org.
+  restIdempotencyKeys: defineTable({
+    organizationId: v.id("organizations"),
+    // `send_template` (envio de template); `send_message` (POST /conversations/send) e `group_send`
+    // (POST /groups/send): frente J da rodada de segurança. As criações da REST com `Idempotency-Key`
+    // (frente N): uma linha por criação, com a resposta guardada em `resultJson` para a repetição.
+    scope: v.union(
+      v.literal("send_template"),
+      v.literal("send_message"),
+      v.literal("group_send"),
+      v.literal("lead_create"),
+      v.literal("inbound_lead"),
+      v.literal("contact_create"),
+      v.literal("task_create"),
+      v.literal("campaign_create"),
+      v.literal("activity_create"),
+      v.literal("calendar_event_create")
+    ),
+    // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
+    // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
+    actorMemberId: v.optional(v.id("teamMembers")),
+    key: v.string(),
+    // Hash dos dados da 1ª chamada: mesma chave com outros dados = recusa (409).
+    fingerprint: v.string(),
+    conversationId: v.optional(v.id("conversations")),
+    messageId: v.optional(v.id("messages")),
+    // Criações da REST: `pending` enquanto a 1ª chamada roda (outra com a mesma chave recebe 409
+    // "em andamento"); depois, o status e o corpo JSON da resposta de sucesso, devolvidos na repetição.
+    pending: v.optional(v.boolean()),
+    resultStatus: v.optional(v.number()),
+    resultJson: v.optional(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_scope_and_actor_and_key", ["organizationId", "scope", "actorMemberId", "key"])
+    .index("by_organization_and_created_at", ["organizationId", "createdAt"])
+    // Retenção global (`retention.ts`): a limpeza na gravação só roda na org que continua usando a API.
+    .index("by_created_at", ["createdAt"]),
+
+  // Teto de envio de AGENTE pela REST (`lib/restSendGuard.ts`): janelas fixas de 1 min e 1 h por membro agente (todas
+  // as chaves dele somadas). Um doc por membro que já enviou; a contagem por conversa sai das mensagens, não daqui.
+  agentSendCounters: defineTable({
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    minuteStart: v.number(),
+    minuteCount: v.number(),
+    hourStart: v.number(),
+    hourCount: v.number(),
+    updatedAt: v.number(),
+  }).index("by_organization_and_member", ["organizationId", "memberId"]),
 
   // Cache dos templates da Meta por canal (sync sob demanda).
   whatsappTemplates: defineTable({
