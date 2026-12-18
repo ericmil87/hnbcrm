@@ -589,7 +589,7 @@ describe("aviso aos admins e webhook", () => {
       leadIdsToDelete: [leadId], contactIds: [contactId], phase: "redact",
     });
     const jobs = await t.run(async (ctx) => ctx.db.system.query("_scheduled_functions").collect());
-    const hook = jobs.find((j) => j.name === "nodeActions:triggerWebhooks");
+    const hook = jobs.find((j) => j.name === "webhookTrigger:internalEnqueueEvent");
     expect(hook?.args[0]).toMatchObject({
       event: "lead.deleted",
       payload: { leadId, title: "Contato fora do CRM", reason: "private_contact" },

@@ -25,6 +25,7 @@ import { configProvider } from "../channelConfigs";
 import { normalizeCampaignPhone, phoneLookupCandidates } from "./phone";
 import { isPhoneSuppressed } from "./campaignAudience";
 import { buildSearchText } from "./searchText";
+import { HUMAN_ONLY_PREFIX, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { assertConversationSendNotIgnored } from "./ignoredChatsGate";
 
 /** Prefixo estável que a UI usa para abrir o aceite (como `OPT_OUT:`). */
@@ -36,7 +37,7 @@ export const NOT_FOUND_SEND_ERROR =
   "As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. A mensagem provavelmente não será entregue. Confirme que quer enviar mesmo assim.";
 /** Aceite (envio a número sem WhatsApp, reenvio de mensagem possivelmente entregue) só de uma PESSOA. */
 export const HUMAN_ACK_REQUIRED_ERROR =
-  "Somente uma pessoa pode confirmar este envio — a IA e chaves de API de membros de IA não podem dar esse aceite";
+  "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite";
 
 /** "Verificado" vale por 30 dias; depois a boas-vindas pergunta de novo ao gateway. */
 export const VERIFIED_TTL_MS = 30 * 24 * 60 * 60 * 1000;
@@ -324,6 +325,28 @@ export async function isOptedOutAnySpelling(
   return false;
 }
 
+/**
+ * A linha de opt-out MAIS RECENTE em qualquer grafia BR do número (ou null). Variante de `isOptedOutAnySpelling`
+ * para quem precisa do `createdAt` (o envio REST deixa responder a quem escreveu DEPOIS do opt-out).
+ */
+export async function latestOptOutAnySpelling(
+  ctx: QueryCtx | MutationCtx,
+  organizationId: Id<"organizations">,
+  phone: string
+): Promise<Doc<"optOuts"> | null> {
+  const digits = digitsOf(phone);
+  let latest: Doc<"optOuts"> | null = null;
+  for (const candidate of new Set([digits, ...phoneLookupCandidates(digits)])) {
+    if (!candidate) continue;
+    const rows = await ctx.db
+      .query("optOuts")
+      .withIndex("by_organization_and_phone", (q) => q.eq("organizationId", organizationId).eq("phone", candidate))
+      .take(10);
+    for (const row of rows) if (!latest || row.createdAt > latest.createdAt) latest = row;
+  }
+  return latest;
+}
+
 /** Telefone com máscara para texto de timeline/auditoria: só os 4 últimos dígitos. */
 export function maskPhone(raw: string | undefined | null): string {
   const d = digitsOf(raw);
@@ -391,8 +414,10 @@ export async function assertManualSendAllowed(
   ctx: QueryCtx | MutationCtx,
   conversation: Doc<"conversations">,
   ack: boolean | undefined,
-  /** Quem envia: o aceite é SEMPRE de uma pessoa (membro `ai` nunca aceita). */
-  member?: Pick<Doc<"teamMembers">, "type"> | null
+  /** Quem envia: o aceite é SEMPRE de uma pessoa (agente nunca aceita: membro `ai` ou chave `actsAs: "agent"`). */
+  member?: Pick<Doc<"teamMembers">, "type"> | null,
+  /** REST: a chave usada (`lib/agentActor.isAgentActor`). Ausente = decide o tipo do membro. */
+  apiKey?: { actsAs?: ApiKeyActsAs } | null
 ): Promise<boolean> {
   if (conversation.channel === "instagram" || conversation.channel === "messenger") {
     // Contatos fora do CRM (identidade da Meta): sem `ignoredCount` no número, nada é lido a mais.
@@ -413,14 +438,15 @@ export async function assertManualSendAllowed(
       `${NOT_ON_WHATSAPP_SEND_PREFIX} ${isMarkedNotOnWhatsapp(contact) ? NOT_ON_WHATSAPP_SEND_ERROR : NOT_FOUND_SEND_ERROR}`
     );
   }
-  if (member?.type === "ai") throw new ConvexError(HUMAN_ACK_REQUIRED_ERROR);
+  // Prefixo `HUMAN_ONLY:`: a REST responde 403 `human_ack_required`, como o `optOutAck` do envio.
+  if (isAgentActor({ member, apiKey })) throw new ConvexError(`${HUMAN_ONLY_PREFIX} ${HUMAN_ACK_REQUIRED_ERROR}`);
   return true;
 }
 
 /** Carimba a mensagem com o aceite (o dispatch deixa passar) e audita. */
 export async function recordNotOnWhatsappAck(
   ctx: MutationCtx,
-  args: { messageId: Id<"messages">; member: Doc<"teamMembers">; now: number; via?: "app" | "api" }
+  args: { messageId: Id<"messages">; member: Doc<"teamMembers">; now: number; via?: "app" | "api"; apiKeyId?: Id<"apiKeys"> }
 ): Promise<void> {
   const message = await ctx.db.get(args.messageId);
   if (!message) return;
@@ -437,7 +463,7 @@ export async function recordNotOnWhatsappAck(
     action: "update",
     actorId: args.member._id,
     actorType: args.member.type === "ai" ? "ai" : "human",
-    metadata: { conversationId: message.conversationId, notOnWhatsappAck: true, via: args.via ?? "app" },
+    metadata: { conversationId: message.conversationId, notOnWhatsappAck: true, via: args.via ?? "app", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) },
     description: "Envio manual a número sem WhatsApp confirmado (aceite do operador)",
     severity: "high",
     createdAt: args.now,

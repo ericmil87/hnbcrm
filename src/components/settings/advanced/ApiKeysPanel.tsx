@@ -4,33 +4,44 @@ import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { toast } from "sonner";
+import { ConvexError } from "convex/values";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
-import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { Modal } from "@/components/ui/Modal";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiKeyRevealModal } from "@/components/ui/ApiKeyRevealModal";
 import { Spinner } from "@/components/ui/Spinner";
-import { Select } from "@/components/ui/Select";
 import { track } from "@/lib/analytics";
+import { ApiKeyCreateForm, type ApiKeyFormMember, type ApiKeyFormValues } from "./ApiKeyCreateForm";
+import { memberPermissions } from "../../../../convex/lib/apiKeyModel";
 
+const EMPTY_FORM = {};
 
-const EMPTY_FORM = { name: "", agentId: "", expiresAt: "" };
+/** Chave antiga sem `actsAs` segue o tipo do membro (IA = agente; humano = pessoa), como o servidor. */
+function actsAsOf(key: { actsAs?: "agent" | "person"; teamMemberType?: "human" | "ai" | null }): "agent" | "person" {
+  if (key.teamMemberType === "ai") return "agent";
+  return key.actsAs ?? "person";
+}
+
+/** Mensagem do servidor quando é um ConvexError de texto (regra de negócio, já em PT-BR); senão o texto padrão. */
+export function apiKeyErrorMessage(error: unknown, fallback: string): string {
+  if (error instanceof ConvexError && typeof error.data === "string" && error.data.trim()) return error.data;
+  return fallback;
+}
 
 export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   const {
     showForm: showCreateApiKey,
-    form: { name: newApiKeyName, agentId: selectedAgentId, expiresAt },
     confirmDeleteId: confirmRevokeId,
     openForm,
     cancel,
     saved,
-    patchForm,
     askDelete,
     cancelDelete,
   } = useInlineCrud(EMPTY_FORM);
   const [revealedApiKey, setRevealedApiKey] = useState<string | null>(null);
+  const [submitting, setSubmitting] = useState(false);
 
   const apiKeys = useQuery(api.apiKeys.listApiKeysWithMembers, {
     organizationId,
@@ -40,35 +51,36 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
     organizationId,
   });
 
+  const currentMember = useQuery(api.teamMembers.getCurrentTeamMember, { organizationId });
+
   const createApiKey = useAction(api.nodeActions.createApiKey);
   const revokeApiKey = useMutation(api.apiKeys.revokeApiKey);
 
-  // Chave API para membro removido nasceria morta (a autenticação recusa).
-  const aiAgents = teamMembers?.filter(m => m.type === "ai" && !m.removed) ?? [];
+  // Chave API para membro removido nasceria morta (a autenticação recusa). Pessoas e agentes de IA.
+  const members: ApiKeyFormMember[] = (teamMembers ?? [])
+    .filter((m: any) => !m.removed)
+    .map((m: any) => ({ _id: m._id, name: m.name, type: m.type === "ai" ? "ai" : "human", role: m.role, permissions: m.permissions }));
 
-  const handleCreateApiKey = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!newApiKeyName.trim()) return;
-
-    const agentId = selectedAgentId || aiAgents[0]?._id;
-    if (!agentId) {
-      toast.error("Nenhum agente de IA encontrado. Crie um membro IA primeiro.");
-      return;
-    }
-
+  const handleCreateApiKey = async (values: ApiKeyFormValues) => {
+    setSubmitting(true);
     try {
       const result = await createApiKey({
         organizationId,
-        teamMemberId: agentId as Id<"teamMembers">,
-        name: newApiKeyName,
-        expiresAt: expiresAt ? new Date(expiresAt).getTime() : undefined,
+        teamMemberId: values.teamMemberId as Id<"teamMembers">,
+        name: values.name,
+        expiresAt: values.expiresAt,
+        preset: values.preset,
+        actsAs: values.actsAs,
+        ...(values.actsAs === "person" ? { confirmActsAsPerson: values.confirmActsAsPerson } : {}),
       });
 
       setRevealedApiKey(result.apiKey);
       track("api_key_created");
       saved();
     } catch (error) {
-      toast.error("Não foi possível criar a chave de integração.");
+      toast.error(apiKeyErrorMessage(error, "Não foi possível criar a chave de integração."));
+    } finally {
+      setSubmitting(false);
     }
   };
 
@@ -81,7 +93,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       toast.success("Chave revogada");
       cancelDelete();
     } catch (error) {
-      toast.error("Não foi possível revogar a chave.");
+      toast.error(apiKeyErrorMessage(error, "Não foi possível revogar a chave."));
     }
   };
 
@@ -103,24 +115,33 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       {apiKeys && apiKeys.length > 0 ? (
         <div className="space-y-3">
           {apiKeys.map((key: any) => (
-            <div key={key._id} className="flex items-center justify-between p-3 bg-surface-sunken rounded-lg gap-3">
+            <div key={key._id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-surface-sunken rounded-lg gap-3">
               <div className="min-w-0 flex-1">
                 <h4 className="font-medium text-text-primary">{key.name}</h4>
                 <p className="text-sm text-text-secondary">
                   {key.teamMemberName && <span className="text-text-muted">{key.teamMemberName} &bull; </span>}
+                  {key.createdByName && key.createdBy !== key.teamMemberId && (
+                    <span className="text-text-muted">Criada por {key.createdByName} &bull; </span>
+                  )}
                   Criada em {new Date(key.createdAt).toLocaleDateString("pt-BR")}
                   {key.lastUsed && ` \u2022 Último uso ${new Date(key.lastUsed).toLocaleDateString("pt-BR")}`}
                   {key.expiresAt && ` \u2022 Expira ${new Date(key.expiresAt).toLocaleDateString("pt-BR")}`}
                 </p>
               </div>
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
+                {key.readOnly && <Badge variant="info">Somente leitura</Badge>}
+                {actsAsOf(key) === "person" ? (
+                  <Badge variant="warning">Age como pessoa</Badge>
+                ) : (
+                  <Badge>Agente</Badge>
+                )}
                 <Badge variant={key.isActive ? "success" : "default"}>
                   {key.isActive ? "Ativa" : "Revogada"}
                 </Badge>
                 {key.isActive && (
                   <button
                     onClick={() => askDelete(key._id)}
-                    className="text-sm text-semantic-error hover:text-semantic-error/80"
+                    className="min-h-11 px-2 text-sm text-semantic-error hover:text-semantic-error/80"
                   >
                     Revogar
                   </button>
@@ -150,57 +171,15 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         onClose={() => cancel()}
         title="Criar chave de integração"
       >
-        <form onSubmit={handleCreateApiKey} className="space-y-4">
-          <Input
-            label="Nome da chave"
-            type="text"
-            value={newApiKeyName}
-            onChange={(e) => patchForm({ name: e.target.value })}
-            placeholder="ex: Chave de Produção"
-            required
-          />
-          {aiAgents.length > 1 && (
-            <div>
-              <Select
-                label="Agente de IA"
-                value={selectedAgentId}
-                onValueChange={(agentId) => patchForm({ agentId })}
-                options={aiAgents.map((agent) => ({ value: agent._id, label: agent.name }))}
-              />
-            </div>
-          )}
-          <div>
-            <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Expiração (opcional)
-            </label>
-            <input
-              type="date"
-              value={expiresAt}
-              onChange={(e) => patchForm({ expiresAt: e.target.value })}
-              min={new Date().toISOString().split("T")[0]}
-              className="w-full bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-              style={{ fontSize: "16px" }}
-            />
-          </div>
-          {aiAgents.length === 0 && (
-            <p className="text-sm text-semantic-warning">
-              Nenhum agente de IA encontrado. Crie um membro IA na página de Equipe primeiro.
-            </p>
-          )}
-          <div className="flex gap-2 pt-4">
-            <Button
-              type="button"
-              variant="secondary"
-              onClick={() => cancel()}
-              className="flex-1"
-            >
-              Cancelar
-            </Button>
-            <Button type="submit" className="flex-1" disabled={aiAgents.length === 0}>
-              Criar chave
-            </Button>
-          </div>
-        </form>
+        <ApiKeyCreateForm
+          members={members}
+          currentMemberId={currentMember?._id}
+          canChooseMember={currentMember?.role === "admin"}
+          creatorPermissions={currentMember ? memberPermissions(currentMember) : undefined}
+          submitting={submitting}
+          onSubmit={handleCreateApiKey}
+          onCancel={() => cancel()}
+        />
       </Modal>
 
       {revealedApiKey && (

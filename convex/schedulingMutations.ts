@@ -23,6 +23,7 @@ import {
   undoBookingCore,
 } from "./lib/schedBookingOps";
 import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
+import { agentBookCore, agentCancelCore, agentRescheduleCore } from "./lib/schedAgentRestOps";
 
 /**
  * Agenda v2 (A3b): mutations de reserva. Finas: validam permissão, módulo e que todo id é da MESMA
@@ -314,6 +315,20 @@ async function inheritedConversation(
   return conversation && conversation.organizationId === args.organizationId ? conversation._id : undefined;
 }
 
+/**
+ * `inheritedConversation` para as `internal*` (REST/MCP): só o ator HUMANO marca "de novo" (a IA já marca na própria
+ * conversa; o sistema não tem visibilidade para conferir a origem). Mesmas checagens do app, DEPOIS das de escopo.
+ */
+async function inheritedConversationForActor(
+  ctx: MutationCtx,
+  actor: SchedActor,
+  args: { organizationId: Id<"organizations">; contactId?: Id<"contacts">; conversationId?: Id<"conversations">; fromAppointmentId?: Id<"schedAppointments"> }
+): Promise<Id<"conversations"> | undefined> {
+  if (args.fromAppointmentId === undefined) return undefined;
+  if (actor.type !== "human") throw new ConvexError("fromAppointmentId só vale para ator humano.");
+  return await inheritedConversation(ctx, actor.member, args);
+}
+
 async function bookAsStaff(
   ctx: MutationCtx,
   args: BookInput & { companions?: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>; fromAppointmentId?: Id<"schedAppointments"> },
@@ -529,10 +544,12 @@ export const internalBookAppointment = internalMutation({
     guestName: v.optional(v.string()),
     /** Só com `mode:"preview"`: simula a remarcação desse agendamento (a IA só enxerga o da própria conversa). */
     rescheduleAppointmentId: v.optional(v.id("schedAppointments")),
+    /** "Marcar de novo" (REST/MCP, ator humano): o mesmo `fromAppointmentId` do `bookAppointment`/`previewBooking` do app. */
+    fromAppointmentId: fromAppointmentArg,
   },
   returns: bookResultValidator,
   handler: async (ctx, args) => {
-    const { actor: actorArg, rescheduleAppointmentId, ...rest } = args;
+    const { actor: actorArg, rescheduleAppointmentId, fromAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
     // Carteira por responsável (REST/MCP, ator humano restrito): mesmas checagens do `bookAsStaff`.
     // IA, sistema, admin/gerente e módulo desligado: sem leitura nova.
@@ -550,7 +567,8 @@ export const internalBookAppointment = internalMutation({
       if (rest.rescheduleOfId) await loadVisibleAppointment(ctx, scopedMember, args.organizationId, rest.rescheduleOfId);
     }
     if (rest.rescheduleOfId) await loadAppointmentInOrg(ctx, args.organizationId, rest.rescheduleOfId);
-    const conversationId = rest.conversationId ?? (actor.type === "ai" ? actor.conversationId : undefined);
+    const inherited = await inheritedConversationForActor(ctx, actor, { ...rest, fromAppointmentId });
+    const conversationId = rest.conversationId ?? inherited ?? (actor.type === "ai" ? actor.conversationId : undefined);
     if (actor.type === "ai" && conversationId !== actor.conversationId) throw new ConvexError("Conversa diferente da conversa do ator de IA.");
     return flatten(await bookAppointmentCore(ctx, { ...rest, conversationId, actor, now }));
   },
@@ -653,7 +671,7 @@ export const internalReassignResources = internalMutation({
  * com ator explícito e origem `api`. Idempotência por grupo (`idempotencyKey` vira `…#0`, `…#1`, … na porta).
  */
 export const internalBookParty = internalMutation({
-  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV) },
+  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV), fromAppointmentId: fromAppointmentArg },
   returns: v.object({
     ok: v.boolean(),
     appointmentIds: v.array(v.id("schedAppointments")),
@@ -662,15 +680,86 @@ export const internalBookParty = internalMutation({
     alternatives: v.array(alternativeV),
   }),
   handler: async (ctx, args) => {
-    const { actor: actorArg, companions, ...rest } = args;
+    const { actor: actorArg, companions, fromAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
     await assertEntitiesInOrg(ctx, args.organizationId, {
       ...rest,
       resourceIds: [...(args.resourceIds ?? []), ...companions.flatMap((c) => c.resourceIds ?? [])],
     });
     if (actor.type !== "system") await assertEntitiesInScope(ctx, actor.member, rest);
-    const result = await bookPartyCore(ctx, { ...rest, companions, actor, now });
+    const inherited = await inheritedConversationForActor(ctx, actor, { ...rest, fromAppointmentId });
+    const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };
+  },
+});
+
+// ---------------------------------------------------------------------------
+// REST/MCP com chave de AGENTE (P1-2): mesma política da IA nativa da agenda (`lib/schedAgentRestOps.ts`).
+// ---------------------------------------------------------------------------
+
+const agentKeyFields = {
+  organizationId: v.id("organizations"),
+  memberId: v.id("teamMembers"),
+  /** Permissões EFETIVAS da chave (interseção chave ∩ membro). */
+  permissions: permissionsValidator,
+  conversationId: v.optional(v.id("conversations")),
+  /** Chave que age (auditoria dos três atos). */
+  apiKeyId: v.optional(v.id("apiKeys")),
+};
+
+export const internalAgentBookAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    // Informados pela chave: conferidos contra os da conversa (diferente = 409 agent_policy).
+    contactId: v.optional(v.id("contacts")),
+    leadId: v.optional(v.id("leads")),
+    serviceId: v.id("schedServices"),
+    variantKey: v.optional(v.string()),
+    startTime: v.number(),
+    resourceIds: v.optional(v.array(v.id("schedResources"))),
+    allowResourceFallback: v.optional(v.boolean()),
+    notes: v.optional(v.string()),
+    idempotencyKey: v.optional(v.string()),
+    mode: v.union(v.literal("commit"), v.literal("preview")),
+  },
+  returns: bookResultValidator,
+  handler: async (ctx, args) => flatten(await agentBookCore(ctx, { ...args, permissions: args.permissions as Permissions })),
+});
+
+export const internalAgentRescheduleAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    appointmentId: v.id("schedAppointments"),
+    startTime: v.number(),
+    resourceIds: v.optional(v.array(v.id("schedResources"))),
+    allowResourceFallback: v.optional(v.boolean()),
+    idempotencyKey: v.optional(v.string()),
+    mode: v.union(v.literal("commit"), v.literal("preview")),
+    notifyCustomer: notifyCustomerArg,
+  },
+  returns: bookResultValidator,
+  handler: async (ctx, args) => {
+    const { notifyCustomer, ...rest } = args;
+    const result = flatten(await agentRescheduleCore(ctx, { ...rest, permissions: args.permissions as Permissions }));
+    // Mesma regra de aviso ao cliente do ator IA: só `false` suprime (o padrão "API não avisa" é da chave de pessoa).
+    if (args.mode === "commit") await applyNotifyChoice(ctx, undefined, Date.now(), notifyCustomer);
+    return result;
+  },
+});
+
+export const internalAgentCancelAppointment = internalMutation({
+  args: {
+    ...agentKeyFields,
+    appointmentId: v.id("schedAppointments"),
+    reason: v.optional(v.string()),
+    notifyCustomer: notifyCustomerArg,
+  },
+  returns: v.object({ lateCancel: v.boolean(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) }),
+  handler: async (ctx, args) => {
+    const { notifyCustomer, ...rest } = args;
+    const result = await agentCancelCore(ctx, { ...rest, permissions: args.permissions as Permissions });
+    await applyNotifyChoice(ctx, undefined, Date.now(), notifyCustomer);
+    return result;
   },
 });

@@ -1,7 +1,7 @@
 {
   "name": "hnbcrm-mcp",
-  "version": "0.7.0",
-  "description": "MCP server for HNBCRM — 87 tools to manage leads, contacts, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), WhatsApp campaigns and WhatsApp groups via AI agents",
+  "version": "0.8.0",
+  "description": "MCP server for HNBCRM — 117 tools to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns and WhatsApp groups via AI agents",
   "type": "module",
   "bin": {
     "hnbcrm-mcp": "dist/index.js"
@@ -16,6 +16,7 @@
   "scripts": {
     "build": "tsc",
     "dev": "tsc --watch",
+    "smoke": "node scripts/smoke-tools-list.mjs",
     "prepublishOnly": "npm run build"
   },
   "dependencies": {

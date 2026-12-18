@@ -16,7 +16,7 @@ import { requireAuth, requirePermission } from "./lib/auth";
 import { validateFileUpload } from "./lib/fileValidation";
 import { IMAGE_HEADER_BYTES, readImageSize, sanitizeImageSize } from "./lib/imageSize";
 import { checkUploadQuota } from "./lib/fileQuotas";
-import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
+import { deleteBlobIfUnreferenced, deleteOrphanBlob } from "./lib/fileRefs";
 import { Doc, Id } from "./_generated/dataModel";
 import { ConvexError } from "convex/values";
 import {
@@ -31,6 +31,9 @@ import {
   MESSAGE_NOT_FOUND,
 } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
+import { permissionsValidator } from "./schema";
+import { hasPermission, type Permissions } from "./lib/permissions";
+import { OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
 
 /**
  * Carteira por responsável: o membro restrito vê o arquivo?
@@ -437,6 +440,38 @@ export const internalGenerateUploadUrl = internalMutation({
   },
 });
 
+/**
+ * `POST /api/v1/files` (frente N): o tamanho e o tipo que valem são os do BLOB (`_storage`), não os declarados.
+ * Recusado (limite, tipo não aceito) = o blob solto é apagado pela porta `lib/fileRefs.ts` e a rota responde 400.
+ * Mutation separada de `internalSaveFile` porque a recusa NÃO pode desfazer a remoção do blob.
+ */
+export const internalInspectUploadedBlob = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    storageId: v.string(),
+    name: v.string(),
+    declaredMimeType: v.string(),
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true), size: v.number(), mimeType: v.string(), adjusted: v.boolean() }),
+    v.object({ ok: v.literal(false), status: v.union(v.literal(400), v.literal(404)), error: v.string() })
+  ),
+  handler: async (ctx, args) => {
+    const id = ctx.db.system.normalizeId("_storage", args.storageId);
+    const blob = id ? await ctx.db.system.get(id) : null;
+    if (!blob) return { ok: false as const, status: 404 as const, error: "Uploaded file not found (storageId)" };
+    // Blob que já é arquivo (de qualquer org) não é "recém-enviado": quem decide é `internalSaveFile`.
+    const mimeType = blob.contentType && blob.contentType.trim() ? blob.contentType.trim() : args.declaredMimeType;
+    try {
+      validateFileUpload({ mimeType, size: blob.size, name: args.name });
+    } catch (e) {
+      await deleteOrphanBlob(ctx, args.storageId);
+      return { ok: false as const, status: 400 as const, error: e instanceof Error ? e.message : "Invalid file" };
+    }
+    return { ok: true as const, size: blob.size, mimeType, adjusted: mimeType !== args.declaredMimeType };
+  },
+});
+
 export const internalSaveFile = internalMutation({
   args: {
     organizationId: v.id("organizations"),
@@ -464,6 +499,19 @@ export const internalSaveFile = internalMutation({
     // carteira do membro da chave. IA, admin, gerente e módulo desligado: sem leitura a mais.
     const actor = await ctx.db.get(args.teamMemberId);
     if (!actor || actor.organizationId !== args.organizationId) throw new Error("Team member not found");
+    // Vínculos SEMPRE da org da chave (também para quem vê tudo): arquivo não se pendura em lead/contato/mensagem alheio.
+    if (args.leadId) {
+      const lead = await ctx.db.get(args.leadId);
+      if (!lead || lead.organizationId !== args.organizationId) throw new ConvexError(LEAD_NOT_FOUND);
+    }
+    if (args.contactId) {
+      const contact = await ctx.db.get(args.contactId);
+      if (!contact || contact.organizationId !== args.organizationId) throw new ConvexError(CONTACT_NOT_FOUND);
+    }
+    if (args.messageId) {
+      const message = await ctx.db.get(args.messageId);
+      if (!message || message.organizationId !== args.organizationId) throw new ConvexError(MESSAGE_NOT_FOUND);
+    }
     const scope = await loadMemberScope(ctx, actor);
     if (!scope.all) {
       if (args.leadId) {
@@ -551,6 +599,8 @@ export const internalGetFileUrl = internalQuery({
     organizationId: v.id("organizations"),
     // Carteira por responsável: o membro da chave de API. Ausente = sem escopo (uso do sistema).
     actorMemberId: v.optional(v.id("teamMembers")),
+    // `GET /files/url` (frente N): só estes tipos; outro tipo = o mesmo `null` (404) de arquivo inexistente.
+    onlyTypes: v.optional(v.array(v.string())),
   },
   returns: v.union(v.string(), v.null()),
   handler: async (ctx, args) => {
@@ -558,6 +608,7 @@ export const internalGetFileUrl = internalQuery({
     if (!file || file.organizationId !== args.organizationId) {
       return null;
     }
+    if (args.onlyTypes && !args.onlyTypes.includes(file.fileType)) return null;
     if (args.actorMemberId) {
       const actor = await ctx.db.get(args.actorMemberId);
       if (!actor || actor.organizationId !== args.organizationId) return null;
@@ -616,6 +667,95 @@ export const internalDeleteFile = internalMutation({
     });
 
     return null;
+  },
+});
+
+/** Tipos que a REST deixa apagar: os que ela deixa subir e ler (`POST /files`, `GET /files/url`). */
+export const API_DELETABLE_FILE_TYPES = ["message_attachment", "lead_document", "contact_photo"] as const;
+export const FILE_IN_SENT_MESSAGE =
+  "Este arquivo já foi usado numa mensagem da conversa e não pode ser apagado pela API (a mensagem ficaria sem o anexo).";
+/** Quantos vínculos `leadDocuments` do lead são lidos para soltar o do arquivo apagado. */
+const LEAD_DOCUMENTS_SCAN_CAP = 200;
+
+/**
+ * `POST /api/v1/files/delete` (E2E-3, defeito 2): apaga um arquivo que a API subiu. Fora do contrato = o mesmo
+ * "não encontrado" (outra org, fora da carteira, tipo que a API não sobe, anexo sem `inbox: view_own`); anexo já
+ * ligado a uma mensagem = 409; lead de outro membro com só `edit_own` = 403 ("próprio × de todos",
+ * `lib/recordAccess.ts`). O blob sai pela porta única `lib/fileRefs.ts` (blob compartilhado fica). Apagar de novo = 404.
+ */
+export const internalDeleteFileForApi = internalMutation({
+  args: {
+    fileId: v.id("files"),
+    organizationId: v.id("organizations"),
+    teamMemberId: v.id("teamMembers"),
+    permissions: permissionsValidator,
+    apiKeyId: v.optional(v.id("apiKeys")),
+  },
+  returns: v.union(
+    v.object({ ok: v.literal(true), fileId: v.id("files"), name: v.string(), fileType: v.string() }),
+    v.object({
+      ok: v.literal(false),
+      status: v.union(v.literal(403), v.literal(404), v.literal(409)),
+      error: v.string(),
+      code: v.optional(v.string()),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const notFound = { ok: false as const, status: 404 as const, error: "File not found" };
+    const permissions = args.permissions as Permissions;
+    const file = await ctx.db.get(args.fileId);
+    if (!file || file.organizationId !== args.organizationId) return notFound;
+    if (!(API_DELETABLE_FILE_TYPES as readonly string[]).includes(file.fileType)) return notFound;
+    if (file.fileType === "message_attachment" && !hasPermission(permissions, "inbox", "view_own")) return notFound;
+    const actor = await ctx.db.get(args.teamMemberId);
+    if (!actor || actor.organizationId !== args.organizationId) return notFound;
+    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return notFound;
+
+    let lead: Doc<"leads"> | null = null;
+    if (file.leadId) {
+      lead = await ctx.db.get(file.leadId);
+      if (!lead || lead.organizationId !== args.organizationId) return notFound;
+      const verdict = recordEditVerdict({
+        member: actor,
+        permissions,
+        category: "leads",
+        isOwn: isLeadOfMember(lead, actor._id),
+      });
+      if (!verdict.ok) {
+        return { ok: false as const, status: 403 as const, error: verdict.reason === "others" ? OTHERS_RECORD_DENIED : RECORD_EDIT_DENIED };
+      }
+    }
+    // Anexo que já está numa mensagem (enviada ou recebida): apagar quebraria a conversa.
+    if (file.messageId) {
+      return { ok: false as const, status: 409 as const, error: FILE_IN_SENT_MESSAGE, code: "file_in_message" };
+    }
+
+    await deleteBlobIfUnreferenced(ctx, file);
+    await deleteFileRow(ctx, file);
+    if (lead) {
+      const leadId = lead._id;
+      const docs = await ctx.db
+        .query("leadDocuments")
+        .withIndex("by_lead", (q) => q.eq("leadId", leadId))
+        .take(LEAD_DOCUMENTS_SCAN_CAP);
+      for (const doc of docs) if (doc.fileId === file._id) await ctx.db.delete(doc._id);
+    }
+
+    const now = Date.now();
+    await ctx.db.insert("auditLogs", {
+      organizationId: args.organizationId,
+      entityType: "file",
+      entityId: args.fileId,
+      action: "delete",
+      actorId: actor._id,
+      actorType: actor.type === "ai" ? "ai" : "human",
+      changes: { before: { name: file.name, size: file.size, fileType: file.fileType } },
+      description: `Arquivo removido via API: ${file.name}`,
+      metadata: { via: "api", ...(args.apiKeyId ? { apiKeyId: args.apiKeyId } : {}) },
+      severity: "medium",
+      createdAt: now,
+    });
+    return { ok: true as const, fileId: args.fileId, name: file.name, fileType: file.fileType };
   },
 });
 

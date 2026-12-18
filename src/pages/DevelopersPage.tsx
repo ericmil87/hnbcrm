@@ -24,6 +24,16 @@ import { Card } from "@/components/ui/Card";
 import { cn } from "@/lib/utils";
 import { CodeBlock } from "@/components/developers/CodeBlock";
 import { ALL_ENDPOINTS, API_CATEGORIES, getEndpointsByCategory } from "@/lib/apiRegistry";
+import {
+  EVENT_FEED_RETENTION_DAYS,
+  WEBHOOK_EVENT_AREAS,
+  WEBHOOK_EVENTS,
+  type WebhookEventArea,
+  type WebhookEventDef,
+} from "../../convex/lib/webhookEvents";
+
+/** Ordem das áreas na lista de eventos (a do catálogo). */
+const WEBHOOK_EVENT_AREA_ORDER = Object.keys(WEBHOOK_EVENT_AREAS) as WebhookEventArea[];
 import { SEO } from "@/components/SEO";
 import { Footer } from "@/components/landing/Footer";
 import { BrandLogo } from "@/components/ui/BrandLogo";
@@ -508,7 +518,7 @@ npm run dev`}</CodeBlock>
               Tools MCP — Referência
             </h2>
             <p className="text-text-secondary">
-              O servidor MCP expõe 68 ferramentas organizadas por categoria. Cada
+              O servidor MCP expõe 117 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.
             </p>
 
@@ -517,7 +527,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Leads
-                  <Badge variant="brand">7 tools</Badge>
+                  <Badge variant="brand">9 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -537,6 +547,8 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_delete_lead" description="Remove um lead permanentemente" params="leadId" />
                     <ToolRow name="crm_move_lead" description="Move lead para outra etapa" params="leadId, stageId" />
                     <ToolRow name="crm_assign_lead" description="Atribui lead a um membro" params="leadId, assignedTo?" />
+                    <ToolRow name="crm_list_lead_sources" description="Lista as fontes de lead da organização (valores válidos de sourceId)" params="—" />
+                    <ToolRow name="crm_list_field_definitions" description="Lista os campos personalizados (chave, tipo, opções) antes de preencher customFields" params="—" />
                   </tbody>
                 </table>
               </div>
@@ -547,7 +559,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Contatos
-                  <Badge variant="brand">7 tools</Badge>
+                  <Badge variant="brand">8 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -567,6 +579,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_enrich_contact" description="Adiciona dados de enriquecimento" params="contactId, fields, source" />
                     <ToolRow name="crm_get_contact_gaps" description="Identifica campos vazios" params="id" />
                     <ToolRow name="crm_search_contacts" description="Busca contatos por texto" params="query, limit?" />
+                    <ToolRow name="crm_find_contact" description="Procura o contato pelo telefone ou e-mail EXATO antes de criar (evita duplicado)" params="phone?, email?" />
                   </tbody>
                 </table>
               </div>
@@ -577,7 +590,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Conversas
-                  <Badge variant="brand">3 tools</Badge>
+                  <Badge variant="brand">12 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -591,10 +604,45 @@ npm run dev`}</CodeBlock>
                   </thead>
                   <tbody>
                     <ToolRow name="crm_list_conversations" description="Lista conversas de um lead" params="leadId?" />
-                    <ToolRow name="crm_get_messages" description="Retorna mensagens de uma conversa (com translatedText e metadata.translation quando há tradução)" params="conversationId" />
+                    <ToolRow name="crm_get_messages" description="Retorna mensagens de uma conversa (com translatedText e metadata.translation quando há tradução)" params="conversationId, limit?, cursor?" />
                     <ToolRow name="crm_send_message" description="Envia mensagem em uma conversa (com tradução automática opcional). Para número que o gateway disse não ter WhatsApp, recusa com 409 até um humano confirmar (notOnWhatsappAck)" params="conversationId, content, language?, notOnWhatsappAck?" />
                     <ToolRow name="crm_list_whatsapp_channels" description="Lista os números de WhatsApp ativos que podem iniciar conversa" params="—" />
                     <ToolRow name="crm_start_conversation" description="Inicia conversa 1 a 1 pelo WhatsApp (verifica o número no bridge; reaproveita ou cria o lead)" params="channelConfigId, phone | contactId, content?, optOutAck?" />
+                    <ToolRow name="crm_send_template_message" description="Envia um template Meta aprovado numa conversa (reabre fora da janela de 24h). Exige idempotencyKey; número em opt-out responde 409 até um humano confirmar (optOutAck)" params="conversationId, templateName, languageCode, idempotencyKey, components?" />
+                    <ToolRow name="crm_mark_conversation_read" description="Marca a conversa como lida (o cliente vê a confirmação de leitura)" params="conversationId" />
+                    <ToolRow name="crm_archive_conversation" description="Arquiva ou desarquiva a conversa; nada vai ao cliente" params="conversationId, archived?" />
+                    <ToolRow name="crm_assume_conversation" description="Assume a conversa (chave de pessoa pausa a IA; chave agente só vira responsável, nunca tira de uma pessoa)" params="conversationId" />
+                    <ToolRow name="crm_get_conversation_ai_state" description="Diz se o Atendente IA está agindo na conversa antes de responder" params="conversationId" />
+                    <ToolRow name="crm_pause_conversation_ai" description="Pausa ou retoma o Atendente IA numa conversa (chave agente só retoma pausa feita por agente)" params="conversationId, paused?" />
+                    <ToolRow name="crm_request_human_approval" description="Pede a uma pessoa um ato que só ela faz (lançar campanha, ativar publicação, tirar opt-out); avisa no app" params="kind, entityId?, note" />
+                  </tbody>
+                </table>
+              </div>
+            </Card>
+
+            {/* Arquivos e eventos */}
+            <Card className="p-0 overflow-hidden">
+              <div className="px-4 py-3 bg-surface-overlay border-b border-border">
+                <h3 className="font-semibold text-text-primary flex items-center gap-2">
+                  Arquivos e eventos
+                  <Badge variant="brand">5 tools</Badge>
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-40">Tool</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Descrição</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-48">Parâmetros chave</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <ToolRow name="crm_upload_file" description="Envia um arquivo ao CRM e devolve o fileId (para anexar em crm_send_message)" params="base64 + name | path" />
+                    <ToolRow name="crm_get_file_url" description="URL de download de anexo, documento de lead ou foto de contato (trate como segredo)" params="fileId" />
+                    <ToolRow name="crm_delete_file" description="Apaga um arquivo enviado pela API (anexo ainda não usado numa mensagem, documento de lead ou foto de contato)" params="fileId" />
+                    <ToolRow name="crm_list_event_types" description="Lista os nomes de evento (webhooks e feed), com área e campos pessoais" params="—" />
+                    <ToolRow name="crm_poll_events" description="Puxa os eventos do CRM com cursor, sem URL pública (feed ligado em Configurações)" params="after?, types?, limit?" />
                   </tbody>
                 </table>
               </div>
@@ -730,7 +778,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Campanhas de WhatsApp
-                  <Badge variant="brand">12 tools</Badge>
+                  <Badge variant="brand">19 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -755,6 +803,13 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_list_opt_outs" description="Lista de supressão (não contatar)" params="search?" />
                     <ToolRow name="crm_add_opt_out" description="Marca um telefone como não contatar" params="phone | contactId" />
                     <ToolRow name="crm_list_whatsapp_templates" description="Templates Meta em cache do canal" params="channelConfigId" />
+                    <ToolRow name="crm_update_campaign" description="Edita um rascunho (qualquer campo) ou uma campanha pausada/agendada (só descrição, agenda, ritmo e segurança). Nunca lança" params="campaignId, patch" />
+                    <ToolRow name="crm_delete_campaign" description="Exclui a campanha e os destinatários, sem volta. Exige confirm: true e campaigns:full" params="campaignId, confirm" />
+                    <ToolRow name="crm_preview_campaign_audience" description="Simula o público (quantos e uma amostra); não envia nada" params="filters? | source?, groupChatIds?" />
+                    <ToolRow name="crm_retry_failed_campaign_recipients" description="Reenfileira as falhas. Recusado em cancelada; em pausada não retoma (resumeRequired); em concluída envia de novo na hora" params="campaignId" />
+                    <ToolRow name="crm_get_campaign_safe_defaults" description="Ritmo, tetos e aquecimento seguros do canal" params="channelConfigId, tier?" />
+                    <ToolRow name="crm_sync_whatsapp_templates" description="Atualiza da Meta os templates em cache do canal" params="channelConfigId" />
+                    <ToolRow name="crm_get_whatsapp_tier" description="Lê o nível de limite de mensagens do portfólio Meta" params="channelConfigId" />
                   </tbody>
                 </table>
               </div>
@@ -765,7 +820,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Grupos de WhatsApp
-                  <Badge variant="brand">8 tools</Badge>
+                  <Badge variant="brand">13 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -786,6 +841,11 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_create_group_post" description="Cria a publicação como rascunho (nunca ativa)" params="name, groupChatIds, schedule, content" />
                     <ToolRow name="crm_pause_group_post" description="Pausa uma publicação ativa" params="groupPostId" />
                     <ToolRow name="crm_approve_group_post" description="Aprova o texto da IA que aguarda revisão" params="groupPostId, editedText?" />
+                    <ToolRow name="crm_get_group_messages" description="Últimas mensagens de um grupo acompanhado" params="groupChatId, limit?" />
+                    <ToolRow name="crm_set_group_monitored" description="Liga ou desliga o acompanhamento do grupo. Desligar apaga a lista de participantes (exige confirm: true)" params="groupChatId, monitored, confirm?" />
+                    <ToolRow name="crm_sync_groups" description="Atualiza a lista de grupos do número a partir do celular (não passa a acompanhar nada)" params="channelConfigId" />
+                    <ToolRow name="crm_update_group_post" description="Edita a publicação sem mudar o status. Em publicação ativa, mudar grupos, agenda ou conteúdo exige campaigns:full" params="groupPostId, name?, groupChatIds?, schedule?, content?" />
+                    <ToolRow name="crm_reject_group_post" description="Descarta o texto da IA que aguarda revisão (exige confirm: true)" params="groupPostId, confirm, reason?" />
                   </tbody>
                 </table>
               </div>
@@ -796,7 +856,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Pipeline
-                  <Badge variant="brand">3 tools</Badge>
+                  <Badge variant="brand">4 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -810,6 +870,7 @@ npm run dev`}</CodeBlock>
                   </thead>
                   <tbody>
                     <ToolRow name="crm_list_boards" description="Lista boards com suas etapas" params="—" />
+                    <ToolRow name="crm_whoami" description="Quem sou eu: organização, membro, chave (age como agente ou pessoa) e permissões efetivas. Chame primeiro" params="—" />
                     <ToolRow name="crm_list_team" description="Lista membros da equipe" params="—" />
                     <ToolRow name="crm_get_dashboard" description="Retorna analytics do pipeline" params="—" />
                   </tbody>
@@ -847,7 +908,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Tarefas
-                  <Badge variant="brand">12 tools</Badge>
+                  <Badge variant="brand">14 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -863,12 +924,14 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_list_tasks" description="Lista tarefas com filtros" params="status?, priority?, assignedTo?" />
                     <ToolRow name="crm_get_task" description="Retorna detalhes de uma tarefa" params="taskId" />
                     <ToolRow name="crm_create_task" description="Cria nova tarefa ou lembrete" params="title, type?, dueDate?" />
-                    <ToolRow name="crm_update_task" description="Atualiza campos da tarefa" params="taskId, title?, priority?" />
+                    <ToolRow name="crm_update_task" description="Atualiza campos da tarefa, inclusive responsável e checklist. Datas em ms ou ISO 8601 (sem fuso = fuso da organização)" params="taskId, title?, assignedTo?, checklist?" />
                     <ToolRow name="crm_delete_task" description="Remove tarefa permanentemente" params="taskId" />
                     <ToolRow name="crm_complete_task" description="Marca tarefa como concluída" params="taskId" />
                     <ToolRow name="crm_snooze_task" description="Adia tarefa até data futura" params="taskId, snoozedUntil" />
-                    <ToolRow name="crm_archive_task" description="Arquiva tarefa completada" params="taskId" />
-                    <ToolRow name="crm_unarchive_task" description="Restaura tarefa arquivada" params="taskId" />
+                    <ToolRow name="crm_list_my_tasks" description="Fila de tarefas do agente, das mais urgentes" params="limit?" />
+                    <ToolRow name="crm_bulk_complete_tasks" description="Conclui várias tarefas de uma vez" params="taskIds" />
+                    <ToolRow name="crm_assign_task" description="Atribui a tarefa a um membro (sem assignedTo, remove o responsável)" params="taskId, assignedTo?" />
+                    <ToolRow name="crm_list_overdue_tasks" description="Tarefas abertas com prazo vencido, paginadas" params="limit?, cursor?" />
                     <ToolRow name="crm_add_task_comment" description="Adiciona comentário a tarefa" params="taskId, content" />
                     <ToolRow name="crm_list_task_comments" description="Lista comentários de uma tarefa" params="taskId" />
                     <ToolRow name="crm_search_tasks" description="Busca tarefas por texto" params="query, limit?" />
@@ -882,7 +945,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   Calendário
-                  <Badge variant="brand">6 tools</Badge>
+                  <Badge variant="brand">8 tools</Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -901,6 +964,8 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="calendar_update_event" description="Atualiza campos do evento" params="eventId, title?, startTime?" />
                     <ToolRow name="calendar_delete_event" description="Remove evento permanentemente" params="eventId" />
                     <ToolRow name="calendar_reschedule_event" description="Reagenda evento para novo horário" params="eventId, newStartTime" />
+                    <ToolRow name="calendar_complete_event" description="Marca o evento como concluído (evento recorrente gera o próximo)" params="eventId" />
+                    <ToolRow name="calendar_cancel_event" description="Marca o evento como cancelado" params="eventId" />
                   </tbody>
                 </table>
               </div>
@@ -908,6 +973,52 @@ npm run dev`}</CodeBlock>
                 Agenda (<code className="text-brand-400">/api/v1/scheduling/*</code> e ferramentas <code className="text-brand-400">crm_*</code> da agenda):
                 o <code className="text-brand-400">conversationId</code> do agendamento é omitido quando o membro da chave vê o agendamento mas não a
                 conversa (carteira por responsável ou sem acesso à Caixa de Entrada). Trate o campo como opcional.
+              </p>
+            </Card>
+
+            {/* Scheduling */}
+            <Card className="p-0 overflow-hidden">
+              <div className="px-4 py-3 bg-surface-overlay border-b border-border">
+                <h3 className="font-semibold text-text-primary flex items-center gap-2">
+                  Agenda
+                  <Badge variant="brand">17 tools</Badge>
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-40">Tool</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Descrição</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-48">Parâmetros chave</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <ToolRow name="crm_list_scheduling_services" description="Serviços ativos que podem ser marcados" params="—" />
+                    <ToolRow name="crm_list_scheduling_resources" description="Pessoas, salas e equipamentos ativos" params="—" />
+                    <ToolRow name="crm_find_slots" description="Horários livres de um serviço (janela de até 7 dias); a única fonte válida de horários" params="serviceId, from, to?, period?, resourceIds?" />
+                    <ToolRow name="crm_list_agenda" description="Agendamentos de um dia ou período, com cursor estável. Pedido sem resposta vencido vem com expired: true" params="from, to?, status?, limit?, cursor?" />
+                    <ToolRow name="crm_get_appointment" description="Um agendamento com conflitos, histórico, entrega do aviso e dos lembretes (delivery: sent, failed ou pending) e, em grupo, party" params="appointmentId" />
+                    <ToolRow name="crm_list_scheduling_pending" description="Pedidos a aprovar, conflitos, sem desfecho e sugestões (vencidos vêm com expired: true)" params="—" />
+                    <ToolRow name="crm_preview_appointment" description="Simula a marcação (ou remarcação) sem gravar nada. Aceita fromAppointmentId para marcar de novo" params="serviceId, startsAtLocal, fromAppointmentId?" />
+                    <ToolRow name="crm_book_appointment" description="Marca o horário. Exige idempotencyKey; em 409 vêm violations e alternatives" params="serviceId, startsAtLocal, idempotencyKey" />
+                    <ToolRow name="crm_reschedule_appointment" description="Muda o horário de forma atômica" params="appointmentId, startsAtLocal" />
+                    <ToolRow name="crm_cancel_appointment" description="Cancela o agendamento" params="appointmentId, reason?" />
+                    <ToolRow name="crm_set_appointment_status" description="Aprova, recusa, confirma, chegou, atendido ou faltou" params="appointmentId, action, reason?" />
+                    <ToolRow name="crm_undo_appointment_status" description="Desfaz a última mudança de status" params="appointmentId" />
+                    <ToolRow name="crm_change_appointment_resources" description="Troca sala, profissional ou equipamento" params="appointmentId, resourceIds" />
+                    <ToolRow name="crm_close_resource" description="Fecha um recurso/dia (ou horário especial, bloqueio) com prévia" params="resourceId, fromLocalDate, toLocalDate?, mode?" />
+                    <ToolRow name="crm_reopen_resource" description="Reabre com prévia" params="resourceId, fromLocalDate, toLocalDate?, mode?" />
+                    <ToolRow name="crm_get_closure_run" description="Andamento de um fechamento em lotes" params="runId" />
+                    <ToolRow name="crm_resolve_conflict" description="Resolve um conflito aberto (recurso, remarcar, cancelar, manual)" params="conflictId, action, resourceIds?" />
+                  </tbody>
+                </table>
+              </div>
+              <p className="px-4 py-3 text-xs text-text-secondary border-t border-border">
+                Só <code className="text-brand-400">delivery: &quot;sent&quot;</code> permite dizer ao cliente que ele foi avisado.
+                Em grupo, remarcar ou cancelar um membro não mexe nos outros. Chave agente marca, remarca e cancela sob a mesma
+                política da IA da agenda da conta (Agenda &gt; Configurações &gt; IA), sempre dentro da conversa do cliente; fechar
+                recurso, forçar regra, resolver conflito, mudar status e marcar em grupo ficam com uma pessoa.
               </p>
             </Card>
 
@@ -1270,114 +1381,319 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
             </p>
 
             <Card className="p-6 space-y-4">
-              <h3 className="font-semibold text-text-primary">Eventos disponíveis</h3>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {[
-                  "lead.created",
-                  "lead.updated",
-                  "lead.deleted",
-                  "lead.stage_changed",
-                  "lead.won",
-                  "lead.lost",
-                  "lead.assigned",
-                  "contact.created",
-                  "contact.updated",
-                  "message.sent",
-                  "message.received",
-                  "handoff.requested",
-                  "handoff.accepted",
-                  "handoff.rejected",
-                  "handoff.canceled",
-                  "conversation.returned_to_ai",
-                  "conversation.bot_suspected",
-                  "conversation.bot_cleared",
-                  "conversation.transferred",
-                  "task.moved",
-                  "task.due_soon",
-                  "task.followup_executed",
-                  "task.followup_needs_human",
-                  "task_project.created",
-                  "task_project.updated",
-                  "task_project.archived",
-                  "task_project.deleted",
-                  "task_label.created",
-                  "task_label.updated",
-                  "task_label.deleted",
-                  "export.completed",
-                  "export.failed",
-                  "import.completed",
-                  "import.failed",
-                  "import.rolled_back",
-                  "campaign.created",
-                  "campaign.started",
-                  "campaign.paused",
-                  "campaign.resumed",
-                  "campaign.completed",
-                  "campaign.canceled",
-                  "campaign.recipient_replied",
-                  "contact.opted_out",
-                  "channel.session_lost",
-                  "group.joined",
-                  "group.left",
-                  "group.updated",
-                  "group.message.received",
-                  "group.message.sent",
-                  "group.post.activated",
-                  "group.post.pending",
-                  "group.post.sent",
-                  "group.post.failed",
-                  "group.post.paused",
-                  "group.post.ended",
-                  "calendar_event.created",
-                  "calendar_event.updated",
-                  "calendar_event.rescheduled",
-                  "calendar_event.completed",
-                  "calendar_event.cancelled",
-                  "calendar_event.deleted",
-                  "appointment.created",
-                  "appointment.approved",
-                  "appointment.confirmed",
-                  "appointment.rescheduled",
-                  "appointment.cancelled",
-                  "appointment.completed",
-                  "appointment.no_show",
-                  "appointment.needs_attention",
-                  "appointment.undone",
-                  "appointment.restored",
-                ].map((event) => (
-                  <code
-                    key={event}
-                    className="text-xs font-mono text-brand-400 bg-surface-overlay px-2 py-1.5 rounded border border-border"
-                  >
-                    {event}
-                  </code>
-                ))}
+              <h3 className="font-semibold text-text-primary">
+                Eventos disponíveis ({WEBHOOK_EVENTS.length})
+              </h3>
+              <p className="text-sm text-text-secondary">
+                Lista gerada do catálogo único de eventos (a mesma da tela de webhooks e de{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">GET /api/v1/events/types</code>).
+                Assine com o nome exato ou com{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">*</code>; um nome fora da
+                lista é recusado com sugestão. Grafias herdadas mantidas de propósito:{" "}
+                <code className="font-mono text-xs">task.cancelled</code>,{" "}
+                <code className="font-mono text-xs">appointment.cancelled</code> (dois &quot;l&quot;) e{" "}
+                <code className="font-mono text-xs">campaign.canceled</code>,{" "}
+                <code className="font-mono text-xs">handoff.canceled</code> (um).
+              </p>
+              <div className="space-y-4">
+                {WEBHOOK_EVENT_AREA_ORDER.map((area) => {
+                  const events = WEBHOOK_EVENTS.filter((e) => e.area === area);
+                  if (events.length === 0) return null;
+                  return (
+                    <div key={area} className="space-y-1.5">
+                      <h4 className="text-xs font-semibold uppercase tracking-wide text-text-muted">
+                        {WEBHOOK_EVENT_AREAS[area].label}
+                      </h4>
+                      <div className="divide-y divide-border rounded border border-border">
+                        {events.map((event) => {
+                          const def = event as WebhookEventDef;
+                          return (
+                            <div key={def.name} className="flex flex-col gap-1 px-3 py-2 sm:flex-row sm:items-start sm:gap-3">
+                              <code className="shrink-0 text-xs font-mono text-brand-400 sm:w-64">{def.name}</code>
+                              <span className="text-xs text-text-secondary">
+                                {def.description}
+                                {def.piiFields.length > 0 && (
+                                  <span className="text-semantic-warning"> · telefone completo ({def.piiFields.join(", ")})</span>
+                                )}
+                                {def.feed === false && <span className="text-text-muted"> · só webhook</span>}
+                              </span>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+              <p className="text-sm text-text-secondary">
+                &quot;Mascarar dados pessoais (telefone, e-mail, textos)&quot; (<code className="font-mono text-xs">redactPii</code>):
+                ligada nos webhooks novos; os antigos seguem com o payload completo até alguém ligar. Ligada, saem do
+                corpo o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails e motivos digitados;
+                telefones vão só com os 4 últimos dígitos; edições trazem só os nomes dos campos (<code className="font-mono text-xs">changedFields</code>);
+                eventos de lead vêm sem o título. Busque o detalhe pela API com o id do payload. A máscara é aplicada
+                antes de montar e assinar o corpo; &quot;Reenviar&quot; manda o mesmo corpo guardado.
+              </p>
+              <p className="text-sm text-text-secondary">
+                <strong>Alto volume, só pelo nome:</strong> <code className="font-mono text-xs">message.status_updated</code>{" "}
+                (um por recibo de entrega) só chega ao webhook que o lista pelo nome; &quot;todos os eventos&quot; (<code className="font-mono text-xs">*</code>)
+                não o inclui. Recibos em lote (watermark) chegam como UM evento
+                com <code className="font-mono text-xs">messageIds</code> (até 200). O nome{" "}
+                <code className="font-mono text-xs">webhook.test</code> é reservado ao botão &quot;Enviar teste&quot; e não
+                pode ser assinado. <code className="font-mono text-xs">contact.updated</code> agora também dispara na
+                edição de campos: traz <code className="font-mono text-xs">changedFields</code> e mantém{" "}
+                <code className="font-mono text-xs">changes</code>/<code className="font-mono text-xs">previous</code> (vazios
+                na edição de campos).
+              </p>
+            </Card>
+
+            <Card className="p-6 space-y-4">
+              <h3 className="font-semibold text-text-primary">Formato da entrega</h3>
+              <p className="text-sm text-text-secondary">
+                Cada aviso é um <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">POST</code> com
+                corpo JSON <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">{`{ id, event, timestamp, data }`}</code>.
+                O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">id</code> identifica o
+                evento e é o mesmo em todas as tentativas e reenvios: guarde os ids já processados e ignore repetidos.
+                O <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">timestamp</code> do
+                corpo é a hora do evento (igual em todas as tentativas); a hora de cada tentativa vem em{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Timestamp</code>.
+                Não há garantia de ordem entre eventos. Só endereços <strong>https://</strong> públicos são aceitos.
+                Redirecionamento não é seguido (o corpo assinado nunca vai a outro endereço): 302 e 303 contam como
+                entregue, os demais 3xx como falha, e nenhum é tentado de novo. Cada tentativa espera até 30 s pela
+                resposta, e qualquer status 2xx conta como entregue.
+              </p>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-56">Cabeçalho</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Conteúdo</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm text-text-secondary">
+                    {[
+                      ["X-HNBCRM-Event", "Nome do evento (ex.: lead.created)"],
+                      ["X-HNBCRM-Event-Id", "Id do evento (igual ao campo id do corpo); use para deduplicar"],
+                      ["X-HNBCRM-Delivery-Id", "Id desta entrega (o mesmo em todas as tentativas dela)"],
+                      ["X-HNBCRM-Timestamp", "Segundos Unix desta tentativa"],
+                      [
+                        "X-HNBCRM-Signature",
+                        "v1= + HMAC-SHA256 hex de `${timestamp}.${corpo cru}`. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar",
+                      ],
+                      [
+                        "X-Webhook-Signature",
+                        "Legado: sha256= + HMAC-SHA256 hex do corpo cru, sem carimbo de tempo. Continua sendo enviado; prefira o v1, que protege contra repetição",
+                      ],
+                      ["X-Webhook-Event", "Legado: nome do evento"],
+                    ].map(([name, desc]) => (
+                      <tr key={name} className="border-b border-border-subtle last:border-0">
+                        <td className="py-2 px-3 font-mono text-xs text-brand-400 align-top">{name}</td>
+                        <td className="py-2 px-3">{desc}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
               </div>
             </Card>
 
             <Card className="p-6 space-y-4">
               <h3 className="font-semibold text-text-primary">
-                Verificação de assinatura — HMAC-SHA256
+                Verificação de assinatura (v1, HMAC-SHA256)
               </h3>
               <p className="text-sm text-text-secondary">
-                Cada request de webhook inclui o header{" "}
-                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">
-                  X-Webhook-Signature
-                </code>{" "}
-                com a assinatura HMAC-SHA256 do body usando seu webhook secret.
+                O segredo (<code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">whsec_…</code>)
+                aparece ao criar o webhook e depois em Configurações &gt; Webhooks &gt; Ver segredo. Para verificar:
+                (1) use o corpo <strong>cru</strong>, exatamente os bytes recebidos, antes de qualquer JSON.parse;
+                (2) recuse se o carimbo de tempo estiver a mais de 5 minutos do seu relógio; (3) calcule o HMAC de{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">{"`${timestamp}.${corpo}`"}</code>{" "}
+                e compare em tempo constante com cada assinatura v1 do cabeçalho; (4) ignore um{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-HNBCRM-Event-Id</code>{" "}
+                já processado.
               </p>
-              <CodeBlock language="javascript">{`const crypto = require("crypto");
+              <CodeBlock language="javascript">{`// Node.js + Express: precisa do corpo CRU (express.raw), não do JSON já interpretado.
+const crypto = require("crypto");
+const express = require("express");
 
-function verifyWebhook(body, signature, secret) {
-  const expected = crypto
-    .createHmac("sha256", secret)
-    .update(body)
-    .digest("hex");
-  return crypto.timingSafeEqual(
-    Buffer.from(signature),
-    Buffer.from(expected)
+const SECRET = process.env.HNBCRM_WEBHOOK_SECRET; // whsec_...
+const TOLERANCE_SECONDS = 5 * 60;
+const seen = new Set(); // em produção: banco/Redis com expiração
+
+function verify(rawBody, headers) {
+  const timestamp = headers["x-hnbcrm-timestamp"];
+  const header = headers["x-hnbcrm-signature"] || "";
+  if (!/^\\d+$/.test(timestamp || "")) return false;
+  if (Math.abs(Date.now() / 1000 - Number(timestamp)) > TOLERANCE_SECONDS) return false;
+  const expected = Buffer.from(
+    crypto.createHmac("sha256", SECRET).update(timestamp + "." + rawBody).digest("hex"),
+    "hex"
   );
-}`}</CodeBlock>
+  return header.split(",").some((part) => {
+    const [version, hex] = part.trim().split("=");
+    if (version !== "v1" || !/^[0-9a-f]{64}$/.test(hex || "")) return false;
+    return crypto.timingSafeEqual(Buffer.from(hex, "hex"), expected); // mesmo tamanho (32 bytes)
+  });
+}
+
+const app = express();
+app.post("/hnbcrm", express.raw({ type: "application/json" }), (req, res) => {
+  const raw = req.body.toString("utf8");
+  if (!verify(raw, req.headers)) return res.status(401).end();
+  const eventId = req.headers["x-hnbcrm-event-id"];
+  if (seen.has(eventId)) return res.status(200).end(); // repetido: já tratado
+  seen.add(eventId);
+  const event = JSON.parse(raw);
+  // ... trate event.event / event.data ...
+  res.status(200).end();
+});`}</CodeBlock>
+              <CodeBlock language="python">{`# Python + Flask
+import hashlib, hmac, os, re, time
+from flask import Flask, request, abort
+
+SECRET = os.environ["HNBCRM_WEBHOOK_SECRET"].encode()  # whsec_...
+TOLERANCE_SECONDS = 5 * 60
+seen = set()  # em produção: banco/Redis com expiração
+
+def verify(raw_body: bytes, headers) -> bool:
+    # Cabeçalho malformado = 401, nunca 500: tudo dentro do try.
+    try:
+        timestamp = headers.get("X-HNBCRM-Timestamp", "")
+        if not re.fullmatch(r"\\d+", timestamp):  # só dígitos ASCII
+            return False
+        if abs(time.time() - int(timestamp)) > TOLERANCE_SECONDS:
+            return False
+        expected = hmac.new(SECRET, timestamp.encode() + b"." + raw_body, hashlib.sha256).hexdigest()
+        for part in headers.get("X-HNBCRM-Signature", "").split(","):
+            version, _, value = part.strip().partition("=")
+            if version == "v1" and hmac.compare_digest(value.encode(), expected.encode()):
+                return True
+    except (TypeError, ValueError, UnicodeError):
+        return False
+    return False
+
+app = Flask(__name__)
+
+@app.post("/hnbcrm")
+def hnbcrm_webhook():
+    raw = request.get_data()  # corpo cru, antes de request.json
+    if not verify(raw, request.headers):
+        abort(401)
+    event_id = request.headers.get("X-HNBCRM-Event-Id")
+    if event_id in seen:
+        return "", 200
+    seen.add(event_id)
+    event = request.get_json()
+    # ... trate event["event"] / event["data"] ...
+    return "", 200`}</CodeBlock>
+              <p className="text-sm text-text-secondary">
+                <strong>Legado:</strong> quem já verifica{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">X-Webhook-Signature</code>{" "}
+                continua funcionando sem mudar nada. O valor é{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">sha256=</code> seguido do
+                HMAC-SHA256 hex do corpo cru: retire o prefixo antes de comparar (comparar com o prefixo faz o{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">timingSafeEqual</code>{" "}
+                lançar erro). Ele não tem carimbo de tempo, então não protege contra repetição: migre para o v1.
+              </p>
+            </Card>
+
+            <Card className="p-6 space-y-4">
+              <h3 className="font-semibold text-text-primary">Tentativas, histórico e desativação</h3>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-32">Tentativa</th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted">Quando</th>
+                    </tr>
+                  </thead>
+                  <tbody className="text-sm text-text-secondary">
+                    {[
+                      ["1ª", "Na hora"],
+                      ["2ª", "30 s depois da falha"],
+                      ["3ª", "5 min depois"],
+                      ["4ª", "30 min depois"],
+                      ["5ª", "2 h depois"],
+                      ["6ª (última)", "6 h depois"],
+                    ].map(([n, when]) => (
+                      <tr key={n} className="border-b border-border-subtle last:border-0">
+                        <td className="py-2 px-3 tabular-nums">{n}</td>
+                        <td className="py-2 px-3">{when}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+              <p className="text-sm text-text-secondary">
+                Erro de conexão e resposta 4xx/5xx são tentados de novo. Falta de resposta em 30 s, redirecionamento
+                e endereço recusado (http ou rede interna) encerram a entrega sem nova tentativa, para o receptor não
+                processar o mesmo evento duas vezes. Responder <strong>410</strong> (Gone) também encerra na hora.
+                Cada webhook tem a própria fila (um receptor lento não atrasa os outros) e recebe no máximo 10 envios
+                em paralelo. O histórico de entregas (status HTTP, duração, tentativa e erro curto, nunca o conteúdo)
+                fica 7 dias em Configurações &gt; Webhooks &gt; Entregas, com botão para reenviar e para enviar um
+                evento de teste (<code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">webhook.test</code>,
+                com dados fictícios). Depois de 10 falhas seguidas ao longo de mais de 24 h o webhook é desativado
+                sozinho, os administradores recebem um aviso e a tela mostra o motivo; reative quando o receptor voltar.
+              </p>
+            </Card>
+
+            <Card id="puxar-eventos" className="p-6 space-y-4 scroll-mt-24">
+              <h3 className="font-semibold text-text-primary">Puxar eventos (sem URL pública)</h3>
+              <p className="text-sm text-text-secondary">
+                Para scripts e agentes de IA que não recebem webhook: os mesmos eventos, lidos com um cursor em{" "}
+                <code className="text-brand-400 bg-surface-overlay px-1.5 py-0.5 rounded text-xs">GET /api/v1/events</code>{" "}
+                (no MCP, <code className="font-mono text-xs">crm_poll_events</code>). Vem <strong>desligado</strong>: um
+                administrador liga em Configurações &gt; Feed de eventos. Desligado, a rota responde 409{" "}
+                <code className="font-mono text-xs">event_feed_disabled</code>. Os eventos ficam {EVENT_FEED_RETENTION_DAYS}{" "}
+                dias e aparecem uns 5 s depois de acontecer. O que fica guardado: nome, hora e o{" "}
+                <code className="font-mono text-xs">data</code> com a máscara de dados pessoais acima sempre aplicada
+                (ids, situações, nomes de campos, telefone com 4 dígitos; nunca textos, nomes de quem escreveu nem
+                e-mails). Busque o detalhe pela API com o id. Desligar para de guardar na hora (o já guardado sai em
+                até 7 dias); religar volta a guardar dali em diante, sem o período desligado.{" "}
+                <code className="font-mono text-xs">GET /api/v1/me</code> diz se está ligado
+                (<code className="font-mono text-xs">eventFeed.enabled</code>).
+              </p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-text-secondary">
+                <li>
+                  Comece com <code className="font-mono text-xs">after=now</code>, guarde o{" "}
+                  <code className="font-mono text-xs">nextCursor</code> e mande em{" "}
+                  <code className="font-mono text-xs">after</code> na próxima chamada (sempre, mesmo sem eventos).
+                </li>
+                <li>
+                  <code className="font-mono text-xs">hasMore: true</code> = chame de novo na hora; senão, consulte a cada 15 a
+                  30 segundos. O cursor não pula nem repete evento.
+                </li>
+                <li>
+                  O <code className="font-mono text-xs">id</code> do evento é o mesmo do cabeçalho{" "}
+                  <code className="font-mono text-xs">X-HNBCRM-Event-Id</code> do webhook: dá para deduplicar entre os dois.
+                </li>
+                <li>
+                  A chave só recebe as áreas que a permissão dela lê (leads, conversas, tarefas e agenda exigem &quot;ver
+                  todos&quot;). Chave de membro restrito à própria carteira recebe 403: use{" "}
+                  <code className="font-mono text-xs">updatedSince</code> nas listas.
+                </li>
+                <li>
+                  <code className="font-mono text-xs">message.status_updated</code> e{" "}
+                  <code className="font-mono text-xs">group.message.received</code> são só webhook (volume alto).
+                </li>
+              </ul>
+              <CodeBlock language="bash">{`curl -H "X-API-Key: $HNBCRM_API_KEY" \\
+  "$HNBCRM_API_URL/api/v1/events?after=now&types=lead.created,message.received&limit=100"
+
+# { "events": [{ "id": "evt_...", "type": "lead.created", "createdAt": 1765..., "data": { ... } }],
+#   "nextCursor": "eyJj...", "hasMore": false }`}</CodeBlock>
+              <h4 className="text-sm font-semibold text-text-primary">Sincronização incremental</h4>
+              <p className="text-sm text-text-secondary">
+                <code className="font-mono text-xs">GET /leads</code>, <code className="font-mono text-xs">/contacts</code>,{" "}
+                <code className="font-mono text-xs">/conversations</code> e <code className="font-mono text-xs">/tasks</code>{" "}
+                aceitam <code className="font-mono text-xs">updatedSince</code> (ms ou ISO; data sozinha = 00:00 no fuso da
+                organização): só o que mudou desde o instante, do mais antigo ao mais novo, sem os outros filtros. Siga o{" "}
+                <code className="font-mono text-xs">nextCursor</code> enquanto houver{" "}
+                <code className="font-mono text-xs">hasMore</code>; depois, use o{" "}
+                <code className="font-mono text-xs">syncedUntil</code> da resposta como o próximo{" "}
+                <code className="font-mono text-xs">updatedSince</code>. A entrega é ao menos uma vez: deduplique por{" "}
+                <code className="font-mono text-xs">_id</code>. <code className="font-mono text-xs">GET /handoffs</code>{" "}
+                aceita <code className="font-mono text-xs">conversationId</code>, <code className="font-mono text-xs">leadId</code> e{" "}
+                <code className="font-mono text-xs">since</code> (mesmo <code className="font-mono text-xs">syncedUntil</code>; id
+                malformado = 400).
+              </p>
             </Card>
 
             <Card className="p-6 space-y-4">

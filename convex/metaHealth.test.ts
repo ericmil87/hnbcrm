@@ -157,7 +157,7 @@ async function counts(t: TestConvex<typeof schema>, connectionId: Id<"metaConnec
     );
     const jobs = await ctx.db.system.query("_scheduled_functions").collect();
     const hooks = jobs.filter(
-      (j) => j.name.includes("triggerWebhooks") && JSON.stringify(j.args).includes("channel.session_lost")
+      (j) => j.name.includes("internalEnqueueEvent") && JSON.stringify(j.args).includes("channel.session_lost")
     );
     return { notifications: notifications.length, audits: audits.length, hooks };
   });

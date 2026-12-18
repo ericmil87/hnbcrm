@@ -24,7 +24,8 @@ function walk(dir: string, out: string[] = []): string[] {
 
 describe("porta única do safeFetch", () => {
   test("agenda externa, flyer e onboarding não chamam fetch() cru", () => {
-    for (const rel of ["attendantAgenda.ts", "attendantAgendaFetch.ts", "onboardingExtract.ts"]) {
+    // Webhooks de saída (frente L, 12/2026): o destino é escolhido pelo admin da org.
+    for (const rel of ["attendantAgenda.ts", "attendantAgendaFetch.ts", "onboardingExtract.ts", "webhookDeliveryNode.ts"]) {
       const code = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
       expect(code, rel).not.toMatch(/(^|[^.\w])fetch\s*\(/);
     }
@@ -33,9 +34,11 @@ describe("porta única do safeFetch", () => {
   });
 
   test("webhook de saída sai pelo safeFetch (sem fetch() cru na URL do admin)", () => {
-    const code = read("nodeActions.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
-    expect(code).not.toMatch(/fetch\s*\(\s*webhook\.url/);
-    expect(code).toMatch(/safeFetch\s*\(\s*webhook\.url/);
+    // `nodeActions.triggerWebhooks` só enfileira; a rede é do worker da fila.
+    const trigger = read("nodeActions.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    expect(trigger).not.toMatch(/fetch\s*\(\s*webhook\.url/);
+    const worker = read("webhookDeliveryNode.ts").replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
+    expect(worker).toMatch(/safeFetch\s*\(\s*args\.url/);
   });
 
   test("safeFetchNode e pdfExtract são \"use node\" e só arquivos \"use node\" os importam", () => {

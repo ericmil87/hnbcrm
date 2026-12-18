@@ -1,7 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { z } from "zod";
 import { HnbCrmClient } from "../client.js";
-import { errorResult, successResult } from "../utils.js";
+import { createWriteOptions, errorResult, pageLimit, successResult } from "../utils.js";
 
 export function registerActivityTools(
   server: McpServer,
@@ -9,19 +9,20 @@ export function registerActivityTools(
 ) {
   server.tool(
     "crm_get_activities",
-    "Get the activity timeline for a lead — notes, calls, emails, stage changes, assignments, and other events in reverse chronological order.",
+    "Get the activity timeline for a lead — notes, calls, emails, stage changes, assignments, and other events in reverse chronological order. Returns { activities, hasMore, nextCursor }; when hasMore is true, call again with cursor=nextCursor for older activities.",
     {
       leadId: z.string().describe("ID of the lead to get activities for"),
       limit: z
         .number()
         .optional()
-        .describe("Maximum number of activities to return (default 50, max 200)"),
+        .describe("Activities per page (default 50, max 200)"),
+      cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
     { readOnlyHint: true, destructiveHint: false },
     async (args) => {
       try {
-        const params: Record<string, string> = { leadId: args.leadId };
-        if (args.limit) params.limit = String(args.limit);
+        const params: Record<string, string> = { leadId: args.leadId, limit: pageLimit(args.limit, 200) };
+        if (args.cursor) params.cursor = args.cursor;
         const result = await client.get("/api/v1/activities", params);
         return successResult(result);
       } catch (error) {
@@ -46,11 +47,18 @@ export function registerActivityTools(
         .record(z.any())
         .optional()
         .describe("Additional structured data (e.g. { duration: '5min', outcome: 'voicemail' })"),
+      idempotencyKey: z
+        .string()
+        .min(1)
+        .max(128)
+        .regex(/^[A-Za-z0-9._:-]+$/)
+        .optional()
+        .describe("Optional. Reuse the same value to retry the same create safely; omitted = one is generated per call"),
     },
     { destructiveHint: false },
-    async (args) => {
+    async ({ idempotencyKey, ...args }) => {
       try {
-        const result = await client.post("/api/v1/activities", args);
+        const result = await client.post("/api/v1/activities", args, createWriteOptions(idempotencyKey));
         return successResult(result);
       } catch (error) {
         return errorResult(error);

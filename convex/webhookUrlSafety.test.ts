@@ -2,9 +2,12 @@
 /**
  * Webhook de saída com destino seguro: a URL é validada ao criar/editar
  * (só https público) e a entrega sai pelo `safeFetch` (POST com corpo e
- * assinatura, sem seguir redirect, IP resolvido validado). Um destino
- * recusado pela regra não é repetido. POST que recebe redirect: ver
- * `lib/safeFetch.test.ts`.
+ * assinatura, IP resolvido validado). Desde a junção com a fila de entregas
+ * (`webhookDeliveries` + `webhookDeliveryNode.internalDrain`), o veredito de
+ * cada tentativa vem de `classifyDeliveryFailure`: 302/303 = entregue, 301 =
+ * não entregue (POST nunca segue redirect), prazo estourado e destino recusado
+ * (http, rede interna) não se repetem; 5xx repete pelo backoff da fila. POST
+ * que recebe redirect no núcleo: ver `lib/safeFetch.test.ts`.
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
@@ -12,16 +15,21 @@ import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import type { SafeFetchConnectRequest, SafeFetchRawResponse } from "./lib/safeFetch";
 import { setSafeFetchDepsForTests } from "./lib/safeFetchNode";
+import { WEBHOOK_MAX_ATTEMPTS } from "./lib/webhookDelivery";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 let t: TestConvex<typeof schema>;
+// Segredo legado de teste (o `createWebhook` legado exige 32+ caracteres).
+const FAKE_SECRET = "fake-hmac-secret-webhook-0123456789";
 
 beforeEach(() => {
+  vi.useFakeTimers();
   t = convexTest(schema, modules);
 });
 afterEach(() => {
   setSafeFetchDepsForTests(null);
   vi.restoreAllMocks();
+  vi.useRealTimers();
 });
 
 async function seed() {
@@ -29,7 +37,7 @@ async function seed() {
     const now = Date.now();
     const organizationId = await ctx.db.insert("organizations", {
       name: "Org Webhook",
-      slug: "org-webhook",
+      slug: `org-webhook-${Math.random().toString(36).slice(2)}`,
       settings: { timezone: "America/Sao_Paulo", currency: "BRL" },
       createdAt: now,
       updatedAt: now,
@@ -58,17 +66,29 @@ async function insertWebhook(s: Seed, url: string) {
       name: "Receptor",
       url,
       events: ["*"],
-      secret: "fake-hmac-secret-webhook",
+      secret: FAKE_SECRET,
       isActive: true,
       createdAt: Date.now(),
     })
   );
 }
 
+/** Enfileira um evento e drena a fila (worker + novas tentativas). */
+async function emitAndDrain(s: Seed, payload: Record<string, unknown> = {}) {
+  await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload });
+  await t.finishAllScheduledFunctions(vi.runAllTimers);
+}
+
+async function onlyDelivery() {
+  const rows = await t.run((ctx) => ctx.db.query("webhookDeliveries").collect());
+  expect(rows).toHaveLength(1);
+  return rows[0];
+}
+
 describe("URL do webhook ao criar e editar", () => {
   test("createWebhook recusa http e destino interno; aceita https público", async () => {
     const s = await seed();
-    const base = { organizationId: s.organizationId, name: "W", events: ["*"], secret: "fake-secret-1" };
+    const base = { organizationId: s.organizationId, name: "W", events: ["*"], secret: FAKE_SECRET };
     await expect(admin(s).mutation(api.webhooks.createWebhook, { ...base, url: "http://exemplo.com/h" })).rejects.toThrow(
       /URL do webhook/
     );
@@ -97,7 +117,7 @@ describe("URL do webhook ao criar e editar", () => {
   });
 });
 
-describe("entrega pelo safeFetch", () => {
+describe("entrega pelo safeFetch (fila)", () => {
   function fakeNet(status = 200, resolveTo = "93.184.216.34") {
     const connects: SafeFetchConnectRequest[] = [];
     setSafeFetchDepsForTests({
@@ -119,11 +139,7 @@ describe("entrega pelo safeFetch", () => {
     const s = await seed();
     await insertWebhook(s, "https://hooks.exemplo.com.br/h");
     const connects = fakeNet();
-    await t.action(internal.nodeActions.triggerWebhooks, {
-      organizationId: s.organizationId,
-      event: "lead.created",
-      payload: { leadId: "x" },
-    });
+    await emitAndDrain(s, { leadId: "x" });
     expect(connects).toHaveLength(1);
     const req = connects[0];
     expect(req.method).toBe("POST");
@@ -131,30 +147,17 @@ describe("entrega pelo safeFetch", () => {
     expect(req.headers["X-Webhook-Event"]).toBe("lead.created");
     expect(req.headers["X-Webhook-Signature"]).toMatch(/^sha256=[0-9a-f]{64}$/);
     expect(JSON.parse(req.body ?? "{}")).toMatchObject({ event: "lead.created", data: { leadId: "x" } });
-  });
-
-  test("destino http antigo não sai e não é repetido", async () => {
-    const s = await seed();
-    await insertWebhook(s, "http://antigo.exemplo.com/h");
-    const connects = fakeNet();
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
-    expect(connects).toHaveLength(0);
-    expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/not delivered: SCHEME/);
+    expect((await onlyDelivery()).status).toBe("succeeded");
   });
 
   test("302/303 no POST conta como entregue e não é repetido", async () => {
     for (const status of [302, 303]) {
       const s = await seed();
-      const webhookId = await insertWebhook(s, "https://script.exemplo.com/exec");
+      await insertWebhook(s, "https://script.exemplo.com/exec");
       const connects = fakeNet(status);
-      const err = vi.spyOn(console, "error").mockImplementation(() => {});
-      await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+      await emitAndDrain(s);
       expect(connects).toHaveLength(1);
-      expect(err).not.toHaveBeenCalled();
-      const row = await t.run(async (ctx) => await ctx.db.get(webhookId));
-      expect(row?.lastTriggered).toBeTypeOf("number");
-      err.mockRestore();
+      expect(await onlyDelivery()).toMatchObject({ status: "succeeded", httpStatus: status });
       t = convexTest(schema, modules);
     }
   });
@@ -162,33 +165,37 @@ describe("entrega pelo safeFetch", () => {
   test("301/307/308 não é seguido nem repetido, e fica como não entregue", async () => {
     for (const status of [301, 307, 308]) {
       const s = await seed();
-      const webhookId = await insertWebhook(s, "https://canonico.exemplo.com/h");
+      await insertWebhook(s, "https://canonico.exemplo.com/h");
       const connects = fakeNet(status);
-      const err = vi.spyOn(console, "error").mockImplementation(() => {});
-      await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+      await emitAndDrain(s);
       expect(connects).toHaveLength(1);
-      expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(new RegExp(`not delivered: HTTP_STATUS \\(HTTP ${status}\\)`));
-      const row = await t.run(async (ctx) => await ctx.db.get(webhookId));
-      expect(row?.lastTriggered).toBeUndefined();
-      err.mockRestore();
+      const d = await onlyDelivery();
+      expect(d).toMatchObject({ status: "failed", attempt: 1, httpStatus: status });
+      expect(d.error).toMatch(new RegExp(`Redirecionamento ${status}`));
       t = convexTest(schema, modules);
     }
   });
 
-  test("5xx continua sendo repetido (3 tentativas)", async () => {
-    vi.useFakeTimers();
-    try {
-      const s = await seed();
-      await insertWebhook(s, "https://fora.exemplo.com/h");
-      const connects = fakeNet(503);
-      vi.spyOn(console, "error").mockImplementation(() => {});
-      const run = t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
-      await vi.advanceTimersByTimeAsync(10_000);
-      await run;
-      expect(connects).toHaveLength(3);
-    } finally {
-      vi.useRealTimers();
-    }
+  test("destino http antigo não sai e não é repetido", async () => {
+    const s = await seed();
+    await insertWebhook(s, "http://antigo.exemplo.com/h");
+    const connects = fakeNet();
+    await emitAndDrain(s);
+    expect(connects).toHaveLength(0);
+    const d = await onlyDelivery();
+    expect(d).toMatchObject({ status: "failed", attempt: 1 });
+    expect(d.error).toMatch(/https:\/\//);
+    // O erro do histórico nunca repete a URL.
+    expect(d.error).not.toMatch(/antigo\.exemplo/);
+  });
+
+  test("5xx continua sendo repetido (backoff da fila)", async () => {
+    const s = await seed();
+    await insertWebhook(s, "https://fora.exemplo.com/h");
+    const connects = fakeNet(503);
+    await emitAndDrain(s);
+    expect(connects).toHaveLength(WEBHOOK_MAX_ATTEMPTS);
+    expect(await onlyDelivery()).toMatchObject({ status: "failed", attempt: WEBHOOK_MAX_ATTEMPTS, httpStatus: 503 });
   });
 
   test("prazo estourado não é repetido", async () => {
@@ -197,25 +204,33 @@ describe("entrega pelo safeFetch", () => {
     let calls = 0;
     setSafeFetchDepsForTests({
       resolve: async () => [{ address: "93.184.216.34", family: 4 }],
-      connect: async (req): Promise<SafeFetchRawResponse> => {
+      connect: async (): Promise<SafeFetchRawResponse> => {
         calls++;
         const e = new Error("timeout");
         e.name = "TimeoutError";
         throw e;
       },
     });
-    const err = vi.spyOn(console, "error").mockImplementation(() => {});
-    await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+    await emitAndDrain(s);
     expect(calls).toBe(1);
-    expect(err.mock.calls.map((c) => String(c[0])).join("\n")).toMatch(/not delivered: TIMEOUT/);
+    expect(await onlyDelivery()).toMatchObject({ status: "failed", attempt: 1, error: "Sem resposta em 30 s." });
   });
 
-  test("nome público que resolve para IP interno não recebe a requisição", async () => {
+  test("nome público que resolve para IP interno não recebe a requisição nem é repetido", async () => {
     const s = await seed();
     await insertWebhook(s, "https://rebind.exemplo.com/h");
     const connects = fakeNet(200, "10.0.0.7");
-    vi.spyOn(console, "error").mockImplementation(() => {});
-    await t.action(internal.nodeActions.triggerWebhooks, { organizationId: s.organizationId, event: "lead.created", payload: {} });
+    await emitAndDrain(s);
     expect(connects).toHaveLength(0);
+    expect(await onlyDelivery()).toMatchObject({ status: "failed", attempt: 1 });
+  });
+
+  test("destino interno salvo antes da regra: não sai e não é repetido", async () => {
+    const s = await seed();
+    await insertWebhook(s, "https://127.0.0.1/h");
+    const connects = fakeNet();
+    await emitAndDrain(s);
+    expect(connects).toHaveLength(0);
+    expect(await onlyDelivery()).toMatchObject({ status: "failed", attempt: 1 });
   });
 });
