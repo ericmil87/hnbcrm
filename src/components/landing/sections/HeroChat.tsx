@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
@@ -64,7 +66,7 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
         label={labels.region}
         subtitle={HERO_CHAT_STATUS}
         avatar={<AiAvatar />}
-        badge={<Badge variant="brand">IA</Badge>}
+        badge={<Badge variant="brand"><Trans>IA</Trans></Badge>}
         bodyClassName="min-h-[11rem]"
         composer={
           <>
@@ -93,10 +95,10 @@ export function HeroChat({ variant = "hero" }: { variant?: HeroChatVariant }) {
           </>
         }
       >
-        <Bubble variant="ai" side="start" label="Copiloto" time="09:41" enter>
+        <Bubble variant="ai" side="start" label={t`Copiloto`} time="09:41" enter>
           {HERO_BUBBLES[0]}
         </Bubble>
-        <Bubble variant="ai" side="start" label="Copiloto" time="09:41" tail={false} enter enterDelayMs={400}>
+        <Bubble variant="ai" side="start" label={t`Copiloto`} time="09:41" tail={false} enter enterDelayMs={400}>
           {HERO_BUBBLES[1]}
         </Bubble>
       </ChatWindow>

@@ -1,4 +1,5 @@
 import { Check } from "lucide-react";
+import { Trans } from "@lingui/react/macro";
 import { Card } from "@/components/ui/Card";
 import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import {
@@ -49,7 +50,7 @@ export function AddonsBlock() {
   return (
     <section aria-labelledby="addons-heading">
       <h2 id="addons-heading" className="mb-4 text-2xl font-bold text-text-primary">
-        Avulsos
+        <Trans>Avulsos</Trans>
       </h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         {addonLines().map((a) => (
@@ -68,34 +69,44 @@ export function DefinitionsBlock() {
   return (
     <section id="definicoes" aria-labelledby="definitions-heading" className="scroll-mt-20 space-y-4">
       <h2 id="definitions-heading" className="text-2xl font-bold text-text-primary">
-        O que conta e o que não conta
+        <Trans>O que conta e o que não conta</Trans>
       </h2>
 
       <Card className="border-brand-500 bg-brand-500/10">
-        <h3 className="mb-1 text-lg font-semibold text-text-primary">O que é uma pessoa atendida pela IA</h3>
+        <h3 className="mb-1 text-lg font-semibold text-text-primary">
+          <Trans>O que é uma pessoa atendida pela IA</Trans>
+        </h3>
         <p className="mb-3 text-sm text-text-secondary">{WHAT_IS_ATTENDED_INTRO}</p>
         <CheckList items={WHAT_IS_ATTENDED} />
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2">
         <Card>
-          <h3 className="mb-3 text-lg font-semibold text-text-primary">O que não cobramos</h3>
+          <h3 className="mb-3 text-lg font-semibold text-text-primary">
+            <Trans>O que não cobramos</Trans>
+          </h3>
           <CheckList items={NOT_CHARGED} />
         </Card>
         <div className="grid gap-4">
           <Card>
-            <h3 className="mb-2 text-lg font-semibold text-text-primary">Quando a franquia acaba</h3>
+            <h3 className="mb-2 text-lg font-semibold text-text-primary">
+              <Trans>Quando a franquia acaba</Trans>
+            </h3>
             <p className="text-sm text-text-secondary">{QUOTA_END_TEXT}</p>
           </Card>
           <Card>
-            <h3 className="mb-3 text-lg font-semibold text-text-primary">Terceiros, sem margem nossa</h3>
+            <h3 className="mb-3 text-lg font-semibold text-text-primary">
+              <Trans>Terceiros, sem margem nossa</Trans>
+            </h3>
             <CheckList items={THIRD_PARTY_POINTS} />
           </Card>
         </div>
       </div>
 
       <Card variant="sunken">
-        <h3 className="mb-3 text-lg font-semibold text-text-primary">Outros termos</h3>
+        <h3 className="mb-3 text-lg font-semibold text-text-primary">
+          <Trans>Outros termos</Trans>
+        </h3>
         <dl className="grid gap-4 sm:grid-cols-3">
           {DEFINITIONS.map((d) => (
             <div key={d.term}>
@@ -114,7 +125,7 @@ export function PricingFaq({ firstOpen }: { firstOpen: boolean }) {
   return (
     <section id="perguntas" aria-labelledby="faq-heading" className="scroll-mt-20">
       <h2 id="faq-heading" className="mb-3 text-2xl font-bold text-text-primary">
-        Perguntas sobre preço
+        <Trans>Perguntas sobre preço</Trans>
       </h2>
       <Card className="py-2 md:py-3">
         {faq.map((f, i) => (

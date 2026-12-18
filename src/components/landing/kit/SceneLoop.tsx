@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react";
 import { Pause, Play } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { useInView } from "@/hooks/useInView";
@@ -17,8 +18,8 @@ export interface ScenePauseButtonProps {
 export function ScenePauseButton({
   paused,
   onToggle,
-  pauseLabel = "Pausar cena",
-  resumeLabel = "Retomar cena",
+  pauseLabel = t`Pausar cena`,
+  resumeLabel = t`Retomar cena`,
   className,
 }: ScenePauseButtonProps) {
   const Icon = paused ? Play : Pause;

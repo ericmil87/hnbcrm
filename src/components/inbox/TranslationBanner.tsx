@@ -1,5 +1,7 @@
 import { useEffect } from "react";
 import { Link } from "react-router";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Languages, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import type { TranslationBannerKind } from "@/lib/translationRules";
@@ -50,10 +52,10 @@ export function TranslationBanner({
 
   const text =
     kind === "auto"
-      ? `Conversa em ${languageName}: traduzindo para ${teamLabel}.`
+      ? t`Conversa em ${languageName}: traduzindo para ${teamLabel}.`
       : kind === "ask"
-        ? `Este lead parece falar ${languageName}. Traduzir esta conversa?`
-        : "Este contato pode falar outro idioma. Ativar tradução automática?";
+        ? t`Este lead parece falar ${languageName}. Traduzir esta conversa?`
+        : t`Este contato pode falar outro idioma. Ativar tradução automática?`;
 
   return (
     <div
@@ -70,26 +72,26 @@ export function TranslationBanner({
           {kind === "auto" && canChoose && (
             <>
               <Button size="sm" variant="secondary" onClick={onUndo}>
-                Desfazer
+                <Trans>Desfazer</Trans>
               </Button>
               <Button size="sm" variant="ghost" onClick={onPickLanguage}>
-                Idioma
+                <Trans>Idioma</Trans>
               </Button>
               <Button size="sm" variant="ghost" onClick={onNeverForContact}>
-                Não traduzir este contato
+                <Trans>Não traduzir este contato</Trans>
               </Button>
             </>
           )}
           {kind === "ask" && canChoose && (
             <>
               <Button size="sm" onClick={onAccept}>
-                Sim, traduzir
+                <Trans>Sim, traduzir</Trans>
               </Button>
               <Button size="sm" variant="secondary" onClick={onDecline}>
-                Não
+                <Trans>Não</Trans>
               </Button>
               <Button size="sm" variant="ghost" onClick={onPickLanguage}>
-                Outro idioma
+                <Trans>Outro idioma</Trans>
               </Button>
             </>
           )}
@@ -98,14 +100,14 @@ export function TranslationBanner({
               to={settingsHref}
               className="inline-flex min-h-11 items-center rounded-full bg-brand-600 px-3 text-sm font-medium text-white transition-colors hover:bg-brand-700 md:min-h-8"
             >
-              Ver tradução automática
+              <Trans>Ver tradução automática</Trans>
             </Link>
           )}
           {kind !== "ask" && (
             <button
               type="button"
               onClick={onDismiss}
-              aria-label="Fechar aviso"
+              aria-label={t`Fechar aviso`}
               className="flex h-8 w-8 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary coarse:h-11 coarse:w-11"
             >
               <X size={16} />

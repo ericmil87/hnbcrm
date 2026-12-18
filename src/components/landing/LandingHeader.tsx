@@ -1,4 +1,6 @@
 import { Link } from "react-router";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { buttonClassName } from "@/components/ui/Button";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
@@ -17,11 +19,11 @@ interface NavLink {
 /** Links da navegação (copy aprovada). */
 export function landingNavLinks(): NavLink[] {
   return [
-    { href: `#${LANDING_ANCHORS.machine}`, label: "Como funciona" },
-    { href: `#${LANDING_ANCHORS.features}`, label: "Funcionalidades" },
-    { href: `#${LANDING_ANCHORS.price}`, label: "Preços" },
-    { href: `#${LANDING_ANCHORS.services}`, label: "Feito com você" },
-    { href: `#${LANDING_ANCHORS.community}`, label: "Comunidade" },
+    { href: `#${LANDING_ANCHORS.machine}`, label: t`Como funciona` },
+    { href: `#${LANDING_ANCHORS.features}`, label: t`Funcionalidades` },
+    { href: `#${LANDING_ANCHORS.price}`, label: t`Preços` },
+    { href: `#${LANDING_ANCHORS.services}`, label: t`Feito com você` },
+    { href: `#${LANDING_ANCHORS.community}`, label: t`Comunidade` },
   ];
 }
 
@@ -47,7 +49,7 @@ export function LandingHeader() {
           <BrandLogo variant="responsive" size="md" decorative />
         </HomeLogoLink>
         <nav
-          aria-label="Seções da página"
+          aria-label={t`Seções da página`}
           className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:flex-1 md:justify-center md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
         >
           {links.map((link) => (
@@ -60,12 +62,12 @@ export function LandingHeader() {
           <PublicThemeButton />
           {signedIn ? (
             <Link to="/app" className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "app" })}>
-              Abrir o meu CRM
+              <Trans>Abrir o meu CRM</Trans>
             </Link>
           ) : (
             <>
               <Link to="/entrar" className={buttonClassName("ghost", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "login" })}>
-                Entrar
+                <Trans>Entrar</Trans>
               </Link>
               <Link to={startHref()} className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "signup" })}>
                 {PRIMARY_CTA_LABEL}

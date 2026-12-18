@@ -22,6 +22,9 @@ import { planDisplay } from "@/lib/pricingCatalog";
 import { cn } from "@/lib/utils";
 import { EXTRA_CHANNEL_BRL, PLANS } from "../../../../convex/lib/plans";
 import { CTA_LABEL } from "./pricingCopy";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type { CalculatorValue };
 
@@ -44,13 +47,13 @@ interface PricingCalculatorViewProps {
   fullTableHref?: string;
 }
 
-const LINE_LABEL: Record<PricingLineId, string> = {
-  plan: "Plano",
-  extraChannels: "Canais extra",
-  groupsAddon: "Add-on Grupos",
-  overage: "Excedente estimado",
-  annualDiscount: "Desconto do plano anual",
-};
+const LINE_LABEL: Record<PricingLineId, string> = defineCopy(() => ({
+  plan: tr`Plano`,
+  extraChannels: tr`Canais extra`,
+  groupsAddon: tr`Add-on Grupos`,
+  overage: tr`Excedente estimado`,
+  annualDiscount: tr`Desconto do plano anual`,
+}));
 
 const ATTENDANCE_MAX = 20000;
 const CHANNELS_MAX = 30;
@@ -59,6 +62,12 @@ const UNITS_MAX = 50;
 const SETTLE_MS = 500;
 
 const money = (v: number) => formatMoney(v, "BRL", { fractionDigits: v % 1 === 0 ? 0 : 2 });
+
+function alternativaTexto(plan: PricingOption["plan"], total: number): string {
+  const nome = PLANS[plan].label;
+  const preco = money(total);
+  return tr`Também serve: ${nome} · ${preco}/mês`;
+}
 
 function parseDigits(raw: string, min: number, max: number): number | null {
   const n = Number.parseInt(raw.replace(/\D/g, ""), 10);
@@ -77,8 +86,13 @@ function useSettled<T>(value: T, ms: number): T {
 }
 
 function lineText(id: PricingLineId, quantity: number, plan: PricingOption["plan"]): string {
-  if (id === "plan") return quantity > 1 ? `${PLANS[plan].label} (${quantity} unidades)` : PLANS[plan].label;
-  if (id === "extraChannels" || id === "overage") return `${LINE_LABEL[id]} (${formatCount(quantity)})`;
+  if (id === "plan") {
+    const nomePlano = PLANS[plan].label;
+    return quantity > 1 ? tr`${nomePlano} (${quantity} unidades)` : nomePlano;
+  }
+  const contagem = formatCount(quantity);
+  if (id === "extraChannels") return tr`Canais extra (${contagem})`;
+  if (id === "overage") return tr`Excedente estimado (${contagem})`;
   return LINE_LABEL[id];
 }
 
@@ -146,15 +160,17 @@ function PeopleQuestion({ value, onChange }: PeopleQuestionProps) {
   const last = ATTENDANCE_MARKS[ATTENDANCE_MARKS.length - 1];
   const position = attendancesToSlider(value);
   const maxPosition = SLIDER_MAX;
-  const valueText = value >= last ? `${formatCount(last)} pessoas ou mais` : `${formatCount(value)} pessoas`;
+  const textoUltima = formatCount(last);
+  const textoValor = formatCount(value);
+  const valueText = value >= last ? tr`${textoUltima} pessoas ou mais` : tr`${textoValor} pessoas`;
 
   return (
     <div>
       <p id={labelId} className="text-lg font-semibold text-text-primary">
-        Quantas pessoas diferentes falam com você no WhatsApp por mês?
+        <Trans>Quantas pessoas diferentes falam com você no WhatsApp por mês?</Trans>
       </p>
       <p className="mt-1 text-sm text-text-secondary">
-        Conte clientes novos e os que voltam a falar. Quem fala várias vezes conta uma vez.
+        <Trans>Conte clientes novos e os que voltam a falar. Quem fala várias vezes conta uma vez.</Trans>
       </p>
 
       <div className="mt-3">
@@ -175,11 +191,12 @@ function PeopleQuestion({ value, onChange }: PeopleQuestionProps) {
         <div className="relative h-11">
           {ATTENDANCE_MARKS.map((mark, i) => {
             const isLast = i === ATTENDANCE_MARKS.length - 1;
+            const textoMarca = formatCount(mark);
             return (
               <button
                 key={mark}
                 type="button"
-                aria-label={`${formatCount(mark)} pessoas${isLast ? " ou mais" : ""}`}
+                aria-label={isLast ? tr`${textoMarca} pessoas ou mais` : tr`${textoMarca} pessoas`}
                 onClick={() => {
                   setEmptyHint(false);
                   onChange(mark);
@@ -206,12 +223,12 @@ function PeopleQuestion({ value, onChange }: PeopleQuestionProps) {
         <div className="w-36">
           <Input
             id={fieldId}
-            label="Ou digite"
+            label={tr`Ou digite`}
             inputMode="numeric"
             className="tabular-nums"
             value={text}
             aria-invalid={emptyHint || undefined}
-            error={emptyHint ? "Digite um número ou use a barra." : undefined}
+            error={emptyHint ? tr`Digite um número ou use a barra.` : undefined}
             onChange={(e) => {
               const digits = e.target.value.replace(/\D/g, "");
               setText(digits);
@@ -233,7 +250,7 @@ function PeopleQuestion({ value, onChange }: PeopleQuestionProps) {
             }}
           />
         </div>
-        <span className="pt-[34px] text-sm text-text-secondary">pessoas</span>
+        <span className="pt-[34px] text-sm text-text-secondary"><Trans>pessoas</Trans></span>
       </div>
     </div>
   );
@@ -285,24 +302,38 @@ export function PricingCalculatorView({
   const overflowPlan = channelOverflowPlan(valueToInput(value, cycle), result);
   const hasUpgrade = result.upgradePlan !== null && result.upgradeAtAttendances !== null;
   const isEmpresa = result.plan === "empresa";
+  const precoMensal = money(result.totalMonthlyBrl);
+  const excedenteTexto = money(result.overageBrl);
+  const precoExtra = money(EXTRA_CHANNEL_BRL);
+  const precoPorPessoa = perPerson === null ? "" : money(perPerson);
+  const precoDia = perDay === null ? "" : money(perDay);
+  const precoDiaCompacto = perDayCompact === null ? "" : money(perDayCompact);
+  const nomeProfissional = PLANS.profissional.label;
+  const numeroCanais = value.channels;
+  const nomePlanoExcedido = overflowPlan !== null ? PLANS[overflowPlan].label : "";
+  const limiteUpgrade = formatCount(result.upgradeAtAttendances ?? 0);
+  const nomeUpgrade = result.upgradePlan ? PLANS[result.upgradePlan].label : "";
 
-  const announcement = useSettled(
-    `Plano sugerido: ${planLabel}, ${money(result.totalMonthlyBrl)} por mês${
-      result.overageAttendances > 0 ? `, já com excedente estimado de ${money(result.overageBrl)}` : ""
-    }${cycle === "annual" ? ", no plano anual" : ""}.`,
-    SETTLE_MS,
-  );
+  const anuncio =
+    result.overageAttendances > 0
+      ? cycle === "annual"
+        ? tr`Plano sugerido: ${planLabel}, ${precoMensal} por mês, já com excedente estimado de ${excedenteTexto}, no plano anual.`
+        : tr`Plano sugerido: ${planLabel}, ${precoMensal} por mês, já com excedente estimado de ${excedenteTexto}.`
+      : cycle === "annual"
+        ? tr`Plano sugerido: ${planLabel}, ${precoMensal} por mês, no plano anual.`
+        : tr`Plano sugerido: ${planLabel}, ${precoMensal} por mês.`;
+  const announcement = useSettled(anuncio, SETTLE_MS);
 
   const questions = (
     <>
       <PeopleQuestion value={value.attendances} onChange={(attendances) => onChange({ attendances })} />
       <div>
-        <p className="text-lg font-semibold text-text-primary">Em quantos números de WhatsApp?</p>
+        <p className="text-lg font-semibold text-text-primary"><Trans>Em quantos números de WhatsApp?</Trans></p>
         <div className="mt-3">
           <CountStepper
-            label="Números de WhatsApp"
-            decreaseLabel="Diminuir números de WhatsApp"
-            increaseLabel="Aumentar números de WhatsApp"
+            label={tr`Números de WhatsApp`}
+            decreaseLabel={tr`Diminuir números de WhatsApp`}
+            increaseLabel={tr`Aumentar números de WhatsApp`}
             value={value.channels}
             min={1}
             max={CHANNELS_MAX}
@@ -310,11 +341,11 @@ export function PricingCalculatorView({
           />
         </div>
         <p className="mt-2 text-sm text-text-secondary tabular-nums">
-          Número extra: {money(EXTRA_CHANNEL_BRL)} por mês.
+          <Trans>Número extra: {precoExtra} por mês.</Trans>
         </p>
         {overflowPlan !== null && (
           <p className="mt-1 text-sm text-semantic-warning tabular-nums">
-            Com {value.channels} números, o {PLANS[overflowPlan].label} não comporta. Mostramos o plano que comporta.
+            <Trans>Com {numeroCanais} números, o {nomePlanoExcedido} não comporta. Mostramos o plano que comporta.</Trans>
           </p>
         )}
       </div>
@@ -325,7 +356,7 @@ export function PricingCalculatorView({
     <div className={compact ? "space-y-6 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:items-start lg:gap-8 lg:space-y-0" : "space-y-6"}>
       {!compact && examples.length > 0 && (
         <div>
-          <p className="mb-2 text-sm font-medium text-text-secondary">Ou comece por um exemplo</p>
+          <p className="mb-2 text-sm font-medium text-text-secondary"><Trans>Ou comece por um exemplo</Trans></p>
           <div className="flex flex-wrap gap-2">
             {examples.map((ex) => (
               <button
@@ -346,32 +377,32 @@ export function PricingCalculatorView({
       {!compact && (
         <div>
           <p id={optionsId} className="text-lg font-semibold text-text-primary">
-            Precisa de algum destes?
+            <Trans>Precisa de algum destes?</Trans>
           </p>
           <div className="mt-3 flex flex-wrap gap-2" role="group" aria-labelledby={optionsId}>
             <Chip pressed={value.groups} onToggle={() => onChange({ groups: !value.groups })}>
-              Grupos de WhatsApp
+              <Trans>Grupos de WhatsApp</Trans>
             </Chip>
             <Chip pressed={value.teamModules} onToggle={() => onChange({ teamModules: !value.teamModules })}>
-              Departamentos, tradução ou API
+              <Trans>Departamentos, tradução ou API</Trans>
             </Chip>
             <Chip pressed={value.multiUnit} onToggle={() => onChange({ multiUnit: !value.multiUnit })}>
-              Várias unidades (filiais, casas, hotéis)
+              <Trans>Várias unidades (filiais, casas, hotéis)</Trans>
             </Chip>
             <Chip pressed={value.byo} onToggle={() => onChange({ byo: !value.byo })}>
-              Tenho chave de IA própria
+              <Trans>Tenho chave de IA própria</Trans>
             </Chip>
           </div>
           {value.byo && (
-            <p className="mt-2 text-sm text-text-secondary">O excedente fica mais barato do {PLANS.profissional.label} em diante.</p>
+            <p className="mt-2 text-sm text-text-secondary"><Trans>O excedente fica mais barato do {nomeProfissional} em diante.</Trans></p>
           )}
           {value.multiUnit && (
             <div className="mt-4">
-              <p className="mb-2 text-sm font-medium text-text-secondary">Quantas unidades?</p>
+              <p className="mb-2 text-sm font-medium text-text-secondary"><Trans>Quantas unidades?</Trans></p>
               <CountStepper
-                label="Unidades"
-                decreaseLabel="Diminuir unidades"
-                increaseLabel="Aumentar unidades"
+                label={tr`Unidades`}
+                decreaseLabel={tr`Diminuir unidades`}
+                increaseLabel={tr`Aumentar unidades`}
                 value={value.units}
                 min={UNITS_MIN}
                 max={UNITS_MAX}
@@ -384,7 +415,7 @@ export function PricingCalculatorView({
 
       {!compact && (
         <div>
-          <CollapsibleSection title="Ver a conta">
+          <CollapsibleSection title={tr`Ver a conta`}>
             <ul className="space-y-1.5 pb-3">
               {result.lines.map((l) => (
                 <li key={l.id} className="flex items-center justify-between gap-3 text-sm text-text-primary">
@@ -398,7 +429,7 @@ export function PricingCalculatorView({
             <ul className="mt-3 space-y-1 text-sm text-text-secondary">
               {result.alternatives.slice(0, 2).map((o) => (
                 <li key={o.plan} className="tabular-nums">
-                  Também serve: {PLANS[o.plan].label} · {money(o.totalMonthlyBrl)}/mês
+                  {alternativaTexto(o.plan, o.totalMonthlyBrl)}
                 </li>
               ))}
             </ul>
@@ -419,55 +450,55 @@ export function PricingCalculatorView({
 
         {compact ? (
           <div aria-hidden="true">
-            <p className="text-caption font-semibold uppercase tracking-wide text-brand-600">Plano recomendado</p>
+            <p className="text-caption font-semibold uppercase tracking-wide text-brand-600"><Trans>Plano recomendado</Trans></p>
             <p className="mt-1 font-display text-xl font-bold text-text-primary">{planLabel}</p>
             <p className="mt-1 text-text-primary">
               <span data-testid="calculator-total" className="text-4xl font-bold tabular-nums">
                 {totalText}
               </span>
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
               <span className="text-base text-text-secondary">/mês</span>
             </p>
             {result.overageAttendances > 0 && (
               <p className="mt-1 text-sm text-text-secondary tabular-nums">
-                Já com o excedente estimado de {money(result.overageBrl)}.
+                <Trans>Já com o excedente estimado de {excedenteTexto}.</Trans>
               </p>
             )}
             {perPerson !== null && (
               <p className="mt-1 text-sm text-text-secondary tabular-nums">
-                Dá {money(perPerson)} por pessoa atendida, usando a franquia inteira.
+                <Trans>Dá {precoPorPessoa} por pessoa atendida, usando a franquia inteira.</Trans>
               </p>
             )}
             {perDayCompact !== null && (
-              <p className="mt-1 text-sm text-text-secondary tabular-nums">Cerca de {money(perDayCompact)} por dia.</p>
+              <p className="mt-1 text-sm text-text-secondary tabular-nums"><Trans>Cerca de {precoDiaCompacto} por dia.</Trans></p>
             )}
           </div>
         ) : (
           <div aria-hidden="true">
             <p className="text-base text-text-primary md:text-lg">
-              Para você:{" "}
-              <strong className="font-bold">
-                {planLabel},{" "}
-                <span data-testid="calculator-total" className="tabular-nums">
-                  {totalText}
-                </span>
-                /mês
-              </strong>
-              {result.overageAttendances > 0
-                ? `, já com o excedente estimado de ${money(result.overageBrl)}.`
-                : "."}
+              {result.overageAttendances > 0 ? (
+                <Trans>
+                  Para você: <strong className="font-bold">{planLabel}, <span data-testid="calculator-total" className="tabular-nums">{totalText}</span>/mês</strong>, já com o excedente estimado de {excedenteTexto}.
+                </Trans>
+              ) : (
+                <Trans>
+                  Para você: <strong className="font-bold">{planLabel}, <span data-testid="calculator-total" className="tabular-nums">{totalText}</span>/mês</strong>.
+                </Trans>
+              )}
             </p>
             {perPerson !== null && (
               <p className="mt-1 text-sm text-text-secondary tabular-nums">
-                Dá {money(perPerson)} por pessoa atendida, usando a franquia inteira.
+                <Trans>Dá {precoPorPessoa} por pessoa atendida, usando a franquia inteira.</Trans>
               </p>
             )}
             {perDay !== null && (
-              <p className="mt-1 text-sm text-text-secondary tabular-nums">Cerca de {money(perDay)} por dia.</p>
+              <p className="mt-1 text-sm text-text-secondary tabular-nums"><Trans>Cerca de {precoDia} por dia.</Trans></p>
             )}
             {!compact && hasUpgrade && (
               <p className="mt-2 text-sm text-text-secondary tabular-nums">
-                Se passar de {formatCount(result.upgradeAtAttendances ?? 0)} pessoas por mês, o{" "}
-                <strong>{result.upgradePlan ? PLANS[result.upgradePlan].label : ""}</strong> passa a sair mais barato.
+                <Trans>
+                  Se passar de {limiteUpgrade} pessoas por mês, o <strong>{nomeUpgrade}</strong> passa a sair mais barato.
+                </Trans>
               </p>
             )}
           </div>
@@ -475,19 +506,19 @@ export function PricingCalculatorView({
 
         <Link to={startHref(result.plan)} className="mt-3 block">
           <Button variant={isEmpresa ? "secondary" : "primary"} size="lg" className="w-full">
-            {isEmpresa ? "Falar com a gente" : CTA_LABEL}
+            {isEmpresa ? <Trans>Falar com a gente</Trans> : CTA_LABEL}
           </Button>
         </Link>
 
         {compact ? (
           <p className="mt-3 text-center text-sm">
             <Link to={fullTableHref} className="inline-flex min-h-11 items-center text-brand-500 underline underline-offset-2 hover:text-brand-400">
-              Ajustar mais opções
+              <Trans>Ajustar mais opções</Trans>
             </Link>
           </p>
         ) : (
           <p className="mt-3 text-caption text-text-muted">
-            O excedente só é cobrado se você ligar, com o teto que escolher. Valor estimado.
+            <Trans>O excedente só é cobrado se você ligar, com o teto que escolher. Valor estimado.</Trans>
           </p>
         )}
       </div>

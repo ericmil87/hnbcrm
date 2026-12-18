@@ -1,3 +1,4 @@
+import { Trans } from "@lingui/react/macro";
 import type { ReactNode } from "react";
 import { LifeBuoy, type LucideIcon } from "lucide-react";
 import { useInView } from "@/hooks/useInView";
@@ -67,7 +68,7 @@ export function HelpRequest({
     >
       <p className="flex items-center gap-1.5 text-caption font-semibold uppercase tracking-wide text-semantic-warning">
         <LifeBuoy className="size-3.5" aria-hidden="true" />
-        Pedido de ajuda
+        <Trans>Pedido de ajuda</Trans>
       </p>
       <p className="mt-1 text-sm font-semibold text-text-primary">{title}</p>
       {body && <p className="text-sm text-text-secondary">{body}</p>}

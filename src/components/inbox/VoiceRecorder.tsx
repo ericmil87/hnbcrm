@@ -5,6 +5,8 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Mic, Trash2, Square, Send, Loader2 } from "lucide-react";
 import { toast } from "sonner";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { SendDeferredError } from "@/lib/messageDelivery";
 import { convexErrorOr } from "@/lib/errors";
 import { cn } from "@/lib/utils";
@@ -292,15 +294,17 @@ export function VoiceRecorder({
       // O envio ficou pendente de um diálogo de confirmação: a gravação continua na prévia.
       if (err instanceof SendDeferredError) return;
       console.error("Não foi possível enviar a nota de voz.", err);
-      toast.error(convexErrorOr(err, "Não foi possível enviar a nota de voz."));
+      toast.error(convexErrorOr(err, tr`Não foi possível enviar a nota de voz.`));
     } finally {
       if (mountedRef.current) setSending(false);
     }
   };
 
+  const elapsedLabel = formatTimer(elapsed);
+
   if (mode === "idle") {
     return (
-      <Tooltip content="Gravar nota de voz">
+      <Tooltip content={tr`Gravar nota de voz`}>
         <button
           type="button"
           onClick={startRecording}
@@ -310,7 +314,7 @@ export function VoiceRecorder({
             "flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-brand-600 text-white transition-colors hover:bg-brand-700",
             "disabled:opacity-40 disabled:cursor-not-allowed"
           )}
-          aria-label="Gravar nota de voz"
+          aria-label={tr`Gravar nota de voz`}
         >
           {starting ? <Loader2 size={20} className="animate-spin" /> : <Mic size={20} />}
         </button>
@@ -326,13 +330,13 @@ export function VoiceRecorder({
           <span className="relative inline-flex h-2.5 w-2.5 rounded-full bg-semantic-error" />
         </span>
         <span className="text-sm text-text-secondary tabular-nums flex-1">
-          Gravando… {formatTimer(elapsed)}
+          <Trans>Gravando… {elapsedLabel}</Trans>
         </span>
         <button
           type="button"
           onClick={resetToIdle}
           className="shrink-0 p-1.5 rounded-full text-text-muted hover:text-semantic-error hover:bg-surface-raised transition-colors"
-          aria-label="Cancelar gravação"
+          aria-label={tr`Cancelar gravação`}
         >
           <Trash2 size={18} />
         </button>
@@ -340,7 +344,7 @@ export function VoiceRecorder({
           type="button"
           onClick={stopRecording}
           className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-brand-600 text-white hover:bg-brand-700 transition-colors"
-          aria-label="Parar gravação"
+          aria-label={tr`Parar gravação`}
         >
           <Square size={16} fill="currentColor" />
         </button>
@@ -356,7 +360,7 @@ export function VoiceRecorder({
         onClick={resetToIdle}
         disabled={sending}
         className="shrink-0 p-1.5 rounded-full text-text-muted hover:text-semantic-error hover:bg-surface-raised transition-colors disabled:opacity-40"
-        aria-label="Descartar nota de voz"
+        aria-label={tr`Descartar nota de voz`}
       >
         <Trash2 size={18} />
       </button>
@@ -366,7 +370,7 @@ export function VoiceRecorder({
         onClick={handleSend}
         disabled={sending}
         className="shrink-0 flex items-center justify-center h-9 w-9 rounded-full bg-brand-600 text-white hover:bg-brand-700 transition-colors disabled:opacity-50"
-        aria-label="Enviar nota de voz"
+        aria-label={tr`Enviar nota de voz`}
       >
         {sending ? <Loader2 size={16} className="animate-spin" /> : <Send size={16} />}
       </button>

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { LandingSection } from "./LandingSection";
 import { HeroChat } from "./HeroChat";
 import { LANDING_ANCHORS, trustLine } from "./landingCopy";
@@ -9,7 +10,7 @@ import { LANDING_ANCHORS, trustLine } from "./landingCopy";
  */
 export function FinalCta() {
   return (
-    <LandingSection id={LANDING_ANCHORS.finalCta} title="Conte como é o seu negócio. A sua IA começa daí.">
+    <LandingSection id={LANDING_ANCHORS.finalCta} title={t`Conte como é o seu negócio. A sua IA começa daí.`}>
       <div className="max-w-xl">
         <HeroChat variant="final" />
       </div>

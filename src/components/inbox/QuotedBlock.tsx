@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { cn } from "@/lib/utils";
 import type { QuotedMeta } from "./types";
 
@@ -14,9 +15,9 @@ interface QuotedBlockProps {
 /** Citação dentro da bolha, como no WhatsApp: caixa arredondada, barra colorida, autor em destaque, 2 linhas. */
 export function QuotedBlock({ quoted, contactName, variant, onJump }: QuotedBlockProps) {
   const outbound = variant === "outbound";
-  const author = quoted.fromMe ? "Você" : contactName || "Contato";
-  const rawPreview = quoted.preview?.trim() || "Mídia";
-  const preview = rawPreview === "[mensagem não suportada]" ? "Mensagem de tipo não suportado" : rawPreview;
+  const author = quoted.fromMe ? t`Você` : contactName || t`Contato`;
+  const rawPreview = quoted.preview?.trim() || t`Mídia`;
+  const preview = rawPreview === "[mensagem não suportada]" ? t`Mensagem de tipo não suportado` : rawPreview;
 
   const content = (
     <div
@@ -49,7 +50,7 @@ export function QuotedBlock({ quoted, contactName, variant, onJump }: QuotedBloc
       type="button"
       onClick={onJump}
       className="block w-full rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-      aria-label={`Ir para a mensagem citada de ${author}`}
+      aria-label={t`Ir para a mensagem citada de ${author}`}
     >
       {content}
     </button>

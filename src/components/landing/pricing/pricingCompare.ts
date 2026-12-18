@@ -2,6 +2,7 @@
  * Linhas da tabela "Compare os planos" (pura). Todo número sai de
  * `convex/lib/plans.ts` / `billingMath.ts`; dinheiro e contagens por `format.ts`.
  */
+import { t } from "@lingui/core/macro";
 import { annualMonthlyBrl, overageUnitCents } from "../../../../convex/lib/billingMath";
 import {
   EXTRA_CHANNEL_BRL,
@@ -23,7 +24,9 @@ export type CompareRow = {
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 const brl2 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 2 });
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const INCLUDED = "Incluído";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const NOT_INCLUDED = "Não incluído";
 
 const perPlan = (fn: (k: PlanKey) => string) => PLAN_KEYS.map(fn);
@@ -31,71 +34,80 @@ const moduleCell = (m: GatedModule) => perPlan((k) => (PLANS[k].modules.includes
 
 export function compareRows(): CompareRow[] {
   const e = PLANS.empresa;
+  const precoEmpresa = brl0(e.monthlyBrl);
+  const precoUnidade = brl0(e.perUnitBrl ?? 0);
+  const contagemEmpresa = formatCount(e.aiAttendances);
+  const contagemUnidade = formatCount(e.aiAttendancesPerUnit ?? 0);
+  const precoExtra = brl0(EXTRA_CHANNEL_BRL);
+  const precoAddon = brl0(GROUPS_ADDON_BRL);
   return [
     {
-      label: "Preço mensal",
+      label: t`Preço mensal`,
       cells: perPlan((k) =>
         k === "empresa"
-          ? `a partir de ${brl0(e.monthlyBrl)} + ${brl0(e.perUnitBrl ?? 0)} por unidade`
+          ? t`a partir de ${precoEmpresa} + ${precoUnidade} por unidade`
           : brl0(PLANS[k].monthlyBrl),
       ),
     },
     {
-      label: "No anual (por mês)",
-      cells: perPlan((k) => (k === "empresa" ? "Contrato anual ou trimestral" : brl0(annualMonthlyBrl(k) ?? 0))),
+      label: t`No anual (por mês)`,
+      cells: perPlan((k) => (k === "empresa" ? t`Contrato anual ou trimestral` : brl0(annualMonthlyBrl(k) ?? 0))),
     },
-    { label: "Usuários", cells: perPlan(() => "Ilimitados") },
+    { label: t`Usuários`, cells: perPlan(() => t`Ilimitados`) },
     {
-      label: "Pessoas atendidas pela IA por mês",
+      label: t`Pessoas atendidas pela IA por mês`,
       cells: perPlan((k) =>
         k === "empresa"
-          ? `${formatCount(e.aiAttendances)} + ${formatCount(e.aiAttendancesPerUnit ?? 0)} por unidade`
+          ? t`${contagemEmpresa} + ${contagemUnidade} por unidade`
           : formatCount(PLANS[k].aiAttendances),
       ),
     },
     {
-      label: "Canais incluídos",
+      label: t`Canais incluídos`,
       cells: perPlan((k) => {
         const c = PLANS[k].channels;
-        return c === "perUnit" ? "1 por unidade" : String(c);
+        return c === "perUnit" ? t`1 por unidade` : String(c);
       }),
     },
     {
-      label: `Canais extras (${brl0(EXTRA_CHANNEL_BRL)}/mês cada)`,
+      label: t`Canais extras (${precoExtra}/mês cada)`,
       cells: perPlan((k) => {
         const max = PLANS[k].maxExtraChannels;
-        return max === null ? "sem teto" : `até ${max}`;
+        return max === null ? t`sem teto` : t`até ${max}`;
       }),
     },
-    { label: "Envios de campanha por mês", cells: perPlan((k) => formatCount(PLANS[k].campaignSends)) },
+    { label: t`Envios de campanha por mês`, cells: perPlan((k) => formatCount(PLANS[k].campaignSends)) },
     {
-      label: "Excedente (opcional, com teto)",
-      cells: perPlan((k) => `${brl2(overageUnitCents(k, false) / 100)} por pessoa`),
+      label: t`Excedente (opcional, com teto)`,
+      cells: perPlan((k) => {
+        const precoExcedente = brl2(overageUnitCents(k, false) / 100);
+        return t`${precoExcedente} por pessoa`;
+      }),
     },
     {
-      label: "Excedente com chave de IA própria",
+      label: t`Excedente com chave de IA própria`,
       cells: perPlan((k) => {
         const c = PLANS[k].overageByoBrlCents;
-        return c === null ? "Não disponível" : brl2(c / 100);
+        return c === null ? t`Não disponível` : brl2(c / 100);
       }),
     },
     {
-      label: "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular",
+      label: t`Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular`,
       cells: perPlan(() => INCLUDED),
     },
     {
-      label: "Grupos de WhatsApp",
+      label: t`Grupos de WhatsApp`,
       cells: perPlan((k) => {
         if (PLANS[k].modules.includes("groups")) return INCLUDED;
         const max = PLANS[k].groupsAddonMax;
-        return max === undefined ? NOT_INCLUDED : `Add-on de ${brl0(GROUPS_ADDON_BRL)}/mês (até ${max} grupos com IA)`;
+        return max === undefined ? NOT_INCLUDED : t`Add-on de ${precoAddon}/mês (até ${max} grupos com IA)`;
       }),
     },
-    { label: "Departamentos e filas", cells: moduleCell("departments") },
-    { label: "Tradução automática", cells: moduleCell("translation") },
-    { label: "API, webhooks e MCP", cells: moduleCell("api") },
-    { label: "Central com várias unidades e custo por unidade", cells: moduleCell("central") },
-    { label: "Exportação dos dados", cells: perPlan(() => "Sempre liberada") },
-    { label: "Suporte", cells: perPlan((k) => PLAN_SUPPORT[k]) },
+    { label: t`Departamentos e filas`, cells: moduleCell("departments") },
+    { label: t`Tradução automática`, cells: moduleCell("translation") },
+    { label: t`API, webhooks e MCP`, cells: moduleCell("api") },
+    { label: t`Central com várias unidades e custo por unidade`, cells: moduleCell("central") },
+    { label: t`Exportação dos dados`, cells: perPlan(() => t`Sempre liberada`) },
+    { label: t`Suporte`, cells: perPlan((k) => PLAN_SUPPORT[k]) },
   ];
 }
