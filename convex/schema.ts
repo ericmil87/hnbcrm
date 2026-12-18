@@ -1059,6 +1059,49 @@ const applicationTables = {
     .index("by_key_hash", ["keyHash"])
     .index("by_key_hash_and_active", ["keyHash", "isActive"]),
 
+  // OAuth do MCP remoto (`lib/oauth.ts`, `oauth.ts`). Cliente público (sem segredo) registrado por DCR (RFC 7591).
+  oauthClients: defineTable({
+    clientId: v.string(),
+    clientName: v.string(),
+    redirectUris: v.array(v.string()),
+    createdAt: v.number(),
+  })
+    .index("by_client_id", ["clientId"])
+    .index("by_created_at", ["createdAt"]),
+
+  // Código de autorização: só o hash; vale minutos e uma vez. Reuso revoga o que ele emitiu.
+  oauthAuthCodes: defineTable({
+    codeHash: v.string(),
+    clientId: v.string(),
+    redirectUri: v.string(),
+    codeChallenge: v.string(),
+    resource: v.string(),
+    scope: v.string(),
+    level: v.union(v.literal("readOnly"), v.literal("member")),
+    organizationId: v.id("organizations"),
+    teamMemberId: v.id("teamMembers"),
+    expiresAt: v.number(),
+    usedAt: v.optional(v.number()),
+    grantId: v.optional(v.id("oauthGrants")),
+    createdAt: v.number(),
+  }).index("by_code_hash", ["codeHash"]),
+
+  // Conexão autorizada: a chave de API emitida (o access token) e o refresh token atual (só o hash, girado a cada uso).
+  oauthGrants: defineTable({
+    apiKeyId: v.id("apiKeys"),
+    clientId: v.string(),
+    organizationId: v.id("organizations"),
+    teamMemberId: v.id("teamMembers"),
+    resource: v.string(),
+    scope: v.string(),
+    refreshTokenHash: v.string(),
+    createdAt: v.number(),
+    refreshedAt: v.optional(v.number()),
+    revokedAt: v.optional(v.number()),
+  })
+    .index("by_refresh_token_hash", ["refreshTokenHash"])
+    .index("by_api_key", ["apiKeyId"]),
+
   // Boards (pipelines)
   boards: defineTable({
     organizationId: v.id("organizations"),

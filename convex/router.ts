@@ -43,6 +43,14 @@ import { telegramWebhook } from "./telegramHttp";
 import { asaasWebhook } from "./billingHttp";
 import { oneClickUnsubscribeHttp, unsubscribeRedirectHttp } from "./billingUnsub";
 import { clientIpKey } from "./lib/onboardingBudget";
+import {
+  authorizationServerMetadataHttp,
+  authorizeHttp,
+  oauthPreflight,
+  protectedResourceMetadataHttp,
+  registerClientHttp,
+  tokenHttp,
+} from "./oauthHttp";
 import { LANGUAGE_CODES, normalizeLanguageCode } from "./lib/languages";
 import { IDEMPOTENCY_REUSED_MESSAGE } from "./lib/schedBookingOps";
 import { isoWithOffset } from "./lib/schedBookingEffects";
@@ -7088,5 +7096,19 @@ http.route({ path: "/api/v1/group-posts/activate", method: "OPTIONS", handler: o
 http.route({ path: "/api/v1/group-posts/pause", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/group-posts/approve", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/group-posts/reject", method: "OPTIONS", handler: optionsHandler });
+
+
+// OAuth do MCP remoto (`oauthHttp.ts`). Desligado (404) sem `OAUTH_ISSUER`. O domínio do app repassa estes caminhos.
+http.route({ path: "/.well-known/oauth-protected-resource", method: "GET", handler: protectedResourceMetadataHttp });
+http.route({ path: "/.well-known/oauth-protected-resource/mcp", method: "GET", handler: protectedResourceMetadataHttp });
+http.route({ path: "/.well-known/oauth-authorization-server", method: "GET", handler: authorizationServerMetadataHttp });
+http.route({ path: "/oauth/register", method: "POST", handler: registerClientHttp });
+http.route({ path: "/oauth/authorize", method: "GET", handler: authorizeHttp });
+http.route({ path: "/oauth/token", method: "POST", handler: tokenHttp });
+http.route({ path: "/.well-known/oauth-protected-resource", method: "OPTIONS", handler: oauthPreflight });
+http.route({ path: "/.well-known/oauth-protected-resource/mcp", method: "OPTIONS", handler: oauthPreflight });
+http.route({ path: "/.well-known/oauth-authorization-server", method: "OPTIONS", handler: oauthPreflight });
+http.route({ path: "/oauth/register", method: "OPTIONS", handler: oauthPreflight });
+http.route({ path: "/oauth/token", method: "OPTIONS", handler: oauthPreflight });
 
 export default http;
