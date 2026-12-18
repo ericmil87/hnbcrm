@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useId, useRef, useState } from "react";
 import { setComposerDirty } from "@/lib/pwa/composerDirty";
 import { useQuery, useMutation } from "convex/react";
@@ -14,11 +16,13 @@ import { ConfigPreview } from "./ConfigPreview";
 import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
 import { track } from "@/lib/analytics";
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 const SUGGESTIONS = [
   "Como está meu funil?",
   "Quais leads quentes estão sem resposta?",
   "Resuma as métricas do mês",
 ];
+/* eslint-enable lingui/no-unlocalized-strings */
 
 interface CopilotPanelProps {
   organizationId: Id<"organizations">;
@@ -114,8 +118,8 @@ export function CopilotPanel(props: CopilotPanelProps) {
       onClick={handleNewThread}
       disabled={isStreaming}
       className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors disabled:opacity-50 disabled:pointer-events-none"
-      aria-label="Nova conversa"
-      title="Nova conversa"
+      aria-label={t`Nova conversa`}
+      title={t`Nova conversa`}
     >
       <Plus size={18} />
     </button>
@@ -147,7 +151,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
             {error && !isStreaming && (
               <div className="flex justify-start">
                 <div className="max-w-[85%] rounded-2xl px-4 py-2.5 text-sm bg-semantic-error/10 text-semantic-error border border-semantic-error/30">
-                  {error} — tente enviar de novo.
+                  <Trans>{error} — tente enviar de novo.</Trans>
                 </div>
               </div>
             )}
@@ -171,7 +175,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
                 handleSend();
               }
             }}
-            placeholder="Pergunte algo ao copiloto..."
+            placeholder={t`Pergunte algo ao copiloto...`}
             rows={1}
             disabled={isStreaming}
             className="flex-1 resize-none px-3 py-2.5 bg-surface-raised border border-border-strong text-text-primary rounded-lg text-base md:text-sm placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500 disabled:opacity-60 max-h-40"
@@ -180,7 +184,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
             onClick={() => handleSend()}
             disabled={!input.trim() || isStreaming}
             className="h-11 w-11 shrink-0 flex items-center justify-center rounded-full bg-brand-600 text-white hover:bg-brand-700 active:bg-brand-800 disabled:opacity-50 disabled:pointer-events-none transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
-            aria-label="Enviar mensagem"
+            aria-label={t`Enviar mensagem`}
           >
             {isStreaming ? <Spinner size="sm" className="border-white border-t-transparent" /> : <Send size={18} />}
           </button>
@@ -193,7 +197,7 @@ export function CopilotPanel(props: CopilotPanelProps) {
     <SlideOver
       open={props.open}
       onClose={props.onClose}
-      title="Copiloto"
+      title={t`Copiloto`}
       titleIcon={<Sparkles size={18} className="text-brand-500 shrink-0" aria-hidden="true" />}
       headerActions={newThreadButton}
       className="md:w-[520px] lg:w-[600px] xl:w-[680px]"
@@ -227,22 +231,22 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
               variant="danger"
               onClick={() =>
                 toast.promise(confirm({ pendingActionId: action._id }), {
-                  loading: "Executando...",
-                  success: "Ação executada",
+                  loading: t`Executando...`,
+                  success: t`Ação executada`,
                   error: (e) =>
-                    e instanceof Error ? e.message : "Não foi possível executar a ação.",
+                    e instanceof Error ? e.message : t`Não foi possível executar a ação.`,
                 })
               }
               className="flex-1"
             >
-              Confirmar
+              <Trans>Confirmar</Trans>
             </Button>
             <Button
               variant="secondary"
               onClick={() => void cancel({ pendingActionId: action._id })}
               className="flex-1"
             >
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
           </div>
         </div>
@@ -258,10 +262,10 @@ function EmptyState({ onPickSuggestion }: { onPickSuggestion: (text: string) => 
         <Sparkles size={24} className="text-brand-500" />
       </div>
       <h3 className="text-base font-semibold text-text-primary mb-1">
-        Olá! Eu sou o Copiloto do HNBCRM
+        <Trans>Olá! Eu sou o Copiloto do HNBCRM</Trans>
       </h3>
       <p className="text-sm text-text-secondary mb-6 max-w-xs">
-        Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:
+        <Trans>Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:</Trans>
       </p>
       <div className="w-full max-w-xs space-y-2">
         {SUGGESTIONS.map((s) => (
@@ -318,7 +322,7 @@ function MessageBubble({
       <Markdown content={content} />
       {content.trim().length > 0 && (
         <div className="mt-2 -mb-1 flex justify-end opacity-0 transition-opacity group-hover/msg:opacity-100 focus-within:opacity-100">
-          <CopyButton text={content} label="Copiar resposta" />
+          <CopyButton text={content} label={t`Copiar resposta`} />
         </div>
       )}
     </div>
@@ -336,6 +340,7 @@ function StreamingBubble({ text, tools }: { text: string; tools: string[] }) {
               className="inline-flex items-center gap-1.5 rounded-full bg-brand-500/10 text-brand-400 px-2.5 py-0.5 text-xs font-medium"
             >
               <Spinner size="sm" className="h-3 w-3 border-[1.5px]" />
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (derivado de cópia) */}
               {toolLabel(name)}…
             </span>
           ))}
@@ -352,7 +357,7 @@ function StreamingBubble({ text, tools }: { text: string; tools: string[] }) {
       ) : tools.length === 0 ? (
         <span className="inline-flex items-center gap-2 text-text-secondary">
           <Spinner size="sm" />
-          Pensando...
+          <Trans>Pensando...</Trans>
         </span>
       ) : null}
     </div>

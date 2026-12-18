@@ -1,4 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useOutletContext, useNavigate, useParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -45,6 +48,7 @@ const DEFAULT_THEME: FormTheme = {
   showBranding: true,
 };
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 const DEFAULT_SETTINGS: FormSettings = {
   submitButtonText: "Enviar",
   successMessage: "Obrigado! Sua resposta foi recebida com sucesso.",
@@ -56,8 +60,10 @@ const DEFAULT_SETTINGS: FormSettings = {
   tags: [],
   honeypotEnabled: true,
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 // Map field type → default label (PT-BR)
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */
 const DEFAULT_LABELS: Record<FormField["type"], string> = {
   text: "Texto",
   email: "E-mail",
@@ -74,6 +80,7 @@ const DEFAULT_LABELS: Record<FormField["type"], string> = {
   divider: "Divisor",
   rating: "Avaliação",
 };
+/* eslint-enable lingui/no-unlocalized-strings */
 
 // Generate an 8-char alphanumeric ID
 function genFieldId(): string {
@@ -95,6 +102,7 @@ function createNewField(type: FormField["type"]): FormField {
   };
   // Add default options for select/radio
   if (OPTIONS_FIELD_TYPES.includes(type)) {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
     base.options = ["Opção 1", "Opção 2"];
   }
   // Layout fields are never required
@@ -111,11 +119,11 @@ type FormStatus = "draft" | "published" | "archived";
 function statusBadge(status: FormStatus) {
   switch (status) {
     case "published":
-      return { label: "Publicado", variant: "success" as const };
+      return { label: t`Publicado`, variant: "success" as const };
     case "archived":
-      return { label: "Arquivado", variant: "default" as const };
+      return { label: t`Arquivado`, variant: "default" as const };
     default:
-      return { label: "Rascunho", variant: "warning" as const };
+      return { label: t`Rascunho`, variant: "warning" as const };
   }
 }
 
@@ -157,7 +165,7 @@ function EditableTitle({ value, onChange }: EditableTitleProps) {
           "bg-transparent border-b border-brand-500 text-text-primary font-semibold",
           "text-base md:text-lg focus:outline-none w-full max-w-[240px] md:max-w-xs"
         )}
-        aria-label="Nome do formulário"
+        aria-label={t`Nome do formulário`}
       />
     );
   }
@@ -165,7 +173,7 @@ function EditableTitle({ value, onChange }: EditableTitleProps) {
   return (
     <button
       onClick={() => { setDraft(value); setEditing(true); }}
-      aria-label="Editar nome do formulário"
+      aria-label={t`Editar nome do formulário`}
       className={cn(
         "group flex items-center gap-1.5 max-w-[200px] md:max-w-xs",
         "text-base md:text-lg font-semibold text-text-primary truncate",
@@ -210,7 +218,7 @@ function HeaderMenu({ status, onPublish, onUnpublish, onDelete }: HeaderMenuProp
     <div ref={menuRef} className="relative">
       <button
         onClick={() => setOpen((v) => !v)}
-        aria-label="Mais opções"
+        aria-label={t`Mais opções`}
         className={cn(
           "p-2 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center",
           "text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors",
@@ -231,21 +239,21 @@ function HeaderMenu({ status, onPublish, onUnpublish, onDelete }: HeaderMenuProp
           {status !== "published" && (
             <MenuItemRow
               icon={<Globe size={16} />}
-              label="Publicar"
+              label={t`Publicar`}
               onClick={() => { setOpen(false); onPublish(); }}
             />
           )}
           {status === "published" && (
             <MenuItemRow
               icon={<GlobeLock size={16} />}
-              label="Despublicar"
+              label={t`Despublicar`}
               onClick={() => { setOpen(false); onUnpublish(); }}
             />
           )}
           <div className="my-1 border-t border-border-subtle" />
           <MenuItemRow
             icon={<Trash2 size={16} />}
-            label="Excluir formulário"
+            label={t`Excluir formulário`}
             onClick={() => { setOpen(false); onDelete(); }}
             danger
           />
@@ -286,12 +294,12 @@ function MenuItemRow({
 
 type EditorTab = "campos" | "etapas" | "configuracoes" | "tema";
 
-const EDITOR_TABS: { key: EditorTab; label: string }[] = [
-  { key: "campos", label: "Campos" },
-  { key: "etapas", label: "Etapas" },
-  { key: "configuracoes", label: "Config" },
-  { key: "tema", label: "Tema" },
-];
+const EDITOR_TABS: { key: EditorTab; label: string }[] = defineCopy(() => [
+  { key: "campos", label: t`Campos` },
+  { key: "etapas", label: t`Etapas` },
+  { key: "configuracoes", label: t`Config` },
+  { key: "tema", label: t`Tema` },
+]);
 
 // ── Main component ────────────────────────────────────────────────────────────
 
@@ -422,9 +430,9 @@ export function FormBuilderPage() {
         serverStateRef.current = { name, description, slug, fields, steps, theme, settings };
       }).finally(() => setIsSaving(false)),
       {
-        loading: "Salvando...",
-        success: "Formulário salvo!",
-        error: "Não foi possível salvar o formulário.",
+        loading: t`Salvando...`,
+        success: t`Formulário salvo!`,
+        error: t`Não foi possível salvar o formulário.`,
       }
     );
   }, [formId, isDirty, name, description, slug, fields, steps, theme, settings, updateForm]);
@@ -453,9 +461,9 @@ export function FormBuilderPage() {
   const handleUnpublish = useCallback(() => {
     if (!formId) return;
     toast.promise(unpublishForm({ formId: formId as Id<"forms"> }), {
-      loading: "Despublicando...",
-      success: "Formulário despublicado!",
-      error: "Não foi possível despublicar o formulário.",
+      loading: t`Despublicando...`,
+      success: t`Formulário despublicado!`,
+      error: t`Não foi possível despublicar o formulário.`,
     });
   }, [formId, unpublishForm]);
 
@@ -467,9 +475,9 @@ export function FormBuilderPage() {
         navigate("/app/formularios");
       }),
       {
-        loading: "Excluindo formulário...",
-        success: "Formulário excluído!",
-        error: "Não foi possível excluir o formulário.",
+        loading: t`Excluindo formulário...`,
+        success: t`Formulário excluído!`,
+        error: t`Não foi possível excluir o formulário.`,
       }
     );
     setShowDeleteConfirm(false);
@@ -487,16 +495,18 @@ export function FormBuilderPage() {
   if (form === null) {
     return (
       <div className="flex flex-col items-center justify-center min-h-screen bg-surface-base gap-4">
-        <p className="text-text-secondary">Formulário não encontrado.</p>
+        <p className="text-text-secondary"><Trans>Formulário não encontrado.</Trans></p>
         <Button variant="secondary" onClick={() => navigate("/app/formularios")}>
           <ArrowLeft size={18} />
-          Voltar para formulários
+          <Trans>Voltar para formulários</Trans>
         </Button>
       </div>
     );
   }
 
   const { label: statusLabel, variant: statusVariant } = statusBadge(form.status as FormStatus);
+  const experimentName = experiment?.name ?? "";
+  const totalVisitantes = experiment?.variants?.reduce((s: number, v: any) => s + v.views, 0).toLocaleString("pt-BR") ?? "";
   const selectedField = fields.find((f) => f.id === selectedFieldId) ?? null;
 
   // ── Shared preview ────────────────────────────────────────────────────────────
@@ -506,7 +516,7 @@ export function FormBuilderPage() {
       <div className="hidden md:flex items-center justify-center gap-1 py-3 border-b border-border-subtle shrink-0">
         <button
           onClick={() => setPreviewDevice("mobile")}
-          aria-label="Visualizar versão mobile"
+          aria-label={t`Visualizar versão mobile`}
           className={cn(
             "p-2 rounded-lg transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center",
             previewDevice === "mobile"
@@ -518,7 +528,7 @@ export function FormBuilderPage() {
         </button>
         <button
           onClick={() => setPreviewDevice("desktop")}
-          aria-label="Visualizar versão desktop"
+          aria-label={t`Visualizar versão desktop`}
           className={cn(
             "p-2 rounded-lg transition-colors min-w-[44px] min-h-[44px] flex items-center justify-center",
             previewDevice === "desktop"
@@ -594,11 +604,11 @@ export function FormBuilderPage() {
               <div className="border-t border-border bg-surface-overlay">
                 <div className="flex items-center justify-between px-4 py-2 border-b border-border-subtle">
                   <span className="text-xs font-semibold text-text-muted uppercase tracking-wider">
-                    Configurar campo
+                    <Trans>Configurar campo</Trans>
                   </span>
                   <button
                     onClick={() => setSelectedFieldId(null)}
-                    aria-label="Fechar configuração do campo"
+                    aria-label={t`Fechar configuração do campo`}
                     className={cn(
                       "p-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-raised",
                       "transition-colors min-w-[32px] min-h-[32px] flex items-center justify-center"
@@ -657,7 +667,7 @@ export function FormBuilderPage() {
         {/* Back */}
         <button
           onClick={() => navigate("/app/formularios")}
-          aria-label="Voltar para formulários"
+          aria-label={t`Voltar para formulários`}
           className={cn(
             "p-2 rounded-full min-w-[44px] min-h-[44px] flex items-center justify-center",
             "text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors",
@@ -678,7 +688,7 @@ export function FormBuilderPage() {
               className="hidden sm:inline text-xs text-text-muted"
               aria-live="polite"
             >
-              Não salvo
+              <Trans>Não salvo</Trans>
             </span>
           )}
         </div>
@@ -690,11 +700,11 @@ export function FormBuilderPage() {
             size="sm"
             onClick={handleSave}
             disabled={!isDirty || isSaving}
-            aria-label="Salvar formulário"
+            aria-label={t`Salvar formulário`}
           >
             <Save size={16} />
             <span className="hidden sm:inline">
-              {isSaving ? "Salvando..." : "Salvar"}
+              {isSaving ? <Trans>Salvando...</Trans> : <Trans>Salvar</Trans>}
             </span>
           </Button>
 
@@ -713,17 +723,17 @@ export function FormBuilderPage() {
         {experiment && experiment.status !== "concluded" ? (
           <>
             <span className="text-xs text-text-secondary truncate">
-              Teste A/B: <span className="font-medium text-text-primary">{experiment.name}</span>
+              <Trans>Teste A/B: <span className="font-medium text-text-primary">{experimentName}</span></Trans>
             </span>
             <Badge
               variant={experiment.status === "running" ? "success" : experiment.status === "paused" ? "default" : "warning"}
               className="shrink-0"
             >
-              {experiment.status === "running" ? "Em execução" : experiment.status === "paused" ? "Pausado" : "Rascunho"}
+              {experiment.status === "running" ? <Trans>Em execução</Trans> : experiment.status === "paused" ? <Trans>Pausado</Trans> : <Trans>Rascunho</Trans>}
             </Badge>
             {experiment.variants && (
               <span className="text-xs text-text-muted tabular-nums hidden sm:inline">
-                {experiment.variants.reduce((s: number, v: any) => s + v.views, 0).toLocaleString("pt-BR")} visitantes
+                <Trans>{totalVisitantes} visitantes</Trans>
               </span>
             )}
             <Button
@@ -732,19 +742,19 @@ export function FormBuilderPage() {
               onClick={() => navigate(`/app/formularios/${formId}/experimento/${experiment._id}`)}
               className="ml-auto shrink-0"
             >
-              Ver dashboard
+              <Trans>Ver dashboard</Trans>
             </Button>
           </>
         ) : (
           <>
-            <span className="text-xs text-text-muted">Nenhum teste A/B ativo</span>
+            <span className="text-xs text-text-muted"><Trans>Nenhum teste A/B ativo</Trans></span>
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setShowExperimentModal(true)}
               className="ml-auto shrink-0"
             >
-              Criar Teste A/B
+              <Trans>Criar Teste A/B</Trans>
             </Button>
           </>
         )}
@@ -764,7 +774,7 @@ export function FormBuilderPage() {
                 : "text-text-secondary hover:text-text-primary"
             )}
           >
-            {tab === "editar" ? "Editar" : "Visualizar"}
+            {tab === "editar" ? <Trans>Editar</Trans> : <Trans>Visualizar</Trans>}
           </button>
         ))}
       </div>
@@ -809,10 +819,10 @@ export function FormBuilderPage() {
         open={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={handleDelete}
-        title="Excluir formulário"
-        description={`Tem certeza que deseja excluir "${name}"? Esta ação não pode ser desfeita.`}
-        confirmLabel="Excluir"
-        cancelLabel="Cancelar"
+        title={t`Excluir formulário`}
+        description={t`Tem certeza que deseja excluir "${name}"? Esta ação não pode ser desfeita.`}
+        confirmLabel={t`Excluir`}
+        cancelLabel={t`Cancelar`}
         variant="danger"
       />
 

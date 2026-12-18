@@ -2,6 +2,9 @@ import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface CrmMappingValue {
   entity: "lead" | "contact";
@@ -14,23 +17,23 @@ interface CrmMappingSelectProps {
   organizationId: string;
 }
 
-const CONTACT_FIELDS: { field: string; label: string }[] = [
-  { field: "firstName", label: "Nome" },
-  { field: "lastName", label: "Sobrenome" },
-  { field: "email", label: "E-mail" },
-  { field: "phone", label: "Telefone" },
-  { field: "company", label: "Empresa" },
-  { field: "title", label: "Cargo" },
-  { field: "whatsappNumber", label: "WhatsApp" },
-  { field: "city", label: "Cidade" },
-  { field: "state", label: "Estado" },
-  { field: "country", label: "País" },
-];
+const CONTACT_FIELDS: { field: string; label: string }[] = defineCopy(() => [
+  { field: "firstName", label: t`Nome` },
+  { field: "lastName", label: t`Sobrenome` },
+  { field: "email", label: t`E-mail` },
+  { field: "phone", label: t`Telefone` },
+  { field: "company", label: t`Empresa` },
+  { field: "title", label: t`Cargo` },
+  { field: "whatsappNumber", label: t`WhatsApp` },
+  { field: "city", label: t`Cidade` },
+  { field: "state", label: t`Estado` },
+  { field: "country", label: t`País` },
+]);
 
-const LEAD_FIELDS: { field: string; label: string }[] = [
-  { field: "title", label: "Título" },
-  { field: "value", label: "Valor" },
-];
+const LEAD_FIELDS: { field: string; label: string }[] = defineCopy(() => [
+  { field: "title", label: t`Título` },
+  { field: "value", label: t`Valor` },
+]);
 
 function encodeMapping(mapping: CrmMappingValue): string {
   return `${mapping.entity}:${mapping.field}`;
@@ -55,6 +58,8 @@ export function CrmMappingSelect({ value, onChange, organizationId }: CrmMapping
 
   const currentValue = value ? encodeMapping(value) : "none";
 
+  const entidade = value?.entity === "contact" ? t`Contato` : t`Lead`;
+
   function handleChange(e: React.ChangeEvent<HTMLSelectElement>) {
     onChange(decodeMapping(e.target.value));
   }
@@ -65,12 +70,12 @@ export function CrmMappingSelect({ value, onChange, organizationId }: CrmMapping
   return (
     <div className="w-full">
       <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-        Mapeamento CRM
+        <Trans>Mapeamento CRM</Trans>
       </label>
       <select
         value={currentValue}
         onChange={handleChange}
-        aria-label="Mapeamento CRM"
+        aria-label={t`Mapeamento CRM`}
         className={cn(
           "w-full bg-surface-raised border border-border-strong rounded-field",
           "px-3.5 py-2.5 text-base md:text-sm text-text-primary",
@@ -79,39 +84,45 @@ export function CrmMappingSelect({ value, onChange, organizationId }: CrmMapping
           "appearance-none"
         )}
       >
-        <option value="none">Sem mapeamento</option>
+        <option value="none"><Trans>Sem mapeamento</Trans></option>
 
-        <optgroup label="Contato">
+        <optgroup label={t`Contato`}>
           {CONTACT_FIELDS.map(({ field, label }) => (
             <option key={`contact:${field}`} value={`contact:${field}`}>
               {label}
             </option>
           ))}
-          {contactCustomFields.map((f: any) => (
-            <option key={`contact:custom_${f.key}`} value={`contact:custom_${f.key}`}>
-              {f.name} (personalizado)
-            </option>
-          ))}
+          {contactCustomFields.map((f: any) => {
+            const nome = f.name;
+            return (
+              <option key={`contact:custom_${f.key}`} value={`contact:custom_${f.key}`}>
+                <Trans>{nome} (personalizado)</Trans>
+              </option>
+            );
+          })}
         </optgroup>
 
-        <optgroup label="Lead">
+        <optgroup label={t`Lead`}>
           {LEAD_FIELDS.map(({ field, label }) => (
             <option key={`lead:${field}`} value={`lead:${field}`}>
               {label}
             </option>
           ))}
-          {leadCustomFields.map((f: any) => (
-            <option key={`lead:custom_${f.key}`} value={`lead:custom_${f.key}`}>
-              {f.name} (personalizado)
-            </option>
-          ))}
+          {leadCustomFields.map((f: any) => {
+            const nome = f.name;
+            return (
+              <option key={`lead:custom_${f.key}`} value={`lead:custom_${f.key}`}>
+                <Trans>{nome} (personalizado)</Trans>
+              </option>
+            );
+          })}
         </optgroup>
       </select>
       {value && (
         <p className="mt-1 text-[12px] text-text-muted">
-          Mapeado para{" "}
+          <Trans>Mapeado para</Trans>{" "}
           <span className="text-brand-500 font-medium">
-            {value.entity === "contact" ? "Contato" : "Lead"} &rarr; {value.field}
+            {entidade} &rarr; {value.field}
           </span>
         </p>
       )}

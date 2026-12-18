@@ -73,6 +73,14 @@ msgstr "\"Quem pediu preço hoje?\" Ele responde e já oferece o próximo passo.
 msgid "({tipos})"
 msgstr "({tipos})"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "(controle)"
+msgstr "(controle)"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "(sem rótulo)"
+msgstr "(sem rótulo)"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "(vazio)"
 msgstr "(vazio)"
@@ -122,6 +130,10 @@ msgstr "{codigo} · auto"
 msgid "{codigo} · fixo"
 msgstr "{codigo} · fixo"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{completedCount} de {totalCount} campos"
+msgstr "{completedCount} de {totalCount} campos"
+
 #: src/lib/unreadDivider.ts
 msgid "{count} mensagens não lidas"
 msgstr "{count} mensagens não lidas"
@@ -142,6 +154,14 @@ msgstr "{devolver}: o que ela precisa saber (opcional)"
 msgid "{devolver}: responda o que ela precisa (opcional)"
 msgstr "{devolver}: responda o que ela precisa (opcional)"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "{durationDays} dia"
+msgstr "{durationDays} dia"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "{durationDays} dias"
+msgstr "{durationDays} dias"
+
 #: src/components/central/UnitsTab.tsx
 msgid "{emImplantacao} unidade em implantação"
 msgstr "{emImplantacao} unidade em implantação"
@@ -157,6 +177,10 @@ msgstr "{emptyHint} Tente um período maior ou outra unidade."
 #: src/components/CampaignsPage.tsx
 msgid "{enviadas}/{total} enviadas"
 msgstr "{enviadas}/{total} enviadas"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "{error} — tente enviar de novo."
+msgstr "{error} — tente enviar de novo."
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "{escaneados} leads analisados"
@@ -198,6 +222,14 @@ msgstr "{humanConversationsText} conversas · {humanConvertedText} reservas"
 msgid "{idioma} (detectado)"
 msgstr "{idioma} (detectado)"
 
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "{label} — seletor de cor"
+msgstr "{label} — seletor de cor"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "{label} — valor hexadecimal"
+msgstr "{label} — valor hexadecimal"
+
 #: src/components/central/MarketingTab.tsx
 msgid "{lostText} leads não convertidos no período"
 msgstr "{lostText} leads não convertidos no período"
@@ -230,6 +262,15 @@ msgstr "{nome} (IA)"
 msgid "{nome} (padrão)"
 msgstr "{nome} (padrão)"
 
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+msgid "{nome} (personalizado)"
+msgstr "{nome} (personalizado)"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "{nomeVariante}: {probFormatada}"
+msgstr "{nomeVariante}: {probFormatada}"
+
 #: src/components/central/OverviewTab.tsx
 msgid "{nonLeadText} de {conversationsText} conversas ({nonLeadPctText}) não eram lead"
 msgstr "{nonLeadText} de {conversationsText} conversas ({nonLeadPctText}) não eram lead"
@@ -249,6 +290,14 @@ msgstr "{novos} novo(s) · {atualizados} atualizado(s) · {semMudanca} sem mudan
 #: src/components/central/MarketingTab.tsx
 msgid "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
 msgstr "{paidRevenueText} de receita de campanhas pagas ÷ investimento"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{partialCountText} parciais exibidos"
+msgstr "{partialCountText} parciais exibidos"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{partialCountText} parcial exibido"
+msgstr "{partialCountText} parcial exibido"
 
 #: src/components/contacts/useBulkContactRelation.ts
 msgid "{pending} não foi alterado: {motivoFalha}"
@@ -283,9 +332,25 @@ msgstr "{quantidadeAtrasadas} atrasada"
 msgid "{quantidadeAtrasadas} atrasadas"
 msgstr "{quantidadeAtrasadas} atrasadas"
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "{quantidadeCampos} campo"
+msgstr "{quantidadeCampos} campo"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "{quantidadeCampos} campos"
+msgstr "{quantidadeCampos} campos"
+
 #: src/components/DashboardOverview.tsx
 msgid "{quantidadeLeads} {palavraLeads} · {valorEtapa}"
 msgstr "{quantidadeLeads} {palavraLeads} · {valorEtapa}"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "{quantidadeNaoAtribuidos} campo não atribuído"
+msgstr "{quantidadeNaoAtribuidos} campo não atribuído"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "{quantidadeNaoAtribuidos} campos não atribuídos"
+msgstr "{quantidadeNaoAtribuidos} campos não atribuídos"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{selecionados} selecionado de {elegiveis} elegíveis"
@@ -314,6 +379,14 @@ msgstr "{selectedCount} selecionada"
 #: src/components/TasksPage.tsx
 msgid "{selectedCount} selecionadas"
 msgstr "{selectedCount} selecionadas"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{submissionCountText} submissão no total"
+msgstr "{submissionCountText} submissão no total"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{submissionCountText} submissões no total"
+msgstr "{submissionCountText} submissões no total"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/contacts/detail/ContactGroupsTab.tsx
@@ -377,13 +450,29 @@ msgstr "{totalCaracteres} caracteres"
 msgid "{totalMembros} membros · {ativos} ativos"
 msgstr "{totalMembros} membros · {ativos} ativos"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "{totalVisitantes} visitantes"
+msgstr "{totalVisitantes} visitantes"
+
 #: src/components/central/OverviewTab.tsx
 msgid "{transfersText} transferências de departamento"
 msgstr "{transfersText} transferências de departamento"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "{ultimos30Formatados} submissões"
+msgstr "{ultimos30Formatados} submissões"
+
 #: src/components/inbox/ContactSearchResults.tsx
 msgid "{unread} mensagens não lidas"
 msgstr "{unread} mensagens não lidas"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{visibleCountText} submissão exibida"
+msgstr "{visibleCountText} submissão exibida"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "{visibleCountText} submissões exibidas"
+msgstr "{visibleCountText} submissões exibidas"
 
 #: src/components/central/MarketingTab.tsx
 msgid "{worstRoas} · {worstSpend} viraram {worstRevenue}"
@@ -400,6 +489,14 @@ msgstr "+{overflowCount} mais"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "<0>{resAdicionados}</0> adicionados · {resRepetidos} repetidos · {resDescadastrados} descadastrados · {resInvalidos} inválidos"
 msgstr "<0>{resAdicionados}</0> adicionados · {resRepetidos} repetidos · {resDescadastrados} descadastrados · {resInvalidos} inválidos"
+
+#: src/components/forms/FormListPage.tsx
+msgid "<0>{submissoesFormatadas}</0> submissão"
+msgstr "<0>{submissoesFormatadas}</0> submissão"
+
+#: src/components/forms/FormListPage.tsx
+msgid "<0>{submissoesFormatadas}</0> submissões"
+msgstr "<0>{submissoesFormatadas}</0> submissões"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "0 = sem pausa"
@@ -592,6 +689,23 @@ msgstr "a próxima renovação"
 msgid "A trilha de cada resposta: o que ela leu, o que decidiu e por quê."
 msgstr "A trilha de cada resposta: o que ela leu, o que decidiu e por quê."
 
+#: src/components/forms/FormListPage.tsx
+msgid "A/B"
+msgstr "A/B"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Aba lateral"
+msgstr "Aba lateral"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Abandonado"
+msgstr "Abandonado"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Abandonados"
+msgstr "Abandonados"
+
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
 #: src/components/central/ServiceTab.tsx
@@ -609,6 +723,23 @@ msgstr "Abrir configurações"
 #: src/components/contacts/detail/ContactGroupsTab.tsx
 msgid "Abrir conversa do grupo"
 msgstr "Abrir conversa do grupo"
+
+#: src/components/copilot/CopilotFab.tsx
+msgid "Abrir Copiloto"
+msgstr "Abrir Copiloto"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Abrir formulário"
+msgstr "Abrir formulário"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Abrir lead no pipeline"
+msgstr "Abrir lead no pipeline"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Abrir menu de ações"
+msgstr "Abrir menu de ações"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Abrir o lead {titulo} no funil"
@@ -629,6 +760,18 @@ msgstr "Abrir tarefa {taskTitle}"
 #: src/components/DashboardOverview.tsx
 msgid "Abrir tarefas"
 msgstr "Abrir tarefas"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Ação"
+msgstr "Ação"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Ação condicional"
+msgstr "Ação condicional"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Ação executada"
+msgstr "Ação executada"
 
 #: src/components/AuditLogs.tsx
 msgid "Ação: {actionLabel}"
@@ -653,6 +796,10 @@ msgstr "Aceito os Termos"
 #: src/components/AuthPage.tsx
 msgid "Acesse sua conta HNBCRM"
 msgstr "Acesse sua conta HNBCRM"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Acima de 5% — considere reforçar a proteção"
+msgstr "Acima de 5% — considere reforçar a proteção"
 
 #: src/components/CampaignsPage.tsx
 msgid "Ações"
@@ -680,6 +827,7 @@ msgstr "Acompanhamento"
 msgid "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
 msgstr "Acompanhe os grupos que escolher, sem transformar cada participante em lead."
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/LeadDocuments.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Adicionar"
@@ -689,10 +837,24 @@ msgstr "Adicionar"
 msgid "Adicionar {quantidade}"
 msgstr "Adicionar {quantidade}"
 
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Adicionar campo {label}"
+msgstr "Adicionar campo {label}"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Adicionar campo {rotuloCampo} a esta etapa"
+msgstr "Adicionar campo {rotuloCampo} a esta etapa"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Adicionar condição"
+msgstr "Adicionar condição"
+
 #: src/components/LeadDocuments.tsx
 msgid "Adicionar Documento"
 msgstr "Adicionar Documento"
 
+#: src/components/forms/builder/StepManager.tsx
 #: src/components/ManageStagesModal.tsx
 msgid "Adicionar etapa"
 msgstr "Adicionar etapa"
@@ -720,6 +882,22 @@ msgstr "Adicionar membro"
 #: src/components/inbox/ComposerView.tsx
 msgid "Adicionar nota"
 msgstr "Adicionar nota"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Adicionar nova etapa ao formulário"
+msgstr "Adicionar nova etapa ao formulário"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Adicionar opção"
+msgstr "Adicionar opção"
+
+#: src/components/forms/builder/FieldCanvas.tsx
+msgid "Adicione campos usando a paleta acima"
+msgstr "Adicione campos usando a paleta acima"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Adicione outros campos ao formulário para criar condições."
+msgstr "Adicione outros campos ao formulário para criar condições."
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "admin"
@@ -782,6 +960,10 @@ msgstr "Aguardando QR"
 msgid "Ainda não há conta com este e-mail. Crie uma senha."
 msgstr "Ainda não há conta com este e-mail. Crie uma senha."
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Ainda não iniciado"
+msgstr "Ainda não iniciado"
+
 #: src/components/central/UnitsTab.tsx
 msgid "Ainda sem movimento nas unidades em implantação."
 msgstr "Ainda sem movimento nas unidades em implantação."
@@ -810,6 +992,7 @@ msgstr "Alimentos e bebidas"
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Alta"
 msgstr "Alta"
 
@@ -829,6 +1012,14 @@ msgstr "AMANHÃ"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Amostra"
 msgstr "Amostra"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Analítica"
+msgstr "Analítica"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Analytics"
+msgstr "Analytics"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Anda com o lead no funil"
@@ -889,6 +1080,10 @@ msgstr "Aplicativo instalável"
 msgid "Aplicativo no celular"
 msgstr "Aplicativo no celular"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Após fechar ou enviar, o formulário não reaparecerá por este período"
+msgstr "Após fechar ou enviar, o formulário não reaparecerá por este período"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato."
 msgstr "Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato."
@@ -897,11 +1092,20 @@ msgstr "Aquecimento reduz o risco, mas não o elimina: o que derruba o número �
 msgid "Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar."
 msgstr "Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar."
 
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Área de Texto"
+msgstr "Área de Texto"
+
 #: src/components/inbox/ContactSearchResults.tsx
 msgid "Arquivada"
 msgstr "Arquivada"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
 msgid "Arquivado"
 msgstr "Arquivado"
 
@@ -909,6 +1113,11 @@ msgstr "Arquivado"
 msgid "Arquivados ({totalArquivados})"
 msgstr "Arquivados ({totalArquivados})"
 
+#: src/components/forms/FormListPage.tsx
+msgid "Arquivando..."
+msgstr "Arquivando..."
+
+#: src/components/forms/FormListPage.tsx
 #: src/components/TasksPage.tsx
 msgid "Arquivar"
 msgstr "Arquivar"
@@ -945,6 +1154,26 @@ msgstr "arquivo (só o nome chega)"
 msgid "arquivo enviado"
 msgstr "arquivo enviado"
 
+#: src/components/forms/builder/FieldCard.tsx
+msgid "Arrastar campo"
+msgstr "Arrastar campo"
+
+#: src/components/copilot/CopilotFab.tsx
+msgid "Arraste para reposicionar"
+msgstr "Arraste para reposicionar"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Arredondado"
+msgstr "Arredondado"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Arredondamento"
+msgstr "Arredondamento"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Arredondamento das bordas"
+msgstr "Arredondamento das bordas"
+
 #: src/components/RecentActivityWidget.tsx
 msgid "As atividades aparecerão aqui automaticamente."
 msgstr "As atividades aparecerão aqui automaticamente."
@@ -961,6 +1190,10 @@ msgstr "As conversas selecionadas saem da lista de ativas. Dá para desarquivar 
 msgid "As conversas selecionadas voltam para a lista de ativas."
 msgstr "As conversas selecionadas voltam para a lista de ativas."
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "As métricas aparecerão aqui quando o formulário receber suas primeiras submissões."
+msgstr "As métricas aparecerão aqui quando o formulário receber suas primeiras submissões."
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "As senhas não coincidem."
 msgstr "As senhas não coincidem."
@@ -973,6 +1206,10 @@ msgstr "Assumir"
 #: src/components/landing/featuresCatalog.ts
 msgid "Assumir em um toque"
 msgstr "Assumir em um toque"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Assunto do email"
+msgstr "Assunto do email"
 
 #: src/components/AuditLogs.tsx
 msgid "até"
@@ -1018,9 +1255,21 @@ msgstr "Atendimento por responsável"
 msgid "Atendimento por Telegram"
 msgstr "Atendimento por Telegram"
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "Ativar formulário multi-etapas"
+msgstr "Ativar formulário multi-etapas"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Ativar lógica condicional"
+msgstr "Ativar lógica condicional"
+
 #: src/components/CampaignsPage.tsx
 msgid "Ativas"
 msgstr "Ativas"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Ative a captura parcial nas configurações do formulário para começar a recuperar dados de visitantes que não completam o envio."
+msgstr "Ative a captura parcial nas configurações do formulário para começar a recuperar dados de visitantes que não completam o envio."
 
 #: src/components/DashboardOverview.tsx
 msgid "Ative o atendente IA — responda clientes no WhatsApp com revisão humana"
@@ -1030,6 +1279,7 @@ msgstr "Ative o atendente IA — responda clientes no WhatsApp com revisão huma
 msgid "Atividade recente"
 msgstr "Atividade recente"
 
+#: src/components/forms/FormListPage.tsx
 #: src/components/TeamPage.tsx
 msgid "Ativo"
 msgstr "Ativo"
@@ -1056,6 +1306,10 @@ msgstr "Atribuído a"
 #: src/components/RecentActivityWidget.tsx
 msgid "Atribuir"
 msgstr "Atribuir"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Atribuir a"
+msgstr "Atribuir a"
 
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Atualizado {atualizado}"
@@ -1090,6 +1344,12 @@ msgstr "Áudio, foto, vídeo e arquivo"
 msgid "Automações"
 msgstr "Automações"
 
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Avaliação"
+msgstr "Avaliação"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Avança a etapa quando a conversa mostra que o cliente avançou."
 msgstr "Avança a etapa quando a conversa mostra que o cliente avançou."
@@ -1114,6 +1374,7 @@ msgstr "Avisos onde você estiver"
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Baixa"
 msgstr "Baixa"
 
@@ -1140,6 +1401,22 @@ msgstr "Bem-vindo de volta"
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Bolhas"
 msgstr "Bolhas"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Borda {label}"
+msgstr "Borda {label}"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Bordas"
+msgstr "Bordas"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Botão de ação (opcional)"
+msgstr "Botão de ação (opcional)"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Botão fixo na borda"
+msgstr "Botão fixo na borda"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Botões com URL dinâmica"
@@ -1231,6 +1508,10 @@ msgstr "Cadastre os hotéis em Configurações → Unidades e departamentos para
 msgid "Caixa de entrada única"
 msgstr "Caixa de entrada única"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Caixa de Seleção"
+msgstr "Caixa de Seleção"
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "calculado no lançamento"
 msgstr "calculado no lançamento"
@@ -1240,6 +1521,7 @@ msgid "calculando…"
 msgstr "calculando…"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
 msgid "Campanha"
 msgstr "Campanha"
 
@@ -1291,6 +1573,7 @@ msgid "Campanhas e grupos"
 msgstr "Campanhas e grupos"
 
 #: src/components/AuditLogs.tsx
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
 #: src/components/RecentActivityWidget.tsx
 msgid "Campo"
 msgstr "Campo"
@@ -1303,6 +1586,27 @@ msgstr "Campo do destinatário"
 msgid "Campo obrigatório: {fieldName}"
 msgstr "Campo obrigatório: {fieldName}"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Campo oculto para bloquear bots automaticamente"
+msgstr "Campo oculto para bloquear bots automaticamente"
+
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Campos"
+msgstr "Campos"
+
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Campos de Entrada"
+msgstr "Campos de Entrada"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Campos disponíveis"
+msgstr "Campos disponíveis"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Campos nesta etapa"
+msgstr "Campos nesta etapa"
+
 #: src/components/CreateContactModal.tsx
 msgid "Campos obrigatórios"
 msgstr "Campos obrigatórios"
@@ -1310,6 +1614,10 @@ msgstr "Campos obrigatórios"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Campos personalizados"
 msgstr "Campos personalizados"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Campos sem etapa não serão exibidos no formulário. Atribua-os a uma etapa abaixo."
+msgstr "Campos sem etapa não serão exibidos no formulário. Atribua-os a uma etapa abaixo."
 
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/campaigns/wizardState.ts
@@ -1343,12 +1651,19 @@ msgstr "Cancelado"
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/ContactsPage.tsx
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/DeleteBoardModal.tsx
 #: src/components/EditBoardModal.tsx
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormListPage.tsx
+#: src/components/forms/FormListPage.tsx
 #: src/components/inbox/central/TransferModal.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
@@ -1372,9 +1687,19 @@ msgstr "Cancelar seleção"
 msgid "Cancelar Tarefas"
 msgstr "Cancelar Tarefas"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Captura parcial"
+msgstr "Captura parcial"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Captura parcial habilitada"
+msgstr "Captura parcial habilitada"
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/CreateContactModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Cargo"
 msgstr "Cargo"
 
@@ -1382,13 +1707,22 @@ msgstr "Cargo"
 msgid "Carregando painel"
 msgstr "Carregando painel"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Carregando..."
+msgstr "Carregando..."
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Carregando…"
 msgstr "Carregando…"
 
 #: src/components/campaigns/steps/StepAudience.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Carregar mais"
 msgstr "Carregar mais"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Carregar mais submissões"
+msgstr "Carregar mais submissões"
 
 #: src/components/LeadDocuments.tsx
 msgid "Categoria <0>(opcional)</0>"
@@ -1410,6 +1744,11 @@ msgstr "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horári
 msgid "Chat do site"
 msgstr "Chat do site"
 
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Checkbox"
+msgstr "Checkbox"
+
 #: src/components/CreateTaskModal.tsx
 msgid "Checklist"
 msgstr "Checklist"
@@ -1422,6 +1761,7 @@ msgstr "Chega um comprovante de Pix por foto"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/CreateContactModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Cidade"
 msgstr "Cidade"
 
@@ -1441,6 +1781,14 @@ msgstr "Cliente pergunta se abre no sábado"
 msgid "Clínica"
 msgstr "Clínica"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Clique"
+msgstr "Clique"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Clique em \"Adicionar etapa\" para começar."
+msgstr "Clique em \"Adicionar etapa\" para começar."
+
 #: src/components/LeadDocuments.tsx
 msgid "Clique para selecionar um arquivo..."
 msgstr "Clique para selecionar um arquivo..."
@@ -1458,9 +1806,17 @@ msgstr "Código aberto"
 msgid "Código aberto e portas abertas para as suas integrações e os seus agentes."
 msgstr "Código aberto e portas abertas para as suas integrações e os seus agentes."
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Código copiado!"
+msgstr "Código copiado!"
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Código de 8 dígitos"
 msgstr "Código de 8 dígitos"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Código de incorporação"
+msgstr "Código de incorporação"
 
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Código de verificação"
@@ -1493,6 +1849,10 @@ msgstr "Com a sua permissão, usamos cookies para medir o uso do site e gravar a
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Com telefone"
 msgstr "Com telefone"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Combinador de condições"
+msgstr "Combinador de condições"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Combinou de voltar a falar na sexta? Ela agenda e manda a mensagem na sexta."
@@ -1529,6 +1889,14 @@ msgstr "Como tirar os contatos do celular"
 #: src/components/HandoffQueue.tsx
 msgid "Compacto"
 msgstr "Compacto"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Comparação de variantes"
+msgstr "Comparação de variantes"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Comparação de Variantes"
+msgstr "Comparação de Variantes"
 
 #: src/components/central/UnitsTab.tsx
 msgid "Comparação no período selecionado"
@@ -1569,6 +1937,7 @@ msgid "Concluídas"
 msgstr "Concluídas"
 
 #: src/components/calendar/constants.ts
+#: src/components/forms/FormExperimentPage.tsx
 msgid "Concluído"
 msgstr "Concluído"
 
@@ -1587,6 +1956,15 @@ msgstr "Concluir tarefa"
 msgid "Concluir tarefa: {tituloTarefa}"
 msgstr "Concluir tarefa: {tituloTarefa}"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Condição {numero}"
+msgstr "Condição {numero}"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Condições"
+msgstr "Condições"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Conectado"
 msgstr "Conectado"
@@ -1604,9 +1982,41 @@ msgstr "Conexão desatualizada"
 msgid "Conexões no LinkedIn"
 msgstr "Conexões no LinkedIn"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Config"
+msgstr "Config"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Configuração por conversa"
 msgstr "Configuração por conversa"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Configurações de lead"
+msgstr "Configurações de lead"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Configurações de marca"
+msgstr "Configurações de marca"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Configurações de notificações"
+msgstr "Configurações de notificações"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Configurações de spam"
+msgstr "Configurações de spam"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Configurações de submissão"
+msgstr "Configurações de submissão"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Configurar campo"
+msgstr "Configurar campo"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Configurar Campo"
+msgstr "Configurar Campo"
 
 #: src/components/ContactsPage.tsx
 msgid "Configurar colunas"
@@ -1614,6 +2024,7 @@ msgstr "Configurar colunas"
 
 #: src/components/CloseReasonModal.tsx
 #: src/components/ContactsPage.tsx
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/Inbox.tsx
 msgid "Confirmar"
 msgstr "Confirmar"
@@ -1634,6 +2045,10 @@ msgstr "Confirmar nova senha"
 #: src/lib/upgradeQuote.ts
 msgid "Confirmar troca"
 msgstr "Confirmar troca"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Confirmar Vencedor"
+msgstr "Confirmar Vencedor"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Consulta a sua agenda"
@@ -1660,6 +2075,8 @@ msgstr "contato"
 #: src/components/ContactsPage.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Contato"
 msgstr "Contato"
 
@@ -1711,9 +2128,17 @@ msgstr "Conte como é o seu negócio e ele monta atendente, funil e respostas r�
 msgid "Conte sobre o seu negócio"
 msgstr "Conte sobre o seu negócio"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "contém"
+msgstr "contém"
+
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "contém link"
 msgstr "contém link"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Conteúdo"
+msgstr "Conteúdo"
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Continuar"
@@ -1731,6 +2156,19 @@ msgstr "Contrato"
 #: src/components/landing/Footer.tsx
 msgid "Contribuir"
 msgstr "Contribuir"
+
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "controle"
+msgstr "controle"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Controle"
+msgstr "Controle"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Controles de divisão de tráfego"
+msgstr "Controles de divisão de tráfego"
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Conversa arquivada"
@@ -1804,6 +2242,20 @@ msgstr "Conversas por tipo de contato"
 msgid "Converse com a sua IA como se fosse cliente antes de conectar um número."
 msgstr "Converse com a sua IA como se fosse cliente antes de conectar um número."
 
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Conversoes"
+msgstr "Conversoes"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Convertido"
+msgstr "Convertido"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Convertidos"
+msgstr "Convertidos"
+
 #: src/components/TeamPage.tsx
 msgid "Convite antigo"
 msgstr "Convite antigo"
@@ -1812,11 +2264,32 @@ msgstr "Convite antigo"
 msgid "Cookies e medição de uso"
 msgstr "Cookies e medição de uso"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Copiado!"
+msgstr "Copiado!"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Copiar"
+msgstr "Copiar"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Copiar {label}"
+msgstr "Copiar {label}"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Copiar resposta"
+msgstr "Copiar resposta"
+
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Copiloto"
 msgstr "Copiloto"
+
+#: src/components/copilot/CopilotFab.tsx
+msgid "Copiloto — arraste para reposicionar"
+msgstr "Copiloto — arraste para reposicionar"
 
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Copiloto HNBCRM"
@@ -1837,6 +2310,30 @@ msgstr "Cor da etapa"
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Cor da etiqueta"
 msgstr "Cor da etiqueta"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Cor de fundo"
+msgstr "Cor de fundo"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Cor do texto"
+msgstr "Cor do texto"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Cor primaria"
+msgstr "Cor primaria"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Cores"
+msgstr "Cores"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Cores do tema"
+msgstr "Cores do tema"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Corpo do email"
+msgstr "Corpo do email"
 
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Corretor"
@@ -1862,9 +2359,19 @@ msgstr "Criando contato…"
 msgid "Criando etapa…"
 msgstr "Criando etapa…"
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Criando experimento..."
+msgstr "Criando experimento..."
+
+#: src/components/forms/FormListPage.tsx
+msgid "Criando formulário..."
+msgstr "Criando formulário..."
+
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+#: src/components/forms/FormListPage.tsx
 msgid "Criando..."
 msgstr "Criando..."
 
@@ -1891,11 +2398,19 @@ msgstr "Criar contato"
 msgid "Criar Contato"
 msgstr "Criar Contato"
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Criar Experimento"
+msgstr "Criar Experimento"
+
 #: src/components/CreateViewModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/ViewSelector.tsx
 msgid "Criar filtro salvo"
 msgstr "Criar filtro salvo"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Criar formulário"
+msgstr "Criar formulário"
 
 #: src/components/CreateLeadModal.tsx
 msgid "Criar Lead"
@@ -1917,9 +2432,22 @@ msgstr "Criar novo contato"
 msgid "Criar novo lead"
 msgstr "Criar novo lead"
 
+#: src/components/forms/FormListPage.tsx
+msgid "Criar primeiro formulário"
+msgstr "Criar primeiro formulário"
+
 #: src/components/CreateTaskModal.tsx
 msgid "Criar Tarefa"
 msgstr "Criar Tarefa"
+
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Criar Teste A/B"
+msgstr "Criar Teste A/B"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Crie formulários para capturar leads diretamente no seu pipeline"
+msgstr "Crie formulários para capturar leads diretamente no seu pipeline"
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Crie sua conta"
@@ -1988,6 +2516,11 @@ msgid "das reservas fechadas"
 msgstr "das reservas fechadas"
 
 #: src/components/calendar/CalendarEventModal.tsx
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Data"
 msgstr "Data"
 
@@ -2022,6 +2555,11 @@ msgstr "De onde vieram os leads e quanto cada campanha trouxe"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "de outro número"
 msgstr "de outro número"
+
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Declarar Vencedor"
+msgstr "Declarar Vencedor"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Declaro que a organização possui base legal (consentimento ou legítimo interesse documentado) para contatar esta lista"
@@ -2067,6 +2605,10 @@ msgstr "Densidade da lista"
 msgid "Dentro da franquia"
 msgstr "Dentro da franquia"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Dentro do limite normal"
+msgstr "Dentro do limite normal"
+
 #: src/components/central/ServiceTab.tsx
 msgid "Departamento"
 msgstr "Departamento"
@@ -2089,6 +2631,14 @@ msgstr "Depois"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Depois dos filtros"
 msgstr "Depois dos filtros"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Desarquivando..."
+msgstr "Desarquivando..."
+
+#: src/components/forms/FormListPage.tsx
+msgid "Desarquivar"
+msgstr "Desarquivar"
 
 #: src/components/Inbox.tsx
 msgid "Desarquivar {quantidadeSelecionada} conversas?"
@@ -2133,6 +2683,10 @@ msgstr "Descrição"
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Descrição (opcional)"
 msgstr "Descrição (opcional)"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Descrição <0>(opcional)</0>"
+msgstr "Descrição <0>(opcional)</0>"
 
 #: src/components/TeamPage.tsx
 msgid "Desde {desde}"
@@ -2194,6 +2748,16 @@ msgstr "Desligado: quem for Lead entra só como contato, sem negócio no funil."
 msgid "Deslogado"
 msgstr "Deslogado"
 
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Despublicando..."
+msgstr "Despublicando..."
+
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Despublicar"
+msgstr "Despublicar"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Destinatário de amostra"
 msgstr "Destinatário de amostra"
@@ -2209,6 +2773,18 @@ msgstr "Destinatários <0>({totalFormatado})</0>"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Destinatários finais"
 msgstr "Destinatários finais"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Detalhamento por dimensão de tráfego"
+msgstr "Detalhamento por dimensão de tráfego"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Detalhamento por status"
+msgstr "Detalhamento por status"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Detalhamento por Status"
+msgstr "Detalhamento por Status"
 
 #: src/components/CreateTaskModal.tsx
 msgid "Detalhes adicionais…"
@@ -2275,6 +2851,10 @@ msgstr "Diária"
 msgid "Dias"
 msgstr "Dias"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Dias de supressão"
+msgstr "Dias de supressão"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Diga \"o Pix é este\" e devolva. Ela segue de onde parou, sabendo o que você ensinou."
 msgstr "Diga \"o Pix é este\" e devolva. Ela segue de onde parou, sabendo o que você ensinou."
@@ -2315,6 +2895,10 @@ msgstr "Digite um nome para o filtro salvo"
 msgid "Direção"
 msgstr "Direção"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Direita"
+msgstr "Direita"
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros."
 msgstr "Disparo em massa é o uso de maior risco do WhatsApp por QR code, mesmo dentro dos limites seguros."
@@ -2331,6 +2915,32 @@ msgstr "Dispositivo"
 #: src/components/landing/featuresCatalog.ts
 msgid "Distribuição automática de leads"
 msgstr "Distribuição automática de leads"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Distribuição de probabilidade"
+msgstr "Distribuição de probabilidade"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Distribuição de Probabilidade de Vitória"
+msgstr "Distribuição de Probabilidade de Vitória"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Divida o formulário em etapas para melhorar a experiência do usuário"
+msgstr "Divida o formulário em etapas para melhorar a experiência do usuário"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Divisão de Tráfego"
+msgstr "Divisão de Tráfego"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Divisão de tráfego atualizada."
+msgstr "Divisão de tráfego atualizada."
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Divisor"
+msgstr "Divisor"
 
 #: src/components/contacts/phoneImport/PhoneImportLink.tsx
 msgid "Do celular"
@@ -2364,13 +2974,26 @@ msgstr "Dois jeitos de conectar"
 msgid "Duplicada como rascunho"
 msgstr "Duplicada como rascunho"
 
+#: src/components/forms/FormListPage.tsx
+msgid "Duplicando formulário..."
+msgstr "Duplicando formulário..."
+
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormListPage.tsx
 msgid "Duplicar"
 msgstr "Duplicar"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Duração"
+msgstr "Duração"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Duração estimada"
 msgstr "Duração estimada"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "é igual a"
+msgstr "é igual a"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "É o disparo mais bloqueado pelo WhatsApp e o de maior risco de denúncia. O envio é espalhado em dias, com teto por grupo de origem, e fica registrado na auditoria com os grupos e os filtros usados."
@@ -2393,9 +3016,18 @@ msgstr "é o nosso número"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
 #: src/components/landing/ContactRequestForm.tsx
 msgid "E-mail"
 msgstr "E-mail"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "E-mail de confirmação"
+msgstr "E-mail de confirmação"
 
 #: src/components/landing/featuresCatalog.ts
 #: src/components/landing/featuresCatalog.ts
@@ -2403,12 +3035,18 @@ msgid "E-mail na caixa de entrada"
 msgstr "E-mail na caixa de entrada"
 
 #: src/components/calendar/EventDetailSlideOver.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
 msgid "Editar"
 msgstr "Editar"
 
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Editar evento"
 msgstr "Editar evento"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Editar formulário {nomeFormulario}"
+msgstr "Editar formulário {nomeFormulario}"
 
 #: src/components/EditBoardModal.tsx
 msgid "Editar funil"
@@ -2417,6 +3055,10 @@ msgstr "Editar funil"
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 msgid "Editar informações"
 msgstr "Editar informações"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Editar nome do formulário"
+msgstr "Editar nome do formulário"
 
 #: src/components/landing/dayInTheLife.ts
 msgid "Ele lista as conversas e cria a tarefa de ligar para quem pediu preço."
@@ -2446,6 +3088,11 @@ msgstr "Em breve"
 msgid "em estudo, sem data"
 msgstr "em estudo, sem data"
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Em execução"
+msgstr "Em execução"
+
 #: src/components/central/UnitsTab.tsx
 msgid "em implantação"
 msgstr "em implantação"
@@ -2458,6 +3105,8 @@ msgstr "Em liberação"
 msgid "em mídia no período"
 msgstr "em mídia no período"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/TasksPage.tsx
 msgid "Em progresso"
 msgstr "Em progresso"
@@ -2465,6 +3114,10 @@ msgstr "Em progresso"
 #: src/components/contacts/detail/ContactOptOutControl.tsx
 msgid "Em supressão: não recebe campanhas"
 msgstr "Em supressão: não recebe campanhas"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "em todas as variantes"
+msgstr "em todas as variantes"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/campaigns/wizardState.ts
@@ -2474,8 +3127,13 @@ msgstr "Em supressão: não recebe campanhas"
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Empresa"
 msgstr "Empresa"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Encerrado em {dataEncerramento}"
+msgstr "Encerrado em {dataEncerramento}"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Endereço e empresa"
@@ -2519,6 +3177,10 @@ msgstr "Entrar com Google e verificação em duas etapas"
 msgid "Entrar ou criar conta"
 msgstr "Entrar ou criar conta"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Entraremos em contato em breve."
+msgstr "Entraremos em contato em breve."
+
 #: src/components/central/ServiceTab.tsx
 msgid "entre departamentos"
 msgstr "entre departamentos"
@@ -2531,6 +3193,14 @@ msgstr "Env."
 msgid "Envia e recebe tudo, com os tiques de entregue e lido e o \"digitando…\"."
 msgstr "Envia e recebe tudo, com os tiques de entregue e lido e o \"digitando…\"."
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Envia email quando o formulário for preenchido"
+msgstr "Envia email quando o formulário for preenchido"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Envia um email para quem preencher o formulário"
+msgstr "Envia um email para quem preencher o formulário"
+
 #: src/components/LeadDocuments.tsx
 msgid "Enviando..."
 msgstr "Enviando..."
@@ -2539,6 +3209,8 @@ msgstr "Enviando..."
 msgid "Enviando…"
 msgstr "Enviando…"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/ThemePanel.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/landing/kit/Composer.tsx
 #: src/components/LeadDocuments.tsx
@@ -2577,8 +3249,13 @@ msgstr "Enviar em: {name} (fixo)"
 msgid "Enviar em: {nomeEquipe} (sem tradução)"
 msgstr "Enviar em: {nomeEquipe} (sem tradução)"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Enviar email de confirmacao"
+msgstr "Enviar email de confirmacao"
+
 #: src/components/ai/AttendantChatView.tsx
 #: src/components/ai/AttendantSimulator.tsx
+#: src/components/copilot/CopilotPanel.tsx
 msgid "Enviar mensagem"
 msgstr "Enviar mensagem"
 
@@ -2609,12 +3286,27 @@ msgid "Equipe ilimitada"
 msgstr "Equipe ilimitada"
 
 #: src/components/campaigns/steps/StepChannel.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Erro"
 msgstr "Erro"
+
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Erro desconhecido"
+msgstr "Erro desconhecido"
 
 #: src/components/contacts/useBulkContactRelation.ts
 msgid "erro no servidor"
 msgstr "erro no servidor"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Erros"
+msgstr "Erros"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Escolha a coluna"
@@ -2656,6 +3348,10 @@ msgstr "Escreva como cliente…"
 msgid "Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp."
 msgstr "Escreva como se você fosse um cliente. A IA responde do jeito que vai responder no WhatsApp."
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Específico"
+msgstr "Específico"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Espiar antes de assumir"
 msgstr "Espiar antes de assumir"
@@ -2667,6 +3363,10 @@ msgstr "Esqueci a senha"
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Esqueci minha senha"
 msgstr "Esqueci minha senha"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Esquerda"
+msgstr "Esquerda"
 
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Esta conversa não tem lead. Ela e todas as mensagens serão excluídas. Não dá para desfazer."
@@ -2684,16 +3384,33 @@ msgstr "Esta resposta iria em texto"
 msgid "Esta semana"
 msgstr "Esta semana"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "está vazio"
+msgstr "está vazio"
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/CreateContactModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Estado"
 msgstr "Estado"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "estão no grupo excluído"
 msgstr "estão no grupo excluído"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Este campo é apenas visual, sem configuração adicional."
+msgstr "Este campo é apenas visual, sem configuração adicional."
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Este campo quando"
+msgstr "Este campo quando"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Este formulário está em rascunho. Publique para começar a receber envios — o formulário ficará acessível publicamente via link e incorporação (iframe)."
+msgstr "Este formulário está em rascunho. Publique para começar a receber envios — o formulário ficará acessível publicamente via link e incorporação (iframe)."
 
 #: src/components/DashboardOverview.tsx
 msgid "Este funil tem mais de {limiteFunil} {termoLeads}; os números contam os {limiteFunil} mais recentes."
@@ -2712,6 +3429,7 @@ msgid "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
 msgstr "Estilo WhatsApp, WhatsApp escuro, Escuro e Claro."
 
 #: src/components/campaigns/steps/StepAudience.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Etapa"
 msgstr "Etapa"
 
@@ -2727,10 +3445,19 @@ msgstr "Etapa criada"
 msgid "Etapa excluída"
 msgstr "Etapa excluída"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Etapa: {currentStepNumber}"
+msgstr "Etapa: {currentStepNumber}"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/FormBuilderPage.tsx
 msgid "Etapas"
 msgstr "Etapas"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Etapas do formulário"
+msgstr "Etapas do formulário"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Etapas do seu jeito, em quadro ou em lista, com quanto tempo cada negócio está parado."
@@ -2749,6 +3476,7 @@ msgstr "Etiquetar {quantidadeSelecionada} conversas?"
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Etiquetas"
 msgstr "Etiquetas"
@@ -2808,6 +3536,30 @@ msgstr "Eventos no mesmo horário"
 msgid "Evita reabordar quem sua equipe já atende."
 msgstr "Evita reabordar quem sua equipe já atende."
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Ex: ^[A-Z].*"
+msgstr "Ex: ^[A-Z].*"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Ex: Dados pessoais"
+msgstr "Ex: Dados pessoais"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Ex: Digite seu nome"
+msgstr "Ex: Digite seu nome"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Ex: Formulário de contato, Solicitar orçamento..."
+msgstr "Ex: Formulário de contato, Solicitar orçamento..."
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Ex: Nome completo"
+msgstr "Ex: Nome completo"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Ex: Sim"
+msgstr "Ex: Sim"
+
 #: src/components/HandoffQueue.tsx
 msgid "Ex.: \"o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente\". Vazio = só devolver."
 msgstr "Ex.: \"o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente\". Vazio = só devolver."
@@ -2828,6 +3580,11 @@ msgstr "Ex.: hóspede pediu a nota fiscal da estadia de agosto"
 msgid "Ex.: Promoção de setembro"
 msgstr "Ex.: Promoção de setembro"
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Excluindo formulário..."
+msgstr "Excluindo formulário..."
+
 #: src/components/DeleteBoardModal.tsx
 msgid "Excluindo..."
 msgstr "Excluindo..."
@@ -2843,6 +3600,9 @@ msgstr "Excluindo…"
 #: src/components/CampaignsPage.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+#: src/components/forms/FormListPage.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/ManageStagesModal.tsx
@@ -2877,6 +3637,10 @@ msgstr "Excluir conversa permanentemente…"
 msgid "Excluir etapa"
 msgstr "Excluir etapa"
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "Excluir etapa {numeroEtapa}"
+msgstr "Excluir etapa {numeroEtapa}"
+
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Excluir etiqueta {labelName}"
 msgstr "Excluir etiqueta {labelName}"
@@ -2892,6 +3656,12 @@ msgstr "Excluir Evento"
 #: src/components/ViewSelector.tsx
 msgid "Excluir filtro salvo"
 msgstr "Excluir filtro salvo"
+
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Excluir formulário"
+msgstr "Excluir formulário"
 
 #: src/components/DeleteBoardModal.tsx
 msgid "Excluir funil"
@@ -2925,6 +3695,14 @@ msgstr "Excluir também os {contatos} contato(s) vinculados apenas a este funil"
 msgid "Excluir tarefa"
 msgstr "Excluir tarefa"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Executando..."
+msgstr "Executando..."
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Exibe o logo HNBCRM no rodapé do formulário"
+msgstr "Exibe o logo HNBCRM no rodapé do formulário"
+
 #: src/components/ContactsPage.tsx
 msgid "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos."
 msgstr "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos."
@@ -2933,13 +3711,56 @@ msgstr "Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos 
 msgid "Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha."
 msgstr "Exigido pela LGPD e pelos Termos de Uso. Quem pedir para parar entra nos descadastrados e nunca mais recebe campanha."
 
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Expandir"
+msgstr "Expandir"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Expandir detalhes"
+msgstr "Expandir detalhes"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Expandir etapa"
+msgstr "Expandir etapa"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Experimente as chamadas no navegador antes de escrever código."
 msgstr "Experimente as chamadas no navegador antes de escrever código."
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Experimento criado com sucesso!"
+msgstr "Experimento criado com sucesso!"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Experimento encerrado"
+msgstr "Experimento encerrado"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Experimento iniciado com sucesso."
+msgstr "Experimento iniciado com sucesso."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Experimento não encontrado."
+msgstr "Experimento não encontrado."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Experimento pausado."
+msgstr "Experimento pausado."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Experimento retomado."
+msgstr "Experimento retomado."
+
 #: src/components/AuditLogs.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Exportar CSV"
 msgstr "Exportar CSV"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Exportar submissões visíveis para CSV"
+msgstr "Exportar submissões visíveis para CSV"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Exportar tudo"
@@ -2960,6 +3781,10 @@ msgstr "Falar com a gente"
 #: src/components/landing/featuresCatalog.ts
 msgid "Falar com muita gente sem perder o tom de conversa."
 msgstr "Falar com muita gente sem perder o tom de conversa."
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Fale Conosco"
+msgstr "Fale Conosco"
 
 #: src/components/CampaignsPage.tsx
 msgid "Falhas"
@@ -3032,6 +3857,14 @@ msgstr "Fechando como perdido…"
 msgid "Fechar"
 msgstr "Fechar"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Fechar configuração do campo"
+msgstr "Fechar configuração do campo"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Feito com HNBCRM"
+msgstr "Feito com HNBCRM"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Fica no seu celular como um aplicativo, e avisa só o que importa."
 msgstr "Fica no seu celular como um aplicativo, e avisa só o que importa."
@@ -3060,9 +3893,17 @@ msgstr "Filtrar contatos do celular"
 msgid "Filtrar contatos por tipo"
 msgstr "Filtrar contatos por tipo"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Filtrar parciais por status"
+msgstr "Filtrar parciais por status"
+
 #: src/components/CampaignsPage.tsx
 msgid "Filtrar por canal"
 msgstr "Filtrar por canal"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Filtrar submissões por status"
+msgstr "Filtrar submissões por status"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Filtro antes de sair"
@@ -3118,6 +3959,11 @@ msgstr "Follow-up que ela mesma faz"
 msgid "Follow-ups"
 msgstr "Follow-ups"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Fonte"
+msgstr "Fonte"
+
 #: src/components/contacts/detail/ContactFields.tsx
 msgid "Fonte: {fonte} | {quando}"
 msgstr "Fonte: {fonte} | {quando}"
@@ -3148,6 +3994,71 @@ msgstr "Fora dos descadastrados"
 msgid "fora por não serem clientes"
 msgstr "fora por não serem clientes"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Formulário"
+msgstr "Formulário"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Formulário - '{email}'"
+msgstr "Formulário - '{email}'"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Formulário arquivado!"
+msgstr "Formulário arquivado!"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Formulário criado!"
+msgstr "Formulário criado!"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Formulário desarquivado!"
+msgstr "Formulário desarquivado!"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Formulário despublicado"
+msgstr "Formulário despublicado"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Formulário despublicado!"
+msgstr "Formulário despublicado!"
+
+#: src/components/forms/FormListPage.tsx
+msgid "Formulário duplicado!"
+msgstr "Formulário duplicado!"
+
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Formulário excluído!"
+msgstr "Formulário excluído!"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Formulário multi-etapas"
+msgstr "Formulário multi-etapas"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Formulário não encontrado ou você não tem permissão para visualizá-lo."
+msgstr "Formulário não encontrado ou você não tem permissão para visualizá-lo."
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Formulário não encontrado."
+msgstr "Formulário não encontrado."
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Formulário publicado"
+msgstr "Formulário publicado"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Formulário publicado com sucesso!"
+msgstr "Formulário publicado com sucesso!"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Formulário salvo!"
+msgstr "Formulário salvo!"
+
+#: src/components/forms/FormListPage.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Formulários"
 msgstr "Formulários"
@@ -3175,6 +4086,7 @@ msgstr "Franquia esgotada"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Frio"
 msgstr "Frio"
 
@@ -3198,6 +4110,7 @@ msgstr "funcionando hoje"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/landing/kit/FunnelRail.tsx
 #: src/components/landing/kit/MiniFunnel.tsx
 msgid "Funil"
@@ -3269,6 +4182,10 @@ msgstr "Gasto × receita"
 msgid "Gasto e receita por campanha"
 msgstr "Gasto e receita por campanha"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Gatilho"
+msgstr "Gatilho"
+
 #: src/lib/upgradeQuote.ts
 msgid "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
 msgstr "Geramos uma fatura de {amount} (diferença proporcional) com vencimento hoje; o plano muda quando ela for paga."
@@ -3292,6 +4209,18 @@ msgstr "Gerente"
 #: src/components/central/departmentIcons.tsx
 msgid "Governança"
 msgstr "Governança"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Gráfico de submissões diárias"
+msgstr "Gráfico de submissões diárias"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Gráfico de submissões diárias nos últimos 30 dias"
+msgstr "Gráfico de submissões diárias nos últimos 30 dias"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Grande"
+msgstr "Grande"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Grátis no WhatsApp por QR code. Enviar para número inexistente é sinal de lista comprada."
@@ -3322,6 +4251,10 @@ msgstr "Grupos de WhatsApp"
 msgid "Grupos selecionados"
 msgstr "Grupos selecionados"
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Hipótese<0>(opcional)</0>"
+msgstr "Hipótese<0>(opcional)</0>"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Histórico de alterações"
 msgstr "Histórico de alterações"
@@ -3346,6 +4279,10 @@ msgstr "Hoje"
 #: src/components/UpcomingEventsWidget.tsx
 msgid "HOJE"
 msgstr "HOJE"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Honeypot habilitado"
+msgstr "Honeypot habilitado"
 
 #: src/components/CreateTaskModal.tsx
 msgid "Horário"
@@ -3515,6 +4452,14 @@ msgstr "Importar outro arquivo"
 msgid "Importar planilha"
 msgstr "Importar planilha"
 
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Incorporação"
+msgstr "Incorporação"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Incorporado na página"
+msgstr "Incorporado na página"
+
 #: src/components/central/centralFormat.ts
 msgid "Indicação"
 msgstr "Indicação"
@@ -3539,6 +4484,14 @@ msgstr "Informe uma data e um horário válidos."
 msgid "iniciadas no período"
 msgstr "iniciadas no período"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Iniciado em {dataInicio}"
+msgstr "Iniciado em {dataInicio}"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Iniciar"
+msgstr "Iniciar"
+
 #: src/components/AuditLogs.tsx
 msgid "início"
 msgstr "início"
@@ -3550,6 +4503,14 @@ msgstr "Início"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Início (vazio = ao lançar)"
 msgstr "Início (vazio = ao lançar)"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Início: {startedAt}"
+msgstr "Início: {startedAt}"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Inline"
+msgstr "Inline"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Inserir variável"
@@ -3566,6 +4527,18 @@ msgstr "Instagram e Messenger para todas as contas"
 #: src/components/landing/featuresCatalog.ts
 msgid "Instala sem loja e avisa na hora, com silêncio quando você quiser."
 msgstr "Instala sem loja e avisa na hora, com silêncio quando você quiser."
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Instruções adicionais para o usuário"
+msgstr "Instruções adicionais para o usuário"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Instruções ou contexto exibidos ao usuário nesta etapa"
+msgstr "Instruções ou contexto exibidos ao usuário nesta etapa"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Intenção de saída"
+msgstr "Intenção de saída"
 
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Interessado"
@@ -3643,6 +4616,10 @@ msgstr "Já são contatos"
 msgid "Já tenho conta"
 msgstr "Já tenho conta"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Janela centralizada"
+msgstr "Janela centralizada"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "janela de 24h fechada"
 msgstr "janela de 24h fechada"
@@ -3659,6 +4636,18 @@ msgstr "Janela, composer e chips"
 msgid "jitter aleatório entre mín. e máx."
 msgstr "jitter aleatório entre mín. e máx."
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Largura"
+msgstr "Largura"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Largura total"
+msgstr "Largura total"
+
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Layout"
+msgstr "Layout"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Lê a agenda de eventos e horários que você publicar e responde com a informação atual."
 msgstr "Lê a agenda de eventos e horários que você publicar e responde com a informação atual."
@@ -3670,6 +4659,11 @@ msgstr "Lê o seu material"
 #: src/components/calendar/EventDetailSlideOver.tsx
 #: src/components/calendar/TaskQuickView.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Lead"
 msgstr "Lead"
 
@@ -3777,6 +4771,10 @@ msgstr "Ligação"
 msgid "Ligações"
 msgstr "Ligações"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Limite de envios (opcional)"
+msgstr "Limite de envios (opcional)"
+
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Limite do portfólio: {limiteTexto} destinatários/dia"
 msgstr "Limite do portfólio: {limiteTexto} destinatários/dia"
@@ -3839,10 +4837,18 @@ msgstr "Limpar tudo"
 msgid "linha {linha}: <0>{telefone}</0> — {motivo}"
 msgstr "linha {linha}: <0>{telefone}</0> — {motivo}"
 
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Link copiado!"
+msgstr "Link copiado!"
+
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/EventDetailSlideOver.tsx
 msgid "Link da reunião"
 msgstr "Link da reunião"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Link público"
+msgstr "Link público"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Lista de descadastro respeitada em todo envio."
@@ -3856,6 +4862,13 @@ msgstr "Local"
 msgid "Localização"
 msgstr "Localização"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Lógica condicional"
+msgstr "Lógica condicional"
+
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Loja"
 msgstr "Loja"
@@ -3863,6 +4876,10 @@ msgstr "Loja"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Lote"
 msgstr "Lote"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "maior que"
+msgstr "maior que"
 
 #: src/components/calendar/TimeGrid.tsx
 msgid "Mais {total} eventos neste horário"
@@ -3884,6 +4901,7 @@ msgstr "Mais de 20 campos, campos personalizados e idioma preferido."
 msgid "Mais jeitos de entrar, e mais proteção na conta."
 msgstr "Mais jeitos de entrar, e mais proteção na conta."
 
+#: src/components/forms/FormBuilderPage.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ComposerView.tsx
 msgid "Mais opções"
@@ -3905,9 +4923,24 @@ msgstr "Manual"
 msgid "Manutenção"
 msgstr "Manutenção"
 
+#: src/components/forms/builder/CrmMappingSelect.tsx
+msgid "Mapeado para"
+msgstr "Mapeado para"
+
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Mapeamento CRM"
+msgstr "Mapeamento CRM"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Mapeamento das colunas <0>({linhas} linhas)</0>"
 msgstr "Mapeamento das colunas <0>({linhas} linhas)</0>"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Marca"
+msgstr "Marca"
 
 #: src/components/ContactsPage.tsx
 msgid "Marcar {quantidadeMarcada} contatos como {relacaoMarcada}?"
@@ -3916,6 +4949,10 @@ msgstr "Marcar {quantidadeMarcada} contatos como {relacaoMarcada}?"
 #: src/components/central/CentralPage.tsx
 msgid "Marketing"
 msgstr "Marketing"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Max. caracteres"
+msgstr "Max. caracteres"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Máx. por dia"
@@ -3929,6 +4966,14 @@ msgstr "Máx. por hora"
 msgid "Máx. seguro/dia"
 msgstr "Máx. seguro/dia"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Máximo"
+msgstr "Máximo"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Media"
+msgstr "Media"
+
 #: src/components/AuditLogs.tsx
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/TaskQuickView.tsx
@@ -3939,6 +4984,14 @@ msgstr "Máx. seguro/dia"
 #: src/components/DashboardOverview.tsx
 msgid "Média"
 msgstr "Média"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Médio"
+msgstr "Médio"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Meia largura"
+msgstr "Meia largura"
 
 #: src/components/central/MarketingTab.tsx
 msgid "Melhor retorno"
@@ -3951,6 +5004,10 @@ msgstr "Melhor ROAS"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Membros"
 msgstr "Membros"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Membros a notificar"
+msgstr "Membros a notificar"
 
 #: src/components/DashboardOverview.tsx
 msgid "Membros da equipe"
@@ -3968,6 +5025,14 @@ msgstr "membros de {groupCount} grupos, no privado"
 msgid "Membros de grupos"
 msgstr "Membros de grupos"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "menor que"
+msgstr "menor que"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Menos de 1 dia"
+msgstr "Menos de 1 dia"
+
 #: src/components/campaigns/steps/StepReview.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 #: src/components/campaigns/wizardState.ts
@@ -3977,6 +5042,10 @@ msgstr "Mensagem"
 #: src/components/inbox/Composer.tsx
 msgid "Mensagem agendada para {quando}"
 msgstr "Mensagem agendada para {quando}"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Mensagem de sucesso"
+msgstr "Mensagem de sucesso"
 
 #: src/components/landing/kit/AudioBubble.tsx
 msgid "Mensagem de voz, {duration}"
@@ -4048,9 +5117,17 @@ msgstr "Meus Eventos"
 msgid "Meus leads"
 msgstr "Meus leads"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Mídia"
+msgstr "Mídia"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Mídia do cabeçalho ({formatoCabecalho})"
 msgstr "Mídia do cabeçalho ({formatoCabecalho})"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Min. caracteres"
+msgstr "Min. caracteres"
 
 #: src/components/TasksPage.tsx
 msgid "Minha Semana"
@@ -4060,9 +5137,21 @@ msgstr "Minha Semana"
 msgid "Minhas"
 msgstr "Minhas"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Mínimo"
+msgstr "Mínimo"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Modo avançado"
 msgstr "Modo avançado"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Modo de atribuição"
+msgstr "Modo de atribuição"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Modo de exibição"
+msgstr "Modo de exibição"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Modo seguro"
@@ -4079,6 +5168,7 @@ msgstr "Monte um formulário, publique o link ou embuta no site, e cada envio vi
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Morno"
 msgstr "Morno"
 
@@ -4089,6 +5179,15 @@ msgstr "Mostrando as primeiras {limiteTexto} de {totalTexto} pessoas. Escolher u
 #: src/components/CreateLeadModal.tsx
 msgid "Mostrando os primeiros 500 contatos."
 msgstr "Mostrando os primeiros 500 contatos."
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Mostrar"
+msgstr "Mostrar"
+
+#: src/components/forms/builder/ThemePanel.tsx
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Mostrar \"Feito com HNBCRM\""
+msgstr "Mostrar \"Feito com HNBCRM\""
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Mostrar mais ({restantes} restantes)"
@@ -4101,6 +5200,10 @@ msgstr "Mostrar mais {hiddenCount} eventos"
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Mostrar menos"
 msgstr "Mostrar menos"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Mostrar ou ocultar este campo com base em outros campos"
+msgstr "Mostrar ou ocultar este campo com base em outros campos"
 
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Mostrar senha"
@@ -4139,6 +5242,14 @@ msgstr "Mova, atribua, etiquete ou arquive vários leads de uma vez."
 msgid "Mover"
 msgstr "Mover"
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "Mover etapa {numeroEtapa} para baixo"
+msgstr "Mover etapa {numeroEtapa} para baixo"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Mover etapa {numeroEtapa} para cima"
+msgstr "Mover etapa {numeroEtapa} para cima"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Mover para baixo"
 msgstr "Mover para baixo"
@@ -4158,6 +5269,9 @@ msgstr "Nada com esse filtro"
 #: src/components/CreateViewModal.tsx
 #: src/components/CustomFieldsRenderer.tsx
 #: src/components/CustomFieldsRenderer.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Não"
 msgstr "Não"
 
@@ -4178,6 +5292,10 @@ msgstr "Não atribuídos"
 msgid "Não contatar em campanhas"
 msgstr "Não contatar em campanhas"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "não contém"
+msgstr "não contém"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Não conversa com robô"
 msgstr "Não conversa com robô"
@@ -4190,6 +5308,10 @@ msgstr "Não definido"
 msgid "não é cliente"
 msgstr "não é cliente"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "não é igual a"
+msgstr "não é igual a"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não é possível excluir uma etapa com leads. Mova ou exclua todos os leads primeiro."
 msgstr "Não é possível excluir uma etapa com leads. Mova ou exclua todos os leads primeiro."
@@ -4197,6 +5319,10 @@ msgstr "Não é possível excluir uma etapa com leads. Mova ou exclua todos os l
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 msgid "Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard)."
 msgstr "Não encontramos contatos neste arquivo. Ele precisa ser um .vcf (vCard)."
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "não está vazio"
+msgstr "não está vazio"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "não falou no grupo"
@@ -4226,6 +5352,10 @@ msgstr "Não foi possível aplicar a etiqueta."
 msgid "Não foi possível arquivar a conversa."
 msgstr "Não foi possível arquivar a conversa."
 
+#: src/components/forms/FormListPage.tsx
+msgid "Não foi possível arquivar o formulário."
+msgstr "Não foi possível arquivar o formulário."
+
 #: src/components/HandoffQueue.tsx
 msgid "Não foi possível assumir a conversa. Tente de novo."
 msgstr "Não foi possível assumir a conversa. Tente de novo."
@@ -4245,6 +5375,10 @@ msgstr "Não foi possível atualizar o funil."
 #: src/components/TasksPage.tsx
 msgid "Não foi possível atualizar o projeto."
 msgstr "Não foi possível atualizar o projeto."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Não foi possível atualizar. {message}"
+msgstr "Não foi possível atualizar. {message}"
 
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Não foi possível cancelar a tarefa."
@@ -4284,6 +5418,11 @@ msgstr "Não foi possível concluir as tarefas."
 msgid "Não foi possível concluir o evento."
 msgstr "Não foi possível concluir o evento."
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Não foi possível copiar"
+msgstr "Não foi possível copiar"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível criar a etapa."
 msgstr "Não foi possível criar a etapa."
@@ -4300,9 +5439,17 @@ msgstr "Não foi possível criar a tarefa."
 msgid "Não foi possível criar o contato."
 msgstr "Não foi possível criar o contato."
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Não foi possível criar o experimento."
+msgstr "Não foi possível criar o experimento."
+
 #: src/components/CreateViewModal.tsx
 msgid "Não foi possível criar o filtro salvo."
 msgstr "Não foi possível criar o filtro salvo."
+
+#: src/components/forms/FormListPage.tsx
+msgid "Não foi possível criar o formulário."
+msgstr "Não foi possível criar o formulário."
 
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateLeadModal.tsx
@@ -4318,9 +5465,22 @@ msgstr "Não foi possível desfazer a importação."
 msgid "Não foi possível desfazer."
 msgstr "Não foi possível desfazer."
 
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Não foi possível despublicar o formulário."
+msgstr "Não foi possível despublicar o formulário."
+
 #: src/components/HandoffQueue.tsx
 msgid "Não foi possível devolver à IA. Tente de novo."
 msgstr "Não foi possível devolver à IA. Tente de novo."
+
+#: src/components/forms/FormListPage.tsx
+msgid "Não foi possível duplicar o formulário."
+msgstr "Não foi possível duplicar o formulário."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Não foi possível encerrar. {message}"
+msgstr "Não foi possível encerrar. {message}"
 
 #: src/components/inbox/Composer.tsx
 msgid "Não foi possível enviar a mensagem. Tente de novo."
@@ -4370,9 +5530,18 @@ msgstr "Não foi possível excluir o evento."
 msgid "Não foi possível excluir o filtro salvo."
 msgstr "Não foi possível excluir o filtro salvo."
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Não foi possível excluir o formulário."
+msgstr "Não foi possível excluir o formulário."
+
 #: src/components/DeleteBoardModal.tsx
 msgid "Não foi possível excluir o funil."
 msgstr "Não foi possível excluir o funil."
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Não foi possível executar a ação."
+msgstr "Não foi possível executar a ação."
 
 #: src/components/CloseReasonModal.tsx
 msgid "Não foi possível fechar o lead."
@@ -4393,6 +5562,10 @@ msgstr "Não foi possível importar."
 #: src/lib/voiceRecordingFormat.ts
 msgid "Não foi possível iniciar a gravação. Tente de novo."
 msgstr "Não foi possível iniciar a gravação. Tente de novo."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Não foi possível iniciar. {message}"
+msgstr "Não foi possível iniciar. {message}"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Não foi possível ler o arquivo"
@@ -4426,6 +5599,14 @@ msgstr "Não foi possível mudar o tipo do contato."
 msgid "Não foi possível mudar o tipo dos contatos."
 msgstr "Não foi possível mudar o tipo dos contatos."
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Não foi possível pausar. {message}"
+msgstr "Não foi possível pausar. {message}"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Não foi possível publicar o formulário."
+msgstr "Não foi possível publicar o formulário."
+
 #: src/components/calendar/CalendarPage.tsx
 #: src/components/calendar/CalendarPage.tsx
 msgid "Não foi possível reagendar o evento."
@@ -4451,6 +5632,10 @@ msgstr "Não foi possível remover o documento."
 msgid "Não foi possível remover."
 msgstr "Não foi possível remover."
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Não foi possível retomar. {message}"
+msgstr "Não foi possível retomar. {message}"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível salvar a ordem."
 msgstr "Não foi possível salvar a ordem."
@@ -4458,6 +5643,10 @@ msgstr "Não foi possível salvar a ordem."
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Não foi possível salvar o evento."
 msgstr "Não foi possível salvar o evento."
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Não foi possível salvar o formulário."
+msgstr "Não foi possível salvar o formulário."
 
 #: src/components/settings/LanguagePicker.tsx
 msgid "Não foi possível salvar o idioma. Tente de novo."
@@ -4507,6 +5696,10 @@ msgstr "Não preencha"
 msgid "Não recebeu campanha nos últimos"
 msgstr "Não recebeu campanha nos últimos"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Não salvo"
+msgstr "Não salvo"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "não selecionado"
 msgstr "não selecionado"
@@ -4528,8 +5721,23 @@ msgstr "Negrito"
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/ThemePanel.tsx
 msgid "Nenhum"
 msgstr "Nenhum"
+
+#: src/components/forms/builder/FieldCanvas.tsx
+msgid "Nenhum campo adicionado"
+msgstr "Nenhum campo adicionado"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Nenhum campo atribuído. Adicione campos abaixo."
+msgstr "Nenhum campo atribuído. Adicione campos abaixo."
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Nenhum campo disponível"
+msgstr "Nenhum campo disponível"
 
 #: src/components/CustomFieldsRenderer.tsx
 msgid "Nenhum campo personalizado definido."
@@ -4550,6 +5758,16 @@ msgstr "Nenhum contato encontrado"
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Nenhum contato neste filtro."
 msgstr "Nenhum contato neste filtro."
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nenhum dado capturado ainda."
+msgstr "Nenhum dado capturado ainda."
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nenhum dado disponível nesta submissão."
+msgstr "Nenhum dado disponível nesta submissão."
 
 #: src/components/AuditLogs.tsx
 msgid "Nenhum dado para exportar."
@@ -4604,6 +5822,10 @@ msgstr "Nenhum lead vinculado"
 msgid "Nenhum membro encontrado"
 msgstr "Nenhum membro encontrado"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Nenhum membro humano ativo disponível"
+msgstr "Nenhum membro humano ativo disponível"
+
 #: src/lib/voiceRecordingFormat.ts
 msgid "Nenhum microfone encontrado neste aparelho."
 msgstr "Nenhum microfone encontrado neste aparelho."
@@ -4612,12 +5834,18 @@ msgstr "Nenhum microfone encontrado neste aparelho."
 msgid "Nenhum template aprovado sincronizado. Crie e aprove no WhatsApp Manager da Meta e clique em \"Sincronizar\"."
 msgstr "Nenhum template aprovado sincronizado. Crie e aprove no WhatsApp Manager da Meta e clique em \"Sincronizar\"."
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Nenhum teste A/B ativo"
+msgstr "Nenhum teste A/B ativo"
+
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Nenhum WhatsApp ativo disponível para você."
 msgstr "Nenhum WhatsApp ativo disponível para você."
 
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/FormListPage.tsx
 msgid "Nenhuma"
 msgstr "Nenhuma"
 
@@ -4629,15 +5857,27 @@ msgstr "Nenhuma alteração encontrada"
 msgid "Nenhuma atividade encontrada"
 msgstr "Nenhuma atividade encontrada"
 
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Nenhuma condição adicionada. Clique em \"Adicionar condição\" abaixo."
+msgstr "Nenhuma condição adicionada. Clique em \"Adicionar condição\" abaixo."
+
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
 #: src/components/central/ServiceTab.tsx
 msgid "Nenhuma conversa no período."
 msgstr "Nenhuma conversa no período."
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "Nenhuma etapa criada ainda."
+msgstr "Nenhuma etapa criada ainda."
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
 msgstr "Nenhuma mensagem é enviada. Todos ganham a etiqueta \"importado-celular\" e a importação pode ser desfeita."
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Nenhuma opção adicionada ainda"
+msgstr "Nenhuma opção adicionada ainda"
 
 #: src/components/central/MarketingTab.tsx
 msgid "Nenhuma perda registrada no período."
@@ -4646,6 +5886,18 @@ msgstr "Nenhuma perda registrada no período."
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Nenhuma rede social cadastrada"
 msgstr "Nenhuma rede social cadastrada"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nenhuma submissão ainda"
+msgstr "Nenhuma submissão ainda"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nenhuma submissão com este filtro"
+msgstr "Nenhuma submissão com este filtro"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nenhuma submissão parcial"
+msgstr "Nenhuma submissão parcial"
 
 #: src/components/TasksPage.tsx
 msgid "Nenhuma tarefa em {selectedProjectName} ainda."
@@ -4707,6 +5959,7 @@ msgstr "No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatá
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Nome"
 msgstr "Nome"
@@ -4716,6 +5969,7 @@ msgid "Nome <0>*</0>"
 msgstr "Nome <0>*</0>"
 
 #: src/components/campaigns/wizardState.ts
+#: src/components/forms/builder/ThemePanel.tsx
 msgid "Nome completo"
 msgstr "Nome completo"
 
@@ -4748,13 +6002,26 @@ msgstr "Nome do arquivo (ex.: comprovante-pix.pdf)..."
 msgid "Nome do evento"
 msgstr "Nome do evento"
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Nome do experimento"
+msgstr "Nome do experimento"
+
 #: src/components/CreateViewModal.tsx
 msgid "Nome do filtro salvo"
 msgstr "Nome do filtro salvo"
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Nome do formulário"
+msgstr "Nome do formulário"
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Nome do membro que está falando"
 msgstr "Nome do membro que está falando"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Nome e e-mail"
+msgstr "Nome e e-mail"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Nome, interesse, orçamento: o que o cliente conta vai para o lugar certo."
@@ -4787,14 +6054,24 @@ msgstr "Notas"
 msgid "Notas internas"
 msgstr "Notas internas"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Notificações"
+msgstr "Notificações"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Notificações no celular"
 msgstr "Notificações no celular"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Notificar ao receber submissão"
+msgstr "Notificar ao receber submissão"
 
 #: src/components/CampaignsPage.tsx
 msgid "Nova campanha"
 msgstr "Nova campanha"
 
+#: src/components/copilot/CopilotPanel.tsx
+#: src/components/copilot/CopilotPanel.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "Nova conversa"
 msgstr "Nova conversa"
@@ -4802,6 +6079,10 @@ msgstr "Nova conversa"
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Nova etiqueta"
 msgstr "Nova etiqueta"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Nova opção..."
+msgstr "Nova opção..."
 
 #: src/components/auth/ForgotPasswordForm.tsx
 #: src/components/auth/ForgotPasswordForm.tsx
@@ -4832,6 +6113,12 @@ msgstr "Novo"
 msgid "Novo evento"
 msgstr "Novo evento"
 
+#: src/components/forms/FormListPage.tsx
+#: src/components/forms/FormListPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Novo formulário"
+msgstr "Novo formulário"
+
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Novos contatos por dia"
 msgstr "Novos contatos por dia"
@@ -4839,6 +6126,12 @@ msgstr "Novos contatos por dia"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Num segmento todos já são leads; o destino só vale para números novos de importação/manual."
 msgstr "Num segmento todos já são leads; o destino só vale para números novos de importação/manual."
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Número"
+msgstr "Número"
 
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Número que vai disparar"
@@ -4952,6 +6245,10 @@ msgstr "O que vem depois"
 msgid "O que você escrever aqui fica só no seu navegador até você criar a conta."
 msgstr "O que você escrever aqui fica só no seu navegador até você criar a conta."
 
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "O que você espera que mude?"
+msgstr "O que você espera que mude?"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O que você estava digitando continua lá quando você volta."
 msgstr "O que você estava digitando continua lá quando você volta."
@@ -4977,9 +6274,48 @@ msgstr "O teto duro não é ultrapassável nem no modo avançado: {tetoDia}/dia,
 msgid "O teto duro não é ultrapassável nem no modo avançado: {tetoDiaTexto}/dia (100% do tier)."
 msgstr "O teto duro não é ultrapassável nem no modo avançado: {tetoDiaTexto}/dia (100% do tier)."
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "O total deve ser 100%. Atual: {percentualTotal}%"
+msgstr "O total deve ser 100%. Atual: {percentualTotal}%"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "O tráfego será interrompido e nenhum dado novo será coletado enquanto o experimento estiver pausado. Você pode retomar a qualquer momento."
+msgstr "O tráfego será interrompido e nenhum dado novo será coletado enquanto o experimento estiver pausado. Você pode retomar a qualquer momento."
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "O usuário deve preencher este campo"
+msgstr "O usuário deve preencher este campo"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Obrigado por entrar em contato, '{nome}'! Recebemos sua mensagem e retornaremos em breve."
+msgstr "Obrigado por entrar em contato, '{nome}'! Recebemos sua mensagem e retornaremos em breve."
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Obrigado, '{nome}'!"
+msgstr "Obrigado, '{nome}'!"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Obrigado! Recebemos sua mensagem."
+msgstr "Obrigado! Recebemos sua mensagem."
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Obrigatório"
+msgstr "Obrigatório"
+
 #: src/components/ErrorBoundary.tsx
 msgid "Ocorreu um erro inesperado"
 msgstr "Ocorreu um erro inesperado"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Ocultar"
+msgstr "Ocultar"
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Oculto"
+msgstr "Oculto"
 
 #: src/components/TeamPage.tsx
 msgid "Ocupado"
@@ -4992,6 +6328,10 @@ msgstr "Olá, {firstName}."
 #: src/components/DashboardOverview.tsx
 msgid "Olá, {firstName}. {orgName}"
 msgstr "Olá, {firstName}. {orgName}"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Olá! Eu sou o Copiloto do HNBCRM"
+msgstr "Olá! Eu sou o Copiloto do HNBCRM"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Onde as vendas estão escapando e quais conversas estão esfriando."
@@ -5013,6 +6353,14 @@ msgstr "online agora"
 msgid "Opcional: descrição do funil…"
 msgstr "Opcional: descrição do funil…"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Opções de seleção"
+msgstr "Opções de seleção"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Operador"
+msgstr "Operador"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Ordem salva"
 msgstr "Ordem salva"
@@ -5032,6 +6380,8 @@ msgstr "Orgânico"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Origem"
 msgstr "Origem"
 
@@ -5066,6 +6416,10 @@ msgstr "Os eventos aparecerão aqui conforme forem agendados."
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Os leads criados para este contato aparecem aqui."
 msgstr "Os leads criados para este contato aparecem aqui."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Os pesos de tráfego devem somar 100%."
+msgstr "Os pesos de tráfego devem somar 100%."
 
 #: src/components/central/CentralPage.tsx
 msgid "Os relatórios por unidade e departamento são um módulo opcional. Um administrador pode ligá-lo em Configurações → Unidades e departamentos."
@@ -5104,6 +6458,10 @@ msgstr "Ouvir as respostas em áudio"
 msgid "Padrão"
 msgstr "Padrão"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Padrão (Regex)"
+msgstr "Padrão (Regex)"
+
 #: src/components/AuditLogs.tsx
 msgid "Página {paginaAtual}"
 msgstr "Página {paginaAtual}"
@@ -5112,10 +6470,20 @@ msgstr "Página {paginaAtual}"
 msgid "Página de novidades"
 msgstr "Página de novidades"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Página de sucesso"
+msgstr "Página de sucesso"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Painel lateral inferior"
+msgstr "Painel lateral inferior"
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/CreateContactModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "País"
 msgstr "País"
 
@@ -5163,6 +6531,15 @@ msgstr "Para ver gasto, CAC e ROAS, ligue o módulo <0>Origem e investimento</0>
 msgid "Paradas automáticas de segurança"
 msgstr "Paradas automáticas de segurança"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Parâmetros UTM"
+msgstr "Parâmetros UTM"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Parciais"
+msgstr "Parciais"
+
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Parecem família"
 msgstr "Parecem família"
@@ -5188,7 +6565,14 @@ msgstr "Pausa de uma hora, até amanhã ou horário de descanso. Só o urgente p
 msgid "Pausadas"
 msgstr "Pausadas"
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Pausado"
+msgstr "Pausado"
+
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
 msgid "Pausar"
 msgstr "Pausar"
 
@@ -5199,6 +6583,10 @@ msgstr "Pausar animação"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausar após"
 msgstr "Pausar após"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Pausar Experimento"
+msgstr "Pausar Experimento"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Pausar se a entrega (✓✓) ficar abaixo de"
@@ -5238,9 +6626,17 @@ msgstr "Pelo menos {MIN_PASSWORD_LENGTH} caracteres."
 msgid "Pendente"
 msgstr "Pendente"
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Pensando..."
+msgstr "Pensando..."
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Pensando…"
 msgstr "Pensando…"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Pequeno"
+msgstr "Pequeno"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Percebe quando do outro lado é um bot e para, em vez de entrar em loop."
@@ -5261,6 +6657,10 @@ msgstr "Perguntas de cliente para testar"
 #: src/components/landing/featuresCatalog.ts
 msgid "Perguntas que ficaram sem resposta"
 msgstr "Perguntas que ficaram sem resposta"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Pergunte algo ao copiloto..."
+msgstr "Pergunte algo ao copiloto..."
 
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Pergunte algo que um cliente perguntaria"
@@ -5291,6 +6691,10 @@ msgstr "Permite texto livre (sem template) no WhatsApp oficial (Meta). Quem escr
 msgid "Personalizado"
 msgstr "Personalizado"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Peso de tráfego para {nomeVariante}"
+msgstr "Peso de tráfego para {nomeVariante}"
+
 #: src/components/CreateTaskModal.tsx
 msgid "Pesquisa"
 msgstr "Pesquisa"
@@ -5314,6 +6718,10 @@ msgstr "Pior retorno"
 #: src/components/central/MarketingTab.tsx
 msgid "Pior ROAS"
 msgstr "Pior ROAS"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Placeholder"
+msgstr "Placeholder"
 
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Placeholder rotativo sozinho"
@@ -5339,6 +6747,10 @@ msgstr "Política de privacidade"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 msgid "Pontuação de influência (0 a 100)"
 msgstr "Pontuação de influência (0 a 100)"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Popup"
+msgstr "Popup"
 
 #: src/components/central/ServiceTab.tsx
 msgid "Por departamento"
@@ -5376,6 +6788,10 @@ msgstr "por reserva"
 msgid "Por responsável"
 msgstr "Por responsável"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Porcentagem de scroll"
+msgstr "Porcentagem de scroll"
+
 #: src/components/ContactsPage.tsx
 msgid "Porte"
 msgstr "Porte"
@@ -5385,9 +6801,25 @@ msgstr "Porte"
 msgid "Porte da empresa"
 msgstr "Porte da empresa"
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Posicao da aba"
+msgstr "Posicao da aba"
+
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:"
+msgstr "Posso consultar seu funil, leads, contatos e métricas para te ajudar. Experimente uma sugestão:"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Postar nas salas monitoradas"
 msgstr "Postar nas salas monitoradas"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Pré-visualização"
+msgstr "Pré-visualização"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Pré-visualização do tema"
+msgstr "Pré-visualização do tema"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Precisa da permissão de editar todos os leads. Quem for Lead entra só como contato."
@@ -5410,16 +6842,25 @@ msgstr "Preenchido sozinho a cada conversa"
 msgid "Preferências de cookies"
 msgstr "Preferências de cookies"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Pressione Enter ou vírgula para adicionar"
+msgstr "Pressione Enter ou vírgula para adicionar"
+
 #: src/components/campaigns/WhatsAppPreview.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
 msgid "Prévia da mensagem no WhatsApp"
 msgstr "Prévia da mensagem no WhatsApp"
+
+#: src/components/forms/builder/ThemePanel.tsx
+msgid "Prévia do formulário com o tema atual"
+msgstr "Prévia do formulário com o tema atual"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Previsão de vendas"
 msgstr "Previsão de vendas"
 
 #: src/components/campaigns/steps/StepAudience.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Primeira etapa"
 msgstr "Primeira etapa"
 
@@ -5434,6 +6875,10 @@ msgstr "Primeiro nome"
 msgid "Prioridade"
 msgstr "Prioridade"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Prioridade padrão"
+msgstr "Prioridade padrão"
+
 #: src/components/calendar/TaskQuickView.tsx
 msgid "Prioridade: {priorityLabel}"
 msgstr "Prioridade: {priorityLabel}"
@@ -5445,6 +6890,24 @@ msgstr "Privacidade"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Privado, 1 a 1, para os participantes"
 msgstr "Privado, 1 a 1, para os participantes"
+
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Prob. de vencer"
+msgstr "Prob. de vencer"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Processada"
+msgstr "Processada"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Processadas"
+msgstr "Processadas"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Processado"
+msgstr "Processado"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Procura em mensagens, em áudios transcritos e até no texto das imagens, sem ligar para acento."
@@ -5463,6 +6926,7 @@ msgid "Programa de parceiros"
 msgstr "Programa de parceiros"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Progresso"
 msgstr "Progresso"
 
@@ -5500,6 +6964,11 @@ msgstr "pronto, mas vem desligado: o administrador liga"
 msgid "Proposta"
 msgstr "Proposta"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Propriedades"
+msgstr "Propriedades"
+
 #: src/components/AuditLogs.tsx
 #: src/components/calendar/CalendarHeader.tsx
 msgid "Próximo"
@@ -5521,6 +6990,25 @@ msgstr "Próximos Eventos"
 msgid "Publicações programadas"
 msgstr "Publicações programadas"
 
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Publicado"
+msgstr "Publicado"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Publicando..."
+msgstr "Publicando..."
+
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Publicar"
+msgstr "Publicar"
+
+#: src/components/forms/builder/PublishDialog.tsx
+msgid "Publicar Formulário"
+msgstr "Publicar Formulário"
+
 #: src/components/campaigns/wizardState.ts
 msgid "Público"
 msgstr "Público"
@@ -5541,6 +7029,10 @@ msgstr "qualidade {nivelQualidade}"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Qualquer"
 msgstr "Qualquer"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Qualquer condição"
+msgstr "Qualquer condição"
 
 #: src/components/CreateViewModal.tsx
 msgid "Qualquer pessoa"
@@ -5565,6 +7057,10 @@ msgstr "Quando"
 #: src/components/landing/featuresCatalog.ts
 msgid "Quando a conversa pede gente, a IA chama a equipe e entrega o resumo pronto."
 msgstr "Quando a conversa pede gente, a IA chama a equipe e entrega o resumo pronto."
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Quando alguém preencher o formulário, as submissões aparecerão aqui."
+msgstr "Quando alguém preencher o formulário, as submissões aparecerão aqui."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Quando o cliente fala por áudio, a IA pode responder por áudio."
@@ -5638,6 +7134,7 @@ msgstr "Quem vai receber"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Quente"
 msgstr "Quente"
 
@@ -5645,6 +7142,12 @@ msgstr "Quente"
 #: src/components/CreateTaskModal.tsx
 msgid "Quinzenal"
 msgstr "Quinzenal"
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Radio"
+msgstr "Radio"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -5657,6 +7160,14 @@ msgstr "Ramo de atividade"
 msgid "Ranking dos hotéis"
 msgstr "Ranking dos hotéis"
 
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Rascunho"
+msgstr "Rascunho"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Rascunho guardado"
 msgstr "Rascunho guardado"
@@ -5668,6 +7179,10 @@ msgstr "Rascunhos"
 #: src/components/landing/ContactRequestForm.tsx
 msgid "Recebemos seu pedido. Vamos responder por e-mail em breve."
 msgstr "Recebemos seu pedido. Vamos responder por e-mail em breve."
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Recebemos sua mensagem!"
+msgstr "Recebemos sua mensagem!"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Receber e responder e-mail como mais uma conversa do cliente, ao lado do WhatsApp."
@@ -5707,6 +7222,15 @@ msgstr "Receita por dia: total de {revenueText} no período"
 #: src/components/central/departmentIcons.tsx
 msgid "Recepção"
 msgstr "Recepção"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Recolher detalhes"
+msgstr "Recolher detalhes"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Recolher etapa"
+msgstr "Recolher etapa"
 
 #: src/components/ai/AttendantChatView.tsx
 #: src/components/ai/AttendantChatView.tsx
@@ -5758,6 +7282,18 @@ msgstr "Relatórios desligados"
 msgid "Remover"
 msgstr "Remover"
 
+#: src/components/forms/builder/FieldCard.tsx
+msgid "Remover campo {rotuloCampo}"
+msgstr "Remover campo {rotuloCampo}"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Remover campo {rotuloCampo} desta etapa"
+msgstr "Remover campo {rotuloCampo} desta etapa"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Remover condição {numero}"
+msgstr "Remover condição {numero}"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Remover destinatário"
 msgstr "Remover destinatário"
@@ -5773,6 +7309,14 @@ msgstr "Remover item"
 #: src/components/LeadDocuments.tsx
 msgid "Remover o documento \"{name}\"?"
 msgstr "Remover o documento \"{name}\"?"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Remover opção {opt}"
+msgstr "Remover opção {opt}"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Remover tag {tag}"
+msgstr "Remover tag {tag}"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Remover variante"
@@ -5797,6 +7341,10 @@ msgstr "Repetidos"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "repetidos entre grupos"
 msgstr "repetidos entre grupos"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Reply-To (opcional)"
+msgstr "Reply-To (opcional)"
 
 #: src/components/central/departmentIcons.tsx
 #: src/components/central/MarketingTab.tsx
@@ -5879,9 +7427,17 @@ msgstr "Resultado"
 msgid "Resumo da tarefa"
 msgstr "Resumo da tarefa"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Resumo de submissões"
+msgstr "Resumo de submissões"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Resumo do dia, pedidos de ajuda com botões e conversa por texto ou voz, direto no celular."
 msgstr "Resumo do dia, pedidos de ajuda com botões e conversa por texto ou voz, direto no celular."
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Resumo do experimento"
+msgstr "Resumo do experimento"
 
 #: src/components/DashboardOverview.tsx
 msgid "Resumo dos funis"
@@ -5892,6 +7448,7 @@ msgid "Resumo por e-mail"
 msgstr "Resumo por e-mail"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
 msgid "Retomar"
 msgstr "Retomar"
 
@@ -5938,6 +7495,14 @@ msgstr "Ritmo seguro de envio"
 msgid "ROAS (mídia paga)"
 msgstr "ROAS (mídia paga)"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Rodizio"
+msgstr "Rodizio"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Rótulo *"
+msgstr "Rótulo *"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Saber em que pé está cada cliente, sem planilha."
 msgstr "Saber em que pé está cada cliente, sem planilha."
@@ -5958,12 +7523,19 @@ msgstr "saíram do grupo"
 msgid "saiu do grupo"
 msgstr "saiu do grupo"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Salva dados automaticamente quando visitantes preenchem campos, mesmo que não enviem o formulário"
+msgstr "Salva dados automaticamente quando visitantes preenchem campos, mesmo que não enviem o formulário"
+
 #: src/components/ManageStagesModal.tsx
 msgid "Salvando ordem…"
 msgstr "Salvando ordem…"
 
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/EditBoardModal.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
 msgid "Salvando..."
 msgstr "Salvando..."
 
@@ -5973,8 +7545,17 @@ msgstr "Salvando…"
 
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/EditBoardModal.tsx
+#: src/components/forms/FormBuilderPage.tsx
 msgid "Salvar"
 msgstr "Salvar"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Salvar Divisão"
+msgstr "Salvar Divisão"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Salvar formulário"
+msgstr "Salvar formulário"
 
 #: src/components/ManageStagesModal.tsx
 msgid "Salvar ordem"
@@ -5999,6 +7580,10 @@ msgstr "Saúde do número"
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Saúde do número para campanhas"
 msgstr "Saúde do número para campanhas"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Scroll"
+msgstr "Scroll"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
@@ -6040,6 +7625,12 @@ msgstr "seguro ≤ {seguroHora}"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "seguro ≥ {seguroMinDelay}s"
 msgstr "seguro ≥ {seguroMinDelay}s"
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Seleção"
+msgstr "Seleção"
 
 #: src/components/ContactsPage.tsx
 #: src/components/CreateLeadModal.tsx
@@ -6088,6 +7679,10 @@ msgstr "Selecionar..."
 msgid "Selecionar…"
 msgstr "Selecionar…"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Selecione a variante vencedora. O experimento será encerrado e os dados serão preservados."
+msgstr "Selecione a variante vencedora. O experimento será encerrado e os dados serão preservados."
+
 #: src/components/CreateLeadModal.tsx
 msgid "Selecione um contato."
 msgstr "Selecione um contato."
@@ -6095,6 +7690,10 @@ msgstr "Selecione um contato."
 #: src/components/CreateLeadModal.tsx
 msgid "Selecione um contato…"
 msgstr "Selecione um contato…"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Selecione um membro"
+msgstr "Selecione um membro"
 
 #: src/components/Inbox.tsx
 msgid "Selecione uma conversa para ver as mensagens"
@@ -6132,9 +7731,21 @@ msgstr "sem conversa no inbox"
 msgid "sem custo da Meta"
 msgstr "sem custo da Meta"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Sem dados de analítica ainda"
+msgstr "Sem dados de analítica ainda"
+
 #: src/components/central/charts.tsx
 msgid "Sem dados no período."
 msgstr "Sem dados no período."
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Sem dados para esta dimensão"
+msgstr "Sem dados para esta dimensão"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Sem dados para exibir"
+msgstr "Sem dados para exibir"
 
 #: src/components/TasksPage.tsx
 msgid "Sem data"
@@ -6176,6 +7787,14 @@ msgstr "Sem lead"
 msgid "Sem leads vinculados"
 msgstr "Sem leads vinculados"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Sem limite"
+msgstr "Sem limite"
+
+#: src/components/forms/builder/CrmMappingSelect.tsx
+msgid "Sem mapeamento"
+msgstr "Sem mapeamento"
+
 #: src/components/inbox/ContactSearchResults.tsx
 msgid "Sem mensagens"
 msgstr "Sem mensagens"
@@ -6195,6 +7814,8 @@ msgstr "sem nome"
 #: src/components/ContactsPage.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Sem nome"
 msgstr "Sem nome"
 
@@ -6263,6 +7884,10 @@ msgstr "será enviada em {scheduledLang}"
 msgid "Servidor MCP"
 msgstr "Servidor MCP"
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Sessão: <0>{sessionShort}...</0>"
+msgstr "Sessão: <0>{sessionShort}...</0>"
+
 #: src/components/analytics/ConsentBannerView.tsx
 msgid "Seu navegador pede para não ser rastreado. Respeitamos esse pedido: nada é medido nesta visita."
 msgstr "Seu navegador pede para não ser rastreado. Respeitamos esse pedido: nada é medido nesta visita."
@@ -6302,6 +7927,9 @@ msgstr "Silêncio quando você quer"
 #: src/components/CreateViewModal.tsx
 #: src/components/CustomFieldsRenderer.tsx
 #: src/components/CustomFieldsRenderer.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 msgid "Sim"
 msgstr "Sim"
 
@@ -6351,6 +7979,10 @@ msgstr "Site da empresa"
 msgid "Site, PDF, flyer ou áudio: ele aproveita o que você já tem escrito."
 msgstr "Site, PDF, flyer ou áudio: ele aproveita o que você já tem escrito."
 
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Slide-in"
+msgstr "Slide-in"
+
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
 msgid "Só os primeiros {primeiros} telefones entram agora. {proximos} ficam para uma próxima vez."
 msgstr "Só os primeiros {primeiros} telefones entram agora. {proximos} ficam para uma próxima vez."
@@ -6366,6 +7998,7 @@ msgstr "Só quem tem a janela de 24h aberta"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Sobrenome"
 msgstr "Sobrenome"
 
@@ -6377,6 +8010,14 @@ msgstr "sortear spintax"
 msgid "Sou corretor e perco lead fora do horário…"
 msgstr "Sou corretor e perco lead fora do horário…"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Spam"
+msgstr "Spam"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "spintax"
 msgstr "spintax"
@@ -6386,6 +8027,11 @@ msgid "Spintax"
 msgstr "Spintax"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/builder/PublishDialog.tsx
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/TeamPage.tsx
 msgid "Status"
 msgstr "Status"
@@ -6402,6 +8048,23 @@ msgstr "Sua escolha atual: aceitar."
 msgid "Sua escolha atual: recusar."
 msgstr "Sua escolha atual: recusar."
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Submissão"
+msgstr "Submissão"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Submissões"
+msgstr "Submissões"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Submissões por Dia"
+msgstr "Submissões por Dia"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Subtítulo (opcional)"
+msgstr "Subtítulo (opcional)"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Sugere antes de responder sozinha"
 msgstr "Sugere antes de responder sozinha"
@@ -6409,6 +8072,10 @@ msgstr "Sugere antes de responder sozinha"
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Sugestão"
 msgstr "Sugestão"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Tabela de variantes"
+msgstr "Tabela de variantes"
 
 #: src/components/CreateContactModal.tsx
 msgid "Tamanho da empresa"
@@ -6465,11 +8132,28 @@ msgstr "Tarefas e agenda"
 msgid "Tarefas não podem ser arrastadas no calendário. Edite na página de Tarefas."
 msgstr "Tarefas não podem ser arrastadas no calendário. Edite na página de Tarefas."
 
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Taxa"
+msgstr "Taxa"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Taxa de conversão"
+msgstr "Taxa de conversão"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Taxa de spam"
+msgstr "Taxa de spam"
+
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/CreateContactModal.tsx
 #: src/components/CreateLeadModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
 msgid "Telefone"
 msgstr "Telefone"
 
@@ -6499,6 +8183,14 @@ msgstr "Telefones mascarados: são terceiros que ainda não falaram com a empres
 msgid "Telefonia"
 msgstr "Telefonia"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Tem certeza que deseja excluir \"{name}\"? Esta ação não pode ser desfeita."
+msgstr "Tem certeza que deseja excluir \"{name}\"? Esta ação não pode ser desfeita."
+
+#: src/components/forms/FormListPage.tsx
+msgid "Tem certeza que deseja excluir \"{nomeExclusao}\"? Esta ação não pode ser desfeita e todas as configurações serão perdidas."
+msgstr "Tem certeza que deseja excluir \"{nomeExclusao}\"? Esta ação não pode ser desfeita e todas as configurações serão perdidas."
+
 #: src/components/ManageStagesModal.tsx
 msgid "Tem certeza que deseja excluir esta etapa? Leads vinculados precisarão ser movidos primeiro."
 msgstr "Tem certeza que deseja excluir esta etapa? Leads vinculados precisarão ser movidos primeiro."
@@ -6523,11 +8215,19 @@ msgstr "Tem contato vinculado?"
 msgid "Tem lead aberto"
 msgstr "Tem lead aberto"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Tema"
+msgstr "Tema"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
 msgid "Temperatura"
 msgstr "Temperatura"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Temperatura padrão"
+msgstr "Temperatura padrão"
 
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "Template «{nomeTemplate}» ({idiomaTemplate})"
@@ -6552,6 +8252,14 @@ msgstr "Templates aprovados <0>({totalTemplates})</0>"
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Templates aprovados pela Meta para números novos; cobrança por mensagem."
 msgstr "Templates aprovados pela Meta para números novos; cobrança por mensagem."
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Tempo"
+msgstr "Tempo"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Tempo de espera (segundos)"
+msgstr "Tempo de espera (segundos)"
 
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
@@ -6587,6 +8295,10 @@ msgstr "Tente ajustar os filtros ou ampliar o período."
 msgid "Tente ajustar os filtros."
 msgstr "Tente ajustar os filtros."
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Tente selecionar outro filtro de status."
+msgstr "Tente selecionar outro filtro de status."
+
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Terapeuta"
 msgstr "Terapeuta"
@@ -6599,6 +8311,10 @@ msgstr "Terminar em outro dia"
 msgid "Terminou com avisos"
 msgstr "Terminou com avisos"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Termo"
+msgstr "Termo"
+
 #: src/components/landing/Footer.tsx
 msgid "Termos"
 msgstr "Termos"
@@ -6606,6 +8322,10 @@ msgstr "Termos"
 #: src/components/billing/TermsAcceptanceBanner.tsx
 msgid "Termos aceitos"
 msgstr "Termos aceitos"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Teste A/B: <0>{experimentName}</0>"
+msgstr "Teste A/B: <0>{experimentName}</0>"
 
 #: src/components/ai/AttendantChatView.tsx
 msgid "Teste da sua IA"
@@ -6622,6 +8342,32 @@ msgstr "Teste sem risco: nada aqui chega a um cliente de verdade nem altera seus
 #: src/components/landing/featuresCatalog.ts
 msgid "Teto de gasto em reais"
 msgstr "Teto de gasto em reais"
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "Texto"
+msgstr "Texto"
+
+#: src/components/forms/builder/EmbedConfigPanel.tsx
+msgid "Texto da aba"
+msgstr "Texto da aba"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Texto de ajuda"
+msgstr "Texto de ajuda"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Texto do botão"
+msgstr "Texto do botão"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Texto do botão de envio"
+msgstr "Texto do botão de envio"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Texto do título *"
+msgstr "Texto do título *"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Texto fixo"
@@ -6703,8 +8449,16 @@ msgstr "Tirando {tirados} de {totalTelefones}…"
 
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
 msgid "Título"
 msgstr "Título"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Título (opcional)"
+msgstr "Título (opcional)"
 
 #: src/components/LeadDocuments.tsx
 msgid "Título <0>(opcional)</0>"
@@ -6715,11 +8469,24 @@ msgstr "Título <0>(opcional)</0>"
 msgid "Título <0>*</0>"
 msgstr "Título <0>*</0>"
 
+#: src/components/forms/builder/StepManager.tsx
+msgid "Título da etapa"
+msgstr "Título da etapa"
+
+#: src/components/forms/builder/StepManager.tsx
+msgid "Título da etapa {numeroEtapa}"
+msgstr "Título da etapa {numeroEtapa}"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Título do lead"
+msgstr "Título do lead"
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "Título é obrigatório"
 msgstr "Título é obrigatório"
 
 #: src/components/CampaignsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/TasksPage.tsx
 msgid "Todas"
 msgstr "Todas"
@@ -6727,6 +8494,10 @@ msgstr "Todas"
 #: src/components/AuditLogs.tsx
 msgid "Todas as ações"
 msgstr "Todas as ações"
+
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+msgid "Todas as condições"
+msgstr "Todas as condições"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Todas as conversas num lugar só, com cara de WhatsApp e memória de CRM."
@@ -6750,6 +8521,7 @@ msgstr "Todo período"
 
 #: src/components/calendar/CalendarFilters.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/TeamPage.tsx
 #: src/components/TeamPage.tsx
 #: src/components/TeamPage.tsx
@@ -6807,9 +8579,18 @@ msgid "Toque nos contatos para selecionar"
 msgstr "Toque nos contatos para selecionar"
 
 #: src/components/central/UnitsTab.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/TeamPage.tsx
 msgid "Total"
 msgstr "Total"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Total de submissões"
+msgstr "Total de submissões"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Total de Visitantes"
+msgstr "Total de Visitantes"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Tradução automática"
@@ -6888,6 +8669,10 @@ msgstr "Tudo o que a IA manda passa por uma checagem. Ela nunca confirma pagamen
 msgid "Tudo o que a tela faz, com chave e permissão por rota."
 msgstr "Tudo o que a tela faz, com chave e permissão por rota."
 
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Última atividade"
+msgstr "Última atividade"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Última atividade antes de"
 msgstr "Última atividade antes de"
@@ -6904,9 +8689,22 @@ msgstr "Última atualização"
 msgid "Últimas 24h"
 msgstr "Últimas 24h"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Últimos 30 dias"
+msgstr "Últimos 30 dias"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+msgid "Últimos 7 dias"
+msgstr "Últimos 7 dias"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Um número por linha — opcionalmente <0>telefone, nome</0>"
 msgstr "Um número por linha — opcionalmente <0>telefone, nome</0>"
+
+#: src/components/forms/experiment/ExperimentSetupModal.tsx
+msgid "Uma cópia do formulário será criada como Variante B. Edite-a separadamente."
+msgstr "Uma cópia do formulário será criada como Variante B. Edite-a separadamente."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
@@ -6935,8 +8733,19 @@ msgstr "Unidades em implantação"
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
 #: src/components/DashboardOverview.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Urgente"
 msgstr "Urgente"
+
+#: src/components/forms/builder/FieldCard.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldPalette.tsx
+msgid "URL"
+msgstr "URL"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "URL de redirecionamento (opcional)"
+msgstr "URL de redirecionamento (opcional)"
 
 #: src/components/LeadDocuments.tsx
 msgid "URL do arquivo indisponível"
@@ -6958,6 +8767,11 @@ msgstr "Usamos estes dados só para entrarmos em contato sobre o seu pedido. Vej
 msgid "Usar os nomes da agenda nos contatos que já existem"
 msgstr "Usar os nomes da agenda nos contatos que já existem"
 
+#: src/components/forms/builder/FormSettingsPanel.tsx
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Use <0>{chaveCampo}</0> para inserir valores das respostas"
+msgstr "Use <0>{chaveCampo}</0> para inserir valores das respostas"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Usuários ilimitados"
 msgstr "Usuários ilimitados"
@@ -6969,6 +8783,11 @@ msgstr "Vale a partir de {quando}, sem devolução."
 #: src/components/settings/LanguagePicker.tsx
 msgid "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
 msgstr "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Validação"
+msgstr "Validação"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Validar"
@@ -6984,6 +8803,8 @@ msgstr "valor"
 
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/forms/builder/ConditionalLogicEditor.tsx
+#: src/components/forms/builder/CrmMappingSelect.tsx
 msgid "Valor"
 msgstr "Valor"
 
@@ -6995,9 +8816,17 @@ msgstr "Valor das reservas fechadas em cada dia"
 msgid "Valor do funil"
 msgstr "Valor do funil"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Valor enviado de forma oculta"
+msgstr "Valor enviado de forma oculta"
+
 #: src/components/CloseReasonModal.tsx
 msgid "Valor Final"
 msgstr "Valor Final"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Valor fixo"
+msgstr "Valor fixo"
 
 #: src/components/central/adSpendCsv.ts
 msgid "Valor inválido \"{amountRaw}\""
@@ -7011,6 +8840,14 @@ msgstr "Valor máximo"
 msgid "Valor mínimo"
 msgstr "Valor mínimo"
 
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Valor padrão"
+msgstr "Valor padrão"
+
+#: src/components/forms/builder/FieldConfigPanel.tsx
+msgid "Valor pré-preenchido"
+msgstr "Valor pré-preenchido"
+
 #: src/components/auth/EmailEntryCard.tsx
 msgid "Vamos criar sua conta"
 msgstr "Vamos criar sua conta"
@@ -7023,9 +8860,17 @@ msgstr "Vão entrar"
 msgid "variante"
 msgstr "variante"
 
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Variante"
+msgstr "Variante"
+
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Variante {numero}"
 msgstr "Variante {numero}"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Variante vencedora: <0>{nomeVencedora}</0> — taxa de conversão: <1>{taxaVencedora}</1>"
+msgstr "Variante vencedora: <0>{nomeVencedora}</0> — taxa de conversão: <1>{taxaVencedora}</1>"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Várias empresas, um login"
@@ -7034,6 +8879,10 @@ msgstr "Várias empresas, um login"
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "Variáveis do corpo"
 msgstr "Variáveis do corpo"
+
+#: src/components/forms/builder/FormSettingsPanel.tsx
+msgid "Variaveis: <0>{chaveEmail}</0>, <1>{chaveNome}</1>"
+msgstr "Variaveis: <0>{chaveEmail}</0>, <1>{chaveNome}</1>"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "variável"
@@ -7046,6 +8895,10 @@ msgstr "Veja a conversa e o que já foi levantado antes de entrar."
 #: src/components/AuditLogs.tsx
 msgid "Veja quem fez o quê na sua organização"
 msgstr "Veja quem fez o quê na sua organização"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Vencedor declarado. Experimento encerrado."
+msgstr "Vencedor declarado. Experimento encerrado."
 
 #: src/lib/translationRules.ts
 msgid "Ver"
@@ -7063,6 +8916,10 @@ msgstr "Ver como: {rotulo}"
 msgid "Ver contatos"
 msgstr "Ver contatos"
 
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Ver dashboard"
+msgstr "Ver dashboard"
+
 #: src/lib/translationRules.ts
 msgid "Ver em {team}"
 msgstr "Ver em {team}"
@@ -7070,6 +8927,10 @@ msgstr "Ver em {team}"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Ver inválidos (amostra)"
 msgstr "Ver inválidos (amostra)"
+
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Ver lead"
+msgstr "Ver lead"
 
 #: src/components/RecentActivityWidget.tsx
 msgid "Ver mais no histórico de alterações"
@@ -7083,6 +8944,12 @@ msgstr "Ver o que foi enviado"
 #: src/lib/translationRules.ts
 msgid "Ver original"
 msgstr "Ver original"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormListPage.tsx
+msgid "Ver submissões"
+msgstr "Ver submissões"
 
 #: src/components/DashboardOverview.tsx
 msgid "Ver todas"
@@ -7130,6 +8997,11 @@ msgstr "Visão"
 msgid "Visão geral"
 msgstr "Visão geral"
 
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Visitantes"
+msgstr "Visitantes"
+
 #: src/components/TasksPage.tsx
 msgid "Visualização em lista"
 msgstr "Visualização em lista"
@@ -7137,6 +9009,18 @@ msgstr "Visualização em lista"
 #: src/components/TasksPage.tsx
 msgid "Visualização em quadro"
 msgstr "Visualização em quadro"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Visualizar"
+msgstr "Visualizar"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Visualizar versão desktop"
+msgstr "Visualizar versão desktop"
+
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Visualizar versão mobile"
+msgstr "Visualizar versão mobile"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Você define o máximo do mês e é avisado antes de chegar lá."
@@ -7202,9 +9086,15 @@ msgstr "Você pode salvar o rascunho, mas só quem tem permissão total em Campa
 msgid "Você: {previewText}"
 msgstr "Você: {previewText}"
 
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
 #: src/components/Inbox.tsx
 msgid "Voltar"
 msgstr "Voltar"
+
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Voltar ao formulário"
+msgstr "Voltar ao formulário"
 
 #: src/components/AuthPage.tsx
 msgid "Voltar ao início"
@@ -7226,9 +9116,24 @@ msgstr "Voltar para a configuração"
 msgid "Voltar para Contatos"
 msgstr "Voltar para Contatos"
 
+#: src/components/forms/FormBuilderPage.tsx
+#: src/components/forms/FormBuilderPage.tsx
+msgid "Voltar para formulários"
+msgstr "Voltar para formulários"
+
 #: src/components/inbox/ComposerView.tsx
 msgid "Voltar para mensagem ao cliente"
 msgstr "Voltar para mensagem ao cliente"
+
+#: src/components/forms/FormExperimentPage.tsx
+#: src/components/forms/FormExperimentPage.tsx
+msgid "Voltar para o construtor de formulário"
+msgstr "Voltar para o construtor de formulário"
+
+#: src/components/forms/FormAnalyticsPage.tsx
+#: src/components/forms/FormSubmissionsPage.tsx
+msgid "Voltar para o formulário"
+msgstr "Voltar para o formulário"
 
 #: src/components/auth/ForgotPasswordForm.tsx
 #: src/components/auth/ForgotPasswordForm.tsx
@@ -7247,6 +9152,7 @@ msgstr "Vou mandar o flyer do meu evento"
 msgid "Webhooks"
 msgstr "Webhooks"
 
+#: src/components/forms/builder/CrmMappingSelect.tsx
 #: src/components/landing/featuresCatalog.ts
 msgid "WhatsApp"
 msgstr "WhatsApp"

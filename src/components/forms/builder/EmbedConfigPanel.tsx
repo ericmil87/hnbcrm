@@ -2,6 +2,9 @@ import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Copy, Check, Monitor, MessageSquare, PanelRightClose, SidebarOpen } from "lucide-react";
 import { toast } from "sonner";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ── Types ────────────────────────────────────────────────────────────────────
 
@@ -30,19 +33,19 @@ const MODES: Array<{
   label: string;
   description: string;
   icon: React.ElementType;
-}> = [
-  { value: "inline", label: "Inline", description: "Incorporado na página", icon: Monitor },
-  { value: "popup", label: "Popup", description: "Janela centralizada", icon: MessageSquare },
-  { value: "slidein", label: "Slide-in", description: "Painel lateral inferior", icon: PanelRightClose },
-  { value: "sidetab", label: "Aba lateral", description: "Botão fixo na borda", icon: SidebarOpen },
-];
+}> = defineCopy(() => [
+  { value: "inline", label: tr`Inline`, description: tr`Incorporado na página`, icon: Monitor },
+  { value: "popup", label: tr`Popup`, description: tr`Janela centralizada`, icon: MessageSquare },
+  { value: "slidein", label: tr`Slide-in`, description: tr`Painel lateral inferior`, icon: PanelRightClose },
+  { value: "sidetab", label: tr`Aba lateral`, description: tr`Botão fixo na borda`, icon: SidebarOpen },
+]);
 
-const TRIGGERS: Array<{ value: TriggerType; label: string }> = [
-  { value: "click", label: "Clique" },
-  { value: "delay", label: "Tempo" },
-  { value: "scroll", label: "Scroll" },
-  { value: "exit_intent", label: "Intenção de saída" },
-];
+const TRIGGERS: Array<{ value: TriggerType; label: string }> = defineCopy(() => [
+  { value: "click", label: tr`Clique` },
+  { value: "delay", label: tr`Tempo` },
+  { value: "scroll", label: tr`Scroll` },
+  { value: "exit_intent", label: tr`Intenção de saída` },
+]);
 
 // ── Snippet generator ────────────────────────────────────────────────────────
 
@@ -82,6 +85,7 @@ function generateSnippet(config: EmbedConfig, slug: string, siteUrl: string): st
   }
 
   if ((config.mode === "popup" || config.mode === "slidein") && config.trigger === "click") {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     lines.push(`<button data-hnbcrm-open="${slug}">Abrir formulário</button>`);
   }
 
@@ -99,6 +103,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
     delay: 5,
     scrollPercent: 50,
     suppressDays: 7,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
     tabLabel: "Fale Conosco",
     tabPosition: "right",
   });
@@ -114,10 +119,10 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
     try {
       await navigator.clipboard.writeText(snippet);
       setCopied(true);
-      toast.success("Código copiado!");
+      toast.success(tr`Código copiado!`);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar");
+      toast.error(tr`Não foi possível copiar`);
     }
   }
 
@@ -129,7 +134,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       {/* Mode selector */}
       <div>
         <label className="block text-[13px] font-medium text-text-secondary mb-2">
-          Modo de exibição
+          <Trans>Modo de exibição</Trans>
         </label>
         <div className="grid grid-cols-2 gap-2">
           {MODES.map(({ value, label, description, icon: Icon }) => (
@@ -156,7 +161,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       {showTrigger && (
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-2">
-            Gatilho
+            <Trans>Gatilho</Trans>
           </label>
           <div className="flex gap-1 p-1 rounded-lg bg-surface-sunken border border-border">
             {TRIGGERS.map((t) => (
@@ -182,7 +187,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       {showTrigger && config.trigger === "delay" && (
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Tempo de espera (segundos)
+            <Trans>Tempo de espera (segundos)</Trans>
           </label>
           <input
             type="number"
@@ -203,7 +208,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       {showTrigger && config.trigger === "scroll" && (
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Porcentagem de scroll
+            <Trans>Porcentagem de scroll</Trans>
           </label>
           <input
             type="number"
@@ -225,7 +230,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       {(showTrigger || showTabConfig) && (
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-            Dias de supressão
+            <Trans>Dias de supressão</Trans>
           </label>
           <input
             type="number"
@@ -241,7 +246,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
             )}
           />
           <p className="mt-1 text-[12px] text-text-muted">
-            Após fechar ou enviar, o formulário não reaparecerá por este período
+            <Trans>Após fechar ou enviar, o formulário não reaparecerá por este período</Trans>
           </p>
         </div>
       )}
@@ -251,13 +256,13 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
         <>
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Texto da aba
+              <Trans>Texto da aba</Trans>
             </label>
             <input
               type="text"
               value={config.tabLabel}
               onChange={(e) => update({ tabLabel: e.target.value })}
-              placeholder="Fale Conosco"
+              placeholder={tr`Fale Conosco`}
               className={cn(
                 "w-full bg-surface-raised border border-border-strong rounded-field",
                 "px-3.5 py-2.5 text-base md:text-sm text-text-primary placeholder:text-text-muted",
@@ -269,7 +274,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
 
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-2">
-              Posicao da aba
+              <Trans>Posicao da aba</Trans>
             </label>
             <div className="flex gap-1 p-1 rounded-lg bg-surface-sunken border border-border">
               {(["left", "right"] as const).map((pos) => (
@@ -284,7 +289,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
                       : "text-text-secondary hover:text-text-primary"
                   )}
                 >
-                  {pos === "left" ? "Esquerda" : "Direita"}
+                  {pos === "left" ? tr`Esquerda` : tr`Direita`}
                 </button>
               ))}
             </div>
@@ -296,7 +301,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
       <div>
         <div className="flex items-center justify-between mb-2">
           <label className="text-[13px] font-medium text-text-secondary">
-            Código de incorporação
+            <Trans>Código de incorporação</Trans>
           </label>
           <button
             onClick={handleCopy}
@@ -309,7 +314,7 @@ export function EmbedConfigPanel({ slug, siteUrl }: EmbedConfigPanelProps) {
             )}
           >
             {copied ? <Check size={12} /> : <Copy size={12} />}
-            {copied ? "Copiado!" : "Copiar"}
+            {copied ? tr`Copiado!` : tr`Copiar`}
           </button>
         </div>
         <pre

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -218,9 +220,9 @@ export function CopilotFab({ onOpen, hidden = false }: CopilotFabProps) {
         pos.side === "right" ? "before:-left-3" : "before:-right-3",
         dragging ? "cursor-grabbing scale-105" : "cursor-pointer transition-transform duration-200",
       )}
-      aria-label="Abrir Copiloto"
-      aria-description="Arraste para reposicionar"
-      title="Copiloto — arraste para reposicionar"
+      aria-label={t`Abrir Copiloto`}
+      aria-description={t`Arraste para reposicionar`}
+      title={t`Copiloto — arraste para reposicionar`}
     >
       <Sparkles size={isMobile ? 20 : 22} />
     </button>

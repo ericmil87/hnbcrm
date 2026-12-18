@@ -15,6 +15,9 @@ import {
   AlertTriangle,
   ExternalLink,
 } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -69,7 +72,7 @@ function Sparkline({ data }: SparklineProps) {
   if (data.length === 0) {
     return (
       <div className="flex items-center justify-center h-[120px] text-text-muted text-sm">
-        Sem dados para exibir
+        <Trans>Sem dados para exibir</Trans>
       </div>
     );
   }
@@ -115,7 +118,7 @@ function Sparkline({ data }: SparklineProps) {
         preserveAspectRatio="none"
         className="w-full"
         style={{ height: 120 }}
-        aria-label="Gráfico de submissões diárias nos últimos 30 dias"
+        aria-label={t`Gráfico de submissões diárias nos últimos 30 dias`}
         role="img"
       >
         <defs>
@@ -242,7 +245,7 @@ function UtmBarList({ items, total }: UtmBarListProps) {
   if (items.length === 0) {
     return (
       <div className="flex items-center justify-center py-8 text-text-muted text-sm">
-        Sem dados para esta dimensão
+        <Trans>Sem dados para esta dimensão</Trans>
       </div>
     );
   }
@@ -288,13 +291,13 @@ function UtmBarList({ items, total }: UtmBarListProps) {
 
 // ── UTM Tabbed Section ───────────────────────────────────────────────────────
 
-const UTM_TABS = [
-  { key: "source", label: "Fonte" },
-  { key: "medium", label: "Mídia" },
-  { key: "campaign", label: "Campanha" },
-  { key: "content", label: "Conteúdo" },
-  { key: "term", label: "Termo" },
-] as const;
+const UTM_TABS = defineCopy(() => [
+  { key: "source", label: t`Fonte` },
+  { key: "medium", label: t`Mídia` },
+  { key: "campaign", label: t`Campanha` },
+  { key: "content", label: t`Conteúdo` },
+  { key: "term", label: t`Termo` },
+] as const);
 
 type UtmTabKey = (typeof UTM_TABS)[number]["key"];
 
@@ -325,14 +328,14 @@ function UtmTabbedSection({ analytics }: UtmTabbedSectionProps) {
   return (
     <section
       className="bg-surface-raised border border-border rounded-card overflow-hidden"
-      aria-label="Parâmetros UTM"
+      aria-label={t`Parâmetros UTM`}
     >
       <div className="px-4 py-3 md:px-5 md:py-4 border-b border-border">
         <h2 className="text-sm font-semibold text-text-primary">
-          Parâmetros UTM
+          <Trans>Parâmetros UTM</Trans>
         </h2>
         <p className="text-xs text-text-muted mt-0.5">
-          Detalhamento por dimensão de tráfego
+          <Trans>Detalhamento por dimensão de tráfego</Trans>
         </p>
       </div>
 
@@ -405,10 +408,10 @@ function EmptyAnalytics({ formId }: { formId: string }) {
         <BarChart3 size={28} className="text-text-muted" />
       </div>
       <h2 className="text-base font-semibold text-text-primary mb-1">
-        Sem dados de analítica ainda
+        <Trans>Sem dados de analítica ainda</Trans>
       </h2>
       <p className="text-sm text-text-secondary max-w-xs mb-6">
-        As métricas aparecerão aqui quando o formulário receber suas primeiras submissões.
+        <Trans>As métricas aparecerão aqui quando o formulário receber suas primeiras submissões.</Trans>
       </p>
       <Link
         to={`/app/formularios/${formId}/submissoes`}
@@ -420,7 +423,7 @@ function EmptyAnalytics({ formId }: { formId: string }) {
         )}
       >
         <ExternalLink size={16} />
-        Ver submissões
+        <Trans>Ver submissões</Trans>
       </Link>
     </div>
   );
@@ -454,7 +457,7 @@ export function FormAnalyticsPage() {
   if (!typedFormId) {
     return (
       <main className="min-h-screen bg-surface-base flex items-center justify-center">
-        <p className="text-text-muted text-sm">Formulário não encontrado.</p>
+        <p className="text-text-muted text-sm"><Trans>Formulário não encontrado.</Trans></p>
       </main>
     );
   }
@@ -464,6 +467,8 @@ export function FormAnalyticsPage() {
 
   const spamRateHigh =
     analytics && typeof analytics.spamRate === "number" && analytics.spamRate > 5;
+
+  const ultimos30Formatados = analytics ? formatNumber(analytics.last30Days) : "0";
 
   return (
     <main className="min-h-screen bg-surface-base">
@@ -475,11 +480,11 @@ export function FormAnalyticsPage() {
             variant="ghost"
             size="sm"
             onClick={() => navigate(`/app/formularios/${typedFormId}`)}
-            aria-label="Voltar para o formulário"
+            aria-label={t`Voltar para o formulário`}
             className="shrink-0 mt-0.5"
           >
             <ArrowLeft size={18} />
-            <span className="hidden sm:inline">Voltar</span>
+            <span className="hidden sm:inline"><Trans>Voltar</Trans></span>
           </Button>
 
           <div className="flex-1 min-w-0">
@@ -487,10 +492,10 @@ export function FormAnalyticsPage() {
               <div className="h-6 w-40 bg-surface-raised rounded animate-pulse" />
             ) : (
               <h1 className="text-lg font-bold text-text-primary md:text-xl leading-tight truncate">
-                {form?.name ?? "Formulário"}
+                {form?.name ?? t`Formulário`}
               </h1>
             )}
-            <p className="text-sm text-text-muted mt-0.5">Analítica</p>
+            <p className="text-sm text-text-muted mt-0.5"><Trans>Analítica</Trans></p>
           </div>
 
           <Link
@@ -503,8 +508,8 @@ export function FormAnalyticsPage() {
             )}
           >
             <ExternalLink size={15} />
-            <span className="hidden sm:inline">Ver submissões</span>
-            <span className="sm:hidden">Submissões</span>
+            <span className="hidden sm:inline"><Trans>Ver submissões</Trans></span>
+            <span className="sm:hidden"><Trans>Submissões</Trans></span>
           </Link>
         </header>
 
@@ -522,32 +527,32 @@ export function FormAnalyticsPage() {
 
             {/* Summary cards — 2-col mobile, 4-col desktop */}
             <section
-              aria-label="Resumo de submissões"
+              aria-label={t`Resumo de submissões`}
               className="grid grid-cols-2 gap-3 lg:grid-cols-4"
             >
               <SummaryCard
-                label="Total de submissões"
+                label={t`Total de submissões`}
                 value={formatNumber(analytics.total)}
                 valueClassName="text-brand-400"
               />
               <SummaryCard
-                label="Últimos 7 dias"
+                label={t`Últimos 7 dias`}
                 value={formatNumber(analytics.last7Days)}
               />
               <SummaryCard
-                label="Últimos 30 dias"
+                label={t`Últimos 30 dias`}
                 value={formatNumber(analytics.last30Days)}
               />
               <SummaryCard
-                label="Taxa de spam"
+                label={t`Taxa de spam`}
                 value={formatPercent(analytics.spamRate)}
                 valueClassName={
                   spamRateHigh ? "text-semantic-error" : "text-semantic-success"
                 }
                 sub={
                   spamRateHigh
-                    ? "Acima de 5% — considere reforçar a proteção"
-                    : "Dentro do limite normal"
+                    ? t`Acima de 5% — considere reforçar a proteção`
+                    : t`Dentro do limite normal`
                 }
               />
             </section>
@@ -556,20 +561,20 @@ export function FormAnalyticsPage() {
             {analytics.dailySubmissions.length > 0 && (
               <section
                 className="bg-surface-raised border border-border rounded-card p-4 md:p-5"
-                aria-label="Gráfico de submissões diárias"
+                aria-label={t`Gráfico de submissões diárias`}
               >
                 <div className="flex items-center justify-between mb-4">
                   <div>
                     <h2 className="text-sm font-semibold text-text-primary flex items-center gap-2">
                       <TrendingUp size={16} className="text-brand-400" />
-                      Submissões por Dia
+                      <Trans>Submissões por Dia</Trans>
                     </h2>
                     <p className="text-xs text-text-muted mt-0.5">
-                      Últimos 30 dias
+                      <Trans>Últimos 30 dias</Trans>
                     </p>
                   </div>
                   <span className="text-xs text-text-muted tabular-nums">
-                    {formatNumber(analytics.last30Days)} submissões
+                    <Trans>{ultimos30Formatados} submissões</Trans>
                   </span>
                 </div>
 
@@ -578,34 +583,34 @@ export function FormAnalyticsPage() {
             )}
 
             {/* Status breakdown */}
-            <section aria-label="Detalhamento por status">
+            <section aria-label={t`Detalhamento por status`}>
               <h2 className="text-sm font-semibold text-text-secondary mb-3 uppercase tracking-wide">
-                Detalhamento por Status
+                <Trans>Detalhamento por Status</Trans>
               </h2>
               <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
                 <StatusBreakdownCard
                   icon={<BarChart3 size={18} className="text-semantic-success" />}
-                  label="Processadas"
+                  label={t`Processadas`}
                   count={analytics.processed}
                   total={analytics.total}
                   badgeVariant="success"
-                  badgeLabel="Processada"
+                  badgeLabel={t`Processada`}
                 />
                 <StatusBreakdownCard
                   icon={<Shield size={18} className="text-semantic-warning" />}
-                  label="Spam"
+                  label={t`Spam`}
                   count={analytics.spam}
                   total={analytics.total}
                   badgeVariant="warning"
-                  badgeLabel="Spam"
+                  badgeLabel={t`Spam`}
                 />
                 <StatusBreakdownCard
                   icon={<AlertTriangle size={18} className="text-semantic-error" />}
-                  label="Erros"
+                  label={t`Erros`}
                   count={analytics.error}
                   total={analytics.total}
                   badgeVariant="error"
-                  badgeLabel="Erro"
+                  badgeLabel={t`Erro`}
                 />
               </div>
             </section>

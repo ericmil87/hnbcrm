@@ -16,6 +16,9 @@ import {
   Minus,
 } from "lucide-react";
 import type { FormField } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface FieldPaletteProps {
   onAddField: (type: FormField["type"]) => void;
@@ -27,25 +30,25 @@ interface FieldTypeEntry {
   icon: React.ElementType;
 }
 
-const INPUT_FIELD_TYPES: FieldTypeEntry[] = [
-  { type: "text", label: "Texto", icon: Type },
-  { type: "email", label: "E-mail", icon: Mail },
-  { type: "phone", label: "Telefone", icon: Phone },
-  { type: "number", label: "Número", icon: Hash },
-  { type: "select", label: "Seleção", icon: ChevronDown },
-  { type: "textarea", label: "Área de Texto", icon: AlignLeft },
-  { type: "checkbox", label: "Checkbox", icon: CheckSquare },
-  { type: "date", label: "Data", icon: Calendar },
-  { type: "radio", label: "Radio", icon: CircleDot },
-  { type: "url", label: "URL", icon: Link },
-  { type: "hidden", label: "Oculto", icon: EyeOff },
-  { type: "rating", label: "Avaliação", icon: Star },
-];
+const INPUT_FIELD_TYPES: FieldTypeEntry[] = defineCopy(() => [
+  { type: "text", label: t`Texto`, icon: Type },
+  { type: "email", label: t`E-mail`, icon: Mail },
+  { type: "phone", label: t`Telefone`, icon: Phone },
+  { type: "number", label: t`Número`, icon: Hash },
+  { type: "select", label: t`Seleção`, icon: ChevronDown },
+  { type: "textarea", label: t`Área de Texto`, icon: AlignLeft },
+  { type: "checkbox", label: t`Checkbox`, icon: CheckSquare },
+  { type: "date", label: t`Data`, icon: Calendar },
+  { type: "radio", label: t`Radio`, icon: CircleDot },
+  { type: "url", label: t`URL`, icon: Link },
+  { type: "hidden", label: t`Oculto`, icon: EyeOff },
+  { type: "rating", label: t`Avaliação`, icon: Star },
+]);
 
-const LAYOUT_FIELD_TYPES: FieldTypeEntry[] = [
-  { type: "heading", label: "Título", icon: Heading },
-  { type: "divider", label: "Divisor", icon: Minus },
-];
+const LAYOUT_FIELD_TYPES: FieldTypeEntry[] = defineCopy(() => [
+  { type: "heading", label: t`Título`, icon: Heading },
+  { type: "divider", label: t`Divisor`, icon: Minus },
+]);
 
 function FieldTypeButton({
   type,
@@ -57,7 +60,7 @@ function FieldTypeButton({
     <button
       key={type}
       onClick={() => onAddField(type)}
-      aria-label={`Adicionar campo ${label}`}
+      aria-label={t`Adicionar campo ${label}`}
       className={cn(
         "flex flex-col items-center justify-center gap-1.5",
         "min-h-[56px] px-2 py-3 rounded-lg",
@@ -81,7 +84,7 @@ export function FieldPalette({ onAddField }: FieldPaletteProps) {
       {/* Campos de Entrada */}
       <div>
         <p className="text-caption font-semibold text-text-muted uppercase tracking-wide mb-2">
-          Campos de Entrada
+          <Trans>Campos de Entrada</Trans>
         </p>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           {INPUT_FIELD_TYPES.map((entry) => (
@@ -93,7 +96,7 @@ export function FieldPalette({ onAddField }: FieldPaletteProps) {
       {/* Layout */}
       <div>
         <p className="text-caption font-semibold text-text-muted uppercase tracking-wide mb-2">
-          Layout
+          <Trans>Layout</Trans>
         </p>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
           {LAYOUT_FIELD_TYPES.map((entry) => (
