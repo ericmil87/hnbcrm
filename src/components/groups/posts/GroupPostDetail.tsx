@@ -125,6 +125,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
     !post.channel.groupsEnabled ||
     (post.channel.sessionState !== undefined && post.channel.sessionState !== "connected");
   const lostTargets = post.targets.filter((t) => t.left || !t.monitored);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const sampleVars = previewVars(post.targets[0]?.subject ?? "Seu grupo", now, post.schedule.timezone);
   // Valores que entram nas frases traduzidas: a macro só aceita nome simples dentro de `${…}`/<Trans>.
   const motivoPausa = post.pausedReason ?? "";

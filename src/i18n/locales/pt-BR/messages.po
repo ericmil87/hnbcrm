@@ -10107,6 +10107,7 @@ msgid "Devolvendo…"
 msgstr "Devolvendo…"
 
 #: src/components/HandoffQueue.tsx
+#: src/components/handoffs/HandoffPeekSlideOver.tsx
 #: src/components/inbox/AiDraftCard.tsx
 #: src/components/inbox/useConversationAiControls.tsx
 msgid "Devolver"
@@ -12317,6 +12318,8 @@ msgstr "etapa"
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/forms/builder/FormSettingsPanel.tsx
 #: src/components/inbox/InboxMoreFilters.tsx
+#: src/components/inbox/InboxStageFilter.tsx
+#: src/components/inbox/InboxStageFilter.tsx
 #: src/components/inbox/NewConversationModal.tsx
 #: src/components/leads/LeadsListView.tsx
 #: src/lib/auditUtils.ts
@@ -12377,6 +12380,10 @@ msgstr "Etapas da configuração"
 #: src/components/settings/ImportWizard.tsx
 msgid "Etapas da importação"
 msgstr "Etapas da importação"
+
+#: src/components/inbox/InboxStageFilter.tsx
+msgid "Etapas de {boardName}"
+msgstr "Etapas de {boardName}"
 
 #: src/components/forms/builder/StepManager.tsx
 msgid "Etapas do formulário"
