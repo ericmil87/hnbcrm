@@ -1,5 +1,7 @@
 // Mensagens do Instagram/Messenger que não são texto/mídia comum (Meta Messaging F2).
 // Puro: descreve o que mostrar a partir de `metadata`; quem desenha é MetaSpecialCard.
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type Meta = Record<string, any> | null | undefined;
 
@@ -48,33 +50,33 @@ export function describeMetaCard(metadata: Meta): MetaCardInfo | null {
   const linkTitle = text(link?.title);
   switch (t) {
     case "story_mention":
-      return { kind: "story_mention", icon: "story", title: "Mencionou você em um story", expiredFallback: "Story expirado" };
+      return { kind: "story_mention", icon: "story", title: tr`Mencionou você em um story`, expiredFallback: tr`Story expirado` };
     case "ig_post":
       return {
         kind: "ig_post",
         icon: "post",
-        title: "Compartilhou um post",
+        title: tr`Compartilhou um post`,
         subtitle: linkTitle,
-        action: href ? { label: "Abrir no Instagram", href } : undefined,
+        action: href ? { label: tr`Abrir no Instagram`, href } : undefined,
       };
     case "ig_reel":
       return {
         kind: "ig_reel",
         icon: "reel",
-        title: "Compartilhou um reel",
+        title: tr`Compartilhou um reel`,
         subtitle: linkTitle,
-        action: href ? { label: "Abrir no Instagram", href } : undefined,
+        action: href ? { label: tr`Abrir no Instagram`, href } : undefined,
       };
     case "like_heart":
-      return { kind: "like_heart", icon: "heart", title: "Curtiu" };
+      return { kind: "like_heart", icon: "heart", title: tr`Curtiu` };
     case "sticker":
-      return { kind: "sticker", icon: "sticker", title: "Sticker" };
+      return { kind: "sticker", icon: "sticker", title: tr`Sticker` };
     default:
       return {
         kind: "fallback",
         icon: "link",
-        title: linkTitle ?? "Conteúdo compartilhado",
-        action: href ? { label: "Abrir link", href } : undefined,
+        title: linkTitle ?? tr`Conteúdo compartilhado`,
+        action: href ? { label: tr`Abrir link`, href } : undefined,
       };
   }
 }
@@ -89,13 +91,13 @@ export function describeStoryReply(metadata: Meta): StoryReplyInfo | null {
   return { href: safeExternalUrl(sr.url) };
 }
 
-const UNAVAILABLE_REASONS: Record<string, string> = {
-  expired: "expirou antes de baixar",
-  too_large: "arquivo grande demais",
-  mime: "formato não suportado",
-  quota: "limite de armazenamento atingido",
-  error: "falha ao baixar",
-};
+const UNAVAILABLE_REASONS: Record<string, string> = defineCopy(() => ({
+  expired: tr`expirou antes de baixar`,
+  too_large: tr`arquivo grande demais`,
+  mime: tr`formato não suportado`,
+  quota: tr`limite de armazenamento atingido`,
+  error: tr`falha ao baixar`,
+}));
 
 /** Frase detalhada do backend, para tooltip. */
 export function mediaUnavailableDetail(metadata: Meta): string | null {
@@ -107,13 +109,14 @@ export function mediaUnavailableLabel(metadata: Meta): string | null {
   const v = metadata?.mediaUnavailable;
   if (!v) return null;
   const reason = typeof v === "string" ? UNAVAILABLE_REASONS[v] : undefined;
-  return reason ? `Mídia indisponível (${reason})` : "Mídia indisponível";
+  return reason ? tr`Mídia indisponível (${reason})` : tr`Mídia indisponível`;
 }
 
 export function isDeletedByCustomer(metadata: Meta): boolean {
   return metadata?.deletedByCustomer === true;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const DELETED_BY_CUSTOMER_LABEL = "Mensagem apagada pelo cliente";
 
 export interface EditVersion {

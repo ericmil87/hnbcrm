@@ -1,6 +1,9 @@
 // Cópias PT-BR e estados da conexão Instagram / Messenger (Meta Messaging).
 // Puro: sem React, sem Convex.
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const STANDARD_ACCESS_NOTICE =
   "Por enquanto este canal só funciona para contas em que o HNBCRM tem papel de teste. Fale com o suporte para liberar a sua.";
 
@@ -9,6 +12,7 @@ export const DEFAULT_APP_HINT =
 
 export const MODULE_OFF_CONFIRMATION =
   "Mensagens recebidas enquanto o módulo estiver desligado não entram no HNBCRM.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export type MetaReturnKind = "success" | "info" | "error";
 
@@ -17,34 +21,34 @@ export interface MetaReturnMessage {
   text: string;
 }
 
-const MESSAGES: Record<string, MetaReturnMessage> = {
-  ok: { kind: "success", text: "Conta conectada com sucesso." },
-  cancelado: { kind: "info", text: "Conexão cancelada. Nada foi alterado." },
-  expirado: { kind: "error", text: "A conexão expirou. Tente conectar novamente." },
-  conta_em_uso: { kind: "error", text: "Esta conta já está conectada a outra organização." },
+const MESSAGES: Record<string, MetaReturnMessage> = defineCopy(() => ({
+  ok: { kind: "success", text: t`Conta conectada com sucesso.` },
+  cancelado: { kind: "info", text: t`Conexão cancelada. Nada foi alterado.` },
+  expirado: { kind: "error", text: t`A conexão expirou. Tente conectar novamente.` },
+  conta_em_uso: { kind: "error", text: t`Esta conta já está conectada a outra organização.` },
   sem_permissao: {
     kind: "error",
-    text: "Algumas permissões não foram concedidas. Conecte novamente e aceite todas as permissões solicitadas.",
+    text: t`Algumas permissões não foram concedidas. Conecte novamente e aceite todas as permissões solicitadas.`,
   },
   sem_pagina: {
     kind: "error",
-    text: "Nenhuma Página do Facebook com permissão de mensagens foi encontrada. É preciso ter uma Página com a conta do Instagram vinculada.",
+    text: t`Nenhuma Página do Facebook com permissão de mensagens foi encontrada. É preciso ter uma Página com a conta do Instagram vinculada.`,
   },
   sem_papel: { kind: "error", text: STANDARD_ACCESS_NOTICE },
   modulo_off: {
     kind: "error",
-    text: "Ative o módulo \"Mais canais: Instagram e Facebook Messenger\" antes de conectar.",
+    text: t`Ative o módulo "Mais canais: Instagram e Facebook Messenger" antes de conectar.`,
   },
   falha_meta: {
     kind: "error",
-    text: "Não foi possível concluir a conexão com a Meta. Tente novamente em instantes.",
+    text: t`Não foi possível concluir a conexão com a Meta. Tente novamente em instantes.`,
   },
-};
+}));
 
-const FALLBACK: MetaReturnMessage = {
+const FALLBACK: MetaReturnMessage = defineCopy(() => ({
   kind: "error",
-  text: "Não foi possível conectar a conta. Tente novamente.",
-};
+  text: t`Não foi possível conectar a conta. Tente novamente.`,
+}));
 
 /**
  * Mensagem do código `?meta=` / `{ok:false, code}`. `selecionar` não tem
@@ -53,7 +57,7 @@ const FALLBACK: MetaReturnMessage = {
  */
 export function metaReturnMessage(code: string, reconnecting = false): MetaReturnMessage | null {
   if (code === "selecionar") return null;
-  if (code === "ok" && reconnecting) return { kind: "success", text: "Conexão renovada." };
+  if (code === "ok" && reconnecting) return { kind: "success", text: t`Conexão renovada.` };
   return MESSAGES[code] ?? FALLBACK;
 }
 
@@ -75,23 +79,25 @@ export interface MetaConnectionState {
 
 /** Estado exibido no card do canal Meta. */
 export function metaConnectionState(c: MetaConnectionStateInput): MetaConnectionState {
-  if (c.metaAuthState === "revoked") return { label: "Desconectado", variant: "error" };
-  if (c.metaAuthState === "reauth_required") return { label: "Precisa reconectar", variant: "warning" };
-  if (c.disabledByModuleAt != null) return { label: "Desativado pelo módulo", variant: "default" };
-  if (c.metaSubscribed === false) return { label: "Conexão incompleta", variant: "warning" };
-  if (c.metaAuthState === "ok") return { label: "Conectado", variant: "success" };
-  return { label: "Desconectado", variant: "default" };
+  if (c.metaAuthState === "revoked") return { label: t`Desconectado`, variant: "error" };
+  if (c.metaAuthState === "reauth_required") return { label: t`Precisa reconectar`, variant: "warning" };
+  if (c.disabledByModuleAt != null) return { label: t`Desativado pelo módulo`, variant: "default" };
+  if (c.metaSubscribed === false) return { label: t`Conexão incompleta`, variant: "warning" };
+  if (c.metaAuthState === "ok") return { label: t`Conectado`, variant: "success" };
+  return { label: t`Desconectado`, variant: "default" };
 }
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const REAUTH_DEFAULT_DETAIL =
   "A Meta invalidou a credencial: senha trocada, app revogado ou papel perdido.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
-const AUTH_DETAIL_TEXT: Record<string, string> = {
-  data_access_expiring: "O acesso aos dados desta conta está perto de expirar.",
+const AUTH_DETAIL_TEXT: Record<string, string> = defineCopy(() => ({
+  data_access_expiring: t`O acesso aos dados desta conta está perto de expirar.`,
   token_invalid: REAUTH_DEFAULT_DETAIL,
-};
+}));
 
 /** Texto humano do `metaAuthDetail`; detalhe desconhecido cai na explicação padrão. */
 export function humanizeAuthDetail(detail: string | null | undefined): string {
@@ -117,10 +123,14 @@ export function expiringDays(c: MetaConnectionStateInput, now: number): number |
 export function verifiedAgoLabel(ts: number | null | undefined, now: number): string | null {
   if (ts == null) return null;
   const min = Math.max(0, Math.round((now - ts) / 60_000));
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (min < 1) return "Verificado agora";
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (min < 60) return `Verificado há ${min}min`;
   const h = Math.round(min / 60);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (h < 24) return `Verificado há ${h}h`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return `Verificado há ${Math.round(h / 24)}d`;
 }
 
@@ -137,12 +147,12 @@ export interface MetaCardView {
 /** Ação principal e faixa de aviso do card, por estado da conexão. */
 export function metaCardView(c: MetaConnectionStateInput, now: number): MetaCardView {
   if (c.metaAuthState === "revoked") {
-    return { action: "reconnect", actionLabel: "Conectar de novo", notice: null };
+    return { action: "reconnect", actionLabel: t`Conectar de novo`, notice: null };
   }
   if (c.metaAuthState === "reauth_required") {
     return {
       action: "reconnect",
-      actionLabel: "Reconectar",
+      actionLabel: t`Reconectar`,
       notice: { tone: "warning", text: humanizeAuthDetail(c.metaAuthDetail) },
     };
   }
@@ -150,10 +160,10 @@ export function metaCardView(c: MetaConnectionStateInput, now: number): MetaCard
   if (c.metaSubscribed === false) {
     return {
       action: "complete",
-      actionLabel: "Concluir conexão",
+      actionLabel: t`Concluir conexão`,
       notice: {
         tone: "warning",
-        text: "A conexão não foi concluída e as mensagens ainda não chegam. Conclua para ativar o recebimento.",
+        text: t`A conexão não foi concluída e as mensagens ainda não chegam. Conclua para ativar o recebimento.`,
       },
     };
   }
@@ -161,13 +171,15 @@ export function metaCardView(c: MetaConnectionStateInput, now: number): MetaCard
   if (days != null) {
     return {
       action: "reconnect",
-      actionLabel: "Reconectar",
+      actionLabel: t`Reconectar`,
       notice: {
         tone: "warning",
         text:
           days <= 0
-            ? "Acesso expira hoje. Reconecte para manter."
-            : `Acesso expira em ${days} ${days === 1 ? "dia" : "dias"}. Reconecte para manter.`,
+            ? t`Acesso expira hoje. Reconecte para manter.`
+            : days === 1
+              ? t`Acesso expira em ${days} dia. Reconecte para manter.`
+              : t`Acesso expira em ${days} dias. Reconecte para manter.`,
       },
     };
   }
@@ -240,21 +252,24 @@ export const safeSession = {
   },
 };
 
-const COMPLETE_MESSAGES: Record<string, string> = {
-  reauth_required: "A Meta recusou a autorização. Reconecte a conta.",
-  desconectada: "Esta conexão foi desconectada. Conecte de novo.",
-  sem_pagina: "A Página desta conexão não está mais acessível pela sua conta da Meta.",
-};
+const COMPLETE_MESSAGES: Record<string, string> = defineCopy(() => ({
+  reauth_required: t`A Meta recusou a autorização. Reconecte a conta.`,
+  desconectada: t`Esta conexão foi desconectada. Conecte de novo.`,
+  sem_pagina: t`A Página desta conexão não está mais acessível pela sua conta da Meta.`,
+}));
 
 /** Mensagem do código devolvido por completeMetaConnection; desconhecido cai no genérico. */
 export function completeConnectionMessage(code: string | undefined): string {
   if (code && COMPLETE_MESSAGES[code]) return COMPLETE_MESSAGES[code];
-  return "Não foi possível concluir a conexão com a Meta. Tente novamente em instantes.";
+  return t`Não foi possível concluir a conexão com a Meta. Tente novamente em instantes.`;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const FINALIZE_FAILED_TEXT = "Não foi possível concluir a conexão. Tente de novo.";
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const FINALIZE_WRONG_ORG_HINT =
   "Troque para a organização em que você iniciou a conexão e tente de novo.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export interface FinalizeMetaResult {
   code: string;
@@ -295,6 +310,8 @@ export function hasConversationsCount(error: unknown): number | null {
 /** Texto do diálogo de exclusão de canal com histórico. */
 export function deleteWithHistoryText(conversations: number): string {
   const one = conversations === 1;
-  const noun = one ? "1 conversa" : `${conversations} conversas`;
-  return `Este canal tem ${noun}. ${one ? "Ela continua visível" : "Elas continuam visíveis"} em Conversas, mas não será possível responder por ${one ? "ela" : "elas"} até conectar esta conta de novo (a reconexão religa as conversas). Para só pausar, use Desconectar.`;
+  if (one) {
+    return t`Este canal tem 1 conversa. Ela continua visível em Conversas, mas não será possível responder por ela até conectar esta conta de novo (a reconexão religa as conversas). Para só pausar, use Desconectar.`;
+  }
+  return t`Este canal tem ${conversations} conversas. Elas continuam visíveis em Conversas, mas não será possível responder por elas até conectar esta conta de novo (a reconexão religa as conversas). Para só pausar, use Desconectar.`;
 }

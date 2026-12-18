@@ -12,6 +12,8 @@ import {
   type PersonaTextForm,
   type ScheduleForm,
 } from "./attendantConfig";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Modelo puro do assistente de configuração inicial (v2): ordem dos passos,
 // retomada, regras de avanço, disponibilidade por capacidade do servidor e o
@@ -40,24 +42,26 @@ export interface WizardStepDef {
   skippable: boolean;
 }
 
-export const WIZARD_STEPS: ReadonlyArray<WizardStepDef> = [
-  { id: "business", label: "Seu negócio", skippable: false },
-  { id: "funnel", label: "Seu funil", skippable: true },
-  { id: "whatsapp", label: "Conectar WhatsApp", skippable: true },
-  { id: "attendant", label: "Atendente IA", skippable: true },
-  { id: "test", label: "Teste", skippable: true },
-  { id: "extras", label: "Extras", skippable: true },
-  { id: "team", label: "Equipe", skippable: true },
-  { id: "done", label: "Pronto", skippable: false },
-];
+export const WIZARD_STEPS: ReadonlyArray<WizardStepDef> = defineCopy(() => [
+  { id: "business", label: t`Seu negócio`, skippable: false },
+  { id: "funnel", label: t`Seu funil`, skippable: true },
+  { id: "whatsapp", label: t`Conectar WhatsApp`, skippable: true },
+  { id: "attendant", label: t`Atendente IA`, skippable: true },
+  { id: "test", label: t`Teste`, skippable: true },
+  { id: "extras", label: t`Extras`, skippable: true },
+  { id: "team", label: t`Equipe`, skippable: true },
+  { id: "done", label: t`Pronto`, skippable: false },
+]);
 
 export const WIZARD_VERSION = 2;
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const NO_EMAIL_NOTICE = "Para conectar o WhatsApp e ligar a IA, entre com e-mail e senha.";
 export const NO_BRIDGE_NOTICE =
   "A conexão rápida do WhatsApp ainda não está disponível neste servidor. Você pode pular e conectar depois em Configurações › WhatsApp e canais.";
 export const NO_LLM_NOTICE = "A IA ainda não está disponível neste servidor.";
 export const FUNNEL_WITH_LEADS_NOTICE = "Seu funil atual tem contatos, criamos um novo ao lado.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** Rota do assistente; `?passo=` é a fonte de verdade do passo aberto (links do Painel). */
 export const WIZARD_STEP_PARAM = "passo";
@@ -137,11 +141,11 @@ export function previousStepId(current: WizardStepId, status?: StatusLike): Wiza
 
 export type BusinessTone = "formal" | "amigavel" | "descontraido";
 
-export const TONE_OPTIONS: ReadonlyArray<{ value: BusinessTone; label: string }> = [
-  { value: "formal", label: "Formal" },
-  { value: "amigavel", label: "Amigável" },
-  { value: "descontraido", label: "Descontraído" },
-];
+export const TONE_OPTIONS: ReadonlyArray<{ value: BusinessTone; label: string }> = defineCopy(() => [
+  { value: "formal", label: t`Formal` },
+  { value: "amigavel", label: t`Amigável` },
+  { value: "descontraido", label: t`Descontraído` },
+]);
 
 export const BUSINESS_LIMITS = { displayName: 80, offer: 600, audience: 400, region: 80 } as const;
 
@@ -171,12 +175,12 @@ export function businessDraftFromStatus(status: Pick<OnboardingStatus, "segment"
 
 export function businessErrors(draft: BusinessDraft): Partial<Record<keyof BusinessDraft, string>> {
   const errors: Partial<Record<keyof BusinessDraft, string>> = {};
-  if (!draft.segment) errors.segment = "Escolha o segmento do seu negócio";
-  if (!draft.offer.trim()) errors.offer = "Conte em poucas frases o que você vende";
-  else if (draft.offer.trim().length > BUSINESS_LIMITS.offer) errors.offer = "Use até 600 caracteres";
-  if (draft.audience.trim().length > BUSINESS_LIMITS.audience) errors.audience = "Use até 400 caracteres";
-  if (draft.displayName.trim().length > BUSINESS_LIMITS.displayName) errors.displayName = "Use até 80 caracteres";
-  if (draft.region.trim().length > BUSINESS_LIMITS.region) errors.region = "Use até 80 caracteres";
+  if (!draft.segment) errors.segment = t`Escolha o segmento do seu negócio`;
+  if (!draft.offer.trim()) errors.offer = t`Conte em poucas frases o que você vende`;
+  else if (draft.offer.trim().length > BUSINESS_LIMITS.offer) errors.offer = t`Use até 600 caracteres`;
+  if (draft.audience.trim().length > BUSINESS_LIMITS.audience) errors.audience = t`Use até 400 caracteres`;
+  if (draft.displayName.trim().length > BUSINESS_LIMITS.displayName) errors.displayName = t`Use até 80 caracteres`;
+  if (draft.region.trim().length > BUSINESS_LIMITS.region) errors.region = t`Use até 80 caracteres`;
   return errors;
 }
 
@@ -413,12 +417,14 @@ export function markOnContinue(step: WizardStepId, status: Pick<OnboardingStatus
   return status?.steps?.[step] === "pending" ? "skipped" : null;
 }
 
-export const EXTRAS_COSTS = {
-  audio: "Incluído no plano.",
-  vision: "Cerca de R$ 0,002 por imagem.",
-} as const;
+export const EXTRAS_COSTS = defineCopy(() => ({
+  audio: t`Incluído no plano.`,
+  vision: t`Cerca de R$ 0,002 por imagem.`,
+} as const));
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo) */
 export const TRANSCRIPTION_UNAVAILABLE = "Indisponível neste servidor";
 export const VISION_NEEDS_AI = "Ligue o Atendente IA primeiro";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export interface ExtrasAvailability {
   audio: { available: boolean; reason?: string };

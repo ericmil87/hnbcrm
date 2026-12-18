@@ -19,6 +19,8 @@ import type { PermissionCategory } from "../../convex/lib/permissions";
 import type { OrgModuleKey } from "@/hooks/useOrgModules";
 import { VOCAB } from "./vocab";
 import { ONBOARDING_ROUTE, activeTabForPath, type Tab } from "./routes";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type NavGroupId = "atendimento" | "organizacao" | "divulgacao" | "gestao";
 export type NavBadgeSource = "inboxUnread" | "pendingAttention" | "pausedCampaigns";
@@ -42,13 +44,13 @@ export interface NavItemDef {
 }
 
 /** Grupos na ordem de exibição. `label: null` = sem rótulo (Painel). */
-export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId | "topo"; label: string | null }> = [
+export const NAV_GROUPS: ReadonlyArray<{ id: NavGroupId | "topo"; label: string | null }> = defineCopy(() => [
   { id: "topo", label: null },
-  { id: "atendimento", label: "Atendimento" },
-  { id: "organizacao", label: "Organização" },
-  { id: "divulgacao", label: "Divulgação" },
-  { id: "gestao", label: "Gestão" },
-];
+  { id: "atendimento", label: t`Atendimento` },
+  { id: "organizacao", label: t`Organização` },
+  { id: "divulgacao", label: t`Divulgação` },
+  { id: "gestao", label: t`Gestão` },
+]);
 
 /** Item novo no menu = uma linha aqui (mais a rota em `TAB_ROUTES`). */
 export const NAV_ITEMS: ReadonlyArray<NavItemDef> = [
@@ -124,10 +126,14 @@ export function formatBadgeCount(count: number | undefined): string | null {
 /** Texto acessível do badge: "1 não lida", "3 não lidas", "5 pendentes". */
 export function badgeA11yText(source: NavBadgeSource | undefined, count: number | undefined): string | null {
   if (!count || count <= 0) return null;
-  const n = count > 99 ? "mais de 99" : String(count);
-  if (source === "pendingAttention") return count === 1 ? `${n} pedido de ajuda` : `${n} pedidos de ajuda`;
-  if (source === "pausedCampaigns") return count === 1 ? `${n} pausada` : `${n} pausadas`;
-  return count === 1 ? `${n} não lida` : `${n} não lidas`;
+  if (count > 99) {
+    if (source === "pendingAttention") return t`mais de 99 pedidos de ajuda`;
+    if (source === "pausedCampaigns") return t`mais de 99 pausadas`;
+    return t`mais de 99 não lidas`;
+  }
+  if (source === "pendingAttention") return count === 1 ? t`${count} pedido de ajuda` : t`${count} pedidos de ajuda`;
+  if (source === "pausedCampaigns") return count === 1 ? t`${count} pausada` : t`${count} pausadas`;
+  return count === 1 ? t`${count} não lida` : t`${count} não lidas`;
 }
 
 /**
@@ -142,7 +148,7 @@ export function moreSheetSections(
   const [first, second, ...rest] = groups;
   if (first?.id === "atendimento" && second?.id === "organizacao") {
     return [
-      { id: "atendimento-organizacao", label: "Atendimento e organização", items: [...first.items, ...second.items] },
+      { id: "atendimento-organizacao", label: t`Atendimento e organização`, items: [...first.items, ...second.items] },
       ...rest,
     ];
   }

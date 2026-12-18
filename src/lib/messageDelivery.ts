@@ -4,6 +4,8 @@
 // (convex/lib/messageRetry.ts); aqui só se decide o que mostrar.
 
 import { phoneLookupCandidates } from "../../convex/lib/phone";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 /** Espelho de `NOT_ON_WHATSAPP_SEND_PREFIX` (convex/lib/whatsappCheck.ts; o teste confere). */
 export const NOT_ON_WHATSAPP_SEND_PREFIX = "NOT_ON_WHATSAPP:";
@@ -74,30 +76,32 @@ export interface DeliveryFailureView {
 /** Folga do servidor para o reenvio automático: passou disso, não foi concluído. */
 export const AUTO_RETRY_GRACE_MS = 30 * 60 * 1000;
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const ACK_HINT = "Confira com o contato ou no aparelho antes de reenviar, para não duplicar.";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 const CAMPAIGN_NOTE = "Mensagem de campanha: o reenvio é feito na tela da campanha.";
 
 const checks = new Set(["unavailable", "inconclusive"]);
 
-const KIND_COPY: Record<string, { text: string; hint?: string }> = {
+const KIND_COPY: Record<string, { text: string; hint?: string }> = defineCopy(() => ({
   transient: {
-    text: "Instabilidade na conexão com o WhatsApp. A mensagem não foi entregue.",
-    hint: "Tente novamente em instantes.",
+    text: t`Instabilidade na conexão com o WhatsApp. A mensagem não foi entregue.`,
+    hint: t`Tente novamente em instantes.`,
   },
   rate_limited: {
-    text: "Muitos envios em pouco tempo. A mensagem não foi entregue.",
-    hint: "Aguarde um pouco e tente novamente.",
+    text: t`Muitos envios em pouco tempo. A mensagem não foi entregue.`,
+    hint: t`Aguarde um pouco e tente novamente.`,
   },
   session: {
-    text: "O WhatsApp deste canal está desconectado.",
-    hint: "Reconecte o canal em Configurações → Canais e tente novamente.",
+    text: t`O WhatsApp deste canal está desconectado.`,
+    hint: t`Reconecte o canal em Configurações → Canais e tente novamente.`,
   },
-  permanent: { text: "O WhatsApp não aceitou esta mensagem." },
+  permanent: { text: t`O WhatsApp não aceitou esta mensagem.` },
   ambiguous: {
-    text: "Não sabemos se esta mensagem chegou ao cliente.",
-    hint: "Confira com o contato ou no aparelho antes de reenviar, para não duplicar.",
+    text: t`Não sabemos se esta mensagem chegou ao cliente.`,
+    hint: t`Confira com o contato ou no aparelho antes de reenviar, para não duplicar.`,
   },
-};
+}));
 
 /** `null` quando não há nada a mostrar (mensagem sem falha nem reenvio automático). */
 export function deliveryFailureView(
@@ -114,10 +118,10 @@ export function deliveryFailureView(
     const stale = staleAt !== undefined && staleAt <= now;
     const rawAuto = typeof meta.bridgeRetry?.lastError === "string" ? meta.bridgeRetry.lastError : raw;
     return {
-      text: stale ? "O reenvio automático não foi concluído." : "Reenviando automaticamente…",
+      text: stale ? t`O reenvio automático não foi concluído.` : t`Reenviando automaticamente…`,
       hint: stale
-        ? "Confira com o contato ou no aparelho se a mensagem chegou antes de enviar de novo."
-        : "Houve uma instabilidade; o sistema tenta de novo sozinho.",
+        ? t`Confira com o contato ou no aparelho se a mensagem chegou antes de enviar de novo.`
+        : t`Houve uma instabilidade; o sistema tenta de novo sozinho.`,
       raw: rawAuto,
       autoRetrying: !stale,
       showRetry: false,
@@ -139,24 +143,24 @@ export function deliveryFailureView(
   let noRetry = false;
   if (check === "opt_out") {
     noRetry = true;
-    copy = { text: "Este contato pediu para não receber mensagens.", hint: "Não é possível reenviar." };
+    copy = { text: t`Este contato pediu para não receber mensagens.`, hint: t`Não é possível reenviar.` };
   } else if (check === "not_on_whatsapp") {
     numberProblem = true;
-    copy = { text: "Este número não está no WhatsApp.", hint: "Confira o número do contato antes de tentar de novo." };
+    copy = { text: t`Este número não está no WhatsApp.`, hint: t`Confira o número do contato antes de tentar de novo.` };
   } else if (check === "inconclusive") {
     // Não afirma que o número não tem WhatsApp: a consulta não provou nada.
     copy = {
-      text: "Não foi possível confirmar o número agora.",
-      hint: "Isso não quer dizer que ele não tenha WhatsApp. Tente novamente mais tarde.",
+      text: t`Não foi possível confirmar o número agora.`,
+      hint: t`Isso não quer dizer que ele não tenha WhatsApp. Tente novamente mais tarde.`,
     };
   } else if (kind === "recipient_not_found") {
     numberProblem = true;
     copy = {
-      text: "O WhatsApp não encontrou este número.",
-      hint: "Confira o número do contato. Ao tentar de novo, confirmamos o número antes de reenviar.",
+      text: t`O WhatsApp não encontrou este número.`,
+      hint: t`Confira o número do contato. Ao tentar de novo, confirmamos o número antes de reenviar.`,
     };
   } else if (check === "unavailable") {
-    copy = { text: "Não foi possível confirmar o número agora.", hint: "Tente novamente em instantes." };
+    copy = { text: t`Não foi possível confirmar o número agora.`, hint: t`Tente novamente em instantes.` };
   } else if (kind && KIND_COPY[kind]) {
     copy = KIND_COPY[kind];
   }
@@ -178,12 +182,12 @@ export function deliveryFailureView(
     hint = undefined;
   } else if (exhausted) {
     hint = numberRelated
-      ? "Limite de reenvios atingido. Confira o número do contato ou escreva uma nova mensagem."
+      ? t`Limite de reenvios atingido. Confira o número do contato ou escreva uma nova mensagem.`
       : kind === "session"
-        ? "Limite de reenvios atingido. Reconecte o canal em Configurações → Canais e escreva uma nova mensagem."
-        : "Limite de reenvios atingido. Escreva uma nova mensagem.";
+        ? t`Limite de reenvios atingido. Reconecte o canal em Configurações → Canais e escreva uma nova mensagem.`
+        : t`Limite de reenvios atingido. Escreva uma nova mensagem.`;
   } else if (checksExhausted) {
-    hint = "Já conferimos este número várias vezes. Confira o número do contato ou escreva uma nova mensagem.";
+    hint = t`Já conferimos este número várias vezes. Confira o número do contato ou escreva uma nova mensagem.`;
   } else if (!hint && requiresAck && !noRetry) {
     // Falha sem classe conhecida: o texto cru não diz se chegou; o aviso combina com o diálogo do reenvio.
     hint = ACK_HINT;
@@ -216,8 +220,10 @@ export interface ContactWhatsappMarker {
 /** Falhas "número não encontrado" seguidas a partir das quais o servidor trata como aviso (espelho de `NOT_FOUND_FAILS_BLOCK`). */
 export const NOT_FOUND_FAILS_BLOCK = 2;
 /** Texto do servidor após o prefixo no caso "não encontrado" (espelho de `NOT_FOUND_SEND_ERROR`; o teste confere). */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica) */
 export const NOT_FOUND_SEND_ERROR =
   "As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. A mensagem provavelmente não será entregue. Confirme que quer enviar mesmo assim.";
+/* eslint-enable lingui/no-unlocalized-strings */
 
 const currentDigits = (c: ContactWhatsappMarker) => (c.whatsappNumber ?? c.phone ?? "").replace(/\D+/g, "");
 
@@ -246,13 +252,13 @@ export function numberWarningOf(contact: ContactWhatsappMarker | null | undefine
   return notFoundFailCount(contact) >= NOT_FOUND_FAILS_BLOCK ? "not_found" : null;
 }
 
-export const NOT_ON_WHATSAPP_ACK = {
-  title: "Este número não tem WhatsApp",
+export const NOT_ON_WHATSAPP_ACK = defineCopy(() => ({
+  title: t`Este número não tem WhatsApp`,
   description:
-    "O WhatsApp informou que este número não tem conta. Insistir em enviar pode prejudicar a reputação do número que envia. Envie só se tiver certeza de que o número está certo.",
-  confirmLabel: "Enviar mesmo assim",
-  cancelLabel: "Cancelar",
-};
+    t`O WhatsApp informou que este número não tem conta. Insistir em enviar pode prejudicar a reputação do número que envia. Envie só se tiver certeza de que o número está certo.`,
+  confirmLabel: t`Enviar mesmo assim`,
+  cancelLabel: t`Cancelar`,
+}));
 
 /** Corpo do diálogo escolhido pelo texto que o servidor manda após o prefixo `NOT_ON_WHATSAPP:`. */
 export function notOnWhatsappAckCopy(serverError: string | null | undefined) {
@@ -261,9 +267,9 @@ export function notOnWhatsappAckCopy(serverError: string | null | undefined) {
   if (after === NOT_FOUND_SEND_ERROR) {
     return {
       ...NOT_ON_WHATSAPP_ACK,
-      title: "O WhatsApp não encontrou este número",
+      title: t`O WhatsApp não encontrou este número`,
       description:
-        "As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. Insistir em enviar pode prejudicar a reputação do número que envia. Envie só se tiver certeza de que o número está certo.",
+        t`As últimas mensagens para este número falharam porque o WhatsApp não o encontrou. Insistir em enviar pode prejudicar a reputação do número que envia. Envie só se tiver certeza de que o número está certo.`,
     };
   }
   return NOT_ON_WHATSAPP_ACK;
@@ -278,32 +284,32 @@ export function isBridgeWhatsapp(channel: string | null | undefined, transport: 
   return channel === "whatsapp" && transport === "bridge";
 }
 
-export const NOT_FOUND_BADGE = {
-  label: "Número não encontrado",
+export const NOT_FOUND_BADGE = defineCopy(() => ({
+  label: t`Número não encontrado`,
   explanation:
-    "O WhatsApp não encontrou este número nas últimas tentativas de envio pelo número de WhatsApp conectado. O aviso some quando o número é corrigido, quando uma mensagem é entregue ou quando o contato escreve para você.",
-};
+    t`O WhatsApp não encontrou este número nas últimas tentativas de envio pelo número de WhatsApp conectado. O aviso some quando o número é corrigido, quando uma mensagem é entregue ou quando o contato escreve para você.`,
+}));
 
-export const NOT_ON_WHATSAPP_BADGE = {
-  label: "Sem WhatsApp",
+export const NOT_ON_WHATSAPP_BADGE = defineCopy(() => ({
+  label: t`Sem WhatsApp`,
   explanation:
-    "O WhatsApp informou que este número não tem conta (vale para envios pelo número de WhatsApp conectado). O aviso some quando o número é corrigido ou quando o contato escreve para você.",
-};
+    t`O WhatsApp informou que este número não tem conta (vale para envios pelo número de WhatsApp conectado). O aviso some quando o número é corrigido ou quando o contato escreve para você.`,
+}));
 
-export const MAYBE_DELIVERED_ACK = {
-  title: "Esta mensagem pode já ter sido entregue",
+export const MAYBE_DELIVERED_ACK = defineCopy(() => ({
+  title: t`Esta mensagem pode já ter sido entregue`,
   description:
-    "O envio falhou sem confirmação do WhatsApp, então a mensagem pode ter chegado ao cliente. Reenviar pode duplicá-la. Confira com o contato ou no aparelho antes de reenviar.",
-  confirmLabel: "Reenviar mesmo assim",
-  cancelLabel: "Cancelar",
-};
+    t`O envio falhou sem confirmação do WhatsApp, então a mensagem pode ter chegado ao cliente. Reenviar pode duplicá-la. Confira com o contato ou no aparelho antes de reenviar.`,
+  confirmLabel: t`Reenviar mesmo assim`,
+  cancelLabel: t`Cancelar`,
+}));
 
 /** Texto "pode tentar de novo às HH:MM" do botão em espera. */
 export function retryWaitText(clock: string): string {
-  return `Conferimos o número há pouco. Você poderá tentar de novo às ${clock}.`;
+  return t`Conferimos o número há pouco. Você poderá tentar de novo às ${clock}.`;
 }
 
 /** Texto do toast de sucesso do reenvio manual. */
 export function retrySuccessText(correctedNumber: boolean): string {
-  return correctedNumber ? "Número corrigido e mensagem reenviada" : "Mensagem reenviada";
+  return correctedNumber ? t`Número corrigido e mensagem reenviada` : t`Mensagem reenviada`;
 }

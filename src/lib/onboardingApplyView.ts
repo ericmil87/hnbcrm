@@ -2,17 +2,19 @@
  * Resultado de "Montar minha operação" em linguagem simples (P3.3). PURO.
  * Entrada: o `ApplyResult` de `onboardingSessions.applyOnboardingDraft`.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { ApplyResult } from "../../convex/lib/onboardingApply";
 
 export type ApplyFeatureKey = keyof ApplyResult["features"];
 
-export const FEATURE_LABEL: Record<ApplyFeatureKey, string> = {
-  vision: "leitura de imagens",
-  transcription: "transcrição de áudio",
-  dateTime: "data e hora na conversa",
-  translation: "tradução de mensagens",
-  voice: "respostas em voz",
-};
+export const FEATURE_LABEL: Record<ApplyFeatureKey, string> = defineCopy(() => ({
+  vision: t`leitura de imagens`,
+  transcription: t`transcrição de áudio`,
+  dateTime: t`data e hora na conversa`,
+  translation: t`tradução de mensagens`,
+  voice: t`respostas em voz`,
+}));
 
 export interface ApplyResultView {
   /** O que foi criado ou atualizado. */
@@ -37,17 +39,15 @@ export interface ApplyResultView {
 export function attendantModeNote(mode: FinalAttendantMode): string {
   switch (mode) {
     case "autopilot":
-      return "Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações.";
+      return t`Sua IA responde sozinha, 24h. Ela chama você quando não souber ou quando o cliente pedir uma pessoa. Dá para mudar em Configurações.`;
     case "classify":
-      return "Seu atendente está em Só classificar: a IA acompanha a conversa, classifica o lead e move de etapa. Quem responde é a equipe.";
+      return t`Seu atendente está em Só classificar: a IA acompanha a conversa, classifica o lead e move de etapa. Quem responde é a equipe.`;
     case "autopilot_failed":
-      return "A operação ficou montada em Sugerir respostas: a IA escreve e você aprova cada resposta. Não consegui ligar o modo Responder sozinha; tente de novo.";
+      return t`A operação ficou montada em Sugerir respostas: a IA escreve e você aprova cada resposta. Não consegui ligar o modo Responder sozinha; tente de novo.`;
     default:
-      return "Seu atendente começa em Sugerir respostas: ele escreve e a sua equipe revisa. Nada sai sozinho para um cliente.";
+      return t`Seu atendente começa em Sugerir respostas: ele escreve e a sua equipe revisa. Nada sai sozinho para um cliente.`;
   }
 }
-
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
 /**
  * Modo FINAL do atendente depois do clique (para dizer a verdade na tela):
@@ -60,21 +60,25 @@ export type FinalAttendantMode = "suggest" | "autopilot" | "autopilot_failed" | 
 
 export function describeApplyResult(r: ApplyResult, finalMode: FinalAttendantMode = "suggest"): ApplyResultView {
   const created: string[] = [];
-  if (r.funnelMode === "created") created.push("Funil criado");
-  if (r.funnelMode === "replaced") created.push("Funil montado no lugar do anterior");
+  if (r.funnelMode === "created") created.push(t`Funil criado`);
+  if (r.funnelMode === "replaced") created.push(t`Funil montado no lugar do anterior`);
   if (r.fieldsCreated + r.fieldsUpdated > 0) {
-    created.push(plural(r.fieldsCreated + r.fieldsUpdated, "campo do lead", "campos do lead"));
+    const campos = r.fieldsCreated + r.fieldsUpdated;
+    created.push(campos === 1 ? t`${campos} campo do lead` : t`${campos} campos do lead`);
   }
-  if (r.quickRepliesCreated > 0) created.push(plural(r.quickRepliesCreated, "resposta rápida", "respostas rápidas"));
+  if (r.quickRepliesCreated > 0) {
+    const respostas = r.quickRepliesCreated;
+    created.push(respostas === 1 ? t`${respostas} resposta rápida` : t`${respostas} respostas rápidas`);
+  }
   switch (r.attendant) {
     case "created":
-      created.push("Atendente IA criado");
+      created.push(t`Atendente IA criado`);
       break;
     case "updated":
-      created.push("Atendente IA atualizado");
+      created.push(t`Atendente IA atualizado`);
       break;
     case "overwritten":
-      created.push("Atendente IA que já existia foi sobrescrito");
+      created.push(t`Atendente IA que já existia foi sobrescrito`);
       break;
     default:
       break;
@@ -95,11 +99,20 @@ export function describeApplyResult(r: ApplyResult, finalMode: FinalAttendantMod
 
   const s = r.skippedSuspicious;
   const leftOut: string[] = [];
-  if (s.knowledge > 0) leftOut.push(plural(s.knowledge, "fato do conhecimento", "fatos do conhecimento"));
-  if (s.quickReplies > 0) leftOut.push(plural(s.quickReplies, "resposta rápida", "respostas rápidas"));
-  if (s.handoffRules > 0) leftOut.push(plural(s.handoffRules, "regra de pedido de ajuda", "regras de pedido de ajuda"));
-  if (s.greeting) leftOut.push("a saudação");
-  if (s.business) leftOut.push("a descrição do negócio");
+  if (s.knowledge > 0) {
+    const fatos = s.knowledge;
+    leftOut.push(fatos === 1 ? t`${fatos} fato do conhecimento` : t`${fatos} fatos do conhecimento`);
+  }
+  if (s.quickReplies > 0) {
+    const respostas = s.quickReplies;
+    leftOut.push(respostas === 1 ? t`${respostas} resposta rápida` : t`${respostas} respostas rápidas`);
+  }
+  if (s.handoffRules > 0) {
+    const regras = s.handoffRules;
+    leftOut.push(regras === 1 ? t`${regras} regra de pedido de ajuda` : t`${regras} regras de pedido de ajuda`);
+  }
+  if (s.greeting) leftOut.push(t`a saudação`);
+  if (s.business) leftOut.push(t`a descrição do negócio`);
 
   const needsConsent = r.attendant === "pending_consent";
   const born = r.attendant === "created" || r.attendant === "updated" || r.attendant === "overwritten";
@@ -128,10 +141,11 @@ export function simulatorReason(state: { aiActive: boolean; applied: boolean }):
 /** Por que o botão "Montar minha operação" não pode ser clicado (null = pode). */
 export function applyBlockedReason(state: { canApply: boolean; blockedCount: number; alreadyApplied: boolean }): string | null {
   if (state.blockedCount > 0) {
-    return state.blockedCount === 1
-      ? "Um nome do rascunho precisa ser editado antes de montar a operação."
-      : `${state.blockedCount} nomes do rascunho precisam ser editados antes de montar a operação.`;
+    const quantos = state.blockedCount;
+    return quantos === 1
+      ? t`Um nome do rascunho precisa ser editado antes de montar a operação.`
+      : t`${quantos} nomes do rascunho precisam ser editados antes de montar a operação.`;
   }
-  if (!state.canApply) return "O rascunho ainda não está pronto para montar a operação.";
+  if (!state.canApply) return t`O rascunho ainda não está pronto para montar a operação.`;
   return null;
 }

@@ -5,35 +5,37 @@
  */
 import { accountFullLabel, type InboxChannelAccount } from "./channelAccounts";
 import { MAX_CHANNEL_OWNERS } from "../../convex/lib/memberScope";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export { MAX_CHANNEL_OWNERS };
 
-export const MEMBER_SCOPE_COPY = {
-  name: "Carteira por responsável",
+export const MEMBER_SCOPE_COPY = defineCopy(() => ({
+  name: t`Carteira por responsável`,
   description:
-    "Cada atendente vê só as conversas, leads, contatos e tarefas dos números de que é responsável. Administradores e gerentes continuam vendo tudo.",
-  confirmTitle: "Ligar a Carteira por responsável?",
+    t`Cada atendente vê só as conversas, leads, contatos e tarefas dos números de que é responsável. Administradores e gerentes continuam vendo tudo.`,
+  confirmTitle: t`Ligar a Carteira por responsável?`,
   confirmDescription:
-    "Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes.",
-  confirmLabel: "Ligar",
-  turnedOn: "Carteira por responsável ligada",
-  turnedOff: "Carteira por responsável desligada",
-  ownersLabel: "Responsáveis",
-  noOwners: "Sem responsável",
-  moduleOffHint: "Só tem efeito com a Carteira por responsável ligada.",
-  noOwnerWarning: "Sem responsável: só administradores e gerentes veem as conversas deste número.",
-  pickerTitle: "Responsáveis pelo número",
-  pickerHint: `Escolha até ${MAX_CHANNEL_OWNERS} pessoas da equipe. Com a Carteira por responsável ligada, os atendentes escolhidos veem as conversas deste número.`,
-  pickerLimit: `Cada número aceita no máximo ${MAX_CHANNEL_OWNERS} responsáveis.`,
-  pickerEmpty: "Nenhuma pessoa da equipe encontrada.",
-  saved: "Responsáveis atualizados",
-  saveError: "Não foi possível salvar os responsáveis.",
-  emptyInboxTitle: "Nenhum número ativo na sua carteira",
-  emptyInboxHint: "Fale com um administrador para ser responsável por um número ativo.",
-  funnelNumberAll: "Todos os números",
-  funnelNumberLabel: "Número",
-  funnelNumberAria: "Filtrar por número",
-} as const;
+    t`Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes.`,
+  confirmLabel: t`Ligar`,
+  turnedOn: t`Carteira por responsável ligada`,
+  turnedOff: t`Carteira por responsável desligada`,
+  ownersLabel: t`Responsáveis`,
+  noOwners: t`Sem responsável`,
+  moduleOffHint: t`Só tem efeito com a Carteira por responsável ligada.`,
+  noOwnerWarning: t`Sem responsável: só administradores e gerentes veem as conversas deste número.`,
+  pickerTitle: t`Responsáveis pelo número`,
+  pickerHint: t`Escolha até ${MAX_CHANNEL_OWNERS} pessoas da equipe. Com a Carteira por responsável ligada, os atendentes escolhidos veem as conversas deste número.`,
+  pickerLimit: t`Cada número aceita no máximo ${MAX_CHANNEL_OWNERS} responsáveis.`,
+  pickerEmpty: t`Nenhuma pessoa da equipe encontrada.`,
+  saved: t`Responsáveis atualizados`,
+  saveError: t`Não foi possível salvar os responsáveis.`,
+  emptyInboxTitle: t`Nenhum número ativo na sua carteira`,
+  emptyInboxHint: t`Fale com um administrador para ser responsável por um número ativo.`,
+  funnelNumberAll: t`Todos os números`,
+  funnelNumberLabel: t`Número`,
+  funnelNumberAria: t`Filtrar por número`,
+} as const));
 
 /** Membro como vem de `teamMembers.getTeamMembers` (campos usados aqui). */
 export interface ScopeMemberRow {
@@ -138,14 +140,16 @@ export function channelOwnerNotice(moduleOn: boolean, ownerCount: number): "modu
 export function ownerNamesSummary(names: readonly string[]): string {
   if (names.length === 0) return "";
   if (names.length === 1) return names[0];
-  if (names.length === 2) return `${names[0]} e ${names[1]}`;
-  return `${names[0]}, ${names[1]} e mais ${names.length - 2}`;
+  const [primeiro, segundo] = names;
+  if (names.length === 2) return t`${primeiro} e ${segundo}`;
+  const restantes = names.length - 2;
+  return t`${primeiro}, ${segundo} e mais ${restantes}`;
 }
 
 /** Rótulo da opção no filtro de conta das Conversas: "Vendas · Ana e Beto" (sem responsável = só o número). */
 export function accountOptionWithOwners(baseLabel: string, ownerNames: readonly string[]): string {
   const summary = ownerNamesSummary(ownerNames);
-  return summary ? `${baseLabel} · ${summary}` : baseLabel;
+  return summary ? t`${baseLabel} · ${summary}` : baseLabel;
 }
 
 /**

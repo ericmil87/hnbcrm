@@ -3,6 +3,8 @@
  * 6 etapas), texto do modelo sem marcação, a linha do tempo (histórico do
  * servidor + turno em andamento, sem duplicar) e que cartão aparece inteiro.
  */
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import {
   DRAFT_CARD_KINDS,
   ROADMAP_STEPS,
@@ -19,6 +21,7 @@ import { safeAudioUrl, type OnboardingReplyAudio } from "./onboardingStream";
 // ── Progresso (roteiro de 6 etapas, em português, nunca regride) ────────────
 
 /** Rótulo da etapa anterior ao roteiro (sem login ou sem organização). */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const ACCOUNT_STEP_LABEL = "Crie a sua conta";
 
 export interface ProgressStepView {
@@ -49,6 +52,7 @@ function stepsView(current: number, complete: boolean): ProgressStepView[] {
 }
 
 /** Rótulo da barra na tela de entrada de quem já tem empresa (não é "criar a conta"). */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const ENTRY_STEP_LABEL = "Escolha o que fazer";
 
 /** Antes do login / sem organização: o passo é criar a conta. Na tela de entrada, `ENTRY_STEP_LABEL`. */
@@ -59,7 +63,7 @@ export function accountProgress(label: string = ACCOUNT_STEP_LABEL): ProgressVie
     total,
     label,
     ratio: 0,
-    valueText: `${label}, antes da etapa 1 de ${total}`,
+    valueText: tr`${label}, antes da etapa 1 de ${total}`,
     complete: false,
     steps: stepsView(0, false),
   };
@@ -104,12 +108,14 @@ export const CRM_HOME_HREF = "/app/painel";
  * Linha do resumo do funil ("Funil Atendimento com 5 etapas"). Sem "Funil Funil …" quando o nome
  * já começa com a palavra (o nome é do rascunho: texto puro, aparado).
  */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
 export function funnelSummaryLine(rawName: string, stageCount: number): string {
   const name = plainModelText(rawName).trim();
   const stages = `${stageCount} ${stageCount === 1 ? "etapa" : "etapas"}`;
   if (!name) return `Funil com ${stages}`;
   return /^funil\b/i.test(name) ? `${name} com ${stages}` : `Funil ${name} com ${stages}`;
 }
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /**
  * O que a barra do próximo passo faz agora (sempre um efeito visível, nunca um botão morto):
@@ -154,7 +160,9 @@ const INVISIBLE_RE = /[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F\u200B\u200E\
  * escapa; quebras de linha com `whitespace-pre-wrap`), nunca como HTML.
  */
 /** Aviso de LGPD da conversa (informação, não aceite: não grava nada). Texto único: conversa e hero. */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const AI_PROCESSING_NOTICE_CORE = "A conversa é processada por IA de provedores parceiros, inclusive fora do Brasil.";
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const AI_PROCESSING_NOTICE = `${AI_PROCESSING_NOTICE_CORE} Não envie dados de clientes.`;
 
 export function plainModelText(raw: unknown): string {
@@ -165,8 +173,8 @@ export function plainModelText(raw: unknown): string {
     .replace(/<\/?[a-zA-Z][^>]*>/g, "")
     .replace(/!\[([^\]]*)\]\([^)]*\)/g, "$1")
     .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
-    .replace(/\b(?:https?|ftp|javascript|data|file):\/*[^\s<>"']*/gi, "[link removido]")
-    .replace(/\bwww\.[^\s<>"')]+/gi, "[link removido]")
+    .replace(/\b(?:https?|ftp|javascript|data|file):\/*[^\s<>"']*/gi, tr`[link removido]`)
+    .replace(/\bwww\.[^\s<>"')]+/gi, tr`[link removido]`)
     .replace(/\n{3,}/g, "\n\n")
     .trim();
 }
@@ -349,23 +357,23 @@ export function supersededBlockKeys(timeline: readonly Pick<TimelineItem, "key" 
 }
 
 /** Nome do cartão na linha recolhida ("Funil de vendas · atualizado mais abaixo"). */
-export const COLLAPSED_BLOCK_TITLE: Record<string, string> = {
-  resumoNegocio: "Resumo do negócio",
-  funilPreview: "Funil de vendas",
-  personaCard: "Jeito de atender",
-  conhecimentoLista: "O que a IA sabe",
-  respostasRapidas: "Respostas rápidas",
-  traducaoCartao: "Tradução automática",
-  ativarIa: "Ativar a sua IA",
-  operacaoPronta: "Operação pronta",
-  cartaoConta: "Confirmação do e-mail",
-  aplicarOperacao: "Montar a operação",
-  cartaoAceite: "Ativar a IA",
-};
+export const COLLAPSED_BLOCK_TITLE: Record<string, string> = defineCopy(() => ({
+  resumoNegocio: tr`Resumo do negócio`,
+  funilPreview: tr`Funil de vendas`,
+  personaCard: tr`Jeito de atender`,
+  conhecimentoLista: tr`O que a IA sabe`,
+  respostasRapidas: tr`Respostas rápidas`,
+  traducaoCartao: tr`Tradução automática`,
+  ativarIa: tr`Ativar a sua IA`,
+  operacaoPronta: tr`Operação pronta`,
+  cartaoConta: tr`Confirmação do e-mail`,
+  aplicarOperacao: tr`Montar a operação`,
+  cartaoAceite: tr`Ativar a IA`,
+}));
 
 export function collapsedBlockLine(kind: string): string {
-  const title = COLLAPSED_BLOCK_TITLE[kind] ?? "Cartão";
-  return LEGACY_ACTION_KINDS.includes(kind) ? `${title} · agora é feito no cartão mais recente` : `${title} · atualizado mais abaixo`;
+  const title = COLLAPSED_BLOCK_TITLE[kind] ?? tr`Cartão`;
+  return LEGACY_ACTION_KINDS.includes(kind) ? tr`${title} · agora é feito no cartão mais recente` : tr`${title} · atualizado mais abaixo`;
 }
 
 /** O cartão do passo atual está na última mensagem da conversa (rolar até ele basta; senão pede de novo). */

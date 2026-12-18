@@ -1,6 +1,7 @@
 // Contribuição do Funil ao cabeçalho do AppShell no celular (+ e ⋯), sem React:
 // o `FunnelToolbar` só troca cada `command` por ícone e handler.
 
+import { t } from "@lingui/core/macro";
 import type { FunnelView } from "./funnelFilters";
 
 export type FunnelHeaderCommand =
@@ -40,18 +41,18 @@ export interface FunnelHeaderPlan {
  */
 export function funnelHeaderPlan(input: FunnelHeaderInput): FunnelHeaderPlan {
   const actions: FunnelHeaderEntry[] = input.canCreateLead
-    ? [{ id: "funnel-create-lead", label: "Criar lead", command: { kind: "createLead" } }]
+    ? [{ id: "funnel-create-lead", label: t`Criar lead`, command: { kind: "createLead" } }]
     : [];
 
   const menuItems: FunnelHeaderEntry[] = [
     {
       id: "funnel-archived-leads",
-      label: input.showArchivedLeads ? "Ver leads ativos" : "Ver leads arquivados",
+      label: input.showArchivedLeads ? t`Ver leads ativos` : t`Ver leads arquivados`,
       command: { kind: "toggleArchivedLeads" },
     },
   ];
   if (input.view === "board") {
-    menuItems.push({ id: "funnel-card-display", label: "Exibição dos cards", command: { kind: "cardDisplay" } });
+    menuItems.push({ id: "funnel-card-display", label: t`Exibição dos cards`, command: { kind: "cardDisplay" } });
   }
 
   const boardGroup: FunnelHeaderEntry[] = [];
@@ -66,9 +67,10 @@ export function funnelHeaderPlan(input: FunnelHeaderInput): FunnelHeaderPlan {
     }
   }
   if (input.archivedBoardCount > 0) {
+    const archivedCount = input.archivedBoardCount;
     boardGroup.push({
       id: "funnel-archived-boards",
-      label: `Funis arquivados (${input.archivedBoardCount})`,
+      label: t`Funis arquivados (${archivedCount})`,
       command: { kind: "archivedBoards" },
     });
   }

@@ -6,6 +6,9 @@
  * virar "undefined" na UI (espelha `GROUP_MEDIA_DEFAULT_MODE` do backend).
  */
 
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type GroupMediaMode = "all" | "mentions" | "off";
 export type GroupMediaOverride = "inherit" | GroupMediaMode;
 export type GroupMediaKind = "image" | "audio" | "video" | "document";
@@ -16,25 +19,25 @@ export type GroupMediaOverrides = Record<GroupMediaKind, GroupMediaOverride>;
 export const GROUP_MEDIA_DEFAULT_MODE: GroupMediaMode = "mentions";
 export const GROUP_MEDIA_KINDS: GroupMediaKind[] = ["image", "audio", "video", "document"];
 
-export const GROUP_MEDIA_KIND_LABELS: Record<GroupMediaKind, string> = {
-  image: "Imagens",
-  audio: "Áudios",
-  video: "Vídeos",
-  document: "Documentos",
-};
+export const GROUP_MEDIA_KIND_LABELS: Record<GroupMediaKind, string> = defineCopy(() => ({
+  image: t`Imagens`,
+  audio: t`Áudios`,
+  video: t`Vídeos`,
+  document: t`Documentos`,
+}));
 
-export const GROUP_MEDIA_MODE_LABELS: Record<GroupMediaMode, string> = {
-  all: "Sempre",
-  mentions: "Só quando é com a gente",
-  off: "Nunca",
-};
+export const GROUP_MEDIA_MODE_LABELS: Record<GroupMediaMode, string> = defineCopy(() => ({
+  all: t`Sempre`,
+  mentions: t`Só quando é com a gente`,
+  off: t`Nunca`,
+}));
 
 /** Rótulo curto, para caber num chip da linha do grupo. */
-export const GROUP_MEDIA_MODE_SHORT: Record<GroupMediaMode, string> = {
-  all: "sempre",
-  mentions: "só com a gente",
-  off: "nunca",
-};
+export const GROUP_MEDIA_MODE_SHORT: Record<GroupMediaMode, string> = defineCopy(() => ({
+  all: t`sempre`,
+  mentions: t`só com a gente`,
+  off: t`nunca`,
+}));
 
 const MODES = new Set<string>(["all", "mentions", "off"]);
 
@@ -87,7 +90,10 @@ export function matchingPreset(policy: GroupMediaPolicy): GroupMediaMode | null 
  */
 export function summarizeGroupMedia(policy: GroupMediaPolicy): string {
   const uniform = matchingPreset(policy);
-  if (uniform) return `Mídia: ${GROUP_MEDIA_MODE_SHORT[uniform]}`;
+  if (uniform) {
+    const modo = GROUP_MEDIA_MODE_SHORT[uniform];
+    return t`Mídia: ${modo}`;
+  }
   const counts = new Map<GroupMediaMode, number>();
   for (const k of GROUP_MEDIA_KINDS) counts.set(policy[k], (counts.get(policy[k]) ?? 0) + 1);
   // Empate: o default vence (é o que a maioria das orgs vai reconhecer).
@@ -99,10 +105,12 @@ export function summarizeGroupMedia(policy: GroupMediaPolicy): string {
       best = count;
     }
   }
+  /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
   const diffs = GROUP_MEDIA_KINDS.filter((k) => policy[k] !== base).map(
     (k) => `${GROUP_MEDIA_KIND_LABELS[k].toLowerCase()} ${GROUP_MEDIA_MODE_SHORT[policy[k]]}`
   );
   return `Mídia: ${GROUP_MEDIA_MODE_SHORT[base]} · ${diffs.join(" · ")}`;
+  /* eslint-enable lingui/no-unlocalized-strings */
 }
 
 /** O grupo tem algum override (algo diferente de "herdar")? */
@@ -194,10 +202,10 @@ export function getMessageMediaState(
   };
 }
 
-export const DEFERRED_KIND_LABELS: Record<DeferredMediaKind, string> = {
-  image: "Imagem",
-  audio: "Áudio",
-  video: "Vídeo",
-  document: "Documento",
-  sticker: "Figurinha",
-};
+export const DEFERRED_KIND_LABELS: Record<DeferredMediaKind, string> = defineCopy(() => ({
+  image: t`Imagem`,
+  audio: t`Áudio`,
+  video: t`Vídeo`,
+  document: t`Documento`,
+  sticker: t`Figurinha`,
+}));

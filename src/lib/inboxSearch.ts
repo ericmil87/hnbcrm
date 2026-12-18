@@ -3,6 +3,7 @@
  * "Mensagens") e a busca dentro da conversa aberta ("3 de 12", ▲ ▼).
  */
 
+import { t } from "@lingui/core/macro";
 import { findFolded } from "../../convex/lib/searchFold";
 
 /** Seções da busca da lista, na ordem exibida. `undefined` = ainda carregando. */
@@ -31,7 +32,7 @@ export function inboxSearchState<C, M>(sections: InboxSearchSections<C, M>): {
 /** "N resultados" da busca da lista ("…" enquanto carrega). */
 export function searchCountLabel(total: number | null): string {
   if (total === null) return "…";
-  return `${total} resultado${total === 1 ? "" : "s"}`;
+  return total === 1 ? t`${total} resultado` : t`${total} resultados`;
 }
 
 /**
@@ -53,8 +54,9 @@ export const SEARCH_MESSAGES_CAP = 50;
  * servidor, "3 de 50+". Sem resultados, "0 de 0".
  */
 export function matchCounterLabel(index: number, total: number, capped = false): string {
-  if (total <= 0) return "0 de 0";
-  return `${Math.min(index, total - 1) + 1} de ${total}${capped ? "+" : ""}`;
+  if (total <= 0) return t`0 de 0`;
+  const position = Math.min(index, total - 1) + 1;
+  return capped ? t`${position} de ${total}+` : t`${position} de ${total}`;
 }
 
 /** Só bolhas comuns: rascunho da IA e transferência não têm onde o thread saltar. */
@@ -91,12 +93,13 @@ export function contactResultName(row: {
 }): string {
   if (row.contactName.trim()) return row.contactName.trim();
   if (row.fallbackName?.trim()) return row.fallbackName.trim();
-  return row.phoneSuffix ? `Sem nome · final ${row.phoneSuffix}` : "Sem nome";
+  const suffix = row.phoneSuffix;
+  return suffix ? t`Sem nome · final ${suffix}` : t`Sem nome`;
 }
 
 /** Rótulo do ícone "casou na leitura": arquivo (PDF) guarda o texto lido no mesmo campo da imagem. */
 export function readingMatchInfo(contentType?: string | null): { kind: "file" | "image"; label: string } {
   return contentType === "file"
-    ? { kind: "file", label: "Encontrado no texto do arquivo" }
-    : { kind: "image", label: "Encontrado na leitura da imagem" };
+    ? { kind: "file", label: t`Encontrado no texto do arquivo` }
+    : { kind: "image", label: t`Encontrado na leitura da imagem` };
 }

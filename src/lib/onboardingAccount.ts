@@ -5,6 +5,8 @@
  * para reenviar (`canResendAt` é do servidor; o relógio é do cliente).
  */
 
+import { t } from "@lingui/core/macro";
+
 export type RequestReason = "already_verified" | "cooldown" | "rate_limited" | "not_deliverable";
 export type ConfirmReason = "wrong" | "expired" | "locked" | "none";
 
@@ -26,38 +28,42 @@ export function resendWaitSeconds(canResendAt: number | undefined, now: number):
 }
 
 export function requestResultMessage(result: { sent: boolean; reason?: RequestReason }, maskedEmail?: string | null): string {
-  if (result.sent) return `${emailCodeSentLine(maskedEmail)} Ele vale por alguns minutos.`;
+  if (result.sent) {
+    const enviado = emailCodeSentLine(maskedEmail);
+    return t`${enviado} Ele vale por alguns minutos.`;
+  }
   switch (result.reason) {
     case "already_verified":
-      return "Seu e-mail já está confirmado.";
+      return t`Seu e-mail já está confirmado.`;
     case "cooldown":
-      return "O código já foi enviado. Espere um pouco para pedir outro.";
+      return t`O código já foi enviado. Espere um pouco para pedir outro.`;
     case "rate_limited":
-      return "Muitos pedidos de código. Tente de novo mais tarde.";
+      return t`Muitos pedidos de código. Tente de novo mais tarde.`;
     case "not_deliverable":
-      return "Não conseguimos enviar para o e-mail da conta. Confira o endereço e tente de novo.";
+      return t`Não conseguimos enviar para o e-mail da conta. Confira o endereço e tente de novo.`;
     default:
-      return "Não foi possível enviar o código. Tente de novo.";
+      return t`Não foi possível enviar o código. Tente de novo.`;
   }
 }
 
 export function confirmResultMessage(result: { verified: boolean; reason?: ConfirmReason; attemptsLeft?: number }): string {
-  if (result.verified) return "E-mail confirmado.";
+  if (result.verified) return t`E-mail confirmado.`;
   switch (result.reason) {
     case "wrong": {
       const left = result.attemptsLeft;
-      return typeof left === "number" && left > 0
-        ? `Código incorreto. ${left === 1 ? "Resta 1 tentativa" : `Restam ${left} tentativas`}.`
-        : "Código incorreto.";
+      if (typeof left === "number" && left > 0) {
+        return left === 1 ? t`Código incorreto. Resta 1 tentativa.` : t`Código incorreto. Restam ${left} tentativas.`;
+      }
+      return t`Código incorreto.`;
     }
     case "expired":
-      return "O código venceu. Peça um novo.";
+      return t`O código venceu. Peça um novo.`;
     case "locked":
-      return "Muitas tentativas erradas. Peça um novo código.";
+      return t`Muitas tentativas erradas. Peça um novo código.`;
     case "none":
-      return "Peça um código para confirmar o e-mail.";
+      return t`Peça um código para confirmar o e-mail.`;
     default:
-      return "Não foi possível confirmar o código. Tente de novo.";
+      return t`Não foi possível confirmar o código. Tente de novo.`;
   }
 }
 
@@ -100,21 +106,23 @@ export type EnsureReason = "already_verified" | "already_requested" | "cooldown"
 /** "Te mandei um código de 6 dígitos em bu…@…" (cartão compacto do começo da conversa). */
 export function emailCodeSentLine(maskedEmail: string | null | undefined): string {
   return maskedEmail
-    ? `Enviamos um código de 6 dígitos para ${maskedEmail}.`
-    : "Enviamos um código de 6 dígitos para o e-mail da sua conta.";
+    ? t`Enviamos um código de 6 dígitos para ${maskedEmail}.`
+    : t`Enviamos um código de 6 dígitos para o e-mail da sua conta.`;
 }
 
 export function emailIntroLine(maskedEmail: string | null | undefined): string {
   return maskedEmail
-    ? `Te mandei um código de 6 dígitos em ${maskedEmail}; quando chegar, é só colar aqui. Enquanto isso, me conta do seu negócio.`
-    : "Te mandei um código de 6 dígitos no seu e-mail; quando chegar, é só colar aqui. Enquanto isso, me conta do seu negócio.";
+    ? t`Te mandei um código de 6 dígitos em ${maskedEmail}; quando chegar, é só colar aqui. Enquanto isso, me conta do seu negócio.`
+    : t`Te mandei um código de 6 dígitos no seu e-mail; quando chegar, é só colar aqui. Enquanto isso, me conta do seu negócio.`;
 }
 
 /** O código não trava a conversa: dito no cartão, para a pessoa não ficar esperando. */
 export const EMAIL_CODE_OPTIONAL_LINE =
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
   "Pode seguir conversando; o código só é necessário para eu ler site, PDF, imagem ou áudio.";
 
 /** Linha recolhida do cartão de e-mail (depois da primeira resposta da pessoa). */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
 export const EMAIL_PENDING_LINE = "E-mail por confirmar";
 
 /** Mensagem de quando o envio automático não saiu (o botão de reenviar fica à vista). */
@@ -126,10 +134,10 @@ export function ensureResultMessage(r: { sent: boolean; reason?: EnsureReason })
     case "cooldown":
       return null;
     case "rate_limited":
-      return "Muitos pedidos de código. Tente de novo mais tarde.";
+      return t`Muitos pedidos de código. Tente de novo mais tarde.`;
     case "not_deliverable":
-      return "Não conseguimos enviar para o e-mail da conta. Confira o endereço da conta.";
+      return t`Não conseguimos enviar para o e-mail da conta. Confira o endereço da conta.`;
     default:
-      return "Não consegui enviar o código agora. Toque em reenviar.";
+      return t`Não consegui enviar o código agora. Toque em reenviar.`;
   }
 }

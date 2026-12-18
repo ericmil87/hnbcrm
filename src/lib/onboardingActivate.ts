@@ -4,6 +4,8 @@
  * erro RECUPERÁVEL por etapa, o rótulo do botão que diz o que vai acontecer e o
  * texto do estado final. Nada aqui chama Convex: as chamadas entram por `deps`.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { ApplyResult } from "../../convex/lib/onboardingApply";
 import { modeToPatch } from "./attendantConfig";
 import type { FinalAttendantMode } from "./onboardingApplyView";
@@ -89,7 +91,7 @@ export async function runActivation(
       await deps.enableAi();
       set({ step: ["accept", "done"] });
     } catch (e) {
-      set({ step: ["accept", "error"], error: ["accept", deps.errorMessage(e, "Não foi possível ativar a IA. Tente de novo.")] });
+      set({ step: ["accept", "error"], error: ["accept", deps.errorMessage(e, t`Não foi possível ativar a IA. Tente de novo.`)] });
       return state;
     }
   }
@@ -104,7 +106,7 @@ export async function runActivation(
     }
     set({ step: ["apply", "done"], result: attempt.result });
     if (input.overwrite && attempt.result.alreadyApplied) {
-      set({ step: ["apply", "error"], error: ["apply", "Não foi possível sobrescrever o atendente que já existe. Ele continua como estava; tente de novo."] });
+      set({ step: ["apply", "error"], error: ["apply", t`Não foi possível sobrescrever o atendente que já existe. Ele continua como estava; tente de novo.`] });
       return state;
     }
     // Resultado novo: a etapa do modo recomeça.
@@ -125,7 +127,7 @@ export async function runActivation(
           set({
             step: ["mode", "error"],
             finalMode: "autopilot_failed",
-            error: ["mode", deps.errorMessage(e, "Não foi possível ligar o modo Responder sozinha.")],
+            error: ["mode", deps.errorMessage(e, t`Não foi possível ligar o modo Responder sozinha.`)],
           });
           return state;
         }
@@ -149,33 +151,35 @@ export async function runActivation(
 }
 
 /** Rótulo do botão principal: diz o que vai acontecer. */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
 export function activateButtonLabel(input: { mode: ActivationMode; aiActive: boolean; alreadyApplied: boolean }): string {
   const verb = input.alreadyApplied ? "Atualizar" : input.aiActive ? "Montar" : "Ativar";
   return input.mode === "autopilot"
     ? `${verb} e deixar a IA responder sozinha`
     : `${verb} com respostas para eu aprovar`;
 }
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** Por que o botão principal está desabilitado (null = pode clicar). */
 export function activateBlockedReason(input: { aiActive: boolean; accepted: boolean; blockedReason: string | null }): string | null {
   if (input.blockedReason) return input.blockedReason;
-  if (!input.aiActive && !input.accepted) return "Marque a caixa de confirmação acima para ativar.";
+  if (!input.aiActive && !input.accepted) return t`Marque a caixa de confirmação acima para ativar.`;
   return null;
 }
 
 /** Linha de sucesso depois de ativada: "IA ativa · Responder sozinha". */
 export function activeLine(mode: FinalAttendantMode | "autopilot" | "suggest" | "classify" | null | undefined): string {
-  if (mode === "autopilot") return "IA ativa · Responder sozinha";
-  if (mode === "classify") return "IA ativa · Só classificar";
-  if (mode === "suggest" || mode === "autopilot_failed") return "IA ativa · Sugerir respostas";
-  return "IA ativa";
+  if (mode === "autopilot") return t`IA ativa · Responder sozinha`;
+  if (mode === "classify") return t`IA ativa · Só classificar`;
+  if (mode === "suggest" || mode === "autopilot_failed") return t`IA ativa · Sugerir respostas`;
+  return t`IA ativa`;
 }
 
-export const ACTIVATION_STEP_LABEL: Record<ActivationStepId, string> = {
-  accept: "Ativando a IA",
-  apply: "Montando a sua operação",
-  mode: "Ligando o modo Responder sozinha",
-};
+export const ACTIVATION_STEP_LABEL: Record<ActivationStepId, string> = defineCopy(() => ({
+  accept: t`Ativando a IA`,
+  apply: t`Montando a sua operação`,
+  mode: t`Ligando o modo Responder sozinha`,
+}));
 
 /** As três mutations de sempre, com ids como texto (quem chama converte para `Id`). */
 export interface ActivationMutations {
@@ -211,7 +215,7 @@ export function buildActivationDeps(m: ActivationMutations): ActivationDeps {
         });
         return { ok: true, result };
       } catch (e) {
-        return { ok: false, message: m.errorMessage(e, "Não foi possível montar a operação.") };
+        return { ok: false, message: m.errorMessage(e, t`Não foi possível montar a operação.`) };
       }
     },
     enableAutopilot: async (attendantId) => {
