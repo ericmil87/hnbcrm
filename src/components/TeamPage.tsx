@@ -29,24 +29,27 @@ import {
   Shield,
   Filter,
 } from "lucide-react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type RoleFilter = "all" | "admin" | "manager" | "agent" | "ai";
 type TypeFilter = "all" | "human" | "ai";
 type StatusFilter = "all" | "active" | "busy" | "pending" | "removed";
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administrador",
-  manager: "Gerente",
-  agent: "Atendente",
-  ai: "IA",
-};
+const ROLE_LABELS: Record<string, string> = defineCopy(() => ({
+  admin: tr`Administrador`,
+  manager: tr`Gerente`,
+  agent: tr`Atendente`,
+  ai: tr`IA`,
+}));
 
-const STATUS_LABELS: Record<string, string> = {
-  active: "Ativo",
-  busy: "Ocupado",
-  pending: "Convite antigo",
-  removed: "Removido",
-};
+const STATUS_LABELS: Record<string, string> = defineCopy(() => ({
+  active: tr`Ativo`,
+  busy: tr`Ocupado`,
+  pending: tr`Convite antigo`,
+  removed: tr`Removido`,
+}));
 
 /**
  * Vínculo com a org vem antes da presença: removido (`removed` do backend, ou
@@ -136,6 +139,8 @@ export function TeamPage() {
   }, [teamMembers]);
 
   const hasActiveFilters = roleFilter !== "all" || typeFilter !== "all" || statusFilter !== "all";
+  const totalMembros = stats.total;
+  const ativos = stats.active;
 
   const clearFilters = () => {
     setRoleFilter("all");
@@ -177,9 +182,9 @@ export function TeamPage() {
       {/* Header */}
       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
-          <h2 className="text-2xl font-bold text-text-primary">Equipe</h2>
+          <h2 className="text-2xl font-bold text-text-primary"><Trans>Equipe</Trans></h2>
           <p className="text-sm text-text-secondary mt-1">
-            {stats.total} membros &middot; {stats.active} ativos
+            <Trans>{totalMembros} membros &middot; {ativos} ativos</Trans>
           </p>
         </div>
         <PermissionGate
@@ -189,7 +194,7 @@ export function TeamPage() {
         >
           <Button onClick={() => setShowInvite(true)}>
             <UserPlus size={18} />
-            Adicionar membro
+            <Trans>Adicionar membro</Trans>
           </Button>
         </PermissionGate>
       </div>
@@ -202,7 +207,7 @@ export function TeamPage() {
           </div>
           <div>
             <p className="text-xl font-bold text-text-primary tabular-nums">{stats.total}</p>
-            <p className="text-xs text-text-muted">Total</p>
+            <p className="text-xs text-text-muted"><Trans>Total</Trans></p>
           </div>
         </Card>
         <Card className="flex items-center gap-3 !p-3">
@@ -211,7 +216,7 @@ export function TeamPage() {
           </div>
           <div>
             <p className="text-xl font-bold text-text-primary tabular-nums">{stats.humans}</p>
-            <p className="text-xs text-text-muted">Humanos</p>
+            <p className="text-xs text-text-muted"><Trans>Humanos</Trans></p>
           </div>
         </Card>
         <Card className="flex items-center gap-3 !p-3">
@@ -220,7 +225,7 @@ export function TeamPage() {
           </div>
           <div>
             <p className="text-xl font-bold text-text-primary tabular-nums">{stats.ais}</p>
-            <p className="text-xs text-text-muted">Agentes de IA</p>
+            <p className="text-xs text-text-muted"><Trans>Agentes de IA</Trans></p>
           </div>
         </Card>
         <Card className="flex items-center gap-3 !p-3">
@@ -229,7 +234,7 @@ export function TeamPage() {
           </div>
           <div>
             <p className="text-xl font-bold text-text-primary tabular-nums">{stats.active}</p>
-            <p className="text-xs text-text-muted">Ativos</p>
+            <p className="text-xs text-text-muted"><Trans>Ativos</Trans></p>
           </div>
         </Card>
       </div>
@@ -241,18 +246,18 @@ export function TeamPage() {
             <SearchInput
               value={search}
               onValueChange={setSearch}
-              placeholder="Buscar por nome ou e-mail…"
-              ariaLabel="Buscar membros"
+              placeholder={tr`Buscar por nome ou e-mail…`}
+              ariaLabel={tr`Buscar membros`}
             />
           </div>
           <Button
             variant={hasActiveFilters ? "primary" : "secondary"}
             size="md"
             onClick={() => setShowFilters(!showFilters)}
-            aria-label="Filtros"
+            aria-label={tr`Filtros`}
           >
             <Filter size={18} />
-            <span className="hidden sm:inline">Filtros</span>
+            <span className="hidden sm:inline"><Trans>Filtros</Trans></span>
           </Button>
         </div>
 
@@ -261,7 +266,7 @@ export function TeamPage() {
             {/* Role filter */}
             <div>
               <label className="block text-xs font-medium text-text-muted mb-1">
-                Função
+                <Trans>Função</Trans>
               </label>
               <div className="flex flex-wrap gap-1">
                 {(["all", "admin", "manager", "agent", "ai"] as RoleFilter[]).map((r) => (
@@ -275,7 +280,7 @@ export function TeamPage() {
                         : "bg-surface-overlay text-text-secondary hover:text-text-primary"
                     )}
                   >
-                    {r === "all" ? "Todos" : ROLE_LABELS[r]}
+                    {r === "all" ? tr`Todos` : ROLE_LABELS[r]}
                   </button>
                 ))}
               </div>
@@ -284,7 +289,7 @@ export function TeamPage() {
             {/* Type filter */}
             <div>
               <label className="block text-xs font-medium text-text-muted mb-1">
-                Tipo
+                <Trans>Tipo</Trans>
               </label>
               <div className="flex gap-1">
                 {(["all", "human", "ai"] as TypeFilter[]).map((t) => (
@@ -298,7 +303,7 @@ export function TeamPage() {
                         : "bg-surface-overlay text-text-secondary hover:text-text-primary"
                     )}
                   >
-                    {t === "all" ? "Todos" : t === "human" ? "Humano" : "IA"}
+                    {t === "all" ? tr`Todos` : t === "human" ? tr`Humano` : tr`IA`}
                   </button>
                 ))}
               </div>
@@ -307,7 +312,7 @@ export function TeamPage() {
             {/* Status filter */}
             <div>
               <label className="block text-xs font-medium text-text-muted mb-1">
-                Status
+                <Trans>Status</Trans>
               </label>
               <div className="flex flex-wrap gap-1">
                 {(["all", "active", "busy", "pending", "removed"] as StatusFilter[]).map((s) => (
@@ -321,7 +326,7 @@ export function TeamPage() {
                         : "bg-surface-overlay text-text-secondary hover:text-text-primary"
                     )}
                   >
-                    {s === "all" ? "Todos" : STATUS_LABELS[s]}
+                    {s === "all" ? tr`Todos` : STATUS_LABELS[s]}
                   </button>
                 ))}
               </div>
@@ -330,7 +335,7 @@ export function TeamPage() {
             {hasActiveFilters && (
               <div className="flex items-end">
                 <Button variant="ghost" size="sm" onClick={clearFilters}>
-                  Limpar filtros
+                  <Trans>Limpar filtros</Trans>
                 </Button>
               </div>
             )}
@@ -342,14 +347,15 @@ export function TeamPage() {
       {filteredMembers.length === 0 ? (
         <EmptyState
           icon={Users}
-          title={search || hasActiveFilters ? "Nenhum membro encontrado" : VOCAB.team.empty.title}
-          description={search || hasActiveFilters ? "Tente ajustar a busca ou os filtros." : VOCAB.team.empty.hint}
-          action={search || hasActiveFilters ? { label: "Limpar filtros", onClick: clearFilters } : undefined}
+          title={search || hasActiveFilters ? tr`Nenhum membro encontrado` : VOCAB.team.empty.title}
+          description={search || hasActiveFilters ? tr`Tente ajustar a busca ou os filtros.` : VOCAB.team.empty.hint}
+          action={search || hasActiveFilters ? { label: tr`Limpar filtros`, onClick: clearFilters } : undefined}
         />
       ) : (
         <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
           {filteredMembers.map((member) => {
             const status = memberStatus(member);
+            const desde = new Date(member.createdAt).toLocaleDateString("pt-BR");
             return (
             <Card
               key={member._id}
@@ -384,7 +390,7 @@ export function TeamPage() {
                   {ROLE_LABELS[member.role] || member.role}
                 </Badge>
                 <Badge variant={member.type === "ai" ? "warning" : "info"}>
-                  {member.type === "ai" ? "IA" : "Humano"}
+                  {member.type === "ai" ? tr`IA` : tr`Humano`}
                 </Badge>
                 <Badge variant={getStatusBadgeVariant(status)}>
                   {STATUS_LABELS[status]}
@@ -392,7 +398,7 @@ export function TeamPage() {
               </div>
 
               <div className="text-xs text-text-muted mt-3">
-                Desde {new Date(member.createdAt).toLocaleDateString("pt-BR")}
+                <Trans>Desde {desde}</Trans>
               </div>
             </Card>
             );

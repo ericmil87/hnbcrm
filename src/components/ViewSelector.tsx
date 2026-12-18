@@ -5,6 +5,8 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
 import { ChevronDown, Share2, X, Plus } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface ViewFilters {
   boardId?: Id<"boards">;
@@ -59,31 +61,31 @@ export function ViewSelector({
   const defaultViews: DefaultView[] =
     entityType === "leads"
       ? [
-          { id: "all", label: "Todos os leads", filters: {} },
+          { id: "all", label: t`Todos os leads`, filters: {} },
           {
             id: "my-leads",
-            label: "Meus leads",
+            label: t`Meus leads`,
             filters: currentTeamMember
               ? { assignedTo: currentTeamMember._id }
               : {},
           },
           {
             id: "unassigned",
-            label: "Não atribuídos",
+            label: t`Não atribuídos`,
             filters: { assignedTo: undefined },
           },
-          { id: "hot", label: "Leads quentes", filters: { temperature: "hot" } },
+          { id: "hot", label: t`Leads quentes`, filters: { temperature: "hot" } },
           {
             id: "high-priority",
-            label: "Alta prioridade",
+            label: t`Alta prioridade`,
             filters: { priority: "urgent" },
           },
         ]
       : [
-          { id: "all", label: "Todos os contatos", filters: {} },
+          { id: "all", label: t`Todos os contatos`, filters: {} },
           {
             id: "no-leads",
-            label: "Sem leads vinculados",
+            label: t`Sem leads vinculados`,
             filters: { hasContact: false },
           },
         ];
@@ -134,14 +136,14 @@ export function ViewSelector({
 
     try {
       await deleteSavedView({ viewId });
-      toast.success("Filtro salvo excluído");
+      toast.success(t`Filtro salvo excluído`);
 
       // If we're deleting the current view, switch to default
       if (currentViewId === viewId) {
         handleSelectView(defaultViews[0].id, defaultViews[0].filters);
       }
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível excluir o filtro salvo.");
+      toast.error(error.message || t`Não foi possível excluir o filtro salvo.`);
     }
   };
 
@@ -181,7 +183,7 @@ export function ViewSelector({
           {/* Default Views Section */}
           <div className="p-2">
             <div className="px-3 py-2 text-xs font-medium text-text-muted uppercase tracking-wide">
-              Padrão
+              <Trans>Padrão</Trans>
             </div>
             {defaultViews.map((view) => (
               <button
@@ -206,7 +208,7 @@ export function ViewSelector({
               <div className="border-t border-border" />
               <div className="p-2">
                 <div className="px-3 py-2 text-xs font-medium text-text-muted uppercase tracking-wide">
-                  Filtros salvos
+                  <Trans>Filtros salvos</Trans>
                 </div>
                 {savedViews.map((view) => (
                   <div
@@ -234,7 +236,7 @@ export function ViewSelector({
                         <Share2
                           size={14}
                           className="text-text-muted"
-                          aria-label="Compartilhado"
+                          aria-label={t`Compartilhado`}
                         />
                       )}
                     </button>
@@ -245,7 +247,7 @@ export function ViewSelector({
                         "text-text-muted hover:text-semantic-error",
                         "transition-all"
                       )}
-                      aria-label="Excluir filtro salvo"
+                      aria-label={t`Excluir filtro salvo`}
                     >
                       <X size={14} />
                     </button>
@@ -270,7 +272,7 @@ export function ViewSelector({
               )}
             >
               <Plus size={16} />
-              <span>Criar filtro salvo</span>
+              <span><Trans>Criar filtro salvo</Trans></span>
             </button>
           </div>
         </div>

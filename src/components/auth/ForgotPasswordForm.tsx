@@ -4,6 +4,8 @@ import { useMutation } from "convex/react";
 import { toast } from "sonner";
 import { ArrowLeft } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ForgotPasswordFormProps {
   /** E-mail já digitado no formulário de login, se houver. */
@@ -18,6 +20,7 @@ const RESEND_COOLDOWN_SECONDS = 60;
 
 // Mensagem ÚNICA para sucesso e "falha mascarada" — nunca revela se a conta existe.
 const NEUTRAL_RESET_MESSAGE =
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (constante de módulo)
   "Se existir uma conta com este e-mail, enviamos um código de 8 dígitos. Ele vale por 15 minutos.";
 
 interface FieldErrors {
@@ -106,7 +109,7 @@ export function ForgotPasswordForm({
       toast.success(NEUTRAL_RESET_MESSAGE);
     } catch {
       toast.error(
-        "Não foi possível enviar o código agora. Verifique sua conexão e tente novamente."
+        t`Não foi possível enviar o código agora. Verifique sua conexão e tente novamente.`
       );
     } finally {
       setSendingCode(false);
@@ -128,15 +131,15 @@ export function ForgotPasswordForm({
 
     const errors: FieldErrors = {};
     if (!code.trim()) {
-      errors.code = "Informe o código recebido por e-mail.";
+      errors.code = t`Informe o código recebido por e-mail.`;
     }
     if (!newPassword) {
-      errors.newPassword = "Nova senha é obrigatória.";
+      errors.newPassword = t`Nova senha é obrigatória.`;
     } else if (newPassword.length < 8) {
-      errors.newPassword = "A nova senha deve ter pelo menos 8 caracteres.";
+      errors.newPassword = t`A nova senha deve ter pelo menos 8 caracteres.`;
     }
     if (newPassword !== confirmPassword) {
-      errors.confirmPassword = "As senhas não coincidem.";
+      errors.confirmPassword = t`As senhas não coincidem.`;
     }
     setFieldErrors(errors);
     if (Object.keys(errors).length > 0) return;
@@ -156,7 +159,7 @@ export function ForgotPasswordForm({
         // Ignorado de propósito — ver comentário acima.
       }
 
-      toast.success("Senha redefinida");
+      toast.success(t`Senha redefinida`);
       // A partir daqui o usuário já está autenticado (signIn efetiva a sessão);
       // quem cuida do redirecionamento é o AuthPage, reagindo ao isAuthenticated.
     } catch (error) {
@@ -164,17 +167,17 @@ export function ForgotPasswordForm({
       if (message.includes("Invalid code")) {
         setFieldErrors((prev) => ({
           ...prev,
-          code: "Código inválido ou expirado.",
+          code: t`Código inválido ou expirado.`,
         }));
         toast.error(
-          "Código inválido ou expirado. Confira o e-mail ou peça um novo código."
+          t`Código inválido ou expirado. Confira o e-mail ou peça um novo código.`
         );
       } else if (isNetworkOrRateLimitError(error)) {
         toast.error(
-          "Não foi possível redefinir a senha agora. Verifique sua conexão e tente novamente."
+          t`Não foi possível redefinir a senha agora. Verifique sua conexão e tente novamente.`
         );
       } else {
-        toast.error("Não foi possível redefinir a senha. Tente novamente.");
+        toast.error(t`Não foi possível redefinir a senha. Tente novamente.`);
       }
     } finally {
       setResetting(false);
@@ -190,15 +193,15 @@ export function ForgotPasswordForm({
           className="inline-flex items-center gap-1.5 text-sm text-text-muted hover:text-text-primary transition-colors mb-4"
         >
           <ArrowLeft size={16} />
-          Voltar para o login
+          <Trans>Voltar para o login</Trans>
         </button>
 
         <h2 className="text-lg font-semibold text-text-primary mb-1">
-          Esqueci minha senha
+          <Trans>Esqueci minha senha</Trans>
         </h2>
         <p className="text-sm text-text-secondary mb-5">
-          Digite seu e-mail. Se houver uma conta associada, enviaremos um
-          código para redefinir sua senha.
+          <Trans>Digite seu e-mail. Se houver uma conta associada, enviaremos um
+          código para redefinir sua senha.</Trans>
         </p>
 
         <form className="flex flex-col gap-5" onSubmit={handleSendCode}>
@@ -207,14 +210,14 @@ export function ForgotPasswordForm({
             className="auth-input-field"
             type="email"
             name="email"
-            placeholder="E-mail"
-            aria-label="E-mail"
+            placeholder={t`E-mail`}
+            aria-label={t`E-mail`}
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             required
           />
           <button className="auth-button" type="submit" disabled={sendingCode}>
-            {sendingCode ? "Enviando…" : "Enviar código"}
+            {sendingCode ? t`Enviando…` : t`Enviar código`}
           </button>
         </form>
       </div>
@@ -224,7 +227,7 @@ export function ForgotPasswordForm({
   return (
     <div className="w-full">
       <h2 className="text-lg font-semibold text-text-primary mb-1">
-        Redefinir senha
+        <Trans>Redefinir senha</Trans>
       </h2>
       <p className="text-sm text-text-secondary mb-5" aria-live="polite">
         {NEUTRAL_RESET_MESSAGE}
@@ -239,8 +242,8 @@ export function ForgotPasswordForm({
             inputMode="numeric"
             autoComplete="one-time-code"
             maxLength={CODE_LENGTH}
-            placeholder="Código de 8 dígitos"
-            aria-label="Código de verificação"
+            placeholder={t`Código de 8 dígitos`}
+            aria-label={t`Código de verificação`}
             value={code}
             onChange={(e) => {
               setCode(e.target.value.replace(/\D/g, "").slice(0, CODE_LENGTH));
@@ -260,8 +263,8 @@ export function ForgotPasswordForm({
             className="auth-input-field"
             type="password"
             autoComplete="new-password"
-            placeholder="Nova senha"
-            aria-label="Nova senha"
+            placeholder={t`Nova senha`}
+            aria-label={t`Nova senha`}
             value={newPassword}
             onChange={(e) => {
               setNewPassword(e.target.value);
@@ -281,8 +284,8 @@ export function ForgotPasswordForm({
             className="auth-input-field"
             type="password"
             autoComplete="new-password"
-            placeholder="Confirmar nova senha"
-            aria-label="Confirmar nova senha"
+            placeholder={t`Confirmar nova senha`}
+            aria-label={t`Confirmar nova senha`}
             value={confirmPassword}
             onChange={(e) => {
               setConfirmPassword(e.target.value);
@@ -298,7 +301,7 @@ export function ForgotPasswordForm({
         </div>
 
         <button className="auth-button" type="submit" disabled={resetting}>
-          {resetting ? "Redefinindo…" : "Redefinir senha"}
+          {resetting ? t`Redefinindo…` : t`Redefinir senha`}
         </button>
 
         <div className="flex items-center justify-between text-sm">
@@ -308,14 +311,14 @@ export function ForgotPasswordForm({
             disabled={cooldown > 0 || sendingCode}
             className="text-brand-500 hover:text-brand-400 hover:underline font-medium disabled:text-text-muted disabled:no-underline disabled:cursor-not-allowed cursor-pointer"
           >
-            {cooldown > 0 ? `Reenviar código (${cooldown}s)` : "Reenviar código"}
+            {cooldown > 0 ? t`Reenviar código (${cooldown}s)` : t`Reenviar código`}
           </button>
           <button
             type="button"
             onClick={onBack}
             className="text-text-secondary hover:text-text-primary hover:underline font-medium cursor-pointer"
           >
-            Voltar para o login
+            <Trans>Voltar para o login</Trans>
           </button>
         </div>
       </form>
