@@ -610,6 +610,10 @@ msgstr "{dataProximoEnvio} ({faltaProximoEnvio})"
 msgid "{daysAgo}d atrás"
 msgstr "hace {daysAgo} d"
 
+#: src/components/settings/CentralSection.tsx
+msgid "{deleteCampaign} em {deleteDate} ({deleteAmount})."
+msgstr ""
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "{destinatariosTexto} destinatários → ~{estimadoDias} dia no modo seguro ({porGrupoDia} por grupo/dia)"
 msgstr "{destinatariosTexto} destinatarios → ~{estimadoDias} día en modo seguro ({porGrupoDia} por grupo/día)"
@@ -30397,6 +30401,10 @@ msgstr "Una IA hablando en nombre de tu negocio es algo serio. Por eso empieza s
 #: src/components/landing/featuresCatalog.ts
 msgid "Uma IA que fala com o seu cliente do seu jeito, e sabe a hora de chamar gente."
 msgstr "Una IA que habla con tu cliente a tu manera y sabe cuándo llamar a una persona."
+
+#: src/components/settings/CentralSection.tsx
+msgid "Uma linha por dia e campanha, no formato <0>{CSV_FORMATO}</0>. A unidade pode ficar vazia; o valor aceita “1.234,56”."
+msgstr ""
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Uma mensagem de campanha enviada a um contato."
