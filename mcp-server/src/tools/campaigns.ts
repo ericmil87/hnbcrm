@@ -270,7 +270,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_resume_campaign",
-    "Resume a paused campaign (sending starts again). Resuming is an act of a PERSON: with an agent key (every AI member key, and human keys created as agent) the server refuses it with HTTP 403 code human_ack_required; ask a human to resume it in the app. Requires campaigns:manage.",
+    "Resume a paused campaign (sending starts again). A campaign paused before its recipient list finished building (pauseCode 'snapshot_failed', or any pause while still 'scheduled') goes back to 'scheduled' and finishes the list before sending. Resuming is an act of a PERSON: with an agent key (every AI member key, and human keys created as agent) the server refuses it with HTTP 403 code human_ack_required; ask a human to resume it in the app. Requires campaigns:manage.",
     { campaignId: z.string() },
     { title: "Resume campaign", readOnlyHint: false, destructiveHint: false, openWorldHint: true },
     async (args) => {

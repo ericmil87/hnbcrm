@@ -63,7 +63,14 @@ import { bumpCampaignSends } from "./lib/usageMeter";
 import { resolveEntitlements } from "./lib/entitlements";
 import { getOrgUsageMonthly } from "./lib/attendanceLedger";
 import { monthKeyUtc, monthStartUtcMs } from "./lib/aiSpend";
-import { PLAN_QUOTA_PAUSE_CODE, resumePlanQuotaCampaign } from "./lib/campaignHooks";
+import {
+  PLAN_QUOTA_PAUSE_CODE,
+  resumePlanQuotaCampaign,
+  SNAPSHOT_FAILED_PAUSE_CODE,
+  SNAPSHOT_FAILED_REASON,
+  SNAPSHOT_STALL_MS,
+} from "./lib/campaignHooks";
+import { cronsDisabled } from "./lib/cronGuard";
 import { outboundBlockedFor } from "./lib/readOnly";
 import { isChatIgnored } from "./lib/ignoredChatsDb";
 
@@ -190,6 +197,61 @@ export const internalResumePlanQuotaCampaigns = internalMutation({
       await ctx.scheduler.runAfter(0, internal.campaignWorker.internalResumePlanQuotaCampaigns, {});
     }
     return { resumed };
+  },
+});
+
+/**
+ * Página pequena: cada pausa chama `pauseCampaignCore` (notificação por admin,
+ * Telegram/push agendados). No 1º cron depois do deploy todas as campanhas já
+ * presas cairiam na mesma página; 25 mantém a transação folgada.
+ * convex-test: o cursor do `paginate` lá é o `_id` do último item; se ele for
+ * pausado (sai da faixa `scheduled`), a página seguinte volta vazia com
+ * `isDone` só no teste. No Convex real o cursor é posição no índice.
+ */
+export const STALLED_SNAPSHOT_PAGE = 25;
+/** Diagnóstico gravado em `lastError` quando a varredura pausa (o motivo da tela é o fixo). */
+export const STALLED_SNAPSHOT_LAST_ERROR = "Montagem da lista sem progresso há 30 min (varredura)";
+
+/**
+ * Cron (15 min): campanha em `scheduled` sem `audience.snapshotAt` e sem
+ * progresso (`updatedAt`, que cada lote do snapshot atualiza) há mais de
+ * `SNAPSHOT_STALL_MS` = snapshot que morreu sem chegar ao try/catch (erro ao
+ * gravar destinatários, estouro de limite do Convex). Pausa com
+ * `snapshot_failed`; retomar continua do cursor salvo. `scheduled` só existe
+ * entre o lançamento e o fim do snapshot (o início futuro, `schedule.startAt`,
+ * é esperado pelo tick já em `running`), então nada legítimo fica nesse estado
+ * por 30 min. Percorre todas as `scheduled` por cursor (um `.paginate` por
+ * execução, continua sozinha enquanto houver página).
+ */
+export const internalPauseStalledSnapshots = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.object({ scanned: v.number(), paused: v.number(), isDone: v.boolean() }),
+  handler: async (ctx, args) => {
+    if (cronsDisabled()) return { scanned: 0, paused: 0, isDone: true };
+    const now = Date.now();
+    const res = await ctx.db
+      .query("campaigns")
+      .withIndex("by_status_and_pause_code", (q) => q.eq("status", "scheduled"))
+      .paginate({ cursor: args.cursor ?? null, numItems: STALLED_SNAPSHOT_PAGE });
+    let paused = 0;
+    for (const c of res.page) {
+      if (c.audience.snapshotAt !== undefined) continue;
+      if (c.updatedAt > now - SNAPSHOT_STALL_MS) continue;
+      await pauseCampaignCore(ctx, c, {
+        reason: SNAPSHOT_FAILED_REASON,
+        automatic: true,
+        now,
+        code: SNAPSHOT_FAILED_PAUSE_CODE,
+      });
+      await ctx.db.patch(c._id, { lastError: STALLED_SNAPSHOT_LAST_ERROR });
+      paused += 1;
+    }
+    if (!res.isDone) {
+      await ctx.scheduler.runAfter(0, internal.campaignWorker.internalPauseStalledSnapshots, {
+        cursor: res.continueCursor,
+      });
+    }
+    return { scanned: res.page.length, paused, isDone: res.isDone };
   },
 });
 

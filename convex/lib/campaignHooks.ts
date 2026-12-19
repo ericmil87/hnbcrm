@@ -204,6 +204,17 @@ export async function pauseCampaignCore(
 export const PLAN_QUOTA_PAUSE_CODE = "plan_quota" as const satisfies CampaignPauseCode;
 
 /**
+ * Montagem da lista de destinatários (snapshot) que falhou ou parou. Retomar
+ * uma campanha com este código (ou sem `audience.snapshotAt`) volta para
+ * `scheduled` e continua o snapshot, nunca envia para um público parcial.
+ */
+export const SNAPSHOT_FAILED_PAUSE_CODE = "snapshot_failed" as const satisfies CampaignPauseCode;
+export const SNAPSHOT_FAILED_REASON =
+  "Não foi possível montar a lista de destinatários. Toque em Retomar para tentar de novo.";
+/** Sem progresso do snapshot (`updatedAt`) por este tempo = parado; a varredura pausa. */
+export const SNAPSHOT_STALL_MS = 30 * 60 * 1000;
+
+/**
  * Retoma UMA campanha pausada por `plan_quota` (cron do dia 1). Só mexe nesse código:
  * pausa manual, kill switch e canal caído ficam como estão.
  */
