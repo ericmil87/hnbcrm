@@ -132,7 +132,7 @@ describe("MCP: todas as tools", () => {
     const page = read("src/pages/DevelopersPage.tsx");
     const missing = TOOLS.map((t) => t.name).filter((name) => !page.includes(`name="${name}"`));
     expect(missing, `tools sem linha (<ToolRow name="…">) em src/pages/DevelopersPage.tsx: ${missing.join(", ")}`).toEqual([]);
-    const badges = [...page.matchAll(/<Badge variant="brand">(\d+) tools<\/Badge>/g)].reduce((sum, m) => sum + Number(m[1]), 0);
+    const badges = [...page.matchAll(/<Badge variant="brand">(?:<Trans>)?(\d+) tools(?:<\/Trans>)?<\/Badge>/g)].reduce((sum, m) => sum + Number(m[1]), 0);
     expect(badges, "a soma dos selos 'N tools' da página precisa bater com o total de tools do MCP").toBe(TOTAL);
   });
 
