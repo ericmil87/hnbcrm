@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { createMemoryRouter } from "react-router";
-import { ROUTES, routingFor } from "./appRoutes";
+import { ROUTES, routingFor, sameOriginTarget } from "./appRoutes";
 import { PRERENDER_PATHS } from "./lib/prerender/routes";
 
 afterEach(() => vi.unstubAllGlobals());
@@ -37,5 +37,22 @@ describe("routingFor (pages under /es, /en)", () => {
     const router = createMemoryRouter(routes, { basename, initialEntries: ["/es/developers/playground"] });
     await vi.waitFor(() => expect(assign).toHaveBeenCalledWith("/developers/playground"));
     router.dispose();
+  });
+});
+
+describe("sameOriginTarget (leaving the prefix never leaves the site)", () => {
+  const origin = "https://hnbcrm.com";
+  it("keeps an ordinary path, with query and hash", () => {
+    expect(sameOriginTarget("/entrar?next=%2Fapp#x", origin)).toBe("/entrar?next=%2Fapp#x");
+    expect(sameOriginTarget("/", origin)).toBe("/");
+  });
+  it("/es//evil.com and /es/\\evil.com stay on this origin (no protocol-relative redirect)", () => {
+    for (const hostile of ["//evil.com", "///evil.com/x", "/\\evil.com", "\\\\evil.com", "/\\/evil.com"]) {
+      const out = sameOriginTarget(hostile, origin);
+      expect(out.startsWith("/")).toBe(true);
+      expect(out.startsWith("//")).toBe(false);
+      expect(new URL(out, origin).origin).toBe(origin);
+    }
+    expect(sameOriginTarget("//evil.com", origin)).toBe("/evil.com");
   });
 });

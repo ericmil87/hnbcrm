@@ -11226,6 +11226,10 @@ msgstr "Cores"
 msgid "Cores do tema"
 msgstr "Cores do tema"
 
+#: src/pages/DevelopersPage.tsx
+msgid "corpo cru"
+msgstr "corpo cru"
+
 #: src/components/forms/builder/FormSettingsPanel.tsx
 msgid "Corpo do email"
 msgstr "Corpo do email"
@@ -38418,8 +38422,8 @@ msgid "UTM"
 msgstr "UTM"
 
 #: src/pages/DevelopersPage.tsx
-msgid "v1= + HMAC-SHA256 hex de `$'{timestamp}'.$'{corpo cru}'`. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar"
-msgstr "v1= + HMAC-SHA256 hex de `$'{timestamp}'.$'{corpo cru}'`. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar"
+msgid "v1= + HMAC-SHA256 hex de {signedExpr}. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar"
+msgstr "v1= + HMAC-SHA256 hex de {signedExpr}. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar"
 
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Vá em <0>Aparelhos conectados › Conectar um aparelho</0>."

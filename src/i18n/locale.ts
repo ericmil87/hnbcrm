@@ -53,11 +53,13 @@ export function localeFixedByPath(pathname: string): UiLocale | undefined {
 }
 
 /**
- * Leaving a prefixed public page (`/es/...`) for a page without a version per language (`/entrar`,
- * `/comecar`, `/developers/playground`): the prefix language becomes the device language when the device
- * has none yet, so the login opens in the language the person was reading. Never towards `/app` or
- * `/admin` (a signed-in person browsing the Spanish site must not have it pushed to the account), and
- * never over an existing choice.
+ * Leaving a prefixed public page (`/es/...`) for the SIGN-UP flow (`/comecar`): the prefix language
+ * becomes the device language when the device has none yet, so the new account starts in the language
+ * the person was reading (a device language without owner is pushed to the account that signs in next).
+ * Only there. Towards `/entrar` an EXISTING customer who merely opened a Spanish page would have the
+ * whole account (app, e-mails, notifications) turned to Spanish at the next login without asking: the
+ * login keeps the device language and offers its own switcher, an explicit choice. Same for `/app`,
+ * `/admin` and anything else. Never over an existing choice.
  */
 export function localeToAdoptOnLeave({
   enabled,
@@ -75,9 +77,7 @@ export function localeToAdoptOnLeave({
 }): UiLocale | undefined {
   if (!from || from === SOURCE_UI_LOCALE || !enabled.includes(from)) return undefined;
   if (isUiLocale(stored)) return undefined;
-  const area = to.split("/")[1];
-  if (area === "app" || area === "admin") return undefined;
-  return from;
+  return to.split("/")[1] === "comecar" ? from : undefined;
 }
 
 /** The stored device language belongs to somebody else (owner recorded and different from the current user). */

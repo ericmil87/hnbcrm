@@ -84,6 +84,10 @@
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
+      "source": "/(es|en)/(app|admin)(/.*)?",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
       "source": "/(es|en)/entrar",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
     },

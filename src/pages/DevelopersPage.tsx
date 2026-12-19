@@ -109,6 +109,11 @@ export function DevelopersPage() {
     }
   };
 
+  // O que é assinado nos webhooks, mostrado como código: `${timestamp}.${corpo cru}`. Montado fora da
+  // mensagem porque chaves literais dentro de um texto traduzível não podem ser traduzidas (catalogGuard).
+  const rawBodyName = t`corpo cru`;
+  const signedExpr = "`${timestamp}.${" + rawBodyName + "}`";
+
   return (
     <>
       <SEO
@@ -1480,7 +1485,7 @@ cp -r .claude/skills/hnbcrm/ ~/.sua-plataforma/skills/hnbcrm/`}</CodeBlock>
                       ["X-HNBCRM-Timestamp", t`Segundos Unix desta tentativa`],
                       [
                         "X-HNBCRM-Signature",
-                        t`v1= + HMAC-SHA256 hex de \`$'{timestamp}'.$'{corpo cru}'\`. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar`,
+                        t`v1= + HMAC-SHA256 hex de ${signedExpr}. Nas 24 h seguintes a um novo segredo vêm duas, separadas por vírgula (v1=novo,v1=anterior): aceite se qualquer uma casar`,
                       ],
                       [
                         "X-Webhook-Signature",
