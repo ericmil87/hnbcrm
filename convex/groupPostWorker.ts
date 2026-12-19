@@ -1040,6 +1040,9 @@ export const internalStorePending = internalMutation({
         postId: post._id,
         groups: groupNames.join(", "),
         scheduledFor,
+        // Com o instante e o fuso, o e-mail em es/en reformata o horário no idioma de quem recebe.
+        runAt: args.runAt,
+        timezone: post.schedule.timezone,
         text: args.text,
         missedBehavior: post.content.ai?.onMissedApproval ?? "skip",
         appUrl: resolveAppUrl(),

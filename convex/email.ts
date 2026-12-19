@@ -6,6 +6,7 @@ import { buildTemplate } from "./emailTemplates";
 import { appUrl } from "./lib/appUrl";
 import { isDeliverableEmail, maskEmailForLog, normalizeEmail } from "./lib/emailAddress";
 import { isMembershipRevoked } from "./lib/auth";
+import { memberUiLocale } from "./lib/uiLocale";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import { notificationVisibility } from "./lib/notify";
 import { modulesOf } from "./lib/orgModules";
@@ -177,10 +178,11 @@ export const dispatchNotification = internalMutation({
       templateData = { ...(args.templateData ?? {}), unsubUrl: extras.unsubUrl };
     }
 
-    // 3. Build template — eventType desconhecido não vira e-mail vazio
+    // 3. Build template — eventType desconhecido não vira e-mail vazio. Idioma = o de quem RECEBE
+    // (`teamMembers.uiLocale`, como o sino); sem escolha gravada, português.
     let template;
     try {
-      template = buildTemplate(args.eventType, templateData);
+      template = buildTemplate(args.eventType, templateData, memberUiLocale(member));
     } catch (error) {
       console.error(`[email] ${args.eventType}:`, error instanceof Error ? error.message : String(error));
       return false;

@@ -4,6 +4,8 @@
 // escapeHtml, exportados de lá só para isso) para manter a mesma cara dos
 // demais e-mails do produto.
 import { appUrl } from "./lib/appUrl";
+import type { UiLocale } from "./lib/uiLocale";
+import { emailDictionary } from "./lib/emailDict";
 import {
   baseTemplate,
   ctaButton,
@@ -29,24 +31,29 @@ const CODE_COLOR = "#006B58";
  * do gerador (8 dígitos numéricos); escapamos mesmo assim por padrão de
  * defesa em profundidade, já que ele viaja para dentro de HTML.
  */
-export function buildPasswordResetTemplate(data: {
-  code: string;
-  expiresMinutes: number;
-}): TemplateResult {
+export function buildPasswordResetTemplate(
+  data: {
+    code: string;
+    expiresMinutes: number;
+  },
+  locale?: UiLocale,
+): TemplateResult {
   const base = appUrl();
+  const D = emailDictionary(locale).auth.reset;
   return {
-    subject: "Código para redefinir sua senha",
+    subject: D.subject,
     html: baseTemplate({
-      preheader: `Seu código de redefinição de senha é ${data.code}.`,
+      locale,
+      preheader: D.preheader(escapeHtml(data.code)),
       appUrl: base,
       content: `
-        ${heading("Redefinir senha")}
-        ${paragraph("Recebemos um pedido para redefinir a senha da sua conta no HNBCRM. Use o código abaixo na tela de redefinição.")}
+        ${heading(D.title)}
+        ${paragraph(D.intro)}
         <div style="margin: 24px 0; text-align: center;">
           <span style="display: inline-block; padding: 16px 32px; background: ${BG_SOFT}; border: 1px solid ${BORDER_COLOR}; border-radius: 8px; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: ${CODE_COLOR};">${escapeHtml(data.code)}</span>
         </div>
-        ${paragraph(`Esse código expira em ${data.expiresMinutes} minutos.`)}
-        ${paragraph("Se você não pediu essa redefinição, pode ignorar este e-mail. Sua senha continua a mesma.")}
+        ${paragraph(D.expires(data.expiresMinutes))}
+        ${paragraph(D.ignore)}
       `,
     }),
   };
@@ -57,24 +64,29 @@ export function buildPasswordResetTemplate(data: {
  * v2). Sem link: o usuário digita o código na tela. `code` é numérico, mas passa
  * por escapeHtml por defesa em profundidade.
  */
-export function buildEmailVerificationTemplate(data: {
-  code: string;
-  expiresMinutes: number;
-}): TemplateResult {
+export function buildEmailVerificationTemplate(
+  data: {
+    code: string;
+    expiresMinutes: number;
+  },
+  locale?: UiLocale,
+): TemplateResult {
   const base = appUrl();
+  const D = emailDictionary(locale).auth.verification;
   return {
-    subject: "Seu código de confirmação do HNBCRM",
+    subject: D.subject,
     html: baseTemplate({
-      preheader: `Seu código de confirmação é ${data.code}.`,
+      locale,
+      preheader: D.preheader(escapeHtml(data.code)),
       appUrl: base,
       content: `
-        ${heading("Confirme seu e-mail")}
-        ${paragraph("Use o código abaixo no HNBCRM para confirmar o seu e-mail e liberar o envio de materiais.")}
+        ${heading(D.title)}
+        ${paragraph(D.intro)}
         <div style="margin: 24px 0; text-align: center;">
           <span style="display: inline-block; padding: 16px 32px; background: ${BG_SOFT}; border: 1px solid ${BORDER_COLOR}; border-radius: 8px; font-size: 32px; font-weight: 700; letter-spacing: 8px; color: ${CODE_COLOR};">${escapeHtml(data.code)}</span>
         </div>
-        ${paragraph(`Esse código expira em ${data.expiresMinutes} minutos.`)}
-        ${paragraph("Se você não pediu este código, pode ignorar este e-mail.")}
+        ${paragraph(D.expires(data.expiresMinutes))}
+        ${paragraph(D.ignore)}
       `,
     }),
   };
@@ -86,33 +98,39 @@ export function buildEmailVerificationTemplate(data: {
  * `memberName`/`orgName` são digitados pelo usuário no cadastro, então
  * passam por escapeHtml.
  */
-export function buildWelcomeTemplate(data: {
-  memberName: string;
-  orgName: string;
-  appUrl: string;
-}): TemplateResult {
+export function buildWelcomeTemplate(
+  data: {
+    memberName: string;
+    orgName: string;
+    appUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const W = D.auth.welcome;
   const firstName = welcomeFirstName(data.memberName);
   const orgName = escapeHtml(data.orgName);
-  const hello = firstName ? `Bem-vindo(a) ao HNBCRM, ${escapeHtml(firstName)}` : "Bem-vindo(a) ao HNBCRM";
+  const safeFirst = firstName ? escapeHtml(firstName) : undefined;
   const startUrl = `${data.appUrl}/comecar`;
   const steps = [
-    `<a href="${safeUrl(startUrl)}" style="color: #006B58; font-weight: 600;">Conte sobre o seu negócio</a> para o Copiloto montar a operação`,
-    "Teste a sua IA no simulador antes de conectar um número",
-    "Conecte o WhatsApp e convide a equipe",
+    W.stepStart((text) => `<a href="${safeUrl(startUrl)}" style="color: #006B58; font-weight: 600;">${text}</a>`),
+    W.stepSimulator,
+    W.stepConnect,
   ];
   const stepsList = `<ol style="margin: 16px 0 0; padding-left: 20px; color: ${TEXT_SECONDARY}; font-size: 15px; line-height: 1.9;">
     ${steps.map((step) => `<li style="margin-bottom: 4px;">${step}</li>`).join("")}
   </ol>`;
   return {
-    subject: firstName ? `Bem-vindo ao HNBCRM, ${line(firstName)}` : "Bem-vindo ao HNBCRM",
+    subject: W.subject(firstName ? line(firstName) : undefined),
     html: baseTemplate({
-      preheader: `${firstName ? escapeHtml(firstName) + ", s" : "S"}ua organização ${orgName} já está pronta no HNBCRM.`,
+      locale,
+      preheader: W.preheader(safeFirst, orgName),
       appUrl: data.appUrl,
       content: `
-        ${heading(hello)}
-        ${paragraph(`Sua organização <strong style="color: ${TEXT_PRIMARY};">${orgName}</strong> já está pronta. Aqui vão os primeiros passos:`)}
+        ${heading(W.title(safeFirst))}
+        ${paragraph(W.intro(`<strong style="color: ${TEXT_PRIMARY};">${orgName}</strong>`))}
         ${stepsList}
-        ${ctaButton("Abrir o HNBCRM", `${data.appUrl}/app`)}
+        ${ctaButton(D.common.openApp, `${data.appUrl}/app`)}
       `,
     }),
   };
@@ -131,31 +149,33 @@ function welcomeFirstName(raw: string): string {
  * isto a pessoa nunca descobria a org nova: o seletor lembra a org anterior.
  * `orgName`/`invitedByName` são texto de usuário → escapeHtml.
  */
-export function buildAddedToOrgTemplate(data: {
-  memberName: string;
-  orgName: string;
-  invitedByName?: string;
-  pendingPasswordChange?: boolean;
-  appUrl: string;
-}): TemplateResult {
+export function buildAddedToOrgTemplate(
+  data: {
+    memberName: string;
+    orgName: string;
+    invitedByName?: string;
+    pendingPasswordChange?: boolean;
+    appUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const A = D.auth.addedToOrg;
   const memberName = escapeHtml(data.memberName);
   const orgName = escapeHtml(data.orgName);
-  const by = data.invitedByName ? ` por ${escapeHtml(data.invitedByName)}` : "";
+  const by = data.invitedByName ? escapeHtml(data.invitedByName) : undefined;
   return {
     // Assunto é texto puro: vai sem escape (entidade apareceria crua).
-    subject: `Você foi adicionado(a) à organização ${data.orgName} no HNBCRM`,
+    subject: A.subject(data.orgName),
     html: baseTemplate({
-      preheader: `${memberName}, você agora faz parte de ${orgName} no HNBCRM.`,
+      locale,
+      preheader: A.preheader(memberName, orgName),
       appUrl: data.appUrl,
       content: `
-        ${heading(`Olá, ${memberName}`)}
-        ${paragraph(`Você foi adicionado(a)${by} à organização <strong style="color: ${TEXT_PRIMARY};">${orgName}</strong> no HNBCRM.`)}
-        ${paragraph(
-          data.pendingPasswordChange
-            ? "Entre com o seu e-mail e a senha temporária que você recebeu no primeiro convite (ou use \"Esqueci a senha\" na tela de entrada). Você vai criar uma senha nova no primeiro acesso e depois escolher a organização no seletor."
-            : "Entre com o mesmo e-mail e a mesma senha de sempre e escolha a organização no seletor."
-        )}
-        ${ctaButton("Abrir o HNBCRM", `${data.appUrl}/app`)}
+        ${heading(A.title(memberName))}
+        ${paragraph(A.body(`<strong style="color: ${TEXT_PRIMARY};">${orgName}</strong>`, by))}
+        ${paragraph(data.pendingPasswordChange ? A.pendingPassword : A.samePassword)}
+        ${ctaButton(D.common.openApp, `${data.appUrl}/app`)}
       `,
     }),
   };
