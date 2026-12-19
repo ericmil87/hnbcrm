@@ -7,6 +7,7 @@ import { internalMutation, mutation, query } from "./_generated/server";
 import type { MutationCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { sendTransactionalEmail } from "./email";
+import { emailLocaleForUser } from "./lib/emailLocale";
 import { buildEmailVerificationTemplate } from "./authEmailTemplates";
 import { requireAccountWithEmail } from "./lib/auth";
 import { cronsDisabled } from "./lib/cronGuard";
@@ -141,7 +142,11 @@ export async function requestEmailVerificationCodeCore(
   }
 
   const code = generateEmailVerificationCode();
-  const template = buildEmailVerificationTemplate({ code, expiresMinutes: EMAIL_CODE_TTL_MINUTES });
+  // Idioma escolhido pela pessoa em algum vínculo dela; quem ainda não tem organização (onboarding) recebe português.
+  const template = buildEmailVerificationTemplate(
+    { code, expiresMinutes: EMAIL_CODE_TTL_MINUTES },
+    await emailLocaleForUser(ctx, userId),
+  );
   const delivered = await sendTransactionalEmail(ctx, {
     to: email,
     subject: template.subject,

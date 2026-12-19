@@ -456,8 +456,7 @@ export function PricingCalculatorView({
               <span data-testid="calculator-total" className="text-4xl font-bold tabular-nums">
                 {totalText}
               </span>
-              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
-              <span className="text-base text-text-secondary">/mês</span>
+              <span className="text-base text-text-secondary"><Trans>/mês</Trans></span>
             </p>
             {result.overageAttendances > 0 && (
               <p className="mt-1 text-sm text-text-secondary tabular-nums">

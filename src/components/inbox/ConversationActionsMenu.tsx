@@ -187,8 +187,7 @@ export function ConversationActionsMenu({
                 className="w-full min-h-[44px] md:min-h-0 flex items-center gap-2.5 px-3 py-2 text-left text-sm text-text-primary hover:bg-surface-raised transition-colors"
               >
                 <Bot size={15} />
-                {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-                Copiloto
+                <Trans>Copiloto</Trans>
               </button>
             </div>
           )}

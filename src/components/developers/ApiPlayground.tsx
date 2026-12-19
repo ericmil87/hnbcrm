@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState, useEffect, useCallback, useRef } from "react";
 import { PlaygroundConfig } from "./PlaygroundConfig";
 import { PlaygroundSidebar } from "./PlaygroundSidebar";
@@ -6,7 +8,7 @@ import { ResponseViewer } from "./ResponseViewer";
 import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { usePlaygroundConfig } from "./PlaygroundConfigProvider";
-import { getEndpoint, ALL_ENDPOINTS, API_CATEGORIES } from "@/lib/apiRegistry";
+import { getEndpoint, ALL_ENDPOINTS, API_CATEGORIES, categoryLabel } from "@/lib/apiRegistry";
 
 interface ApiPlaygroundProps {
   initialEndpointId?: string;
@@ -290,11 +292,13 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
         <div className="flex-1 flex items-center justify-center p-6">
           <Card variant="default" className="max-w-md p-6 text-center">
             <h3 className="text-lg font-semibold text-text-primary mb-2">
-              Configure o Playground
+              <Trans>Configure o Playground</Trans>
             </h3>
             <p className="text-sm text-text-muted">
-              Insira a Base URL do seu deployment Convex e uma API Key válida para começar a testar
-              os endpoints.
+              <Trans>
+                Insira a Base URL do seu deployment Convex e uma API Key válida para começar a testar
+                os endpoints.
+              </Trans>
             </p>
           </Card>
         </div>
@@ -304,7 +308,7 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
           <div className="md:hidden flex-1 flex flex-col overflow-hidden">
             <div className="px-3 py-2 bg-surface-raised border-b border-border">
               <label className="block text-[13px] font-medium text-text-secondary mb-1">
-                Endpoint
+                <Trans>Endpoint</Trans>
               </label>
               <select
                 value={selectedEndpointId || ""}
@@ -314,12 +318,12 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
                 }}
                 className="w-full bg-surface-raised border border-border-strong rounded-field px-3 py-2 text-base text-text-primary focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               >
-                <option value="">Selecione um endpoint...</option>
+                <option value="">{t`Selecione um endpoint...`}</option>
                 {API_CATEGORIES.map((category) => {
                   const endpoints = ALL_ENDPOINTS.filter((e) => e.category === category);
                   if (endpoints.length === 0) return null;
                   return (
-                    <optgroup key={category} label={category}>
+                    <optgroup key={category} label={categoryLabel(category)}>
                       {endpoints.map((endpoint) => (
                         <option key={endpoint.id} value={endpoint.id}>
                           {endpoint.method} {endpoint.path}
@@ -343,7 +347,7 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
                         : "text-text-muted hover:text-text-secondary"
                     }`}
                   >
-                    Requisição
+                    <Trans>Requisição</Trans>
                   </button>
                   <button
                     onClick={() => setMobileTab("response")}
@@ -353,7 +357,7 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
                         : "text-text-muted hover:text-text-secondary"
                     }`}
                   >
-                    Resposta
+                    <Trans>Resposta</Trans>
                     {response && (
                       <Badge
                         variant={response.status >= 200 && response.status < 300 ? "success" : "error"}
@@ -451,10 +455,11 @@ export function ApiPlayground({ initialEndpointId, fullPage, onEndpointChange }:
 }
 
 function EmptyState() {
+  const endpointCount = ALL_ENDPOINTS.length;
   return (
     <div className="text-center space-y-4">
       <p className="text-text-muted text-sm mb-3">
-        Selecione um endpoint para começar
+        <Trans>Selecione um endpoint para começar</Trans>
       </p>
       <div className="flex flex-wrap items-center gap-2 justify-center">
         {API_CATEGORIES.map((cat) => {
@@ -464,7 +469,7 @@ function EmptyState() {
               key={cat}
               className="px-2.5 py-1 rounded-full text-caption font-medium bg-surface-overlay border border-border text-text-secondary"
             >
-              {cat} ({count})
+              {categoryLabel(cat)} ({count})
             </span>
           );
         })}
@@ -473,7 +478,7 @@ function EmptyState() {
         <Badge variant="success" className="text-xs">GET</Badge>
         <Badge variant="info" className="text-xs">POST</Badge>
         <span className="text-text-muted text-xs">
-          {ALL_ENDPOINTS.length} endpoints disponíveis
+          <Trans>{endpointCount} endpoints disponíveis</Trans>
         </span>
       </div>
     </div>

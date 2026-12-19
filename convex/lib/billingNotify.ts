@@ -17,7 +17,7 @@ import { internal } from "../_generated/api";
 import { createNotification, type NotificationType } from "./notify";
 import { notificationCopy, type NotificationCopy } from "./notificationCopy";
 import { dictionaryFor } from "./notificationDict";
-import type { UiLocale } from "./uiLocale";
+import { memberUiLocale, type UiLocale } from "./uiLocale";
 import { isMembershipRevoked } from "./auth";
 import { hasPermission, resolvePermissions, type Role } from "./permissions";
 import { attendancePeriodStart, resolveEntitlements, usageCrossings } from "./entitlements";
@@ -152,7 +152,7 @@ export async function notifyBillingAdmins(
 ): Promise<number> {
   const org = await ctx.db.get(args.organizationId);
   if (!hasPaidPlanDoc(org) || org.billing?.quiet === true) return 0;
-  // `copy` (português) só alimenta o e-mail; o sino sai no idioma de cada administrador.
+  // `copy` (português) alimenta o audit; sino e e-mail saem no idioma de cada administrador.
   const copy = billingCopy(args.type, args.data);
   const severity = args.type === "plan_usage_warning" || args.type === "trial_ending" ? "medium" : "high";
   let notified = 0;
@@ -174,6 +174,7 @@ export async function notifyBillingAdmins(
     // E-mail pela classe do tipo (`planAlert` uso, `billingNotices` desativavel, `billingCritical`
     // obrigatorio). Tipos de cobranca sao acionaveis: o sino sempre registra, entao `id` existe.
     if (id) {
+      const adminCopy = billingCopy(args.type, args.data, memberUiLocale(admin));
       await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
         organizationId: args.organizationId,
         recipientMemberId: admin._id,
@@ -181,8 +182,8 @@ export async function notifyBillingAdmins(
         templateData: {
           type: args.type,
           orgName: org.name,
-          title: copy.title,
-          body: copy.body,
+          title: adminCopy.title,
+          body: adminCopy.body,
           ctaUrl: `${appUrl()}/app/configuracoes?secao=billing`,
           ...(args.data.amountBrl ? { amountBrl: args.data.amountBrl } : {}),
           ...(args.data.dueDate ? { dueDate: args.data.dueDate } : {}),

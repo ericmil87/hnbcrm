@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -32,7 +34,7 @@ export function ResponseViewer({
   if (!response) {
     return (
       <div className="h-full flex items-center justify-center bg-surface-raised">
-        <p className="text-text-muted text-sm">Envie uma requisição para ver a resposta</p>
+        <p className="text-text-muted text-sm"><Trans>Envie uma requisição para ver a resposta</Trans></p>
       </div>
     );
   }
@@ -55,22 +57,23 @@ export function ResponseViewer({
   const byteSize = new Blob([jsonString]).size;
 
   const showPagination = hasMore || currentPage > 0;
+  const pageNumber = currentPage + 1;
 
   return (
     <div className="h-full flex flex-col bg-surface-raised">
       <div className="px-3 py-2 border-b border-border flex items-center gap-3">
         <Badge variant={getStatusVariant(response.status)}>
-          {response.status > 0 ? `${response.status}` : "Erro"}
+          {response.status > 0 ? `${response.status}` : t`Erro`}
         </Badge>
         <span className="text-xs text-text-muted tabular-nums">{response.time}ms</span>
         <Badge variant="default" className="text-caption px-1.5 py-0">
-          {lineCount} linhas
+          <Trans>{lineCount} linhas</Trans>
         </Badge>
         <span className="text-caption text-text-muted tabular-nums">{formatBytes(byteSize)}</span>
         <div className="flex-1" />
         <Button variant="ghost" size="sm" onClick={handleCopy}>
           {copied ? <Check size={14} /> : <Copy size={14} />}
-          {copied ? "Copiado!" : "Copiar"}
+          {copied ? t`Copiado!` : t`Copiar`}
         </Button>
       </div>
 
@@ -87,11 +90,11 @@ export function ResponseViewer({
             disabled={currentPage <= 0 || isLoadingMore}
           >
             <ChevronLeft size={14} />
-            Anterior
+            <Trans>Anterior</Trans>
           </Button>
 
           <Badge variant="default" className="text-xs px-2 py-0.5">
-            Página {currentPage + 1}
+            <Trans>Página {pageNumber}</Trans>
           </Badge>
 
           <Button
@@ -103,11 +106,11 @@ export function ResponseViewer({
             {isLoadingMore ? (
               <>
                 <Spinner size="sm" />
-                Carregando...
+                <Trans>Carregando...</Trans>
               </>
             ) : (
               <>
-                Próxima
+                <Trans>Próxima</Trans>
                 <ChevronRight size={14} />
               </>
             )}

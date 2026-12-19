@@ -4,6 +4,7 @@ import { Trans } from "@lingui/react/macro";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { buttonClassName } from "@/components/ui/Button";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
+import { PublicLanguageButton } from "@/components/landing/LanguageSwitcher";
 import { startHref } from "@/lib/onboardingEntry";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
@@ -34,7 +35,7 @@ const linkClass = cn(
 
 /**
  * Cabeçalho fixo da landing: logo, navegação por âncoras (segunda linha com
- * rolagem horizontal no celular), botão de tema, Entrar e Testar grátis.
+ * rolagem horizontal no celular), idioma (só com mais de um habilitado), botão de tema, Entrar e Testar grátis.
  * "Testar grátis" vai para `/comecar` (`startHref`). Com sessão neste
  * navegador (marca local, lida depois da hidratação), os dois viram
  * "Abrir o meu CRM".
@@ -58,7 +59,9 @@ export function LandingHeader() {
             </a>
           ))}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        {/* gap-0 no celular: com o seletor de idioma, "Iniciar sesión" + "Probar gratis" (es) cabem em 375 px numa linha. */}
+        <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-2">
+          <PublicLanguageButton />
           <PublicThemeButton />
           {signedIn ? (
             <Link to="/app" className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "app" })}>

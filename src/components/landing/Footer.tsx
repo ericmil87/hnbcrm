@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 import { ExternalLink } from "lucide-react";
 import { LegalIdentification } from "./LegalIdentification";
+import { PublicLanguageLinks } from "./LanguageSwitcher";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { APP_BUILD } from "@/lib/pwa/appBuild";
 import { versionFromBuild } from "@/lib/pwa/buildVersion";
@@ -95,6 +96,8 @@ export function Footer() {
         <div className="mb-6">
           <LegalIdentification />
         </div>
+
+        <PublicLanguageLinks className="mb-4 -ml-2" />
 
         {/* Bottom bar */}
         <div className="pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">

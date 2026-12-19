@@ -10,6 +10,8 @@ import { track } from "@/lib/analytics";
 import { defineCopy } from "@/i18n/defineCopy";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { activeLocale } from "@/i18n";
+import { localizedPath } from "@/lib/prerender/routes";
 
 type Submit = typeof submitContactRequest;
 
@@ -28,6 +30,8 @@ interface ContactRequestFormProps {
 
 /** Formulário curto que vira lead na equipe do HNBCRM; cai para o e-mail se não puder enviar. */
 export function ContactRequestForm({ topic, onClose, submit = submitContactRequest }: ContactRequestFormProps) {
+  // `<a>` cru não passa pelo `basename` do roteador: em /es o link tem que carregar o prefixo.
+  const privacyHref = localizedPath("/privacidade", activeLocale());
   const [values, setValues] = useState({ name: "", email: "", phone: "", business: "", teamSize: "", need: "", trap: "" });
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [failure, setFailure] = useState<Extract<ContactRequestResult, { ok: false }> | null>(null);
@@ -89,7 +93,7 @@ export function ContactRequestForm({ topic, onClose, submit = submitContactReque
       </div>
       <p className="text-xs text-text-muted">
         <Trans>
-          Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <a href="/privacidade" className="text-brand-400 underline">Política de Privacidade</a>.
+          Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <a href={privacyHref} className="text-brand-400 underline">Política de Privacidade</a>.
         </Trans>
       </p>
       {failure && (

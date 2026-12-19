@@ -20,7 +20,7 @@ import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import {
   machineBadge,
-  MACHINE_CAPTION,
+  machineCaption,
   MACHINE_CHAPTERS,
   machineDescription,
   machineEyebrow,
@@ -32,7 +32,7 @@ import {
   machineSubtitle,
   MACHINE_TEXT,
   machineTitle,
-  MACHINE_TRANSCRIPT,
+  machineTranscript,
 } from "./S2MachineCopy";
 
 const T = MACHINE_TEXT;
@@ -126,7 +126,7 @@ function ConversationPanel({ scene, view }: { scene: SceneLoopState; view: Scene
             duration={T.audioDuration}
             time="23:14"
             playing={view.playingAudio}
-            transcript={scene.reached("transcricao") ? MACHINE_TRANSCRIPT : undefined}
+            transcript={scene.reached("transcricao") ? machineTranscript() : undefined}
             enter
             // Largura já reservada para a transcrição: a bolha não alarga quando ela chega.
             className="[&>div]:w-[85%]"
@@ -336,7 +336,7 @@ export function S2Machine() {
           );
         }}
       </SceneLoop>
-      <p className="mt-4 max-w-2xl text-caption text-text-muted">{MACHINE_CAPTION}</p>
+      <p className="mt-4 max-w-2xl text-caption text-text-muted">{machineCaption()}</p>
     </LandingSection>
   );
 }

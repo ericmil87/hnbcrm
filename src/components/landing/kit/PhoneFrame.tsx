@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { BatteryMedium, Signal, Wifi } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -18,7 +19,7 @@ export interface PhoneFrameProps {
  * Moldura de celular para cenas: borda, barra de status com relógio e uma tela
  * de altura fixa (a do pai). Só desenho, sem interação.
  */
-export function PhoneFrame({ time, children, label = "Celular", className, screenClassName }: PhoneFrameProps) {
+export function PhoneFrame({ time, children, label = t`Celular`, className, screenClassName }: PhoneFrameProps) {
   return (
     <div
       role="group"

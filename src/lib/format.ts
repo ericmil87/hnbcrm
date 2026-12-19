@@ -148,6 +148,8 @@ export function formatMoney(
       minimumFractionDigits: Math.min(fractionDigits, 2),
     }),
     ...(compact && { notation: "compact", maximumFractionDigits: fractionDigits ?? 1, minimumFractionDigits: 0 }),
+    // Fora do português o Intl escreve o real como "197 BRL" (es); o símbolo "R$" é o que o cliente conhece.
+    ...((currency || "BRL") === "BRL" && formatLocale() !== "pt-BR" && { currencyDisplay: "narrowSymbol" as const }),
   };
   try {
     return new Intl.NumberFormat(formatLocale(), options).format(value);

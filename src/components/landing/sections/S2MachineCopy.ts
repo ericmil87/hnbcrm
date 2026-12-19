@@ -9,9 +9,8 @@ import type { SceneStep } from "../kit";
 export const machineEyebrow = () => t`Veja acontecendo`;
 export const machineTitle = () => t`A máquina funcionando, às 23h14`;
 export const machineSubtitle = () => t`Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.`;
-export const MACHINE_CAPTION =
-  "Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const machineCaption = () =>
+  t`Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.`;
 export const machineLabel = () => t`Cena ilustrativa: a máquina funcionando`;
 export const machineDescription = () => t`Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.`;
 
@@ -28,12 +27,10 @@ export const MACHINE_FUNNEL_COLUMNS = defineCopy(() => [
 ] as const);
 
 /** Leads parados no Funil (os mesmos que o Copiloto cita no resumo). Aparecem a partir de `md`. */
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
-export const MACHINE_FUNNEL_CARDS = [
-  { id: "ingrid", title: "Ingrid", subtitle: "voltou a falar", stageId: "novo" },
-  { id: "paulo", title: "Paulo", subtitle: "valor do pacote", stageId: "interessado" },
-] as const;
-/* eslint-enable lingui/no-unlocalized-strings */
+export const MACHINE_FUNNEL_CARDS = defineCopy(() => [
+  { id: "ingrid", title: "Ingrid", subtitle: t`voltou a falar`, stageId: "novo" },
+  { id: "paulo", title: "Paulo", subtitle: t`valor do pacote`, stageId: "interessado" },
+] as const);
 
 /**
  * ~24 s por volta. `saida` é o último passo: com movimento a cena esmaece e
@@ -66,36 +63,32 @@ export const MACHINE_CHAPTERS = defineCopy(() => [
 
 export const machineBadge = () => t`Cena ilustrativa`;
 
-// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-export const MACHINE_TRANSCRIPT = "Oi, vocês têm horário no sábado? Queria saber o valor da limpeza de pele.";
+export const machineTranscript = () => t`Oi, vocês têm horário no sábado? Queria saber o valor da limpeza de pele.`;
 
 /** Falas e rótulos da cena (nomes fictícios; o preço é do serviço fictício da cliente). */
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
-export const MACHINE_TEXT = {
+export const MACHINE_TEXT = defineCopy(() => ({
   customerName: "Marina",
-  dateSeparator: "Hoje",
+  dateSeparator: t`Hoje`,
   audioDuration: "0:14",
-  aiLabel: "Atendente IA",
-  aiPrice:
-    "Oi, Marina! Sábado temos às 9h e às 10h30. A limpeza de pele sai por R$ 180. Qual horário você prefere?",
-  customerOk: "Fechado, 10h30!",
-  aiOk: "Anotei 10h30. A equipe confirma com você amanhã cedo.",
+  aiLabel: t`Atendente IA`,
+  aiPrice: t`Oi, Marina! Sábado temos às 9h e às 10h30. A limpeza de pele sai por R$ 180. Qual horário você prefere?`,
+  customerOk: t`Fechado, 10h30!`,
+  aiOk: t`Anotei 10h30. A equipe confirma com você amanhã cedo.`,
   funnelCardTitle: "Marina",
-  funnelCardSubtitle: "limpeza de pele",
-  notificationTitle: "Marina quer fechar. Assumir?",
-  notificationLater: "Depois",
-  notificationTake: "Assumir",
-  takeoverLine: "Você assumiu a conversa. A IA pausou.",
+  funnelCardSubtitle: t`limpeza de pele`,
+  notificationTitle: t`Marina quer fechar. Assumir?`,
+  notificationLater: t`Depois`,
+  notificationTake: t`Assumir`,
+  takeoverLine: t`Você assumiu a conversa. A IA pausou.`,
   teamLabel: "Ana",
-  teamMessage: "Oi, Marina! Aqui é a Ana. Vou te passar o Pix do sinal.",
-  copilotTitle: "Copiloto",
-  copilotSubtitle: "resumo de hoje",
+  teamMessage: t`Oi, Marina! Aqui é a Ana. Vou te passar o Pix do sinal.`,
+  copilotTitle: t`Copiloto`,
+  copilotSubtitle: t`resumo de hoje`,
   phoneClock: "23:14",
-  phoneLabel: "Seu celular",
-  restTitle: "Tudo em dia",
-  restBody: "A IA está atendendo",
-  restStatus: "Atendente IA no automático",
-  copilotHeadline: "3 leads quentes hoje",
-  copilotLeads: ["Marina · pronta para fechar", "Paulo · pediu valor do pacote", "Ingrid · voltou a falar hoje"],
-} as const;
-/* eslint-enable lingui/no-unlocalized-strings */
+  phoneLabel: t`Seu celular`,
+  restTitle: t`Tudo em dia`,
+  restBody: t`A IA está atendendo`,
+  restStatus: t`Atendente IA no automático`,
+  copilotHeadline: t`3 leads quentes hoje`,
+  copilotLeads: [t`Marina · pronta para fechar`, t`Paulo · pediu valor do pacote`, t`Ingrid · voltou a falar hoje`],
+} as const));

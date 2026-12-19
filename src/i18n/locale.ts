@@ -52,6 +52,34 @@ export function localeFixedByPath(pathname: string): UiLocale | undefined {
   return isPrerenderPath(pathname) ? SOURCE_UI_LOCALE : undefined;
 }
 
+/**
+ * Leaving a prefixed public page (`/es/...`) for the SIGN-UP flow (`/comecar`): the prefix language
+ * becomes the device language when the device has none yet, so the new account starts in the language
+ * the person was reading (a device language without owner is pushed to the account that signs in next).
+ * Only there. Towards `/entrar` an EXISTING customer who merely opened a Spanish page would have the
+ * whole account (app, e-mails, notifications) turned to Spanish at the next login without asking: the
+ * login keeps the device language and offers its own switcher, an explicit choice. Same for `/app`,
+ * `/admin` and anything else. Never over an existing choice.
+ */
+export function localeToAdoptOnLeave({
+  enabled,
+  from,
+  to,
+  stored,
+}: {
+  enabled: readonly UiLocale[];
+  /** Language of the prefixed page being left. */
+  from: UiLocale | undefined;
+  /** Pathname of the destination (without prefix). */
+  to: string;
+  /** Device language already stored, if any. */
+  stored: unknown;
+}): UiLocale | undefined {
+  if (!from || from === SOURCE_UI_LOCALE || !enabled.includes(from)) return undefined;
+  if (isUiLocale(stored)) return undefined;
+  return to.split("/")[1] === "comecar" ? from : undefined;
+}
+
 /** The stored device language belongs to somebody else (owner recorded and different from the current user). */
 export function isForeignLocalLocale({ owner, userId }: { owner?: unknown; userId?: unknown }): boolean {
   return typeof owner === "string" && owner !== "" && owner !== userId;
