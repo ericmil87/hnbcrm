@@ -20,7 +20,7 @@ import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import {
   machineBadge,
-  MACHINE_CAPTION,
+  machineCaption,
   MACHINE_CHAPTERS,
   machineDescription,
   machineEyebrow,
@@ -336,7 +336,7 @@ export function S2Machine() {
           );
         }}
       </SceneLoop>
-      <p className="mt-4 max-w-2xl text-caption text-text-muted">{MACHINE_CAPTION}</p>
+      <p className="mt-4 max-w-2xl text-caption text-text-muted">{machineCaption()}</p>
     </LandingSection>
   );
 }

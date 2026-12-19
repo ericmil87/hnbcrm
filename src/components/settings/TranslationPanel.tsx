@@ -282,13 +282,14 @@ export function TranslationPanelView({
                 </ul>
               )}
             </div>
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <p className="mt-4 text-xs text-text-muted">
-              O modelo e a rota da tradução por IA ficam em{" "}
-              <Link to={advancedHref} className="text-brand-500 hover:underline">
-                Configurações › Avançado
-              </Link>
-              .
+              <Trans>
+                O modelo e a rota da tradução por IA ficam em{" "}
+                <Link to={advancedHref} className="text-brand-500 hover:underline">
+                  Configurações › Avançado
+                </Link>
+                .
+              </Trans>
             </p>
           </SectionCard>
         </>

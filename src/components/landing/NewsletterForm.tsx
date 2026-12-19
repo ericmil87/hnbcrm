@@ -81,8 +81,7 @@ export function NewsletterForm({ source, submit = submitNewsletterSignup }: News
       />
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>
-          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-          Não preencha
+          <Trans>Não preencha</Trans>
           <input name="website" tabIndex={-1} autoComplete="off" value={values.trap} onChange={set("trap")} />
         </label>
       </div>

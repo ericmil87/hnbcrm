@@ -61,9 +61,8 @@ export function planCardLines(plan: PlanDisplay): string[] {
 
 export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.`;
 
-export const COMPARE_NOTE =
-  "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const compareNote = () =>
+  t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.`;
 
 export const NOT_CHARGED: readonly string[] = defineCopy(() => [
   t`**Usuários:** a equipe inteira, em qualquer plano.`,

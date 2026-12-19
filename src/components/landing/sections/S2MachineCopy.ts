@@ -9,9 +9,8 @@ import type { SceneStep } from "../kit";
 export const machineEyebrow = () => t`Veja acontecendo`;
 export const machineTitle = () => t`A máquina funcionando, às 23h14`;
 export const machineSubtitle = () => t`Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.`;
-export const MACHINE_CAPTION =
-  "Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const machineCaption = () =>
+  t`Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.`;
 export const machineLabel = () => t`Cena ilustrativa: a máquina funcionando`;
 export const machineDescription = () => t`Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.`;
 

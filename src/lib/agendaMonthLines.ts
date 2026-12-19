@@ -4,6 +4,7 @@
  * intervalo) mais os compromissos da equipe; quando a leitura foi cortada, a contagem do servidor (`active`) completa o
  * "+N" em vez de inventar linhas.
  */
+import { t } from "@lingui/core/macro";
 import { daySpan, filterInternalForDay, isOnGrid, appointmentLabel, type GridAppointment, type InternalItem } from "./agendaGrid";
 import type { MonthCell } from "./agendaMonth";
 import { firstOfMonth, lastOfMonth, MONTH_ABBR } from "./agendaViewParams";
@@ -142,7 +143,8 @@ export function buildMonthGrid(input: {
 /** Número do dia no cabeçalho da célula: "26"; o dia 1 leva o mês ("1 de dez."), como no Google. */
 export function dayNumberLabel(localDate: LocalDate): string {
   const n = Number(localDate.slice(8));
-  return n === 1 ? `1 de ${MONTH_ABBR[Number(localDate.slice(5, 7)) - 1]}` : String(n);
+  const mes = MONTH_ABBR[Number(localDate.slice(5, 7)) - 1];
+  return n === 1 ? t`1 de ${mes}` : String(n);
 }
 
 /** Resumo falado do dia: "3 marcados, 2 aguardando, fechado". */
