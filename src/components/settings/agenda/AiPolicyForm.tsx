@@ -32,15 +32,14 @@ interface AiPolicyFormProps {
   ackNote?: string;
 }
 
-const LEVELS = (verb: string): Array<{ value: AiLevel; title: string; hint: string }> => [
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  { value: "off", title: VOCAB.scheduling.onboarding.aiOptions.off, hint: `A IA não ${verb}.` },
+const LEVELS = (offHint: string): Array<{ value: AiLevel; title: string; hint: string }> => [
+  { value: "off", title: VOCAB.scheduling.onboarding.aiOptions.off, hint: offHint },
   { value: "propose", title: VOCAB.scheduling.onboarding.aiOptions.propose, hint: t`Ela escolhe o horário e você aprova antes de valer.` },
   { value: "auto", title: VOCAB.scheduling.onboarding.aiOptions.auto, hint: t`Vale na hora, sem passar por você.` },
 ];
 
 /** Remarcar: "propõe" é um PEDIDO de troca; o horário antigo continua valendo até a aprovação. */
-const RESCHEDULE_LEVELS = defineCopy(() => LEVELS("remarca").map((o) =>
+const RESCHEDULE_LEVELS = defineCopy(() => LEVELS(t`A IA não remarca.`).map((o) =>
   o.value === "propose" ? { ...o, hint: t`Ela pede a troca e você aprova; o horário antigo vale até lá.` } : o,
 ));
 
@@ -148,7 +147,7 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
       {variant === "wizard" ? (
         <div className="space-y-2">
           <p className="text-sm font-medium text-text-primary">{VOCAB.scheduling.onboarding.steps.ai}</p>
-          <ChoiceCards label={VOCAB.scheduling.onboarding.steps.ai} options={LEVELS("mexe na agenda")} value={value.book} disabled={disabled} onChange={pickWizard} />
+          <ChoiceCards label={VOCAB.scheduling.onboarding.steps.ai} options={LEVELS(t`A IA não mexe na agenda.`)} value={value.book} disabled={disabled} onChange={pickWizard} />
         </div>
       ) : (
         <>
@@ -162,7 +161,7 @@ export function AiPolicyForm({ value, onChange, disabled, errors = {}, variant =
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary"><Trans>Marcar horário</Trans></p>
-            <ChoiceCards label={t`Marcar horário`}options={LEVELS("marca")} value={value.book} disabled={disabled} onChange={(v) => pick("book", v)} />
+            <ChoiceCards label={t`Marcar horário`}options={LEVELS(t`A IA não marca.`)} value={value.book} disabled={disabled} onChange={(v) => pick("book", v)} />
           </div>
           <div className="space-y-2">
             <p className="text-sm font-medium text-text-primary"><Trans>Remarcar</Trans></p>

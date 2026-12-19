@@ -4,7 +4,7 @@ import { Button } from "@/components/ui/Button";
 import { compareRows } from "./pricingCompare";
 import { cn } from "@/lib/utils";
 import { PLAN_KEYS, PLANS } from "../../../../convex/lib/plans";
-import { COMPARE_NOTE } from "./pricingCopy";
+import { compareNote } from "./pricingCopy";
 import { Trans } from "@lingui/react/macro";
 
 const PANEL_ID = "compare-plans-panel";
@@ -88,7 +88,7 @@ export function CompareTable() {
                 </tbody>
               </table>
             </div>
-            <p className="mt-3 text-caption text-text-muted">{COMPARE_NOTE}</p>
+            <p className="mt-3 text-caption text-text-muted">{compareNote()}</p>
           </>
         )}
       </div>

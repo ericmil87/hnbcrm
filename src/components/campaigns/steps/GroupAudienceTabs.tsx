@@ -414,8 +414,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               checked={filters.excludeCampaignedWithinDays !== undefined}
               onChange={(e) => updateFilters({ excludeCampaignedWithinDays: e.target.checked ? 30 : undefined })}
             />
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-            Excluir quem recebeu campanha nos últimos
+            <Trans>Excluir quem recebeu campanha nos últimos</Trans>
             <input
               type="number"
               min={1}
@@ -425,8 +424,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               onChange={(e) => updateFilters({ excludeCampaignedWithinDays: Math.max(1, Number(e.target.value) || 1) })}
               className="h-9 w-20 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary disabled:opacity-50"
             />
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-            dias
+            <Trans>dias</Trans>
           </label>
           <label className="flex flex-wrap items-center gap-2 text-sm text-text-primary">
             <input
@@ -436,8 +434,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               checked={filters.activeInGroupWithinDays !== undefined}
               onChange={(e) => updateFilters({ activeInGroupWithinDays: e.target.checked ? 30 : undefined })}
             />
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-            Só quem falou no grupo nos últimos
+            <Trans>Só quem falou no grupo nos últimos</Trans>
             <input
               type="number"
               min={1}
@@ -447,8 +444,7 @@ export function GroupMembersTab({ organizationId, draft, setDraft, isDraft, now 
               onChange={(e) => updateFilters({ activeInGroupWithinDays: Math.max(1, Number(e.target.value) || 1) })}
               className="h-9 w-20 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary disabled:opacity-50"
             />
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
-            dias
+            <Trans>dias</Trans>
           </label>
           {excludeOptions.length > 0 && (
             <div>

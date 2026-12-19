@@ -41,18 +41,17 @@ export const TEAM_CHANNELS: readonly { id: string; name: string; line: string; i
   { id: "messenger", name: "Messenger", line: t`Mesma caixa de entrada`, icon: MessageSquare, ready: false },
 ]);
 
-/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface: conversas de exemplo da cena) */
 function AtendenteScene() {
   return (
     <SceneBox label={t`Exemplo: o Atendente sugere e você aprova`}>
       <Bubble variant="in" time="10:12" enter>
-        Vocês abrem sábado?
+        <Trans>Vocês abrem sábado?</Trans>
       </Bubble>
-      <Bubble variant="ai" label="Sugestão da IA" time="10:12" enter enterDelayMs={400}>
-        Abrimos das 9h às 13h. Quer que eu veja um horário para você?
+      <Bubble variant="ai" label={t`Sugestão da IA`} time="10:12" enter enterDelayMs={400}>
+        <Trans>Abrimos das 9h às 13h. Quer que eu veja um horário para você?</Trans>
       </Bubble>
       <Bubble variant="system" enter enterDelayMs={800}>
-        Você aprovou · enviada
+        <Trans>Você aprovou · enviada</Trans>
       </Bubble>
     </SceneBox>
   );
@@ -61,14 +60,14 @@ function AtendenteScene() {
 function CopilotoScene() {
   return (
     <SceneBox label={t`Exemplo: o Copiloto responde sobre o seu CRM`}>
-      <Bubble variant="out" label="Você" time="08:02" enter>
-        Quem pediu preço hoje?
+      <Bubble variant="out" label={t`Você`} time="08:02" enter>
+        <Trans>Quem pediu preço hoje?</Trans>
       </Bubble>
-      <Bubble variant="ai" side="start" label="Copiloto" time="08:02" enter enterDelayMs={400}>
-        Três pessoas. A Marina quer fechar. O Paulo e a Ingrid pediram valor.
+      <Bubble variant="ai" side="start" label={t`Copiloto`} time="08:02" enter enterDelayMs={400}>
+        <Trans>Três pessoas. A Marina quer fechar. O Paulo e a Ingrid pediram valor.</Trans>
       </Bubble>
-      <Bubble variant="ai" side="start" label="Copiloto" time="08:02" tail={false} enter enterDelayMs={800}>
-        Quer que eu crie uma tarefa para você ligar para o Paulo?
+      <Bubble variant="ai" side="start" label={t`Copiloto`} time="08:02" tail={false} enter enterDelayMs={800}>
+        <Trans>Quer que eu crie uma tarefa para você ligar para o Paulo?</Trans>
       </Bubble>
     </SceneBox>
   );
@@ -77,17 +76,16 @@ function CopilotoScene() {
 function EquipeScene() {
   return (
     <SceneBox label={t`Exemplo: a IA pede ajuda e a equipe assume`}>
-      <HelpRequest title="Marina quer fechar" body="Quer o pacote de 3 sessões e prefere sábado." enter />
+      <HelpRequest title={t`Marina quer fechar`} body={t`Quer o pacote de 3 sessões e prefere sábado.`} enter />
       <Bubble variant="out" label="Ana" time="23:16" enter enterDelayMs={400}>
-        Assumi. Vou mandar o Pix.
+        <Trans>Assumi. Vou mandar o Pix.</Trans>
       </Bubble>
       <Bubble variant="system" enter enterDelayMs={800}>
-        Devolvida à IA com a instrução "Confirme sábado às 10h30."
+        <Trans>Devolvida à IA com a instrução "Confirme sábado às 10h30."</Trans>
       </Bubble>
     </SceneBox>
   );
 }
-/* eslint-enable lingui/no-unlocalized-strings */
 
 const SCENES = { atendente: AtendenteScene, copiloto: CopilotoScene, equipe: EquipeScene } as const;
 

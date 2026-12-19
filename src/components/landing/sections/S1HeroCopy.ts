@@ -14,8 +14,7 @@ export const heroSubtitle = () => t`Conte como é o seu negócio, do jeito que c
 
 export const HERO_PLACEHOLDERS = defineCopy(() => [
   t`Tenho uma clínica de estética em Recife…`,
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-  "instagram.com/minhaloja",
+  t`instagram.com/minhaloja`,
   t`Sou corretor e perco lead fora do horário…`,
   t`Vou mandar o flyer do meu evento`,
 ] as const);
