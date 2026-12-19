@@ -2,6 +2,26 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Site em espanhol e inglês, com troca de idioma pela página inicial
+
+- **Páginas públicas em três idiomas:** a página inicial, preços, funcionalidades, manifesto, desenvolvedores, Termos e Privacidade agora existem também em `hnbcrm.com/es` e `hnbcrm.com/en`. Um seletor de idioma no topo (e no rodapé das páginas internas) leva à mesma página no outro idioma. Os preços continuam em reais.
+- **Entrar e criar conta:** a tela de entrada ganhou o seletor de idioma. Quem começa o cadastro a partir do site em espanhol ou inglês já cria a conta nesse idioma. Entrar numa conta que já existe nunca muda o idioma dela sozinho: a escolha continua em Configurações → Aparência.
+- **Termos e Privacidade traduzidos são cortesia:** as versões em espanhol e inglês trazem o aviso de que, em caso de divergência, vale a versão em português.
+- **Documentação para desenvolvedores traduzida**, incluindo a descrição de cada rota da API no playground. Exemplos de código, nomes de campos e de eventos ficam como são.
+
+### E-mails no idioma de quem recebe
+
+- **Avisos por e-mail** (repasse, tarefas, lead atribuído, resumo diário, publicações em grupo, canal desconectado, cobrança, suporte, código de redefinição de senha e de confirmação de e-mail) saem no idioma escolhido pela pessoa. Quem não escolheu idioma recebe em português, exatamente como antes.
+- **Continuam em português:** o convite com senha temporária (a pessoa ainda não tem conta) e os e-mails enviados aos clientes da organização, como a confirmação de formulário.
+
+### Ajustes
+
+- **Espanhol e inglês já estão liberados** em Configurações → Aparência (a versão 0.94.0 saiu com eles ligados, ao contrário do que a nota daquela versão dizia).
+- Textos que ainda apareciam em português dentro do aplicativo em espanhol e inglês (campanhas, grupos, agenda, contatos e cenas da página inicial) foram traduzidos.
+- Valores em reais aparecem com "R$" também em espanhol (antes saíam como "197 BRL").
+
 ## [0.94.0] - 2026-12-18
 
 ### Espanhol e inglês prontos, ainda desligados
