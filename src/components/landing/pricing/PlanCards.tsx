@@ -49,8 +49,7 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
           <p className="tabular-nums text-text-primary">
             {plan.fromPrice && <span className="mr-1 text-sm text-text-secondary"><Trans>a partir de</Trans></span>}
             <span className="text-4xl font-bold">{brl0(plan.monthlyBrl)}</span>
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
-            <span className="text-sm text-text-secondary">/mês</span>
+            <span className="text-sm text-text-secondary"><Trans>/mês</Trans></span>
           </p>
           {plan.perUnitBrl !== null && (
             <p className="text-sm text-text-secondary tabular-nums"><Trans>+ {unidadeBrl} por unidade</Trans></p>

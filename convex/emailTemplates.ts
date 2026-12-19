@@ -1,7 +1,12 @@
 // Pure TypeScript email template builders — no Node.js APIs needed.
-// All text in PT-BR. Returns { subject, html } for each template type.
+// Texto em `lib/emailDict/<idioma>.ts` (português é a fonte da verdade). Returns { subject, html } for each template type.
 
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
+import { localizeDateText } from "./lib/notificationCopy";
+import { safeTimezone } from "./lib/promptDateTime";
+import type { UiLocale } from "./lib/uiLocale";
+import { emailDictionary } from "./lib/emailDict";
+import { ptBR } from "./lib/emailDict/ptBR";
 
 // Identidade "Encaixe" / tema padrão "Estilo WhatsApp". Claro por padrão; o bloco `prefers-color-scheme: dark`
 // da casca troca as cores por valor (seletor de atributo no `style` inline), então estas constantes são
@@ -50,10 +55,13 @@ export function baseTemplate(opts: {
   appUrl: string;
   /** HTML já escapado de uma linha extra no rodapé (ex.: link de descadastro). */
   footerNote?: string;
+  /** Idioma de quem recebe (textos fixos da casca); ausente = português. */
+  locale?: UiLocale;
 }): string {
   const logoUrl = safeUrl(`${resolveAppUrl()}/brand/email-logo.png`);
+  const D = emailDictionary(opts.locale).shell;
   return `<!DOCTYPE html>
-<html lang="pt-BR" xmlns="http://www.w3.org/1999/xhtml">
+<html lang="${D.htmlLang}" xmlns="http://www.w3.org/1999/xhtml">
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -83,10 +91,10 @@ ${darkCss()}
         </td></tr>
         <!-- Footer -->
         <tr><td style="padding-top: 24px; text-align: center; color: ${TEXT_SECONDARY}; font-family: ${FONT_STACK}; font-size: 12px; line-height: 1.5;">
-          <p style="margin: 0; color: ${TEXT_SECONDARY};">HNBCRM · Humanos e IAs no mesmo time</p>
+          <p style="margin: 0; color: ${TEXT_SECONDARY};">${D.tagline}</p>
           ${opts.footerNote ? `<p style="margin: 4px 0 0; color: ${TEXT_SECONDARY};">${opts.footerNote}</p>` : ""}
           <p style="margin: 4px 0 0;">
-            <a href="${safeUrl(`${opts.appUrl}/app/configuracoes`)}" style="color: ${BRAND_LINK}; text-decoration: underline;">Gerenciar preferências de e-mail</a>
+            <a href="${safeUrl(`${opts.appUrl}/app/configuracoes`)}" style="color: ${BRAND_LINK}; text-decoration: underline;">${D.managePrefs}</a>
           </p>
         </td></tr>
       </table>
@@ -171,48 +179,69 @@ function infoTable(rows: string): string {
   </table>`;
 }
 
+
+/** Nome em destaque dentro de uma frase (texto já escapado). */
+function strong(escaped: string): string {
+  return `<strong style="color: ${TEXT_PRIMARY};">${escaped}</strong>`;
+}
+
+/** Valor do mapa só se for chave PRÓPRIA (`origin` vem de quem chama a API: "constructor" não pode achar nada). */
+function own(map: Record<string, string>, key: string | undefined): string | undefined {
+  return key !== undefined && Object.prototype.hasOwnProperty.call(map, key) ? map[key] : undefined;
+}
+
+/** Data "DD/MM/AAAA" (ou mês) que o chamador formatou em português → idioma de quem recebe, já escapada. */
+function dateText(text: string, locale: UiLocale | undefined): string {
+  return escapeHtml(localizeDateText(text, locale) ?? text);
+}
+
+/** Tag `Intl` do idioma do e-mail (data e hora dentro do texto). */
+function intlTag(locale: UiLocale | undefined): string {
+  return emailDictionary(locale).intl;
+}
+
 // ──────────────────────────────────────────────
 // Template Builders
 // ──────────────────────────────────────────────
+//
+// Todo builder recebe `locale` (idioma de quem RECEBE; ausente = português) e tira as frases de
+// `lib/emailDict/<idioma>.ts`. Escape e marcação ficam aqui; o dicionário só ordena palavras.
+// E-mail ao cliente final da organização (`formConfirmation`) não é traduzido por este caminho.
 
 export type TemplateResult = { subject: string; html: string };
 
-export function buildInviteTemplate(data: {
-  memberName: string;
-  orgName: string;
-  email: string;
-  tempPassword: string;
-  loginUrl: string;
-}): TemplateResult {
+export function buildInviteTemplate(
+  data: {
+    memberName: string;
+    orgName: string;
+    email: string;
+    tempPassword: string;
+    loginUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const e = escapeStrings(data);
   const appUrl = data.loginUrl.replace(/\/entrar$/, "");
   return {
-    subject: `Você foi convidado para ${line(data.orgName)}`,
+    subject: D.invite.subject(line(data.orgName)),
     html: baseTemplate({
-      preheader: `${e.memberName}, você foi convidado para ${e.orgName} no HNBCRM.`,
+      locale,
+      preheader: D.invite.preheader(e.memberName, e.orgName),
       appUrl,
       content: `
-        ${heading(`Bem-vindo ao ${e.orgName}`)}
-        ${paragraph(`Olá ${e.memberName}, você foi convidado para fazer parte da equipe <strong style="color: ${TEXT_PRIMARY};">${e.orgName}</strong> no HNBCRM.`)}
-        ${paragraph("Use as credenciais abaixo para acessar o HNBCRM. Você deverá trocar a senha no primeiro acesso.")}
+        ${heading(D.invite.title(e.orgName))}
+        ${paragraph(D.invite.intro(e.memberName, strong(e.orgName)))}
+        ${paragraph(D.invite.credentials)}
         ${infoTable(`
-          ${infoRow("E-mail", e.email)}
-          ${infoRow("Senha temporária", `<code style="background: ${BG_SOFT}; padding: 2px 8px; border-radius: 4px; color: ${BRAND_LINK}; font-size: 14px;">${e.tempPassword}</code>`)}
+          ${infoRow(D.common.email, e.email)}
+          ${infoRow(D.invite.tempPassword, `<code style="background: ${BG_SOFT}; padding: 2px 8px; border-radius: 4px; color: ${BRAND_LINK}; font-size: 14px;">${e.tempPassword}</code>`)}
         `)}
-        ${ctaButton("Acessar o HNBCRM", data.loginUrl)}
+        ${ctaButton(D.invite.cta, data.loginUrl)}
       `,
     }),
   };
 }
-
-const HANDOFF_ORIGIN_LABELS: Record<string, string> = {
-  human: "Pedido de um colega",
-  ai_keyword: "O cliente pediu para falar com uma pessoa",
-  ai_tool: "A IA pediu ajuda da equipe",
-  ai_failure: "Falha da IA",
-  bot_suspect: "Suspeita de robô do outro lado",
-  ai_budget: "Teto de gastos de IA atingido",
-};
 
 /** Oculta sequências longas de dígitos (telefone no título do lead) — LGPD. */
 export function maskDigitRuns(text: string): string {
@@ -222,156 +251,190 @@ export function maskDigitRuns(text: string): string {
   });
 }
 
-export function buildHandoffRequestedTemplate(data: {
-  orgName?: string;
-  leadTitle: string;
-  origin?: string;
-  reason?: string;
-  /** O pedido de ajuda foi feito por uma PESSOA (membro de origem humano). */
-  fromIsHuman?: boolean;
-  /** "3" ou "20+" quando há mais de um pedido de ajuda pendente na org. */
-  pendingLabel?: string;
-  fromMemberName: string;
-  leadUrl: string;
-}): TemplateResult {
+export function buildHandoffRequestedTemplate(
+  data: {
+    orgName?: string;
+    leadTitle: string;
+    origin?: string;
+    reason?: string;
+    /** O pedido de ajuda foi feito por uma PESSOA (membro de origem humano). */
+    fromIsHuman?: boolean;
+    /** "3" ou "20+" quando há mais de um pedido de ajuda pendente na org. */
+    pendingLabel?: string;
+    fromMemberName: string;
+    leadUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const H = D.handoffRequested;
   const appUrl = data.leadUrl.replace(/\/app\/.*$/, "");
   const title = escapeHtml(maskDigitRuns(data.leadTitle));
-  const originLabel = HANDOFF_ORIGIN_LABELS[data.origin ?? "human"] ?? HANDOFF_ORIGIN_LABELS.human;
+  const originLabel = own(H.origins, data.origin ?? "human") ?? H.origins.human;
   // O motivo em texto livre só vai quando uma PESSOA o escreveu (membro de origem humano): o da IA pode
   // citar a conversa do cliente, e e-mail não é lugar de conteúdo de mensagem.
   const showReason = !!data.reason && data.fromIsHuman === true;
-  const orgLine = data.orgName ? infoRow("Empresa", escapeHtml(data.orgName)) : "";
+  const orgLine = data.orgName ? infoRow(D.common.company, escapeHtml(data.orgName)) : "";
   return {
     subject: data.pendingLabel
-      ? `Novo pedido de ajuda (${line(data.pendingLabel)} pendentes)`
-      : `Pedido de ajuda: ${line(maskDigitRuns(data.leadTitle))}`,
+      ? H.subjectPending(line(data.pendingLabel))
+      : H.subject(line(maskDigitRuns(data.leadTitle))),
     html: baseTemplate({
-      preheader: `${data.orgName ? escapeHtml(data.orgName) + ": " : ""}pedido de ajuda pendente para o lead "${title}".`,
+      locale,
+      preheader: H.preheader(data.orgName ? escapeHtml(data.orgName) : undefined, title),
       appUrl,
       content: `
-        ${heading("Pedido de ajuda")}
-        ${paragraph(`<strong style="color: ${TEXT_PRIMARY};">${escapeHtml(data.fromMemberName)}</strong> pediu ajuda: a conversa precisa de uma pessoa.`)}
+        ${heading(H.title)}
+        ${paragraph(H.body(strong(escapeHtml(data.fromMemberName))))}
         ${infoTable(`
           ${orgLine}
-          ${infoRow("Lead", title)}
-          ${infoRow("Origem", escapeHtml(originLabel))}
-          ${showReason ? infoRow("Motivo", escapeHtml(data.reason!.slice(0, 300))) : ""}
+          ${infoRow(D.common.lead, title)}
+          ${infoRow(H.origin, escapeHtml(originLabel))}
+          ${showReason ? infoRow(D.common.reason, escapeHtml(data.reason!.slice(0, 300))) : ""}
         `)}
-        ${paragraph("Abra o HNBCRM para ver a conversa e assumir.")}
-        ${ctaButton("Ver pedido de ajuda", data.leadUrl)}
+        ${paragraph(H.hint)}
+        ${ctaButton(H.cta, data.leadUrl)}
       `,
     }),
   };
 }
 
-export function buildHandoffResolvedTemplate(data: {
-  leadTitle: string;
-  status: "aceito" | "rejeitado";
-  resolvedByName: string;
-  leadUrl: string;
-}): TemplateResult {
+export function buildHandoffResolvedTemplate(
+  data: {
+    leadTitle: string;
+    status: "aceito" | "rejeitado";
+    resolvedByName: string;
+    leadUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const R = D.handoffResolved;
   const e = escapeStrings(data);
   const appUrl = data.leadUrl.replace(/\/app\/.*$/, "");
-  const statusColor = e.status === "aceito" ? OK_COLOR : BAD_COLOR;
+  const statusColor = data.status === "aceito" ? OK_COLOR : BAD_COLOR;
+  // O desfecho chega em português (`aceito`/`rejeitado`); valor inesperado sai como veio.
+  const status = own(R.statuses, data.status) ?? data.status;
   return {
-    subject: `Pedido de ajuda ${line(data.status)}: ${line(data.leadTitle)}`,
+    subject: R.subject(line(status), line(data.leadTitle)),
     html: baseTemplate({
-      preheader: `Seu pedido de ajuda para "${e.leadTitle}" foi ${e.status} por ${e.resolvedByName}.`,
+      locale,
+      preheader: R.preheader(e.leadTitle, escapeHtml(status), e.resolvedByName),
       appUrl,
       content: `
-        ${heading("Pedido de ajuda resolvido")}
-        ${paragraph(`Seu pedido de ajuda para o lead <strong style="color: ${TEXT_PRIMARY};">${e.leadTitle}</strong> foi <strong style="color: ${statusColor};">${e.status}</strong> por ${e.resolvedByName}.`)}
-        ${ctaButton("Ver lead", data.leadUrl)}
+        ${heading(R.title)}
+        ${paragraph(R.body(strong(e.leadTitle), `<strong style="color: ${statusColor};">${escapeHtml(status)}</strong>`, e.resolvedByName))}
+        ${ctaButton(D.common.viewLead, data.leadUrl)}
       `,
     }),
   };
 }
 
-export function buildTaskOverdueTemplate(data: {
-  taskTitle: string;
-  dueDate: string;
-  leadTitle?: string;
-  taskUrl: string;
-}): TemplateResult {
+export function buildTaskOverdueTemplate(
+  data: {
+    taskTitle: string;
+    dueDate: string;
+    leadTitle?: string;
+    taskUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const e = escapeStrings(data);
   const appUrl = data.taskUrl.replace(/\/app\/.*$/, "");
   return {
-    subject: `Tarefa atrasada: ${line(data.taskTitle)}`,
+    subject: D.taskOverdue.subject(line(data.taskTitle)),
     html: baseTemplate({
-      preheader: `A tarefa "${e.taskTitle}" está atrasada.`,
+      locale,
+      preheader: D.taskOverdue.preheader(e.taskTitle),
       appUrl,
       content: `
-        ${heading("Tarefa atrasada")}
-        ${paragraph("Uma tarefa atribuída a você está atrasada e precisa de atenção.")}
+        ${heading(D.taskOverdue.title)}
+        ${paragraph(D.taskOverdue.body)}
         ${infoTable(`
-          ${infoRow("Tarefa", e.taskTitle)}
-          ${infoRow("Vencimento", e.dueDate)}
-          ${e.leadTitle ? infoRow("Lead", e.leadTitle) : ""}
+          ${infoRow(D.common.task, e.taskTitle)}
+          ${infoRow(D.common.dueDate, dateText(data.dueDate, locale))}
+          ${e.leadTitle ? infoRow(D.common.lead, e.leadTitle) : ""}
         `)}
-        ${ctaButton("Ver tarefa", data.taskUrl)}
+        ${ctaButton(D.common.viewTask, data.taskUrl)}
       `,
     }),
   };
 }
 
-export function buildTaskOverdueSummaryTemplate(data: {
-  count: number;
-  tasks: { title: string; dueDate: string; taskUrl: string }[];
-  appUrl: string;
-}): TemplateResult {
+export function buildTaskOverdueSummaryTemplate(
+  data: {
+    count: number;
+    tasks: { title: string; dueDate: string; taskUrl: string }[];
+    appUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const S = D.taskOverdueSummary;
   const more = data.count - data.tasks.length;
   return {
-    subject: `${data.count} tarefas atrasadas`,
+    subject: S.subject(data.count),
     html: baseTemplate({
-      preheader: `Você tem ${data.count} tarefas atrasadas.`,
+      locale,
+      preheader: S.preheader(data.count),
       appUrl: data.appUrl,
       content: `
-        ${heading("Tarefas atrasadas")}
-        ${paragraph(`${data.count} tarefas atribuídas a você estão atrasadas e precisam de atenção.`)}
-        ${infoTable(data.tasks.map((t) => infoRow(escapeHtml(t.title), `Vencimento: ${escapeHtml(t.dueDate)}`)).join(""))}
-        ${more > 0 ? paragraph(`E mais ${more}.`) : ""}
-        ${ctaButton("Ver tarefas", data.tasks[0]?.taskUrl ?? data.appUrl)}
+        ${heading(S.title)}
+        ${paragraph(S.body(data.count))}
+        ${infoTable(data.tasks.map((t) => infoRow(escapeHtml(t.title), S.due(dateText(t.dueDate, locale)))).join(""))}
+        ${more > 0 ? paragraph(S.more(more)) : ""}
+        ${ctaButton(S.cta, data.tasks[0]?.taskUrl ?? data.appUrl)}
       `,
     }),
   };
 }
 
-export function buildTaskAssignedTemplate(data: {
-  taskTitle: string;
-  dueDate?: string;
-  assignedByName: string;
-  leadTitle?: string;
-  taskUrl: string;
-}): TemplateResult {
+export function buildTaskAssignedTemplate(
+  data: {
+    taskTitle: string;
+    dueDate?: string;
+    assignedByName: string;
+    leadTitle?: string;
+    taskUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const e = escapeStrings(data);
   const appUrl = data.taskUrl.replace(/\/app\/.*$/, "");
   return {
-    subject: `Nova tarefa atribuída: ${line(data.taskTitle)}`,
+    subject: D.taskAssigned.subject(line(data.taskTitle)),
     html: baseTemplate({
-      preheader: `${e.assignedByName} atribuiu a tarefa "${e.taskTitle}" a você.`,
+      locale,
+      preheader: D.taskAssigned.preheader(e.assignedByName, e.taskTitle),
       appUrl,
       content: `
-        ${heading("Nova tarefa atribuída")}
-        ${paragraph(`<strong style="color: ${TEXT_PRIMARY};">${e.assignedByName}</strong> atribuiu uma tarefa a você.`)}
+        ${heading(D.taskAssigned.title)}
+        ${paragraph(D.taskAssigned.body(strong(e.assignedByName)))}
         ${infoTable(`
-          ${infoRow("Tarefa", e.taskTitle)}
-          ${e.dueDate ? infoRow("Vencimento", e.dueDate) : ""}
-          ${e.leadTitle ? infoRow("Lead", e.leadTitle) : ""}
+          ${infoRow(D.common.task, e.taskTitle)}
+          ${data.dueDate ? infoRow(D.common.dueDate, dateText(data.dueDate, locale)) : ""}
+          ${e.leadTitle ? infoRow(D.common.lead, e.leadTitle) : ""}
         `)}
-        ${ctaButton("Ver tarefa", data.taskUrl)}
+        ${ctaButton(D.common.viewTask, data.taskUrl)}
       `,
     }),
   };
 }
 
-export function buildTaskCommentMentionTemplate(data: {
-  authorName: string;
-  taskTitle: string;
-  taskId?: string;
-  taskUrl?: string;
-  commentExcerpt?: string;
-  appUrl?: string;
-}): TemplateResult {
+export function buildTaskCommentMentionTemplate(
+  data: {
+    authorName: string;
+    taskTitle: string;
+    taskId?: string;
+    taskUrl?: string;
+    commentExcerpt?: string;
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const e = escapeStrings(data);
   const appUrl = data.appUrl || data.taskUrl?.replace(/\/app\/.*$/, "") || resolveAppUrl();
   const taskUrl = data.taskUrl || `${appUrl}/app/tarefas?task=${data.taskId ?? ""}`;
@@ -381,162 +444,191 @@ export function buildTaskCommentMentionTemplate(data: {
       </div>`
     : "";
   return {
-    subject: `${line(data.authorName)} mencionou você em um comentário`,
+    subject: D.taskCommentMention.subject(line(data.authorName)),
     html: baseTemplate({
-      preheader: `${e.authorName} mencionou você em um comentário na tarefa "${e.taskTitle}".`,
+      locale,
+      preheader: D.taskCommentMention.preheader(e.authorName, e.taskTitle),
       appUrl,
       content: `
-        ${heading("Você foi mencionado")}
-        ${paragraph(`<strong style="color: ${TEXT_PRIMARY};">${e.authorName}</strong> mencionou você em um comentário na tarefa <strong style="color: ${TEXT_PRIMARY};">${e.taskTitle}</strong>.`)}
+        ${heading(D.taskCommentMention.title)}
+        ${paragraph(D.taskCommentMention.body(strong(e.authorName), strong(e.taskTitle)))}
         ${excerptBlock}
-        ${ctaButton("Ver tarefa", taskUrl)}
+        ${ctaButton(D.common.viewTask, taskUrl)}
       `,
     }),
   };
 }
 
-export function buildTaskDueSoonTemplate(data: {
-  taskTitle: string;
-  taskId?: string;
-  taskUrl?: string;
-  dueDate: string;
-  minutesBefore?: number;
-  appUrl?: string;
-}): TemplateResult {
+export function buildTaskDueSoonTemplate(
+  data: {
+    taskTitle: string;
+    taskId?: string;
+    taskUrl?: string;
+    dueDate: string;
+    minutesBefore?: number;
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const S = D.taskDueSoon;
   const e = escapeStrings(data);
   const appUrl = data.appUrl || data.taskUrl?.replace(/\/app\/.*$/, "") || resolveAppUrl();
   const taskUrl = data.taskUrl || `${appUrl}/app/tarefas?task=${data.taskId ?? ""}`;
   const leadTime = e.minutesBefore
     ? e.minutesBefore >= 60
-      ? `${Math.round(e.minutesBefore / 60)} h`
-      : `${e.minutesBefore} min`
+      ? S.hours(Math.round(e.minutesBefore / 60))
+      : S.minutes(e.minutesBefore)
     : undefined;
+  const dueDate = dateText(data.dueDate, locale);
   return {
-    subject: `Tarefa vence em breve: ${line(data.taskTitle)}`,
+    subject: S.subject(line(data.taskTitle)),
     html: baseTemplate({
-      preheader: `A tarefa "${e.taskTitle}" vence em ${e.dueDate}.`,
+      locale,
+      preheader: S.preheader(e.taskTitle, dueDate),
       appUrl,
       content: `
-        ${heading("Tarefa vencendo em breve")}
-        ${paragraph(`A tarefa <strong style="color: ${TEXT_PRIMARY};">${e.taskTitle}</strong> vence em breve${leadTime ? ` (lembrete de ${leadTime} antes)` : ""}.`)}
+        ${heading(S.title)}
+        ${paragraph(S.body(strong(e.taskTitle), leadTime))}
         ${infoTable(`
-          ${infoRow("Tarefa", e.taskTitle)}
-          ${infoRow("Vencimento", e.dueDate)}
+          ${infoRow(D.common.task, e.taskTitle)}
+          ${infoRow(D.common.dueDate, dueDate)}
         `)}
-        ${ctaButton("Ver tarefa", taskUrl)}
+        ${ctaButton(D.common.viewTask, taskUrl)}
       `,
     }),
   };
 }
 
-export function buildLeadAssignedTemplate(data: {
-  leadTitle: string;
-  value?: string;
-  stage?: string;
-  contactName?: string;
-  assignedByName: string;
-  leadUrl: string;
-}): TemplateResult {
+export function buildLeadAssignedTemplate(
+  data: {
+    leadTitle: string;
+    value?: string;
+    stage?: string;
+    contactName?: string;
+    assignedByName: string;
+    leadUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const e = escapeStrings(data);
   const appUrl = data.leadUrl.replace(/\/app\/.*$/, "");
   return {
-    subject: `Lead atribuído: ${line(data.leadTitle)}`,
+    subject: D.leadAssigned.subject(line(data.leadTitle)),
     html: baseTemplate({
-      preheader: `${e.assignedByName} atribuiu o lead "${e.leadTitle}" a você.`,
+      locale,
+      preheader: D.leadAssigned.preheader(e.assignedByName, e.leadTitle),
       appUrl,
       content: `
-        ${heading("Lead atribuído")}
-        ${paragraph(`<strong style="color: ${TEXT_PRIMARY};">${e.assignedByName}</strong> atribuiu um lead a você.`)}
+        ${heading(D.leadAssigned.title)}
+        ${paragraph(D.leadAssigned.body(strong(e.assignedByName)))}
         ${infoTable(`
-          ${infoRow("Lead", e.leadTitle)}
-          ${e.contactName ? infoRow("Contato", e.contactName) : ""}
-          ${e.value ? infoRow("Valor", e.value) : ""}
-          ${e.stage ? infoRow("Etapa", e.stage) : ""}
+          ${infoRow(D.common.lead, e.leadTitle)}
+          ${e.contactName ? infoRow(D.common.contact, e.contactName) : ""}
+          ${e.value ? infoRow(D.common.value, e.value) : ""}
+          ${e.stage ? infoRow(D.common.stage, e.stage) : ""}
         `)}
-        ${ctaButton("Ver lead", data.leadUrl)}
+        ${ctaButton(D.common.viewLead, data.leadUrl)}
       `,
     }),
   };
 }
 
-export function buildDailyDigestTemplate(data: {
-  date: string;
-  orgName: string;
-  newLeadsCount: number;
-  completedTasksCount: number;
-  pendingHandoffsCount: number;
-  overdueTasksCount: number;
-  appUrl: string;
-}): TemplateResult {
+export function buildDailyDigestTemplate(
+  data: {
+    date: string;
+    orgName: string;
+    newLeadsCount: number;
+    completedTasksCount: number;
+    pendingHandoffsCount: number;
+    overdueTasksCount: number;
+    appUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const S = D.dailyDigest;
   const e = escapeStrings(data);
+  const date = localizeDateText(data.date, locale) ?? data.date;
   return {
-    subject: `Resumo diário: ${line(data.date)}`,
+    subject: S.subject(line(date)),
     html: baseTemplate({
-      preheader: `Resumo de ${e.orgName}: ${e.newLeadsCount} novos leads, ${e.completedTasksCount} tarefas concluídas.`,
+      locale,
+      preheader: S.preheader(e.orgName, e.newLeadsCount, e.completedTasksCount),
       appUrl: data.appUrl,
       content: `
-        ${heading(`Resumo diário: ${e.date}`)}
-        ${paragraph(`Aqui está o resumo das atividades de ontem em <strong style="color: ${TEXT_PRIMARY};">${e.orgName}</strong>.`)}
+        ${heading(S.title(escapeHtml(date)))}
+        ${paragraph(S.intro(strong(e.orgName)))}
         <table cellpadding="0" cellspacing="0" role="presentation" style="width: 100%; margin-top: 16px;">
           <tr>
             <td style="width: 50%; padding: 12px; text-align: center; background: ${BG_SOFT}; border-radius: 8px;">
               <div style="font-size: 28px; font-weight: 700; color: ${BRAND_LINK};">${e.newLeadsCount}</div>
-              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">Novos leads</div>
+              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">${S.newLeads}</div>
             </td>
             <td style="width: 8px;"></td>
             <td style="width: 50%; padding: 12px; text-align: center; background: ${BG_SOFT}; border-radius: 8px;">
               <div style="font-size: 28px; font-weight: 700; color: ${OK_COLOR};">${e.completedTasksCount}</div>
-              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">Tarefas concluídas</div>
+              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">${S.completedTasks}</div>
             </td>
           </tr>
           <tr><td colspan="3" style="height: 8px;"></td></tr>
           <tr>
             <td style="width: 50%; padding: 12px; text-align: center; background: ${BG_SOFT}; border-radius: 8px;">
               <div style="font-size: 28px; font-weight: 700; color: ${WARN_COLOR};">${e.pendingHandoffsCount}</div>
-              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">Pedidos de ajuda pendentes</div>
+              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">${S.pendingHandoffs}</div>
             </td>
             <td style="width: 8px;"></td>
             <td style="width: 50%; padding: 12px; text-align: center; background: ${BG_SOFT}; border-radius: 8px;">
               <div style="font-size: 28px; font-weight: 700; color: ${e.overdueTasksCount > 0 ? BAD_COLOR : TEXT_SECONDARY};">${e.overdueTasksCount}</div>
-              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">Tarefas atrasadas</div>
+              <div style="font-size: 12px; color: ${TEXT_SECONDARY}; margin-top: 4px;">${S.overdueTasks}</div>
             </td>
           </tr>
         </table>
-        ${ctaButton("Abrir o HNBCRM", data.appUrl + "/app/painel")}
+        ${ctaButton(D.common.openApp, data.appUrl + "/app/painel")}
       `,
     }),
   };
 }
 
-export function buildFormSubmissionTemplate(data: {
-  formName: string;
-  contactEmail?: string;
-  contactName?: string;
-  leadUrl: string;
-}): TemplateResult {
+export function buildFormSubmissionTemplate(
+  data: {
+    formName: string;
+    contactEmail?: string;
+    contactName?: string;
+    leadUrl: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const appUrl = data.leadUrl.replace(/\/app\/.*$/, "");
   // `contactName`/`contactEmail` vêm de um formulário PÚBLICO e anônimo e caem
   // na caixa da equipe: sem escape, quem preenche injeta link/HTML no e-mail.
   const formName = escapeHtml(data.formName);
   return {
-    subject: `Nova submissão de formulário: ${line(data.formName)}`,
+    subject: D.formSubmission.subject(line(data.formName)),
     html: baseTemplate({
-      preheader: `Uma nova submissão foi recebida no formulário "${formName}".`,
+      locale,
+      preheader: D.formSubmission.preheader(formName),
       appUrl,
       content: `
-        ${heading("Nova submissão de formulário")}
-        ${paragraph(`Uma nova submissão foi recebida no formulário <strong style="color: ${TEXT_PRIMARY};">${formName}</strong>.`)}
+        ${heading(D.formSubmission.title)}
+        ${paragraph(D.formSubmission.body(strong(formName)))}
         ${infoTable(`
-          ${infoRow("Formulário", formName)}
-          ${data.contactEmail ? infoRow("E-mail", escapeHtml(data.contactEmail)) : ""}
-          ${data.contactName ? infoRow("Contato", escapeHtml(data.contactName)) : ""}
+          ${infoRow(D.formSubmission.form, formName)}
+          ${data.contactEmail ? infoRow(D.common.email, escapeHtml(data.contactEmail)) : ""}
+          ${data.contactName ? infoRow(D.common.contact, escapeHtml(data.contactName)) : ""}
         `)}
-        ${ctaButton("Ver lead", data.leadUrl)}
+        ${ctaButton(D.common.viewLead, data.leadUrl)}
       `,
     }),
   };
 }
 
+/**
+ * Confirmação ao CLIENTE FINAL que preencheu o formulário público da organização: fica sempre em português
+ * (o idioma dele é o da organização, outra frente) e por isso NÃO recebe `locale`.
+ */
 export function buildFormConfirmationTemplate(data: {
   formName: string;
   subject?: string;
@@ -597,48 +689,51 @@ export function buildFormConfirmationTemplate(data: {
 export function buildTemplate(
   eventType: string,
   data: Record<string, any>,
+  /** Idioma de quem recebe (`memberUiLocale` do destinatário); ausente = português. */
+  locale?: UiLocale,
 ): TemplateResult {
   switch (eventType) {
     case "invite":
-      return buildInviteTemplate(data as any);
+      return buildInviteTemplate(data as any, locale);
     case "handoffRequested":
-      return buildHandoffRequestedTemplate(data as any);
+      return buildHandoffRequestedTemplate(data as any, locale);
     case "handoffResolved":
-      return buildHandoffResolvedTemplate(data as any);
+      return buildHandoffResolvedTemplate(data as any, locale);
     case "taskOverdue":
-      return buildTaskOverdueTemplate(data as any);
+      return buildTaskOverdueTemplate(data as any, locale);
     case "taskOverdueSummary":
-      return buildTaskOverdueSummaryTemplate(data as any);
+      return buildTaskOverdueSummaryTemplate(data as any, locale);
     case "taskAssigned":
-      return buildTaskAssignedTemplate(data as any);
+      return buildTaskAssignedTemplate(data as any, locale);
     case "taskCommentMention":
-      return buildTaskCommentMentionTemplate(data as any);
+      return buildTaskCommentMentionTemplate(data as any, locale);
     case "taskDueSoon":
-      return buildTaskDueSoonTemplate(data as any);
+      return buildTaskDueSoonTemplate(data as any, locale);
     case "leadAssigned":
-      return buildLeadAssignedTemplate(data as any);
+      return buildLeadAssignedTemplate(data as any, locale);
     case "dailyDigest":
-      return buildDailyDigestTemplate(data as any);
+      return buildDailyDigestTemplate(data as any, locale);
     case "formSubmission":
-      return buildFormSubmissionTemplate(data as any);
+      return buildFormSubmissionTemplate(data as any, locale);
     case "formConfirmation":
+      // Cliente final da organização: sempre em português (ver o comentário do builder).
       return buildFormConfirmationTemplate(data as any);
     case "groupPostPending":
-      return buildGroupPostPendingTemplate(data as any);
+      return buildGroupPostPendingTemplate(data as any, locale);
     case "groupPostFailed":
-      return buildGroupPostFailedTemplate(data as any);
+      return buildGroupPostFailedTemplate(data as any, locale);
     case "aiSpendAlert":
-      return buildAiSpendAlertTemplate(data as any);
+      return buildAiSpendAlertTemplate(data as any, locale);
     case "channelSessionLost":
-      return buildChannelSessionLostTemplate(data as any);
+      return buildChannelSessionLostTemplate(data as any, locale);
     case "planAlert":
-      return buildPlanAlertTemplate(data as any);
+      return buildPlanAlertTemplate(data as any, locale);
     case "billingNotices":
-      return buildBillingNoticeTemplate(data as any, "notices");
+      return buildBillingNoticeTemplate(data as any, "notices", locale);
     case "billingCritical":
-      return buildBillingNoticeTemplate(data as any, "critical");
+      return buildBillingNoticeTemplate(data as any, "critical", locale);
     case "supportReply":
-      return buildSupportReplyTemplate(data as any);
+      return buildSupportReplyTemplate(data as any, locale);
     default:
       // Fail-closed: um typo de eventType virava um e-mail vazio ("Evento: x")
       // entregue ao cliente. `dispatchNotification` captura e loga.
@@ -652,64 +747,90 @@ export function buildTemplate(
 // minutos antes do horário e, se ninguém aprovar, o `onMissedApproval` decide.
 // O sino sozinho não alcança quem não está com a aba aberta.
 
-export function buildGroupPostPendingTemplate(data: {
-  postName: string;
-  postId?: string;
-  groups?: string;
-  scheduledFor: string;
-  text: string;
-  appUrl?: string;
-  missedBehavior?: "skip" | "send";
-}): TemplateResult {
+/** "DD/MM, HH:mm" (pt/es) ou "Nov 13, 9:00 AM" (en) no fuso da publicação. */
+function formatPostTime(runAt: number, timezone: string | undefined, locale: UiLocale): string {
+  const timeZone = safeTimezone(timezone);
+  if (locale === "en") {
+    return new Date(runAt).toLocaleString("en-US", { timeZone, month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+  return new Date(runAt).toLocaleString(intlTag(locale), { timeZone, day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+export function buildGroupPostPendingTemplate(
+  data: {
+    postName: string;
+    postId?: string;
+    groups?: string;
+    scheduledFor: string;
+    /** Instante (ms) e fuso da publicação: com eles es/en reformatam o horário; sem eles vale `scheduledFor`. */
+    runAt?: number;
+    timezone?: string;
+    text: string;
+    appUrl?: string;
+    missedBehavior?: "skip" | "send";
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const G = D.groupPostPending;
   const e = escapeStrings(data);
   const appUrl = data.appUrl || resolveAppUrl();
   const postUrl = `${appUrl}/app/grupos?post=${data.postId ?? ""}`;
-  const missed =
-    e.missedBehavior === "send"
-      ? "Sem resposta até o horário, o texto vai ser publicado do jeito que está."
-      : "Sem resposta até o horário, a publicação deste horário é pulada.";
+  const missed = e.missedBehavior === "send" ? G.missedSend : G.missedSkip;
+  // O português usa o texto que o chamador já formatou (byte a byte o de sempre).
+  const scheduledFor =
+    locale && locale !== "pt-BR" && typeof data.runAt === "number"
+      ? escapeHtml(formatPostTime(data.runAt, data.timezone, locale))
+      : e.scheduledFor;
   return {
-    subject: `Aprovar publicação: ${line(data.postName)}`,
+    subject: G.subject(line(data.postName)),
     html: baseTemplate({
-      preheader: `A IA escreveu a publicação "${e.postName}" para ${e.scheduledFor}.`,
+      locale,
+      preheader: G.preheader(e.postName, scheduledFor),
       appUrl,
       content: `
-        ${heading("Publicação esperando aprovação")}
-        ${paragraph(`A IA escreveu o texto da publicação <strong style="color: ${TEXT_PRIMARY};">${e.postName}</strong>. ${missed}`)}
+        ${heading(G.title)}
+        ${paragraph(G.body(strong(e.postName), missed))}
         ${infoTable(`
-          ${infoRow("Publicação", e.postName)}
-          ${infoRow("Horário", e.scheduledFor)}
-          ${e.groups ? infoRow("Grupos", e.groups) : ""}
+          ${infoRow(G.post, e.postName)}
+          ${infoRow(G.time, scheduledFor)}
+          ${e.groups ? infoRow(G.groups, e.groups) : ""}
         `)}
         ${paragraph(`<em style="color: ${TEXT_SECONDARY};">${e.text.slice(0, 1200)}</em>`)}
-        ${ctaButton("Revisar e aprovar", postUrl)}
+        ${ctaButton(G.cta, postUrl)}
       `,
     }),
   };
 }
 
-export function buildGroupPostFailedTemplate(data: {
-  postName: string;
-  postId?: string;
-  reason: string;
-  appUrl?: string;
-}): TemplateResult {
+export function buildGroupPostFailedTemplate(
+  data: {
+    postName: string;
+    postId?: string;
+    reason: string;
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const G = D.groupPostFailed;
   const e = escapeStrings(data);
   const appUrl = data.appUrl || resolveAppUrl();
   const postUrl = `${appUrl}/app/grupos?post=${data.postId ?? ""}`;
   return {
-    subject: `Publicação interrompida: ${line(data.postName)}`,
+    subject: G.subject(line(data.postName)),
     html: baseTemplate({
-      preheader: `A publicação "${e.postName}" parou: ${e.reason}`,
+      locale,
+      preheader: G.preheader(e.postName, e.reason),
       appUrl,
       content: `
-        ${heading("Publicação interrompida")}
-        ${paragraph(`A publicação <strong style="color: ${TEXT_PRIMARY};">${e.postName}</strong> não pôde continuar e foi pausada.`)}
+        ${heading(G.title)}
+        ${paragraph(G.body(strong(e.postName)))}
         ${infoTable(`
-          ${infoRow("Publicação", e.postName)}
-          ${infoRow("Motivo", e.reason)}
+          ${infoRow(G.post, e.postName)}
+          ${infoRow(D.common.reason, e.reason)}
         `)}
-        ${ctaButton("Abrir publicação", postUrl)}
+        ${ctaButton(G.cta, postUrl)}
       `,
     }),
   };
@@ -721,80 +842,85 @@ export function buildGroupPostFailedTemplate(data: {
 // mês e o nome da organização (escapado). Valores em R$ são APROXIMADOS (custo
 // estimado em USD × cotação configurada) — o texto diz isso.
 
-export function buildAiSpendAlertTemplate(data: {
-  level: "warn" | "reached";
-  orgName: string;
-  month: string; // "AAAA-MM"
-  costBrl: string; // já formatado, ex. "R$ 82,10"
-  capBrl: string;
-  pct: number;
-  mode: "warn" | "block";
-  appUrl?: string;
-}): TemplateResult {
+export function buildAiSpendAlertTemplate(
+  data: {
+    level: "warn" | "reached";
+    orgName: string;
+    month: string; // "AAAA-MM"
+    costBrl: string; // já formatado, ex. "R$ 82,10"
+    capBrl: string;
+    pct: number;
+    mode: "warn" | "block";
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const A = emailDictionary(locale).aiSpendAlert;
   const appUrl = data.appUrl || resolveAppUrl();
   const settingsUrl = `${appUrl}/app/configuracoes?secao=ai-usage`;
   const pct = Math.round(data.pct);
   const reached = data.level === "reached";
-  const consequence = !reached
-    ? "Nada muda por enquanto — é só um aviso para você acompanhar."
-    : data.mode === "block"
-      ? "O teto está no modo <strong>bloquear</strong>: a IA passa a deixar as respostas como rascunho para a equipe revisar (e abre um pedido de ajuda), e os demais recursos de IA ficam suspensos até o próximo mês."
-      : "O teto está no modo <strong>avisar</strong>: a IA continua funcionando normalmente. Se quiser que ela pare ao atingir o teto, mude o modo para bloquear.";
-  const title = reached ? "Teto de gastos de IA atingido" : "Gasto de IA perto do teto";
+  const month = localizeDateText(data.month, locale) ?? data.month;
+  const consequence = !reached ? A.consequenceWarn : data.mode === "block" ? A.consequenceBlock : A.consequenceNotify;
+  const title = reached ? A.titleReached : A.titleWarn;
   return {
-    subject: reached
-      ? `Teto de gastos de IA atingido (${line(data.month)})`
-      : `Gasto de IA em ${pct}% do teto (${line(data.month)})`,
+    subject: reached ? A.subjectReached(line(month)) : A.subjectWarn(pct, line(month)),
     html: baseTemplate({
-      preheader: `${escapeHtml(data.orgName)}: ${pct}% do teto mensal de IA em ${escapeHtml(data.month)}.`,
+      locale,
+      preheader: A.preheader(escapeHtml(data.orgName), pct, escapeHtml(month)),
       appUrl,
       content: `
         ${heading(title)}
-        ${paragraph(`O gasto aproximado com IA de <strong style="color: ${TEXT_PRIMARY};">${escapeHtml(data.orgName)}</strong> chegou a ${pct}% do teto definido para o mês.`)}
+        ${paragraph(A.intro(strong(escapeHtml(data.orgName)), pct))}
         ${infoTable(`
-          ${infoRow("Mês", escapeHtml(data.month))}
-          ${infoRow("Gasto aproximado", escapeHtml(data.costBrl))}
-          ${infoRow("Teto mensal", escapeHtml(data.capBrl))}
+          ${infoRow(A.month, escapeHtml(month))}
+          ${infoRow(A.spend, escapeHtml(data.costBrl))}
+          ${infoRow(A.cap, escapeHtml(data.capBrl))}
         `)}
         ${paragraph(consequence)}
-        ${paragraph(`<em style="color: ${TEXT_SECONDARY};">Valores aproximados: custo estimado em dólar convertido pela cotação configurada.</em>`)}
-        ${ctaButton("Ver uso e teto", settingsUrl)}
+        ${paragraph(`<em style="color: ${TEXT_SECONDARY};">${A.approx}</em>`)}
+        ${ctaButton(A.cta, settingsUrl)}
       `,
     }),
   };
 }
 
-/** Avisos de plano (B4): o texto vem pronto do `notificationCopy` (mesmo do sino). */
-export function buildPlanAlertTemplate(data: {
-  orgName: string;
-  title: string;
-  body?: string;
-  appUrl?: string;
-}): TemplateResult {
+/** Avisos de plano (B4): o texto vem pronto do `notificationCopy` (mesmo do sino, no idioma de quem recebe). */
+export function buildPlanAlertTemplate(
+  data: {
+    orgName: string;
+    title: string;
+    body?: string;
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
   const appUrl = data.appUrl || resolveAppUrl();
   return {
-    subject: `${line(data.title)} (${line(data.orgName)})`,
+    subject: D.billing.subject(line(data.title), line(data.orgName)),
     html: baseTemplate({
+      locale,
       preheader: `${escapeHtml(data.orgName)}: ${escapeHtml(data.title)}`,
       appUrl,
       content: `
         ${heading(escapeHtml(data.title))}
         ${data.body ? paragraph(escapeHtml(data.body)) : ""}
-        ${ctaButton("Ver uso e fatura", `${appUrl}/app/configuracoes?secao=billing`)}
+        ${ctaButton(D.common.viewUsageAndBilling, `${appUrl}/app/configuracoes?secao=billing`)}
       `,
     }),
   };
 }
 
-/** Rodapé do aviso obrigatório (`billingCritical`): sem link de desativar, só a explicação. */
-export const BILLING_CRITICAL_FOOTER =
-  "Este aviso protege a sua conta e não pode ser desativado. Para parar de recebê-lo, um administrador pode mudar o seu papel na equipe.";
+/** Rodapé do aviso obrigatório (`billingCritical`) em português: sem link de desativar, só a explicação. */
+export const BILLING_CRITICAL_FOOTER = ptBR.billing.criticalFooter;
 
 /**
  * Avisos de cobrança (classes `billingNotices`, desativável, e `billingCritical`, obrigatório).
- * O texto vem do `notificationCopy` (mesmo do sino: `title`/`body`); os dados estruturados
- * viram a tabela de detalhes. `billingNotices` EXIGE `unsubUrl` (fail-closed: sem ele o envio
- * é retido pelo despachante); `billingCritical` nunca leva link de descadastro.
+ * O texto vem do `notificationCopy` (mesmo do sino: `title`/`body`, no idioma de quem recebe); os dados
+ * estruturados viram a tabela de detalhes. `billingNotices` EXIGE `unsubUrl` (fail-closed: sem ele o envio
+ * é retido pelo despachante); `billingCritical` nunca leva link de descadastro. Valores em reais seguem
+ * "R$ 1,00" em todos os idiomas.
  */
 export function buildBillingNoticeTemplate(
   data: {
@@ -814,29 +940,32 @@ export function buildBillingNoticeTemplate(
     appUrl?: string;
   },
   kind: "notices" | "critical",
+  locale?: UiLocale,
 ): TemplateResult {
   if (kind === "notices" && !data.unsubUrl) throw new Error("billingNotices: unsubUrl ausente");
+  const B = emailDictionary(locale).billing;
   const appUrl = data.appUrl || resolveAppUrl();
   const defaultCta = `${appUrl}/app/configuracoes?secao=billing`;
-  const method = data.paymentMethod === "card" ? "Cartão (cobrança automática)" : data.paymentMethod === "invoice" ? "Fatura (Pix, boleto ou cartão)" : "";
+  const method = data.paymentMethod === "card" ? B.methodCard : data.paymentMethod === "invoice" ? B.methodInvoice : "";
   const upcoming = data.type === "plan_charge_upcoming";
-  const ctaLabel = upcoming && data.paymentMethod === "card" ? "Gerenciar assinatura" : upcoming ? "Ver fatura" : "Ver uso e fatura";
+  const ctaLabel = upcoming && data.paymentMethod === "card" ? B.manageSubscription : upcoming ? B.viewInvoice : emailDictionary(locale).common.viewUsageAndBilling;
   const rows = [
-    data.planLabel ? infoRow("Plano", escapeHtml(data.planLabel)) : "",
-    data.amountBrl ? infoRow("Valor", escapeHtml(data.amountBrl)) : "",
-    data.dueDate ? infoRow(upcoming ? "Data da cobrança" : "Vencimento", escapeHtml(data.dueDate)) : "",
-    method ? infoRow("Forma de pagamento", escapeHtml(method)) : "",
+    data.planLabel ? infoRow(B.plan, escapeHtml(data.planLabel)) : "",
+    data.amountBrl ? infoRow(B.amount, escapeHtml(data.amountBrl)) : "",
+    data.dueDate ? infoRow(upcoming ? B.chargeDate : B.dueDate, dateText(data.dueDate, locale)) : "",
+    method ? infoRow(B.paymentMethod, escapeHtml(method)) : "",
     data.nextChargeDate
-      ? infoRow("Próxima cobrança", escapeHtml(`${data.nextChargeDate}${data.nextChargeBrl ? `: ${data.nextChargeBrl}` : ""}`))
+      ? infoRow(B.nextCharge, escapeHtml(`${localizeDateText(data.nextChargeDate, locale) ?? data.nextChargeDate}${data.nextChargeBrl ? `: ${data.nextChargeBrl}` : ""}`))
       : "",
   ].join("");
   const footerNote =
     kind === "notices"
-      ? `Não quer mais estes e-mails? <a href="${safeUrl(data.unsubUrl ?? "")}" style="color: ${BRAND_LINK}; text-decoration: underline;">Desativar</a>`
-      : escapeHtml(BILLING_CRITICAL_FOOTER);
+      ? `${B.unsubPrompt} <a href="${safeUrl(data.unsubUrl ?? "")}" style="color: ${BRAND_LINK}; text-decoration: underline;">${B.unsubLink}</a>`
+      : escapeHtml(B.criticalFooter);
   return {
-    subject: `${line(data.title)} (${line(data.orgName)})`,
+    subject: B.subject(line(data.title), line(data.orgName)),
     html: baseTemplate({
+      locale,
       preheader: `${escapeHtml(data.orgName)}: ${escapeHtml(data.title)}`,
       appUrl,
       footerNote,
@@ -850,78 +979,85 @@ export function buildBillingNoticeTemplate(
   };
 }
 
-const SESSION_STATE_LABELS: Record<string, string> = {
-  logged_out: "Deslogado (o número foi desconectado no aparelho)",
-  temporarily_banned: "Banimento temporário do WhatsApp",
-  banned: "Número banido pelo WhatsApp",
-  outdated: "Conexão por QR code desatualizada (o WhatsApp recusou o acesso)",
-  disconnected: "Fora do ar",
-};
+/** "14/11/2026, 14:30:00" (pt), idem em es, "Nov 14, 2026, 2:30 PM" (en) — sempre no fuso de São Paulo, como antes. */
+function formatSessionExpiry(ts: number, locale: UiLocale | undefined): string {
+  const timeZone = "America/Sao_Paulo";
+  if (locale === "en") {
+    return new Date(ts).toLocaleString("en-US", { timeZone, month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" });
+  }
+  return new Date(ts).toLocaleString(intlTag(locale), { timeZone });
+}
 
-export function buildChannelSessionLostTemplate(data: {
-  orgName: string;
-  channelName: string;
-  phoneDisplay?: string; // já mascarado
-  state: string;
-  detail?: string;
-  expiresAt?: number;
-  pausedCampaigns?: number;
-  pausedGroupPosts?: number;
-  /** "meta_messaging" = Instagram/Messenger (F4): cópia neutra, sem "WhatsApp". */
-  provider?: string;
-  appUrl?: string;
-}): TemplateResult {
+export function buildChannelSessionLostTemplate(
+  data: {
+    orgName: string;
+    channelName: string;
+    phoneDisplay?: string; // já mascarado
+    state: string;
+    detail?: string;
+    expiresAt?: number;
+    pausedCampaigns?: number;
+    pausedGroupPosts?: number;
+    /** "meta_messaging" = Instagram/Messenger (F4): cópia neutra, sem "WhatsApp". */
+    provider?: string;
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const C = D.channelSessionLost;
   const appUrl = data.appUrl || resolveAppUrl();
   const url = `${appUrl}/app/configuracoes?secao=${data.provider === "meta_messaging" ? "instagram" : "channels"}`;
   if (data.provider === "meta_messaging") {
+    const M = C.meta;
     const expiring = data.state === "data_access_expiring";
     const name = maskDigitRuns(data.channelName);
     const revoked = data.state === "revoked";
     return {
-      subject: revoked
-        ? `A autorização de ${name} foi removida`
-        : expiring ? `Reconecte ${name} para manter o acesso` : `${name} precisa ser reconectada`,
+      subject: revoked ? M.subjectRevoked(name) : expiring ? M.subjectExpiring(name) : M.subjectOther(name),
       html: baseTemplate({
-        preheader: `${escapeHtml(data.orgName)}: ${expiring ? "reconecte" : "a conexão precisa ser refeita"} — ${escapeHtml(name)}.`,
+        locale,
+        preheader: expiring
+          ? M.preheaderExpiring(escapeHtml(data.orgName), escapeHtml(name))
+          : M.preheaderOther(escapeHtml(data.orgName), escapeHtml(name)),
         appUrl,
         content: `
-        ${heading(expiring ? "Reconecte para manter o acesso" : revoked ? "Autorização removida" : "Conta precisa ser reconectada")}
+        ${heading(expiring ? M.titleExpiring : revoked ? M.titleRevoked : M.titleOther)}
         ${paragraph(
           expiring
-            ? `O acesso de <strong style="color: ${TEXT_PRIMARY};">${escapeHtml(name)}</strong> às mensagens de ${escapeHtml(data.orgName)} está perto de expirar. Reconecte a conta para continuar sem interrupção.`
-            : `A conta <strong style="color: ${TEXT_PRIMARY};">${escapeHtml(name)}</strong> de ${escapeHtml(data.orgName)} precisa ser reconectada. Enquanto isso, não é possível enviar mensagens por ela.`
+            ? M.bodyExpiring(strong(escapeHtml(name)), escapeHtml(data.orgName))
+            : M.bodyOther(strong(escapeHtml(name)), escapeHtml(data.orgName))
         )}
         ${data.detail ? paragraph(escapeHtml(data.detail)) : ""}
-        ${ctaButton("Ver canais", url)}
+        ${ctaButton(D.common.viewChannels, url)}
       `,
       }),
     };
   }
   const label = data.phoneDisplay ? `${data.channelName} (${data.phoneDisplay})` : data.channelName;
-  const stateLabel = SESSION_STATE_LABELS[data.state] ?? "Sem conexão";
+  const stateLabel = own(C.states, data.state) ?? C.stateFallback;
   const paused: string[] = [];
-  if (data.pausedCampaigns) paused.push(`${data.pausedCampaigns} campanha(s)`);
-  if (data.pausedGroupPosts) paused.push(`${data.pausedGroupPosts} publicação(ões) em grupo`);
-  const expires = data.expiresAt
-    ? new Date(data.expiresAt).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })
-    : "";
+  if (data.pausedCampaigns) paused.push(C.campaigns(data.pausedCampaigns));
+  if (data.pausedGroupPosts) paused.push(C.groupPosts(data.pausedGroupPosts));
+  const expires = data.expiresAt ? formatSessionExpiry(data.expiresAt, locale) : "";
   return {
-    subject: `WhatsApp ${maskDigitRuns(label)} perdeu a conexão`,
+    subject: C.subject(maskDigitRuns(label)),
     html: baseTemplate({
-      preheader: `${escapeHtml(data.orgName)}: o WhatsApp "${escapeHtml(maskDigitRuns(data.channelName))}" perdeu a conexão.`,
+      locale,
+      preheader: C.preheader(escapeHtml(data.orgName), escapeHtml(maskDigitRuns(data.channelName))),
       appUrl,
       content: `
-        ${heading("WhatsApp desconectado")}
-        ${paragraph(`O número de WhatsApp <strong style="color: ${TEXT_PRIMARY};">${escapeHtml(maskDigitRuns(label))}</strong> de ${escapeHtml(data.orgName)} não está enviando nem recebendo mensagens.`)}
+        ${heading(C.title)}
+        ${paragraph(C.body(strong(escapeHtml(maskDigitRuns(label))), escapeHtml(data.orgName)))}
         ${infoTable(`
-          ${infoRow("Empresa", escapeHtml(data.orgName))}
-          ${infoRow("Canal", escapeHtml(maskDigitRuns(label)))}
-          ${infoRow("Situação", escapeHtml(stateLabel))}
-          ${expires ? infoRow("Libera em", escapeHtml(expires)) : ""}
-          ${paused.length ? infoRow("Pausado", escapeHtml(paused.join(" e "))) : ""}
+          ${infoRow(D.common.company, escapeHtml(data.orgName))}
+          ${infoRow(C.channel, escapeHtml(maskDigitRuns(label)))}
+          ${infoRow(C.status, escapeHtml(stateLabel))}
+          ${expires ? infoRow(C.expires, escapeHtml(expires)) : ""}
+          ${paused.length ? infoRow(C.paused, escapeHtml(paused.join(C.and))) : ""}
         `)}
         ${data.detail ? paragraph(escapeHtml(data.detail)) : ""}
-        ${ctaButton("Ver canais", url)}
+        ${ctaButton(D.common.viewChannels, url)}
       `,
     }),
   };
@@ -932,14 +1068,19 @@ export function buildChannelSessionLostTemplate(data: {
 // E-mail de reserva (`SAFETY_NET_EMAIL_CLASS.supportReply`): sai só se o aviso do sino ainda
 // não foi lido. Sem o texto da resposta (fica no app); o assunto é o que o próprio membro escreveu.
 
-export function buildSupportReplyTemplate(data: {
-  ticketNumber: number;
-  ticketId?: string;
-  subject?: string;
-  orgName?: string;
-  kind?: "reply" | "resolved";
-  appUrl?: string;
-}): TemplateResult {
+export function buildSupportReplyTemplate(
+  data: {
+    ticketNumber: number;
+    ticketId?: string;
+    subject?: string;
+    orgName?: string;
+    kind?: "reply" | "resolved";
+    appUrl?: string;
+  },
+  locale?: UiLocale,
+): TemplateResult {
+  const D = emailDictionary(locale);
+  const S = D.supportReply;
   const appUrl = data.appUrl || resolveAppUrl();
   const ticketId = typeof data.ticketId === "string" && /^[a-z0-9]+$/i.test(data.ticketId) ? data.ticketId : "";
   const url = `${appUrl}/app/suporte${ticketId ? `?ticket=${ticketId}` : ""}`;
@@ -947,22 +1088,19 @@ export function buildSupportReplyTemplate(data: {
   const resolved = data.kind === "resolved";
   const subject = data.subject ? escapeHtml(data.subject) : "";
   return {
-    subject: resolved ? `Chamado ${ref} resolvido` : `Resposta do suporte no chamado ${ref}`,
+    subject: resolved ? S.subjectResolved(ref) : S.subjectReply(ref),
     html: baseTemplate({
-      preheader: resolved ? `O suporte marcou o chamado ${ref} como resolvido.` : `O suporte respondeu o chamado ${ref}.`,
+      locale,
+      preheader: resolved ? S.preheaderResolved(ref) : S.preheaderReply(ref),
       appUrl,
       content: `
-        ${heading(resolved ? "Chamado resolvido" : "O suporte respondeu")}
-        ${paragraph(
-          resolved
-            ? `O suporte do HNBCRM marcou o seu chamado <strong style="color: ${TEXT_PRIMARY};">${ref}</strong> como resolvido. Se ainda precisar de ajuda, responda pelo app.`
-            : `Há uma resposta nova do suporte do HNBCRM no seu chamado <strong style="color: ${TEXT_PRIMARY};">${ref}</strong>.`
-        )}
+        ${heading(resolved ? S.titleResolved : S.titleReply)}
+        ${paragraph(resolved ? S.bodyResolved(strong(ref)) : S.bodyReply(strong(ref)))}
         ${infoTable(`
-          ${data.orgName ? infoRow("Empresa", escapeHtml(data.orgName)) : ""}
-          ${subject ? infoRow("Assunto", subject) : ""}
+          ${data.orgName ? infoRow(D.common.company, escapeHtml(data.orgName)) : ""}
+          ${subject ? infoRow(S.subject, subject) : ""}
         `)}
-        ${ctaButton("Ver chamado", url)}
+        ${ctaButton(S.cta, url)}
       `,
     }),
   };

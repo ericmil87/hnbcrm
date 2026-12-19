@@ -9,6 +9,7 @@ import { ArrowLeft } from "lucide-react";
 import { SEO } from "@/components/SEO";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
+import { DeviceLanguageButton } from "@/components/landing/LanguageSwitcher";
 import { postLoginTarget } from "@/lib/signOutFlow";
 import { parseAuthFlow, parsePlanKey, storePlanIntent } from "@/lib/authEntry";
 
@@ -47,7 +48,8 @@ export function AuthPage() {
       />
       {/* Analytics: data-ph-mask-text = session replay masks every text on /entrar (inputs are always masked). */}
       <div data-ph-mask-text="" className="relative flex items-center justify-center min-h-screen supports-[height:100dvh]:min-h-[100dvh] px-4 py-8 bg-gradient-to-b from-surface-overlay to-surface-base">
-        <div className="absolute right-2 top-2 sm:right-4 sm:top-4">
+        <div className="absolute right-2 top-2 flex items-center gap-1 sm:right-4 sm:top-4">
+          <DeviceLanguageButton />
           <PublicThemeButton />
         </div>
         <div className="w-full max-w-md">

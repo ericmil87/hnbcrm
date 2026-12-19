@@ -103,3 +103,10 @@ describe("PrivacyPage", () => {
     }
   });
 });
+
+describe("páginas legais em português", () => {
+  it("não mostram o aviso de tradução de cortesia", () => {
+    expect(text(<TermsPage />)).not.toContain("tradução de cortesia");
+    expect(text(<PrivacyPage />)).not.toContain("tradução de cortesia");
+  });
+});

@@ -14,6 +14,7 @@ import {
   formatTime,
   parseDecimal,
 } from "./format";
+import { i18n } from "@/i18n";
 
 // 2025-03-09T02:30:00Z = 08/03 23:30 em São Paulo (UTC-3) e 09/03 11:30 em Tóquio (UTC+9).
 const TS = Date.UTC(2025, 2, 9, 2, 30);
@@ -109,6 +110,19 @@ describe("formatMoney", () => {
 
   it("sem casas decimais", () => {
     expect(norm(formatMoney(1234.56, "BRL", { fractionDigits: 0 }))).toBe("R$ 1.235");
+  });
+
+  it("fora do português o real continua com o símbolo R$, não o código BRL", () => {
+    try {
+      i18n.loadAndActivate({ locale: "es", messages: {} });
+      expect(formatMoney(197, "BRL", { fractionDigits: 0 })).toContain("R$");
+      expect(formatMoney(197, "BRL", { fractionDigits: 0 })).not.toContain("BRL");
+      i18n.loadAndActivate({ locale: "en", messages: {} });
+      expect(formatMoney(197, "BRL", { fractionDigits: 0 })).toBe("R$197");
+    } finally {
+      i18n.loadAndActivate({ locale: "pt-BR", messages: {} });
+    }
+    expect(norm(formatMoney(197, "BRL", { fractionDigits: 0 }))).toBe("R$ 197");
   });
 
   it("compacto", () => {

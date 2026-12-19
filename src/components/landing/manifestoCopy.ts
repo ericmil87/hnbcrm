@@ -138,8 +138,7 @@ export const COMMUNITY_COPY = defineCopy(() => ({
     text: t`Um e-mail quando sair coisa nova: o que mudou, por que mudou e como usar. Só quando valer o seu tempo.`,
     nameLabel: t`Seu nome (opcional)`,
     emailLabel: t`Seu e-mail`,
-    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
-    emailPlaceholder: "voce@empresa.com.br",
+    emailPlaceholder: t`voce@empresa.com.br`,
     cta: t`Quero receber`,
     consent: t`Ao se inscrever, você aceita receber e-mails do HNBCRM. Para sair, é só responder qualquer e-mail pedindo.`,
     success: t`Pronto, você está na lista. A próxima novidade chega no seu e-mail.`,

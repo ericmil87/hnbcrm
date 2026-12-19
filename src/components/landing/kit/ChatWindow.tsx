@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { ReactNode } from "react";
 import { Sparkles } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -57,7 +58,7 @@ export function ChatWindow({
   title,
   subtitle,
   typing = false,
-  typingLabel = "digitando…",
+  typingLabel = t`digitando…`,
   avatar,
   badge,
   headerAction,
@@ -73,7 +74,7 @@ export function ChatWindow({
   return (
     <div
       role="group"
-      aria-label={label ?? `Conversa com ${title}`}
+      aria-label={label ?? t`Conversa com ${title}`}
       className={cn(
         "flex min-w-0 flex-col overflow-hidden rounded-card border border-border bg-chat-bg shadow-elevated",
         className

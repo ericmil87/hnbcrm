@@ -61,9 +61,8 @@ export function planCardLines(plan: PlanDisplay): string[] {
 
 export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.`;
 
-export const COMPARE_NOTE =
-  "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.";
-/* eslint-enable lingui/no-unlocalized-strings */
+export const compareNote = () =>
+  t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.`;
 
 export const NOT_CHARGED: readonly string[] = defineCopy(() => [
   t`**Usuários:** a equipe inteira, em qualquer plano.`,
@@ -111,6 +110,7 @@ export function extraChannelsLimitText(): string {
 
 export function addonLines(): { title: string; price: string; detail: string }[] {
   const precoCanal = brl0(EXTRA_CHANNEL_BRL);
+  const precoGrupos = brl0(GROUPS_ADDON_BRL);
   const maxGrupos = String(PLANS.essencial.groupsAddonMax);
   const contagemPacote = formatCount(PACK.attendances);
   const mesesPacote = PACK.months;
@@ -123,8 +123,7 @@ export function addonLines(): { title: string; price: string; detail: string }[]
     },
     {
       title: t`Add-on Grupos (só Essencial)`,
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-      price: `${brl0(GROUPS_ADDON_BRL)}/mês`,
+      price: t`${precoGrupos}/mês`,
       detail: t`Até ${maxGrupos} grupos com IA e publicações programadas. Do Profissional em diante já vem incluído.`,
     },
     {

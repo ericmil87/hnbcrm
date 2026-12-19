@@ -5,6 +5,7 @@ import {
   isForeignLocalLocale,
   localeFixedByPath,
   localeFromPathPrefix,
+  localeToAdoptOnLeave,
   matchUiLocale,
   planLocaleSync,
   resolveLocale,
@@ -149,5 +150,31 @@ describe("planLocaleSync", () => {
       writeLocal: "pt-BR",
       reloadTo: "pt-BR",
     });
+  });
+});
+
+describe("localeToAdoptOnLeave", () => {
+  it("leaving /es for the sign-up adopts the language when the device has no choice", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/comecar", stored: null })).toBe("es");
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "en", to: "/comecar", stored: "fr" })).toBe("en");
+  });
+  it("never towards the login: an existing account must not change language by navigation", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/entrar", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/developers/playground", stored: undefined })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/comecarx", stored: null })).toBeUndefined();
+  });
+  it("never over an existing choice", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/comecar", stored: "pt-BR" })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/comecar", stored: "en" })).toBeUndefined();
+  });
+  it("never towards the app or the admin (would be pushed to the account)", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/app", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/app/painel", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/admin/uso", stored: null })).toBeUndefined();
+  });
+  it("nothing from a Portuguese page or from a language not enabled", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: undefined, to: "/comecar", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "pt-BR", to: "/comecar", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ["pt-BR"], from: "es", to: "/comecar", stored: null })).toBeUndefined();
   });
 });

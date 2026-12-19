@@ -4,6 +4,8 @@
 
 ## Estado atual
 
+**Idioma (11/2026):** os templates recebem `locale` (idioma de quem recebe, `teamMembers.uiLocale`; ausente = português, byte a byte o de antes) e tiram o texto de `lib/emailDict/{ptBR,es,en}.ts`. `formConfirmation` (cliente final) segue só em português. Detalhe e guards em `i18n.md` ("E-mails by language").
+
 Componente `@convex-dev/resend`, porta única `sendTransactionalEmail`, templates PT-BR, preferências, supressão deployment-wide, reset de senha e boas-vindas (v0.59), e-mails de repasse e de queda de canal (v0.69.1). Código: `convex/email.ts`, `convex/emailTemplates.ts`, `convex/authEmails.ts`, `convex/passwordReset.ts`.
 
 ## Decisões, pegadinhas medidas e histórico
