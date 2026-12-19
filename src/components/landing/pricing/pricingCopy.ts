@@ -110,6 +110,7 @@ export function extraChannelsLimitText(): string {
 
 export function addonLines(): { title: string; price: string; detail: string }[] {
   const precoCanal = brl0(EXTRA_CHANNEL_BRL);
+  const precoGrupos = brl0(GROUPS_ADDON_BRL);
   const maxGrupos = String(PLANS.essencial.groupsAddonMax);
   const contagemPacote = formatCount(PACK.attendances);
   const mesesPacote = PACK.months;
@@ -122,8 +123,7 @@ export function addonLines(): { title: string; price: string; detail: string }[]
     },
     {
       title: t`Add-on Grupos (só Essencial)`,
-      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-      price: `${brl0(GROUPS_ADDON_BRL)}/mês`,
+      price: t`${precoGrupos}/mês`,
       detail: t`Até ${maxGrupos} grupos com IA e publicações programadas. Do Profissional em diante já vem incluído.`,
     },
     {
