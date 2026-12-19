@@ -340,4 +340,22 @@ describe("entrega no idioma do destinatário", () => {
     expect(sent[0].subject).toBe("Te agregaron a la organización Org b-herda en HNBCRM");
     expect(sent[1].subject).toBe("Você foi adicionado(a) à organização Org b-herda no HNBCRM");
   });
+
+  test("vínculo removido não empresta o idioma: vale o de um vínculo ativo, senão português", async () => {
+    const t = convexTest(schema, modules);
+    const ids = await t.run(async (ctx) => {
+      const now = Date.now();
+      const mkOrg = (slug: string) =>
+        ctx.db.insert("organizations", { name: `Org ${slug}`, slug, settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: now, updatedAt: now });
+      const orgA = await mkOrg("a-saiu");
+      const orgB = await mkOrg("b-saiu");
+      const userId = await ctx.db.insert("users", { email: "caio@clinica-exemplo.com.br" });
+      const base = { userId, name: "Caio", role: "agent" as const, type: "human" as const, status: "active" as const, email: "caio@clinica-exemplo.com.br", createdAt: now, updatedAt: now };
+      await ctx.db.insert("teamMembers", { ...base, organizationId: orgA, uiLocale: "en", removedAt: now });
+      const novo = await ctx.db.insert("teamMembers", { ...base, organizationId: orgB });
+      return { orgB, novo };
+    });
+    await t.mutation(internal.authEmails.sendAddedToOrgEmail, { organizationId: ids.orgB, teamMemberId: ids.novo });
+    expect(sent[0].subject).toBe("Você foi adicionado(a) à organização Org b-saiu no HNBCRM");
+  });
 });

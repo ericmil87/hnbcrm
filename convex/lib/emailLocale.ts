@@ -10,6 +10,7 @@
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { isMembershipRevoked } from "./auth";
 import { isUiLocale, memberUiLocale, SOURCE_UI_LOCALE, type UiLocale } from "./uiLocale";
 
 /** Vínculos lidos por pessoa (uma pessoa em 20+ organizações é exceção). */
@@ -21,7 +22,8 @@ export async function emailLocaleForUser(ctx: { db: QueryCtx["db"] }, userId: Id
     .withIndex("by_user", (q) => q.eq("userId", userId))
     .take(MEMBERSHIPS_READ_CAP);
   for (const row of rows) {
-    if (row.type === "human" && isUiLocale(row.uiLocale)) return row.uiLocale;
+    // Vínculo removido guarda o idioma de quando a pessoa saiu (setMyUiLocale só grava nos ativos).
+    if (row.type === "human" && !isMembershipRevoked(row) && isUiLocale(row.uiLocale)) return row.uiLocale;
   }
   return SOURCE_UI_LOCALE;
 }
