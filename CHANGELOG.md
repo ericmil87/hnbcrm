@@ -2,11 +2,15 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.94.0] - 2026-12-18
 
-### Base para outros idiomas (espanhol e inglês)
+### Espanhol e inglês prontos, ainda desligados
 
-- **Preparação, sem mudança visível.** O sistema ganhou a base para ser oferecido em espanhol e inglês: a escolha de idioma fica guardada na conta de cada pessoa e acompanha qualquer aparelho, como o tema. O seletor de idioma (em Aparência) só aparece quando as traduções forem liberadas; até lá tudo continua em português, exatamente como antes.
+- **Nada muda para quem usa hoje.** O sistema inteiro continua em português, exatamente como antes. Esta versão publica a tradução do aplicativo para espanhol e inglês, que fica desligada até ser liberada.
+- **O que já está traduzido:** as telas do aplicativo (Inbox, funil, contatos, tarefas, Agenda, campanhas, grupos, relatórios, configurações, copiloto), as mensagens de erro e as notificações (sino, push e Telegram), que passam a sair no idioma de quem recebe.
+- **Idioma por pessoa:** a escolha fica guardada na conta de cada pessoa e acompanha qualquer aparelho, como o tema. O seletor (em Aparência) só aparece quando os idiomas forem liberados.
+- **O que continua em português mesmo depois de liberar:** área administrativa, página de desenvolvedores, Termos e Privacidade, página inicial e preços, formulário público, e-mails e os nomes dos eventos de webhook.
+- **Tradução automática com glossário do produto**, ainda sem revisão de um falante nativo.
 
 ## [0.93.0] - 2026-12-18
 
