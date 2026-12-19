@@ -2,15 +2,20 @@
 //   npx eslint -c eslint.i18n.config.js src
 // Two layers (docs/architecture/i18n.md):
 //  1. Everywhere in src/: the Lingui correctness rules (a macro used the wrong way is a bug in any file).
-//  2. Ratchet: files listed in scripts/i18n/done.json may not contain user-facing text outside a macro
-//     (lingui/no-unlocalized-strings). An area enters the list when its extraction is finished; from
-//     then on new copy without a macro fails the gate. The list only grows.
+//  2. Ratchet: files matched by scripts/i18n/done.json (all of src/) may not contain user-facing text
+//     outside a macro (lingui/no-unlocalized-strings), except the files listed in
+//     scripts/i18n/pending.json: areas that stay in Portuguese on purpose (/admin, the public form) and
+//     files whose remaining findings are not interface copy (code samples, brand names, time zones).
+//     pending.json only shrinks (src/i18n/lintRatchet.test.ts holds the ceiling); a new file is never
+//     added to it.
 import { readFileSync } from "node:fs";
 import tseslint from "typescript-eslint";
 import lingui from "eslint-plugin-lingui";
 import reactHooks from "eslint-plugin-react-hooks";
 
-const done = JSON.parse(readFileSync(new URL("./scripts/i18n/done.json", import.meta.url), "utf8"));
+const readList = (name) => JSON.parse(readFileSync(new URL(`./scripts/i18n/${name}`, import.meta.url), "utf8"));
+const done = readList("done.json");
+const pending = readList("pending.json");
 
 const unlocalized = [
   "error",
@@ -70,6 +75,6 @@ export default tseslint.config(
     },
   },
   ...(done.length > 0
-    ? [{ files: done, plugins: { lingui }, rules: { "lingui/no-unlocalized-strings": unlocalized } }]
+    ? [{ files: done, ignores: pending, plugins: { lingui }, rules: { "lingui/no-unlocalized-strings": unlocalized } }]
     : []),
 );

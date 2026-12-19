@@ -8,7 +8,7 @@ import { formatMoney } from "@/lib/format";
 import { serviceDisplays } from "@/lib/pricingCatalog";
 import { ContactRequestButton } from "../ContactRequestForm";
 import { SERVICES } from "../../../../convex/lib/plans";
-import { CUSTOM_SERVICE_COPY, servicesFooter, SERVICE_COPY, followUpText, servicesSubtitle } from "./pricingCopy";
+import { serviceName, CUSTOM_SERVICE_COPY, servicesFooter, SERVICE_COPY, followUpText, servicesSubtitle } from "./pricingCopy";
 
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 
@@ -53,7 +53,7 @@ export function ServicesBlock() {
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 lg:grid-cols-4">
         {packages.map((s) => (
           <Card key={s.key} className="flex flex-col gap-3">
-            <h3 className="text-lg font-bold text-text-primary">{s.label}</h3>
+            <h3 className="text-lg font-bold text-text-primary">{serviceName(s.key)}</h3>
             <p className="tabular-nums text-text-primary">
               <span className="text-3xl font-bold">{brl0(s.brl)}</span>
               {s.perUnitBrl !== null && (
@@ -67,7 +67,7 @@ export function ServicesBlock() {
           </Card>
         ))}
         <Card variant="sunken" className="flex flex-col gap-3">
-          <h3 className="text-lg font-bold text-text-primary">{SERVICES.consultoria.label}</h3>
+          <h3 className="text-lg font-bold text-text-primary">{serviceName("consultoria")}</h3>
           <p className="text-3xl font-bold text-text-primary">
             <Trans>Sob orçamento</Trans>
           </p>

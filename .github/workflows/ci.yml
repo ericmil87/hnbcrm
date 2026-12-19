@@ -39,6 +39,10 @@ jobs:
         run: npx tsc -p tsconfig.app.json -noEmit --pretty false
       - name: Typecheck (node)
         run: npx tsc -p tsconfig.node.json -noEmit --pretty false
+      # Texto de interface fora de `t`/`<Trans>` (ficaria em português para quem usa em espanhol ou inglês).
+      # Catraca em scripts/i18n/pending.json; ~10 s.
+      - name: Lint de i18n
+        run: npm run i18n:lint
       - name: Testes (inclui secretScan)
         run: npm run test
       - name: Build do frontend

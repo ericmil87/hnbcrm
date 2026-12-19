@@ -9483,6 +9483,11 @@ msgstr "Compartió un reel"
 msgid "Complemento (opcional)"
 msgstr "Complemento (opcional)"
 
+#: src/components/landing/pricing/pricingCopy.ts
+msgctxt "pacote de implantação"
+msgid "Completa"
+msgstr "Completa"
+
 #: src/components/settings/ImportWizard.tsx
 msgid "Completa o registro existente com os dados do arquivo."
 msgstr "Completa el registro existente con los datos del archivo."
@@ -10226,6 +10231,11 @@ msgstr "Consultar horarios libres"
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Consulte os <0>Termos de uso</0> para os detalhes sobre o WhatsApp por QR code."
 msgstr "Consulta los <0>Términos de uso</0> para ver los detalles sobre WhatsApp por código QR."
+
+#: src/components/landing/pricing/pricingCopy.ts
+msgctxt "pacote de implantação"
+msgid "Consultoria sob medida"
+msgstr "Consultoría a medida"
 
 #: src/components/inbox/InboxFiltersSheet.tsx
 #: src/components/settings/registry.ts
@@ -13925,6 +13935,11 @@ msgstr "¿Emiten factura fiscal?"
 msgid "Empresa"
 msgstr "Empresa"
 
+#: src/components/landing/pricing/pricingCopy.ts
+msgctxt "pacote de implantação"
+msgid "Empresa"
+msgstr "Empresa"
+
 #: src/components/campaigns/campaignUtils.ts
 msgid "Empresa bloqueou o usuário (130403)"
 msgstr "La empresa bloqueó al usuario (130403)"
@@ -16617,6 +16632,11 @@ msgstr "Exportar/importar datos vía API (con permiso settings: manage)"
 #: src/components/landing/featuresCatalog.ts
 msgid "Exporte tudo quando quiser. Código aberto, com API, webhooks e MCP."
 msgstr "Exporta todo cuando quieras. Código abierto, con API, webhooks y MCP."
+
+#: src/components/landing/pricing/pricingCopy.ts
+msgctxt "pacote de implantação"
+msgid "Express"
+msgstr "Express"
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Externo"

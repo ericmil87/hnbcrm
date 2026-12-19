@@ -203,6 +203,24 @@ export function faqItems(): { question: string; answer: string }[] {
   ];
 }
 
+/**
+ * Nome de cada pacote de implantação e da consultoria, no idioma da página. Em português é o mesmo
+ * rótulo do catálogo (`SERVICES`, conferido em pricingCopy.test.ts); os nomes dos PLANOS continuam
+ * sendo nomes próprios e não passam por aqui.
+ */
+export function serviceName(key: "express" | "completa" | "empresa" | "consultoria"): string {
+  switch (key) {
+    case "express":
+      return t({ message: "Express", context: "pacote de implantação" });
+    case "completa":
+      return t({ message: "Completa", context: "pacote de implantação" });
+    case "empresa":
+      return t({ message: "Empresa", context: "pacote de implantação" });
+    case "consultoria":
+      return t({ message: "Consultoria sob medida", context: "pacote de implantação" });
+  }
+}
+
 /** Escopo dos pacotes de implantação (preços vêm do catálogo, em `serviceDisplays`). */
 export const SERVICE_COPY: Record<"express" | "completa" | "empresa", { audience: string; includes: string[] }> =
   defineCopy(() => ({

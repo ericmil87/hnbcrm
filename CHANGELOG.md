@@ -2,6 +2,15 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Acabamento do site em espanhol e inglês
+
+- **Do aplicativo para o site no mesmo idioma:** quem usa o sistema em espanhol ou inglês e clicava para voltar à página inicial via uma página misturada (parte em português, e o seletor marcando "Português"). Agora abre a página inicial no idioma em uso.
+- **Faixa "Usuários ilimitados, 30 dias grátis, Código aberto, Seus dados são seus"** aparecia em português nas páginas em espanhol e inglês em algumas aberturas. Corrigido, e com isso as páginas em espanhol e inglês deixam de ser redesenhadas logo depois de abrir. O mesmo defeito podia deixar em português o "horário preferido" do contato e os tipos de exceção da Agenda.
+- **Pacotes de implantação com nome traduzido:** em inglês saíam "Completa setup", "Empresa setup" e "Consultoria sob medida"; agora "Complete", "Enterprise" e "Custom consulting" (em espanhol, "Consultoría a medida"). Os nomes dos planos (Essencial, Profissional, Escala, Empresa) continuam iguais em todos os idiomas.
+- **Proteção contra texto novo sem tradução:** toda alteração no sistema passa por uma verificação automática que barra texto de tela escrito fora da tradução. A área administrativa e o formulário público ficam de fora, porque continuam em português.
+
 ## [0.95.0] - 2026-12-19
 
 ### Site em espanhol e inglês, com troca de idioma pela página inicial
