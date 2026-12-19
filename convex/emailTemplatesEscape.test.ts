@@ -44,6 +44,20 @@ describe("emailTemplates: escape de HTML", () => {
     });
   }
 
+  // Mesmo guard nos outros idiomas: o dicionário só ordena palavras, o escape continua nos templates.
+  for (const locale of ["es", "en"] as const) {
+    for (const [event, data] of Object.entries(CASES)) {
+      it(`${locale} ${event}: nenhum campo vira tag`, () => {
+        const type = event === "channelSessionLostMeta" ? "channelSessionLost" : event;
+        const { subject, html } = T.buildTemplate(type, data, locale);
+        expect(html.replace(/<img class="em-logo"[^>]*\/>/, "")).not.toContain("<img");
+        expect(html.match(/<img\b/g)?.length).toBe(1);
+        expect(html).not.toContain("onerror=alert(1)>");
+        expect(subject).not.toMatch(/[\r\n]/);
+      });
+    }
+  }
+
   it("cobre todo eventType do dispatcher", () => {
     const src = readFileSync(new URL("./emailTemplates.ts", import.meta.url), "utf8");
     const events = [...src.matchAll(/case "(\w+)":\n\s+return build/g)].map((m) => m[1]);
