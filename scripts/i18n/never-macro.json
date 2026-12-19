@@ -9,6 +9,7 @@
   "src/lib/push/notificationClick.ts",
   "src/lib/prerender/html.ts",
   "src/lib/prerender/routes.ts",
+  "src/lib/prerender/sitemap.ts",
   "src/lib/analytics/hosts.ts",
   "src/lib/uiStrings.ts",
   "src/i18n/serverText.ts",

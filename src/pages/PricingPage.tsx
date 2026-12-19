@@ -12,6 +12,7 @@ import { buildPricingJsonLd } from "@/lib/pricingJsonLd";
 import { PLANS } from "../../convex/lib/plans";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
+import { PublicLanguageButton } from "@/components/landing/LanguageSwitcher";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 
 const SITE_URL = import.meta.env.VITE_SITE_URL || "https://hnbcrm.com";
@@ -34,6 +35,8 @@ export function PricingPage() {
             <BrandLogo variant="wordmark" size="md" />
           </HomeLogoLink>
           <div className="flex items-center gap-1 sm:gap-2">
+            {/* Celular: o seletor fica no rodapé (o cabeçalho não tem largura para mais um botão em 375 px). */}
+            <PublicLanguageButton className="hidden sm:inline-flex" />
             <PublicThemeButton />
             <Link to="/">
               <Button variant="ghost" size="sm">

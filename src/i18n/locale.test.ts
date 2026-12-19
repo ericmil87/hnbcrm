@@ -5,6 +5,7 @@ import {
   isForeignLocalLocale,
   localeFixedByPath,
   localeFromPathPrefix,
+  localeToAdoptOnLeave,
   matchUiLocale,
   planLocaleSync,
   resolveLocale,
@@ -149,5 +150,27 @@ describe("planLocaleSync", () => {
       writeLocal: "pt-BR",
       reloadTo: "pt-BR",
     });
+  });
+});
+
+describe("localeToAdoptOnLeave", () => {
+  it("leaving /es for the login adopts Spanish when the device has no choice", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/entrar", stored: null })).toBe("es");
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "en", to: "/comecar", stored: "fr" })).toBe("en");
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/developers/playground", stored: undefined })).toBe("es");
+  });
+  it("never over an existing choice", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/entrar", stored: "pt-BR" })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/entrar", stored: "en" })).toBeUndefined();
+  });
+  it("never towards the app or the admin (would be pushed to the account)", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/app", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/app/painel", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "es", to: "/admin/uso", stored: null })).toBeUndefined();
+  });
+  it("nothing from a Portuguese page or from a language not enabled", () => {
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: undefined, to: "/entrar", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ALL, from: "pt-BR", to: "/entrar", stored: null })).toBeUndefined();
+    expect(localeToAdoptOnLeave({ enabled: ["pt-BR"], from: "es", to: "/entrar", stored: null })).toBeUndefined();
   });
 });

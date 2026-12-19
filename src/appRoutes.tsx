@@ -1,7 +1,11 @@
 import { lazy, Suspense, type ComponentType, type LazyExoticComponent } from "react";
-import { Navigate, type RouteObject } from "react-router";
+import { Navigate, type LoaderFunctionArgs, type RouteObject } from "react-router";
 import { RouteErrorPage } from "./pages/RouteErrorPage";
 import { Spinner } from "./components/ui/Spinner";
+import { isPrerenderPath, localePrefix, splitLocalePath } from "./lib/prerender/routes";
+import { localeToAdoptOnLeave, type UiLocale } from "./i18n/locale";
+import { ENABLED_LOCALES } from "./i18n";
+import { readDeviceLocale, writeDeviceLocale } from "./i18n/deviceLocale";
 
 /**
  * The route table, shared by the browser router (main.tsx) and the build-time prerender
@@ -154,3 +158,35 @@ export const ROUTES: RouteObject[] = [
   },
   { path: "*", ...publicPage(() => import("./pages/NotFoundPage").then(m => m.NotFoundPage)), errorElement: <RouteErrorPage /> },
 ];
+
+/**
+ * Routes of a page that opened under a language prefix (`/es`, `/en/precos`): the router gets
+ * `basename: "/es"` and this table, so the public pages are the very same route objects (same tree as
+ * the Portuguese ones, hydration included) and every absolute link inside them (`<Link to="/precos">`,
+ * `navigate("/")`) keeps the prefix with no change in the pages. Any other destination (`/entrar`,
+ * `/app`, `/developers/playground`, unknown paths) has no version per language: the catch-all leaves
+ * the prefix with a full page load (switching language reloads anyway), adopting the prefix language
+ * as the device language first when the device has none (`localeToAdoptOnLeave`).
+ */
+const LOCALIZED_ROUTES: RouteObject[] = [
+  ...ROUTES.filter((route) => typeof route.path === "string" && isPrerenderPath(route.path)),
+  { path: "*", loader: leaveLocalePrefix, hydrateFallbackElement: <FullScreenSpinner />, errorElement: <RouteErrorPage /> },
+];
+
+function leaveLocalePrefix({ request }: LoaderFunctionArgs): Promise<never> {
+  const url = new URL(request.url);
+  const { locale, path } = splitLocalePath(url.pathname);
+  const adopt = localeToAdoptOnLeave({ enabled: ENABLED_LOCALES, from: locale, to: path, stored: readDeviceLocale() });
+  if (adopt) writeDeviceLocale(adopt);
+  window.location.assign(`${path}${url.search}${url.hash}`);
+  return new Promise<never>(() => undefined); // the document is being replaced
+}
+
+/**
+ * Route table and basename for a page in `locale` (from its URL prefix; main.tsx passes it only when
+ * the language is enabled in the build). Portuguese, or no prefix: the plain table, no basename.
+ */
+export function routingFor(locale: UiLocale | undefined): { routes: RouteObject[]; basename?: string } {
+  const basename = locale ? localePrefix(locale) : "";
+  return basename ? { routes: LOCALIZED_ROUTES, basename } : { routes: ROUTES };
+}

@@ -8,6 +8,20 @@
     { "source": "/developers", "destination": "/developers/index.html" },
     { "source": "/termos", "destination": "/termos/index.html" },
     { "source": "/privacidade", "destination": "/privacidade/index.html" },
+    { "source": "/es", "destination": "/es/index.html" },
+    { "source": "/es/precos", "destination": "/es/precos/index.html" },
+    { "source": "/es/funcionalidades", "destination": "/es/funcionalidades/index.html" },
+    { "source": "/es/manifesto", "destination": "/es/manifesto/index.html" },
+    { "source": "/es/developers", "destination": "/es/developers/index.html" },
+    { "source": "/es/termos", "destination": "/es/termos/index.html" },
+    { "source": "/es/privacidade", "destination": "/es/privacidade/index.html" },
+    { "source": "/en", "destination": "/en/index.html" },
+    { "source": "/en/precos", "destination": "/en/precos/index.html" },
+    { "source": "/en/funcionalidades", "destination": "/en/funcionalidades/index.html" },
+    { "source": "/en/manifesto", "destination": "/en/manifesto/index.html" },
+    { "source": "/en/developers", "destination": "/en/developers/index.html" },
+    { "source": "/en/termos", "destination": "/en/termos/index.html" },
+    { "source": "/en/privacidade", "destination": "/en/privacidade/index.html" },
     { "source": "/llms.txt", "destination": "https://careful-anaconda-127.convex.site/llms.txt" },
     { "source": "/llms-full.txt", "destination": "https://careful-anaconda-127.convex.site/llms-full.txt" },
     { "source": "/openapi.json", "destination": "https://careful-anaconda-127.convex.site/api/v1/openapi.json" },
@@ -67,6 +81,14 @@
     },
     {
       "source": "/comecar",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
+    },
+    {
+      "source": "/(es|en)/entrar",
+      "headers": [{ "key": "X-Robots-Tag", "value": "noindex, nofollow" }]
+    },
+    {
+      "source": "/(es|en)/comecar",
       "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }]
     },
     {
