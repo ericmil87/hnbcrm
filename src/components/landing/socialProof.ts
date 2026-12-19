@@ -91,7 +91,9 @@ const EXAMPLE_ITEMS: readonly SocialProofItem[] = [
  * `EXAMPLE_ITEMS`: "Nome de exemplo" não existe em `dist`. `visibleSocialProof`
  * continua como segunda barreira.
  */
-export const SOCIAL_PROOF: readonly SocialProofItem[] = [...REAL_ITEMS, ...(import.meta.env.DEV ? EXAMPLE_ITEMS : [])];
+// Inside `defineCopy`: a spread at module level would freeze the texts in the language of the moment
+// the module loaded (it can load before the catalog of /es or /en is active).
+export const SOCIAL_PROOF: readonly SocialProofItem[] = defineCopy(() => [...REAL_ITEMS, ...(import.meta.env.DEV ? EXAMPLE_ITEMS : [])]);
 
 /** Em produção só itens reais; fora dela, tudo (os não reais levam o selo). */
 export function visibleSocialProof(items: readonly SocialProofItem[], prod: boolean): SocialProofItem[] {

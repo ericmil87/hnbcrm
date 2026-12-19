@@ -1,5 +1,1 @@
-[
-  "src/i18n/**/*.{ts,tsx}",
-  "src/hooks/useUiLocale.ts",
-  "src/components/settings/LanguagePicker.tsx"
-]
+["src/**/*.{ts,tsx}"]

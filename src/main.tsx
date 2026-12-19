@@ -8,7 +8,8 @@ import { installPreloadErrorHandler } from "./lib/pwa/preloadError";
 import { isPrerenderedUrl, splitLocalePath } from "./lib/prerender/routes";
 import { installPublicScroll } from "./lib/publicScroll";
 import { bootAnalytics } from "./lib/analytics/boot";
-import { ENABLED_LOCALES, bootLocale } from "./i18n";
+import { ENABLED_LOCALES, activeLocale, bootLocale } from "./i18n";
+import { installPublicNavigationGuard } from "./i18n/publicNavigation";
 
 // Entry = router + public shells only (routes in appRoutes.tsx). Convex and the app shell load on demand.
 installPreloadErrorHandler();
@@ -25,6 +26,15 @@ const localized = urlLocale && ENABLED_LOCALES.includes(urlLocale) ? routingFor(
 const router = localized
   ? createBrowserRouter(localized.routes, { basename: localized.basename })
   : createBrowserRouter(ROUTES);
+// From the app (or /entrar) in Spanish or English into a public page: full load of that page in the same
+// language instead of rendering it in place at the Portuguese URL (src/i18n/publicNavigation.ts).
+if (!localized && ENABLED_LOCALES.length > 1) {
+  installPublicNavigationGuard(router, {
+    active: activeLocale,
+    enabled: ENABLED_LOCALES,
+    assign: (url) => window.location.assign(url),
+  });
+}
 // Páginas públicas abrem no topo (ou na âncora); /app tem o ScrollRestoration do AuthLayout.
 installPublicScroll(router);
 // Analytics (PostHog): no-op without VITE_POSTHOG_KEY; the façade, posthog-js and the consent banner

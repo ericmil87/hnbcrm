@@ -15,7 +15,7 @@ import { languageDisplayName, languageSelectOptions } from "@/lib/translationRul
 type FieldDefinitions = React.ComponentProps<typeof CustomFieldsRenderer>["fieldDefinitions"];
 
 const COMPANY_SIZES = ["1-10", "11-50", "51-200", "201-1000", "1000+"].map((v) => ({ value: v, label: v }));
-const PREFERRED_TIMES = Object.entries(PREFERRED_TIME_LABELS).map(([value, label]) => ({ value, label }));
+const PREFERRED_TIMES = defineCopy(() => Object.entries(PREFERRED_TIME_LABELS).map(([value, label]) => ({ value, label })));
 const DEVICES = defineCopy(() => [
   { value: "android", label: "Android" },
   { value: "iphone", label: "iPhone" },

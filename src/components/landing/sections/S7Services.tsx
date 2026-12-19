@@ -6,6 +6,7 @@ import { formatMoney } from "@/lib/format";
 import { followUpDisplay, serviceDisplays, type ServiceDisplay } from "@/lib/pricingCatalog";
 import { cn } from "@/lib/utils";
 import { SERVICES, type ServiceKey } from "../../../../convex/lib/plans";
+import { serviceName } from "../pricing/pricingCopy";
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import { t as tr } from "@lingui/core/macro";
@@ -69,7 +70,7 @@ function Includes({ items }: { items: readonly string[] }) {
 
 function PackageCard({ pkg }: { pkg: ServiceDisplay }) {
   const copy = PACKAGE_COPY[pkg.key];
-  const nome = pkg.label;
+  const nome = serviceName(pkg.key);
   const precoUnidade = pkg.perUnitBrl === null ? "" : brl0(pkg.perUnitBrl);
   return (
     <li data-service={pkg.key} className="flex flex-col gap-3 rounded-card border border-border bg-surface-raised p-4">
@@ -117,7 +118,7 @@ export function S7Services() {
         className={cn("mt-4 flex flex-col gap-3 rounded-card border-2 border-brand-500 bg-surface-raised p-5 shadow-card md:p-6")}
       >
         <div className="flex flex-wrap items-center gap-2">
-          <h3 className="font-display text-xl font-bold text-text-primary">{SERVICES.consultoria.label}</h3>
+          <h3 className="font-display text-xl font-bold text-text-primary">{serviceName("consultoria")}</h3>
           <Badge variant="brand"><Trans>Sob orçamento</Trans></Badge>
         </div>
         <p className="text-sm text-text-secondary">{CUSTOM_COPY.audience}</p>
