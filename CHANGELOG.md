@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.96.0] - 2026-12-19
 
 ### Acabamento do site em espanhol e inglês
 
