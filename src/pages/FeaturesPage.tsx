@@ -7,6 +7,7 @@ import { BrandLogo } from "@/components/ui/BrandLogo";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { Footer } from "@/components/landing/Footer";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
+import { PublicLanguageButton } from "@/components/landing/LanguageSwitcher";
 import { FeatureAreaSection } from "@/components/landing/features/FeatureAreaSection";
 import { FeatureRoadmap } from "@/components/landing/features/FeatureRoadmap";
 import { FeatureStatusLegend } from "@/components/landing/features/FeatureStatusLegend";
@@ -37,6 +38,8 @@ export function FeaturesPage() {
             <BrandLogo variant="wordmark" size="md" />
           </HomeLogoLink>
           <div className="flex items-center gap-1 sm:gap-2">
+            {/* Celular: o seletor fica no rodapé (o cabeçalho não tem largura para mais um botão em 375 px). */}
+            <PublicLanguageButton className="hidden sm:inline-flex" />
             <PublicThemeButton />
             <Link to="/">
               <Button variant="ghost" size="sm">

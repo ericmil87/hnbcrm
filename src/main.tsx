@@ -2,13 +2,13 @@ import { createRoot, hydrateRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { HelmetProvider } from 'react-helmet-async';
 import "./index.css";
-import { ROUTES } from "./appRoutes";
+import { ROUTES, routingFor } from "./appRoutes";
 import { ThemedToaster } from "./components/ui/ThemedToaster";
 import { installPreloadErrorHandler } from "./lib/pwa/preloadError";
-import { isPrerenderPath } from "./lib/prerender/routes";
+import { isPrerenderedUrl, splitLocalePath } from "./lib/prerender/routes";
 import { installPublicScroll } from "./lib/publicScroll";
 import { bootAnalytics } from "./lib/analytics/boot";
-import { bootLocale } from "./i18n";
+import { ENABLED_LOCALES, bootLocale } from "./i18n";
 
 // Entry = router + public shells only (routes in appRoutes.tsx). Convex and the app shell load on demand.
 installPreloadErrorHandler();
@@ -17,7 +17,14 @@ installPreloadErrorHandler();
 // mounts synchronously exactly as before; another language waits for its catalog before any render.
 const localeReady = bootLocale(window.location.pathname);
 
-const router = createBrowserRouter(ROUTES);
+// A public page under a language prefix (/es, /en/precos) gets a router with that basename, so its links
+// keep the prefix (appRoutes.tsx, `routingFor`). Only for a language enabled in this build: otherwise
+// the plain table answers (/es/... is then just an unknown path).
+const urlLocale = splitLocalePath(window.location.pathname).locale;
+const localized = urlLocale && ENABLED_LOCALES.includes(urlLocale) ? routingFor(urlLocale) : undefined;
+const router = localized
+  ? createBrowserRouter(localized.routes, { basename: localized.basename })
+  : createBrowserRouter(ROUTES);
 // Páginas públicas abrem no topo (ou na âncora); /app tem o ScrollRestoration do AuthLayout.
 installPublicScroll(router);
 // Analytics (PostHog): no-op without VITE_POSTHOG_KEY; the façade, posthog-js and the consent banner
@@ -41,7 +48,7 @@ function mount() {
 
   // Hydrate only a page that really is prerendered at this path; anything else in #root (stale cache,
   // an extension, a proxy) is cleared and the app renders from scratch.
-  if (container.firstElementChild && isPrerenderPath(window.location.pathname)) {
+  if (container.firstElementChild && isPrerenderedUrl(window.location.pathname, ENABLED_LOCALES)) {
     // Prerendered public page (scripts/prerenderPlugin.ts): hydrate the static HTML, keeping its DOM
     // nodes (replacing them with createRoot made the hero <h1> a new, later LCP candidate: 1.7 s ->
     // 5.0 s on throttled 4G). Hydration starts once the route module is loaded, so the first client

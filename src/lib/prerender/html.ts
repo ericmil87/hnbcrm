@@ -9,9 +9,12 @@ export interface PrerenderParts {
   head: string;
   /** Rendered markup of the page, placed inside `<div id="root">`. */
   body: string;
+  /** `<html lang>` of the page; absent = the template's (Portuguese). */
+  lang?: string;
 }
 
 const ROOT_EMPTY = '<div id="root"></div>';
+const HTML_LANG_RE = /(<html\b[^>]*\slang=")[^"]*(")/;
 const TITLE_RE = /<title>[^<]*<\/title>\s*/;
 /** Neutral, helmet-managed tags of the template (description, og:*, twitter:*). */
 const MANAGED_META_RE = /[ \t]*<meta\b[^>]*\sdata-rh="true"[^>]*>\s*/g;
@@ -19,6 +22,7 @@ const MANAGED_META_RE = /[ \t]*<meta\b[^>]*\sdata-rh="true"[^>]*>\s*/g;
 /**
  * Returns the template with the neutral `<title>` and `data-rh` metas replaced by the page head (at
  * the same spot: after `/theme-init.js`, before the CSS) and the page markup inside `#root`.
+ * With `lang`, the `<html lang>` attribute is set to it.
  * Throws when the template does not have the expected shape (the build must fail loudly).
  */
 export function injectPrerender(template: string, parts: PrerenderParts): string {
@@ -26,6 +30,7 @@ export function injectPrerender(template: string, parts: PrerenderParts): string
   if (titleAt < 0) throw new Error("prerender: template sem <title>");
   if (!template.includes(ROOT_EMPTY)) throw new Error('prerender: template sem <div id="root"></div>');
   if (!/<title\b[^>]*>[^<]+<\/title>/.test(parts.head)) throw new Error("prerender: página sem <title>");
+  if (parts.lang !== undefined && !HTML_LANG_RE.test(template)) throw new Error("prerender: template sem <html lang>");
 
   // Page content always goes in through a replacer FUNCTION: a replacement string would expand
   // `$&`, `$'`, `$$`... found in the copy (prices are written "R$").
@@ -34,6 +39,8 @@ export function injectPrerender(template: string, parts: PrerenderParts): string
   let html = template.replace(TITLE_RE, () => "<!--prerender-head-->");
   html = html.replace(MANAGED_META_RE, () => "");
   html = html.replace("<!--prerender-head-->", () => head);
+  const lang = parts.lang;
+  if (lang !== undefined) html = html.replace(HTML_LANG_RE, (_all, start: string, end: string) => `${start}${lang}${end}`);
 
   return html.replace(ROOT_EMPTY, () => root);
 }
@@ -45,6 +52,10 @@ export function metaContent(html: string, attr: "name" | "property", value: stri
     return tag.match(/\scontent="([^"]*)"/)?.[1] ?? null;
   }
   return null;
+}
+
+export function htmlLangOf(html: string): string | null {
+  return html.match(/<html\b[^>]*\slang="([^"]*)"/)?.[1] ?? null;
 }
 
 export function titleOf(html: string): string | null {

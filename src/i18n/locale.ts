@@ -52,6 +52,34 @@ export function localeFixedByPath(pathname: string): UiLocale | undefined {
   return isPrerenderPath(pathname) ? SOURCE_UI_LOCALE : undefined;
 }
 
+/**
+ * Leaving a prefixed public page (`/es/...`) for a page without a version per language (`/entrar`,
+ * `/comecar`, `/developers/playground`): the prefix language becomes the device language when the device
+ * has none yet, so the login opens in the language the person was reading. Never towards `/app` or
+ * `/admin` (a signed-in person browsing the Spanish site must not have it pushed to the account), and
+ * never over an existing choice.
+ */
+export function localeToAdoptOnLeave({
+  enabled,
+  from,
+  to,
+  stored,
+}: {
+  enabled: readonly UiLocale[];
+  /** Language of the prefixed page being left. */
+  from: UiLocale | undefined;
+  /** Pathname of the destination (without prefix). */
+  to: string;
+  /** Device language already stored, if any. */
+  stored: unknown;
+}): UiLocale | undefined {
+  if (!from || from === SOURCE_UI_LOCALE || !enabled.includes(from)) return undefined;
+  if (isUiLocale(stored)) return undefined;
+  const area = to.split("/")[1];
+  if (area === "app" || area === "admin") return undefined;
+  return from;
+}
+
 /** The stored device language belongs to somebody else (owner recorded and different from the current user). */
 export function isForeignLocalLocale({ owner, userId }: { owner?: unknown; userId?: unknown }): boolean {
   return typeof owner === "string" && owner !== "" && owner !== userId;
