@@ -7,12 +7,13 @@
  *  2. toda chamada de `applyOutboundMessageSideEffects(` passa `contact:` (o tipo também exige; isto pega o
  *     `as any`/spread que escapa do tsc);
  *  3. todo `insert("messages", …)` (inclusive na forma de várias linhas) traz, no bloco de comentários colado acima
- *     (até 3 linhas), o marcador
- *     `// leadContact: <tipo>` com a decisão daquele ponto: `customer` | `actor` (humano ou IA pelo ator) |
- *     `automated` | `device` (regra do aparelho) → a porta (`leadContactPatch`/`stampLeadContact`) aparece nas
- *     150 linhas seguintes; `via-applyOutbound` → `applyOutboundMessageSideEffects(` nas 80 seguintes (e o guard 2
- *     cobra o `contact:`); `none (<motivo>)` → nada a carimbar, motivo obrigatório. Insert novo sem marcador falha:
- *     quem escreve decide e a revisão vê a decisão no próprio ponto.
+ *     (até 3 linhas), o marcador `// leadContact: <tipo>` com a decisão daquele ponto, e uma prova EXCLUSIVA logo
+ *     depois (na mesma função e antes do próximo insert; cada chamada prova um insert só): `customer` | `actor`
+ *     (humano ou IA pelo ator) | `automated` | `device` (regra do aparelho) → `leadContactPatch(`/`stampLeadContact(`
+ *     em até 150 linhas (`customer`/`automated` com o tipo literal na chamada; `device` com `classifyMessageContact(`);
+ *     `via-applyOutbound` → `applyOutboundMessageSideEffects(` em até 80 (e o guard 2 cobra o `contact:`);
+ *     `none (<motivo>)` → nada a carimbar, motivo obrigatório. Insert novo sem marcador falha: quem escreve decide e
+ *     a revisão vê a decisão no próprio ponto.
  *
  * HEURÍSTICA (lê os fontes, sem AST): (1) o nome do campo como CHAVE de objeto (`campo:`, `"campo":`, chave
  * curta `{ campo }`) ou atribuição (`.campo =`, `["campo"] =`) é escrita, exceto validador (`campo: v.`). Tipo
@@ -116,21 +117,43 @@ const STAMP_KINDS = new Set(["customer", "actor", "automated", "device"]);
 const MARKER_LOOKBACK = 3;
 const STAMP_WINDOW = 150;
 const OUTBOUND_WINDOW = 80;
+/** Fronteira de função no topo do arquivo (coluna 0): a prova de um insert nunca vem da função seguinte. */
+const TOP_LEVEL_RE = /^(?:export\s+)?(?:default\s+)?(?:async\s+)?(?:function\b|const\b|let\b)/gm;
+const OUTBOUND_CALL_RE = /\bapplyOutboundMessageSideEffects\s*\(/g;
+const PORT_CALL_RE = /\b(?:leadContactPatch|stampLeadContact)\s*\(/g;
 
 type InsertProblem = { file: string; line: number; problem: string };
 
-/** Cada `insert("messages"` precisa do marcador e da prova do que ele diz (ver o cabeçalho). */
+/**
+ * Cada `insert("messages"` precisa do marcador e de uma prova EXCLUSIVA do que ele diz (ver o cabeçalho): a janela
+ * vai do insert até o PRIMEIRO entre o próximo `insert("messages"`, a próxima fronteira de função no topo do arquivo e
+ * o limite de linhas; cada chamada da porta prova um insert só; `customer`/`automated` exigem o tipo literal na
+ * chamada (`by: "customer"`, `by: "automated"` ou `contact: "automated"`) e `device` exige `classifyMessageContact(`.
+ */
 function checkMessageInserts(raw: string, file = "<mem>"): { inserts: number; problems: InsertProblem[] } {
   const code = stripComments(raw);
   const rawLines = raw.split("\n");
-  const codeLines = code.split("\n");
   const problems: InsertProblem[] = [];
-  let inserts = 0;
-  let m: RegExpExecArray | null;
-  MESSAGE_INSERT_RE.lastIndex = 0;
-  while ((m = MESSAGE_INSERT_RE.exec(code))) {
-    inserts++;
-    const idx = code.slice(0, m.index).split("\n").length - 1; // 0-based
+  const offsets = (re: RegExp) => [...code.matchAll(re)].map((x) => x.index!);
+  const insertOffs = offsets(MESSAGE_INSERT_RE);
+  const boundaryOffs = offsets(TOP_LEVEL_RE);
+  const lineStart = [0];
+  for (let i = 0; i < code.length; i++) if (code[i] === "\n") lineStart.push(i + 1);
+  const lineOf = (off: number) => code.slice(0, off).split("\n").length - 1; // 0-based
+  const claimed = new Set<number>();
+
+  /** Primeira chamada livre de `re` dentro de [from, to); devolve o recorte da chamada (parênteses balanceados). */
+  const claim = (re: RegExp, from: number, to: number): string | null => {
+    for (const off of offsets(re)) {
+      if (off < from || off >= to || claimed.has(off)) continue;
+      claimed.add(off);
+      return sliceBalanced(code, code.indexOf("(", off), "(", ")");
+    }
+    return null;
+  };
+
+  insertOffs.forEach((insertOff, n) => {
+    const idx = lineOf(insertOff);
     const line = idx + 1;
     let marker: RegExpExecArray | null = null;
     // Só o bloco de comentários COLADO acima do insert (até 3 linhas): um marcador não cobre o insert seguinte.
@@ -141,26 +164,39 @@ function checkMessageInserts(raw: string, file = "<mem>"): { inserts: number; pr
     }
     if (!marker) {
       problems.push({ file, line, problem: "sem marcador `// leadContact: <tipo>` no comentário colado acima" });
-      continue;
+      return;
     }
     const kind = marker[1];
     const rest = marker[2].replace(/[\s():.-]/g, "");
-    const after = (n: number) => codeLines.slice(idx, idx + n).join("\n");
+    const windowEnd = (lines: number) =>
+      Math.min(
+        lineStart[idx + lines] ?? code.length,
+        insertOffs[n + 1] ?? code.length,
+        boundaryOffs.find((b) => b > insertOff) ?? code.length
+      );
     if (kind === "none") {
       if (rest.length < 3) problems.push({ file, line, problem: "`none` sem motivo" });
     } else if (kind === "via-applyOutbound") {
-      if (!/\bapplyOutboundMessageSideEffects\s*\(/.test(after(OUTBOUND_WINDOW))) {
-        problems.push({ file, line, problem: "marcado via-applyOutbound sem applyOutboundMessageSideEffects( logo depois" });
+      if (!claim(OUTBOUND_CALL_RE, insertOff, windowEnd(OUTBOUND_WINDOW))) {
+        problems.push({ file, line, problem: "marcado via-applyOutbound sem applyOutboundMessageSideEffects( próprio logo depois (mesma função, antes do próximo insert)" });
       }
     } else if (STAMP_KINDS.has(kind)) {
-      if (!/\b(?:leadContactPatch|stampLeadContact)\s*\(/.test(after(STAMP_WINDOW))) {
-        problems.push({ file, line, problem: `marcado ${kind} sem leadContactPatch(/stampLeadContact( logo depois` });
+      const end = windowEnd(STAMP_WINDOW);
+      const call = claim(PORT_CALL_RE, insertOff, end);
+      if (!call) {
+        problems.push({ file, line, problem: `marcado ${kind} sem leadContactPatch(/stampLeadContact( próprio logo depois (mesma função, antes do próximo insert)` });
+      } else if (kind === "customer" && !/\bby\s*:\s*["']customer["']/.test(call)) {
+        problems.push({ file, line, problem: "marcado customer, mas a chamada da porta não passa by: \"customer\"" });
+      } else if (kind === "automated" && !/\b(?:by|contact)\s*:\s*["']automated["']/.test(call)) {
+        problems.push({ file, line, problem: "marcado automated, mas a chamada da porta não passa by: \"automated\"" });
+      } else if (kind === "device" && !/\bclassifyMessageContact\s*\(/.test(code.slice(insertOff, end))) {
+        problems.push({ file, line, problem: "marcado device sem classifyMessageContact( (regra do aparelho)" });
       }
     } else {
       problems.push({ file, line, problem: `tipo desconhecido no marcador: ${kind}` });
     }
-  }
-  return { inserts, problems };
+  });
+  return { inserts: insertOffs.length, problems };
 }
 
 function walk(dir: string, acc: string[] = []): string[] {
@@ -187,12 +223,23 @@ describe("heurística (auto-teste)", () => {
     expect(ok(`// leadContact: customer\nconst id = await ctx.db.insert("messages", {});\nawait ctx.db.patch(lead._id, {});`)).toHaveLength(1);
     expect(ok(`// leadContact: talvez (x)\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
     // forma de várias linhas, marcador até 3 linhas acima
-    expect(ok(`// leadContact: automated\nconst id = await ctx.db.insert(\n  "messages",\n  doc\n);\nawait stampLeadContact(ctx, lead, s);`)).toEqual([]);
+    expect(ok(`// leadContact: automated\nconst id = await ctx.db.insert(\n  "messages",\n  doc\n);\nawait stampLeadContact(ctx, lead, { by: "automated", at });`)).toEqual([]);
     // marcador separado por linha em branco/código não vale; dois inserts precisam de dois marcadores
     expect(ok(`// leadContact: none (x y z)\n\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
     expect(ok(`// leadContact: none (x y z)\n// outro comentário\nawait ctx.db.insert("messages", {});`)).toEqual([]);
     expect(ok(`// leadContact: none (exemplo)\nawait ctx.db.insert("messages", {});\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
-    // marcador comentado dentro de bloco não esconde insert novo de outra tabela
+    // falso-positivo 1: dois inserts via-applyOutbound dividindo UMA chamada
+    expect(ok(`// leadContact: via-applyOutbound (ai)\nconst a = await ctx.db.insert("messages", {});\n// leadContact: via-applyOutbound (ai)\nconst b = await ctx.db.insert("messages", {});\nawait applyOutboundMessageSideEffects(ctx, { contact: "ai" });`)).toHaveLength(1);
+    // falso-positivo 2: a prova está na FUNÇÃO seguinte
+    expect(ok(`async function a(ctx) {\n  // leadContact: actor\n  await ctx.db.insert("messages", {});\n}\nexport async function b(ctx) {\n  await ctx.db.patch(lead._id, { ...leadContactPatch(lead, s) });\n}`)).toHaveLength(1);
+    // falso-positivo 3: tipo errado (marcado customer/automated, a porta carimba outra coisa)
+    expect(ok(`// leadContact: customer\nawait ctx.db.insert("messages", {});\nawait ctx.db.patch(id, { ...leadContactPatch(lead, { by: "human", at }) });`)).toHaveLength(1);
+    expect(ok(`// leadContact: automated\nawait ctx.db.insert("messages", {});\nawait ctx.db.patch(id, { ...leadContactPatch(lead, { by: "customer", at }) });`)).toHaveLength(1);
+    expect(ok(`// leadContact: automated\nawait ctx.db.insert("messages", {});\nawait ctx.db.patch(id, { ...leadContactPatch(lead, { by: "automated", at }) });`)).toEqual([]);
+    expect(ok(`// leadContact: device\nawait ctx.db.insert("messages", {});\nawait ctx.db.patch(id, { ...leadContactPatch(lead, { by: x, at }) });`)).toHaveLength(1);
+    // dois inserts, cada um com a sua chamada: passa
+    expect(ok(`// leadContact: via-applyOutbound (ai)\nconst a = await ctx.db.insert("messages", {});\nawait applyOutboundMessageSideEffects(ctx, { contact: "ai" });\n// leadContact: via-applyOutbound (ai)\nconst b = await ctx.db.insert("messages", {});\nawait applyOutboundMessageSideEffects(ctx, { contact: "ai" });`)).toEqual([]);
+    // insert em outra tabela não conta como escritor de mensagem
     expect(checkMessageInserts(`await ctx.db.insert("leads", {});`).inserts).toBe(0);
   });
 

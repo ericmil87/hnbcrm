@@ -35,14 +35,16 @@
  *  - docs: 150 leads + 150 × 10 conversas + 150 × 40 mensagens (teto por lead) = 7.650 ≤ 16.000;
  *  - escritas: ≤ 150 patches de lead + 1 agendamento (+ 1 audit no fim) ≤ 8.000;
  *  - bytes: 7.650 docs; o que pesa são as 6.000 mensagens. Como não há teto de tamanho por mensagem, a execução
- *    estima o lido (`JSON.stringify`) e, passando de `BYTES_BUDGET` (6 MiB), para de ler e NÃO escreve nada da
+ *    estima o lido (UTF-8 do JSON de cada documento) e confere o orçamento `BYTES_BUDGET` (6 MiB) a CADA documento
+ *    (as mensagens são iteradas uma a uma com `for await`, não por `take`): o lido real fica em no máximo
+ *    orçamento + 1 documento (≤ 1 MiB), abaixo de 8 MiB. Estourou: para de ler e NÃO escreve nem soma nada da
  *    página. Com `pageSize` > 1, a cadeia reagenda o MESMO cursor com metade do tamanho e os mesmos totais
- *    (`budgetHalvings`; o log traz o cursor opaco); depois de uma página que passa, o tamanho volta a dobrar até o
- *    pedido. Com `pageSize` 1 e ainda acima, o lead é pulado (`leadsSkippedOverBudget`, cursor no log) e a cadeia
- *    segue. Dry run sem `countAll` só devolve `budgetHit` e o `nextPageSize` sugerido. Nada para em silêncio.
- *    Limite: o corte é checado entre conversas; uma única conversa com 20 mensagens perto de 1 MiB cada ainda pode
- *    estourar o teto real do Convex: a execução falha com erro visível, e o cursor está nos argumentos da função
- *    agendada (painel do Convex) para retomar com `pageSize` 1.
+ *    (`budgetHalvings`; o log traz o cursor opaco); o tamanho que estourou menos 1 vira teto, e a cadeia cresce
+ *    devagar (+25% por página boa) até ele, testando um teto maior a cada `GOOD_PAGES_BEFORE_PROBE` páginas boas
+ *    (sem oscilar 150 → 75 → 150). Com `pageSize` 1 e ainda acima, o lead é pulado (`leadsSkippedOverBudget`,
+ *    cursor no log; nada lido dele entra nas contagens) e a cadeia segue. Dry run sem `countAll` devolve
+ *    `budgetHit`, o `nextPageSize` sugerido para refazer `cursor`, e `continueCursor` da página seguinte. Nada para
+ *    em silêncio.
  *
  * Saída e logs: só contagens (nunca nome, telefone, e-mail ou texto de mensagem). A execução real encadeia as
  * páginas (`delayMs` entre elas, padrão 500) e, no fim, grava UM `auditLogs` quando há `organizationId` e um
@@ -198,8 +200,35 @@ function addTotals(a: Totals, b: Totals): Totals {
   };
 }
 
+const utf8 = new TextEncoder();
+/** Bytes estimados de um documento: UTF-8 do JSON (acento conta 2 bytes, emoji 4), perto do que o Convex mede. */
 function approxBytes(doc: unknown): number {
-  return JSON.stringify(doc).length;
+  return utf8.encode(JSON.stringify(doc)).length;
+}
+
+/** Páginas boas seguidas no teto antes de testar um teto maior (ver `nextSizeAfterGoodPage`). */
+export const GOOD_PAGES_BEFORE_PROBE = 8;
+
+/**
+ * Tamanho da próxima página depois de uma página que coube. Sem corte anterior (`ceiling` ausente), mantém o
+ * pedido. Depois de um corte, cresce devagar (+25%) só até o teto (o último tamanho que estourou, menos 1); depois
+ * de `GOOD_PAGES_BEFORE_PROBE` páginas boas seguidas, o teto dobra (até o pedido). Assim um trecho pesado e estável
+ * não oscila 150 → 75 → 150 e um único lead gigante não prende o resto da cadeia em páginas de 1. Pura.
+ */
+export function nextSizeAfterGoodPage(input: { pageSize: number; basePageSize: number; ceiling?: number; goodStreak: number }): {
+  pageSize: number;
+  ceiling?: number;
+  goodStreak: number;
+} {
+  if (input.ceiling === undefined) return { pageSize: input.basePageSize, goodStreak: 0 };
+  let ceiling = input.ceiling;
+  let goodStreak = input.goodStreak + 1;
+  if (goodStreak >= GOOD_PAGES_BEFORE_PROBE) {
+    ceiling = Math.min(input.basePageSize, ceiling * 2);
+    goodStreak = 0;
+  }
+  const pageSize = Math.max(1, Math.min(ceiling, input.pageSize + Math.ceil(input.pageSize / 4)));
+  return ceiling >= input.basePageSize ? { pageSize, goodStreak: 0 } : { pageSize, ceiling, goodStreak };
 }
 
 /** Ordem de LEITURA das conversas: a mais ativa primeiro (o teto de mensagens por lead não pode matar a conversa viva). */
@@ -219,6 +248,9 @@ export const internalBackfillLeadContact = internalMutation({
     pageSize: v.optional(v.number()),
     /** Tamanho pedido pelo operador; depois de uma página reduzida pelo orçamento, a cadeia volta a crescer até ele. */
     basePageSize: v.optional(v.number()),
+    /** Interno da cadeia: teto depois de um corte e páginas boas seguidas (ver `nextSizeAfterGoodPage`). */
+    ceilingPageSize: v.optional(v.number()),
+    goodStreak: v.optional(v.number()),
     delayMs: v.optional(v.number()),
     /** Orçamento estimado de bytes por execução (só para teste/diagnóstico; limitado a `BYTES_BUDGET`). */
     bytesBudget: v.optional(v.number()),
@@ -230,14 +262,20 @@ export const internalBackfillLeadContact = internalMutation({
     page: totalsValidator,
     /** Acumulado da cadeia (sem a página cortada). */
     totals: totalsValidator,
-    /** Orçamento de bytes estourado com `pageSize` > 1: nada desta página foi escrito; a cadeia repete o MESMO cursor com metade do tamanho. */
+    /**
+     * Orçamento de bytes estourado com `pageSize` > 1: nada desta página foi escrito nem contado nos totais. Cadeia:
+     * repete o MESMO cursor com `nextPageSize`. Dry run sem `countAll`: refaça `cursor` com `nextPageSize` para contar
+     * esta página; `continueCursor` já aponta para a seguinte (quem só segue `continueCursor` não para antes da hora).
+     */
     budgetHit: v.boolean(),
-    /** Cursor desta execução. */
+    /** Cursor desta execução (o da página cortada, quando `budgetHit`). */
     cursor: v.union(v.string(), v.null()),
     isDone: v.boolean(),
     continueCursor: v.union(v.string(), v.null()),
     /** Tamanho de página da próxima execução agendada (ou sugerido, num dry run sem `countAll`). */
     nextPageSize: v.number(),
+    /** Bytes estimados lidos nesta execução (diagnóstico do orçamento). */
+    bytesRead: v.number(),
     scheduledNext: v.boolean(),
   }),
   handler: async (ctx, args) => {
@@ -245,6 +283,8 @@ export const internalBackfillLeadContact = internalMutation({
     const chained = !dryRun || args.countAll === true;
     const pageSize = clampInt(args.pageSize, DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE);
     const basePageSize = clampInt(args.basePageSize, pageSize, pageSize, MAX_PAGE_SIZE);
+    const ceiling = args.ceilingPageSize !== undefined ? clampInt(args.ceilingPageSize, 1, 1, basePageSize) : undefined;
+    const goodStreak = clampInt(args.goodStreak, 0, 0, GOOD_PAGES_BEFORE_PROBE);
     const delayMs = clampInt(args.delayMs, DEFAULT_DELAY_MS, 0, MAX_DELAY_MS);
     const bytesBudget = clampInt(args.bytesBudget, BYTES_BUDGET, 1, BYTES_BUDGET);
     const organizationId = args.organizationId;
@@ -256,35 +296,42 @@ export const internalBackfillLeadContact = internalMutation({
       : ctx.db.query("leads");
     const result = await base.paginate({ cursor, numItems: pageSize });
 
-    const scheduleNext = async (nextCursor: string | null, nextPageSize: number, totals: Totals) => {
+    const scheduleNext = async (
+      nextCursor: string | null,
+      next: { pageSize: number; ceiling?: number; goodStreak: number },
+      totals: Totals
+    ) => {
       await ctx.scheduler.runAfter(dryRun ? 0 : delayMs, internal.opsLeadContact.internalBackfillLeadContact, {
         ...(organizationId ? { organizationId } : {}),
         dryRun,
         ...(args.countAll ? { countAll: true } : {}),
         cursor: nextCursor,
-        pageSize: nextPageSize,
+        pageSize: next.pageSize,
         basePageSize,
+        ...(next.ceiling !== undefined ? { ceilingPageSize: next.ceiling, goodStreak: next.goodStreak } : {}),
         delayMs,
         ...(args.bytesBudget !== undefined ? { bytesBudget } : {}),
         totals,
       });
     };
 
-    const page = emptyTotals();
+    let page = emptyTotals();
     page.pages = 1;
     let bytes = 0;
     const writes: Array<{ lead: Doc<"leads">; stamps: LeadContactStamp[] }> = [];
 
     for (const lead of result.page) {
       page.scanned++;
+      // Contadores do lead ficam LOCAIS e só entram na página se o lead não for pulado pelo orçamento.
+      const lc = emptyTotals();
       bytes += approxBytes(lead);
       const conversations = await ctx.db
         .query("conversations")
         .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
         .order("desc")
         .take(CONVERSATIONS_PER_LEAD);
-      if (conversations.length >= CONVERSATIONS_PER_LEAD) page.leadsConversationCapped++;
-      page.conversationsRead += conversations.length;
+      if (conversations.length >= CONVERSATIONS_PER_LEAD) lc.leadsConversationCapped++;
+      lc.conversationsRead += conversations.length;
       // `by_lead` desc = ordem de criação. Só para decidir a ORDEM DE LEITURA (o carimbo vem sempre das mensagens),
       // a conversa mais ativa vai primeiro: senão uma conversa velha e viva perde o teto de 40 para outras novas e paradas.
       conversations.sort(byActivityDesc);
@@ -297,11 +344,11 @@ export const internalBackfillLeadContact = internalMutation({
         bytes += approxBytes(conversation);
         // Conversa de lead nunca é grupo nem de outra org; defensivo para dado antigo.
         if (conversation.kind === "group") {
-          page.conversationsSkippedGroup++;
+          lc.conversationsSkippedGroup++;
           continue;
         }
         if (conversation.organizationId !== lead.organizationId) {
-          page.conversationsSkippedOtherOrg++;
+          lc.conversationsSkippedOtherOrg++;
           continue;
         }
         const room = Math.min(MESSAGES_PER_CONVERSATION, MESSAGES_PER_LEAD - messagesForLead);
@@ -309,69 +356,87 @@ export const internalBackfillLeadContact = internalMutation({
           truncated = true;
           break;
         }
-        const messages = await ctx.db
+        // Iteração documento a documento (não `take`): o orçamento é conferido a CADA mensagem, então o lido real
+        // nunca passa do orçamento + 1 documento (≤ 1 MiB), bem abaixo do teto de 16 MiB.
+        let read = 0;
+        for await (const m of ctx.db
           .query("messages")
           .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id))
-          .order("desc")
-          .take(room);
-        if (messages.length >= room) truncated = true;
-        messagesForLead += messages.length;
-        page.messagesRead += messages.length;
-        for (const m of messages) {
+          .order("desc")) {
+          read++;
           bytes += approxBytes(m);
+          if (bytes > bytesBudget) break;
           // Envio que falhou não chegou ao cliente (ao vivo o carimbo é gravado no commit: limite documentado).
           if (m.deliveryStatus === "failed") {
-            page.skipped.failed_delivery++;
-            continue;
-          }
-          if (m.createdAt > now) {
-            page.skipped.future_date++;
-            continue;
-          }
-          const c = classifyMessageContact(m);
-          if (c.by) {
-            page.classified[c.by]++;
-            latest[c.by] = Math.max(latest[c.by] ?? 0, m.createdAt);
-          } else if ("skip" in c) {
-            page.skipped[c.skip as ContactSkipReason]++;
+            lc.skipped.failed_delivery++;
+          } else if (m.createdAt > now) {
+            lc.skipped.future_date++;
           } else {
-            page.unclassified[c.unknown as ContactUnknownReason]++;
+            const c = classifyMessageContact(m);
+            if (c.by) {
+              lc.classified[c.by]++;
+              latest[c.by] = Math.max(latest[c.by] ?? 0, m.createdAt);
+            } else if ("skip" in c) {
+              lc.skipped[c.skip as ContactSkipReason]++;
+            } else {
+              lc.unclassified[c.unknown as ContactUnknownReason]++;
+            }
           }
+          if (read >= room) break;
         }
+        if (read >= room) truncated = true;
+        messagesForLead += read;
+        lc.messagesRead += read;
+        if (bytes > bytesBudget) break;
       }
 
       if (bytes > bytesBudget) {
         if (pageSize > 1) {
-          // Página pesada demais: nada é escrito (as escritas ficam para depois do laço). A cadeia repete o MESMO
-          // cursor com metade do tamanho e os MESMOS totais; nunca para em silêncio.
-          const nextPageSize = Math.max(1, Math.floor(pageSize / 2));
+          // Página pesada demais: nada é escrito (as escritas ficam para depois do laço) nem somado aos totais. A cadeia
+          // repete o MESMO cursor com metade do tamanho; o teto passa a ser o tamanho que estourou menos 1.
+          const next = { pageSize: Math.max(1, Math.floor(pageSize / 2)), ceiling: pageSize - 1, goodStreak: 0 };
           const totals = { ...prevTotals, budgetHalvings: prevTotals.budgetHalvings + 1 };
           // Cursor é opaco (posição no índice, sem PII).
-          console.log(JSON.stringify({ op: "backfillLeadContact", budgetHit: true, byOrg: !!organizationId, cursor, pageSize, nextPageSize }));
-          if (chained) await scheduleNext(cursor, nextPageSize, totals);
-          return { dryRun, page, totals, budgetHit: true, cursor, isDone: false, continueCursor: cursor, nextPageSize, scheduledNext: chained };
+          console.log(JSON.stringify({ op: "backfillLeadContact", budgetHit: true, byOrg: !!organizationId, cursor, pageSize, nextPageSize: next.pageSize }));
+          if (chained) await scheduleNext(cursor, next, totals);
+          // Dry run solto: `continueCursor` aponta para a página seguinte (a cortada se refaz por `cursor`).
+          const looseDryRun = !chained;
+          return {
+            dryRun,
+            page,
+            totals,
+            budgetHit: true,
+            cursor,
+            isDone: looseDryRun ? result.isDone : false,
+            continueCursor: looseDryRun ? (result.isDone ? null : result.continueCursor) : cursor,
+            nextPageSize: next.pageSize,
+            bytesRead: bytes,
+            scheduledNext: chained,
+          };
         }
-        // Página de 1 lead e ainda acima do orçamento: pula ESTE lead (contado e logado) e segue para o próximo.
+        // Página de 1 lead e ainda acima do orçamento: pula ESTE lead (só `scanned` e o contador; nada do que foi lido
+        // dele entra nos totais) e segue para o próximo.
         page.leadsSkippedOverBudget++;
-        console.log(JSON.stringify({ op: "backfillLeadContact", leadSkippedOverBudget: true, byOrg: !!organizationId, cursor }));
+        console.log(JSON.stringify({ op: "backfillLeadContact", leadSkippedOverBudget: true, byOrg: !!organizationId, cursor, bytesRead: bytes }));
         continue;
       }
 
-      if (messagesForLead === 0) page.leadsWithoutMessages++;
-      if (truncated && latest.customer === undefined && lead.lastCustomerMessageAt === undefined) page.leadsTruncatedMissingCustomer++;
+      if (messagesForLead === 0) lc.leadsWithoutMessages++;
+      if (truncated && latest.customer === undefined && lead.lastCustomerMessageAt === undefined) lc.leadsTruncatedMissingCustomer++;
 
       const stamps: LeadContactStamp[] = (Object.keys(latest) as LeadContactBy[]).map((by) => ({ by, at: latest[by]! }));
-      if (stamps.length === 0) continue;
-      const patch = leadContactPatch(lead, stamps);
+      const patch = stamps.length > 0 ? leadContactPatch(lead, stamps) : {};
       let grows = false;
       LEAD_CONTACT_FIELDS.forEach((field, i) => {
         if (patch[field] === undefined) return;
-        page.wouldWrite[WOULD_WRITE_KEYS[i]]++;
+        lc.wouldWrite[WOULD_WRITE_KEYS[i]]++;
         grows = true;
       });
-      if (!grows) continue;
-      page.leadsWritten++;
-      writes.push({ lead, stamps });
+      if (grows) {
+        lc.leadsWritten++;
+        writes.push({ lead, stamps });
+      }
+      page = addTotals(page, lc);
     }
 
     // Escritas só depois de toda a leitura (o corte de orçamento acima devolve antes de escrever qualquer coisa).
@@ -380,10 +445,11 @@ export const internalBackfillLeadContact = internalMutation({
     }
 
     const totals = addTotals(prevTotals, page);
-    // Página reduzida pelo orçamento que passou: volta a crescer até o tamanho pedido.
-    const nextPageSize = Math.min(basePageSize, pageSize * 2);
+    // Página que coube: depois de um corte, cresce devagar até o teto (sem oscilar); sem corte, o tamanho pedido.
+    const next = nextSizeAfterGoodPage({ pageSize, basePageSize, ceiling, goodStreak });
+    const nextPageSize = next.pageSize;
     const chain = !result.isDone && chained;
-    if (chain) await scheduleNext(result.continueCursor, nextPageSize, totals);
+    if (chain) await scheduleNext(result.continueCursor, next, totals);
     if (result.isDone && chained) {
       console.log(JSON.stringify({ op: "backfillLeadContact", dryRun, byOrg: !!organizationId, ...totals }));
       if (!dryRun && organizationId && (totals.leadsWritten > 0 || totals.leadsSkippedOverBudget > 0)) {
@@ -398,6 +464,7 @@ export const internalBackfillLeadContact = internalMutation({
             scanned: totals.scanned,
             leadsWritten: totals.leadsWritten,
             leadsSkippedOverBudget: totals.leadsSkippedOverBudget,
+            budgetHalvings: totals.budgetHalvings,
             pages: totals.pages,
           },
           description: `Ops: carimbos de contato preenchidos em ${totals.leadsWritten} lead(s) de ${totals.scanned}`,
@@ -416,6 +483,7 @@ export const internalBackfillLeadContact = internalMutation({
       isDone: result.isDone,
       continueCursor: result.isDone ? null : result.continueCursor,
       nextPageSize,
+      bytesRead: bytes,
       scheduledNext: chain,
     };
   },
