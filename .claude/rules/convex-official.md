@@ -32,9 +32,10 @@ The guide targets Convex `^1.44.0`; installed are **convex 1.31.2** and **convex
 - No `Date.now()` / wall clock in a query (pass time as an arg or materialize it with a scheduled mutation). Fine in mutations and actions.
 - Never `.collect()` an unbounded table: `.take(n)` or paginate. Never `.collect().length` (no count operator). `.unique()` throws on duplicates.
 - Pagination: `paginationOpts: paginationOptsValidator` passed UNCHANGED to `.paginate()`; return validator `paginationResultValidator(item)`. Only ONE `.paginate()` per function.
+- Batched work over a growing table resumes by a saved `.paginate` cursor, never by offset (`take(offset + n)`); size each batch from the worst-case reads per item (campaign snapshot: ≈53 docs / 6 ranges per lead → 150).
 - `ctx.db.patch` = shallow merge, `ctx.db.replace` = whole document; both throw if the document is missing. Queries cannot delete: read in batches, `ctx.db.delete` in a mutation.
 - Big mutation work: process a batch, then `ctx.scheduler.runAfter(0, internal.…)` the continuation.
-- Limits per transaction: 16k document reads, 8k writes, 1 MiB per document, 8 MiB payload, ~1 s query CPU, 10 min action; arrays ≤ 8192 items, objects ≤ 1024 keys. "Too many reads/writes" = missing index or `collect()` on a growing table.
+- Limits per transaction: 32k documents scanned, 16 MiB read, 4,096 index ranges (each `db.get`/`db.query`), 16k documents written, 1 MiB per document, 8 MiB payload, ~1 s query CPU, 10 min action; arrays ≤ 8192 items, objects ≤ 1024 keys. "Too many reads/writes" = missing index or `collect()` on a growing table.
 - Auth: derive identity server-side (`ctx.auth.getUserIdentity()`, may be `null`; key on `tokenIdentifier`); never accept a user id arg for authorization. Without `convex/auth.config.ts` identity is always `null`.
 - Counts/ranks/sums over many rows: `@convex-dev/aggregate`, updated in the same mutation as every write. Quotas/throttling: `@convex-dev/rate-limiter`, not hand-rolled counters.
 - Storage: `ctx.storage.getUrl` (signed URL or `null`); metadata via `ctx.db.system.get("_storage", id)`, never `getMetadata`.

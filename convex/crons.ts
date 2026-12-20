@@ -124,6 +124,17 @@ crons.daily(
   {}
 );
 
+// Campanhas: snapshot do público parado (campanha em `scheduled` sem
+// `snapshotAt` e sem progresso há 30 min, ex.: estouro de limite do Convex num
+// lote) vira pausa `snapshot_failed` com motivo legível; Retomar continua do
+// cursor salvo. `cronsDisabled()` dentro do handler.
+crons.interval(
+  "pause stalled campaign snapshots",
+  { minutes: 15 },
+  internal.campaignWorker.internalPauseStalledSnapshots,
+  {}
+);
+
 // Sentinela de plataforma (alertas por e-mail ao dono, env PLATFORM_ALERT_EMAIL):
 // sondas externas (OpenRouter, Whisper, LibreTranslate, Asaas) a cada 15 min e
 // varredura de filas (saída/transcrição presas, erros de IA, webhook do Asaas,

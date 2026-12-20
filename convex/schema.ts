@@ -128,8 +128,14 @@ const productRoutingValidator = v.object({
 // `opsBilling` escrevem (entitlementsPort.test.ts). Sem notas internas aqui:
 // o doc da org é devolvido aos membros. Docs: temp/ plano 01 §1.1.
 // Motivo estruturado da pausa automatica de campanha por plano (billing B6/B7).
-export const campaignPauseCodeValidator = v.union(v.literal("plan_quota"), v.literal("plan_read_only"));
-export type CampaignPauseCode = "plan_quota" | "plan_read_only";
+// `snapshot_failed`: a montagem da lista de destinatários (snapshot) falhou ou parou;
+// retomar volta a campanha para `scheduled` e continua do `snapshotCursor`.
+export const campaignPauseCodeValidator = v.union(
+  v.literal("plan_quota"),
+  v.literal("plan_read_only"),
+  v.literal("snapshot_failed")
+);
+export type CampaignPauseCode = "plan_quota" | "plan_read_only" | "snapshot_failed";
 
 // Classe de cobrança de um atendimento IA (livro `aiAttendances` e `agentRuns.billingClass`).
 export const attendanceBillingValidator = v.union(
@@ -4220,7 +4226,11 @@ const applicationTables = {
     nextTickAt: v.optional(v.number()),
     tickToken: v.optional(v.string()), // idempotência: tick com token diferente sai
     batchSentSinceLastPause: v.optional(v.number()),
-    snapshotOffset: v.optional(v.number()), // snapshot em lotes (segmento)
+    // Legado (deslocamento): não é mais escrito com valor; fica no schema porque
+    // DEV e PROD precisam aceitar os documentos antigos.
+    snapshotOffset: v.optional(v.number()),
+    // Snapshot do segmento em lotes: cursor do `.paginate()` no índice de leads.
+    snapshotCursor: v.optional(v.string()),
     createdBy: v.id("teamMembers"),
     startedAt: v.optional(v.number()),
     completedAt: v.optional(v.number()),

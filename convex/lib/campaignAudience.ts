@@ -17,6 +17,9 @@ import { isOffBusiness } from "./contactRelation";
 export const MAX_SCAN = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
 
+/** Teto do histórico por telefone (`campaignHistory`); entra na conta do pior lead. */
+export const CAMPAIGN_HISTORY_TAKE = 50;
+
 export interface AudienceFilters {
   boardId?: Id<"boards">;
   stageIds?: Id<"stages">[];
@@ -110,20 +113,104 @@ async function campaignHistory(
     .withIndex("by_organization_and_phone", (q) =>
       q.eq("organizationId", organizationId).eq("phone", phone)
     )
-    .take(50);
+    .take(CAMPAIGN_HISTORY_TAKE);
 }
 
+/**
+ * Orçamento de leitura da prévia (query, uma transação). Tetos reais do Convex
+ * por transação: 4.096 faixas de índice (cada `db.get`/`db.query`), 32.000
+ * documentos varridos e 16 MiB lidos. A prévia faz 2 a 4 faixas por lead com
+ * contato; sem orçamento, ~2.000 leads com telefone já passavam do teto de
+ * faixas e a etapa de público do assistente quebrava.
+ * 3.000 faixas ≈ 73% do teto de faixas. 10.000 docs: com linhas de histórico
+ * de até ~1 KB (o pior doc lido aqui), ≤ ~10 MiB; o mais comum é bem menos
+ * (lead/contato ~0,7 KB). Com 20.000 docs o pior caso chegava perto de 20 MiB.
+ */
+export interface AudienceReadBudget {
+  ranges: number;
+  docs: number;
+}
+export const PREVIEW_READ_BUDGET: AudienceReadBudget = { ranges: 3_000, docs: 10_000 };
+
+/** Snapshot em lotes: posição no índice (cursor do `.paginate()`), não deslocamento. */
+export interface AudiencePage {
+  cursor: string | null;
+  numItems: number;
+}
+
+export interface AudiencePageResult extends AudienceResult {
+  continueCursor: string;
+  isDone: boolean;
+}
+
+interface ResolveSegmentArgs {
+  organizationId: Id<"organizations">;
+  filters: AudienceFilters;
+  now: number;
+  limit?: number; // teto de candidatos devolvidos (preview usa pequeno)
+  scanLimit?: number; // modo `.take()`: varre no máximo M leads (default MAX_SCAN)
+  /** Modo `.take()`: para antes que o próximo lead possa passar do orçamento (`truncated: true`). */
+  readBudget?: AudienceReadBudget;
+}
+
+/**
+ * Primeiro corte por índice (estágio único > responsável > funil > org). O
+ * mesmo índice serve à prévia (`.take`) e ao snapshot (`.paginate`): o cursor
+ * do Convex é amarrado ao índice + faixa, então a escolha depende só dos
+ * filtros, que não mudam depois do lançamento.
+ */
+function segmentLeadsQuery(
+  ctx: QueryCtx | MutationCtx,
+  organizationId: Id<"organizations">,
+  filters: AudienceFilters
+) {
+  if (filters.stageIds && filters.stageIds.length === 1) {
+    const stageId = filters.stageIds[0];
+    return ctx.db
+      .query("leads")
+      .withIndex("by_organization_and_stage", (q) =>
+        q.eq("organizationId", organizationId).eq("stageId", stageId)
+      );
+  }
+  if (filters.assignedTo) {
+    const assignedTo = filters.assignedTo;
+    return ctx.db
+      .query("leads")
+      .withIndex("by_organization_and_assigned", (q) =>
+        q.eq("organizationId", organizationId).eq("assignedTo", assignedTo)
+      );
+  }
+  if (filters.boardId) {
+    const boardId = filters.boardId;
+    return ctx.db
+      .query("leads")
+      .withIndex("by_organization_and_board", (q) =>
+        q.eq("organizationId", organizationId).eq("boardId", boardId)
+      );
+  }
+  return ctx.db
+    .query("leads")
+    .withIndex("by_organization_and_archived", (q) =>
+      q.eq("organizationId", organizationId).eq("archivedAt", undefined)
+    );
+}
+
+/**
+ * Prévia (`.take`, sem `page`) ou um lote do snapshot (`page`: `.paginate` com
+ * cursor). Filtros e exclusões são os mesmos nos dois modos.
+ */
 export async function resolveSegmentAudience(
   ctx: QueryCtx | MutationCtx,
-  args: {
-    organizationId: Id<"organizations">;
-    filters: AudienceFilters;
-    now: number;
-    limit?: number; // teto de candidatos devolvidos (preview usa pequeno)
-    scanOffset?: number; // snapshot em lotes: pula os N primeiros leads do corte
-    scanLimit?: number; // e varre no máximo M (default MAX_SCAN)
-  }
-): Promise<AudienceResult> {
+  args: ResolveSegmentArgs & { page?: undefined }
+): Promise<AudienceResult>;
+export async function resolveSegmentAudience(
+  ctx: QueryCtx | MutationCtx,
+  args: Omit<ResolveSegmentArgs, "scanLimit" | "readBudget"> & { page: AudiencePage }
+): Promise<AudiencePageResult>;
+export async function resolveSegmentAudience(
+  ctx: QueryCtx | MutationCtx,
+  args: ResolveSegmentArgs & { page?: AudiencePage }
+): Promise<AudienceResult | AudiencePageResult> {
   const { organizationId, filters, now } = args;
   const org = await ctx.db.get(organizationId);
   const defaultCountry = resolveDefaultCountry(org?.settings);
@@ -139,47 +226,34 @@ export async function resolveSegmentAudience(
     replied_before: 0,
   };
 
-  const scanOffset = Math.max(0, args.scanOffset ?? 0);
-  const scanLimit = Math.max(1, Math.min(MAX_SCAN, args.scanLimit ?? MAX_SCAN));
-  const takeN = scanOffset + scanLimit + 1;
-
   // Primeiro corte por índice
+  const leadsQuery = segmentLeadsQuery(ctx, organizationId, filters);
   let leads: Doc<"leads">[];
-  if (filters.stageIds && filters.stageIds.length === 1) {
-    const stageId = filters.stageIds[0];
-    leads = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_stage", (q) =>
-        q.eq("organizationId", organizationId).eq("stageId", stageId)
-      )
-      .take(takeN);
-  } else if (filters.assignedTo) {
-    const assignedTo = filters.assignedTo;
-    leads = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_assigned", (q) =>
-        q.eq("organizationId", organizationId).eq("assignedTo", assignedTo)
-      )
-      .take(takeN);
-  } else if (filters.boardId) {
-    const boardId = filters.boardId;
-    leads = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_board", (q) =>
-        q.eq("organizationId", organizationId).eq("boardId", boardId)
-      )
-      .take(takeN);
+  let truncated: boolean;
+  let pageInfo: { continueCursor: string; isDone: boolean } | null = null;
+  if (args.page) {
+    const res = await leadsQuery.paginate({ cursor: args.page.cursor, numItems: args.page.numItems });
+    leads = res.page;
+    truncated = !res.isDone;
+    pageInfo = { continueCursor: res.continueCursor, isDone: res.isDone };
   } else {
-    leads = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_archived", (q) =>
-        q.eq("organizationId", organizationId).eq("archivedAt", undefined)
-      )
-      .take(takeN);
+    const scanLimit = Math.max(1, Math.min(MAX_SCAN, args.scanLimit ?? MAX_SCAN));
+    leads = await leadsQuery.take(scanLimit + 1);
+    truncated = leads.length > scanLimit;
+    leads = leads.slice(0, scanLimit);
   }
-  const truncated = leads.length > scanOffset + scanLimit;
-  leads = leads.slice(scanOffset, scanOffset + scanLimit);
-  const scannedCount = leads.length;
+  // Leituras feitas até aqui (org + corte de leads), para o orçamento da prévia.
+  const budget = args.page ? undefined : args.readBudget;
+  const spent = { ranges: 2, docs: (org ? 1 : 0) + leads.length + (truncated ? 1 : 0) };
+  const charge = (docs: number) => {
+    spent.ranges += 1;
+    spent.docs += docs;
+  };
+  // Pior lead com estes filtros: contato + supressão (+ conversa) (+ histórico).
+  const worstRanges = 2 + (filters.onlyOpenWindow ? 1 : 0) + (filters.excludeCampaignedWithinDays || filters.excludeRepliedToCampaigns ? 1 : 0);
+  const worstDocs = 2 + (filters.onlyOpenWindow ? 1 : 0) + (filters.excludeCampaignedWithinDays || filters.excludeRepliedToCampaigns ? CAMPAIGN_HISTORY_TAKE : 0);
+  let scannedCount = leads.length;
+  const scannedLeads = leads; // ordem do índice, antes do filtro (para o corte do orçamento)
 
   // Filtros em JS
   const stageSet = filters.stageIds && filters.stageIds.length > 0 ? new Set(filters.stageIds) : null;
@@ -205,11 +279,18 @@ export async function resolveSegmentAudience(
   const limit = args.limit ?? Number.MAX_SAFE_INTEGER;
 
   for (const lead of leads) {
+    if (budget && (spent.ranges + worstRanges > budget.ranges || spent.docs + worstDocs > budget.docs)) {
+      truncated = true;
+      // Varridos = leads do índice antes deste (os que o filtro em JS descartou contam).
+      scannedCount = scannedLeads.indexOf(lead);
+      break;
+    }
     if (!lead.contactId) {
       excluded.no_contact++;
       continue;
     }
     const contact = await ctx.db.get(lead.contactId);
+    charge(contact ? 1 : 0);
     if (!contact) {
       excluded.no_contact++;
       continue;
@@ -233,7 +314,9 @@ export async function resolveSegmentAudience(
       excluded.duplicate_phone++;
       continue;
     }
-    if (await isPhoneSuppressed(ctx, organizationId, phone)) {
+    const suppressed = await isPhoneSuppressed(ctx, organizationId, phone);
+    charge(suppressed ? 1 : 0);
+    if (suppressed) {
       seen.add(phone);
       excluded.opted_out++;
       continue;
@@ -243,6 +326,7 @@ export async function resolveSegmentAudience(
         .query("conversations")
         .withIndex("by_lead_and_channel", (q) => q.eq("leadId", lead._id).eq("channel", "whatsapp"))
         .first();
+      charge(convo ? 1 : 0);
       const open = convo?.lastInboundAt !== undefined && convo.lastInboundAt + DAY_MS > now;
       if (!open) {
         seen.add(phone);
@@ -252,6 +336,7 @@ export async function resolveSegmentAudience(
     }
     if (filters.excludeCampaignedWithinDays || filters.excludeRepliedToCampaigns) {
       const history = await campaignHistory(ctx, organizationId, phone);
+      charge(history.length);
       if (filters.excludeRepliedToCampaigns && history.some((r) => r.status === "replied")) {
         seen.add(phone);
         excluded.replied_before++;
@@ -280,6 +365,7 @@ export async function resolveSegmentAudience(
     if (candidates.length >= limit) break;
   }
 
+  if (pageInfo) return { candidates, excluded, scanned: scannedCount, truncated, ...pageInfo };
   return { candidates, excluded, scanned: scannedCount, truncated };
 }
 

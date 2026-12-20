@@ -66,6 +66,8 @@ import {
   unknownSelfMessage,
   INCLUDE_KEYS_MAX,
   MEMBER_LIST_MAX,
+  PREVIEW_READ_BUDGET,
+  type AudiencePageResult,
   type GroupAudienceGroup,
   type MemberAudienceFilters,
 } from "./lib/campaignAudience";
@@ -81,13 +83,36 @@ import {
   pauseCampaignCore,
   scheduleCampaignTick,
   transitionRecipient,
+  SNAPSHOT_FAILED_PAUSE_CODE,
+  SNAPSHOT_FAILED_REASON,
 } from "./lib/campaignHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
 import { assertHumanActor } from "./lib/agentActor";
 
-const SNAPSHOT_BATCH_LEADS = 400;
+/**
+ * Leads por lote do snapshot de segmento (uma mutation por lote, cursor do
+ * `.paginate()` em `campaigns.snapshotCursor`). Tetos reais do Convex por
+ * transação: 32.000 documentos varridos, 16 MiB lidos, 4.096 faixas de índice
+ * (cada `db.get`/`db.query`). Orçamento do lote: metade de cada teto
+ * (≤ 16.000 docs, ≤ 8 MiB, ≤ 2.048 faixas).
+ *
+ * Pior lead (telefone com histórico cheio, "só janela aberta" e os dois
+ * filtros de histórico ligados, nenhum excluído cedo):
+ *   lead (página) 1 doc · contato `get` 1 faixa/1 doc · supressão `first`
+ *   1 faixa/0 · conversa `first` 1 faixa/1 doc · histórico `take(50)`
+ *   1 faixa/50 docs · `insertRecipientRows`: duplicata `first` + supressão
+ *   `first` 2 faixas/0  →  53 docs e 6 faixas (a página conta 1 faixa só).
+ *   150 × 53 = 7.950 docs e 150 × 6 = 900 faixas, mais ~5 fixas (campanha,
+ *   org, canal, linha do tempo, tick).
+ *   Bytes: o histórico domina (150 × 50 = 7.500 linhas de `campaignRecipients`);
+ *   a ~1 KB por linha (com `vars`) ≈ 7,5 MiB, mais 150 leads/contatos/conversas
+ *   de ~1 KB ≈ 0,5 MiB → ≈ 8 MiB, metade dos 16 MiB. O bytes é o teto que
+ *   manda aqui: com 250 por lote dava até ~12 MiB.
+ * Medido em `campaignSnapshotCursor.test.ts` (teste de orçamento).
+ */
+export const SNAPSHOT_BATCH_LEADS = 150;
 const MANUAL_CHUNK = 500;
 const IMPORT_BATCH = 200;
 const MAX_CSV_BYTES = 5 * 1024 * 1024;
@@ -1254,6 +1279,9 @@ export async function previewAudienceHandler(ctx: QueryCtx, args: PreviewAudienc
       filters: args.filters,
       now: args.now,
       scanLimit: 3000,
+      // Query = uma transação: para antes de passar do teto de faixas/docs
+      // (`truncated: true`), em vez de quebrar a etapa de público do assistente.
+      readBudget: PREVIEW_READ_BUDGET,
     });
     return {
       count: result.candidates.length,
@@ -1499,6 +1527,7 @@ export async function duplicateCampaignHandler(ctx: MutationCtx, args: Duplicate
       tickToken: undefined,
       batchSentSinceLastPause: undefined,
       snapshotOffset: undefined,
+      snapshotCursor: undefined,
       startedAt: undefined,
       completedAt: undefined,
       createdBy: member._id,
@@ -2245,7 +2274,9 @@ export async function launchCampaignHandler(ctx: MutationCtx, args: LaunchCampai
       pausedReason: undefined,
       pausedBy: undefined,
       batchSentSinceLastPause: 0,
-      snapshotOffset: 0,
+      // Snapshot por cursor: começa do início do índice. `snapshotOffset` é legado.
+      snapshotOffset: undefined,
+      snapshotCursor: undefined,
       updatedAt: now,
     });
     let fresh = (await ctx.db.get(campaign._id))!;
@@ -2435,14 +2466,37 @@ export const internalSnapshotAudience = internalMutation({
       return null;
     }
 
-    const offset = campaign.snapshotOffset ?? 0;
-    const result = await resolveSegmentAudience(ctx, {
-      organizationId: campaign.organizationId,
-      filters: campaign.audience.filters ?? {},
-      now,
-      scanOffset: offset,
-      scanLimit: SNAPSHOT_BATCH_LEADS,
-    });
+    // Cursor no índice de leads (`.paginate()`), não deslocamento: cada lote lê
+    // só os seus leads. Campanha que estava no meio do snapshot no deploy (tem
+    // `snapshotOffset`, sem cursor) recomeça do início; `insertRecipientRows`
+    // pula o telefone que já está na campanha.
+    // O try cobre só a leitura (nada foi escrito ainda): um erro no meio de
+    // `insertRecipientRows` deixaria linhas gravadas sem contar em `stats`.
+    let result: AudiencePageResult;
+    try {
+      result = await resolveSegmentAudience(ctx, {
+        organizationId: campaign.organizationId,
+        filters: campaign.audience.filters ?? {},
+        now,
+        page: { cursor: campaign.snapshotCursor ?? null, numItems: SNAPSHOT_BATCH_LEADS },
+      });
+    } catch (e) {
+      // Sem isto a campanha ficava em `scheduled` para sempre, com parte dos
+      // destinatários e sem motivo. O texto cru do erro vai só para o log e
+      // `lastError` (diagnóstico); o motivo que a pessoa lê é fixo. Estouro de
+      // limite do Convex pode nem chegar aqui: a varredura
+      // `campaignWorker.internalPauseStalledSnapshots` cobre esse caso.
+      const message = (e instanceof Error ? e.message : String(e)).slice(0, 300);
+      console.error(`[campaigns] snapshot de segmento falhou (campanha ${campaign._id}): ${message}`);
+      await pauseCampaignCore(ctx, campaign, {
+        reason: SNAPSHOT_FAILED_REASON,
+        automatic: true,
+        now,
+        code: SNAPSHOT_FAILED_PAUSE_CODE,
+      });
+      await ctx.db.patch(campaign._id, { lastError: message });
+      return null;
+    }
     await insertRecipientRows(
       ctx,
       campaign,
@@ -2456,8 +2510,12 @@ export const internalSnapshotAudience = internalMutation({
       now
     );
     const fresh = (await ctx.db.get(campaign._id))!;
-    if (result.truncated) {
-      await ctx.db.patch(campaign._id, { snapshotOffset: offset + SNAPSHOT_BATCH_LEADS, updatedAt: now });
+    if (!result.isDone) {
+      await ctx.db.patch(campaign._id, {
+        snapshotCursor: result.continueCursor,
+        snapshotOffset: undefined,
+        updatedAt: now,
+      });
       await ctx.scheduler.runAfter(0, internal.campaigns.internalSnapshotAudience, { campaignId: campaign._id });
       return null;
     }
@@ -2477,6 +2535,8 @@ export const internalSnapshotAudience = internalMutation({
       status: "running",
       audience: { ...fresh.audience, snapshotAt: now, total },
       stats: { ...fresh.stats, estimatedCostUsd },
+      snapshotCursor: undefined,
+      snapshotOffset: undefined,
       updatedAt: now,
     });
     const running = (await ctx.db.get(campaign._id))!;
@@ -2522,8 +2582,19 @@ export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampai
     // Modo leitura (B7): só retoma quando o plano voltar (a pausa `plan_read_only` fica até lá).
     await assertOutboundAllowed(ctx, campaign.organizationId);
     const now = Date.now();
+    // Pausada antes de o público fechar (snapshot falhou/parou, ou pausa manual
+    // ou de canal no meio dele): retomar volta para `scheduled` e continua o
+    // snapshot do cursor salvo. Ir direto para `running` enviaria para um
+    // público parcial.
+    const resumeSnapshot =
+      campaign.audience.snapshotAt === undefined &&
+      (campaign.pauseCode === SNAPSHOT_FAILED_PAUSE_CODE ||
+        campaign.audience.source === "segment" ||
+        isGroupSource(campaign.audience.source));
     await ctx.db.patch(campaign._id, {
-      status: "running",
+      status: resumeSnapshot ? "scheduled" : "running",
+      // Só no caminho do snapshot: o `lastError` era o diagnóstico da montagem.
+      ...(resumeSnapshot ? { lastError: undefined } : {}),
       pausedReason: undefined,
       pauseCode: undefined,
       pausedAt: undefined,
@@ -2541,7 +2612,11 @@ export async function resumeCampaignHandler(ctx: MutationCtx, args: ResumeCampai
       event: "campaign.resumed",
       payload: { campaignId: campaign._id, name: campaign.name },
     });
-    await scheduleCampaignTick(ctx, fresh, now, now);
+    if (resumeSnapshot) {
+      await ctx.scheduler.runAfter(0, internal.campaigns.internalSnapshotAudience, { campaignId: campaign._id });
+    } else {
+      await scheduleCampaignTick(ctx, fresh, now, now);
+    }
     return null;
   }
 export const resumeCampaign = mutation({

@@ -2,6 +2,14 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Campanhas para públicos muito grandes não ficam mais paradas ao montar a lista
+
+- Antes, em bases muito grandes, a montagem da lista de destinatários falhava e a campanha ficava "agendada" para sempre, sem explicação.
+- **Pausa com motivo:** se a montagem da lista não conseguir terminar, a campanha é pausada e mostra o motivo. Ao tocar em "Retomar", a montagem continua de onde parou; nada é enviado enquanto a lista não estiver completa.
+- **Prévia do público em base grande:** em vez de dar erro, a prévia mostra o recorte que conseguiu ler e avisa que o resultado foi limitado.
+
 ## [0.96.0] - 2026-12-19
 
 ### Acabamento do site em espanhol e inglês
