@@ -36,4 +36,6 @@ export interface Stage {
   color: string;
   isClosedWon?: boolean;
   isClosedLost?: boolean;
+  /** Aviso "sem contato nosso há X dias" (1..365); ausente = desligado. */
+  attentionAfterDays?: number;
 }

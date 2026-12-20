@@ -595,7 +595,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
           isDefault: true,
           stages: [
             { _id: "m2a4...", name: "Novo", order: 0 },
-            { _id: "n5b8...", name: "Qualificado", order: 1 },
+            { _id: "n5b8...", name: "Qualificado", order: 1, attentionAfterDays: 7 },
             { _id: "p7c2...", name: "Proposta", order: 2 },
             { _id: "q9d4...", name: "Fechado", order: 3 },
           ],

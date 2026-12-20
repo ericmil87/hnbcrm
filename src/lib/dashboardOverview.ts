@@ -32,6 +32,16 @@ export function formatCappedCount(n: number, capped: boolean): string {
   return capped && n > 0 ? `${formatCount(n)}+` : formatCount(n);
 }
 
+/**
+ * Colunas da grade de cartões de números do painel (3 fixos + "Requer atenção" + "Sem contato", cada um
+ * só para quem tem a permissão). Casa vazia na última linha fica fora: 3 em linha, 4 em 2x2/4 e 5 em 2/3/5.
+ */
+export function statGridClass(cardCount: number): string {
+  if (cardCount <= 3) return "grid-cols-1 sm:grid-cols-3";
+  if (cardCount === 4) return "grid-cols-2 md:grid-cols-4";
+  return "grid-cols-2 md:grid-cols-3 xl:grid-cols-5";
+}
+
 /** Começo e fim do dia local de `now` (o cartão de tarefas conta "de hoje" no fuso do aparelho). */
 export function localDayBounds(now: number): { dayStart: number; dayEnd: number } {
   const start = new Date(now);

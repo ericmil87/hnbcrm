@@ -6,6 +6,7 @@ import { Modal } from "@/components/ui/Modal";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Button } from "@/components/ui/Button";
+import { AttentionAfterDaysField } from "@/components/funnel/AttentionAfterDaysField";
 import { cn } from "@/lib/utils";
 import { ChevronUp, ChevronDown, X, Plus } from "lucide-react";
 import { toast } from "sonner";
@@ -24,6 +25,8 @@ interface LocalStage {
   color: string;
   isClosedWon?: boolean;
   isClosedLost?: boolean;
+  /** Aviso "sem contato nosso há X dias"; ausente = desligado. */
+  attentionAfterDays?: number;
   order: number;
   editing?: boolean;
 }
@@ -51,6 +54,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
           color: stage.color,
           isClosedWon: stage.isClosedWon,
           isClosedLost: stage.isClosedLost,
+          attentionAfterDays: stage.attentionAfterDays,
           order: idx,
         }))
       );
@@ -68,6 +72,7 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
             color: stage.color,
             isClosedWon: stage.isClosedWon,
             isClosedLost: stage.isClosedLost,
+            attentionAfterDays: stage.attentionAfterDays,
             order: idx,
           }));
         }
@@ -90,7 +95,11 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
     setLocalStages(newStages.map((s, i) => ({ ...s, order: i })));
   };
 
-  const handleUpdateStage = async (stageId: Id<"stages">, updates: Partial<LocalStage>) => {
+  const handleUpdateStage = async (
+    stageId: Id<"stages">,
+    // `attentionAfterDays: null` desliga o aviso; ausente = não mexe.
+    updates: Partial<Omit<LocalStage, "attentionAfterDays">> & { attentionAfterDays?: number | null }
+  ) => {
     try {
       await updateStage({
         stageId,
@@ -98,9 +107,20 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
         color: updates.color,
         isClosedWon: updates.isClosedWon,
         isClosedLost: updates.isClosedLost,
+        attentionAfterDays: updates.attentionAfterDays,
       });
+      const { attentionAfterDays, ...rest } = updates;
       setLocalStages((prev) =>
-        prev.map((s) => (s._id === stageId ? { ...s, ...updates, editing: false } : s))
+        prev.map((s) =>
+          s._id === stageId
+            ? {
+                ...s,
+                ...rest,
+                ...(attentionAfterDays !== undefined ? { attentionAfterDays: attentionAfterDays ?? undefined } : {}),
+                editing: false,
+              }
+            : s
+        )
       );
       toast.success(t`Etapa atualizada`);
     } catch (error) {
@@ -275,6 +295,15 @@ export function ManageStagesModal({ boardId, organizationId, onClose }: ManageSt
                   handleUpdateStage(stage._id, { isClosedLost: newValue, isClosedWon: false });
                 }}
                 label={<span className="text-xs"><Trans>Fechado - perdido</Trans></span>}
+              />
+            </div>
+
+            {/* Aviso de sem contato (Requer atenção › Sem contato) */}
+            <div className="pl-11">
+              <AttentionAfterDaysField
+                value={stage.attentionAfterDays}
+                closed={!!(stage.isClosedWon || stage.isClosedLost)}
+                onChange={(next) => handleUpdateStage(stage._id, { attentionAfterDays: next })}
               />
             </div>
           </div>

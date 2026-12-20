@@ -1,0 +1,241 @@
+/**
+ * Requer atenção › aba "Sem contato" (PR-D). Leads ativos em etapas com aviso ligado
+ * (`stages.attentionAfterDays`, etapa aberta) sem contato NOSSO há X dias. A leitura por etapa é a
+ * do helper compartilhado `lib/noContactLeads.ts` (o filtro do funil do PR-E usa o mesmo).
+ *
+ * `now` vem do cliente arredondado para a hora (query não usa relógio; a hora cheia deixa a
+ * assinatura estável por uma hora). A query não consegue comparar com o relógio real: valida só
+ * formato e faixa plausível.
+ *
+ * Conta por transação contra METADE dos tetos do Convex (16 mil docs, 2.048 faixas, 8 MiB):
+ *  - auth + escopo: ≤ ~5 faixas; escopo do restrito +2 faixas, ≤ 201 docs (org + números);
+ *  - quadros: 1 faixa, ≤ 100 docs (examina os `BOARD_CAP` = 50 primeiros ativos);
+ *  - etapas: 1 faixa por quadro (`take(STAGES_PER_BOARD)` = 50) → ≤ 50 faixas, ≤ 2.500 docs pequenos;
+ *  - leitura do aviso: ≤ `MAX_CONFIGURED_STAGES` (30) etapas × 2 faixas = 60 faixas;
+ *    quem vê a org toda: ≤ 30 × 2 × 51 = 3.060 leads (≈ 6 MiB a ~2 KiB por lead, o teto que aperta);
+ *  - restrito (carteira): os leads lidos somam no máximo `RESTRICTED_SCAN_BUDGET` = 300 (janela
+ *    por faixa dividida entre as etapas restantes, 1..100); cada lead passa por `filterVisibleLeads`
+ *    (`canSeeLeadDoc`: até 1 faixa + 10 conversas quando a regra direta nega) → ≤ 300 faixas,
+ *    ≤ 3.300 docs (≈ 6,6 MiB a ~2 KiB por doc);
+ *  - junções só dos leads DEVOLVIDOS (≤ `GLOBAL_CAP` = 200): contato + responsável por `db.get`
+ *    → ≤ 400 faixas, ≤ 400 docs. A conversa do lead NÃO é devolvida (a UI abre o lead no funil;
+ *    ler `by_lead` por lead custaria +200 faixas e reabriria a pergunta da carteira da conversa).
+ * Pior caso: ~820 faixas, ~6.600 docs. Cortes avisados com `truncated`/`totalTruncated`.
+ *
+ * Carteira (membro restrito): filtro DEPOIS de uma leitura limitada (janela por faixa), aceito
+ * aqui como em `handoffs.getHandoffs`: nada invisível sai (o corte vem antes das junções).
+ * Limite conhecido: se a janela da etapa se enche de leads de colegas, o restrito vê uma lista
+ * curta (ou vazia) com `truncated: true` — a contagem dele vira "N+" e não "50+".
+ */
+import { ConvexError, v } from "convex/values";
+import { query } from "./_generated/server";
+import type { Doc, Id } from "./_generated/dataModel";
+import { requirePermission } from "./lib/auth";
+import { batchGet } from "./lib/batchGet";
+import { loadMemberScope, filterVisibleLeads } from "./lib/memberScopeDb";
+import { contactDisplayName } from "./lib/campaignAudience";
+import {
+  DAY_MS,
+  HOUR_MS,
+  listNoTeamContactLeadsForStage,
+  stageAttentionDays,
+  type NoContactItem,
+} from "./lib/noContactLeads";
+
+const BOARDS_READ = 100;
+const BOARD_CAP = 50;
+const STAGES_PER_BOARD = 50;
+export const MAX_CONFIGURED_STAGES = 30;
+/** Leads devolvidos por etapa (a UI mostra "50+" com `truncated`). */
+export const PER_STAGE_CAP = 50;
+/** Leads devolvidos no total (o resto vira `totalTruncated`). */
+export const GLOBAL_CAP = 200;
+export const RESTRICTED_SCAN_BUDGET = 300;
+const RESTRICTED_RANGE_WINDOW = 100;
+
+/** Faixa aceita para `now` (ms): de 01/01/2025 a 01/01/2100, hora cheia. */
+const NOW_MIN = Date.UTC(2025, 0, 1);
+const NOW_MAX = Date.UTC(2100, 0, 1);
+export const NOW_INVALID = "Horário de referência inválido: envie o horário atual arredondado para a hora cheia.";
+
+export function isValidAttentionNow(now: number): boolean {
+  return Number.isInteger(now) && now % HOUR_MS === 0 && now > NOW_MIN && now < NOW_MAX;
+}
+
+const kindValidator = v.union(v.literal("customer_waiting"), v.literal("no_team_contact"));
+
+const leadItemValidator = v.object({
+  leadId: v.id("leads"),
+  title: v.string(),
+  contactId: v.optional(v.id("contacts")),
+  contactName: v.optional(v.string()),
+  assignedTo: v.optional(v.id("teamMembers")),
+  assigneeName: v.optional(v.string()),
+  kind: kindValidator,
+  sinceAt: v.number(),
+  lastTeamContactAt: v.optional(v.number()),
+  lastCustomerMessageAt: v.optional(v.number()),
+});
+
+const groupValidator = v.object({
+  boardId: v.id("boards"),
+  boardName: v.string(),
+  stageId: v.id("stages"),
+  stageName: v.string(),
+  stageColor: v.string(),
+  attentionAfterDays: v.number(),
+  count: v.number(),
+  truncated: v.boolean(),
+  leads: v.array(leadItemValidator),
+});
+
+type Group = {
+  board: Doc<"boards">;
+  stage: Doc<"stages">;
+  days: number;
+  items: NoContactItem[];
+  truncated: boolean;
+};
+
+export const listNoContactAttention = query({
+  args: {
+    organizationId: v.id("organizations"),
+    now: v.number(),
+  },
+  returns: v.object({
+    groups: v.array(groupValidator),
+    total: v.number(),
+    totalTruncated: v.boolean(),
+    configuredStageCount: v.number(),
+  }),
+  handler: async (ctx, args) => {
+    const me = await requirePermission(ctx, args.organizationId, "leads", "view_own");
+    const scope = await loadMemberScope(ctx, me);
+    if (!isValidAttentionNow(args.now)) throw new ConvexError(NOW_INVALID);
+
+    let totalTruncated = false;
+
+    const allBoards = await ctx.db
+      .query("boards")
+      .withIndex("by_organization_and_order", (q) => q.eq("organizationId", args.organizationId))
+      .take(BOARDS_READ);
+    const activeBoards = allBoards.filter((b) => b.archivedAt === undefined && b.deletionStartedAt === undefined);
+    if (activeBoards.length > BOARD_CAP || allBoards.length === BOARDS_READ) totalTruncated = true;
+    const boards = activeBoards.slice(0, BOARD_CAP);
+
+    const stagesByBoard = await Promise.all(
+      boards.map((board) =>
+        ctx.db
+          .query("stages")
+          .withIndex("by_board_and_order", (q) => q.eq("boardId", board._id))
+          .take(STAGES_PER_BOARD),
+      ),
+    );
+    const configured: Array<{ board: Doc<"boards">; stage: Doc<"stages">; days: number }> = [];
+    boards.forEach((board, i) => {
+      for (const stage of stagesByBoard[i]) {
+        // Etapa de outra org num quadro desta (não deveria existir) nunca entra.
+        if (stage.organizationId !== args.organizationId) continue;
+        const days = stageAttentionDays(stage);
+        if (days !== null) configured.push({ board, stage, days });
+      }
+    });
+    const configuredStageCount = configured.length;
+    if (configured.length > MAX_CONFIGURED_STAGES) totalTruncated = true;
+    const examined = configured.slice(0, MAX_CONFIGURED_STAGES);
+
+    const groups: Group[] = [];
+    let returned = 0;
+    let budget = RESTRICTED_SCAN_BUDGET;
+    for (let i = 0; i < examined.length; i++) {
+      const { board, stage, days } = examined[i];
+      const cap = Math.min(PER_STAGE_CAP, GLOBAL_CAP - returned);
+      if (cap <= 0) {
+        totalTruncated = true;
+        break;
+      }
+      const cutoff = args.now - days * DAY_MS;
+      let items: NoContactItem[];
+      let truncated: boolean;
+      if (scope.all) {
+        const res = await listNoTeamContactLeadsForStage(ctx, {
+          organizationId: args.organizationId,
+          stageId: stage._id,
+          cutoff,
+          limit: cap,
+        });
+        items = res.items;
+        truncated = res.truncated;
+      } else {
+        // Janela maior por faixa, dividida entre as etapas que faltam (sobra de uma etapa passa adiante).
+        const stagesLeft = examined.length - i;
+        const window = Math.min(RESTRICTED_RANGE_WINDOW, Math.floor(budget / (2 * stagesLeft)) - 1);
+        if (window < 1) {
+          totalTruncated = true;
+          break;
+        }
+        const res = await listNoTeamContactLeadsForStage(ctx, {
+          organizationId: args.organizationId,
+          stageId: stage._id,
+          cutoff,
+          limit: window,
+        });
+        budget -= res.scanned;
+        const visible = new Set(
+          (await filterVisibleLeads(ctx, scope, res.items.map((it) => it.lead))).map((l) => l._id),
+        );
+        const mine = res.items.filter((it) => visible.has(it.lead._id));
+        items = mine.slice(0, cap);
+        truncated = res.truncated || mine.length > cap;
+      }
+      if (truncated) totalTruncated = true;
+      returned += items.length;
+      groups.push({ board, stage, days, items, truncated });
+    }
+
+    // Junções só dos leads devolvidos (≤ GLOBAL_CAP).
+    const leads = groups.flatMap((g) => g.items.map((it) => it.lead));
+    const [contacts, members] = await Promise.all([
+      batchGet(ctx.db, leads.map((l) => l.contactId)),
+      batchGet(ctx.db, leads.map((l) => l.assignedTo)),
+    ]);
+
+    return {
+      groups: groups.map((g) => ({
+        boardId: g.board._id,
+        boardName: g.board.name,
+        stageId: g.stage._id,
+        stageName: g.stage.name,
+        stageColor: g.stage.color,
+        attentionAfterDays: g.days,
+        count: g.items.length,
+        truncated: g.truncated,
+        leads: g.items.map(({ lead, kind, sinceAt }) => {
+          const contact = lead.contactId ? (contacts.get(lead.contactId) as Doc<"contacts"> | undefined) : undefined;
+          const member = lead.assignedTo
+            ? (members.get(lead.assignedTo) as Doc<"teamMembers"> | undefined)
+            : undefined;
+          return {
+            leadId: lead._id,
+            title: lead.title,
+            ...(lead.contactId ? { contactId: lead.contactId as Id<"contacts"> } : {}),
+            ...(contact ? optional("contactName", contactDisplayName(contact)) : {}),
+            ...(lead.assignedTo ? { assignedTo: lead.assignedTo } : {}),
+            ...(member ? optional("assigneeName", member.name) : {}),
+            kind,
+            sinceAt,
+            ...optional("lastTeamContactAt", lead.lastTeamContactAt),
+            ...optional("lastCustomerMessageAt", lead.lastCustomerMessageAt),
+          };
+        }),
+      })),
+      total: returned,
+      totalTruncated,
+      configuredStageCount,
+    };
+  },
+});
+
+function optional<K extends string, T>(key: K, value: T | undefined): { [P in K]?: T } {
+  return (value === undefined ? {} : { [key]: value }) as { [P in K]?: T };
+}

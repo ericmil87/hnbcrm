@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PIPELINE_REFRESH_MS,
   formatCappedCount,
+  statGridClass,
   localDayBounds,
   pipelineTotals,
   shouldRefreshSnapshot,
@@ -48,5 +49,13 @@ describe("sourceLabel", () => {
     expect(sourceLabel("No Source")).toBe("Sem origem");
     expect(sourceLabel("Unknown")).toBe("Origem desconhecida");
     expect(sourceLabel("Instagram")).toBe("Instagram");
+  });
+});
+
+describe("statGridClass", () => {
+  it("3, 4 e 5 cartões não deixam casa vazia", () => {
+    expect(statGridClass(3)).toBe("grid-cols-1 sm:grid-cols-3");
+    expect(statGridClass(4)).toBe("grid-cols-2 md:grid-cols-4");
+    expect(statGridClass(5)).toContain("xl:grid-cols-5");
   });
 });

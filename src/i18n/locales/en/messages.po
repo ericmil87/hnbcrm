@@ -5783,6 +5783,10 @@ msgstr "Mobile app"
 msgid "Aponte a câmera do celular para entrar."
 msgstr "Point your phone's camera to sign in."
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Após"
+msgstr "After"
+
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Após fechar ou enviar, o formulário não reaparecerá por este período"
 msgstr "After it's closed or submitted, the form won't show again for this period"
@@ -7083,6 +7087,10 @@ msgstr "Notify customer automatically"
 msgid "Avisar o cliente quando a equipe mudar o horário"
 msgstr "Notify the customer when the team changes the time"
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Avisar quando ficar sem contato nosso"
+msgstr "Alert when there is no contact from us"
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Aviso"
 msgstr "Alert"
@@ -7103,6 +7111,14 @@ msgstr "Customer notice off"
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Aviso ao cliente ligado"
 msgstr "Customer notice on"
+
+#: src/lib/noContactAttention.ts
+msgid "aviso após {days} dia"
+msgstr "alert after {days} day"
+
+#: src/lib/noContactAttention.ts
+msgid "aviso após {days} dias"
+msgstr "alert after {days} days"
 
 #: src/components/inbox/MessageBubble.tsx
 msgid "Aviso da agenda<0> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</0>"
@@ -8870,6 +8886,10 @@ msgstr "Of course, Rafael! So I can help you better: are you thinking of financi
 msgid "Cliente"
 msgstr "Customer"
 
+#: src/lib/noContactAttention.ts
+msgid "Cliente aguardando há {days} d"
+msgstr "Customer waiting for {days} d"
+
 #: src/components/funnel/LeadCard.tsx
 msgid "Cliente aguardando há {daysSinceActivity} dia"
 msgstr "Customer waiting for {daysSinceActivity} day"
@@ -8879,6 +8899,7 @@ msgid "Cliente aguardando há {daysSinceActivity} dias"
 msgstr "Customer waiting for {daysSinceActivity} days"
 
 #: src/components/funnel/LeadCard.tsx
+#: src/lib/noContactAttention.ts
 msgid "Cliente aguardando há menos de 1 dia"
 msgstr "Customer waiting for less than a day"
 
@@ -13055,6 +13076,7 @@ msgstr "Daily"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/NoContactDaysField.tsx
+#: src/components/funnel/AttentionAfterDaysField.tsx
 #: src/lib/agendaConfigForms.ts
 msgid "dias"
 msgstr "days"
@@ -15686,6 +15708,10 @@ msgstr "Import steps"
 #: src/components/inbox/InboxStageFilter.tsx
 msgid "Etapas de {boardName}"
 msgstr "{boardName} stages"
+
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Etapas de ganho e de perda não têm aviso de sem contato."
+msgstr "Won and lost stages have no no-contact alert."
 
 #: src/lib/bookingCopy.ts
 msgid "Etapas de marcar horário"
@@ -18489,6 +18515,10 @@ msgstr "There are more appointments in this period than fit on the screen. Short
 msgid "Há mais horários hoje"
 msgstr "More appointments today"
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Há mais leads sem contato do que a lista mostra; os mais urgentes vêm primeiro."
+msgstr "There are more leads with no contact than the list shows; the most urgent come first."
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
 msgstr "There are many time slots in this period, and this day wasn't fully loaded. Open the day to see them."
@@ -20002,6 +20032,7 @@ msgid "iPhone ou iPad"
 msgstr "iPhone or iPad"
 
 #: src/components/DashboardOverview.tsx
+#: src/components/handoffs/NoContactPanel.tsx
 msgid "Ir ao funil"
 msgstr "Go to pipeline"
 
@@ -20587,6 +20618,10 @@ msgstr "Leads already in the CRM"
 msgid "Leads quentes"
 msgstr "Hot leads"
 
+#: src/components/HandoffQueue.tsx
+msgid "Leads sem contato da equipe há mais tempo que o aviso da etapa"
+msgstr "Leads with no team contact for longer than the stage alert"
+
 #: src/pages/DevelopersPage.tsx
 msgid "Legado: nome do evento"
 msgstr "Legacy: event name"
@@ -20935,6 +20970,10 @@ msgstr "Turn on booking to book times, see rooms and professionals, and let the 
 #: src/lib/onboardingWizard.ts
 msgid "Ligue o Atendente IA primeiro"
 msgstr "Turn on the AI assistant first"
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ligue o aviso na edição de uma etapa do funil e os leads sem contato nosso há X dias aparecem aqui."
+msgstr "Turn on the alert when editing a funnel stage and leads with no contact from us for X days will show up here."
 
 #: src/components/groups/GroupsPage.tsx
 msgid "Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas."
@@ -21469,6 +21508,10 @@ msgstr "List scheduled posts"
 #: src/lib/apiRegistry.ts
 msgid "Listar Tarefas"
 msgstr "List tasks"
+
+#: src/components/HandoffQueue.tsx
+msgid "Listas do Requer atenção"
+msgstr "Needs attention lists"
 
 #: src/lib/vocab.ts
 msgid "livre até '{hora}'"
@@ -25431,6 +25474,14 @@ msgstr "No leads or investment in the period."
 msgid "Nenhum lead novo no período."
 msgstr "No new leads in the period."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhum lead passou do prazo na etapa com aviso ligado."
+msgstr "No lead is past the deadline in the stage with the alert on."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhum lead passou do prazo nas {stages} etapas com aviso ligado."
+msgstr "No lead is past the deadline in the {stages} stages with the alert on."
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead vinculado"
 msgstr "No linked leads"
@@ -25663,6 +25714,10 @@ msgstr "No conversations in the period."
 msgid "Nenhuma entrega nos últimos 7 dias."
 msgstr "No deliveries in the last 7 days."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhuma etapa com aviso ligado"
+msgstr "No stage has the alert on"
+
 #: src/components/forms/builder/StepManager.tsx
 msgid "Nenhuma etapa criada ainda."
 msgstr "No steps created yet."
@@ -25868,9 +25923,17 @@ msgstr "No one else can join this time slot, even if it has room for more people
 msgid "Ninguém passa para outro profissional sozinho: '{n}' viram conflitos para você resolver, com sugestões de horário."
 msgstr "Nobody moves to another professional on their own: '{n}' become conflicts for you to resolve, with time suggestions."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ninguém passou do prazo nesta etapa."
+msgstr "Nobody is past the deadline in this stage."
+
 #: src/components/campaigns/OptOutsPanel.tsx
 msgid "Ninguém pediu para sair ainda. Contatos que responderem SAIR entram aqui sozinhos."
 msgstr "No one has asked to opt out yet. Contacts who reply SAIR are added here automatically."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ninguém sem contato"
+msgstr "Nobody without contact"
 
 #: src/components/team/PermissionsEditor.tsx
 msgid "Nível de acesso"
@@ -28740,6 +28803,10 @@ msgstr "Times follow the company time zone: <0>{timezoneLabel}</0>. To change it
 msgid "Os itens não podem repetir o nome."
 msgstr "Items can't have the same name."
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Os leads aparecem na aba Sem contato do Requer atenção."
+msgstr "Leads show up in the No contact tab of Needs attention."
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Os leads criados para este contato aparecem aqui."
 msgstr "Leads created for this contact appear here."
@@ -29810,6 +29877,7 @@ msgstr "Requests from the AI and the link hold the time slot until the team deci
 
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
+#: src/components/HandoffQueue.tsx
 msgid "Pedidos de ajuda"
 msgstr "Help requests"
 
@@ -31823,6 +31891,10 @@ msgstr "Almost ready…"
 #: src/components/landing/featuresCatalog.ts
 msgid "Quatro temas"
 msgstr "Four themes"
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Quem administra o funil pode ligar o aviso."
+msgstr "Whoever manages the funnel can turn the alert on."
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte \"Campanha\". A resposta cai no inbox e no atendente IA, se o canal tiver um."
@@ -34431,14 +34503,24 @@ msgid "sem contato"
 msgstr "no contact"
 
 #: src/components/CreateLeadModal.tsx
+#: src/components/DashboardOverview.tsx
 #: src/components/funnel/LeadCard.tsx
 #: src/components/funnel/LeadCard.tsx
+#: src/components/HandoffQueue.tsx
 msgid "Sem contato"
 msgstr "No contact"
 
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Sem contato há pelo menos"
 msgstr "No contact for at least"
+
+#: src/lib/noContactAttention.ts
+msgid "Sem contato nosso há {days} d"
+msgstr "No contact from us for {days} d"
+
+#: src/lib/noContactAttention.ts
+msgid "Sem contato nosso há menos de 1 dia"
+msgstr "No contact from us for less than a day"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
@@ -34713,6 +34795,7 @@ msgstr "No professional set"
 msgid "Sem projeto"
 msgstr "No project"
 
+#: src/components/handoffs/NoContactPanel.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/tasks/AssigneesPicker.tsx
@@ -38444,6 +38527,10 @@ msgstr "Use a number from 1 to {MAX_CAPACITY}."
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Use um número dedicado e descartável, nunca o principal do seu negócio."
 msgstr "Use a dedicated, disposable number, never your business's main one."
+
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Use um número inteiro de {min} a {max}."
+msgstr "Use a whole number from {min} to {max}."
 
 #: src/lib/billingPanel.ts
 msgid "Use um valor inteiro em reais, sem centavos."

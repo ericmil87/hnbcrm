@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Requer atenção: aba "Sem contato"
+
+- Requer atenção ganha a aba "Sem contato": leads em etapas com aviso ligado que estão sem contato da equipe há X dias.
+- O aviso é ligado por etapa (de 1 a 365 dias) e vem desligado. Etapas de ganho e de perda nunca entram. Cliente que escreveu e ninguém respondeu entra, contando da mensagem dele; lead sem nenhuma mensagem (criado à mão ou importado) não entra.
+- Corretor com carteira vê só os leads da carteira dele.
+
 ### Campanhas: público "sem contato há N dias"
 
 - Campanhas: filtro 'sem contato há pelo menos N dias' (conta a última mensagem do cliente ou da equipe)
