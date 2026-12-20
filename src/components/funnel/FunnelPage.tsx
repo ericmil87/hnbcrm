@@ -45,12 +45,12 @@ import {
   activeFilterCount,
   defaultSortOrder,
   filterLeads,
-  isValidFunnelNow,
   noContactDaysOf,
   normalizeFunnelFilters,
   sortLeads,
   type SortOrder,
 } from "@/lib/funnelFilters";
+import { filterByChannel, funnelLeadSource } from "@/lib/funnelLeadSource";
 import { NO_CONTACT_NOW_STEP_MS } from "@/lib/noContactAttention";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { cn } from "@/lib/utils";
@@ -72,7 +72,7 @@ import { FunnelCapNotice } from "./FunnelCapNotice";
 import {
   NoContactArchivedNotice,
   NoContactEmptyState,
-  NoContactNumberIgnoredNotice,
+  NoContactClockNotice,
   NoContactTruncatedNotice,
 } from "./NoContactFilterField";
 import { FunnelDialogs, type FunnelDialog, type PendingClose } from "./FunnelDialogs";
@@ -191,21 +191,29 @@ export function FunnelPage() {
     selectedBoardId ? { boardId: selectedBoardId } : "skip"
   );
   // Mesmos args na assinatura e no optimistic update (senão o arrastar não acha a query).
-  const leadsQueryArgs = selectedBoardId
-    ? { organizationId, boardId: selectedBoardId, archivedOnly: showArchived, ...numberArgs }
-    : null;
-
-  // Filtro "Sem contato nosso há N dias": lista própria vinda do servidor (arquivados ficam de fora,
-  // então na visão de arquivados o filtro não se aplica). `now` é a hora cheia; relógio absurdo = "skip".
-  const noContactDays = showArchived ? null : noContactDaysOf(filters);
+  // Filtro "Sem contato nosso há N dias": lista própria vinda do servidor (`funnelLeadSource` decide a
+  // consulta; arquivados e relógio inválido caem em `getLeads`, com aviso).
   const noContactNow = useRoundedNow(NO_CONTACT_NOW_STEP_MS);
-  const noContactArgs =
-    selectedBoardId && noContactDays !== null && isValidFunnelNow(noContactNow)
-      ? { organizationId, boardId: selectedBoardId, noTeamContactForDays: noContactDays, now: noContactNow }
-      : null;
+  const source = funnelLeadSource({
+    organizationId,
+    boardId: selectedBoardId,
+    days: noContactDaysOf(filters),
+    showArchived,
+    now: noContactNow,
+    numberArgs,
+  });
+  // Mesmos args na assinatura e no optimistic update (senão o arrastar não acha a query).
+  const leadsQueryArgs = source.leadsArgs;
+  const noContactArgs = source.noContactArgs;
+  const noContactDays = source.useNoContact ? noContactDaysOf(filters) : null;
   const noContactResult = useQuery(api.leads.getLeadsWithoutTeamContact, noContactArgs ?? "skip");
-  const allLeads = useQuery(api.leads.getLeads, noContactDays !== null ? "skip" : (leadsQueryArgs ?? "skip"));
-  const leads = (noContactDays !== null ? noContactResult?.leads : allLeads) as typeof allLeads;
+  const allLeads = useQuery(api.leads.getLeads, source.useNoContact ? "skip" : (leadsQueryArgs ?? "skip"));
+  // A consulta do filtro não recebe o número: o corte por número é feito aqui.
+  const leads = (
+    source.useNoContact
+      ? filterByChannel(noContactResult?.leads as Array<{ channelConfigId?: string }> | undefined, numberArgs.channelConfigId)
+      : allLeads
+  ) as typeof allLeads;
   const truncatedStageIds = new Set<string>(noContactDays !== null ? (noContactResult?.truncatedStageIds ?? []) : []);
 
   // Teto do getLeads: avisa quando a lista bateu no limite e a contagem do funil diz que há mais.
@@ -395,7 +403,10 @@ export function FunnelPage() {
   );
 
   const selectedBoard = boards?.find((b) => b._id === selectedBoardId);
-  const noContactEmpty = noContactDays !== null && noContactResult !== undefined && filteredLeads.length === 0;
+  const noContactLoaded = noContactDays !== null && noContactResult !== undefined;
+  const noContactTruncated = noContactLoaded && noContactResult.truncated;
+  // Lista vazia só afirma "nenhum lead" quando o servidor não cortou nada; cortada, fica só o aviso.
+  const noContactEmpty = noContactLoaded && filteredLeads.length === 0;
   const draggedLead = leads?.find((l) => l._id === draggedLeadId);
 
   if (!boards) {
@@ -470,10 +481,10 @@ export function FunnelPage() {
         />
 
         {capNotice && <FunnelCapNotice notice={capNotice} />}
-        {noContactDays !== null && noContactResult?.truncated && <NoContactTruncatedNotice />}
-        {noContactDays !== null && filters.numero !== "all" && <NoContactNumberIgnoredNotice />}
-        {showArchived && noContactDaysOf(filters) !== null && <NoContactArchivedNotice />}
-        {noContactEmpty && noContactDays !== null && (
+        {noContactTruncated && <NoContactTruncatedNotice />}
+        {source.clockNotice && <NoContactClockNotice />}
+        {source.archivedNotice && <NoContactArchivedNotice />}
+        {noContactEmpty && !noContactTruncated && noContactDays !== null && (
           <NoContactEmptyState days={noContactDays} withOtherFilters={activeFilterCount(filters) > 1} />
         )}
 

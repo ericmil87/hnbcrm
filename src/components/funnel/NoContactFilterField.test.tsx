@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen } from "@testing-library/react";
 import {
   NoContactChip,
+  NoContactClockNotice,
   NoContactEmptyState,
   NoContactFilterField,
   NoContactTruncatedNotice,
@@ -38,6 +39,25 @@ describe("NoContactFilterField", () => {
   });
 });
 
+describe("NoContactFilterField limpeza externa", () => {
+  it("filtro limpo de fora fecha o prazo livre e zera o texto", () => {
+    const { rerender } = render(<NoContactFilterField value="45" onValueChange={vi.fn()} label="Sem contato nosso" />);
+    expect(screen.getByLabelText("Dias sem contato nosso")).toHaveValue("45");
+    rerender(<NoContactFilterField value="all" onValueChange={vi.fn()} label="Sem contato nosso" />);
+    expect(screen.queryByLabelText("Dias sem contato nosso")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Sem contato nosso")).toHaveValue("all");
+    // Reabrir começa vazio, sem o 45 antigo.
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "custom" } });
+    expect(screen.getByLabelText("Dias sem contato nosso")).toHaveValue("");
+  });
+
+  it("escolher Outro prazo sem digitar não fecha sozinho", () => {
+    render(<NoContactFilterField value="all" onValueChange={vi.fn()} label="Sem contato nosso" />);
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "custom" } });
+    expect(screen.getByLabelText("Dias sem contato nosso")).toBeInTheDocument();
+  });
+});
+
 describe("NoContactChip", () => {
   it("mostra os dias e remove pelo botão", () => {
     const onClear = vi.fn();
@@ -54,9 +74,16 @@ describe("NoContactChip", () => {
 });
 
 describe("avisos do filtro", () => {
-  it("lista parcial vira aviso de status", () => {
+  it("lista parcial vira aviso de status, sem mandar refinar filtros", () => {
     render(<NoContactTruncatedNotice />);
-    expect(screen.getByRole("status").textContent).toContain("Mostrando só os primeiros leads sem contato nosso");
+    const text = screen.getByRole("status").textContent ?? "";
+    expect(text).toContain("A lista está incompleta");
+    expect(text).not.toContain("refine");
+  });
+
+  it("relógio errado pede para conferir data e hora", () => {
+    render(<NoContactClockNotice />);
+    expect(screen.getByRole("status").textContent).toContain("Confira a data e a hora do aparelho");
   });
 
   it("vazio diz o prazo e o funil", () => {

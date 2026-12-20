@@ -72,21 +72,6 @@ export function noContactDaysOf(filters: Pick<FunnelFilters, "semContato">): num
   return parseSemContato(filters.semContato);
 }
 
-const HOUR_MS = 3_600_000;
-
-/**
- * Espelha `isValidAttentionNow` do servidor (hora cheia entre 2025 e 2100). Relógio errado no aparelho
- * vira "skip" em vez de a query lançar e derrubar a página.
- */
-export function isValidFunnelNow(now: number): boolean {
-  return (
-    Number.isInteger(now) &&
-    now % HOUR_MS === 0 &&
-    now > Date.UTC(2025, 0, 1) &&
-    now < Date.UTC(2100, 0, 1)
-  );
-}
-
 export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
   view: "board",
   q: "",

@@ -170,7 +170,7 @@ describe("getLeadsWithoutTeamContact", () => {
     ).rejects.toThrow(/funil \(boardId\) ou a etapa/);
   });
 
-  test("carteira: restrito só vê a dele; janela cheia de colegas vira lista curta com truncated", async () => {
+  test("carteira: restrito só vê a dele; 120 leads de colega não escondem o atrasado dele", async () => {
     const { a } = await seed();
     const old = NOW - 20 * DAY;
     await addLead(a, a.novo, { title: "Do número da Rita", team: old, channelConfigId: a.chRita });
@@ -180,12 +180,34 @@ describe("getLeadsWithoutTeamContact", () => {
     expect(titles(await run(a, {}, a.caio))).toEqual(["Do número do Caio"]);
     expect(titles(await run(a))).toHaveLength(3);
 
-    // 120 leads antigos do Caio enchem a janela da Rita na etapa "Novo": nada do Caio vaza.
+    // 120 leads antigos do Caio (mais antigos que o da Rita): com a leitura por janela, enchiam o orçamento
+    // do restrito e a Rita via lista vazia. Pelos índices do escopo, colega nem é lido.
     for (let i = 0; i < 120; i++) await addLead(a, a.novo, { title: `Caio ${i}`, team: NOW - (400 - i) * DAY, channelConfigId: a.chCaio });
     const rita = await run(a, {}, a.rita);
-    expect(rita.leads.every((l: Doc<"leads">) => l.channelConfigId !== a.chCaio)).toBe(true);
-    expect(rita.truncated).toBe(true);
-    expect(rita.truncatedStageIds).toContain(a.novo);
+    expect(titles(rita)).toEqual(["Atribuído à Rita", "Do número da Rita"]);
+    expect(rita.truncated).toBe(false);
+    expect(rita.truncatedStageIds).toEqual([]);
+  });
+
+  test("carteira: leitura do escopo que bate no teto acende truncated", async () => {
+    const { a } = await seed();
+    // 1.001 leads recentes no número da Rita (nenhum atrasado): a fonte bate em 1.000.
+    await t.run(async (ctx) => {
+      const now = Date.now();
+      for (let i = 0; i < 1001; i++) {
+        await ctx.db.insert("leads", {
+          organizationId: a.organizationId, title: `Recente ${i}`, boardId: a.boardId, stageId: a.novo, value: 0, currency: "BRL",
+          priority: "medium", temperature: "warm", tags: [], customFields: {}, conversationStatus: "active",
+          channelConfigId: a.chRita, lastTeamContactAt: NOW - DAY, lastActivityAt: now, createdAt: now, updatedAt: now,
+        });
+      }
+    });
+    const capped = await run(a, {}, a.rita);
+    expect(capped.leads).toEqual([]);
+    expect(capped.truncated).toBe(true);
+    expect(capped.truncatedStageIds).toEqual([]);
+    // Caio tem poucos leads: leitura não bate no teto.
+    expect((await run(a, {}, a.caio)).truncated).toBe(false);
   });
 
   test("teto de 50 por etapa avisado com truncated", async () => {
@@ -232,7 +254,15 @@ describe("internalGetLeads + noTeamContactForDays", () => {
     await expect(t.query(internal.leads.internalGetLeads, { ...base, noTeamContactForDays: 0, now: NOW })).rejects.toThrow(/1 a 365/);
     await expect(t.query(internal.leads.internalGetLeads, { ...base, noTeamContactForDays: 7 })).rejects.toThrow(/Horário de referência/);
     await expect(t.query(internal.leads.internalGetLeads, { organizationId: a.organizationId, noTeamContactForDays: 7, now: NOW })).rejects.toThrow(/boardId/);
-    await expect(t.query(internal.leads.internalGetLeads, { ...base, noTeamContactForDays: 7, now: NOW, cursor: "x" })).rejects.toThrow(/não combina/);
+    const withDays = { ...base, noTeamContactForDays: 7, now: NOW };
+    for (const extra of [
+      { cursor: "x" },
+      { updatedSince: NOW - DAY },
+      { contactId: await t.run(async (ctx) => (await ctx.db.query("contacts").first())?._id ?? (await ctx.db.insert("contacts", { organizationId: a.organizationId, firstName: "Lia", tags: [], createdAt: 1, updatedAt: 1 }))) },
+      { assignedTo: a.rita.memberId },
+    ]) {
+      await expect(t.query(internal.leads.internalGetLeads, { ...withDays, ...extra } as any), Object.keys(extra)[0]).rejects.toThrow(/não combina/);
+    }
   });
 });
 
@@ -257,7 +287,8 @@ describe("GET /api/v1/leads?noTeamContactForDays=", () => {
       expect((await res.json()).error).toMatch(/noTeamContactForDays/);
     }
     expect((await get("/api/v1/leads?noTeamContactForDays=7")).status).toBe(400);
-    for (const extra of ["updatedSince=2026-12-01", "cursor=abc", `assignedTo=${a.rita.memberId}`]) {
+    const contactId = await t.run(async (ctx) => ctx.db.insert("contacts", { organizationId: a.organizationId, firstName: "Lia", tags: [], createdAt: 1, updatedAt: 1 }));
+    for (const extra of ["updatedSince=2026-12-01", "cursor=abc", `assignedTo=${a.rita.memberId}`, `contactId=${contactId}`]) {
       expect((await get(`${base}&noTeamContactForDays=7&${extra}`)).status, extra).toBe(400);
     }
     const ok = await get(`${base}&noTeamContactForDays=7`);

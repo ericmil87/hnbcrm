@@ -7,7 +7,6 @@ import {
   sheetFilterCount,
   defaultSortOrder,
   filterLeads,
-  isValidFunnelNow,
   noContactDaysOf,
   parseSemContato,
   getPriorityLabel,
@@ -322,14 +321,5 @@ describe("filtro sem contato nosso (?semContato=)", () => {
   it("não mexe no filterLeads (o prazo vai para o servidor)", () => {
     const leads = [lead(), lead({ title: "Outro" })];
     expect(filterLeads(leads, { ...DEFAULT_FUNNEL_FILTERS, semContato: "7" }, false)).toHaveLength(2);
-  });
-
-  it("isValidFunnelNow aceita só hora cheia plausível", () => {
-    const h = Math.floor(Date.now() / 3_600_000) * 3_600_000;
-    expect(isValidFunnelNow(h)).toBe(true);
-    expect(isValidFunnelNow(h + 1)).toBe(false);
-    expect(isValidFunnelNow(0)).toBe(false);
-    expect(isValidFunnelNow(Number.NaN)).toBe(false);
-    expect(isValidFunnelNow(Date.UTC(2101, 0, 1))).toBe(false);
   });
 });

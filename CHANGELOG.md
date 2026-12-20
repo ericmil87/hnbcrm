@@ -9,6 +9,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - API: `GET /api/v1/leads?noTeamContactForDays=N` (1 a 365) lista os leads ativos de etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias, incluindo clientes que escreveram e nunca foram respondidos. Exige `boardId` ou `stageId`, devolve uma única página com teto (50 por etapa, 200 no total; `truncated` avisa o corte) e não combina com `cursor`, `updatedSince`, `assignedTo` nem `contactId`.
 - API: o lead passa a documentar os carimbos `lastCustomerMessageAt`, `lastHumanMessageAt`, `lastAiMessageAt`, `lastTeamContactAt` e `lastAutomatedMessageAt` (OpenAPI e llms.txt). Os webhooks de lead continuam com o payload mínimo, sem esses campos.
 - MCP 0.9.0: `crm_list_leads` ganha `noTeamContactForDays`.
+- Funil: filtro "Sem contato nosso há N dias" (3, 7, 15, 30 ou outro prazo), guardado na URL, mostra só os leads sem mensagem da equipe há esse tempo (inclui cliente que escreveu e ninguém respondeu). Corretor com carteira vê só os dele.
 - Funil (backend): nova consulta `leads.getLeadsWithoutTeamContact` para o chip do funil; `getLeads` não mudou.
 
 ### Requer atenção: aba "Sem contato"

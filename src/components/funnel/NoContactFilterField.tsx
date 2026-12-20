@@ -1,6 +1,6 @@
 import { t, plural } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { UserX, X } from "lucide-react";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FunnelCapNotice } from "./FunnelCapNotice";
@@ -38,8 +38,15 @@ export function NoContactFilterField({ value, onValueChange, label, ariaLabel }:
   const [customMode, setCustomMode] = useState(false);
   const custom = customMode || (days !== null && !isPreset);
   const [text, setText] = useState(days === null ? "" : String(days));
+  const prevDays = useRef(days);
   useEffect(() => {
     if (days !== null) setText((cur) => (parseNoContactDays(cur) === days ? cur : String(days)));
+    else if (prevDays.current !== null) {
+      // Filtro limpo de fora (chip, "Limpar filtros"): volta ao estado inicial.
+      setCustomMode(false);
+      setText("");
+    }
+    prevDays.current = days;
   }, [days]);
 
   const options = useMemo<SelectOption[]>(
@@ -128,19 +135,15 @@ export function NoContactTruncatedNotice() {
   return (
     <FunnelCapNotice
       notice={{
-        text: t`Mostrando só os primeiros leads sem contato nosso; há mais que não cabem aqui. Aumente o prazo ou refine os filtros para ver o restante.`,
+        text: t`A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez.`,
       }}
     />
   );
 }
 
-/** Aviso de que o filtro de número não acompanha o "sem contato" (a consulta não recebe o número). */
-export function NoContactNumberIgnoredNotice() {
-  return (
-    <FunnelCapNotice
-      notice={{ text: t`O filtro de número não vale junto com "sem contato nosso"; a lista mostra todos os números.` }}
-    />
-  );
+/** Relógio do aparelho fora do aceito pelo servidor: o filtro não é aplicado. */
+export function NoContactClockNotice() {
+  return <FunnelCapNotice notice={{ text: t`Confira a data e a hora do aparelho para usar o filtro sem contato.` }} />;
 }
 
 /** Aviso de que arquivados não entram no filtro. */
