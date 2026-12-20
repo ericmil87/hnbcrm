@@ -38,6 +38,10 @@ export function withCanonicalEmail<P>(provider: P): P {
     throw new Error("@convex-dev/auth: Password sem options.authorize — revisar withCanonicalEmail em convex/auth.ts");
   }
   options.authorize = async (params, ctx) => {
+    // Senha digitada nunca pode passar por hash pronto (ver `withPrehashedSecrets`).
+    if (isPrehashed(params.password) || isPrehashed(params.newPassword)) {
+      throw new Error("Invalid password");
+    }
     if (typeof params.email !== "string") return inner(params, ctx);
     const { email, exists } = await ctx.runQuery(internal.authHelpers.resolvePasswordAccountEmail, {
       email: params.email,
@@ -98,6 +102,8 @@ function validatePasswordLength(password: string) {
 // convite (`nodeActions.inviteHumanMember`); pendente legado é adotado quando
 // o admin convida de novo.
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
+  // Não passar `validatePasswordRequirements` aqui: ela veria só o hash (sempre longo). A regra
+  // de tamanho roda em `withPrehashedSecrets`, antes da troca.
   providers: [withCanonicalEmail(Password({ reset: passwordResetProvider, crypto: passwordProviderCrypto }))],
 });
 
