@@ -13,6 +13,13 @@ const audienceFilters = z
     priority: z.enum(["low", "medium", "high", "urgent"]).optional(),
     lastActivityBefore: z.number().optional().describe("Timestamp ms — only leads inactive since before this"),
     lastActivityAfter: z.number().optional().describe("Timestamp ms — only leads active after this"),
+    noContactForDays: z
+      .number()
+      .int()
+      .min(1)
+      .max(365)
+      .optional()
+      .describe("Only leads with no contact for at least N days (1-365). Contact = the customer's last message or the team's last message, whichever is newer. Cutoff is fixed at launch (or the scheduled start, if later)."),
     onlyOpenWindow: z.boolean().optional().describe("Only recipients with an open 24h WhatsApp window (Meta)"),
     excludeCampaignedWithinDays: z.number().optional(),
     excludeRepliedToCampaigns: z.boolean().optional(),
@@ -412,6 +419,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       groupChatIds: z.array(z.string()).optional(),
       memberFilters: memberFilters.optional(),
       channelConfigId: z.string().optional().describe("Channel the campaign will use"),
+      scheduleStartAt: z.number().int().nonnegative().optional().describe("Timestamp ms of the draft's scheduled start; with filters.noContactForDays the cutoff reference becomes max(now, this)"),
     },
     { title: "Preview campaign audience", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {

@@ -27,6 +27,7 @@ import type {
 } from "../types";
 import { RECIPIENT_STATUS_LABELS, formatPhone, xlsxFileToCsv } from "../campaignUtils";
 import type { WizardDraft } from "../wizardState";
+import { NoContactDaysField } from "./NoContactDaysField";
 import { GroupsTab, GroupMembersTab, useMonitoredGroups } from "./GroupAudienceTabs";
 
 interface StepAudienceProps {
@@ -167,7 +168,7 @@ function SegmentTab({
     }
     return out;
   }, [debounced]);
-  const preview = useQuery(api.campaigns.previewAudience, { organizationId, filters: cleanFilters, now }) as
+  const preview = useQuery(api.campaigns.previewAudience, { organizationId, filters: cleanFilters, now, scheduleStartAt: draft.schedule?.startAt }) as
     | AudiencePreview
     | undefined;
   const escaneados = preview?.scanned.toLocaleString("pt-BR") ?? "";
@@ -338,6 +339,7 @@ function SegmentTab({
             {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <span className="text-sm text-text-secondary">dias</span>
           </div>
+          <NoContactDaysField value={filters.noContactForDays} onChange={(days) => update({ noContactForDays: days })} />
           <Checkbox
             checked={filters.excludeRepliedToCampaigns ?? false}
             onChange={(e) => update({ excludeRepliedToCampaigns: e.target.checked || undefined })}

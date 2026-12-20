@@ -5999,6 +5999,9 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         filters: body.filters ?? {},
         now: Date.now(),
+        ...(typeof body.scheduleStartAt === "number" && Number.isFinite(body.scheduleStartAt)
+          ? { scheduleStartAt: body.scheduleStartAt }
+          : {}),
         // Públicos de grupo (v0.57): "groups" | "group_members"
         ...(body.source ? { source: body.source } : {}),
         ...(Array.isArray(body.groupChatIds)

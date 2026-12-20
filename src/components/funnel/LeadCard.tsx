@@ -2,12 +2,13 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import React from "react";
 import { useDraggable } from "@dnd-kit/core";
-import { ChevronLeft, ChevronRight, Clock, Flame, MoreHorizontal } from "lucide-react";
+import { ChevronLeft, ChevronRight, Clock, Flame, MessageCircleReply, MoreHorizontal, Send } from "lucide-react";
 import { Menu } from "@/components/ui/Menu";
 import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
+import { agingTone, contactAging } from "@/lib/contactAging";
 import { formatMoney, formatRelative } from "@/lib/format";
 import {
   getPriorityLabel,
@@ -88,15 +89,22 @@ export function LeadCardView({
     low: "bg-surface-overlay",
   }[lead.priority] || "bg-surface-overlay";
 
-  // Calculate days since last activity
-  const daysSinceActivity = Math.floor((Date.now() - lead.lastActivityAt) / 86400000);
+  // Dias desde o último contato de verdade (cliente ou equipe) e quem falou por último.
+  const { days: daysSinceActivity, who: lastSpeaker } = contactAging(lead, Date.now());
   // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   const agingLabel = daysSinceActivity >= 7 ? `${Math.floor(daysSinceActivity / 7)}sem` : `${daysSinceActivity}d`;
-  const agingColor = daysSinceActivity > 7
-    ? "text-semantic-error"
-    : daysSinceActivity >= 3
-      ? "text-semantic-warning"
-      : "text-semantic-success";
+  const agingColor = {
+    error: "text-semantic-error",
+    warning: "text-semantic-warning",
+    success: "text-semantic-success",
+  }[agingTone(daysSinceActivity)];
+  const agingText =
+    lastSpeaker === "customer"
+      ? daysSinceActivity === 0 ? t`Cliente aguardando há menos de 1 dia` : daysSinceActivity === 1 ? t`Cliente aguardando há ${daysSinceActivity} dia` : t`Cliente aguardando há ${daysSinceActivity} dias`
+      : lastSpeaker === "team"
+        ? daysSinceActivity === 0 ? t`Sem resposta do cliente há menos de 1 dia` : daysSinceActivity === 1 ? t`Sem resposta do cliente há ${daysSinceActivity} dia` : t`Sem resposta do cliente há ${daysSinceActivity} dias`
+        : daysSinceActivity === 0 ? t`Última atividade há menos de 1 dia` : daysSinceActivity === 1 ? t`Última atividade há ${daysSinceActivity} dia` : t`Última atividade há ${daysSinceActivity} dias`;
+  const AgingIcon = lastSpeaker === "customer" ? MessageCircleReply : lastSpeaker === "team" ? Send : Clock;
 
   const compact = prefs.density === "compact";
   const show = (field: FunnelCardField) => isFieldVisible(prefs, field);
@@ -120,10 +128,13 @@ export function LeadCardView({
   const stripe = <div className={cn("absolute left-0 top-0 bottom-0 w-1 rounded-l-card", priorityColor)} />;
 
   const age = show("age") && (
-    <div className={cn("flex shrink-0 items-center gap-1 text-caption font-medium", agingColor)}>
-      <Clock size={12} aria-hidden="true" />
-      <span className="tabular-nums">{agingLabel}</span>
-    </div>
+    <Tooltip content={agingText} wrapperClassName="shrink-0">
+      <div className={cn("flex shrink-0 items-center gap-1 text-caption font-medium", agingColor)} data-testid="lead-aging">
+        <AgingIcon size={12} aria-hidden="true" />
+        <span className="tabular-nums" aria-hidden="true">{agingLabel}</span>
+        <span className="sr-only">{agingText}</span>
+      </div>
+    </Tooltip>
   );
 
   const lastMessageEl = show("lastMessage") && lastMessage && (

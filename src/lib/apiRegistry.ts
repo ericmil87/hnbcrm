@@ -1143,6 +1143,8 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     params: [
       { name: "source", type: "string", required: false, location: "body", description: t`segment (padrão), groups (a sala é o destinatário) ou group_members (privado, 1 a 1)` },
       { name: "filters", type: "object", required: true, location: "body", description: t`Filtros do segmento (boardId, stageIds, tags, temperature, priority, lastActivityBefore/After, onlyOpenWindow, excludeCampaignedWithinDays)` },
+      { name: "filters.noContactForDays", type: "number", required: false, location: "body", description: t`1-365: sem contato há pelo menos N dias (última mensagem do cliente ou da equipe). Corte fixo no lançamento (ou no início agendado, se for depois); quem falar depois do lançamento não sai do público` },
+      { name: "scheduleStartAt", type: "number", required: false, location: "body", description: t`Início agendado do rascunho (ms); com noContactForDays, a referência do corte vira max(agora, este valor)` },
       { name: "groupChatIds", type: "array", required: false, location: "body", description: t`Grupos monitorados do mesmo canal (groups / group_members)` },
       { name: "memberFilters", type: "object", required: false, location: "body", description: "{ excludeAdmins, excludeExistingContacts, excludeCampaignedWithinDays, activeInGroupWithinDays, excludeGroupChatIds, includeKeys }" },
       { name: "channelConfigId", type: "string", required: false, location: "body", description: t`Canal da campanha (valida que os grupos são do mesmo número)` },

@@ -8,6 +8,12 @@ export interface Lead {
   temperature: string;
   stageId: Id<"stages">;
   lastActivityAt: number;
+  updatedAt?: number;
+  lastCustomerMessageAt?: number;
+  lastHumanMessageAt?: number;
+  lastAiMessageAt?: number;
+  lastTeamContactAt?: number;
+  lastAutomatedMessageAt?: number;
   contact?: {
     _id: Id<"contacts">;
     firstName?: string;

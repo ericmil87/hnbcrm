@@ -86,6 +86,8 @@ export interface AudienceFilters {
   lastActivityAfter?: number;
   onlyOpenWindow?: boolean;
   excludeCampaignedWithinDays?: number;
+  /** Só quem está sem contato (mensagem do cliente ou da equipe) há pelo menos N dias (1..365). */
+  noContactForDays?: number;
   excludeRepliedToCampaigns?: boolean;
 }
 

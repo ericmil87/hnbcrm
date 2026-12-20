@@ -2812,6 +2812,10 @@ msgstr "1 segundo"
 msgid "1-10 funcionários"
 msgstr "1-10 empleados"
 
+#: src/lib/apiRegistry.ts
+msgid "1-365: sem contato há pelo menos N dias (última mensagem do cliente ou da equipe). Corte fixo no lançamento (ou no início agendado, se for depois); quem falar depois do lançamento não sai do público"
+msgstr "1-365: sin contacto desde hace al menos N días (último mensaje del cliente o del equipo). El corte se fija al lanzar (o en el inicio programado, si es posterior); quien hable después del lanzamiento no sale de la audiencia"
+
 #: src/pages/TermsPage.tsx
 msgid "1. Objeto e fornecedor"
 msgstr "1. Objeto y proveedor"
@@ -8870,6 +8874,18 @@ msgstr "¡Claro, Rafael! Para ayudarte mejor: ¿piensas financiar? ¿Y para cuá
 msgid "Cliente"
 msgstr "Cliente"
 
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dia"
+msgstr "Cliente esperando hace {daysSinceActivity} día"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dias"
+msgstr "Cliente esperando hace {daysSinceActivity} días"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há menos de 1 dia"
+msgstr "Cliente esperando hace menos de 1 día"
+
 #: src/lib/customerNoticeUi.ts
 msgid "Cliente avisado pelo {canal} ({ev}) em {when}"
 msgstr "Cliente avisado por {canal} ({ev}) el {when}"
@@ -10246,6 +10262,10 @@ msgstr "Consultoría a medida"
 #: src/lib/inboxState.ts
 msgid "Conta"
 msgstr "Cuenta"
+
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Conta a última mensagem do cliente ou da equipe. Conferido no lançamento."
+msgstr "Cuenta el último mensaje del cliente o del equipo. Se verifica al lanzar."
 
 #: src/lib/metaConnect.ts
 msgid "Conta conectada com sucesso."
@@ -13038,6 +13058,7 @@ msgstr "Diaria"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/campaigns/steps/NoContactDaysField.tsx
 #: src/lib/agendaConfigForms.ts
 msgid "dias"
 msgstr "días"
@@ -13065,6 +13086,10 @@ msgstr "días extra"
 #: src/lib/vocab.ts
 msgid "Dias fechados e horários especiais, da organização ou de um recurso"
 msgstr "Días cerrados y horarios especiales, de la organización o de un recurso"
+
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Dias sem contato"
+msgstr "Días sin contacto"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Dias úteis"
@@ -19693,6 +19718,10 @@ msgstr "Inicio (h)"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Início (vazio = ao lançar)"
 msgstr "Inicio (vacío = al lanzar)"
+
+#: src/lib/apiRegistry.ts
+msgid "Início agendado do rascunho (ms); com noContactForDays, a referência do corte vira max(agora, este valor)"
+msgstr "Inicio programado del borrador (ms); con noContactForDays, la referencia del corte pasa a ser max(ahora, este valor)"
 
 #: src/lib/attendantConfig.ts
 #: src/lib/attendantConfig.ts
@@ -34411,6 +34440,10 @@ msgstr "sin contacto"
 msgid "Sem contato"
 msgstr "Sin contacto"
 
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Sem contato há pelo menos"
+msgstr "Sin contacto desde hace al menos"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
 msgstr "sin conversación en la bandeja de entrada"
@@ -34702,6 +34735,18 @@ msgstr "Sin responsable: solo administradores y gerentes sacan contactos."
 #: src/lib/memberScopeUi.ts
 msgid "Sem responsável: só administradores e gerentes veem as conversas deste número."
 msgstr "Sin responsable: solo los administradores y gerentes ven las conversaciones de este número."
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dia"
+msgstr "Sin respuesta del cliente hace {daysSinceActivity} día"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dias"
+msgstr "Sin respuesta del cliente hace {daysSinceActivity} días"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há menos de 1 dia"
+msgstr "Sin respuesta del cliente hace menos de 1 día"
 
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Sem resumo"
@@ -37873,6 +37918,18 @@ msgstr "Última actividad antes de"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Última atividade depois de"
 msgstr "Última actividad después de"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dia"
+msgstr "Última actividad hace {daysSinceActivity} día"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dias"
+msgstr "Última actividad hace {daysSinceActivity} días"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há menos de 1 dia"
+msgstr "Última actividad hace menos de 1 día"
 
 #: src/components/CreateViewModal.tsx
 msgid "Última atualização"

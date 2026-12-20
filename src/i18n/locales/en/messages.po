@@ -2812,6 +2812,10 @@ msgstr "1 second"
 msgid "1-10 funcionários"
 msgstr "1-10 employees"
 
+#: src/lib/apiRegistry.ts
+msgid "1-365: sem contato há pelo menos N dias (última mensagem do cliente ou da equipe). Corte fixo no lançamento (ou no início agendado, se for depois); quem falar depois do lançamento não sai do público"
+msgstr "1-365: no contact for at least N days (last message from the customer or the team). The cutoff is fixed at launch (or at the scheduled start, if later); anyone who writes after launch is not removed from the audience"
+
 #: src/pages/TermsPage.tsx
 msgid "1. Objeto e fornecedor"
 msgstr "1. Purpose and provider"
@@ -8870,6 +8874,18 @@ msgstr "Of course, Rafael! So I can help you better: are you thinking of financi
 msgid "Cliente"
 msgstr "Customer"
 
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dia"
+msgstr "Customer waiting for {daysSinceActivity} day"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dias"
+msgstr "Customer waiting for {daysSinceActivity} days"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há menos de 1 dia"
+msgstr "Customer waiting for less than a day"
+
 #: src/lib/customerNoticeUi.ts
 msgid "Cliente avisado pelo {canal} ({ev}) em {when}"
 msgstr "Customer notified via {canal} ({ev}) on {when}"
@@ -10246,6 +10262,10 @@ msgstr "Custom consulting"
 #: src/lib/inboxState.ts
 msgid "Conta"
 msgstr "Account"
+
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Conta a última mensagem do cliente ou da equipe. Conferido no lançamento."
+msgstr "Counts the last message from the customer or the team. Checked at launch."
 
 #: src/lib/metaConnect.ts
 msgid "Conta conectada com sucesso."
@@ -13038,6 +13058,7 @@ msgstr "Daily"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/campaigns/steps/NoContactDaysField.tsx
 #: src/lib/agendaConfigForms.ts
 msgid "dias"
 msgstr "days"
@@ -13065,6 +13086,10 @@ msgstr "extra days"
 #: src/lib/vocab.ts
 msgid "Dias fechados e horários especiais, da organização ou de um recurso"
 msgstr "Closed days and special hours, for the organization or a resource"
+
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Dias sem contato"
+msgstr "Days without contact"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Dias úteis"
@@ -19693,6 +19718,10 @@ msgstr "Start (h)"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Início (vazio = ao lançar)"
 msgstr "Start (empty = on launch)"
+
+#: src/lib/apiRegistry.ts
+msgid "Início agendado do rascunho (ms); com noContactForDays, a referência do corte vira max(agora, este valor)"
+msgstr "Scheduled start of the draft (ms); with noContactForDays, the cutoff reference becomes max(now, this value)"
 
 #: src/lib/attendantConfig.ts
 #: src/lib/attendantConfig.ts
@@ -34411,6 +34440,10 @@ msgstr "no contact"
 msgid "Sem contato"
 msgstr "No contact"
 
+#: src/components/campaigns/steps/NoContactDaysField.tsx
+msgid "Sem contato há pelo menos"
+msgstr "No contact for at least"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
 msgstr "no conversation in inbox"
@@ -34702,6 +34735,18 @@ msgstr "No owner: only admins and managers can remove contacts."
 #: src/lib/memberScopeUi.ts
 msgid "Sem responsável: só administradores e gerentes veem as conversas deste número."
 msgstr "No owner: only admins and managers see conversations for this number."
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dia"
+msgstr "No reply from the customer for {daysSinceActivity} day"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dias"
+msgstr "No reply from the customer for {daysSinceActivity} days"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há menos de 1 dia"
+msgstr "No reply from the customer for less than a day"
 
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Sem resumo"
@@ -37873,6 +37918,18 @@ msgstr "Last activity before"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Última atividade depois de"
 msgstr "Last activity after"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dia"
+msgstr "Last activity {daysSinceActivity} day ago"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dias"
+msgstr "Last activity {daysSinceActivity} days ago"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há menos de 1 dia"
+msgstr "Last activity less than a day ago"
 
 #: src/components/CreateViewModal.tsx
 msgid "Última atualização"
