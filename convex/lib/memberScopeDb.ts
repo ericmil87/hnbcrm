@@ -385,6 +385,8 @@ export async function listScopedLeads(
     boardId?: Id<"boards">;
     archived: boolean | "any";
     limit: number;
+    /** Opcional: `capped` vira true se alguma fonte devolveu `limit` linhas (pode haver mais). Só leitura de aviso. */
+    report?: { capped: boolean };
   },
 ): Promise<Doc<"leads">[]> {
   const { organizationId, boardId, archived, limit } = opts;
@@ -425,6 +427,7 @@ export async function listScopedLeads(
     .order("desc")
     .take(limit);
   const [channelRows, assignedRows] = await Promise.all([byChannel, byAssigned]);
+  if (opts.report && (assignedRows.length >= limit || channelRows.some((rows) => rows.length >= limit))) opts.report.capped = true;
   const seen = new Set<string>();
   const out: Doc<"leads">[] = [];
   for (const l of [...channelRows.flat(), ...assignedRows]) {

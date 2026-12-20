@@ -42,7 +42,9 @@ const ALLOWED: Record<string, string> = {
 };
 
 /** Leem e repassam os carimbos (serialização), sem gravar no lead. Vazio no PR-B (sem leitores). */
-const READ_ONLY: Record<string, string> = {};
+const READ_ONLY: Record<string, string> = {
+  "openapiSpec.ts": "documentação OpenAPI do Lead (PR-E): só nomeia os carimbos no schema, não grava nada",
+};
 
 
 /**
@@ -313,6 +315,18 @@ describe("porta única dos carimbos de contato", () => {
       const abs = path.join(CONVEX_DIR, r);
       expect(files.includes(abs), r).toBe(true);
       expect(findCallsWithoutContact(readFileSync(abs, "utf8"), r).length, `${r}: ${why}`).toBeGreaterThan(0);
+    }
+  });
+
+  test("exceção de READ_ONLY ainda existe e ainda cita um carimbo (senão apague a entrada)", () => {
+    for (const [r, why] of Object.entries(READ_ONLY)) {
+      const abs = path.join(CONVEX_DIR, r);
+      expect(files.includes(abs), `${r}: arquivo não existe mais`).toBe(true);
+      const src = readFileSync(abs, "utf8");
+      expect(
+        FIELDS.some((f) => src.includes(f)),
+        `${r}: não cita mais nenhum carimbo, a exceção está obsoleta (${why})`
+      ).toBe(true);
     }
   });
 

@@ -662,9 +662,11 @@ Universal lead capture from a site/form. Creates lead + optional contact + optio
 #### GET /api/v1/leads
 List leads for the organization with cursor-based pagination.
 
-**Query params:** boardId, stageId, assignedTo, limit, cursor, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**)
+**Query params:** boardId, stageId, assignedTo, contactId, limit, cursor, noTeamContactForDays, updatedSince (all optional; updatedSince = incremental sync, see **Incremental sync**)
 
-**Response:** \`{ leads: [...], nextCursor, hasMore }\`
+**noTeamContactForDays** (integer 1..365): only active leads in OPEN stages (won/lost excluded) with no message from the team (human or AI) for at least N days, including customers who wrote and never got an answer; leads with no messages at all are excluded. Requires boardId or stageId. Single capped page (50 per stage, 200 total): no cursor, \`hasMore\` is always false and \`truncated: true\` (plus \`truncatedStageIds\`) says leads were left out. Not combinable with cursor, updatedSince, assignedTo or contactId (400); an invalid N is a 400.
+
+**Response:** \`{ leads: [...], nextCursor, hasMore }\` (with noTeamContactForDays also \`truncated\`, \`truncatedStageIds\` and \`readCapped\`: true when the read itself did not cover everything, for a portfolio-scoped key that hit the read cap or a board with more than 50 stages / 30 open ones, so late leads may have gone unread; the 50-per-stage and 200-total cuts only set \`truncated\`). Each lead carries the contact stamps (epoch ms, all optional): \`lastCustomerMessageAt\`, \`lastHumanMessageAt\`, \`lastAiMessageAt\`, \`lastTeamContactAt\` (max of human and AI: the measure of the filter) and \`lastAutomatedMessageAt\` (campaigns/welcome/agenda: never counts as team contact). Lead webhook payloads stay minimal and do NOT include the stamps: read them through the API.
 
 #### GET /api/v1/leads/get
 Get a single lead.
@@ -1550,6 +1552,7 @@ List leads with optional filters.
 - **stageId** (string, optional): Filter by stage
 - **assignedTo** (string, optional): Filter by assigned team member
 - **contactId** (string, optional): Only the leads of this contact
+- **noTeamContactForDays** (integer 1-365, optional): Only leads with no message from the team (human or AI) for at least N days, including customers who wrote and never got an answer; requires boardId or stageId; leads with no messages at all are excluded. Open stages only; one capped page (\`truncated\` tells when leads were left out)
 - **updatedSince** (number | string, optional): Incremental sync — only records changed from this instant (ms or ISO; a date alone = 00:00 in the org timezone), ascending, raw records; not combinable with the other filters; use the answer's \`syncedUntil\` as the next value
 
 #### crm_get_lead

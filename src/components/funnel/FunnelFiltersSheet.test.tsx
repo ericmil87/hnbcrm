@@ -60,6 +60,30 @@ describe("FunnelFiltersSheet", () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
+  it("mostra o prazo sem contato nosso e grava na hora", () => {
+    const props = setup();
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "7" } });
+    expect(props.onFiltersChange).toHaveBeenCalledWith({ semContato: "7" });
+  });
+
+  it("resetSignal fecha o prazo livre aberto e vazio (Limpar filtros)", () => {
+    const base: FunnelFiltersSheetProps = {
+      open: true,
+      onClose: vi.fn(),
+      filters: DEFAULT_FUNNEL_FILTERS,
+      onFiltersChange: vi.fn(),
+      ownerOptions: owners,
+      unitOptions: null,
+      activeCount: 0,
+      onClear: vi.fn(),
+    };
+    const { rerender } = render(<FunnelFiltersSheet {...base} resetSignal={0} />);
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "custom" } });
+    expect(screen.getByLabelText("Dias sem contato nosso")).toBeInTheDocument();
+    rerender(<FunnelFiltersSheet {...base} resetSignal={1} />);
+    expect(screen.queryByLabelText("Dias sem contato nosso")).not.toBeInTheDocument();
+  });
+
   it("fechada não renderiza nada", () => {
     setup({ open: false });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

@@ -54,6 +54,8 @@ import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
+import { isValidAttentionNow, NOW_INVALID } from "./attentionNoContact";
+import { assertValidNoTeamContactDays, listNoTeamContactLeadsForFunnel } from "./lib/noContactFunnel";
 
 /** Carteira por responsável: teto de leitura da lista do membro restrito (por fonte do índice). */
 const SCOPED_GET_LEADS_MAX = 1000;
@@ -191,6 +193,50 @@ export const getLeads = query({
           .take(limit);
 
     return await withLeadRelations(ctx, rows.reverse());
+  },
+});
+
+/**
+ * Funil › filtro "sem contato nosso há N dias" (PR-E). Query À PARTE de `getLeads` (que devolve um
+ * array puro; mudar o retorno quebraria os bundles antigos do PWA). Mesma forma de lead de `getLeads`
+ * (com contato/etapa/responsável), ordem de criação ascendente. Só etapas abertas; sem arquivados;
+ * lead sem mensagem não entra. Contas por transação e carteira do restrito: `lib/noContactFunnel.ts`.
+ * `now` vem do cliente, hora cheia (query não lê relógio): `isValidAttentionNow`.
+ * Teto: 50 leads por etapa e 200 no total; `truncated` = a UI mostra "N+".
+ */
+export const getLeadsWithoutTeamContact = query({
+  args: {
+    organizationId: v.id("organizations"),
+    boardId: v.optional(v.id("boards")),
+    stageId: v.optional(v.id("stages")),
+    noTeamContactForDays: v.number(),
+    now: v.number(),
+  },
+  returns: v.object({
+    leads: v.any(),
+    truncated: v.boolean(),
+    truncatedStageIds: v.array(v.id("stages")),
+    // A leitura não cobriu tudo (teto do restrito ou funil grande demais); não acende com o corte de 50/200.
+    readCapped: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const me = await requirePermission(ctx, args.organizationId, "leads", "view_own");
+    const scope = await loadMemberScope(ctx, me);
+    assertValidNoTeamContactDays(args.noTeamContactForDays);
+    if (!isValidAttentionNow(args.now)) throw new ConvexError(NOW_INVALID);
+    const res = await listNoTeamContactLeadsForFunnel(ctx, scope, {
+      organizationId: args.organizationId,
+      boardId: args.boardId,
+      stageId: args.stageId,
+      days: args.noTeamContactForDays,
+      now: args.now,
+    });
+    return {
+      leads: await withLeadRelations(ctx, res.leads),
+      truncated: res.truncated,
+      truncatedStageIds: res.truncatedStageIds,
+      readCapped: res.readCapped,
+    };
   },
 });
 
@@ -1108,12 +1154,39 @@ export const internalGetLeads = internalQuery({
     actorMemberId: v.optional(v.id("teamMembers")),
     // Sincronização incremental (frente M): documentos com `updatedAt >= updatedSince`, em ordem crescente, cursor próprio.
     updatedSince: v.optional(v.number()),
+    // PR-E: "sem contato nosso há N dias" (exige funil/etapa). `now` = hora cheia calculada pela rota.
+    noTeamContactForDays: v.optional(v.number()),
+    now: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
     const limit = Math.min(args.limit ?? 200, 500);
     const cursor = parseCursor(args.cursor);
     const scope = await restActorScope(ctx, args.organizationId, args.actorMemberId);
+    if (args.noTeamContactForDays !== undefined) {
+      assertValidNoTeamContactDays(args.noTeamContactForDays);
+      if (args.now === undefined || !isValidAttentionNow(args.now)) throw new ConvexError(NOW_INVALID);
+      if (args.cursor !== undefined || args.updatedSince !== undefined || args.contactId || args.assignedTo) {
+        throw new ConvexError("noTeamContactForDays não combina com cursor, updatedSince, contactId nem assignedTo");
+      }
+      const res = await listNoTeamContactLeadsForFunnel(ctx, scope, {
+        organizationId: args.organizationId,
+        boardId: args.boardId,
+        stageId: args.stageId,
+        days: args.noTeamContactForDays,
+        now: args.now,
+        limit,
+      });
+      // Sem paginação: um corte único (≤ 200) avisado por `truncated`; `hasMore` fica false para os laços de página.
+      return {
+        leads: await withLeadRelations(ctx, res.leads),
+        nextCursor: null,
+        hasMore: false,
+        truncated: res.truncated,
+        truncatedStageIds: res.truncatedStageIds,
+        readCapped: res.readCapped,
+      };
+    }
     if (args.updatedSince !== undefined) {
       const sync = decodeSyncCursor(args.cursor);
       if (sync === "invalid") throw new ConvexError("cursor inválido para updatedSince: use o nextCursor da resposta anterior");

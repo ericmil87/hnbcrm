@@ -1222,6 +1222,10 @@ msgstr "{leadCount} lead · {totalLabel}"
 msgid "{leadCount} leads · {totalLabel}"
 msgstr "{leadCount} leads · {totalLabel}"
 
+#: src/components/funnel/StageColumn.tsx
+msgid "{leadCount}+ leads · {totalLabel}+"
+msgstr "{leadCount}+ leads · {totalLabel}+"
+
 #: src/components/developers/ResponseViewer.tsx
 msgid "{lineCount} linhas"
 msgstr "{lineCount} líneas"
@@ -3770,6 +3774,10 @@ msgstr "La lista de lo que los clientes preguntaron y la IA no sabía, para que 
 msgid "A lista é longa e só parte dela cabe aqui."
 msgstr "La lista es larga y solo una parte cabe aquí."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez."
+msgstr "La lista está incompleta: hay más leads sin contacto nuestro de los que caben aquí. Usa un plazo mayor para ver menos leads cada vez."
+
 #: src/lib/agendaExceptionsCopy.ts
 msgid "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas."
 msgstr "La lista muestra solo parte de las excepciones: puede haber otras líneas del mismo tipo en este día, y todas se quitan juntas."
@@ -3777,6 +3785,10 @@ msgstr "La lista muestra solo parte de las excepciones: puede haber otras línea
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo."
 msgstr "La lista no cubre todas las etapas ni todos los leads. Abre el embudo para verlo todo."
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "A lista pode estar incompleta: nem todos os leads foram verificados."
+msgstr "La lista puede estar incompleta: no se verificaron todos los leads."
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
@@ -10049,6 +10061,10 @@ msgstr "Configura el webhook con la URL de callback y el Verify Token de arriba,
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Configura tu Base URL y API Key, selecciona un endpoint y envía solicitudes, todo directo desde el navegador."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Confira a data e a hora do aparelho para usar o filtro sem contato."
+msgstr "Revisa la fecha y la hora del dispositivo para usar el filtro de sin contacto."
+
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Confira a data e a hora do aparelho."
 msgstr "Revisa la fecha y la hora del dispositivo."
@@ -13121,9 +13137,17 @@ msgstr "días extra"
 msgid "Dias fechados e horários especiais, da organização ou de um recurso"
 msgstr "Días cerrados y horarios especiales, de la organización o de un recurso"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "dias ou mais (1 a 365)"
+msgstr "días o más (1 a 365)"
+
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Dias sem contato"
 msgstr "Días sin contacto"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Dias sem contato nosso"
+msgstr "Días sin contacto nuestro"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Dias úteis"
@@ -17357,6 +17381,10 @@ msgstr "Filtrar por prioridad"
 msgid "Filtrar por responsável"
 msgstr "Filtrar por responsable"
 
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por sem contato nosso"
+msgstr "Filtrar por sin contacto nuestro"
+
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
@@ -18518,6 +18546,10 @@ msgstr "hace {hours} h"
 #: src/lib/groupDisplay.ts
 msgid "há {minutes} min"
 msgstr "hace {minutes} min"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Há {n} dias ou mais"
+msgstr "{n} días o más"
 
 #: src/lib/agendaFutureAccept.ts
 msgid "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
@@ -25507,6 +25539,22 @@ msgstr "Ningún lead superó el plazo en la etapa con aviso activado."
 msgid "Nenhum lead passou do prazo nas {stages} etapas com aviso ligado."
 msgstr "Ningún lead superó el plazo en las {stages} etapas con aviso activado."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há {days} dias com os filtros atuais"
+msgstr "Ningún lead sin contacto nuestro hace {days} días con los filtros actuales"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há {days} dias neste funil"
+msgstr "Ningún lead sin contacto nuestro hace {days} días en este embudo"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há 1 dia com os filtros atuais"
+msgstr "Ningún lead sin contacto nuestro hace 1 día con los filtros actuales"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há 1 dia neste funil"
+msgstr "Ningún lead sin contacto nuestro hace 1 día en este embudo"
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead vinculado"
 msgstr "Ningún lead vinculado"
@@ -27318,6 +27366,10 @@ msgstr "El cierre de “'{escopo}'” sigue vigente este día."
 msgid "O fechamento não terminou por inteiro. Confira a fila de pendências."
 msgstr "El cierre no terminó por completo. Revisa la fila de pendientes."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "O filtro de sem contato nosso não vale para leads arquivados."
+msgstr "El filtro de sin contacto nuestro no se aplica a leads archivados."
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "O fim deve ser depois do início."
 msgstr "El fin debe ser posterior al inicio."
@@ -29016,6 +29068,10 @@ msgstr "Otro motivo"
 #: src/components/groups/posts/StepTargets.tsx
 msgid "outro número já escolhido"
 msgstr "otro número ya elegido"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Outro prazo…"
+msgstr "Otro plazo…"
 
 #: src/components/inbox/central/centralMeta.ts
 msgid "outro responsável"
@@ -31545,6 +31601,10 @@ msgstr "Cualquier mes"
 msgid "Qualquer pessoa"
 msgstr "Cualquier persona"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Qualquer prazo"
+msgstr "Cualquier plazo"
+
 #: src/components/CreateViewModal.tsx
 msgid "Qualquer prioridade"
 msgstr "Cualquier prioridad"
@@ -32917,6 +32977,10 @@ msgstr "Quitar etiqueta {tag}"
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Remover exceção"
 msgstr "Quitar excepción"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Remover filtro de sem contato"
+msgstr "Quitar filtro de sin contacto"
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Remover horário '{n}'"
@@ -34539,9 +34603,21 @@ msgstr "Sin contacto"
 msgid "Sem contato há pelo menos"
 msgstr "Sin contacto desde hace al menos"
 
+#: src/components/funnel/FunnelFiltersSheet.tsx
+msgid "Sem contato nosso"
+msgstr "Sin contacto nuestro"
+
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há {days} d"
 msgstr "Sin contacto nuestro hace {days} d"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há {days} dias"
+msgstr "Sin contacto nuestro hace {days} días"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há 1 dia"
+msgstr "Sin contacto nuestro hace 1 día"
 
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há menos de 1 dia"
@@ -35511,6 +35587,10 @@ msgstr "Solo clasificar activado. La IA clasifica y mueve de etapa; el equipo re
 msgid "só com a gente"
 msgstr "solo con nosotros"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Só contam leads em etapas abertas, com ao menos uma mensagem trocada."
+msgstr "Solo cuentan leads en etapas abiertas con al menos un mensaje intercambiado."
+
 #: src/lib/privateContactsUi.ts
 msgid "Só conversas com uma pessoa, no WhatsApp, no Instagram ou no Messenger, podem sair do CRM. Grupos e outros canais ficam de fora."
 msgstr "Solo las conversaciones con una persona, en WhatsApp, Instagram o Messenger, pueden salir del CRM. Los grupos y otros canales quedan fuera."
@@ -35534,6 +35614,10 @@ msgstr "Solo los equipos que yo elija"
 #: src/lib/agendaFutureAccept.ts
 msgid "Só funcionam com {name} e deixam de poder ser marcados: {services}."
 msgstr "Solo funcionan con {name} y dejan de poder agendarse: {services}."
+
+#: src/lib/apiRegistry.ts
+msgid "Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias (1 a 365), incluindo clientes que escreveram e nunca foram respondidos. Exige boardId ou stageId; uma página com teto (truncated avisa o corte), sem cursor"
+msgstr "Solo leads en etapas abiertas sin mensaje del equipo (persona o IA) desde hace al menos N días (1 a 365), incluidos los clientes que escribieron y nunca recibieron respuesta. Requiere boardId o stageId; una página con tope (truncated avisa del corte), sin cursor"
 
 #: src/components/inbox/ConversationLanguageChip.tsx
 msgid "Só neste aparelho."

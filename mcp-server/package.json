@@ -1,6 +1,6 @@
 {
   "name": "hnbcrm-mcp",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "mcpName": "io.github.ericmil87/hnbcrm",
   "description": "MCP server for HNBCRM — 117 tools to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns and WhatsApp groups via AI agents",
   "type": "module",

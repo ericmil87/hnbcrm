@@ -89,6 +89,13 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .union([z.number(), z.string()])
         .optional()
         .describe("Incremental sync: only records changed from this instant (epoch ms or ISO 8601; a date alone = 00:00 of that day in the org timezone), ascending by updatedAt; not combinable with the other filters. The answer has syncedUntil: once hasMore is false, use it as the next updatedSince. At-least-once: dedupe by _id"),
+      noTeamContactForDays: z
+        .number()
+        .int()
+        .min(1)
+        .max(365)
+        .optional()
+        .describe("Only leads with no message from the team (human or AI) for at least N days, including customers who wrote and never got an answer; requires boardId or stageId; leads with no messages at all are excluded. Open stages only; a single capped page (no cursor; the answer has truncated: true when more exist, and readCapped: true when the read itself did not cover every lead, so the list may be incomplete); not combinable with cursor, updatedSince, assignedTo or contactId"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },
@@ -101,6 +108,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
       if (args.stageId) params.stageId = args.stageId;
       if (args.assignedTo) params.assignedTo = args.assignedTo;
       if (args.updatedSince !== undefined && args.updatedSince !== "") params.updatedSince = String(args.updatedSince);
+      if (args.noTeamContactForDays !== undefined) params.noTeamContactForDays = String(args.noTeamContactForDays);
       const result = await client.get("/api/v1/leads", params);
       return {
         content: [{ type: "text", text: JSON.stringify(result, null, 2) }],

@@ -3,6 +3,7 @@ import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
 import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
+import { NoContactFilterField } from "./NoContactFilterField";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import {
   PRIORITY_FILTER_OPTIONS,
@@ -23,11 +24,13 @@ export interface FunnelFiltersSheetProps {
   /** Filtros da folha ativos agora (habilita o "Limpar filtros"). */
   activeCount: number;
   onClear: () => void;
+  /** Muda a cada "Limpar filtros" (fecha o prazo livre do filtro sem contato). */
+  resetSignal?: number;
 }
 
 /**
- * Folha "Filtros" do Funil no celular: prioridade, temperatura, responsável e
- * unidade. Cada mudança grava na URL na hora; "Pronto" só fecha.
+ * Folha "Filtros" do Funil no celular: prioridade, temperatura, responsável,
+ * unidade e prazo sem contato nosso. Cada mudança grava na URL na hora; "Pronto" só fecha.
  */
 export function FunnelFiltersSheet({
   open,
@@ -39,6 +42,7 @@ export function FunnelFiltersSheet({
   unitOptions,
   activeCount,
   onClear,
+  resetSignal,
 }: FunnelFiltersSheetProps) {
   return (
     <Modal open={open} onClose={onClose} title={t`Filtros`}>
@@ -77,6 +81,13 @@ export function FunnelFiltersSheet({
             options={unitOptions}
           />
         )}
+
+        <NoContactFilterField
+          label={t`Sem contato nosso`}
+          resetSignal={resetSignal}
+          value={filters.semContato}
+          onValueChange={(semContato) => onFiltersChange({ semContato })}
+        />
 
         <div className="flex items-center gap-2 pt-2">
           <Button type="button" variant="ghost" size="lg" className="flex-1" disabled={activeCount === 0} onClick={onClear}>

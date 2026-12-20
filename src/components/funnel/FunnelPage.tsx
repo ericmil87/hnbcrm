@@ -41,7 +41,18 @@ import {
   showFunnelNumberFilter,
 } from "@/lib/memberScopeUi";
 import { assignableMembers } from "@/lib/teamMembers";
-import { defaultSortOrder, filterLeads, normalizeFunnelFilters, sortLeads, type SortOrder } from "@/lib/funnelFilters";
+import {
+  activeFilterCount,
+  defaultSortOrder,
+  filterLeads,
+  noContactDaysOf,
+  normalizeFunnelFilters,
+  sortLeads,
+  type SortOrder,
+} from "@/lib/funnelFilters";
+import { filterByChannel, funnelLeadSource } from "@/lib/funnelLeadSource";
+import { NO_CONTACT_NOW_STEP_MS } from "@/lib/noContactAttention";
+import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
@@ -58,6 +69,12 @@ import { AddStageColumn } from "./AddStageColumn";
 import { LeadDeepLinkResolver } from "./LeadDeepLinkResolver";
 import { FunnelToolbar } from "./FunnelToolbar";
 import { FunnelCapNotice } from "./FunnelCapNotice";
+import {
+  NoContactArchivedNotice,
+  NoContactEmptyState,
+  NoContactClockNotice,
+  NoContactTruncatedNotice,
+} from "./NoContactFilterField";
 import { FunnelDialogs, type FunnelDialog, type PendingClose } from "./FunnelDialogs";
 import { useFunnelBulkActions } from "./useFunnelBulkActions";
 import { track } from "@/lib/analytics";
@@ -174,31 +191,67 @@ export function FunnelPage() {
     selectedBoardId ? { boardId: selectedBoardId } : "skip"
   );
   // Mesmos args na assinatura e no optimistic update (senão o arrastar não acha a query).
-  const leadsQueryArgs = selectedBoardId
-    ? { organizationId, boardId: selectedBoardId, archivedOnly: showArchived, ...numberArgs }
-    : null;
-  const leads = useQuery(api.leads.getLeads, leadsQueryArgs ?? "skip");
+  // Filtro "Sem contato nosso há N dias": lista própria vinda do servidor (`funnelLeadSource` decide a
+  // consulta; arquivados e relógio inválido caem em `getLeads`, com aviso).
+  const noContactNow = useRoundedNow(NO_CONTACT_NOW_STEP_MS);
+  const source = funnelLeadSource({
+    organizationId,
+    boardId: selectedBoardId,
+    days: noContactDaysOf(filters),
+    showArchived,
+    now: noContactNow,
+    numberArgs,
+  });
+  // Mesmos args na assinatura e no optimistic update (senão o arrastar não acha a query).
+  const leadsQueryArgs = source.leadsArgs;
+  const noContactArgs = source.noContactArgs;
+  const noContactDays = source.useNoContact ? noContactDaysOf(filters) : null;
+  const noContactResult = useQuery(api.leads.getLeadsWithoutTeamContact, noContactArgs ?? "skip");
+  const allLeads = useQuery(api.leads.getLeads, source.useNoContact ? "skip" : (leadsQueryArgs ?? "skip"));
+  // A consulta do filtro não recebe o número: o corte por número é feito aqui.
+  const leads = (
+    source.useNoContact
+      ? filterByChannel(noContactResult?.leads as Array<{ channelConfigId?: string }> | undefined, numberArgs.channelConfigId)
+      : allLeads
+  ) as typeof allLeads;
+  const truncatedStageIds = new Set<string>(noContactDays !== null ? (noContactResult?.truncatedStageIds ?? []) : []);
 
   // Teto do getLeads: avisa quando a lista bateu no limite e a contagem do funil diz que há mais.
-  const capNotice = funnelCapNotice({
-    loaded: leads?.length,
-    counts: leadCounts?.find((b) => b.boardId === selectedBoardId),
-    showArchived,
-  });
+  const capNotice =
+    noContactDays !== null
+      ? null
+      : funnelCapNotice({
+          loaded: leads?.length,
+          counts: leadCounts?.find((b) => b.boardId === selectedBoardId),
+          showArchived,
+        });
 
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage).withOptimisticUpdate(
     (localStore, args) => {
       if (!leadsQueryArgs) return;
       const queryArgs = leadsQueryArgs;
       const existing = localStore.getQuery(api.leads.getLeads, queryArgs);
-      if (!existing) return;
-      localStore.setQuery(
-        api.leads.getLeads,
-        queryArgs,
-        existing.map((lead) =>
-          lead._id === args.leadId ? { ...lead, stageId: args.stageId } : lead
-        )
-      );
+      if (existing) {
+        localStore.setQuery(
+          api.leads.getLeads,
+          queryArgs,
+          existing.map((lead) =>
+            lead._id === args.leadId ? { ...lead, stageId: args.stageId } : lead
+          )
+        );
+      }
+      // Mesma lista no filtro "sem contato": o card muda de coluna na hora.
+      if (noContactArgs) {
+        const sem = localStore.getQuery(api.leads.getLeadsWithoutTeamContact, noContactArgs);
+        if (sem) {
+          localStore.setQuery(api.leads.getLeadsWithoutTeamContact, noContactArgs, {
+            ...sem,
+            leads: (sem.leads as typeof allLeads & unknown[]).map((lead) =>
+              lead._id === args.leadId ? { ...lead, stageId: args.stageId } : lead
+            ),
+          });
+        }
+      }
     }
   );
   const updateStage = useMutation(api.boards.updateStage);
@@ -350,6 +403,12 @@ export function FunnelPage() {
   );
 
   const selectedBoard = boards?.find((b) => b._id === selectedBoardId);
+  const noContactLoaded = noContactDays !== null && noContactResult !== undefined;
+  // `readCapped`: a leitura do servidor não cobriu tudo (carteira grande ou etapas demais).
+  const noContactReadCapped = noContactLoaded && noContactResult.readCapped;
+  const noContactTruncated = noContactLoaded && (noContactResult.truncated || noContactReadCapped);
+  // Lista vazia só afirma "nenhum lead" quando o servidor não cortou nada; cortada, fica só o aviso.
+  const noContactEmpty = noContactLoaded && filteredLeads.length === 0;
   const draggedLead = leads?.find((l) => l._id === draggedLeadId);
 
   if (!boards) {
@@ -424,9 +483,15 @@ export function FunnelPage() {
         />
 
         {capNotice && <FunnelCapNotice notice={capNotice} />}
+        {noContactTruncated && <NoContactTruncatedNotice readCapped={noContactReadCapped} />}
+        {source.clockNotice && <NoContactClockNotice />}
+        {source.archivedNotice && <NoContactArchivedNotice />}
+        {noContactEmpty && !noContactTruncated && noContactDays !== null && (
+          <NoContactEmptyState days={noContactDays} withOtherFilters={activeFilterCount(filters) > 1} />
+        )}
 
         {/* Kanban Board */}
-        {stages && viewMode === "board" && (
+        {stages && viewMode === "board" && !noContactEmpty && (
           <div className="flex-1 overflow-x-auto">
             <div
               className={cn(
@@ -457,6 +522,7 @@ export function FunnelPage() {
                       isDragActive={draggedLeadId !== null}
                       justDraggedRef={justDraggedRef}
                       cardPrefs={cardPrefs}
+                      countCapped={truncatedStageIds.has(stage._id)}
                       stages={stages}
                       onMoveLead={(leadId, stageId) => requestMove(leadId, stageId, { reveal: true, via: "button" })}
                       highlightedLeadId={highlightedLeadId}
@@ -518,7 +584,7 @@ export function FunnelPage() {
         )}
 
         {/* List view */}
-        {viewMode === "list" && (
+        {viewMode === "list" && !noContactEmpty && (
           <div className="flex-1 overflow-y-auto pb-24">
             <LeadsListView
               leads={sortedLeads}

@@ -2,7 +2,7 @@ import { Info } from "lucide-react";
 import type { FunnelCapNotice as FunnelCapNoticeData } from "@/lib/funnelCap";
 
 interface FunnelCapNoticeProps {
-  notice: FunnelCapNoticeData;
+  notice: Pick<FunnelCapNoticeData, "text">;
 }
 
 /** Aviso discreto de que o funil tem mais leads do que a tela carrega (os mais antigos ficam fora). */
