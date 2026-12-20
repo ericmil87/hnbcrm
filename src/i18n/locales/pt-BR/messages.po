@@ -35531,6 +35531,10 @@ msgstr "Só equipamentos que eu escolher"
 msgid "Só funcionam com {name} e deixam de poder ser marcados: {services}."
 msgstr "Só funcionam com {name} e deixam de poder ser marcados: {services}."
 
+#: src/lib/apiRegistry.ts
+msgid "Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias (1 a 365), incluindo clientes que escreveram e nunca foram respondidos. Exige boardId ou stageId; uma página com teto (truncated avisa o corte), sem cursor"
+msgstr "Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias (1 a 365), incluindo clientes que escreveram e nunca foram respondidos. Exige boardId ou stageId; uma página com teto (truncated avisa o corte), sem cursor"
+
 #: src/components/inbox/ConversationLanguageChip.tsx
 msgid "Só neste aparelho."
 msgstr "Só neste aparelho."

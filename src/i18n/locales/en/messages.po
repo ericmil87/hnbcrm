@@ -35531,6 +35531,10 @@ msgstr "Only equipment I choose"
 msgid "Só funcionam com {name} e deixam de poder ser marcados: {services}."
 msgstr "They only work with {name} and can no longer be booked: {services}."
 
+#: src/lib/apiRegistry.ts
+msgid "Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias (1 a 365), incluindo clientes que escreveram e nunca foram respondidos. Exige boardId ou stageId; uma página com teto (truncated avisa o corte), sem cursor"
+msgstr "Only leads in open stages with no message from the team (person or AI) for at least N days (1 to 365), including customers who wrote and never got an answer. Requires boardId or stageId; a single capped page (truncated flags the cut), no cursor"
+
 #: src/components/inbox/ConversationLanguageChip.tsx
 msgid "Só neste aparelho."
 msgstr "This device only."

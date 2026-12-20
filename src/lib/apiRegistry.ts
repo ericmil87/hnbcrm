@@ -117,6 +117,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
       { name: "limit", type: "number", required: false, location: "query", description: t`Limite de resultados (max 500)`, default: "200" },
       { name: "cursor", type: "string", required: false, location: "query", description: t`Cursor para paginação` },
       { name: "updatedSince", type: "string", required: false, location: "query", description: t`Sincronização incremental: só o que mudou desde este instante (ms ou ISO; data sozinha = 00:00 no fuso da org), do mais antigo ao mais novo, sem os outros filtros. A resposta traz syncedUntil: use como o próximo updatedSince quando hasMore for false (entrega ao menos uma vez: deduplique por _id)` },
+      { name: "noTeamContactForDays", type: "number", required: false, location: "query", description: t`Só leads em etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias (1 a 365), incluindo clientes que escreveram e nunca foram respondidos. Exige boardId ou stageId; uma página com teto (truncated avisa o corte), sem cursor` },
     ],
     responseExample: {
       leads: [

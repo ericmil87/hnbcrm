@@ -1037,6 +1037,21 @@ http.route({
       const contactId = url.searchParams.get("contactId");
       const limit = parseLimit(url.searchParams.get("limit"), 200, 500);
       const cursor = url.searchParams.get("cursor") || undefined;
+      // Filtro "sem contato nosso há N dias" (PR-E): inteiro 1..365, exige funil/etapa, sem paginação.
+      const noContactRaw = url.searchParams.get("noTeamContactForDays");
+      let noTeamContactForDays: number | undefined;
+      if (noContactRaw !== null && noContactRaw.trim() !== "") {
+        const n = Number(noContactRaw);
+        if (!Number.isFinite(n) || !Number.isInteger(n) || Math.min(Math.max(n, 1), 365) !== n) {
+          return errorResponse("Invalid value for noTeamContactForDays: expected an integer from 1 to 365", 400);
+        }
+        if (!boardId && !stageId) return errorResponse("noTeamContactForDays requires boardId or stageId", 400);
+        const clash = ["updatedSince", "cursor", "assignedTo", "contactId"].filter((p) => url.searchParams.get(p));
+        if (clash.length > 0) {
+          return errorResponse(`noTeamContactForDays does not combine with ${clash.join(", ")}: the result is a single capped page`, 400);
+        }
+        noTeamContactForDays = n;
+      }
       const updatedSince = await syncSinceParam(ctx, apiKeyRecord.organizationId, url, "updatedSince", ["boardId", "stageId", "assignedTo", "contactId"]);
       if (updatedSince instanceof Response) return updatedSince;
       const badCursor = cursorGate(cursor, updatedSince !== undefined ? "sync" : "creation");
@@ -1054,6 +1069,10 @@ http.route({
         limit,
         cursor,
         ...(updatedSince !== undefined ? { updatedSince } : {}),
+        // `now` do relógio da ROTA, hora cheia (a query não lê relógio).
+        ...(noTeamContactForDays !== undefined
+          ? { noTeamContactForDays, now: Math.floor(Date.now() / 3_600_000) * 3_600_000 }
+          : {}),
       });
 
       return jsonResponse(syncedUntil !== undefined ? { ...(result as any), syncedUntil } : (result as any));

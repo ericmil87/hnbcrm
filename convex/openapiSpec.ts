@@ -134,7 +134,8 @@ const OPENAPI_BASE = `{
           { "name": "assignedTo", "in": "query", "schema": { "type": "string" }, "description": "Filtrar por membro responsável" },
           { "name": "contactId", "in": "query", "schema": { "type": "string" }, "description": "Só os leads deste contato" },
           { "name": "limit", "in": "query", "schema": { "type": "integer", "default": 200, "maximum": 500 }, "description": "Limite de resultados (inválido = 400)" },
-          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" }
+          { "name": "cursor", "in": "query", "schema": { "type": "string" }, "description": "Cursor para paginação (o nextCursor da resposta anterior); fora do formato = 400 invalid_cursor" },
+          { "name": "noTeamContactForDays", "in": "query", "schema": { "type": "integer", "minimum": 1, "maximum": 365 }, "description": "Só leads ativos, em etapas abertas (ganho/perda ficam de fora), sem nenhuma mensagem da equipe (pessoa ou IA) há pelo menos N dias, incluindo clientes que escreveram e nunca foram respondidos; lead sem nenhuma mensagem não entra. Exige boardId ou stageId. Devolve uma única página com teto (50 por etapa, 200 no total): sem cursor, hasMore sempre false, e truncated: true (com truncatedStageIds) quando houve corte. Não combina com cursor, updatedSince, assignedTo nem contactId (400). N fora de 1..365 ou não inteiro = 400. A conta usa a hora cheia do servidor" }
         ],
         "responses": {
           "200": {
@@ -146,7 +147,9 @@ const OPENAPI_BASE = `{
                   "properties": {
                     "leads": { "type": "array", "items": { "$ref": "#/components/schemas/Lead" } },
                     "nextCursor": { "type": "string", "nullable": true, "description": "Cursor para a próxima página (null se não houver mais)" },
-                    "hasMore": { "type": "boolean", "description": "Indica se há mais resultados" }
+                    "hasMore": { "type": "boolean", "description": "Indica se há mais resultados" },
+                    "truncated": { "type": "boolean", "description": "Só com noTeamContactForDays: houve corte (teto por etapa/total ou janela da carteira)" },
+                    "truncatedStageIds": { "type": "array", "items": { "type": "string" }, "description": "Só com noTeamContactForDays: etapas em que houve corte" }
                   }
                 }
               }
@@ -3536,7 +3539,12 @@ const OPENAPI_BASE = `{
           "customFields": { "type": "object", "additionalProperties": true, "description": "Campos personalizados" },
           "conversationStatus": { "type": "string", "enum": ["new", "active", "waiting", "closed"], "description": "Status da conversa" },
           "closedAt": { "type": "number", "description": "Timestamp de fechamento" },
-          "closedType": { "type": "string", "enum": ["won", "lost"], "description": "Tipo de fechamento" }
+          "closedType": { "type": "string", "enum": ["won", "lost"], "description": "Tipo de fechamento" },
+          "lastCustomerMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem do cliente; ausente = nunca escreveu" },
+          "lastHumanMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem de uma pessoa da equipe (app, API, celular)" },
+          "lastAiMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem da IA enviada" },
+          "lastTeamContactAt": { "type": "number", "description": "Timestamp (ms) do último contato NOSSO: o maior entre lastHumanMessageAt e lastAiMessageAt. É a medida do filtro noTeamContactForDays" },
+          "lastAutomatedMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem automática (campanha, boas-vindas, agenda); nunca conta como contato da equipe. Os cinco carimbos mudam a cada mensagem e os webhooks de lead (payload mínimo) NÃO os trazem; leia pela API" }
         }
       },
       "Contact": {
