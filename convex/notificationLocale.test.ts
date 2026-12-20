@@ -80,6 +80,8 @@ const SAMPLES: Record<CopyInput["type"], CopyInput[]> = {
   ai_followup_needs_human: [
     { type: "ai_followup_needs_human", contactName: "Ana Souza", reason: "Sem resposta" },
     { type: "ai_followup_needs_human", reason: "Sem resposta" },
+    { type: "ai_followup_needs_human", contactName: "Ana Souza", reason: "a IA pediu ajuda da equipe", askedTeam: true },
+    { type: "ai_followup_needs_human", taskTitle: "Retomar contato", reason: "a IA pediu ajuda da equipe", askedTeam: true },
   ],
   conversation_transferred: [
     { type: "conversation_transferred", kind: "assign", actorName: "Bruno", contactName: "Ana Souza" },
