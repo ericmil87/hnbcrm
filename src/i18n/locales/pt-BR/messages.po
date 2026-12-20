@@ -10009,6 +10009,10 @@ msgstr "Configurar em 3 passos"
 msgid "Configurar o agendamento"
 msgstr "Configurar o agendamento"
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Configurar o aviso nas etapas"
+msgstr "Configurar o aviso nas etapas"
+
 #: src/lib/bookingCopy.ts
 msgid "Configurar serviços"
 msgstr "Configurar serviços"
@@ -10041,7 +10045,7 @@ msgstr "Configure o webhook com a URL de callback e o Verify Token acima, assina
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 
-#: src/components/HandoffQueue.tsx
+#: src/components/handoffs/NoContactPanel.tsx
 msgid "Confira a data e a hora do aparelho."
 msgstr "Confira a data e a hora do aparelho."
 
@@ -18515,10 +18519,6 @@ msgstr "há {minutes} min"
 msgid "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
 msgstr "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
 
-#: src/components/handoffs/NoContactPanel.tsx
-msgid "Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo."
-msgstr "Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo."
-
 #: src/lib/agendaViewsCopy.ts
 msgid "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
 msgstr "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
@@ -25209,6 +25209,10 @@ msgstr "Nem robô sozinho, nem gente sozinha"
 #: src/lib/agendaViewsCopy.ts
 msgid "Nem todos os compromissos deste dia aparecem."
 msgstr "Nem todos os compromissos deste dia aparecem."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo."
+msgstr "Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo."
 
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/CalendarEventModal.tsx

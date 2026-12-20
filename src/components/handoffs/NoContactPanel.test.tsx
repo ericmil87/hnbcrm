@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { NoContactPanel, type NoContactAttentionData } from "./NoContactPanel";
+import { NoContactPanel, NoContactTabContent, type NoContactAttentionData } from "./NoContactPanel";
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 11, 20, 12);
@@ -130,6 +130,29 @@ describe("NoContactPanel", () => {
     setup(data({ groups: [], total: 0, totalTruncated: true, configuredStageCount: 0 }));
     expect(screen.queryByText("Nenhuma etapa com aviso ligado")).toBeNull();
     expect(screen.queryByText("Ninguém sem contato")).toBeNull();
-    expect(screen.getByText(/Há etapas que não foram conferidas/)).toBeInTheDocument();
+    expect(screen.getByText("Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Ir ao funil" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Configurar o aviso nas etapas" })).toBeInTheDocument();
+  });
+
+  it("o mesmo estado, sem permissão de editar etapas: só o botão de abrir o funil", () => {
+    setup(data({ groups: [], total: 0, totalTruncated: true, configuredStageCount: 0 }), false);
+    expect(screen.getByRole("button", { name: "Ir ao funil" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Configurar o aviso nas etapas" })).toBeNull();
+  });
+});
+
+describe("NoContactTabContent", () => {
+  const base = { now: NOW, canEditStages: false, onOpenLead: vi.fn(), onGoToFunnel: vi.fn() };
+
+  it("relógio inválido: pede para conferir a data em vez de girar", () => {
+    render(<NoContactTabContent {...base} clockInvalid data={undefined} />);
+    expect(screen.getByRole("alert")).toHaveTextContent("Confira a data e a hora do aparelho.");
+    expect(screen.queryByRole("status")).toBeNull();
+  });
+
+  it("carregando com relógio certo: não mostra o aviso de data", () => {
+    render(<NoContactTabContent {...base} clockInvalid={false} data={undefined} />);
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 });

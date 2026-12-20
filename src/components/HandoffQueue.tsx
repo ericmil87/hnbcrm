@@ -27,7 +27,7 @@ import { AssumeFromPushDialog } from "@/components/handoffs/AssumeFromPushDialog
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { useNoContactAttention } from "@/hooks/useNoContactAttention";
-import { NoContactPanel } from "@/components/handoffs/NoContactPanel";
+import { NoContactTabContent } from "@/components/handoffs/NoContactPanel";
 import { enumParam } from "@/lib/searchParamState";
 import {
   ATTENTION_TABS,
@@ -253,23 +253,16 @@ export function HandoffQueue() {
     ) : (
       node
     );
-  const noContactView = clockInvalid ? (
-    <p role="alert" className="py-10 text-center text-sm text-text-secondary">
-      <Trans>Confira a data e a hora do aparelho.</Trans>
-    </p>
-  ) : noContact === undefined ? (
-      <div className="flex justify-center items-center h-48">
-        <Spinner size="lg" />
-      </div>
-    ) : (
-      <NoContactPanel
-        data={noContact}
-        now={noContactNow}
-        canEditStages={canEditStages}
-        onOpenLead={(leadId) => navigate(`${TAB_ROUTES.board}?lead=${leadId}`)}
-        onGoToFunnel={() => navigate(TAB_ROUTES.board)}
-      />
-    );
+  const noContactView = (
+    <NoContactTabContent
+      clockInvalid={clockInvalid}
+      data={noContact}
+      now={noContactNow}
+      canEditStages={canEditStages}
+      onOpenLead={(leadId) => navigate(`${TAB_ROUTES.board}?lead=${leadId}`)}
+      onGoToFunnel={() => navigate(TAB_ROUTES.board)}
+    />
+  );
 
   // Conteúdo da aba "Pedidos de ajuda" (só existe com a lista carregada).
   const pedidosMobile = handoffs ? (

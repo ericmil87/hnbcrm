@@ -4,6 +4,7 @@ import type { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Badge } from "@/components/ui/Badge";
 import { EmptyState } from "@/components/ui/EmptyState";
+import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
 import {
   attentionAfterLabel,
@@ -52,8 +53,9 @@ export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFun
       <EmptyState
         icon={Info}
         title={t`Lista parcial`}
-        description={t`Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo.`}
+        description={t`Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo.`}
         action={{ label: t`Ir ao funil`, onClick: onGoToFunnel }}
+        secondaryAction={canEditStages ? { label: t`Configurar o aviso nas etapas`, onClick: onGoToFunnel } : undefined}
       />
     );
   }
@@ -169,4 +171,30 @@ function LeadRow({ lead, now, onOpen }: { lead: Lead; now: number; onOpen: () =>
       </button>
     </li>
   );
+}
+
+interface NoContactTabContentProps extends Omit<NoContactPanelProps, "data"> {
+  /** Relógio do aparelho fora da faixa aceita: a consulta nem sai. */
+  clockInvalid: boolean;
+  /** `undefined` = carregando. */
+  data: NoContactAttentionData | undefined;
+}
+
+/** O que a aba "Sem contato" mostra: relógio inválido, carregando ou a lista. */
+export function NoContactTabContent({ clockInvalid, data, ...panel }: NoContactTabContentProps) {
+  if (clockInvalid) {
+    return (
+      <p role="alert" className="py-10 text-center text-sm text-text-secondary">
+        <Trans>Confira a data e a hora do aparelho.</Trans>
+      </p>
+    );
+  }
+  if (data === undefined) {
+    return (
+      <div className="flex justify-center items-center h-48">
+        <Spinner size="lg" />
+      </div>
+    );
+  }
+  return <NoContactPanel data={data} {...panel} />;
 }
