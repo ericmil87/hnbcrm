@@ -271,7 +271,7 @@ export const ATTENDANT_TOOLS: AgentToolSpec[] = [
   {
     name: "requestHandoff",
     description:
-      "Escala este atendimento para um humano AGORA (cliente pediu, assunto sensível, fora do escopo, ou baixa confiança). Inclua um resumo útil — o humano que assumir vê seu contexto.",
+      "Escala este atendimento para um humano AGORA (cliente pediu, assunto sensível, fora do escopo, ou baixa confiança). Inclua um resumo útil — o humano que assumir vê seu contexto. Num follow-up, a equipe é avisada por tarefa e você continua atendendo.",
     parameters: schema(
       {
         reason: { type: "string", description: "Motivo curto do repasse" },

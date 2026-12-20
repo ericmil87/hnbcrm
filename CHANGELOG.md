@@ -10,6 +10,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - Notas internas, rascunhos da IA ainda não enviados, classificação da IA, mudança de etapa e etiquetas não mexem nesses registros.
 - É a base dos próximos avisos de "lead sem contato há X dias". Nada muda na tela por enquanto; os leads antigos são preenchidos a partir das mensagens já trocadas.
 
+### A IA não fica mais muda depois de pedir ajuda durante um follow-up
+
+- Antes, quando a IA voltava a falar com um cliente num follow-up e decidia que precisava de alguém da equipe, ela abria um repasse e parava de responder aquele cliente até alguém resolver o repasse, mesmo que ele escrevesse várias vezes.
+- **Agora ela avisa a equipe por tarefa:** a tarefa do follow-up volta para a equipe com o motivo ("A IA pediu ajuda da equipe"), aparece no sino e a IA continua respondendo o cliente normalmente.
+- Se a IA também mandou uma mensagem ao cliente nesse momento, a mensagem sai uma vez só, e a tarefa continua aberta com a equipe até alguém tratar o pedido.
+
 ### Campanhas para públicos muito grandes não ficam mais paradas ao montar a lista
 
 - Antes, em bases muito grandes, a montagem da lista de destinatários falhava e a campanha ficava "agendada" para sempre, sem explicação.

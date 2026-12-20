@@ -124,6 +124,8 @@ export const en: NotificationDictionary = {
   ai_followup_needs_human: {
     titleNamed: (contact) => `The AI couldn't complete the follow-up: ${contact}`,
     title: "The AI couldn't complete the follow-up",
+    askedTeamNamed: (contact) => `The AI asked the team for help with the follow-up: ${contact}`,
+    askedTeam: "The AI asked the team for help with the follow-up",
   },
   conversation_transferred: {
     assign: (actor, contact) => `${actor} assigned the conversation with ${contact} to you`,
