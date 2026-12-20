@@ -53,6 +53,11 @@ describe("MCP de campanhas e templates", () => {
     }
   });
 
+  test("o filtro noContactForDays do segmento é inteiro 1..365 no zod", () => {
+    const src = readFileSync(path.join(TOOLS_DIR, "campaigns.ts"), "utf8");
+    expect(src).toMatch(/noContactForDays: z\s*\.number\(\)\s*\.int\(\)\s*\.min\(1\)\s*\.max\(365\)\s*\.optional\(\)/);
+  });
+
   test("hints: GET/dry-run são readOnly; as demais não; só a exclusão é destrutiva", () => {
     for (const name of ["crm_get_campaign_safe_defaults", "crm_get_whatsapp_tier", "crm_preview_campaign_audience"]) {
       expect(byName(name).block, name).toMatch(/readOnlyHint: true/);

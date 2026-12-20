@@ -56,6 +56,31 @@ describe("LeadCardView", () => {
     expect(screen.getByText("Sem contato")).toBeInTheDocument();
   });
 
+  describe("idade do último contato", () => {
+    const DAY = 86_400_000;
+    const aged = (extra: Partial<Lead>) => ({ ...lead, lastActivityAt: Date.now(), ...extra }) as Lead;
+    const age = ["age"] as FunnelCardPrefs["fields"];
+
+    it("cliente falou por último: aguardando, e a atividade recente não zera", () => {
+      render(<LeadCardView lead={aged({ lastCustomerMessageAt: Date.now() - 4 * DAY, lastTeamContactAt: Date.now() - 6 * DAY })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByTestId("lead-aging")).toHaveTextContent("4d");
+      expect(screen.getByText("Cliente aguardando há 4 dias")).toBeInTheDocument();
+      expect(screen.getByTestId("lead-aging")).toHaveClass("text-semantic-warning");
+    });
+
+    it("equipe falou por último: sem resposta do cliente, em semanas e vermelho", () => {
+      render(<LeadCardView lead={aged({ lastCustomerMessageAt: Date.now() - 30 * DAY, lastTeamContactAt: Date.now() - 15 * DAY })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByTestId("lead-aging")).toHaveTextContent("2sem");
+      expect(screen.getByText("Sem resposta do cliente há 15 dias")).toBeInTheDocument();
+      expect(screen.getByTestId("lead-aging")).toHaveClass("text-semantic-error");
+    });
+
+    it("sem carimbos: rótulo neutro", () => {
+      render(<LeadCardView lead={aged({ lastActivityAt: Date.now() - DAY })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByText("Última atividade há 1 dia")).toBeInTheDocument();
+    });
+  });
+
   describe("compacto (padrão)", () => {
     it("título em uma linha truncada, contato e valor pequeno", () => {
       render(<LeadCardView lead={lead} />);

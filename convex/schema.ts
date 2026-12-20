@@ -521,6 +521,7 @@ const campaignAudienceFiltersValidator = v.object({
   ),
   lastActivityBefore: v.optional(v.number()),
   lastActivityAfter: v.optional(v.number()),
+  noContactForDays: v.optional(v.number()), // 1..365 inteiro, validado nas mutations; último contato em qualquer direção
   onlyOpenWindow: v.optional(v.boolean()), // só quem tem janela de 24h aberta (Meta)
   excludeCampaignedWithinDays: v.optional(v.number()),
   excludeRepliedToCampaigns: v.optional(v.boolean()),

@@ -54,6 +54,8 @@ import {
 import { containsLink, extractVars } from "./lib/campaignRender";
 import {
   resolveSegmentAudience,
+  assertNoContactForDays,
+  noContactReferenceAt,
   isPhoneSuppressed,
   contactDisplayName,
   contactVars,
@@ -1106,6 +1108,8 @@ export const previewAudienceArgs = {
     organizationId: v.id("organizations"),
     filters: campaignAudienceFiltersValidator,
     now: v.number(),
+    /** Início agendado do rascunho: o corte de `noContactForDays` usa max(now, este) como referência. */
+    scheduleStartAt: v.optional(v.number()),
     // v0.57: ausente = "segment" (compatível com quem já chamava)
     source: v.optional(
       v.union(
@@ -1125,6 +1129,7 @@ export const previewAudienceArgs = {
 export type PreviewAudienceArgs = ObjectType<typeof previewAudienceArgs> & InternalActorArgs;
 export async function previewAudienceHandler(ctx: QueryCtx, args: PreviewAudienceArgs) {
     const previewer = await authorize(ctx, args.organizationId, "manage", args.actorMemberId);
+    assertNoContactForDays(args.filters.noContactForDays);
     // Carteira por responsável: o restrito monta público só com as salas dos números dele
     // (`groupVisibleByChannel`; sala de outro número, inexistente ou de outra org sai da lista), e
     // não monta público por segmento/importação (amostra com telefone e nome de leads de toda a
@@ -1278,6 +1283,7 @@ export async function previewAudienceHandler(ctx: QueryCtx, args: PreviewAudienc
       organizationId: args.organizationId,
       filters: args.filters,
       now: args.now,
+      contactReferenceAt: noContactReferenceAt(args.now, args.scheduleStartAt),
       scanLimit: 3000,
       // Query = uma transação: para antes de passar do teto de faixas/docs
       // (`truncated: true`), em vez de quebrar a etapa de público do assistente.
@@ -1330,6 +1336,7 @@ export async function createCampaignHandler(ctx: MutationCtx, args: CreateCampai
     const createScope = await loadMemberScope(ctx, member);
     assertChannelInScope(createScope, config._id);
     assertAudienceInScope(createScope, args.audience.source);
+    assertNoContactForDays(args.audience.filters?.noContactForDays);
     const provider = configProvider(config);
     validateContent(args.content, provider);
     await assertGroupAudienceWritable(ctx, args.organizationId, args.audience, config, provider);
@@ -1451,6 +1458,7 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
     }
     if (p.audience !== undefined) {
       assertAudienceInScope(updateScope, p.audience.source);
+      assertNoContactForDays(p.audience.filters?.noContactForDays);
       if (p.audience.targetBoardId) {
         const board = await ctx.db.get(p.audience.targetBoardId);
         if (!board || board.organizationId !== campaign.organizationId) throw new ConvexError("Funil de destino não encontrado");
@@ -2478,6 +2486,8 @@ export const internalSnapshotAudience = internalMutation({
         organizationId: campaign.organizationId,
         filters: campaign.audience.filters ?? {},
         now,
+        // Corte fixo entre lotes: lançamento (`startedAt`, gravado uma vez) ou início agendado, o que for maior.
+        contactReferenceAt: noContactReferenceAt(campaign.startedAt ?? now, campaign.schedule.startAt),
         page: { cursor: campaign.snapshotCursor ?? null, numItems: SNAPSHOT_BATCH_LEADS },
       });
     } catch (e) {

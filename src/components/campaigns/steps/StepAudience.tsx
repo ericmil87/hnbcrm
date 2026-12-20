@@ -167,7 +167,7 @@ function SegmentTab({
     }
     return out;
   }, [debounced]);
-  const preview = useQuery(api.campaigns.previewAudience, { organizationId, filters: cleanFilters, now }) as
+  const preview = useQuery(api.campaigns.previewAudience, { organizationId, filters: cleanFilters, now, scheduleStartAt: draft.schedule?.startAt }) as
     | AudiencePreview
     | undefined;
   const escaneados = preview?.scanned.toLocaleString("pt-BR") ?? "";
@@ -337,6 +337,29 @@ function SegmentTab({
             />
             {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <span className="text-sm text-text-secondary">dias</span>
+          </div>
+          <div className="space-y-1">
+            <div className="flex items-center gap-3 flex-wrap">
+              <Checkbox
+                checked={filters.noContactForDays !== undefined}
+                onChange={(e) => update({ noContactForDays: e.target.checked ? 30 : undefined })}
+                label={tr`Sem contato há pelo menos`}
+              />
+              <input
+                type="number"
+                min={1}
+                max={365}
+                disabled={filters.noContactForDays === undefined}
+                value={filters.noContactForDays ?? 30}
+                onChange={(e) => update({ noContactForDays: Math.min(365, Math.max(1, Number(e.target.value) || 1)) })}
+                className="h-11 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary disabled:opacity-50 tabular-nums"
+                aria-label={tr`Dias sem contato`}
+              />
+              <span className="text-sm text-text-secondary"><Trans>dias</Trans></span>
+            </div>
+            <p className="text-xs text-text-muted">
+              <Trans>Conta a última mensagem do cliente ou da equipe. Conferido no lançamento.</Trans>
+            </p>
           </div>
           <Checkbox
             checked={filters.excludeRepliedToCampaigns ?? false}

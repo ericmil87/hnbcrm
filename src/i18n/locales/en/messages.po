@@ -8866,6 +8866,14 @@ msgstr "Of course, Rafael! So I can help you better: are you thinking of financi
 msgid "Cliente"
 msgstr "Customer"
 
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dia"
+msgstr "Customer waiting for {daysSinceActivity} day"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há {daysSinceActivity} dias"
+msgstr "Customer waiting for {daysSinceActivity} days"
+
 #: src/lib/customerNoticeUi.ts
 msgid "Cliente avisado pelo {canal} ({ev}) em {when}"
 msgstr "Customer notified via {canal} ({ev}) on {when}"
@@ -10242,6 +10250,10 @@ msgstr "Custom consulting"
 #: src/lib/inboxState.ts
 msgid "Conta"
 msgstr "Account"
+
+#: src/components/campaigns/steps/StepAudience.tsx
+msgid "Conta a última mensagem do cliente ou da equipe. Conferido no lançamento."
+msgstr "Counts the last message from the customer or the team. Checked at launch."
 
 #: src/lib/metaConnect.ts
 msgid "Conta conectada com sucesso."
@@ -13034,6 +13046,7 @@ msgstr "Daily"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
+#: src/components/campaigns/steps/StepAudience.tsx
 #: src/lib/agendaConfigForms.ts
 msgid "dias"
 msgstr "days"
@@ -13061,6 +13074,10 @@ msgstr "extra days"
 #: src/lib/vocab.ts
 msgid "Dias fechados e horários especiais, da organização ou de um recurso"
 msgstr "Closed days and special hours, for the organization or a resource"
+
+#: src/components/campaigns/steps/StepAudience.tsx
+msgid "Dias sem contato"
+msgstr "Days without contact"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Dias úteis"
@@ -34407,6 +34424,10 @@ msgstr "no contact"
 msgid "Sem contato"
 msgstr "No contact"
 
+#: src/components/campaigns/steps/StepAudience.tsx
+msgid "Sem contato há pelo menos"
+msgstr "No contact for at least"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
 msgstr "no conversation in inbox"
@@ -34698,6 +34719,14 @@ msgstr "No owner: only admins and managers can remove contacts."
 #: src/lib/memberScopeUi.ts
 msgid "Sem responsável: só administradores e gerentes veem as conversas deste número."
 msgstr "No owner: only admins and managers see conversations for this number."
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dia"
+msgstr "No reply from the customer for {daysSinceActivity} day"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há {daysSinceActivity} dias"
+msgstr "No reply from the customer for {daysSinceActivity} days"
 
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Sem resumo"
@@ -37869,6 +37898,14 @@ msgstr "Last activity before"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Última atividade depois de"
 msgstr "Last activity after"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dia"
+msgstr "Last activity {daysSinceActivity} day ago"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Última atividade há {daysSinceActivity} dias"
+msgstr "Last activity {daysSinceActivity} days ago"
 
 #: src/components/CreateViewModal.tsx
 msgid "Última atualização"

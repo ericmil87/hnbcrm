@@ -1,3 +1,4 @@
+import { ConvexError } from "convex/values";
 /**
  * Segmentação server-side do público de uma campanha (leads existentes).
  *
@@ -13,6 +14,7 @@ import { Doc, Id } from "../_generated/dataModel";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
 import { isOffBusiness } from "./contactRelation";
+import { lastContactAt } from "./leadContact";
 
 export const MAX_SCAN = 5000;
 const DAY_MS = 24 * 60 * 60 * 1000;
@@ -29,9 +31,31 @@ export interface AudienceFilters {
   priority?: "low" | "medium" | "high" | "urgent";
   lastActivityBefore?: number;
   lastActivityAfter?: number;
+  /** Sem contato há pelo menos N dias (inteiro 1..365), em QUALQUER direção: `lastContactAt(lead)`. */
+  noContactForDays?: number;
   onlyOpenWindow?: boolean;
   excludeCampaignedWithinDays?: number;
   excludeRepliedToCampaigns?: boolean;
+}
+
+export const NO_CONTACT_DAYS_MIN = 1;
+export const NO_CONTACT_DAYS_MAX = 365;
+
+/** Recusa (mensagem para a pessoa) fora de 1..365 ou não inteiro. `undefined` passa. */
+export function assertNoContactForDays(days: number | undefined): void {
+  if (days === undefined) return;
+  if (!Number.isInteger(days) || days < NO_CONTACT_DAYS_MIN || days > NO_CONTACT_DAYS_MAX) {
+    throw new ConvexError(`"Sem contato há N dias" aceita um número inteiro de ${NO_CONTACT_DAYS_MIN} a ${NO_CONTACT_DAYS_MAX}`);
+  }
+}
+
+/**
+ * Instante de referência do corte "sem contato há N dias": o disparo real, que é o maior entre o lançamento
+ * (prévia: agora) e o início agendado. O corte é `referência - N dias`, calculado UMA vez e fixo em todos os lotes
+ * do snapshot (cada lote tem o seu `Date.now()`, o corte relativo ao `now` andaria entre lotes).
+ */
+export function noContactReferenceAt(launchAt: number, scheduleStartAt?: number): number {
+  return Math.max(launchAt, scheduleStartAt ?? 0);
 }
 
 export interface AudienceCandidate {
@@ -147,6 +171,8 @@ interface ResolveSegmentArgs {
   organizationId: Id<"organizations">;
   filters: AudienceFilters;
   now: number;
+  /** Referência do corte `noContactForDays` (ver `noContactReferenceAt`). Ausente = `now`. */
+  contactReferenceAt?: number;
   limit?: number; // teto de candidatos devolvidos (preview usa pequeno)
   scanLimit?: number; // modo `.take()`: varre no máximo M leads (default MAX_SCAN)
   /** Modo `.take()`: para antes que o próximo lead possa passar do orçamento (`truncated: true`). */
@@ -256,6 +282,10 @@ export async function resolveSegmentAudience(
   const scannedLeads = leads; // ordem do índice, antes do filtro (para o corte do orçamento)
 
   // Filtros em JS
+  // Corte único: lead com `lastContactAt` >= corte teve contato recente e sai. Sem valor nenhum (nunca acontece
+  // com lead real: cai em `lastActivityAt ?? updatedAt`, e `updatedAt` é obrigatório) ficaria, como "nunca contatado".
+  const noContactCutoff =
+    filters.noContactForDays !== undefined ? (args.contactReferenceAt ?? now) - filters.noContactForDays * DAY_MS : undefined;
   const stageSet = filters.stageIds && filters.stageIds.length > 0 ? new Set(filters.stageIds) : null;
   const tagList = (filters.tags ?? []).map((t) => t.trim().toLowerCase()).filter(Boolean);
   leads = leads.filter((lead) => {
@@ -267,6 +297,10 @@ export async function resolveSegmentAudience(
     if (filters.priority && lead.priority !== filters.priority) return false;
     if (filters.lastActivityBefore !== undefined && (lead.lastActivityAt ?? lead.updatedAt) >= filters.lastActivityBefore) return false;
     if (filters.lastActivityAfter !== undefined && (lead.lastActivityAt ?? lead.updatedAt) < filters.lastActivityAfter) return false;
+    if (noContactCutoff !== undefined) {
+      const lastContact = lastContactAt(lead);
+      if (lastContact !== undefined && lastContact >= noContactCutoff) return false;
+    }
     if (tagList.length > 0) {
       const leadTags = new Set(lead.tags.map((t) => t.toLowerCase()));
       if (!tagList.every((t) => leadTags.has(t))) return false;

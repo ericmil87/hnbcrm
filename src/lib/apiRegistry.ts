@@ -1142,7 +1142,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     description: t`Conta e amostra quem a campanha alcançaria (sem criar nada): leads do CRM, as salas de grupos monitorados ou os membros dessas salas.`,
     params: [
       { name: "source", type: "string", required: false, location: "body", description: t`segment (padrão), groups (a sala é o destinatário) ou group_members (privado, 1 a 1)` },
-      { name: "filters", type: "object", required: true, location: "body", description: t`Filtros do segmento (boardId, stageIds, tags, temperature, priority, lastActivityBefore/After, onlyOpenWindow, excludeCampaignedWithinDays)` },
+      { name: "filters", type: "object", required: true, location: "body", description: t`Filtros do segmento (boardId, stageIds, tags, temperature, priority, lastActivityBefore/After, noContactForDays (1-365; último contato do cliente ou da equipe), onlyOpenWindow, excludeCampaignedWithinDays)` },
       { name: "groupChatIds", type: "array", required: false, location: "body", description: t`Grupos monitorados do mesmo canal (groups / group_members)` },
       { name: "memberFilters", type: "object", required: false, location: "body", description: "{ excludeAdmins, excludeExistingContacts, excludeCampaignedWithinDays, activeInGroupWithinDays, excludeGroupChatIds, includeKeys }" },
       { name: "channelConfigId", type: "string", required: false, location: "body", description: t`Canal da campanha (valida que os grupos são do mesmo número)` },
