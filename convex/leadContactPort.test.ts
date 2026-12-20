@@ -318,6 +318,18 @@ describe("porta única dos carimbos de contato", () => {
     }
   });
 
+  test("exceção de READ_ONLY ainda existe e ainda cita um carimbo (senão apague a entrada)", () => {
+    for (const [r, why] of Object.entries(READ_ONLY)) {
+      const abs = path.join(CONVEX_DIR, r);
+      expect(files.includes(abs), `${r}: arquivo não existe mais`).toBe(true);
+      const src = readFileSync(abs, "utf8");
+      expect(
+        FIELDS.some((f) => src.includes(f)),
+        `${r}: não cita mais nenhum carimbo, a exceção está obsoleta (${why})`
+      ).toBe(true);
+    }
+  });
+
   test("todo insert em messages traz a decisão de carimbo (marcador provado)", () => {
     const problems: InsertProblem[] = [];
     let total = 0;

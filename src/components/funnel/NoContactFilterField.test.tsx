@@ -96,6 +96,7 @@ describe("avisos do filtro", () => {
     const neutral = screen.getByRole("status").textContent ?? "";
     expect(neutral).toContain("nem todos os leads foram verificados");
     expect(neutral).not.toContain("prazo maior");
+    expect(neutral).not.toContain("etapa");
     unmount();
     render(<NoContactTruncatedNotice />);
     expect(screen.getByRole("status").textContent).toContain("Use um prazo maior");

@@ -148,7 +148,7 @@ export function NoContactTruncatedNotice({ readCapped = false }: { readCapped?: 
     <FunnelCapNotice
       notice={{
         text: readCapped
-          ? t`A lista pode estar incompleta: nem todos os leads foram verificados. Escolha uma etapa para conferir menos leads de cada vez.`
+          ? t`A lista pode estar incompleta: nem todos os leads foram verificados.`
           : t`A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez.`,
       }}
     />

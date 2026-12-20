@@ -3783,8 +3783,8 @@ msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para v
 msgstr "La lista no cubre todas las etapas ni todos los leads. Abre el embudo para verlo todo."
 
 #: src/components/funnel/NoContactFilterField.tsx
-msgid "A lista pode estar incompleta: nem todos os leads foram verificados. Escolha uma etapa para conferir menos leads de cada vez."
-msgstr "La lista puede estar incompleta: no se verificaron todos los leads. Elige una etapa para revisar menos leads cada vez."
+msgid "A lista pode estar incompleta: nem todos os leads foram verificados."
+msgstr "La lista puede estar incompleta: no se verificaron todos los leads."
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
