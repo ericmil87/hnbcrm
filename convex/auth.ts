@@ -5,7 +5,7 @@ import {
   type GenericActionCtxWithAuthConfig,
 } from "@convex-dev/auth/server";
 import { Password } from "@convex-dev/auth/providers/Password";
-import { query } from "./_generated/server";
+import { internalMutation, query } from "./_generated/server";
 import { passwordResetProvider } from "./passwordReset";
 import { internal } from "./_generated/api";
 import { DataModel } from "./_generated/dataModel";
@@ -120,7 +120,7 @@ function validatePasswordLength(password: string) {
 // (como admin, se fosse o caso). Hoje todo vínculo nasce com `userId` pelo
 // convite (`nodeActions.inviteHumanMember`); pendente legado é adotado quando
 // o admin convida de novo.
-export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
+export const { auth, signIn, signOut, store: authStore, isAuthenticated } = convexAuth({
   // Não passar `validatePasswordRequirements` aqui: ela veria só o hash (sempre longo). A regra
   // de tamanho roda em `withPrehashedSecrets`, antes da troca.
   providers: [withCanonicalEmail(Password({ reset: passwordResetProvider, crypto: passwordProviderCrypto }))],
@@ -142,3 +142,31 @@ export const loggedInUser = query({
   },
 });
 
+/**
+ * GHSA-579h-4cfp-fh53 (`@convex-dev/auth` < 0.0.96): `auth:signIn` sem login,
+ * com `refreshToken` "<id>|<id>" de outra tabela, fazia `db.get`/`delete` nesse
+ * documento (e `verifierSignature` patch num id qualquer). Contorno do próprio
+ * aviso: a biblioteca chama `auth:store` pelo nome, então o `store` exportado
+ * confere os ids com `normalizeId` e só então repassa ao da biblioteca
+ * (`authStore`). Ao subir para >= 0.0.96: apagar este embrulho e exportar de
+ * novo o `store` da biblioteca com esse nome (`authAdvisories.test.ts` fica).
+ */
+export const store = internalMutation({
+  args: { args: v.any() },
+  returns: v.any(),
+  handler: async (ctx, { args }): Promise<any> => {
+    if (args?.type === "refreshSession") {
+      const [refreshTokenId, sessionId] = String(args.refreshToken ?? "").split("|");
+      if (
+        ctx.db.normalizeId("authRefreshTokens", refreshTokenId ?? "") === null ||
+        ctx.db.normalizeId("authSessions", sessionId ?? "") === null
+      ) {
+        return null;
+      }
+    }
+    if (args?.type === "verifierSignature" && ctx.db.normalizeId("authVerifiers", String(args.verifier ?? "")) === null) {
+      throw new Error("Invalid verifier");
+    }
+    return await ctx.runMutation(internal.auth.authStore, { args });
+  },
+});

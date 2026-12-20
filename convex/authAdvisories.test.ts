@@ -5,6 +5,7 @@
  * (`docs/architecture/auth-multi-org.md`, "Reset, refresh e limite (v0.97.2)"):
  * - código de reset só vale para a conta que o pediu (`passwordReset.authorizeResetCode`);
  * - `code` fora do `reset-verification` é recusado (`withCanonicalEmail` em `auth.ts`);
+ * - GHSA-579h-4cfp-fh53: `store` embrulhado confere os ids antes da biblioteca;
  * - GHSA-8294-qrgq-r2pw (cadastro com e-mail existente conferia a senha sem limite):
  *   já fechado desde a v0.97.1 (recusa do cadastro em `withCanonicalEmail` e hash
  *   novo com salt aleatório, que nunca bate com o gravado); fixado aqui.
@@ -183,6 +184,45 @@ describe("reset de senha: o código só vale para a conta que o pediu", () => {
     // O código da vítima segue valendo para ela mesma (nada foi consumido pelas tentativas recusadas).
     const r = await signIn(t, { flow: "reset-verification", email: VITIMA, code, newPassword: "senha-nova-123" });
     expect(subjectOf(r.tokens!.token).startsWith(`${vitimaId}|`)).toBe(true);
+  });
+});
+
+describe("GHSA-579h-4cfp-fh53: store embrulhado", () => {
+  test("D: refreshToken com ids de outra tabela não apaga nem altera o documento", async () => {
+    const t = convexTest(schema, modules);
+    await signUp(t, VITIMA, SENHA_VITIMA);
+    const userId = await userIdOf(t, VITIMA);
+    const antes = await t.run(async (ctx) => ctx.db.get(userId));
+    const sessoesAntes = await sessionCount(t, userId);
+
+    const r = (await t.action(api.auth.signIn, { refreshToken: `${userId}|${userId}` })) as SignInResult;
+    expect(r.tokens ?? null).toBeNull();
+    const r2 = (await t.action(api.auth.signIn, { refreshToken: "nao-e-id|tambem-nao" })) as SignInResult;
+    expect(r2.tokens ?? null).toBeNull();
+
+    expect(await t.run(async (ctx) => ctx.db.get(userId))).toEqual(antes);
+    expect(await sessionCount(t, userId)).toBe(sessoesAntes);
+  });
+
+  test("E: refresh de sessão normal e sign-out continuam funcionando pelo embrulho", async () => {
+    const t = convexTest(schema, modules);
+    await signUp(t, VITIMA, SENHA_VITIMA);
+    const userId = await userIdOf(t, VITIMA);
+    const r = await signIn(t, { flow: "signIn", email: VITIMA, password: SENHA_VITIMA });
+    const refreshToken = r.tokens!.refreshToken;
+
+    const r2 = (await t.action(api.auth.signIn, { refreshToken })) as SignInResult;
+    expect(r2.tokens?.token).toBeTruthy();
+    expect(r2.tokens?.refreshToken).toBeTruthy();
+    expect(r2.tokens!.refreshToken).not.toBe(refreshToken);
+    const subject = subjectOf(r2.tokens!.token);
+    expect(subject).toBe(subjectOf(r.tokens!.token));
+    expect(subject.startsWith(`${userId}|`)).toBe(true);
+
+    // Sign-out passa pelo embrulho sem erro. Que a sessão some só se prova no DEV: o convex-test
+    // 0.0.41 roda o `ctx.runMutation` aninhado SEM identidade (`withAuth()` no `1.0/runUdf`),
+    // então lá o `getAuthSessionId` da biblioteca vê `null`.
+    await expect(t.withIdentity({ subject }).action(api.auth.signOut, {})).resolves.toBeNull();
   });
 });
 
