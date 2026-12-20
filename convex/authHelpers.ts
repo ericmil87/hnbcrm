@@ -3,6 +3,7 @@ import { internalQuery, internalMutation, QueryCtx, MutationCtx } from "./_gener
 import { Doc } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { normalizeEmail } from "./lib/emailAddress";
+import { saltOfLuciaHash } from "./lib/passwordCrypto";
 
 // ── Lookup de e-mail sem distinção de caixa, também para dado ANTIGO ──
 // Desde a normalização tudo é gravado minúsculo, mas contas antigas guardam o
@@ -127,6 +128,23 @@ export const resolvePasswordAccountEmail = internalQuery({
   args: { email: v.string() },
   returns: v.object({ email: v.string(), exists: v.boolean() }),
   handler: async (ctx, args) => resolvePasswordAccount(ctx, args.email),
+});
+
+/**
+ * Salt do hash da conta de senha (só o salt, nunca a chave) para o login com
+ * scrypt nativo (`passwordCryptoNode.prepareSignInSecret`). O e-mail já chega
+ * canônico (`withCanonicalEmail`), igual ao que a biblioteca procura.
+ */
+export const getPasswordHashSalt = internalQuery({
+  args: { email: v.string() },
+  returns: v.union(v.string(), v.null()),
+  handler: async (ctx, args) => {
+    const account = await ctx.db
+      .query("authAccounts")
+      .withIndex("providerAndAccountId", (q) => q.eq("provider", "password").eq("providerAccountId", args.email))
+      .unique();
+    return saltOfLuciaHash(account?.secret);
+  },
 });
 
 // Internal query: get auth account (password provider) for current user

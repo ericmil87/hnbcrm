@@ -2,6 +2,13 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [0.97.1] - 2026-12-20
+
+### Entrar com senha voltou a funcionar
+
+- Desde a tarde de 20/12, entrar com e-mail e senha dava "Não foi possível entrar" mesmo com a senha certa. Criar conta e trocar a senha pelo código do e-mail falhavam do mesmo jeito.
+- A conferência da senha passou a rodar numa parte do servidor mais rápida. Ninguém precisa trocar de senha: as senhas já cadastradas continuam valendo, e o limite de tentativas erradas continua o mesmo.
+
 ## [0.97.0] - 2026-12-20
 
 ### Acabamento das telas de "sem contato"

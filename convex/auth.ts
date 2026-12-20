@@ -9,6 +9,7 @@ import { query } from "./_generated/server";
 import { passwordResetProvider } from "./passwordReset";
 import { internal } from "./_generated/api";
 import { DataModel } from "./_generated/dataModel";
+import { isPrehashed, passwordProviderCrypto } from "./lib/passwordCrypto";
 
 type CredentialsAuthorize = (
   params: Record<string, unknown>,
@@ -37,6 +38,10 @@ export function withCanonicalEmail<P>(provider: P): P {
     throw new Error("@convex-dev/auth: Password sem options.authorize — revisar withCanonicalEmail em convex/auth.ts");
   }
   options.authorize = async (params, ctx) => {
+    // Senha digitada nunca pode passar por hash pronto (ver `withPrehashedSecrets`).
+    if (isPrehashed(params.password) || isPrehashed(params.newPassword)) {
+      throw new Error("Invalid password");
+    }
     if (typeof params.email !== "string") return inner(params, ctx);
     const { email, exists } = await ctx.runQuery(internal.authHelpers.resolvePasswordAccountEmail, {
       email: params.email,
@@ -46,9 +51,48 @@ export function withCanonicalEmail<P>(provider: P): P {
     if (params.flow === "signUp" && exists) {
       throw new ConvexError("Já existe uma conta com este e-mail. Entre ou use \"Esqueci a senha\".");
     }
-    return inner({ ...params, email }, ctx);
+    return inner(await withPrehashedSecrets({ ...params, email }, ctx), ctx);
   };
   return provider;
+}
+
+/**
+ * Troca a senha digitada pelo hash calculado no action Node (scrypt nativo),
+ * para a mutation `auth:store` só comparar ou gravar (ver `lib/passwordCrypto.ts`).
+ * A regra de tamanho mínimo da biblioteca roda aqui, antes da troca, porque
+ * depois ela veria só o hash.
+ */
+export async function withPrehashedSecrets(
+  params: Record<string, unknown>,
+  ctx: Pick<GenericActionCtxWithAuthConfig<DataModel>, "runAction">,
+): Promise<Record<string, unknown>> {
+  if (isPrehashed(params.password) || isPrehashed(params.newPassword)) {
+    throw new Error("Invalid password");
+  }
+  const flow = params.flow;
+  const next = { ...params };
+  if (flow === "signIn" && typeof params.password === "string" && typeof params.email === "string") {
+    next.password = await ctx.runAction(internal.passwordCryptoNode.prepareSignInSecret, {
+      email: params.email,
+      password: params.password,
+    });
+  } else if (flow === "signUp" && typeof params.password === "string") {
+    validatePasswordLength(params.password);
+    next.password = await ctx.runAction(internal.passwordCryptoNode.prepareNewSecret, {
+      password: params.password,
+    });
+  } else if (flow === "reset-verification" && typeof params.newPassword === "string") {
+    validatePasswordLength(params.newPassword);
+    next.newPassword = await ctx.runAction(internal.passwordCryptoNode.prepareNewSecret, {
+      password: params.newPassword,
+    });
+  }
+  return next;
+}
+
+// Mesma regra e mesma mensagem da biblioteca (`validateDefaultPasswordRequirements`).
+function validatePasswordLength(password: string) {
+  if (!password || password.length < 8) throw new Error("Invalid password");
 }
 
 // Sem `afterUserCreatedOrUpdated`: ele vinculava ao novo usuário todo membro
@@ -58,7 +102,9 @@ export function withCanonicalEmail<P>(provider: P): P {
 // convite (`nodeActions.inviteHumanMember`); pendente legado é adotado quando
 // o admin convida de novo.
 export const { auth, signIn, signOut, store, isAuthenticated } = convexAuth({
-  providers: [withCanonicalEmail(Password({ reset: passwordResetProvider }))],
+  // Não passar `validatePasswordRequirements` aqui: ela veria só o hash (sempre longo). A regra
+  // de tamanho roda em `withPrehashedSecrets`, antes da troca.
+  providers: [withCanonicalEmail(Password({ reset: passwordResetProvider, crypto: passwordProviderCrypto }))],
 });
 
 export const loggedInUser = query({
