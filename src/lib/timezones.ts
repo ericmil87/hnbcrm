@@ -1,11 +1,14 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 /** Fusos horários oferecidos na interface, com nomes em português. O `value` é o id IANA persistido e nunca muda. */
 export interface TimezoneOption {
   value: string;
   label: string;
 }
 
-export const TIMEZONES: readonly TimezoneOption[] = [
-  { value: "America/Sao_Paulo", label: "São Paulo (Brasília)" },
+export const TIMEZONES: readonly TimezoneOption[] = defineCopy(() => [
+  { value: "America/Sao_Paulo", label: t`São Paulo (Brasília)` },
   { value: "America/Manaus", label: "Manaus" },
   { value: "America/Fortaleza", label: "Fortaleza" },
   { value: "America/New_York", label: "Nova York" },
@@ -16,8 +19,8 @@ export const TIMEZONES: readonly TimezoneOption[] = [
   { value: "Europe/Paris", label: "Paris" },
   { value: "Europe/Berlin", label: "Berlim" },
   { value: "Asia/Tokyo", label: "Tóquio" },
-  { value: "UTC", label: "Horário universal (UTC)" },
-];
+  { value: "UTC", label: t`Horário universal (UTC)` },
+]);
 
 /** Nome em português do fuso, ou o próprio id quando não está na lista. */
 export function timezoneLabel(value: string): string {

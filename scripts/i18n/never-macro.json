@@ -1,0 +1,18 @@
+[
+  "src/sw.ts",
+  "src/embed/loader.ts",
+  "src/lib/pwa/manifestConfig.ts",
+  "src/lib/pwa/buildVersion.ts",
+  "src/lib/pwa/swRoutes.ts",
+  "src/lib/push/buildNotification.ts",
+  "src/lib/push/swHandlers.ts",
+  "src/lib/push/notificationClick.ts",
+  "src/lib/prerender/html.ts",
+  "src/lib/prerender/routes.ts",
+  "src/lib/prerender/sitemap.ts",
+  "src/lib/analytics/hosts.ts",
+  "src/lib/uiStrings.ts",
+  "src/i18n/serverText.ts",
+  "src/i18n/locale.ts",
+  "src/lib/errors.ts"
+]

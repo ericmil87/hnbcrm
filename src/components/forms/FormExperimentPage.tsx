@@ -1,4 +1,6 @@
 import { useState } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useOutletContext, useNavigate, useParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../../convex/_generated/api";
@@ -89,13 +91,13 @@ function getStatusBadgeVariant(
 function getStatusLabel(status: Experiment["status"]): string {
   switch (status) {
     case "draft":
-      return "Rascunho";
+      return t`Rascunho`;
     case "running":
-      return "Em execução";
+      return t`Em execução`;
     case "paused":
-      return "Pausado";
+      return t`Pausado`;
     case "concluded":
-      return "Concluído";
+      return t`Concluído`;
   }
 }
 
@@ -166,10 +168,12 @@ function ProbabilityBar({ variants }: ProbabilityBarProps) {
         const prob = variant.stats?.probabilityOfWinning ?? 0;
         const widthPct = total > 0 ? (prob / total) * 100 : 100 / variants.length;
         const isWinner = idx === winnerIdx;
+        const nomeVariante = variant.name;
+        const probFormatada = formatPct(prob);
         return (
           <div
             key={variant._id}
-            title={`${variant.name}: ${formatPct(prob)}`}
+            title={t`${nomeVariante}: ${probFormatada}`}
             className={cn(
               "h-full transition-all duration-500",
               isWinner ? "bg-brand-600" : "bg-surface-overlay"
@@ -203,6 +207,7 @@ function TrafficSplitControls({
   const [isSaving, setIsSaving] = useState(false);
 
   const totalWeight = weights.reduce((s, w) => s + w, 0);
+  const percentualTotal = ((totalWeight / 10000) * 100).toFixed(0);
 
   // When the first slider changes, mirror the remainder to the second slider
   // (only works cleanly for 2 variants; generalises with clamping for N)
@@ -223,7 +228,7 @@ function TrafficSplitControls({
 
   async function handleSave() {
     if (totalWeight !== 10000) {
-      toast.error("Os pesos de tráfego devem somar 100%.");
+      toast.error(t`Os pesos de tráfego devem somar 100%.`);
       return;
     }
     setIsSaving(true);
@@ -235,10 +240,10 @@ function TrafficSplitControls({
           weight: weights[i],
         })),
       });
-      toast.success("Divisão de tráfego atualizada.");
+      toast.success(t`Divisão de tráfego atualizada.`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível atualizar. ${message}`);
+      const message = err instanceof Error ? err.message : t`Erro desconhecido`;
+      toast.error(t`Não foi possível atualizar. ${message}`);
     } finally {
       setIsSaving(false);
     }
@@ -249,13 +254,14 @@ function TrafficSplitControls({
       <div className="flex items-center gap-2 mb-4">
         <TrendingUp size={18} className="text-brand-400" />
         <h3 className="text-sm font-semibold text-text-primary">
-          Divisão de Tráfego
+          <Trans>Divisão de Tráfego</Trans>
         </h3>
       </div>
 
       <div className="space-y-5">
         {variants.map((variant, idx) => {
           const pct = ((weights[idx] / 10000) * 100).toFixed(0);
+          const nomeVariante = variant.name;
           return (
             <div key={variant._id}>
               <div className="flex items-center justify-between mb-1.5">
@@ -263,7 +269,7 @@ function TrafficSplitControls({
                   {variant.name}
                   {variant.isControl && (
                     <span className="ml-1.5 text-xs text-text-muted">
-                      (controle)
+                      <Trans>(controle)</Trans>
                     </span>
                   )}
                 </span>
@@ -279,7 +285,7 @@ function TrafficSplitControls({
                 value={weights[idx]}
                 onChange={(e) => handleChange(idx, Number(e.target.value))}
                 className="w-full h-2 rounded-full appearance-none bg-surface-overlay cursor-pointer accent-brand-600"
-                aria-label={`Peso de tráfego para ${variant.name}`}
+                aria-label={t`Peso de tráfego para ${nomeVariante}`}
               />
             </div>
           );
@@ -288,8 +294,7 @@ function TrafficSplitControls({
         {totalWeight !== 10000 && (
           <p className="flex items-center gap-1.5 text-xs text-semantic-warning">
             <Info size={13} />
-            O total deve ser 100%. Atual:{" "}
-            {((totalWeight / 10000) * 100).toFixed(0)}%
+            <Trans>O total deve ser 100%. Atual: {percentualTotal}%</Trans>
           </p>
         )}
       </div>
@@ -300,7 +305,7 @@ function TrafficSplitControls({
           onClick={handleSave}
           disabled={isSaving || totalWeight !== 10000}
         >
-          {isSaving ? "Salvando..." : "Salvar Divisão"}
+          {isSaving ? <Trans>Salvando...</Trans> : <Trans>Salvar Divisão</Trans>}
         </Button>
       </div>
     </div>
@@ -327,11 +332,11 @@ function WinnerDialog({
   );
 
   return (
-    <Modal open={open} onClose={onClose} title="Declarar Vencedor">
+    <Modal open={open} onClose={onClose} title={t`Declarar Vencedor`}>
       <div className="space-y-4">
         <p className="text-sm text-text-secondary leading-relaxed">
-          Selecione a variante vencedora. O experimento será encerrado e os
-          dados serão preservados.
+          <Trans>Selecione a variante vencedora. O experimento será encerrado e os
+          dados serão preservados.</Trans>
         </p>
 
         <div className="space-y-2">
@@ -360,7 +365,7 @@ function WinnerDialog({
                       {variant.name}
                     </p>
                     {variant.isControl && (
-                      <p className="text-xs text-text-muted">Controle</p>
+                      <p className="text-xs text-text-muted"><Trans>Controle</Trans></p>
                     )}
                   </div>
                 </div>
@@ -374,7 +379,7 @@ function WinnerDialog({
 
         <div className="flex gap-2 pt-2">
           <Button variant="secondary" onClick={onClose} className="flex-1">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             variant="primary"
@@ -385,7 +390,7 @@ function WinnerDialog({
             disabled={!selectedKey}
             className="flex-1"
           >
-            Confirmar Vencedor
+            <Trans>Confirmar Vencedor</Trans>
           </Button>
         </div>
       </div>
@@ -429,10 +434,10 @@ export function FormExperimentPage() {
       await startExperiment({
         experimentId: experimentId as Id<"formExperiments">,
       });
-      toast.success("Experimento iniciado com sucesso.");
+      toast.success(t`Experimento iniciado com sucesso.`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível iniciar. ${message}`);
+      const message = err instanceof Error ? err.message : t`Erro desconhecido`;
+      toast.error(t`Não foi possível iniciar. ${message}`);
     }
   }
 
@@ -442,10 +447,10 @@ export function FormExperimentPage() {
       await pauseExperiment({
         experimentId: experimentId as Id<"formExperiments">,
       });
-      toast.success("Experimento pausado.");
+      toast.success(t`Experimento pausado.`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível pausar. ${message}`);
+      const message = err instanceof Error ? err.message : t`Erro desconhecido`;
+      toast.error(t`Não foi possível pausar. ${message}`);
     }
   }
 
@@ -455,10 +460,10 @@ export function FormExperimentPage() {
       await resumeExperiment({
         experimentId: experimentId as Id<"formExperiments">,
       });
-      toast.success("Experimento retomado.");
+      toast.success(t`Experimento retomado.`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível retomar. ${message}`);
+      const message = err instanceof Error ? err.message : t`Erro desconhecido`;
+      toast.error(t`Não foi possível retomar. ${message}`);
     }
   }
 
@@ -469,10 +474,10 @@ export function FormExperimentPage() {
         experimentId: experimentId as Id<"formExperiments">,
         winnerVariantKey,
       });
-      toast.success("Vencedor declarado. Experimento encerrado.");
+      toast.success(t`Vencedor declarado. Experimento encerrado.`);
     } catch (err: unknown) {
-      const message = err instanceof Error ? err.message : "Erro desconhecido";
-      toast.error(`Não foi possível encerrar. ${message}`);
+      const message = err instanceof Error ? err.message : t`Erro desconhecido`;
+      toast.error(t`Não foi possível encerrar. ${message}`);
     }
   }
 
@@ -495,15 +500,15 @@ export function FormExperimentPage() {
             navigate(`/app/formularios/${formId ?? ""}`)
           }
           className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary transition-colors mb-6 min-h-[44px]"
-          aria-label="Voltar para o construtor de formulário"
+          aria-label={t`Voltar para o construtor de formulário`}
         >
           <ArrowLeft size={18} />
-          Voltar
+          <Trans>Voltar</Trans>
         </button>
         <div className="text-center py-16">
           <FlaskConical size={40} className="text-text-muted mx-auto mb-4" />
           <p className="text-text-secondary text-base">
-            Experimento não encontrado.
+            <Trans>Experimento não encontrado.</Trans>
           </p>
         </div>
       </div>
@@ -516,6 +521,8 @@ export function FormExperimentPage() {
   const status = experiment.status;
   const totalViews = variants.reduce((sum, v) => sum + v.views, 0);
   const durationDays = getDurationDays(experiment.startedAt);
+  const dataInicio = experiment.startedAt ? new Date(experiment.startedAt).toLocaleDateString("pt-BR") : "";
+  const dataEncerramento = experiment.concludedAt ? new Date(experiment.concludedAt).toLocaleDateString("pt-BR") : "";
   const canEditSplit = status === "draft" || status === "paused";
   const canDeclareWinner =
     status === "draft" || status === "paused" || status === "running";
@@ -541,10 +548,10 @@ export function FormExperimentPage() {
               navigate(`/app/formularios/${formId ?? ""}`)
             }
             className="flex items-center gap-1.5 text-sm text-text-secondary hover:text-text-primary transition-colors min-h-[44px]"
-            aria-label="Voltar para o construtor de formulário"
+            aria-label={t`Voltar para o construtor de formulário`}
           >
             <ArrowLeft size={18} />
-            Voltar ao formulário
+            <Trans>Voltar ao formulário</Trans>
           </button>
 
           <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
@@ -570,7 +577,7 @@ export function FormExperimentPage() {
               {status === "draft" && (
                 <Button size="sm" variant="primary" onClick={handleStart}>
                   <Play size={16} />
-                  Iniciar
+                  <Trans>Iniciar</Trans>
                 </Button>
               )}
               {status === "running" && (
@@ -580,13 +587,13 @@ export function FormExperimentPage() {
                   onClick={() => setShowPauseConfirm(true)}
                 >
                   <Pause size={16} />
-                  Pausar
+                  <Trans>Pausar</Trans>
                 </Button>
               )}
               {status === "paused" && (
                 <Button size="sm" variant="primary" onClick={handleResume}>
                   <RotateCcw size={16} />
-                  Retomar
+                  <Trans>Retomar</Trans>
                 </Button>
               )}
               {canDeclareWinner && (
@@ -596,7 +603,7 @@ export function FormExperimentPage() {
                   onClick={() => setShowWinnerDialog(true)}
                 >
                   <Trophy size={16} />
-                  Declarar Vencedor
+                  <Trans>Declarar Vencedor</Trans>
                 </Button>
               )}
             </div>
@@ -605,50 +612,50 @@ export function FormExperimentPage() {
 
         {/* ── Summary Cards ────────────────────────────────────────────────── */}
         <section
-          aria-label="Resumo do experimento"
+          aria-label={t`Resumo do experimento`}
           className="grid grid-cols-1 sm:grid-cols-3 gap-3 md:gap-4"
         >
           <SummaryCard
             icon={<Users size={20} className="text-brand-400" />}
-            label="Total de Visitantes"
+            label={t`Total de Visitantes`}
             value={formatNumber(totalViews)}
-            subtext="em todas as variantes"
+            subtext={t`em todas as variantes`}
           />
           <SummaryCard
             icon={<Clock size={20} className="text-brand-400" />}
-            label="Duração"
+            label={t`Duração`}
             value={
               experiment.startedAt
                 ? durationDays === 0
-                  ? "Menos de 1 dia"
-                  : `${durationDays} dia${durationDays !== 1 ? "s" : ""}`
+                  ? t`Menos de 1 dia`
+                  : durationDays !== 1 ? t`${durationDays} dias` : t`${durationDays} dia`
                 : "—"
             }
             subtext={
               experiment.startedAt
-                ? `Iniciado em ${new Date(experiment.startedAt).toLocaleDateString("pt-BR")}`
-                : "Ainda não iniciado"
+                ? t`Iniciado em ${dataInicio}`
+                : t`Ainda não iniciado`
             }
           />
           <SummaryCard
             icon={<FlaskConical size={20} className="text-brand-400" />}
-            label="Status"
+            label={t`Status`}
             value={getStatusLabel(status)}
             subtext={
               experiment.concludedAt
-                ? `Encerrado em ${new Date(experiment.concludedAt).toLocaleDateString("pt-BR")}`
+                ? t`Encerrado em ${dataEncerramento}`
                 : undefined
             }
           />
         </section>
 
         {/* ── Variant Comparison Table ─────────────────────────────────────── */}
-        <section aria-label="Comparação de variantes">
+        <section aria-label={t`Comparação de variantes`}>
           <div className="bg-surface-raised border border-border rounded-card overflow-hidden">
             <div className="px-4 py-3 md:px-6 md:py-4 border-b border-border flex items-center gap-2">
               <TrendingUp size={18} className="text-brand-400" />
               <h2 className="text-sm font-semibold text-text-primary">
-                Comparação de Variantes
+                <Trans>Comparação de Variantes</Trans>
               </h2>
             </div>
 
@@ -675,7 +682,7 @@ export function FormExperimentPage() {
                         </p>
                         {variant.isControl && (
                           <span className="text-xs text-text-muted">
-                            controle
+                            <Trans>controle</Trans>
                           </span>
                         )}
                       </div>
@@ -686,7 +693,7 @@ export function FormExperimentPage() {
                     <div className="grid grid-cols-3 gap-2 text-center">
                       <div>
                         <p className="text-caption text-text-muted uppercase tracking-wide">
-                          Visitantes
+                          <Trans>Visitantes</Trans>
                         </p>
                         <p className="text-sm font-semibold text-text-primary tabular-nums">
                           {formatNumber(variant.views)}
@@ -694,7 +701,7 @@ export function FormExperimentPage() {
                       </div>
                       <div>
                         <p className="text-caption text-text-muted uppercase tracking-wide">
-                          Conversoes
+                          <Trans>Conversoes</Trans>
                         </p>
                         <p className="text-sm font-semibold text-text-primary tabular-nums">
                           {formatNumber(variant.conversions)}
@@ -702,7 +709,7 @@ export function FormExperimentPage() {
                       </div>
                       <div>
                         <p className="text-caption text-text-muted uppercase tracking-wide">
-                          Taxa
+                          <Trans>Taxa</Trans>
                         </p>
                         <p
                           className={cn(
@@ -718,7 +725,7 @@ export function FormExperimentPage() {
                     </div>
                     <div className="flex items-center justify-between text-sm">
                       <span className="text-text-muted text-xs">
-                        Prob. de vencer
+                        <Trans>Prob. de vencer</Trans>
                       </span>
                       <span
                         className={cn(
@@ -738,23 +745,23 @@ export function FormExperimentPage() {
 
             {/* Desktop: table */}
             <div className="hidden md:block overflow-x-auto">
-              <table className="w-full text-sm" aria-label="Tabela de variantes">
+              <table className="w-full text-sm" aria-label={t`Tabela de variantes`}>
                 <thead>
                   <tr className="border-b border-border">
                     <th className="text-left px-6 py-3 text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Variante
+                      <Trans>Variante</Trans>
                     </th>
                     <th className="text-right px-6 py-3 text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Visitantes
+                      <Trans>Visitantes</Trans>
                     </th>
                     <th className="text-right px-6 py-3 text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Conversoes
+                      <Trans>Conversoes</Trans>
                     </th>
                     <th className="text-right px-6 py-3 text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Taxa
+                      <Trans>Taxa</Trans>
                     </th>
                     <th className="text-right px-6 py-3 text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Prob. de vencer
+                      <Trans>Prob. de vencer</Trans>
                     </th>
                   </tr>
                 </thead>
@@ -787,7 +794,7 @@ export function FormExperimentPage() {
                               </p>
                               {variant.isControl && (
                                 <p className="text-xs text-text-muted">
-                                  controle
+                                  <Trans>controle</Trans>
                                 </p>
                               )}
                             </div>
@@ -831,11 +838,11 @@ export function FormExperimentPage() {
         {/* ── Probability Bar ──────────────────────────────────────────────── */}
         {variants.length > 0 && (
           <section
-            aria-label="Distribuição de probabilidade"
+            aria-label={t`Distribuição de probabilidade`}
             className="bg-surface-raised border border-border rounded-card p-4 md:p-6"
           >
             <h3 className="text-sm font-semibold text-text-primary mb-3">
-              Distribuição de Probabilidade de Vitória
+              <Trans>Distribuição de Probabilidade de Vitória</Trans>
             </h3>
             <ProbabilityBar variants={variants} />
             <div className="flex flex-wrap gap-x-6 gap-y-1 mt-3">
@@ -865,7 +872,7 @@ export function FormExperimentPage() {
 
         {/* ── Traffic Split Controls (draft / paused) ──────────────────────── */}
         {canEditSplit && variants.length > 0 && (
-          <section aria-label="Controles de divisão de tráfego">
+          <section aria-label={t`Controles de divisão de tráfego`}>
             <TrafficSplitControls
               variants={variants}
               experimentId={experiment._id}
@@ -879,22 +886,19 @@ export function FormExperimentPage() {
             <Trophy size={18} className="text-semantic-success flex-shrink-0" />
             <div className="min-w-0">
               <p className="text-sm font-semibold text-semantic-success">
-                Experimento encerrado
+                <Trans>Experimento encerrado</Trans>
               </p>
               {(() => {
                 const winner = variants.find(
                   (v) => v.variantKey === experiment.winnerVariantId
                 );
+                const nomeVencedora = winner?.name ?? "";
+                const taxaVencedora = formatPct(winner?.stats?.conversionRate ?? 0);
                 return winner ? (
                   <p className="text-xs text-text-secondary mt-0.5">
-                    Variante vencedora:{" "}
-                    <span className="font-medium text-text-primary">
-                      {winner.name}
-                    </span>{" "}
-                    &mdash; taxa de conversão:{" "}
-                    <span className="font-semibold tabular-nums">
-                      {formatPct(winner.stats?.conversionRate ?? 0)}
-                    </span>
+                    <Trans>
+                      Variante vencedora: <span className="font-medium text-text-primary">{nomeVencedora}</span> &mdash; taxa de conversão: <span className="font-semibold tabular-nums">{taxaVencedora}</span>
+                    </Trans>
                   </p>
                 ) : null;
               })()}
@@ -908,10 +912,10 @@ export function FormExperimentPage() {
         open={showPauseConfirm}
         onClose={() => setShowPauseConfirm(false)}
         onConfirm={handlePause}
-        title="Pausar Experimento"
-        description="O tráfego será interrompido e nenhum dado novo será coletado enquanto o experimento estiver pausado. Você pode retomar a qualquer momento."
-        confirmLabel="Pausar"
-        cancelLabel="Cancelar"
+        title={t`Pausar Experimento`}
+        description={t`O tráfego será interrompido e nenhum dado novo será coletado enquanto o experimento estiver pausado. Você pode retomar a qualquer momento.`}
+        confirmLabel={t`Pausar`}
+        cancelLabel={t`Cancelar`}
         variant="default"
       />
 

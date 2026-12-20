@@ -10,6 +10,45 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Pausa com motivo:** se a montagem da lista não conseguir terminar, a campanha é pausada e mostra o motivo. Ao tocar em "Retomar", a montagem continua de onde parou; nada é enviado enquanto a lista não estiver completa.
 - **Prévia do público em base grande:** em vez de dar erro, a prévia mostra o recorte que conseguiu ler e avisa que o resultado foi limitado.
 
+## [0.96.0] - 2026-12-19
+
+### Acabamento do site em espanhol e inglês
+
+- **Do aplicativo para o site no mesmo idioma:** quem usa o sistema em espanhol ou inglês e clicava para voltar à página inicial via uma página misturada (parte em português, e o seletor marcando "Português"). Agora abre a página inicial no idioma em uso.
+- **Faixa "Usuários ilimitados, 30 dias grátis, Código aberto, Seus dados são seus"** aparecia em português nas páginas em espanhol e inglês em algumas aberturas. Corrigido, e com isso as páginas em espanhol e inglês deixam de ser redesenhadas logo depois de abrir. O mesmo defeito podia deixar em português o "horário preferido" do contato e os tipos de exceção da Agenda.
+- **Pacotes de implantação com nome traduzido:** em inglês saíam "Completa setup", "Empresa setup" e "Consultoria sob medida"; agora "Complete", "Enterprise" e "Custom consulting" (em espanhol, "Consultoría a medida"). Os nomes dos planos (Essencial, Profissional, Escala, Empresa) continuam iguais em todos os idiomas.
+- **Proteção contra texto novo sem tradução:** toda alteração no sistema passa por uma verificação automática que barra texto de tela escrito fora da tradução. A área administrativa e o formulário público ficam de fora, porque continuam em português.
+
+## [0.95.0] - 2026-12-19
+
+### Site em espanhol e inglês, com troca de idioma pela página inicial
+
+- **Páginas públicas em três idiomas:** a página inicial, preços, funcionalidades, manifesto, desenvolvedores, Termos e Privacidade agora existem também em `hnbcrm.com/es` e `hnbcrm.com/en`. Um seletor de idioma no topo (e no rodapé das páginas internas) leva à mesma página no outro idioma. Os preços continuam em reais.
+- **Entrar e criar conta:** a tela de entrada ganhou o seletor de idioma. Quem começa o cadastro a partir do site em espanhol ou inglês já cria a conta nesse idioma. Entrar numa conta que já existe nunca muda o idioma dela sozinho: a escolha continua em Configurações → Aparência.
+- **Termos e Privacidade traduzidos são cortesia:** as versões em espanhol e inglês trazem o aviso de que, em caso de divergência, vale a versão em português.
+- **Documentação para desenvolvedores traduzida**, incluindo a descrição de cada rota da API no playground. Exemplos de código, nomes de campos e de eventos ficam como são.
+
+### E-mails no idioma de quem recebe
+
+- **Avisos por e-mail** (repasse, tarefas, lead atribuído, resumo diário, publicações em grupo, canal desconectado, cobrança, suporte, código de redefinição de senha e de confirmação de e-mail) saem no idioma escolhido pela pessoa. Quem não escolheu idioma recebe em português, exatamente como antes.
+- **Continuam em português:** o convite com senha temporária (a pessoa ainda não tem conta) e os e-mails enviados aos clientes da organização, como a confirmação de formulário.
+
+### Ajustes
+
+- **Espanhol e inglês já estão liberados** em Configurações → Aparência (a versão 0.94.0 saiu com eles ligados, ao contrário do que a nota daquela versão dizia).
+- Textos que ainda apareciam em português dentro do aplicativo em espanhol e inglês (campanhas, grupos, agenda, contatos e cenas da página inicial) foram traduzidos.
+- Valores em reais aparecem com "R$" também em espanhol (antes saíam como "197 BRL").
+
+## [0.94.0] - 2026-12-18
+
+### Espanhol e inglês prontos, ainda desligados
+
+- **Nada muda para quem usa hoje.** O sistema inteiro continua em português, exatamente como antes. Esta versão publica a tradução do aplicativo para espanhol e inglês, que fica desligada até ser liberada.
+- **O que já está traduzido:** as telas do aplicativo (Inbox, funil, contatos, tarefas, Agenda, campanhas, grupos, relatórios, configurações, copiloto), as mensagens de erro e as notificações (sino, push e Telegram), que passam a sair no idioma de quem recebe.
+- **Idioma por pessoa:** a escolha fica guardada na conta de cada pessoa e acompanha qualquer aparelho, como o tema. O seletor (em Aparência) só aparece quando os idiomas forem liberados.
+- **O que continua em português mesmo depois de liberar:** área administrativa, página de desenvolvedores, Termos e Privacidade, página inicial e preços, formulário público, e-mails e os nomes dos eventos de webhook.
+- **Tradução automática com glossário do produto**, ainda sem revisão de um falante nativo.
+
 ## [0.93.0] - 2026-12-18
 
 ### Referência para agentes de IA no endereço do produto

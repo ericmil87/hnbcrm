@@ -17,6 +17,7 @@ import {
 import { LayoutList } from "lucide-react";
 import { FieldCard } from "./FieldCard";
 import type { FormField } from "./types";
+import { Trans } from "@lingui/react/macro";
 
 interface FieldCanvasProps {
   fields: FormField[];
@@ -63,9 +64,9 @@ export function FieldCanvas({
           <LayoutList size={22} className="text-text-muted" aria-hidden="true" />
         </div>
         <div>
-          <p className="text-sm font-medium text-text-secondary">Nenhum campo adicionado</p>
+          <p className="text-sm font-medium text-text-secondary"><Trans>Nenhum campo adicionado</Trans></p>
           <p className="text-[13px] text-text-muted mt-0.5">
-            Adicione campos usando a paleta acima
+            <Trans>Adicione campos usando a paleta acima</Trans>
           </p>
         </div>
       </div>

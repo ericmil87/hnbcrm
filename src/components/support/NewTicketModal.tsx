@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { useNavigate } from "react-router";
@@ -51,11 +52,12 @@ function Body({ onClose, organizationId, area }: Omit<NewTicketModalProps, "open
         theme: getAppliedTheme(),
       });
       const result = await createTicket(buildCreateTicketArgs(organizationId, draft, uploads.fileIds as Id<"files">[], context));
-      toast.success(`Chamado #${result.number} aberto`);
+      const numero = result.number;
+      toast.success(t`Chamado #${numero} aberto`);
       onClose();
       navigate(supportTicketPath(result.ticketId));
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível abrir o chamado."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível abrir o chamado.`));
       setSubmitting(false);
     }
   };
@@ -82,7 +84,7 @@ function Body({ onClose, organizationId, area }: Omit<NewTicketModalProps, "open
 /** Modal "Abrir chamado": o estado do rascunho nasce e morre com a abertura. */
 export function NewTicketModal({ open, onClose, organizationId, area }: NewTicketModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Abrir chamado">
+    <Modal open={open} onClose={onClose} title={t`Abrir chamado`}>
       {open && <Body onClose={onClose} organizationId={organizationId} area={area} />}
     </Modal>
   );

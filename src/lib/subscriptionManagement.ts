@@ -8,6 +8,7 @@ import { annualMonthlyBrl, monthlyPriceBrl } from "../../convex/lib/billingMath"
 import { PLANS, type PlanKey } from "../../convex/lib/plans";
 import { formatDate, formatDayUtc, formatMoney } from "./format";
 import { onlyDigits } from "../../convex/lib/brDocument";
+import { t } from "@lingui/core/macro";
 
 export type SubscriptionCycle = "monthly" | "yearly" | "quarterly";
 
@@ -58,12 +59,15 @@ const brl = (v: number) => formatMoney(v);
 export function nextChargeText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.hasSubscription || sub.cancelAt) return null;
   if (sub.nextChargeBrl == null || sub.nextChargeAt == null) return null;
-  return `Próxima cobrança: ${brl(sub.nextChargeBrl)} em ${formatDayUtc(sub.nextChargeAt)}`;
+  const amount = brl(sub.nextChargeBrl);
+  const day = formatDayUtc(sub.nextChargeAt);
+  return t`Próxima cobrança: ${amount} em ${day}`;
 }
 
 export function cancelScheduledText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.cancelAt) return null;
-  return `Cancelamento agendado para ${formatDayUtc(sub.cancelAt)}. Você usa o plano até lá.`;
+  const day = formatDayUtc(sub.cancelAt);
+  return t`Cancelamento agendado para ${day}. Você usa o plano até lá.`;
 }
 
 /** O que muda e quando: "Em 09/01/2027: Essencial, 2 canais, R$ 276/mês." (canais e valor entram quando o servidor os traz). */
@@ -74,10 +78,13 @@ export function scheduledChangeText(sub: SubscriptionInfo | null | undefined): s
   const included = PLANS[c.plan].channels;
   if (c.extraChannels !== undefined && typeof included === "number") {
     const total = included + c.extraChannels;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
     parts.push(`${total} ${total === 1 ? "canal" : "canais"}`);
   }
   const amount = c.chargeBrl ?? sub?.nextChargeBrl;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   if (amount != null) parts.push(`${brl(amount)}/${c.cycle === "yearly" ? "ano" : "mês"}`);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições)
   return `Em ${formatDayUtc(c.effectiveAt)}: ${parts.join(", ")}.`;
 }
 
@@ -118,13 +125,19 @@ export function canRequestRefund(args: {
 
 export function cancelConfirmText(cancelAt: number | null | undefined, periodEnd: number | null | undefined): string {
   const end = cancelAt ?? periodEnd;
-  const until = end != null ? `até ${formatDayUtc(end)}` : "até o fim do período pago";
-  return `A assinatura não será renovada. Você usa ${until}; depois a conta fica em modo leitura e você pode exportar tudo.`;
+  if (end == null) {
+    return t`A assinatura não será renovada. Você usa até o fim do período pago; depois a conta fica em modo leitura e você pode exportar tudo.`;
+  }
+  const day = formatDayUtc(end);
+  return t`A assinatura não será renovada. Você usa até ${day}; depois a conta fica em modo leitura e você pode exportar tudo.`;
 }
 
 export function refundConfirmText(amountBrl: number | null | undefined): string {
-  const value = amountBrl != null ? ` de ${brl(amountBrl)}` : "";
-  return `Reembolso integral${value} em até alguns dias, no mesmo meio de pagamento. A conta passa para modo leitura agora.`;
+  if (amountBrl == null) {
+    return t`Reembolso integral em até alguns dias, no mesmo meio de pagamento. A conta passa para modo leitura agora.`;
+  }
+  const value = brl(amountBrl);
+  return t`Reembolso integral de ${value} em até alguns dias, no mesmo meio de pagamento. A conta passa para modo leitura agora.`;
 }
 
 // ── Troca de plano ──────────────────────────────────────────────────────────
@@ -153,7 +166,7 @@ export function planChangeKind(
 }
 
 export function changeKindLabel(kind: ChangeKind): string {
-  return kind === "upgrade" ? "Upgrade" : kind === "downgrade" ? "Downgrade" : "Plano atual";
+  return kind === "upgrade" ? t`Upgrade` : kind === "downgrade" ? t`Downgrade` : t`Plano atual`;
 }
 
 /** Texto do que acontece ao trocar (`chargeBrl` = valor cheio do novo ciclo, do servidor). */
@@ -162,15 +175,20 @@ export function changeNotice(
   args: { chargeBrl: number | null; effectiveAt: number | null; paymentMethod?: "card" | "invoice" | null },
 ): string | null {
   if (kind === "upgrade") {
-    const today = args.chargeBrl != null ? ` ${brl(args.chargeBrl)}` : "";
-    if (args.paymentMethod === "card") {
-      return `Você paga${today} hoje no cartão e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
+    if (args.chargeBrl == null) {
+      return args.paymentMethod === "card"
+        ? t`Você paga hoje no cartão e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`
+        : t`Você paga hoje e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
     }
-    return `Você paga${today} hoje e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
+    const amount = brl(args.chargeBrl);
+    return args.paymentMethod === "card"
+      ? t`Você paga ${amount} hoje no cartão e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`
+      : t`Você paga ${amount} hoje e o novo ciclo começa hoje. Os dias restantes do plano atual não são devolvidos.`;
   }
   if (kind === "downgrade") {
-    const when = args.effectiveAt != null ? `a partir de ${formatDayUtc(args.effectiveAt)}` : "na próxima renovação";
-    return `Vale ${when}; até lá você continua no plano atual.`;
+    if (args.effectiveAt == null) return t`Vale na próxima renovação; até lá você continua no plano atual.`;
+    const day = formatDayUtc(args.effectiveAt);
+    return t`Vale a partir de ${day}; até lá você continua no plano atual.`;
   }
   return null;
 }
@@ -211,15 +229,17 @@ export function isCardSubscription(sub: SubscriptionInfo | null | undefined): bo
 
 /** "Cartão final 4242" / "Visa final 4242" / "Cartão" (sem dados). */
 export function cardLabel(card: SubscriptionInfo["card"]): string {
-  const brand = card?.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1).toLowerCase() : "Cartão";
-  return card?.last4 ? `${brand} final ${card.last4}` : brand;
+  const brand = card?.brand ? card.brand.charAt(0).toUpperCase() + card.brand.slice(1).toLowerCase() : t`Cartão`;
+  const last4 = card?.last4;
+  return last4 ? t`${brand} final ${last4}` : brand;
 }
 
 /** Linha "Forma de pagamento" do painel; só para cartão (fatura segue como antes: sem linha). */
 export function paymentMethodText(sub: SubscriptionInfo | null | undefined): string | null {
   if (!sub?.hasSubscription) return null;
   if (sub.paymentMethod !== "card") return null;
-  return `Cartão, cobrança automática (${cardLabel(sub.card)})`;
+  const label = cardLabel(sub.card);
+  return t`Cartão, cobrança automática (${label})`;
 }
 
 /** Fim efetivo do teste: a carência do cartão estende o `trialEndsAt`. */
@@ -237,14 +257,22 @@ export function cardRefusedText(
   opts: { mode?: string; trialEndsAt?: number } = {},
 ): { title: string; body: string } | null {
   if (!sub || sub.cardIssueAt == null) return null;
-  const amount = sub.nextChargeBrl != null ? ` de ${brl(sub.nextChargeBrl)}` : "";
-  const charge = `A cobrança${amount} foi recusada pelo banco.`;
+  const value = sub.nextChargeBrl != null ? brl(sub.nextChargeBrl) : null;
   const worksUntil = opts.mode === "trial" ? opts.trialEndsAt : undefined;
-  const body =
-    worksUntil !== undefined
-      ? `${charge} Sua conta funciona até ${formatDate(worksUntil)} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`
-      : `${charge} Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`;
-  return { title: "Não conseguimos cobrar o seu cartão", body };
+  let body: string;
+  if (worksUntil !== undefined) {
+    const until = formatDate(worksUntil);
+    body =
+      value != null
+        ? t`A cobrança de ${value} foi recusada pelo banco. Sua conta funciona até ${until} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`
+        : t`A cobrança foi recusada pelo banco. Sua conta funciona até ${until} e depois fica em modo só leitura. Para cadastrar outro cartão, assine de novo em Configurações › Uso e fatura.`;
+  } else {
+    body =
+      value != null
+        ? t`A cobrança de ${value} foi recusada pelo banco. Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`
+        : t`A cobrança foi recusada pelo banco. Sua conta continua funcionando. Para trocar o cartão, fale com a gente.`;
+  }
+  return { title: t`Não conseguimos cobrar o seu cartão`, body };
 }
 
 export type PendingCheckoutState = "confirming" | "slow" | "expired" | null;
@@ -269,27 +297,29 @@ export interface CheckoutBannerView {
 }
 
 /** Cobrança imediata: o plano pago começa quando o Asaas confirma o pagamento. */
-const PAYMENT_RECEIVED_TEXT = "Pagamento recebido? Assim que o Asaas confirmar, o seu plano começa.";
+const paymentReceivedText = () => t`Pagamento recebido? Assim que o Asaas confirmar, o seu plano começa.`;
 
 function confirmingText(kind: "new" | "switch" | "upgrade" | "reactivate" | undefined): string {
   switch (kind) {
     case "switch":
-      return "Estamos confirmando o seu novo cartão com o Asaas… Pode levar alguns segundos.";
+      return t`Estamos confirmando o seu novo cartão com o Asaas… Pode levar alguns segundos.`;
     case "upgrade":
-      return "Estamos confirmando o pagamento do novo plano com o Asaas… Pode levar alguns segundos.";
+      return t`Estamos confirmando o pagamento do novo plano com o Asaas… Pode levar alguns segundos.`;
     case "reactivate":
-      return "Estamos confirmando o cartão da reativação com o Asaas… Pode levar alguns segundos.";
+      return t`Estamos confirmando o cartão da reativação com o Asaas… Pode levar alguns segundos.`;
     default:
-      return PAYMENT_RECEIVED_TEXT;
+      return paymentReceivedText();
   }
 }
 
 /** Assinatura nova aguardando o 1º pagamento (`pendingChange`). */
 export function pendingChangeText(change: SubscriptionInfo["pendingChange"]): string | null {
   if (!change) return null;
-  return change.kind === "switch"
-    ? "Aguardando o 1º pagamento do novo cartão. Enquanto isso, a forma atual continua valendo."
-    : `Aguardando o 1º pagamento do novo plano ${PLANS[change.plan].label}. O plano muda assim que o pagamento for confirmado.`;
+  if (change.kind === "switch") {
+    return t`Aguardando o 1º pagamento do novo cartão. Enquanto isso, a forma atual continua valendo.`;
+  }
+  const plan = PLANS[change.plan].label;
+  return t`Aguardando o 1º pagamento do novo plano ${plan}. O plano muda assim que o pagamento for confirmado.`;
 }
 
 /**
@@ -307,10 +337,12 @@ export function checkoutBannerView(args: {
   mode?: string;
 }): CheckoutBannerView | null {
   if (args.returned === "cancelado") {
-    return { kind: "canceled", text: "Você não concluiu o cadastro do cartão. Nada foi cobrado.", action: "Tentar de novo" };
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
+    return { kind: "canceled", text: t`Você não concluiu o cadastro do cartão. Nada foi cobrado.`, action: "Tentar de novo" };
   }
   if (args.returned === "expirado") {
-    return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
+    return { kind: "expired", text: t`O link de pagamento expirou. Gere um novo para continuar.`, action: "Tentar de novo" };
   }
   const checking = args.checking ?? args.returned === "ok";
   const pending = pendingCheckoutState(args.sub, args.now, args.waitedMs ?? 0);
@@ -320,12 +352,14 @@ export function checkoutBannerView(args: {
   if (checking && pending === "slow") {
     return {
       kind: "slow",
-      text: "Ainda estamos confirmando. Pode sair desta página: avisamos quando terminar.",
+      text: t`Ainda estamos confirmando. Pode sair desta página: avisamos quando terminar.`,
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
       action: "Verificar de novo",
     };
   }
   if (pending === "expired") {
-    return { kind: "expired", text: "O link de pagamento expirou. Gere um novo para continuar.", action: "Tentar de novo" };
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
+    return { kind: "expired", text: t`O link de pagamento expirou. Gere um novo para continuar.`, action: "Tentar de novo" };
   }
   // Upgrade por fatura pendente fica como antes (sem banner novo): só cartão ou troca de forma de pagamento.
   const change = args.sub?.pendingChange;
@@ -333,14 +367,14 @@ export function checkoutBannerView(args: {
   if (waiting) return { kind: "waiting", text: waiting, action: null };
   const paidActive = args.mode === "active" || args.mode === "past_due";
   if (args.returned === "ok" && isCardSubscription(args.sub) && !paidActive) {
-    return { kind: "linked", text: PAYMENT_RECEIVED_TEXT, action: null };
+    return { kind: "linked", text: paymentReceivedText(), action: null };
   }
   return null;
 }
 
 /** Org encerrada (`canceled`): só o estado final, sem agendamentos nem "Reativar". */
 export function endedSubscriptionText(refunded: boolean): string {
-  return refunded ? "Assinatura encerrada e reembolsada." : "Assinatura encerrada.";
+  return refunded ? t`Assinatura encerrada e reembolsada.` : t`Assinatura encerrada.`;
 }
 
 // ── Trocar a forma de pagamento (PR 3) ──────────────────────────────────────
@@ -373,17 +407,19 @@ export function canChangeCard(args: { mode: string; sub: SubscriptionInfo | null
 
 function chargeTimingText(sub: SubscriptionInfo | null | undefined, mode: string | undefined): string {
   const open = mode === "past_due" || sub?.cardIssueAt != null || sub?.paymentStatus === "overdue";
-  return open ? "A cobrança em aberto é feita hoje no cartão novo." : "A 1ª cobrança no cartão é perto do fim do ciclo atual.";
+  return open
+    ? t`A cobrança em aberto é feita hoje no cartão novo.`
+    : t`A 1ª cobrança no cartão é perto do fim do ciclo atual.`;
 }
 
-const DUPLICATE_NOTE = "Se a fatura antiga também for paga, devolvemos o valor duplicado.";
-
 export function switchToCardConfirmText(sub?: SubscriptionInfo | null, mode?: string): string {
-  return `Você vai informar o cartão na página segura do Asaas. ${chargeTimingText(sub, mode)} Depois que o cartão for confirmado, a cobrança por fatura é encerrada. ${DUPLICATE_NOTE}`;
+  const timing = chargeTimingText(sub, mode);
+  return t`Você vai informar o cartão na página segura do Asaas. ${timing} Depois que o cartão for confirmado, a cobrança por fatura é encerrada. Se a fatura antiga também for paga, devolvemos o valor duplicado.`;
 }
 
 export function changeCardConfirmText(sub?: SubscriptionInfo | null, mode?: string): string {
-  return `Você vai informar um novo cartão na página segura do Asaas. ${chargeTimingText(sub, mode)} ${DUPLICATE_NOTE}`;
+  const timing = chargeTimingText(sub, mode);
+  return t`Você vai informar um novo cartão na página segura do Asaas. ${timing} Se a fatura antiga também for paga, devolvemos o valor duplicado.`;
 }
 
 /** Troca da forma de pagamento em curso (aguardando o 1º pagamento ou checkout aberto): bloqueia trocar de plano. */
@@ -392,12 +428,15 @@ export function methodChangeInFlight(sub: SubscriptionInfo | null | undefined, n
   return sub.pendingChange?.kind === "switch" || (sub.pendingCheckout != null && sub.pendingCheckout.expiresAt > now);
 }
 
-export const METHOD_CHANGE_HINT = "Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.";
+export const methodChangeHint = () => t`Conclua ou cancele a troca da forma de pagamento antes de trocar de plano.`;
 
 /** Reativar no cartão: o cartão é informado de novo e a 1ª cobrança é no fim do período pago. */
 export function reactivateCardText(cancelAt: number | null | undefined): string {
-  const when = cancelAt != null ? ` A primeira cobrança é em ${formatDayUtc(cancelAt)}.` : "";
-  return `Para reativar no cartão, você informa o cartão de novo na página segura do Asaas.${when}`;
+  if (cancelAt == null) {
+    return t`Para reativar no cartão, você informa o cartão de novo na página segura do Asaas.`;
+  }
+  const day = formatDayUtc(cancelAt);
+  return t`Para reativar no cartão, você informa o cartão de novo na página segura do Asaas. A primeira cobrança é em ${day}.`;
 }
 
 /** Reembolso com o que o servidor devolve: total e a lista das cobranças (assinatura, ajustes, canais). */
@@ -408,18 +447,23 @@ export interface RefundBreakdown {
 
 /** Aviso de que o cancelamento descartou a mudança de plano que estava agendada. */
 export function discardedChangeText(d: { plan: PlanKey; effectiveAt: number; extraChannels?: number }): string {
-  const parts: string[] = [PLANS[d.plan].label];
+  const plan = PLANS[d.plan].label;
+  const day = formatDayUtc(d.effectiveAt);
   const included = PLANS[d.plan].channels;
-  if (d.extraChannels !== undefined && typeof included === "number") {
-    const total = included + d.extraChannels;
-    parts.push(`${total} ${total === 1 ? "canal" : "canais"}`);
+  if (d.extraChannels === undefined || typeof included !== "number") {
+    return t`A mudança agendada (${plan} em ${day}) foi descartada.`;
   }
-  return `A mudança agendada (${parts.join(", ")} em ${formatDayUtc(d.effectiveAt)}) foi descartada.`;
+  const total = included + d.extraChannels;
+  return total === 1
+    ? t`A mudança agendada (${plan}, 1 canal em ${day}) foi descartada.`
+    : t`A mudança agendada (${plan}, ${total} canais em ${day}) foi descartada.`;
 }
 
 /** Reativação sem página do Asaas (cartão salvo): a próxima cobrança segue o ciclo. */
 export function reactivatedText(nextChargeAt: number | null | undefined): string {
-  return nextChargeAt != null ? `Assinatura reativada; próxima cobrança em ${formatDayUtc(nextChargeAt)}.` : "Assinatura reativada.";
+  if (nextChargeAt == null) return t`Assinatura reativada.`;
+  const day = formatDayUtc(nextChargeAt);
+  return t`Assinatura reativada; próxima cobrança em ${day}.`;
 }
 
 /**

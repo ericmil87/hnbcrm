@@ -8,6 +8,8 @@ import { Checkbox } from "@/components/ui/Checkbox";
 import { Spinner } from "@/components/ui/Spinner";
 import { AlertTriangle } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface DeleteBoardModalProps {
   boardId: Id<"boards">;
@@ -24,16 +26,17 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
   const [deleting, setDeleting] = useState(false);
 
   const canConfirm = impact !== undefined && confirmText.trim() === boardName;
+  const contatos = impact?.exclusiveContactCount ?? 0;
 
   const handleDelete = async () => {
     if (!canConfirm || deleting) return;
     setDeleting(true);
     try {
       await deleteBoard({ boardId, deleteLeads: true, deleteContacts });
-      toast.success("Funil excluído");
+      toast.success(t`Funil excluído`);
       onDeleted();
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível excluir o funil.");
+      toast.error(error instanceof Error ? error.message : t`Não foi possível excluir o funil.`);
       setDeleting(false);
     }
   };
@@ -41,12 +44,13 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
   const leadCountLabel = impact ? (impact.capped ? "1000+" : String(impact.leadCount)) : null;
 
   return (
-    <Modal open={true} onClose={onClose} title="Excluir funil">
+    <Modal open={true} onClose={onClose} title={t`Excluir funil`}>
       <div className="space-y-4">
         <div className="flex gap-3">
           <div className="flex-shrink-0 w-10 h-10 rounded-full bg-semantic-error/10 flex items-center justify-center">
             <AlertTriangle size={20} className="text-semantic-error" />
           </div>
+          {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
           <p className="text-sm text-text-secondary leading-relaxed pt-2">
             Esta ação não pode ser desfeita. O funil{" "}
             <strong className="text-text-primary">&ldquo;{boardName}&rdquo;</strong>, suas etapas e{" "}
@@ -60,19 +64,20 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
             serão excluídos permanentemente, incluindo conversas e mensagens desses leads. Os dados
             excluídos permanecem no log de auditoria.
           </p>
+          {/* eslint-enable lingui/no-unlocalized-strings */}
         </div>
 
         {impact && impact.exclusiveContactCount > 0 && (
           <Checkbox
             checked={deleteContacts}
             onChange={(e) => setDeleteContacts(e.target.checked)}
-            label={`Excluir também os ${impact.exclusiveContactCount} contato(s) vinculados apenas a este funil`}
+            label={t`Excluir também os ${contatos} contato(s) vinculados apenas a este funil`}
           />
         )}
 
         <div>
           <label htmlFor="delete-board-confirm-name" className="block text-[13px] font-medium text-text-secondary mb-1">
-            Digite <strong className="text-text-primary">{boardName}</strong> para confirmar
+            <Trans>Digite <strong className="text-text-primary">{boardName}</strong> para confirmar</Trans>
           </label>
           <input
             id="delete-board-confirm-name"
@@ -80,7 +85,7 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
             value={confirmText}
             onChange={(e) => setConfirmText(e.target.value)}
             placeholder={boardName}
-            aria-label={`Digite ${boardName} para confirmar a exclusão`}
+            aria-label={t`Digite ${boardName} para confirmar a exclusão`}
             autoComplete="off"
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-semantic-error focus:border-semantic-error placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
@@ -89,7 +94,7 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
 
         <div className="flex gap-2 pt-2">
           <Button type="button" variant="secondary" onClick={onClose} className="flex-1" disabled={deleting}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="button"
@@ -98,7 +103,7 @@ export function DeleteBoardModal({ boardId, boardName, onClose, onDeleted }: Del
             className="flex-1"
             disabled={!canConfirm || deleting}
           >
-            {deleting ? "Excluindo..." : "Excluir permanentemente"}
+            {deleting ? t`Excluindo...` : t`Excluir permanentemente`}
           </Button>
         </div>
       </div>

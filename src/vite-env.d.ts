@@ -10,3 +10,13 @@ interface ImportMetaEnv {
   /** "true" liga a medição também no servidor de desenvolvimento (`vite`), para testar. */
   readonly VITE_POSTHOG_DEV?: string;
 }
+
+interface ImportMetaEnv {
+  /** Idiomas liberados além do português, separados por vírgula ("es,en"). Sem ela o seletor de idioma não aparece. */
+  readonly VITE_I18N_LOCALES?: string;
+}
+
+/** Catálogo do Lingui compilado pelo @lingui/vite-plugin (src/i18n/locales). */
+declare module "*.po" {
+  export const messages: Record<string, string>;
+}

@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useConvex, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -91,12 +92,12 @@ export function usePushSubscription(organizationId: Id<"organizations">): PushSu
       if (result !== "enabled") return false;
       window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
       track("push_enabled");
-      toast.success("Avisos ligados neste aparelho");
+      toast.success(t`Avisos ligados neste aparelho`);
       return true;
     } catch (e) {
       await refresh();
       if (aliveRef.current) {
-        const message = mutationErrorMessage(e, "Não foi possível ligar os avisos. Tente de novo.");
+        const message = mutationErrorMessage(e, t`Não foi possível ligar os avisos. Tente de novo.`);
         setError(message);
         setStatus("error");
         // O convite (toast) não tem onde mostrar o erro inline: avisa por toast.
@@ -114,9 +115,9 @@ export function usePushSubscription(organizationId: Id<"organizations">): PushSu
       await disablePush(backend, organizationId);
       await refresh();
       window.dispatchEvent(new Event(PUSH_CHANGED_EVENT));
-      toast.success("Avisos desligados neste aparelho");
+      toast.success(t`Avisos desligados neste aparelho`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível desligar os avisos. Tente de novo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível desligar os avisos. Tente de novo.`));
     } finally {
       if (aliveRef.current) setBusy(false);
     }

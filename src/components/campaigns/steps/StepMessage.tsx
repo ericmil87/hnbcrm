@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMemo, useRef, useState } from "react";
 import { useAction, useQuery, usePaginatedQuery, type PaginatedQueryReference } from "convex/react";
 import { toast } from "sonner";
@@ -56,6 +58,8 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
   const onlyOpenWindow = draft.audience.source === "segment" && draft.audience.filters.onlyOpenWindow === true;
   const canFreeText = !isMeta || onlyOpenWindow;
   const kind = draft.content.kind;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const exemploSpintax = "{oi|olá|bom dia}";
 
   // Amostra de destinatários reais (para o preview)
   const listRef = api.campaigns.getCampaignRecipients as unknown as PaginatedQueryReference;
@@ -66,6 +70,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
   );
   const sampleRecipients = useMemo(() => {
     const rows = ((recipientResults ?? []) as CampaignRecipient[]).slice(0, 3);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     if (rows.length === 0) return [{ label: "Maria (exemplo)", vars: SAMPLE_RECIPIENT_VARS }];
     return rows.map((r) => {
       const nome = r.displayName ?? r.vars?.nome ?? "";
@@ -134,7 +139,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
           const meta = fileMeta[id];
           return meta
             ? { name: meta.name, mimeType: meta.mimeType, url: meta.url, size: meta.size }
-            : { name: "Anexo", mimeType: "application/octet-stream", url: null };
+            : { name: tr`Anexo`, mimeType: "application/octet-stream", url: null };
         })
       : [];
 
@@ -144,17 +149,17 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
         {isMeta && (
           <div className="flex gap-2">
             <ModeButton active={kind === "template"} onClick={() => setKind("template")} disabled={!editable}>
-              Template aprovado
+              <Trans>Template aprovado</Trans>
             </ModeButton>
             <ModeButton active={kind === "text"} onClick={() => setKind("text")} disabled={!editable || !canFreeText}>
-              Texto livre {canFreeText ? "" : "(só com janela aberta)"}
+              {canFreeText ? <Trans>Texto livre</Trans> : <Trans>Texto livre (só com janela aberta)</Trans>}
             </ModeButton>
           </div>
         )}
         {isMeta && kind === "text" && !canFreeText && (
           <Warn>
-            No WhatsApp oficial só é possível enviar texto livre para quem escreveu nas últimas 24h. Para números novos, use um template ou
-            filtre o público por "janela aberta".
+            <Trans>No WhatsApp oficial só é possível enviar texto livre para quem escreveu nas últimas 24h. Para números novos, use um template ou
+            filtre o público por "janela aberta".</Trans>
           </Warn>
         )}
 
@@ -205,7 +210,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
           <>
             {/* Variantes */}
             <div className="flex items-center gap-2 flex-wrap">
-              {variants.map((_, i) => (
+              {variants.map((_, i) => { const numero = i + 1; return (
                 <button
                   key={i}
                   type="button"
@@ -215,9 +220,9 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
                     i === variantIndex ? "border-brand-500 bg-brand-500/10 text-brand-400" : "border-border text-text-secondary"
                   )}
                 >
-                  Variante {i + 1}
+                  <Trans>Variante {numero}</Trans>
                 </button>
-              ))}
+              ); })}
               {editable && variants.length < 5 && (
                 <button
                   type="button"
@@ -227,7 +232,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
                   }}
                   className="inline-flex items-center gap-1 rounded-full border border-dashed border-border px-3 py-1.5 text-xs text-text-secondary hover:text-text-primary min-h-[36px]"
                 >
-                  <Plus size={13} /> variante
+                  <Plus size={13} /> <Trans>variante</Trans>
                 </button>
               )}
               {editable && variants.length > 1 && (
@@ -238,7 +243,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
                     setVariantIndex(Math.max(0, variantIndex - 1));
                   }}
                   className="ml-auto h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-semantic-error hover:bg-semantic-error/10"
-                  aria-label="Remover variante"
+                  aria-label={tr`Remover variante`}
                 >
                   <Trash2 size={14} />
                 </button>
@@ -279,21 +284,20 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
 
             {needsVariants && !hasVariation && (
               <Warn>
-                No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatários é obrigatório variar o texto: crie 2+ variantes ou use spintax{" "}
-                <code className="text-text-primary">{"{oi|olá|bom dia}"}</code>. Texto idêntico em massa é o sinal de spam mais fácil de detectar.
+                <Trans>No WhatsApp por QR code, acima de {BRIDGE_MIN_VARIANTS_ABOVE} destinatários é obrigatório variar o texto: crie 2+ variantes ou use spintax <code className="text-text-primary">{exemploSpintax}</code>. Texto idêntico em massa é o sinal de spam mais fácil de detectar.</Trans>
               </Warn>
             )}
             {draft.provider === "bridge" && anyLink && (
               <div className="rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3 space-y-2">
                 <p className="text-sm text-text-primary flex items-start gap-2">
                   <Link2 size={15} className="shrink-0 mt-0.5 text-semantic-warning" />
-                  A mensagem contém link. Link no primeiro contato é um dos sinais que mais levam a bloqueio no protocolo não oficial.
+                  <Trans>A mensagem contém link. Link no primeiro contato é um dos sinais que mais levam a bloqueio no protocolo não oficial.</Trans>
                 </p>
                 <Checkbox
                   checked={draft.safety.allowLinks ?? false}
                   disabled={!editable}
                   onChange={(e) => setDraft((d) => ({ ...d, safety: { ...d.safety, allowLinks: e.target.checked } }))}
-                  label="Entendo o risco e quero enviar com link mesmo assim"
+                  label={tr`Entendo o risco e quero enviar com link mesmo assim`}
                 />
               </div>
             )}
@@ -309,13 +313,13 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
               className="h-9 rounded-lg border border-border bg-surface-raised px-2 text-xs text-text-primary"
               value={sampleIndex}
               onChange={(e) => setSampleIndex(Number(e.target.value))}
-              aria-label="Destinatário de amostra"
+              aria-label={tr`Destinatário de amostra`}
             >
-              {sampleRecipients.map((s, i) => (
+              {sampleRecipients.map((s, i) => { const rotulo = s.label; return (
                 <option key={i} value={i}>
-                  Ver como: {s.label}
+                  {tr`Ver como: ${rotulo}`}
                 </option>
-              ))}
+              ); })}
             </select>
           )}
           {kind === "text" && totalVariations > 1 && (
@@ -324,7 +328,7 @@ export function StepMessage({ organizationId, campaignId, draft, setDraft, edita
               onClick={() => setSeed((s) => s + 1)}
               className="inline-flex items-center gap-1 h-9 rounded-full border border-border px-3 text-xs text-text-secondary hover:text-text-primary"
             >
-              <Dices size={13} /> sortear spintax
+              <Dices size={13} /> <Trans>sortear spintax</Trans>
             </button>
           )}
         </div>
@@ -406,7 +410,8 @@ function VariantEditor({
     if (!el) return;
     const start = el.selectionStart ?? text.length;
     const end = el.selectionEnd ?? text.length;
-    const selected = text.slice(start, end) || "texto";
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
+  const selected = text.slice(start, end) || "texto";
     const next = text.slice(0, start) + before + selected + after + text.slice(end);
     onText(next);
     requestAnimationFrame(() => {
@@ -427,32 +432,38 @@ function VariantEditor({
 
   const uploaded: UploadedFile[] = attachmentIds.map((id) => ({
     fileId: id,
-    name: fileMeta[id]?.name ?? "Anexo",
+    name: fileMeta[id]?.name ?? tr`Anexo`,
     mimeType: fileMeta[id]?.mimeType ?? "application/octet-stream",
     size: fileMeta[id]?.size ?? 0,
   }));
   const usedVars = extractVarNames(text);
+  const listaVariaveis = usedVars.join(", ");
+  const dicaAnexo =
+    usedVars.length > 0
+      ? tr`Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo vai na mensagem. · variáveis: ${listaVariaveis}`
+      : tr`Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo vai na mensagem.`;
 
   return (
     <div className="rounded-lg border border-border bg-surface-sunken p-3 space-y-2">
       <div className="flex items-center gap-1 flex-wrap">
-        <ToolBtn label="Negrito" onClick={() => wrap("*")} disabled={!editable}>
+        <ToolBtn label={tr`Negrito`} onClick={() => wrap("*")} disabled={!editable}>
           <Bold size={14} />
         </ToolBtn>
-        <ToolBtn label="Itálico" onClick={() => wrap("_")} disabled={!editable}>
+        <ToolBtn label={tr`Itálico`} onClick={() => wrap("_")} disabled={!editable}>
           <Italic size={14} />
         </ToolBtn>
-        <ToolBtn label="Riscado" onClick={() => wrap("~")} disabled={!editable}>
+        <ToolBtn label={tr`Riscado`} onClick={() => wrap("~")} disabled={!editable}>
           <Strikethrough size={14} />
         </ToolBtn>
-        <ToolBtn label="Monoespaçado" onClick={() => wrap("```")} disabled={!editable}>
+        <ToolBtn label={tr`Monoespaçado`} onClick={() => wrap("```")} disabled={!editable}>
           <Code size={14} />
         </ToolBtn>
         <span className="w-px h-5 bg-border mx-1" />
         <VarMenu vars={availableVars} onPick={(k) => insert(`{{${k}}}`)} disabled={!editable} />
-        <ToolBtn label="Spintax" onClick={() => insert("{oi|olá|bom dia}")} disabled={!editable}>
+        {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor) */}
+        <ToolBtn label={tr`Spintax`} onClick={() => insert("{oi|olá|bom dia}")} disabled={!editable}>
           <Dices size={14} />
-          <span className="text-xs">spintax</span>
+          <span className="text-xs"><Trans>spintax</Trans></span>
         </ToolBtn>
       </div>
       <textarea
@@ -461,6 +472,7 @@ function VariantEditor({
         disabled={!editable}
         onChange={(e) => onText(e.target.value)}
         rows={6}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder={"Olá {{primeiro_nome}}! {Tudo bem|Como vai}? ..."}
         className="w-full rounded-lg border border-border bg-surface-raised px-3 py-2 text-base md:text-sm text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500 disabled:opacity-60"
         style={{ fontSize: "16px" }}
@@ -482,8 +494,7 @@ function VariantEditor({
           />
         )}
         <span className="text-caption text-text-muted">
-          Imagem, vídeo (mp4 ≤16 MB), áudio ou documento. Só o primeiro anexo vai na mensagem.
-          {usedVars.length > 0 ? ` · variáveis: ${usedVars.join(", ")}` : ""}
+          {dicaAnexo}
         </span>
       </div>
     </div>
@@ -507,11 +518,13 @@ function ToolBtn({ label, onClick, disabled, children }: { label: string; onClic
 
 function VarMenu({ vars, onPick, disabled }: { vars: string[]; onPick: (k: string) => void; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const exemploFallback = "{{nome|cliente}}";
   return (
     <div className="relative">
-      <ToolBtn label="Inserir variável" onClick={() => setOpen((o) => !o)} disabled={disabled}>
+      <ToolBtn label={tr`Inserir variável`} onClick={() => setOpen((o) => !o)} disabled={disabled}>
         <Braces size={14} />
-        <span className="text-xs">variável</span>
+        <span className="text-xs"><Trans>variável</Trans></span>
       </ToolBtn>
       {open && (
         <>
@@ -535,7 +548,7 @@ function VarMenu({ vars, onPick, disabled }: { vars: string[]; onPick: (k: strin
               );
             })}
             <p className="px-3 py-1.5 text-caption text-text-muted">
-              Fallback: <span className="font-mono">{"{{nome|cliente}}"}</span>
+              <Trans>Fallback: <span className="font-mono">{exemploFallback}</span></Trans>
             </p>
           </div>
         </>
@@ -587,9 +600,11 @@ function TemplateEditor({
     setSyncing(true);
     try {
       const r = await sync({ channelConfigId });
-      toast.success(`${r.approved} templates aprovados de ${r.synced} sincronizados`);
+      const aprovados = r.approved;
+      const sincronizados = r.synced;
+      toast.success(tr`${aprovados} templates aprovados de ${sincronizados} sincronizados`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível sincronizar os templates."));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível sincronizar os templates.`));
     } finally {
       setSyncing(false);
     }
@@ -597,29 +612,31 @@ function TemplateEditor({
 
   const headerNeedsMedia = selected?.headerFormat && ["IMAGE", "VIDEO", "DOCUMENT"].includes(selected.headerFormat);
   const dynamicButtons = selected?.buttons.filter((b) => b.dynamic) ?? [];
+  const totalTemplates = templates?.length ?? 0;
+  const formatoCabecalho = selected?.headerFormat?.toLowerCase();
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between gap-2 flex-wrap">
         <p className="text-sm font-medium text-text-primary">
-          Templates aprovados{" "}
-          <span className="text-text-muted font-normal">({templates?.length ?? 0})</span>
+          <Trans>Templates aprovados <span className="text-text-muted font-normal">({totalTemplates})</span></Trans>
         </p>
         <Button variant="secondary" size="sm" onClick={() => void handleSync()} disabled={syncing || !editable}>
           {syncing ? <Spinner size="sm" /> : <RefreshCw size={14} />}
-          Sincronizar com a Meta
+          <Trans>Sincronizar com a Meta</Trans>
         </Button>
       </div>
       {templates === undefined ? (
         <Spinner />
       ) : templates.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border p-6 text-center text-sm text-text-muted">
-          Nenhum template aprovado sincronizado. Crie e aprove no WhatsApp Manager da Meta e clique em "Sincronizar".
+          <Trans>Nenhum template aprovado sincronizado. Crie e aprove no WhatsApp Manager da Meta e clique em "Sincronizar".</Trans>
         </div>
       ) : (
         <div className="grid gap-2 max-h-72 overflow-y-auto pr-1">
           {templates.map((t) => {
             const active = selected?._id === t._id;
+            const nivelQualidade = (t.qualityScore ?? "").toLowerCase();
             return (
               <button
                 key={t._id}
@@ -637,7 +654,7 @@ function TemplateEditor({
                   <span className="font-medium text-text-primary text-sm">{t.name}</span>
                   <Badge variant={t.category === "MARKETING" ? "brand" : "info"}>{t.category.toLowerCase()}</Badge>
                   <Badge>{t.language}</Badge>
-                  {t.qualityScore && <Badge variant={QUALITY_VARIANT[t.qualityScore] ?? "default"}>qualidade {t.qualityScore.toLowerCase()}</Badge>}
+                  {t.qualityScore && <Badge variant={QUALITY_VARIANT[t.qualityScore] ?? "default"}><Trans>qualidade {nivelQualidade}</Trans></Badge>}
                   {t.headerFormat && t.headerFormat !== "TEXT" && <Badge>{t.headerFormat.toLowerCase()}</Badge>}
                 </div>
                 {t.bodyText && <p className="text-xs text-text-secondary mt-1 line-clamp-2 whitespace-pre-wrap">{t.bodyText}</p>}
@@ -651,7 +668,7 @@ function TemplateEditor({
         <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
           {selected.bodyParamCount > 0 && (
             <div className="space-y-2">
-              <p className="text-sm font-medium text-text-primary">Variáveis do corpo</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Variáveis do corpo</Trans></p>
               {Array.from({ length: selected.bodyParamCount }, (_, i) => {
                 const param = template.bodyParams?.[i] ?? { source: "field", value: "nome" };
                 return (
@@ -673,12 +690,12 @@ function TemplateEditor({
           )}
           {headerNeedsMedia && (
             <div className="space-y-1.5">
-              <p className="text-sm font-medium text-text-primary">Mídia do cabeçalho ({selected.headerFormat?.toLowerCase()})</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Mídia do cabeçalho ({formatoCabecalho})</Trans></p>
               {template.headerFileId ? (
                 <div className="flex items-center gap-2 text-sm text-text-secondary">
-                  <span className="truncate">{headerFileName ?? "arquivo enviado"}</span>
+                  <span className="truncate">{headerFileName ?? tr`arquivo enviado`}</span>
                   {editable && (
-                    <button type="button" onClick={() => onHeaderFile(null)} className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-surface-overlay" aria-label="Remover">
+                    <button type="button" onClick={() => onHeaderFile(null)} className="h-8 w-8 flex items-center justify-center rounded-full hover:bg-surface-overlay" aria-label={tr`Remover`}>
                       <X size={14} />
                     </button>
                   )}
@@ -692,7 +709,7 @@ function TemplateEditor({
           )}
           {dynamicButtons.length > 0 && (
             <div className="space-y-2">
-              <p className="text-sm font-medium text-text-primary">Botões com URL dinâmica</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Botões com URL dinâmica</Trans></p>
               {dynamicButtons.map((b, i) => (
                 <ParamRow
                   key={i}
@@ -710,8 +727,8 @@ function TemplateEditor({
             </div>
           )}
           <p className="text-caption text-text-muted">
-            Template de marketing é cobrado por mensagem entregue; utility dentro da janela é grátis. A Meta pode segurar templates novos
-            (pacing) e pausa os que caem para qualidade vermelha.
+            <Trans>Template de marketing é cobrado por mensagem entregue; utility dentro da janela é grátis. A Meta pode segurar templates novos
+            (pacing) e pausa os que caem para qualidade vermelha.</Trans>
           </p>
         </div>
       )}
@@ -741,8 +758,8 @@ function ParamRow({
         disabled={!editable}
         onChange={(e) => onChange({ source: e.target.value as TemplateParam["source"], value: e.target.value === "field" ? "nome" : "" })}
       >
-        <option value="field">Campo do destinatário</option>
-        <option value="const">Texto fixo</option>
+        <option value="field">{tr`Campo do destinatário`}</option>
+        <option value="const">{tr`Texto fixo`}</option>
       </select>
       {param.source === "field" ? (
         <select
@@ -763,7 +780,7 @@ function ParamRow({
           value={param.value}
           disabled={!editable}
           onChange={(e) => onChange({ source: "const", value: e.target.value })}
-          placeholder="valor"
+          placeholder={tr`valor`}
         />
       )}
     </div>

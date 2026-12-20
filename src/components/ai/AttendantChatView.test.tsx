@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { AttendantChatView, TEST_SAFE_NOTICE, type AttendantChatViewProps } from "./AttendantChatView";
+import { AttendantChatView, testSafeNotice, type AttendantChatViewProps } from "./AttendantChatView";
 
 function props(over: Partial<AttendantChatViewProps> = {}): AttendantChatViewProps {
   return {
@@ -24,7 +24,7 @@ describe("AttendantChatView (teste da IA com cara de WhatsApp)", () => {
     render(<AttendantChatView {...props({ onExit })} />);
     expect(screen.getByText("Duda")).toBeInTheDocument();
     expect(screen.getByText("IA")).toBeInTheDocument();
-    expect(screen.getByRole("note")).toHaveTextContent(TEST_SAFE_NOTICE);
+    expect(screen.getByRole("note")).toHaveTextContent(testSafeNotice());
     await userEvent.click(screen.getByRole("button", { name: "Voltar para a configuração" }));
     expect(onExit).toHaveBeenCalled();
   });

@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useQuery } from "convex/react";
+import { t } from "@lingui/core/macro";
 import { SectionCard } from "@/components/ui/SectionCard";
 import {
   behaviorErrors,
@@ -47,8 +48,8 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
   return (
     <>
       <SectionCard
-        title="Comportamento na conversa"
-        description="Como a IA junta as mensagens do cliente e quantas vezes ela responde."
+        title={t`Comportamento na conversa`}
+        description={t`Como a IA junta as mensagens do cliente e quantas vezes ela responde.`}
       >
         <ConversationBehaviorForm
           value={behavior.value}
@@ -58,7 +59,7 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
           classify={isClassifyMode(ctx.profile.mode)}
         />
       </SectionCard>
-      <SectionCard title="Funil dos leads" description="Onde os leads novos caem e quando a IA pode movê-los de etapa.">
+      <SectionCard title={t`Funil dos leads`} description={t`Onde os leads novos caem e quando a IA pode movê-los de etapa.`}>
         <FunnelRulesForm
           value={funnel.value}
           onChange={funnel.setValue}
@@ -68,7 +69,7 @@ function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: I
         />
       </SectionCard>
       {isClassifyMode(ctx.profile.mode) ? (
-        <SectionCard title="Responder em áudio">
+        <SectionCard title={t`Responder em áudio`}>
           <ClassifyNotApplicableNote />
         </SectionCard>
       ) : (

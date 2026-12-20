@@ -2,6 +2,9 @@
  * Preferência pessoal (por organização) de como o cartão do lead aparece no quadro do Funil.
  * Guardada em `localStorage`; nada disso vai para o servidor.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type FunnelCardDensity = "compact" | "comfortable";
 
 export const FUNNEL_CARD_FIELDS = [
@@ -17,16 +20,16 @@ export const FUNNEL_CARD_FIELDS = [
 
 export type FunnelCardField = (typeof FUNNEL_CARD_FIELDS)[number];
 
-export const FUNNEL_CARD_FIELD_LABELS: Record<FunnelCardField, string> = {
-  contact: "Contato",
-  value: "Valor",
-  priority: "Prioridade",
-  temperature: "Temperatura",
-  tags: "Etiquetas",
-  assignee: "Responsável",
-  age: "Tempo na etapa",
-  lastMessage: "Última mensagem",
-};
+export const FUNNEL_CARD_FIELD_LABELS: Record<FunnelCardField, string> = defineCopy(() => ({
+  contact: t`Contato`,
+  value: t`Valor`,
+  priority: t`Prioridade`,
+  temperature: t`Temperatura`,
+  tags: t`Etiquetas`,
+  assignee: t`Responsável`,
+  age: t`Tempo na etapa`,
+  lastMessage: t`Última mensagem`,
+}));
 
 export interface FunnelCardPrefs {
   density: FunnelCardDensity;

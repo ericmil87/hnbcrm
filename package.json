@@ -1,7 +1,7 @@
 {
   "name": "hnbcrm",
   "private": true,
-  "version": "0.93.0",
+  "version": "0.96.0",
   "type": "module",
   "scripts": {
     "dev": "npm-run-all --parallel dev:frontend dev:backend",
@@ -12,7 +12,9 @@
     "test": "vitest run",
     "deploy:prod": "sh -c 'f=convex-prod-key.env.local; [ -s \"$f\" ] || { echo \"deploy:prod: $f ausente ou vazio (chave do deploy PROD)\" >&2; exit 1; }; k=$(sed -n \"s/^CONVEX_DEPLOY_KEY=//p\" \"$f\" | head -n1); [ -n \"$k\" ] || k=$(head -n1 \"$f\"); k=$(printf %s \"$k\" | tr -d \"\\\"\\r \"); case \"$k\" in prod:*) ;; *) echo \"deploy:prod: a chave em $f não começa com prod: — recusando\" >&2; exit 1;; esac; CONVEX_DEPLOY_KEY=\"$k\" npx convex deploy -y'",
     "build:embed": "vite build --config vite.embed.config.ts",
-    "convert-images": "node scripts/convert-images.js"
+    "convert-images": "node scripts/convert-images.js",
+    "i18n:extract": "lingui extract --clean",
+    "i18n:lint": "eslint -c eslint.i18n.config.js src"
   },
   "dependencies": {
     "@auth/core": "^0.37.0",
@@ -22,6 +24,9 @@
     "@dnd-kit/modifiers": "^9.0.0",
     "@dnd-kit/sortable": "^10.0.0",
     "@dnd-kit/utilities": "^3.2.2",
+    "@lingui/core": "^5.9.5",
+    "@lingui/message-utils": "^5.9.5",
+    "@lingui/react": "^5.9.5",
     "clsx": "^2.1.1",
     "convex": "^1.31.2",
     "convex-helpers": "^0.1.112",
@@ -46,6 +51,10 @@
   "devDependencies": {
     "@edge-runtime/vm": "^5.0.0",
     "@eslint/js": "^9.21.0",
+    "@lingui/babel-plugin-lingui-macro": "^5.9.5",
+    "@lingui/cli": "^5.9.5",
+    "@lingui/format-po": "^5.9.5",
+    "@lingui/vite-plugin": "^5.9.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^7.0.1",
     "@testing-library/react": "^16.3.3",
@@ -59,6 +68,7 @@
     "convex-test": "0.0.41",
     "dotenv": "^16.4.7",
     "eslint": "^9.21.0",
+    "eslint-plugin-lingui": "^0.17.0",
     "eslint-plugin-react-hooks": "^5.1.0",
     "eslint-plugin-react-refresh": "^0.4.19",
     "globals": "^15.15.0",

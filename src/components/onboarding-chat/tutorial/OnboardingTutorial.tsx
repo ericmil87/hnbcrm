@@ -3,6 +3,8 @@ import { CheckCircle2, GraduationCap } from "lucide-react";
 import { Bubble } from "@/components/landing/kit";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { BlockCard } from "../blocks/BlockCard";
 import { TUTORIAL_CARDS, type TutorialBubble, type TutorialCardData } from "./tutorialCards";
 
@@ -16,7 +18,7 @@ const VARIANT: Record<TutorialBubble["from"], "in" | "out" | "ai"> = {
 /** Cena de 2 bolhas do kit (entram em sequência; sem movimento fica parada). */
 export function TutorialScene({ card }: { card: TutorialCardData }) {
   return (
-    <div role="group" aria-label="Exemplo de conversa" className="space-y-1.5 rounded-card bg-chat-bg p-3">
+    <div role="group" aria-label={t`Exemplo de conversa`} className="space-y-1.5 rounded-card bg-chat-bg p-3">
       {card.scene.map((b, i) => (
         <Bubble
           key={`${card.id}:${i}`}
@@ -56,10 +58,10 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
 
   if (finished || !card) {
     return (
-      <BlockCard title="Tutorial" icon={GraduationCap} className={className}>
+      <BlockCard title={t`Tutorial`} icon={GraduationCap} className={className}>
         <p className="flex items-center gap-1.5 text-text-primary">
           <CheckCircle2 className="size-4 text-semantic-success" aria-hidden="true" />
-          Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda.
+          <Trans>Pronto. Você pode rever este tutorial quando quiser, pelo menu de ajuda.</Trans>
         </p>
         <div className="mt-2 flex flex-wrap gap-2">
           <Button
@@ -70,11 +72,11 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
               setFinished(false);
             }}
           >
-            Ver de novo
+            <Trans>Ver de novo</Trans>
           </Button>
           {onClose && (
             <Button size="sm" onClick={onClose}>
-              Concluir
+              <Trans>Concluir</Trans>
             </Button>
           )}
         </div>
@@ -83,6 +85,8 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
   }
 
   const last = index === cards.length - 1;
+  const numero = index + 1;
+  const totalCartoes = cards.length;
   const next = () => {
     if (last) {
       setFinished(true);
@@ -93,9 +97,9 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
   };
 
   return (
-    <BlockCard title="Como funciona no dia a dia" icon={GraduationCap} className={className}>
+    <BlockCard title={t`Como funciona no dia a dia`} icon={GraduationCap} className={className}>
       <p className="text-caption text-text-muted tabular-nums" aria-live="polite">
-        Cartão {index + 1} de {cards.length}
+        <Trans>Cartão {numero} de {totalCartoes}</Trans>
       </p>
       <h4 className="mt-1 text-sm font-semibold text-text-primary">{card.title}</h4>
       <p className="mt-1 text-text-secondary">{card.body}</p>
@@ -104,7 +108,7 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
       </div>
       <div className="mt-3 flex flex-wrap gap-2">
         <Button size="sm" onClick={next}>
-          Entendi
+          <Trans>Entendi</Trans>
         </Button>
         {!last && (
           <Button
@@ -115,7 +119,7 @@ export function OnboardingTutorial({ onDone, onClose, cards = TUTORIAL_CARDS, cl
               onDone?.();
             }}
           >
-            Pular tutorial
+            <Trans>Pular tutorial</Trans>
           </Button>
         )}
       </div>
@@ -134,7 +138,7 @@ export interface OnboardingTutorialModalProps {
  */
 export function OnboardingTutorialModal({ open, onClose }: OnboardingTutorialModalProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Tutorial do atendente">
+    <Modal open={open} onClose={onClose} title={t`Tutorial do atendente`}>
       <OnboardingTutorial onClose={onClose} className="max-w-none border-0 p-0 shadow-none" />
     </Modal>
   );

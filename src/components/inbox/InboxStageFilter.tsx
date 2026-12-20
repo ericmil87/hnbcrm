@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { useQuery } from "convex/react";
@@ -14,7 +15,6 @@ import {
   type StageFilterGroup,
   type StageFilterStage,
 } from "@/lib/inboxStageFilter";
-import { VOCAB } from "@/lib/vocab";
 
 /** Uma assinatura por funil (`getStages` é por funil); só monta quando precisa. */
 function BoardStagesReporter({
@@ -65,8 +65,8 @@ export function StageChoices({ groups, loading, stageId, onChoose }: StageChoice
   return (
     <div className="space-y-2">
       <InboxChoiceList
-        ariaLabel={`Todas as ${VOCAB.stage.many}`}
-        choices={[{ id: "all", label: `Todas as ${VOCAB.stage.many}`, selected: !stageId }]}
+        ariaLabel={t`Todas as etapas`}
+        choices={[{ id: "all", label: t`Todas as etapas`, selected: !stageId }]}
         onChoose={() => onChoose(null)}
       />
       {loading && groups.length === 0 && (
@@ -74,16 +74,19 @@ export function StageChoices({ groups, loading, stageId, onChoose }: StageChoice
           <Spinner size="sm" />
         </div>
       )}
-      {groups.map((group) => (
-        <div key={`board:${group.boardId}`}>
-          <p className="px-3 pb-1 pt-2 text-caption font-semibold text-text-muted">{group.boardName}</p>
-          <InboxChoiceList
-            ariaLabel={`Etapas de ${group.boardName}`}
-            choices={group.stages.map((s) => ({ id: s._id, label: s.name, selected: stageId === s._id }))}
-            onChoose={(id) => onChoose(id)}
-          />
-        </div>
-      ))}
+      {groups.map((group) => {
+        const boardName = group.boardName;
+        return (
+          <div key={`board:${group.boardId}`}>
+            <p className="px-3 pb-1 pt-2 text-caption font-semibold text-text-muted">{group.boardName}</p>
+            <InboxChoiceList
+              ariaLabel={t`Etapas de ${boardName}`}
+              choices={group.stages.map((s) => ({ id: s._id, label: s.name, selected: stageId === s._id }))}
+              onChoose={(id) => onChoose(id)}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -100,7 +103,7 @@ interface StageFilterSheetProps {
 export function StageFilterSheet({ open, onClose, organizationId, stageId, onChoose }: StageFilterSheetProps) {
   const { groups, loading, source } = useStageGroups(organizationId, open);
   return (
-    <Modal open={open} onClose={onClose} title={`Filtrar por ${VOCAB.stage.one}`}>
+    <Modal open={open} onClose={onClose} title={t`Filtrar por etapa`}>
       {source}
       <StageChoices
         groups={groups}
@@ -140,7 +143,7 @@ export function StageFilterButton({ organizationId, stageId, stageName, onChoose
         onClick={() => setOpen((v) => !v)}
         className="max-w-[12rem]"
       >
-        <span className="truncate">{stageId ? stageName || "Etapa" : "Etapa"}</span>
+        <span className="truncate">{stageId ? stageName || t`Etapa` : t`Etapa`}</span>
         <ChevronDown size={14} className="shrink-0" aria-hidden="true" />
       </Button>
       {source}
@@ -150,7 +153,7 @@ export function StageFilterButton({ organizationId, stageId, stageName, onChoose
         anchor={anchor}
         align="start"
         role="dialog"
-        aria-label={`Filtrar por ${VOCAB.stage.one}`}
+        aria-label={t`Filtrar por etapa`}
         className="w-64 max-h-80 overflow-y-auto p-2"
       >
         <StageChoices

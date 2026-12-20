@@ -75,6 +75,8 @@ import { toast } from "sonner";
 import { formatDueRelative } from "@/lib/format";
 import { track } from "@/lib/analytics";
 import { useTrackSearchNoResults } from "@/lib/analytics/after";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // ============================================================================
 // Types & Constants
@@ -323,12 +325,12 @@ export function TasksPage() {
       color?: string;
       defaultOpen: boolean;
     }[] = [
-      { key: "overdue", label: "Atrasadas", tasks: [], color: "text-semantic-error", defaultOpen: true },
-      { key: "today", label: "Hoje", tasks: [], color: "text-brand-500", defaultOpen: true },
-      { key: "week", label: "Esta semana", tasks: [], defaultOpen: true },
-      { key: "future", label: "Futuras", tasks: [], defaultOpen: true },
-      { key: "noDate", label: "Sem data", tasks: [], defaultOpen: true },
-      { key: "completed", label: "Concluídas", tasks: [], defaultOpen: false },
+      { key: "overdue", label: tr`Atrasadas`, tasks: [], color: "text-semantic-error", defaultOpen: true },
+      { key: "today", label: tr`Hoje`, tasks: [], color: "text-brand-500", defaultOpen: true },
+      { key: "week", label: tr`Esta semana`, tasks: [], defaultOpen: true },
+      { key: "future", label: tr`Futuras`, tasks: [], defaultOpen: true },
+      { key: "noDate", label: tr`Sem data`, tasks: [], defaultOpen: true },
+      { key: "completed", label: tr`Concluídas`, tasks: [], defaultOpen: false },
     ];
 
     for (const task of filteredTasks) {
@@ -391,16 +393,16 @@ export function TasksPage() {
       smart,
     });
     setSelectedTasks(new Set());
-    toast.success("Filtro aplicado");
+    toast.success(tr`Filtro aplicado`);
   }, [updateUrl]);
 
   const handleCompleteTask = async (taskId: Id<"tasks">) => {
     try {
       await completeTask({ taskId });
       track("task_completed");
-      toast.success("Tarefa concluída!");
+      toast.success(tr`Tarefa concluída!`);
     } catch {
-      toast.error("Não foi possível concluir a tarefa.");
+      toast.error(tr`Não foi possível concluir a tarefa.`);
     }
   };
 
@@ -419,10 +421,11 @@ export function TasksPage() {
         taskIds: Array.from(selectedTasks) as Id<"tasks">[],
         action: "complete",
       });
-      toast.success(`${selectedTasks.size} tarefas concluídas!`);
+      const total = selectedTasks.size;
+      toast.success(tr`${total} tarefas concluídas!`);
       setSelectedTasks(new Set());
     } catch {
-      toast.error("Não foi possível concluir as tarefas.");
+      toast.error(tr`Não foi possível concluir as tarefas.`);
     }
   };
 
@@ -432,10 +435,11 @@ export function TasksPage() {
         taskIds: Array.from(selectedTasks) as Id<"tasks">[],
         action: "cancel",
       });
-      toast.success(`${selectedTasks.size} tarefas canceladas!`);
+      const total = selectedTasks.size;
+      toast.success(tr`${total} tarefas canceladas!`);
       setSelectedTasks(new Set());
     } catch {
-      toast.error("Não foi possível cancelar as tarefas.");
+      toast.error(tr`Não foi possível cancelar as tarefas.`);
     }
   };
 
@@ -453,18 +457,22 @@ export function TasksPage() {
     try {
       if (type === "archive") {
         await archiveProject({ projectId: project._id });
-        toast.success("Projeto arquivado");
+        toast.success(tr`Projeto arquivado`);
       } else {
         await deleteProject({ projectId: project._id });
-        toast.success("Projeto excluído");
+        toast.success(tr`Projeto excluído`);
       }
       if (selectedProjectId === project._id) updateUrl({ projectId: null });
     } catch (error: any) {
-      toast.error(error?.message || "Não foi possível atualizar o projeto.");
+      toast.error(error?.message || tr`Não foi possível atualizar o projeto.`);
     } finally {
       setPendingProjectAction(null);
     }
   };
+
+  const selectedCount = selectedTasks.size;
+  const selectedProjectName = selectedProject?.name ?? "";
+  const pendingProjectName = pendingProjectAction?.project.name ?? "";
 
   const hasActiveQuery =
     !!search ||
@@ -480,7 +488,7 @@ export function TasksPage() {
     <div className="space-y-4 max-w-7xl">
       {/* Header */}
       <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
-        <h1 className="text-2xl font-bold text-text-primary">Tarefas</h1>
+        <h1 className="text-2xl font-bold text-text-primary"><Trans>Tarefas</Trans></h1>
         <div className="flex items-center gap-2">
           {/* Busca (full-text no servidor) */}
           <div className="relative flex-1 md:w-64 md:flex-none">
@@ -493,8 +501,8 @@ export function TasksPage() {
               type="search"
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              placeholder="Buscar tarefas..."
-              aria-label="Buscar tarefas"
+              placeholder={tr`Buscar tarefas...`}
+              aria-label={tr`Buscar tarefas`}
               className="w-full pl-9 pr-9 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
               style={{ fontSize: "16px" }}
             />
@@ -502,7 +510,7 @@ export function TasksPage() {
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
-                aria-label="Limpar busca"
+                aria-label={tr`Limpar busca`}
                 className="absolute right-2 top-1/2 -translate-y-1/2 p-1 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
               >
                 <X size={14} />
@@ -522,7 +530,7 @@ export function TasksPage() {
                   ? "bg-brand-500/10 text-brand-500"
                   : "text-text-muted hover:text-text-primary"
               )}
-              aria-label="Visualização em lista"
+              aria-label={tr`Visualização em lista`}
             >
               <List size={18} />
             </button>
@@ -536,7 +544,7 @@ export function TasksPage() {
                   ? "bg-brand-500/10 text-brand-500"
                   : "text-text-muted hover:text-text-primary"
               )}
-              aria-label="Visualização em quadro"
+              aria-label={tr`Visualização em quadro`}
             >
               <Kanban size={18} />
             </button>
@@ -549,7 +557,7 @@ export function TasksPage() {
               onClick={() => setShowCreateModal(true)}
             >
               <Plus size={16} />
-              <span className="hidden md:inline">Nova tarefa</span>
+              <span className="hidden md:inline"><Trans>Nova tarefa</Trans></span>
             </Button>
           )}
         </div>
@@ -587,35 +595,35 @@ export function TasksPage() {
       {/* Smart list pills */}
       <div className="flex gap-2 overflow-x-auto pb-1">
         <SmartPill
-          label="Todas"
+          label={tr`Todas`}
           active={smartFilter === "all"}
           onClick={() => setSmartFilter("all")}
         />
         <SmartPill
-          label="Hoje"
+          label={tr`Hoje`}
           count={taskCounts?.dueToday}
           active={smartFilter === "today"}
           onClick={() => setSmartFilter("today")}
         />
         <SmartPill
-          label="Atrasadas"
+          label={tr`Atrasadas`}
           count={taskCounts?.overdue}
           active={smartFilter === "overdue"}
           onClick={() => setSmartFilter("overdue")}
           countColor="text-semantic-error"
         />
         <SmartPill
-          label="Minha Semana"
+          label={tr`Minha Semana`}
           active={smartFilter === "week"}
           onClick={() => setSmartFilter("week")}
         />
         <SmartPill
-          label="Sem Responsável"
+          label={tr`Sem Responsável`}
           active={smartFilter === "unassigned"}
           onClick={() => setSmartFilter("unassigned")}
         />
         <SmartPill
-          label="Lembretes"
+          label={tr`Lembretes`}
           active={smartFilter === "reminders"}
           onClick={() => setSmartFilter("reminders")}
         />
@@ -642,12 +650,12 @@ export function TasksPage() {
       {selectedTasks.size > 0 && canEdit && (
         <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top))] md:top-16 z-10 flex items-center gap-3 p-3 bg-surface-overlay border border-border rounded-card animate-fade-in-up">
           <span className="text-sm font-medium text-text-primary">
-            {selectedTasks.size} selecionada{selectedTasks.size > 1 ? "s" : ""}
+            {selectedCount > 1 ? <Trans>{selectedCount} selecionadas</Trans> : <Trans>{selectedCount} selecionada</Trans>}
           </span>
           <div className="flex-1" />
           <Button size="sm" variant="primary" onClick={handleBulkComplete}>
             <CheckSquare size={14} />
-            Concluir
+            <Trans>Concluir</Trans>
           </Button>
           <Button
             size="sm"
@@ -655,10 +663,10 @@ export function TasksPage() {
             onClick={() => setShowBulkCancelConfirm(true)}
           >
             <Trash2 size={14} />
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button size="sm" variant="ghost" onClick={() => setSelectedTasks(new Set())}>
-            Limpar
+            <Trans>Limpar</Trans>
           </Button>
         </div>
       )}
@@ -679,17 +687,17 @@ export function TasksPage() {
       ) : filteredTasks.length === 0 ? (
         <EmptyState
           icon={CheckSquare}
-          title={hasActiveQuery ? "Nenhuma tarefa encontrada" : VOCAB.tasks.empty.title}
+          title={hasActiveQuery ? tr`Nenhuma tarefa encontrada` : VOCAB.tasks.empty.title}
           description={
             hasActiveQuery
-              ? "Tente ajustar os filtros ou a busca."
+              ? tr`Tente ajustar os filtros ou a busca.`
               : selectedProject
-                ? `Nenhuma tarefa em ${selectedProject.name} ainda.`
+                ? tr`Nenhuma tarefa em ${selectedProjectName} ainda.`
                 : VOCAB.tasks.empty.hint
           }
           action={
             !hasActiveQuery && canEdit
-              ? { label: "Nova tarefa", onClick: () => setShowCreateModal(true) }
+              ? { label: tr`Nova tarefa`, onClick: () => setShowCreateModal(true) }
               : undefined
           }
         />
@@ -750,16 +758,16 @@ export function TasksPage() {
         onConfirm={handleConfirmProjectAction}
         title={
           pendingProjectAction?.type === "delete"
-            ? "Excluir projeto"
-            : "Arquivar projeto"
+            ? tr`Excluir projeto`
+            : tr`Arquivar projeto`
         }
         description={
           pendingProjectAction?.type === "delete"
-            ? `Excluir “${pendingProjectAction.project.name}”? As tarefas continuam existindo, mas saem do projeto e do quadro.`
-            : `Arquivar “${pendingProjectAction?.project.name}”? Ele sai da lista de projetos, sem afetar as tarefas.`
+            ? tr`Excluir “${pendingProjectName}”? As tarefas continuam existindo, mas saem do projeto e do quadro.`
+            : tr`Arquivar “${pendingProjectName}”? Ele sai da lista de projetos, sem afetar as tarefas.`
         }
         confirmLabel={
-          pendingProjectAction?.type === "delete" ? "Excluir" : "Arquivar"
+          pendingProjectAction?.type === "delete" ? tr`Excluir` : tr`Arquivar`
         }
         variant={pendingProjectAction?.type === "delete" ? "danger" : "default"}
       />
@@ -768,9 +776,9 @@ export function TasksPage() {
         open={showBulkCancelConfirm}
         onClose={() => setShowBulkCancelConfirm(false)}
         onConfirm={handleBulkCancel}
-        title="Cancelar Tarefas"
-        description={`Deseja cancelar ${selectedTasks.size} tarefa${selectedTasks.size > 1 ? "s" : ""}?`}
-        confirmLabel="Cancelar Tarefas"
+        title={tr`Cancelar Tarefas`}
+        description={selectedCount > 1 ? tr`Deseja cancelar ${selectedCount} tarefas?` : tr`Deseja cancelar ${selectedCount} tarefa?`}
+        confirmLabel={tr`Cancelar Tarefas`}
         variant="danger"
       />
     </div>
@@ -947,6 +955,7 @@ function TaskRow({
   onClick: () => void;
   now: number;
 }) {
+  const taskTitle = task.title;
   const isCompleted = task.status === "completed" || task.status === "cancelled";
   const ActivityIcon = task.activityType
     ? ACTIVITY_ICONS[task.activityType] || ClipboardList
@@ -966,7 +975,7 @@ function TaskRow({
         checked={isSelected}
         onChange={onToggleSelect}
         containerClassName="shrink-0"
-        aria-label={`Selecionar tarefa ${task.title}`}
+        aria-label={tr`Selecionar tarefa ${taskTitle}`}
       />
 
       <button
@@ -981,7 +990,7 @@ function TaskRow({
             ? "border-semantic-success bg-semantic-success"
             : "border-border-strong hover:border-brand-500"
         )}
-        aria-label={isCompleted ? "Tarefa concluída" : "Concluir tarefa"}
+        aria-label={isCompleted ? tr`Tarefa concluída` : tr`Concluir tarefa`}
       >
         {isCompleted && (
           <svg width="10" height="8" viewBox="0 0 10 8" fill="none" className="text-surface-base">
@@ -999,7 +1008,7 @@ function TaskRow({
       <ActivityIcon
         size={16}
         className="shrink-0 text-text-muted"
-        aria-label={task.activityType ? ACTIVITY_LABELS[task.activityType] : "Tarefa"}
+        aria-label={task.activityType ? ACTIVITY_LABELS[task.activityType] : tr`Tarefa`}
       />
 
       <div className="flex-1 min-w-0">
@@ -1096,9 +1105,9 @@ function StatusBoardView({
   );
 
   const columns: { status: TaskStatus; label: string; color: string }[] = [
-    { status: "pending", label: "Pendente", color: "bg-semantic-warning" },
-    { status: "in_progress", label: "Em progresso", color: "bg-semantic-info" },
-    { status: "completed", label: "Concluída", color: "bg-semantic-success" },
+    { status: "pending", label: tr`Pendente`, color: "bg-semantic-warning" },
+    { status: "in_progress", label: tr`Em progresso`, color: "bg-semantic-info" },
+    { status: "completed", label: tr`Concluída`, color: "bg-semantic-success" },
   ];
 
   const tasksByStatus = useMemo(() => {
@@ -1131,7 +1140,7 @@ function StatusBoardView({
     try {
       await updateTask({ taskId, status: newStatus });
     } catch {
-      toast.error("Não foi possível mover a tarefa.");
+      toast.error(tr`Não foi possível mover a tarefa.`);
     }
   };
 
@@ -1256,6 +1265,7 @@ function StatusCard({
   const checklistTotal = task.checklist?.length ?? 0;
   const checklistDone = task.checklist?.filter((c) => c.completed).length ?? 0;
 
+  const taskTitle = task.title;
   // Mesmo arranjo do card do kanban: o botão cobre o conteúdo não-interativo e
   // o chip do lead fica fora dele (um <button> não pode conter outro).
   return (
@@ -1269,7 +1279,7 @@ function StatusCard({
       <button
         type="button"
         onClick={() => onOpenDetail(task._id)}
-        aria-label={`Abrir tarefa ${task.title}`}
+        aria-label={tr`Abrir tarefa ${taskTitle}`}
         className="w-full text-left rounded focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-sunken"
       >
         <div className="flex items-start gap-2 mb-2">

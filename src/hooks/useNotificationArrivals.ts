@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useEffect, useRef } from "react";
 import { toast } from "sonner";
 import { appBadgeCount, detectArrivals, seedWatermark, withCountPrefix, type ArrivalItem } from "@/lib/notificationInbox";
@@ -74,14 +75,15 @@ export function useNotificationArrivals<T extends ArrivalNotification>({
     if (arrivals.length === 0 || !shouldAnnounceArrival({ paused: pausedRef.current, suppressed: suppressedRef.current })) return;
     markArrivalToast(Date.now());
     if (arrivals.length > MAX_INDIVIDUAL_TOASTS) {
-      toast(`${arrivals.length} novos avisos`, {
-        action: { label: "Abrir", onClick: () => onOpenInboxRef.current() },
+      const total = arrivals.length;
+      toast(t`${total} novos avisos`, {
+        action: { label: t`Abrir`, onClick: () => onOpenInboxRef.current() },
       });
     } else {
       for (const n of arrivals) {
         toast(n.title, {
           description: n.body,
-          action: { label: "Abrir", onClick: () => onOpenRef.current(n) },
+          action: { label: t`Abrir`, onClick: () => onOpenRef.current(n) },
         });
       }
     }

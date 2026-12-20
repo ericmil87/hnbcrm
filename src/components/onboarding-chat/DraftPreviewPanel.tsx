@@ -1,4 +1,6 @@
 import { useId } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Check, Circle } from "lucide-react";
 import type { OnboardingDraft } from "../../../convex/lib/onboardingDraft";
 import { buildBlock, type BlockRequest } from "../../../convex/lib/onboardingBlocks";
@@ -42,7 +44,7 @@ const NO_CTX: Omit<BlockContext, "isLatest" | "compact"> = {
 /** Checklist das 6 etapas: o que já foi, onde está e o que falta. */
 export function ProgressChecklist({ progress }: { progress: ProgressView }) {
   return (
-    <ol aria-label="Etapas da configuração" className="space-y-1">
+    <ol aria-label={t`Etapas da configuração`} className="space-y-1">
       {progress.steps.map((s) => (
         <li
           key={s.id}
@@ -58,7 +60,7 @@ export function ProgressChecklist({ progress }: { progress: ProgressView }) {
             <Circle className={cn("size-4 shrink-0", s.state === "current" && "text-brand-600")} aria-hidden="true" />
           )}
           <span>{s.label}</span>
-          <span className="sr-only">{s.state === "done" ? " (feito)" : s.state === "current" ? " (etapa atual)" : " (a fazer)"}</span>
+          <span className="sr-only">{s.state === "done" ? t` (feito)` : s.state === "current" ? t` (etapa atual)` : t` (a fazer)`}</span>
         </li>
       ))}
     </ol>
@@ -89,14 +91,14 @@ export function DraftPreviewPanel({ draft, ctx = NO_CTX, progress, nextStep, inS
       <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto p-4">
         <div>
           <h2 id={titleId} className={cn("text-base font-semibold text-text-primary", inSheet && "sr-only")}>
-            Sua operação
+            <Trans>Sua operação</Trans>
           </h2>
-          <p className="text-caption text-text-muted">Atualiza enquanto você conversa. Nada é criado antes do seu clique.</p>
+          <p className="text-caption text-text-muted"><Trans>Atualiza enquanto você conversa. Nada é criado antes do seu clique.</Trans></p>
         </div>
         {progress && <ProgressChecklist progress={progress} />}
         {!draft ? (
           <p className="rounded-card border border-dashed border-border p-4 text-sm text-text-muted">
-            Conte sobre o seu negócio e a prévia aparece aqui: funil, atendente e o que ele sabe.
+            <Trans>Conte sobre o seu negócio e a prévia aparece aqui: funil, atendente e o que ele sabe.</Trans>
           </p>
         ) : (
           blocks.map((b) => <OnboardingBlockView key={b.kind} block={b} ctx={blockCtx} />)

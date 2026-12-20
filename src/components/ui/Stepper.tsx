@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Check } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -25,23 +27,28 @@ export function Stepper({
   completed = [],
   orientation = "horizontal",
   onStepClick,
-  ariaLabel = "Etapas",
+  ariaLabel = t`Etapas`,
   className,
 }: StepperProps) {
   const vertical = orientation === "vertical";
   const currentIndex = Math.max(0, steps.findIndex((s) => s.id === current));
+  const passoAtual = currentIndex + 1;
+  const totalPassos = steps.length;
+  const nomePassoAtual = steps[currentIndex]?.label;
 
   return (
     <div className={className}>
       {!vertical && (
         <p className="text-sm font-medium text-text-primary sm:hidden mb-2" data-testid="stepper-summary">
-          Passo {currentIndex + 1} de {steps.length} · {steps[currentIndex]?.label}
+          <Trans>Passo {passoAtual} de {totalPassos} · {nomePassoAtual}</Trans>
         </p>
       )}
       <ol aria-label={ariaLabel} className={cn("flex gap-1.5", vertical ? "flex-col" : "items-center")}>
         {steps.map((step, index) => {
           const done = completed.includes(step.id);
           const active = step.id === current;
+          const numeroPasso = index + 1;
+          const nomeDoPasso = step.label;
           const clickable = done && !!onStepClick;
           const marker = (
             <span
@@ -79,7 +86,7 @@ export function Stepper({
               {clickable ? (
                 <button
                   type="button"
-                  aria-label={`Ir para o passo ${index + 1}: ${step.label}`}
+                  aria-label={t`Ir para o passo ${numeroPasso}: ${nomeDoPasso}`}
                   onClick={() => onStepClick(step.id)}
                   className="flex items-center gap-1.5 rounded-full coarse:min-h-11 coarse:min-w-11 coarse:justify-center focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
                 >

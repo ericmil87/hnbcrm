@@ -1,7 +1,9 @@
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { CookiePreferencesLink } from "@/components/analytics/CookiePreferencesLink";
 import { ExternalLink } from "lucide-react";
 import { LegalIdentification } from "./LegalIdentification";
+import { PublicLanguageLinks } from "./LanguageSwitcher";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { APP_BUILD } from "@/lib/pwa/appBuild";
 import { versionFromBuild } from "@/lib/pwa/buildVersion";
@@ -47,43 +49,46 @@ export function Footer() {
               <BrandLogo variant="wordmark" size="md" />
             </div>
             <p className="text-sm text-text-secondary">
-              O CRM onde humanos e IA trabalham juntos.
+              <Trans>O CRM onde humanos e IA trabalham juntos.</Trans>
             </p>
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <ExtLink href={GITHUB_URL}>GitHub</ExtLink>
           </div>
 
           {/* Col 2 — Produto */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-text-primary">Produto</h4>
+            <h4 className="text-sm font-semibold text-text-primary"><Trans>Produto</Trans></h4>
             <div className="flex flex-col gap-2">
-              <InternalLink to="/#como-funciona">Como funciona</InternalLink>
-              <InternalLink to="/precos">Preços</InternalLink>
-              <InternalLink to="/funcionalidades">Funcionalidades</InternalLink>
-              <InternalLink to="/manifesto">Manifesto</InternalLink>
-              <ExtLink href={CHANGELOG_URL}>Novidades</ExtLink>
-              <InternalLink to="/entrar">Entrar</InternalLink>
+              <InternalLink to="/#como-funciona"><Trans>Como funciona</Trans></InternalLink>
+              <InternalLink to="/precos"><Trans>Preços</Trans></InternalLink>
+              <InternalLink to="/funcionalidades"><Trans>Funcionalidades</Trans></InternalLink>
+              <InternalLink to="/manifesto"><Trans>Manifesto</Trans></InternalLink>
+              <ExtLink href={CHANGELOG_URL}><Trans>Novidades</Trans></ExtLink>
+              <InternalLink to="/entrar"><Trans>Entrar</Trans></InternalLink>
             </div>
           </div>
 
           {/* Col 3 — Desenvolvedores */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-text-primary">Desenvolvedores</h4>
+            <h4 className="text-sm font-semibold text-text-primary"><Trans>Desenvolvedores</Trans></h4>
             <div className="flex flex-col gap-2">
-              <InternalLink to="/developers">Documentação</InternalLink>
-              <InternalLink to="/developers/playground">Playground</InternalLink>
-              <InternalLink to="/developers#mcp">Servidor MCP</InternalLink>
-              <InternalLink to="/developers#agent-skills">Agent Skills</InternalLink>
+              <InternalLink to="/developers"><Trans>Documentação</Trans></InternalLink>
+              <InternalLink to="/developers/playground"><Trans>Playground</Trans></InternalLink>
+              <InternalLink to="/developers#mcp"><Trans>Servidor MCP</Trans></InternalLink>
+              <InternalLink to="/developers#agent-skills"><Trans>Agent Skills</Trans></InternalLink>
             </div>
           </div>
 
           {/* Col 4 — Comunidade */}
           <div className="space-y-3">
-            <h4 className="text-sm font-semibold text-text-primary">Comunidade</h4>
+            <h4 className="text-sm font-semibold text-text-primary"><Trans>Comunidade</Trans></h4>
             <div className="flex flex-col gap-2">
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               <ExtLink href={GITHUB_URL}>GitHub</ExtLink>
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               <ExtLink href={NPM_URL}>npm</ExtLink>
-              <ExtLink href={`${GITHUB_URL}/blob/main/CONTRIBUTING.md`}>Contribuir</ExtLink>
-              <ExtLink href={`${GITHUB_URL}/security`}>Segurança</ExtLink>
+              <ExtLink href={`${GITHUB_URL}/blob/main/CONTRIBUTING.md`}><Trans>Contribuir</Trans></ExtLink>
+              <ExtLink href={`${GITHUB_URL}/security`}><Trans>Segurança</Trans></ExtLink>
             </div>
           </div>
         </div>
@@ -92,10 +97,12 @@ export function Footer() {
           <LegalIdentification />
         </div>
 
+        <PublicLanguageLinks className="mb-4 -ml-2" />
+
         {/* Bottom bar */}
         <div className="pt-6 border-t border-border flex flex-col sm:flex-row items-center justify-between gap-3">
           <p className="text-sm text-text-muted">
-            &copy; 2026 HNBCRM. Todos os direitos reservados.
+            &copy; <Trans>2026 HNBCRM. Todos os direitos reservados.</Trans>
             {APP_VERSION && (
               <>
                 {" · "}
@@ -105,16 +112,18 @@ export function Footer() {
                   rel="noopener noreferrer"
                   className="tabular-nums hover:text-text-primary transition-colors"
                 >
+                  {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
                   v{APP_VERSION}
                 </a>
               </>
             )}
           </p>
           <div className="flex flex-wrap items-center justify-center gap-x-5 gap-y-2">
-            <InternalLink to="/termos">Termos</InternalLink>
-            <InternalLink to="/privacidade">Privacidade</InternalLink>
+            <InternalLink to="/termos"><Trans>Termos</Trans></InternalLink>
+            <InternalLink to="/privacidade"><Trans>Privacidade</Trans></InternalLink>
             <CookiePreferencesLink className="text-sm text-text-secondary hover:text-text-primary transition-colors coarse:min-h-11" />
-            <InternalLink to="/precos">Preços</InternalLink>
+            <InternalLink to="/precos"><Trans>Preços</Trans></InternalLink>
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <ExtLink href={`${GITHUB_URL}/blob/main/LICENSE`}>MIT License</ExtLink>
           </div>
         </div>

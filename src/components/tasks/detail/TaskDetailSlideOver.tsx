@@ -26,6 +26,8 @@ import { TaskAiFollowUp } from "./TaskAiFollowUp";
 import { TaskChecklist } from "./TaskChecklist";
 import { TaskComments } from "./TaskComments";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const STATUS_BADGE_VARIANT: Record<string, "default" | "info" | "success" | "error"> = {
   pending: "default",
@@ -102,7 +104,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
 
   if (task === undefined) {
     return (
-      <SlideOver open={isOpen} onClose={onClose} title="Tarefa">
+      <SlideOver open={isOpen} onClose={onClose} title={t`Tarefa`}>
         <div className="flex justify-center items-center h-48">
           <Spinner size="lg" />
         </div>
@@ -112,8 +114,8 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
 
   if (task === null) {
     return (
-      <SlideOver open={isOpen} onClose={onClose} title="Tarefa">
-        <div className="p-6 text-center text-text-muted">Tarefa não encontrada.</div>
+      <SlideOver open={isOpen} onClose={onClose} title={t`Tarefa`}>
+        <div className="p-6 text-center text-text-muted"><Trans>Tarefa não encontrada.</Trans></div>
       </SlideOver>
     );
   }
@@ -122,6 +124,10 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
   const ActivityIcon = task.activityType ? ACTIVITY_ICONS[task.activityType] || ClipboardList : ClipboardList;
   const priorityBadge = PRIORITY_BADGE[task.priority];
   const creatorName = memberNames.get(task.createdBy);
+  const createdAtText = formatDate(task.createdAt);
+  const updatedAtText = formatDateTime(task.updatedAt);
+  const snoozedText = task.snoozedUntil ? formatDateTime(task.snoozedUntil) : "";
+  const parentTitle = parentTask === undefined ? "…" : parentTask?.title ?? t`tarefa removida`;
   const now = Date.now();
   // `assignees` pode trazer nulos (membro removido): só os que existem aparecem.
   const assignees = (task.assignees ?? []).filter((a): a is NonNullable<typeof a> => a != null);
@@ -144,36 +150,36 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
     try {
       await completeTask({ taskId: activeTaskId });
       track("task_completed");
-      if (isBlocked) toast.warning("Tarefa concluída, mas ainda há dependências pendentes.");
-      else toast.success("Tarefa concluída");
+      if (isBlocked) toast.warning(t`Tarefa concluída, mas ainda há dependências pendentes.`);
+      else toast.success(t`Tarefa concluída`);
     } catch {
-      toast.error("Não foi possível concluir a tarefa.");
+      toast.error(t`Não foi possível concluir a tarefa.`);
     }
   };
 
   const handleCancel = async () => {
-    if (await save(() => cancelTask({ taskId: activeTaskId }), "Não foi possível cancelar a tarefa.")) {
-      toast.success("Tarefa cancelada");
+    if (await save(() => cancelTask({ taskId: activeTaskId }), t`Não foi possível cancelar a tarefa.`)) {
+      toast.success(t`Tarefa cancelada`);
     }
   };
 
   const handleDelete = async () => {
-    const ok = await save(() => deleteTask({ taskId: activeTaskId }), "Não foi possível excluir a tarefa.");
+    const ok = await save(() => deleteTask({ taskId: activeTaskId }), t`Não foi possível excluir a tarefa.`);
     if (!ok) return;
-    toast.success("Tarefa excluída");
+    toast.success(t`Tarefa excluída`);
     if (navStack.length > 0) handleBack();
     else onClose();
   };
 
   const handleSnooze = async (snoozedUntil: number) => {
-    const ok = await save(() => snoozeTask({ taskId: activeTaskId, snoozedUntil }), "Não foi possível salvar o lembrete.");
-    if (ok) toast.success("Lembrete salvo");
+    const ok = await save(() => snoozeTask({ taskId: activeTaskId, snoozedUntil }), t`Não foi possível salvar o lembrete.`);
+    if (ok) toast.success(t`Lembrete salvo`);
     return ok;
   };
 
   const handleSaveTitle = async () => {
     if (!titleValue.trim()) return;
-    if (await save(() => updateTask({ taskId: activeTaskId, title: titleValue.trim() }), "Não foi possível atualizar o título.")) {
+    if (await save(() => updateTask({ taskId: activeTaskId, title: titleValue.trim() }), t`Não foi possível atualizar o título.`)) {
       setEditingTitle(false);
     }
   };
@@ -181,7 +187,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
   const handleSaveDescription = async () => {
     const ok = await save(
       () => updateTask({ taskId: activeTaskId, description: descriptionValue.trim() || undefined }),
-      "Não foi possível atualizar a descrição."
+      t`Não foi possível atualizar a descrição.`
     );
     if (ok) setEditingDescription(false);
   };
@@ -190,14 +196,14 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
     <SlideOver
       open={isOpen}
       onClose={onClose}
-      title="Detalhes da tarefa"
+      title={t`Detalhes da tarefa`}
       titleIcon={
         navStack.length > 0 ? (
           <button
             type="button"
             onClick={handleBack}
             className="hidden md:block p-1.5 -ml-1.5 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay transition-colors"
-            aria-label="Voltar para a tarefa anterior"
+            aria-label={t`Voltar para a tarefa anterior`}
           >
             <ArrowLeft size={18} aria-hidden="true" />
           </button>
@@ -213,7 +219,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
           onCancel={() => void handleCancel()}
           onRequestDelete={() => setShowDeleteConfirm(true)}
           onPriorityChange={(priority) =>
-            void save(() => updateTask({ taskId: activeTaskId, priority }), "Não foi possível alterar a prioridade.")
+            void save(() => updateTask({ taskId: activeTaskId, priority }), t`Não foi possível alterar a prioridade.`)
           }
           onSnooze={handleSnooze}
         />
@@ -226,7 +232,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
               className="inline-flex min-h-11 items-center gap-1 text-xs text-brand-400 hover:text-brand-300 transition-colors"
             >
               <CornerUpLeft size={12} aria-hidden="true" />
-              Subtarefa de {parentTask === undefined ? "…" : parentTask?.title ?? "tarefa removida"}
+              <Trans>Subtarefa de {parentTitle}</Trans>
             </button>
           </div>
         )}
@@ -243,7 +249,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
                 "shrink-0 w-6 h-6 rounded-full border-2 flex items-center justify-center mt-0.5 transition-colors",
                 isCompleted ? "border-semantic-success bg-semantic-success" : "border-border-strong hover:border-brand-500"
               )}
-              aria-label={isCompleted ? "Concluída" : "Concluir"}
+              aria-label={isCompleted ? t`Concluída` : t`Concluir`}
             >
               {isCompleted && (
                 <svg width="12" height="10" viewBox="0 0 10 8" fill="none" className="text-surface-base" aria-hidden="true">
@@ -256,7 +262,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
               <div className="flex-1">
                 <input
                   type="text"
-                  aria-label="Título da tarefa"
+                  aria-label={t`Título da tarefa`}
                   value={titleValue}
                   onChange={(e) => setTitleValue(e.target.value)}
                   onKeyDown={(e) => {
@@ -294,17 +300,17 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
                 {ACTIVITY_LABELS[task.activityType] || task.activityType}
               </Badge>
             )}
-            {task.type === "reminder" && <Badge variant="warning">Lembrete</Badge>}
+            {task.type === "reminder" && <Badge variant="warning"><Trans>Lembrete</Trans></Badge>}
             {isBlocked && (
               <Badge variant="warning">
                 <Link2 size={12} className="mr-1" aria-hidden="true" />
-                Bloqueada
+                <Trans>Bloqueada</Trans>
               </Badge>
             )}
             {task.snoozedUntil && task.snoozedUntil > now && (
               <Badge variant="info">
                 <AlarmClock size={12} className="mr-1" aria-hidden="true" />
-                Lembrete: {formatDateTime(task.snoozedUntil)}
+                <Trans>Lembrete: {snoozedText}</Trans>
               </Badge>
             )}
             {followUp && (
@@ -321,29 +327,29 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
         <TaskFields taskId={activeTaskId} organizationId={organizationId} task={task} isCompleted={isCompleted} now={now} />
 
         <div className="px-4 py-4">
-          <h4 className="text-sm font-semibold text-text-primary mb-2">Responsáveis</h4>
+          <h4 className="text-sm font-semibold text-text-primary mb-2"><Trans>Responsáveis</Trans></h4>
           <AssigneesPicker
             organizationId={organizationId}
             selectedIds={assignees.map((a) => a._id)}
             onChange={(memberIds) =>
-              void save(() => setAssignees({ taskId: activeTaskId, memberIds }), "Não foi possível atualizar os responsáveis.")
+              void save(() => setAssignees({ taskId: activeTaskId, memberIds }), t`Não foi possível atualizar os responsáveis.`)
             }
           />
         </div>
 
         <div className="px-4 py-4">
-          <h4 className="text-sm font-semibold text-text-primary mb-2">Etiquetas</h4>
+          <h4 className="text-sm font-semibold text-text-primary mb-2"><Trans>Etiquetas</Trans></h4>
           <LabelPicker
             organizationId={organizationId}
             selectedIds={(task.labels ?? []).map((l: { _id: Id<"taskLabels"> }) => l._id)}
             onChange={(labelIds) =>
-              void save(() => updateTask({ taskId: activeTaskId, labelIds }), "Não foi possível atualizar as etiquetas.")
+              void save(() => updateTask({ taskId: activeTaskId, labelIds }), t`Não foi possível atualizar as etiquetas.`)
             }
           />
         </div>
 
         <div className="px-4 py-4">
-          <h4 className="text-sm font-semibold text-text-primary mb-2">Lembrete antecipado</h4>
+          <h4 className="text-sm font-semibold text-text-primary mb-2"><Trans>Lembrete antecipado</Trans></h4>
           <ReminderSelect
             value={task.reminderMinutesBefore || undefined}
             // `reminderMinutesBefore` não aceita `null` para limpar: 0 é o "sem lembrete"
@@ -351,7 +357,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
             onChange={(minutes) =>
               void save(
                 () => updateTask({ taskId: activeTaskId, reminderMinutesBefore: minutes ?? 0 }),
-                "Não foi possível atualizar o lembrete."
+                t`Não foi possível atualizar o lembrete.`
               )
             }
             disabled={!task.dueDate}
@@ -359,11 +365,11 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
         </div>
 
         <div className="px-4 py-4">
-          <h4 className="text-sm font-semibold text-text-primary mb-2">Descrição</h4>
+          <h4 className="text-sm font-semibold text-text-primary mb-2"><Trans>Descrição</Trans></h4>
           {editingDescription ? (
             <div className="space-y-2">
               <Textarea
-                aria-label="Descrição da tarefa"
+                aria-label={t`Descrição da tarefa`}
                 value={descriptionValue}
                 onChange={(e) => setDescriptionValue(e.target.value)}
                 rows={3}
@@ -371,10 +377,10 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
               />
               <div className="flex gap-2">
                 <Button size="sm" onClick={() => void handleSaveDescription()}>
-                  Salvar
+                  <Trans>Salvar</Trans>
                 </Button>
                 <Button size="sm" variant="ghost" onClick={() => setEditingDescription(false)}>
-                  Cancelar
+                  <Trans>Cancelar</Trans>
                 </Button>
               </div>
             </div>
@@ -387,7 +393,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
               }}
               className="w-full text-left text-sm text-text-secondary hover:text-text-primary transition-colors min-h-11"
             >
-              {task.description || "Adicionar descrição…"}
+              {task.description || t`Adicionar descrição…`}
             </button>
           )}
         </div>
@@ -406,7 +412,7 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
           organizationId={organizationId}
           blockers={task.blockers ?? []}
           onChange={(blockedBy) =>
-            void save(() => updateTask({ taskId: activeTaskId, blockedBy }), "Não foi possível atualizar as dependências.")
+            void save(() => updateTask({ taskId: activeTaskId, blockedBy }), t`Não foi possível atualizar as dependências.`)
           }
         />
 
@@ -415,10 +421,10 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
         <div className="px-4 py-4 text-xs text-text-muted space-y-1">
           {creatorName && (
             <p>
-              Criada por {creatorName} em {formatDate(task.createdAt)}
+              <Trans>Criada por {creatorName} em {createdAtText}</Trans>
             </p>
           )}
-          <p>Atualizada em {formatDateTime(task.updatedAt)}</p>
+          <p><Trans>Atualizada em {updatedAtText}</Trans></p>
         </div>
       </div>
 
@@ -426,9 +432,9 @@ export function TaskDetailSlideOver({ taskId, organizationId, isOpen, onClose }:
         open={showDeleteConfirm}
         onClose={() => setShowDeleteConfirm(false)}
         onConfirm={() => void handleDelete()}
-        title="Excluir tarefa"
-        description="Esta ação não pode ser desfeita. Deseja excluir esta tarefa permanentemente?"
-        confirmLabel="Excluir"
+        title={t`Excluir tarefa`}
+        description={t`Esta ação não pode ser desfeita. Deseja excluir esta tarefa permanentemente?`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </SlideOver>

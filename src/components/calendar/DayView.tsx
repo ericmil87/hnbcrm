@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { addDays, isSameDay, localDateKey, overlapsDay } from "@/lib/agendaDates";
 import { TimeGrid } from "./TimeGrid";
 import { WEEKDAYS_SHORT } from "./constants";
+import { Trans } from "@lingui/react/macro";
 
 interface DayViewEvent {
   _id: string;
@@ -73,7 +74,7 @@ export function DayView({ date, events, onEventClick, onSlotClick, onSelectDay }
       {/* All-day events */}
       {allDayEvents.length > 0 && (
         <div className="px-4 py-2 border-b border-border bg-surface-raised">
-          <div className="text-xs font-medium text-text-muted mb-1">Dia inteiro</div>
+          <div className="text-xs font-medium text-text-muted mb-1"><Trans>Dia inteiro</Trans></div>
           <div className="space-y-1">
             {allDayEvents.map((event) => (
               <div

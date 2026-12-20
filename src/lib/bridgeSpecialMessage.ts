@@ -2,6 +2,7 @@
 // comum: enquete, localização, contato, evento, álbum… O backend grava um
 // placeholder em `content` e os dados estruturados em `metadata.bridgeExtra`.
 // Este módulo é PURO: só descreve o que mostrar; quem desenha é o card.
+import { t as tr } from "@lingui/core/macro";
 import { formatPhoneForDisplay } from "../../convex/lib/phone";
 
 export type SpecialKind =
@@ -55,6 +56,7 @@ export interface SpecialMessageInfo {
 
 type Meta = Record<string, any> | null | undefined;
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
 const UNKNOWN_PLACEHOLDER = "[mensagem não suportada]";
 
 function str(v: unknown, max = 500): string | undefined {
@@ -119,10 +121,10 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
   if (isRevoked(metadata)) {
     return {
       kind: "revoked",
-      title: "Mensagem apagada",
+      title: tr`Mensagem apagada`,
       lines: [],
       icon: "ban",
-      previewLabel: "Mensagem apagada",
+      previewLabel: tr`Mensagem apagada`,
     };
   }
 
@@ -134,6 +136,7 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
     case "album": {
       const images = Math.max(0, num(extra.imageCount) ?? 0);
       const videos = Math.max(0, num(extra.videoCount) ?? 0);
+      /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */
       const parts: string[] = [];
       if (images > 0) parts.push(plural(images, "foto", "fotos"));
       if (videos > 0) parts.push(plural(videos, "vídeo", "vídeos"));
@@ -144,21 +147,22 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
         lines: [],
         icon: "images",
         previewLabel: what ? `Álbum com ${what}` : "Álbum",
-        note: "As fotos chegam como mensagens separadas.",
+        /* eslint-enable lingui/no-unlocalized-strings */
+        note: tr`As fotos chegam como mensagens separadas.`,
       };
     }
     case "poll": {
-      const question = str(extra.question) ?? str(content?.replace(/^\[enquete:\s*/i, "").replace(/\]$/, "")) ?? "Enquete";
+      const question = str(extra.question) ?? str(content?.replace(/^\[enquete:\s*/i, "").replace(/\]$/, "")) ?? tr`Enquete`;
       const options = stringList(extra.options, 20);
       const sel = num(extra.selectableCount);
       return {
         kind: "poll",
         title: question,
-        lines: sel && sel > 1 ? [`Escolha até ${sel} opções`] : [],
+        lines: sel && sel > 1 ? [tr`Escolha até ${sel} opções`] : [],
         icon: "chart",
-        previewLabel: `Enquete: ${question}`,
+        previewLabel: tr`Enquete: ${question}`,
         options,
-        note: "Enquete",
+        note: tr`Enquete`,
       };
     }
     case "location":
@@ -174,11 +178,11 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
         (lat !== undefined && lng !== undefined ? `https://www.google.com/maps?q=${lat},${lng}` : undefined);
       return {
         kind: type,
-        title: live ? "Localização em tempo real" : "Localização",
+        title: live ? tr`Localização em tempo real` : tr`Localização`,
         lines,
         icon: "map-pin",
-        previewLabel: live ? "Localização em tempo real" : "Localização",
-        actions: href ? [{ label: "Abrir no mapa", href }] : undefined,
+        previewLabel: live ? tr`Localização em tempo real` : tr`Localização`,
+        actions: href ? [{ label: tr`Abrir no mapa`, href }] : undefined,
       };
     }
     case "contact": {
@@ -187,17 +191,21 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
         .map((p) => p.replace(/\D/g, ""))
         .filter((p) => p.length >= 6)
         .map((raw) => ({ raw, display: formatPhoneForDisplay(raw) }));
+      const primeiro = names[0];
+      const extras = names.length - 1;
       return {
         kind: "contact",
-        title: names.length ? names.join(", ") : "Contato compartilhado",
+        title: names.length ? names.join(", ") : tr`Contato compartilhado`,
         lines: [],
         icon: "user",
-        previewLabel: names.length ? `Contato: ${names[0]}${names.length > 1 ? ` +${names.length - 1}` : ""}` : "Contato",
+        previewLabel: names.length
+          ? (names.length > 1 ? tr`Contato: ${primeiro} +${extras}` : tr`Contato: ${primeiro}`)
+          : tr`Contato`,
         phones,
       };
     }
     case "event": {
-      const name = str(extra.name) ?? "Evento";
+      const name = str(extra.name) ?? tr`Evento`;
       const start = num(extra.startAt);
       const lines = [
         start !== undefined ? formatEventDate(start) : undefined,
@@ -210,18 +218,18 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
         title: name,
         lines,
         icon: "calendar",
-        previewLabel: `Evento: ${name}`,
-        actions: join ? [{ label: "Participar", href: join }] : undefined,
+        previewLabel: tr`Evento: ${name}`,
+        actions: join ? [{ label: tr`Participar`, href: join }] : undefined,
       };
     }
     case "group_invite": {
       const group = str(extra.groupName);
       return {
         kind: "group_invite",
-        title: group ? `Convite para o grupo ${group}` : "Convite para grupo",
+        title: group ? tr`Convite para o grupo ${group}` : tr`Convite para grupo`,
         lines: [],
         icon: "link",
-        previewLabel: "Convite para grupo",
+        previewLabel: tr`Convite para grupo`,
       };
     }
     case "call_log": {
@@ -229,10 +237,10 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
       const outcome = str(extra.outcome, 60);
       return {
         kind: "call_log",
-        title: video ? "Chamada de vídeo" : "Chamada de voz",
+        title: video ? tr`Chamada de vídeo` : tr`Chamada de voz`,
         lines: outcome ? [outcome] : [],
         icon: video ? "video" : "phone",
-        previewLabel: video ? "Chamada de vídeo" : "Chamada de voz",
+        previewLabel: video ? tr`Chamada de vídeo` : tr`Chamada de voz`,
       };
     }
     case "interactive_reply":
@@ -241,17 +249,17 @@ export function describeSpecialMessage(metadata: Meta, content?: string | null):
         title: str(extra.selected) ?? str(content) ?? "",
         lines: [],
         icon: "mouse-pointer",
-        previewLabel: str(extra.selected) ?? str(content) ?? "Resposta de botão",
-        note: "resposta de botão",
+        previewLabel: str(extra.selected) ?? str(content) ?? tr`Resposta de botão`,
+        note: tr`resposta de botão`,
       };
     case "unknown": {
       const t = str(extra.type, 60);
       return {
         kind: "unknown",
-        title: "Tipo de mensagem que o CRM ainda não exibe",
+        title: tr`Tipo de mensagem que o CRM ainda não exibe`,
         lines: [],
         icon: "help",
-        previewLabel: "Mensagem de tipo não suportado",
+        previewLabel: tr`Mensagem de tipo não suportado`,
         note: t,
       };
     }
@@ -270,19 +278,21 @@ export function conversationPreviewText(
   bridgeType: string | null | undefined,
   revoked?: boolean
 ): string {
-  if (revoked) return "Mensagem apagada";
-  if (bridgeType === "unknown" || preview.trim() === UNKNOWN_PLACEHOLDER) return "Mensagem de tipo não suportado";
+  if (revoked) return tr`Mensagem apagada`;
+  if (bridgeType === "unknown" || preview.trim() === UNKNOWN_PLACEHOLDER) return tr`Mensagem de tipo não suportado`;
   switch (bridgeType) {
     case "album":
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
       return preview.replace(/^\[(.*)\]$/, "$1").replace(/^álbum/i, "Álbum");
     case "poll":
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
       return preview.replace(/^\[enquete:\s*/i, "Enquete: ").replace(/\]$/, "");
     case "location":
-      return "Localização";
+      return tr`Localização`;
     case "live_location":
-      return "Localização em tempo real";
+      return tr`Localização em tempo real`;
     case "group_invite":
-      return "Convite para grupo";
+      return tr`Convite para grupo`;
     default:
       return preview;
   }

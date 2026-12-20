@@ -5,9 +5,9 @@ import { renderWithRouter } from "@/test/render";
 import { ManifestoPage } from "./ManifestoPage";
 import {
   MANIFESTO_CHAPTERS,
-  MANIFESTO_CLOSING,
-  MANIFESTO_SIGNATURE,
-  MANIFESTO_TITLE,
+  manifestoClosing,
+  manifestoSignature,
+  manifestoTitle,
 } from "@/components/landing/manifestoCopy";
 
 function renderPage() {
@@ -24,7 +24,7 @@ describe("ManifestoPage", () => {
     const { container } = renderPage();
     const h1s = screen.getAllByRole("heading", { level: 1 });
     expect(h1s).toHaveLength(1);
-    expect(h1s[0]).toHaveTextContent(MANIFESTO_TITLE);
+    expect(h1s[0]).toHaveTextContent(manifestoTitle());
     for (const c of MANIFESTO_CHAPTERS) {
       expect(screen.getByRole("heading", { level: 2, name: c.title })).toBeTruthy();
       expect(container.querySelector(`h2#${c.id}`)).not.toBeNull();
@@ -33,8 +33,8 @@ describe("ManifestoPage", () => {
 
   it("mostra o fecho, a assinatura, o autor e a inscrição", () => {
     renderPage();
-    expect(screen.getByText(MANIFESTO_CLOSING)).toBeTruthy();
-    expect(screen.getByText(MANIFESTO_SIGNATURE)).toBeTruthy();
+    expect(screen.getByText(manifestoClosing())).toBeTruthy();
+    expect(screen.getByText(manifestoSignature())).toBeTruthy();
     expect(screen.getByAltText("Retrato de Eric Milfont")).toBeTruthy();
     expect(screen.getByRole("heading", { level: 2, name: "Receba as novidades" })).toBeTruthy();
     expect(screen.getByRole("button", { name: "Quero receber" })).toBeTruthy();

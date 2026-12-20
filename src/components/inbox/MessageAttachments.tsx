@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { Download, FileText, File as FileIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -60,6 +62,7 @@ export function MessageAttachments({
   return (
     <div className="flex flex-col gap-1.5">
       {files.map((file) => {
+        const fileName = file.name;
         if (!file.url) {
           return (
             <div
@@ -69,7 +72,7 @@ export function MessageAttachments({
                 outbound ? "text-bubble-out-fg/75" : "text-text-muted"
               )}
             >
-              Anexo indisponível
+              <Trans>Anexo indisponível</Trans>
             </div>
           );
         }
@@ -81,7 +84,7 @@ export function MessageAttachments({
             <img
               key={file._id}
               src={file.url}
-              alt="Figurinha"
+              alt={t`Figurinha`}
               loading="lazy"
               {...(reserved ?? {})}
               className={
@@ -102,7 +105,7 @@ export function MessageAttachments({
               type="button"
               onClick={() => setLightbox(file)}
               className="block rounded-lg overflow-hidden focus:outline-none focus:ring-2 focus:ring-brand-500"
-              aria-label={`Abrir imagem ${file.name}`}
+              aria-label={t`Abrir imagem ${fileName}`}
             >
               <img
                 src={file.url}

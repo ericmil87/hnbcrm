@@ -3,6 +3,8 @@
  * horário de silêncio. A fonte de flags/grupos é o backend (`PREFERENCE_FLAG`,
  * `NOTIFICATION_TYPE_GROUP`); aqui só rótulos e arranjo.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { formatDateTime, formatTime } from "./format";
 import { MANDATORY_FLAGS, NON_PERSONAL_FLAGS, PREFERENCE_FLAG, PUSH_PREFERENCE_FLAGS } from "../../convex/lib/notificationPolicy";
 import {
@@ -54,51 +56,53 @@ export const EMAIL_FLAGS: ReadonlySet<string> = new Set([
 export const FLAG_COPY: Record<
   string,
   { label: string; desc: string; channels?: readonly MatrixChannel[]; bell?: false }
-> = {
-  handoffRequested: { label: "Pedido de ajuda da IA", desc: "Quando a IA pede ajuda para você ou para a equipe" },
-  handoffResolved: { label: "Pedido de ajuda resolvido", desc: "Quando um pedido de ajuda é assumido ou devolvido à IA" },
-  aiDraftPending: { label: "Resposta sugerida para revisar", desc: "Quando a IA deixa uma resposta para você revisar em um lead seu" },
-  aiFollowupNeedsHuman: { label: "Follow-up da IA precisa de você", desc: "Quando a IA não consegue executar sozinha um follow-up que ela agendou" },
-  conversationTransferred: { label: "Conversa transferida para você", desc: "Quando uma conversa é transferida para você ou para o seu departamento" },
-  newMessage: { label: "Novas mensagens nas conversas que eu atendo", desc: "Agrupadas, quando a IA não está no comando" },
-  leadAssigned: { label: "Lead atribuído", desc: "Quando um lead é atribuído a você" },
-  taskAssigned: { label: "Tarefa atribuída", desc: "Quando uma tarefa é atribuída a você" },
-  taskCommentMention: { label: "Menção em comentário de tarefa", desc: "Quando alguém te menciona em um comentário" },
-  taskDueSoon: { label: "Tarefa vence em breve", desc: "Lembrete antes do vencimento de uma tarefa sua" },
-  taskOverdue: { label: "Tarefa atrasada", desc: "Quando uma tarefa atribuída a você está atrasada" },
-  groupJoined: { label: "Entrou em um grupo", desc: "Quando o número do WhatsApp passa a fazer parte de um grupo novo" },
-  groupMention: { label: "Menção em grupo", desc: "Quando alguém menciona o número da empresa em um grupo acompanhado" },
-  groupPostPending: { label: "Publicação aguardando aprovação", desc: "Quando o texto de uma publicação programada precisa da sua aprovação" },
-  groupPostFailed: { label: "Falha em publicação programada", desc: "Quando uma publicação programada não consegue enviar" },
-  groupOpportunity: { label: "Oportunidade detectada em grupo", desc: "Quando a IA vê uma possível oportunidade de negócio em um grupo" },
-  groupDigest: { label: "Resumo do grupo", desc: "Resumo do que aconteceu nos grupos acompanhados" },
-  campaignCompleted: { label: "Campanha concluída", desc: "Quando uma campanha de WhatsApp termina de enviar" },
-  campaignPaused: { label: "Campanha pausada por segurança", desc: "Quando um limite ou sinal de risco pausa uma campanha" },
-  channelSessionLost: { label: "Canal desconectado", desc: "Quando um canal conectado perde a conexão" },
-  aiSpendAlert: { label: "Gasto de IA do mês", desc: "Para administradores: perto do teto mensal ou ao atingi-lo" },
-  agendaConflict: { label: "Conflito na agenda", desc: "Quando um agendamento fica sem sala ou profissional (fechamento ou remoção)" },
-  agendaActivity: { label: "Agenda: atendimentos sem desfecho", desc: "Resumo diário, para quem gerencia a agenda, dos atendimentos do dia anterior que ainda não foram concluídos, cancelados ou marcados como falta" },
-  agendaApproval: { label: "Agenda: horários para aprovar", desc: "Quando a IA registra um horário para você aprovar, ou quando o sistema percebe uma confirmação de horário na conversa e pede um toque para marcar" },
-  agendaAiBooked: { label: "Agenda: o que a IA fez sozinha na agenda", desc: "Quando a IA marca, remarca ou cancela um horário sem passar pela equipe (cancelar só depois que o cliente confirma na conversa): vai ao profissional do horário e a quem pode editar a agenda" },
-  agendaChanged: { label: "Agenda: mudanças nos meus horários", desc: "Quando outra pessoa (colega, Copiloto, API ou a IA) marca, remarca ou cancela um horário em que você é o profissional" },
-  planAlert: { label: "Avisos de uso do plano", desc: "Para administradores: franquia de atendimentos e envios, teto do excedente e fim do teste" },
-  billingNotices: { label: "Cobrança e recibos", desc: "Para administradores: cobrança a caminho, pagamento confirmado e confirmações de troca de plano" },
-  billingCritical: { label: "Falha de pagamento e cancelamento", desc: "Para administradores: cartão recusado, fatura vencida, modo leitura, cancelamento e reembolso" },
-  supportReply: { label: "Resposta do suporte", desc: "Quando o suporte responde ou resolve um chamado que você abriu" },
-  webhookDisabled: { label: "Webhook desativado", desc: "Para administradores: quando um webhook é desativado sozinho depois de falhas seguidas" },
-  dailyDigest: { label: "Resumo diário", desc: "Resumo das atividades do dia anterior, às 08:00", channels: ["email"], bell: false },
-};
+> = defineCopy(() => ({
+  handoffRequested: { label: t`Pedido de ajuda da IA`, desc: t`Quando a IA pede ajuda para você ou para a equipe` },
+  handoffResolved: { label: t`Pedido de ajuda resolvido`, desc: t`Quando um pedido de ajuda é assumido ou devolvido à IA` },
+  aiDraftPending: { label: t`Resposta sugerida para revisar`, desc: t`Quando a IA deixa uma resposta para você revisar em um lead seu` },
+  aiFollowupNeedsHuman: { label: t`Follow-up da IA precisa de você`, desc: t`Quando a IA não consegue executar sozinha um follow-up que ela agendou` },
+  conversationTransferred: { label: t`Conversa transferida para você`, desc: t`Quando uma conversa é transferida para você ou para o seu departamento` },
+  newMessage: { label: t`Novas mensagens nas conversas que eu atendo`, desc: t`Agrupadas, quando a IA não está no comando` },
+  leadAssigned: { label: t`Lead atribuído`, desc: t`Quando um lead é atribuído a você` },
+  taskAssigned: { label: t`Tarefa atribuída`, desc: t`Quando uma tarefa é atribuída a você` },
+  taskCommentMention: { label: t`Menção em comentário de tarefa`, desc: t`Quando alguém te menciona em um comentário` },
+  taskDueSoon: { label: t`Tarefa vence em breve`, desc: t`Lembrete antes do vencimento de uma tarefa sua` },
+  taskOverdue: { label: t`Tarefa atrasada`, desc: t`Quando uma tarefa atribuída a você está atrasada` },
+  groupJoined: { label: t`Entrou em um grupo`, desc: t`Quando o número do WhatsApp passa a fazer parte de um grupo novo` },
+  groupMention: { label: t`Menção em grupo`, desc: t`Quando alguém menciona o número da empresa em um grupo acompanhado` },
+  groupPostPending: { label: t`Publicação aguardando aprovação`, desc: t`Quando o texto de uma publicação programada precisa da sua aprovação` },
+  groupPostFailed: { label: t`Falha em publicação programada`, desc: t`Quando uma publicação programada não consegue enviar` },
+  groupOpportunity: { label: t`Oportunidade detectada em grupo`, desc: t`Quando a IA vê uma possível oportunidade de negócio em um grupo` },
+  groupDigest: { label: t`Resumo do grupo`, desc: t`Resumo do que aconteceu nos grupos acompanhados` },
+  campaignCompleted: { label: t`Campanha concluída`, desc: t`Quando uma campanha de WhatsApp termina de enviar` },
+  campaignPaused: { label: t`Campanha pausada por segurança`, desc: t`Quando um limite ou sinal de risco pausa uma campanha` },
+  channelSessionLost: { label: t`Canal desconectado`, desc: t`Quando um canal conectado perde a conexão` },
+  aiSpendAlert: { label: t`Gasto de IA do mês`, desc: t`Para administradores: perto do teto mensal ou ao atingi-lo` },
+  agendaConflict: { label: t`Conflito na agenda`, desc: t`Quando um agendamento fica sem sala ou profissional (fechamento ou remoção)` },
+  agendaActivity: { label: t`Agenda: atendimentos sem desfecho`, desc: t`Resumo diário, para quem gerencia a agenda, dos atendimentos do dia anterior que ainda não foram concluídos, cancelados ou marcados como falta` },
+  agendaApproval: { label: t`Agenda: horários para aprovar`, desc: t`Quando a IA registra um horário para você aprovar, ou quando o sistema percebe uma confirmação de horário na conversa e pede um toque para marcar` },
+  agendaAiBooked: { label: t`Agenda: o que a IA fez sozinha na agenda`, desc: t`Quando a IA marca, remarca ou cancela um horário sem passar pela equipe (cancelar só depois que o cliente confirma na conversa): vai ao profissional do horário e a quem pode editar a agenda` },
+  agendaChanged: { label: t`Agenda: mudanças nos meus horários`, desc: t`Quando outra pessoa (colega, Copiloto, API ou a IA) marca, remarca ou cancela um horário em que você é o profissional` },
+  planAlert: { label: t`Avisos de uso do plano`, desc: t`Para administradores: franquia de atendimentos e envios, teto do excedente e fim do teste` },
+  billingNotices: { label: t`Cobrança e recibos`, desc: t`Para administradores: cobrança a caminho, pagamento confirmado e confirmações de troca de plano` },
+  billingCritical: { label: t`Falha de pagamento e cancelamento`, desc: t`Para administradores: cartão recusado, fatura vencida, modo leitura, cancelamento e reembolso` },
+  supportReply: { label: t`Resposta do suporte`, desc: t`Quando o suporte responde ou resolve um chamado que você abriu` },
+  webhookDisabled: { label: t`Webhook desativado`, desc: t`Para administradores: quando um webhook é desativado sozinho depois de falhas seguidas` },
+  dailyDigest: { label: t`Resumo diário`, desc: t`Resumo das atividades do dia anterior, às 08:00`, channels: ["email"], bell: false },
+}));
 
 /** Rótulo do canal na matriz. */
-export const CHANNEL_LABEL: Record<MatrixChannel, string> = { email: "E-mail", telegram: "Telegram", push: "No aparelho" };
+export const CHANNEL_LABEL: Record<MatrixChannel, string> = defineCopy(() => ({ email: t`E-mail`, telegram: "Telegram", push: t`No aparelho` }));
 
 /** Prazo do e-mail de reserva (aviso sem leitura); texto fixo sob a matriz. */
-export const EMAIL_FALLBACK_NOTE =
-  "E-mail de pedido de ajuda e menção sai se o aviso continuar sem leitura por 10 min; de tarefas, 30 min.";
+export const emailFallbackNote = () => t`E-mail de pedido de ajuda e menção sai se o aviso continuar sem leitura por 10 min; de tarefas, 30 min.`;
 
 /** Frase de pausa/silêncio: o pedido de ajuda urgente fura quando o bypass está ligado. */
 export function pauseScopeText(pushEnabled: boolean, urgentBypass: boolean): string {
-  return `nada sai por ${externalChannelsText(pushEnabled)}${urgentBypass ? ", exceto pedido de ajuda urgente" : ""}; tudo fica registrado no sino.`;
+  const canais = externalChannelsText(pushEnabled);
+  return urgentBypass
+    ? t`nada sai por ${canais}, exceto pedido de ajuda urgente; tudo fica registrado no sino.`
+    : t`nada sai por ${canais}; tudo fica registrado no sino.`;
 }
 
 /** Todas as linhas da matriz, agrupadas na ordem de `NOTIFICATION_GROUPS`. */
@@ -130,15 +134,15 @@ export function buildMatrixGroups(): { group: NotificationGroup; rows: FlagRow[]
   );
 }
 
-export const PRESET_OPTIONS = [
-  { value: "all", label: "Tudo", hint: "Avisa de tudo que acontece, nos canais que você deixar ligados." },
+export const PRESET_OPTIONS = defineCopy(() => ([
+  { value: "all", label: t`Tudo`, hint: t`Avisa de tudo que acontece, nos canais que você deixar ligados.` },
   {
     value: "mine",
-    label: "Só o que é comigo",
-    hint: "Pedidos e itens seus. Avisos gerais de campanhas, grupos e gastos ficam só no sino.",
+    label: t`Só o que é comigo`,
+    hint: t`Pedidos e itens seus. Avisos gerais de campanhas, grupos e gastos ficam só no sino.`,
   },
-  { value: "none", label: "Nada (só o sino)", hint: "Nenhum aviso por {canais}. Tudo continua no sino." },
-] as const;
+  { value: "none", label: t`Nada (só o sino)`, hint: t`Nenhum aviso por '{canais}'. Tudo continua no sino.` },
+] as const));
 
 /** Dica do atalho; o canal "avisos no aparelho" só é citado quando o deployment tem push. */
 export function presetHint(value: string, pushEnabled: boolean): string | undefined {
@@ -153,27 +157,28 @@ export function pausedUntilLabel(pausedUntil: number, now: number): string {
   const hhmm = formatTime(pausedUntil);
   const dayStart = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const diffDays = Math.round((dayStart(until) - dayStart(today)) / 86_400_000);
-  if (diffDays === 0) return `Pausado até ${hhmm}`;
-  if (diffDays === 1) return `Pausado até amanhã ${hhmm}`;
-  return `Pausado até ${formatDateTime(pausedUntil)}`;
+  if (diffDays === 0) return t`Pausado até ${hhmm}`;
+  if (diffDays === 1) return t`Pausado até amanhã ${hhmm}`;
+  const quando = formatDateTime(pausedUntil);
+  return t`Pausado até ${quando}`;
 }
 
 export function isPaused(pausedUntil: number | null | undefined, now: number): pausedUntil is number {
   return typeof pausedUntil === "number" && pausedUntil > now;
 }
 
-export const PAUSE_OPTIONS = [
-  { mode: "1h", label: "Por 1 hora" },
-  { mode: "4h", label: "Por 4 horas" },
-  { mode: "tomorrow", label: "Até amanhã 8 h" },
-] as const;
+export const PAUSE_OPTIONS = defineCopy(() => ([
+  { mode: "1h", label: t`Por 1 hora` },
+  { mode: "4h", label: t`Por 4 horas` },
+  { mode: "tomorrow", label: t`Até amanhã 8 h` },
+] as const));
 
 const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /** Mesma regra do servidor, para avisar antes de enviar. */
 export function validateQuietHours(enabled: boolean, start: string, end: string): string | null {
-  if (!HHMM.test(start) || !HHMM.test(end)) return "Horário inválido — use HH:MM";
-  if (enabled && start === end) return "O início e o fim do silêncio não podem ser o mesmo horário";
+  if (!HHMM.test(start) || !HHMM.test(end)) return t`Horário inválido — use HH:MM`;
+  if (enabled && start === end) return t`O início e o fim do silêncio não podem ser o mesmo horário`;
   return null;
 }
 
@@ -246,5 +251,5 @@ export function pauseArgs(
 
 /** Canais externos citados nos textos de pausa, silêncio e atalhos (avisos no aparelho só quando houver push). */
 export function externalChannelsText(pushEnabled: boolean): string {
-  return pushEnabled ? "e-mail, Telegram ou avisos no aparelho" : "e-mail ou Telegram";
+  return pushEnabled ? t`e-mail, Telegram ou avisos no aparelho` : t`e-mail ou Telegram`;
 }

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -59,7 +61,7 @@ interface CreateOrganizationFormProps {
 export function CreateOrganizationForm({
   onCreated,
   onCancel,
-  cancelLabel = "Cancelar",
+  cancelLabel = t`Cancelar`,
 }: CreateOrganizationFormProps) {
   const createOrganization = useMutation(api.organizations.createOrganization);
   const [name, setName] = useState("");
@@ -75,10 +77,11 @@ export function CreateOrganizationForm({
       // O plano de interesse (?plano=) só vale até a criação da org.
       clearPlanIntent();
       track("org_created");
-      toast.success(`Organização "${name.trim()}" criada!`);
+      const nomeOrg = name.trim();
+      toast.success(t`Organização "${nomeOrg}" criada!`);
       onCreated(orgId);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível criar a organização. Tente novamente."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível criar a organização. Tente novamente.`));
     } finally {
       setIsCreating(false);
     }
@@ -87,7 +90,8 @@ export function CreateOrganizationForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-4">
       <Input
-        label="Nome da organização"
+        label={t`Nome da organização`}
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         placeholder="Minha Empresa"
         value={name}
         onChange={(e) => setName(e.target.value)}
@@ -99,16 +103,9 @@ export function CreateOrganizationForm({
         onChange={(e) => setAccepted(e.target.checked)}
         required
         label={
-          <>
-            Li e aceito os{" "}
-            <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-brand-400 underline underline-offset-2">
-              Termos de Uso
-            </a>{" "}
-            e a{" "}
-            <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="text-brand-400 underline underline-offset-2">
-              Política de Privacidade
-            </a>
-          </>
+          <Trans>
+            Li e aceito os <a href="/termos" target="_blank" rel="noopener noreferrer" className="text-brand-400 underline underline-offset-2">Termos de Uso</a> e a <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="text-brand-400 underline underline-offset-2">Política de Privacidade</a>
+          </Trans>
         }
       />
       <div className="flex gap-3 pt-2">
@@ -120,7 +117,7 @@ export function CreateOrganizationForm({
           disabled={isCreating || !canSubmitOrganization({ name, accepted })}
           className="flex-1"
         >
-          {isCreating ? "Criando..." : "Criar"}
+          {isCreating ? t`Criando...` : t`Criar`}
         </Button>
       </div>
     </form>
@@ -166,11 +163,11 @@ function OrgSwitcherModalContent({
     <Modal
       open
       onClose={onClose}
-      title={mode === "create" ? "Nova organização" : "Suas organizações"}
+      title={mode === "create" ? t`Nova organização` : t`Suas organizações`}
     >
       {mode === "create" ? (
         <CreateOrganizationForm
-          cancelLabel="Voltar"
+          cancelLabel={t`Voltar`}
           onCancel={() => (initialMode === "create" ? onClose() : setMode("list"))}
           onCreated={(orgId) => {
             onCreated?.(orgId);
@@ -180,9 +177,10 @@ function OrgSwitcherModalContent({
         />
       ) : (
         <div className="space-y-2">
-          <ul className="space-y-1" aria-label="Organizações">
+          <ul className="space-y-1" aria-label={t`Organizações`}>
             {organizations.map((org) => {
               const isActive = org._id === activeOrgId;
+              const novidades = orgNewsLabel(newsByOrg?.[org._id] ?? 0);
               return (
                 <li key={org._id}>
                   <button
@@ -209,15 +207,15 @@ function OrgSwitcherModalContent({
                       </span>
                       <span className="block text-xs text-text-muted truncate">{org.slug}</span>
                     </span>
-                    {!isActive && orgNewsLabel(newsByOrg?.[org._id] ?? 0) && (
+                    {!isActive && novidades && (
                       <span className="min-w-[20px] h-5 px-1.5 flex items-center justify-center rounded-full bg-badge-unread text-badge-unread-fg text-micro font-semibold tabular-nums shrink-0">
                         <span aria-hidden="true">{orgNewsLabel(newsByOrg?.[org._id] ?? 0)}</span>
-                        <span className="sr-only">{`${orgNewsLabel(newsByOrg?.[org._id] ?? 0)} novidades`}</span>
+                        <span className="sr-only">{t`${novidades} novidades`}</span>
                       </span>
                     )}
                     <Badge variant={isActive ? "brand" : "default"}>{roleLabel(org.role)}</Badge>
                     {isActive && (
-                      <Check size={18} className="text-brand-500 shrink-0" aria-label="Selecionada" />
+                      <Check size={18} className="text-brand-500 shrink-0" aria-label={t`Selecionada`} />
                     )}
                   </button>
                 </li>
@@ -233,7 +231,7 @@ function OrgSwitcherModalContent({
             <span className="flex items-center justify-center h-9 w-9 rounded-lg bg-surface-raised shrink-0">
               <Plus size={18} />
             </span>
-            Nova organização
+            <Trans>Nova organização</Trans>
           </button>
 
           {onSignOut && (
@@ -245,7 +243,7 @@ function OrgSwitcherModalContent({
               <span className="flex items-center justify-center h-9 w-9 shrink-0">
                 <LogOut size={18} />
               </span>
-              Sair
+              <Trans>Sair</Trans>
             </button>
           )}
         </div>
@@ -275,7 +273,7 @@ export function OrgSwitcherTrigger({ orgName, onClick, news = 0, className, ...r
       {...rest}
       type="button"
       onClick={onClick}
-      aria-label={`Organização atual: ${orgName}. Trocar ou criar organização${news > 0 ? `. Há novidades em outras organizações` : ""}`}
+      aria-label={news > 0 ? t`Organização atual: ${orgName}. Trocar ou criar organização. Há novidades em outras organizações` : t`Organização atual: ${orgName}. Trocar ou criar organização`}
       className={cn(
         "relative w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors min-h-[44px]",
         "text-text-secondary hover:text-text-primary hover:bg-surface-overlay",

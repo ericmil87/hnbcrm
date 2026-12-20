@@ -4,15 +4,18 @@ import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type TaskPriority = "low" | "medium" | "high" | "urgent";
 
-const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = [
-  { value: "low", label: "Baixa" },
-  { value: "medium", label: "Média" },
-  { value: "high", label: "Alta" },
-  { value: "urgent", label: "Urgente" },
-];
+const PRIORITY_OPTIONS: { value: TaskPriority; label: string }[] = defineCopy(() => [
+  { value: "low", label: t`Baixa` },
+  { value: "medium", label: t`Média` },
+  { value: "high", label: t`Alta` },
+  { value: "urgent", label: t`Urgente` },
+]);
 
 /** Hora padrão do lembrete quando só a data é informada. */
 const DEFAULT_SNOOZE_TIME = "09:00";
@@ -66,9 +69,11 @@ export function TaskActionsBar({
   };
 
   const menuItems: MenuItem[] = [
-    ...PRIORITY_OPTIONS.map((option) => ({
+    ...PRIORITY_OPTIONS.map((option) => {
+      const optionLabel = option.label;
+      return {
       id: `priority-${option.value}`,
-      label: `Prioridade: ${option.label}`,
+      label: t`Prioridade: ${optionLabel}`,
       icon:
         option.value === priority ? (
           <Check size={14} aria-hidden="true" />
@@ -76,12 +81,13 @@ export function TaskActionsBar({
           <span className="inline-block w-3.5" aria-hidden="true" />
         ),
       onSelect: () => onPriorityChange(option.value),
-    })),
+      };
+    }),
     ...(!isCompleted
       ? [
           {
             id: "cancel",
-            label: "Cancelar tarefa",
+            label: t`Cancelar tarefa`,
             icon: <Ban size={14} aria-hidden="true" />,
             separatorBefore: true,
             onSelect: onCancel,
@@ -90,7 +96,7 @@ export function TaskActionsBar({
       : []),
     {
       id: "delete",
-      label: "Excluir",
+      label: t`Excluir`,
       icon: <Trash2 size={14} aria-hidden="true" />,
       danger: true,
       separatorBefore: true,
@@ -104,7 +110,7 @@ export function TaskActionsBar({
         {!isCompleted && (
           <Button variant="primary" size="sm" onClick={onComplete}>
             <Check size={14} aria-hidden="true" />
-            Concluir
+            <Trans>Concluir</Trans>
           </Button>
         )}
         {!isCompleted && (
@@ -115,7 +121,7 @@ export function TaskActionsBar({
             onClick={() => setShowSnooze((open) => !open)}
           >
             <AlarmClock size={14} aria-hidden="true" />
-            Lembrete
+            <Trans>Lembrete</Trans>
           </Button>
         )}
 
@@ -137,10 +143,10 @@ export function TaskActionsBar({
         )}
 
         <Menu
-          ariaLabel="Mais ações da tarefa"
+          ariaLabel={t`Mais ações da tarefa`}
           items={menuItems}
           trigger={(props) => (
-            <Button variant="ghost" size="sm" iconOnly aria-label="Mais ações" {...props}>
+            <Button variant="ghost" size="sm" iconOnly aria-label={t`Mais ações`} {...props}>
               <MoreHorizontal size={16} aria-hidden="true" />
             </Button>
           )}
@@ -150,15 +156,15 @@ export function TaskActionsBar({
       {showSnooze && (
         <div className="flex flex-wrap items-end gap-2 px-4 py-2 bg-surface-sunken">
           <div className="flex-1 min-w-36">
-            <Input type="date" aria-label="Data do lembrete" value={snoozeDate} onChange={(e) => setSnoozeDate(e.target.value)} />
+            <Input type="date" aria-label={t`Data do lembrete`} value={snoozeDate} onChange={(e) => setSnoozeDate(e.target.value)} />
           </div>
           <div className="w-28">
-            <Input type="time" aria-label="Hora do lembrete" value={snoozeTime} onChange={(e) => setSnoozeTime(e.target.value)} />
+            <Input type="time" aria-label={t`Hora do lembrete`} value={snoozeTime} onChange={(e) => setSnoozeTime(e.target.value)} />
           </div>
           <Button size="sm" onClick={() => void saveSnooze()} disabled={!snoozeDate}>
-            Salvar
+            <Trans>Salvar</Trans>
           </Button>
-          <Button size="sm" variant="ghost" iconOnly aria-label="Fechar lembrete" onClick={closeSnooze}>
+          <Button size="sm" variant="ghost" iconOnly aria-label={t`Fechar lembrete`} onClick={closeSnooze}>
             <X size={14} aria-hidden="true" />
           </Button>
         </div>

@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { formatDateTime } from "@/lib/format";
 import { detectMentionTrigger } from "@/lib/mentions";
 import { assignableMembers, memberLabel } from "@/lib/teamMembers";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface MentionCandidate {
   _id: Id<"teamMembers">;
@@ -22,6 +24,10 @@ interface MentionCandidate {
 interface TaskCommentsProps {
   taskId: Id<"tasks">;
   organizationId: Id<"organizations">;
+}
+
+function removeMentionLabel(name: string) {
+  return t`Remover menção a ${name}`;
 }
 
 /**
@@ -78,7 +84,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
       setMentionedMembers([]);
       closeMentionList();
     } catch {
-      toast.error("Não foi possível adicionar o comentário.");
+      toast.error(t`Não foi possível adicionar o comentário.`);
     } finally {
       setSending(false);
     }
@@ -105,6 +111,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
     const caret = textarea?.selectionStart ?? commentText.length;
     const before = commentText.slice(0, mentionStartIndex);
     const after = commentText.slice(caret);
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
     const insertion = `@${member.name} `;
 
     setCommentText(before + insertion + after);
@@ -151,14 +158,14 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
 
   return (
     <div className="px-4 py-4">
-      <h4 className="text-sm font-semibold text-text-primary mb-3">Comentários</h4>
+      <h4 className="text-sm font-semibold text-text-primary mb-3"><Trans>Comentários</Trans></h4>
 
       {comments === undefined ? (
         <div className="flex justify-center py-4">
           <Spinner size="sm" />
         </div>
       ) : comments.length === 0 ? (
-        <p className="text-sm text-text-muted mb-3">Nenhum comentário ainda.</p>
+        <p className="text-sm text-text-muted mb-3"><Trans>Nenhum comentário ainda.</Trans></p>
       ) : (
         <ul className="space-y-3 mb-3">
           {comments.map((comment) => {
@@ -168,7 +175,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
                 <Avatar name={authorName || "?"} type={comment.authorType} size="sm" className="shrink-0 mt-0.5" />
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center gap-2 mb-0.5">
-                    <span className="text-sm font-medium text-text-primary">{authorName || "Desconhecido"}</span>
+                    <span className="text-sm font-medium text-text-primary">{authorName || t`Desconhecido`}</span>
                     <span className="text-xs text-text-muted tabular-nums">{formatDateTime(comment.createdAt)}</span>
                   </div>
                   <p className="text-sm text-text-secondary whitespace-pre-wrap break-words">{comment.content}</p>
@@ -190,7 +197,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
               <button
                 type="button"
                 onClick={() => setMentionedMembers((prev) => prev.filter((x) => x._id !== m._id))}
-                aria-label={`Remover menção a ${m.name}`}
+                aria-label={removeMentionLabel(m.name)}
                 className="flex min-h-6 min-w-6 coarse:min-h-11 coarse:min-w-11 items-center justify-center rounded-full hover:bg-surface-overlay transition-colors"
               >
                 <X size={10} aria-hidden="true" />
@@ -207,8 +214,8 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
             value={commentText}
             onChange={handleTextChange}
             onKeyDown={handleKeyDown}
-            aria-label="Novo comentário"
-            placeholder="Adicionar comentário… (use @ para mencionar)"
+            aria-label={t`Novo comentário`}
+            placeholder={t`Adicionar comentário… (use @ para mencionar)`}
             rows={2}
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500 resize-none placeholder:text-text-muted"
           />
@@ -216,7 +223,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
           {mentionQuery !== null && (
             <div className="absolute left-0 right-0 bottom-full z-20 mb-1 bg-surface-overlay border border-border rounded-xl shadow-elevated p-1 max-h-48 overflow-y-auto">
               {mentionCandidates.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-text-muted">Nenhum membro encontrado.</p>
+                <p className="px-3 py-2 text-xs text-text-muted"><Trans>Nenhum membro encontrado.</Trans></p>
               ) : (
                 mentionCandidates.map((m, i) => (
                   <button
@@ -247,7 +254,7 @@ export function TaskComments({ taskId, organizationId }: TaskCommentsProps) {
           onClick={() => void handleSend()}
           disabled={sending || !commentText.trim()}
           className="self-end"
-          aria-label="Enviar comentário"
+          aria-label={t`Enviar comentário`}
         >
           <Send size={14} aria-hidden="true" />
         </Button>

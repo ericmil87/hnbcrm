@@ -8,6 +8,9 @@
  * para o grupo (gate `campaigns:full` + confirmação digitada).
  */
 import { useState } from "react";
+// `t` já é nome de parâmetro neste arquivo (`(t) => t.left`): a macro entra como `tr`.
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useNavigate } from "react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -91,7 +94,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
       await fn();
       toast.success(label);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível concluir a ação"));
+      toast.error(mutationErrorMessage(e, tr`Não foi possível concluir a ação`));
     } finally {
       setBusy(false);
     }
@@ -99,7 +102,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
 
   if (post === undefined) {
     return (
-      <SlideOver open onClose={onClose} title="Publicação" className="md:w-[720px] lg:w-[900px]">
+      <SlideOver open onClose={onClose} title={tr`Publicação`} className="md:w-[720px] lg:w-[900px]">
         <div className="flex h-64 items-center justify-center">
           <Spinner size="lg" />
         </div>
@@ -108,9 +111,9 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
   }
   if (post === null) {
     return (
-      <SlideOver open onClose={onClose} title="Publicação" className="md:w-[720px] lg:w-[900px]">
+      <SlideOver open onClose={onClose} title={tr`Publicação`} className="md:w-[720px] lg:w-[900px]">
         <div className="p-6 text-sm text-text-secondary">
-          Publicação não encontrada — pode ter sido excluída.
+          <Trans>Publicação não encontrada — pode ter sido excluída.</Trans>
         </div>
       </SlideOver>
     );
@@ -122,7 +125,20 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
     !post.channel.groupsEnabled ||
     (post.channel.sessionState !== undefined && post.channel.sessionState !== "connected");
   const lostTargets = post.targets.filter((t) => t.left || !t.monitored);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const sampleVars = previewVars(post.targets[0]?.subject ?? "Seu grupo", now, post.schedule.timezone);
+  // Valores que entram nas frases traduzidas: a macro só aceita nome simples dentro de `${…}`/<Trans>.
+  const motivoPausa = post.pausedReason ?? "";
+  const quantidadeForaDoAr = lostTargets.length;
+  const nomesForaDoAr = lostTargets.map((t) => t.subject).join(", ");
+  const totalDestinos = post.targets.length;
+  const jitter = post.schedule.jitterMinutes ?? 0;
+  const dataProximoEnvio =
+    post.status === "active" && post.nextRunAt ? formatDateTime(post.nextRunAt, post.schedule.timezone) : "";
+  const faltaProximoEnvio = post.status === "active" && post.nextRunAt ? untilText(post.nextRunAt, now) : "";
+  const ultimoEnvio =
+    post.stats.lastSentAt !== undefined ? formatDateTime(post.stats.lastSentAt, post.schedule.timezone) : "";
+  const ultimoErro = post.stats.lastError ?? "";
 
   return (
     <SlideOver
@@ -135,8 +151,8 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
           <button
             type="button"
             onClick={() => onEdit(post._id)}
-            aria-label="Editar publicação"
-            title="Editar"
+            aria-label={tr`Editar publicação`}
+            title={tr`Editar`}
             className="rounded-full p-1.5 text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary"
           >
             <Pencil size={18} />
@@ -148,13 +164,14 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
         {/* Estado */}
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant={POST_STATUS_VARIANT[post.status]}>{POST_STATUS_LABELS[post.status]}</Badge>
-          {post.pending?.status === "pendingApproval" && <Badge variant="warning">aguardando aprovação</Badge>}
+          {post.pending?.status === "pendingApproval" && <Badge variant="warning"><Trans>aguardando aprovação</Trans></Badge>}
           <span className="text-xs text-text-muted">{contentSummary(post.content)}</span>
         </div>
 
         {post.status === "paused" && post.pausedReason && (
-          <Banner tone="warning">Pausada: {post.pausedReason}</Banner>
+          <Banner tone="warning"><Trans>Pausada: {motivoPausa}</Trans></Banner>
         )}
+        {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
         {channelDown && post.status !== "ended" && (
           <Banner tone="error">
             O número {post.channel?.displayName ?? "do canal"} não está pronto para publicar
@@ -162,11 +179,11 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
             Os disparos vão falhar até resolver isso em Configurações → Canais.
           </Banner>
         )}
+        {/* eslint-enable lingui/no-unlocalized-strings */}
         {lostTargets.length > 0 && (
           <Banner tone="warning">
-            {lostTargets.length} destino(s) fora do ar:{" "}
-            {lostTargets.map((t) => t.subject).join(", ")}. O worker pula quem saiu ou deixou de ser
-            acompanhado.
+            <Trans>{quantidadeForaDoAr} destino(s) fora do ar: {nomesForaDoAr}. O worker pula quem saiu ou deixou de ser
+            acompanhado.</Trans>
           </Banner>
         )}
 
@@ -176,12 +193,12 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
           canManage={canManage}
           busy={busy}
           onApprove={(editedText) =>
-            void run("Texto aprovado", () =>
+            void run(tr`Texto aprovado`, () =>
               approvePending({ groupPostId: post._id, ...(editedText ? { editedText } : {}) })
             )
           }
           onReject={(reason) =>
-            void run("Texto rejeitado", () =>
+            void run(tr`Texto rejeitado`, () =>
               rejectPending({ groupPostId: post._id, ...(reason ? { reason } : {}) })
             )
           }
@@ -191,30 +208,30 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
         <section className="rounded-card border border-border bg-surface-raised p-3.5">
           <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-text-primary">
             <CalendarClock size={15} className="text-brand-500" />
-            Agenda
+            <Trans>Agenda</Trans>
           </h3>
           <dl className="space-y-1.5 text-xs">
-            <Row label="Quando" value={post.scheduleText} />
+            <Row label={tr`Quando`} value={post.scheduleText} />
             <Row
-              label="Próximo envio"
+              label={tr`Próximo envio`}
               value={
                 post.status === "active" && post.nextRunAt
-                  ? `${formatDateTime(post.nextRunAt, post.schedule.timezone)} (${untilText(post.nextRunAt, now)})`
+                  ? tr`${dataProximoEnvio} (${faltaProximoEnvio})`
                   : post.status === "active"
-                    ? "sem horário futuro"
+                    ? tr`sem horário futuro`
                     : "—"
               }
             />
             {post.schedule.startAt !== undefined && (
-              <Row label="Começa em" value={formatDateTime(post.schedule.startAt, post.schedule.timezone)} />
+              <Row label={tr`Começa em`} value={formatDateTime(post.schedule.startAt, post.schedule.timezone)} />
             )}
             {post.schedule.endAt !== undefined && (
-              <Row label="Termina em" value={formatDateTime(post.schedule.endAt, post.schedule.timezone)} />
+              <Row label={tr`Termina em`} value={formatDateTime(post.schedule.endAt, post.schedule.timezone)} />
             )}
             {(post.schedule.jitterMinutes ?? 0) > 0 && (
-              <Row label="Variação" value={`até ${post.schedule.jitterMinutes} min depois do horário`} />
+              <Row label={tr`Variação`} value={tr`até ${jitter} min depois do horário`} />
             )}
-            <Row label="Número" value={post.channel?.displayName ?? "canal removido"} />
+            <Row label={tr`Número`} value={post.channel?.displayName ?? tr`canal removido`} />
           </dl>
         </section>
 
@@ -222,14 +239,14 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
         <section>
           <h3 className="mb-2 flex items-center gap-1.5 text-sm font-medium text-text-primary">
             <Users size={15} className="text-brand-500" />
-            Destinos ({post.targets.length})
+            <Trans>Destinos ({totalDestinos})</Trans>
           </h3>
           <ul className="divide-y divide-border rounded-card border border-border bg-surface-raised">
             {post.targets.map((target) => (
               <li key={target.groupChatId} className="flex flex-wrap items-center gap-2 px-3 py-2.5">
                 <span className="min-w-0 flex-1 truncate text-sm text-text-primary">{target.subject}</span>
-                {target.left && <Badge variant="error">saiu do grupo</Badge>}
-                {!target.left && !target.monitored && <Badge variant="warning">não acompanhado</Badge>}
+                {target.left && <Badge variant="error"><Trans>saiu do grupo</Trans></Badge>}
+                {!target.left && !target.monitored && <Badge variant="warning"><Trans>não acompanhado</Trans></Badge>}
                 {target.conversationId && (
                   <button
                     type="button"
@@ -237,7 +254,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
                     className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400"
                   >
                     <MessageSquare size={11} />
-                    Abrir conversa
+                    <Trans>Abrir conversa</Trans>
                   </button>
                 )}
               </li>
@@ -247,17 +264,17 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
 
         {/* Números */}
         <section className="grid grid-cols-3 gap-2">
-          <Stat label="Disparos" value={post.stats.sent} />
-          <Stat label="Pulados" value={post.stats.skipped} />
-          <Stat label="Falhas" value={post.stats.failed} />
+          <Stat label={tr`Disparos`} value={post.stats.sent} />
+          <Stat label={tr`Pulados`} value={post.stats.skipped} />
+          <Stat label={tr`Falhas`} value={post.stats.failed} />
         </section>
         {post.stats.lastSentAt !== undefined && (
           <p className="-mt-3 text-xs text-text-muted">
-            Último envio: {formatDateTime(post.stats.lastSentAt, post.schedule.timezone)}
+            <Trans>Último envio: {ultimoEnvio}</Trans>
           </p>
         )}
         {post.stats.lastError && (
-          <p className="-mt-3 text-xs text-semantic-error">Último erro: {post.stats.lastError}</p>
+          <p className="-mt-3 text-xs text-semantic-error"><Trans>Último erro: {ultimoErro}</Trans></p>
         )}
 
         {/* Ações */}
@@ -266,11 +283,11 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
             <Button
               size="sm"
               disabled={busy || !canFull}
-              title={canFull ? undefined : "Requer permissão total em campanhas"}
-              onClick={() => void run("Publicação ativada", () => activate({ groupPostId: post._id }))}
+              title={canFull ? undefined : tr`Requer permissão total em campanhas`}
+              onClick={() => void run(tr`Publicação ativada`, () => activate({ groupPostId: post._id }))}
             >
               <Play size={15} />
-              {post.status === "paused" ? "Retomar" : "Ativar"}
+              {post.status === "paused" ? tr`Retomar` : tr`Ativar`}
             </Button>
           )}
           {post.status === "active" && (
@@ -278,10 +295,10 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
               variant="secondary"
               size="sm"
               disabled={busy || !canManage}
-              onClick={() => void run("Publicação pausada", () => pause({ groupPostId: post._id }))}
+              onClick={() => void run(tr`Publicação pausada`, () => pause({ groupPostId: post._id }))}
             >
               <Pause size={15} />
-              Pausar
+              <Trans>Pausar</Trans>
             </Button>
           )}
           {post.status !== "ended" && (
@@ -289,11 +306,11 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
               variant="secondary"
               size="sm"
               disabled={busy || !canFull}
-              title={canFull ? undefined : "Requer permissão total em campanhas"}
+              title={canFull ? undefined : tr`Requer permissão total em campanhas`}
               onClick={() => setConfirmEnd(true)}
             >
               <Square size={15} />
-              Encerrar
+              <Trans>Encerrar</Trans>
             </Button>
           )}
           {post.status !== "ended" && (
@@ -302,20 +319,20 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
               size="sm"
               disabled={busy || !canManage}
               onClick={() =>
-                void run("Prévia gerada", async () => {
+                void run(tr`Prévia gerada`, async () => {
                   const result = (await sendNow({ groupPostId: post._id, dryRun: true })) as SendNowResult;
                   setPreview(result);
                 })
               }
             >
               <Eye size={15} />
-              Testar agora
+              <Trans>Testar agora</Trans>
             </Button>
           )}
           {post.status !== "ended" && canFull && (
             <Button variant="danger" size="sm" disabled={busy} onClick={() => setSendDialog(true)}>
               <Send size={15} />
-              Enviar agora de verdade
+              <Trans>Enviar agora de verdade</Trans>
             </Button>
           )}
           {(post.status === "draft" || post.status === "ended") && (
@@ -323,11 +340,11 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
               variant="ghost"
               size="sm"
               disabled={busy || !canFull}
-              title={canFull ? undefined : "Requer permissão total em campanhas"}
+              title={canFull ? undefined : tr`Requer permissão total em campanhas`}
               onClick={() => setConfirmDelete(true)}
             >
               <Trash2 size={15} />
-              Excluir
+              <Trans>Excluir</Trans>
             </Button>
           )}
         </section>
@@ -336,13 +353,13 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
         {preview && (
           <section className="rounded-card border border-border bg-surface-raised p-3.5">
             <div className="mb-2 flex items-center gap-2">
-              <h3 className="text-sm font-medium text-text-primary">Prévia — nada foi enviado</h3>
+              <h3 className="text-sm font-medium text-text-primary"><Trans>Prévia — nada foi enviado</Trans></h3>
               <button
                 type="button"
                 onClick={() => setPreview(null)}
                 className="ml-auto text-xs text-text-muted hover:text-text-primary"
               >
-                fechar
+                <Trans>fechar</Trans>
               </button>
             </div>
             <div className="space-y-3">
@@ -358,11 +375,11 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
 
         {/* Histórico */}
         <section>
-          <h3 className="mb-2 text-sm font-medium text-text-primary">Histórico</h3>
+          <h3 className="mb-2 text-sm font-medium text-text-primary"><Trans>Histórico</Trans></h3>
           {history === undefined ? (
-            <p className="text-sm text-text-muted">Carregando…</p>
+            <p className="text-sm text-text-muted"><Trans>Carregando…</Trans></p>
           ) : history.length === 0 ? (
-            <p className="text-sm text-text-muted">Nenhum disparo ainda.</p>
+            <p className="text-sm text-text-muted"><Trans>Nenhum disparo ainda.</Trans></p>
           ) : (
             <ul className="space-y-2">
               {history.map((entry, i) => (
@@ -373,7 +390,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
                   <div className="flex flex-wrap items-center gap-2">
                     <HistoryIcon kind={entry.kind} />
                     <span className="text-xs font-medium text-text-primary">
-                      {entry.kind === "sent" ? "Publicado" : entry.kind === "skipped" ? "Pulado" : "Falhou"}
+                      {entry.kind === "sent" ? tr`Publicado` : entry.kind === "skipped" ? tr`Pulado` : tr`Falhou`}
                     </span>
                     <span className="text-xs text-text-muted tabular-nums">
                       {formatShortDateTime(entry.at, post.schedule.timezone)}
@@ -393,7 +410,7 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
                             send.conversationId &&
                             navigate(`${TAB_ROUTES.inbox}?conversation=${send.conversationId}`)
                           }
-                          title={send.error ?? "Abrir no inbox"}
+                          title={send.error ?? tr`Abrir no inbox`}
                           className={cn(
                             "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-caption transition-colors",
                             send.error
@@ -418,25 +435,25 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
       <ConfirmDialog
         open={confirmEnd}
         variant="danger"
-        title="Encerrar publicação"
-        description="Encerrar é definitivo: a publicação para de disparar e não pode ser reativada — para voltar a publicar, crie outra."
-        confirmLabel="Encerrar"
+        title={tr`Encerrar publicação`}
+        description={tr`Encerrar é definitivo: a publicação para de disparar e não pode ser reativada — para voltar a publicar, crie outra.`}
+        confirmLabel={tr`Encerrar`}
         onClose={() => setConfirmEnd(false)}
         onConfirm={() => {
           setConfirmEnd(false);
-          void run("Publicação encerrada", () => end({ groupPostId: post._id }));
+          void run(tr`Publicação encerrada`, () => end({ groupPostId: post._id }));
         }}
       />
       <ConfirmDialog
         open={confirmDelete}
         variant="danger"
-        title="Excluir publicação"
-        description="Apaga a publicação e todo o histórico de disparos dela. As mensagens já enviadas aos grupos continuam lá."
-        confirmLabel="Excluir"
+        title={tr`Excluir publicação`}
+        description={tr`Apaga a publicação e todo o histórico de disparos dela. As mensagens já enviadas aos grupos continuam lá.`}
+        confirmLabel={tr`Excluir`}
         onClose={() => setConfirmDelete(false)}
         onConfirm={() => {
           setConfirmDelete(false);
-          void run("Publicação excluída", async () => {
+          void run(tr`Publicação excluída`, async () => {
             await remove({ groupPostId: post._id });
             onClose();
           });
@@ -449,10 +466,10 @@ export function GroupPostDetail({ groupPostId, organizationId, onClose, onEdit }
         onClose={() => setSendDialog(false)}
         onConfirm={() => {
           setSendDialog(false);
-          void run("Mensagem enviada", async () => {
+          void run(tr`Mensagem enviada`, async () => {
             const result = (await sendNow({ groupPostId: post._id })) as SendNowResult;
             setPreview(null);
-            if (result.delivered === 0) throw new Error("Nenhum grupo recebeu a mensagem");
+            if (result.delivered === 0) throw new Error(tr`Nenhum grupo recebeu a mensagem`);
           });
         }}
       />

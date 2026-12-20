@@ -12,14 +12,16 @@ import { LeadActionsMenu } from "./LeadActionsMenu";
 import { LeadDetailsTab } from "./LeadDetailsTab";
 import { LeadTasksTab } from "./LeadTasksTab";
 import { LeadActivityTab } from "./LeadActivityTab";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
-const TAB_ITEMS: { id: LeadTab; label: string }[] = [
-  { id: "conversation", label: "Conversa" },
-  { id: "details", label: "Detalhes" },
-  { id: "tasks", label: "Tarefas" },
-  { id: "campaigns", label: "Campanhas" },
-  { id: "activity", label: "Atividade" },
-];
+const TAB_ITEMS: { id: LeadTab; label: string }[] = defineCopy(() => [
+  { id: "conversation", label: t`Conversa` },
+  { id: "details", label: t`Detalhes` },
+  { id: "tasks", label: t`Tarefas` },
+  { id: "campaigns", label: t`Campanhas` },
+  { id: "activity", label: t`Atividade` },
+]);
 
 const TABS_ID_PREFIX = "lead-detail";
 
@@ -50,7 +52,7 @@ export function LeadDetailPanel({ leadId, organizationId, onClose, initialTab }:
     <SlideOver
       open={true}
       onClose={onClose}
-      title="Detalhes do lead"
+      title={t`Detalhes do lead`}
       headerActions={<LeadActionsMenu leadId={leadId} organizationId={organizationId} onDeleted={onClose} />}
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
@@ -58,7 +60,7 @@ export function LeadDetailPanel({ leadId, organizationId, onClose, initialTab }:
         value={activeTab}
         onValueChange={(id) => selectTab(id as LeadTab)}
         items={TAB_ITEMS}
-        ariaLabel="Seções do lead"
+        ariaLabel={t`Seções do lead`}
         idPrefix={TABS_ID_PREFIX}
         className="shrink-0 bg-surface-raised"
       />

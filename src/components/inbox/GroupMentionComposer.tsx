@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "convex/react";
 import { AtSign } from "lucide-react";
+import { Trans } from "@lingui/react/macro";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
@@ -151,6 +152,7 @@ export function useGroupMentions({
       //    dígitos como desempate.
       const digits = (row.participant.phone ?? "").replace(/\D/g, "");
       const named = !!(row.participant.name && row.participant.name.trim());
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
       const base = named ? row.label.split(" ")[0] || row.label : digits || "membro";
       const taken = chosen.some((c) => c.label === base && c.jid !== jid);
       const label = taken && digits ? `${base}-${digits.slice(-4)}` : base;
@@ -288,7 +290,7 @@ export function GroupMentionDropdown({
       ))}
       {pending && (
         <div className="px-3 py-2 text-xs text-text-muted" role="status">
-          Buscando…
+          <Trans>Buscando…</Trans>
         </div>
       )}
     </div>

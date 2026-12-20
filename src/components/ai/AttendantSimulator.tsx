@@ -1,4 +1,6 @@
 import { useEffect, useRef, useState } from "react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
 import { AlertTriangle, AudioLines, Send, SlidersHorizontal, Type } from "lucide-react";
@@ -68,7 +70,7 @@ export function SimulatedVoiceBlock({ voice }: { voice: SimulatedVoice }) {
       {view.detail && <p className="text-caption text-text-muted">{view.detail}</p>}
       {voice.mode === "audio" && voice.textAfter && (
         <div className="rounded-field bg-surface-raised/60 px-2 py-1.5">
-          <p className="text-caption font-medium text-text-muted">Por escrito logo depois do áudio:</p>
+          <p className="text-caption font-medium text-text-muted"><Trans>Por escrito logo depois do áudio:</Trans></p>
           <p className="whitespace-pre-wrap text-xs text-text-primary">{voice.textAfter}</p>
         </div>
       )}
@@ -112,8 +114,8 @@ export function AttendantSimulatorView({
     <div className="space-y-3">
       <p className="text-xs text-text-muted">
         {advanced
-          ? "Sandbox: nada aqui toca o WhatsApp nem altera dados do CRM. Escreva como se fosse o cliente. Os três botões ao lado do campo trocam o tipo de mensagem: nota de voz (o texto vira a transcrição), imagem (o texto vira a descrição que a leitura de imagens produziria) e arquivo (só o nome chega à IA, como acontece com um PDF de verdade)."
-          : "Teste sem risco: nada aqui chega a um cliente de verdade nem altera seus dados. Escreva como se fosse o cliente."}
+          ? <Trans>Sandbox: nada aqui toca o WhatsApp nem altera dados do CRM. Escreva como se fosse o cliente. Os três botões ao lado do campo trocam o tipo de mensagem: nota de voz (o texto vira a transcrição), imagem (o texto vira a descrição que a leitura de imagens produziria) e arquivo (só o nome chega à IA, como acontece com um PDF de verdade).</Trans>
+          : <Trans>Teste sem risco: nada aqui chega a um cliente de verdade nem altera seus dados. Escreva como se fosse o cliente.</Trans>}
       </p>
 
       {advanced && onGroupModeChange && (
@@ -125,20 +127,20 @@ export function AttendantSimulatorView({
               onChange={(e) => onGroupModeChange(e.target.checked)}
               className="h-4 w-4 accent-brand-600"
             />
-            Simular dentro de um grupo
+            <Trans>Simular dentro de um grupo</Trans>
           </label>
           {groupMode && (
             <>
               <input
                 value={senderName}
                 onChange={(e) => onSenderNameChange?.(e.target.value)}
-                placeholder="Quem está falando"
-                aria-label="Nome do membro que está falando"
+                placeholder={tr`Quem está falando`}
+                aria-label={tr`Nome do membro que está falando`}
                 className="w-40 rounded-field border border-border-strong bg-surface-raised px-2.5 py-1.5 text-xs text-text-primary focus:border-brand-500 focus:outline-none"
               />
               <span className="text-caption text-text-muted">
-                Usa as regras da sala: sem dado de outro cliente, sem confirmar pagamento, assunto
-                individual vai para o privado.
+                <Trans>Usa as regras da sala: sem dado de outro cliente, sem confirmar pagamento, assunto
+                individual vai para o privado.</Trans>
               </span>
             </>
           )}
@@ -149,16 +151,16 @@ export function AttendantSimulatorView({
         <div className="space-y-1 rounded-lg bg-surface-sunken p-2.5">
           <Checkbox
             id="sim-voice-mode"
-            label="Ouvir as respostas em áudio"
+            label={tr`Ouvir as respostas em áudio`}
             checked={voiceMode}
             onChange={(e) => onVoiceModeChange(e.target.checked)}
             containerClassName="min-h-11 items-center text-xs text-text-primary"
           />
           {voiceMode && (
             <p className="text-caption text-text-muted">
-              Usa a voz e o aviso de Responder em áudio, com as mesmas regras do atendimento: a IA só responde em
+              <Trans>Usa a voz e o aviso de Responder em áudio, com as mesmas regras do atendimento: a IA só responde em
               áudio quando o cliente manda áudio (use o botão do microfone), e valores, links, Pix, endereços e
-              telefones vão por escrito. Mostra o que ela mandaria respondendo sozinha, no WhatsApp por QR code.
+              telefones vão por escrito. Mostra o que ela mandaria respondendo sozinha, no WhatsApp por QR code.</Trans>
             </p>
           )}
         </div>
@@ -167,7 +169,7 @@ export function AttendantSimulatorView({
       {advanced && metaEnabled && onTransportChange && (
         <div className="flex flex-wrap items-center gap-2">
           <label htmlFor="sim-transport" className="text-xs text-text-muted">
-            Canal simulado
+            <Trans>Canal simulado</Trans>
           </label>
           <Select
             className="w-auto"
@@ -178,8 +180,8 @@ export function AttendantSimulatorView({
           />
           {plainTextChannel && (
             <span className="text-caption text-text-muted">
-              Neste canal a resposta sai em texto puro, sem a formatação do WhatsApp (negrito,
-              itálico, listas com marcadores).
+              <Trans>Neste canal a resposta sai em texto puro, sem a formatação do WhatsApp (negrito,
+              itálico, listas com marcadores).</Trans>
             </span>
           )}
         </div>
@@ -189,13 +191,14 @@ export function AttendantSimulatorView({
         ref={logRef}
         role="log"
         aria-live="polite"
-        aria-label="Conversa simulada"
+        aria-label={tr`Conversa simulada`}
         className={cn(
           "space-y-2 overflow-y-auto rounded-lg bg-surface-sunken p-3",
           variant === "inline" ? "h-72 supports-[height:100dvh]:h-[min(18rem,45dvh)]" : "h-72",
         )}
       >
         {transcript.length === 0 && (
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           <p className="py-8 text-center text-sm text-text-muted">Ex.: "Oi, queria saber os preços"</p>
         )}
         {transcript.map((m, i) => (
@@ -221,7 +224,7 @@ export function AttendantSimulatorView({
               {m.voice && <SimulatedVoiceBlock voice={m.voice} />}
               {m.actions && m.actions.length > 0 && (
                 <div className="mt-2 border-t border-ai-500/30 pt-2">
-                  <p className="mb-1 text-caption font-medium text-text-muted">A IA faria:</p>
+                  <p className="mb-1 text-caption font-medium text-text-muted"><Trans>A IA faria:</Trans></p>
                   {m.actions.map((a, j) => (
                     <p key={j} className="text-xs text-ai-300">
                       {/* O backend manda rótulo humano com os VALORES; o formato legado name(args) cai no nome limpo. */}
@@ -237,7 +240,7 @@ export function AttendantSimulatorView({
           <div className="flex justify-start">
             <div className="flex items-center gap-2 rounded-xl bg-ai-600/10 px-3 py-2 text-xs text-text-muted">
               <Spinner size="sm" />
-              <span>Pensando…</span>
+              <span><Trans>Pensando…</Trans></span>
             </div>
           </div>
         )}
@@ -245,7 +248,7 @@ export function AttendantSimulatorView({
 
       {suggestions && suggestions.length > 0 && (
         <div className="space-y-1.5">
-          <p className="text-xs text-text-muted">Pergunte algo que um cliente perguntaria</p>
+          <p className="text-xs text-text-muted"><Trans>Pergunte algo que um cliente perguntaria</Trans></p>
           <div className="flex flex-wrap gap-2">
             {suggestions.map((s) => (
               <Button
@@ -289,11 +292,11 @@ export function AttendantSimulatorView({
           onKeyDown={(e) => {
             if (e.key === "Enter") onSend();
           }}
-          aria-label="Mensagem do cliente"
-          placeholder={SIM_KINDS.find((k) => k.kind === kind)?.placeholder ?? "Mensagem do cliente..."}
+          aria-label={tr`Mensagem do cliente`}
+          placeholder={SIM_KINDS.find((k) => k.kind === kind)?.placeholder ?? tr`Mensagem do cliente...`}
           className="min-w-0 flex-1 rounded-field border border-border-strong bg-surface-raised px-3.5 py-2.5 text-sm text-text-primary focus:border-brand-500 focus:outline-none coarse:min-h-11"
         />
-        <Button iconOnly aria-label="Enviar mensagem" onClick={onSend} disabled={busy || !input.trim()}>
+        <Button iconOnly aria-label={tr`Enviar mensagem`} onClick={onSend} disabled={busy || !input.trim()}>
           <Send size={15} />
         </Button>
       </div>
@@ -301,7 +304,7 @@ export function AttendantSimulatorView({
       {onAdjustPersona && (
         <Button variant="ghost" size="sm" onClick={onAdjustPersona}>
           <SlidersHorizontal size={14} />
-          Ajustar jeito de atender
+          <Trans>Ajustar jeito de atender</Trans>
         </Button>
       )}
     </div>
@@ -426,7 +429,7 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
         }
       }
     } catch (e) {
-      showError(e instanceof Error ? e.message : "Não foi possível simular.");
+      showError(e instanceof Error ? e.message : tr`Não foi possível simular.`);
     } finally {
       setBusy(false);
     }
@@ -501,10 +504,10 @@ export function AttendantSimulator(props: AttendantSimulatorProps) {
         onClose={onClose}
         title={
           groupMode
-            ? "Simulador — testar num grupo"
+            ? tr`Simulador — testar num grupo`
             : voiceMode
-              ? "Simulador — testar conversa com voz"
-              : "Simulador — testar o Atendente IA"
+              ? tr`Simulador — testar conversa com voz`
+              : tr`Simulador — testar o Atendente IA`
         }
       >
         {view}

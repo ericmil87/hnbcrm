@@ -11,6 +11,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { mutationErrorMessage } from "@/lib/errors";
 import { MESSAGES_MAX_LIMIT } from "@/lib/inboxPaging";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { formatDayLabel } from "@/lib/format";
 import { layoutThread } from "@/lib/threadLayout";
 import { stepUnreadMarker, unreadDividerLabel, type UnreadMarkerState } from "@/lib/unreadDivider";
@@ -166,6 +168,7 @@ export function ConversationThread({
   const convTransport: string | undefined = conversation?.channelProvider;
   const contactName =
     `${conversation?.contact?.firstName ?? ""} ${conversation?.contact?.lastName ?? ""}`.trim();
+  const contactLabel = contactName || t`Contato`;
 
   /** Marca a mensagem como "em andamento" enquanto `run` não termina. */
   const withBusy = async (
@@ -191,7 +194,7 @@ export function ConversationThread({
     try {
       await reactToMessage({ messageId: message._id as Id<"messages">, emoji: next });
     } catch {
-      toast.error("Não foi possível reagir à mensagem.");
+      toast.error(t`Não foi possível reagir à mensagem.`);
     }
   };
 
@@ -199,9 +202,9 @@ export function ConversationThread({
     withBusy(setTranscribingIds, message._id, async () => {
       try {
         const result = await transcribe({ organizationId, messageId: message._id as Id<"messages"> });
-        if (result.status === "failed") toast.error("Não foi possível transcrever o áudio.");
+        if (result.status === "failed") toast.error(t`Não foi possível transcrever o áudio.`);
       } catch {
-        toast.error("Não foi possível transcrever o áudio.");
+        toast.error(t`Não foi possível transcrever o áudio.`);
       }
     });
 
@@ -209,9 +212,9 @@ export function ConversationThread({
     withBusy(setDescribingIds, message._id, async () => {
       try {
         const result = await describeImage({ organizationId, messageId: message._id as Id<"messages"> });
-        if (result.status === "failed") toast.error("Não foi possível ler a imagem");
+        if (result.status === "failed") toast.error(t`Não foi possível ler a imagem`);
       } catch {
-        toast.error("Não foi possível ler a imagem");
+        toast.error(t`Não foi possível ler a imagem`);
       }
     });
 
@@ -219,10 +222,10 @@ export function ConversationThread({
     withBusy(setTranslatingIds, message._id, async () => {
       try {
         const result = await translateMessage({ messageId: message._id as Id<"messages"> });
-        if (result.status === "failed") toast.error(result.error ?? "Não foi possível traduzir.");
-        else if (result.status === "skipped") toast.info(result.error ?? "Esta mensagem já está no idioma da equipe");
+        if (result.status === "failed") toast.error(result.error ?? t`Não foi possível traduzir.`);
+        else if (result.status === "skipped") toast.info(result.error ?? t`Esta mensagem já está no idioma da equipe`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível traduzir."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível traduzir.`));
       }
     });
 
@@ -232,9 +235,9 @@ export function ConversationThread({
       try {
         await setConversationLanguage({ conversationId: message.conversationId as Id<"conversations">, lang, mode: "auto" });
         const result = await translateMessage({ messageId: message._id as Id<"messages"> });
-        if (result.status === "failed") toast.error(result.error ?? "Não foi possível traduzir.");
+        if (result.status === "failed") toast.error(result.error ?? t`Não foi possível traduzir.`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível traduzir."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível traduzir.`));
       }
     });
 
@@ -243,7 +246,7 @@ export function ConversationThread({
       try {
         await retryOutbound({ messageId: message._id as Id<"messages"> });
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível tentar de novo."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível tentar de novo.`));
       }
     });
 
@@ -251,9 +254,9 @@ export function ConversationThread({
     withBusy(setTranslatingIds, message._id, async () => {
       try {
         await sendUntranslated({ messageId: message._id as Id<"messages"> });
-        toast.success("Mensagem enviada sem tradução");
+        toast.success(t`Mensagem enviada sem tradução`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível enviar a mensagem."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível enviar a mensagem.`));
       }
     });
 
@@ -269,7 +272,7 @@ export function ConversationThread({
         });
         if (!result.ok) toast.error(result.reason);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível baixar a mídia"));
+        toast.error(mutationErrorMessage(error, t`Não foi possível baixar a mídia`));
       }
     });
 
@@ -278,7 +281,7 @@ export function ConversationThread({
       {embedded && contactTyping && (
         <div className="shrink-0 px-4 py-1.5 border-b border-border bg-surface-raised">
           <span className="text-xs text-brand-500 animate-pulse">
-            {contactName || "Contato"} está digitando…
+            <Trans>{contactLabel} está digitando…</Trans>
           </span>
         </div>
       )}
@@ -311,7 +314,7 @@ export function ConversationThread({
 
           {conversation === null && (
             <div className="text-center py-12 text-text-muted text-sm">
-              Conversa não encontrada.
+              <Trans>Conversa não encontrada.</Trans>
             </div>
           )}
 
@@ -328,17 +331,17 @@ export function ConversationThread({
                 {loadingOlder ? (
                   <span className="inline-flex items-center gap-2">
                     <Spinner size="sm" />
-                    Carregando mensagens anteriores…
+                    <Trans>Carregando mensagens anteriores…</Trans>
                   </span>
                 ) : (
-                  "Carregar mensagens anteriores"
+                  <Trans>Carregar mensagens anteriores</Trans>
                 )}
               </Button>
             </div>
           ) : ready && paging.reachedMax ? (
             <div className="text-center py-2">
               <span className="text-xs text-bubble-system-fg bg-bubble-system inline-block px-3 py-1.5 rounded-full">
-                Exibindo as últimas {MESSAGES_MAX_LIMIT} mensagens
+                <Trans>Exibindo as últimas {MESSAGES_MAX_LIMIT} mensagens</Trans>
               </span>
             </div>
           ) : null}

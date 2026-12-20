@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { useAction } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Plus, UserPlus, X } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -33,6 +35,8 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
   const update = (index: number, patch: Partial<InviteRow>) =>
     setRows((r) => r.map((row, i) => (i === index ? { ...row, ...patch } : row)));
 
+  const removeLabel = (numero: number) => t`Remover convite ${numero}`;
+
   const send = async () => {
     const done = new Set(outcomes.filter((o) => o.kind !== "failed").map((o) => o.key));
     const toSend = inviteRowsToSend(rows, done);
@@ -58,7 +62,7 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
           pendingPasswordChange: !r.isNewUser && r.pendingPasswordChange,
         });
       } catch (e) {
-        const message = mutationErrorMessage(e, "Não foi possível convidar.");
+        const message = mutationErrorMessage(e, t`Não foi possível convidar.`);
         results.push({
           key,
           name,
@@ -83,29 +87,31 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
 
   return (
     <div className="space-y-4">
-      <SectionCard title="Convide sua equipe" description="Cada pessoa recebe um e-mail com o acesso. Dá para convidar mais gente depois, em Equipe.">
+      <SectionCard title={t`Convide sua equipe`} description={t`Cada pessoa recebe um e-mail com o acesso. Dá para convidar mais gente depois, em Equipe.`}>
         <div className="space-y-4">
           {rows.map((row, index) => (
             <div key={index} className="grid gap-3 sm:grid-cols-[1fr_1fr_160px_auto] sm:items-end">
               <Input
-                label="Nome"
+                label={t`Nome`}
                 id={`invite-name-${index}`}
                 value={row.name}
                 onChange={(e) => update(index, { name: e.target.value })}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                 placeholder="Maria Souza"
                 autoComplete="off"
               />
               <Input
-                label="E-mail"
+                label={t`E-mail`}
                 id={`invite-email-${index}`}
                 type="email"
                 value={row.email}
                 onChange={(e) => update(index, { email: e.target.value })}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                 placeholder="maria@exemplo.com"
                 autoComplete="off"
               />
               <Select
-                label="Papel"
+                label={t`Papel`}
                 id={`invite-role-${index}`}
                 value={row.role}
                 onValueChange={(v) => update(index, { role: v as InviteRole })}
@@ -115,7 +121,7 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
                 <Button
                   variant="ghost"
                   iconOnly
-                  aria-label={`Remover convite ${index + 1}`}
+                  aria-label={removeLabel(index + 1)}
                   onClick={() => setRows((r) => r.filter((_, i) => i !== index))}
                 >
                   <X size={18} aria-hidden="true" />
@@ -128,7 +134,7 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
           {rows.length < MAX_INVITES && (
             <Button variant="secondary" size="sm" onClick={() => setRows((r) => [...r, emptyRow()])}>
               <Plus size={16} aria-hidden="true" />
-              Adicionar outra pessoa
+              <Trans>Adicionar outra pessoa</Trans>
             </Button>
           )}
         </div>
@@ -140,12 +146,12 @@ export function StepTeam({ organizationId, onBack, onNext, onSkip, skipLoading }
         skipLoading={skipLoading}
         onContinue={() => void send()}
         continueLoading={sending}
-        continueLabel={hasPending ? "Convidar e continuar" : "Continuar"}
+        continueLabel={hasPending ? t`Convidar e continuar` : t`Continuar`}
       />
       {!hasPending && !hasResults && (
         <p className="flex items-center gap-1.5 text-xs text-text-muted">
           <UserPlus size={14} aria-hidden="true" />
-          Preencha o e-mail de quem você quer convidar, ou pule por enquanto.
+          <Trans>Preencha o e-mail de quem você quer convidar, ou pule por enquanto.</Trans>
         </p>
       )}
     </div>

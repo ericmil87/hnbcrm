@@ -1,4 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Link } from "react-router";
 import { ClipboardList, LayoutDashboard, ListChecks, MoreVertical, RotateCcw, X } from "lucide-react";
 import { ChatWindow, ChipRow, Composer, TypingDots } from "@/components/landing/kit";
@@ -8,7 +10,7 @@ import { Button, buttonClassName } from "@/components/ui/Button";
 import { Menu } from "@/components/ui/Menu";
 import { Modal } from "@/components/ui/Modal";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
-import { AI_PROCESSING_NOTICE, supersededBlockKeys, type ProgressView, type TimelineItem } from "@/lib/onboardingChat";
+import { aiProcessingNotice, supersededBlockKeys, type ProgressView, type TimelineItem } from "@/lib/onboardingChat";
 import { isNearBottom, newContentScroll } from "@/lib/onboardingScroll";
 import { cn } from "@/lib/utils";
 import { MessageItem } from "./MessageItem";
@@ -91,7 +93,7 @@ export function OnboardingChatView({
   onComposerChange,
   onSubmit,
   composerDisabled = false,
-  composerPlaceholder = "Escreva sua mensagem",
+  composerPlaceholder = tr`Escreva sua mensagem`,
   error,
   onRetry,
   onDismissError,
@@ -186,11 +188,11 @@ export function OnboardingChatView({
             {onRetry && (
               <Button type="button" variant="ghost" size="sm" onClick={onRetry} className="shrink-0">
                 <RotateCcw className="size-4" aria-hidden="true" />
-                Tentar de novo
+                <Trans>Tentar de novo</Trans>
               </Button>
             )}
             {onDismissError && (
-              <Button type="button" variant="ghost" size="sm" iconOnly aria-label="Fechar aviso" onClick={onDismissError} className="shrink-0">
+              <Button type="button" variant="ghost" size="sm" iconOnly aria-label={tr`Fechar aviso`} onClick={onDismissError} className="shrink-0">
                 <X className="size-4" aria-hidden="true" />
               </Button>
             )}
@@ -200,7 +202,7 @@ export function OnboardingChatView({
       {nextStep && !composerDisabled && <NextStepBar {...nextStep} disabled={nextStep.disabled || typing} />}
       {chipItems.length > 0 && !typing && !composerDisabled && (
         <ChipRow
-          label="Respostas sugeridas"
+          label={tr`Respostas sugeridas`}
           chips={chipItems}
           onSelect={(chip) => onChip(chip.label)}
           className="px-2 pt-2"
@@ -210,7 +212,7 @@ export function OnboardingChatView({
         value={composerValue}
         onChange={onComposerChange}
         onSubmit={onSubmit}
-        label="Mensagem para o Copiloto"
+        label={tr`Mensagem para o Copiloto`}
         placeholder={composerPlaceholder}
         disabled={composerDisabled}
         pulse={false}
@@ -220,8 +222,8 @@ export function OnboardingChatView({
         onMic={onMic}
         attachDisabled={!onAttach}
         micDisabled={!onMic}
-        attachLabel="Enviar site, PDF ou imagem"
-        micLabel="Gravar áudio"
+        attachLabel={tr`Enviar site, PDF ou imagem`}
+        micLabel={tr`Gravar áudio`}
         className="pb-safe"
       />
     </div>
@@ -233,7 +235,7 @@ export function OnboardingChatView({
       <header className={cn("flex shrink-0 items-center gap-2 border-b border-border-subtle px-3 py-1.5 md:px-4", takeover && "hidden lg:flex")}>
         <Link
           to="/"
-          aria-label="HNBCRM, página inicial"
+          aria-label={tr`HNBCRM, página inicial`}
           className="inline-flex min-h-11 items-center rounded-full focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
         >
           <BrandLogo size="sm" decorative />
@@ -243,17 +245,17 @@ export function OnboardingChatView({
         {preview && !takeover && (
           <Button type="button" variant="secondary" size="sm" className="shrink-0 whitespace-nowrap lg:hidden" onClick={() => setSheetOpen(true)}>
             <ListChecks className="size-4" aria-hidden="true" />
-            Sua operação
+            <Trans>Sua operação</Trans>
           </Button>
         )}
         {appHref && (
           <Link
             to={appHref}
-            aria-label="Ir para o CRM"
+            aria-label={tr`Ir para o CRM`}
             className={cn(buttonClassName("ghost", "sm"), "min-h-11 min-w-11 text-caption sm:text-sm")}
           >
             <LayoutDashboard className="size-4" aria-hidden="true" />
-            <span className="hidden sm:inline">Ir para o CRM</span>
+            <span className="hidden sm:inline"><Trans>Ir para o CRM</Trans></span>
           </Link>
         )}
         <Link
@@ -262,17 +264,17 @@ export function OnboardingChatView({
           className={cn(buttonClassName("ghost", "sm"), "min-h-11 min-w-11 shrink-0 whitespace-nowrap text-caption sm:text-sm")}
         >
           <ClipboardList className="size-4 shrink-0" aria-hidden="true" />
-          <span className="hidden sm:inline">Prefiro preencher um formulário</span>
+          <span className="hidden sm:inline"><Trans>Prefiro preencher um formulário</Trans></span>
           {/* No celular o cabeçalho tem "Sua operação": o formulário fica só no ícone (rótulo para leitor de tela). */}
-          <span className="sr-only sm:hidden">Prefiro preencher um formulário</span>
+          <span className="sr-only sm:hidden"><Trans>Prefiro preencher um formulário</Trans></span>
         </Link>
         <PublicThemeButton />
         {onRestart && (
           <Menu
-            ariaLabel="Opções da conversa"
-            items={[{ id: "restart", label: "Recomeçar a conversa", icon: <RotateCcw className="size-4" aria-hidden="true" />, onSelect: onRestart }]}
+            ariaLabel={tr`Opções da conversa`}
+            items={[{ id: "restart", label: tr`Recomeçar a conversa`, icon: <RotateCcw className="size-4" aria-hidden="true" />, onSelect: onRestart }]}
             trigger={(props) => (
-              <Button {...props} type="button" variant="ghost" size="sm" iconOnly aria-label="Mais opções da conversa" className="min-h-11 min-w-11 shrink-0">
+              <Button {...props} type="button" variant="ghost" size="sm" iconOnly aria-label={tr`Mais opções da conversa`} className="min-h-11 min-w-11 shrink-0">
                 <MoreVertical className="size-4" aria-hidden="true" />
               </Button>
             )}
@@ -281,16 +283,16 @@ export function OnboardingChatView({
       </header>
 
       <main className="flex min-h-0 flex-1">
-        <h1 className="sr-only">Configure o seu CRM conversando com o Copiloto</h1>
+        <h1 className="sr-only"><Trans>Configure o seu CRM conversando com o Copiloto</Trans></h1>
         {takeover && <div className="mx-auto flex min-h-0 w-full min-w-0 max-w-4xl flex-1 flex-col lg:p-4">{takeover}</div>}
         <div hidden={!!takeover} className={cn("flex min-h-0 min-w-0 flex-1 flex-col lg:p-4", takeover && "hidden")}>
           <ChatWindow
-            title="Copiloto HNBCRM"
-            subtitle="online"
+            title={tr`Copiloto HNBCRM`}
+            subtitle={tr`online`}
             typing={typing}
-            typingLabel={status || "digitando…"}
+            typingLabel={status || tr`digitando…`}
             live
-            label="Conversa com o Copiloto HNBCRM"
+            label={tr`Conversa com o Copiloto HNBCRM`}
             subheader={<StageProgress progress={progress} />}
             className="min-h-0 flex-1 rounded-none border-0 shadow-none lg:rounded-card lg:border lg:shadow-elevated"
             bodyClassName="min-h-0 overscroll-contain"
@@ -299,12 +301,12 @@ export function OnboardingChatView({
             {canLoadMore && (
               <div className="flex justify-center pb-1">
                 <Button type="button" variant="secondary" size="sm" loading={loadingMore} onClick={onLoadMore}>
-                  Carregar mensagens anteriores
+                  <Trans>Carregar mensagens anteriores</Trans>
                 </Button>
               </div>
             )}
             <p role="note" className="mx-2 rounded-card bg-surface-sunken px-3 py-2 text-caption text-text-muted">
-              {AI_PROCESSING_NOTICE}
+              {aiProcessingNotice()}
             </p>
             {intro}
             {timeline.map((item) => (
@@ -318,7 +320,7 @@ export function OnboardingChatView({
               </div>
             ))}
             {tail}
-            {showTypingBubble && <TypingDots label={status || "digitando…"} />}
+            {showTypingBubble && <TypingDots label={status || tr`digitando…`} />}
             <div ref={endRef} aria-hidden="true" />
           </ChatWindow>
         </div>
@@ -329,7 +331,7 @@ export function OnboardingChatView({
         )}
       </main>
       {preview && (
-        <Modal open={sheetOpen} onClose={() => setSheetOpen(false)} title="Sua operação">
+        <Modal open={sheetOpen} onClose={() => setSheetOpen(false)} title={tr`Sua operação`}>
           {previewSheet ?? preview}
         </Modal>
       )}

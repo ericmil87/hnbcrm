@@ -35,6 +35,8 @@ import { SUPPORTED_DEFAULT_COUNTRIES, resolveDefaultCountry } from "../../../con
 import { formatPhoneForDisplay, looksLikePhone } from "../../../convex/lib/phone";
 import { NOT_ON_WHATSAPP_ERROR, OPT_OUT_ERROR_PREFIX } from "../../../convex/lib/startConversation";
 import { track } from "@/lib/analytics";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface NewConversationModalProps {
   organizationId: Id<"organizations">;
@@ -294,11 +296,16 @@ export function NewConversationModal({
     preview?.defaultBoard?.name ??
     null;
 
+  // Textos do preview prontos para as frases traduzíveis (Trans aceita só nomes simples).
+  const contactLabel = preview?.contact?.name || tr`Sem nome`;
+  const phoneDisplay = preview?.phoneDisplay;
+  const funilEtapa = `${boardName ?? "—"} › ${resolvedStage?.name ?? "—"}`;
+  const idiomaSugerido = languageSuggestion ? languageDisplayName(languageSuggestion, { lower: true }) : "";
   const blockers: string[] = [];
   if (preview && !preview.phoneValid && preview.phoneError) blockers.push(preview.phoneError);
-  if (preview && !preview.contact && !preview.canCreateContact) blockers.push("Você não tem permissão para criar contatos");
-  if (needsPipeline && !preview?.canCreateLead) blockers.push("Você não tem permissão para criar leads");
-  if (needsPipeline && preview && !preview.defaultBoard) blockers.push("Nenhum funil ativo — crie um funil antes");
+  if (preview && !preview.contact && !preview.canCreateContact) blockers.push(tr`Você não tem permissão para criar contatos`);
+  if (needsPipeline && !preview?.canCreateLead) blockers.push(tr`Você não tem permissão para criar leads`);
+  if (needsPipeline && preview && !preview.defaultBoard) blockers.push(tr`Nenhum funil ativo — crie um funil antes`);
 
   const notOnWhatsapp = checkResult?.status === "not_on_whatsapp";
   const canSubmit =
@@ -312,11 +319,11 @@ export function NewConversationModal({
 
   const submitLabel = existingConversation
     ? content.trim() && !isMeta
-      ? "Enviar e abrir conversa"
-      : "Abrir conversa"
+      ? tr`Enviar e abrir conversa`
+      : tr`Abrir conversa`
     : content.trim() && !isMeta
-      ? "Enviar e abrir"
-      : "Iniciar conversa";
+      ? tr`Enviar e abrir`
+      : tr`Iniciar conversa`;
 
   const handleSubmit = async () => {
     if (!canSubmit || !preview || !channel) return;
@@ -347,21 +354,22 @@ export function NewConversationModal({
             sentTranslated = true;
           }
         } catch (e) {
-          toast.error(mutationErrorMessage(e, "Conversa aberta, mas não foi possível definir o idioma."));
+          toast.error(mutationErrorMessage(e, tr`Conversa aberta, mas não foi possível definir o idioma.`));
         }
       }
       track("conversation_started");
+      const telefoneNovo = res.phoneChanged ? formatPhoneForDisplay(res.canonicalPhone) : "";
       toast.success(
         res.createdConversation
-          ? "Conversa iniciada"
+          ? tr`Conversa iniciada`
           : res.messageId || sentTranslated
-            ? "Mensagem enviada"
-            : "Conversa aberta",
-        res.phoneChanged ? { description: `Número do contato atualizado para ${formatPhoneForDisplay(res.canonicalPhone)}` } : undefined
+            ? tr`Mensagem enviada`
+            : tr`Conversa aberta`,
+        res.phoneChanged ? { description: tr`Número do contato atualizado para ${telefoneNovo}` } : undefined
       );
       onStarted(res.conversationId);
     } catch (e) {
-      const msg = mutationErrorMessage(e, "Não foi possível iniciar a conversa");
+      const msg = mutationErrorMessage(e, tr`Não foi possível iniciar a conversa`);
       if (msg.startsWith(OPT_OUT_ERROR_PREFIX)) {
         setForceOptOut(true);
         setError(null);
@@ -389,7 +397,7 @@ export function NewConversationModal({
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Nova conversa">
+    <Modal open={open} onClose={onClose} title={tr`Nova conversa`}>
       <form
         className="flex flex-col gap-4"
         onSubmit={(e) => {
@@ -399,13 +407,13 @@ export function NewConversationModal({
       >
         {/* 1. Para quem */}
         <div>
-          <span className={sectionLabel}>Para quem</span>
+          <span className={sectionLabel}><Trans>Para quem</Trans></span>
           {contactId ? (
             <div className="flex items-center gap-3 p-2.5 rounded-lg bg-surface-raised border border-border">
               <Avatar name={preview?.contact?.name || "?"} size="sm" />
               <div className="flex-1 min-w-0">
                 <p className="text-sm font-medium text-text-primary truncate">
-                  {preview === undefined ? "Carregando…" : preview.contact?.name || "Sem nome"}
+                  {preview === undefined ? <Trans>Carregando…</Trans> : preview.contact?.name || <Trans>Sem nome</Trans>}
                 </p>
                 <p className="text-xs text-text-muted truncate">
                   {preview?.contact?.phone ?? preview?.phoneError ?? ""}
@@ -416,7 +424,7 @@ export function NewConversationModal({
                 onClick={clearContact}
                 className="shrink-0 h-11 px-3 rounded-full text-sm text-brand-500 hover:bg-brand-500/10 transition-colors"
               >
-                Trocar
+                <Trans>Trocar</Trans>
               </button>
             </div>
           ) : (
@@ -432,24 +440,27 @@ export function NewConversationModal({
                   autoFocus
                   value={term}
                   onChange={(e) => setTerm(e.target.value)}
-                  placeholder="Nome ou telefone (com DDD)"
+                  placeholder={tr`Nome ou telefone (com DDD)`}
                   className={cn(fieldClass, "pl-9 pr-9")}
-                  aria-label="Nome ou telefone"
+                  aria-label={tr`Nome ou telefone`}
                 />
                 {term && (
                   <button
                     type="button"
                     onClick={() => setTerm("")}
                     className="absolute right-1 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary"
-                    aria-label="Limpar"
+                    aria-label={tr`Limpar`}
                   >
                     <X size={14} />
                   </button>
                 )}
               </div>
               <p className="mt-1.5 text-xs text-text-muted">
-                Sem código do país, assumimos +{defaultDial}
-                {defaultCountryName ? ` (${defaultCountryName})` : ""}. Para outro país, digite com +, ex.: +1 212 555 1234.
+                {defaultCountryName ? (
+                  <Trans>Sem código do país, assumimos +{defaultDial} ({defaultCountryName}). Para outro país, digite com +, ex.: +1 212 555 1234.</Trans>
+                ) : (
+                  <Trans>Sem código do país, assumimos +{defaultDial}. Para outro país, digite com +, ex.: +1 212 555 1234.</Trans>
+                )}
               </p>
 
               {searchMode && (
@@ -460,12 +471,12 @@ export function NewConversationModal({
                     </div>
                   ) : searchResults.length === 0 ? (
                     <p className="text-sm text-text-muted py-3 text-center">
-                      Nenhum contato encontrado. Digite o telefone para um contato novo.
+                      <Trans>Nenhum contato encontrado. Digite o telefone para um contato novo.</Trans>
                     </p>
                   ) : (
                     <ul className="flex flex-col gap-0.5">
                       {(searchResults as any[]).map((c) => {
-                        const name = [c.firstName, c.lastName].filter(Boolean).join(" ") || "Sem nome";
+                        const name = [c.firstName, c.lastName].filter(Boolean).join(" ") || tr`Sem nome`;
                         const raw = c.whatsappNumber ?? c.phone;
                         return (
                           <li key={c._id}>
@@ -478,7 +489,7 @@ export function NewConversationModal({
                               <div className="flex-1 min-w-0">
                                 <p className="text-sm font-medium text-text-primary truncate">{name}</p>
                                 <p className="text-xs text-text-muted truncate">
-                                  {raw ? formatPhoneForDisplay(raw) : "sem telefone"}
+                                  {raw ? formatPhoneForDisplay(raw) : tr`sem telefone`}
                                 </p>
                               </div>
                             </button>
@@ -494,7 +505,7 @@ export function NewConversationModal({
                 <div className="mt-2 rounded-lg border border-border bg-surface-raised p-3 space-y-2.5">
                   {preview === undefined ? (
                     <div className="flex items-center gap-2 text-sm text-text-muted">
-                      <Loader2 size={14} className="animate-spin" /> Verificando número…
+                      <Loader2 size={14} className="animate-spin" /> <Trans>Verificando número…</Trans>
                     </div>
                   ) : !preview.phoneValid ? (
                     <p className="text-sm text-semantic-error">{preview.phoneError}</p>
@@ -502,9 +513,7 @@ export function NewConversationModal({
                     <div className="flex items-center gap-2 text-sm">
                       <UserRound size={15} className="text-brand-400 shrink-0" />
                       <span className="text-text-secondary">
-                        Já é o contato{" "}
-                        <strong className="text-text-primary">{preview.contact.name || "Sem nome"}</strong>{" "}
-                        <span className="text-text-muted">({preview.phoneDisplay})</span>
+                        <Trans>Já é o contato <strong className="text-text-primary">{contactLabel}</strong> <span className="text-text-muted">({phoneDisplay})</span></Trans>
                       </span>
                     </div>
                   ) : (
@@ -512,7 +521,7 @@ export function NewConversationModal({
                       <div className="flex items-center gap-2 text-sm">
                         <Phone size={15} className="text-brand-400 shrink-0" />
                         <span className="text-text-secondary">
-                          Novo contato: <strong className="text-text-primary">{preview.phoneDisplay}</strong>
+                          <Trans>Novo contato: <strong className="text-text-primary">{phoneDisplay}</strong></Trans>
                         </span>
                       </div>
                       <div className="grid grid-cols-2 gap-2">
@@ -520,18 +529,18 @@ export function NewConversationModal({
                           type="text"
                           value={firstName}
                           onChange={(e) => setFirstName(e.target.value)}
-                          placeholder="Nome (opcional)"
+                          placeholder={tr`Nome (opcional)`}
                           className={fieldClass}
-                          aria-label="Nome do contato"
+                          aria-label={tr`Nome do contato`}
                           autoComplete="off"
                         />
                         <input
                           type="text"
                           value={lastName}
                           onChange={(e) => setLastName(e.target.value)}
-                          placeholder="Sobrenome"
+                          placeholder={tr`Sobrenome`}
                           className={fieldClass}
-                          aria-label="Sobrenome do contato"
+                          aria-label={tr`Sobrenome do contato`}
                           autoComplete="off"
                         />
                       </div>
@@ -558,19 +567,19 @@ export function NewConversationModal({
             />
           )}
           {isMeta && previewPhoneValid && (
-            <p className="mt-1.5 text-xs text-text-muted">Número oficial: não dá para verificar antes de enviar.</p>
+            <p className="mt-1.5 text-xs text-text-muted"><Trans>Número oficial: não dá para verificar antes de enviar.</Trans></p>
           )}
         </div>
 
         {/* 2. Canal */}
         <div>
-          <span className={sectionLabel}>Enviar pelo número</span>
+          <span className={sectionLabel}><Trans>Enviar pelo número</Trans></span>
           {channels === undefined ? (
             <Spinner size="sm" />
           ) : channels.length === 0 ? (
-            <p className="text-sm text-text-muted">Nenhum número de WhatsApp ativo nesta organização.</p>
+            <p className="text-sm text-text-muted"><Trans>Nenhum número de WhatsApp ativo nesta organização.</Trans></p>
           ) : (
-            <div role="radiogroup" aria-label="Número de WhatsApp" className="flex flex-col gap-1.5">
+            <div role="radiogroup" aria-label={tr`Número de WhatsApp`} className="flex flex-col gap-1.5">
               {channels.map((c) => {
                 const selected = c._id === channelId;
                 return (
@@ -606,12 +615,13 @@ export function NewConversationModal({
                       <span className="block text-xs text-text-muted truncate">
                         {c.phoneDisplay ?? ""}
                         {c.phoneDisplay ? " · " : ""}
-                        {c.provider === "meta" ? "API oficial" : "WhatsApp Web"}
+                        {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
+                        {c.provider === "meta" ? <Trans>API oficial</Trans> : "WhatsApp Web"}
                       </span>
                     </span>
                     {!c.connected && (
                       <span className="shrink-0 inline-flex items-center gap-1 rounded-full bg-semantic-warning/10 px-2 py-0.5 text-caption font-medium text-semantic-warning">
-                        <AlertTriangle size={11} /> Desconectado
+                        <AlertTriangle size={11} /> <Trans>Desconectado</Trans>
                       </span>
                     )}
                   </button>
@@ -621,12 +631,12 @@ export function NewConversationModal({
           )}
           {channel && !channel.connected && (
             <p className="mt-1.5 text-xs text-semantic-warning">
-              Este número está desconectado: a conversa abre, mas a mensagem só sai quando ele reconectar.
+              <Trans>Este número está desconectado: a conversa abre, mas a mensagem só sai quando ele reconectar.</Trans>
             </p>
           )}
           {channel && existingConversation?.channelConfigId && existingConversation.channelConfigId !== channel._id && (
             <p className="mt-1.5 text-xs text-text-muted">
-              A conversa existente passará a sair por este número.
+              <Trans>A conversa existente passará a sair por este número.</Trans>
             </p>
           )}
         </div>
@@ -638,6 +648,7 @@ export function NewConversationModal({
               <p className="flex items-start gap-2 rounded-lg bg-brand-500/10 border border-brand-500/20 px-3 py-2 text-text-secondary">
                 <MessageSquarePlus size={15} className="mt-0.5 shrink-0 text-brand-400" />
                 <span>
+                  {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
                   Já existe conversa com este número
                   {existingConversation.archived ? " (arquivada — será reaberta)" : ""}.
                   {preview.lead && (
@@ -646,10 +657,12 @@ export function NewConversationModal({
                       {preview.lead.boardName ? ` (${preview.lead.boardName} › ${preview.lead.stageName ?? "—"})` : ""}.
                     </>
                   )}
+                  {/* eslint-enable lingui/no-unlocalized-strings */}
                 </span>
               </p>
             ) : preview.lead ? (
               <p className="text-text-secondary">
+                {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
                 Vai para o lead <strong className="text-text-primary">«{preview.lead.title}»</strong>
                 {preview.lead.boardName && (
                   <span className="text-text-muted">
@@ -657,6 +670,7 @@ export function NewConversationModal({
                   </span>
                 )}
                 {preview.lead.archived && <span className="text-semantic-warning"> · lead arquivado</span>}
+                {/* eslint-enable lingui/no-unlocalized-strings */}
               </p>
             ) : preview.defaultBoard ? (
               <div className="rounded-lg border border-border">
@@ -668,13 +682,10 @@ export function NewConversationModal({
                 >
                   <span className="flex-1 min-w-0">
                     <span className="block text-text-secondary">
-                      Funil e etapa:{" "}
-                      <strong className="text-text-primary">
-                        {boardName ?? "—"} › {resolvedStage?.name ?? "—"}
-                      </strong>
+                      <Trans>Funil e etapa: <strong className="text-text-primary">{funilEtapa}</strong></Trans>
                     </span>
                     <span className="block text-xs text-text-muted">
-                      Um lead novo será criado e atribuído a você
+                      <Trans>Um lead novo será criado e atribuído a você</Trans>
                     </span>
                   </span>
                   <ChevronDown
@@ -691,7 +702,7 @@ export function NewConversationModal({
                         setStageId(null);
                       }}
                       className={fieldClass}
-                      aria-label="Funil"
+                      aria-label={tr`Funil`}
                     >
                       {((boards ?? []) as Array<{ _id: Id<"boards">; name: string }>).map((b) => (
                         <option key={b._id} value={b._id}>
@@ -703,7 +714,7 @@ export function NewConversationModal({
                       value={resolvedStage?.id ?? ""}
                       onChange={(e) => setStageId(e.target.value as Id<"stages">)}
                       className={fieldClass}
-                      aria-label="Etapa"
+                      aria-label={tr`Etapa`}
                       disabled={stages === undefined}
                     >
                       {((stages ?? []) as Array<{ _id: Id<"stages">; name: string }>).map((s) => (
@@ -723,21 +734,24 @@ export function NewConversationModal({
         {translationSettings.moduleEnabled && channel && preview?.phoneValid && !isMeta && (
           <div>
             <Select
-              label="Idioma da conversa (opcional)"
+              label={tr`Idioma da conversa (opcional)`}
               value={language}
               onValueChange={(v) => {
                 setLanguage(v);
                 setLanguageTouched(true);
               }}
               options={[
-                { value: "", label: "Detectar pela resposta do lead" },
+                { value: "", label: tr`Detectar pela resposta do lead` },
                 ...languageSelectOptions().filter((o) => !sameLanguage(o.value, translationSettings.teamLanguage)),
               ]}
             />
             {suggestionForeign && languageSuggestion && (
               <p className="mt-1.5 text-xs text-text-muted">
-                Sugerido: {languageDisplayName(languageSuggestion, { lower: true })},{" "}
-                {contactPreferredLanguage ? "pelo contato" : "pelo número"}. A primeira mensagem sai traduzida.
+                {contactPreferredLanguage ? (
+                  <Trans>Sugerido: {idiomaSugerido}, pelo contato. A primeira mensagem sai traduzida.</Trans>
+                ) : (
+                  <Trans>Sugerido: {idiomaSugerido}, pelo número. A primeira mensagem sai traduzida.</Trans>
+                )}
               </p>
             )}
           </div>
@@ -747,13 +761,13 @@ export function NewConversationModal({
         {channel && preview?.phoneValid && (
           isMeta ? (
             <p className="text-xs text-text-muted rounded-lg bg-surface-raised border border-border px-3 py-2">
-              Canal oficial: a conversa será aberta, mas a primeira mensagem precisa ser um template — envie pelo
-              campo de mensagem da conversa.
+              <Trans>Canal oficial: a conversa será aberta, mas a primeira mensagem precisa ser um template — envie pelo
+              campo de mensagem da conversa.</Trans>
             </p>
           ) : (
             <div>
               <label htmlFor="new-conv-message" className={sectionLabel}>
-                Primeira mensagem (opcional)
+                <Trans>Primeira mensagem (opcional)</Trans>
               </label>
               <textarea
                 id="new-conv-message"
@@ -761,6 +775,7 @@ export function NewConversationModal({
                 onChange={(e) => setContent(e.target.value)}
                 rows={3}
                 maxLength={4096}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
                 placeholder="Olá! Aqui é da equipe…"
                 className={cn(fieldClass, "h-auto py-2.5 resize-none")}
               />
@@ -773,13 +788,13 @@ export function NewConversationModal({
           <div className="rounded-lg border border-semantic-warning/30 bg-semantic-warning/10 p-3 space-y-2">
             <p className="flex items-start gap-2 text-sm text-semantic-warning">
               <AlertTriangle size={16} className="mt-0.5 shrink-0" />
-              Este número pediu para não receber mensagens. Enviar mesmo assim é responsabilidade da equipe.
+              <Trans>Este número pediu para não receber mensagens. Enviar mesmo assim é responsabilidade da equipe.</Trans>
             </p>
             <Checkbox
               id="new-conv-optout-ack"
               checked={optOutAck}
               onChange={(e) => setOptOutAck(e.target.checked)}
-              label="Entendo e quero continuar"
+              label={tr`Entendo e quero continuar`}
             />
           </div>
         )}
@@ -795,7 +810,7 @@ export function NewConversationModal({
 
         <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2 pt-1">
           <Button type="button" variant="secondary" onClick={onClose} className="h-11 sm:h-10">
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="submit" disabled={!canSubmit} className="h-11 sm:h-10">
             {submitting ? <Loader2 size={16} className="animate-spin" /> : <MessageSquarePlus size={16} />}
@@ -820,7 +835,7 @@ function NumberCheckLine({
   if (loading) {
     return (
       <p className="mt-1.5 flex items-center gap-1.5 text-xs text-text-muted" role="status">
-        <Loader2 size={12} className="animate-spin" /> Verificando no WhatsApp…
+        <Loader2 size={12} className="animate-spin" /> <Trans>Verificando no WhatsApp…</Trans>
       </p>
     );
   }
@@ -830,6 +845,7 @@ function NumberCheckLine({
       <p className="mt-1.5 flex items-start gap-1.5 text-xs text-semantic-success" role="status">
         <CheckCircle2 size={13} className="mt-px shrink-0" />
         <span>
+          {/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
           Tem WhatsApp
           {result.changed && (
             <>
@@ -838,11 +854,15 @@ function NumberCheckLine({
               {isBrWithoutNinth(result.canonicalPhone) ? " (sem o 9)" : ""}
             </>
           )}
+          {/* eslint-enable lingui/no-unlocalized-strings */}
           {result.ambiguous && (
             <span className="text-text-muted">
               {" "}
-              — o WhatsApp aceitou as duas grafias (com e sem o 9); usando{" "}
-              {result.changed ? "a que já é contato aqui" : "a digitada"}
+              {result.changed ? (
+                <Trans>— o WhatsApp aceitou as duas grafias (com e sem o 9); usando a que já é contato aqui</Trans>
+              ) : (
+                <Trans>— o WhatsApp aceitou as duas grafias (com e sem o 9); usando a digitada</Trans>
+              )}
             </span>
           )}
         </span>
@@ -858,12 +878,12 @@ function NumberCheckLine({
     );
   }
   if (result.reason === "meta") {
-    return <p className="mt-1.5 text-xs text-text-muted">Número oficial: não dá para verificar antes de enviar.</p>;
+    return <p className="mt-1.5 text-xs text-text-muted"><Trans>Número oficial: não dá para verificar antes de enviar.</Trans></p>;
   }
   return (
     <p className="mt-1.5 flex items-start gap-1.5 text-xs text-semantic-warning" role="status">
       <AlertTriangle size={13} className="mt-px shrink-0" />
-      Não foi possível verificar agora — a conversa será criada sem confirmação
+      <Trans>Não foi possível verificar agora — a conversa será criada sem confirmação</Trans>
     </p>
   );
 }

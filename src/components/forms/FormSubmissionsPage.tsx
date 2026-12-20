@@ -18,6 +18,9 @@ import {
   Clock,
 } from "lucide-react";
 import { formatRelative } from "@/lib/format";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -131,11 +134,11 @@ function statusConfig(status: SubmissionStatus): {
 } {
   switch (status) {
     case "processed":
-      return { label: "Processado", variant: "success" };
+      return { label: t`Processado`, variant: "success" };
     case "spam":
-      return { label: "Spam", variant: "warning" };
+      return { label: t`Spam`, variant: "warning" };
     case "error":
-      return { label: "Erro", variant: "error" };
+      return { label: t`Erro`, variant: "error" };
   }
 }
 
@@ -145,29 +148,29 @@ function partialStatusConfig(status: PartialSubmission["status"]): {
 } {
   switch (status) {
     case "in_progress":
-      return { label: "Em progresso", variant: "info" };
+      return { label: t`Em progresso`, variant: "info" };
     case "abandoned":
-      return { label: "Abandonado", variant: "warning" };
+      return { label: t`Abandonado`, variant: "warning" };
     case "converted":
-      return { label: "Convertido", variant: "success" };
+      return { label: t`Convertido`, variant: "success" };
   }
 }
 
 // ── Filter tabs ───────────────────────────────────────────────────────────────
 
-const STATUS_TABS: Array<{ key: StatusFilter; label: string }> = [
-  { key: "all", label: "Todas" },
-  { key: "processed", label: "Processadas" },
-  { key: "spam", label: "Spam" },
-  { key: "error", label: "Erros" },
-];
+const STATUS_TABS: Array<{ key: StatusFilter; label: string }> = defineCopy(() => [
+  { key: "all", label: t`Todas` },
+  { key: "processed", label: t`Processadas` },
+  { key: "spam", label: t`Spam` },
+  { key: "error", label: t`Erros` },
+]);
 
-const PARTIAL_STATUS_TABS: Array<{ key: PartialStatusFilter; label: string }> = [
-  { key: "all", label: "Todos" },
-  { key: "in_progress", label: "Em progresso" },
-  { key: "abandoned", label: "Abandonados" },
-  { key: "converted", label: "Convertidos" },
-];
+const PARTIAL_STATUS_TABS: Array<{ key: PartialStatusFilter; label: string }> = defineCopy(() => [
+  { key: "all", label: t`Todos` },
+  { key: "in_progress", label: t`Em progresso` },
+  { key: "abandoned", label: t`Abandonados` },
+  { key: "converted", label: t`Convertidos` },
+]);
 
 // ── CSV export ────────────────────────────────────────────────────────────────
 
@@ -192,10 +195,10 @@ function exportToCsv(
   }
 
   const headers = [
-    "Data",
-    "Status",
+    t`Data`,
+    t`Status`,
     ...dataKeys.map((k) => fieldLabelMap[k] ?? k),
-    "Lead",
+    t`Lead`,
   ];
 
   const escape = (val: unknown): string => {
@@ -212,7 +215,7 @@ function exportToCsv(
       escape(formatDate(s.createdAt)),
       escape(label),
       ...dataKeys.map((k) => escape(s.data[k])),
-      escape(s.leadId ? "Sim" : "Não"),
+      escape(s.leadId ? t`Sim` : t`Não`),
     ].join(",");
   });
 
@@ -290,7 +293,7 @@ function SubmissionRow({
               </span>
             ) : (
               <span className="text-sm text-text-muted italic">
-                Sem nome
+                <Trans>Sem nome</Trans>
               </span>
             )}
             {email && (
@@ -314,7 +317,7 @@ function SubmissionRow({
                 e.stopPropagation();
                 navigate("/app/pipeline");
               }}
-              aria-label="Abrir lead no pipeline"
+              aria-label={t`Abrir lead no pipeline`}
               className={cn(
                 "inline-flex items-center gap-1.5 text-xs font-medium",
                 "text-brand-400 hover:text-brand-500 transition-colors",
@@ -323,7 +326,7 @@ function SubmissionRow({
               )}
             >
               <ExternalLink size={14} />
-              <span className="hidden sm:inline">Ver lead</span>
+              <span className="hidden sm:inline"><Trans>Ver lead</Trans></span>
             </button>
           ) : (
             <span className="text-xs text-text-muted">—</span>
@@ -337,7 +340,7 @@ function SubmissionRow({
               e.stopPropagation();
               onToggle();
             }}
-            aria-label={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
+            aria-label={isExpanded ? t`Recolher detalhes` : t`Expandir detalhes`}
             className={cn(
               "inline-flex items-center justify-center rounded-full transition-colors",
               "min-h-[44px] min-w-[44px]",
@@ -357,7 +360,7 @@ function SubmissionRow({
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
               {dataEntries.length === 0 ? (
                 <p className="text-sm text-text-muted col-span-full">
-                  Nenhum dado disponível nesta submissão.
+                  <Trans>Nenhum dado disponível nesta submissão.</Trans>
                 </p>
               ) : (
                 dataEntries.map(([key, value]) => (
@@ -368,8 +371,8 @@ function SubmissionRow({
                     <span className="text-sm text-text-primary break-words">
                       {typeof value === "boolean"
 ? value
-                        ? "Sim"
-                        : "Não"
+                        ? <Trans>Sim</Trans>
+                        : <Trans>Não</Trans>
                       : String(value)}
                     </span>
                   </div>
@@ -385,6 +388,7 @@ function SubmissionRow({
                 {submission.ipAddress && (
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                       IP
                     </span>
                     <span className="text-xs text-text-secondary tabular-nums">
@@ -395,7 +399,7 @@ function SubmissionRow({
                 {submission.referrer && (
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
-                      Origem
+                      <Trans>Origem</Trans>
                     </span>
                     <span className="text-xs text-text-secondary truncate max-w-[240px]">
                       {submission.referrer}
@@ -405,6 +409,7 @@ function SubmissionRow({
                 {submission.utmSource && (
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                       UTM Source
                     </span>
                     <span className="text-xs text-text-secondary">
@@ -415,6 +420,7 @@ function SubmissionRow({
                 {submission.utmMedium && (
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                       UTM Medium
                     </span>
                     <span className="text-xs text-text-secondary">
@@ -425,6 +431,7 @@ function SubmissionRow({
                 {submission.utmCampaign && (
                   <div className="flex flex-col gap-0.5">
                     <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                       UTM Campaign
                     </span>
                     <span className="text-xs text-text-secondary">
@@ -499,7 +506,7 @@ function SubmissionCard({
               {name}
             </p>
           ) : (
-            <p className="text-sm text-text-muted italic">Sem nome</p>
+            <p className="text-sm text-text-muted italic"><Trans>Sem nome</Trans></p>
           )}
           {email && (
             <p className="text-xs text-text-muted truncate">{email}</p>
@@ -513,7 +520,7 @@ function SubmissionCard({
                 e.stopPropagation();
                 navigate("/app/pipeline");
               }}
-              aria-label="Abrir lead no pipeline"
+              aria-label={t`Abrir lead no pipeline`}
               className={cn(
                 "inline-flex items-center justify-center rounded-full",
                 "min-h-[44px] min-w-[44px]",
@@ -536,7 +543,7 @@ function SubmissionCard({
           <div className="grid grid-cols-1 gap-3">
             {dataEntries.length === 0 ? (
               <p className="text-sm text-text-muted">
-                Nenhum dado disponível nesta submissão.
+                <Trans>Nenhum dado disponível nesta submissão.</Trans>
               </p>
             ) : (
               dataEntries.map(([key, value]) => (
@@ -547,8 +554,8 @@ function SubmissionCard({
                   <span className="text-sm text-text-primary break-words">
                     {typeof value === "boolean"
                       ? value
-                        ? "Sim"
-                        : "Não"
+                        ? <Trans>Sim</Trans>
+                        : <Trans>Não</Trans>
                       : String(value)}
                   </span>
                 </div>
@@ -563,6 +570,7 @@ function SubmissionCard({
               {submission.ipAddress && (
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                    {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                     IP
                   </span>
                   <span className="text-xs text-text-secondary tabular-nums">
@@ -573,7 +581,7 @@ function SubmissionCard({
               {submission.referrer && (
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
-                    Origem
+                    <Trans>Origem</Trans>
                   </span>
                   <span className="text-xs text-text-secondary break-all">
                     {submission.referrer}
@@ -583,6 +591,7 @@ function SubmissionCard({
               {submission.utmSource && (
                 <div className="flex flex-col gap-0.5">
                   <span className="text-xs font-medium text-text-muted uppercase tracking-wide">
+                    {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                     UTM Source
                   </span>
                   <span className="text-xs text-text-secondary">
@@ -671,19 +680,23 @@ export function FormSubmissionsPage() {
   }
 
   function handleExportCsv() {
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     exportToCsv(submissions, form?.name ?? "formulario", form?.fields);
   }
 
   const isLoadingForm = form === undefined;
   const isLoadingSubmissions = status === "LoadingFirstPage";
   const isLoading = isLoadingForm || isLoadingSubmissions;
+  const submissionCountText = (form?.submissionCount ?? 0).toLocaleString("pt-BR");
+  const visibleCountText = submissions.length.toLocaleString("pt-BR");
+  const partialCountText = partials.length.toLocaleString("pt-BR");
 
   // Guard: invalid formId
   if (!typedFormId) {
     return (
       <main className="min-h-screen bg-surface-base flex items-center justify-center px-4">
         <p className="text-text-secondary text-sm">
-          Formulário não encontrado.
+          <Trans>Formulário não encontrado.</Trans>
         </p>
       </main>
     );
@@ -697,7 +710,7 @@ export function FormSubmissionsPage() {
         <header className="flex items-start gap-3 mb-6 md:mb-8">
           <button
             onClick={() => navigate(`/app/formularios/${formId}`)}
-            aria-label="Voltar para o formulário"
+            aria-label={t`Voltar para o formulário`}
             className={cn(
               "inline-flex items-center justify-center rounded-full shrink-0",
               "min-h-[44px] min-w-[44px]",
@@ -717,7 +730,7 @@ export function FormSubmissionsPage() {
               </div>
             ) : form === null ? (
               <p className="text-text-muted text-sm">
-                Formulário não encontrado.
+                <Trans>Formulário não encontrado.</Trans>
               </p>
             ) : (
               <>
@@ -725,11 +738,11 @@ export function FormSubmissionsPage() {
                   {form.name}
                 </h1>
                 <p className="text-sm text-text-secondary mt-0.5 tabular-nums">
-                  {(form.submissionCount ?? 0).toLocaleString("pt-BR")}{" "}
-                  {(form.submissionCount ?? 0) === 1
-                    ? "submissão"
-                    : "submissões"}{" "}
-                  no total
+                  {(form.submissionCount ?? 0) === 1 ? (
+                    <Trans>{submissionCountText} submissão no total</Trans>
+                  ) : (
+                    <Trans>{submissionCountText} submissões no total</Trans>
+                  )}
                 </p>
               </>
             )}
@@ -741,11 +754,11 @@ export function FormSubmissionsPage() {
             size="sm"
             onClick={handleExportCsv}
             disabled={submissions.length === 0}
-            aria-label="Exportar submissões visíveis para CSV"
+            aria-label={t`Exportar submissões visíveis para CSV`}
             className="shrink-0"
           >
             <Download size={16} />
-            <span className="hidden sm:inline">Exportar CSV</span>
+            <span className="hidden sm:inline"><Trans>Exportar CSV</Trans></span>
           </Button>
         </header>
 
@@ -761,7 +774,7 @@ export function FormSubmissionsPage() {
                 : "border-transparent text-text-secondary hover:text-text-primary"
             )}
           >
-            Submissões
+            <Trans>Submissões</Trans>
           </button>
           <button
             onClick={() => { setMainTab("partials"); setExpandedPartialId(null); }}
@@ -773,7 +786,7 @@ export function FormSubmissionsPage() {
                 : "border-transparent text-text-secondary hover:text-text-primary"
             )}
           >
-            Parciais
+            <Trans>Parciais</Trans>
             {partialStats && partialStats.total > 0 && (
               <span className={cn(
                 "inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-caption font-bold",
@@ -792,7 +805,7 @@ export function FormSubmissionsPage() {
           <>
         {/* ── Status filter tabs ──────────────────────────────────────────── */}
         <nav
-          aria-label="Filtrar submissões por status"
+          aria-label={t`Filtrar submissões por status`}
           className="flex gap-1 mb-5 overflow-x-auto scrollbar-none"
         >
           {STATUS_TABS.map(({ key, label }) => (
@@ -825,7 +838,7 @@ export function FormSubmissionsPage() {
         {!isLoadingForm && form === null && (
           <div className="flex flex-col items-center justify-center py-24 text-center">
             <p className="text-text-secondary text-sm">
-              Formulário não encontrado ou você não tem permissão para visualizá-lo.
+              <Trans>Formulário não encontrado ou você não tem permissão para visualizá-lo.</Trans>
             </p>
           </div>
         )}
@@ -837,14 +850,18 @@ export function FormSubmissionsPage() {
               <Inbox size={28} className="text-text-muted" />
             </div>
             <h2 className="text-base font-semibold text-text-primary mb-1">
-              {activeFilter === "all"
-                ? "Nenhuma submissão ainda"
-                : "Nenhuma submissão com este filtro"}
+              {activeFilter === "all" ? (
+                <Trans>Nenhuma submissão ainda</Trans>
+              ) : (
+                <Trans>Nenhuma submissão com este filtro</Trans>
+              )}
             </h2>
             <p className="text-sm text-text-secondary max-w-xs">
-              {activeFilter === "all"
-                ? "Quando alguém preencher o formulário, as submissões aparecerão aqui."
-                : "Tente selecionar outro filtro de status."}
+              {activeFilter === "all" ? (
+                <Trans>Quando alguém preencher o formulário, as submissões aparecerão aqui.</Trans>
+              ) : (
+                <Trans>Tente selecionar outro filtro de status.</Trans>
+              )}
             </p>
           </div>
         )}
@@ -861,28 +878,28 @@ export function FormSubmissionsPage() {
                       scope="col"
                       className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap"
                     >
-                      Data
+                      <Trans>Data</Trans>
                     </th>
                     <th
                       scope="col"
                       className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide"
                     >
-                      Nome e e-mail
+                      <Trans>Nome e e-mail</Trans>
                     </th>
                     <th
                       scope="col"
                       className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap"
                     >
-                      Status
+                      <Trans>Status</Trans>
                     </th>
                     <th
                       scope="col"
                       className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap"
                     >
-                      Lead
+                      <Trans>Lead</Trans>
                     </th>
                     <th scope="col" className="px-4 py-3 w-12">
-                      <span className="sr-only">Expandir</span>
+                      <span className="sr-only"><Trans>Expandir</Trans></span>
                     </th>
                   </tr>
                 </thead>
@@ -921,15 +938,15 @@ export function FormSubmissionsPage() {
                   size="md"
                   onClick={() => loadMore(PAGE_SIZE)}
                   disabled={status === "LoadingMore"}
-                  aria-label="Carregar mais submissões"
+                  aria-label={t`Carregar mais submissões`}
                 >
                   {status === "LoadingMore" ? (
                     <>
                       <Spinner size="sm" />
-                      Carregando...
+                      <Trans>Carregando...</Trans>
                     </>
                   ) : (
-                    "Carregar mais"
+                    <Trans>Carregar mais</Trans>
                   )}
                 </Button>
               </div>
@@ -937,10 +954,11 @@ export function FormSubmissionsPage() {
 
             {/* Count summary */}
             <p className="text-center text-xs text-text-muted mt-4 tabular-nums">
-              {submissions.length.toLocaleString("pt-BR")}{" "}
-              {submissions.length === 1
-                ? "submissão exibida"
-                : "submissões exibidas"}
+              {submissions.length === 1 ? (
+                <Trans>{visibleCountText} submissão exibida</Trans>
+              ) : (
+                <Trans>{visibleCountText} submissões exibidas</Trans>
+              )}
             </p>
           </>
         )}
@@ -953,11 +971,11 @@ export function FormSubmissionsPage() {
             {/* Stats bar */}
             {partialStats && partialStats.total > 0 && (
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-5">
-                <StatCard label="Total" value={partialStats.total} />
-                <StatCard label="Abandonados" value={partialStats.abandoned} />
-                <StatCard label="Convertidos" value={partialStats.converted} />
+                <StatCard label={t`Total`} value={partialStats.total} />
+                <StatCard label={t`Abandonados`} value={partialStats.abandoned} />
+                <StatCard label={t`Convertidos`} value={partialStats.converted} />
                 <StatCard
-                  label="Taxa de conversão"
+                  label={t`Taxa de conversão`}
                   value={`${Math.round(partialStats.conversionRate)}%`}
                 />
               </div>
@@ -965,7 +983,7 @@ export function FormSubmissionsPage() {
 
             {/* Partial filter tabs */}
             <nav
-              aria-label="Filtrar parciais por status"
+              aria-label={t`Filtrar parciais por status`}
               className="flex gap-1 mb-5 overflow-x-auto scrollbar-none"
             >
               {PARTIAL_STATUS_TABS.map(({ key, label }) => (
@@ -1001,10 +1019,10 @@ export function FormSubmissionsPage() {
                   <Clock size={28} className="text-text-muted" />
                 </div>
                 <h2 className="text-base font-semibold text-text-primary mb-1">
-                  Nenhuma submissão parcial
+                  <Trans>Nenhuma submissão parcial</Trans>
                 </h2>
                 <p className="text-sm text-text-secondary max-w-xs">
-                  Ative a captura parcial nas configurações do formulário para começar a recuperar dados de visitantes que não completam o envio.
+                  <Trans>Ative a captura parcial nas configurações do formulário para começar a recuperar dados de visitantes que não completam o envio.</Trans>
                 </p>
               </div>
             )}
@@ -1018,19 +1036,19 @@ export function FormSubmissionsPage() {
                     <thead>
                       <tr className="border-b border-border">
                         <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap">
-                          Última atividade
+                          <Trans>Última atividade</Trans>
                         </th>
                         <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap">
-                          Progresso
+                          <Trans>Progresso</Trans>
                         </th>
                         <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap">
-                          Status
+                          <Trans>Status</Trans>
                         </th>
                         <th scope="col" className="px-4 py-3 text-left text-xs font-semibold text-text-muted uppercase tracking-wide whitespace-nowrap">
-                          Campos
+                          <Trans>Campos</Trans>
                         </th>
                         <th scope="col" className="px-4 py-3 w-12">
-                          <span className="sr-only">Expandir</span>
+                          <span className="sr-only"><Trans>Expandir</Trans></span>
                         </th>
                       </tr>
                     </thead>
@@ -1041,6 +1059,10 @@ export function FormSubmissionsPage() {
                         const dataEntries = Object.entries(partial.data).filter(
                           ([, v]) => v !== null && v !== undefined && v !== ""
                         );
+
+                        const sessionShort = partial.sessionId.slice(0, 8);
+                        const startedAt = formatDate(partial.firstInteractionAt);
+                        const currentStepNumber = (partial.currentStep ?? 0) + 1;
 
                         return (
                           <>
@@ -1092,7 +1114,7 @@ export function FormSubmissionsPage() {
                                     e.stopPropagation();
                                     setExpandedPartialId(isExpanded ? null : partial._id);
                                   }}
-                                  aria-label={isExpanded ? "Recolher detalhes" : "Expandir detalhes"}
+                                  aria-label={isExpanded ? t`Recolher detalhes` : t`Expandir detalhes`}
                                   className={cn(
                                     "inline-flex items-center justify-center rounded-full transition-colors",
                                     "min-h-[44px] min-w-[44px]",
@@ -1110,7 +1132,7 @@ export function FormSubmissionsPage() {
                                   <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
                                     {dataEntries.length === 0 ? (
                                       <p className="text-sm text-text-muted col-span-full">
-                                        Nenhum dado capturado ainda.
+                                        <Trans>Nenhum dado capturado ainda.</Trans>
                                       </p>
                                     ) : (
                                       dataEntries.map(([key, value]) => {
@@ -1129,10 +1151,10 @@ export function FormSubmissionsPage() {
                                     )}
                                   </div>
                                   <div className="mt-3 pt-3 border-t border-border-subtle flex flex-wrap gap-4 text-xs text-text-muted">
-                                    <span>Sessão: <span className="font-mono">{partial.sessionId.slice(0, 8)}...</span></span>
-                                    <span>Início: {formatDate(partial.firstInteractionAt)}</span>
+                                    <span><Trans>Sessão: <span className="font-mono">{sessionShort}...</span></Trans></span>
+                                    <span><Trans>Início: {startedAt}</Trans></span>
                                     {partial.currentStep !== undefined && (
-                                      <span>Etapa: {partial.currentStep + 1}</span>
+                                      <span><Trans>Etapa: {currentStepNumber}</Trans></span>
                                     )}
                                   </div>
                                 </td>
@@ -1153,6 +1175,9 @@ export function FormSubmissionsPage() {
                     const dataEntries = Object.entries(partial.data).filter(
                       ([, v]) => v !== null && v !== undefined && v !== ""
                     );
+
+                    const completedCount = partial.completedFieldIds.length;
+                    const totalCount = partial.totalFields;
 
                     return (
                       <article
@@ -1190,7 +1215,7 @@ export function FormSubmissionsPage() {
                               </span>
                             </div>
                             <p className="text-xs text-text-muted">
-                              {partial.completedFieldIds.length} de {partial.totalFields} campos
+                              <Trans>{completedCount} de {totalCount} campos</Trans>
                             </p>
                           </div>
                           <span className="text-text-muted mt-1">
@@ -1201,7 +1226,7 @@ export function FormSubmissionsPage() {
                           <div className="px-4 pb-4 border-t border-border-subtle pt-4">
                             <div className="grid grid-cols-1 gap-3">
                               {dataEntries.length === 0 ? (
-                                <p className="text-sm text-text-muted">Nenhum dado capturado ainda.</p>
+                                <p className="text-sm text-text-muted"><Trans>Nenhum dado capturado ainda.</Trans></p>
                               ) : (
                                 dataEntries.map(([key, value]) => {
                                   const fieldDef = form?.fields?.find((f) => f.id === key);
@@ -1227,8 +1252,11 @@ export function FormSubmissionsPage() {
 
                 {/* Count summary */}
                 <p className="text-center text-xs text-text-muted mt-4 tabular-nums">
-                  {partials.length.toLocaleString("pt-BR")}{" "}
-                  {partials.length === 1 ? "parcial exibido" : "parciais exibidos"}
+                  {partials.length === 1 ? (
+                    <Trans>{partialCountText} parcial exibido</Trans>
+                  ) : (
+                    <Trans>{partialCountText} parciais exibidos</Trans>
+                  )}
                 </p>
               </>
             )}

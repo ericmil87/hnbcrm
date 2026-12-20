@@ -1,6 +1,7 @@
 import { ExternalLink, Heart, ImageOff, Link2, Clapperboard, Image as ImageIcon, Smile, History, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { MetaCardIcon, MetaCardInfo } from "@/lib/metaSpecialMessage";
+import { Trans } from "@lingui/react/macro";
 
 const ICONS: Record<MetaCardIcon, LucideIcon> = {
   story: History,
@@ -74,7 +75,7 @@ export function StoryReplyStrip({ href, variant }: { href: string | null; varian
       )}
     >
       <span className="flex items-center gap-1.5">
-        <History size={12} aria-hidden /> Respondeu ao seu story
+        <History size={12} aria-hidden /> <Trans>Respondeu ao seu story</Trans>
       </span>
       {href && (
         <a
@@ -83,7 +84,7 @@ export function StoryReplyStrip({ href, variant }: { href: string | null; varian
           rel="noopener noreferrer"
           className="inline-flex min-h-11 items-center font-semibold underline-offset-2 hover:underline md:min-h-8"
         >
-          Abrir
+          <Trans>Abrir</Trans>
         </a>
       )}
     </div>

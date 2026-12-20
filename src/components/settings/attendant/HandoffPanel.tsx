@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { SectionCard } from "@/components/ui/SectionCard";
 import { handoffFromProfile, handoffToPatch, isClassifyMode } from "@/lib/attendantConfig";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -14,7 +15,7 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
   );
   return (
     <>
-      <SectionCard title="Quando chamar a equipe" description="Palavras que fazem a IA parar na hora e chamar alguém do time.">
+      <SectionCard title={t`Quando chamar a equipe`} description={t`Palavras que fazem a IA parar na hora e chamar alguém do time.`}>
         {isClassifyMode(ctx.profile.mode) ? (
           <ClassifyNotApplicableNote />
         ) : (

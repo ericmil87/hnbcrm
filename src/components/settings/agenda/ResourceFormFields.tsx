@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Users } from "lucide-react";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -31,7 +33,7 @@ export function ResourceFormFields({ value, onChange, errors = {}, disabled, kin
   const kindText = VOCAB.scheduling.config.kind[value.kind];
   return (
     <div className="space-y-5">
-      <FormField label="Tipo" htmlFor="resource-kind">
+      <FormField label={t`Tipo`} htmlFor="resource-kind">
         <Select
           id="resource-kind"
           value={value.kind}
@@ -41,16 +43,24 @@ export function ResourceFormFields({ value, onChange, errors = {}, disabled, kin
         />
       </FormField>
 
-      <FormField label="Nome" error={errors.name}>
+      <FormField label={t`Nome`} error={errors.name}>
         {(aria) => (
-          <Input {...aria} value={value.name} disabled={disabled} maxLength={60} placeholder={isPerson ? "Ana" : value.kind === "room" ? "Sala 1" : "Maca elétrica"} onChange={(e) => set({ name: e.target.value })} />
+          <Input
+            {...aria}
+            value={value.name}
+            disabled={disabled}
+            maxLength={60}
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+            placeholder={isPerson ? "Ana" : value.kind === "room" ? "Sala 1" : "Maca elétrica"}
+            onChange={(e) => set({ name: e.target.value })}
+          />
         )}
       </FormField>
 
       {isPerson ? (
-        <FormField label="Pessoa da equipe" hint="Opcional. Liga este profissional a quem usa o sistema, para ele ver a própria agenda." error={errors.teamMemberId}>
+        <FormField label={t`Pessoa da equipe`} hint={t`Opcional. Liga este profissional a quem usa o sistema, para ele ver a própria agenda.`} error={errors.teamMemberId}>
           {(aria) => (
-            <Select {...aria} value={value.teamMemberId} disabled={disabled} onValueChange={(teamMemberId) => set({ teamMemberId })} options={[{ value: "", label: "Sem ligação" }, ...memberOptions]} />
+            <Select {...aria} value={value.teamMemberId} disabled={disabled} onValueChange={(teamMemberId) => set({ teamMemberId })} options={[{ value: "", label: t`Sem ligação` }, ...memberOptions]} />
           )}
         </FormField>
       ) : (
@@ -69,7 +79,7 @@ export function ResourceFormFields({ value, onChange, errors = {}, disabled, kin
 
       <div className="space-y-2">
         <div>
-          <p className="text-sm font-medium text-text-primary">Horário semanal</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Horário semanal</Trans></p>
           <p className="text-sm text-text-muted">{kindText.weeklyHint}</p>
         </div>
         <WeeklyHoursEditor value={value.week} onChange={(week) => set({ week })} errors={errors.weekDays} disabled={disabled} />

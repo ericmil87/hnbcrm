@@ -18,6 +18,8 @@ import { ChannelTranscriptionToggle } from "../channels/ChannelTranscriptionTogg
 import type { Attendant } from "../attendant/types";
 import { BridgeAiCard } from "./BridgeAiCard";
 import { FeatureToggleCard } from "./FeatureToggleCard";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type ChannelRow = {
   _id: Id<"channelConfigs">;
@@ -61,7 +63,7 @@ export function AiFeaturesPanel({ organizationId }: { organizationId: Id<"organi
       await setFeatureToggles({ organizationId, ...args });
       toast.success(okMessage);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível alterar.`);
     } finally {
       setBusy(false);
     }
@@ -72,16 +74,16 @@ export function AiFeaturesPanel({ organizationId }: { organizationId: Id<"organi
       {attendant && <MultiAttendantNotice count={countActiveAttendants(attendants)} name={attendant.name} />}
       <FeatureToggleCard
         icon={Mic}
-        title="Ouvir áudios (transcrição)"
-        description="Transforma os áudios dos contatos em texto para a equipe e para o Atendente IA. A escolha é por número."
+        title={t`Ouvir áudios (transcrição)`}
+        description={t`Transforma os áudios dos contatos em texto para a equipe e para o Atendente IA. A escolha é por número.`}
       >
         {channels === undefined ? (
           <Spinner size="sm" />
         ) : whatsapp.length === 0 ? (
           <p className="text-xs text-text-muted">
-            Nenhum número conectado.{" "}
+            <Trans>Nenhum número conectado.</Trans>{" "}
             <Link to={`${TAB_ROUTES.settings}?secao=channels`} className="font-medium text-brand-500 hover:text-brand-400">
-              Conectar um número
+              <Trans>Conectar um número</Trans>
             </Link>
           </p>
         ) : (
@@ -106,46 +108,46 @@ export function AiFeaturesPanel({ organizationId }: { organizationId: Id<"organi
         <EmptyState
           icon={Bot}
           size="sm"
-          title="Ligue o Atendente IA primeiro"
-          description="Ler imagens, IA em grupos e Copiloto aparecem depois que a IA está ativa."
-          action={{ label: "Ir para a visão geral", href: `${TAB_ROUTES.settings}?secao=ai` }}
+          title={t`Ligue o Atendente IA primeiro`}
+          description={t`Ler imagens, IA em grupos e Copiloto aparecem depois que a IA está ativa.`}
+          action={{ label: t`Ir para a visão geral`, href: `${TAB_ROUTES.settings}?secao=ai` }}
         />
       ) : (
         <>
       <FeatureToggleCard
         icon={Eye}
-        title="Ler imagens"
-        description="A IA descreve comprovantes, documentos e fotos que o cliente enviar. Cada imagem vai uma única vez ao provedor e o texto lido fica salvo. Vem desligado."
-        costLabel="Custo medido: cerca de US$ 0,0003 por imagem"
+        title={t`Ler imagens`}
+        description={t`A IA descreve comprovantes, documentos e fotos que o cliente enviar. Cada imagem vai uma única vez ao provedor e o texto lido fica salvo. Vem desligado.`}
+        costLabel={t`Custo medido: cerca de US$ 0,0003 por imagem`}
         checked={status.visionEnabled}
         disabled={busy || !canManage}
         onChange={(next) =>
           void toggle(
             { visionEnabled: next },
-            next ? "Leitura de imagens ativada" : "Leitura de imagens desativada",
+            next ? t`Leitura de imagens ativada` : t`Leitura de imagens desativada`,
           )
         }
       />
 
       <FeatureToggleCard
         icon={Users}
-        title="IA em grupos de WhatsApp"
-        description="Responde quando mencionada no grupo, resume a conversa e aponta oportunidades. Nunca manda mensagem privada sozinha. Cada grupo é configurado à parte e vem desligado. Também libera o texto das publicações programadas."
+        title={t`IA em grupos de WhatsApp`}
+        description={t`Responde quando mencionada no grupo, resume a conversa e aponta oportunidades. Nunca manda mensagem privada sozinha. Cada grupo é configurado à parte e vem desligado. Também libera o texto das publicações programadas.`}
         checked={status.groupAgentEnabled}
         disabled={busy || !canManage}
         onChange={(next) =>
-          void toggle({ groupAgentEnabled: next }, next ? "IA em grupos ativada" : "IA em grupos desativada")
+          void toggle({ groupAgentEnabled: next }, next ? t`IA em grupos ativada` : t`IA em grupos desativada`)
         }
       />
 
       <FeatureToggleCard
         icon={Bot}
         title={VOCAB.attendant.name}
-        description="Responde clientes no WhatsApp. Começa em Sugerir respostas, com revisão da equipe."
+        description={t`Responde clientes no WhatsApp. Começa em Sugerir respostas, com revisão da equipe.`}
         checked={status.attendantEnabled}
         disabled={busy || !canManage}
         onChange={(next) =>
-          void toggle({ attendantEnabled: next }, next ? "Atendente IA ativado" : "Atendente IA desativado")
+          void toggle({ attendantEnabled: next }, next ? t`Atendente IA ativado` : t`Atendente IA desativado`)
         }
       />
 
@@ -154,19 +156,19 @@ export function AiFeaturesPanel({ organizationId }: { organizationId: Id<"organi
       <FeatureToggleCard
         icon={Sparkles}
         title={VOCAB.copilot.name}
-        description="Assistente no app para a sua equipe: lê e edita o CRM conforme a permissão de cada pessoa."
+        description={t`Assistente no app para a sua equipe: lê e edita o CRM conforme a permissão de cada pessoa.`}
         checked={status.copilotEnabled}
         disabled={busy || !canManage}
-        onChange={(next) => void toggle({ copilotEnabled: next }, next ? "Copiloto ativado" : "Copiloto desativado")}
+        onChange={(next) => void toggle({ copilotEnabled: next }, next ? t`Copiloto ativado` : t`Copiloto desativado`)}
       />
 
       <FeatureToggleCard
         icon={Send}
-        title="Copiloto no Telegram"
-        description="A equipe fala com o Copiloto pelo Telegram. A conexão e os avisos ficam em Notificações."
+        title={t`Copiloto no Telegram`}
+        description={t`A equipe fala com o Copiloto pelo Telegram. A conexão e os avisos ficam em Notificações.`}
       >
         <Link to={`${TAB_ROUTES.settings}?secao=notifications`} className={buttonClassName("secondary", "sm")}>
-          Abrir Notificações
+          <Trans>Abrir Notificações</Trans>
         </Link>
       </FeatureToggleCard>
 

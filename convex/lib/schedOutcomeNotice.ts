@@ -67,14 +67,16 @@ export async function sendOutcomePendingNotice(
   const ent = resolveEntitlements(org, args.now);
   if (ent.gated && !ent.outboundAllowed) return 0;
 
-  const copy = notificationCopy({ type: "appointment_no_outcome", count: args.count, capped: args.capped });
+  const copyInput = { type: "appointment_no_outcome", count: args.count, capped: args.capped } as const;
+  // Sino no idioma de cada membro; o log de auditoria segue em português.
+  const copy = notificationCopy(copyInput);
   let notified = 0;
   for (const member of await outcomeNoticeRecipients(ctx, org._id)) {
     const id = await createNotification(ctx, {
       organizationId: org._id,
       memberId: member._id,
       type: "appointment_no_outcome",
-      ...copy,
+      copyFor: (locale) => notificationCopy(copyInput, { locale }),
       data: { localDate: args.yesterdayKey, count: args.count, capped: args.capped },
     });
     if (id) notified += 1;

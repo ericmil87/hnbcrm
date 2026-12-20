@@ -10,8 +10,8 @@ import { MutationCtx } from "../_generated/server";
 import type { CampaignPauseCode } from "../schema";
 import { internal } from "../_generated/api";
 import { Doc, Id } from "../_generated/dataModel";
-import { createNotification } from "./notify";
-import { notificationCopy, type NotificationCopy } from "./notificationCopy";
+import { createNotification, type NotificationCopyFor } from "./notify";
+import { notificationCopy } from "./notificationCopy";
 import { getLeadRef } from "./leadRef";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { planBridgeRateFreeze } from "./bridgeRateFreeze";
@@ -117,7 +117,7 @@ export async function transitionRecipient(
 async function notifyCampaignWatchers(
   ctx: MutationCtx,
   campaign: Doc<"campaigns">,
-  args: { type: "campaign_completed" | "campaign_paused"; copy: NotificationCopy }
+  args: { type: "campaign_completed" | "campaign_paused"; copyFor: NotificationCopyFor }
 ): Promise<void> {
   const members = await ctx.db
     .query("teamMembers")
@@ -132,7 +132,7 @@ async function notifyCampaignWatchers(
       organizationId: campaign.organizationId,
       memberId,
       type: args.type,
-      ...args.copy,
+      copyFor: args.copyFor,
       campaignId: campaign._id,
     });
   }
@@ -190,7 +190,7 @@ export async function pauseCampaignCore(
   if (args.automatic) {
     await notifyCampaignWatchers(ctx, campaign, {
       type: "campaign_paused",
-      copy: notificationCopy({ type: "campaign_paused", campaignName: campaign.name, reason: args.reason }),
+      copyFor: (locale) => notificationCopy({ type: "campaign_paused", campaignName: campaign.name, reason: args.reason }, { locale }),
     });
   }
   await scheduleWebhookEvent(ctx, {
@@ -284,13 +284,13 @@ export async function completeCampaignCore(
   });
   await notifyCampaignWatchers(ctx, campaign, {
     type: "campaign_completed",
-    copy: notificationCopy({
+    copyFor: (locale) => notificationCopy({
       type: "campaign_completed",
       campaignName: campaign.name,
       sent: campaign.stats.sent + campaign.stats.delivered + campaign.stats.read + campaign.stats.replied,
       failed: campaign.stats.failed,
       replied: campaign.stats.replied,
-    }),
+    }, { locale }),
   });
   await scheduleWebhookEvent(ctx, {
     organizationId: campaign.organizationId,

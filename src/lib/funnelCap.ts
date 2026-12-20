@@ -3,6 +3,7 @@
 // O aviso só aparece quando a lista bateu no teto E a contagem diz que há mais.
 
 import { formatCount } from "@/lib/format";
+import { t } from "@lingui/core/macro";
 
 /** Mesmo valor do padrão de `getLeads` (a tela não manda `limit`). */
 export const FUNNEL_LEADS_LIMIT = 200;
@@ -35,11 +36,16 @@ export function funnelCapNotice({
   if (loaded < limit) return null;
   if (!counts.capped && counts.count <= limit) return null;
   const total = counts.capped ? null : counts.count;
-  const of = total === null ? `mais de ${formatCount(counts.count)}` : formatCount(total);
+  const quantidade = formatCount(limit);
+  const contagem = formatCount(counts.count);
+  const text =
+    total === null
+      ? t`Mostrando os ${quantidade} leads mais recentes de mais de ${contagem}. Os mais antigos não aparecem aqui.`
+      : t`Mostrando os ${quantidade} leads mais recentes de ${contagem}. Os mais antigos não aparecem aqui.`;
   return {
     shown: limit,
     total,
     atLeast: counts.count,
-    text: `Mostrando os ${formatCount(limit)} leads mais recentes de ${of}. Os mais antigos não aparecem aqui.`,
+    text,
   };
 }

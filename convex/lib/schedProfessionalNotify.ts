@@ -30,6 +30,7 @@ import { notificationCopy } from "./notificationCopy";
 import { professionalMemberIds } from "./schedApprovalNotify";
 import { actorMemberId, type SchedActor } from "./schedBookingEffects";
 import { formatSlotLabel } from "./schedTime";
+import type { UiLocale } from "./uiLocale";
 
 type Appt = Doc<"schedAppointments">;
 
@@ -87,7 +88,7 @@ export async function notifyProfessionalsOfAct(ctx: MutationCtx, args: { act: Pr
   if (beforeLive.length === 0 && afterLive.length === 0) return 0;
   if (act.kind === "rescheduled" && afterLive.length === 0) return 0; // o novo é proposta (aviso próprio), não horário marcado
   const people = Math.max(act.after?.length ?? 0, act.before?.length ?? 0);
-  const label = (a: Appt) => formatSlotLabel(a.startTime, 0, tz);
+  const label = (a: Appt, locale?: UiLocale) => formatSlotLabel(a.startTime, 0, tz, locale);
 
   let planned: Array<{ memberId: Id<"teamMembers">; kind: Kind; ref: Appt; was?: Appt }> = [];
   try {
@@ -116,21 +117,26 @@ export async function notifyProfessionalsOfAct(ctx: MutationCtx, args: { act: Pr
   const viaIntegration = actor.type === "human" && (actor.via === "rest" || actor.via === "mcp");
   let sent = 0;
   for (const { memberId, kind, ref, was } of planned) {
-    const fromLabel = was && (kind === "rescheduled" || kind === "moved_out") ? label(was) : undefined;
-    const copy = notificationCopy({
-      type: "appointment_changed_by_other",
-      kind,
-      ...(actor.type === "human" ? { actorName: actor.member.name } : { byAi: true }),
-      serviceName: ref.serviceName,
-      whenLabel: label(ref),
-      ...(fromLabel ? { fromLabel } : {}),
-      ...(people > 1 && (kind === "booked" || kind === "cancelled" || kind === "undone") ? { people } : {}),
-    });
+    const copyFor = (locale: UiLocale) => {
+      const fromLabel = was && (kind === "rescheduled" || kind === "moved_out") ? label(was, locale) : undefined;
+      return notificationCopy(
+        {
+          type: "appointment_changed_by_other",
+          kind,
+          ...(actor.type === "human" ? { actorName: actor.member.name } : { byAi: true }),
+          serviceName: ref.serviceName,
+          whenLabel: label(ref, locale),
+          ...(fromLabel ? { fromLabel } : {}),
+          ...(people > 1 && (kind === "booked" || kind === "cancelled" || kind === "undone") ? { people } : {}),
+        },
+        { locale }
+      );
+    };
     const id = await createNotification(ctx, {
       organizationId: ref.organizationId,
       memberId,
       type: "appointment_changed_by_other",
-      ...copy,
+      copyFor,
       actorId: actorMemberId(actor),
       // Ato por integração (chave de API: REST/MCP) fica SÓ no sino: quem sincroniza a agenda por API geraria um push e uma
       // mensagem de Telegram por horário. Canais suprimidos pelo `bellOnly` da porta `createNotification`.

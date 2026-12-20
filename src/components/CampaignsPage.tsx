@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { VOCAB } from "@/lib/vocab";
 import { useCallback, useEffect, useMemo, useState } from "react";
@@ -30,14 +33,18 @@ import {
   formatUsd,
 } from "@/components/campaigns/campaignUtils";
 
-const STATUS_FILTERS: { id: CampaignStatusFilter; label: string }[] = [
-  { id: "all", label: "Todas" },
-  { id: "active", label: "Ativas" },
-  { id: "draft", label: "Rascunhos" },
-  { id: "paused", label: "Pausadas" },
-  { id: "completed", label: "Concluídas" },
-  { id: "canceled", label: "Canceladas" },
-];
+const STATUS_FILTERS: { id: CampaignStatusFilter; label: string }[] = defineCopy(() => [
+  { id: "all", label: t`Todas` },
+  { id: "active", label: t`Ativas` },
+  { id: "draft", label: t`Rascunhos` },
+  { id: "paused", label: t`Pausadas` },
+  { id: "completed", label: t`Concluídas` },
+  { id: "canceled", label: t`Canceladas` },
+]);
+
+function contagemEnviadas(enviadas: number, total: number) {
+  return t`${enviadas}/${total} enviadas`;
+}
 
 export function CampaignsPage() {
   usePageTitle(VOCAB.campaigns.title);
@@ -138,7 +145,7 @@ export function CampaignsPage() {
       await fn();
       toast.success(label);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível concluir a ação."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível concluir a ação.`));
     }
   };
 
@@ -152,7 +159,7 @@ export function CampaignsPage() {
   if (!canView) {
     return (
       <div className="p-6">
-        <EmptyState icon={Megaphone} title="Sem acesso" description="Você não tem permissão para ver campanhas. Peça a um administrador." />
+        <EmptyState icon={Megaphone} title={t`Sem acesso`} description={t`Você não tem permissão para ver campanhas. Peça a um administrador.`} />
       </div>
     );
   }
@@ -162,14 +169,14 @@ export function CampaignsPage() {
       <div className="flex items-center gap-3 flex-wrap">
         <div className="flex items-center gap-2 mr-auto">
           <Megaphone size={22} className="text-brand-500" />
-          <h1 className="text-xl font-semibold text-text-primary">Campanhas</h1>
+          <h1 className="text-xl font-semibold text-text-primary"><Trans>Campanhas</Trans></h1>
         </div>
         <Button variant="secondary" onClick={() => setOptOutsOpen(true)}>
-          <Ban size={16} /> Descadastrados
+          <Ban size={16} /> <Trans>Descadastrados</Trans>
         </Button>
         {canManage && (
           <Button onClick={() => setWizardId("new")}>
-            <Plus size={16} /> Nova campanha
+            <Plus size={16} /> <Trans>Nova campanha</Trans>
           </Button>
         )}
       </div>
@@ -195,11 +202,11 @@ export function CampaignsPage() {
           className="ml-auto h-9 rounded-lg border border-border bg-surface-raised px-2 text-sm text-text-primary"
           value={providerFilter}
           onChange={(e) => setProviderFilter(e.target.value as CampaignProvider | "all")}
-          aria-label="Filtrar por canal"
+          aria-label={t`Filtrar por canal`}
         >
-          <option value="all">Todos os canais</option>
-          <option value="meta">WhatsApp oficial (Meta)</option>
-          <option value="bridge">WhatsApp por QR code</option>
+          <option value="all"><Trans>Todos os canais</Trans></option>
+          <option value="meta"><Trans>WhatsApp oficial (Meta)</Trans></option>
+          <option value="bridge"><Trans>WhatsApp por QR code</Trans></option>
         </select>
       </div>
 
@@ -210,13 +217,13 @@ export function CampaignsPage() {
       ) : filtered.length === 0 ? (
         <EmptyState
           icon={Megaphone}
-          title={campaigns.length === 0 ? VOCAB.campaigns.empty.title : "Nada com esse filtro"}
+          title={campaigns.length === 0 ? VOCAB.campaigns.empty.title : t`Nada com esse filtro`}
           description={
             campaigns.length === 0
               ? VOCAB.campaigns.empty.hint
               : undefined
           }
-          action={canManage && campaigns.length === 0 ? { label: "Criar a primeira", onClick: () => setWizardId("new") } : undefined}
+          action={canManage && campaigns.length === 0 ? { label: t`Criar a primeira`, onClick: () => setWizardId("new") } : undefined}
         />
       ) : (
         <>
@@ -232,7 +239,7 @@ export function CampaignsPage() {
                   <ProgressBar item={c} />
                   <div className="flex items-center gap-2 text-xs text-text-muted">
                     <ProviderPill provider={c.provider} />
-                    <span className="tabular-nums">{c.stats.sent + c.stats.delivered + c.stats.read + c.stats.replied}/{c.stats.total} enviadas</span>
+                    <span className="tabular-nums">{contagemEnviadas(c.stats.sent + c.stats.delivered + c.stats.read + c.stats.replied, c.stats.total)}</span>
                     <span className="ml-auto">{formatDateTime(c.startedAt ?? c.createdAt)}</span>
                   </div>
                 </button>
@@ -245,18 +252,18 @@ export function CampaignsPage() {
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-left text-caption uppercase tracking-wide text-text-muted border-b border-border">
-                  <th className="px-4 py-2.5 font-medium">Campanha</th>
-                  <th className="px-3 py-2.5 font-medium">Canal</th>
-                  <th className="px-3 py-2.5 font-medium">Status</th>
-                  <th className="px-3 py-2.5 font-medium w-48">Progresso</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Env.</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Entr.</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Lidas</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Resp.</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Falhas</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Descadastrados</th>
-                  <th className="px-3 py-2.5 font-medium text-right">Custo</th>
-                  <th className="px-3 py-2.5 font-medium">Quando</th>
+                  <th className="px-4 py-2.5 font-medium"><Trans>Campanha</Trans></th>
+                  <th className="px-3 py-2.5 font-medium"><Trans>Canal</Trans></th>
+                  <th className="px-3 py-2.5 font-medium"><Trans>Status</Trans></th>
+                  <th className="px-3 py-2.5 font-medium w-48"><Trans>Progresso</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Env.</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Entr.</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Lidas</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Resp.</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Falhas</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Descadastrados</Trans></th>
+                  <th className="px-3 py-2.5 font-medium text-right"><Trans>Custo</Trans></th>
+                  <th className="px-3 py-2.5 font-medium"><Trans>Quando</Trans></th>
                   <th className="px-2 py-2.5" />
                 </tr>
               </thead>
@@ -287,7 +294,7 @@ export function CampaignsPage() {
                             type="button"
                             onClick={() => setMenuFor(menuFor === c._id ? null : c._id)}
                             className="h-9 w-9 flex items-center justify-center rounded-full text-text-muted hover:text-text-primary hover:bg-surface-overlay"
-                            aria-label="Ações"
+                            aria-label={t`Ações`}
                           >
                             <MoreHorizontal size={16} />
                           </button>
@@ -296,22 +303,22 @@ export function CampaignsPage() {
                               <div className="fixed inset-0 z-10" onClick={() => setMenuFor(null)} aria-hidden="true" />
                               <div className="absolute right-0 z-20 mt-1 min-w-[190px] rounded-xl border border-border bg-surface-overlay shadow-elevated p-1">
                                 {c.status === "draft" && canManage && (
-                                  <MenuItem icon={Pencil} label="Continuar rascunho" onClick={() => { setMenuFor(null); setWizardId(c._id); }} />
+                                  <MenuItem icon={Pencil} label={t`Continuar rascunho`} onClick={() => { setMenuFor(null); setWizardId(c._id); }} />
                                 )}
                                 {isRunning && canManage && (
-                                  <MenuItem icon={Pause} label="Pausar" onClick={() => { setMenuFor(null); void act("Campanha pausada", () => pause({ campaignId: c._id })); }} />
+                                  <MenuItem icon={Pause} label={t`Pausar`} onClick={() => { setMenuFor(null); void act(t`Campanha pausada`,() => pause({ campaignId: c._id })); }} />
                                 )}
                                 {c.status === "paused" && canManage && (
-                                  <MenuItem icon={Play} label="Retomar" onClick={() => { setMenuFor(null); void act("Campanha retomada", () => resume({ campaignId: c._id })); }} />
+                                  <MenuItem icon={Play} label={t`Retomar`} onClick={() => { setMenuFor(null); void act(t`Campanha retomada`,() => resume({ campaignId: c._id })); }} />
                                 )}
                                 {canManage && (
-                                  <MenuItem icon={Copy} label="Duplicar" onClick={() => { setMenuFor(null); void act("Duplicada como rascunho", async () => { const id = await duplicate({ campaignId: c._id }); setWizardId(id); }); }} />
+                                  <MenuItem icon={Copy} label={t`Duplicar`} onClick={() => { setMenuFor(null); void act(t`Duplicada como rascunho`,async () => { const id = await duplicate({ campaignId: c._id }); setWizardId(id); }); }} />
                                 )}
                                 {(isRunning || c.status === "paused") && canFull && (
-                                  <MenuItem icon={XCircle} label="Cancelar" danger onClick={() => { setMenuFor(null); void act("Campanha cancelada", () => cancel({ campaignId: c._id })); }} />
+                                  <MenuItem icon={XCircle} label={t`Cancelar`} danger onClick={() => { setMenuFor(null); void act(t`Campanha cancelada`,() => cancel({ campaignId: c._id })); }} />
                                 )}
                                 {["draft", "canceled", "completed", "failed"].includes(c.status) && canFull && (
-                                  <MenuItem icon={Trash2} label="Excluir" danger onClick={() => { setMenuFor(null); setConfirmDelete(c._id); }} />
+                                  <MenuItem icon={Trash2} label={t`Excluir`} danger onClick={() => { setMenuFor(null); setConfirmDelete(c._id); }} />
                                 )}
                               </div>
                             </>
@@ -369,11 +376,11 @@ export function CampaignsPage() {
         onConfirm={() => {
           const id = confirmDelete;
           setConfirmDelete(null);
-          if (id) void act("Campanha excluída", () => remove({ campaignId: id }));
+          if (id) void act(t`Campanha excluída`,() => remove({ campaignId: id }));
         }}
-        title="Excluir a campanha?"
-        description="Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas."
-        confirmLabel="Excluir"
+        title={t`Excluir a campanha?`}
+        description={t`Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas.`}
+        confirmLabel={t`Excluir`}
         variant="danger"
       />
     </div>
@@ -385,7 +392,7 @@ function ProviderPill({ provider }: { provider: CampaignProvider }) {
     <Badge variant={provider === "bridge" ? "warning" : "brand"}>
       <span className="inline-flex items-center gap-1">
         {provider === "bridge" ? <Radio size={11} /> : <Cloud size={11} />}
-        {provider === "bridge" ? "WhatsApp por QR code" : "WhatsApp oficial (Meta)"}
+        {provider === "bridge" ? t`WhatsApp por QR code` : t`WhatsApp oficial (Meta)`}
       </span>
     </Badge>
   );

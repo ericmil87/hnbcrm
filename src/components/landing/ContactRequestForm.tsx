@@ -7,14 +7,19 @@ import { Textarea } from "@/components/ui/Textarea";
 import { contactHref, type ContactTopic } from "@/lib/contactHref";
 import { submitContactRequest, type ContactRequestResult } from "@/lib/contactRequest";
 import { track } from "@/lib/analytics";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { activeLocale } from "@/i18n";
+import { localizedPath } from "@/lib/prerender/routes";
 
 type Submit = typeof submitContactRequest;
 
-const NEED_LABEL: Record<ContactTopic, string> = {
-  implantacao: "O que você quer resolver",
-  consultoria: "O que você quer resolver",
-  empresa: "O que você precisa",
-};
+const NEED_LABEL: Record<ContactTopic, string> = defineCopy(() => ({
+  implantacao: t`O que você quer resolver`,
+  consultoria: t`O que você quer resolver`,
+  empresa: t`O que você precisa`,
+}));
 
 interface ContactRequestFormProps {
   topic: ContactTopic;
@@ -25,6 +30,8 @@ interface ContactRequestFormProps {
 
 /** Formulário curto que vira lead na equipe do HNBCRM; cai para o e-mail se não puder enviar. */
 export function ContactRequestForm({ topic, onClose, submit = submitContactRequest }: ContactRequestFormProps) {
+  // `<a>` cru não passa pelo `basename` do roteador: em /es o link tem que carregar o prefixo.
+  const privacyHref = localizedPath("/privacidade", activeLocale());
   const [values, setValues] = useState({ name: "", email: "", phone: "", business: "", teamSize: "", need: "", trap: "" });
   const [state, setState] = useState<"idle" | "sending" | "done">("idle");
   const [failure, setFailure] = useState<Extract<ContactRequestResult, { ok: false }> | null>(null);
@@ -58,10 +65,10 @@ export function ContactRequestForm({ topic, onClose, submit = submitContactReque
   if (state === "done") {
     return (
       <div className="space-y-4" role="status">
-        <p className="text-text-primary">Recebemos seu pedido. Vamos responder por e-mail em breve.</p>
+        <p className="text-text-primary"><Trans>Recebemos seu pedido. Vamos responder por e-mail em breve.</Trans></p>
         {onClose && (
           <Button variant="secondary" size="lg" className="w-full" onClick={onClose}>
-            Fechar
+            <Trans>Fechar</Trans>
           </Button>
         )}
       </div>
@@ -72,24 +79,22 @@ export function ContactRequestForm({ topic, onClose, submit = submitContactReque
 
   return (
     <form onSubmit={onSubmit} className="space-y-3">
-      <Input label="Nome" name="name" autoComplete="name" required maxLength={80} value={values.name} onChange={set("name")} />
-      <Input label="E-mail" name="email" type="email" autoComplete="email" required maxLength={254} value={values.email} onChange={set("email")} />
-      <Input label="Telefone (opcional)" name="phone" type="tel" autoComplete="tel" maxLength={30} value={values.phone} onChange={set("phone")} />
-      <Input label="Seu negócio" name="business" maxLength={120} value={values.business} onChange={set("business")} />
-      <Input label="Tamanho da equipe" name="teamSize" maxLength={30} placeholder="Ex.: 5 pessoas" value={values.teamSize} onChange={set("teamSize")} />
+      <Input label={t`Nome`} name="name" autoComplete="name" required maxLength={80} value={values.name} onChange={set("name")} />
+      <Input label={t`E-mail`} name="email" type="email" autoComplete="email" required maxLength={254} value={values.email} onChange={set("email")} />
+      <Input label={t`Telefone (opcional)`} name="phone" type="tel" autoComplete="tel" maxLength={30} value={values.phone} onChange={set("phone")} />
+      <Input label={t`Seu negócio`} name="business" maxLength={120} value={values.business} onChange={set("business")} />
+      <Input label={t`Tamanho da equipe`} name="teamSize" maxLength={30} placeholder={t`Ex.: 5 pessoas`} value={values.teamSize} onChange={set("teamSize")} />
       <Textarea label={NEED_LABEL[topic]} name="need" required maxLength={1000} rows={4} value={values.need} onChange={set("need")} />
       <div aria-hidden="true" className="absolute -left-[9999px] h-0 w-0 overflow-hidden">
         <label>
-          Não preencha
+          <Trans>Não preencha</Trans>
           <input name="website" tabIndex={-1} autoComplete="off" value={values.trap} onChange={set("trap")} />
         </label>
       </div>
       <p className="text-xs text-text-muted">
-        Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a{" "}
-        <a href="/privacidade" className="text-brand-400 underline">
-          Política de Privacidade
-        </a>
-        .
+        <Trans>
+          Usamos estes dados só para entrarmos em contato sobre o seu pedido. Veja a <a href={privacyHref} className="text-brand-400 underline">Política de Privacidade</a>.
+        </Trans>
       </p>
       {failure && (
         <p role="alert" className="text-sm text-semantic-error">
@@ -98,11 +103,11 @@ export function ContactRequestForm({ topic, onClose, submit = submitContactReque
       )}
       {fallback && (
         <a href={contactHref(topic)} className="block text-sm font-medium text-brand-400 underline">
-          Enviar por e-mail
+          <Trans>Enviar por e-mail</Trans>
         </a>
       )}
       <Button type="submit" size="lg" className="w-full" loading={state === "sending"}>
-        Enviar pedido
+        <Trans>Enviar pedido</Trans>
       </Button>
     </form>
   );
@@ -124,7 +129,7 @@ export function ContactRequestButton({ topic, children, variant, size, className
       <Button type="button" variant={variant} size={size} className={className} onClick={() => setOpen(true)}>
         {children}
       </Button>
-      <Modal open={open} onClose={() => setOpen(false)} title="Falar com a gente">
+      <Modal open={open} onClose={() => setOpen(false)} title={t`Falar com a gente`}>
         <ContactRequestForm topic={topic} onClose={() => setOpen(false)} />
       </Modal>
     </>

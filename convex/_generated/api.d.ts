@@ -439,6 +439,7 @@ import type * as lib_translationOps from "../lib/translationOps.js";
 import type * as lib_translationText from "../lib/translationText.js";
 import type * as lib_trialExtension from "../lib/trialExtension.js";
 import type * as lib_tts from "../lib/tts.js";
+import type * as lib_uiLocale from "../lib/uiLocale.js";
 import type * as lib_uiTheme from "../lib/uiTheme.js";
 import type * as lib_unreadFields from "../lib/unreadFields.js";
 import type * as lib_untrustedText from "../lib/untrustedText.js";
@@ -1017,6 +1018,7 @@ declare const fullApi: ApiFromModules<{
   "lib/translationText": typeof lib_translationText;
   "lib/trialExtension": typeof lib_trialExtension;
   "lib/tts": typeof lib_tts;
+  "lib/uiLocale": typeof lib_uiLocale;
   "lib/uiTheme": typeof lib_uiTheme;
   "lib/unreadFields": typeof lib_unreadFields;
   "lib/untrustedText": typeof lib_untrustedText;

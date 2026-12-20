@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { TAB_ROUTES } from "./routes";
 import { wizardStepHref, type WizardStepId } from "./onboardingWizard";
 
@@ -62,12 +63,12 @@ export function checklistAction(item: ChecklistItemInput): ChecklistAction | nul
   switch (item.target) {
     case "wizard":
       return item.step
-        ? { to: wizardStepHref(item.step as WizardStepId), label: item.skipped ? "Retomar" : "Fazer agora" }
+        ? { to: wizardStepHref(item.step as WizardStepId), label: item.skipped ? t`Retomar` : t`Fazer agora` }
         : null;
     case "settings_ai":
-      return { to: `${TAB_ROUTES.settings}?secao=ai-features`, label: "Abrir" };
+      return { to: `${TAB_ROUTES.settings}?secao=ai-features`, label: t`Abrir` };
     case "inbox":
-      return { to: TAB_ROUTES.inbox, label: "Ver conversas" };
+      return { to: TAB_ROUTES.inbox, label: t`Ver conversas` };
     default:
       return null;
   }

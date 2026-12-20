@@ -7,6 +7,7 @@
  * canal. `translatedText` é sempre a versão na língua da equipe e o estado vive
  * em `metadata.translation`.
  */
+import { t as tr } from "@lingui/core/macro";
 import {
   DEFAULT_TEAM_LANGUAGE,
   LANGUAGES,
@@ -176,9 +177,10 @@ export function languageChipLabel(
 ): { short: string; full: string; tone: "active" | "off" } | null {
   if (!state.eligible) return null;
   if (state.mode === "off") {
+    const nomeEquipe = languageDisplayName(teamLanguage);
     return {
-      short: "Sem tradução",
-      full: `Enviar em: ${languageDisplayName(teamLanguage)} (sem tradução)`,
+      short: tr`Sem tradução`,
+      full: tr`Enviar em: ${nomeEquipe} (sem tradução)`,
       tone: "off",
     };
   }
@@ -187,9 +189,10 @@ export function languageChipLabel(
   if (!state.foreign && state.mode !== "manual") return null;
   const fixed = state.mode === "manual";
   const name = languageDisplayName(state.lang);
+  const codigo = shortLanguageCode(state.lang);
   return {
-    short: `${shortLanguageCode(state.lang)} · ${fixed ? "fixo" : "auto"}`,
-    full: `Enviar em: ${name} (${fixed ? "fixo" : "auto"})`,
+    short: fixed ? tr`${codigo} · fixo` : tr`${codigo} · auto`,
+    full: fixed ? tr`Enviar em: ${name} (fixo)` : tr`Enviar em: ${name} (auto)`,
     tone: state.foreign ? "active" : "off",
   };
 }
@@ -297,6 +300,7 @@ export function translationView(message: TranslatableMessage, ctx: TranslationVi
     if (meta.status === "done" && message.translatedText) {
       const team = teamLanguageLabel(meta.sourceLang);
       const target = languageDisplayName(meta.targetLang);
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       const prefix = `${team} → ${target}`;
       return {
         kind: "translated",
@@ -305,10 +309,10 @@ export function translationView(message: TranslatableMessage, ctx: TranslationVi
         secondary: message.translatedText,
         primaryLang: meta.targetLang,
         secondaryLang: meta.sourceLang,
-        label: `${prefix} · ${meta.edited ? "Tradução editada por você" : "Você escreveu"}`,
-        showSecondaryLabel: "Ver",
-        secondaryLabel: `${prefix} · Você escreveu`,
-        showPrimaryLabel: "Ver o que foi enviado",
+        label: meta.edited ? tr`${prefix} · Tradução editada por você` : tr`${prefix} · Você escreveu`,
+        showSecondaryLabel: tr`Ver`,
+        secondaryLabel: tr`${prefix} · Você escreveu`,
+        showPrimaryLabel: tr`Ver o que foi enviado`,
       };
     }
     return NONE;
@@ -328,14 +332,16 @@ export function translationView(message: TranslatableMessage, ctx: TranslationVi
       secondary: message.translatedText,
       primaryLang: meta.sourceLang,
       secondaryLang: meta.targetLang,
-      label: "Resposta da IA",
-      showSecondaryLabel: `Ver em ${team}`,
-      secondaryLabel: `Resposta da IA em ${team}`,
-      showPrimaryLabel: "Ver o que foi enviado",
+      label: tr`Resposta da IA`,
+      showSecondaryLabel: tr`Ver em ${team}`,
+      secondaryLabel: tr`Resposta da IA em ${team}`,
+      showPrimaryLabel: tr`Ver o que foi enviado`,
     };
   }
 
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const prefix = `${languageDisplayName(meta.sourceLang)} → ${teamLanguageLabel(meta.targetLang)}`;
+  const origem = languageDisplayName(meta.sourceLang, { lower: true });
   return {
     kind: "translated",
     role: "inbound",
@@ -344,9 +350,9 @@ export function translationView(message: TranslatableMessage, ctx: TranslationVi
     primaryLang: meta.targetLang,
     secondaryLang: meta.sourceLang,
     label: prefix,
-    showSecondaryLabel: "Ver original",
-    secondaryLabel: `Original (${languageDisplayName(meta.sourceLang, { lower: true })})`,
-    showPrimaryLabel: "Ver tradução",
+    showSecondaryLabel: tr`Ver original`,
+    secondaryLabel: tr`Original (${origem})`,
+    showPrimaryLabel: tr`Ver tradução`,
   };
 }
 
@@ -493,5 +499,6 @@ export function uncertainLanguageOffer(
 }
 
 export function uncertainLanguageLabel(lang: string): string {
-  return `Idioma incerto · Traduzir como ${languageDisplayName(lang, { lower: true })}?`;
+  const idioma = languageDisplayName(lang, { lower: true });
+  return tr`Idioma incerto · Traduzir como ${idioma}?`;
 }

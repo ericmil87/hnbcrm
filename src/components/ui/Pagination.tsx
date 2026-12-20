@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
@@ -29,14 +31,14 @@ export function Pagination({
   return (
     <nav
       role="navigation"
-      aria-label="Paginação"
+      aria-label={t`Paginação`}
       className={cn(
         "flex flex-col sm:flex-row items-center justify-between gap-2 py-3 px-4",
         className
       )}
     >
       <span className="text-xs text-text-muted order-2 sm:order-1">
-        Exibindo {start}–{end} de {total} registros
+        <Trans>Exibindo {start}–{end} de {total} registros</Trans>
       </span>
 
       <div className="flex items-center gap-2 order-1 sm:order-2">
@@ -45,10 +47,10 @@ export function Pagination({
           size="sm"
           disabled={!hasPrev}
           onClick={() => onPageChange(page - 1)}
-          aria-label="Página anterior"
+          aria-label={t`Página anterior`}
         >
           <ChevronLeft size={16} />
-          <span className="hidden sm:inline ml-1">Anterior</span>
+          <span className="hidden sm:inline ml-1"><Trans>Anterior</Trans></span>
         </Button>
 
         <span className="text-sm text-text-secondary font-medium tabular-nums min-w-[3rem] text-center">
@@ -60,9 +62,9 @@ export function Pagination({
           size="sm"
           disabled={!hasNext}
           onClick={() => onPageChange(page + 1)}
-          aria-label="Próxima página"
+          aria-label={t`Próxima página`}
         >
-          <span className="hidden sm:inline mr-1">Próximo</span>
+          <span className="hidden sm:inline mr-1"><Trans>Próximo</Trans></span>
           <ChevronRight size={16} />
         </Button>
       </div>

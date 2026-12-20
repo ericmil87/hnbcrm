@@ -3,6 +3,9 @@
  * depois do teste do atendente e disponíveis depois pelo menu de ajuda.
  * Só conteúdo (sem Convex): os textos das bolhas são exemplos inventados.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type TutorialSide = "customer" | "team" | "ai" | "copilot";
 
 export interface TutorialBubble {
@@ -19,50 +22,60 @@ export interface TutorialCardData {
   scene: readonly [TutorialBubble, TutorialBubble];
 }
 
-export const TUTORIAL_CARDS: readonly TutorialCardData[] = [
+export const TUTORIAL_CARDS: readonly TutorialCardData[] = defineCopy(() => [
   {
     id: "traducao",
-    title: "Clientes de outros idiomas",
-    body: "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele.",
+    title: t`Clientes de outros idiomas`,
+    body: t`Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele.`,
     scene: [
-      { from: "customer", label: "Cliente", text: "Hola, ¿tienen lugar para el sábado?" },
-      { from: "team", label: "Você vê", text: "Olá, vocês têm vaga para sábado?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "customer", label: t`Cliente`, text: "Hola, ¿tienen lugar para el sábado?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "team", label: t`Você vê`, text: "Olá, vocês têm vaga para sábado?" },
     ],
   },
   {
     id: "audio_imagem",
-    title: "Áudio e imagem",
-    body: "O atendente entende nota de voz (transcrita) e lê imagens, como um comprovante. Isso depende de a IA estar ativa.",
+    title: t`Áudio e imagem`,
+    body: t`O atendente entende nota de voz (transcrita) e lê imagens, como um comprovante. Isso depende de a IA estar ativa.`,
     scene: [
-      { from: "customer", label: "Cliente", text: "Nota de voz: queria saber o preço do plano." },
-      { from: "ai", label: "Atendente IA", text: "Entendi o seu áudio: você quer o preço do plano. Posso explicar as opções?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "customer", label: t`Cliente`, text: "Nota de voz: queria saber o preço do plano." },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "ai", label: t`Atendente IA`, text: "Entendi o seu áudio: você quer o preço do plano. Posso explicar as opções?" },
     ],
   },
   {
     id: "pedido_de_ajuda",
-    title: "Pedido de ajuda à equipe",
-    body: "Quando o assunto é delicado ou o cliente pede uma pessoa, o atendente chama a sua equipe. A conversa aparece em Requer atenção, com um resumo.",
+    title: t`Pedido de ajuda à equipe`,
+    body: t`Quando o assunto é delicado ou o cliente pede uma pessoa, o atendente chama a sua equipe. A conversa aparece em Requer atenção, com um resumo.`,
     scene: [
-      { from: "customer", label: "Cliente", text: "Prefiro falar com uma pessoa, o meu caso é diferente." },
-      { from: "ai", label: "Atendente IA", text: "Claro. Vou chamar a nossa equipe e já passo o resumo da conversa." },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "customer", label: t`Cliente`, text: "Prefiro falar com uma pessoa, o meu caso é diferente." },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "ai", label: t`Atendente IA`, text: "Claro. Vou chamar a nossa equipe e já passo o resumo da conversa." },
     ],
   },
   {
     id: "copiloto",
-    title: "Copiloto: pergunte em vez de procurar",
-    body: "O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação.",
+    title: t`Copiloto: pergunte em vez de procurar`,
+    body: t`O Copiloto responde sobre os seus dados e prepara ações. Antes de mudar algo, ele mostra o que vai fazer e espera a sua confirmação.`,
     scene: [
-      { from: "team", label: "Você", text: "Quais clientes estão sem resposta há 3 dias?" },
-      { from: "copilot", label: "Copiloto", text: "Encontrei 4. Quer que eu crie uma tarefa de retorno para cada um?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "team", label: t`Você`, text: "Quais clientes estão sem resposta há 3 dias?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "copilot", label: t`Copiloto`, text: "Encontrei 4. Quer que eu crie uma tarefa de retorno para cada um?" },
     ],
   },
   {
     id: "aviso_celular",
-    title: "Aviso no celular",
-    body: "Instale o HNBCRM no celular (adicionar à tela inicial) e ligue os avisos: você fica sabendo quando um cliente escreve ou pede ajuda.",
+    title: t`Aviso no celular`,
+    body: t`Instale o HNBCRM no celular (adicionar à tela inicial) e ligue os avisos: você fica sabendo quando um cliente escreve ou pede ajuda.`,
     scene: [
-      { from: "customer", label: "Cliente", text: "Oi, o comprovante chegou aí?" },
-      { from: "team", label: "Aviso no celular", text: "Nova mensagem de um cliente no HNBCRM." },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "customer", label: t`Cliente`, text: "Oi, o comprovante chegou aí?" },
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+      { from: "team", label: t`Aviso no celular`, text: "Nova mensagem de um cliente no HNBCRM." },
     ],
   },
-];
+]);

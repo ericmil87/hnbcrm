@@ -2,6 +2,8 @@
 // e a preferência de "detalhes" recolhidos no celular. Testadas em
 // `conversationHeader.test.ts`.
 
+import { t } from "@lingui/core/macro";
+
 export type HeaderSubtitleTone = "typing" | "attention" | "ai" | "muted";
 
 export interface HeaderSubtitle {
@@ -32,20 +34,20 @@ export interface HeaderSubtitleInput {
  */
 export function headerSubtitle(input: HeaderSubtitleInput): HeaderSubtitle | null {
   if (input.typing) {
-    return { text: input.isGroup ? "alguém está digitando…" : "digitando…", tone: "typing" };
+    return { text: input.isGroup ? t`alguém está digitando…` : t`digitando…`, tone: "typing" };
   }
-  if (input.handoffPending) return { text: "A IA pediu ajuda", tone: "attention" };
-  if (input.botSuspected && !input.isGroup) return { text: "Parece um robô", tone: "attention" };
+  if (input.handoffPending) return { text: t`A IA pediu ajuda`, tone: "attention" };
+  if (input.botSuspected && !input.isGroup) return { text: t`Parece um robô`, tone: "attention" };
   if (input.aiProcessing && !input.isGroup) {
-    return { text: input.aiClassify ? "IA classificando…" : "IA preparando resposta…", tone: "ai" };
+    return { text: input.aiClassify ? t`IA classificando…` : t`IA preparando resposta…`, tone: "ai" };
   }
-  if (input.aiWaiting && !input.isGroup) return { text: "IA em espera", tone: "attention" };
+  if (input.aiWaiting && !input.isGroup) return { text: t`IA em espera`, tone: "attention" };
   if (input.isGroup) {
     const n = input.participantsCount;
-    return { text: n === 1 ? "1 participante" : `${n} participantes`, tone: "muted" };
+    return { text: n === 1 ? t`1 participante` : t`${n} participantes`, tone: "muted" };
   }
   const { board, stage } = input.funnel ?? {};
-  if (board && stage) return { text: `${board} → ${stage}`, tone: "muted" };
+  if (board && stage) return { text: t`${board} → ${stage}`, tone: "muted" };
   if (stage) return { text: stage, tone: "muted" };
   return null;
 }

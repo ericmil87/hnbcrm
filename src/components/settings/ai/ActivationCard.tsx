@@ -11,8 +11,10 @@ import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { AiStatus } from "./aiTypes";
 import { AiLgpdParagraphs } from "./AiLgpdParagraphs";
-import { AI_LGPD_ACK_LABEL } from "@/lib/aiLgpdText";
+import { aiLgpdAckLabel } from "@/lib/aiLgpdText";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // ── Ativação (master switch + gate LGPD) ──
 
@@ -37,9 +39,9 @@ export function ActivationCard({
     try {
       await setAiEnabled({ organizationId, enabled: !status.enabled });
       track(status.enabled ? "ai_disabled" : "ai_enabled");
-      toast.success(status.enabled ? "IA desativada" : "IA ativada");
+      toast.success(status.enabled ? t`IA desativada` : t`IA ativada`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível alterar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível alterar.`);
     } finally {
       setBusy(false);
     }
@@ -50,10 +52,10 @@ export function ActivationCard({
     try {
       await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
       track("ai_enabled");
-      toast.success("IA ativada");
+      toast.success(t`IA ativada`);
       setShowAckModal(false);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível ativar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível ativar.`);
     } finally {
       setBusy(false);
     }
@@ -68,46 +70,46 @@ export function ActivationCard({
           </div>
           <div className="min-w-0">
             <div className="flex items-center gap-2 flex-wrap">
-              <h3 className="text-lg font-semibold text-text-primary">Inteligência artificial</h3>
+              <h3 className="text-lg font-semibold text-text-primary"><Trans>Inteligência artificial</Trans></h3>
               <Badge variant={status.active ? "success" : "default"}>
-                {status.active ? "Ativa" : "Desativada"}
+                {status.active ? <Trans>Ativa</Trans> : <Trans>Desativada</Trans>}
               </Badge>
             </div>
             <p className="text-sm text-text-secondary mt-1">
-              Copiloto (assistente da sua equipe) e Atendente IA no WhatsApp (responde
-              clientes e chama a equipe quando precisa). Tudo opcional: nada roda sem ativar aqui.
+              <Trans>Copiloto (assistente da sua equipe) e Atendente IA no WhatsApp (responde
+              clientes e chama a equipe quando precisa). Tudo opcional: nada roda sem ativar aqui.</Trans>
             </p>
             {status.lgpdAckDone && (
               <p className="flex items-center gap-1.5 text-xs text-text-muted mt-2">
                 <ShieldCheck size={14} className="text-semantic-success" />
-                Reconhecimento LGPD registrado
+                <Trans>Reconhecimento LGPD registrado</Trans>
               </p>
             )}
           </div>
         </div>
         <Button onClick={() => void handleToggle()} disabled={busy} variant={status.enabled ? "secondary" : "primary"}>
-          {status.enabled ? "Desativar" : "Ativar IA"}
+          {status.enabled ? <Trans>Desativar</Trans> : <Trans>Ativar IA</Trans>}
         </Button>
       </div>
 
-      <Modal open={showAckModal} onClose={() => setShowAckModal(false)} title="Ativar IA — LGPD">
+      <Modal open={showAckModal} onClose={() => setShowAckModal(false)} title={t`Ativar IA — LGPD`}>
         <div className="space-y-4">
           <AiLgpdParagraphs />
           <Checkbox
             checked={ackChecked}
             onChange={(e) => setAckChecked(e.target.checked)}
-            label={AI_LGPD_ACK_LABEL}
+            label={aiLgpdAckLabel()}
           />
           <div className="flex gap-2 pt-2">
             <Button variant="secondary" onClick={() => setShowAckModal(false)} className="flex-1">
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button
               onClick={() => void handleActivateWithAck()}
               disabled={!ackChecked || busy}
               className="flex-1"
             >
-              Ativar IA
+              <Trans>Ativar IA</Trans>
             </Button>
           </div>
         </div>

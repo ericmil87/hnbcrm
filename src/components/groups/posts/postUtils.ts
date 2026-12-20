@@ -12,16 +12,18 @@ import {
   nextRunAt,
 } from "../../../../convex/lib/groupPostSchedule";
 import { buildPostVars } from "../../../../convex/lib/groupPostCore";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t as tr } from "@lingui/core/macro";
 import type { GroupPostContent, GroupPostSchedule, GroupPostStatus } from "./types";
 
 export type BadgeVariant = "default" | "brand" | "success" | "error" | "warning" | "info";
 
-export const POST_STATUS_LABELS: Record<GroupPostStatus, string> = {
-  draft: "Rascunho",
-  active: "Ativa",
-  paused: "Pausada",
-  ended: "Encerrada",
-};
+export const POST_STATUS_LABELS: Record<GroupPostStatus, string> = defineCopy(() => ({
+  draft: tr`Rascunho`,
+  active: tr`Ativa`,
+  paused: tr`Pausada`,
+  ended: tr`Encerrada`,
+}));
 
 export const POST_STATUS_VARIANT: Record<GroupPostStatus, BadgeVariant> = {
   draft: "default",
@@ -31,6 +33,7 @@ export const POST_STATUS_VARIANT: Record<GroupPostStatus, BadgeVariant> = {
 };
 
 /** 1 = segunda … 7 = domingo, a mesma numeração do schedule. */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
 export const WEEKDAYS: { value: number; short: string; long: string }[] = [
   { value: 1, short: "Seg", long: "segunda" },
   { value: 2, short: "Ter", long: "terça" },
@@ -40,12 +43,13 @@ export const WEEKDAYS: { value: number; short: string; long: string }[] = [
   { value: 6, short: "Sáb", long: "sábado" },
   { value: 7, short: "Dom", long: "domingo" },
 ];
+/* eslint-enable lingui/no-unlocalized-strings */
 
-export const DAY_PRESETS: { label: string; days: number[] }[] = [
-  { label: "Todos os dias", days: [1, 2, 3, 4, 5, 6, 7] },
-  { label: "Dias úteis", days: [1, 2, 3, 4, 5] },
-  { label: "Fim de semana", days: [6, 7] },
-];
+export const DAY_PRESETS: { label: string; days: number[] }[] = defineCopy(() => [
+  { label: tr`Todos os dias`, days: [1, 2, 3, 4, 5, 6, 7] },
+  { label: tr`Dias úteis`, days: [1, 2, 3, 4, 5] },
+  { label: tr`Fim de semana`, days: [6, 7] },
+]);
 
 /**
  * Fusos oferecidos no seletor. Lista curta de propósito: `Intl.supportedValuesOf`
@@ -117,6 +121,7 @@ export function formatShortDateTime(ts: number | undefined | null, timezone?: st
 }
 
 /** "em 3 h 10 min" / "em 12 min" / "atrasado há 5 min". */
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
 export function untilText(target: number | undefined | null, now: number): string {
   if (!target) return "—";
   const diff = target - now;
@@ -139,6 +144,7 @@ export function untilText(target: number | undefined | null, now: number): strin
             })();
   return late ? `atrasado há ${body}` : `em ${body}`;
 }
+/* eslint-enable lingui/no-unlocalized-strings */
 
 /** Contagem regressiva curta para o card de aprovação: "1:59:02" / "12:04". */
 export function countdown(target: number, now: number): string {
@@ -156,12 +162,12 @@ export function countdown(target: number, now: number): string {
 /** `describeSchedule` do backend, tolerante a rascunho ainda incompleto. */
 export function scheduleSummary(schedule: GroupPostSchedule): string {
   if (schedule.days.length === 0 || schedule.times.length === 0) {
-    return "Escolha ao menos um dia e um horário";
+    return tr`Escolha ao menos um dia e um horário`;
   }
   try {
     return describeSchedule(schedule);
   } catch {
-    return "Agenda inválida";
+    return tr`Agenda inválida`;
   }
 }
 
@@ -226,10 +232,18 @@ export function previewVars(groupName: string, at: number, timezone: string): Re
 export function contentSummary(content: GroupPostContent): string {
   if (content.kind === "ai") {
     const ai = content.ai;
-    const approval = ai?.requiresApproval === false ? "sem aprovação" : "com aprovação";
-    return `Gerada por IA · ${approval}`;
+    return ai?.requiresApproval === false
+      ? tr`Gerada por IA · sem aprovação`
+      : tr`Gerada por IA · com aprovação`;
   }
   const items = content.library?.items.length ?? 0;
-  const order = content.library?.order === "random" ? "aleatória" : "em sequência";
-  return `Biblioteca · ${items} mensagem${items === 1 ? "" : "s"} ${order}`;
+  const random = content.library?.order === "random";
+  if (items === 1) {
+    return random
+      ? tr`Biblioteca · ${items} mensagem aleatória`
+      : tr`Biblioteca · ${items} mensagem em sequência`;
+  }
+  return random
+    ? tr`Biblioteca · ${items} mensagens aleatória`
+    : tr`Biblioteca · ${items} mensagens em sequência`;
 }

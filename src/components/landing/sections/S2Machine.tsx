@@ -19,20 +19,20 @@ import {
 import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import {
-  MACHINE_BADGE,
-  MACHINE_CAPTION,
+  machineBadge,
+  machineCaption,
   MACHINE_CHAPTERS,
-  MACHINE_DESCRIPTION,
-  MACHINE_EYEBROW,
+  machineDescription,
+  machineEyebrow,
   MACHINE_FUNNEL_CARDS,
   MACHINE_FUNNEL_COLUMNS,
-  MACHINE_LABEL,
+  machineLabel,
   MACHINE_PANELS,
   MACHINE_STEPS,
-  MACHINE_SUBTITLE,
+  machineSubtitle,
   MACHINE_TEXT,
-  MACHINE_TITLE,
-  MACHINE_TRANSCRIPT,
+  machineTitle,
+  machineTranscript,
 } from "./S2MachineCopy";
 
 const T = MACHINE_TEXT;
@@ -126,7 +126,7 @@ function ConversationPanel({ scene, view }: { scene: SceneLoopState; view: Scene
             duration={T.audioDuration}
             time="23:14"
             playing={view.playingAudio}
-            transcript={scene.reached("transcricao") ? MACHINE_TRANSCRIPT : undefined}
+            transcript={scene.reached("transcricao") ? machineTranscript() : undefined}
             enter
             // Largura já reservada para a transcrição: a bolha não alarga quando ela chega.
             className="[&>div]:w-[85%]"
@@ -286,20 +286,20 @@ export function S2Machine() {
   return (
     <LandingSection
       id={LANDING_ANCHORS.machine}
-      eyebrow={MACHINE_EYEBROW}
-      title={MACHINE_TITLE}
-      subtitle={MACHINE_SUBTITLE}
+      eyebrow={machineEyebrow()}
+      title={machineTitle()}
+      subtitle={machineSubtitle()}
       tone="raised"
     >
       <SceneLoop
         steps={MACHINE_STEPS}
-        label={MACHINE_LABEL}
-        description={MACHINE_DESCRIPTION}
+        label={machineLabel()}
+        description={machineDescription()}
         renderControl={false}
         header={(scene) => (
           <div data-scene-header="" className="mb-4 flex flex-wrap items-center gap-x-6 gap-y-2">
             <Badge variant="default" className="order-1">
-              {MACHINE_BADGE}
+              {machineBadge()}
             </Badge>
             <SceneSteps
               items={MACHINE_CHAPTERS}
@@ -336,7 +336,7 @@ export function S2Machine() {
           );
         }}
       </SceneLoop>
-      <p className="mt-4 max-w-2xl text-caption text-text-muted">{MACHINE_CAPTION}</p>
+      <p className="mt-4 max-w-2xl text-caption text-text-muted">{machineCaption()}</p>
     </LandingSection>
   );
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { AlertTriangle, Bot, Check, Copy, MailWarning, UserCheck, UserPlus } from "lucide-react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 
 export type InviteOutcomeKind =
@@ -33,11 +35,11 @@ export function summarizeInviteOutcomes(outcomes: InviteOutcome[]): string {
   const ais = count(["ai"]);
   const already = count(["already_member"]);
   const failed = count(["failed"]);
-  if (created) parts.push(`${created} convite${created > 1 ? "s" : ""} criado${created > 1 ? "s" : ""}`);
-  if (added) parts.push(`${added} pessoa${added > 1 ? "s" : ""} com conta adicionada${added > 1 ? "s" : ""}`);
-  if (ais) parts.push(`${ais} agente${ais > 1 ? "s" : ""} IA criado${ais > 1 ? "s" : ""}`);
-  if (already) parts.push(`${already} já era${already > 1 ? "m" : ""} membro${already > 1 ? "s" : ""}`);
-  if (failed) parts.push(`${failed} falha${failed > 1 ? "s" : ""}`);
+  if (created) parts.push(created > 1 ? t`${created} convites criados` : t`${created} convite criado`);
+  if (added) parts.push(added > 1 ? t`${added} pessoas com conta adicionadas` : t`${added} pessoa com conta adicionada`);
+  if (ais) parts.push(ais > 1 ? t`${ais} agentes IA criados` : t`${ais} agente IA criado`);
+  if (already) parts.push(already > 1 ? t`${already} já eram membros` : t`${already} já era membro`);
+  if (failed) parts.push(failed > 1 ? t`${failed} falhas` : t`${failed} falha`);
   return parts.join(" · ");
 }
 
@@ -46,14 +48,14 @@ export function WizardInviteResults({ outcomes }: { outcomes: InviteOutcome[] })
   const hasPasswords = outcomes.some((o) => o.tempPassword);
 
   return (
-    <section aria-label="Resultado dos convites" className="mt-8 space-y-3">
-      <h3 className="text-sm font-semibold text-text-primary">Convites da equipe</h3>
+    <section aria-label={t`Resultado dos convites`} className="mt-8 space-y-3">
+      <h3 className="text-sm font-semibold text-text-primary"><Trans>Convites da equipe</Trans></h3>
       {hasPasswords && (
         <div className="flex gap-3 bg-semantic-warning/10 border border-semantic-warning/30 rounded-lg p-3">
           <AlertTriangle size={18} className="shrink-0 text-semantic-warning mt-0.5" />
           <p className="text-sm text-text-primary leading-relaxed">
-            Copie as senhas temporárias agora — elas não serão exibidas de novo. Cada pessoa troca a
-            senha no primeiro acesso.
+            <Trans>Copie as senhas temporárias agora — elas não serão exibidas de novo. Cada pessoa troca a
+            senha no primeiro acesso.</Trans>
           </p>
         </div>
       )}
@@ -74,14 +76,15 @@ function InviteOutcomeRow({ outcome }: { outcome: InviteOutcome }) {
     try {
       await navigator.clipboard.writeText(outcome.tempPassword);
       setCopied(true);
-      toast.success("Senha copiada");
+      toast.success(t`Senha copiada`);
       setTimeout(() => setCopied(false), 2000);
     } catch {
-      toast.error("Não foi possível copiar. Selecione a senha e copie manualmente.");
+      toast.error(t`Não foi possível copiar. Selecione a senha e copie manualmente.`);
     }
   };
 
   const { icon: Icon, tone, text } = describe(outcome);
+  const nomeConvidado = outcome.name;
 
   return (
     <li className="bg-surface-raised border border-border rounded-card p-3 space-y-2">
@@ -105,7 +108,7 @@ function InviteOutcomeRow({ outcome }: { outcome: InviteOutcome }) {
             type="button"
             onClick={handleCopy}
             className="flex items-center justify-center h-11 w-11 shrink-0 rounded-lg text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
-            aria-label={`Copiar senha temporária de ${outcome.name}`}
+            aria-label={t`Copiar senha temporária de ${nomeConvidado}`}
           >
             {copied ? <Check size={16} className="text-semantic-success" /> : <Copy size={16} />}
           </button>
@@ -115,7 +118,7 @@ function InviteOutcomeRow({ outcome }: { outcome: InviteOutcome }) {
       {outcome.tempPassword && outcome.emailSent === false && (
         <p className="flex items-start gap-2 text-xs text-semantic-warning">
           <MailWarning size={14} className="shrink-0 mt-0.5" />
-          O e-mail de convite não foi enviado — mande a senha por outro canal.
+          <Trans>O e-mail de convite não foi enviado — mande a senha por outro canal.</Trans>
         </p>
       )}
     </li>
@@ -123,6 +126,7 @@ function InviteOutcomeRow({ outcome }: { outcome: InviteOutcome }) {
 }
 
 function describe(o: InviteOutcome) {
+  const erro = o.error;
   const ok = { bg: "bg-semantic-success/10", fg: "text-semantic-success" };
   switch (o.kind) {
     case "new":
@@ -130,44 +134,44 @@ function describe(o: InviteOutcome) {
         icon: UserPlus,
         tone: ok,
         text: o.emailSent
-          ? "Conta criada. Enviamos o convite com a senha temporária por e-mail."
-          : "Conta criada com a senha temporária abaixo.",
+          ? t`Conta criada. Enviamos o convite com a senha temporária por e-mail.`
+          : t`Conta criada com a senha temporária abaixo.`,
       };
     case "existing":
       return {
         icon: UserCheck,
         tone: ok,
         text: o.pendingPasswordChange
-          ? `Já tinha conta, mas ainda não trocou a senha temporária.${
-              o.emailSent ? " Avisamos por e-mail." : " O e-mail de aviso não saiu — avise por outro canal."
-            }`
+          ? o.emailSent
+            ? t`Já tinha conta, mas ainda não trocou a senha temporária. Avisamos por e-mail.`
+            : t`Já tinha conta, mas ainda não trocou a senha temporária. O e-mail de aviso não saiu — avise por outro canal.`
           : o.emailSent
-            ? "Já tinha conta: entrou na organização com a senha de sempre. Avisamos por e-mail."
-            : "Já tinha conta: entrou na organização com a senha de sempre. O e-mail de aviso não saiu — avise por outro canal.",
+            ? t`Já tinha conta: entrou na organização com a senha de sempre. Avisamos por e-mail.`
+            : t`Já tinha conta: entrou na organização com a senha de sempre. O e-mail de aviso não saiu — avise por outro canal.`,
       };
     case "reactivated":
       return {
         icon: UserCheck,
         tone: ok,
-        text: "Já tinha sido membro: o acesso foi reativado.",
+        text: t`Já tinha sido membro: o acesso foi reativado.`,
       };
     case "already_member":
       return {
         icon: UserCheck,
         tone: { bg: "bg-surface-overlay", fg: "text-text-muted" },
-        text: "Já era membro desta organização.",
+        text: t`Já era membro desta organização.`,
       };
     case "ai":
       return {
         icon: Bot,
         tone: { bg: "bg-semantic-warning/10", fg: "text-semantic-warning" },
-        text: "Agente de IA criado. Gere a chave de integração em Configurações quando for usar.",
+        text: t`Agente de IA criado. Gere a chave de integração em Configurações quando for usar.`,
       };
     case "failed":
       return {
         icon: AlertTriangle,
         tone: { bg: "bg-semantic-error/10", fg: "text-semantic-error" },
-        text: o.error ? `Não foi possível convidar: ${o.error}` : "Não foi possível convidar.",
+        text: erro ? t`Não foi possível convidar: ${erro}` : t`Não foi possível convidar.`,
       };
   }
 }

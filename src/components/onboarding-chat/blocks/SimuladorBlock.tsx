@@ -5,6 +5,8 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AttendantSimulator } from "@/components/ai/AttendantSimulator";
 import { Button } from "@/components/ui/Button";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { pickEditableAttendant } from "@/lib/attendantConfig";
 import { plainModelText } from "@/lib/onboardingChat";
 import { simulatorReason } from "@/lib/onboardingApplyView";
@@ -47,18 +49,19 @@ export function SimuladorView({
   simulator,
   tutorial,
 }: SimuladorViewProps) {
+  const atendente = VOCAB.attendant.name;
   return (
     <>
-      <BlockCard title={`Teste o seu ${VOCAB.attendant.name}`} icon={FlaskConical} note={compact ? undefined : note}>
+      <BlockCard title={t`Teste o seu ${atendente}`} icon={FlaskConical} note={compact ? undefined : note}>
         {!available && reason === "ai_inactive" && (
           <div className="space-y-2">
             <p className="text-text-secondary">
-              O teste usa a IA da sua organização, e ela ainda não está ativa. Dê o aceite de IA e eu libero a conversa de teste.
+              <Trans>O teste usa a IA da sua organização, e ela ainda não está ativa. Dê o aceite de IA e eu libero a conversa de teste.</Trans>
             </p>
             {onAskAccept && (
               <Button size="sm" variant="secondary" disabled={actionsDisabled} onClick={onAskAccept}>
                 <ShieldCheck className="size-3.5" aria-hidden="true" />
-                Ir para o aceite de IA
+                <Trans>Ir para o aceite de IA</Trans>
               </Button>
             )}
           </div>
@@ -66,21 +69,21 @@ export function SimuladorView({
         {!available && reason === "not_applied" && (
           <div className="space-y-2">
             <p className="text-text-secondary">
-              Para testar, primeiro monte a operação: o teste conversa com o atendente que ela cria.
+              <Trans>Para testar, primeiro monte a operação: o teste conversa com o atendente que ela cria.</Trans>
             </p>
             {onAskApply && (
               <Button size="sm" variant="secondary" disabled={actionsDisabled} onClick={onAskApply}>
-                Ir para montar a operação
+                <Trans>Ir para montar a operação</Trans>
               </Button>
             )}
           </div>
         )}
         {available && missingAttendant && (
-          <p className="text-text-secondary">Não encontrei o atendente ainda. Monte a operação e tente de novo.</p>
+          <p className="text-text-secondary"><Trans>Não encontrei o atendente ainda. Monte a operação e tente de novo.</Trans></p>
         )}
         {available && !missingAttendant && (
           <div className="space-y-2">
-            <p className="text-text-secondary">Fale como se fosse um cliente. Nada aqui chega a uma pessoa de verdade.</p>
+            <p className="text-text-secondary"><Trans>Fale como se fosse um cliente. Nada aqui chega a uma pessoa de verdade.</Trans></p>
             {simulator}
           </div>
         )}
@@ -113,7 +116,9 @@ export function SimuladorBlock({ block, ctx }: BlockProps<"simulador">) {
       note={block.note}
       compact={ctx.compact}
       missingAttendant={available && attendants !== undefined && !attendant}
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
       onAskAccept={() => ctx.sendText("Quero dar o aceite de IA para testar o atendente.")}
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
       onAskApply={() => ctx.sendText("Quero montar a minha operação.")}
       actionsDisabled={ctx.busy}
       simulator={

@@ -12,6 +12,8 @@
  *   com 400/401/403/429; dentro do stream, como evento `error`.
  * - Nada aqui reconecta sozinho: um turno que falhou só é repetido por ação da pessoa.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type OnboardingErrorCode =
   | "invalid_input"
@@ -90,18 +92,18 @@ const KNOWN_CODES: readonly OnboardingErrorCode[] = [
   "error",
 ];
 
-const FALLBACK_MESSAGE: Record<OnboardingErrorCode, string> = {
-  invalid_input: "Não consegui entender essa mensagem. Confira e tente de novo.",
-  forbidden: "Só quem administra a organização pode montar a operação por aqui.",
-  email_unverified: "Confirme o código enviado ao seu e-mail para liberar o envio de site, arquivos e áudio.",
-  notice_required: "Antes do primeiro material, confirme que leu o aviso sobre como ele é lido.",
-  rate_limited: "Muitas mensagens em pouco tempo. Espere um pouco e tente de novo.",
-  budget: "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo formulário.",
-  material_failed: "Não consegui ler esse material. Tente outro arquivo ou conte por escrito.",
-  unauthenticated: "Entre na sua conta para continuar.",
-  network: "Sem conexão com o servidor. Confira a internet e tente de novo.",
-  error: "Algo deu errado. Tente de novo em instantes.",
-};
+const FALLBACK_MESSAGE: Record<OnboardingErrorCode, string> = defineCopy(() => ({
+  invalid_input: t`Não consegui entender essa mensagem. Confira e tente de novo.`,
+  forbidden: t`Só quem administra a organização pode montar a operação por aqui.`,
+  email_unverified: t`Confirme o código enviado ao seu e-mail para liberar o envio de site, arquivos e áudio.`,
+  notice_required: t`Antes do primeiro material, confirme que leu o aviso sobre como ele é lido.`,
+  rate_limited: t`Muitas mensagens em pouco tempo. Espere um pouco e tente de novo.`,
+  budget: t`O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo formulário.`,
+  material_failed: t`Não consegui ler esse material. Tente outro arquivo ou conte por escrito.`,
+  unauthenticated: t`Entre na sua conta para continuar.`,
+  network: t`Sem conexão com o servidor. Confira a internet e tente de novo.`,
+  error: t`Algo deu errado. Tente de novo em instantes.`,
+}));
 
 export function normalizeErrorCode(raw: unknown): OnboardingErrorCode {
   return typeof raw === "string" && (KNOWN_CODES as readonly string[]).includes(raw)
@@ -112,9 +114,9 @@ export function normalizeErrorCode(raw: unknown): OnboardingErrorCode {
 /** "1 minuto", "3 minutos", "40 segundos". */
 export function formatRetryWait(ms: number): string {
   const seconds = Math.max(1, Math.ceil(ms / 1000));
-  if (seconds < 60) return seconds === 1 ? "1 segundo" : `${seconds} segundos`;
+  if (seconds < 60) return seconds === 1 ? t`1 segundo` : t`${seconds} segundos`;
   const minutes = Math.ceil(seconds / 60);
-  return minutes === 1 ? "1 minuto" : `${minutes} minutos`;
+  return minutes === 1 ? t`1 minuto` : t`${minutes} minutos`;
 }
 
 /**
@@ -126,7 +128,9 @@ export function formatRetryWait(ms: number): string {
 export function onboardingErrorMessage(code: OnboardingErrorCode, serverMessage?: string | null, retryAfterMs?: number): string {
   const base = (typeof serverMessage === "string" && serverMessage.trim()) || FALLBACK_MESSAGE[code];
   if (code === "rate_limited" && retryAfterMs && retryAfterMs > 0 && !/\d/.test(base)) {
-    return `${base.replace(/\s*$/, "")} Tente de novo em ${formatRetryWait(retryAfterMs)}.`;
+    const semFim = base.replace(/\s*$/, "");
+    const espera = formatRetryWait(retryAfterMs);
+    return t`${semFim} Tente de novo em ${espera}.`;
   }
   return base;
 }

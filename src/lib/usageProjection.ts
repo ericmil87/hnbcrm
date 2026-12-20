@@ -2,6 +2,7 @@
  * Projeção de uso do mês e estado do medidor. Puro: o relógio entra por
  * argumento (nada de Date.now() em render). O mês de cobrança é UTC.
  */
+import { t } from "@lingui/core/macro";
 import { projectMonth } from "../../convex/lib/billingMath";
 import { USAGE_WARN_PCT } from "../../convex/lib/plans";
 
@@ -28,9 +29,9 @@ export function meterState(used: number, included: number | null): MeterState {
 }
 
 export function meterStateLabel(state: MeterState): string {
-  if (state === "limit100") return "Franquia esgotada";
-  if (state === "warn80") return `Mais de ${USAGE_WARN_PCT}% da franquia usada`;
-  return "Dentro da franquia";
+  if (state === "limit100") return t`Franquia esgotada`;
+  if (state === "warn80") return t`Mais de ${USAGE_WARN_PCT}% da franquia usada`;
+  return t`Dentro da franquia`;
 }
 
 /** "AAAA-MM" do instante, em UTC. */
@@ -46,7 +47,7 @@ export function daysLeftInMonthUtc(now: number): number {
   return Math.max(1, Math.ceil((end - now) / DAY_MS));
 }
 
-export const CYCLE_CLOSE_TEXT = "O ciclo fecha às 21h do último dia (horário de Brasília).";
+export const cycleCloseNote = () => t`O ciclo fecha às 21h do último dia (horário de Brasília).`;
 
 export type UsageMeterView = {
   state: MeterState;
@@ -70,6 +71,6 @@ export function describeUsage(args: {
     projected,
     projectedState: meterState(projected, args.included),
     daysLeft: daysLeftInMonthUtc(args.now),
-    cycleCloseText: CYCLE_CLOSE_TEXT,
+    cycleCloseText: cycleCloseNote(),
   };
 }

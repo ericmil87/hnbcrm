@@ -9,6 +9,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { hexAlpha } from "./centralMeta";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface DepartmentOption {
   _id: Id<"departments">;
@@ -73,29 +75,31 @@ export function TransferModal({
         ...(memberId ? { toMemberId: memberId } : {}),
         ...(note.trim() ? { note: note.trim() } : {}),
       });
-      toast.success(`Conversa transferida para ${target.name}${memberName ? ` · ${memberName}` : ""}`);
+      const deptName = target.name;
+      toast.success(memberName ? t`Conversa transferida para ${deptName} · ${memberName}` : t`Conversa transferida para ${deptName}`);
       onClose();
     } catch (err) {
-      toast.error(mutationErrorMessage(err, "Não foi possível transferir a conversa."));
+      toast.error(mutationErrorMessage(err, t`Não foi possível transferir a conversa.`));
     } finally {
       setSubmitting(false);
     }
   };
 
   return (
-    <Modal open={open} onClose={onClose} title="Transferir conversa">
+    <Modal open={open} onClose={onClose} title={t`Transferir conversa`}>
       <form onSubmit={handleSubmit} className="space-y-4">
         {departments.length === 0 ? (
           <p className="text-sm text-text-muted">
-            Nenhum departamento cadastrado. Crie departamentos em Configurações → Unidades e departamentos.
+            <Trans>Nenhum departamento cadastrado. Crie departamentos em Configurações → Unidades e departamentos.</Trans>
           </p>
         ) : (
           <fieldset>
-            <legend className="mb-2 text-[13px] font-medium text-text-secondary">Para qual departamento?</legend>
+            <legend className="mb-2 text-[13px] font-medium text-text-secondary"><Trans>Para qual departamento?</Trans></legend>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
               {departments.map((d) => {
                 const selected = d._id === deptId;
                 const isCurrent = d._id === currentDepartment?._id;
+                const total = d.members.length;
                 return (
                   <label
                     key={d._id}
@@ -126,8 +130,10 @@ export function TransferModal({
                       <span className="block truncate text-sm font-medium">{d.name}</span>
                       <span className="block truncate text-xs text-text-muted">
                         {isCurrent
-                          ? "Departamento atual"
-                          : `${d.members.length} pessoa${d.members.length === 1 ? "" : "s"}`}
+                          ? t`Departamento atual`
+                          : total === 1
+                            ? t`${total} pessoa`
+                            : t`${total} pessoas`}
                       </span>
                     </span>
                     {selected && <Check size={16} className="shrink-0 text-brand-500" aria-hidden />}
@@ -141,7 +147,7 @@ export function TransferModal({
         {target && (
           <div>
             <label htmlFor="transfer-member" className="mb-1.5 block text-[13px] font-medium text-text-secondary">
-              Pessoa do departamento <span className="font-normal text-text-muted">(opcional)</span>
+              <Trans>Pessoa do departamento <span className="font-normal text-text-muted">(opcional)</span></Trans>
             </label>
             <select
               id="transfer-member"
@@ -149,10 +155,11 @@ export function TransferModal({
               onChange={(e) => setMemberId(e.target.value as Id<"teamMembers"> | "")}
               className="h-11 w-full rounded-lg border border-border-strong bg-surface-raised px-3 text-base text-text-primary focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 md:text-sm"
             >
-              <option value="">Fila do departamento (quem estiver livre pega)</option>
+              <option value=""><Trans>Fila do departamento (quem estiver livre pega)</Trans></option>
               {members.map((m) => (
                 <option key={m._id} value={m._id}>
                   {m.name}
+                  {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
                   {m.type === "ai" ? " (IA)" : ""}
                 </option>
               ))}
@@ -162,7 +169,7 @@ export function TransferModal({
 
         <div>
           <label htmlFor="transfer-note" className="mb-1.5 block text-[13px] font-medium text-text-secondary">
-            Nota interna <span className="font-normal text-text-muted">(o cliente não vê)</span>
+            <Trans>Nota interna <span className="font-normal text-text-muted">(o cliente não vê)</span></Trans>
           </label>
           <textarea
             id="transfer-note"
@@ -170,7 +177,7 @@ export function TransferModal({
             onChange={(e) => setNote(e.target.value)}
             rows={3}
             maxLength={1000}
-            placeholder="Ex.: hóspede pediu a nota fiscal da estadia de agosto"
+            placeholder={t`Ex.: hóspede pediu a nota fiscal da estadia de agosto`}
             className="w-full resize-none rounded-lg border border-border-strong bg-surface-raised px-3 py-2 text-base text-text-primary placeholder:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 md:text-sm"
           />
         </div>
@@ -181,7 +188,7 @@ export function TransferModal({
             aria-live="polite"
           >
             <ArrowRightLeft size={15} className="shrink-0 text-brand-500" aria-hidden />
-            <span className="text-text-secondary">{currentDepartment?.name ?? "Sem departamento"}</span>
+            <span className="text-text-secondary">{currentDepartment?.name ?? t`Sem departamento`}</span>
             <ArrowRight size={14} className="shrink-0 text-text-muted" aria-hidden />
             <span className="font-medium text-text-primary">
               {target.name}
@@ -191,16 +198,16 @@ export function TransferModal({
         )}
         {sameAsCurrent && (
           <p className="text-xs text-semantic-warning">
-            A conversa já está neste departamento — escolha outro departamento ou uma pessoa.
+            <Trans>A conversa já está neste departamento — escolha outro departamento ou uma pessoa.</Trans>
           </p>
         )}
 
         <div className="flex gap-2 pt-1">
           <Button type="button" variant="secondary" className="flex-1" onClick={onClose} disabled={submitting}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button type="submit" className="flex-1" disabled={!target || sameAsCurrent || submitting}>
-            {submitting ? "Transferindo…" : "Transferir"}
+            {submitting ? t`Transferindo…` : t`Transferir`}
           </Button>
         </div>
       </form>

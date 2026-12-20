@@ -1,6 +1,7 @@
 import { useId } from "react";
 import type { ReactNode } from "react";
 import { cn } from "@/lib/utils";
+import { Trans } from "@lingui/react/macro";
 
 /** Props repassadas ao controle quando `children` é uma função. */
 export interface FormFieldControlProps {
@@ -67,7 +68,7 @@ export function FormField({
           </span>
         )}
         {!required && showOptional && (
-          <span className="ml-1 font-normal text-text-muted">(opcional)</span>
+          <span className="ml-1 font-normal text-text-muted"><Trans>(opcional)</Trans></span>
         )}
       </label>
       {typeof children === "function"

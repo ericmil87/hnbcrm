@@ -18,6 +18,9 @@ import { useRetryDelivery } from "@/components/inbox/useRetryDelivery";
 import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGuard";
 import { usePermissions } from "@/hooks/usePermissions";
 import { VOCAB } from "@/lib/vocab";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // Últimas mensagens exibidas no peek — contexto suficiente para decidir sem
 // carregar a conversa inteira.
@@ -59,18 +62,18 @@ interface HandoffPeekSlideOverProps {
   busy?: boolean;
 }
 
-const BANT_LABELS: { key: "budget" | "authority" | "need" | "timeline"; label: string }[] = [
-  { key: "budget", label: "Orçamento" },
-  { key: "authority", label: "Decisor" },
-  { key: "need", label: "Necessidade" },
-  { key: "timeline", label: "Prazo" },
-];
+const BANT_LABELS: { key: "budget" | "authority" | "need" | "timeline"; label: string }[] = defineCopy(() => [
+  { key: "budget", label: t`Orçamento` },
+  { key: "authority", label: t`Decisor` },
+  { key: "need", label: t`Necessidade` },
+  { key: "timeline", label: t`Prazo` },
+]);
 
-const TEMPERATURE_LABELS: Record<string, string> = {
-  hot: "Quente",
-  warm: "Morno",
-  cold: "Frio",
-};
+const TEMPERATURE_LABELS: Record<string, string> = defineCopy(() => ({
+  hot: t`Quente`,
+  warm: t`Morno`,
+  cold: t`Frio`,
+}));
 
 function temperatureVariant(temperature: string): "error" | "warning" | "info" {
   if (temperature === "hot") return "error";
@@ -137,7 +140,7 @@ export function HandoffPeekSlideOver({
     const guardContext = {
       conversationId: conversationId as Id<"conversations">,
       name: `${handoff.contact?.firstName ?? ""} ${handoff.contact?.lastName ?? ""}`.trim(),
-      confirmLabel: "Virar lead e pedir sugestão",
+      confirmLabel: t`Virar lead e pedir sugestão`,
     };
     try {
       const result: unknown = await requestAiDraft({
@@ -147,10 +150,10 @@ export function HandoffPeekSlideOver({
       if (relationGuard.intercept(result, guardContext, () => void handleInstruct())) return;
       setInstruction("");
       setInstructOpen(false);
-      toast.success("Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas");
+      toast.success(t`Instrução enviada. A IA vai propor uma resposta para você revisar em Conversas`);
     } catch (e) {
       if (relationGuard.intercept(e, guardContext, () => void handleInstruct())) return;
-      toast.error(mutationErrorMessage(e, "Não foi possível enviar a instrução. Tente de novo."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível enviar a instrução. Tente de novo.`));
     } finally {
       setInstructing(false);
     }
@@ -180,9 +183,9 @@ export function HandoffPeekSlideOver({
         organizationId,
         messageId: message._id as Id<"messages">,
       });
-      if (result.status === "failed") toast.error("Não foi possível transcrever o áudio.");
+      if (result.status === "failed") toast.error(t`Não foi possível transcrever o áudio.`);
     } catch {
-      toast.error("Não foi possível transcrever o áudio.");
+      toast.error(t`Não foi possível transcrever o áudio.`);
     } finally {
       setTranscribingIds((prev) => {
         const next = new Set(prev);
@@ -199,9 +202,9 @@ export function HandoffPeekSlideOver({
         organizationId,
         messageId: message._id as Id<"messages">,
       });
-      if (result.status === "failed") toast.error("Não foi possível ler a imagem.");
+      if (result.status === "failed") toast.error(t`Não foi possível ler a imagem.`);
     } catch {
-      toast.error("Não foi possível ler a imagem.");
+      toast.error(t`Não foi possível ler a imagem.`);
     } finally {
       setDescribingIds((prev) => {
         const next = new Set(prev);
@@ -232,12 +235,14 @@ export function HandoffPeekSlideOver({
     minute: "2-digit",
   });
 
+  const rotuloDevolver = VOCAB.attention.giveBack;
+
   return (
     <>
     <SlideOver
       open
       onClose={onClose}
-      title={`${VOCAB.attention.title}: ${handoff.title ?? handoff.lead?.title ?? "Conversa"}`}
+      title={`${VOCAB.attention.title}: ${handoff.title ?? handoff.lead?.title ?? t`Conversa`}`}
       titleIcon={<ArrowLeftRight size={18} className="text-semantic-warning shrink-0" />}
       className="md:w-[540px]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
@@ -252,7 +257,7 @@ export function HandoffPeekSlideOver({
         )}
 
         <div className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2.5">
-          <p className="text-xs font-medium text-semantic-warning mb-1">Motivo do pedido de ajuda</p>
+          <p className="text-xs font-medium text-semantic-warning mb-1"><Trans>Motivo do pedido de ajuda</Trans></p>
           <p className="text-sm text-text-primary">{handoff.reason}</p>
         </div>
 
@@ -260,7 +265,7 @@ export function HandoffPeekSlideOver({
           <div>
             <h3 className="flex items-center gap-1.5 text-xs font-medium text-text-muted mb-1">
               <Sparkles size={12} className="text-ai-400" />
-              Resumo da IA
+              <Trans>Resumo da IA</Trans>
             </h3>
             <p className="text-sm text-text-secondary whitespace-pre-wrap break-words">
               {handoff.summary}
@@ -270,7 +275,7 @@ export function HandoffPeekSlideOver({
 
         {suggestedActions.length > 0 && (
           <div>
-            <h3 className="text-xs font-medium text-text-muted mb-1">Ações sugeridas</h3>
+            <h3 className="text-xs font-medium text-text-muted mb-1"><Trans>Ações sugeridas</Trans></h3>
             <ul className="space-y-1">
               {suggestedActions.map((action, index) => (
                 <li key={index} className="flex items-start gap-2 text-sm text-text-secondary">
@@ -316,7 +321,7 @@ export function HandoffPeekSlideOver({
           )}
         </div>
 
-        <p className="text-xs text-text-muted tabular-nums">Solicitado em {requestedAt}</p>
+        <p className="text-xs text-text-muted tabular-nums"><Trans>Solicitado em {requestedAt}</Trans></p>
       </div>
 
       {/* Thread em modo leitura — sem responder, reagir ou encaminhar daqui */}
@@ -324,9 +329,9 @@ export function HandoffPeekSlideOver({
         {!conversationId ? (
           <div className="flex h-full flex-col items-center justify-center gap-2 text-center">
             <MessageSquareOff size={22} className="text-text-muted" />
-            <p className="text-sm text-text-secondary">Sem conversa vinculada</p>
+            <p className="text-sm text-text-secondary"><Trans>Sem conversa vinculada</Trans></p>
             <p className="text-xs text-text-muted">
-              Este pedido de ajuda não tem histórico de mensagens para exibir.
+              <Trans>Este pedido de ajuda não tem histórico de mensagens para exibir.</Trans>
             </p>
           </div>
         ) : messages === undefined ? (
@@ -334,12 +339,12 @@ export function HandoffPeekSlideOver({
             <Spinner size="md" />
           </div>
         ) : recentMessages.length === 0 ? (
-          <p className="text-center text-sm text-text-muted py-10">Nenhuma mensagem nesta conversa</p>
+          <p className="text-center text-sm text-text-muted py-10"><Trans>Nenhuma mensagem nesta conversa</Trans></p>
         ) : (
           <div className="flex flex-col gap-4">
             {messages.length > THREAD_LIMIT && (
               <p className="text-center text-xs text-text-muted">
-                Exibindo as últimas {THREAD_LIMIT} mensagens
+                <Trans>Exibindo as últimas {THREAD_LIMIT} mensagens</Trans>
               </p>
             )}
             {recentMessages.map((message) => {
@@ -350,12 +355,12 @@ export function HandoffPeekSlideOver({
                 // ou substituído por uma nova versão) fica em tom neutro.
                 const pendingDraft = draft.status === "pending";
                 const draftLabel = pendingDraft
-                  ? "Resposta sugerida aguardando revisão"
+                  ? t`Resposta sugerida aguardando revisão`
                   : draft.status === "revised"
-                    ? "Resposta sugerida substituída por nova versão"
+                    ? t`Resposta sugerida substituída por nova versão`
                     : draft.status === "discarded"
-                      ? "Resposta sugerida descartada"
-                      : "Resposta sugerida enviada";
+                      ? t`Resposta sugerida descartada`
+                      : t`Resposta sugerida enviada`;
                 return (
                   <div
                     key={message._id}
@@ -422,8 +427,11 @@ export function HandoffPeekSlideOver({
                   rows={3}
                   maxLength={2000}
                   autoFocus
-                  placeholder='Instrua a IA: "explique o prazo de implantação e ofereça uma call amanhã"'
-                  aria-label="Instrução para a IA"
+                  placeholder={
+                    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+                    'Instrua a IA: "explique o prazo de implantação e ofereça uma call amanhã"'
+                  }
+                  aria-label={t`Instrução para a IA`}
                   className="w-full resize-y px-3 py-2 rounded-lg bg-surface-sunken border border-border-strong text-text-primary placeholder:text-text-muted text-base md:text-sm focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                 />
                 <div className="flex justify-end gap-2">
@@ -436,24 +444,24 @@ export function HandoffPeekSlideOver({
                       setInstruction("");
                     }}
                   >
-                    Cancelar
+                    <Trans>Cancelar</Trans>
                   </Button>
                   <Button
                     size="sm"
                     disabled={instructing || !instruction.trim()}
                     onClick={() => void handleInstruct()}
                   >
-                    Enviar instrução
+                    <Trans>Enviar instrução</Trans>
                   </Button>
                 </div>
                 <p className="text-xs text-text-muted">
-                  O pedido de ajuda continua pendente. Revise a resposta sugerida na conversa.
+                  <Trans>O pedido de ajuda continua pendente. Revise a resposta sugerida na conversa.</Trans>
                 </p>
               </div>
             ) : (
               <Button variant="ghost" size="sm" onClick={() => setInstructOpen(true)}>
                 <Sparkles size={14} className="mr-1.5" />
-                Instruir a IA em vez de assumir
+                <Trans>Instruir a IA em vez de assumir</Trans>
               </Button>
             )}
           </div>
@@ -481,15 +489,17 @@ export function HandoffPeekSlideOver({
               anchor={returnRef}
               title={
                 handoff.isGroup
-                  ? `${VOCAB.attention.giveBack}: o que ela precisa saber (opcional)`
-                  : `${VOCAB.attention.giveBack}: responda o que ela precisa (opcional)`
+                  ? t`${rotuloDevolver}: o que ela precisa saber (opcional)`
+                  : t`${rotuloDevolver}: responda o que ela precisa (opcional)`
               }
               placeholder={
                 handoff.isGroup
-                  ? 'Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.'
-                  : 'Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.'
+                  ? // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+                    'Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.'
+                  : // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+                    'Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.'
               }
-              submitLabel="Devolver"
+              submitLabel={t`Devolver`}
               onSubmit={(instruction) => {
                 setReturnOpen(false);
                 void onReject(handoff._id, instruction);
@@ -503,7 +513,7 @@ export function HandoffPeekSlideOver({
             className={cn("w-full min-w-0 sm:w-auto sm:flex-1", FOOTER_BUTTON_FIT)}
           >
             <span className="sm:hidden">{VOCAB.attention.accept}</span>
-            <span className="hidden sm:inline">Assumir conversa e abrir</span>
+            <span className="hidden sm:inline"><Trans>Assumir conversa e abrir</Trans></span>
           </Button>
         </div>
       </div>

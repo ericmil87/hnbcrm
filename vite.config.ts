@@ -1,5 +1,5 @@
-import { defineConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { defineConfig, loadEnv } from "vite";
+import { lingui } from "@lingui/vite-plugin";
 import path from "path";
 import { visualizer } from 'rollup-plugin-visualizer';
 import viteCompression from 'vite-plugin-compression';
@@ -8,6 +8,7 @@ import { readFileSync } from "node:fs";
 import { WEB_MANIFEST } from "./src/lib/pwa/manifestConfig";
 import { makeBuildId } from "./src/lib/pwa/buildVersion";
 import { prerenderPublicPages } from "./scripts/prerenderPlugin";
+import { reactWithLingui } from "./scripts/linguiVite";
 import { POSTHOG_ASSETS_HOST, POSTHOG_INGEST_HOST } from "./src/lib/analytics/hosts";
 
 const pkg = JSON.parse(readFileSync(path.resolve(__dirname, "package.json"), "utf8")) as { version: string };
@@ -34,13 +35,17 @@ function vendorChunk(id: string): string | undefined {
 }
 
 // https://vite.dev/config/
-export default defineConfig(({ mode }) => ({
+export default defineConfig(({ mode }) => {
+  const i18nEnabled = Boolean(loadEnv(mode, process.cwd(), "VITE_").VITE_I18N_LOCALES?.trim());
+  return {
   define: {
     __APP_BUILD__: JSON.stringify(APP_BUILD),
     __PWA_KILL_SWITCH__: JSON.stringify(process.env.PWA_KILL_SWITCH === "1"),
   },
   plugins: [
-    react(),
+    // React + Lingui macros (scripts/linguiVite.ts); lingui() compiles the .po catalogs imported by src/i18n.
+    reactWithLingui(),
+    lingui(),
     // PWA: custom service worker (src/sw.ts), registered by hand in production only (src/lib/pwa/register.ts).
     // Emergency kill switch: build with PWA_KILL_SWITCH=1 to publish a self-destroying SW (docs/architecture/frontend.md).
     VitePWA({
@@ -56,7 +61,11 @@ export default defineConfig(({ mode }) => ({
         // HTML: only the neutral SPA shell (the SW answers /app/ navigations with it); the prerendered
         // public pages are never served by the SW.
         globPatterns: ["**/*.{js,css}", "spa-fallback.html", "pwa-*-v3.png", "maskable-icon-*-v3.png", "apple-touch-icon-*-v3.png"],
-        globIgnores: ["**/*.gz", "**/*.br", "stats.html", "**/xlsx-vendor*"],
+        // Language catalogs (src/i18n/locales, ~380 kB each) are precached only when a language is
+        // enabled: with one enabled they must be the same version as the shell (a stale shell asking
+        // for a catalog hash that no longer exists would fall back to Portuguese); with none they
+        // would be dead weight on every installed PWA.
+        globIgnores: ["**/*.gz", "**/*.br", "stats.html", "**/xlsx-vendor*", ...(i18nEnabled ? [] : ["**/messages-*.js"])],
       },
       devOptions: { enabled: false },
     }),
@@ -124,4 +133,5 @@ window.addEventListener('message', async (message) => {
     },
     chunkSizeWarningLimit: 600,
   },
-}));
+};
+});

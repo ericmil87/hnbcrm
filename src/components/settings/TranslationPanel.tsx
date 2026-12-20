@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { Link } from "react-router";
 import { useAction, useMutation, useQuery } from "convex/react";
@@ -10,6 +12,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { TAB_ROUTES } from "@/lib/routes";
 import { languageSelectOptions } from "@/lib/translationRules";
 import { VOCAB } from "@/lib/vocab";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -45,34 +48,34 @@ export interface PingResult {
   error?: string;
 }
 
-const ENGINE_LABEL: Record<PingResult["engine"], string> = {
-  libretranslate: "Servidor próprio",
-  llm: "IA da organização",
-};
+const ENGINE_LABEL: Record<PingResult["engine"], string> = defineCopy(() => ({
+  libretranslate: t`Servidor próprio`,
+  llm: t`IA da organização`,
+}));
 
-const PROVIDER_OPTIONS = [
-  { value: "auto", label: "Automático (servidor próprio, IA como reserva)" },
-  { value: "libretranslate", label: "Só o servidor próprio" },
-  { value: "llm", label: "Só a IA da organização" },
-];
+const PROVIDER_OPTIONS = defineCopy(() => [
+  { value: "auto", label: t`Automático (servidor próprio, IA como reserva)` },
+  { value: "libretranslate", label: t`Só o servidor próprio` },
+  { value: "llm", label: t`Só a IA da organização` },
+]);
 
-const OUTBOUND_OPTIONS = [
-  { value: "quick_review", label: "Revisar rápido (recomendado)" },
-  { value: "direct", label: "Enviar direto" },
-  { value: "strict_review", label: "Revisar antes de enviar (confirmar 2 vezes)" },
-];
+const OUTBOUND_OPTIONS = defineCopy(() => [
+  { value: "quick_review", label: t`Revisar rápido (recomendado)` },
+  { value: "direct", label: t`Enviar direto` },
+  { value: "strict_review", label: t`Revisar antes de enviar (confirmar 2 vezes)` },
+]);
 
-const OUTBOUND_HINT: Record<TranslationSettingsValue["outboundMode"], string> = {
-  quick_review: "A tradução aparece embaixo do campo enquanto você escreve. Enter envia a versão traduzida.",
-  direct: "Sem prévia: sua resposta é traduzida ao apertar Enter e sai no idioma do lead.",
-  strict_review: "O primeiro Enter mostra a tradução para revisar; o segundo Enter envia.",
-};
+const OUTBOUND_HINT: Record<TranslationSettingsValue["outboundMode"], string> = defineCopy(() => ({
+  quick_review: t`A tradução aparece embaixo do campo enquanto você escreve. Enter envia a versão traduzida.`,
+  direct: t`Sem prévia: sua resposta é traduzida ao apertar Enter e sai no idioma do lead.`,
+  strict_review: t`O primeiro Enter mostra a tradução para revisar; o segundo Enter envia.`,
+}));
 
-const TONE_OPTIONS = [
-  { value: "neutral", label: "Neutro" },
-  { value: "formal", label: "Formal" },
-  { value: "informal", label: "Informal" },
-];
+const TONE_OPTIONS = defineCopy(() => [
+  { value: "neutral", label: t`Neutro` },
+  { value: "formal", label: t`Formal` },
+  { value: "informal", label: t`Informal` },
+]);
 
 /** Uma linha por termo, sem vazios nem repetidos, no máximo `MAX_GLOSSARY_TERMS`. */
 export function parseGlossary(raw: string): string[] {
@@ -124,12 +127,13 @@ export function TranslationPanelView({
   const glossaryDirty = glossaryTerms.join("\n") !== savedGlossary;
   const glossaryOver = glossaryTerms.length > MAX_GLOSSARY_TERMS;
   const disabled = !canManage;
+  const glossaryCount = glossaryTerms.length;
 
   return (
     <div className="space-y-4">
       <SectionCard
         title={VOCAB.translation.name}
-        description="Mostra as mensagens dos clientes no idioma da equipe e envia as respostas no idioma deles."
+        description={t`Mostra as mensagens dos clientes no idioma da equipe e envia as respostas no idioma deles.`}
         icon={<Languages size={20} />}
         actions={
           <Switch
@@ -140,7 +144,7 @@ export function TranslationPanelView({
                 setAckOpen(true);
               } else void onToggleModule(false);
             }}
-            label="Tradução automática"
+            label={t`Tradução automática`}
             hideLabel
             disabled={disabled}
           />
@@ -148,28 +152,28 @@ export function TranslationPanelView({
       >
         <p className="flex items-start gap-1.5 text-xs text-text-muted">
           <ShieldCheck size={14} className="mt-0.5 shrink-0 text-semantic-success" aria-hidden />
-          Primeiro tentamos o servidor de tradução próprio do HNBCRM. A IA só entra como reserva, e só quando a IA da
-          organização está ativa. Notas internas e grupos nunca são traduzidos.
+          <Trans>Primeiro tentamos o servidor de tradução próprio do HNBCRM. A IA só entra como reserva, e só quando a IA da
+          organização está ativa. Notas internas e grupos nunca são traduzidos.</Trans>
         </p>
         {!canManage && (
-          <p className="mt-2 text-xs text-text-muted">Só quem administra as configurações pode mudar este painel.</p>
+          <p className="mt-2 text-xs text-text-muted"><Trans>Só quem administra as configurações pode mudar este painel.</Trans></p>
         )}
       </SectionCard>
 
       {moduleEnabled && (
         <>
-          <SectionCard title="Idiomas" description="Como a equipe lê e responde.">
+          <SectionCard title={t`Idiomas`} description={t`Como a equipe lê e responde.`}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Select
-                label="Idioma da equipe"
+                label={t`Idioma da equipe`}
                 value={settings.teamLanguage}
                 onValueChange={(v) => void onPatch({ teamLanguage: v })}
                 options={languageSelectOptions()}
                 disabled={disabled}
               />
               <Select
-                label="Tom da tradução"
-                hint="Só a tradução por IA segue o tom."
+                label={t`Tom da tradução`}
+                hint={t`Só a tradução por IA segue o tom.`}
                 value={settings.tone}
                 onValueChange={(v) => void onPatch({ tone: v as TranslationTone })}
                 options={TONE_OPTIONS}
@@ -177,21 +181,21 @@ export function TranslationPanelView({
               />
             </div>
             <div className="mt-4 space-y-2">
-              <p className="text-sm font-medium text-text-primary">Ao receber outro idioma</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Ao receber outro idioma</Trans></p>
               <SegmentedControl
-                ariaLabel="Ao receber outro idioma"
+                ariaLabel={t`Ao receber outro idioma`}
                 value={settings.inboundMode}
                 onValueChange={(v) => !disabled && void onPatch({ inboundMode: v as "auto" | "ask" })}
                 options={[
-                  { value: "auto", label: "Traduzir automaticamente" },
-                  { value: "ask", label: "Perguntar antes" },
+                  { value: "auto", label: t`Traduzir automaticamente` },
+                  { value: "ask", label: t`Perguntar antes` },
                 ]}
               />
             </div>
             <div className="mt-4 space-y-2">
-              <p className="text-sm font-medium text-text-primary">Ao responder</p>
+              <p className="text-sm font-medium text-text-primary"><Trans>Ao responder</Trans></p>
               <SegmentedControl
-                ariaLabel="Ao responder"
+                ariaLabel={t`Ao responder`}
                 value={settings.outboundMode}
                 onValueChange={(v) =>
                   !disabled && void onPatch({ outboundMode: v as TranslationSettingsValue["outboundMode"] })
@@ -200,23 +204,23 @@ export function TranslationPanelView({
               />
               <p className="text-sm text-text-secondary">{OUTBOUND_HINT[settings.outboundMode]}</p>
               <p className="text-xs text-text-muted">
-                Se a tradução falhar, nada é enviado sozinho: a conversa mostra Tentar de novo e Enviar sem traduzir.
+                <Trans>Se a tradução falhar, nada é enviado sozinho: a conversa mostra Tentar de novo e Enviar sem traduzir.</Trans>
               </p>
             </div>
           </SectionCard>
 
-          <SectionCard title="Glossário" description="Termos que nunca são traduzidos, como nomes de empreendimentos e da sua empresa.">
+          <SectionCard title={t`Glossário`} description={t`Termos que nunca são traduzidos, como nomes de empreendimentos e da sua empresa.`}>
             <Textarea
-              label="Um termo por linha"
+              label={t`Um termo por linha`}
               value={glossary}
               onChange={(e) => setGlossary(e.target.value)}
               rows={5}
               disabled={disabled}
-              error={glossaryOver ? `Use no máximo ${MAX_GLOSSARY_TERMS} termos.` : undefined}
+              error={glossaryOver ? t`Use no máximo ${MAX_GLOSSARY_TERMS} termos.` : undefined}
             />
             <div className="mt-2 flex flex-wrap items-center justify-between gap-2">
               <span className="text-xs tabular-nums text-text-muted">
-                {glossaryTerms.length} de {MAX_GLOSSARY_TERMS} termos
+                <Trans>{glossaryCount} de {MAX_GLOSSARY_TERMS} termos</Trans>
               </span>
               {glossaryDirty && (
                 <Button
@@ -224,15 +228,15 @@ export function TranslationPanelView({
                   disabled={disabled || glossaryOver}
                   onClick={() => void onPatch({ glossary: glossaryTerms })}
                 >
-                  Salvar glossário
+                  <Trans>Salvar glossário</Trans>
                 </Button>
               )}
             </div>
           </SectionCard>
 
-          <SectionCard title="Provedor" description="Quem traduz as mensagens desta organização.">
+          <SectionCard title={t`Provedor`} description={t`Quem traduz as mensagens desta organização.`}>
             <Select
-              label="Provedor de tradução"
+              label={t`Provedor de tradução`}
               value={settings.provider}
               onValueChange={(v) => void onPatch({ provider: v as TranslationProvider })}
               options={PROVIDER_OPTIONS}
@@ -240,15 +244,15 @@ export function TranslationPanelView({
             />
             <div className="mt-3 flex flex-wrap gap-2">
               <Badge variant={providers.libretranslate ? "success" : "default"}>
-                Servidor próprio: {providers.libretranslate ? "disponível" : "indisponível"}
+                {providers.libretranslate ? <Trans>Servidor próprio: disponível</Trans> : <Trans>Servidor próprio: indisponível</Trans>}
               </Badge>
               <Badge variant={providers.llm ? "success" : "default"}>
-                IA da organização: {providers.llm ? "ativa" : "desligada"}
+                {providers.llm ? <Trans>IA da organização: ativa</Trans> : <Trans>IA da organização: desligada</Trans>}
               </Badge>
             </div>
             {!providers.libretranslate && !providers.llm && (
               <p className="mt-2 text-xs text-semantic-warning">
-                Nenhum provedor disponível agora: as mensagens chegam sem tradução até um deles voltar.
+                <Trans>Nenhum provedor disponível agora: as mensagens chegam sem tradução até um deles voltar.</Trans>
               </p>
             )}
             <div className="mt-4 flex flex-col gap-2">
@@ -261,15 +265,16 @@ export function TranslationPanelView({
                 disabled={disabled}
               >
                 <Wifi size={14} aria-hidden />
-                Testar conexão
+                <Trans>Testar conexão</Trans>
               </Button>
               {pingResults && (
                 <ul className="space-y-1 text-sm" aria-live="polite">
-                  {pingResults.length === 0 && <li className="text-text-muted">Nenhum provedor para testar.</li>}
+                  {pingResults.length === 0 && <li className="text-text-muted"><Trans>Nenhum provedor para testar.</Trans></li>}
                   {pingResults.map((r) => (
                     <li key={r.engine} className="flex flex-wrap items-center gap-2">
-                      <Badge variant={r.ok ? "success" : "error"}>{r.ok ? "OK" : "Falhou"}</Badge>
+                      <Badge variant={r.ok ? "success" : "error"}>{r.ok ? <Trans>OK</Trans> : <Trans>Falhou</Trans>}</Badge>
                       <span className="text-text-primary">{ENGINE_LABEL[r.engine]}</span>
+                      {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
                       <span className="tabular-nums text-text-muted">{r.latencyMs} ms</span>
                       {r.error && <span className="text-xs text-semantic-error">{r.error}</span>}
                     </li>
@@ -278,31 +283,33 @@ export function TranslationPanelView({
               )}
             </div>
             <p className="mt-4 text-xs text-text-muted">
-              O modelo e a rota da tradução por IA ficam em{" "}
-              <Link to={advancedHref} className="text-brand-500 hover:underline">
-                Configurações › Avançado
-              </Link>
-              .
+              <Trans>
+                O modelo e a rota da tradução por IA ficam em{" "}
+                <Link to={advancedHref} className="text-brand-500 hover:underline">
+                  Configurações › Avançado
+                </Link>
+                .
+              </Trans>
             </p>
           </SectionCard>
         </>
       )}
 
-      <Modal open={ackOpen} onClose={() => setAckOpen(false)} title="Ativar tradução automática">
+      <Modal open={ackOpen} onClose={() => setAckOpen(false)} title={t`Ativar tradução automática`}>
         <div className="space-y-4">
           <p className="text-sm text-text-secondary">
-            Privacidade: as mensagens traduzidas são enviadas ao provedor de tradução. Primeiro o servidor de tradução
-            próprio do HNBCRM; a IA só é usada como reserva quando a IA da organização está ativa.
+            <Trans>Privacidade: as mensagens traduzidas são enviadas ao provedor de tradução. Primeiro o servidor de tradução
+            próprio do HNBCRM; a IA só é usada como reserva quando a IA da organização está ativa.</Trans>
           </p>
           <Checkbox
             id="translation-privacy-ack"
             checked={ackChecked}
             onChange={(e) => setAckChecked(e.target.checked)}
-            label="Li e aceito"
+            label={t`Li e aceito`}
           />
           <div className="flex gap-2 pt-2">
             <Button variant="secondary" onClick={() => setAckOpen(false)} className="flex-1">
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
             <Button
               disabled={!ackChecked}
@@ -312,7 +319,7 @@ export function TranslationPanelView({
               }}
               className="flex-1"
             >
-              Ativar tradução
+              <Trans>Ativar tradução</Trans>
             </Button>
           </div>
         </div>
@@ -342,18 +349,18 @@ export function TranslationPanel({ organizationId }: { organizationId: Id<"organ
   const toggleModule = async (next: boolean) => {
     try {
       await setOrgModules({ organizationId, modules: { translation: next } });
-      toast.success(next ? "Tradução automática ligada" : "Tradução automática desligada");
+      toast.success(next ? t`Tradução automática ligada` : t`Tradução automática desligada`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     }
   };
 
   const patch = async (p: TranslationSettingsPatch) => {
     try {
       await updateSettings({ organizationId, patch: p });
-      toast.success("Configuração salva");
+      toast.success(t`Configuração salva`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar.`));
     }
   };
 
@@ -362,7 +369,7 @@ export function TranslationPanel({ organizationId }: { organizationId: Id<"organ
     try {
       setPingResults(await pingProviders({ organizationId }));
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível testar a conexão."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível testar a conexão.`));
     } finally {
       setPinging(false);
     }

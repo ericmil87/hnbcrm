@@ -21,6 +21,8 @@
  */
 
 import { localToEpoch } from "./agentSchedule";
+import type { UiLocale } from "./uiLocale";
+import { dictionaryFor } from "./notificationDict";
 
 export type LocalDate = string; // "YYYY-MM-DD"
 
@@ -169,19 +171,24 @@ export function diffLocalDays(a: LocalDate, b: LocalDate): number {
 }
 
 /** "qui, 27/11/2026" — rótulo curto de uma data local (dia da semana por extenso curto, PT-BR). */
-export function formatLocalDateLabel(date: LocalDate): string {
+export function formatLocalDateLabel(date: LocalDate, locale?: UiLocale): string {
   const { y, m, d } = parseLocalDate(date);
+  if (locale && locale !== "pt-BR") {
+    const S = dictionaryFor(locale).slot;
+    return S.date(S.weekdays[weekdayOf(date)], pad2(d), pad2(m), y);
+  }
   return `${WEEKDAY_ABBR_PT[weekdayOf(date)]}, ${pad2(d)}/${pad2(m)}/${y}`;
 }
 
 /** "sex, 28/11/2026 às 14:30 (amanhã)" — o sufixo só existe para hoje e amanhã, no fuso `tz`. */
-export function formatSlotLabel(ms: number, now: number, tz: string): string {
+export function formatSlotLabel(ms: number, now: number, tz: string, locale?: UiLocale): string {
   assertValidTimezone(tz);
   const date = localDateOf(ms, tz);
   const min = minutesOfDay(ms, tz);
-  const base = `${formatLocalDateLabel(date)} às ${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
+  const S = dictionaryFor(locale).slot;
+  const base = S.at(formatLocalDateLabel(date, locale), `${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`);
   const delta = diffLocalDays(localDateOf(now, tz), date);
-  if (delta === 0) return `${base} (hoje)`;
-  if (delta === 1) return `${base} (amanhã)`;
+  if (delta === 0) return `${base} (${S.today})`;
+  if (delta === 1) return `${base} (${S.tomorrow})`;
   return base;
 }

@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { cn } from "@/lib/utils";
 import { Filter, X } from "lucide-react";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "../ui/Button";
 import { EVENT_TYPE_LABELS, EVENT_TYPES, type CalendarEventType } from "./constants";
 
@@ -46,10 +48,10 @@ export function CalendarFilters({
             ? "bg-brand-500/10 text-brand-500 border border-brand-500"
             : "bg-surface-raised text-text-secondary border border-border hover:bg-surface-overlay"
         )}
-        aria-label="Filtros"
+        aria-label={tr`Filtros`}
       >
         <Filter size={16} />
-        <span className="hidden md:inline">Filtros</span>
+        <span className="hidden md:inline"><Trans>Filtros</Trans></span>
         {hasFilters && (
           <span className="flex items-center justify-center w-5 h-5 rounded-full bg-brand-600 text-white text-xs font-bold">
             {(selectedMemberId ? 1 : 0) + selectedEventTypes.length}
@@ -68,14 +70,14 @@ export function CalendarFilters({
             {/* Team member filter */}
             <div>
               <label className="block text-sm font-medium text-text-primary mb-2">
-                Responsável
+                <Trans>Responsável</Trans>
               </label>
               <select
                 value={selectedMemberId || ""}
                 onChange={(e) => onMemberChange(e.target.value || null)}
                 className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-lg focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20 text-sm"
               >
-                <option value="">Todos</option>
+                <option value=""><Trans>Todos</Trans></option>
                 {teamMembers.map((member) => (
                   <option key={member._id} value={member._id}>
                     {member.name}
@@ -87,7 +89,7 @@ export function CalendarFilters({
             {/* Event type filter */}
             <div>
               <label className="block text-sm font-medium text-text-primary mb-2">
-                Tipo de evento
+                <Trans>Tipo de evento</Trans>
               </label>
               <div className="flex flex-wrap gap-2">
                 {EVENT_TYPES.map((type) => (
@@ -116,7 +118,7 @@ export function CalendarFilters({
                 className="w-full"
               >
                 <X size={16} />
-                Limpar filtros
+                <Trans>Limpar filtros</Trans>
               </Button>
             )}
           </div>

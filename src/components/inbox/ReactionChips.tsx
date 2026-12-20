@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Tooltip } from "@/components/ui/Tooltip";
 import { cn } from "@/lib/utils";
 import { groupReactions, type ReactionMeta } from "./types";
@@ -30,6 +31,8 @@ export function ReactionChips({ reactions, currentMemberId, align, onToggle }: R
       )}
     >
       {groups.map((g) => {
+        const emoji = g.emoji;
+        const count = g.count;
         const mine = !!currentMemberId && g.senders.includes(currentMemberId);
         return (
           <Tooltip key={g.emoji} content={g.names.join(", ")}>
@@ -37,7 +40,7 @@ export function ReactionChips({ reactions, currentMemberId, align, onToggle }: R
               type="button"
               onClick={onToggle ? () => onToggle(g.emoji) : undefined}
               disabled={!onToggle}
-              aria-label={`Reação ${g.emoji}, ${g.count}${mine ? ", incluindo você" : ""}`}
+              aria-label={mine ? t`Reação ${emoji}, ${count}, incluindo você` : t`Reação ${emoji}, ${count}`}
               className={cn(
                 "relative flex h-6 items-center gap-0.5 rounded-full border px-1.5 text-caption leading-none",
                 "bg-surface-overlay shadow-bubble ring-2 ring-chat-bg transition-colors",

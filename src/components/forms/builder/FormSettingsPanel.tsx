@@ -8,6 +8,9 @@ import { Input } from "@/components/ui/Input";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { X } from "lucide-react";
 import type { FormSettings } from "./types";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface FormSettingsPanelProps {
   settings: FormSettings;
@@ -91,11 +94,11 @@ function SelectField({
 const ASSIGNMENT_OPTIONS: {
   value: FormSettings["assignmentMode"];
   label: string;
-}[] = [
-  { value: "none", label: "Nenhum" },
-  { value: "specific", label: "Específico" },
-  { value: "round_robin", label: "Rodizio" },
-];
+}[] = defineCopy(() => [
+  { value: "none", label: tr`Nenhum` },
+  { value: "specific", label: tr`Específico` },
+  { value: "round_robin", label: tr`Rodizio` },
+]);
 
 function AssignmentModeToggle({
   value,
@@ -107,7 +110,7 @@ function AssignmentModeToggle({
   return (
     <div>
       <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-        Modo de atribuição
+        <Trans>Modo de atribuição</Trans>
       </label>
       <div className="flex gap-1 p-1 rounded-lg bg-surface-sunken border border-border">
         {ASSIGNMENT_OPTIONS.map((opt) => (
@@ -165,7 +168,7 @@ function TagEditor({
   return (
     <div>
       <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-        Etiquetas
+        <Trans>Etiquetas</Trans>
       </label>
       <div
         className={cn(
@@ -183,7 +186,7 @@ function TagEditor({
             {tag}
             <button
               onClick={() => removeTag(tag)}
-              aria-label={`Remover tag ${tag}`}
+              aria-label={tr`Remover tag ${tag}`}
               className="text-brand-400/70 hover:text-brand-400 focus:outline-none"
             >
               <X size={10} aria-hidden="true" />
@@ -196,12 +199,13 @@ function TagEditor({
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={handleKeyDown}
           onBlur={() => { if (input) addTag(input); }}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           placeholder={tags.length === 0 ? "formulário, site, lead" : ""}
           className="flex-1 min-w-[80px] bg-transparent text-base md:text-sm text-text-primary placeholder:text-text-muted outline-none"
         />
       </div>
       <p className="mt-1 text-[12px] text-text-muted">
-        Pressione Enter ou vírgula para adicionar
+        <Trans>Pressione Enter ou vírgula para adicionar</Trans>
       </p>
     </div>
   );
@@ -239,33 +243,37 @@ export function FormSettingsPanel({
       (m: any) => m.type === "human" && m.status === "active"
     ) ?? [];
 
+  // Placeholders de variáveis mostrados como texto literal (chaves não podem ir dentro de <Trans>)
+  const chaveEmail = "{email}";
+  const chaveNome = "{nome}";
+  const chaveCampo = "{campo}";
+
   return (
     <div className="space-y-8 pb-6">
       {/* ── 1. Lead ─────────────────────────────────────────────── */}
-      <section aria-label="Configurações de lead">
-        <SectionHeader>Lead</SectionHeader>
+      <section aria-label={tr`Configurações de lead`}>
+        <SectionHeader><Trans>Lead</Trans></SectionHeader>
         <div className="space-y-4">
           <div>
             <Input
-              label="Título do lead"
+              label={tr`Título do lead`}
               value={settings.leadTitle}
               onChange={(e) => update({ leadTitle: e.target.value })}
-              placeholder="Formulário - {email}"
+              placeholder={tr`Formulário - '{email}'`}
             />
             <p className="mt-1 text-[12px] text-text-muted">
-              Variaveis: <span className="text-brand-400">{"{email}"}</span>,{" "}
-              <span className="text-brand-400">{"{nome}"}</span>
+              <Trans>Variaveis: <span className="text-brand-400">{chaveEmail}</span>, <span className="text-brand-400">{chaveNome}</span></Trans>
             </p>
           </div>
 
           <SelectField
-            label="Funil"
+            label={tr`Funil`}
             value={settings.boardId ?? ""}
             onChange={(v) =>
               update({ boardId: v || undefined, stageId: undefined })
             }
           >
-            <option value="">Nenhum</option>
+            <option value=""><Trans>Nenhum</Trans></option>
             {boards?.map((b: any) => (
               <option key={b._id} value={b._id}>
                 {b.name}
@@ -274,12 +282,12 @@ export function FormSettingsPanel({
           </SelectField>
 
           <SelectField
-            label="Etapa"
+            label={tr`Etapa`}
             value={settings.stageId ?? ""}
             onChange={(v) => update({ stageId: v || undefined })}
             disabled={!settings.boardId}
           >
-            <option value="">Primeira etapa</option>
+            <option value=""><Trans>Primeira etapa</Trans></option>
             {stages?.map((s: any) => (
               <option key={s._id} value={s._id}>
                 {s.name}
@@ -288,11 +296,11 @@ export function FormSettingsPanel({
           </SelectField>
 
           <SelectField
-            label="Fonte"
+            label={tr`Fonte`}
             value={settings.sourceId ?? ""}
             onChange={(v) => update({ sourceId: v || undefined })}
           >
-            <option value="">Nenhuma</option>
+            <option value=""><Trans>Nenhuma</Trans></option>
             {leadSources?.map((s: any) => (
               <option key={s._id} value={s._id}>
                 {s.name}
@@ -312,11 +320,11 @@ export function FormSettingsPanel({
 
           {settings.assignmentMode === "specific" && (
             <SelectField
-              label="Atribuir a"
+              label={tr`Atribuir a`}
               value={settings.assignedTo ?? ""}
               onChange={(v) => update({ assignedTo: v || undefined })}
             >
-              <option value="">Selecione um membro</option>
+              <option value=""><Trans>Selecione um membro</Trans></option>
               {humanMembers.map((m: any) => (
                 <option key={m._id} value={m._id}>
                   {m.name}
@@ -326,20 +334,20 @@ export function FormSettingsPanel({
           )}
 
           <SelectField
-            label="Prioridade padrão"
+            label={tr`Prioridade padrão`}
             value={settings.defaultPriority}
             onChange={(v) =>
               update({ defaultPriority: v as FormSettings["defaultPriority"] })
             }
           >
-            <option value="low">Baixa</option>
-            <option value="medium">Media</option>
-            <option value="high">Alta</option>
-            <option value="urgent">Urgente</option>
+            <option value="low"><Trans>Baixa</Trans></option>
+            <option value="medium"><Trans>Media</Trans></option>
+            <option value="high"><Trans>Alta</Trans></option>
+            <option value="urgent"><Trans>Urgente</Trans></option>
           </SelectField>
 
           <SelectField
-            label="Temperatura padrão"
+            label={tr`Temperatura padrão`}
             value={settings.defaultTemperature}
             onChange={(v) =>
               update({
@@ -347,9 +355,9 @@ export function FormSettingsPanel({
               })
             }
           >
-            <option value="cold">Frio</option>
-            <option value="warm">Morno</option>
-            <option value="hot">Quente</option>
+            <option value="cold"><Trans>Frio</Trans></option>
+            <option value="warm"><Trans>Morno</Trans></option>
+            <option value="hot"><Trans>Quente</Trans></option>
           </SelectField>
 
           <TagEditor
@@ -360,25 +368,25 @@ export function FormSettingsPanel({
       </section>
 
       {/* ── 2. Submissao ────────────────────────────────────────── */}
-      <section aria-label="Configurações de submissão">
-        <SectionHeader>Submissão</SectionHeader>
+      <section aria-label={tr`Configurações de submissão`}>
+        <SectionHeader><Trans>Submissão</Trans></SectionHeader>
         <div className="space-y-4">
           <Input
-            label="Texto do botão de envio"
+            label={tr`Texto do botão de envio`}
             value={settings.submitButtonText}
             onChange={(e) => update({ submitButtonText: e.target.value })}
-            placeholder="Enviar"
+            placeholder={tr`Enviar`}
           />
 
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Mensagem de sucesso
+              <Trans>Mensagem de sucesso</Trans>
             </label>
             <textarea
               rows={3}
               value={settings.successMessage}
               onChange={(e) => update({ successMessage: e.target.value })}
-              placeholder="Obrigado! Recebemos sua mensagem."
+              placeholder={tr`Obrigado! Recebemos sua mensagem.`}
               className={cn(
                 "w-full bg-surface-raised border border-border-strong rounded-field",
                 "px-3.5 py-2.5 text-base md:text-sm text-text-primary placeholder:text-text-muted",
@@ -389,7 +397,7 @@ export function FormSettingsPanel({
           </div>
 
           <Input
-            label="URL de redirecionamento (opcional)"
+            label={tr`URL de redirecionamento (opcional)`}
             value={settings.redirectUrl ?? ""}
             onChange={(e) =>
               update({ redirectUrl: e.target.value || undefined })
@@ -400,12 +408,12 @@ export function FormSettingsPanel({
       </section>
 
       {/* ── 3. Notificacoes ─────────────────────────────────────── */}
-      <section aria-label="Configurações de notificações">
-        <SectionHeader>Notificações</SectionHeader>
+      <section aria-label={tr`Configurações de notificações`}>
+        <SectionHeader><Trans>Notificações</Trans></SectionHeader>
         <div className="space-y-4">
           <ToggleRow
-            label="Notificar ao receber submissão"
-            description="Envia email quando o formulário for preenchido"
+            label={tr`Notificar ao receber submissão`}
+            description={tr`Envia email quando o formulário for preenchido`}
             checked={settings.notifyOnSubmission}
             onToggle={() =>
               update({ notifyOnSubmission: !settings.notifyOnSubmission })
@@ -415,7 +423,7 @@ export function FormSettingsPanel({
           {settings.notifyOnSubmission && (
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-2">
-                Membros a notificar
+                <Trans>Membros a notificar</Trans>
               </label>
               <div className="space-y-1.5 max-h-44 overflow-y-auto pr-1">
                 {humanMembers.map((m: any) => {
@@ -450,7 +458,7 @@ export function FormSettingsPanel({
                 })}
                 {humanMembers.length === 0 && (
                   <p className="text-[12px] text-text-muted text-center py-2">
-                    Nenhum membro humano ativo disponível
+                    <Trans>Nenhum membro humano ativo disponível</Trans>
                   </p>
                 )}
               </div>
@@ -460,34 +468,33 @@ export function FormSettingsPanel({
       </section>
 
       {/* ── 4. Pagina de sucesso ──────────────────────────────── */}
-      <section aria-label="Página de sucesso">
-        <SectionHeader>Página de sucesso</SectionHeader>
+      <section aria-label={tr`Página de sucesso`}>
+        <SectionHeader><Trans>Página de sucesso</Trans></SectionHeader>
         <div className="space-y-4">
           <Input
-            label="Título (opcional)"
+            label={tr`Título (opcional)`}
             value={settings.successTitle ?? ""}
             onChange={(e) =>
               update({ successTitle: e.target.value || undefined })
             }
-            placeholder="Obrigado, {nome}!"
+            placeholder={tr`Obrigado, '{nome}'!`}
           />
           <p className="text-[12px] text-text-muted -mt-2">
-            Use <span className="text-brand-400">{"{campo}"}</span> para inserir
-            valores das respostas
+            <Trans>Use <span className="text-brand-400">{chaveCampo}</span> para inserir valores das respostas</Trans>
           </p>
 
           <Input
-            label="Subtítulo (opcional)"
+            label={tr`Subtítulo (opcional)`}
             value={settings.successSubtitle ?? ""}
             onChange={(e) =>
               update({ successSubtitle: e.target.value || undefined })
             }
-            placeholder="Entraremos em contato em breve."
+            placeholder={tr`Entraremos em contato em breve.`}
           />
 
           <div>
             <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-              Botão de ação (opcional)
+              <Trans>Botão de ação (opcional)</Trans>
             </label>
             <div className="grid grid-cols-2 gap-3">
               <Input
@@ -504,7 +511,7 @@ export function FormSettingsPanel({
                         : undefined,
                   })
                 }
-                placeholder="Texto do botão"
+                placeholder={tr`Texto do botão`}
               />
               <Input
                 label=""
@@ -528,12 +535,12 @@ export function FormSettingsPanel({
       </section>
 
       {/* ── 5. Email de confirmacao ──────────────────────────── */}
-      <section aria-label="E-mail de confirmação">
-        <SectionHeader>E-mail de confirmação</SectionHeader>
+      <section aria-label={tr`E-mail de confirmação`}>
+        <SectionHeader><Trans>E-mail de confirmação</Trans></SectionHeader>
         <div className="space-y-4">
           <ToggleRow
-            label="Enviar email de confirmacao"
-            description="Envia um email para quem preencher o formulário"
+            label={tr`Enviar email de confirmacao`}
+            description={tr`Envia um email para quem preencher o formulário`}
             checked={settings.confirmationEmail?.enabled ?? false}
             onToggle={() =>
               update({
@@ -548,7 +555,7 @@ export function FormSettingsPanel({
           {settings.confirmationEmail?.enabled && (
             <>
               <Input
-                label="Assunto do email"
+                label={tr`Assunto do email`}
                 value={settings.confirmationEmail.subject ?? ""}
                 onChange={(e) =>
                   update({
@@ -558,12 +565,12 @@ export function FormSettingsPanel({
                     },
                   })
                 }
-                placeholder="Recebemos sua mensagem!"
+                placeholder={tr`Recebemos sua mensagem!`}
               />
 
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Corpo do email
+                  <Trans>Corpo do email</Trans>
                 </label>
                 <textarea
                   rows={4}
@@ -576,7 +583,7 @@ export function FormSettingsPanel({
                       },
                     })
                   }
-                  placeholder="Obrigado por entrar em contato, {nome}! Recebemos sua mensagem e retornaremos em breve."
+                  placeholder={tr`Obrigado por entrar em contato, '{nome}'! Recebemos sua mensagem e retornaremos em breve.`}
                   className={cn(
                     "w-full bg-surface-raised border border-border-strong rounded-field",
                     "px-3.5 py-2.5 text-base md:text-sm text-text-primary placeholder:text-text-muted",
@@ -585,13 +592,12 @@ export function FormSettingsPanel({
                   )}
                 />
                 <p className="mt-1 text-[12px] text-text-muted">
-                  Use <span className="text-brand-400">{"{campo}"}</span> para
-                  inserir valores das respostas
+                  <Trans>Use <span className="text-brand-400">{chaveCampo}</span> para inserir valores das respostas</Trans>
                 </p>
               </div>
 
               <Input
-                label="Reply-To (opcional)"
+                label={tr`Reply-To (opcional)`}
                 value={settings.confirmationEmail.replyTo ?? ""}
                 onChange={(e) =>
                   update({
@@ -609,12 +615,12 @@ export function FormSettingsPanel({
       </section>
 
       {/* ── 6. Spam ─────────────────────────────────────────────── */}
-      <section aria-label="Configurações de spam">
-        <SectionHeader>Spam</SectionHeader>
+      <section aria-label={tr`Configurações de spam`}>
+        <SectionHeader><Trans>Spam</Trans></SectionHeader>
         <div className="space-y-4">
           <ToggleRow
-            label="Honeypot habilitado"
-            description="Campo oculto para bloquear bots automaticamente"
+            label={tr`Honeypot habilitado`}
+            description={tr`Campo oculto para bloquear bots automaticamente`}
             checked={settings.honeypotEnabled}
             onToggle={() =>
               update({ honeypotEnabled: !settings.honeypotEnabled })
@@ -622,7 +628,7 @@ export function FormSettingsPanel({
           />
 
           <Input
-            label="Limite de envios (opcional)"
+            label={tr`Limite de envios (opcional)`}
             type="number"
             min={1}
             value={settings.submissionLimit ?? ""}
@@ -633,18 +639,18 @@ export function FormSettingsPanel({
                   : undefined,
               })
             }
-            placeholder="Sem limite"
+            placeholder={tr`Sem limite`}
           />
         </div>
       </section>
 
       {/* ── 7. Captura parcial ────────────────────────────────── */}
-      <section aria-label="Captura parcial">
-        <SectionHeader>Captura parcial</SectionHeader>
+      <section aria-label={tr`Captura parcial`}>
+        <SectionHeader><Trans>Captura parcial</Trans></SectionHeader>
         <div className="space-y-4">
           <ToggleRow
-            label="Captura parcial habilitada"
-            description="Salva dados automaticamente quando visitantes preenchem campos, mesmo que não enviem o formulário"
+            label={tr`Captura parcial habilitada`}
+            description={tr`Salva dados automaticamente quando visitantes preenchem campos, mesmo que não enviem o formulário`}
             checked={settings.partialCaptureEnabled ?? false}
             onToggle={() =>
               update({ partialCaptureEnabled: !(settings.partialCaptureEnabled ?? false) })

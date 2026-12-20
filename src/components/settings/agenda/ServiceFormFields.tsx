@@ -1,4 +1,6 @@
 import { useId } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { AI_AND_LINK_TEXT, AI_AND_LINK_USE, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
 import { Plus, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -59,15 +61,16 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
 
   return (
     <div className="space-y-6">
-      <FormField label="Nome do serviço" error={errors.name}>
-        {(aria) => <Input {...aria} value={value.name} maxLength={60} disabled={disabled} placeholder="Sessão, consulta, corte..." onChange={(e) => set({ name: e.target.value })} />}
+      <FormField label={t`Nome do serviço`} error={errors.name}>
+        {(aria) => <Input {...aria} value={value.name} maxLength={60} disabled={disabled} placeholder={t`Sessão, consulta, corte...`} onChange={(e) => set({ name: e.target.value })} />}
       </FormField>
 
       <div className="space-y-2">
-        <NumberInput label="Duração (minutos)" value={value.durationMin} error={errors.durationMin} disabled={disabled} onChange={(durationMin) => set({ durationMin })} />
-        <div className="flex flex-wrap gap-2" role="group" aria-label="Durações comuns">
+        <NumberInput label={t`Duração (minutos)`} value={value.durationMin} error={errors.durationMin} disabled={disabled} onChange={(durationMin) => set({ durationMin })} />
+        <div className="flex flex-wrap gap-2" role="group" aria-label={t`Durações comuns`}>
           {DURATION_PRESETS.map((m) => (
             <Button key={`dur:${m}`} size="sm" variant={value.durationMin === String(m) ? "primary" : "secondary"} disabled={disabled} onClick={() => set({ durationMin: String(m) })}>
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação) */}
               {m} min
             </Button>
           ))}
@@ -76,78 +79,80 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
 
       <section className="space-y-3">
         <div>
-          <p className="text-sm font-medium text-text-primary">Variações de duração</p>
-          <p className="text-sm text-text-muted">Para o mesmo serviço durar diferente, como primeira consulta (60 min) e retorno (30 min).</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Variações de duração</Trans></p>
+          <p className="text-sm text-text-muted"><Trans>Para o mesmo serviço durar diferente, como primeira consulta (60 min) e retorno (30 min).</Trans></p>
         </div>
-        {value.variants.map((v, i) => (
+        {value.variants.map((v, i) => { const numero = i + 1; return (
           <div key={`variant:${i}`} className="flex items-end gap-2">
             <div className="min-w-0 flex-1">
-              <FormField label={`Variação ${i + 1}`}>
+              <FormField label={t`Variação ${numero}`}>
                 {(aria) => (
-                  <Input {...aria} value={v.name} maxLength={60} disabled={disabled} placeholder="Retorno" onChange={(e) => set({ variants: value.variants.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)) })} />
+                  <Input {...aria} value={v.name} maxLength={60} disabled={disabled} placeholder={t`Retorno`} onChange={(e) => set({ variants: value.variants.map((x, idx) => (idx === i ? { ...x, name: e.target.value } : x)) })} />
                 )}
               </FormField>
             </div>
             <div className="w-24 shrink-0">
-              <FormField label="Minutos">
+              <FormField label={t`Minutos`}>
                 {(aria) => (
                   <Input {...aria} type="number" inputMode="numeric" value={v.durationMin} disabled={disabled} onChange={(e) => set({ variants: value.variants.map((x, idx) => (idx === i ? { ...x, durationMin: e.target.value } : x)) })} />
                 )}
               </FormField>
             </div>
-            <Button iconOnly size="md" variant="ghost" aria-label={`Remover variação ${i + 1}`} disabled={disabled} onClick={() => set({ variants: value.variants.filter((_, idx) => idx !== i) })}>
+            <Button iconOnly size="md" variant="ghost" aria-label={t`Remover variação ${numero}`} disabled={disabled} onClick={() => set({ variants: value.variants.filter((_, idx) => idx !== i) })}>
               <Trash2 size={16} aria-hidden="true" />
             </Button>
           </div>
-        ))}
+        ); })}
         {errors.variants && <p role="alert" className="text-sm text-semantic-error">{errors.variants}</p>}
         {value.variants.length < MAX_VARIANTS && (
           <Button size="sm" variant="secondary" disabled={disabled} onClick={() => set({ variants: [...value.variants, newVariant()] })}>
-            <Plus size={14} aria-hidden="true" /> Adicionar variação
+            <Plus size={14} aria-hidden="true" /> <Trans>Adicionar variação</Trans>
           </Button>
         )}
       </section>
 
       <section className="space-y-3">
         <div>
-          <p className="text-sm font-medium text-text-primary">Intervalos</p>
-          <p className="text-sm text-text-muted">Tempo livre ao redor do atendimento (arrumar a sala, anotar) e de quanto em quanto tempo os horários aparecem.</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Intervalos</Trans></p>
+          <p className="text-sm text-text-muted"><Trans>Tempo livre ao redor do atendimento (arrumar a sala, anotar) e de quanto em quanto tempo os horários aparecem.</Trans></p>
         </div>
         <div className="grid gap-3 sm:grid-cols-3">
-          <NumberInput label="Folga antes (min)" value={value.bufferBeforeMin} placeholder="0" error={errors.bufferBeforeMin} disabled={disabled} onChange={(bufferBeforeMin) => set({ bufferBeforeMin })} />
-          <NumberInput label="Folga depois (min)" value={value.bufferAfterMin} placeholder="0" error={errors.bufferAfterMin} disabled={disabled} onChange={(bufferAfterMin) => set({ bufferAfterMin })} />
-          <NumberInput label="Entre horários (min)" value={value.slotIntervalMin} placeholder="Padrão da agenda" error={errors.slotIntervalMin} disabled={disabled} onChange={(slotIntervalMin) => set({ slotIntervalMin })} />
+          <NumberInput label={t`Folga antes (min)`} value={value.bufferBeforeMin} placeholder="0" error={errors.bufferBeforeMin} disabled={disabled} onChange={(bufferBeforeMin) => set({ bufferBeforeMin })} />
+          <NumberInput label={t`Folga depois (min)`} value={value.bufferAfterMin} placeholder="0" error={errors.bufferAfterMin} disabled={disabled} onChange={(bufferAfterMin) => set({ bufferAfterMin })} />
+          <NumberInput label={t`Entre horários (min)`} value={value.slotIntervalMin} placeholder={t`Padrão da agenda`} error={errors.slotIntervalMin} disabled={disabled} onChange={(slotIntervalMin) => set({ slotIntervalMin })} />
         </div>
       </section>
 
       <section className="space-y-3">
         <div>
-          <p className="text-sm font-medium text-text-primary">O que este serviço exige</p>
-          <p className="text-sm text-text-muted">Cada item é ocupado durante o atendimento. Exemplo: 1 sala e 1 profissional.</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>O que este serviço exige</Trans></p>
+          <p className="text-sm text-text-muted"><Trans>Cada item é ocupado durante o atendimento. Exemplo: 1 sala e 1 profissional.</Trans></p>
         </div>
         {value.requirements.map((r, i) => {
           const options = resources.filter((x) => x.kind === r.kind && (x.active || r.resourceIds.includes(x._id)));
           const kindText = VOCAB.scheduling.config.kind[r.kind];
+          const rotuloItem = r.role || i + 1;
+          const papel = r.role;
           return (
             <div key={`req:${i}`} className="space-y-3 rounded-card border border-border p-3">
               <div className="flex flex-col gap-2 sm:flex-row sm:items-end">
                 <div className="sm:w-40 sm:shrink-0">
-                  <FormField label="Tipo" htmlFor={`req-kind-${i}`}>
+                  <FormField label={t`Tipo`} htmlFor={`req-kind-${i}`}>
                     <Select id={`req-kind-${i}`} value={r.kind} disabled={disabled} onValueChange={(kind) => set({ requirements: value.requirements.map((x, idx) => (idx === i ? changeRequirementKind(x, kind as ResourceKind) : x)) })} options={(["person", "room", "equipment"] as ResourceKind[]).map((k) => ({ value: k, label: VOCAB.scheduling.resource[k].title }))} />
                   </FormField>
                 </div>
                 <div className="min-w-0 flex-1">
-                  <FormField label="Nome do item">
+                  <FormField label={t`Nome do item`}>
                     {(aria) => <Input {...aria} value={r.role} maxLength={40} disabled={disabled} onChange={(e) => setReq(i, { role: e.target.value })} />}
                   </FormField>
                 </div>
                 {value.requirements.length > 1 && (
-                  <Button iconOnly size="md" variant="ghost" aria-label={`Remover item ${r.role || i + 1}`} disabled={disabled} onClick={() => set({ requirements: value.requirements.filter((_, idx) => idx !== i) })}>
+                  <Button iconOnly size="md" variant="ghost" aria-label={t`Remover item ${rotuloItem}`} disabled={disabled} onClick={() => set({ requirements: value.requirements.filter((_, idx) => idx !== i) })}>
                     <Trash2 size={16} aria-hidden="true" />
                   </Button>
                 )}
               </div>
-              <FormField label="Quais podem ser usados" htmlFor={`req-which-${i}`}>
+              <FormField label={t`Quais podem ser usados`} htmlFor={`req-which-${i}`}>
                 <Select
                   id={`req-which-${i}`}
                   value={r.resourceIds.length === 0 ? "any" : "some"}
@@ -160,7 +165,7 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
                 />
               </FormField>
               {r.resourceIds.length > 0 && (
-                <div role="group" aria-label={`Escolha: ${r.role}`} className="grid gap-2 sm:grid-cols-2">
+                <div role="group" aria-label={t`Escolha: ${papel}`} className="grid gap-2 sm:grid-cols-2">
                   {options.map((o) => (
                     <label key={`req:${i}:${o._id}`} className="flex min-h-11 items-center gap-2 rounded-field border border-border px-3 text-sm text-text-primary">
                       <input
@@ -179,8 +184,8 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
               )}
               {r.kind !== "person" && (
                 <div className="space-y-3">
-                  <SwitchRow title={VOCAB.scheduling.config.kind[r.kind].exclusive} description="Ninguém mais entra no horário, mesmo que comporte mais pessoas." checked={r.exclusive} disabled={disabled} onChange={(exclusive) => setReq(i, { exclusive })} />
-                  {!r.exclusive && <NumberInput label="Vagas que ocupa" hint="Em branco = 1. Um casal numa sala dupla ocupa 2." value={r.units} disabled={disabled} onChange={(units) => setReq(i, { units })} />}
+                  <SwitchRow title={VOCAB.scheduling.config.kind[r.kind].exclusive} description={t`Ninguém mais entra no horário, mesmo que comporte mais pessoas.`} checked={r.exclusive} disabled={disabled} onChange={(exclusive) => setReq(i, { exclusive })} />
+                  {!r.exclusive && <NumberInput label={t`Vagas que ocupa`} hint={t`Em branco = 1. Um casal numa sala dupla ocupa 2.`} value={r.units} disabled={disabled} onChange={(units) => setReq(i, { units })} />}
                 </div>
               )}
             </div>
@@ -199,26 +204,26 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
       </section>
 
       <section className="space-y-4">
-        <p className="text-sm font-medium text-text-primary">Quem pode marcar</p>
-        <SwitchRow title="A IA pode oferecer este serviço" description="Ela só marca ou propõe o que estiver ligado aqui." checked={value.aiBookable} disabled={disabled} onChange={(aiBookable) => set({ aiBookable })} />
+        <p className="text-sm font-medium text-text-primary"><Trans>Quem pode marcar</Trans></p>
+        <SwitchRow title={t`A IA pode oferecer este serviço`} description={t`Ela só marca ou propõe o que estiver ligado aqui.`} checked={value.aiBookable} disabled={disabled} onChange={(aiBookable) => set({ aiBookable })} />
         {/* Escondidos até existirem o link público e a remarcação pelo cliente; reative com CLIENT_SELF_SERVICE_READY (o valor gravado segue no estado e o patch só manda o que mudou). */}
         {CLIENT_SELF_SERVICE_READY && (
           <>
-          <SwitchRow title="O link público pode oferecer" description="Para clientes marcarem sem falar com a equipe." checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
-          <SwitchRow title="O cliente pode remarcar" checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
+          <SwitchRow title={t`O link público pode oferecer`} description={t`Para clientes marcarem sem falar com a equipe.`} checked={value.publicBookable} disabled={disabled} onChange={(publicBookable) => set({ publicBookable })} />
+          <SwitchRow title={t`O cliente pode remarcar`} checked={value.clientCanReschedule} disabled={disabled} onChange={(clientCanReschedule) => set({ clientCanReschedule })} />
           {value.clientCanReschedule && (
-            <NoticeField label="Antecedência para remarcar" value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder="Sem mínimo" disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
+            <NoticeField label={t`Antecedência para remarcar`} value={value.minRescheduleNotice} error={errors.minRescheduleNotice} placeholder={t`Sem mínimo`} disabled={disabled} onChange={(minRescheduleNotice) => set({ minRescheduleNotice })} />
           )}
           </>
         )}
-        <SwitchRow title="O cliente pode cancelar" checked={value.clientCanCancel} disabled={disabled} onChange={(clientCanCancel) => set({ clientCanCancel })} />
+        <SwitchRow title={t`O cliente pode cancelar`} checked={value.clientCanCancel} disabled={disabled} onChange={(clientCanCancel) => set({ clientCanCancel })} />
       </section>
 
-      <CollapsibleSection title="Avançado">
+      <CollapsibleSection title={t`Avançado`}>
         <div className="space-y-4 pb-3">
-          <NoticeField label="Antecedência mínima para marcar" hint={`Vale para ${AI_AND_LINK_TEXT}. Em branco = a da agenda.`} value={value.minNotice} error={errors.minNotice} placeholder="Padrão" disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
-          <NumberInput label="Até quantos dias à frente" hint="Em branco = o da agenda." value={value.maxAdvanceDays} error={errors.maxAdvanceDays} disabled={disabled} onChange={(maxAdvanceDays) => set({ maxAdvanceDays })} />
-          <NumberInput label="Máximo de horários ativos por cliente" hint={`Em branco = sem limite para a equipe; ${AI_AND_LINK_TEXT} ${AI_AND_LINK_USE} 1.`} value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
+          <NoticeField label={t`Antecedência mínima para marcar`} hint={t`Vale para ${AI_AND_LINK_TEXT}. Em branco = a da agenda.`} value={value.minNotice} error={errors.minNotice} placeholder={t`Padrão`} disabled={disabled} onChange={(minNotice) => set({ minNotice })} />
+          <NumberInput label={t`Até quantos dias à frente`} hint={t`Em branco = o da agenda.`} value={value.maxAdvanceDays} error={errors.maxAdvanceDays} disabled={disabled} onChange={(maxAdvanceDays) => set({ maxAdvanceDays })} />
+          <NumberInput label={t`Máximo de horários ativos por cliente`} hint={t`Em branco = sem limite para a equipe; ${AI_AND_LINK_TEXT} ${AI_AND_LINK_USE} 1.`} value={value.maxActivePerContact} error={errors.maxActivePerContact} disabled={disabled} onChange={(maxActivePerContact) => set({ maxActivePerContact })} />
         </div>
       </CollapsibleSection>
     </div>

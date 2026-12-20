@@ -1,3 +1,4 @@
+import { t as tr } from "@lingui/core/macro";
 import { Bot, CalendarCheck, CheckCheck, MessageSquare, TriangleAlert, UserX } from "lucide-react";
 import { OriginMark as AppointmentOriginBadge } from "./OriginMark";
 import { AppointmentStatusChip } from "@/components/agenda/AppointmentStatusChip";
@@ -19,8 +20,6 @@ import type { GridAppointment } from "@/lib/agendaGrid";
 import type { SchedAppointmentView } from "@/lib/agendaTypes";
 import { conflictKindText, mustResolveBeforeApprove } from "@/lib/agendaConflict";
 import { parsedWhenLabel, SUGGESTION_COPY, suggestionCanAccept, suggestionKind, suggestionReasonText } from "@/lib/agendaHumanConfirm";
-
-const t = VIEWS_COPY.pendingQueue;
 
 export type PendingAppointment = GridAppointment & Partial<Pick<SchedAppointmentView, "serviceId" | "variantKey" | "contactId" | "leadId">>;
 
@@ -80,6 +79,7 @@ export interface PendingQueueViewProps {
 }
 
 function Row({ appointment, tz, children, onOpen, note, expired = false }: { appointment: PendingAppointment; tz: string; children?: React.ReactNode; onOpen: () => void; note?: string; expired?: boolean }) {
+  const t = VIEWS_COPY.pendingQueue;
   const info = pendingRowInfo(appointment, tz);
   return (
     <li className="rounded-card border border-border-subtle bg-surface-raised p-3">
@@ -114,6 +114,7 @@ const SECTION_ICON = { approvals: Bot, conflicts: TriangleAlert, noOutcome: Cale
  * Apresentacional: o contêiner (`PendingQueuePanel`) faz as mutations e o "Desfazer" do toast.
  */
 export function PendingQueueView(p: PendingQueueViewProps) {
+  const t = VIEWS_COPY.pendingQueue;
   if (!p.data) {
     return (
       <div className="flex justify-center py-10">
@@ -148,8 +149,9 @@ export function PendingQueueView(p: PendingQueueViewProps) {
           .map((a) => {
           const expired = proposalExpired(a.status, a.startTime, p.now, a.needsAttention?.code);
           const busy = p.busyId === a._id;
+          const groupSize = partyOf(a) ? (sizes.get(partyOf(a)!) ?? 1) : 1;
           return (
-            <Row key={`approval:${a._id}`} appointment={a} tz={p.tz} expired={expired} onOpen={() => p.onOpen(a._id)} note={partyOf(a) && (sizes.get(partyOf(a)!) ?? 1) > 1 ? `grupo de ${sizes.get(partyOf(a)!)} pessoas` : undefined}>
+            <Row key={`approval:${a._id}`} appointment={a} tz={p.tz} expired={expired} onOpen={() => p.onOpen(a._id)} note={groupSize > 1 ? tr`grupo de ${groupSize} pessoas` : undefined}>
               {p.canEdit && (
                 <>
                   {!expired && !groupMustResolve(a) && (

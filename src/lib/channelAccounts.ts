@@ -1,14 +1,16 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Facebook, Instagram, MessageCircle, type LucideIcon } from "lucide-react";
 
-const LABELS: Record<string, string> = {
+const LABELS: Record<string, string> = defineCopy(() => ({
   whatsapp: "WhatsApp",
   instagram: "Instagram",
   messenger: "Messenger",
   telegram: "Telegram",
-  email: "E-mail",
-  webchat: "Chat do site",
-  internal: "Interno",
-};
+  email: t`E-mail`,
+  webchat: t`Chat do site`,
+  internal: t`Interno`,
+}));
 
 /** Ícone lucide do canal (sem emoji). `transport` fica reservado para variações futuras. */
 export function channelIcon(channel: string, _transport?: string | null): LucideIcon {
@@ -62,7 +64,10 @@ export function accountBadgeLabel(account: AccountLike | null | undefined): stri
     // WhatsApp: o nome dado ao canal vence os 4 últimos dígitos (fallback).
     if (account.channel === "whatsapp" && !account.label?.trim()) {
       const digits = h.replace(/\D/g, "");
-      if (digits.length >= 4) return `WhatsApp ····${digits.slice(-4)}`;
+      if (digits.length >= 4) {
+        const ultimos = digits.slice(-4);
+        return t`WhatsApp ····${ultimos}`;
+      }
     }
   }
   return account.label;
@@ -93,7 +98,8 @@ export function shouldShowAccount(
 
 /** "via Instagram" / "via Messenger" / "via WhatsApp". */
 export function viaLabel(channel: string): string {
-  return `via ${channelLabel(channel)}`;
+  const canal = channelLabel(channel);
+  return t`via ${canal}`;
 }
 
 /** Chave do localStorage dos chips Canal/Conta (mesmo padrão do filtro Diretas/Grupos). */

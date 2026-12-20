@@ -18,6 +18,8 @@ import {
   type ProductKey,
   type VisionModelOption,
 } from "./ModelRoutingParts";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 function Product({ title, children }: { title: string; children: React.ReactNode }) {
   return (
@@ -44,10 +46,12 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
   const saveModel = async (which: "copilot" | "attendant", model: string) => {
     const route = routeFor(model);
     const nonZdr = route && !route.zdrCapable;
+    const retencao = route?.retention ?? "";
+    const residencia = route?.dataResidency ?? "";
     if (
       nonZdr &&
       !window.confirm(
-        `Atenção: a rota "${model}" retém dados (${route.retention}, residência ${route.dataResidency}) e sai do padrão zero-retention. Confirmar mesmo assim?`,
+        t`Atenção: a rota "${model}" retém dados (${retencao}, residência ${residencia}) e sai do padrão zero-retention. Confirmar mesmo assim?`,
       )
     ) {
       return;
@@ -63,9 +67,9 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
         },
         ...(nonZdr ? { nonZdrAck: true } : {}),
       });
-      toast.success("Modelo atualizado");
+      toast.success(t`Modelo atualizado`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível salvar.`);
     }
   };
 
@@ -77,11 +81,11 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
         ...(patch.order !== undefined ? { order: patch.order as never } : {}),
         ...(patch.model !== undefined ? { model: patch.model } : {}),
       }),
-      { loading: "Salvando…", success: "Configuração salva", error: "Não foi possível salvar." },
+      { loading: t`Salvando…`, success: t`Configuração salva`, error: t`Não foi possível salvar.` },
     );
 
   const modelField = (which: "copilot" | "attendant", value: string) => (
-    <FormField label="Modelo">
+    <FormField label={t`Modelo`}>
       {(aria) => (
         <>
           <Select
@@ -107,6 +111,12 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
 
   const visionModel = status.products.vision.model;
   const visionInfo = visionOptions?.find((x) => x.id === visionModel);
+  const visionLatency = visionInfo ? secondsLabel(visionInfo.latencyMs) : "";
+  const visionTokens = visionInfo?.inputTokens ?? 0;
+  const visionAccuracy = visionInfo?.accuracy ?? "";
+  const visionProviders = visionInfo
+    ? visionInfo.providers.map((p) => PROVIDER_LABEL[p] ?? p).join(" e ")
+    : "";
 
   return (
     <Card>
@@ -115,14 +125,14 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
           <SlidersHorizontal size={20} className="text-brand-500" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">Modelo e rota por produto</h3>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Modelo e rota por produto</Trans></h3>
           <p className="text-xs text-text-muted">
-            Cada produto tem o próprio modelo e a própria rota. Para ligar ou desligar, use Recursos da IA.
+            <Trans>Cada produto tem o próprio modelo e a própria rota. Para ligar ou desligar, use Recursos da IA.</Trans>
           </p>
         </div>
       </div>
       <div className="space-y-4">
-        <Product title="Copiloto do CRM">
+        <Product title={t`Copiloto do CRM`}>
           {modelField("copilot", status.models.copilot)}
           {route("copilot", status.products.copilot.order)}
         </Product>
@@ -130,8 +140,8 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
           {modelField("attendant", status.models.attendant)}
           {route("attendant", status.products.attendant.order)}
         </Product>
-        <Product title="Ler imagens recebidas">
-          <FormField label="Modelo de visão">
+        <Product title={t`Ler imagens recebidas`}>
+          <FormField label={t`Modelo de visão`}>
             {(aria) => (
               <>
                 <Select
@@ -139,25 +149,24 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
                   value={visionModel}
                   onValueChange={(v) => void saveRouting("vision", { model: v })}
                   options={[
-                    { value: "", label: "Automático (recomendado)" },
+                    { value: "", label: t`Automático (recomendado)` },
                     ...(visionOptions ?? []).map((o) => ({ value: o.id, label: o.id })),
                   ]}
                 />
                 {visionModel === "" ? (
                   <p className="text-xs text-text-muted mt-1.5">
-                    Tenta os modelos validados em ordem e passa para o próximo se algum falhar.
+                    <Trans>Tenta os modelos validados em ordem e passa para o próximo se algum falhar.</Trans>
                   </p>
                 ) : (
                   visionInfo && (
                     <div className="mt-1.5 space-y-0.5">
                       <p className="text-xs text-text-muted">
-                        {secondsLabel(visionInfo.latencyMs)} · {visionInfo.inputTokens} tokens de imagem · acurácia{" "}
-                        {visionInfo.accuracy} · {visionInfo.providers.map((p) => PROVIDER_LABEL[p] ?? p).join(" e ")}
+                        <Trans>{visionLatency} · {visionTokens} tokens de imagem · acurácia {visionAccuracy} · {visionProviders}</Trans>
                       </p>
                       {visionInfo.note && <p className="text-xs text-text-muted">{visionInfo.note}</p>}
                       <p className="flex items-start gap-1.5 text-xs text-semantic-warning">
                         <AlertTriangle size={13} className="mt-0.5 shrink-0" aria-hidden="true" />
-                        Fixar um modelo desliga o fallover: se ele sair do ar, a imagem não é lida.
+                        <Trans>Fixar um modelo desliga o fallover: se ele sair do ar, a imagem não é lida.</Trans>
                       </p>
                     </div>
                   )
@@ -167,28 +176,28 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
           </FormField>
           {route("vision", status.products.vision.order)}
         </Product>
-        <Product title="IA em grupos de WhatsApp">
+        <Product title={t`IA em grupos de WhatsApp`}>
           <p className="text-xs text-text-muted sm:col-span-2">
-            O modelo é o mesmo do Atendente IA. Só o roteamento pode ser diferente.
+            <Trans>O modelo é o mesmo do Atendente IA. Só o roteamento pode ser diferente.</Trans>
           </p>
           {route("groupAgent", status.products.groupAgent.order)}
           <RoutingSelectLabeled
-            label="Roteamento das publicações programadas"
+            label={t`Roteamento das publicações programadas`}
             value={status.products.groupPosts.order}
             orgOrder={status.platformOrder}
             byoProvider={byoProvider}
             onChange={(v) => void saveRouting("groupPosts", { order: v })}
           />
         </Product>
-        <Product title="Copiloto no Telegram">
-          <FormField label="Modelo">
+        <Product title={t`Copiloto no Telegram`}>
+          <FormField label={t`Modelo`}>
             {(aria) => (
               <Select
                 {...aria}
                 value={status.products.telegramCopilot?.model ?? ""}
                 onValueChange={(v) => void saveRouting("telegramCopilot", { model: v })}
                 options={[
-                  { value: "", label: "Padrão (DeepSeek Flash via OpenRouter)" },
+                  { value: "", label: t`Padrão (DeepSeek Flash via OpenRouter)` },
                   ...(modelOptions ?? []).map((m) => ({ value: m.id, label: m.id })),
                 ]}
               />
@@ -196,18 +205,18 @@ export function ModelRoutingCard({ organizationId, status }: { organizationId: I
           </FormField>
           {route("telegramCopilot", status.products.telegramCopilot?.order ?? "inherit")}
         </Product>
-        <Product title="Tradução automática (reserva por IA)">
+        <Product title={t`Tradução automática (reserva por IA)`}>
           <p className="text-xs text-text-muted sm:col-span-2">
-            Usado só quando o servidor de tradução próprio não responde (ou quando o painel de tradução pede só IA).
+            <Trans>Usado só quando o servidor de tradução próprio não responde (ou quando o painel de tradução pede só IA).</Trans>
           </p>
-          <FormField label="Modelo">
+          <FormField label={t`Modelo`}>
             {(aria) => (
               <Select
                 {...aria}
                 value={status.products.translation?.model ?? ""}
                 onValueChange={(v) => void saveRouting("translation", { model: v })}
                 options={[
-                  { value: "", label: "Padrão (DeepSeek Flash via OpenRouter)" },
+                  { value: "", label: t`Padrão (DeepSeek Flash via OpenRouter)` },
                   ...(modelOptions ?? []).map((m) => ({ value: m.id, label: m.id })),
                 ]}
               />

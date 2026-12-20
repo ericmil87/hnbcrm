@@ -1,8 +1,10 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { cn } from "@/lib/utils";
 import { Search } from "lucide-react";
-import { ALL_ENDPOINTS, API_CATEGORIES } from "@/lib/apiRegistry";
+import { ALL_ENDPOINTS, API_CATEGORIES, categoryLabel } from "@/lib/apiRegistry";
 
 interface PlaygroundSidebarProps {
   selectedEndpointId: string | null;
@@ -50,7 +52,7 @@ export function PlaygroundSidebar({
     <div className="h-full flex flex-col bg-surface-raised border-r border-border">
       <div className="p-3 border-b border-border">
         <Input
-          placeholder="Buscar endpoints..."
+          placeholder={t`Buscar endpoints...`}
           value={searchQuery}
           onChange={(e) => onSearchChange(e.target.value)}
           icon={<Search size={16} />}
@@ -60,7 +62,7 @@ export function PlaygroundSidebar({
       <div className="flex-1 overflow-y-auto">
         {endpointsByCategory.length === 0 ? (
           <div className="p-4 text-center text-text-muted text-sm">
-            Nenhum endpoint encontrado
+            <Trans>Nenhum endpoint encontrado</Trans>
           </div>
         ) : (
           <div className="p-1.5">
@@ -68,7 +70,7 @@ export function PlaygroundSidebar({
               <div key={category} className="mb-3">
                 <div className="flex items-center gap-2 px-2 py-1.5 mb-1">
                   <span className="text-xs font-semibold text-text-secondary uppercase tracking-wide">
-                    {category}
+                    {categoryLabel(category)}
                   </span>
                   <Badge variant="default" className="text-caption px-1.5 py-0">
                     {endpoints.length}

@@ -1,6 +1,7 @@
 import { useCallback } from "react";
 import { useMutation } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -60,12 +61,12 @@ export function useContactRelationChange() {
           action:
             previous !== applied
               ? {
-                  label: "Desfazer",
+                  label: t`Desfazer`,
                   onClick: () => {
                     const undo = undoArgs(previous, result.archivedLeadIds);
                     call(target, undo).then(
                       () => toast.success(relationChangedText(name, undo.relation)),
-                      (error) => toast.error(mutationErrorMessage(error, "Não foi possível desfazer."))
+                      (error) => toast.error(mutationErrorMessage(error, t`Não foi possível desfazer.`))
                     );
                   },
                 }
@@ -73,7 +74,7 @@ export function useContactRelationChange() {
         });
         return result;
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível mudar o tipo do contato."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível mudar o tipo do contato.`));
         return null;
       }
     },

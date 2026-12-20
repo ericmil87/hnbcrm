@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useRef, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { Button } from "@/components/ui/Button";
@@ -20,10 +23,10 @@ export interface FunnelCardPickerProps {
   onChange: (next: FunnelCardPrefs) => void;
 }
 
-const DENSITY_OPTIONS = [
-  { value: "compact", label: "Compacto" },
-  { value: "comfortable", label: "Confortável" },
-];
+const DENSITY_OPTIONS = defineCopy(() => [
+  { value: "compact", label: t`Compacto` },
+  { value: "comfortable", label: t`Confortável` },
+]);
 
 /** Botão "Exibição dos cards": densidade e campos visíveis; as mudanças valem na hora. */
 export function FunnelCardPicker({ prefs, onChange }: FunnelCardPickerProps) {
@@ -33,13 +36,13 @@ export function FunnelCardPicker({ prefs, onChange }: FunnelCardPickerProps) {
 
   return (
     <>
-      <Tooltip content="Exibição dos cards">
+      <Tooltip content={t`Exibição dos cards`}>
         <Button
           ref={anchor}
           type="button"
           variant="secondary"
           iconOnly
-          aria-label="Exibição dos cards"
+          aria-label={t`Exibição dos cards`}
           aria-haspopup="dialog"
           aria-expanded={open}
           onClick={() => setOpen((v) => !v)}
@@ -55,7 +58,7 @@ export function FunnelCardPicker({ prefs, onChange }: FunnelCardPickerProps) {
         align="end"
         sheet={isMobile}
         role="dialog"
-        aria-label="Exibição dos cards"
+        aria-label={t`Exibição dos cards`}
         className="w-72 p-4 pb-safe"
       >
         <FunnelCardPrefsFields prefs={prefs} onChange={onChange} />
@@ -72,9 +75,9 @@ export function FunnelCardPrefsFields({ prefs, onChange }: FunnelCardPickerProps
   return (
     <div className="space-y-4">
       <div className="space-y-2">
-        <p className="text-sm font-medium text-text-primary">Densidade</p>
+        <p className="text-sm font-medium text-text-primary"><Trans>Densidade</Trans></p>
         <SegmentedControl
-          ariaLabel="Densidade dos cards"
+          ariaLabel={t`Densidade dos cards`}
           value={prefs.density}
           onValueChange={(density) => onChange({ ...prefs, density: density as FunnelCardDensity })}
           options={DENSITY_OPTIONS}
@@ -82,7 +85,7 @@ export function FunnelCardPrefsFields({ prefs, onChange }: FunnelCardPickerProps
       </div>
 
       <fieldset className="space-y-1">
-        <legend className="mb-1 text-sm font-medium text-text-primary">Campos no card</legend>
+        <legend className="mb-1 text-sm font-medium text-text-primary"><Trans>Campos no card</Trans></legend>
         {FUNNEL_CARD_FIELDS.map((field) => (
           <Checkbox
             key={field}

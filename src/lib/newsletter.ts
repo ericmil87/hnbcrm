@@ -4,6 +4,8 @@
  * interna do HNBCRM. Corpo máximo de 2 KB.
  */
 import { convexSiteUrl } from "./onboardingStream";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export interface NewsletterSignupInput {
   email: string;
@@ -18,12 +20,12 @@ type FailCode = "invalid" | "rate_limited" | "unavailable" | "error";
 
 export type NewsletterSignupResult = { ok: true } | { ok: false; code: FailCode; message: string };
 
-const FALLBACK: Record<FailCode, string> = {
-  invalid: "Confira o e-mail e tente de novo.",
-  rate_limited: "Muitas tentativas em pouco tempo. Tente de novo mais tarde.",
-  unavailable: "A inscrição está indisponível agora. Tente de novo mais tarde.",
-  error: "Não foi possível inscrever agora. Tente de novo mais tarde.",
-};
+const FALLBACK: Record<FailCode, string> = defineCopy(() => ({
+  invalid: t`Confira o e-mail e tente de novo.`,
+  rate_limited: t`Muitas tentativas em pouco tempo. Tente de novo mais tarde.`,
+  unavailable: t`A inscrição está indisponível agora. Tente de novo mais tarde.`,
+  error: t`Não foi possível inscrever agora. Tente de novo mais tarde.`,
+}));
 
 function isFailCode(x: unknown): x is FailCode {
   return typeof x === "string" && x in FALLBACK;

@@ -62,3 +62,20 @@ Passe de visão 1× por imagem (v0.51), defesas da mídia inbound (v0.53), esper
 Trechos movidos literalmente do `convex/CLAUDE.md` ao enxugá-lo (identificadores que não existiam em nenhum outro lugar).
 
 - `vision.ts` — Passe de VISÃO: descreve imagem recebida UMA VEZ por imagem (`describeImage` user action + `autoDescribe` post-ingest) e grava o texto em `messages.imageDescription` + `metadata.vision`; cadeia de modelos POR ROTA com loop de fallover próprio (qualquer erro = próximo elo), data URI base64 montada na action, timeout 45s, parse tolerante a ```json/`<think>`; runs em `agentRuns` com `kind:"vision"`
+
+## Detalhe movido das regras (.claude/rules/backend-invariants.md)
+
+Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
+
+| Attendant voice reply | `planVoiceReply`/`voiceDataKinds` (`convex/lib/tts.ts`) + single synthesis `internalSynthesizeVoiceNote` (`convex/voiceReplyNode.ts`); ogg/opus only via `convex/lib/voiceNoteConvert.ts`; any failure falls back to text; Settings voice test (sample + simulator) only via `lib/voicePreviewOps.synthesizeVoicePreview` → `internalSynthesizePreviewAudio` | `voiceNoteConvertPort.test.ts` |
+
+## Detalhe movido das regras (ai-pipeline.md)
+
+Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Queue and turns (`convex/attendant.ts`)
+- A espera por mídia é POR MENSAGEM (`mediaWaitDeadline`): nenhum outbound encerra a varredura — saudação automática do WhatsApp Business e resposta pelo celular chegam como outbound humano, e a resposta da própria IA pode ser gravada depois de um áudio. Prazo contado da mensagem (`audioWaitMs` para áudio em voo, 60 s imagem/PDF; mídia sem estado de enriquecimento nunca além de `item.createdAt + 60 s`), teto do item `item.createdAt + 11 min`; o requeue de mídia agenda a próxima execução na MESMA transação (os `defer` de pacing/lock são re-agendados pela action). Exceções: turno pedido pela equipe (`coach`/`return_to_ai`) volta a fechar a rajada no primeiro outbound (`outboundClosesBurst`); o agente de grupo usa `hasMediaAwaitingEnrichment` sem prazo por mensagem, limitado só pelo teto de 60 s do item dele. Detalhes: `docs/architecture/ai-vision-media.md`.
+
+### Providers, routes, cost (`convex/lib/llm/`, `convex/lib/agentRoutes.ts`)
+- Audio transcription engine is chosen only by `planTranscriptionRoute` inside `transcription.runTranscription` (Groq first for inbound 1:1 customer audio with the attendant active — `customerWaiting`, never groups, env `GROQ_CUSTOMER_AUDIO=off` disables — and for long/busy; Whisper local otherwise, e.g. team audio; each the other's fallback). Groq only with `GROQ_API_KEY` AND `orgAiActive` (`externalAllowed`); budget/cooldown only through `convex/transcriptionRouting.ts` (85% of official limits + header cooldown). Platform alert e-mails (any provider) only via `platformAlert` (`convex/lib/platformAlert.ts`: env `PLATFORM_ALERT_EMAIL`, dedupe per kind, `sendTransactionalEmail`). Never send ids/names to Groq; never log the key.
+- Vision runs ONCE per image (`vision.autoDescribe`, result as text in `messages.imageDescription`); the attendant stays text-only. Videos and non-PDF files are never readable: `historyTextOf` says so (not gated by `visionEnabled`). PDFs are read at receipt: text only via `schedulePdfRead` (`lib/mediaEnrichment.ts`, single port, gate `attendantActive`) → `pdfRead.internalReadPdf` → `extractPdfText` (state `metadata.docRead`, text in the `imageDescription` mirror, 5 MB / 6,000 chars); a scanned PDF only reaches vision through the raw `/DCTDecode` JPEG (`lib/pdfEmbeddedJpeg.ts`, never rasterize or decode); history text only via `pdfHistoryText`. D13: the AI reads a receipt but never confirms payment.

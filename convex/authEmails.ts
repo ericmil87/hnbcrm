@@ -14,6 +14,9 @@ import {
 import { RESET_CODE_TTL_MINUTES } from "./lib/passwordResetConfig";
 import { appUrl } from "./lib/appUrl";
 import { maskEmailForLog, normalizeEmail } from "./lib/emailAddress";
+import { emailLocaleForMember, emailLocaleForUser } from "./lib/emailLocale";
+import { findPasswordAccountsAnyCase } from "./authHelpers";
+import { SOURCE_UI_LOCALE, type UiLocale } from "./lib/uiLocale";
 
 // 5 códigos por hora por endereço: folga para quem erra e pede de novo, teto
 // para quem usa o formulário público como canhão de e-mail.
@@ -51,10 +54,20 @@ export const sendPasswordResetCode = internalMutation({
       await ctx.db.patch(throttle._id, { count: throttle.count + 1 });
     }
 
-    const template = buildPasswordResetTemplate({
-      code: args.code,
-      expiresMinutes: RESET_CODE_TTL_MINUTES,
-    });
+    // O pedido é público e anterior ao login: o idioma é o da conta que JÁ existe com este e-mail
+    // (escolha gravada nos vínculos dela); sem conta ou sem escolha, português. O resultado só muda
+    // o idioma do e-mail enviado ao próprio dono do endereço.
+    let locale: UiLocale = SOURCE_UI_LOCALE;
+    const [account] = await findPasswordAccountsAnyCase(ctx, email);
+    if (account) locale = await emailLocaleForUser(ctx, account.userId);
+
+    const template = buildPasswordResetTemplate(
+      {
+        code: args.code,
+        expiresMinutes: RESET_CODE_TTL_MINUTES,
+      },
+      locale,
+    );
     await sendTransactionalEmail(ctx, {
       to: args.email,
       subject: template.subject,
@@ -84,11 +97,14 @@ export const sendWelcomeEmail = internalMutation({
     const org = await ctx.db.get(args.organizationId);
     if (!org) return null;
 
-    const template = buildWelcomeTemplate({
-      memberName: member.name,
-      orgName: org.name,
-      appUrl: appUrl(),
-    });
+    const template = buildWelcomeTemplate(
+      {
+        memberName: member.name,
+        orgName: org.name,
+        appUrl: appUrl(),
+      },
+      await emailLocaleForMember(ctx, member),
+    );
     await sendTransactionalEmail(ctx, {
       to: member.email,
       subject: template.subject,
@@ -119,13 +135,16 @@ export const sendAddedToOrgEmail = internalMutation({
     if (!org) return false;
     const inviter = args.invitedByMemberId ? await ctx.db.get(args.invitedByMemberId) : null;
 
-    const template = buildAddedToOrgTemplate({
-      memberName: member.name,
-      orgName: org.name,
-      invitedByName: inviter && inviter.organizationId === args.organizationId ? inviter.name : undefined,
-      pendingPasswordChange: args.pendingPasswordChange,
-      appUrl: appUrl(),
-    });
+    const template = buildAddedToOrgTemplate(
+      {
+        memberName: member.name,
+        orgName: org.name,
+        invitedByName: inviter && inviter.organizationId === args.organizationId ? inviter.name : undefined,
+        pendingPasswordChange: args.pendingPasswordChange,
+        appUrl: appUrl(),
+      },
+      await emailLocaleForMember(ctx, member),
+    );
     return await sendTransactionalEmail(ctx, {
       to: member.email,
       subject: template.subject,

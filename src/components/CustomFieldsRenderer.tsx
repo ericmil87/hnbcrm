@@ -1,5 +1,7 @@
 import { Badge } from "@/components/ui/Badge";
 import { Checkbox } from "@/components/ui/Checkbox";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface FieldDefinition {
   _id: string;
@@ -28,7 +30,7 @@ export function CustomFieldsRenderer({
 
   if (sorted.length === 0) {
     return (
-      <p className="text-sm text-text-muted">Nenhum campo personalizado definido.</p>
+      <p className="text-sm text-text-muted"><Trans>Nenhum campo personalizado definido.</Trans></p>
     );
   }
 
@@ -70,7 +72,7 @@ function renderViewValue(field: FieldDefinition, value: any): React.ReactNode {
 
   switch (field.type) {
     case "boolean":
-      return value ? "Sim" : "Não";
+      return value ? t`Sim` : t`Não`;
     case "date":
       return new Date(value).toLocaleDateString("pt-BR");
     case "multiselect":
@@ -123,7 +125,7 @@ function renderEditField(
         <Checkbox
           checked={!!value}
           onChange={(e) => onChange(field.key, e.target.checked)}
-          label={value ? "Sim" : "Não"}
+          label={value ? t`Sim` : t`Não`}
         />
       );
     case "date":
@@ -143,7 +145,7 @@ function renderEditField(
           onChange={(e) => onChange(field.key, e.target.value)}
           className={inputClass}
         >
-          <option value="">Selecionar...</option>
+          <option value="">{t`Selecionar...`}</option>
           {field.options?.map((opt) => (
             <option key={opt} value={opt}>{opt}</option>
           ))}

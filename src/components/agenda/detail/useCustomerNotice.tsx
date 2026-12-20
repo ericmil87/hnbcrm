@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { useCallback, useMemo, useRef, useState, type ReactNode } from "react";
 import { useConvex, useQuery } from "convex/react";
@@ -114,7 +116,7 @@ function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeReque
         <CustomerNoticeLine notice={plan} unverified={plan === null} skip={skip} onSkipChange={setSkip} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" disabled={busy} onClick={onClose}>
-            Voltar
+            <Trans>Voltar</Trans>
           </Button>
           <Button type="button" variant={req.danger ? "danger" : "primary"} className="sm:flex-1" loading={busy} onClick={() => void confirm()}>
             {req.confirmLabel}
@@ -177,8 +179,8 @@ export function useUndoNoticeGate(
         // o `pending` desfaz direto, acima. O `sent` é alcançável (o aviso pode sair antes dos 10 s e o toast do ato
         // ainda estar de pé, ou por "⋯" › Desfazer); o CSS de `index.css` quebra a linha do toast para o rótulo caber.
         toast.warning(undoNoticeText(warning), {
-          ...undoToastOptions("Desfazer mesmo assim", () => void req.perform(), { duration: 15_000 }),
-          ...(conversationId && onOpenConversation ? { cancel: { label: "Abrir conversa", onClick: () => onOpenConversation(conversationId) } } : {}),
+          ...undoToastOptions(t`Desfazer mesmo assim`, () => void req.perform(), { duration: 15_000 }),
+          ...(conversationId && onOpenConversation ? { cancel: { label: t`Abrir conversa`, onClick: () => onOpenConversation(conversationId) } } : {}),
         });
         return;
       }
@@ -218,7 +220,7 @@ export function UndoNoticeDialog({
 }) {
   const [busy, setBusy] = useState(false);
   return (
-    <Modal open onClose={onCancel} title="Desfazer">
+    <Modal open onClose={onCancel} title={t`Desfazer`}>
       <div className="space-y-4">
         <p className="text-sm text-text-secondary">{text}</p>
         {conversationId && onOpenConversation && (
@@ -227,12 +229,12 @@ export function UndoNoticeDialog({
               onCancel();
             }}
           >
-            Abrir conversa
+            <Trans>Abrir conversa</Trans>
           </Button>
         )}
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" disabled={busy} onClick={onCancel}>
-            Voltar
+            <Trans>Voltar</Trans>
           </Button>
           <Button
             type="button"
@@ -243,7 +245,7 @@ export function UndoNoticeDialog({
               void Promise.resolve(onConfirm());
             }}
           >
-            Desfazer
+            <Trans>Desfazer</Trans>
           </Button>
         </div>
       </div>

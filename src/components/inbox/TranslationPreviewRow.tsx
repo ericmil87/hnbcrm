@@ -1,5 +1,7 @@
 import { useState, type KeyboardEvent, type ReactNode, type RefObject } from "react";
 import { AlertCircle, Languages, RotateCcw } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
 import { languageDisplayName } from "@/lib/translationRules";
 import { Tooltip } from "@/components/ui/Tooltip";
@@ -61,9 +63,14 @@ export function TranslationPreviewRow({
 }: TranslationPreviewRowProps) {
   const [expanded, setExpanded] = useState(false);
   const skipReason = view.kind === "skipped" ? view.reason : null;
+  const errorDetail = view.kind === "error" ? view.message : "";
+  const targetName =
+    view.kind === "ready" || view.kind === "skipped"
+      ? languageDisplayName(view.targetLang, { lower: true })
+      : "";
   const untranslatedButton = (
-    <Tooltip content="Envia o texto como você escreveu, só desta vez">
-      <StripButton onClick={onUntranslated}>Sem traduzir</StripButton>
+    <Tooltip content={t`Envia o texto como você escreveu, só desta vez`}>
+      <StripButton onClick={onUntranslated}><Trans>Sem traduzir</Trans></StripButton>
     </Tooltip>
   );
   const icon = <Languages size={13} className="shrink-0 text-brand-500" aria-hidden />;
@@ -79,7 +86,7 @@ export function TranslationPreviewRow({
       {view.kind === "loading" && (
         <div className="flex items-center gap-1.5 text-text-muted" aria-live="polite">
           {icon}
-          <span className="skeleton-shimmer min-w-0 flex-1 rounded px-1">Traduzindo…</span>
+          <span className="skeleton-shimmer min-w-0 flex-1 rounded px-1"><Trans>Traduzindo…</Trans></span>
           {untranslatedButton}
         </div>
       )}
@@ -87,14 +94,14 @@ export function TranslationPreviewRow({
       {view.kind === "skipped" && view.reason === "same_language" && (
         <p className="flex items-center gap-1.5 py-0.5 text-text-secondary" aria-live="polite">
           {icon}
-          Já está em {languageDisplayName(view.targetLang, { lower: true })}. Enviando sem traduzir.
+          <Trans>Já está em {targetName}. Enviando sem traduzir.</Trans>
         </p>
       )}
 
       {view.kind === "skipped" && view.reason === "long_text" && (
         <div className="flex items-center gap-1.5 text-text-secondary" aria-live="polite">
           {icon}
-          <span className="min-w-0 flex-1">Será traduzido ao enviar.</span>
+          <span className="min-w-0 flex-1"><Trans>Será traduzido ao enviar.</Trans></span>
           {untranslatedButton}
         </div>
       )}
@@ -105,18 +112,18 @@ export function TranslationPreviewRow({
             <AlertCircle size={13} className="mt-0.5 shrink-0" aria-hidden />
             <span>
               {strict
-                ? `Prévia indisponível: ${view.message} Nada é enviado sem você ver a tradução.`
-                : `Prévia indisponível: ${view.message} Ao enviar, tentamos traduzir de novo, e nada sai sem tradução sem você confirmar.`}
+                ? t`Prévia indisponível: ${errorDetail} Nada é enviado sem você ver a tradução.`
+                : t`Prévia indisponível: ${errorDetail} Ao enviar, tentamos traduzir de novo, e nada sai sem tradução sem você confirmar.`}
             </span>
           </p>
           <div className="flex flex-wrap items-center justify-end gap-1">
             {onRetry && (
               <StripButton onClick={onRetry}>
                 <RotateCcw size={12} aria-hidden />
-                Tentar de novo
+                <Trans>Tentar de novo</Trans>
               </StripButton>
             )}
-            <StripButton onClick={onUntranslated}>Enviar sem traduzir</StripButton>
+            <StripButton onClick={onUntranslated}><Trans>Enviar sem traduzir</Trans></StripButton>
           </div>
         </div>
       )}
@@ -126,10 +133,11 @@ export function TranslationPreviewRow({
           <div className="flex items-center gap-1.5">
             {icon}
             <span className="min-w-0 flex-1 truncate font-medium text-text-secondary">
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
               <span className="sr-only">Será enviado em </span>
               <span>{languageDisplayName(view.targetLang)}:</span>
             </span>
-            {!editing && <StripButton onClick={onEdit}>Editar</StripButton>}
+            {!editing && <StripButton onClick={onEdit}><Trans>Editar</Trans></StripButton>}
             {untranslatedButton}
           </div>
           {editing ? (
@@ -141,7 +149,7 @@ export function TranslationPreviewRow({
               lang={view.targetLang}
               dir="auto"
               rows={2}
-              aria-label={`Tradução em ${languageDisplayName(view.targetLang, { lower: true })}`}
+              aria-label={t`Tradução em ${targetName}`}
               className="mt-1 w-full resize-y rounded-field border border-border-strong bg-composer-field px-2.5 py-1.5 text-base text-text-primary focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 md:text-sm"
             />
           ) : (
@@ -165,10 +173,10 @@ export function TranslationPreviewRow({
           )}
           {edited && (
             <div className="flex items-center gap-1">
-              <span className="font-medium text-text-primary">Tradução editada por você</span>
+              <span className="font-medium text-text-primary"><Trans>Tradução editada por você</Trans></span>
               <StripButton onClick={onRestore}>
                 <RotateCcw size={12} aria-hidden />
-                Usar a tradução automática
+                <Trans>Usar a tradução automática</Trans>
               </StripButton>
             </div>
           )}
@@ -177,19 +185,19 @@ export function TranslationPreviewRow({
 
       <p className="empty:hidden text-text-muted" aria-live="polite">
         {armed && view.kind === "loading" ? (
-          <span className="font-medium text-brand-500">Aguarde a tradução para revisar e enviar.</span>
+          <span className="font-medium text-brand-500"><Trans>Aguarde a tradução para revisar e enviar.</Trans></span>
         ) : armed && view.kind === "skipped" && skipReason !== "same_language" && skipReason !== "long_text" ? (
           <span className="font-medium text-brand-500">
-            <span className="coarse:inline hidden">Nada a traduzir. Toque em enviar de novo para enviar como está.</span>
-            <span className="coarse:hidden">Nada a traduzir. Enter de novo envia como está.</span>
+            <span className="coarse:inline hidden"><Trans>Nada a traduzir. Toque em enviar de novo para enviar como está.</Trans></span>
+            <span className="coarse:hidden"><Trans>Nada a traduzir. Enter de novo envia como está.</Trans></span>
           </span>
         ) : armed && view.kind !== "error" ? (
           <span className="font-medium text-brand-500">
-            <span className="coarse:inline hidden">Revise e confirme: toque em enviar de novo.</span>
-            <span className="coarse:hidden">Revise e confirme: Enter de novo envia.</span>
+            <span className="coarse:inline hidden"><Trans>Revise e confirme: toque em enviar de novo.</Trans></span>
+            <span className="coarse:hidden"><Trans>Revise e confirme: Enter de novo envia.</Trans></span>
           </span>
         ) : view.kind === "ready" ? (
-          <span className="hidden md:inline coarse:hidden">Enter envia a versão traduzida · Shift+Enter nova linha</span>
+          <span className="hidden md:inline coarse:hidden"><Trans>Enter envia a versão traduzida · Shift+Enter nova linha</Trans></span>
         ) : null}
       </p>
     </div>

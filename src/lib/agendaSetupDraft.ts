@@ -9,6 +9,8 @@
  * O horário de funcionamento é UM só (vale para todas as salas e profissionais do rascunho). Horário
  * diferente por pessoa se ajusta depois, em Salas e profissionais.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { SchedTemplateDraft, TemplateResourceDraft, TemplateServiceDraft } from "../../convex/lib/schedTemplates";
 import { MAX_BLOCK_MIN } from "../../convex/lib/schedConstants";
 import { MAX_CAPACITY, nameKey, parseIntField, type ResourceKind } from "./agendaConfigForms";
@@ -125,11 +127,11 @@ export interface SetupErrors {
   general: string[];
 }
 
-const KIND_MISSING: Record<ResourceKind, string> = {
-  person: "Seus serviços precisam de ao menos um profissional. Adicione um.",
-  room: "Seus serviços precisam de ao menos uma sala. Adicione uma.",
-  equipment: "Seus serviços precisam de ao menos um equipamento. Adicione um.",
-};
+const KIND_MISSING: Record<ResourceKind, string> = defineCopy(() => ({
+  person: t`Seus serviços precisam de ao menos um profissional. Adicione um.`,
+  room: t`Seus serviços precisam de ao menos uma sala. Adicione uma.`,
+  equipment: t`Seus serviços precisam de ao menos um equipamento. Adicione um.`,
+}));
 
 export function setupErrors(f: SetupForm): SetupErrors {
   const out: SetupErrors = { resources: {}, services: {}, general: [] };
@@ -137,29 +139,29 @@ export function setupErrors(f: SetupForm): SetupErrors {
   for (const r of f.resources) {
     const name = r.name.replace(/\s+/g, " ").trim();
     const e: { name?: string; capacity?: string } = {};
-    if (!name) e.name = "Dê um nome.";
-    else if (name.length > 60) e.name = "No máximo 60 caracteres.";
-    else if (seen.has(nameKey(name))) e.name = "Já existe um com esse nome.";
+    if (!name) e.name = t`Dê um nome.`;
+    else if (name.length > 60) e.name = t`No máximo 60 caracteres.`;
+    else if (seen.has(nameKey(name))) e.name = t`Já existe um com esse nome.`;
     if (name) seen.set(nameKey(name), r.ref);
     if (r.kind !== "person") {
       const c = parseIntField(r.capacity);
-      if (c === undefined || !Number.isInteger(c) || c < 1 || c > MAX_CAPACITY) e.capacity = `Use um número de 1 a ${MAX_CAPACITY}.`;
+      if (c === undefined || !Number.isInteger(c) || c < 1 || c > MAX_CAPACITY) e.capacity = t`Use um número de 1 a ${MAX_CAPACITY}.`;
     }
     if (e.name || e.capacity) out.resources[r.ref] = e;
   }
 
-  if (f.services.length === 0) out.general.push("Cadastre ao menos um serviço.");
+  if (f.services.length === 0) out.general.push(t`Cadastre ao menos um serviço.`);
   const svcNames = new Set<string>();
   f.services.forEach((s, i) => {
     const name = s.name.replace(/\s+/g, " ").trim();
     const e: { name?: string; durationMin?: string } = {};
-    if (!name) e.name = "Dê um nome.";
-    else if (name.length > 60) e.name = "No máximo 60 caracteres.";
-    else if (svcNames.has(nameKey(name))) e.name = "Já existe um serviço com esse nome.";
+    if (!name) e.name = t`Dê um nome.`;
+    else if (name.length > 60) e.name = t`No máximo 60 caracteres.`;
+    else if (svcNames.has(nameKey(name))) e.name = t`Já existe um serviço com esse nome.`;
     if (name) svcNames.add(nameKey(name));
     const d = parseIntField(s.durationMin);
-    if (d === undefined || !Number.isInteger(d) || d < 5 || d > MAX_BLOCK_MIN) e.durationMin = `Use de 5 a ${MAX_BLOCK_MIN} minutos.`;
-    else if (d + s.base.bufferBeforeMin + s.base.bufferAfterMin > MAX_BLOCK_MIN) e.durationMin = `Com as folgas, passa de ${MAX_BLOCK_MIN} minutos.`;
+    if (d === undefined || !Number.isInteger(d) || d < 5 || d > MAX_BLOCK_MIN) e.durationMin = t`Use de 5 a ${MAX_BLOCK_MIN} minutos.`;
+    else if (d + s.base.bufferBeforeMin + s.base.bufferAfterMin > MAX_BLOCK_MIN) e.durationMin = t`Com as folgas, passa de ${MAX_BLOCK_MIN} minutos.`;
     if (e.name || e.durationMin) out.services[i] = e;
   });
 
@@ -171,7 +173,7 @@ export function setupErrors(f: SetupForm): SetupErrors {
   const days = weekErrors(f.week);
   const weekMsg = Object.values(days)[0];
   if (weekMsg) out.week = weekMsg;
-  else if (!f.week.some((d) => d.length > 0)) out.week = "Marque pelo menos um dia de funcionamento.";
+  else if (!f.week.some((d) => d.length > 0)) out.week = t`Marque pelo menos um dia de funcionamento.`;
   return out;
 }
 
@@ -179,7 +181,10 @@ export function hasSetupErrors(e: SetupErrors): boolean {
   return Object.keys(e.resources).length > 0 || Object.keys(e.services).length > 0 || e.week !== undefined || e.general.length > 0;
 }
 
-const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+const roomsText = (n: number) => (n === 1 ? t`${n} sala` : t`${n} salas`);
+const peopleText = (n: number) => (n === 1 ? t`${n} profissional` : t`${n} profissionais`);
+const equipmentText = (n: number) => (n === 1 ? t`${n} equipamento` : t`${n} equipamentos`);
+const servicesText = (n: number) => (n === 1 ? t`${n} serviço` : t`${n} serviços`);
 
 /** Resumo do passo 3: "3 salas (uma para 2 pessoas), 4 profissionais, 2 serviços". */
 export function setupSummary(f: SetupForm): string[] {
@@ -192,12 +197,18 @@ export function setupSummary(f: SetupForm): string[] {
     const extra =
       multi.length === 0
         ? ""
-        : ` (${multi.map((r) => `${r.name.trim() || "sala"} comporta ${Number(r.capacity)} pessoas ao mesmo tempo`).join("; ")})`;
-    lines.push(`${plural(rooms.length, "sala", "salas")}${extra}`);
+        : ` (${multi
+            .map((r) => {
+              const nome = r.name.trim() || t`sala`;
+              const capacidade = Number(r.capacity);
+              return t`${nome} comporta ${capacidade} pessoas ao mesmo tempo`;
+            })
+            .join("; ")})`;
+    lines.push(`${roomsText(rooms.length)}${extra}`);
   }
-  if (people.length > 0) lines.push(plural(people.length, "profissional", "profissionais"));
-  if (equipment.length > 0) lines.push(plural(equipment.length, "equipamento", "equipamentos"));
-  lines.push(plural(f.services.length, "serviço", "serviços"));
+  if (people.length > 0) lines.push(peopleText(people.length));
+  if (equipment.length > 0) lines.push(equipmentText(equipment.length));
+  lines.push(servicesText(f.services.length));
   return lines;
 }
 

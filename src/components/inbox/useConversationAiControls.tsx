@@ -13,6 +13,7 @@ import { useNeedsRelationGuard } from "@/components/contacts/useNeedsRelationGua
 import { mutationErrorMessage } from "@/lib/errors";
 import type { ContactRelation, RelationSheetMode } from "@/lib/contactRelationUi";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
 
 interface UseConversationAiControlsArgs {
   conversationId: Id<"conversations">;
@@ -58,9 +59,9 @@ export function useConversationAiControls({
 
   const handleAssume = () => {
     toast.promise(assume({ conversationId }), {
-      loading: "Assumindo…",
-      success: "Conversa assumida. IA pausada",
-      error: (e) => mutationErrorMessage(e, "Não foi possível assumir a conversa. Tente de novo."),
+      loading: t`Assumindo…`,
+      success: t`Conversa assumida. IA pausada`,
+      error: (e) => mutationErrorMessage(e, t`Não foi possível assumir a conversa. Tente de novo.`),
     });
   };
 
@@ -68,12 +69,12 @@ export function useConversationAiControls({
     setInstruction(null);
     return guard
       .run(
-        { conversationId, name: contactName, confirmLabel: "Virar lead e devolver à IA" },
+        { conversationId, name: contactName, confirmLabel: t`Virar lead e devolver à IA` },
         () => returnToAi({ conversationId, ...(text ? { instruction: text } : {}) }),
         {
-          loading: "Devolvendo…",
-          success: "Conversa devolvida à IA",
-          error: "Não foi possível devolver à IA. Tente de novo.",
+          loading: t`Devolvendo…`,
+          success: t`Conversa devolvida à IA`,
+          error: t`Não foi possível devolver à IA. Tente de novo.`,
         }
       )
       .then((ok) => {
@@ -86,12 +87,12 @@ export function useConversationAiControls({
     setInstruction(null);
     void guard
       .run(
-        { conversationId, name: contactName, confirmLabel: "Virar lead e pedir sugestão" },
+        { conversationId, name: contactName, confirmLabel: t`Virar lead e pedir sugestão` },
         () => requestDraft({ conversationId, ...(text ? { instruction: text } : {}) }),
         {
-          loading: "Pedindo à IA…",
-          success: "Pedido enviado. A IA vai propor uma resposta",
-          error: "Não foi possível pedir a sugestão. Tente de novo.",
+          loading: t`Pedindo à IA…`,
+          success: t`Pedido enviado. A IA vai propor uma resposta`,
+          error: t`Não foi possível pedir a sugestão. Tente de novo.`,
         }
       )
       .then((ok) => {
@@ -110,18 +111,18 @@ export function useConversationAiControls({
       <AiInstructionPopover
         open={instruction?.kind === "return"}
         anchor={instruction?.anchor ?? fallbackAnchor}
-        title="Devolver a conversa à IA"
-        placeholder='Instrução para a IA (opcional): responda o que ela precisa — ex. "o Pix é financeiro@empresa.com e o valor é R$ 150" — ou peça uma ação: "faça follow-up amanhã"'
-        submitLabel="Devolver"
+        title={t`Devolver a conversa à IA`}
+        placeholder={t`Instrução para a IA (opcional): responda o que ela precisa — ex. "o Pix é financeiro@empresa.com e o valor é R$ 150" — ou peça uma ação: "faça follow-up amanhã"`}
+        submitLabel={t`Devolver`}
         onSubmit={submitReturn}
         onClose={() => setInstruction(null)}
       />
       <AiInstructionPopover
         open={instruction?.kind === "ask"}
         anchor={instruction?.anchor ?? fallbackAnchor}
-        title="Pedir uma sugestão de resposta"
-        placeholder="Instrução para a IA (opcional): ex. responda a última dúvida e proponha uma call"
-        submitLabel="Pedir"
+        title={t`Pedir uma sugestão de resposta`}
+        placeholder={t`Instrução para a IA (opcional): ex. responda a última dúvida e proponha uma call`}
+        submitLabel={t`Pedir`}
         onSubmit={submitAsk}
         onClose={() => setInstruction(null)}
       />

@@ -24,3 +24,20 @@ describe("convexErrorOr", () => {
     expect(mutationErrorMessage(new ConvexError("Plano não inclui."), "x")).toBe("Plano não inclui.");
   });
 });
+
+describe("texto do servidor em outro idioma (tServer)", () => {
+  it("traduz a mensagem do ConvexError quando há entrada no dicionário; sem entrada, mostra como veio", async () => {
+    const { setServerDictionary } = await import("../i18n/serverText");
+    const { ConvexError } = await import("convex/values");
+    setServerDictionary({ "Lead não encontrado": "Lead no encontrado" });
+    try {
+      expect(mutationErrorMessage(new ConvexError("Lead não encontrado"), "x")).toBe("Lead no encontrado");
+      expect(mutationErrorMessage(new ConvexError({ message: "Lead não encontrado" }), "x")).toBe("Lead no encontrado");
+      expect(mutationErrorMessage(new ConvexError("Outro erro"), "x")).toBe("Outro erro");
+      expect(mutationErrorMessage(new Error("Uncaught Error: Lead não encontrado\n at x"), "x")).toBe("Lead no encontrado");
+      expect(mutationErrorMessage(null, "reserva")).toBe("reserva");
+    } finally {
+      setServerDictionary({});
+    }
+  });
+});

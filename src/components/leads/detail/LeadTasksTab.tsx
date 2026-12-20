@@ -16,6 +16,9 @@ import { memberLabel } from "@/lib/teamMembers";
 import { formatDate } from "@/lib/format";
 import { CreateTaskModal } from "@/components/CreateTaskModal";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 /* ------------------------------------------------------------------ */
 /*  Tasks Tab                                                          */
@@ -30,12 +33,12 @@ const LEAD_TASK_ACTIVITY_ICONS: Record<string, React.ElementType> = {
   research: Microscope,
 };
 
-const LEAD_TASK_PRIORITY_BADGE: Record<string, { variant: "default" | "info" | "warning" | "error"; label: string }> = {
-  low: { variant: "default", label: "Baixa" },
-  medium: { variant: "info", label: "Média" },
-  high: { variant: "warning", label: "Alta" },
-  urgent: { variant: "error", label: "Urgente" },
-};
+const LEAD_TASK_PRIORITY_BADGE: Record<string, { variant: "default" | "info" | "warning" | "error"; label: string }> = defineCopy(() => ({
+  low: { variant: "default", label: t`Baixa` },
+  medium: { variant: "info", label: t`Média` },
+  high: { variant: "warning", label: t`Alta` },
+  urgent: { variant: "error", label: t`Urgente` },
+}));
 
 export function LeadTasksTab({
   leadId,
@@ -60,9 +63,9 @@ export function LeadTasksTab({
     try {
       await completeTask({ taskId });
       track("task_completed");
-      toast.success("Tarefa concluída");
+      toast.success(t`Tarefa concluída`);
     } catch {
-      toast.error("Não foi possível concluir a tarefa.");
+      toast.error(t`Não foi possível concluir a tarefa.`);
     }
   };
 
@@ -74,11 +77,12 @@ export function LeadTasksTab({
     );
   }
 
+  const totalTarefas = leadTasks.length;
   return (
     <div className="p-4">
       <div className="flex items-center justify-between mb-4">
         <h3 className="text-sm font-semibold text-text-primary">
-          Tarefas ({leadTasks.length})
+          <Trans>Tarefas ({totalTarefas})</Trans>
         </h3>
         <Button
           variant="ghost"
@@ -86,12 +90,12 @@ export function LeadTasksTab({
           onClick={() => setShowCreateModal(true)}
         >
           <Plus size={14} aria-hidden="true" />
-          Nova tarefa
+          <Trans>Nova tarefa</Trans>
         </Button>
       </div>
 
       {leadTasks.length === 0 ? (
-        <EmptyState icon={CheckSquare} size="sm" title="Nenhuma tarefa para este lead" />
+        <EmptyState icon={CheckSquare} size="sm" title={t`Nenhuma tarefa para este lead`} />
       ) : (
         <div className="space-y-1">
           {leadTasks.map((task) => {
@@ -101,6 +105,7 @@ export function LeadTasksTab({
               : ClipboardList;
             const assignee = task.assignedTo ? memberMap.get(task.assignedTo) : null;
             const pb = LEAD_TASK_PRIORITY_BADGE[task.priority] || LEAD_TASK_PRIORITY_BADGE.medium;
+            const titulo = task.title;
 
             return (
               <div
@@ -118,7 +123,7 @@ export function LeadTasksTab({
                       ? "border-semantic-success bg-semantic-success"
                       : "border-border-strong hover:border-brand-500"
                   )}
-                  aria-label={isCompleted ? "Concluída" : "Concluir"}
+                  aria-label={isCompleted ? t`Concluída` : t`Concluir`}
                 >
                   {isCompleted && (
                     <svg width="10" height="8" viewBox="0 0 10 8" fill="none" className="text-surface-base" aria-hidden="true">
@@ -132,7 +137,7 @@ export function LeadTasksTab({
                 <button
                   type="button"
                   onClick={() => navigate(`${TAB_ROUTES.tasks}?task=${task._id}`)}
-                  aria-label={`Abrir a tarefa ${task.title}`}
+                  aria-label={t`Abrir a tarefa ${titulo}`}
                   className="flex flex-1 min-w-0 items-center gap-2 min-h-[44px] rounded-lg text-left focus:outline-none focus:ring-2 focus:ring-brand-500"
                 >
                   <ActivityIcon size={14} className="shrink-0 text-text-muted" aria-hidden="true" />

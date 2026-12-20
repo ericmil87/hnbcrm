@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
 import { toast } from "sonner";
 import { AlertTriangle } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { Button } from "@/components/ui/Button";
@@ -66,7 +67,7 @@ function IgnoreChatBody({ onClose, model, onConfirm, busy }: Omit<IgnoreChatDial
             ))}
           </ul>
           {model.warnings.length > 0 && (
-            <ul className="space-y-2" aria-label="Avisos">
+            <ul className="space-y-2" aria-label={t`Avisos`}>
               {model.warnings.map((w) => (
                 <li
                   key={w}

@@ -9,6 +9,7 @@ import { buildAuditDescription } from "./lib/auditDescription";
 import { createNotification, filterMembersOfOrg, orgTimeZone } from "./lib/notify";
 import { scheduleSafetyNetEmail } from "./lib/notificationChannels";
 import { notificationCopy } from "./lib/notificationCopy";
+import type { UiLocale } from "./lib/uiLocale";
 import { buildTaskSearchText } from "./lib/taskSearchText";
 import { parseCursor, buildCursorFromCreationTime, paginateResults, parseDueCursor, buildDueCursor } from "./lib/cursor";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
@@ -3124,12 +3125,16 @@ async function notifyReminderDue(ctx: MutationCtx, task: Doc<"tasks">, now: numb
           .take(100)
       : [];
   const alreadyWarned = new Set(unreadDue.filter((n) => n.type === "task_due_soon").map((n) => n.memberId));
-  const copy = notificationCopy({
-    type: "task_due_soon",
-    taskTitle: task.title,
-    dueAt: task.dueDate,
-    ...(snoozed ? { snoozed: true } : { dueNow: true }),
-  });
+  const copyFor = (locale: UiLocale) =>
+    notificationCopy(
+      {
+        type: "task_due_soon",
+        taskTitle: task.title,
+        dueAt: task.dueDate,
+        ...(snoozed ? { snoozed: true } : { dueNow: true }),
+      },
+      { locale }
+    );
   for (const memberId of assignees) {
     if (alreadyWarned.has(memberId)) continue;
     // Sem e-mail de reserva: o template de "vence em breve" não serve para o lembrete no prazo.
@@ -3138,7 +3143,7 @@ async function notifyReminderDue(ctx: MutationCtx, task: Doc<"tasks">, now: numb
       organizationId: task.organizationId,
       memberId,
       type: "task_due_soon",
-      ...copy,
+      copyFor,
       taskId: task._id,
     });
   }
@@ -3231,15 +3236,14 @@ export const triggerPreDueReminder = internalMutation({
 
     const dueDateLabel = formatDate(task.dueDate) ?? "N/A";
 
+    const preDueTimeZone = await orgTimeZone(ctx, task.organizationId);
     for (const memberId of readAssignees(task)) {
       await createNotification(ctx, {
         organizationId: task.organizationId,
         memberId,
         type: "task_due_soon",
-        ...notificationCopy(
-          { type: "task_due_soon", taskTitle: task.title, dueAt: task.dueDate },
-          { timeZone: await orgTimeZone(ctx, task.organizationId), now }
-        ),
+        copyFor: (locale) =>
+          notificationCopy({ type: "task_due_soon", taskTitle: task.title, dueAt: task.dueDate }, { timeZone: preDueTimeZone, now, locale }),
         taskId: args.taskId,
         // E1: e-mail de reserva (+30 min, só se não lido); com pouca antecedência espera metade do que falta até o prazo.
         email: {
@@ -3378,7 +3382,7 @@ export const processOverdueReminders = internalMutation({
           organizationId: task.organizationId,
           memberId,
           type: "task_overdue",
-          ...notificationCopy({ type: "task_overdue", taskTitle: task.title, dueAt: task.dueDate }, { timeZone: tz, now }),
+          copyFor: (locale) => notificationCopy({ type: "task_overdue", taskTitle: task.title, dueAt: task.dueDate }, { timeZone: tz, now, locale }),
           taskId: task._id,
         });
 

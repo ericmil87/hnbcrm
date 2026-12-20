@@ -4,6 +4,8 @@ import { cn } from "@/lib/utils";
 import { Spinner } from "@/components/ui/Spinner";
 import { DEFERRED_KIND_LABELS, type DeferredMediaKind, type MessageMediaState } from "@/lib/groupMedia";
 import { formatFileSize } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const KIND_ICONS: Record<DeferredMediaKind, LucideIcon> = {
   image: ImageIcon,
@@ -33,14 +35,17 @@ export function DeferredMedia({
   const outbound = variant === "outbound";
   const Icon = KIND_ICONS[media.kind];
   const label = DEFERRED_KIND_LABELS[media.kind];
+  const labelLower = label.toLowerCase();
 
   if (media.state === "unavailable") {
+    const tamanho = media.fileLength ? formatFileSize(media.fileLength) : "";
+    const arquivo = media.filename;
     const why =
       media.reason === "too_big"
-        ? `Arquivo grande demais para baixar${
-            media.fileLength ? ` (${formatFileSize(media.fileLength)})` : ""
-          }`
-        : "Tipo de arquivo não aceito";
+        ? media.fileLength
+          ? t`Arquivo grande demais para baixar (${tamanho})`
+          : t`Arquivo grande demais para baixar`
+        : t`Tipo de arquivo não aceito`;
     return (
       <div
         className={cn(
@@ -51,14 +56,14 @@ export function DeferredMedia({
       >
         <Ban size={14} className="shrink-0" aria-hidden />
         <span>
-          {label}
-          {media.filename ? ` (${media.filename})` : ""}: {why}
+          {arquivo ? <Trans>{label} ({arquivo}): {why}</Trans> : <Trans>{label}: {why}</Trans>}
         </span>
       </div>
     );
   }
 
   if (media.state === "purged" || media.state === "expired") {
+    const arquivo = media.state === "expired" ? media.filename : undefined;
     const StateIcon = media.state === "purged" ? Trash2 : Clock;
     return (
       <div
@@ -69,11 +74,13 @@ export function DeferredMedia({
       >
         <StateIcon size={14} className="shrink-0" aria-hidden />
         <span>
-          {label}
-          {media.state === "expired" && media.filename ? ` (${media.filename})` : ""}:{" "}
-          {media.state === "purged"
-            ? "mídia removida para liberar espaço"
-            : "mídia não está mais disponível no WhatsApp"}
+          {media.state === "purged" ? (
+            <Trans>{label}: mídia removida para liberar espaço</Trans>
+          ) : arquivo ? (
+            <Trans>{label} ({arquivo}): mídia não está mais disponível no WhatsApp</Trans>
+          ) : (
+            <Trans>{label}: mídia não está mais disponível no WhatsApp</Trans>
+          )}
         </span>
       </div>
     );
@@ -101,7 +108,7 @@ export function DeferredMedia({
       </span>
       <div className="min-w-0 flex-1">
         <p className={cn("text-xs font-medium", outbound ? "text-bubble-out-fg" : "text-text-primary")}>
-          {label} não baixado{media.kind === "image" || media.kind === "sticker" ? "a" : ""}
+          {media.kind === "image" || media.kind === "sticker" ? <Trans>{label} não baixada</Trans> : <Trans>{label} não baixado</Trans>}
         </p>
         {details && (
           <p
@@ -120,7 +127,7 @@ export function DeferredMedia({
           type="button"
           onClick={onDownload}
           disabled={downloading}
-          aria-label={`Baixar ${label.toLowerCase()}`}
+          aria-label={t`Baixar ${labelLower}`}
           className={cn(
             "inline-flex min-h-11 shrink-0 items-center gap-1 rounded-full px-3 text-xs font-medium transition-colors md:min-h-8",
             "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 disabled:cursor-wait disabled:opacity-60",
@@ -130,7 +137,7 @@ export function DeferredMedia({
           )}
         >
           {downloading ? <Spinner size="sm" /> : <Download size={14} aria-hidden />}
-          Baixar
+          <Trans>Baixar</Trans>
         </button>
       )}
     </div>

@@ -29,6 +29,9 @@ import {
   Send,
 } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface TeamMember {
   _id: Id<"teamMembers">;
@@ -63,19 +66,19 @@ interface MemberDetailSlideOverProps {
   canCreateKeysForOthers?: boolean;
 }
 
-const ROLE_LABELS: Record<string, string> = {
-  admin: "Administrador",
-  manager: "Gerente",
-  agent: "Atendente",
-  ai: "IA",
-};
+const ROLE_LABELS: Record<string, string> = defineCopy(() => ({
+  admin: t`Administrador`,
+  manager: t`Gerente`,
+  agent: t`Atendente`,
+  ai: t`IA`,
+}));
 
-const STATUS_LABELS: Record<string, string> = {
-  active: "Ativo",
-  busy: "Ocupado",
-  inactive: "Removido",
-  pending: "Convite antigo",
-};
+const STATUS_LABELS: Record<string, string> = defineCopy(() => ({
+  active: t`Ativo`,
+  busy: t`Ocupado`,
+  inactive: t`Removido`,
+  pending: t`Convite antigo`,
+}));
 
 export function MemberDetailSlideOver({
   open,
@@ -124,6 +127,13 @@ export function MemberDetailSlideOver({
 
   if (!member) return null;
 
+  const criadoEm = new Date(member.createdAt).toLocaleDateString("pt-BR", {
+    day: "2-digit",
+    month: "long",
+    year: "numeric",
+  });
+  const nomeMembro = member.name;
+
   const isSelf = currentMemberId === member._id;
   const isInactive = member.removed === true || member.status === "inactive";
   // Convite antigo sem conta — só vira acesso se o convite for reenviado.
@@ -167,10 +177,10 @@ export function MemberDetailSlideOver({
             ? editPermissions
             : undefined,
       });
-      toast.success("Membro atualizado!");
+      toast.success(t`Membro atualizado!`);
       setIsEditing(false);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível atualizar o membro."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível atualizar o membro.`));
     } finally {
       setIsSaving(false);
     }
@@ -179,10 +189,10 @@ export function MemberDetailSlideOver({
   const handleRemove = async () => {
     try {
       await removeMember({ teamMemberId: member._id });
-      toast.success("Membro removido.");
+      toast.success(t`Membro removido.`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível remover o membro."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível remover o membro.`));
     }
   };
 
@@ -207,10 +217,10 @@ export function MemberDetailSlideOver({
         pendingPasswordChange: !result.isNewUser && result.pendingPasswordChange,
       });
       toast.success(
-        kind === "new" ? "Convite reenviado." : `${member.name} já tinha conta e entrou na organização.`
+        kind === "new" ? t`Convite reenviado.` : t`${nomeMembro} já tinha conta e entrou na organização.`
       );
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível reenviar o convite."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível reenviar o convite.`));
     } finally {
       setIsResending(false);
     }
@@ -219,9 +229,9 @@ export function MemberDetailSlideOver({
   const handleReactivate = async () => {
     try {
       await reactivateMember({ teamMemberId: member._id });
-      toast.success("Membro reativado!");
+      toast.success(t`Membro reativado!`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível reativar o membro."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível reativar o membro.`));
     }
   };
 
@@ -244,9 +254,9 @@ export function MemberDetailSlideOver({
       setNewKeyValue(result.apiKey);
       track("api_key_created");
       setNewKeyName("");
-      toast.success("Chave API criada!");
+      toast.success(t`Chave API criada!`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível criar a chave de integração."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível criar a chave de integração.`));
     } finally {
       setCreatingKey(false);
     }
@@ -256,17 +266,17 @@ export function MemberDetailSlideOver({
     if (!revokeKeyId) return;
     try {
       await revokeApiKeyMutation({ apiKeyId: revokeKeyId, organizationId });
-      toast.success("Chave API revogada!");
+      toast.success(t`Chave API revogada!`);
       setRevokeKeyId(null);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível revogar a chave."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível revogar a chave.`));
     }
   };
 
   const handleCopyKey = async (text: string) => {
     await navigator.clipboard.writeText(text);
     setKeyCopied(true);
-    toast.success("Copiado!");
+    toast.success(t`Copiado!`);
     setTimeout(() => setKeyCopied(false), 2000);
   };
 
@@ -306,7 +316,7 @@ export function MemberDetailSlideOver({
 
   return (
     <>
-      <SlideOver open={open} onClose={onClose} title="Detalhes do Membro">
+      <SlideOver open={open} onClose={onClose} title={t`Detalhes do Membro`}>
         <div className="p-4 md:p-6 space-y-6">
           {/* Member header */}
           <div className="flex items-center gap-4">
@@ -327,7 +337,7 @@ export function MemberDetailSlideOver({
                 <Input
                   value={editName}
                   onChange={(e) => setEditName(e.target.value)}
-                  placeholder="Nome do membro"
+                  placeholder={t`Nome do membro`}
                 />
               ) : (
                 <>
@@ -350,7 +360,7 @@ export function MemberDetailSlideOver({
               {ROLE_LABELS[isEditing ? editRole : member.role] || member.role}
             </Badge>
             <Badge variant={member.type === "ai" ? "warning" : "info"}>
-              {member.type === "ai" ? "IA" : "Humano"}
+              {member.type === "ai" ? t`IA` : t`Humano`}
             </Badge>
             <Badge variant={getStatusBadgeVariant(displayStatus)}>
               {STATUS_LABELS[displayStatus] || displayStatus}
@@ -361,7 +371,7 @@ export function MemberDetailSlideOver({
           {isEditing && member.type === "human" && (
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                Função
+                <Trans>Função</Trans>
               </label>
               <div className="flex flex-wrap gap-2">
                 {(["agent", "manager", "admin"] as Role[]).map((r) => (
@@ -388,12 +398,12 @@ export function MemberDetailSlideOver({
             <div className="space-y-3">
               <div className="flex items-center justify-between">
                 <span className="text-sm text-text-secondary">
-                  Personalizar permissões
+                  <Trans>Personalizar permissões</Trans>
                 </span>
                 <Switch
                   checked={customPermissions}
                   onCheckedChange={setCustomPermissions}
-                  label="Personalizar permissões"
+                  label={t`Personalizar permissões`}
                   hideLabel
                 />
               </div>
@@ -422,7 +432,7 @@ export function MemberDetailSlideOver({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <Key size={16} className="text-brand-500" />
-                  <span className="text-sm font-semibold text-text-primary">Chaves API</span>
+                  <span className="text-sm font-semibold text-text-primary"><Trans>Chaves API</Trans></span>
                 </div>
                 {canManage && (canCreateKeysForOthers || currentMemberId === member._id) && !newKeyValue && (
                   <button
@@ -434,7 +444,7 @@ export function MemberDetailSlideOver({
                     className="flex items-center gap-1 text-xs font-medium text-brand-500 hover:text-brand-400 transition-colors"
                   >
                     <Plus size={14} />
-                    Nova Chave
+                    <Trans>Nova Chave</Trans>
                   </button>
                 )}
               </div>
@@ -443,7 +453,7 @@ export function MemberDetailSlideOver({
               {showNewKey && !newKeyValue && (
                 <div className="p-3 bg-surface-sunken rounded-lg border border-border space-y-3">
                   <Input
-                    label="Nome da Chave"
+                    label={t`Nome da Chave`}
                     value={newKeyName}
                     onChange={(e) => setNewKeyName(e.target.value)}
                     placeholder={slugify(member.name)}
@@ -455,7 +465,7 @@ export function MemberDetailSlideOver({
                       onClick={() => { setShowNewKey(false); setNewKeyName(""); }}
                       className="flex-1"
                     >
-                      Cancelar
+                      <Trans>Cancelar</Trans>
                     </Button>
                     <Button
                       size="sm"
@@ -463,7 +473,7 @@ export function MemberDetailSlideOver({
                       disabled={creatingKey || !newKeyName.trim()}
                       className="flex-1"
                     >
-                      {creatingKey ? "Criando..." : "Criar Chave"}
+                      {creatingKey ? t`Criando...` : t`Criar Chave`}
                     </Button>
                   </div>
                 </div>
@@ -474,15 +484,15 @@ export function MemberDetailSlideOver({
                 <div className="p-3 bg-surface-sunken rounded-lg border border-semantic-success/30 space-y-3">
                   <div className="flex items-center gap-2 text-semantic-success">
                     <Check size={16} />
-                    <span className="text-sm font-medium">Chave criada!</span>
+                    <span className="text-sm font-medium"><Trans>Chave criada!</Trans></span>
                   </div>
                   <div className="flex items-center gap-2 bg-surface-base border border-border rounded-lg p-2">
                     <code className="flex-1 text-xs font-mono text-text-primary break-all select-all">
                       {keyRevealed ? newKeyValue : newKeyValue.slice(0, 10) + "\u2022".repeat(20) + newKeyValue.slice(-4)}
                     </code>
-                    <Tooltip content={keyRevealed ? "Ocultar chave" : "Mostrar chave"}>
+                    <Tooltip content={keyRevealed ? t`Ocultar chave` : t`Mostrar chave`}>
                       <button
-                        aria-label={keyRevealed ? "Ocultar chave" : "Mostrar chave"}
+                        aria-label={keyRevealed ? t`Ocultar chave` : t`Mostrar chave`}
                         onClick={() => setKeyRevealed(!keyRevealed)}
                         className="flex-shrink-0 p-1 rounded text-text-muted hover:text-text-primary transition-colors"
                       >
@@ -496,11 +506,11 @@ export function MemberDetailSlideOver({
                     className="w-full"
                   >
                     {keyCopied ? <Check size={14} /> : <Copy size={14} />}
-                    {keyCopied ? "Copiada!" : "Copiar Chave"}
+                    {keyCopied ? t`Copiada!` : t`Copiar Chave`}
                   </Button>
                   <div className="flex gap-2 items-start text-xs text-semantic-warning bg-semantic-warning/5 border border-semantic-warning/20 rounded-lg p-2">
                     <ShieldAlert size={14} className="flex-shrink-0 mt-0.5" />
-                    <span>Salve em local seguro. Não será exibida novamente.</span>
+                    <span><Trans>Salve em local seguro. Não será exibida novamente.</Trans></span>
                   </div>
                   <Button
                     variant="secondary"
@@ -508,7 +518,7 @@ export function MemberDetailSlideOver({
                     onClick={handleCloseNewKey}
                     className="w-full"
                   >
-                    Fechar
+                    <Trans>Fechar</Trans>
                   </Button>
                 </div>
               )}
@@ -516,7 +526,10 @@ export function MemberDetailSlideOver({
               {/* Existing keys list */}
               {apiKeys && apiKeys.length > 0 && !newKeyValue && (
                 <div className="space-y-2">
-                  {apiKeys.map((key: any) => (
+                  {apiKeys.map((key: any) => {
+                    const criadaEm = new Date(key.createdAt).toLocaleDateString("pt-BR");
+                    const usadaEm = key.lastUsed ? new Date(key.lastUsed).toLocaleDateString("pt-BR") : "";
+                    return (
                     <div
                       key={key._id}
                       className={cn(
@@ -532,23 +545,23 @@ export function MemberDetailSlideOver({
                             {key.name}
                           </span>
                           {!key.isActive && (
-                            <Badge variant="error">Revogada</Badge>
+                            <Badge variant="error"><Trans>Revogada</Trans></Badge>
                           )}
                           {key.expiresAt && key.expiresAt < Date.now() && key.isActive && (
-                            <Badge variant="warning">Expirada</Badge>
+                            <Badge variant="warning"><Trans>Expirada</Trans></Badge>
                           )}
                         </div>
                         <p className="text-xs text-text-muted mt-0.5">
-                          Criada em {new Date(key.createdAt).toLocaleDateString("pt-BR")}
+                          <Trans>Criada em {criadaEm}</Trans>
                           {key.lastUsed && (
-                            <> · Usada {new Date(key.lastUsed).toLocaleDateString("pt-BR")}</>
+                            <Trans> · Usada {usadaEm}</Trans>
                           )}
                         </p>
                       </div>
                       {canManage && key.isActive && (
-                        <Tooltip content="Revogar chave">
+                        <Tooltip content={t`Revogar chave`}>
                           <button
-                            aria-label="Revogar chave"
+                            aria-label={t`Revogar chave`}
                             onClick={() => setRevokeKeyId(key._id)}
                             className="flex-shrink-0 p-1.5 rounded-md text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors"
                           >
@@ -557,13 +570,14 @@ export function MemberDetailSlideOver({
                         </Tooltip>
                       )}
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               )}
 
               {apiKeys && apiKeys.length === 0 && !showNewKey && !newKeyValue && (
                 <p className="text-xs text-text-muted text-center py-2">
-                  Nenhuma chave API criada.
+                  <Trans>Nenhuma chave API criada.</Trans>
                 </p>
               )}
             </div>
@@ -572,16 +586,11 @@ export function MemberDetailSlideOver({
           {/* Metadata */}
           <div className="text-xs text-text-muted space-y-1 pt-2 border-t border-border-subtle">
             <p>
-              Criado em{" "}
-              {new Date(member.createdAt).toLocaleDateString("pt-BR", {
-                day: "2-digit",
-                month: "long",
-                year: "numeric",
-              })}
+              <Trans>Criado em {criadoEm}</Trans>
             </p>
             {member.mustChangePassword && (
               <p className="text-semantic-warning">
-                Aguardando troca de senha
+                <Trans>Aguardando troca de senha</Trans>
               </p>
             )}
           </div>
@@ -597,7 +606,7 @@ export function MemberDetailSlideOver({
                     className="flex-1"
                   >
                     <X size={16} />
-                    Cancelar
+                    <Trans>Cancelar</Trans>
                   </Button>
                   <Button
                     onClick={handleSave}
@@ -605,7 +614,7 @@ export function MemberDetailSlideOver({
                     className="flex-1"
                   >
                     <Save size={16} />
-                    {isSaving ? "Salvando..." : "Salvar"}
+                    {isSaving ? t`Salvando...` : t`Salvar`}
                   </Button>
                 </div>
               ) : (
@@ -613,8 +622,8 @@ export function MemberDetailSlideOver({
                   {isPending && (
                     <div className="space-y-2 p-3 rounded-lg bg-surface-sunken border border-border">
                       <p className="text-sm text-text-secondary">
-                        Convite antigo: esta pessoa ainda não tem acesso. Reenvie o convite para
-                        criar a conta (ou vincular a conta que já existe), ou remova o membro.
+                        <Trans>Convite antigo: esta pessoa ainda não tem acesso. Reenvie o convite para
+                        criar a conta (ou vincular a conta que já existe), ou remova o membro.</Trans>
                       </p>
                       <Button
                         variant="primary"
@@ -623,7 +632,7 @@ export function MemberDetailSlideOver({
                         className="w-full"
                       >
                         <Send size={16} />
-                        {isResending ? "Enviando..." : "Reenviar convite"}
+                        {isResending ? t`Enviando...` : t`Reenviar convite`}
                       </Button>
                     </div>
                   )}
@@ -635,7 +644,7 @@ export function MemberDetailSlideOver({
                     className="w-full"
                   >
                     <Pencil size={16} />
-                    Editar membro
+                    <Trans>Editar membro</Trans>
                   </Button>
 
                   {isInactive ? (
@@ -645,7 +654,7 @@ export function MemberDetailSlideOver({
                       className="w-full"
                     >
                       <RotateCcw size={16} />
-                      Reativar membro
+                      <Trans>Reativar membro</Trans>
                     </Button>
                   ) : (
                     !isSelf && (
@@ -655,7 +664,7 @@ export function MemberDetailSlideOver({
                         className="w-full"
                       >
                         <Trash2 size={16} />
-                        Remover membro
+                        <Trans>Remover membro</Trans>
                       </Button>
                     )
                   )}
@@ -670,9 +679,9 @@ export function MemberDetailSlideOver({
         open={showRemoveConfirm}
         onClose={() => setShowRemoveConfirm(false)}
         onConfirm={handleRemove}
-        title="Remover membro"
-        description={`Remover ${member.name} da equipe? O acesso a esta organização (e às chaves API do membro) é cortado na hora. O histórico fica, e dá para reativar depois.`}
-        confirmLabel="Remover"
+        title={t`Remover membro`}
+        description={t`Remover ${nomeMembro} da equipe? O acesso a esta organização (e às chaves API do membro) é cortado na hora. O histórico fica, e dá para reativar depois.`}
+        confirmLabel={t`Remover`}
         variant="danger"
       />
 
@@ -680,9 +689,9 @@ export function MemberDetailSlideOver({
         open={!!revokeKeyId}
         onClose={() => setRevokeKeyId(null)}
         onConfirm={handleRevokeApiKey}
-        title="Revogar Chave API"
-        description="Esta ação é irreversível. Qualquer integração usando esta chave parará de funcionar imediatamente."
-        confirmLabel="Revogar"
+        title={t`Revogar Chave API`}
+        description={t`Esta ação é irreversível. Qualquer integração usando esta chave parará de funcionar imediatamente.`}
+        confirmLabel={t`Revogar`}
         variant="danger"
       />
     </>

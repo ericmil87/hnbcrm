@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalOf, h1Texts, injectPrerender, metaContent, titleOf } from "./html";
+import { canonicalOf, h1Texts, htmlLangOf, injectPrerender, metaContent, titleOf } from "./html";
 
 const TEMPLATE = `<!doctype html>
 <html lang="pt-BR" data-theme="whatsapp">
@@ -61,5 +61,24 @@ describe("injectPrerender", () => {
     expect(() => injectPrerender(TEMPLATE.replace('<div id="root"></div>', ""), { head: HEAD, body: "" })).toThrow();
     expect(() => injectPrerender(TEMPLATE.replace(/<title>.*<\/title>/, ""), { head: HEAD, body: "" })).toThrow();
     expect(() => injectPrerender(TEMPLATE, { head: "<meta/>", body: "" })).toThrow();
+  });
+});
+
+describe("injectPrerender: <html lang>", () => {
+  const parts = { head: HEAD, body: "<main><h1>Precios</h1></main>" };
+
+  it("keeps the template language when no lang is given (Portuguese pages stay byte-identical)", () => {
+    expect(htmlLangOf(injectPrerender(TEMPLATE, parts))).toBe("pt-BR");
+  });
+
+  it("sets the page language, keeping the other attributes", () => {
+    const html = injectPrerender(TEMPLATE, { ...parts, lang: "es" });
+    expect(htmlLangOf(html)).toBe("es");
+    expect(html).toContain('<html lang="es" data-theme="whatsapp">');
+    expect(html.match(/\slang="/g)).toHaveLength(1);
+  });
+
+  it("fails loudly when the template has no <html lang>", () => {
+    expect(() => injectPrerender(TEMPLATE.replace(' lang="pt-BR"', ""), { ...parts, lang: "en" })).toThrow(/html lang/);
   });
 });

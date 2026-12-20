@@ -3,6 +3,8 @@ import { MessageSquareText, Pencil, SlidersHorizontal, Trash2 } from "lucide-rea
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Textarea } from "@/components/ui/Textarea";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { plainModelText } from "@/lib/onboardingChat";
 import { releaseQuickReply, removeQuickReply, setQuickReply } from "@/lib/onboardingDraftEdit";
 import { buildBlock } from "../../../../convex/lib/onboardingBlocks";
@@ -28,12 +30,14 @@ export function RespostasRapidasView({ block, compact, editor, released, onAdjus
   const [editing, setEditing] = useState<number | null>(null);
   const items = Array.isArray(block.items) ? block.items : [];
   const shown = compact ? items.slice(0, COMPACT_ITEMS) : items;
+  const restantes = items.length - COMPACT_ITEMS;
   return (
-    <BlockCard title="Respostas rápidas" icon={MessageSquareText} purpose={purposeOf(block)} note={compact ? undefined : block.note}>
-      <ul className="mt-2 space-y-2" aria-label="Respostas rápidas">
+    <BlockCard title={t`Respostas rápidas`} icon={MessageSquareText} purpose={purposeOf(block)} note={compact ? undefined : block.note}>
+      <ul className="mt-2 space-y-2" aria-label={t`Respostas rápidas`}>
         {shown.map((item, index) => {
           const isReleased = released?.[index] === true;
           const pending = item.suspicious && !isReleased;
+          const atalho = item.shortcut;
           return (
           <li key={`${index}:${item.shortcut}`} className="rounded-field border border-border-subtle bg-surface-sunken p-2">
             {editing === index && editor ? (
@@ -48,7 +52,7 @@ export function RespostasRapidasView({ block, compact, editor, released, onAdjus
               <>
                 <p className="flex flex-wrap items-center gap-1.5 font-medium text-text-primary">
                   /{plainModelText(item.shortcut)}
-                  {isReleased && <Tag tone="ok">Liberado por você</Tag>}
+                  {isReleased && <Tag tone="ok"><Trans>Liberado por você</Trans></Tag>}
                 </p>
                 <p className={compact ? "line-clamp-2 text-text-secondary" : "whitespace-pre-wrap break-words text-text-secondary"}>
                   {plainModelText(item.text)}
@@ -69,17 +73,17 @@ export function RespostasRapidasView({ block, compact, editor, released, onAdjus
                     )}
                     <Button size="sm" variant="ghost" disabled={editor.saving} onClick={() => setEditing(index)}>
                       <Pencil className="size-3.5" aria-hidden="true" />
-                      Editar
+                      <Trans>Editar</Trans>
                     </Button>
                     <Button
                       size="sm"
                       variant="ghost"
                       disabled={editor.saving}
-                      aria-label={`Remover a resposta /${item.shortcut}`}
+                      aria-label={t`Remover a resposta /${atalho}`}
                       onClick={() => void editor.save(removeQuickReply(index), editor.version)}
                     >
                       <Trash2 className="size-3.5" aria-hidden="true" />
-                      Remover
+                      <Trans>Remover</Trans>
                     </Button>
                   </div>
                 )}
@@ -90,12 +94,12 @@ export function RespostasRapidasView({ block, compact, editor, released, onAdjus
         })}
       </ul>
       {compact && items.length > COMPACT_ITEMS && (
-        <p className="mt-1 text-caption text-text-muted">+ {items.length - COMPACT_ITEMS} na conversa</p>
+        <p className="mt-1 text-caption text-text-muted"><Trans>+ {restantes} na conversa</Trans></p>
       )}
       {!editor && onAdjust && !compact && (
         <Button size="sm" variant="secondary" className="mt-2" onClick={onAdjust}>
           <SlidersHorizontal className="size-3.5" aria-hidden="true" />
-          Ajustar
+          <Trans>Ajustar</Trans>
         </Button>
       )}
     </BlockCard>
@@ -123,8 +127,8 @@ function QuickReplyForm({
   });
   return (
     <div className="space-y-2">
-      <Input label="Atalho" value={nextShortcut} maxLength={DRAFT_LIMITS.quickReplyShortcut} onChange={(e) => setShortcut(e.target.value)} />
-      <Textarea label="Resposta" value={nextText} maxLength={DRAFT_LIMITS.quickReplyText} autoGrow onChange={(e) => setText(e.target.value)} />
+      <Input label={t`Atalho`} value={nextShortcut} maxLength={DRAFT_LIMITS.quickReplyShortcut} onChange={(e) => setShortcut(e.target.value)} />
+      <Textarea label={t`Resposta`} value={nextText} maxLength={DRAFT_LIMITS.quickReplyText} autoGrow onChange={(e) => setText(e.target.value)} />
       <StaleNotice stale={stale} onReload={reload} />
       <FormActions
         saving={editor.saving}

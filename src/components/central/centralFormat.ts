@@ -3,6 +3,8 @@
  * `centralFormat.test.ts`.
  */
 
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { formatMoney } from "@/lib/format";
 
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
@@ -47,11 +49,14 @@ export function formatRoas(value: number | null | undefined): string {
 export function formatDuration(seconds: number | null | undefined): string {
   if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return EMPTY;
   const s = Math.max(0, Math.round(seconds));
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (s < 60) return `${s} s`;
   const min = Math.round(s / 60);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   const rest = min % 60;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return rest ? `${h} h ${rest} min` : `${h} h`;
 }
 
@@ -87,18 +92,20 @@ export function lastNDays(n: number, today: string): { from: string; to: string 
   return { from: shiftDate(today, -(n - 1)), to: today };
 }
 
-export const SOURCE_LABELS: Record<string, string> = {
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
+export const SOURCE_LABELS: Record<string, string> = defineCopy(() => ({
   meta_ads: "Meta Ads",
   google_ads: "Google Ads",
   instagram: "Instagram",
-  site: "Site",
+  site: t`Site`,
   booking: "Booking",
-  indicacao: "Indicação",
-  organico: "Orgânico",
-  retorno: "Retorno",
-  outros: "Outros",
-  sem_origem: "Sem origem",
-};
+  indicacao: t`Indicação`,
+  organico: t`Orgânico`,
+  retorno: t`Retorno`,
+  outros: t`Outros`,
+  sem_origem: t`Sem origem`,
+}));
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export function sourceLabel(source: string): string {
   return SOURCE_LABELS[source] ?? source.replace(/_/g, " ");
@@ -131,13 +138,13 @@ export function campaignLabel(source: string, campaignName?: string): string {
   return `${label} · ${name}`;
 }
 
-export const CONTACT_KIND_LABELS: Record<string, string> = {
-  lead: "Leads (possível reserva)",
-  guest: "Hóspedes",
-  supplier: "Fornecedores",
-  agency: "Agências",
-  other: "Outros",
-};
+export const CONTACT_KIND_LABELS: Record<string, string> = defineCopy(() => ({
+  lead: t`Leads (possível reserva)`,
+  guest: t`Hóspedes`,
+  supplier: t`Fornecedores`,
+  agency: t`Agências`,
+  other: t`Outros`,
+}));
 
 export function contactKindLabel(kind: string): string {
   return CONTACT_KIND_LABELS[kind] ?? kind;

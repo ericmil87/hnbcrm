@@ -8,6 +8,8 @@ import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ExperimentSetupModalProps {
   open: boolean;
@@ -53,10 +55,10 @@ export function ExperimentSetupModal({
     });
 
     toast.promise(promise, {
-      loading: "Criando experimento...",
-      success: "Experimento criado com sucesso!",
+      loading: t`Criando experimento...`,
+      success: t`Experimento criado com sucesso!`,
       error: (err: unknown) => {
-        const message = err instanceof Error ? err.message : "Não foi possível criar o experimento.";
+        const message = err instanceof Error ? err.message : t`Não foi possível criar o experimento.`;
         return message;
       },
     });
@@ -76,11 +78,12 @@ export function ExperimentSetupModal({
   const isNameValid = name.trim().length > 0;
 
   return (
-    <Modal open={open} onClose={handleClose} title="Criar Teste A/B">
+    <Modal open={open} onClose={handleClose} title={t`Criar Teste A/B`}>
       <form onSubmit={handleSubmit} className="flex flex-col gap-5">
         {/* Name field */}
         <Input
-          label="Nome do experimento"
+          label={t`Nome do experimento`}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           placeholder="Ex: Botão verde vs laranja"
           value={name}
           onChange={(e) => setName(e.target.value)}
@@ -95,12 +98,11 @@ export function ExperimentSetupModal({
             htmlFor="hypothesis"
             className="block text-[13px] font-medium text-text-secondary mb-1.5"
           >
-            Hipótese
-            <span className="ml-1.5 text-text-muted font-normal">(opcional)</span>
+            <Trans>Hipótese<span className="ml-1.5 text-text-muted font-normal">(opcional)</span></Trans>
           </label>
           <textarea
             id="hypothesis"
-            placeholder="O que você espera que mude?"
+            placeholder={t`O que você espera que mude?`}
             value={hypothesis}
             onChange={(e) => setHypothesis(e.target.value)}
             disabled={isCreating}
@@ -129,7 +131,7 @@ export function ExperimentSetupModal({
             aria-hidden="true"
           />
           <p className="text-xs text-text-muted leading-relaxed">
-            Uma cópia do formulário será criada como Variante B. Edite-a separadamente.
+            <Trans>Uma cópia do formulário será criada como Variante B. Edite-a separadamente.</Trans>
           </p>
         </div>
 
@@ -142,7 +144,7 @@ export function ExperimentSetupModal({
             disabled={isCreating}
             className="w-full sm:w-auto"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -150,7 +152,7 @@ export function ExperimentSetupModal({
             disabled={!isNameValid || isCreating}
             className="w-full sm:w-auto"
           >
-            {isCreating ? "Criando..." : "Criar Experimento"}
+            {isCreating ? t`Criando...` : t`Criar Experimento`}
           </Button>
         </div>
       </form>

@@ -1,4 +1,6 @@
 import { orderWeekdayLabels } from "@/lib/agendaDates";
+import { defineCopy } from "@/i18n/defineCopy";
+import { t } from "@lingui/core/macro";
 
 // Tipos de evento aceitos pelo backend (espelha o validator de convex/calendar).
 // Existe como união (e não `string`) para o filtro não conseguir mandar um valor
@@ -22,15 +24,15 @@ export const EVENT_TYPE_COLORS: Record<string, { bg: string; border: string; tex
   other: { bg: "bg-zinc-500/20", border: "border-zinc-500", text: "text-zinc-400 light-theme:text-zinc-700" },
 };
 
-export const EVENT_TYPE_LABELS: Record<string, string> = {
-  call: "Ligação",
-  meeting: "Reunião",
-  follow_up: "Follow-up",
-  demo: "Demo",
-  task: "Tarefa",
-  reminder: "Lembrete",
-  other: "Outro",
-};
+export const EVENT_TYPE_LABELS: Record<string, string> = defineCopy(() => ({
+  call: t`Ligação`,
+  meeting: t`Reunião`,
+  follow_up: t`Follow-up`,
+  demo: t`Demo`,
+  task: t`Tarefa`,
+  reminder: t`Lembrete`,
+  other: t`Outro`,
+}));
 
 // Ordem em que o filtro lista os tipos. Existe porque Object.keys() devolve
 // string[] e perderia a união.
@@ -44,29 +46,33 @@ export const EVENT_TYPES: CalendarEventType[] = [
   "other",
 ];
 
-export const EVENT_STATUS_LABELS: Record<string, string> = {
-  scheduled: "Agendado",
-  completed: "Concluído",
-  cancelled: "Cancelado",
-};
+export const EVENT_STATUS_LABELS: Record<string, string> = defineCopy(() => ({
+  scheduled: t`Agendado`,
+  completed: t`Concluído`,
+  cancelled: t`Cancelado`,
+}));
 
-export const RECURRENCE_OPTIONS = [
-  { value: "none", label: "Nenhuma" },
-  { value: "daily", label: "Diária" },
-  { value: "weekly", label: "Semanal" },
-  { value: "biweekly", label: "Quinzenal" },
-  { value: "monthly", label: "Mensal" },
-];
+export const RECURRENCE_OPTIONS = defineCopy(() => [
+  { value: "none", label: t`Nenhuma` },
+  { value: "daily", label: t`Diária` },
+  { value: "weekly", label: t`Semanal` },
+  { value: "biweekly", label: t`Quinzenal` },
+  { value: "monthly", label: t`Mensal` },
+]);
 
 // Indexados por `Date.getDay()` (0 = domingo). Para cabeçalho de grade use
 // WEEKDAYS_SHORT_ORDERED, que segue WEEK_STARTS_ON (mesma fonte da grade).
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const WEEKDAYS_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sab"];
 export const WEEKDAYS_SHORT_ORDERED = orderWeekdayLabels(WEEKDAYS_SHORT);
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const WEEKDAYS_LONG = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"];
 
+/* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
 export const MONTHS_LONG = [
   "Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho",
   "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"
 ];
+/* eslint-enable lingui/no-unlocalized-strings */
 
 export const HOUR_HEIGHT_PX = 60;

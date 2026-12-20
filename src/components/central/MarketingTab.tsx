@@ -4,6 +4,8 @@ import { KpiCard, SectionCard, type CentralDashboard } from "./CentralKpi";
 import { BarList, SpendRevenueBars } from "./charts";
 import { SortableTable, type Column } from "./SortableTable";
 import { campaignLabel, formatBRL, formatInt, formatPct, formatRoas } from "./centralFormat";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 type SourceRow = CentralDashboard["bySource"][number] & { id: string; label: string };
 
@@ -26,42 +28,53 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
   }
   const best = rows.find((r) => r.id === bestId);
   const worst = rows.find((r) => r.id === worstId);
+  const bestRoas = formatRoas(best?.roas);
+  const bestSpend = formatBRL(best?.spend);
+  const bestRevenue = formatBRL(best?.revenue);
+  const worstRoas = formatRoas(worst?.roas);
+  const worstSpend = formatBRL(worst?.spend);
+  const worstRevenue = formatBRL(worst?.revenue);
+  const paidRevenueText = formatBRL(t.paidRevenue);
+  const paidConvertedText = formatInt(t.paidConverted);
+  const lostText = formatInt(t.lost);
 
   const conv = (r: SourceRow) => (r.leads > 0 ? r.converted / r.leads : null);
 
   const columns: Column<SourceRow>[] = [
     {
       key: "label",
-      header: "Origem / campanha",
+      header: tr`Origem / campanha`,
       sortValue: (r) => r.label,
       render: (r) => (
         <span className="flex items-center gap-2">
           <span className="max-w-[260px] truncate font-medium text-text-primary" title={r.label}>
             {r.label}
           </span>
-          {r.id === bestId && <Badge variant="success">Melhor ROAS</Badge>}
-          {r.id === worstId && <Badge variant="error">Pior ROAS</Badge>}
+          {r.id === bestId && <Badge variant="success"><Trans>Melhor ROAS</Trans></Badge>}
+          {r.id === worstId && <Badge variant="error"><Trans>Pior ROAS</Trans></Badge>}
         </span>
       ),
     },
     ...(showSpend
-      ? ([{ key: "spend", header: "Gasto", align: "right", sortValue: (r) => r.spend, render: (r) => formatBRL(r.spend) }] as Column<SourceRow>[])
+      ? ([{ key: "spend", header: tr`Gasto`, align: "right", sortValue: (r) => r.spend, render: (r) => formatBRL(r.spend) }] as Column<SourceRow>[])
       : []),
-    { key: "leads", header: "Leads", align: "right", sortValue: (r) => r.leads, render: (r) => formatInt(r.leads) },
-    { key: "converted", header: "Reservas", align: "right", sortValue: (r) => r.converted, render: (r) => formatInt(r.converted) },
-    { key: "conversion", header: "Conversão", align: "right", sortValue: conv, render: (r) => formatPct(conv(r)) },
+    { key: "leads", header: tr`Leads`, align: "right", sortValue: (r) => r.leads, render: (r) => formatInt(r.leads) },
+    { key: "converted", header: tr`Reservas`, align: "right", sortValue: (r) => r.converted, render: (r) => formatInt(r.converted) },
+    { key: "conversion", header: tr`Conversão`, align: "right", sortValue: conv, render: (r) => formatPct(conv(r)) },
     {
       key: "revenue",
-      header: "Receita",
+      header: tr`Receita`,
       align: "right",
       sortValue: (r) => r.revenue,
       render: (r) => <span className="font-semibold text-text-primary">{formatBRL(r.revenue)}</span>,
     },
     ...(showSpend
       ? ([
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           { key: "cac", header: "CAC", align: "right", sortValue: (r) => r.cac, render: (r) => formatBRL(r.cac) },
           {
             key: "roas",
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
             header: "ROAS",
             align: "right",
             sortValue: (r) => r.roas,
@@ -87,28 +100,31 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
     <div className="space-y-4 md:space-y-6">
       {showSpend ? (
         <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-          <KpiCard icon={Wallet} label="Investimento" value={formatBRL(t.spend)} hint="em mídia no período" />
-          <KpiCard icon={TrendingUp} label="Receita" value={formatBRL(t.revenue)} hint="das reservas fechadas" emphasis />
+          <KpiCard icon={Wallet} label={tr`Investimento`} value={formatBRL(t.spend)} hint={tr`em mídia no período`} />
+          <KpiCard icon={TrendingUp} label={tr`Receita`} value={formatBRL(t.revenue)} hint={tr`das reservas fechadas`} emphasis />
           <KpiCard
             icon={Megaphone}
-            label="ROAS (mídia paga)"
+            label={tr`ROAS (mídia paga)`}
             value={formatRoas(t.roas)}
-            hint={`${formatBRL(t.paidRevenue)} de receita de campanhas pagas ÷ investimento`}
+            hint={tr`${paidRevenueText} de receita de campanhas pagas ÷ investimento`}
             emphasis
           />
           <KpiCard
             icon={UserPlus}
-            label="CAC (mídia paga)"
+            label={tr`CAC (mídia paga)`}
             value={formatBRL(t.cac)}
-            hint={`investimento ÷ ${formatInt(t.paidConverted)} ${t.paidConverted === 1 ? "reserva" : "reservas"} de mídia paga`}
+            hint={
+              t.paidConverted === 1
+                ? tr`investimento ÷ ${paidConvertedText} reserva de mídia paga`
+                : tr`investimento ÷ ${paidConvertedText} reservas de mídia paga`
+            }
           />
         </div>
       ) : (
         <div className="flex items-start gap-3 rounded-card border border-border bg-surface-raised p-4 text-sm text-text-secondary">
           <Info size={18} className="mt-0.5 shrink-0 text-semantic-info" aria-hidden="true" />
           <p>
-            Para ver gasto, CAC e ROAS, ligue o módulo <strong className="text-text-primary">Origem e investimento</strong>{" "}
-            em Configurações → Unidades e departamentos e registre o investimento em mídia.
+            <Trans>Para ver gasto, CAC e ROAS, ligue o módulo <strong className="text-text-primary">Origem e investimento</strong> em Configurações → Unidades e departamentos e registre o investimento em mídia.</Trans>
           </p>
         </div>
       )}
@@ -116,28 +132,28 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
       {best && worst && (
         <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
           <div className="rounded-card border border-semantic-success/30 bg-semantic-success/5 p-4">
-            <p className="text-xs font-medium text-semantic-success">Melhor retorno</p>
+            <p className="text-xs font-medium text-semantic-success"><Trans>Melhor retorno</Trans></p>
             <p className="mt-1 truncate font-semibold text-text-primary" title={best.label}>{best.label}</p>
             <p className="mt-0.5 text-sm text-text-secondary tabular-nums">
-              {formatRoas(best.roas)} · {formatBRL(best.spend)} viraram {formatBRL(best.revenue)}
+              <Trans>{bestRoas} · {bestSpend} viraram {bestRevenue}</Trans>
             </p>
           </div>
           <div className="rounded-card border border-semantic-error/30 bg-semantic-error/5 p-4">
-            <p className="text-xs font-medium text-semantic-error">Pior retorno</p>
+            <p className="text-xs font-medium text-semantic-error"><Trans>Pior retorno</Trans></p>
             <p className="mt-1 truncate font-semibold text-text-primary" title={worst.label}>{worst.label}</p>
             <p className="mt-0.5 text-sm text-text-secondary tabular-nums">
-              {formatRoas(worst.roas)} · {formatBRL(worst.spend)} viraram {formatBRL(worst.revenue)}
+              <Trans>{worstRoas} · {worstSpend} viraram {worstRevenue}</Trans>
             </p>
           </div>
         </div>
       )}
 
-      <SectionCard title="Por origem e campanha" subtitle="De onde vieram os leads e quanto cada campanha trouxe">
+      <SectionCard title={tr`Por origem e campanha`} subtitle={tr`De onde vieram os leads e quanto cada campanha trouxe`}>
         {rows.length === 0 ? (
-          <p className="py-4 text-sm text-text-muted">Nenhum lead nem investimento no período.</p>
+          <p className="py-4 text-sm text-text-muted"><Trans>Nenhum lead nem investimento no período.</Trans></p>
         ) : (
           <SortableTable
-            caption="Desempenho por origem e campanha"
+            caption={tr`Desempenho por origem e campanha`}
             rows={rows}
             columns={columns}
             rowKey={(r) => r.id}
@@ -148,13 +164,13 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
 
       <div className="grid grid-cols-1 gap-4 md:gap-6 lg:grid-cols-2">
         {showSpend && (
-          <SectionCard title="Gasto × receita" subtitle="Campanhas com investimento no período">
+          <SectionCard title={tr`Gasto × receita`} subtitle={tr`Campanhas com investimento no período`}>
             <SpendRevenueBars items={spendItems} formatValue={formatBRL} />
           </SectionCard>
         )}
         <SectionCard
-          title="Motivos de perda"
-          subtitle={t.lost > 0 ? `${formatInt(t.lost)} leads não convertidos no período` : "Por que o lead não reservou"}
+          title={tr`Motivos de perda`}
+          subtitle={t.lost > 0 ? tr`${lostText} leads não convertidos no período` : tr`Por que o lead não reservou`}
         >
           <BarList
             items={data.lostReasons.map((r) => ({
@@ -165,8 +181,8 @@ export function MarketingTab({ data, showSpend }: { data: CentralDashboard; show
               barColor: "var(--text-muted)",
             }))}
             formatValue={formatInt}
-            ariaLabel="Motivos de perda"
-            emptyText="Nenhuma perda registrada no período."
+            ariaLabel={tr`Motivos de perda`}
+            emptyText={tr`Nenhuma perda registrada no período.`}
           />
         </SectionCard>
       </div>

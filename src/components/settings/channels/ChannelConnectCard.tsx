@@ -16,6 +16,8 @@ import type { ChannelConnectActions } from "./types";
 import { useChannelConnectActions, useQrConnectDefaults } from "./useConnectActions";
 import { useOrgDefaultCountry } from "./useOrgDefaultCountry";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface ChannelConnectCardProps {
   organizationId: Id<"organizations">;
@@ -76,9 +78,10 @@ export function ChannelConnectCardView({
             if (info.fresh) track("channel_connected", { channel: "whatsapp" });
             actions.markConnected?.(pairId);
             const phone = info.displayPhoneNumber ? ` (${info.displayPhoneNumber})` : "";
-            toast.success(info.fresh ? `Número conectado${phone}` : `Número já conectado${phone}`);
+            toast.success(info.fresh ? t`Número conectado${phone}` : t`Número já conectado${phone}`);
             if (info.displacedFrom.length > 0) {
-              toast.warning(`Este número foi desconectado de: ${info.displacedFrom.join(", ")}`, {
+              const desconectadoDe = info.displacedFrom.join(", ");
+              toast.warning(t`Este número foi desconectado de: ${desconectadoDe}`, {
                 duration: 10000,
               });
             }
@@ -148,7 +151,7 @@ export function ChannelConnectCardView({
 function ProviderChooser({ onPickOfficial, onPickQr }: { onPickOfficial: () => void; onPickQr: () => void }) {
   return (
     <div className="space-y-3">
-      <p className="text-sm text-text-secondary">Escolha como este número será conectado.</p>
+      <p className="text-sm text-text-secondary"><Trans>Escolha como este número será conectado.</Trans></p>
       <button
         type="button"
         onClick={onPickOfficial}
@@ -159,7 +162,7 @@ function ProviderChooser({ onPickOfficial, onPickQr }: { onPickOfficial: () => v
           <span className="font-medium text-text-primary">{VOCAB.whatsappOfficial}</span>
         </div>
         <p className="text-sm text-text-secondary">
-          Recomendado. Aprovado pela Meta, com janela de 24h e templates. Requer um app no Meta for Developers.
+          <Trans>Recomendado. Aprovado pela Meta, com janela de 24h e templates. Requer um app no Meta for Developers.</Trans>
         </p>
       </button>
       <button
@@ -172,8 +175,7 @@ function ProviderChooser({ onPickOfficial, onPickQr }: { onPickOfficial: () => v
           <span className="font-medium text-text-primary">{VOCAB.whatsappQr}</span>
         </div>
         <p className="text-sm text-text-secondary">
-          Conexão rápida pelo celular, com código de conexão ou QR code. Sem janela de 24h nem templates.{" "}
-          <span className="text-semantic-warning">Risco de banimento: use por sua conta e risco.</span>
+          <Trans>Conexão rápida pelo celular, com código de conexão ou QR code. Sem janela de 24h nem templates. <span className="text-semantic-warning">Risco de banimento: use por sua conta e risco.</span></Trans>
         </p>
       </button>
     </div>

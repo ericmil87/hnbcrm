@@ -7,25 +7,27 @@
  * O telefone passa pela MESMA validação do servidor (`normalizeCampaignPhone`) e é gravado como o WhatsApp o
  * grava (E.164 sem "+"), então a conversa e as confirmações encontram o contato.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { normalizeCampaignPhone } from "../../convex/lib/phone";
 
-export const NEW_CONTACT_COPY = {
-  title: "Novo contato",
-  hint: "Só o essencial para marcar. Você completa o cadastro depois em Contatos.",
-  name: "Nome do cliente",
-  phone: "Telefone com DDD (opcional)",
-  phoneHelp: "Usado para o cliente receber lembretes e confirmar pelo WhatsApp.",
-  create: "Criar e continuar",
-  creating: "Criando…",
-  back: "Voltar",
-  created: "Contato criado",
-  failed: "Não foi possível criar o contato.",
+export const NEW_CONTACT_COPY = defineCopy(() => ({
+  title: t`Novo contato`,
+  hint: t`Só o essencial para marcar. Você completa o cadastro depois em Contatos.`,
+  name: t`Nome do cliente`,
+  phone: t`Telefone com DDD (opcional)`,
+  phoneHelp: t`Usado para o cliente receber lembretes e confirmar pelo WhatsApp.`,
+  create: t`Criar e continuar`,
+  creating: t`Criando…`,
+  back: t`Voltar`,
+  created: t`Contato criado`,
+  failed: t`Não foi possível criar o contato.`,
   errors: {
-    name: "Informe o nome do cliente.",
-    nameLong: "No máximo 80 caracteres.",
-    phone: "Esse telefone não parece válido. Use DDD e número, ex.: (11) 99999-1234.",
+    name: t`Informe o nome do cliente.`,
+    nameLong: t`No máximo 80 caracteres.`,
+    phone: t`Esse telefone não parece válido. Use DDD e número, ex.: (11) 99999-1234.`,
   },
-} as const;
+}) as const);
 
 export interface NewContactForm {
   name: string;

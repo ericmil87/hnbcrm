@@ -6,6 +6,8 @@ import { LandingSection } from "./LandingSection";
 import { LANDING_ANCHORS } from "./landingCopy";
 import { Reveal } from "./S3Parts";
 import { PROFILE_TABS } from "./S4Data";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const ID_PREFIX = "perfis";
 
@@ -17,16 +19,16 @@ export function S4Profiles() {
   return (
     <LandingSection
       id={LANDING_ANCHORS.profiles}
-      eyebrow="Por perfil"
-      title="O que muda no seu dia"
-      subtitle="Escolha o seu perfil. Três dores, três cenas."
+      eyebrow={tr`Por perfil`}
+      title={tr`O que muda no seu dia`}
+      subtitle={tr`Escolha o seu perfil. Três dores, três cenas.`}
       tone="raised"
     >
       <Tabs
         value={active}
         onValueChange={setActive}
         items={PROFILE_TABS.map((t) => ({ id: t.id, label: t.label }))}
-        ariaLabel="Perfis"
+        ariaLabel={tr`Perfis`}
         idPrefix={ID_PREFIX}
       />
       <Reveal className="mt-6">
@@ -38,7 +40,7 @@ export function S4Profiles() {
                 key={pain.today}
                 className="flex min-w-0 flex-col rounded-card border border-border bg-surface-base p-4 shadow-card"
               >
-                <p className="text-caption font-semibold uppercase tracking-wide text-text-muted">Hoje</p>
+                <p className="text-caption font-semibold uppercase tracking-wide text-text-muted"><Trans>Hoje</Trans></p>
                 <p className="mt-1 text-base font-medium text-text-primary">{pain.today}</p>
                 {/* A cena fica logo abaixo da dor e estica para ocupar a área; o bloco "Com o HNBCRM" fica na base. */}
                 <div
@@ -48,7 +50,7 @@ export function S4Profiles() {
                 >
                   {pain.scene}
                 </div>
-                <p className="mt-4 text-caption font-semibold uppercase tracking-wide text-brand-600">Com o HNBCRM</p>
+                <p className="mt-4 text-caption font-semibold uppercase tracking-wide text-brand-600"><Trans>Com o HNBCRM</Trans></p>
                 <p className="mt-1 text-base text-text-secondary">{pain.with}</p>
               </li>
             ))}
@@ -59,14 +61,14 @@ export function S4Profiles() {
               <span>
                 {tab.note}{" "}
                 <Link to="/funcionalidades#o-que-vem" className="font-medium text-brand-600 underline underline-offset-2">
-                  Ver o que vem depois
+                  <Trans>Ver o que vem depois</Trans>
                 </Link>
               </span>
             </p>
           )}
         </TabPanel>
       </Reveal>
-      <p className="mt-4 text-caption text-text-muted">As cenas são exemplos.</p>
+      <p className="mt-4 text-caption text-text-muted"><Trans>As cenas são exemplos.</Trans></p>
     </LandingSection>
   );
 }

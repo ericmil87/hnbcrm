@@ -1,3 +1,4 @@
+import { defineCopy } from "@/i18n/defineCopy";
 import { Plus, Trash2 } from "lucide-react";
 import { ChoiceCards } from "@/components/agenda/ChoiceCards";
 import { Button } from "@/components/ui/Button";
@@ -46,7 +47,7 @@ export interface ExceptionFormViewProps {
   onCancel: () => void;
 }
 
-const KIND_OPTIONS = EXCEPTION_KINDS.map((k) => ({ value: k, title: EXCEPTIONS_COPY.kinds[k].title, hint: EXCEPTIONS_COPY.kinds[k].hint }));
+const KIND_OPTIONS = defineCopy(() => EXCEPTION_KINDS.map((k) => ({ value: k, title: EXCEPTIONS_COPY.kinds[k].title, hint: EXCEPTIONS_COPY.kinds[k].hint })));
 
 function rangesHint(kind: ExceptionKind | null): string {
   if (kind === "custom") return t.rangesHintCustom;

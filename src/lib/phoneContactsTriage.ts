@@ -7,20 +7,22 @@
  */
 import { formatPhoneForDisplay, normalizeCampaignPhone, phoneLookupCandidates } from "../../convex/lib/phone";
 import type { VCardContact } from "./vcard";
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export const TRIAGE_CHOICES = ["lead", "personal", "team", "supplier", "partner", "skip"] as const;
 export type TriageChoice = (typeof TRIAGE_CHOICES)[number];
 /** Escolha que vira contato no CRM ("skip" = não importar). */
 export type ImportChoice = Exclude<TriageChoice, "skip">;
 
-export const TRIAGE_CHOICE_LABEL: Record<TriageChoice, string> = {
-  lead: "Lead",
-  personal: "Pessoal",
-  team: "Equipe",
-  supplier: "Fornecedor",
-  partner: "Parceiro",
-  skip: "Não importar",
-};
+export const TRIAGE_CHOICE_LABEL: Record<TriageChoice, string> = defineCopy(() => ({
+  lead: tr`Lead`,
+  personal: tr`Pessoal`,
+  team: tr`Equipe`,
+  supplier: tr`Fornecedor`,
+  partner: tr`Parceiro`,
+  skip: tr`Não importar`,
+}));
 
 const MAX_PHONES = 5;
 const MAX_EMAILS = 3;

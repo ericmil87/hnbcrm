@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
@@ -114,7 +116,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
   const isDraft = status === "draft";
   const editableLimits = isDraft || status === "paused" || status === "scheduled";
   const recipientsTotal = existing?.stats.total ?? 0;
-  const channelName = existing?.channel?.displayName ?? "Sua empresa";
+  const channelName = existing?.channel?.displayName ?? t`Sua empresa`;
 
   const safeDefaults = useQuery(
     api.campaigns.getSafeDefaults,
@@ -138,39 +140,39 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
   // Validação local por passo (mensagens amigáveis antes de bater no servidor)
   const stepError = useMemo((): string | null => {
     if (step === "channel") {
-      if (!draft.name.trim()) return "Dê um nome à campanha";
-      if (!draft.channelConfigId) return "Escolha o número que vai disparar";
+      if (!draft.name.trim()) return t`Dê um nome à campanha`;
+      if (!draft.channelConfigId) return t`Escolha o número que vai disparar`;
     }
     if (step === "audience") {
       if (draft.audience.source === "groups" || draft.audience.source === "group_members") {
-        if (draft.provider !== "bridge") return "Grupos só existem no WhatsApp por QR code";
-        if (draft.audience.groupChatIds.length === 0) return "Escolha pelo menos um grupo";
+        if (draft.provider !== "bridge") return t`Grupos só existem no WhatsApp por QR code`;
+        if (draft.audience.groupChatIds.length === 0) return t`Escolha pelo menos um grupo`;
       }
     }
     if (step === "message") {
       if (draft.content.kind === "template") {
-        if (!draft.content.template?.name) return "Escolha um template aprovado";
+        if (!draft.content.template?.name) return t`Escolha um template aprovado`;
       } else {
         const filled = draft.content.variants.filter((vr) => vr.text.trim() || (vr.attachmentFileIds?.length ?? 0) > 0);
-        if (filled.length === 0) return "Escreva a mensagem (ou anexe uma mídia)";
+        if (filled.length === 0) return t`Escreva a mensagem (ou anexe uma mídia)`;
         if (draft.provider === "meta" && !(draft.audience.source === "segment" && draft.audience.filters.onlyOpenWindow)) {
-          return "No WhatsApp oficial, números fora da janela de 24h exigem template";
+          return t`No WhatsApp oficial, números fora da janela de 24h exigem template`;
         }
         if (draft.provider === "bridge" && Math.max(recipientsTotal, groupTotal) > 30) {
           const variations = draft.content.variants.reduce((acc, vr) => acc + countSpintaxVariations(vr.text), 0);
-          if (draft.content.variants.length < 2 && variations < 2) return "Acima de 30 destinatários no WhatsApp por QR code, use 2+ variantes ou spintax";
+          if (draft.content.variants.length < 2 && variations < 2) return t`Acima de 30 destinatários no WhatsApp por QR code, use 2+ variantes ou spintax`;
         }
         if (draft.provider === "bridge" && !draft.safety.allowLinks && draft.content.variants.some((vr) => containsLink(vr.text))) {
-          return "A mensagem tem link — marque o aceite de risco de link ou remova";
+          return t`A mensagem tem link — marque o aceite de risco de link ou remova`;
         }
       }
     }
     if (step === "limits") {
-      if (!draft.pacing || !draft.schedule) return "Carregando limites…";
-      if (draft.schedule.days.length === 0) return "Escolha pelo menos um dia da semana";
-      if (draft.schedule.windowEndHour <= draft.schedule.windowStartHour) return "A janela precisa terminar depois de começar";
+      if (!draft.pacing || !draft.schedule) return t`Carregando limites…`;
+      if (draft.schedule.days.length === 0) return t`Escolha pelo menos um dia da semana`;
+      if (draft.schedule.windowEndHour <= draft.schedule.windowStartHour) return t`A janela precisa terminar depois de começar`;
       if (!draft.safeMode && safeDefaults && !isWithinSafe(draft.pacing, safeDefaults.safe) && draft.overrideWord.trim().toUpperCase() !== "ENTENDO") {
-        return 'Digite "ENTENDO" para seguir acima do modo seguro';
+        return t`Digite "ENTENDO" para seguir acima do modo seguro`;
       }
     }
     return null;
@@ -206,7 +208,8 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
             entries: pendingPhones.map((phone) => ({ phone })),
           });
           setPendingPhones([]);
-          toast.success(`${result.added} número(s) adicionado(s) da seleção do grupo`);
+          const added = result.added;
+          toast.success(t`${added} número(s) adicionado(s) da seleção do grupo`);
         }
         onSaved?.(id);
         return id;
@@ -228,7 +231,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
       onSaved?.(campaignId);
       return campaignId;
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar o rascunho"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar o rascunho`));
       return null;
     } finally {
       setSaving(false);
@@ -250,19 +253,19 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
     const id = await persist();
     if (!id) return;
     if (!consentAck) {
-      toast.error("Confirme o consentimento / base legal para contatar a lista");
+      toast.error(t`Confirme o consentimento / base legal para contatar a lista`);
       return;
     }
     if (draft.provider === "bridge" && !bridgeRiskAck) {
-      toast.error("Confirme o aceite de risco do WhatsApp por QR code");
+      toast.error(t`Confirme o aceite de risco do WhatsApp por QR code`);
       return;
     }
     if (newNumberRisk && !newNumberRiskAck) {
-      toast.error("Confirme o aceite de risco do número recém-conectado");
+      toast.error(t`Confirme o aceite de risco do número recém-conectado`);
       return;
     }
     if (needsGroupMembersDmAck && !groupMembersDmAck) {
-      toast.error("Confirme o aceite de mandar mensagem privada a quem não iniciou conversa");
+      toast.error(t`Confirme o aceite de mandar mensagem privada a quem não iniciou conversa`);
       return;
     }
     setSaving(true);
@@ -280,12 +283,12 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
       });
       const size_bucket = sizeBucket(recipientsTotal);
       track("campaign_launched", size_bucket ? { size_bucket } : {});
-      toast.success(result.status === "scheduled" ? "Campanha agendada — calculando o público" : "Campanha lançada");
+      toast.success(result.status === "scheduled" ? t`Campanha agendada — calculando o público` : t`Campanha lançada`);
       for (const w of result.warnings) toast.message(w);
       onLaunched?.(id);
       onClose();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível lançar a campanha"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível lançar a campanha`));
     } finally {
       setSaving(false);
     }
@@ -298,7 +301,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
     }
     const id = await persist();
     if (id) {
-      toast.success("Rascunho salvo");
+      toast.success(t`Rascunho salvo`);
       onClose();
     }
   };
@@ -312,7 +315,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
 
   if (!hydrated) {
     return (
-      <SlideOver open onClose={onClose} title="Campanha" className="md:w-[720px] lg:w-[1040px]">
+      <SlideOver open onClose={onClose} title={t`Campanha`} className="md:w-[720px] lg:w-[1040px]">
         <div className="flex justify-center py-16">
           <Spinner size="lg" />
         </div>
@@ -324,7 +327,7 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
     <SlideOver
       open
       onClose={onClose}
-      title={campaignId ? draft.name || "Campanha" : "Nova campanha"}
+      title={campaignId ? draft.name || t`Campanha` : t`Nova campanha`}
       className="md:w-[720px] lg:w-[1040px]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
@@ -403,16 +406,16 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
       {/* Footer */}
       <div className="shrink-0 border-t border-border px-4 md:px-6 py-3 flex items-center gap-2 flex-wrap bg-surface-raised">
         <Button variant="ghost" onClick={goBack} disabled={stepIndex === 0 || saving}>
-          <ChevronLeft size={16} /> Voltar
+          <ChevronLeft size={16} /> <Trans>Voltar</Trans>
         </Button>
         <span className="flex-1 text-xs text-text-muted truncate">{stepError ?? ""}</span>
         <Button variant="secondary" onClick={() => void handleSaveAndClose()} disabled={saving}>
-          <Save size={16} /> Salvar rascunho
+          <Save size={16} /> <Trans>Salvar rascunho</Trans>
         </Button>
         {step !== "review" ? (
           <Button onClick={() => void goNext()} disabled={saving}>
             {saving ? <Spinner size="sm" /> : null}
-            Continuar <ChevronRight size={16} />
+            <Trans>Continuar</Trans> <ChevronRight size={16} />
           </Button>
         ) : isDraft ? (
           canLaunch ? (
@@ -427,10 +430,10 @@ export function CampaignWizard({ organizationId, campaignId: initialId, onClose,
               }
             >
               {saving ? <Spinner size="sm" /> : <Rocket size={16} />}
-              Lançar campanha
+              <Trans>Lançar campanha</Trans>
             </Button>
           ) : (
-            <span className="text-xs text-text-muted">Peça a um administrador para lançar</span>
+            <span className="text-xs text-text-muted"><Trans>Peça a um administrador para lançar</Trans></span>
           )
         ) : null}
       </div>

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useCallback, useState } from "react";
 import { usePaginatedQuery, useMutation, useQuery } from "convex/react";
 import { useLocation, useOutletContext } from "react-router";
@@ -58,7 +60,7 @@ function TicketDetailContainer({ organizationId, ticketId, onBack, onClose, onNe
       setText("");
       uploads.clear();
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível enviar a mensagem."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível enviar a mensagem.`));
     } finally {
       setSending(false);
     }
@@ -68,9 +70,9 @@ function TicketDetailContainer({ organizationId, ticketId, onBack, onClose, onNe
     setClosing(true);
     try {
       await closeTicket({ ticketId });
-      toast.success("Chamado encerrado");
+      toast.success(t`Chamado encerrado`);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível encerrar o chamado."));
+      toast.error(mutationErrorMessage(e, t`Não foi possível encerrar o chamado.`));
     } finally {
       setClosing(false);
     }
@@ -101,7 +103,7 @@ function TicketDetailContainer({ organizationId, ticketId, onBack, onClose, onNe
 
 /** `/app/suporte`: lista de chamados + conversa (`?ticket=<id>`). Celular: lista → conversa em tela cheia; md+: dois painéis. */
 export function SupportPage() {
-  usePageTitle("Meus chamados");
+  usePageTitle(t`Meus chamados`);
   const { organizationId } = useOutletContext<AppOutletContext>();
   const location = useLocation();
   const wide = useMediaQuery("(min-width: 768px)");
@@ -156,11 +158,11 @@ export function SupportPage() {
 
   return (
     <div className="mx-auto w-full max-w-5xl space-y-4 p-4 md:p-6">
-      {(wide || !rawId) && <PageHeader title="Meus chamados" subtitle="Converse com o suporte do HNBCRM sem sair do app." />}
+      {(wide || !rawId) && <PageHeader title={t`Meus chamados`} subtitle={t`Converse com o suporte do HNBCRM sem sair do app.`} />}
       {wide ? (
         <div className="grid grid-cols-[minmax(280px,360px)_1fr] items-start gap-6">
           {list}
-          {detail ?? <p className="rounded-card border border-dashed border-border p-6 text-center text-sm text-text-muted">Escolha um chamado para ver a conversa.</p>}
+          {detail ?? <p className="rounded-card border border-dashed border-border p-6 text-center text-sm text-text-muted"><Trans>Escolha um chamado para ver a conversa.</Trans></p>}
         </div>
       ) : (
         (detail ?? list)

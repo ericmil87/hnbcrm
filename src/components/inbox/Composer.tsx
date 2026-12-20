@@ -17,7 +17,7 @@ import { convexErrorOr, mutationErrorMessage } from "@/lib/errors";
 import { useNotOnWhatsappAck } from "@/components/inbox/useNotOnWhatsappAck";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import {
-  MEDIA_BLOCKED_HINT,
+  mediaBlockedHint,
   channelSupports,
   formatTextCounter,
   measureText,
@@ -65,6 +65,8 @@ import { composerTranslationMode, planTranslatedSend, sendArgsForPlan, type Send
 import { useComposerTranslation } from "@/components/inbox/useComposerTranslation";
 import { TranslationPreviewRow } from "@/components/inbox/TranslationPreviewRow";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface ComposerFeatures {
   /** Gravar nota de voz (padrão: ligado). O painel do lead desliga. */
@@ -181,9 +183,9 @@ export function Composer({
   const attachDisabled = sending || blocked || mediaBlocked || recorderActive;
   const attachFiles = (files: File[]) => {
     // Mesmo aviso do botão desligado; conversa encerrada não faz nada.
-    if (mediaBlocked && !blocked) toast.error(MEDIA_BLOCKED_HINT);
+    if (mediaBlocked && !blocked) toast.error(mediaBlockedHint());
     // Enviando ou gravando: o colar/soltar já foi interceptado, então avisa em vez de engolir o arquivo.
-    else if (!blocked && (sending || recorderActive)) toast.error("Não foi possível anexar agora. Tente de novo em instantes.");
+    else if (!blocked && (sending || recorderActive)) toast.error(t`Não foi possível anexar agora. Tente de novo em instantes.`);
     if (attachDisabled) return;
     void attachmentUploader.uploadFiles(files, { strictType: true });
   };
@@ -217,10 +219,11 @@ export function Composer({
   const translationSettings = useTranslationSettings(translationFeatureOn ? organizationId : null);
   const languageState = conversationLanguageState(conversation, translationSettings);
   const conversationLanguage = useConversationLanguage(conversationId);
-  const scheduledLanguageNote =
+  const scheduledLang =
     languageState.active && languageState.lang
-      ? `será enviada em ${languageDisplayName(languageState.lang, { lower: true })}`
+      ? languageDisplayName(languageState.lang, { lower: true })
       : null;
+  const scheduledLanguageNote = scheduledLang ? t`será enviada em ${scheduledLang}` : null;
 
   // F3: prévia viva ("Revisar rápido"/"Revisar antes"); `direct` = desvio do servidor.
   const requestPreview = useAction(api.translation.preview);
@@ -347,7 +350,7 @@ export function Composer({
     } catch (error) {
       // Número sem WhatsApp: pede o aceite; o texto digitado fica no campo.
       if (!interceptNotOnWhatsapp(error, () => void handleSend({ ...opts, notOnWhatsappAck: true }))) {
-        toast.error(convexErrorOr(error, "Não foi possível enviar a mensagem. Tente de novo."));
+        toast.error(convexErrorOr(error, t`Não foi possível enviar a mensagem. Tente de novo.`));
       }
     } finally {
       setSending(false);
@@ -372,7 +375,7 @@ export function Composer({
         interceptNotOnWhatsapp(error, () => {
           void handleSendVoice(file, true)
             .then(() => setVoiceKey((k) => k + 1))
-            .catch(() => toast.error("Não foi possível enviar a nota de voz."));
+            .catch(() => toast.error(t`Não foi possível enviar a nota de voz.`));
         })
       ) {
         throw new SendDeferredError();
@@ -414,26 +417,27 @@ export function Composer({
         scheduledAt,
         ...(memberMentions.length ? { mentions: memberMentions } : {}),
       });
+      const quando = formatDateTime(scheduledAt);
       toast.success(
         "translation" in args
-          ? `Mensagem traduzida e agendada para ${formatDateTime(scheduledAt)}`
-          : `Mensagem agendada para ${formatDateTime(scheduledAt)}`
+          ? t`Mensagem traduzida e agendada para ${quando}`
+          : t`Mensagem agendada para ${quando}`
       );
       setText("");
       setScheduleOpen(false);
       groupMentions.reset();
       typing.stop();
     } catch (err) {
-      toast.error(mutationErrorMessage(err, "Não foi possível agendar."));
+      toast.error(mutationErrorMessage(err, t`Não foi possível agendar.`));
     }
   };
 
   const handleCancelScheduled = async (id: string) => {
     try {
       await cancelScheduled({ scheduledMessageId: id as Id<"scheduledMessages"> });
-      toast.success("Agendamento cancelado");
+      toast.success(t`Agendamento cancelado`);
     } catch {
-      toast.error("Não foi possível cancelar o agendamento.");
+      toast.error(t`Não foi possível cancelar o agendamento.`);
     }
   };
 
@@ -460,7 +464,7 @@ export function Composer({
   if (!canReply) {
     return (
       <div className="shrink-0 p-4 border-t border-border bg-surface-raised text-center">
-        <p className="text-sm text-text-muted">Você não tem permissão para enviar mensagens.</p>
+        <p className="text-sm text-text-muted"><Trans>Você não tem permissão para enviar mensagens.</Trans></p>
       </div>
     );
   }
@@ -475,11 +479,9 @@ export function Composer({
     <>
       {readOnlyBlocked && (
         <p role="status" className="px-3 pt-2 text-caption text-text-secondary">
-          Conta em modo leitura: você continua vendo tudo e pode{" "}
-          <Link to="/app/configuracoes?secao=data" className="text-brand-400 hover:text-brand-300 underline underline-offset-2">
-            exportar os dados
-          </Link>
-          .
+          <Trans>
+            Conta em modo leitura: você continua vendo tudo e pode <Link to="/app/configuracoes?secao=data" className="text-brand-400 hover:text-brand-300 underline underline-offset-2">exportar os dados</Link>.
+          </Trans>
         </p>
       )}
       <FileDropOverlay container={dropColumn} active={draggingFile && !attachDisabled} />
@@ -519,7 +521,7 @@ export function Composer({
               }
             : undefined
         }
-        sendingLabel={preview.waitingSend ? "Traduzindo…" : null}
+        sendingLabel={preview.waitingSend ? t`Traduzindo…` : null}
         fieldReadOnly={preview.waitingSend}
         translationPreview={
           preview.view ? (
@@ -569,7 +571,7 @@ export function Composer({
         }
         attachmentNotice={
           stagedFiles.length > 1 && channel === "whatsapp"
-            ? "WhatsApp: apenas o primeiro anexo será enviado"
+            ? t`WhatsApp: apenas o primeiro anexo será enviado`
             : null
         }
         textCounter={textCounter}
@@ -577,18 +579,21 @@ export function Composer({
         pendingRows={
           scheduledPending && scheduledPending.length > 0 ? (
             <div className="mb-2 space-y-1">
-              {scheduledPending.map((item) => (
-                <ScheduledPendingRow
-                  key={item._id}
-                  item={item}
-                  onCancel={() => handleCancelScheduled(item._id)}
-                  languageNote={
-                    item.targetLang
-                      ? `traduzida para ${languageDisplayName(item.targetLang, { lower: true })}`
-                      : scheduledLanguageNote
-                  }
-                />
-              ))}
+              {scheduledPending.map((item) => {
+                const idiomaAlvo = item.targetLang ? languageDisplayName(item.targetLang, { lower: true }) : "";
+                return (
+                  <ScheduledPendingRow
+                    key={item._id}
+                    item={item}
+                    onCancel={() => handleCancelScheduled(item._id)}
+                    languageNote={
+                      item.targetLang
+                        ? t`traduzida para ${idiomaAlvo}`
+                        : scheduledLanguageNote
+                    }
+                  />
+                );
+              })}
             </div>
           ) : null
         }
@@ -620,7 +625,7 @@ export function Composer({
             // Botão de 44 px redondo; os arquivos anexados viram uma bandeja acima da linha.
             variant="composer"
             disabled={sending || blocked || mediaBlocked}
-            disabledHint={mediaBlocked ? MEDIA_BLOCKED_HINT : undefined}
+            disabledHint={mediaBlocked ? mediaBlockedHint() : undefined}
             channel={channel}
             transport={transport}
           />

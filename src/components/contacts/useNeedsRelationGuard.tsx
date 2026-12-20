@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { NeedsRelationDialog } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
@@ -24,7 +25,7 @@ interface Pending extends NeedsRelationContext {
   retry: () => unknown;
 }
 
-const DEFAULT_CONFIRM = "Virar lead e devolver à IA";
+const defaultConfirm = () => t`Virar lead e devolver à IA`;
 
 /**
  * Ações da IA (devolver, rejeitar repasse, pedir sugestão) num contato que não
@@ -45,7 +46,7 @@ export function useNeedsRelationGuard(canEditContact: boolean) {
     const relation = needsRelationFrom(value);
     if (!relation) return false;
     if (retryingRef.current) {
-      toast.error("A IA ainda não pode responder este contato. Tente de novo.");
+      toast.error(t`A IA ainda não pode responder este contato. Tente de novo.`);
       return true;
     }
     setPending({ ...ctx, relation, retry });
@@ -103,7 +104,7 @@ export function useNeedsRelationGuard(canEditContact: boolean) {
       onClose={() => !busy && setPending(null)}
       name={pending.name}
       relation={pending.relation}
-      confirmLabel={pending.confirmLabel ?? DEFAULT_CONFIRM}
+      confirmLabel={pending.confirmLabel ?? defaultConfirm()}
       onConfirm={() => void confirm()}
       busy={busy}
       canEdit={canEditContact}

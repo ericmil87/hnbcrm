@@ -10,6 +10,8 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Check, ChevronLeft, ChevronRight, Rocket, Save } from "lucide-react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -101,7 +103,7 @@ export function GroupPostWizard({
     if (initialId) {
       if (existing === undefined) return;
       if (existing === null) {
-        toast.error("Publicação não encontrada");
+        toast.error(t`Publicação não encontrada`);
         onClose();
         return;
       }
@@ -121,8 +123,8 @@ export function GroupPostWizard({
   const stepError = useCallback(
     (which: WizardStep, current: PostDraft): string | null => {
       if (which === "targets") {
-        if (!current.name.trim()) return "Dê um nome à publicação";
-        if (current.groupChatIds.length === 0) return "Escolha pelo menos um grupo";
+        if (!current.name.trim()) return t`Dê um nome à publicação`;
+        if (current.groupChatIds.length === 0) return t`Escolha pelo menos um grupo`;
         return null;
       }
       if (which === "schedule") {
@@ -136,9 +138,9 @@ export function GroupPostWizard({
   );
 
   const sampleGroupName = useMemo(() => {
-    if (!draft) return "Seu grupo";
+    if (!draft) return t`Seu grupo`;
     const first = (groups ?? []).find((g) => draft.groupChatIds.includes(g._id as Id<"groupChats">));
-    return first?.subject ?? "Seu grupo";
+    return first?.subject ?? t`Seu grupo`;
   }, [draft, groups]);
 
   const sampleVars = useMemo(
@@ -181,7 +183,7 @@ export function GroupPostWizard({
 
   if (draft === null) {
     return (
-      <SlideOver open onClose={onClose} title="Publicação" className="md:w-[720px] lg:w-[980px]">
+      <SlideOver open onClose={onClose} title={t`Publicação`} className="md:w-[720px] lg:w-[980px]">
         <div className="flex h-64 items-center justify-center">
           <Spinner size="lg" />
         </div>
@@ -204,7 +206,7 @@ export function GroupPostWizard({
     try {
       await saveProgress(draft);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar`));
       setSaving(false);
       return;
     }
@@ -222,29 +224,35 @@ export function GroupPostWizard({
     setSaving(true);
     try {
       const id = await saveProgress(draft);
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       if (!id) throw new Error("Não foi possível salvar a publicação");
       if (activate) {
         await activatePost({ groupPostId: id });
         if (status !== "paused") track("group_post_scheduled");
-        toast.success(status === "paused" ? "Publicação retomada" : "Publicação ativada");
+        toast.success(status === "paused" ? t`Publicação retomada` : t`Publicação ativada`);
       } else {
-        toast.success(status === "draft" ? "Rascunho salvo" : "Publicação atualizada");
+        toast.success(status === "draft" ? t`Rascunho salvo` : t`Publicação atualizada`);
       }
       onSaved(id);
     } catch (e) {
-      toast.error(mutationErrorMessage(e, "Não foi possível salvar a publicação"));
+      toast.error(mutationErrorMessage(e, t`Não foi possível salvar a publicação`));
     } finally {
       setSaving(false);
     }
   };
 
   const upcoming = nextRuns(schedulePayload(draft), now, 1);
+  const groupCount = draft.groupChatIds.length;
+  const groupsValue =
+    groupCount > 1
+      ? t`${groupCount} · ${sampleGroupName} e outros`
+      : t`${groupCount} · ${sampleGroupName}`;
 
   return (
     <SlideOver
       open
       onClose={onClose}
-      title={initialId ? "Editar publicação" : "Nova publicação"}
+      title={initialId ? t`Editar publicação` : t`Nova publicação`}
       className="md:w-[720px] lg:w-[980px]"
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
@@ -312,21 +320,16 @@ export function GroupPostWizard({
             />
 
             <div className="rounded-card border border-border bg-surface-sunken p-3.5">
-              <h3 className="mb-2 text-sm font-medium text-text-primary">Revisão</h3>
+              <h3 className="mb-2 text-sm font-medium text-text-primary"><Trans>Revisão</Trans></h3>
               <dl className="space-y-1.5 text-xs">
-                <Row label="Nome" value={draft.name || "—"} />
+                <Row label={t`Nome`} value={draft.name || "—"} />
+                <Row label={t`Grupos`} value={groupsValue} />
+                <Row label={t`Agenda`} value={scheduleSummary(schedulePayload(draft))} />
                 <Row
-                  label="Grupos"
-                  value={`${draft.groupChatIds.length} · ${sampleGroupName}${
-                    draft.groupChatIds.length > 1 ? " e outros" : ""
-                  }`}
+                  label={t`Primeiro disparo`}
+                  value={upcoming.length > 0 ? formatDateTime(upcoming[0], draft.timezone) : t`sem horário futuro`}
                 />
-                <Row label="Agenda" value={scheduleSummary(schedulePayload(draft))} />
-                <Row
-                  label="Primeiro disparo"
-                  value={upcoming.length > 0 ? formatDateTime(upcoming[0], draft.timezone) : "sem horário futuro"}
-                />
-                <Row label="Conteúdo" value={contentSummary(contentPayload(draft))} />
+                <Row label={t`Conteúdo`} value={contentSummary(contentPayload(draft))} />
               </dl>
               {allErrors.length > 0 && (
                 <p className="mt-2 text-xs text-semantic-error">{allErrors[0]}</p>
@@ -345,30 +348,30 @@ export function GroupPostWizard({
           onClick={() => setStep(WIZARD_STEPS[Math.max(0, index - 1)])}
         >
           <ChevronLeft size={15} />
-          Voltar
+          <Trans>Voltar</Trans>
         </Button>
         <div className="ml-auto flex items-center gap-2">
           {isLast ? (
             <>
               <Button variant="secondary" size="sm" disabled={saving} onClick={() => void finish(false)}>
                 <Save size={15} />
-                {status === "draft" ? "Salvar rascunho" : "Salvar alterações"}
+                {status === "draft" ? <Trans>Salvar rascunho</Trans> : <Trans>Salvar alterações</Trans>}
               </Button>
               {!isActive && (
                 <Button
                   size="sm"
                   disabled={saving || !canFull}
-                  title={canFull ? undefined : "Requer permissão total em campanhas"}
+                  title={canFull ? undefined : t`Requer permissão total em campanhas`}
                   onClick={() => void finish(true)}
                 >
                   <Rocket size={15} />
-                  {status === "paused" ? "Retomar" : "Ativar"}
+                  {status === "paused" ? <Trans>Retomar</Trans> : <Trans>Ativar</Trans>}
                 </Button>
               )}
             </>
           ) : (
             <Button size="sm" disabled={saving} onClick={() => void goNext()}>
-              Próximo
+              <Trans>Próximo</Trans>
               <ChevronRight size={15} />
             </Button>
           )}

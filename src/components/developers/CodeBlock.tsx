@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { Copy, Check } from "lucide-react";
 
@@ -17,7 +18,7 @@ export function CodeBlock({ children, language = "bash" }: { children: string; l
         <button
           onClick={handleCopy}
           className="text-code-muted hover:text-code-fg transition-colors p-2 -m-1 min-w-[44px] min-h-[44px] inline-flex items-center justify-center"
-          aria-label="Copiar código"
+          aria-label={t`Copiar código`}
         >
           {copied ? <Check size={14} /> : <Copy size={14} />}
         </button>

@@ -3,6 +3,8 @@
  * `listPending`); aqui só se decide o que mostrar: os próximos horários do dia (até um limite), a conta das
  * pendências (para aprovar, sem lugar, sem desfecho) e quando o cartão existe.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { isActiveStatus } from "../../convex/lib/schedStatus";
 import type { SchedStatus } from "../../convex/lib/schedStatus";
 import type { OrgModules } from "@/hooks/useOrgModules";
@@ -13,26 +15,26 @@ import { zonedTimeLabel } from "./agendaZone";
 /** Linhas do cartão antes do "Ver todos". */
 export const TODAY_CARD_LIMIT = 5;
 
-export const TODAY_COPY = {
-  title: "Agenda de hoje",
-  empty: "Nenhum horário marcado para hoje",
-  emptyHint: "Quando alguém marcar, os horários aparecem aqui.",
-  allDone: "Nada mais por hoje",
-  allDoneHint: "Os horários de hoje já passaram.",
-  loading: "Carregando a agenda de hoje…",
-  seeAll: "Ver todos",
-  seeAllCount: "Ver todos ({n})",
-  openAgenda: "Abrir a agenda",
-  more: "Há mais horários hoje",
-  moreHint: "A lista é longa e só parte dela cabe aqui.",
-  book: "Marcar horário",
-  pendingNone: "Sem pendências",
-  pendingLink: "Ver pendências",
-  pendingLabel: "Pendências da agenda",
-  approvals: { one: "{n} para aprovar", many: "{n} para aprovar" },
-  conflicts: { one: "{n} sem lugar", many: "{n} sem lugar" },
-  noOutcome: { one: "{n} sem desfecho", many: "{n} sem desfecho" },
-} as const;
+export const TODAY_COPY = defineCopy(() => ({
+  title: t`Agenda de hoje`,
+  empty: t`Nenhum horário marcado para hoje`,
+  emptyHint: t`Quando alguém marcar, os horários aparecem aqui.`,
+  allDone: t`Nada mais por hoje`,
+  allDoneHint: t`Os horários de hoje já passaram.`,
+  loading: t`Carregando a agenda de hoje…`,
+  seeAll: t`Ver todos`,
+  seeAllCount: t`Ver todos ('{n}')`,
+  openAgenda: t`Abrir a agenda`,
+  more: t`Há mais horários hoje`,
+  moreHint: t`A lista é longa e só parte dela cabe aqui.`,
+  book: t`Marcar horário`,
+  pendingNone: t`Sem pendências`,
+  pendingLink: t`Ver pendências`,
+  pendingLabel: t`Pendências da agenda`,
+  approvals: { one: t`'{n}' para aprovar`, many: t`'{n}' para aprovar` },
+  conflicts: { one: t`'{n}' sem lugar`, many: t`'{n}' sem lugar` },
+  noOutcome: { one: t`'{n}' sem desfecho`, many: t`'{n}' sem desfecho` },
+}) as const);
 
 /** O cartão existe com o módulo `scheduling` ligado e `agenda >= view_own`. Desligado ou sem acesso: nada aparece. */
 export function showAgendaTodayCard(modules: Pick<OrgModules, "scheduling">, can: (category: "agenda", level: string) => boolean): boolean {

@@ -1,10 +1,12 @@
 import { useEffect, useState } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { NumberField, SwitchRow } from "./fields";
 import {
   CUSTOM_PRESET_ID,
-  CUSTOM_PRESET_LABEL,
+  customPresetLabel,
   applyHoursPreset,
   formatDays,
   matchHoursPreset,
@@ -47,10 +49,11 @@ export function AttendantHoursForm({
       ? CUSTOM_PRESET_ID
       : matchHoursPreset(wizardPresets, value)
     : undefined;
+  const diasLabel = formatDays(value.days);
   const selectedDetail =
     selected === CUSTOM_PRESET_ID
-      ? formatDays(value.days) && !value.allDay
-        ? `Dias: ${formatDays(value.days)}`
+      ? diasLabel && !value.allDay
+        ? t`Dias: ${diasLabel}`
         : undefined
       : wizardPresets?.find((p) => p.id === selected)?.detail;
   const showFields = !wizardPresets || selected === CUSTOM_PRESET_ID;
@@ -73,12 +76,12 @@ export function AttendantHoursForm({
       {wizardPresets && (
         <div className="space-y-1.5" aria-disabled={disabled || undefined}>
         <SegmentedControl
-          ariaLabel="Horário de atendimento"
+          ariaLabel={t`Horário de atendimento`}
           value={selected ?? CUSTOM_PRESET_ID}
           onValueChange={pick}
           options={[
             ...wizardPresets.map((p) => ({ value: p.id, label: p.label })),
-            { value: CUSTOM_PRESET_ID, label: CUSTOM_PRESET_LABEL },
+            { value: CUSTOM_PRESET_ID, label: customPresetLabel() },
           ]}
           className={disabled ? "pointer-events-none opacity-60" : undefined}
         />
@@ -96,8 +99,8 @@ export function AttendantHoursForm({
       )}
       {!wizardPresets && (
       <SwitchRow
-        title="Atender 24 horas"
-        description={variant === "panel" ? "Sem horário: a IA responde a qualquer hora, inclusive de madrugada." : undefined}
+        title={t`Atender 24 horas`}
+        description={variant === "panel" ? t`Sem horário: a IA responde a qualquer hora, inclusive de madrugada.` : undefined}
         checked={Boolean(value.allDay)}
         disabled={disabled}
         onChange={(allDay) => onChange({ ...value, allDay })}
@@ -107,7 +110,7 @@ export function AttendantHoursForm({
       <div className="flex flex-wrap gap-4">
         <NumberField
           className="w-28"
-          label="Início (h)"
+          label={t`Início (h)`}
           min={0}
           max={23}
           value={fromHour(value.startHour)}
@@ -117,7 +120,7 @@ export function AttendantHoursForm({
         />
         <NumberField
           className="w-28"
-          label="Fim (h)"
+          label={t`Fim (h)`}
           min={1}
           max={24}
           value={fromHour(value.endHour)}
@@ -129,7 +132,7 @@ export function AttendantHoursForm({
       )}
       {variant === "panel" && !value.allDay && (
         <p className="text-xs text-text-muted">
-          Fora dessa janela a IA não responde: a conversa espera por alguém da equipe.
+          <Trans>Fora dessa janela a IA não responde: a conversa espera por alguém da equipe.</Trans>
         </p>
       )}
     </div>

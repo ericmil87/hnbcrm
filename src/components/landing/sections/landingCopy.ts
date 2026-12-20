@@ -4,6 +4,7 @@
  * Copy aprovada em `temp/landing-onboarding-v2/copy/landing.md` (11/11/2026).
  * Números vêm do catálogo, nunca digitados.
  */
+import { t } from "@lingui/core/macro";
 import { TRIAL } from "../../../../convex/lib/plans";
 import { REFUND_DAYS } from "../pricing/pricingCopy";
 
@@ -27,8 +28,9 @@ export type LandingAnchor = (typeof LANDING_ANCHORS)[keyof typeof LANDING_ANCHOR
 
 /** "30 dias grátis · sem cartão · reembolso em 7 dias" (hero e CTA final). */
 export function trustLine(): string {
-  return `${TRIAL.days} dias grátis · sem cartão · reembolso em ${REFUND_DAYS} dias`;
+  const diasGratis = TRIAL.days;
+  return t`${diasGratis} dias grátis · sem cartão · reembolso em ${REFUND_DAYS} dias`;
 }
 
 /** Rótulo do botão principal do cabeçalho. */
-export const PRIMARY_CTA_LABEL = "Testar grátis";
+export const primaryCtaLabel = () => t`Testar grátis`;

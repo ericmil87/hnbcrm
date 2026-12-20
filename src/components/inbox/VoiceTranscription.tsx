@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Loader2, FileText, RefreshCw, ChevronDown, ChevronUp } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { Trans } from "@lingui/react/macro";
 import type { TranscriptionMeta } from "./types";
 
 interface VoiceTranscriptionProps {
@@ -31,7 +32,7 @@ export function VoiceTranscription({
     return (
       <div className={cn("flex items-center gap-1.5 text-xs italic", muted)}>
         <Loader2 size={13} className="animate-spin shrink-0" />
-        Transcrevendo…
+        <Trans>Transcrevendo…</Trans>
       </div>
     );
   }
@@ -60,7 +61,7 @@ export function VoiceTranscription({
             )}
           >
             {expanded ? <ChevronUp size={12} /> : <ChevronDown size={12} />}
-            {expanded ? "Ver menos" : "Ver mais"}
+            {expanded ? <Trans>Ver menos</Trans> : <Trans>Ver mais</Trans>}
           </button>
         )}
       </div>
@@ -71,7 +72,7 @@ export function VoiceTranscription({
     return (
       <div className="flex items-center gap-2">
         <span className={cn("text-xs italic", outbound ? "text-bubble-out-fg/75" : "text-semantic-error")}>
-          Não foi possível transcrever
+          <Trans>Não foi possível transcrever</Trans>
         </span>
         <button
           type="button"
@@ -82,7 +83,7 @@ export function VoiceTranscription({
           )}
         >
           <RefreshCw size={12} />
-          Tentar de novo
+          <Trans>Tentar de novo</Trans>
         </button>
       </div>
     );
@@ -102,7 +103,7 @@ export function VoiceTranscription({
       )}
     >
       <FileText size={12} />
-      Transcrever
+      <Trans>Transcrever</Trans>
     </button>
   );
 }

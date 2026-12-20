@@ -20,6 +20,8 @@ import {
   type LeadFieldDefinition,
 } from "@/lib/leadFields";
 import { LeadBlockHeading } from "./LeadBlockHeading";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 function CustomFieldEditor({
   field,
@@ -94,7 +96,7 @@ function CustomFieldEditor({
     <fieldset>
       <legend className="block text-[13px] font-medium text-text-secondary mb-1">{label}</legend>
       {(field.options ?? []).length === 0 ? (
-        <p className="text-xs text-text-muted">Sem opções configuradas.</p>
+        <p className="text-xs text-text-muted"><Trans>Sem opções configuradas.</Trans></p>
       ) : (
         <div className="space-y-1.5">
           {(field.options ?? []).map((opt) => (
@@ -139,9 +141,9 @@ export function LeadCustomFieldsBlock({
     setSaving(true);
     try {
       await updateLead({ leadId, customFields: values });
-      toast.success("Campos personalizados atualizados");
+      toast.success(t`Campos personalizados atualizados`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar os campos personalizados."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar os campos personalizados.`));
     } finally {
       setSaving(false);
     }
@@ -150,7 +152,7 @@ export function LeadCustomFieldsBlock({
   if (allFieldDefs === undefined) {
     return (
       <div>
-        <LeadBlockHeading>Campos personalizados</LeadBlockHeading>
+        <LeadBlockHeading><Trans>Campos personalizados</Trans></LeadBlockHeading>
         <div className="flex justify-center py-4">
           <Spinner size="sm" />
         </div>
@@ -163,13 +165,13 @@ export function LeadCustomFieldsBlock({
   if (defs.length === 0) {
     return (
       <div>
-        <LeadBlockHeading>Campos personalizados</LeadBlockHeading>
+        <LeadBlockHeading><Trans>Campos personalizados</Trans></LeadBlockHeading>
         <button
           type="button"
           onClick={() => navigate(TAB_ROUTES.settings)}
           className="min-h-11 text-sm text-text-muted hover:text-brand-500 transition-colors"
         >
-          Nenhum campo personalizado. Criar em Configurações
+          <Trans>Nenhum campo personalizado. Criar em Configurações</Trans>
         </button>
       </div>
     );
@@ -177,7 +179,7 @@ export function LeadCustomFieldsBlock({
 
   return (
     <div>
-      <LeadBlockHeading>Campos personalizados</LeadBlockHeading>
+      <LeadBlockHeading><Trans>Campos personalizados</Trans></LeadBlockHeading>
       <div className="space-y-4">
         {defs.map((field) => (
           <CustomFieldEditor
@@ -189,7 +191,7 @@ export function LeadCustomFieldsBlock({
           />
         ))}
         <Button onClick={() => void handleSave()} loading={saving} variant="primary" size="md" className="w-full">
-          {saving ? "Salvando…" : "Salvar campos"}
+          {saving ? t`Salvando…` : t`Salvar campos`}
         </Button>
       </div>
     </div>

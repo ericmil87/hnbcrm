@@ -7,6 +7,7 @@ import type { OnboardingDraft } from "../../../convex/lib/onboardingDraft";
 import { mutationErrorMessage } from "@/lib/errors";
 import { saveDraftEdit, type DraftUpdate } from "@/lib/onboardingDraftEdit";
 import type { BlockContext } from "./blocks/types";
+import { t } from "@lingui/core/macro";
 
 export interface DraftEditor {
   /** A sessão já chegou do servidor. */
@@ -65,10 +66,10 @@ export function useDraftEditor(ctx: Pick<BlockContext, "organizationId" | "sessi
           update,
           mutate: (args) =>
             saveDraft({ organizationId, sessionId, draft: args.draft, expectedVersion: args.expectedVersion }),
-          errorMessage: (e) => mutationErrorMessage(e, "Não foi possível salvar o ajuste."),
+          errorMessage: (e) => mutationErrorMessage(e, t`Não foi possível salvar o ajuste.`),
         });
         if (outcome.ok) {
-          toast.success("Ajuste salvo");
+          toast.success(t`Ajuste salvo`);
           return true;
         }
         if (outcome.reason === "stale" || outcome.reason === "conflict") toast.warning(outcome.message);

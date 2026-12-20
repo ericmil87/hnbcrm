@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Check } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Button } from "@/components/ui/Button";
 import { Card } from "@/components/ui/Card";
 import { TabPanel, Tabs } from "@/components/ui/Tabs";
@@ -13,7 +15,7 @@ import { track } from "@/lib/analytics";
 import { ContactRequestButton } from "../ContactRequestForm";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { PLANS, TRIAL } from "../../../../convex/lib/plans";
-import { CTA_LABEL, PLAN_AUDIENCE, planCardLines } from "./pricingCopy";
+import { ctaLabel, PLAN_AUDIENCE, planCardLines } from "./pricingCopy";
 
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 const brl2 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 2 });
@@ -22,6 +24,9 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
   const headingId = `plan-${plan.key}`;
   const showStrike = cycle === "annual" && plan.monthlyBrl !== plan.listMonthlyBrl;
   const isTrialPlan = plan.key === TRIAL.plan;
+  const unidadeBrl = plan.perUnitBrl === null ? "" : brl0(plan.perUnitBrl);
+  const anualBrl = plan.annualTotalBrl === null ? "" : brl0(plan.annualTotalBrl);
+  const diaBrl = plan.perDayBrl === null ? "" : brl2(plan.perDayBrl);
 
   return (
     <article aria-labelledby={headingId} className="h-full">
@@ -34,7 +39,7 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
           </h3>
           {plan.featured && (
             <span className="inline-flex items-center rounded-full bg-brand-700 px-2.5 py-0.5 text-xs font-semibold text-white">
-              Mais escolhido
+              <Trans>Mais escolhido</Trans>
             </span>
           )}
         </div>
@@ -42,22 +47,22 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
 
         <div className="min-h-[5.5rem]">
           <p className="tabular-nums text-text-primary">
-            {plan.fromPrice && <span className="mr-1 text-sm text-text-secondary">a partir de</span>}
+            {plan.fromPrice && <span className="mr-1 text-sm text-text-secondary"><Trans>a partir de</Trans></span>}
             <span className="text-4xl font-bold">{brl0(plan.monthlyBrl)}</span>
-            <span className="text-sm text-text-secondary">/mês</span>
+            <span className="text-sm text-text-secondary"><Trans>/mês</Trans></span>
           </p>
           {plan.perUnitBrl !== null && (
-            <p className="text-sm text-text-secondary tabular-nums">+ {brl0(plan.perUnitBrl)} por unidade</p>
+            <p className="text-sm text-text-secondary tabular-nums"><Trans>+ {unidadeBrl} por unidade</Trans></p>
           )}
           {showStrike && (
             <p className="text-sm text-text-muted tabular-nums">
               <s>{brl0(plan.listMonthlyBrl)}</s>
-              {plan.annualTotalBrl !== null && <> · cobrado {brl0(plan.annualTotalBrl)} por ano</>}
+              {plan.annualTotalBrl !== null && <Trans> · cobrado {anualBrl} por ano</Trans>}
             </p>
           )}
-          {plan.annualByContract && <p className="text-sm text-text-secondary">Contrato anual ou trimestral</p>}
+          {plan.annualByContract && <p className="text-sm text-text-secondary"><Trans>Contrato anual ou trimestral</Trans></p>}
           {plan.perDayBrl !== null && cycle === "monthly" && (
-            <p className="text-sm text-text-secondary tabular-nums">cerca de {brl2(plan.perDayBrl)} por dia</p>
+            <p className="text-sm text-text-secondary tabular-nums"><Trans>cerca de {diaBrl} por dia</Trans></p>
           )}
         </div>
 
@@ -73,17 +78,17 @@ function PlanCard({ plan, cycle }: { plan: PlanDisplay; cycle: BillingCycle }) {
         <div>
           {plan.key === "empresa" ? (
             <ContactRequestButton topic="empresa" variant="secondary" size="lg" className="w-full">
-              Falar com a gente
+              <Trans>Falar com a gente</Trans>
             </ContactRequestButton>
           ) : (
             <Link to={startHref(plan.key)} className="block" onClick={() => track("pricing_plan_clicked", { plan: plan.key, cycle })}>
               <Button variant={plan.featured ? "primary" : "secondary"} size="lg" className="w-full">
-                {CTA_LABEL}
+                {ctaLabel()}
               </Button>
             </Link>
           )}
           {isTrialPlan && plan.featured && (
-            <p className="mt-2 text-center text-caption text-text-muted">É o plano do teste grátis.</p>
+            <p className="mt-2 text-center text-caption text-text-muted"><Trans>É o plano do teste grátis.</Trans></p>
           )}
         </div>
       </Card>
@@ -111,7 +116,7 @@ export function PlanCards({ plans, cycle }: PlanCardsProps) {
         <Tabs
           value={selected}
           onValueChange={setSelected}
-          ariaLabel="Escolha um plano para ver os detalhes"
+          ariaLabel={t`Escolha um plano para ver os detalhes`}
           variant="pills"
           idPrefix="plan-tabs"
           className="mb-4"

@@ -10,24 +10,27 @@ import { cn } from "@/lib/utils";
 import { mutationErrorMessage } from "@/lib/errors";
 import { usePermissions } from "@/hooks/usePermissions";
 import type { GroupChatDoc } from "@/components/inbox/types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 type Mode = "off" | "mention";
 type ReplyMode = "inherit" | "suggest" | "autopilot";
 
-const MODES: { id: Mode; label: string; hint: string }[] = [
-  { id: "off", label: "Desligada", hint: "A IA não participa desta sala." },
+const MODES: { id: Mode; label: string; hint: string }[] = defineCopy(() => [
+  { id: "off", label: t`Desligada`, hint: t`A IA não participa desta sala.` },
   {
     id: "mention",
-    label: "Quando mencionada",
-    hint: "Responde só quando alguém @menciona o número ou responde a uma mensagem nossa.",
+    label: t`Quando mencionada`,
+    hint: t`Responde só quando alguém @menciona o número ou responde a uma mensagem nossa.`,
   },
-];
+]);
 
-const REPLY_MODES: { id: ReplyMode; label: string; hint: string }[] = [
-  { id: "inherit", label: "Herdar do atendente", hint: "Usa o modo configurado em Configurações → IA." },
-  { id: "suggest", label: "Sugerir respostas", hint: "Escreve uma resposta sugerida para alguém revisar em Conversas." },
-  { id: "autopilot", label: "Responder sozinha", hint: "Envia direto, sem revisão humana." },
-];
+const REPLY_MODES: { id: ReplyMode; label: string; hint: string }[] = defineCopy(() => [
+  { id: "inherit", label: t`Herdar do atendente`, hint: t`Usa o modo configurado em Configurações → IA.` },
+  { id: "suggest", label: t`Sugerir respostas`, hint: t`Escreve uma resposta sugerida para alguém revisar em Conversas.` },
+  { id: "autopilot", label: t`Responder sozinha`, hint: t`Envia direto, sem revisão humana.` },
+]);
 
 /**
  * Política da IA num grupo (D6).
@@ -111,25 +114,27 @@ export function GroupAiPolicyModal({
         opportunityRadar,
         dailyDigestAt: dailyDigestAt.trim() || undefined,
       });
-      toast.success("Política de IA salva");
+      toast.success(t`Política de IA salva`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível salvar a política."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível salvar a política.`));
     } finally {
       setSaving(false);
     }
   };
 
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+  const titulo = `IA no grupo '${group.subject}'`;
   return (
-    <Modal open={open} onClose={onClose} title={`IA no grupo '${group.subject}'`}>
+    <Modal open={open} onClose={onClose} title={titulo}>
       <div className="space-y-4">
         <p className="rounded-lg bg-surface-sunken p-2.5 text-xs text-text-muted leading-relaxed">
-          Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver
-          desligada em Configurações → IA.
+          <Trans>Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver
+          desligada em Configurações → IA.</Trans>
         </p>
 
         <fieldset className="space-y-1.5">
-          <legend className="text-sm font-medium text-text-primary mb-1.5">Quando responder</legend>
+          <legend className="text-sm font-medium text-text-primary mb-1.5"><Trans>Quando responder</Trans></legend>
           {MODES.map((m) => (
             <label
               key={m.id}
@@ -162,7 +167,7 @@ export function GroupAiPolicyModal({
               mode === "off" ? "text-text-muted" : "text-text-primary"
             )}
           >
-            Como responder
+            <Trans>Como responder</Trans>
           </legend>
           {REPLY_MODES.map((r) => (
             <label
@@ -199,13 +204,13 @@ export function GroupAiPolicyModal({
         {replyMode === "autopilot" && mode !== "off" && aiStatus?.groupAutopilotAckDone === false && (
           <div className="space-y-2 rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 p-3">
             <p className="text-xs text-semantic-warning">
-              Em Responder sozinha, a IA publica direto na sala, sem ninguém revisar — para todos os
+              <Trans>Em Responder sozinha, a IA publica direto na sala, sem ninguém revisar — para todos os
               participantes, inclusive gente que nunca falou com a empresa. O aceite vale para a
-              organização inteira e fica registrado no histórico de alterações.
+              organização inteira e fica registrado no histórico de alterações.</Trans>
             </p>
             <p className="text-caption text-text-muted">
-              Com o Atendente IA 1 a 1 já em Responder sozinha, esta sala salva sem o aceite — ele existe para
-              quando o atendente está em Sugerir respostas e só a sala vai sozinha.
+              <Trans>Com o Atendente IA 1 a 1 já em Responder sozinha, esta sala salva sem o aceite — ele existe para
+              quando o atendente está em Sugerir respostas e só a sala vai sozinha.</Trans>
             </p>
             {can("settings", "manage") ? (
               <Button
@@ -216,23 +221,23 @@ export function GroupAiPolicyModal({
                   setAckBusy(true);
                   try {
                     await setGroupAutopilotAck({ organizationId, accept: true, riskAck: true });
-                    toast.success("Risco aceito — a IA pode publicar sozinha nas salas");
+                    toast.success(t`Risco aceito — a IA pode publicar sozinha nas salas`);
                     // Aceitar e SALVAR num clique: quem chegou aqui já escolheu
                     // "Autopilot" e clicar em Salvar de novo só serviria para
                     // deixar a sala em sugestão por esquecimento.
                     await handleSave();
                   } catch (error) {
-                    toast.error(mutationErrorMessage(error, "Não foi possível registrar o aceite."));
+                    toast.error(mutationErrorMessage(error, t`Não foi possível registrar o aceite.`));
                   } finally {
                     setAckBusy(false);
                   }
                 }}
               >
-                Entendo o risco — ativar
+                <Trans>Entendo o risco — ativar</Trans>
               </Button>
             ) : (
               <p className="text-xs text-text-muted">
-                Peça a um administrador para aceitar o risco em Configurações → IA.
+                <Trans>Peça a um administrador para aceitar o risco em Configurações → IA.</Trans>
               </p>
             )}
           </div>
@@ -241,7 +246,7 @@ export function GroupAiPolicyModal({
         <div className="space-y-1.5">
           <div className="grid grid-cols-2 gap-2">
             <label className="block">
-              <span className="mb-1 block text-xs text-text-muted">Máx. por hora</span>
+              <span className="mb-1 block text-xs text-text-muted"><Trans>Máx. por hora</Trans></span>
               <Input
                 type="number"
                 min={0}
@@ -252,7 +257,7 @@ export function GroupAiPolicyModal({
               />
             </label>
             <label className="block">
-              <span className="mb-1 block text-xs text-text-muted">Máx. por dia</span>
+              <span className="mb-1 block text-xs text-text-muted"><Trans>Máx. por dia</Trans></span>
               <Input
                 type="number"
                 min={0}
@@ -269,20 +274,20 @@ export function GroupAiPolicyModal({
             campos e libera resposta ilimitada num grupo de terceiros.
           */}
           <p className="text-caption text-text-muted">
-            Vazio usa o padrão (10/hora e 30/dia). <strong>0 = sem limite</strong> — para calar a
-            IA nesta sala, use o modo “Desligada” acima.
+            <Trans>Vazio usa o padrão (10/hora e 30/dia). <strong>0 = sem limite</strong> — para calar a
+            IA nesta sala, use o modo “Desligada” acima.</Trans>
           </p>
           {(parseCap(maxPerHour) === 0 || parseCap(maxPerDay) === 0) && mode !== "off" && (
             <p className="rounded-lg border border-semantic-warning/40 bg-semantic-warning/10 px-2.5 py-1.5 text-caption text-semantic-warning">
-              Com 0 a IA responde sem teto nesta sala. Se a intenção é parar de responder, escolha
-              “Desligada” no modo.
+              <Trans>Com 0 a IA responde sem teto nesta sala. Se a intenção é parar de responder, escolha
+              “Desligada” no modo.</Trans>
             </p>
           )}
         </div>
 
         <label className="block">
           <span className="mb-1 block text-xs text-text-muted">
-            Instruções extras para esta sala (opcional, até 2000 caracteres)
+            <Trans>Instruções extras para esta sala (opcional, até 2000 caracteres)</Trans>
           </span>
           <textarea
             rows={3}
@@ -290,41 +295,41 @@ export function GroupAiPolicyModal({
             disabled={mode === "off"}
             maxLength={2000}
             onChange={(e) => setExtraInstructions(e.target.value)}
-            placeholder="Ex.: neste grupo só responda sobre horários de aula."
+            placeholder={t`Ex.: neste grupo só responda sobre horários de aula.`}
             className="w-full rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:opacity-50"
           />
         </label>
 
         <label className="block">
           <span className="mb-1 block text-xs text-text-muted">
-            Palavras que também chamam a IA (opcional, separadas por vírgula)
+            <Trans>Palavras que também chamam a IA (opcional, separadas por vírgula)</Trans>
           </span>
           <Input
-            placeholder="preço, horário, agendar"
+            placeholder={t`preço, horário, agendar`}
             value={keywords}
             disabled={mode === "off"}
             onChange={(e) => setKeywords(e.target.value)}
           />
           <span className="mt-1 block text-caption text-text-muted">
-            Sem isto a IA só responde quando alguém a menciona ou responde a uma
-            mensagem nossa.
+            <Trans>Sem isto a IA só responde quando alguém a menciona ou responde a uma
+            mensagem nossa.</Trans>
           </span>
         </label>
 
         <div className="border-t border-border pt-3 space-y-3">
-          <p className="text-sm font-medium text-text-primary">Monitoramento</p>
+          <p className="text-sm font-medium text-text-primary"><Trans>Monitoramento</Trans></p>
 
           <label className="block">
             <span className="mb-1 block text-xs text-text-muted">
-              Palavras que avisam a equipe (opcional, separadas por vírgula)
+              <Trans>Palavras que avisam a equipe (opcional, separadas por vírgula)</Trans>
             </span>
             <Input
-              placeholder="reclamação, cancelar, processo"
+              placeholder={t`reclamação, cancelar, processo`}
               value={alertKeywords}
               onChange={(e) => setAlertKeywords(e.target.value)}
             />
             <span className="mt-1 block text-caption text-text-muted">
-              Gera uma notificação no sino. Não usa IA e não faz a IA responder.
+              <Trans>Gera uma notificação no sino. Não usa IA e não faz a IA responder.</Trans>
             </span>
           </label>
 
@@ -336,18 +341,18 @@ export function GroupAiPolicyModal({
               className="mt-0.5 h-4 w-4 accent-brand-600"
             />
             <span className="min-w-0">
-              <span className="block text-sm text-text-primary">Radar de oportunidade</span>
+              <span className="block text-sm text-text-primary"><Trans>Radar de oportunidade</Trans></span>
               <span className="block text-xs text-text-muted">
-                A cada 15 minutos a IA lê as mensagens novas e avisa quando
+                <Trans>A cada 15 minutos a IA lê as mensagens novas e avisa quando
                 alguém demonstra intenção de compra. Ela nunca manda mensagem
-                privada — quem decide é você.
+                privada — quem decide é você.</Trans>
               </span>
             </span>
           </label>
 
           <label className="block">
             <span className="mb-1 block text-xs text-text-muted">
-              Resumo diário no sino (opcional, HH:MM)
+              <Trans>Resumo diário no sino (opcional, HH:MM)</Trans>
             </span>
             <Input
               placeholder="18:00"
@@ -359,10 +364,10 @@ export function GroupAiPolicyModal({
 
         <div className="flex justify-end gap-2 pt-1">
           <Button variant="secondary" onClick={onClose} disabled={saving}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button onClick={() => void handleSave()} disabled={saving}>
-            Salvar
+            <Trans>Salvar</Trans>
           </Button>
         </div>
       </div>

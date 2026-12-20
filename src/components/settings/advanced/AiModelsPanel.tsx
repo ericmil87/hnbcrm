@@ -16,15 +16,18 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { AiStatus } from "../ai/aiTypes";
 import { ModelRoutingCard } from "./ModelRoutingCard";
 import { PLATFORM_ORDER_OPTIONS } from "./ModelRoutingParts";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 // ── Provider, modelos e privacidade (roteamento + BYO + selo ZDR) ──
 
-export const BYO_PROVIDERS = [
+export const BYO_PROVIDERS = defineCopy(() => [
   { value: "openrouter", label: "OpenRouter" },
   { value: "openai", label: "OpenAI" },
   { value: "opencode-go", label: "OpenCode Go" },
-  { value: "custom", label: "Custom (OpenAI-compatible)" },
-] as const;
+  { value: "custom", label: t`Custom (OpenAI-compatible)` },
+] as const);
 
 export type ConnectionHop = {
   provider: string;
@@ -56,11 +59,11 @@ export function PrivacyCard({
 
   const handleSaveByo = async () => {
     if (byoForm.apiKey.trim().length < 8) {
-      toast.error("Cole uma chave de API válida");
+      toast.error(t`Cole uma chave de API válida`);
       return;
     }
     if (byoForm.provider === "custom" && !byoForm.baseUrl.trim()) {
-      toast.error("Informe a base URL do provider custom");
+      toast.error(t`Informe a base URL do provider custom`);
       return;
     }
     setByoSaving(true);
@@ -81,18 +84,18 @@ export function PrivacyCard({
       } catch (e) {
         // Aviso ZDR → aceite explícito e retry (mesmo padrão do salvar modelos).
         const msg = e instanceof Error ? e.message : "";
-        if (msg.includes("confirme o aceite") && window.confirm(`${msg}. Confirmar mesmo assim?`)) {
+        if (msg.includes("confirme o aceite") && window.confirm(t`${msg}. Confirmar mesmo assim?`)) {
           await setProviderMode({ organizationId, mode: "byo", byo, nonZdrAck: true });
         } else {
           throw e;
         }
       }
-      toast.success("Provider próprio (BYO) ativado");
+      toast.success(t`Provider próprio (BYO) ativado`);
       setByoOpen(false);
       setByoForm({ provider: "openrouter", baseUrl: "", apiKey: "" });
       setTestResults(null);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Não foi possível salvar o provedor.");
+      toast.error(e instanceof Error ? e.message : t`Não foi possível salvar o provedor.`);
     } finally {
       setByoSaving(false);
     }
@@ -105,15 +108,20 @@ export function PrivacyCard({
       const attendant = await testOrgConnection({ organizationId, role: "attendant" });
       const copilot = await testOrgConnection({ organizationId, role: "copilot" });
       setTestResults([
+        /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica) */
         { role: "Atendente", hops: attendant },
         { role: "Copiloto", hops: copilot },
+        /* eslint-enable lingui/no-unlocalized-strings */
       ]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : "Falha no teste de conexão");
+      toast.error(e instanceof Error ? e.message : t`Falha no teste de conexão`);
     } finally {
       setTesting(false);
     }
   };
+
+  const provedorByo = status.byo?.provider ?? "?";
+  const ultimos4 = status.byo?.keyLast4;
 
   return (
     <Card>
@@ -122,12 +130,12 @@ export function PrivacyCard({
           <ShieldCheck size={20} className="text-brand-500" />
         </div>
         <div>
-          <h3 className="text-lg font-semibold text-text-primary">Provider e privacidade</h3>
+          <h3 className="text-lg font-semibold text-text-primary"><Trans>Provider e privacidade</Trans></h3>
           <p className="text-xs text-text-muted">
             {status.providerMode === "byo"
-              ? `Chave própria da org (BYO: ${status.byo?.provider ?? "?"}) — sem fallback da plataforma`
+              ? <Trans>Chave própria da org (BYO: {provedorByo}) — sem fallback da plataforma</Trans>
               : (PLATFORM_ORDER_OPTIONS.find((o) => o.value === status.platformOrder)?.label ??
-                "Keys da plataforma")}
+                t`Keys da plataforma`)}
           </p>
         </div>
       </div>
@@ -138,7 +146,7 @@ export function PrivacyCard({
           <>
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                Roteamento padrão (keys da plataforma)
+                <Trans>Roteamento padrão (keys da plataforma)</Trans>
               </label>
               <Select
                 value={status.platformOrder}
@@ -153,9 +161,9 @@ export function PrivacyCard({
                         | "openrouter-only",
                     }),
                     {
-                      loading: "Salvando…",
-                      success: "Roteamento atualizado",
-                      error: "Não foi possível salvar.",
+                      loading: t`Salvando…`,
+                      success: t`Roteamento atualizado`,
+                      error: t`Não foi possível salvar.`,
                     },
                   )
                 }
@@ -164,8 +172,8 @@ export function PrivacyCard({
                 ]}
               />
               <p className="text-xs text-text-muted mt-1.5">
-                Vale para todos os produtos de IA; cada um pode sobrescrever em "Modelo e rota por produto". O fallback assume automaticamente em caso de quota esgotada ou instabilidade
-                do provider primário.
+                <Trans>Vale para todos os produtos de IA; cada um pode sobrescrever em "Modelo e rota por produto". O fallback assume automaticamente em caso de quota esgotada ou instabilidade
+                do provider primário.</Trans>
               </p>
             </div>
             {!byoOpen && (
@@ -174,15 +182,17 @@ export function PrivacyCard({
                 onClick={() => setByoOpen(true)}
                 className="text-xs text-brand-500 hover:text-brand-400"
               >
-                Usar minha própria chave de API (BYO)
+                <Trans>Usar minha própria chave de API (BYO)</Trans>
               </button>
             )}
           </>
         ) : (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
-            <Badge variant="brand">BYO: {status.byo?.provider ?? "?"}</Badge>
+            <Badge variant="brand"><Trans>BYO: {provedorByo}</Trans></Badge>
             {status.byo?.keyLast4 && (
-              <span className="text-xs text-text-muted">chave ····{status.byo.keyLast4}</span>
+              <span className="text-xs text-text-muted">
+                <Trans>chave ····{ultimos4}</Trans>
+              </span>
             )}
             {status.byo?.baseUrl && (
               <span className="text-xs text-text-muted font-mono break-all">
@@ -194,20 +204,20 @@ export function PrivacyCard({
               onClick={() => setByoOpen(true)}
               className="text-xs text-brand-500 hover:text-brand-400"
             >
-              Trocar chave
+              <Trans>Trocar chave</Trans>
             </button>
             <button
               type="button"
               onClick={() =>
                 toast.promise(setProviderMode({ organizationId, mode: "platform" }), {
-                  loading: "Voltando…",
-                  success: "De volta às keys da plataforma",
-                  error: "Não foi possível trocar.",
+                  loading: t`Voltando…`,
+                  success: t`De volta às keys da plataforma`,
+                  error: t`Não foi possível trocar.`,
                 })
               }
               className="text-xs text-brand-500 hover:text-brand-400"
             >
-              Voltar ao padrão da plataforma
+              <Trans>Voltar ao padrão da plataforma</Trans>
             </button>
           </div>
         )}
@@ -216,7 +226,7 @@ export function PrivacyCard({
           <div className="space-y-3 rounded-lg border border-border bg-surface-sunken p-3.5">
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                Provider
+                <Trans>Provider</Trans>
               </label>
               <Select
                 value={byoForm.provider}
@@ -226,23 +236,23 @@ export function PrivacyCard({
             </div>
             {byoForm.provider === "custom" && (
               <Input
-                label="Base URL"
+                label={t`Base URL`}
                 type="text"
                 value={byoForm.baseUrl}
                 onChange={(e) => setByoForm({ ...byoForm, baseUrl: e.target.value })}
-                placeholder="ex: https://llm.suaempresa.com/v1"
+                placeholder={t`ex: https://llm.suaempresa.com/v1`}
               />
             )}
             <Input
-              label="Chave de API"
+              label={t`Chave de API`}
               type="password"
               value={byoForm.apiKey}
               onChange={(e) => setByoForm({ ...byoForm, apiKey: e.target.value })}
-              placeholder="Cole a chave do provider"
+              placeholder={t`Cole a chave do provider`}
             />
             <p className="text-xs text-text-muted">
-              A chave é cifrada e nunca sai do servidor. No modo BYO não há fallback para as keys da
-              plataforma — a org paga a própria conta.
+              <Trans>A chave é cifrada e nunca sai do servidor. No modo BYO não há fallback para as keys da
+              plataforma — a org paga a própria conta.</Trans>
             </p>
             <div className="flex gap-2">
               <Button
@@ -253,10 +263,10 @@ export function PrivacyCard({
                   setByoForm({ provider: "openrouter", baseUrl: "", apiKey: "" });
                 }}
               >
-                Cancelar
+                <Trans>Cancelar</Trans>
               </Button>
               <Button size="sm" onClick={() => void handleSaveByo()} disabled={byoSaving}>
-                {byoSaving ? "Salvando…" : "Salvar e ativar"}
+                {byoSaving ? <Trans>Salvando…</Trans> : <Trans>Salvar e ativar</Trans>}
               </Button>
             </div>
           </div>
@@ -270,7 +280,7 @@ export function PrivacyCard({
             onClick={() => void handleTest()}
             disabled={testing}
           >
-            {testing ? "Testando conexão..." : "Testar conexão"}
+            {testing ? <Trans>Testando conexão...</Trans> : <Trans>Testar conexão</Trans>}
           </Button>
           {testResults && (
             <div className="space-y-2">
@@ -293,9 +303,10 @@ export function PrivacyCard({
                           {hop.model}{" "}
                           {hop.ok
                             ? hop.toolCallWorked
-                              ? "— OK (tool-call ✓)"
-                              : "— OK"
-                            : `— ${hop.error}`}
+                              ? <Trans>— OK (tool-call ✓)</Trans>
+                              : <Trans>— OK</Trans>
+                            : // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+                              `— ${hop.error}`}
                         </span>
                       </li>
                     ))}
@@ -311,12 +322,12 @@ export function PrivacyCard({
         checked={status.strictZdr}
         onChange={(e) =>
           toast.promise(setStrictZdr({ organizationId, strictZdr: e.target.checked }), {
-            loading: "Salvando…",
-            success: "Preferência salva",
-            error: "Não foi possível salvar.",
+            loading: t`Salvando…`,
+            success: t`Preferência salva`,
+            error: t`Não foi possível salvar.`,
           })
         }
-        label="Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
+        label={t`Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)`}
       />
     </Card>
   );
@@ -337,8 +348,8 @@ export function AiModelsPanel({ organizationId }: { organizationId: Id<"organiza
     return (
       <EmptyState
         icon={ShieldCheck}
-        title="Só quem gerencia as configurações vê isto"
-        description="Peça a uma pessoa com permissão de gerenciar as configurações para ajustar o modelo e a privacidade."
+        title={t`Só quem gerencia as configurações vê isto`}
+        description={t`Peça a uma pessoa com permissão de gerenciar as configurações para ajustar o modelo e a privacidade.`}
       />
     );
   }

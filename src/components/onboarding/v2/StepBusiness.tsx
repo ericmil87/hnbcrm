@@ -28,6 +28,8 @@ import {
 import { TAB_ROUTES } from "@/lib/routes";
 import { cn } from "@/lib/utils";
 import { WizardNav } from "./OnboardingWizardV2View";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 const SEGMENT_ICONS: Record<string, React.ElementType> = {
   Building2,
@@ -92,20 +94,24 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
       if (plan.enableAi) await setAiEnabled({ organizationId, enabled: true, lgpdAck: true });
       onSaved();
     } catch (e) {
-      const message = mutationErrorMessage(e, "Não foi possível salvar.");
-      toast.error(profileSaved ? `Seu negócio foi salvo, mas não foi possível ligar a IA. ${message}` : message);
+      const message = mutationErrorMessage(e, tr`Não foi possível salvar.`);
+      toast.error(profileSaved ? tr`Seu negócio foi salvo, mas não foi possível ligar a IA. ${message}` : message);
     } finally {
       setSaving(false);
     }
   };
 
+  const ddi = orgDefaults?.defaultCountryCode ?? "55";
+  const fuso = orgDefaults?.timezone ?? "America/Sao_Paulo";
+  const moeda = orgDefaults?.currency ?? "BRL";
+
   return (
     <div className="space-y-4">
-      <SectionCard title="Seu negócio" description="Com isso sugerimos seu funil e o jeito do seu Atendente IA falar.">
+      <SectionCard title={tr`Seu negócio`} description={tr`Com isso sugerimos seu funil e o jeito do seu Atendente IA falar.`}>
         <div className="space-y-5">
           <div className="space-y-2">
             <p id="segmento-label" className="text-[13px] font-medium text-text-secondary">
-              Qual é o seu segmento?
+              <Trans>Qual é o seu segmento?</Trans>
             </p>
             <div
               role="radiogroup"
@@ -142,16 +148,16 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
           </div>
 
           <Input
-            label="Nome do negócio"
+            label={tr`Nome do negócio`}
             value={draft.displayName}
             maxLength={80}
             onChange={(e) => set("displayName", e.target.value)}
-            placeholder="Como seus clientes conhecem você"
+            placeholder={tr`Como seus clientes conhecem você`}
             error={errors.displayName}
           />
           <Textarea
-            label="O que você vende"
-            hint="Em 1 a 3 frases."
+            label={tr`O que você vende`}
+            hint={tr`Em 1 a 3 frases.`}
             rows={3}
             maxLength={600}
             value={draft.offer}
@@ -160,7 +166,7 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
             required
           />
           <Textarea
-            label="Quem são seus clientes"
+            label={tr`Quem são seus clientes`}
             rows={2}
             maxLength={400}
             showOptional
@@ -169,38 +175,38 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
             error={errors.audience}
           />
           <div className="space-y-1.5">
-            <p className="text-[13px] font-medium text-text-secondary">Tom de voz</p>
+            <p className="text-[13px] font-medium text-text-secondary"><Trans>Tom de voz</Trans></p>
             <SegmentedControl
-              ariaLabel="Tom de voz"
+              ariaLabel={tr`Tom de voz`}
               value={draft.tone}
               onValueChange={(v) => set("tone", v as BusinessTone)}
               options={TONE_OPTIONS.map((o) => ({ ...o }))}
             />
           </div>
           <Input
-            label="Cidade ou região (opcional)"
+            label={tr`Cidade ou região (opcional)`}
             value={draft.region}
             maxLength={80}
             onChange={(e) => set("region", e.target.value)}
             error={errors.region}
           />
 
-          <CollapsibleSection title="Mais opções">
+          <CollapsibleSection title={tr`Mais opções`}>
             <div className="space-y-2 text-sm text-text-secondary">
               <p>
-                País (DDI): <span className="tabular-nums text-text-primary">+{orgDefaults?.defaultCountryCode ?? "55"}</span>
+                <Trans>País (DDI): <span className="tabular-nums text-text-primary">+{ddi}</span></Trans>
               </p>
               <p>
-                Fuso horário: <span className="text-text-primary">{orgDefaults?.timezone ?? "America/Sao_Paulo"}</span>
+                <Trans>Fuso horário: <span className="text-text-primary">{fuso}</span></Trans>
               </p>
               <p>
-                Moeda: <span className="text-text-primary">{orgDefaults?.currency ?? "BRL"}</span>
+                <Trans>Moeda: <span className="text-text-primary">{moeda}</span></Trans>
               </p>
               {hideSettingsLink ? (
-                <p className="text-xs text-text-muted">Dá para alterar depois, em Configurações.</p>
+                <p className="text-xs text-text-muted"><Trans>Dá para alterar depois, em Configurações.</Trans></p>
               ) : (
                 <Link to={`${TAB_ROUTES.settings}?secao=general`} className="inline-flex min-h-11 items-center text-brand-500 hover:text-brand-400">
-                  Alterar em Configurações
+                  <Trans>Alterar em Configurações</Trans>
                 </Link>
               )}
             </div>
@@ -214,10 +220,10 @@ export function StepBusiness({ organizationId, status, aiActive, orgDefaults, on
                 checked={draft.aiHelp}
                 disabled={aiBox.disabled || aiActive}
                 onChange={(e) => set("aiHelp", e.target.checked)}
-                label="Quero que a IA me ajude a configurar (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)"
+                label={tr`Quero que a IA me ajude a configurar (o assistente processa dados de clientes com provedores de IA, conforme a LGPD)`}
               />
               {(aiBox.reason || aiActive) && (
-                <p className="text-caption text-text-muted">{aiBox.reason ?? "A IA já está ligada."}</p>
+                <p className="text-caption text-text-muted">{aiBox.reason ?? tr`A IA já está ligada.`}</p>
               )}
             </div>
           )}

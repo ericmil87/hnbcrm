@@ -4,6 +4,8 @@
  * catálogo: nada de valor digitado aqui, exceto o que não existe lá (reembolso,
  * reativação do bridge, atraso). Trechos entre `**` saem em negrito na UI.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { formatCount, formatMoney } from "@/lib/format";
 import { followUpDisplay } from "@/lib/pricingCatalog";
 import type { PlanDisplay } from "@/lib/pricingCatalog";
@@ -26,225 +28,263 @@ export const LATE_DAYS = 7;
 
 const brl0 = (v: number) => formatMoney(v, "BRL", { fractionDigits: 0 });
 
-export const PLAN_AUDIENCE: Record<PlanKey, string> = {
-  essencial: "Para quem atende sozinho ou com equipe pequena: corretor, terapeuta, consultório.",
-  profissional: "Para clínicas, equipes comerciais, escolas e espaços de eventos.",
-  escala: "Para quem tem volume e vários números, como imobiliária com um número por corretor.",
-  empresa: "Para redes com várias unidades: clínicas, hotéis, casas de eventos.",
-};
+export const PLAN_AUDIENCE: Record<PlanKey, string> = defineCopy(() => ({
+  essencial: t`Para quem atende sozinho ou com equipe pequena: corretor, terapeuta, consultório.`,
+  profissional: t`Para clínicas, equipes comerciais, escolas e espaços de eventos.`,
+  escala: t`Para quem tem volume e vários números, como imobiliária com um número por corretor.`,
+  empresa: t`Para redes com várias unidades: clínicas, hotéis, casas de eventos.`,
+}));
 
-export const PLAN_SUPPORT: Record<PlanKey, string> = {
-  essencial: "E-mail",
-  profissional: "E-mail e WhatsApp",
-  escala: "Prioritário",
-  empresa: "Gerente de conta, contrato e SLA",
-};
+export const PLAN_SUPPORT: Record<PlanKey, string> = defineCopy(() => ({
+  essencial: t`E-mail`,
+  profissional: t`E-mail e WhatsApp`,
+  escala: t`Prioritário`,
+  empresa: t`Gerente de conta, contrato e SLA`,
+}));
 
 /** As três linhas de cada cartão (o detalhe fica em "Compare os planos"). */
 export function planCardLines(plan: PlanDisplay): string[] {
-  const attendances = `${formatCount(plan.attendances)} pessoas atendidas pela IA por mês`;
+  const quantidade = formatCount(plan.attendances);
+  const attendances = t`${quantidade} pessoas atendidas pela IA por mês`;
+  const canais = plan.channels;
   switch (plan.key) {
     case "essencial":
-      return [attendances, `${plan.channels} canal (número de WhatsApp)`, "Usuários ilimitados"];
+      return [attendances, t`${canais} canal (número de WhatsApp)`, t`Usuários ilimitados`];
     case "profissional":
-      return [attendances, `${plan.channels} canais`, "Grupos, setores, tradução e API"];
+      return [attendances, t`${canais} canais`, t`Grupos, setores, tradução e API`];
     case "escala":
-      return [attendances, `${plan.channels} canais`, "Suporte prioritário"];
+      return [attendances, t`${canais} canais`, t`Suporte prioritário`];
     case "empresa":
-      return ["Central e painel por unidade", "Contrato, SLA e nota fiscal", "Gerente de conta"];
+      return [t`Central e painel por unidade`, t`Contrato, SLA e nota fiscal`, t`Gerente de conta`];
   }
 }
 
-export const ALL_PLANS_BAND =
-  "Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.";
+export const allPlansBand = () => t`Em todos os planos: Atendente de IA, Copiloto, leitura de áudio e de imagem, follow-up que a IA executa, pedido de ajuda à equipe e avisos no celular.`;
 
-export const COMPARE_NOTE =
-  "Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.";
+export const compareNote = () =>
+  t`Grupos funcionam só na conexão por QR code. Instagram e Messenger contam como canal e estão em liberação gradual, conforme a aprovação da Meta.`;
 
-export const NOT_CHARGED: readonly string[] = [
-  "**Usuários:** a equipe inteira, em qualquer plano.",
-  "**Conversas só da equipe:** não contam.",
-  "**Grupos e campanhas:** não contam como pessoa atendida pela IA. Campanha tem a própria franquia de envios.",
-  "**Conversar com o Copiloto:** não conta. Se você ou o Copiloto pedirem um rascunho à IA para um cliente, ele conta dentro da franquia e nunca vira excedente.",
-  "**Mensagens, contatos, funis e leads:** sem limite.",
-  "**Exportar os seus dados:** sempre liberado, até com a conta só para leitura.",
-];
+export const NOT_CHARGED: readonly string[] = defineCopy(() => [
+  t`**Usuários:** a equipe inteira, em qualquer plano.`,
+  t`**Conversas só da equipe:** não contam.`,
+  t`**Grupos e campanhas:** não contam como pessoa atendida pela IA. Campanha tem a própria franquia de envios.`,
+  t`**Conversar com o Copiloto:** não conta. Se você ou o Copiloto pedirem um rascunho à IA para um cliente, ele conta dentro da franquia e nunca vira excedente.`,
+  t`**Mensagens, contatos, funis e leads:** sem limite.`,
+  t`**Exportar os seus dados:** sempre liberado, até com a conta só para leitura.`,
+]);
 
-export const WHAT_IS_ATTENDED_INTRO =
-  "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe aprovar.";
+export const whatIsAttendedIntro = () => t`É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho para a sua equipe aprovar.`;
 
-export const WHAT_IS_ATTENDED: readonly string[] = [
-  "**O mesmo cliente falando 20 vezes no mês conta 1.**",
-  "A mesma pessoa, no mesmo contato, pelo WhatsApp e pelo Instagram conta 1.",
-  "Resposta que falhou não conta.",
-  "A contagem recomeça todo mês, do dia 1 ao último dia.",
-  "Você acompanha o número em tempo real no painel Uso e fatura e pode contestar um valor em até 30 dias.",
-];
+export const WHAT_IS_ATTENDED: readonly string[] = defineCopy(() => [
+  t`**O mesmo cliente falando 20 vezes no mês conta 1.**`,
+  t`A mesma pessoa, no mesmo contato, pelo WhatsApp e pelo Instagram conta 1.`,
+  t`Resposta que falhou não conta.`,
+  t`A contagem recomeça todo mês, do dia 1 ao último dia.`,
+  t`Você acompanha o número em tempo real no painel Uso e fatura e pode contestar um valor em até 30 dias.`,
+]);
 
-export const QUOTA_END_TEXT =
-  "A IA passa a só sugerir, e a sua equipe envia. Nada é cobrado a mais. Se quiser que ela continue respondendo sozinha, ligue o excedente e escolha um teto em reais. Ao chegar no teto, ela volta a só sugerir.";
+export const quotaEndText = () => t`A IA passa a só sugerir, e a sua equipe envia. Nada é cobrado a mais. Se quiser que ela continue respondendo sozinha, ligue o excedente e escolha um teto em reais. Ao chegar no teto, ela volta a só sugerir.`;
 
-export const THIRD_PARTY_POINTS: readonly string[] = [
-  "O canal por QR code está incluído no plano.",
-  "Se você usar a API oficial da Meta, a Meta cobra as mensagens direto de você.",
-  "Se usar a sua própria chave de IA, o provedor cobra direto de você, e o excedente do plano fica mais barato.",
-];
+export const THIRD_PARTY_POINTS: readonly string[] = defineCopy(() => [
+  t`O canal por QR code está incluído no plano.`,
+  t`Se você usar a API oficial da Meta, a Meta cobra as mensagens direto de você.`,
+  t`Se usar a sua própria chave de IA, o provedor cobra direto de você, e o excedente do plano fica mais barato.`,
+]);
 
-export const DEFINITIONS: readonly { term: string; text: string }[] = [
-  { term: "Canal", text: "Um número de WhatsApp, ou uma conta de Instagram ou de Messenger conectada." },
-  { term: "Envio de campanha", text: "Uma mensagem de campanha enviada a um contato." },
-  { term: "Unidade", text: "Uma filial, casa ou hotel da rede, no plano Empresa." },
-];
+export const DEFINITIONS: readonly { term: string; text: string }[] = defineCopy(() => [
+  { term: t`Canal`, text: t`Um número de WhatsApp, ou uma conta de Instagram ou de Messenger conectada.` },
+  { term: t`Envio de campanha`, text: t`Uma mensagem de campanha enviada a um contato.` },
+  { term: t`Unidade`, text: t`Uma filial, casa ou hotel da rede, no plano Empresa.` },
+]);
 
 /** "Essencial: até 2 extras. Profissional: até 3. Escala e Empresa: sem teto." (do catálogo). */
 export function extraChannelsLimitText(): string {
-  return `${PLANS.essencial.label}: até ${PLANS.essencial.maxExtraChannels} extras. ${PLANS.profissional.label}: até ${PLANS.profissional.maxExtraChannels}. ${PLANS.escala.label} e ${PLANS.empresa.label}: sem teto.`;
+  const nomeEssencial = PLANS.essencial.label;
+  const extrasEssencial = String(PLANS.essencial.maxExtraChannels);
+  const nomeProfissional = PLANS.profissional.label;
+  const extrasProfissional = String(PLANS.profissional.maxExtraChannels);
+  const nomeEscala = PLANS.escala.label;
+  const nomeEmpresa = PLANS.empresa.label;
+  return t`${nomeEssencial}: até ${extrasEssencial} extras. ${nomeProfissional}: até ${extrasProfissional}. ${nomeEscala} e ${nomeEmpresa}: sem teto.`;
 }
 
 export function addonLines(): { title: string; price: string; detail: string }[] {
+  const precoCanal = brl0(EXTRA_CHANNEL_BRL);
+  const precoGrupos = brl0(GROUPS_ADDON_BRL);
+  const maxGrupos = String(PLANS.essencial.groupsAddonMax);
+  const contagemPacote = formatCount(PACK.attendances);
+  const mesesPacote = PACK.months;
+  const limiteCanais = extraChannelsLimitText();
   return [
     {
-      title: "Canal extra",
-      price: `${brl0(EXTRA_CHANNEL_BRL)}/mês cada`,
-      detail: `Mais um número de WhatsApp, ou uma conta de Instagram ou Messenger. ${extraChannelsLimitText()}`,
+      title: t`Canal extra`,
+      price: t`${precoCanal}/mês cada`,
+      detail: t`Mais um número de WhatsApp, ou uma conta de Instagram ou Messenger. ${limiteCanais}`,
     },
     {
-      title: "Add-on Grupos (só Essencial)",
-      price: `${brl0(GROUPS_ADDON_BRL)}/mês`,
-      detail: `Até ${PLANS.essencial.groupsAddonMax} grupos com IA e publicações programadas. Do Profissional em diante já vem incluído.`,
+      title: t`Add-on Grupos (só Essencial)`,
+      price: t`${precoGrupos}/mês`,
+      detail: t`Até ${maxGrupos} grupos com IA e publicações programadas. Do Profissional em diante já vem incluído.`,
     },
     {
-      title: `Pacote de ${formatCount(PACK.attendances)} pessoas atendidas`,
+      title: t`Pacote de ${contagemPacote} pessoas atendidas`,
       price: brl0(PACK.brl),
-      detail: `Vale por ${PACK.months} meses, para quem tem meses de pico. Para contratar, fale com a gente.`,
+      detail: t`Vale por ${mesesPacote} meses, para quem tem meses de pico. Para contratar, fale com a gente.`,
     },
     {
-      title: "Reativação do número por QR code",
+      title: t`Reativação do número por QR code`,
       price: brl0(BRIDGE_REACTIVATION_BRL),
-      detail: "Depois de um banimento. A primeira do ano é grátis.",
+      detail: t`Depois de um banimento. A primeira do ano é grátis.`,
     },
   ];
 }
 
 export function faqItems(): { question: string; answer: string }[] {
+  const reativacao = brl0(BRIDGE_REACTIVATION_BRL);
+  const diasTeste = TRIAL.days;
+  const planoTeste = PLANS[TRIAL.plan].label;
+  const atendimentosTeste = formatCount(TRIAL.aiAttendances);
+  const precoExpress = brl0(SERVICES.implantacao.express.brl);
   return [
     {
-      question: "O que é uma pessoa atendida pela IA?",
-      answer:
-        "É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos, campanhas e o Copiloto não contam.",
+      question: t`O que é uma pessoa atendida pela IA?`,
+      answer: t`É cada pessoa com quem a IA conversou no mês, respondendo ou escrevendo um rascunho. O mesmo cliente falando 20 vezes conta 1. Conversas só da equipe, grupos, campanhas e o Copiloto não contam.`,
     },
-    { question: "Quantos usuários posso ter?", answer: "Quantos quiser, em qualquer plano pago." },
+    { question: t`Quantos usuários posso ter?`, answer: t`Quantos quiser, em qualquer plano pago.` },
     {
-      question: "O que acontece quando a franquia acaba?",
-      answer:
-        "A IA passa a só sugerir respostas, e a sua equipe envia. Não cobramos nada a mais. Se quiser que ela continue sozinha, você liga o excedente e escolhe um teto em reais.",
+      question: t`O que acontece quando a franquia acaba?`,
+      answer: t`A IA passa a só sugerir respostas, e a sua equipe envia. Não cobramos nada a mais. Se quiser que ela continue sozinha, você liga o excedente e escolhe um teto em reais.`,
     },
     {
-      question: "Posso ser cobrado sem querer?",
-      answer: `Não. O excedente vem desligado. Você recebe aviso em ${USAGE_WARN_PCT}% e 100% da franquia e vê o uso do mês em tempo real.`,
+      question: t`Posso ser cobrado sem querer?`,
+      answer: t`Não. O excedente vem desligado. Você recebe aviso em ${USAGE_WARN_PCT}% e 100% da franquia e vê o uso do mês em tempo real.`,
     },
     {
-      question: "Como funciona o teste?",
-      answer: `São ${TRIAL.days} dias do plano ${PLANS[TRIAL.plan].label}, sem cartão, com ${formatCount(TRIAL.aiAttendances)} pessoas atendidas pela IA. No fim, a conta fica só para leitura e você exporta o que quiser. Nada é apagado. É um teste por pessoa.`,
+      question: t`Como funciona o teste?`,
+      answer: t`São ${diasTeste} dias do plano ${planoTeste}, sem cartão, com ${atendimentosTeste} pessoas atendidas pela IA. No fim, a conta fica só para leitura e você exporta o que quiser. Nada é apagado. É um teste por pessoa.`,
     },
     {
-      question: "Como eu pago?",
-      answer: "Por cobrança enviada por e-mail, com Pix, boleto ou cartão. Emitimos nota fiscal a cada pagamento.",
+      question: t`Como eu pago?`,
+      answer: t`Por cobrança enviada por e-mail, com Pix, boleto ou cartão. Emitimos nota fiscal a cada pagamento.`,
     },
     {
-      question: "Posso trocar de plano?",
-      answer:
-        "Sim, pelo painel Uso e fatura. Para subir de plano, você paga hoje o valor cheio do plano novo e um ciclo novo começa hoje. Os dias que sobraram do plano anterior não viram crédito. Para descer, a troca vale na próxima renovação.",
+      question: t`Posso trocar de plano?`,
+      answer: t`Sim, pelo painel Uso e fatura. Para subir de plano, você paga hoje o valor cheio do plano novo e um ciclo novo começa hoje. Os dias que sobraram do plano anterior não viram crédito. Para descer, a troca vale na próxima renovação.`,
     },
     {
-      question: "Tem fidelidade? Posso cancelar?",
-      answer: `Não tem fidelidade. Cancele quando quiser pelo painel Uso e fatura, sem multa. O acesso vale até o fim do período já pago. Nos ${REFUND_DAYS} primeiros dias depois do primeiro pagamento, você pede o reembolso integral.`,
+      question: t`Tem fidelidade? Posso cancelar?`,
+      answer: t`Não tem fidelidade. Cancele quando quiser pelo painel Uso e fatura, sem multa. O acesso vale até o fim do período já pago. Nos ${REFUND_DAYS} primeiros dias depois do primeiro pagamento, você pede o reembolso integral.`,
     },
     {
-      question: "E se eu atrasar o pagamento?",
-      answer: `Avisamos por e-mail. Se o atraso passar de ${LATE_DAYS} dias, a conta pode ficar só para leitura: a equipe continua vendo tudo e exportando, e as mensagens que chegam continuam sendo gravadas. Nunca apagamos dados por atraso.`,
+      question: t`E se eu atrasar o pagamento?`,
+      answer: t`Avisamos por e-mail. Se o atraso passar de ${LATE_DAYS} dias, a conta pode ficar só para leitura: a equipe continua vendo tudo e exportando, e as mensagens que chegam continuam sendo gravadas. Nunca apagamos dados por atraso.`,
     },
     {
-      question: "O preço aumenta?",
-      answer:
-        "O preço fica travado por 12 meses. Depois, o reajuste é anual, pela variação do IPCA, com aviso de 30 dias e direito de cancelar sem multa.",
+      question: t`O preço aumenta?`,
+      answer: t`O preço fica travado por 12 meses. Depois, o reajuste é anual, pela variação do IPCA, com aviso de 30 dias e direito de cancelar sem multa.`,
     },
     {
-      question: "Quanto custa o WhatsApp?",
-      answer:
-        "O canal por QR code está incluído no plano. Se você usar a API oficial da Meta, a Meta cobra as mensagens direto de você, sem margem nossa. O mesmo vale para a sua própria chave de IA.",
+      question: t`Quanto custa o WhatsApp?`,
+      answer: t`O canal por QR code está incluído no plano. Se você usar a API oficial da Meta, a Meta cobra as mensagens direto de você, sem margem nossa. O mesmo vale para a sua própria chave de IA.`,
     },
     {
-      question: "O número pode ser banido?",
-      answer: `Pode. O QR code usa uma conexão não oficial do WhatsApp, e existe risco de banimento do número. Explicamos o risco antes de ligar e recomendamos a API oficial da Meta quando o atendimento não pode parar. Se acontecer, oferecemos a reativação por ${brl0(BRIDGE_REACTIVATION_BRL)}, e a primeira do ano é grátis.`,
+      question: t`O número pode ser banido?`,
+      answer: t`Pode. O QR code usa uma conexão não oficial do WhatsApp, e existe risco de banimento do número. Explicamos o risco antes de ligar e recomendamos a API oficial da Meta quando o atendimento não pode parar. Se acontecer, oferecemos a reativação por ${reativacao}, e a primeira do ano é grátis.`,
     },
     {
-      question: "Preciso ter chave de IA própria?",
-      answer:
-        "Não. A IA já vem incluída no plano. A chave própria é opcional, do Profissional em diante, e deixa o excedente mais barato.",
+      question: t`Preciso ter chave de IA própria?`,
+      answer: t`Não. A IA já vem incluída no plano. A chave própria é opcional, do Profissional em diante, e deixa o excedente mais barato.`,
     },
     {
-      question: "Vocês fazem a implantação?",
-      answer: `Se você quiser, sim. É um serviço à parte, a partir de ${brl0(SERVICES.implantacao.express.brl)}, parcelável. Também dá para montar tudo sozinho: o plano já inclui o que você precisa.`,
+      question: t`Vocês fazem a implantação?`,
+      answer: t`Se você quiser, sim. É um serviço à parte, a partir de ${precoExpress}, parcelável. Também dá para montar tudo sozinho: o plano já inclui o que você precisa.`,
     },
-    { question: "Emitem nota fiscal?", answer: "Sim, a cada pagamento." },
+    { question: t`Emitem nota fiscal?`, answer: t`Sim, a cada pagamento.` },
   ];
 }
 
-/** Escopo dos pacotes de implantação (preços vêm do catálogo, em `serviceDisplays`). */
-export const SERVICE_COPY: Record<"express" | "completa" | "empresa", { audience: string; includes: string[] }> = {
-  express: {
-    audience: "Quem atende sozinho ou com equipe pequena",
-    includes: [
-      "Funil, Atendente e respostas frequentes montados com você",
-      "Um treinamento da equipe",
-      "Uma semana de ajustes",
-    ],
-  },
-  completa: {
-    audience: "Clínicas e equipes",
-    includes: [
-      "Tudo do Express",
-      "Mais de um fluxo",
-      "Formulário do site, campanhas e uma integração simples",
-      "Duas semanas em modo sugestão, revisando com você",
-    ],
-  },
-  empresa: {
-    audience: "Redes com várias unidades",
-    includes: [
-      "Diagnóstico e duas semanas de medição",
-      "Fluxos por unidade, departamentos e acessos",
-      "Treinamento por equipe",
-    ],
-  },
-};
+/**
+ * Nome de cada pacote de implantação e da consultoria, no idioma da página. Em português é o mesmo
+ * rótulo do catálogo (`SERVICES`, conferido em pricingCopy.test.ts); os nomes dos PLANOS continuam
+ * sendo nomes próprios e não passam por aqui.
+ */
+export function serviceName(key: "express" | "completa" | "empresa" | "consultoria"): string {
+  switch (key) {
+    case "express":
+      return t({ message: "Express", context: "pacote de implantação" });
+    case "completa":
+      return t({ message: "Completa", context: "pacote de implantação" });
+    case "empresa":
+      return t({ message: "Empresa", context: "pacote de implantação" });
+    case "consultoria":
+      return t({ message: "Consultoria sob medida", context: "pacote de implantação" });
+  }
+}
 
-export const CUSTOM_SERVICE_COPY = {
-  audience: "Quando o caso não cabe num pacote",
+/** Escopo dos pacotes de implantação (preços vêm do catálogo, em `serviceDisplays`). */
+export const SERVICE_COPY: Record<"express" | "completa" | "empresa", { audience: string; includes: string[] }> =
+  defineCopy(() => ({
+    express: {
+      audience: t`Quem atende sozinho ou com equipe pequena`,
+      includes: [
+        t`Funil, Atendente e respostas frequentes montados com você`,
+        t`Um treinamento da equipe`,
+        t`Uma semana de ajustes`,
+      ],
+    },
+    completa: {
+      audience: t`Clínicas e equipes`,
+      includes: [
+        t`Tudo do Express`,
+        t`Mais de um fluxo`,
+        t`Formulário do site, campanhas e uma integração simples`,
+        t`Duas semanas em modo sugestão, revisando com você`,
+      ],
+    },
+    empresa: {
+      audience: t`Redes com várias unidades`,
+      includes: [
+        t`Diagnóstico e duas semanas de medição`,
+        t`Fluxos por unidade, departamentos e acessos`,
+        t`Treinamento por equipe`,
+      ],
+    },
+  }));
+
+export const CUSTOM_SERVICE_COPY = defineCopy(() => ({
+  audience: t`Quando o caso não cabe num pacote`,
   includes: [
-    "Diagnóstico do atendimento",
-    "Funil e regras de pedido de ajuda",
-    "Jeito de falar e conhecimento da IA",
-    "Integrações (site, formulários, API)",
-    "Treinamento",
-    "30 dias de acompanhamento",
+    t`Diagnóstico do atendimento`,
+    t`Funil e regras de pedido de ajuda`,
+    t`Jeito de falar e conhecimento da IA`,
+    t`Integrações (site, formulários, API)`,
+    t`Treinamento`,
+    t`30 dias de acompanhamento`,
   ],
-};
+}));
 
 export function servicesSubtitle(): string {
-  return `O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até ${SERVICES.installments} vezes.`;
+  const parcelas = SERVICES.installments;
+  return t`O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até ${parcelas} vezes.`;
 }
 
 export function followUpText(): string {
   const f = followUpDisplay();
-  return `${brl0(f.monthlyBrl)}/mês, com ${f.hours} horas de ajustes e orientação depois da implantação.`;
+  const precoMensal = brl0(f.monthlyBrl);
+  const horas = f.hours;
+  return t`${precoMensal}/mês, com ${horas} horas de ajustes e orientação depois da implantação.`;
 }
 
-export const SERVICES_FOOTER = `Fazemos poucas implantações por mês. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar. A garantia de reembolso de ${REFUND_DAYS} dias vale para o plano; o trabalho de implantação já feito não é reembolsado.`;
+export const servicesFooter = () => t`Fazemos poucas implantações por mês. Se a agenda estiver cheia, a gente avisa o prazo antes de você contratar. A garantia de reembolso de ${REFUND_DAYS} dias vale para o plano; o trabalho de implantação já feito não é reembolsado.`;
 
-export const CTA_LABEL = `Testar ${TRIAL.days} dias grátis`;
-export const CTA_NOTE = "Sem cartão de crédito.";
+export function ctaLabel(): string {
+  const dias = TRIAL.days;
+  return t`Testar ${dias} dias grátis`;
+}
+export const ctaNote = () => t`Sem cartão de crédito.`;
 
-export const SEO_TITLE = (fromPrice: string) => `Preços do HNBCRM: a partir de ${fromPrice}/mês, equipe ilimitada`;
-export const SEO_DESCRIPTION = `Você paga pelas pessoas que a IA atende, não por usuário. ${TRIAL.days} dias grátis sem cartão. Excedente só se você ligar, com teto.`;
+export const SEO_TITLE = (fromPrice: string) => t`Preços do HNBCRM: a partir de ${fromPrice}/mês, equipe ilimitada`;
+export function seoDescription(): string {
+  const dias = TRIAL.days;
+  return t`Você paga pelas pessoas que a IA atende, não por usuário. ${dias} dias grátis sem cartão. Excedente só se você ligar, com teto.`;
+}

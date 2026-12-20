@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type {
   AudienceFilters,
@@ -14,13 +16,13 @@ import type {
 export const WIZARD_STEPS = ["channel", "audience", "message", "limits", "review"] as const;
 export type WizardStep = (typeof WIZARD_STEPS)[number];
 
-export const WIZARD_STEP_LABELS: Record<WizardStep, string> = {
-  channel: "Canal",
-  audience: "Público",
-  message: "Mensagem",
-  limits: "Limites",
-  review: "Revisão",
-};
+export const WIZARD_STEP_LABELS: Record<WizardStep, string> = defineCopy(() => ({
+  channel: t`Canal`,
+  audience: t`Público`,
+  message: t`Mensagem`,
+  limits: t`Limites`,
+  review: t`Revisão`,
+}));
 
 export interface WizardDraft {
   name: string;
@@ -52,6 +54,7 @@ export interface WizardDraft {
   overrideWord: string;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
 export const DEFAULT_VARIANT_TEXT = "Olá {{primeiro_nome|tudo bem}}! ";
 
 export function emptyDraft(): WizardDraft {
@@ -191,12 +194,12 @@ export function isWithinSafe(pacing: CampaignPacing, safe: CampaignPacing): bool
 }
 
 /** Variáveis disponíveis para inserir no texto: fixas + as do CSV (vars dos destinatários). */
-export const BUILTIN_VARS = [
-  { key: "nome", label: "Nome completo" },
-  { key: "primeiro_nome", label: "Primeiro nome" },
-  { key: "empresa", label: "Empresa" },
-  { key: "email", label: "E-mail" },
-];
+export const BUILTIN_VARS = defineCopy(() => [
+  { key: "nome", label: t`Nome completo` },
+  { key: "primeiro_nome", label: t`Primeiro nome` },
+  { key: "empresa", label: t`Empresa` },
+  { key: "email", label: t`E-mail` },
+]);
 
 export const SAMPLE_RECIPIENT_VARS: Record<string, string> = {
   nome: "Maria Silva",

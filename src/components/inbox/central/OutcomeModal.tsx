@@ -8,6 +8,8 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { LOST_REASONS, formatBRL, nightsBetween } from "./centralMeta";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export type OutcomeKind = "converted" | "not_converted";
 
@@ -66,6 +68,8 @@ export function OutcomeModal({
   const valueInvalid = numericValue !== undefined && (!Number.isFinite(numericValue) || numericValue < 0);
   const datesInvalid = !!checkin && !!checkout && checkout <= checkin;
   const nights = checkin && checkout ? nightsBetween(checkin, checkout) : null;
+  const perNight = nights && numericValue ? formatBRL(numericValue / nights) : null;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
   const finalReason = reason === "Outro" ? otherReason.trim() : reason;
   const canSubmit = isConverted ? !valueInvalid && !datesInvalid : finalReason.length > 0;
 
@@ -84,14 +88,14 @@ export function OutcomeModal({
           ...(checkout ? { checkout } : {}),
           ...(guestsNum !== undefined && Number.isFinite(guestsNum) ? { guests: guestsNum } : {}),
         });
-        toast.success("Reserva confirmada — lead marcado como convertido");
+        toast.success(t`Reserva confirmada — lead marcado como convertido`);
       } else {
         await markOutcome({ conversationId, outcome: "not_converted", reason: finalReason });
-        toast.success("Lead marcado como não convertido");
+        toast.success(t`Lead marcado como não convertido`);
       }
       onClose();
     } catch (err) {
-      toast.error(mutationErrorMessage(err, "Não foi possível registrar o desfecho."));
+      toast.error(mutationErrorMessage(err, t`Não foi possível registrar o desfecho.`));
     } finally {
       setSubmitting(false);
     }
@@ -101,14 +105,14 @@ export function OutcomeModal({
     <Modal
       open={open}
       onClose={onClose}
-      title={isConverted ? "Reserva confirmada" : "Não convertido"}
+      title={isConverted ? t`Reserva confirmada` : t`Não convertido`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         {isConverted ? (
           <>
             <div>
               <label htmlFor="outcome-value" className={labelClass}>
-                Valor da reserva
+                <Trans>Valor da reserva</Trans>
               </label>
               <div className="relative">
                 <span className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-sm text-text-muted">
@@ -124,12 +128,12 @@ export function OutcomeModal({
                   aria-invalid={valueInvalid}
                 />
               </div>
-              {valueInvalid && <p className="mt-1 text-xs text-semantic-error">Valor inválido</p>}
+              {valueInvalid && <p className="mt-1 text-xs text-semantic-error"><Trans>Valor inválido</Trans></p>}
             </div>
             <div className="grid grid-cols-2 gap-3">
               <div>
                 <label htmlFor="outcome-checkin" className={labelClass}>
-                  Check-in
+                  <Trans>Check-in</Trans>
                 </label>
                 <input
                   id="outcome-checkin"
@@ -141,7 +145,7 @@ export function OutcomeModal({
               </div>
               <div>
                 <label htmlFor="outcome-checkout" className={labelClass}>
-                  Check-out
+                  <Trans>Check-out</Trans>
                 </label>
                 <input
                   id="outcome-checkout"
@@ -155,11 +159,11 @@ export function OutcomeModal({
               </div>
             </div>
             {datesInvalid && (
-              <p className="-mt-2 text-xs text-semantic-error">O check-out precisa ser depois do check-in</p>
+              <p className="-mt-2 text-xs text-semantic-error"><Trans>O check-out precisa ser depois do check-in</Trans></p>
             )}
             <div>
               <label htmlFor="outcome-guests" className={labelClass}>
-                Hóspedes
+                <Trans>Hóspedes</Trans>
               </label>
               <input
                 id="outcome-guests"
@@ -181,8 +185,8 @@ export function OutcomeModal({
                     numericValue !== undefined && !valueInvalid && numericValue > 0
                       ? formatBRL(numericValue)
                       : null,
-                    nights ? `${nights} noite${nights === 1 ? "" : "s"}` : null,
-                    nights && numericValue ? `${formatBRL(numericValue / nights)}/noite` : null,
+                    nights ? (nights === 1 ? t`${nights} noite` : t`${nights} noites`) : null,
+                    perNight ? t`${perNight}/noite` : null,
                   ]
                     .filter(Boolean)
                     .join(" · ")}
@@ -194,7 +198,7 @@ export function OutcomeModal({
           <>
             <div>
               <label htmlFor="outcome-reason" className={labelClass}>
-                Motivo
+                <Trans>Motivo</Trans>
               </label>
               <select
                 id="outcome-reason"
@@ -212,7 +216,7 @@ export function OutcomeModal({
             {reason === "Outro" && (
               <div>
                 <label htmlFor="outcome-other" className={labelClass}>
-                  Qual motivo?
+                  <Trans>Qual motivo?</Trans>
                 </label>
                 <input
                   id="outcome-other"
@@ -226,14 +230,14 @@ export function OutcomeModal({
             )}
             <p className="flex items-start gap-2 text-xs text-text-muted">
               <CircleX size={14} className="mt-px shrink-0" aria-hidden />
-              O lead vai para a etapa Perdido do funil, com o motivo registrado para o painel.
+              <Trans>O lead vai para a etapa Perdido do funil, com o motivo registrado para o painel.</Trans>
             </p>
           </>
         )}
 
         <div className="flex gap-2 pt-1">
           <Button type="button" variant="secondary" className="flex-1" onClick={onClose} disabled={submitting}>
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -241,7 +245,7 @@ export function OutcomeModal({
             className="flex-1"
             disabled={!canSubmit || submitting}
           >
-            {submitting ? "Salvando…" : isConverted ? "Confirmar reserva" : "Marcar não convertido"}
+            {submitting ? t`Salvando…` : isConverted ? t`Confirmar reserva` : t`Marcar não convertido`}
           </Button>
         </div>
       </form>

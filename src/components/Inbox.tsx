@@ -13,7 +13,7 @@ import { cn } from "@/lib/utils";
 import { assignableMembers } from "@/lib/teamMembers";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { channelSupports } from "@/lib/channelCapabilities";
-import { STANDBY_BANNER_TEXT } from "@/lib/serviceWindow";
+import { standbyBannerText } from "@/lib/serviceWindow";
 import { Spinner } from "@/components/ui/Spinner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { useInboxFilters } from "@/hooks/useInboxFilters";
@@ -37,6 +37,8 @@ import { useConversationHeaderState } from "@/components/inbox/useConversationHe
 import { useGroupMode } from "@/components/inbox/useGroupMode";
 import { ConversationRoutingBar } from "@/components/inbox/central/ConversationRoutingBar";
 import { useChatFrame } from "@/hooks/useVisualViewport";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 /**
  * Orquestrador de Conversas (/app/entrada): liga os hooks de filtros, lista,
@@ -201,6 +203,7 @@ export function Inbox() {
     );
   }
 
+  const quantidadeSelecionada = bulk.selectedIds.size;
   // Controles de IA (pausar/retomar): canais oficiais sempre; bridge só após o aceite de risco
   // do atendente. Não mexe na janela de 24h/templates do composer.
   const aiControlsAllowed =
@@ -304,7 +307,7 @@ export function Inbox() {
                     <div className="shrink-0 border-b border-semantic-warning/40 bg-semantic-warning/5 px-3 py-1.5 md:px-4">
                       <p className="mx-auto flex w-full max-w-4xl items-start gap-2 text-xs text-text-secondary">
                         <ArrowLeftRight size={14} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden />
-                        <span className="min-w-0">{STANDBY_BANNER_TEXT}</span>
+                        <span className="min-w-0">{standbyBannerText()}</span>
                       </p>
                     </div>
                   ) : undefined
@@ -342,7 +345,7 @@ export function Inbox() {
                   type="button"
                   onClick={handleBackToList}
                   className="flex h-11 w-11 items-center justify-center text-text-primary hover:bg-surface-overlay rounded-full transition-colors"
-                  aria-label="Voltar"
+                  aria-label={t`Voltar`}
                 >
                   <ArrowLeft size={20} />
                 </button>
@@ -363,7 +366,7 @@ export function Inbox() {
           </ConversationInteractionProvider>
         ) : (
           <div className="flex-1 flex items-center justify-center text-text-muted">
-            Selecione uma conversa para ver as mensagens
+            <Trans>Selecione uma conversa para ver as mensagens</Trans>
           </div>
         )}
       </div>
@@ -385,17 +388,19 @@ export function Inbox() {
         onConfirm={bulk.confirmPending}
         title={
           bulk.confirmBulk?.action === "archive"
-            ? `${showArchived ? "Desarquivar" : "Arquivar"} ${bulk.selectedIds.size} conversas?`
-            : `Etiquetar ${bulk.selectedIds.size} conversas?`
+            ? showArchived
+              ? t`Desarquivar ${quantidadeSelecionada} conversas?`
+              : t`Arquivar ${quantidadeSelecionada} conversas?`
+            : t`Etiquetar ${quantidadeSelecionada} conversas?`
         }
         description={
           bulk.confirmBulk?.action === "archive"
             ? showArchived
-              ? "As conversas selecionadas voltam para a lista de ativas."
-              : "As conversas selecionadas saem da lista de ativas. Dá para desarquivar depois."
-            : "A etiqueta será aplicada a todas as conversas selecionadas."
+              ? t`As conversas selecionadas voltam para a lista de ativas.`
+              : t`As conversas selecionadas saem da lista de ativas. Dá para desarquivar depois.`
+            : t`A etiqueta será aplicada a todas as conversas selecionadas.`
         }
-        confirmLabel="Confirmar"
+        confirmLabel={t`Confirmar`}
       />
 
       {showNewConversation && (

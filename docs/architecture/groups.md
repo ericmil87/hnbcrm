@@ -46,3 +46,10 @@ Plano em `docs/GRUPOS-WHATSAPP-PLAN.md`, status em `docs/GRUPOS-WHATSAPP-STATUS.
 ### Atos só de pessoa nas publicações (rodada de segurança, frente J, 12/2026)
 
 Ator agente (`isAgentActor`, `lib/agentActor.ts`) recebe `HUMAN_ONLY:` (REST 403 `human_ack_required`) em três pontos de `groupPosts.ts`, mesmo com `campaigns: full`: `activateHandler` (1ª ativação e religar), `approvePendingHandler` (aprovar é o controle humano do texto gerado, com ou sem `editedText`) e `updateHandler` quando a publicação está ATIVA e a mudança é real (destinos, agenda ou conteúdo; renomear passa). Recusar o texto pendente, pausar e editar rascunho ou pausada seguem liberados para o agente com o nível; religar depois é de pessoa. O Copiloto confirma por `pendingActions` com o membro humano que clicou e não muda.
+
+## Detalhe movido das regras (ai-pipeline.md)
+
+Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).
+
+### Model output — nothing technical reaches a customer
+- Group agent and generated posts: plain text without a tool is never published; posts need REGRA 7 ("no tools in this task"); agenda is injected as text (`formatAgendaForPrompt`), past events removed in the publication's `schedule.timezone`.

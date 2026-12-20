@@ -6,6 +6,7 @@ import { cn } from "@/lib/utils";
 import { acceptedUploadMimes, UPLOAD_RULES_HINT } from "@/lib/channelCapabilities";
 import { ACCEPTED_ATTACHMENT_TYPES, MAX_ATTACHMENTS as MAX_FILES } from "@/lib/composerFiles";
 import { useAttachmentUpload, type AttachmentUploader, type UploadedFile } from "@/hooks/useAttachmentUpload";
+import { t } from "@lingui/core/macro";
 
 export type { UploadedFile };
 
@@ -65,12 +66,15 @@ export function FileUploadButton({
   const handleRemoveFile = (fileId: Id<"files">) => {
     onFilesRemoved?.(fileId);
   };
+  const removeLabel = (name: string) => t`Remover ${name}`;
 
+  /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (formatação) */
   const formatSize = (bytes: number): string => {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
   };
+  /* eslint-enable lingui/no-unlocalized-strings */
 
   return (
     <div className={cn(composer ? "relative shrink-0" : "flex flex-col gap-2", className)}>
@@ -94,7 +98,7 @@ export function FileUploadButton({
                 type="button"
                 onClick={() => handleRemoveFile(file.fileId)}
                 className="shrink-0 p-0.5 rounded hover:bg-surface-raised text-text-muted hover:text-semantic-error transition-colors"
-                aria-label={`Remover ${file.name}`}
+                aria-label={removeLabel(file.name)}
               >
                 <X size={12} />
               </button>
@@ -107,10 +111,10 @@ export function FileUploadButton({
       <Tooltip content={disabled && disabledHint
             ? disabledHint
             : uploading
-            ? `Enviando... ${progress}%`
+            ? t`Enviando... ${progress}%`
             : uploadedFiles.length >= MAX_FILES
-            ? `Máximo de ${MAX_FILES} arquivos`
-            : (channel && UPLOAD_RULES_HINT[channel]) || "Anexar arquivo"}>
+            ? t`Máximo de ${MAX_FILES} arquivos`
+            : (channel && UPLOAD_RULES_HINT[channel]) || t`Anexar arquivo`}>
         <button
           type="button"
           onClick={handleClick}
@@ -120,7 +124,7 @@ export function FileUploadButton({
             "rounded-full text-text-muted hover:text-brand-500 hover:bg-brand-500/10 transition-colors",
             "disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:text-text-muted disabled:hover:bg-transparent"
           )}
-          aria-label="Anexar arquivo"
+          aria-label={t`Anexar arquivo`}
         >
           {uploading ? (
             <Loader2 size={18} className="animate-spin" />

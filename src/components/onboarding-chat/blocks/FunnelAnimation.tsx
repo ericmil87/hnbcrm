@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Badge } from "@/components/ui/Badge";
 import { SceneLoop } from "@/components/landing/kit";
 import { leadPositions, sceneLeads, sceneSteps } from "@/lib/onboardingFunnelScene";
@@ -12,7 +15,7 @@ const OUTCOME_CLASS: Record<string, string> = {
   lost: "border-semantic-error/40 bg-semantic-error/5",
   open: "border-border bg-surface-sunken",
 };
-const OUTCOME_LABEL: Record<string, string> = { won: "Ganho", lost: "Perdido" };
+const OUTCOME_LABEL: Record<string, string> = defineCopy(() => ({ won: t`Ganho`, lost: t`Perdido` }));
 
 export interface FunnelAnimationProps {
   stages: ReadonlyArray<{ name: string; outcome: string }>;
@@ -35,19 +38,20 @@ export function FunnelAnimation({ stages, examples, reducedMotion }: FunnelAnima
   const steps = sceneSteps(n);
   if (n === 0) return null;
   const height = n * ROW_PX;
-  const description = `Exemplo: leads fictícios andando pelas etapas do funil: ${rows.map((r) => r.name).join(", ")}.`;
+  const nomesEtapas = rows.map((r) => r.name).join(", ");
+  const description = t`Exemplo: leads fictícios andando pelas etapas do funil: ${nomesEtapas}.`;
 
   return (
     <SceneLoop
       steps={steps}
       loop={n > 1}
-      label="Exemplo do funil"
+      label={t`Exemplo do funil`}
       description={description}
       reducedMotion={reducedMotion}
       renderControl={false}
       header={(scene) => (
         <div className="mb-2 flex items-center justify-between gap-2">
-          <Badge variant="info">Exemplo</Badge>
+          <Badge variant="info"><Trans>Exemplo</Trans></Badge>
           {scene.control}
         </div>
       )}
@@ -56,7 +60,7 @@ export function FunnelAnimation({ stages, examples, reducedMotion }: FunnelAnima
         const positions = leadPositions(n, leads.length, scene.index);
         return (
           <div className="relative" style={{ height }}>
-            <ol aria-label="Etapas do funil" className="absolute inset-0 m-0 list-none p-0">
+            <ol aria-label={t`Etapas do funil`} className="absolute inset-0 m-0 list-none p-0">
               {rows.map((r, i) => (
                 <li
                   key={`${i}:${r.name}`}

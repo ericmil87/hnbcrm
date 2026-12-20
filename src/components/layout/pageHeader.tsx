@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { MoreHorizontal } from "lucide-react";
 import { Menu, type MenuItem } from "@/components/ui/Menu";
@@ -106,14 +107,14 @@ export function PageHeaderSlot({ registration, globalMenuItems = [] }: PageHeade
     <>
       {menuItems.length > 0 && (
         <Menu
-          ariaLabel={contribution?.menuLabel ?? "Mais ações"}
+          ariaLabel={contribution?.menuLabel ?? t`Mais ações`}
           align="end"
           items={menuItems}
           trigger={(props) => (
             <button
               type="button"
               {...props}
-              aria-label={contribution?.menuLabel ?? "Mais ações"}
+              aria-label={contribution?.menuLabel ?? t`Mais ações`}
               className="shrink-0 flex h-11 w-11 items-center justify-center rounded-full text-text-secondary hover:bg-surface-overlay hover:text-text-primary transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <MoreHorizontal size={20} aria-hidden="true" />

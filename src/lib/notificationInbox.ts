@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { Doc } from "../../convex/_generated/dataModel";
 import { PUSH_BADGE_CAP, PUSH_TEMPLATES } from "../../convex/lib/webPush";
 import { ACTIONABLE_TYPES, PREFERENCE_FLAG } from "../../convex/lib/notificationPolicy";
@@ -27,10 +29,10 @@ export function orgNewsLabel(n: number): string | null {
 
 export function bellAriaLabel(unseen: number, unread: number): string {
   const badge = bellBadgeLabel(unseen);
-  if (badge) return `Notificações, ${badge} ${unseen === 1 ? "nova" : "novas"}`;
+  if (badge) return unseen === 1 ? tr`Notificações, ${badge} nova` : tr`Notificações, ${badge} novas`;
   const unreadBadge = bellBadgeLabel(unread);
-  if (unreadBadge) return `Notificações, ${unreadBadge} não lidas`;
-  return "Notificações";
+  if (unreadBadge) return tr`Notificações, ${unreadBadge} não lidas`;
+  return tr`Notificações`;
 }
 
 export interface OrgNewsEntry {
@@ -49,7 +51,8 @@ export function otherOrgNews(list: readonly OrgNewsEntry[] | undefined, activeOr
 /** "Você tem 2 novidades em" + nome (o nome vai à parte para ficar num `<bdi>`). */
 export function orgNewsParts(entry: OrgNewsEntry): { prefix: string; name: string } {
   const label = orgNewsLabel(entry.unseen) ?? "0";
-  return { prefix: `Você tem ${label} ${entry.unseen === 1 ? "novidade" : "novidades"} em`, name: entry.organizationName };
+  const prefix = entry.unseen === 1 ? tr`Você tem ${label} novidade em` : tr`Você tem ${label} novidades em`;
+  return { prefix, name: entry.organizationName };
 }
 
 // ===== Resolvido =====
@@ -62,28 +65,30 @@ export function isResolved(n: Pick<InboxNotification, "data">): boolean {
 }
 
 /** Motivos gravados em `data.resolvedReason` (convex/lib/notificationResolve.ts e cascatas) com texto próprio. */
-const RESOLVED_REASON_LABEL: Record<string, string> = {
-  task_completed: "Tarefa concluída",
-  task_cancelled: "Tarefa cancelada",
-  task_deleted: "Tarefa excluída",
-  lead_deleted: "Lead excluído",
-  conversation_deleted: "Conversa excluída",
-  replied: "Você respondeu",
-};
+const RESOLVED_REASON_LABEL: Record<string, string> = defineCopy(() => ({
+  task_completed: tr`Tarefa concluída`,
+  task_cancelled: tr`Tarefa cancelada`,
+  task_deleted: tr`Tarefa excluída`,
+  lead_deleted: tr`Lead excluído`,
+  conversation_deleted: tr`Conversa excluída`,
+  replied: tr`Você respondeu`,
+}));
 
 /** "Assumido por Ana" (pedido de ajuda) ou o motivo genérico; `null` se não está resolvido. */
 export function resolvedLabel(n: InboxNotification): string | null {
   if (!isResolved(n)) return null;
   const reason = (n.data as { resolvedReason?: unknown } | undefined)?.resolvedReason;
   if (n.type === "handoff_requested") {
-    return n.resolvedByName ? `Assumido por ${n.resolvedByName}` : "Já assumido";
+    const assumidoPor = n.resolvedByName;
+    return assumidoPor ? tr`Assumido por ${assumidoPor}` : tr`Já assumido`;
   }
   if (typeof reason === "string") {
     const exact = RESOLVED_REASON_LABEL[reason];
     if (exact) return exact;
-    if (reason.includes("reconnect") || reason.includes("channel")) return "Canal reconectado";
+    if (reason.includes("reconnect") || reason.includes("channel")) return tr`Canal reconectado`;
   }
-  return n.resolvedByName ? `Resolvido por ${n.resolvedByName}` : "Resolvido";
+  const resolvidoPor = n.resolvedByName;
+  return resolvidoPor ? tr`Resolvido por ${resolvidoPor}` : tr`Resolvido`;
 }
 
 // ===== Destino do item =====
@@ -266,7 +271,7 @@ export function withCountPrefix(title: string, unread: number): string {
 
 // ===== Marcar como lida / não lida =====
 
-export const RESOLVED_CANNOT_REOPEN = "Esta notificação já foi resolvida e não volta para não lidas.";
+export const resolvedCannotReopen = () => tr`Esta notificação já foi resolvida e não volta para não lidas.`;
 
 /**
  * Alterna lida/não lida. `markUnread` devolve `false` quando o servidor recusa
@@ -278,10 +283,10 @@ export async function toggleRead(
 ): Promise<{ kind: "read" | "unread" | "refused"; message: string }> {
   if (!n.readAt) {
     await deps.markRead();
-    return { kind: "read", message: "Marcada como lida" };
+    return { kind: "read", message: tr`Marcada como lida` };
   }
   const reopened = await deps.markUnread();
   return reopened
-    ? { kind: "unread", message: "Marcada como não lida" }
-    : { kind: "refused", message: RESOLVED_CANNOT_REOPEN };
+    ? { kind: "unread", message: tr`Marcada como não lida` }
+    : { kind: "refused", message: resolvedCannotReopen() };
 }

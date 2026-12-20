@@ -1,10 +1,12 @@
 import { useMemo, type ReactNode } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { buildBlock, RECOMMENDED_ATTENDANT_MODE, type OnboardingBlock } from "../../../../convex/lib/onboardingBlocks";
 import type { OnboardingDraft } from "../../../../convex/lib/onboardingDraft";
 import { cardSignature } from "../../../../convex/lib/onboardingRoadmap";
 import type { RoadmapFacts } from "../../../../convex/lib/onboardingRoadmap";
 import type { ApplyResult } from "../../../../convex/lib/onboardingApply";
-import { ENTRY_STEP_LABEL, accountProgress, chatProgress, nextStepFor, type TimelineItem } from "@/lib/onboardingChat";
+import { entryStepLabel, accountProgress, chatProgress, nextStepFor, type TimelineItem } from "@/lib/onboardingChat";
 import { newOrgTrialNotice } from "@/lib/onboardingEntryChoice";
 import { EntryChoiceView } from "../EntryChoice";
 import { RestartConversationDialog } from "../RestartConversationDialog";
@@ -135,7 +137,7 @@ function EntryShowcase({ estado }: { estado: EntryState }) {
         orgName="Pousada Sol"
         state="in_progress"
         notice={null}
-        stepLabel="Atendente"
+        stepLabel={t`Atendente`}
         orgs={[
           { id: "a", name: "Bugre Tur" },
           { id: "b", name: "Pousada Sol" },
@@ -150,7 +152,7 @@ function EntryShowcase({ estado }: { estado: EntryState }) {
     );
   return (
     <OnboardingChatView
-      progress={accountProgress(ENTRY_STEP_LABEL)}
+      progress={accountProgress(entryStepLabel())}
       intro={intro}
       timeline={[]}
       typing={false}
@@ -160,7 +162,7 @@ function EntryShowcase({ estado }: { estado: EntryState }) {
       onComposerChange={noop}
       onSubmit={noop}
       composerDisabled
-      composerPlaceholder="Escolha uma opção acima"
+      composerPlaceholder={t`Escolha uma opção acima`}
       blockCtx={{ organizationId: null, sessionId: null, sendText: noop, sendEvent: noop, busy: true }}
       formHref="/app/configuracao-inicial"
     />
@@ -178,7 +180,7 @@ function scenario(state: ShowcaseState): Scenario {
         chips: ["Vendo serviços", "Tenho uma loja", "Tenho uma clínica", "Trabalho com turismo"],
         intro: (
           <CopilotNote>
-            Oi! Vou montar o seu CRM com você em poucos minutos. Me conta em uma frase: o que você vende?
+            <Trans>Oi! Vou montar o seu CRM com você em poucos minutos. Me conta em uma frase: o que você vende?</Trans>
           </CopilotNote>
         ),
       };
@@ -257,7 +259,7 @@ function scenario(state: ShowcaseState): Scenario {
           item("a1", "assistant", "Este é o jeito de atender.", [block("personaCard")]),
           item("u2", "user", "Pode colocar o tom mais descontraído?"),
         ],
-        error: "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário.",
+        error: t`O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário.`,
       };
   }
 }
@@ -312,7 +314,7 @@ function ConversationShowcase({ estado, reducedMotion }: { estado: ShowcaseState
         />
       ),
       operacaoPronta: ({ block: b }) => (
-        <OperacaoProntaView summary={b.summary} tested={false} connected={false} simulator={<p>Simulador</p>} connectCard={<p>Conexão</p>} />
+        <OperacaoProntaView summary={b.summary} tested={false} connected={false} simulator={<p><Trans>Simulador</Trans></p>} connectCard={<p><Trans>Conexão</Trans></p>} />
       ),
     }),
     [reducedMotion]
@@ -379,7 +381,7 @@ function ConversationShowcase({ estado, reducedMotion }: { estado: ShowcaseState
               onSuggestion={noop}
               onReset={noop}
               onExit={noop}
-              primaryAction={{ label: "Está bom, conectar o WhatsApp", onClick: noop }}
+              primaryAction={{ label: t`Está bom, conectar o WhatsApp`, onClick: noop }}
             />
           ) : undefined
         }

@@ -1,6 +1,7 @@
 import { useId, useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from "react";
 import { Mic, Pause, Paperclip, Play, SendHorizontal } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 import { Button } from "@/components/ui/Button";
 import { autoGrowHeight, isSendKeyFor } from "@/lib/composerRules";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
@@ -76,11 +77,11 @@ export function Composer({
   label,
   onAttach,
   onMic,
-  attachLabel = "Anexar arquivo",
-  micLabel = "Gravar áudio",
+  attachLabel = t`Anexar arquivo`,
+  micLabel = t`Gravar áudio`,
   attachDisabled = false,
   micDisabled = false,
-  sendLabel = "Enviar",
+  sendLabel = t`Enviar`,
   pulse = true,
   hint,
   disabled = false,
@@ -89,8 +90,8 @@ export function Composer({
   onFocusChange,
   reducedMotion,
   paused,
-  pauseLabel = "Pausar animação",
-  resumeLabel = "Retomar animação",
+  pauseLabel = t`Pausar animação`,
+  resumeLabel = t`Retomar animação`,
   className,
 }: ComposerProps) {
   const [focused, setFocused] = useState(false);

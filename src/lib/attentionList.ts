@@ -1,4 +1,5 @@
-import { formatRelative } from "./format";
+import { t } from "@lingui/core/macro";
+import { formatRelativeParts } from "./format";
 
 /**
  * Regras puras da lista "Requer atenção" no celular (uma linha de duas linhas
@@ -30,7 +31,7 @@ function contactName(h: AttentionListSource): string {
 
 /** Linha 1: título pronto do servidor (lead ou sala), senão o contato. */
 export function attentionItemTitle(h: AttentionListSource): string {
-  return clean(h.title) || clean(h.lead?.title) || contactName(h) || "Conversa";
+  return clean(h.title) || clean(h.lead?.title) || contactName(h) || t`Conversa`;
 }
 
 /**
@@ -41,7 +42,7 @@ export function attentionItemTitle(h: AttentionListSource): string {
 export function attentionItemDetail(h: AttentionListSource): string {
   const summary = clean(h.summary);
   if (summary) return summary;
-  if (h.isGroup) return "Grupo de WhatsApp";
+  if (h.isGroup) return t`Grupo de WhatsApp`;
   const title = attentionItemTitle(h);
   const parts = [contactName(h), clean(h.contact?.company)].filter((p) => p && p !== title);
   return parts.join(" • ");
@@ -49,7 +50,7 @@ export function attentionItemDetail(h: AttentionListSource): string {
 
 /** Motivo da linha 2; motivo vazio (pedido sem texto) vira "Pedido de ajuda". */
 export function attentionItemReason(h: Pick<AttentionListSource, "reason">): string {
-  return clean(h.reason) || "Pedido de ajuda";
+  return clean(h.reason) || t`Pedido de ajuda`;
 }
 
 /** Espera de uma hora ou mais vira atraso (ponto e hora em vermelho). */
@@ -58,16 +59,16 @@ export function attentionUrgency(createdAt: number, now: number): AttentionUrgen
 }
 
 export function pendingCountLabel(count: number): string {
-  return `${count} ${count === 1 ? "pendente" : "pendentes"}`;
+  return count === 1 ? t`${count} pendente` : t`${count} pendentes`;
 }
 
 /** "52 pendentes · o mais antigo há 3h" (o complemento só com 2 ou mais). */
 export function attentionSummaryLine(items: { createdAt: number }[], now: number): string {
-  const label = pendingCountLabel(items.length);
-  if (items.length < 2) return label;
+  const total = items.length;
+  if (total < 2) return pendingCountLabel(total);
   const oldest = Math.min(...items.map((i) => i.createdAt));
-  const rel = formatRelative(oldest, now);
-  // Depois de 7 dias o formatador devolve a data ("07 de nov. de 2026").
-  const when = rel === "agora" || rel.startsWith("há ") ? rel : `de ${rel}`;
-  return `${label} · o mais antigo ${when}`;
+  const { kind, text: rel } = formatRelativeParts(oldest, now);
+  // Depois de 7 dias o formatador devolve a data ("07 de nov. de 2026"); a lógica lê `kind`, não o texto.
+  if (kind === "now" || kind === "ago") return t`${total} pendentes · o mais antigo ${rel}`;
+  return t`${total} pendentes · o mais antigo de ${rel}`;
 }

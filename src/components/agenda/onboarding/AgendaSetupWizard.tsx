@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
 import { useNavigate } from "react-router";
@@ -41,7 +42,7 @@ export function AgendaSetupWizard({ organizationId, open, onClose }: AgendaSetup
       if (!res.applied) {
         // O servidor só devolve `applied:false` quando ESTE modelo já foi aplicado antes; agenda com dados lança erro.
         setError(
-          "Este modelo já foi aplicado nesta agenda, então nada foi criado de novo. Para mudar salas, profissionais e serviços, use Configurações › Salas e profissionais e Serviços."
+          t`Este modelo já foi aplicado nesta agenda, então nada foi criado de novo. Para mudar salas, profissionais e serviços, use Configurações › Salas e profissionais e Serviços.`
         );
         return;
       }
@@ -50,17 +51,18 @@ export function AgendaSetupWizard({ organizationId, open, onClose }: AgendaSetup
         try {
           await updateSettings({ organizationId, patch, ...(aiAutoAck !== undefined ? { aiAutoAck } : {}) });
         } catch (e) {
-          toast.success("Agenda criada");
+          toast.success(t`Agenda criada`);
+          const motivo = mutationErrorMessage(e, t`erro ao salvar`);
           setPartialNotice(
-            `Sua agenda foi criada, mas a escolha de como a IA participa não foi salva (${mutationErrorMessage(e, "erro ao salvar")}). Ajuste em Configurações › Sugestões e IA.`
+            t`Sua agenda foi criada, mas a escolha de como a IA participa não foi salva (${motivo}). Ajuste em Configurações › Sugestões e IA.`
           );
           return;
         }
       }
-      toast.success("Agenda criada");
+      toast.success(t`Agenda criada`);
       onClose();
     } catch (e) {
-      setError(mutationErrorMessage(e, "Não foi possível criar a agenda."));
+      setError(mutationErrorMessage(e, t`Não foi possível criar a agenda.`));
     } finally {
       setSubmitting(false);
     }

@@ -4,7 +4,7 @@ import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/render";
 import { EmailEntryCardView } from "@/components/auth/EmailEntryCard";
 import { OnboardingChatView, type OnboardingChatViewProps } from "./OnboardingChatView";
-import { AI_PROCESSING_NOTICE, accountProgress, chatProgress } from "@/lib/onboardingChat";
+import { aiProcessingNotice, accountProgress, chatProgress } from "@/lib/onboardingChat";
 import { SignedOutIntro } from "./ConversationIntro";
 
 const noop = () => {};
@@ -53,12 +53,12 @@ describe("OnboardingChatView", () => {
     expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuetext", "Crie a sua conta, antes da etapa 1 de 6");
     expect(screen.getByLabelText("Mensagem para o Copiloto")).toBeDisabled();
     // Aviso de IA sempre visível, inclusive sem login e antes do primeiro envio.
-    expect(screen.getByRole("note")).toHaveTextContent(AI_PROCESSING_NOTICE);
+    expect(screen.getByRole("note")).toHaveTextContent(aiProcessingNotice());
   });
 
   it("o aviso de IA aparece também com a conversa pronta", () => {
     renderWithRouter(<OnboardingChatView {...props()} />);
-    expect(screen.getByRole("note")).toHaveTextContent(AI_PROCESSING_NOTICE);
+    expect(screen.getByRole("note")).toHaveTextContent(aiProcessingNotice());
   });
 
   it("anexo e microfone ficam prontos e desligados; formulário leva ao wizard", () => {

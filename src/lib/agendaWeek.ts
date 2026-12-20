@@ -4,6 +4,7 @@
  * servidor (`validateWeekly` de `convex/lib/schedAvailability.ts`, fonte única): sem turno que cruza a
  * meia-noite, sem sobreposição, no máximo 28 turnos.
  */
+import { t } from "@lingui/core/macro";
 import { validateWeekly } from "../../convex/lib/schedAvailability";
 import { minutesLabel, parseMinutes } from "./agendaZone";
 
@@ -21,7 +22,9 @@ export interface WeeklyItem {
 
 /** Ordem de exibição: segunda a domingo (a semana comercial). */
 export const WEEK_DISPLAY_ORDER = [1, 2, 3, 4, 5, 6, 0] as const;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const WEEKDAY_NAMES = ["Domingo", "Segunda", "Terça", "Quarta", "Quinta", "Sexta", "Sábado"] as const;
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
 export const WEEKDAY_SHORT = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"] as const;
 /** Chave de `weekErrors` para erros que não são de um dia só. */
 export const WEEK_GENERAL_ERROR = 7;
@@ -73,12 +76,12 @@ export function weekErrors(week: WeekForm): Record<number, string> {
     for (const s of shifts) {
       const m = toMinutesOrNull(s);
       if (!m) {
-        errors[day] = "Preencha o início e o fim de cada turno.";
+        errors[day] = t`Preencha o início e o fim de cada turno.`;
         break;
       }
       if (m.endMin <= m.startMin) {
         errors[day] =
-          "O fim precisa ser depois do início. Turno que passa da meia-noite não é aceito: termine às 23:59 e continue no dia seguinte.";
+          t`O fim precisa ser depois do início. Turno que passa da meia-noite não é aceito: termine às 23:59 e continue no dia seguinte.`;
         break;
       }
       parsed.push(m);
@@ -87,12 +90,12 @@ export function weekErrors(week: WeekForm): Record<number, string> {
     parsed.sort((a, b) => a.startMin - b.startMin);
     for (let i = 1; i < parsed.length; i++) {
       if (parsed[i].startMin < parsed[i - 1].endMin) {
-        errors[day] = "Os turnos do mesmo dia não podem se sobrepor.";
+        errors[day] = t`Os turnos do mesmo dia não podem se sobrepor.`;
         break;
       }
     }
   }
-  if (total > MAX_SHIFTS_PER_WEEK) errors[WEEK_GENERAL_ERROR] = `No máximo ${MAX_SHIFTS_PER_WEEK} turnos por semana.`;
+  if (total > MAX_SHIFTS_PER_WEEK) errors[WEEK_GENERAL_ERROR] = t`No máximo ${MAX_SHIFTS_PER_WEEK} turnos por semana.`;
   return errors;
 }
 
@@ -189,9 +192,13 @@ export function weekSummary(week: WeekForm): string {
     const key = shifts.map(shiftText).join("|");
     let j = i;
     while (j + 1 < order.length && (week[order[j + 1]] ?? []).map(shiftText).join("|") === key) j++;
-    const label = j === i ? WEEKDAY_SHORT[day] : j === i + 1 ? `${WEEKDAY_SHORT[day]} e ${WEEKDAY_SHORT[order[j]].toLowerCase()}` : `${WEEKDAY_SHORT[day]} a ${WEEKDAY_SHORT[order[j]].toLowerCase()}`;
-    parts.push(`${label}: ${shifts.map(shiftText).join(" e ")}`);
+    const first = WEEKDAY_SHORT[day];
+    const last = WEEKDAY_SHORT[order[j]].toLowerCase();
+    const label = j === i ? first : j === i + 1 ? t`${first} e ${last}` : t`${first} a ${last}`;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (lista de tamanho variável)
+    const turnos = shifts.map(shiftText).join(" e ");
+    parts.push(t`${label}: ${turnos}`);
     i = j + 1;
   }
-  return parts.length === 0 ? "Sem horário" : parts.join(" · ");
+  return parts.length === 0 ? t`Sem horário` : parts.join(" · ");
 }

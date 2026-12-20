@@ -6,7 +6,10 @@
 //   generateBundle: copies the built (neutral) index.html to spa-fallback.html BEFORE the PWA plugin
 //                   builds its precache list (the service worker answers /app/ with it).
 //   closeBundle:    (sequential, last) SSR build + render; writes dist/index.html (landing),
-//                   dist/precos/index.html, ... plus their .br/.gz siblings.
+//                   dist/precos/index.html, ... plus their .br/.gz siblings. With es/en enabled
+//                   (VITE_I18N_LOCALES) also dist/es/index.html, dist/es/precos/index.html, ... with
+//                   `<html lang>` of the language, and dist/sitemap.xml with every language version.
+//                   With the variable empty the output is the Portuguese pages only, as before.
 //
 // No modulepreload hints for the page chunks on purpose: they do not change the first paint (the
 // content is in the HTML) and Lighthouse's simulated throttling counts them against LCP
@@ -14,16 +17,19 @@
 //
 // A render error fails the build: shipping a public page without content would regress SEO silently.
 import { build, type Plugin, type ResolvedConfig } from "vite";
-import react from "@vitejs/plugin-react";
+import { lingui } from "@lingui/vite-plugin";
+import { reactWithLingui } from "./linguiVite";
 import { brotliCompressSync, gzipSync, constants as zlib } from "node:zlib";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import { injectPrerender } from "../src/lib/prerender/html";
-import { PRERENDER_PATHS, SPA_FALLBACK_FILE, prerenderOutFile, type PrerenderPath } from "../src/lib/prerender/routes";
+import { SPA_FALLBACK_FILE, prerenderOutFile, type PrerenderPage } from "../src/lib/prerender/routes";
+import { localizedSitemap } from "../src/lib/prerender/sitemap";
 
 interface ServerEntry {
-  renderPage(path: PrerenderPath): Promise<{ head: string; body: string }>;
+  pagesToPrerender(): PrerenderPage[];
+  renderPage(path: string): Promise<{ head: string; body: string; lang: string }>;
 }
 
 function writeCompressed(file: string, html: string) {
@@ -75,7 +81,7 @@ export function prerenderPublicPages(): Plugin {
           logLevel: "warn",
           define: config.define,
           resolve: { alias: { "@": resolve(config.root, "src") } },
-          plugins: [react()],
+          plugins: [reactWithLingui(), lingui()],
           // CommonJS without named ESM exports: bundled instead of imported by Node at render time.
           ssr: { noExternal: ["react-helmet-async"] },
           build: {
@@ -91,12 +97,20 @@ export function prerenderPublicPages(): Plugin {
 
         const template = readFileSync(join(outDir, SPA_FALLBACK_FILE), "utf8");
         const written: string[] = [];
-        for (const path of PRERENDER_PATHS) {
-          const { head, body } = await entry.renderPage(path);
-          const html = injectPrerender(template, { head, body });
-          const file = join(outDir, prerenderOutFile(path));
+        const pages = entry.pagesToPrerender();
+        for (const { url, locale } of pages) {
+          const { head, body, lang } = await entry.renderPage(url);
+          // Portuguese keeps the template's <html lang> untouched (byte-identical to the build without languages).
+          const html = injectPrerender(template, { head, body, ...(locale === "pt-BR" ? {} : { lang }) });
+          const file = join(outDir, prerenderOutFile(url));
           writeCompressed(file, html);
-          written.push(`${prerenderOutFile(path)} (${(html.length / 1024).toFixed(1)} KB)`);
+          written.push(`${prerenderOutFile(url)} (${(html.length / 1024).toFixed(1)} KB)`);
+        }
+        const locales = [...new Set(pages.map((p) => p.locale))];
+        const sitemap = localizedSitemap(readFileSync(resolve(config.root, "public/sitemap.xml"), "utf8"), locales);
+        if (sitemap) {
+          writeFileSync(join(outDir, "sitemap.xml"), sitemap);
+          written.push("sitemap.xml (com idiomas)");
         }
         rmSync(ssrDir, { recursive: true, force: true });
         config.logger.info(`\nprerender: ${written.join(", ")}; fallback neutro em ${SPA_FALLBACK_FILE}`);

@@ -1,6 +1,8 @@
 import { Mic, Pause, Play } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Bubble, type BubbleSide, type BubbleTicks } from "./Bubble";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface AudioBubbleProps {
   variant: "in" | "out" | "ai";
@@ -43,7 +45,7 @@ export function AudioBubble({
   duration,
   transcript,
   playing = false,
-  transcriptLabel = "Transcrição",
+  transcriptLabel = t`Transcrição`,
   ...bubble
 }: AudioBubbleProps) {
   const outbound = variant !== "in";
@@ -76,7 +78,7 @@ export function AudioBubble({
         <span className="inline-flex shrink-0 items-center gap-1 text-caption tabular-nums opacity-80">
           <Mic className="size-3.5" aria-hidden="true" />
           <span aria-hidden="true">{duration}</span>
-          <span className="sr-only">Mensagem de voz, {duration}</span>
+          <span className="sr-only"><Trans>Mensagem de voz, {duration}</Trans></span>
         </span>
       </div>
       {transcript && (

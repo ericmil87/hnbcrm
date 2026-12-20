@@ -1,5 +1,5 @@
 import { AlertTriangle, Info } from "lucide-react";
-import { CLASSIFY_NOT_APPLICABLE } from "@/lib/attendantConfig";
+import { classifyNotApplicable } from "@/lib/attendantConfig";
 import { cn } from "@/lib/utils";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
@@ -46,7 +46,7 @@ export function WarningNote({ messages }: { messages: string[] }) {
 }
 
 /** Aviso único e discreto no lugar de uma seção que não vale em "Só classificar". */
-export function ClassifyNotApplicableNote({ message = CLASSIFY_NOT_APPLICABLE }: { message?: string }) {
+export function ClassifyNotApplicableNote({ message = classifyNotApplicable() }: { message?: string }) {
   return (
     <p
       role="note"

@@ -1,5 +1,8 @@
 import { useMemo, useState } from "react";
 import { AlertTriangle, Bot, Eye, KeyRound, ShieldCheck, User } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
@@ -45,11 +48,11 @@ interface ApiKeyCreateFormProps {
   onCancel: () => void;
 }
 
-const PRESET_OPTIONS = [
-  { value: "readOnly" as const, title: "Somente leitura", hint: "Consulta tudo o que o membro vê; não grava nada." },
-  { value: "attendance" as const, title: "Atendimento", hint: "Responde, registra e agenda; não mexe em configurações nem em chaves." },
-  { value: "member" as const, title: "Completo do membro", hint: "Tudo o que o membro pode, e acompanha o membro se ele mudar." },
-];
+const PRESET_OPTIONS = defineCopy(() => [
+  { value: "readOnly" as const, title: t`Somente leitura`, hint: t`Consulta tudo o que o membro vê; não grava nada.` },
+  { value: "attendance" as const, title: t`Atendimento`, hint: t`Responde, registra e agenda; não mexe em configurações nem em chaves.` },
+  { value: "member" as const, title: t`Completo do membro`, hint: t`Tudo o que o membro pode, e acompanha o membro se ele mudar.` },
+]);
 
 /**
  * Permissões que a chave terá de fato: o preset nunca passa do membro e, criada por outra pessoa, nunca passa
@@ -97,8 +100,8 @@ export function ApiKeyCreateForm({
   };
 
   const groups = [
-    { label: "Agentes de IA", options: members.filter((m) => m.type === "ai").map((m) => ({ value: m._id, label: m.name })) },
-    { label: "Pessoas", options: members.filter((m) => m.type === "human").map((m) => ({ value: m._id, label: m.name })) },
+    { label: t`Agentes de IA`, options: members.filter((m) => m.type === "ai").map((m) => ({ value: m._id, label: m.name })) },
+    { label: t`Pessoas`, options: members.filter((m) => m.type === "human").map((m) => ({ value: m._id, label: m.name })) },
   ].filter((g) => g.options.length > 0);
 
   const submit = (e: React.FormEvent) => {
@@ -116,31 +119,31 @@ export function ApiKeyCreateForm({
 
   return (
     <form onSubmit={submit} className="space-y-5">
-      <Input label="Nome da chave" type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder="ex: Site, n8n, agente de vendas" required />
+      <Input label={t`Nome da chave`} type="text" value={name} onChange={(e) => setName(e.target.value)} placeholder={t`ex: Site, n8n, agente de vendas`} required />
 
       {members.length === 0 ? (
-        <p className="text-sm text-semantic-warning">Nenhum membro ativo encontrado.</p>
+        <p className="text-sm text-semantic-warning"><Trans>Nenhum membro ativo encontrado.</Trans></p>
       ) : (
         <Select
-          label="Membro dono da chave"
+          label={t`Membro dono da chave`}
           value={memberId}
           onValueChange={selectMember}
           groups={groups}
           disabled={!canChooseMember}
-          hint={canChooseMember ? undefined : "Só um administrador cria chave para outro membro."}
+          hint={canChooseMember ? undefined : t`Só um administrador cria chave para outro membro.`}
         />
       )}
 
       <div className="space-y-2">
-        <p className="text-[13px] font-medium text-text-secondary">Acesso</p>
-        <ChoiceCards label="Acesso" options={PRESET_OPTIONS} value={preset} onChange={setPreset} />
+        <p className="text-[13px] font-medium text-text-secondary"><Trans>Acesso</Trans></p>
+        <ChoiceCards label={t`Acesso`} options={PRESET_OPTIONS} value={preset} onChange={setPreset} />
       </div>
 
       {effective && (
-        <section aria-label="Permissões efetivas" className="rounded-card border border-border bg-surface-sunken p-3">
+        <section aria-label={t`Permissões efetivas`} className="rounded-card border border-border bg-surface-sunken p-3">
           <div className="mb-2 flex items-center gap-2 text-sm font-medium text-text-primary">
             {readOnly ? <Eye size={16} aria-hidden /> : <ShieldCheck size={16} aria-hidden />}
-            <span>{readOnly ? "Esta chave só lê" : "O que esta chave pode fazer"}</span>
+            <span>{readOnly ? <Trans>Esta chave só lê</Trans> : <Trans>O que esta chave pode fazer</Trans>}</span>
           </div>
           <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
             {PERMISSION_CATEGORIES.map((c) => (
@@ -150,14 +153,14 @@ export function ApiKeyCreateForm({
               </div>
             ))}
           </dl>
-          <p className="mt-2 text-xs text-text-muted">A chave nunca pode mais do que o membro. Se o membro perder acesso, a chave perde junto.</p>
+          <p className="mt-2 text-xs text-text-muted"><Trans>A chave nunca pode mais do que o membro. Se o membro perder acesso, a chave perde junto.</Trans></p>
         </section>
       )}
 
       {isHuman && (
         <div className="space-y-2">
-          <p className="text-[13px] font-medium text-text-secondary">Como a chave age</p>
-          <div role="radiogroup" aria-label="Como a chave age" className="grid gap-2 sm:grid-cols-2">
+          <p className="text-[13px] font-medium text-text-secondary"><Trans>Como a chave age</Trans></p>
+          <div role="radiogroup" aria-label={t`Como a chave age`} className="grid gap-2 sm:grid-cols-2">
             <button
               type="button"
               role="radio"
@@ -172,9 +175,9 @@ export function ApiKeyCreateForm({
               )}
             >
               <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                <Bot size={16} aria-hidden /> Age como agente (recomendado)
+                <Bot size={16} aria-hidden /> <Trans>Age como agente (recomendado)</Trans>
               </span>
-              <span className="mt-1 block text-sm text-text-muted">Usa o acesso do membro, mas não confirma nada em nome de uma pessoa.</span>
+              <span className="mt-1 block text-sm text-text-muted"><Trans>Usa o acesso do membro, mas não confirma nada em nome de uma pessoa.</Trans></span>
             </button>
             <button
               type="button"
@@ -188,10 +191,10 @@ export function ApiKeyCreateForm({
               )}
             >
               <span className="flex items-center gap-2 text-sm font-medium text-text-primary">
-                <User size={16} aria-hidden /> Age como eu
+                <User size={16} aria-hidden /> <Trans>Age como eu</Trans>
               </span>
               <span className="mt-1 block text-sm text-text-muted">
-                {isSelf ? "A chave confirma envios e muda tipo de contato como você." : "Só a própria pessoa pode criar uma chave que age como ela."}
+                {isSelf ? <Trans>A chave confirma envios e muda tipo de contato como você.</Trans> : <Trans>Só a própria pessoa pode criar uma chave que age como ela.</Trans>}
               </span>
             </button>
           </div>
@@ -199,8 +202,10 @@ export function ApiKeyCreateForm({
             <div role="alert" className="space-y-3 rounded-card border border-semantic-warning/40 bg-semantic-warning/10 p-3">
               <p className="flex gap-2 text-sm text-text-primary">
                 <AlertTriangle size={16} className="mt-0.5 shrink-0 text-semantic-warning" aria-hidden />
-                Quem tiver esta chave poderá confirmar envios para números que pediram para não receber mensagens, para números sem
-                WhatsApp e mudar o tipo de contato, tudo em seu nome. Use só em ferramentas que você controla.
+                <Trans>
+                  Quem tiver esta chave poderá confirmar envios para números que pediram para não receber mensagens, para números sem
+                  WhatsApp e mudar o tipo de contato, tudo em seu nome. Use só em ferramentas que você controla.
+                </Trans>
               </p>
               <label className="flex min-h-11 cursor-pointer items-center gap-3 text-sm text-text-primary">
                 <input
@@ -209,7 +214,7 @@ export function ApiKeyCreateForm({
                   onChange={(e) => setConfirmPerson(e.target.checked)}
                   className="h-5 w-5 accent-brand-500"
                 />
-                Entendo e assumo as confirmações feitas com esta chave
+                <Trans>Entendo e assumo as confirmações feitas com esta chave</Trans>
               </label>
             </div>
           )}
@@ -218,7 +223,7 @@ export function ApiKeyCreateForm({
 
       <div>
         <label htmlFor="api-key-expires" className="mb-1.5 block text-[13px] font-medium text-text-secondary">
-          Expiração (opcional)
+          <Trans>Expiração (opcional)</Trans>
         </label>
         <input
           id="api-key-expires"
@@ -233,10 +238,10 @@ export function ApiKeyCreateForm({
 
       <div className="flex gap-2 pt-2">
         <Button type="button" variant="secondary" onClick={onCancel} className="min-h-11 flex-1">
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
         <Button type="submit" className="min-h-11 flex-1" disabled={!canSubmit}>
-          <KeyRound size={16} aria-hidden /> Criar chave
+          <KeyRound size={16} aria-hidden /> <Trans>Criar chave</Trans>
         </Button>
       </div>
     </form>

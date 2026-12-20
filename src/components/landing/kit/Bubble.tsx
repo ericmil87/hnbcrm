@@ -1,5 +1,7 @@
 import type { CSSProperties, ReactNode } from "react";
 import { Check, CheckCheck } from "lucide-react";
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { cn } from "@/lib/utils";
 
 export type BubbleVariant = "in" | "out" | "ai" | "system";
@@ -35,7 +37,7 @@ const VARIANT_CLASS: Record<Exclude<BubbleVariant, "system">, { bg: string; labe
 
 const DEFAULT_SIDE: Record<Exclude<BubbleVariant, "system">, BubbleSide> = { in: "start", out: "end", ai: "end" };
 
-const TICK_LABEL: Record<BubbleTicks, string> = { sent: "Enviada", delivered: "Entregue", read: "Lida" };
+const TICK_LABEL: Record<BubbleTicks, string> = defineCopy(() => ({ sent: t`Enviada`, delivered: t`Entregue`, read: t`Lida` }));
 
 function enterStyle(enter: boolean | undefined, delay: number | undefined): CSSProperties | undefined {
   return enter && delay ? { animationDelay: `${delay}ms` } : undefined;

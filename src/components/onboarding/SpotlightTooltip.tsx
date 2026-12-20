@@ -4,6 +4,7 @@ import { Lightbulb, X } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { SPOTLIGHTS } from "@/lib/celebrations";
+import { t } from "@lingui/core/macro";
 
 interface SpotlightTooltipProps {
   spotlightId: string;
@@ -44,7 +45,7 @@ export function SpotlightTooltip({
         <button
           onClick={handleDismiss}
           className="p-1 text-text-muted hover:text-text-primary rounded-lg hover:bg-surface-raised transition-colors flex-shrink-0"
-          aria-label="Fechar dica"
+          aria-label={t`Fechar dica`}
         >
           <X size={16} />
         </button>

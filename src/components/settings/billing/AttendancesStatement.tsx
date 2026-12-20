@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { usePaginatedQuery } from "convex/react";
 import { ListChecks } from "lucide-react";
@@ -42,18 +44,19 @@ export function AttendancesStatementView({ month, rows, status, onLoadMore }: At
     );
   }
   if (rows.length === 0) {
-    return <p className="text-sm text-text-secondary">Nenhum atendimento IA em {formatMonthValue(month) ?? month}.</p>;
+    const monthLabel = formatMonthValue(month) ?? month;
+    return <p className="text-sm text-text-secondary"><Trans>Nenhum atendimento IA em {monthLabel}.</Trans></p>;
   }
   return (
     <div className="space-y-3">
       <div className="overflow-x-auto"><table className="min-w-[28rem] w-full text-left text-sm">
-        <caption className="sr-only">Atendimentos IA do mês</caption>
+        <caption className="sr-only"><Trans>Atendimentos IA do mês</Trans></caption>
         <thead>
           <tr className="text-caption text-text-muted">
-            <th scope="col" className="py-1 pr-2 font-medium">Contato</th>
-            <th scope="col" className="py-1 pr-2 font-medium">Primeiro contato</th>
-            <th scope="col" className="py-1 pr-2 font-medium">Cobrança</th>
-            <th scope="col" className="py-1 text-right font-medium">Valor</th>
+            <th scope="col" className="py-1 pr-2 font-medium"><Trans>Contato</Trans></th>
+            <th scope="col" className="py-1 pr-2 font-medium"><Trans>Primeiro contato</Trans></th>
+            <th scope="col" className="py-1 pr-2 font-medium"><Trans>Cobrança</Trans></th>
+            <th scope="col" className="py-1 text-right font-medium"><Trans>Valor</Trans></th>
           </tr>
         </thead>
         <tbody>
@@ -73,7 +76,7 @@ export function AttendancesStatementView({ month, rows, status, onLoadMore }: At
       </table></div>
       {status !== "Exhausted" && (
         <Button variant="secondary" loading={status === "LoadingMore"} onClick={onLoadMore}>
-          Carregar mais
+          <Trans>Carregar mais</Trans>
         </Button>
       )}
     </div>
@@ -93,12 +96,12 @@ function StatementList({ organizationId, month }: { organizationId: Id<"organiza
 export function AttendancesStatement({ organizationId, month }: { organizationId: Id<"organizations">; month: string }) {
   const [open, setOpen] = useState(false);
   return (
-    <SectionCard title="Extrato do mês" description="Cada contato que a IA atendeu e como foi cobrado" icon={<ListChecks size={18} />}>
+    <SectionCard title={t`Extrato do mês`} description={t`Cada contato que a IA atendeu e como foi cobrado`} icon={<ListChecks size={18} />}>
       {open ? (
         <StatementList organizationId={organizationId} month={month} />
       ) : (
         <Button variant="secondary" onClick={() => setOpen(true)}>
-          Ver extrato
+          <Trans>Ver extrato</Trans>
         </Button>
       )}
     </SectionCard>

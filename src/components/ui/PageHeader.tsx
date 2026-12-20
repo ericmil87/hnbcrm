@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { Link } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import type { ReactNode } from "react";
@@ -24,11 +25,11 @@ export function PageHeader({ title, subtitle, actions, back, badge, className }:
       <div className="flex min-w-0 items-center gap-2">
         {back &&
           ("to" in back ? (
-            <Link to={back.to} aria-label="Voltar" className={backClass}>
+            <Link to={back.to} aria-label={t`Voltar`} className={backClass}>
               <ArrowLeft size={20} aria-hidden="true" />
             </Link>
           ) : (
-            <button type="button" onClick={back.onClick} aria-label="Voltar" className={backClass}>
+            <button type="button" onClick={back.onClick} aria-label={t`Voltar`} className={backClass}>
               <ArrowLeft size={20} aria-hidden="true" />
             </button>
           ))}

@@ -1,11 +1,14 @@
 import { Link } from "react-router";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { buttonClassName } from "@/components/ui/Button";
 import { PublicThemeButton } from "@/components/landing/PublicThemeButton";
+import { PublicLanguageButton } from "@/components/landing/LanguageSwitcher";
 import { startHref } from "@/lib/onboardingEntry";
 import { cn } from "@/lib/utils";
 import { track } from "@/lib/analytics";
-import { LANDING_ANCHORS, PRIMARY_CTA_LABEL } from "./sections/landingCopy";
+import { LANDING_ANCHORS, primaryCtaLabel } from "./sections/landingCopy";
 import { HomeLogoLink } from "@/components/landing/HomeLogoLink";
 import { useSessionHint } from "@/hooks/useSessionHint";
 
@@ -17,11 +20,11 @@ interface NavLink {
 /** Links da navegação (copy aprovada). */
 export function landingNavLinks(): NavLink[] {
   return [
-    { href: `#${LANDING_ANCHORS.machine}`, label: "Como funciona" },
-    { href: `#${LANDING_ANCHORS.features}`, label: "Funcionalidades" },
-    { href: `#${LANDING_ANCHORS.price}`, label: "Preços" },
-    { href: `#${LANDING_ANCHORS.services}`, label: "Feito com você" },
-    { href: `#${LANDING_ANCHORS.community}`, label: "Comunidade" },
+    { href: `#${LANDING_ANCHORS.machine}`, label: t`Como funciona` },
+    { href: `#${LANDING_ANCHORS.features}`, label: t`Funcionalidades` },
+    { href: `#${LANDING_ANCHORS.price}`, label: t`Preços` },
+    { href: `#${LANDING_ANCHORS.services}`, label: t`Feito com você` },
+    { href: `#${LANDING_ANCHORS.community}`, label: t`Comunidade` },
   ];
 }
 
@@ -32,7 +35,7 @@ const linkClass = cn(
 
 /**
  * Cabeçalho fixo da landing: logo, navegação por âncoras (segunda linha com
- * rolagem horizontal no celular), botão de tema, Entrar e Testar grátis.
+ * rolagem horizontal no celular), idioma (só com mais de um habilitado), botão de tema, Entrar e Testar grátis.
  * "Testar grátis" vai para `/comecar` (`startHref`). Com sessão neste
  * navegador (marca local, lida depois da hidratação), os dois viram
  * "Abrir o meu CRM".
@@ -47,7 +50,7 @@ export function LandingHeader() {
           <BrandLogo variant="responsive" size="md" decorative />
         </HomeLogoLink>
         <nav
-          aria-label="Seções da página"
+          aria-label={t`Seções da página`}
           className="order-last -mx-4 flex w-[calc(100%+2rem)] gap-1 overflow-x-auto px-3 pb-1 [scrollbar-width:none] md:order-none md:mx-0 md:w-auto md:flex-1 md:justify-center md:overflow-visible md:px-0 md:pb-0 [&::-webkit-scrollbar]:hidden"
         >
           {links.map((link) => (
@@ -56,19 +59,21 @@ export function LandingHeader() {
             </a>
           ))}
         </nav>
-        <div className="ml-auto flex shrink-0 items-center gap-1 sm:gap-2">
+        {/* gap-0 no celular: com o seletor de idioma, "Iniciar sesión" + "Probar gratis" (es) cabem em 375 px numa linha. */}
+        <div className="ml-auto flex shrink-0 items-center gap-0 sm:gap-2">
+          <PublicLanguageButton />
           <PublicThemeButton />
           {signedIn ? (
             <Link to="/app" className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "app" })}>
-              Abrir o meu CRM
+              <Trans>Abrir o meu CRM</Trans>
             </Link>
           ) : (
             <>
               <Link to="/entrar" className={buttonClassName("ghost", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "login" })}>
-                Entrar
+                <Trans>Entrar</Trans>
               </Link>
               <Link to={startHref()} className={buttonClassName("primary", "sm")} onClick={() => track("cta_clicked", { location: "header", target: "signup" })}>
-                {PRIMARY_CTA_LABEL}
+                {primaryCtaLabel()}
               </Link>
             </>
           )}

@@ -7,6 +7,8 @@
  * mudou e `null` para o que foi esvaziado; `*CreateArgs` manda o que importa para a criação.
  * Campos numéricos vivem como string no formulário (vazio = padrão do servidor).
  */
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { APPROVAL_HOLD_HOURS_LIMITS, GRID_MINUTES_OPTIONS, MAX_BLOCK_MIN, OUTCOME_GRACE_MIN_LIMITS, DEFAULT_OUTCOME_GRACE_MIN, DEFAULT_OUTCOME_NOTICE_HOUR } from "../../convex/lib/schedConstants";
 import type { SettingsView } from "../../convex/lib/schedViews";
@@ -39,7 +41,9 @@ export function parseIntField(raw: string): number | undefined {
 
 function checkInt(raw: string, label: string, min: number, max: number, required = false): string | undefined {
   const n = parseIntField(raw);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   if (n === undefined) return required ? `${label} é obrigatório.` : undefined;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   if (!Number.isInteger(n) || n < min || n > max) return `${label} precisa ser um número inteiro entre ${min} e ${max}.`;
   return undefined;
 }
@@ -54,7 +58,7 @@ const compact = <K extends string>(e: Partial<Record<K, string | undefined>>) =>
 
 export type NoticeUnit = "min" | "h" | "d";
 export const NOTICE_UNIT_MINUTES: Record<NoticeUnit, number> = { min: 1, h: 60, d: 1440 };
-export const NOTICE_UNIT_LABELS: Record<NoticeUnit, string> = { min: "minutos", h: "horas", d: "dias" };
+export const NOTICE_UNIT_LABELS: Record<NoticeUnit, string> = defineCopy(() => ({ min: tr`minutos`, h: tr`horas`, d: tr`dias` }));
 export const MAX_NOTICE_MIN = 43200;
 
 export interface NoticeForm {
@@ -79,6 +83,7 @@ export function noticeToMinutes(n: NoticeForm): number | undefined {
 function noticeError(n: NoticeForm, label: string): string | undefined {
   const v = noticeToMinutes(n);
   if (v === undefined) return undefined;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   if (!Number.isFinite(v) || v < 0 || v > MAX_NOTICE_MIN) return `${label} precisa ficar entre 0 e 30 dias.`;
   return undefined;
 }
@@ -138,16 +143,22 @@ export function generalFromSettings(s: SettingsView): GeneralForm {
 
 export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours"> {
   const grid = parseIntField(f.gridMinutes);
+  const passos = GRID_MINUTES_OPTIONS.join(", ");
   return compact({
     gridMinutes:
       grid === undefined || !(GRID_MINUTES_OPTIONS as readonly number[]).includes(grid)
-        ? `O passo da grade precisa ser um destes: ${GRID_MINUTES_OPTIONS.join(", ")} minutos.`
+        ? tr`O passo da grade precisa ser um destes: ${passos} minutos.`
         : undefined,
-    minNotice: noticeError(f.minNotice, "A antecedência mínima") ?? (f.minNotice.value.trim() === "" ? "Informe a antecedência mínima (pode ser 0)." : undefined),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+    minNotice: noticeError(f.minNotice, "A antecedência mínima") ?? (f.minNotice.value.trim() === "" ? tr`Informe a antecedência mínima (pode ser 0).` : undefined),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     maxAdvanceDays: checkInt(f.maxAdvanceDays, "A antecedência máxima", 1, 730, true),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     outcomeGraceMin: checkInt(f.outcomeGraceMin, "A folga", OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max, true),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     outcomeNoticeHour: checkInt(f.outcomeNoticeHour, "A hora do aviso", 0, 23, true),
-    holdHours: f.holdMode === "off" ? undefined : f.holdHours.trim() === "" ? "O prazo é obrigatório (de 1 a 168 horas)." : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
+    holdHours: f.holdMode === "off" ? undefined : f.holdHours.trim() === "" ? tr`O prazo é obrigatório (de 1 a 168 horas).` : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
   });
 }
 
@@ -187,6 +198,8 @@ export interface StageChoiceGroup {
   label: string;
   options: Array<{ value: string; label: string }>;
 }
+const etapaDePerda = (nome: string) => tr`${nome} (etapa de perda)`;
+
 export function stageChoiceGroups(
   boards: ReadonlyArray<{ _id: string; name: string; stages: ReadonlyArray<StageOption> }>,
   selectedIds: ReadonlyArray<string> = []
@@ -196,7 +209,7 @@ export function stageChoiceGroups(
       label: b.name,
       options: b.stages
         .filter((s) => !s.isClosedLost || selectedIds.includes(s._id))
-        .map((s) => ({ value: s._id, label: s.isClosedLost ? `${s.name} (etapa de perda)` : s.name })),
+        .map((s) => ({ value: s._id, label: s.isClosedLost ? etapaDePerda(s.name) : s.name })),
     }))
     .filter((g) => g.options.length > 0);
 }
@@ -247,12 +260,13 @@ export function resourceErrors(
 ): FormErrors<ResourceErrorKey> & { weekDays?: Record<number, string> } {
   const name = clean(f.name);
   let nameError: string | undefined;
-  if (name.length < 1) nameError = "O nome é obrigatório.";
-  else if (name.length > 60) nameError = "O nome pode ter no máximo 60 caracteres.";
-  else if (others.some((o) => o._id !== selfId && nameKey(o.name) === nameKey(name))) nameError = `Já existe "${name}". Escolha outro nome.`;
+  if (name.length < 1) nameError = tr`O nome é obrigatório.`;
+  else if (name.length > 60) nameError = tr`O nome pode ter no máximo 60 caracteres.`;
+  else if (others.some((o) => o._id !== selfId && nameKey(o.name) === nameKey(name))) nameError = tr`Já existe "${name}". Escolha outro nome.`;
   let capacityError: string | undefined;
   if (f.kind === "person") {
-    if (f.capacity.trim() !== "1") capacityError = "Um profissional atende uma pessoa por vez.";
+    if (f.capacity.trim() !== "1") capacityError = tr`Um profissional atende uma pessoa por vez.`;
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   } else capacityError = checkInt(f.capacity, "A capacidade", 1, MAX_CAPACITY, true);
   const days = weekErrors(f.week);
   const general = days[WEEK_GENERAL_ERROR];
@@ -260,7 +274,7 @@ export function resourceErrors(
   const out = compact<ResourceErrorKey>({
     name: nameError,
     capacity: capacityError,
-    teamMemberId: f.kind !== "person" && f.teamMemberId !== "" ? "Só um profissional pode ser ligado a alguém da equipe." : undefined,
+    teamMemberId: f.kind !== "person" && f.teamMemberId !== "" ? tr`Só um profissional pode ser ligado a alguém da equipe.` : undefined,
     week: general ?? firstDay,
   });
   return Object.keys(days).length > 0 ? { ...out, weekDays: days } : out;
@@ -349,12 +363,14 @@ export interface ServiceForm {
   publicBookable: boolean;
 }
 
+// eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
 export const REQUIREMENT_ROLE_DEFAULT: Record<ResourceKind, string> = { person: "Profissional", room: "Sala", equipment: "Equipamento" };
 export const MAX_VARIANTS = 6;
 export const MAX_REQUIREMENTS = 4;
 
 export function newRequirement(kind: ResourceKind, used: ReadonlyArray<string> = []): RequirementForm {
   let role = REQUIREMENT_ROLE_DEFAULT[kind];
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
   for (let n = 2; used.some((u) => nameKey(u) === nameKey(role)); n++) role = `${REQUIREMENT_ROLE_DEFAULT[kind]} ${n}`;
   return { role, kind, resourceIds: [], tag: "", units: "", exclusive: false };
 }
@@ -461,47 +477,54 @@ export function serviceErrors(
 ): FormErrors<ServiceErrorKey> {
   const name = clean(f.name);
   let nameError: string | undefined;
-  if (name.length < 1) nameError = "O nome é obrigatório.";
-  else if (name.length > 60) nameError = "O nome pode ter no máximo 60 caracteres.";
-  else if (others.some((o) => o._id !== selfId && nameKey(o.name) === nameKey(name))) nameError = `Já existe um serviço chamado "${name}". Escolha outro nome.`;
+  if (name.length < 1) nameError = tr`O nome é obrigatório.`;
+  else if (name.length > 60) nameError = tr`O nome pode ter no máximo 60 caracteres.`;
+  else if (others.some((o) => o._id !== selfId && nameKey(o.name) === nameKey(name))) nameError = tr`Já existe um serviço chamado "${name}". Escolha outro nome.`;
 
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const durationError = checkInt(f.durationMin, "A duração", 5, MAX_BLOCK_MIN, true);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const beforeError = checkInt(f.bufferBeforeMin, "A folga antes", 0, 120);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   const afterError = checkInt(f.bufferAfterMin, "A folga depois", 0, 120);
   const before = parseIntField(f.bufferBeforeMin) ?? 0;
   const after = parseIntField(f.bufferAfterMin) ?? 0;
   const tooLong = (label: string, dur: number) =>
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     dur + before + after > MAX_BLOCK_MIN ? `${label} somada às folgas passa de ${MAX_BLOCK_MIN} minutos (${MAX_BLOCK_MIN / 60} horas).` : undefined;
 
   let durationBlock = durationError;
   const d = parseIntField(f.durationMin);
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
   if (!durationBlock && d !== undefined && !beforeError && !afterError) durationBlock = tooLong("A duração", d);
 
   let variantsError: string | undefined;
-  if (f.variants.length > MAX_VARIANTS) variantsError = `Um serviço aceita no máximo ${MAX_VARIANTS} variações.`;
+  if (f.variants.length > MAX_VARIANTS) variantsError = tr`Um serviço aceita no máximo ${MAX_VARIANTS} variações.`;
   else {
     const names = new Set<string>();
     for (const v of f.variants) {
       const vname = clean(v.name);
       if (!vname) {
-        variantsError = "Dê um nome a cada variação (por exemplo, Retorno).";
+        variantsError = tr`Dê um nome a cada variação (por exemplo, Retorno).`;
         break;
       }
       if (vname.length > 60) {
-        variantsError = "O nome da variação pode ter no máximo 60 caracteres.";
+        variantsError = tr`O nome da variação pode ter no máximo 60 caracteres.`;
         break;
       }
       if (names.has(nameKey(vname))) {
-        variantsError = "As variações não podem repetir o nome.";
+        variantsError = tr`As variações não podem repetir o nome.`;
         break;
       }
       names.add(nameKey(vname));
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       const e = checkInt(v.durationMin, `A duração de "${vname}"`, 5, MAX_BLOCK_MIN, true);
       if (e) {
         variantsError = e;
         break;
       }
       if (!beforeError && !afterError) {
+        // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
         const long = tooLong(`A duração de "${vname}"`, Number(v.durationMin));
         if (long) {
           variantsError = long;
@@ -513,31 +536,32 @@ export function serviceErrors(
 
   let requirementsError: string | undefined;
   if (f.requirements.length < 1 || f.requirements.length > MAX_REQUIREMENTS) {
-    requirementsError = `O serviço precisa de 1 a ${MAX_REQUIREMENTS} itens (por exemplo, uma sala e um profissional).`;
+    requirementsError = tr`O serviço precisa de 1 a ${MAX_REQUIREMENTS} itens (por exemplo, uma sala e um profissional).`;
   } else {
     const roles = new Set<string>();
     for (const r of f.requirements) {
       const role = clean(r.role);
       if (!role) {
-        requirementsError = "Dê um nome a cada item (por exemplo, Sala).";
+        requirementsError = tr`Dê um nome a cada item (por exemplo, Sala).`;
         break;
       }
       if (role.length > 40) {
-        requirementsError = "O nome do item pode ter no máximo 40 caracteres.";
+        requirementsError = tr`O nome do item pode ter no máximo 40 caracteres.`;
         break;
       }
       if (roles.has(nameKey(role))) {
-        requirementsError = "Os itens não podem repetir o nome.";
+        requirementsError = tr`Os itens não podem repetir o nome.`;
         break;
       }
       roles.add(nameKey(role));
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       const e = checkInt(r.units, "As vagas que o serviço ocupa", 1, MAX_CAPACITY);
       if (e) {
         requirementsError = e;
         break;
       }
       if (r.kind === "person" && (parseIntField(r.units) ?? 1) > 1) {
-        requirementsError = `"${role}" é um profissional e atende uma pessoa por vez: não dá para ocupar mais de 1 vaga. Sem isso o serviço nunca teria horário livre.`;
+        requirementsError = tr`"${role}" é um profissional e atende uma pessoa por vez: não dá para ocupar mais de 1 vaga. Sem isso o serviço nunca teria horário livre.`;
         break;
       }
     }
@@ -550,10 +574,15 @@ export function serviceErrors(
     bufferBeforeMin: beforeError,
     bufferAfterMin: afterError,
     requirements: requirementsError,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     slotIntervalMin: checkInt(f.slotIntervalMin, "O intervalo entre horários", 5, 240),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     minNotice: noticeError(f.minNotice, "A antecedência mínima"),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     maxAdvanceDays: checkInt(f.maxAdvanceDays, "A antecedência máxima", 1, 730),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     maxActivePerContact: checkInt(f.maxActivePerContact, "O máximo por cliente", 1, 50),
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     minRescheduleNotice: noticeError(f.minRescheduleNotice, "A antecedência para remarcar"),
   });
 }
@@ -641,8 +670,10 @@ function serviceFormFromEmpty(): ServiceForm {
 
 /** "60 min", "1 h", "1 h 30 min" — para listas. */
 export function durationLabel(min: number): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (min < 60) return `${min} min`;
   const h = Math.floor(min / 60);
   const m = min % 60;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return m === 0 ? `${h} h` : `${h} h ${m} min`;
 }

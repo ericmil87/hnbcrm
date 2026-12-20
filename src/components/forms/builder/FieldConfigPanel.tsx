@@ -24,6 +24,9 @@ import {
 import { CrmMappingSelect } from "./CrmMappingSelect";
 import { ConditionalLogicEditor } from "./ConditionalLogicEditor";
 import type { FormField } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 interface FieldConfigPanelProps {
   field: FormField;
@@ -49,22 +52,22 @@ const FIELD_ICONS: Record<FormField["type"], React.ElementType> = {
   rating: Star,
 };
 
-const FIELD_LABELS: Record<FormField["type"], string> = {
-  text: "Texto",
-  email: "E-mail",
-  phone: "Telefone",
-  number: "Número",
-  select: "Seleção",
-  textarea: "Área de Texto",
-  checkbox: "Caixa de Seleção",
-  date: "Data",
-  radio: "Radio",
-  url: "URL",
-  hidden: "Oculto",
-  heading: "Título",
-  divider: "Divisor",
-  rating: "Avaliação",
-};
+const FIELD_LABELS: Record<FormField["type"], string> = defineCopy(() => ({
+  text: t`Texto`,
+  email: t`E-mail`,
+  phone: t`Telefone`,
+  number: t`Número`,
+  select: t`Seleção`,
+  textarea: t`Área de Texto`,
+  checkbox: t`Caixa de Seleção`,
+  date: t`Data`,
+  radio: t`Radio`,
+  url: t`URL`,
+  hidden: t`Oculto`,
+  heading: t`Título`,
+  divider: t`Divisor`,
+  rating: t`Avaliação`,
+}));
 
 function SectionHeader({ children }: { children: React.ReactNode }) {
   return (
@@ -176,7 +179,7 @@ export function FieldConfigPanel({
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm font-semibold text-text-primary">
-            Configurar Campo
+            <Trans>Configurar Campo</Trans>
           </p>
           <p className="text-[12px] text-text-muted">
             {FIELD_LABELS[field.type]}
@@ -190,45 +193,45 @@ export function FieldConfigPanel({
         {/* ── Divisor: visual-only message ──────────────────────── */}
         {isDivider && (
           <p className="text-sm text-text-muted text-center py-4">
-            Este campo é apenas visual, sem configuração adicional.
+            <Trans>Este campo é apenas visual, sem configuração adicional.</Trans>
           </p>
         )}
 
         {/* ── Propriedades ──────────────────────────────────────── */}
         {!isDivider && (
-          <section aria-label="Propriedades">
-            <SectionHeader>Propriedades</SectionHeader>
+          <section aria-label={t`Propriedades`}>
+            <SectionHeader><Trans>Propriedades</Trans></SectionHeader>
             <div className="space-y-3">
 
               {/* Label — always shown; heading uses special label text */}
               <Input
-                label={isHeading ? "Texto do título *" : "Rótulo *"}
+                label={isHeading ? t`Texto do título *` : t`Rótulo *`}
                 value={field.label}
                 onChange={(e) => update({ label: e.target.value })}
-                placeholder={isHeading ? "Ex: Dados pessoais" : "Ex: Nome completo"}
+                placeholder={isHeading ? t`Ex: Dados pessoais` : t`Ex: Nome completo`}
               />
 
               {/* Hidden: show defaultValue prominently as "Valor fixo" */}
               {isHidden && (
                 <Input
-                  label="Valor fixo"
+                  label={t`Valor fixo`}
                   value={field.defaultValue ?? ""}
                   onChange={(e) =>
                     update({ defaultValue: e.target.value || undefined })
                   }
-                  placeholder="Valor enviado de forma oculta"
+                  placeholder={t`Valor enviado de forma oculta`}
                 />
               )}
 
               {/* Placeholder — suppressed for checkbox, heading, hidden, rating */}
               {showPlaceholder && (
                 <Input
-                  label="Placeholder"
+                  label={t`Placeholder`}
                   value={field.placeholder ?? ""}
                   onChange={(e) =>
                     update({ placeholder: e.target.value || undefined })
                   }
-                  placeholder="Ex: Digite seu nome"
+                  placeholder={t`Ex: Digite seu nome`}
                 />
               )}
 
@@ -236,7 +239,7 @@ export function FieldConfigPanel({
               {showHelpText && (
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                    Texto de ajuda
+                    <Trans>Texto de ajuda</Trans>
                   </label>
                   <input
                     type="text"
@@ -244,7 +247,7 @@ export function FieldConfigPanel({
                     onChange={(e) =>
                       update({ helpText: e.target.value || undefined })
                     }
-                    placeholder="Instruções adicionais para o usuário"
+                    placeholder={t`Instruções adicionais para o usuário`}
                     className={cn(
                       "w-full bg-surface-raised border border-border-strong rounded-field",
                       "px-3.5 py-2.5 text-base md:text-sm text-text-primary placeholder:text-text-muted",
@@ -258,8 +261,8 @@ export function FieldConfigPanel({
               {/* Required toggle — suppressed for heading, divider, hidden */}
               {showRequired && (
                 <ToggleRow
-                  label="Obrigatório"
-                  description="O usuário deve preencher este campo"
+                  label={t`Obrigatório`}
+                  description={t`O usuário deve preencher este campo`}
                   checked={field.isRequired}
                   onToggle={() => update({ isRequired: !field.isRequired })}
                 />
@@ -269,7 +272,7 @@ export function FieldConfigPanel({
               {showWidth && (
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                    Largura
+                    <Trans>Largura</Trans>
                   </label>
                   <div className="flex gap-2">
                     {(["full", "half"] as const).map((w) => (
@@ -285,7 +288,7 @@ export function FieldConfigPanel({
                         )}
                         aria-pressed={currentWidth === w}
                       >
-                        {w === "full" ? "Largura total" : "Meia largura"}
+                        {w === "full" ? t`Largura total` : t`Meia largura`}
                       </button>
                     ))}
                   </div>
@@ -295,12 +298,12 @@ export function FieldConfigPanel({
               {/* Default value — suppressed for heading, divider, rating, and hidden (shown above) */}
               {showDefaultValue && !isHidden && (
                 <Input
-                  label="Valor padrão"
+                  label={t`Valor padrão`}
                   value={field.defaultValue ?? ""}
                   onChange={(e) =>
                     update({ defaultValue: e.target.value || undefined })
                   }
-                  placeholder="Valor pré-preenchido"
+                  placeholder={t`Valor pré-preenchido`}
                 />
               )}
 
@@ -308,7 +311,7 @@ export function FieldConfigPanel({
               {showSelectOptions && (
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                    Opções de seleção
+                    <Trans>Opções de seleção</Trans>
                   </label>
                   <div className="space-y-2">
                     {(field.options ?? []).map((opt, index) => (
@@ -317,7 +320,7 @@ export function FieldConfigPanel({
                           {opt}
                         </span>
                         <button
-                          aria-label={`Remover opção ${opt}`}
+                          aria-label={t`Remover opção ${opt}`}
                           onClick={() => removeOption(index)}
                           className={cn(
                             "p-2 rounded-lg text-text-muted",
@@ -342,7 +345,7 @@ export function FieldConfigPanel({
                             addOption();
                           }
                         }}
-                        placeholder="Nova opção..."
+                        placeholder={t`Nova opção...`}
                         className={cn(
                           "flex-1 bg-surface-raised border border-border-strong rounded-field",
                           "px-3.5 py-2.5 text-base md:text-sm text-text-primary placeholder:text-text-muted",
@@ -354,16 +357,16 @@ export function FieldConfigPanel({
                         variant="secondary"
                         size="md"
                         onClick={addOption}
-                        aria-label="Adicionar opção"
+                        aria-label={t`Adicionar opção`}
                       >
                         <Plus size={16} aria-hidden="true" />
-                        <span className="hidden sm:inline">Adicionar</span>
+                        <span className="hidden sm:inline"><Trans>Adicionar</Trans></span>
                       </Button>
                     </div>
 
                     {(!field.options || field.options.length === 0) && (
                       <p className="text-[12px] text-text-muted text-center py-1">
-                        Nenhuma opção adicionada ainda
+                        <Trans>Nenhuma opção adicionada ainda</Trans>
                       </p>
                     )}
                   </div>
@@ -375,13 +378,13 @@ export function FieldConfigPanel({
 
         {/* ── Validacao ─────────────────────────────────────────── */}
         {showValidation && (
-          <section aria-label="Validação">
-            <SectionHeader>Validação</SectionHeader>
+          <section aria-label={t`Validação`}>
+            <SectionHeader><Trans>Validação</Trans></SectionHeader>
             <div className="space-y-3">
               {showTextValidation && (
                 <div className="grid grid-cols-2 gap-3">
                   <Input
-                    label="Min. caracteres"
+                    label={t`Min. caracteres`}
                     type="number"
                     min={0}
                     value={field.validation?.minLength ?? ""}
@@ -395,7 +398,7 @@ export function FieldConfigPanel({
                     placeholder="0"
                   />
                   <Input
-                    label="Max. caracteres"
+                    label={t`Max. caracteres`}
                     type="number"
                     min={0}
                     value={field.validation?.maxLength ?? ""}
@@ -414,7 +417,7 @@ export function FieldConfigPanel({
               {showNumberValidation && (
                 <div className="grid grid-cols-2 gap-3">
                   <Input
-                    label="Mínimo"
+                    label={t`Mínimo`}
                     type="number"
                     value={field.validation?.min ?? ""}
                     onChange={(e) =>
@@ -427,7 +430,7 @@ export function FieldConfigPanel({
                     placeholder="0"
                   />
                   <Input
-                    label="Máximo"
+                    label={t`Máximo`}
                     type="number"
                     value={field.validation?.max ?? ""}
                     onChange={(e) =>
@@ -444,14 +447,14 @@ export function FieldConfigPanel({
 
               {showPatternInput && (
                 <Input
-                  label="Padrão (Regex)"
+                  label={t`Padrão (Regex)`}
                   value={field.validation?.pattern ?? ""}
                   onChange={(e) =>
                     updateValidation({
                       pattern: e.target.value || undefined,
                     })
                   }
-                  placeholder="Ex: ^[A-Z].*"
+                  placeholder={t`Ex: ^[A-Z].*`}
                 />
               )}
             </div>
@@ -460,8 +463,8 @@ export function FieldConfigPanel({
 
         {/* ── Mapeamento CRM ────────────────────────────────────── */}
         {showCrmMapping && (
-          <section aria-label="Mapeamento CRM">
-            <SectionHeader>Mapeamento CRM</SectionHeader>
+          <section aria-label={t`Mapeamento CRM`}>
+            <SectionHeader><Trans>Mapeamento CRM</Trans></SectionHeader>
             <CrmMappingSelect
               value={field.crmMapping}
               onChange={(mapping) => update({ crmMapping: mapping })}
@@ -472,8 +475,8 @@ export function FieldConfigPanel({
 
         {/* ── Logica condicional ─────────────────────────────────── */}
         {!isLayoutOnly && allFields && allFields.length > 1 && (
-          <section aria-label="Lógica condicional">
-            <SectionHeader>Lógica condicional</SectionHeader>
+          <section aria-label={t`Lógica condicional`}>
+            <SectionHeader><Trans>Lógica condicional</Trans></SectionHeader>
             <ConditionalLogicEditor
               logic={field.conditionalLogic}
               onChange={(logic) => update({ conditionalLogic: logic })}

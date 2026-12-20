@@ -19,6 +19,8 @@ import { BridgeHistoryPanel } from "./BridgeHistoryPanel";
 import { ChannelOwnersControl } from "./ChannelOwnersControl";
 import { BridgeAiMutedNotice } from "@/components/settings/ai/BridgeAiCard";
 import { usePermissions } from "@/hooks/usePermissions";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // --- One channel card (provider-aware) ---
 export function ChannelCard({
@@ -53,7 +55,11 @@ export function ChannelCard({
   const { can } = usePermissions(organizationId);
   const phoneNotificationsOn = config.bridgePhoneNotifications ?? true;
   // Subtitle: prefer a human phone number; sem número ainda, "Aguardando conexão".
-  const subtitle = config.displayPhoneNumber ?? (isBridge ? "Aguardando conexão" : config.phoneNumberId);
+  const subtitle = config.displayPhoneNumber ?? (isBridge ? tr`Aguardando conexão` : config.phoneNumberId);
+  const verifyToken = config.verifyToken;
+  const bridgeBaseUrl = config.bridgeBaseUrl;
+  const bridgeInstanceId = config.bridgeInstanceId;
+  const testadoEm = config.lastHealthCheckAt ? new Date(config.lastHealthCheckAt).toLocaleString("pt-BR") : "";
 
   // Templates da Meta (campanhas): sync sob demanda, cache em whatsappTemplates.
   const syncTemplates = useAction(api.whatsappTemplates.syncMetaTemplates);
@@ -67,9 +73,11 @@ export function ChannelCard({
     setSyncingTemplates(true);
     try {
       const r = await syncTemplates({ channelConfigId: config._id });
-      toast.success(`${r.approved} templates aprovados de ${r.synced} sincronizados`);
+      const aprovados = r.approved;
+      const sincronizados = r.synced;
+      toast.success(tr`${aprovados} templates aprovados de ${sincronizados} sincronizados`);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, "") : "Não foi possível sincronizar os templates.");
+      toast.error(e instanceof Error ? e.message.replace(/^.*Uncaught Error: /, "") : tr`Não foi possível sincronizar os templates.`);
     } finally {
       setSyncingTemplates(false);
     }
@@ -93,11 +101,11 @@ export function ChannelCard({
             <Badge variant={isBridge ? "warning" : "brand"}>
               {isBridge ? (
                 <span className="inline-flex items-center gap-1">
-                  <Radio size={11} /> WhatsApp por QR code
+                  <Radio size={11} /> <Trans>WhatsApp por QR code</Trans>
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1">
-                  <Cloud size={11} /> WhatsApp oficial (Meta)
+                  <Cloud size={11} /> <Trans>WhatsApp oficial (Meta)</Trans>
                 </span>
               )}
             </Badge>
@@ -116,7 +124,7 @@ export function ChannelCard({
               {config.lastHealthCheckAt && (
                 <span className="text-text-muted">
                   {" "}
-                  &middot; testado em {new Date(config.lastHealthCheckAt).toLocaleString("pt-BR")}
+                  &middot; <Trans>testado em {testadoEm}</Trans>
                 </span>
               )}
             </p>
@@ -132,15 +140,15 @@ export function ChannelCard({
                 onClick={onShowQr}
               >
                 <QrCode size={14} />
-                Mostrar QR code
+                <Trans>Mostrar QR code</Trans>
               </Button>
             )}
             <Button variant="secondary" size="sm" onClick={onTest} disabled={testing}>
               {testing ? <Spinner size="sm" /> : <RefreshCw size={14} />}
-              Testar conexão
+              <Trans>Testar conexão</Trans>
             </Button>
             {!isBridge && (
-              <Tooltip content="Sincroniza os templates de mensagem aprovados na Meta (usados nas campanhas)" asInfo>
+              <Tooltip content={tr`Sincroniza os templates de mensagem aprovados na Meta (usados nas campanhas)`} asInfo>
                 <Button
                   variant="secondary"
                   size="sm"
@@ -148,23 +156,23 @@ export function ChannelCard({
                   disabled={syncingTemplates}
                 >
                   {syncingTemplates ? <Spinner size="sm" /> : <LayoutTemplate size={14} />}
-                  Templates{templates !== undefined ? ` (${approvedCount})` : ""}
+                  {templates !== undefined ? <Trans>Templates ({approvedCount})</Trans> : <Trans>Templates</Trans>}
                 </Button>
               </Tooltip>
             )}
             <Button variant="ghost" size="sm" onClick={onEdit}>
-              Editar
+              <Trans>Editar</Trans>
             </Button>
             <button
               onClick={onToggle}
-              aria-label={config.status === "active" ? "Desativar número" : "Ativar número"}
+              aria-label={config.status === "active" ? tr`Desativar número` : tr`Ativar número`}
               className="flex items-center justify-center h-8 w-8 coarse:h-11 coarse:w-11 rounded-full text-text-muted hover:text-text-primary hover:bg-surface-raised transition-colors"
             >
               <Power size={16} />
             </button>
             <button
               onClick={onDelete}
-              aria-label="Excluir número"
+              aria-label={tr`Excluir número`}
               className="flex items-center justify-center h-8 w-8 coarse:h-11 coarse:w-11 rounded-full text-semantic-error hover:bg-semantic-error/10 transition-colors"
             >
               <Trash2 size={16} />
@@ -191,7 +199,7 @@ export function ChannelCard({
           organizationId={organizationId}
           configId={config._id}
           checked={config.autoTranscribeAudio}
-          description="Transcreve automaticamente os áudios recebidos dos contatos e os enviados pela equipe (pelo HNBCRM ou pelo celular). A transcrição fica no histórico e o Atendente IA a lê."
+          description={tr`Transcreve automaticamente os áudios recebidos dos contatos e os enviados pela equipe (pelo HNBCRM ou pelo celular). A transcrição fica no histórico e o Atendente IA a lê.`}
         />
       </div>
 
@@ -201,11 +209,11 @@ export function ChannelCard({
             <div className="min-w-0 flex items-start gap-2">
               <BellRing size={16} className="mt-0.5 shrink-0 text-text-muted" aria-hidden="true" />
               <div className="min-w-0">
-                <span className="text-sm text-text-primary">Notificações no celular</span>
+                <span className="text-sm text-text-primary"><Trans>Notificações no celular</Trans></span>
                 <p className="text-xs text-text-muted mt-0.5">
                   {phoneNotificationsOn
-                    ? "O HNBCRM fica invisível como aparelho conectado, então o WhatsApp continua tocando e notificando no telefone. Recomendado."
-                    : "O número aparece \"online\" enquanto o HNBCRM estiver conectado e o WhatsApp silencia as notificações no celular."}
+                    ? tr`O HNBCRM fica invisível como aparelho conectado, então o WhatsApp continua tocando e notificando no telefone. Recomendado.`
+                    : tr`O número aparece "online" enquanto o HNBCRM estiver conectado e o WhatsApp silencia as notificações no celular.`}
                 </p>
               </div>
             </div>
@@ -215,20 +223,20 @@ export function ChannelCard({
               level="manage"
               fallback={
                 <Badge variant={phoneNotificationsOn ? "success" : "default"}>
-                  {phoneNotificationsOn ? "Ativado" : "Desativado"}
+                  {phoneNotificationsOn ? tr`Ativado` : tr`Desativado`}
                 </Badge>
               }
             >
               <Switch
                 checked={phoneNotificationsOn}
                 onCheckedChange={onTogglePhoneNotifications}
-                label="Notificações no celular"
+                label={tr`Notificações no celular`}
                 hideLabel
               />
             </PermissionGate>
           </div>
           <p className="mt-1.5 text-xs text-text-muted">
-            A mudança vale na hora e é reforçada a cada 15 minutos. Abrir uma conversa no inbox continua marcando como lida no WhatsApp.
+            <Trans>A mudança vale na hora e é reforçada a cada 15 minutos. Abrir uma conversa no inbox continua marcando como lida no WhatsApp.</Trans>
           </p>
         </div>
       )}
@@ -241,29 +249,29 @@ export function ChannelCard({
       {!isBridge && config.verifyToken && (
         <div className="mt-3 flex flex-col gap-1.5 rounded-lg bg-surface-base border border-border-subtle p-2.5 sm:flex-row sm:items-center sm:justify-between">
           <span className="text-xs text-text-muted">
-            Verify token: <span className="font-mono text-text-secondary">{config.verifyToken}</span>
+            <Trans>Verify token: <span className="font-mono text-text-secondary">{verifyToken}</span></Trans>
           </span>
           <button
-            onClick={() => onCopy(`token-${config._id}`, config.verifyToken!, "Verify token copiado")}
+            onClick={() => onCopy(`token-${config._id}`, config.verifyToken!, tr`Verify token copiado`)}
             className="inline-flex items-center gap-1.5 text-xs text-brand-500 hover:text-brand-400 self-start sm:self-auto"
           >
             {copiedField === `token-${config._id}` ? <Check size={13} /> : <Copy size={13} />}
-            Copiar
+            <Trans>Copiar</Trans>
           </button>
         </div>
       )}
       {isBridge && (config.bridgeBaseUrl || config.bridgeInstanceId) && (
         <details className="mt-3 rounded-lg bg-surface-base border border-border-subtle p-2.5 text-xs text-text-muted">
-          <summary className="cursor-pointer select-none py-1 coarse:min-h-11 text-text-secondary">Detalhes técnicos</summary>
+          <summary className="cursor-pointer select-none py-1 coarse:min-h-11 text-text-secondary"><Trans>Detalhes técnicos</Trans></summary>
           <div className="mt-1 space-y-0.5 break-all">
           {config.bridgeBaseUrl && (
             <div>
-              Servidor de conexão: <span className="font-mono text-text-secondary">{config.bridgeBaseUrl}</span>
+              <Trans>Servidor de conexão: <span className="font-mono text-text-secondary">{bridgeBaseUrl}</span></Trans>
             </div>
           )}
           {config.bridgeInstanceId && (
             <div>
-              ID da conexão: <span className="font-mono text-text-secondary">{config.bridgeInstanceId}</span>
+              <Trans>ID da conexão: <span className="font-mono text-text-secondary">{bridgeInstanceId}</span></Trans>
             </div>
           )}
           </div>

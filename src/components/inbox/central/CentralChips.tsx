@@ -9,6 +9,8 @@ import {
   type LeadAttribution,
   type TransferMeta,
 } from "./centralMeta";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ColorChipProps {
   name: string;
@@ -47,9 +49,10 @@ export function AttributionIcon({ attribution }: { attribution: LeadAttribution 
   const meta = attributionSourceMeta(attribution.source);
   const Icon = meta.icon;
   const detail = attributionDetail(attribution);
-  const label = detail ? `${meta.label}: ${detail}` : meta.label;
+  const fonte = meta.label;
+  const label = detail ? t`${fonte}: ${detail}` : fonte;
   return (
-    <span className={cn("inline-flex shrink-0", meta.tone)} title={label} aria-label={`Origem — ${label}`}>
+    <span className={cn("inline-flex shrink-0", meta.tone)} title={label} aria-label={t`Origem — ${label}`}>
       <Icon size={13} aria-hidden />
     </span>
   );
@@ -94,7 +97,7 @@ export function AttributionStrip({ attribution }: { attribution: LeadAttribution
             rel="noopener noreferrer"
             className="ml-auto shrink-0 rounded text-brand-500 hover:text-brand-400 focus:outline-none focus:ring-2 focus:ring-brand-500"
           >
-            Ver anúncio
+            <Trans>Ver anúncio</Trans>
           </a>
         )}
       </p>
@@ -117,22 +120,22 @@ export function TransferEvent({ actorName, transfer, createdAt }: TransferEventP
     minute: "2-digit",
   });
   const from = transfer.fromDept?.name;
+  const quem = actorName ?? t`Alguém`;
+  const destino = transferTarget(transfer);
   return (
     <div className="flex justify-center px-2" role="note">
       <div className="max-w-md rounded-2xl border border-border px-3.5 py-2 text-center">
         <p className="flex flex-wrap items-center justify-center gap-x-1.5 gap-y-0.5 text-xs text-text-secondary">
           <ArrowRightLeft size={13} className="shrink-0 text-brand-500" aria-hidden />
-          <span className="font-medium text-text-primary">{actorName ?? "Alguém"}</span>
-          <span>transferiu</span>
-          {from && (
-            <>
-              <span>de</span>
-              <span className="font-medium text-text-primary">{from}</span>
-            </>
+          {from ? (
+            <Trans>
+              <span className="font-medium text-text-primary">{quem}</span> transferiu de <span className="font-medium text-text-primary">{from}</span> para <span className="font-medium text-text-primary">{destino}</span> <span className="text-text-muted tabular-nums">· {time}</span>
+            </Trans>
+          ) : (
+            <Trans>
+              <span className="font-medium text-text-primary">{quem}</span> transferiu para <span className="font-medium text-text-primary">{destino}</span> <span className="text-text-muted tabular-nums">· {time}</span>
+            </Trans>
           )}
-          <span>para</span>
-          <span className="font-medium text-text-primary">{transferTarget(transfer)}</span>
-          <span className="text-text-muted tabular-nums">· {time}</span>
         </p>
         {transfer.note && (
           <p className="mt-1 text-xs italic text-text-muted break-words">“{transfer.note}”</p>

@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+
 /** Pure helpers for the Telegram link card. */
 
 const pad = (n: number) => String(n).padStart(2, "0");
@@ -33,5 +35,5 @@ export function isExpired(expiresAt: number, now: number): boolean {
 export function telegramDisplayName(link: { username?: string; firstName?: string }): string {
   if (link.username) return `@${link.username.replace(/^@/, "")}`;
   if (link.firstName) return link.firstName;
-  return "sua conta";
+  return t`sua conta`;
 }

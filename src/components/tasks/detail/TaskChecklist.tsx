@@ -8,6 +8,8 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { Input } from "@/components/ui/Input";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface ChecklistItem {
   id: string;
@@ -18,6 +20,10 @@ export interface ChecklistItem {
 interface TaskChecklistProps {
   taskId: Id<"tasks">;
   checklist: ChecklistItem[] | null | undefined;
+}
+
+function removeItemLabel(title: string) {
+  return t`Remover o item ${title}`;
 }
 
 /** Checklist da tarefa com barra de progresso e adição de itens. */
@@ -34,7 +40,7 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
     try {
       await toggleItem({ taskId, itemId });
     } catch {
-      toast.error("Não foi possível atualizar o item.");
+      toast.error(t`Não foi possível atualizar o item.`);
     }
   };
 
@@ -45,7 +51,7 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
       await updateChecklist({ taskId, checklist: [...items, { id: crypto.randomUUID(), title, completed: false }] });
       setNewItem("");
     } catch {
-      toast.error("Não foi possível adicionar o item.");
+      toast.error(t`Não foi possível adicionar o item.`);
     }
   };
 
@@ -53,14 +59,14 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
     try {
       await updateChecklist({ taskId, checklist: items.filter((i) => i.id !== itemId) });
     } catch {
-      toast.error("Não foi possível remover o item.");
+      toast.error(t`Não foi possível remover o item.`);
     }
   };
 
   return (
     <div className="px-4 py-4">
       <div className="flex items-center justify-between mb-2">
-        <h4 className="text-sm font-semibold text-text-primary">Checklist</h4>
+        <h4 className="text-sm font-semibold text-text-primary"><Trans>Checklist</Trans></h4>
         {total > 0 && (
           <span className="text-xs text-text-muted tabular-nums">
             {done}/{total}
@@ -92,7 +98,7 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
                 type="button"
                 onClick={() => void handleRemove(item.id)}
                 className="flex min-h-6 min-w-6 coarse:min-h-11 coarse:min-w-11 items-center justify-center text-text-muted opacity-100 md:opacity-0 md:group-hover:opacity-100 focus-visible:opacity-100 hover:text-semantic-error transition-all"
-                aria-label={`Remover o item ${item.title}`}
+                aria-label={removeItemLabel(item.title)}
               >
                 <X size={14} aria-hidden="true" />
               </button>
@@ -105,7 +111,7 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
         <div className="flex-1">
           <Input
             type="text"
-            aria-label="Novo item do checklist"
+            aria-label={t`Novo item do checklist`}
             value={newItem}
             onChange={(e) => setNewItem(e.target.value)}
             onKeyDown={(e) => {
@@ -114,10 +120,10 @@ export function TaskChecklist({ taskId, checklist }: TaskChecklistProps) {
                 void handleAdd();
               }
             }}
-            placeholder="Adicionar item…"
+            placeholder={t`Adicionar item…`}
           />
         </div>
-        <Button variant="ghost" size="md" iconOnly onClick={() => void handleAdd()} aria-label="Adicionar item ao checklist">
+        <Button variant="ghost" size="md" iconOnly onClick={() => void handleAdd()} aria-label={t`Adicionar item ao checklist`}>
           <Plus size={16} aria-hidden="true" />
         </Button>
       </div>

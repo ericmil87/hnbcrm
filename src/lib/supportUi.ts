@@ -19,6 +19,7 @@ import {
   type SupportClientContext,
   type SupportStatus,
 } from "../../convex/lib/supportTickets";
+import { t } from "@lingui/core/macro";
 
 export const SUPPORT_ROUTE = "/app/suporte";
 export const SUPPORT_TICKET_PARAM = "ticket";
@@ -54,7 +55,7 @@ export function validateTicketDraft(draft: TicketDraft): TicketDraftErrors {
   if (subject) errors.subject = subject;
   const body = bodyProblem(cleanBody(draft.body));
   if (body) errors.body = body;
-  if (!draft.category) errors.category = "Escolha uma categoria.";
+  if (!draft.category) errors.category = t`Escolha uma categoria.`;
   return errors;
 }
 
@@ -102,18 +103,23 @@ export const ATTACHMENT_ACCEPT = SUPPORT_ATTACHMENT_MIME_TYPES.join(",");
 export const MAX_ATTACHMENTS = SUPPORT_LIMITS.filesPerMessage;
 
 export function formatBytes(bytes: number): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (bytes < 1024) return `${bytes} B`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1).replace(".", ",")} KB`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
 }
 
 /** Mensagem PT-BR do motivo de recusa, ou `null` se o arquivo pode subir. */
 export function validateAttachment(file: { name: string; type: string; size: number }, currentCount: number): string | null {
+  const name = file.name;
   if (currentCount >= MAX_ATTACHMENTS) return SUPPORT_ERRORS.tooManyFiles;
   if (!SUPPORT_ATTACHMENT_MIME_TYPES.includes(file.type)) return `${file.name}: ${SUPPORT_ERRORS.fileType}`;
-  if (file.size <= 0) return `${file.name} está vazio.`;
+  if (file.size <= 0) return t`${name} está vazio.`;
   if (file.size > SUPPORT_ATTACHMENT_MAX_BYTES) {
-    return `${file.name} passa de ${formatBytes(SUPPORT_ATTACHMENT_MAX_BYTES)}.`;
+    const limit = formatBytes(SUPPORT_ATTACHMENT_MAX_BYTES);
+    return t`${name} passa de ${limit}.`;
   }
   return null;
 }
@@ -150,7 +156,7 @@ export function unreadBadgeText(count: number): string {
 }
 
 export function unreadAriaLabel(count: number): string {
-  return count === 1 ? "1 chamado com resposta" : `${count} chamados com resposta`;
+  return count === 1 ? t`${count} chamado com resposta` : t`${count} chamados com resposta`;
 }
 
 // ── E-mail de reserva (Ajuda) ───────────────────────────────────────────────

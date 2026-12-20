@@ -5,6 +5,7 @@ import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { mutationErrorMessage } from "@/lib/errors";
 import { useShowOriginalPref } from "@/lib/translationPrefs";
+import { t } from "@lingui/core/macro";
 import type { LanguageChoice } from "./ConversationLanguageChip";
 
 /**
@@ -28,10 +29,10 @@ export function useConversationLanguage(conversationId: string | null | undefine
         });
         if (opts?.silent) return;
         toast.success(
-          choice.mode === "off" ? "Tradução desligada. Mostrando só o original" : "Tradução ligada para esta conversa"
+          choice.mode === "off" ? t`Tradução desligada. Mostrando só o original` : t`Tradução ligada para esta conversa`
         );
       } catch (e) {
-        toast.error(mutationErrorMessage(e, "Não foi possível trocar o idioma da conversa."));
+        toast.error(mutationErrorMessage(e, t`Não foi possível trocar o idioma da conversa.`));
       }
     },
     [conversationId, setLanguage]
@@ -48,9 +49,9 @@ export function useConversationLanguage(conversationId: string | null | undefine
           lang: teamLanguage,
           applyToContact: true,
         });
-        toast.success("Contato marcado para não traduzir");
+        toast.success(t`Contato marcado para não traduzir`);
       } catch (e) {
-        toast.error(mutationErrorMessage(e, "Não foi possível atualizar o contato."));
+        toast.error(mutationErrorMessage(e, t`Não foi possível atualizar o contato.`));
       }
     },
     [conversationId, setLanguage]

@@ -63,6 +63,7 @@ import {
 } from "./lib/groupChatCore";
 import { coalesceKeys, createNotification, GROUP_MENTION_WINDOW_MS } from "./lib/notify";
 import { notificationCopy } from "./lib/notificationCopy";
+import type { UiLocale } from "./lib/uiLocale";
 import { escalateFollowUpsOfConversation } from "./lib/followUpOps";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { deliveryRetryInfo } from "./lib/messageRetry";
@@ -3624,15 +3625,18 @@ export const internalReceiveGroupMessage = internalMutation({
     const config =
       args.mentions && args.mentions.length > 0 ? await ctx.db.get(args.channelConfigId) : null;
     if (mentionsUs(args.mentions, config?.bridgeLid, config?.bridgePhone) || alertKeyword) {
-      const mentionCopy = (count: number) =>
-        notificationCopy({
-          type: "group_mention",
-          groupName: group.subject,
-          senderName: args.senderName,
-          preview: args.content,
-          ...(alertKeyword ? { keyword: alertKeyword } : {}),
-          count,
-        });
+      const mentionCopy = (count: number, locale: UiLocale) =>
+        notificationCopy(
+          {
+            type: "group_mention",
+            groupName: group.subject,
+            senderName: args.senderName,
+            preview: args.content,
+            ...(alertKeyword ? { keyword: alertKeyword } : {}),
+            count,
+          },
+          { locale }
+        );
       const recipients = await membersWithPermission(
         ctx,
         args.organizationId,
@@ -3644,7 +3648,7 @@ export const internalReceiveGroupMessage = internalMutation({
           organizationId: args.organizationId,
           memberId: recipient._id,
           type: "group_mention",
-          ...mentionCopy(1),
+          copyFor: (locale) => mentionCopy(1, locale),
           conversationId: conversation._id,
           channel: conversation.channel,
           groupChatId: group._id,

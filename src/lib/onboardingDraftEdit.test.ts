@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { draftFixture } from "../test/onboardingDraftFixture";
 import {
-  DRAFT_CONFLICT_NOTICE,
+  draftConflictNotice,
   addKnowledge,
   checkReleaseReason,
   isDraftConflictMessage,
@@ -121,7 +121,7 @@ describe("saveDraftEdit (saveDraft com versão)", () => {
       mutate,
       errorMessage,
     });
-    expect(out).toEqual({ ok: false, reason: "stale", message: DRAFT_CONFLICT_NOTICE });
+    expect(out).toEqual({ ok: false, reason: "stale", message: draftConflictNotice() });
     expect(mutate).not.toHaveBeenCalled();
   });
 
@@ -133,7 +133,7 @@ describe("saveDraftEdit (saveDraft com versão)", () => {
       mutate: vi.fn().mockRejectedValue(new Error("O rascunho foi alterado em outro lugar. Recarregue e tente de novo.")),
       errorMessage,
     });
-    expect(out).toMatchObject({ ok: false, reason: "conflict", message: DRAFT_CONFLICT_NOTICE });
+    expect(out).toMatchObject({ ok: false, reason: "conflict", message: draftConflictNotice() });
     expect(isDraftConflictMessage("O rascunho foi alterado em outro lugar.")).toBe(true);
   });
 

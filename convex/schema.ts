@@ -2,6 +2,7 @@ import { defineSchema, defineTable } from "convex/server";
 import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { uiThemeValidator } from "./lib/uiTheme";
+import { uiLocaleValidator } from "./lib/uiLocale";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
@@ -1004,6 +1005,7 @@ const applicationTables = {
     mustChangePassword: v.optional(v.boolean()),
     // Tema de interface da pessoa (fv2-14); replicado nas associações humanas.
     uiTheme: v.optional(uiThemeValidator),
+    uiLocale: v.optional(uiLocaleValidator),
     invitedBy: v.optional(v.id("teamMembers")),
     // Vínculo com a org. `status` é PRESENÇA (active/busy); a remoção grava
     // `removedAt` e corta o acesso (lib/auth.ts → isMembershipRevoked). O

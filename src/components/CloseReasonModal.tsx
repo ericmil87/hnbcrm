@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
@@ -35,7 +37,7 @@ export function CloseReasonModal({
 
     // Validate: lost requires a reason
     if (!isWon && !reason.trim()) {
-      toast.error("Motivo é obrigatório para leads perdidos");
+      toast.error(t`Motivo é obrigatório para leads perdidos`);
       return;
     }
 
@@ -50,9 +52,9 @@ export function CloseReasonModal({
       });
       trackAfter(moved, "lead_stage_moved", { via: "close_dialog" });
       await toast.promise(moved, {
-        loading: isWon ? "Fechando como ganho…" : "Fechando como perdido…",
-        success: isWon ? "Lead fechado como ganho" : "Lead fechado como perdido",
-        error: "Não foi possível fechar o lead.",
+        loading: isWon ? t`Fechando como ganho…` : t`Fechando como perdido…`,
+        success: isWon ? t`Lead fechado como ganho` : t`Lead fechado como perdido`,
+        error: t`Não foi possível fechar o lead.`,
       }).unwrap();
 
       onClose();
@@ -73,12 +75,12 @@ export function CloseReasonModal({
     <Modal
       open={open}
       onClose={handleCancel}
-      title={isWon ? "Fechando como Ganho" : "Fechando como Perdido"}
+      title={isWon ? t`Fechando como Ganho` : t`Fechando como Perdido`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Motivo {!isWon && <span className="text-semantic-error">*</span>}
+            <Trans>Motivo</Trans> {!isWon && <span className="text-semantic-error">*</span>}
           </label>
           <input
             type="text"
@@ -86,8 +88,8 @@ export function CloseReasonModal({
             onChange={(e) => setReason(e.target.value)}
             placeholder={
               isWon
-                ? "Motivo da vitória (opcional)"
-                : "Motivo da perda (obrigatório)"
+                ? t`Motivo da vitória (opcional)`
+                : t`Motivo da perda (obrigatório)`
             }
             className="w-full px-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 placeholder:text-text-muted"
             style={{ fontSize: "16px" }}
@@ -97,7 +99,7 @@ export function CloseReasonModal({
 
         <div>
           <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            Valor Final
+            <Trans>Valor Final</Trans>
           </label>
           <div className="relative">
             <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary text-sm">
@@ -124,7 +126,7 @@ export function CloseReasonModal({
             className="flex-1"
             disabled={isSubmitting}
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -133,7 +135,7 @@ export function CloseReasonModal({
             className="flex-1"
             disabled={isSubmitting}
           >
-            Confirmar
+            <Trans>Confirmar</Trans>
           </Button>
         </div>
       </form>

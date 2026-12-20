@@ -13,6 +13,9 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { ApiKeyRevealModal } from "@/components/ui/ApiKeyRevealModal";
 import { Spinner } from "@/components/ui/Spinner";
 import { track } from "@/lib/analytics";
+import { t } from "@lingui/core/macro";
+import { formatLocale } from "@/i18n/formatLocale";
+import { Trans } from "@lingui/react/macro";
 import { ApiKeyCreateForm, type ApiKeyFormMember, type ApiKeyFormValues } from "./ApiKeyCreateForm";
 import { memberPermissions } from "../../../../convex/lib/apiKeyModel";
 
@@ -78,7 +81,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
       track("api_key_created");
       saved();
     } catch (error) {
-      toast.error(apiKeyErrorMessage(error, "Não foi possível criar a chave de integração."));
+      toast.error(apiKeyErrorMessage(error, t`Não foi possível criar a chave de integração.`));
     } finally {
       setSubmitting(false);
     }
@@ -90,19 +93,19 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         apiKeyId: apiKeyId as Id<"apiKeys">,
         organizationId,
       });
-      toast.success("Chave revogada");
+      toast.success(t`Chave revogada`);
       cancelDelete();
     } catch (error) {
-      toast.error(apiKeyErrorMessage(error, "Não foi possível revogar a chave."));
+      toast.error(apiKeyErrorMessage(error, t`Não foi possível revogar a chave.`));
     }
   };
 
   return (
     <Card>
       <div className="flex items-center justify-between mb-4">
-        <h3 className="text-lg font-semibold text-text-primary">Chaves de integração</h3>
+        <h3 className="text-lg font-semibold text-text-primary"><Trans>Chaves de integração</Trans></h3>
         <Button onClick={() => openForm()}>
-          Criar chave
+          <Trans>Criar chave</Trans>
         </Button>
       </div>
 
@@ -114,44 +117,50 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
 
       {apiKeys && apiKeys.length > 0 ? (
         <div className="space-y-3">
-          {apiKeys.map((key: any) => (
+          {apiKeys.map((key: any) => {
+            const criadaPor = key.createdByName;
+            const criadaEm = new Date(key.createdAt).toLocaleDateString(formatLocale());
+            const ultimoUso = key.lastUsed ? new Date(key.lastUsed).toLocaleDateString(formatLocale()) : null;
+            const expiraEm = key.expiresAt ? new Date(key.expiresAt).toLocaleDateString(formatLocale()) : null;
+            return (
             <div key={key._id} className="flex flex-col sm:flex-row sm:items-center justify-between p-3 bg-surface-sunken rounded-lg gap-3">
               <div className="min-w-0 flex-1">
                 <h4 className="font-medium text-text-primary">{key.name}</h4>
                 <p className="text-sm text-text-secondary">
                   {key.teamMemberName && <span className="text-text-muted">{key.teamMemberName} &bull; </span>}
                   {key.createdByName && key.createdBy !== key.teamMemberId && (
-                    <span className="text-text-muted">Criada por {key.createdByName} &bull; </span>
+                    <span className="text-text-muted"><Trans>Criada por {criadaPor}</Trans> &bull; </span>
                   )}
-                  Criada em {new Date(key.createdAt).toLocaleDateString("pt-BR")}
-                  {key.lastUsed && ` \u2022 Último uso ${new Date(key.lastUsed).toLocaleDateString("pt-BR")}`}
-                  {key.expiresAt && ` \u2022 Expira ${new Date(key.expiresAt).toLocaleDateString("pt-BR")}`}
+                  <Trans>Criada em {criadaEm}</Trans>
+                  {ultimoUso && t` \u2022 Último uso ${ultimoUso}`}
+                  {expiraEm && t` \u2022 Expira ${expiraEm}`}
                 </p>
               </div>
               <div className="flex flex-wrap items-center justify-end gap-2 shrink-0">
-                {key.readOnly && <Badge variant="info">Somente leitura</Badge>}
+                {key.readOnly && <Badge variant="info"><Trans>Somente leitura</Trans></Badge>}
                 {actsAsOf(key) === "person" ? (
-                  <Badge variant="warning">Age como pessoa</Badge>
+                  <Badge variant="warning"><Trans>Age como pessoa</Trans></Badge>
                 ) : (
-                  <Badge>Agente</Badge>
+                  <Badge><Trans>Agente</Trans></Badge>
                 )}
                 <Badge variant={key.isActive ? "success" : "default"}>
-                  {key.isActive ? "Ativa" : "Revogada"}
+                  {key.isActive ? <Trans>Ativa</Trans> : <Trans>Revogada</Trans>}
                 </Badge>
                 {key.isActive && (
                   <button
                     onClick={() => askDelete(key._id)}
                     className="min-h-11 px-2 text-sm text-semantic-error hover:text-semantic-error/80"
                   >
-                    Revogar
+                    <Trans>Revogar</Trans>
                   </button>
                 )}
               </div>
             </div>
-          ))}
+            );
+          })}
         </div>
       ) : apiKeys ? (
-        <p className="text-text-secondary">Nenhuma chave de integração criada.</p>
+        <p className="text-text-secondary"><Trans>Nenhuma chave de integração criada.</Trans></p>
       ) : null}
 
       <ConfirmDialog
@@ -160,16 +169,16 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
         onConfirm={() => {
           if (confirmRevokeId) handleRevoke(confirmRevokeId);
         }}
-        title="Revogar chave de integração"
-        description="Tem certeza que deseja revogar esta chave? Todas as integrações que a utilizam pararão de funcionar imediatamente."
-        confirmLabel="Revogar"
+        title={t`Revogar chave de integração`}
+        description={t`Tem certeza que deseja revogar esta chave? Todas as integrações que a utilizam pararão de funcionar imediatamente.`}
+        confirmLabel={t`Revogar`}
         variant="danger"
       />
 
       <Modal
         open={showCreateApiKey}
         onClose={() => cancel()}
-        title="Criar chave de integração"
+        title={t`Criar chave de integração`}
       >
         <ApiKeyCreateForm
           members={members}

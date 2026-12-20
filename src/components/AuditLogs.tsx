@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { useState, useMemo } from "react";
@@ -38,6 +40,10 @@ import {
   groupLogsByDate,
 } from "@/lib/auditUtils";
 
+function contarEventos(n: number) {
+  return n === 1 ? tr`${n} evento` : tr`${n} eventos`;
+}
+
 export function AuditLogs() {
   usePageTitle(VOCAB.audit.title);
   const { organizationId } = useOutletContext<AppOutletContext>();
@@ -69,6 +75,7 @@ export function AuditLogs() {
   // UI state
   const [cursorStack, setCursorStack] = useState<(string | null)[]>([null]);
   const currentPage = cursorStack.length - 1;
+  const paginaAtual = currentPage + 1;
 
   // Reset pagination helper
   const resetPagination = () => {
@@ -145,14 +152,15 @@ export function AuditLogs() {
 
     if (selectedSeverity !== "all") {
       const severityLabels: Record<string, string> = {
-        low: "Baixa",
-        medium: "Média",
-        high: "Alta",
-        critical: "Crítica",
+        low: tr`Baixa`,
+        medium: tr`Média`,
+        high: tr`Alta`,
+        critical: tr`Crítica`,
       };
+      const severidade = severityLabels[selectedSeverity];
       result.push({
         key: "severity",
-        label: `Severidade: ${severityLabels[selectedSeverity]}`,
+        label: tr`Severidade: ${severidade}`,
       });
     }
 
@@ -160,31 +168,31 @@ export function AuditLogs() {
       const entityLabel =
         filters?.entityTypes.find((t) => t.value === selectedEntityType)
           ?.label || selectedEntityType;
-      result.push({ key: "entityType", label: `Tipo: ${entityLabel}` });
+      result.push({ key: "entityType", label: tr`Tipo: ${entityLabel}` });
     }
 
     if (selectedAction !== "all") {
       const actionLabel =
         filters?.actions.find((a) => a.value === selectedAction)?.label ||
         selectedAction;
-      result.push({ key: "action", label: `Ação: ${actionLabel}` });
+      result.push({ key: "action", label: tr`Ação: ${actionLabel}` });
     }
 
     if (selectedActorId !== "all") {
       const actorName =
         filters?.actors.find((a) => a.id === selectedActorId)?.name ||
-        "Desconhecido";
-      result.push({ key: "actorId", label: `Ator: ${actorName}` });
+        tr`Desconhecido`;
+      result.push({ key: "actorId", label: tr`Ator: ${actorName}` });
     }
 
     if (startDate || endDate) {
       const start = startDate
         ? formatDate(new Date(startDate + "T00:00:00").getTime())
-        : "início";
+        : tr`início`;
       const end = endDate
         ? formatDate(new Date(endDate + "T00:00:00").getTime())
-        : "agora";
-      result.push({ key: "date", label: `Período: ${start} até ${end}` });
+        : tr`agora`;
+      result.push({ key: "date", label: tr`Período: ${start} até ${end}` });
     }
 
     return result;
@@ -245,9 +253,10 @@ export function AuditLogs() {
 
   const handleExportCsv = () => {
     if (!auditLogs || auditLogs.logs.length === 0) {
-      toast.error("Nenhum dado para exportar.");
+      toast.error(tr`Nenhum dado para exportar.`);
       return;
     }
+    /* eslint-disable lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */
     const headers = [
       "Data/Hora",
       "Ação",
@@ -258,6 +267,7 @@ export function AuditLogs() {
       "Tipo Ator",
       "Descrição",
     ];
+    /* eslint-enable lingui/no-unlocalized-strings */
     const rows = auditLogs.logs.map((log) => {
       const desc = log.description || buildClientDescription(log);
       return [
@@ -285,7 +295,7 @@ export function AuditLogs() {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-20">
         <Shield size={48} className="text-text-muted" />
-        <p className="text-text-secondary text-sm">Você não tem permissão para ver o histórico de alterações.</p>
+        <p className="text-text-secondary text-sm"><Trans>Você não tem permissão para ver o histórico de alterações.</Trans></p>
       </div>
     );
   }
@@ -303,13 +313,13 @@ export function AuditLogs() {
               {VOCAB.audit.title}
             </h2>
             <p className="text-sm text-text-secondary">
-              Veja quem fez o quê na sua organização
+              <Trans>Veja quem fez o quê na sua organização</Trans>
             </p>
           </div>
         </div>
         <Button variant="secondary" onClick={handleExportCsv}>
           <Download size={16} />
-          Exportar CSV
+          <Trans>Exportar CSV</Trans>
         </Button>
       </div>
 
@@ -331,14 +341,14 @@ export function AuditLogs() {
                   )}
                 >
                   {preset === "all"
-                    ? "Todo período"
+                    ? <Trans>Todo período</Trans>
                     : preset === "24h"
-                    ? "Últimas 24h"
+                    ? <Trans>Últimas 24h</Trans>
                     : preset === "7d"
-                    ? "7 dias"
+                    ? <Trans>7 dias</Trans>
                     : preset === "30d"
-                    ? "30 dias"
-                    : "Personalizado"}
+                    ? <Trans>30 dias</Trans>
+                    : <Trans>Personalizado</Trans>}
                 </button>
               ))}
             </div>
@@ -354,7 +364,7 @@ export function AuditLogs() {
                   className="bg-surface-raised border border-border-strong text-text-primary rounded-field px-3 py-2 text-sm max-w-[150px] focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
                   style={{ fontSize: "16px" }}
                 />
-                <span className="text-text-muted text-sm">até</span>
+                <span className="text-text-muted text-sm"><Trans>até</Trans></span>
                 <input
                   type="date"
                   value={endDate}
@@ -381,10 +391,10 @@ export function AuditLogs() {
               className="bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               style={{ fontSize: "16px" }}
             >
-              <option value="all">Todos os atores</option>
+              <option value="all"><Trans>Todos os atores</Trans></option>
               {filters?.actors.map((a) => (
                 <option key={a.id} value={a.id}>
-                  {a.name} ({a.type === "ai" ? "IA" : "Humano"})
+                  {a.name} ({a.type === "ai" ? tr`IA` : tr`Humano`})
                 </option>
               ))}
             </select>
@@ -399,7 +409,7 @@ export function AuditLogs() {
               className="bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               style={{ fontSize: "16px" }}
             >
-              <option value="all">Todas as ações</option>
+              <option value="all"><Trans>Todas as ações</Trans></option>
               {filters?.actions.map((a) => (
                 <option key={a.value} value={a.value}>
                   {a.label}
@@ -417,7 +427,7 @@ export function AuditLogs() {
               className="bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               style={{ fontSize: "16px" }}
             >
-              <option value="all">Todos os tipos</option>
+              <option value="all"><Trans>Todos os tipos</Trans></option>
               {filters?.entityTypes.map((t) => (
                 <option key={t.value} value={t.value}>
                   {t.label}
@@ -435,11 +445,11 @@ export function AuditLogs() {
               className="bg-surface-raised border border-border-strong text-text-primary rounded-field px-3.5 py-2.5 text-sm focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
               style={{ fontSize: "16px" }}
             >
-              <option value="all">Todas as severidades</option>
-              <option value="low">Baixa</option>
-              <option value="medium">Média</option>
-              <option value="high">Alta</option>
-              <option value="critical">Crítica</option>
+              <option value="all"><Trans>Todas as severidades</Trans></option>
+              <option value="low"><Trans>Baixa</Trans></option>
+              <option value="medium"><Trans>Média</Trans></option>
+              <option value="high"><Trans>Alta</Trans></option>
+              <option value="critical"><Trans>Crítica</Trans></option>
             </select>
           </div>
 
@@ -464,7 +474,7 @@ export function AuditLogs() {
                 onClick={clearAllFilters}
                 className="text-xs text-text-muted hover:text-text-primary ml-1"
               >
-                Limpar tudo
+                <Trans>Limpar tudo</Trans>
               </button>
             </div>
           )}
@@ -497,13 +507,13 @@ export function AuditLogs() {
         {auditLogs && auditLogs.logs.length === 0 && (
           <EmptyState
             icon={activeFilters.length > 0 ? Search : Shield}
-            title={activeFilters.length > 0 ? "Nenhuma alteração encontrada" : VOCAB.audit.empty.title}
+            title={activeFilters.length > 0 ? tr`Nenhuma alteração encontrada` : VOCAB.audit.empty.title}
             description={
               activeFilters.length > 0
-                ? "Tente ajustar os filtros ou ampliar o período."
+                ? tr`Tente ajustar os filtros ou ampliar o período.`
                 : VOCAB.audit.empty.hint
             }
-            action={activeFilters.length > 0 ? { label: "Limpar filtros", onClick: clearAllFilters } : undefined}
+            action={activeFilters.length > 0 ? { label: tr`Limpar filtros`, onClick: clearAllFilters } : undefined}
           />
         )}
 
@@ -519,8 +529,7 @@ export function AuditLogs() {
                     </span>
                     <div className="flex-1 h-px bg-border" />
                     <span className="text-xs text-text-muted">
-                      {group.logs.length}{" "}
-                      {group.logs.length === 1 ? "evento" : "eventos"}
+                      {contarEventos(group.logs.length)}
                     </span>
                   </div>
 
@@ -602,12 +611,12 @@ export function AuditLogs() {
                                 <span className="text-xs text-text-muted">·</span>
                                 <span className="text-xs text-text-muted">
                                   {log.actorType === "ai"
-                                    ? "IA"
+                                    ? <Trans>IA</Trans>
                                     : log.actorType === "api"
-                                    ? "API"
+                                    ? <Trans>API</Trans>
                                     : log.actorType === "system"
-                                    ? "Sistema"
-                                    : "Humano"}
+                                    ? <Trans>Sistema</Trans>
+                                    : <Trans>Humano</Trans>}
                                 </span>
                               </div>
                             </div>
@@ -654,13 +663,13 @@ export function AuditLogs() {
                                     {/* Header */}
                                     <div className="grid grid-cols-1 sm:grid-cols-3 bg-surface-sunken">
                                       <div className="px-3 py-2 text-xs font-medium text-text-muted">
-                                        Campo
+                                        <Trans>Campo</Trans>
                                       </div>
                                       <div className="px-3 py-2 text-xs font-medium text-semantic-error/70 hidden sm:block">
-                                        Antes
+                                        <Trans>Antes</Trans>
                                       </div>
                                       <div className="px-3 py-2 text-xs font-medium text-semantic-success/70 hidden sm:block">
-                                        Depois
+                                        <Trans>Depois</Trans>
                                       </div>
                                     </div>
                                     {/* Rows */}
@@ -735,7 +744,7 @@ export function AuditLogs() {
             {/* Pagination */}
             <div className="flex items-center justify-between py-3 px-4 border-t border-border">
               <span className="text-xs text-text-muted">
-                Página {currentPage + 1}
+                <Trans>Página {paginaAtual}</Trans>
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -745,7 +754,7 @@ export function AuditLogs() {
                   onClick={handlePrevPage}
                 >
                   <ChevronLeft size={16} />
-                  Anterior
+                  <Trans>Anterior</Trans>
                 </Button>
                 <Button
                   variant="secondary"
@@ -753,7 +762,7 @@ export function AuditLogs() {
                   disabled={!auditLogs.hasMore}
                   onClick={handleNextPage}
                 >
-                  Próximo
+                  <Trans>Próximo</Trans>
                   <ChevronRight size={16} />
                 </Button>
               </div>

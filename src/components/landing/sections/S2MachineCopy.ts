@@ -2,35 +2,35 @@
  * Textos e passos da cena S2 (A máquina funcionando), literais da copy aprovada.
  * O preço da cena é o do serviço fictício do cliente fictício, não do HNBCRM.
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import type { SceneStep } from "../kit";
 
-export const MACHINE_EYEBROW = "Veja acontecendo";
-export const MACHINE_TITLE = "A máquina funcionando, às 23h14";
-export const MACHINE_SUBTITLE =
-  "Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.";
-export const MACHINE_CAPTION =
-  "Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.";
-export const MACHINE_LABEL = "Cena ilustrativa: a máquina funcionando";
-export const MACHINE_DESCRIPTION =
-  "Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.";
+export const machineEyebrow = () => t`Veja acontecendo`;
+export const machineTitle = () => t`A máquina funcionando, às 23h14`;
+export const machineSubtitle = () => t`Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa.`;
+export const machineCaption = () =>
+  t`Cena ilustrativa, com o Atendente no modo automático. Ele começa em modo sugestão, e você libera o automático quando quiser.`;
+export const machineLabel = () => t`Cena ilustrativa: a máquina funcionando`;
+export const machineDescription = () => t`Cena ilustrativa: às 23h14 uma cliente manda áudio perguntando horário e preço. A IA transcreve, responde, e o lead passa de Novo para Agendado no Funil. A dona recebe um aviso no celular, assume a conversa e manda o Pix. O Copiloto resume os leads quentes do dia.`;
 
-export const MACHINE_PANELS = [
-  { id: "conversa", title: "Conversa", badge: "WhatsApp" },
-  { id: "funil", title: "Funil", badge: "Atualiza sozinho" },
-  { id: "voce", title: "Você", badge: "No celular" },
-] as const;
+export const MACHINE_PANELS = defineCopy(() => [
+  { id: "conversa", title: t`Conversa`, badge: "WhatsApp" },
+  { id: "funil", title: t`Funil`, badge: t`Atualiza sozinho` },
+  { id: "voce", title: t`Você`, badge: t`No celular` },
+] as const);
 
-export const MACHINE_FUNNEL_COLUMNS = [
-  { id: "novo", title: "Novo" },
-  { id: "interessado", title: "Interessado" },
-  { id: "agendado", title: "Agendado" },
-] as const;
+export const MACHINE_FUNNEL_COLUMNS = defineCopy(() => [
+  { id: "novo", title: t`Novo` },
+  { id: "interessado", title: t`Interessado` },
+  { id: "agendado", title: t`Agendado` },
+] as const);
 
 /** Leads parados no Funil (os mesmos que o Copiloto cita no resumo). Aparecem a partir de `md`. */
-export const MACHINE_FUNNEL_CARDS = [
-  { id: "ingrid", title: "Ingrid", subtitle: "voltou a falar", stageId: "novo" },
-  { id: "paulo", title: "Paulo", subtitle: "valor do pacote", stageId: "interessado" },
-] as const;
+export const MACHINE_FUNNEL_CARDS = defineCopy(() => [
+  { id: "ingrid", title: "Ingrid", subtitle: t`voltou a falar`, stageId: "novo" },
+  { id: "paulo", title: "Paulo", subtitle: t`valor do pacote`, stageId: "interessado" },
+] as const);
 
 /**
  * ~24 s por volta. `saida` é o último passo: com movimento a cena esmaece e
@@ -54,42 +54,41 @@ export const MACHINE_STEPS: readonly SceneStep[] = [
 ];
 
 /** Capítulos da história (indicador no cabeçalho da cena); `from` = passo em que o capítulo começa. */
-export const MACHINE_CHAPTERS = [
-  { id: "cliente", label: "Cliente chama", from: "audio" },
-  { id: "ia", label: "IA responde", from: "digitando" },
-  { id: "funil", label: "Funil anda", from: "agendado" },
-  { id: "voce", label: "Você entra", from: "aviso" },
-] as const;
+export const MACHINE_CHAPTERS = defineCopy(() => [
+  { id: "cliente", label: t`Cliente chama`, from: "audio" },
+  { id: "ia", label: t`IA responde`, from: "digitando" },
+  { id: "funil", label: t`Funil anda`, from: "agendado" },
+  { id: "voce", label: t`Você entra`, from: "aviso" },
+] as const);
 
-export const MACHINE_BADGE = "Cena ilustrativa";
+export const machineBadge = () => t`Cena ilustrativa`;
 
-export const MACHINE_TRANSCRIPT = "Oi, vocês têm horário no sábado? Queria saber o valor da limpeza de pele.";
+export const machineTranscript = () => t`Oi, vocês têm horário no sábado? Queria saber o valor da limpeza de pele.`;
 
 /** Falas e rótulos da cena (nomes fictícios; o preço é do serviço fictício da cliente). */
-export const MACHINE_TEXT = {
+export const MACHINE_TEXT = defineCopy(() => ({
   customerName: "Marina",
-  dateSeparator: "Hoje",
+  dateSeparator: t`Hoje`,
   audioDuration: "0:14",
-  aiLabel: "Atendente IA",
-  aiPrice:
-    "Oi, Marina! Sábado temos às 9h e às 10h30. A limpeza de pele sai por R$ 180. Qual horário você prefere?",
-  customerOk: "Fechado, 10h30!",
-  aiOk: "Anotei 10h30. A equipe confirma com você amanhã cedo.",
+  aiLabel: t`Atendente IA`,
+  aiPrice: t`Oi, Marina! Sábado temos às 9h e às 10h30. A limpeza de pele sai por R$ 180. Qual horário você prefere?`,
+  customerOk: t`Fechado, 10h30!`,
+  aiOk: t`Anotei 10h30. A equipe confirma com você amanhã cedo.`,
   funnelCardTitle: "Marina",
-  funnelCardSubtitle: "limpeza de pele",
-  notificationTitle: "Marina quer fechar. Assumir?",
-  notificationLater: "Depois",
-  notificationTake: "Assumir",
-  takeoverLine: "Você assumiu a conversa. A IA pausou.",
+  funnelCardSubtitle: t`limpeza de pele`,
+  notificationTitle: t`Marina quer fechar. Assumir?`,
+  notificationLater: t`Depois`,
+  notificationTake: t`Assumir`,
+  takeoverLine: t`Você assumiu a conversa. A IA pausou.`,
   teamLabel: "Ana",
-  teamMessage: "Oi, Marina! Aqui é a Ana. Vou te passar o Pix do sinal.",
-  copilotTitle: "Copiloto",
-  copilotSubtitle: "resumo de hoje",
+  teamMessage: t`Oi, Marina! Aqui é a Ana. Vou te passar o Pix do sinal.`,
+  copilotTitle: t`Copiloto`,
+  copilotSubtitle: t`resumo de hoje`,
   phoneClock: "23:14",
-  phoneLabel: "Seu celular",
-  restTitle: "Tudo em dia",
-  restBody: "A IA está atendendo",
-  restStatus: "Atendente IA no automático",
-  copilotHeadline: "3 leads quentes hoje",
-  copilotLeads: ["Marina · pronta para fechar", "Paulo · pediu valor do pacote", "Ingrid · voltou a falar hoje"],
-} as const;
+  phoneLabel: t`Seu celular`,
+  restTitle: t`Tudo em dia`,
+  restBody: t`A IA está atendendo`,
+  restStatus: t`Atendente IA no automático`,
+  copilotHeadline: t`3 leads quentes hoje`,
+  copilotLeads: [t`Marina · pronta para fechar`, t`Paulo · pediu valor do pacote`, t`Ingrid · voltou a falar hoje`],
+} as const));

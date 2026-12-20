@@ -16,6 +16,8 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { internal } from "../_generated/api";
 import { createNotification, type NotificationType } from "./notify";
 import { notificationCopy, type NotificationCopy } from "./notificationCopy";
+import { dictionaryFor } from "./notificationDict";
+import { memberUiLocale, type UiLocale } from "./uiLocale";
 import { isMembershipRevoked } from "./auth";
 import { hasPermission, resolvePermissions, type Role } from "./permissions";
 import { attendancePeriodStart, resolveEntitlements, usageCrossings } from "./entitlements";
@@ -92,7 +94,8 @@ export function hasPaidPlanDoc(org: Doc<"organizations"> | null): org is Doc<"or
   return !!org?.billing && org.billing.status !== "legacy" && !!org.billing.plan;
 }
 
-function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCopy {
+function billingCopy(type: BillingNoticeType, d: BillingNoticeData, locale?: UiLocale): NotificationCopy {
+  const lang = { locale };
   switch (type) {
     case "plan_usage_warning":
       return notificationCopy({
@@ -100,23 +103,23 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
         meter: d.meter ?? "ai",
         pct: d.pct ?? 80,
         month: d.month ?? "",
-      });
+      }, lang);
     case "plan_usage_reached":
-      return notificationCopy({ type, meter: d.meter ?? "ai", overageEnabled: d.overageEnabled === true });
+      return notificationCopy({ type, meter: d.meter ?? "ai", overageEnabled: d.overageEnabled === true }, lang);
     case "plan_overage_cap_reached":
-      return notificationCopy({ type, capBrl: formatBrl((d.capBrlCents ?? 0) / 100) });
+      return notificationCopy({ type, capBrl: formatBrl((d.capBrlCents ?? 0) / 100) }, lang);
     case "trial_ending":
-      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "", ...(d.reason === "card_pending" ? { cardPending: true } : {}) });
+      return notificationCopy({ type, daysLeft: d.daysLeft ?? 1, endsAt: d.endsAt ?? "", ...(d.reason === "card_pending" ? { cardPending: true } : {}) }, lang);
     case "plan_read_only":
-      return notificationCopy({ type, reason: d.reason === "trial_ended" || d.reason === "manual" ? d.reason : undefined, endsAt: d.endsAt });
+      return notificationCopy({ type, reason: d.reason === "trial_ended" || d.reason === "manual" ? d.reason : undefined, endsAt: d.endsAt }, lang);
     case "plan_payment_overdue":
       return notificationCopy({
         type,
         dueDate: d.dueDate,
         ...(d.reason === "card_refused" ? { cardRefused: true, amountBrl: d.amountBrl, ...(d.endsAt ? { worksUntil: d.endsAt } : {}) } : {}),
-      });
+      }, lang);
     case "plan_payment_received":
-      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl, ...(d.cardSwitch ? { cardSwitch: true } : {}) });
+      return notificationCopy({ type, planLabel: d.planLabel, amountBrl: d.amountBrl, ...(d.cardSwitch ? { cardSwitch: true } : {}) }, lang);
     case "plan_charge_upcoming":
       return notificationCopy({
         type,
@@ -124,17 +127,17 @@ function copyFor(type: BillingNoticeType, d: BillingNoticeData): NotificationCop
         amountBrl: d.amountBrl,
         dueDate: d.dueDate,
         paymentMethod: d.paymentMethod,
-      });
+      }, lang);
     case "plan_changed":
-      return notificationCopy({ type, planLabel: d.planLabel ?? "novo" });
+      return notificationCopy({ type, planLabel: d.planLabel ?? dictionaryFor(locale).fallback.newPlan }, lang);
     case "plan_change_scheduled":
-      return notificationCopy({ type, planLabel: d.planLabel ?? "novo", effectiveAt: d.effectiveAt ?? "" });
+      return notificationCopy({ type, planLabel: d.planLabel ?? dictionaryFor(locale).fallback.newPlan, effectiveAt: d.effectiveAt ?? "" }, lang);
     case "plan_cancel_scheduled":
-      return notificationCopy({ type, endsAt: d.endsAt ?? "" });
+      return notificationCopy({ type, endsAt: d.endsAt ?? "" }, lang);
     case "plan_canceled":
-      return notificationCopy({ type });
+      return notificationCopy({ type }, lang);
     case "plan_refunded":
-      return notificationCopy({ type, amountBrl: d.amountBrl, duplicate: d.duplicate });
+      return notificationCopy({ type, amountBrl: d.amountBrl, duplicate: d.duplicate }, lang);
   }
 }
 
@@ -149,7 +152,8 @@ export async function notifyBillingAdmins(
 ): Promise<number> {
   const org = await ctx.db.get(args.organizationId);
   if (!hasPaidPlanDoc(org) || org.billing?.quiet === true) return 0;
-  const copy = copyFor(args.type, args.data);
+  // `copy` (português) alimenta o audit; sino e e-mail saem no idioma de cada administrador.
+  const copy = billingCopy(args.type, args.data);
   const severity = args.type === "plan_usage_warning" || args.type === "trial_ending" ? "medium" : "high";
   let notified = 0;
   for (const admin of await spendAlertRecipients(ctx, args.organizationId)) {
@@ -162,7 +166,7 @@ export async function notifyBillingAdmins(
       organizationId: args.organizationId,
       memberId: admin._id,
       type: args.type as NotificationType,
-      ...copy,
+      copyFor: (locale) => billingCopy(args.type, args.data, locale),
       data: { ...args.data },
       coalesce: { key: args.dedupeKey },
     });
@@ -170,6 +174,7 @@ export async function notifyBillingAdmins(
     // E-mail pela classe do tipo (`planAlert` uso, `billingNotices` desativavel, `billingCritical`
     // obrigatorio). Tipos de cobranca sao acionaveis: o sino sempre registra, entao `id` existe.
     if (id) {
+      const adminCopy = billingCopy(args.type, args.data, memberUiLocale(admin));
       await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
         organizationId: args.organizationId,
         recipientMemberId: admin._id,
@@ -177,8 +182,8 @@ export async function notifyBillingAdmins(
         templateData: {
           type: args.type,
           orgName: org.name,
-          title: copy.title,
-          body: copy.body,
+          title: adminCopy.title,
+          body: adminCopy.body,
           ctaUrl: `${appUrl()}/app/configuracoes?secao=billing`,
           ...(args.data.amountBrl ? { amountBrl: args.data.amountBrl } : {}),
           ...(args.data.dueDate ? { dueDate: args.data.dueDate } : {}),

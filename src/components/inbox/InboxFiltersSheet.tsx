@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Users } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Modal } from "@/components/ui/Modal";
@@ -45,15 +47,15 @@ export function InboxFiltersSheet({
   accountLabelFor = accountFullLabel,
 }: InboxFiltersSheetProps) {
   return (
-    <Modal open={open} onClose={onClose} title="Filtrar conversas">
+    <Modal open={open} onClose={onClose} title={t`Filtrar conversas`}>
       <div className="space-y-4">
         {showKindFilter && (
           <div className="space-y-1.5">
             <p className="text-sm font-medium text-text-primary" aria-hidden="true">
-              Tipo de conversa
+              <Trans>Tipo de conversa</Trans>
             </p>
             <SegmentedControl
-              ariaLabel="Tipo de conversa"
+              ariaLabel={t`Tipo de conversa`}
               value={kind}
               onValueChange={(v) => onKindChange(v as ConversationKindFilter)}
               options={KIND_FILTERS.map((f) => ({
@@ -66,28 +68,28 @@ export function InboxFiltersSheet({
         )}
         {channelChipVisible && (
           <Select
-            label="Canal"
+            label={t`Canal`}
             value={channel.channel ?? ""}
             onValueChange={(v) => onChannelChange({ channel: v || null, configId: null })}
             options={[
-              { value: "", label: "Todos os canais" },
+              { value: "", label: t`Todos os canais` },
               ...channelOptions.map((ch) => ({ value: ch, label: channelLabel(ch) })),
             ]}
           />
         )}
         {accountChoices.length > 0 && (
           <Select
-            label="Conta"
+            label={t`Conta`}
             value={channel.configId ?? ""}
             onValueChange={(v) => onChannelChange({ channel: channel.channel, configId: v || null })}
             options={[
-              { value: "", label: "Todas as contas" },
+              { value: "", label: t`Todas as contas` },
               ...accountChoices.map((a) => ({ value: a._id as string, label: accountLabelFor(a) })),
             ]}
           />
         )}
         <Button type="button" size="lg" className="w-full" onClick={onClose}>
-          Pronto
+          <Trans>Pronto</Trans>
         </Button>
       </div>
     </Modal>

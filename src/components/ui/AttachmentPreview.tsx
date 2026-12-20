@@ -1,5 +1,6 @@
 import { Download, FileText, Image, Music, File, X } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 
 interface AttachmentFile {
   _id: string;
@@ -24,8 +25,11 @@ function getFileIcon(mimeType: string) {
 }
 
 function formatSize(bytes: number): string {
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (bytes < 1024) return `${bytes} B`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
 }
 
@@ -45,6 +49,7 @@ export function AttachmentPreview({
     <div className={cn("flex flex-col gap-1.5 mt-1.5", className)}>
       {files.map((file) => {
         const Icon = getFileIcon(file.mimeType);
+        const nomeArquivo = file.name;
 
         if (isImage(file.mimeType) && file.url && !compact) {
           return (
@@ -74,7 +79,7 @@ export function AttachmentPreview({
                     href={file.url}
                     download={file.name}
                     className="p-0.5 text-text-muted hover:text-brand-500 transition-colors"
-                    aria-label={`Baixar ${file.name}`}
+                    aria-label={t`Baixar ${nomeArquivo}`}
                   >
                     <Download size={10} />
                   </a>
@@ -85,7 +90,7 @@ export function AttachmentPreview({
                   type="button"
                   onClick={() => onRemove(file._id)}
                   className="absolute top-1 right-1 p-0.5 rounded-full text-text-muted hover:text-semantic-error transition-colors opacity-0 group-hover:opacity-100"
-                  aria-label={`Remover ${file.name}`}
+                  aria-label={t`Remover ${nomeArquivo}`}
                 >
                   <X size={12} />
                 </button>
@@ -113,7 +118,7 @@ export function AttachmentPreview({
                 href={file.url}
                 download={file.name}
                 className="shrink-0 p-1 text-text-muted hover:text-brand-500 transition-colors"
-                aria-label={`Baixar ${file.name}`}
+                aria-label={t`Baixar ${nomeArquivo}`}
               >
                 <Download size={12} />
               </a>
@@ -123,7 +128,7 @@ export function AttachmentPreview({
                 type="button"
                 onClick={() => onRemove(file._id)}
                 className="shrink-0 p-0.5 text-text-muted hover:text-semantic-error transition-colors opacity-0 group-hover:opacity-100"
-                aria-label={`Remover ${file.name}`}
+                aria-label={t`Remover ${nomeArquivo}`}
               >
                 <X size={12} />
               </button>

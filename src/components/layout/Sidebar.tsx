@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
 import { Link, useLocation, useNavigate } from "react-router";
 import { CircleHelp, LogOut, Palette, ShieldCheck, Sparkles } from "lucide-react";
@@ -75,6 +77,7 @@ export function SidebarView({
   showAdmin = false,
   copilotKeys = copilotAriaShortcut(false),
 }: SidebarViewProps) {
+  const unreadLabel = unreadAriaLabel(helpBadge);
   const withTip = (label: string, node: React.ReactElement<{ "aria-describedby"?: string }>) =>
     collapsed ? (
       <Tooltip content={label} wrapperClassName="flex w-full">
@@ -92,7 +95,7 @@ export function SidebarView({
       </div>
 
       {/* Itens por grupo */}
-      <nav aria-label="Menu principal" className="flex-1 py-3 px-2 overflow-y-auto">
+      <nav aria-label={t`Menu principal`} className="flex-1 py-3 px-2 overflow-y-auto">
         {groups.map((group, index) => (
           <div
             key={group.id}
@@ -175,30 +178,30 @@ export function SidebarView({
             </button>
           )}
         {withTip(
-          `Organização: ${orgName}`,
+          t`Organização: ${orgName}`,
           <OrgSwitcherTrigger orgName={orgName} onClick={onOpenOrgSwitcher} news={orgNewsTotal} />
         )}
         {withTip(
-          "Aparência",
+          t`Aparência`,
           <button
             type="button"
             onClick={onOpenAppearance}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            aria-label="Aparência"
+            aria-label={t`Aparência`}
             aria-haspopup="dialog"
           >
             <Palette size={20} className="shrink-0" aria-hidden="true" />
-            <span className="hidden lg:block">Aparência</span>
+            <span className="hidden lg:block"><Trans>Aparência</Trans></span>
           </button>
         )}
         {onOpenHelp &&
           withTip(
-            "Ajuda",
+            t`Ajuda`,
             <button
               type="button"
               onClick={onOpenHelp}
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              aria-label={helpBadge > 0 ? `Ajuda, ${unreadAriaLabel(helpBadge)}` : "Ajuda"}
+              aria-label={helpBadge > 0 ? t`Ajuda, ${unreadLabel}` : t`Ajuda`}
               aria-haspopup="dialog"
             >
               <span className="relative shrink-0">
@@ -212,31 +215,31 @@ export function SidebarView({
                   </span>
                 )}
               </span>
-              <span className="hidden lg:block">Ajuda</span>
+              <span className="hidden lg:block"><Trans>Ajuda</Trans></span>
             </button>
           )}
         {showAdmin &&
           withTip(
-            "Administração",
+            t`Administração`,
             <Link
               to="/admin"
               className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-secondary hover:text-text-primary hover:bg-surface-overlay transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-              aria-label="Administração"
+              aria-label={t`Administração`}
             >
               <ShieldCheck size={20} className="shrink-0" aria-hidden="true" />
-              <span className="hidden lg:block">Administração</span>
+              <span className="hidden lg:block"><Trans>Administração</Trans></span>
             </Link>
           )}
         {withTip(
-          "Sair",
+          t`Sair`,
           <button
             type="button"
             onClick={onSignOut}
             className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium text-text-muted hover:text-semantic-error hover:bg-semantic-error/10 transition-colors min-h-[44px] focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            aria-label="Sair"
+            aria-label={t`Sair`}
           >
             <LogOut size={20} className="shrink-0" aria-hidden="true" />
-            <span className="hidden lg:block">Sair</span>
+            <span className="hidden lg:block"><Trans>Sair</Trans></span>
           </button>
         )}
       </div>

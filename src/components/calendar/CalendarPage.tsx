@@ -9,6 +9,7 @@ import { DndContext, DragOverlay, PointerSensor, TouchSensor, useSensor, useSens
 import { useMutation } from "convex/react";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Plus } from "lucide-react";
+import { t } from "@lingui/core/macro";
 import { useCalendarState } from "./useCalendarState";
 import { CalendarHeader } from "./CalendarHeader";
 import { MonthView } from "./MonthView";
@@ -138,7 +139,7 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
 
     // Prevent dragging tasks
     if (eventData._source === "task") {
-      toast.error("Tarefas não podem ser arrastadas no calendário. Edite na página de Tarefas.");
+      toast.error(t`Tarefas não podem ser arrastadas no calendário. Edite na página de Tarefas.`);
       return;
     }
 
@@ -159,9 +160,9 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
           eventId: eventId as Id<"calendarEvents">,
           newStartTime: newStart.getTime(),
         });
-        toast.success("Evento reagendado!");
+        toast.success(t`Evento reagendado!`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível reagendar o evento."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível reagendar o evento.`));
         console.error(error);
       }
       return;
@@ -185,9 +186,9 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
           eventId: eventId as Id<"calendarEvents">,
           newStartTime: newStart.getTime(),
         });
-        toast.success("Evento reagendado!");
+        toast.success(t`Evento reagendado!`);
       } catch (error) {
-        toast.error(mutationErrorMessage(error, "Não foi possível reagendar o evento."));
+        toast.error(mutationErrorMessage(error, t`Não foi possível reagendar o evento.`));
         console.error(error);
       }
     }
@@ -298,7 +299,7 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
         <button
           onClick={handleCreateEvent}
           className="md:hidden fixed bottom-20 right-4 z-30 w-14 h-14 rounded-full bg-brand-600 text-white shadow-lg flex items-center justify-center hover:bg-brand-700 active:scale-95 transition-all"
-          aria-label="Novo evento"
+          aria-label={t`Novo evento`}
         >
           <Plus size={24} />
         </button>

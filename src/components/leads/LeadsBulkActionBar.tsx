@@ -3,6 +3,8 @@ import { ArrowRightLeft, Archive, Plus, Tag, Trash2, UserPlus, UserX, X } from "
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Avatar } from "@/components/ui/Avatar";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Barra flutuante de ações em massa para a view de lista de leads. Aparece
 // quando `count > 0` (o pai decide se renderiza). Puramente apresentacional:
@@ -89,7 +91,7 @@ export function LeadsBulkActionBar({
     >
       <div className="flex w-full max-w-2xl flex-wrap items-center gap-1.5 rounded-2xl border border-border bg-surface-overlay p-2 shadow-elevated">
         <span className="whitespace-nowrap px-2 text-sm font-medium tabular-nums text-text-primary">
-          {count} selecionado{count === 1 ? "" : "s"}
+          {count === 1 ? t`${count} selecionado` : t`${count} selecionados`}
         </span>
 
         <div className="hidden h-6 w-px bg-border md:block" />
@@ -102,12 +104,12 @@ export function LeadsBulkActionBar({
             className={actionButtonClass(openPopover === "move")}
           >
             <ArrowRightLeft size={15} />
-            Mover
+            <Trans>Mover</Trans>
           </button>
           {openPopover === "move" && (
             <div className="absolute bottom-full left-0 z-50 mb-2 max-h-64 w-56 overflow-y-auto rounded-xl border border-border bg-surface-overlay py-1 shadow-elevated">
               {stages.length === 0 ? (
-                <p className="px-3 py-2 text-xs text-text-muted">Nenhuma etapa disponível</p>
+                <p className="px-3 py-2 text-xs text-text-muted"><Trans>Nenhuma etapa disponível</Trans></p>
               ) : (
                 stages.map((stage) => (
                   <button
@@ -139,7 +141,7 @@ export function LeadsBulkActionBar({
             className={actionButtonClass(openPopover === "assign")}
           >
             <UserPlus size={15} />
-            Atribuir
+            <Trans>Atribuir</Trans>
           </button>
           {openPopover === "assign" && (
             <div className="absolute bottom-full left-0 z-50 mb-2 max-h-64 w-56 overflow-y-auto rounded-xl border border-border bg-surface-overlay py-1 shadow-elevated">
@@ -152,7 +154,7 @@ export function LeadsBulkActionBar({
                 className="flex w-full items-center gap-2.5 px-3 py-2 text-left text-sm text-text-muted transition-colors hover:bg-surface-raised"
               >
                 <UserX size={14} />
-                Remover responsável
+                <Trans>Remover responsável</Trans>
               </button>
               {teamMembers.length > 0 && <div className="my-1 border-t border-border" />}
               {teamMembers.map((member) => (
@@ -181,7 +183,7 @@ export function LeadsBulkActionBar({
             className={actionButtonClass(openPopover === "tag")}
           >
             <Tag size={15} />
-            Etiquetar
+            <Trans>Etiquetar</Trans>
           </button>
           {openPopover === "tag" && (
             <div className="absolute bottom-full left-0 z-50 mb-2 w-64 rounded-xl border border-border bg-surface-overlay p-2.5 shadow-elevated">
@@ -196,11 +198,11 @@ export function LeadsBulkActionBar({
                   autoFocus
                   value={tagValue}
                   onChange={(e) => setTagValue(e.target.value)}
-                  placeholder="Nova etiqueta"
+                  placeholder={t`Nova etiqueta`}
                   className="h-9 flex-1 rounded-lg border border-border-strong bg-surface-sunken px-2.5 text-sm text-text-primary placeholder:text-text-muted focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500"
                   style={{ fontSize: "16px" }}
                 />
-                <Button type="submit" variant="primary" size="sm" disabled={!tagValue.trim()} aria-label="Adicionar etiqueta">
+                <Button type="submit" variant="primary" size="sm" disabled={!tagValue.trim()} aria-label={t`Adicionar etiqueta`}>
                   <Plus size={14} />
                 </Button>
               </form>
@@ -225,7 +227,7 @@ export function LeadsBulkActionBar({
               className={cn(actionButtonClass(false), "text-semantic-error hover:bg-semantic-error/10 hover:text-semantic-error")}
             >
               <Trash2 size={15} />
-              Excluir
+              <Trans>Excluir</Trans>
             </button>
           </>
         )}
@@ -234,7 +236,7 @@ export function LeadsBulkActionBar({
           <button
             type="button"
             onClick={onClear}
-            aria-label="Cancelar seleção"
+            aria-label={t`Cancelar seleção`}
             className="flex h-11 w-11 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-surface-raised hover:text-text-primary"
           >
             <X size={18} />

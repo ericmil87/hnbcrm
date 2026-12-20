@@ -8,6 +8,8 @@ import { useState } from "react";
 import { CalendarClock, Plus, X } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import type { PostDraft } from "./wizardState";
 import { schedulePayload } from "./wizardState";
 import {
@@ -35,6 +37,8 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
   const options = timezoneOptions(orgTimezone, draft.timezone);
   const schedule = schedulePayload(draft);
   const upcoming = nextRuns(schedule, now, 3);
+  const timesCount = draft.times.length;
+  const jitter = draft.jitterMinutes;
 
   const addTime = () => {
     if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(newTime)) return;
@@ -57,7 +61,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
     <div className="space-y-5">
       <div>
         <label className="mb-1.5 block text-[13px] font-medium text-text-secondary" htmlFor="post-tz">
-          Fuso horário
+          <Trans>Fuso horário</Trans>
         </label>
         <select
           id="post-tz"
@@ -75,7 +79,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
 
       <div>
         <h3 className="mb-2 text-sm font-medium text-text-primary">
-          Horários <span className="font-normal text-text-muted">({draft.times.length}/{MAX_TIMES})</span>
+          <Trans>Horários <span className="font-normal text-text-muted">({timesCount}/{MAX_TIMES})</span></Trans>
         </h3>
         <div className="flex flex-wrap gap-2">
           {draft.times.map((time) => (
@@ -86,7 +90,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
               {time}
               <button
                 type="button"
-                aria-label={`Remover ${time}`}
+                aria-label={tr`Remover ${time}`}
                 className="text-text-muted transition-colors hover:text-semantic-error"
                 onClick={() => setDraft((prev) => ({ ...prev, times: prev.times.filter((t) => t !== time) }))}
               >
@@ -95,7 +99,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
             </span>
           ))}
           {draft.times.length === 0 && (
-            <span className="text-sm text-semantic-error">Adicione pelo menos um horário</span>
+            <span className="text-sm text-semantic-error"><Trans>Adicione pelo menos um horário</Trans></span>
           )}
         </div>
         <div className="mt-2 flex items-center gap-2">
@@ -113,13 +117,13 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
             disabled={draft.times.length >= MAX_TIMES || draft.times.includes(newTime)}
           >
             <Plus size={14} />
-            Adicionar
+            <Trans>Adicionar</Trans>
           </Button>
         </div>
       </div>
 
       <div>
-        <h3 className="mb-2 text-sm font-medium text-text-primary">Dias da semana</h3>
+        <h3 className="mb-2 text-sm font-medium text-text-primary"><Trans>Dias da semana</Trans></h3>
         <div className="flex flex-wrap gap-1.5">
           {WEEKDAYS.map((day) => {
             const on = draft.days.includes(day.value);
@@ -154,14 +158,14 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
           ))}
         </div>
         {draft.days.length === 0 && (
-          <p className="mt-1.5 text-sm text-semantic-error">Escolha pelo menos um dia</p>
+          <p className="mt-1.5 text-sm text-semantic-error"><Trans>Escolha pelo menos um dia</Trans></p>
         )}
       </div>
 
       <div className="grid gap-3 sm:grid-cols-2">
         <div>
           <label className="mb-1.5 block text-[13px] font-medium text-text-secondary" htmlFor="post-start">
-            Começa em (opcional)
+            <Trans>Começa em (opcional)</Trans>
           </label>
           <input
             id="post-start"
@@ -173,7 +177,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
         </div>
         <div>
           <label className="mb-1.5 block text-[13px] font-medium text-text-secondary" htmlFor="post-end">
-            Termina em (opcional)
+            <Trans>Termina em (opcional)</Trans>
           </label>
           <input
             id="post-end"
@@ -187,7 +191,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
 
       <div>
         <label className="mb-1.5 block text-[13px] font-medium text-text-secondary" htmlFor="post-jitter">
-          Variação aleatória: até {draft.jitterMinutes} min depois do horário
+          <Trans>Variação aleatória: até {jitter} min depois do horário</Trans>
         </label>
         <input
           id="post-jitter"
@@ -200,8 +204,7 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
           className="w-full accent-brand-500"
         />
         <p className="mt-1 text-xs text-text-muted">
-          Postar 12:00:00 cravado todo dia parece robô. Alguns minutos de folga deixam a publicação
-          com cara de gente.
+          <Trans>Postar 12:00:00 cravado todo dia parece robô. Alguns minutos de folga deixam a publicação com cara de gente.</Trans>
         </p>
       </div>
 
@@ -212,21 +215,23 @@ export function StepSchedule({ draft, setDraft, orgTimezone, now }: StepSchedule
             <p className="text-sm text-text-primary">{scheduleSummary(schedule)}</p>
             {upcoming.length > 0 ? (
               <ul className="space-y-0.5 text-xs text-text-muted">
-                {upcoming.map((at, i) => (
-                  <li key={at} className="tabular-nums">
-                    {i === 0 ? "Próximo: " : "Depois: "}
-                    {formatDateTime(at, draft.timezone)}
-                  </li>
-                ))}
+                {upcoming.map((at, i) => {
+                  const when = formatDateTime(at, draft.timezone);
+                  return (
+                    <li key={at} className="tabular-nums">
+                      {i === 0 ? <Trans>Próximo: {when}</Trans> : <Trans>Depois: {when}</Trans>}
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="text-xs text-semantic-warning">
-                Essa agenda não tem nenhum horário futuro — revise as datas.
+                <Trans>Essa agenda não tem nenhum horário futuro — revise as datas.</Trans>
               </p>
             )}
             {draft.jitterMinutes > 0 && (
               <p className="text-caption text-text-muted">
-                Horários aproximados: a variação só é sorteada na hora, por publicação.
+                <Trans>Horários aproximados: a variação só é sorteada na hora, por publicação.</Trans>
               </p>
             )}
           </div>

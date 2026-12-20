@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { lazy, Suspense, useEffect } from "react";
 import { Link, useSearchParams } from "react-router";
 import { SEO } from "@/components/SEO";
@@ -33,7 +35,7 @@ export function DevKitPage() {
     const estado: ShowcaseState = (SHOWCASE_STATES as readonly string[]).includes(raw ?? "") ? (raw as ShowcaseState) : "inicio";
     return (
       <>
-        <SEO title="Onboarding (vitrine DEV)" noindex />
+        <SEO title={t`Onboarding (vitrine DEV)`} noindex />
         <Suspense fallback={null}>
           <OnboardingShowcase estado={estado} reducedMotion={reduced || undefined} />
         </Suspense>
@@ -43,21 +45,20 @@ export function DevKitPage() {
 
   return (
     <>
-      <SEO title="Kit de cena (DEV)" noindex />
+      <SEO title={t`Kit de cena (DEV)`} noindex />
       <div className="min-h-screen bg-surface-base text-text-primary">
         <header className="border-b border-border bg-surface-raised">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-2 px-4 py-2">
-            <Link to="/" className="inline-flex min-h-11 items-center" aria-label="Voltar ao início">
+            <Link to="/" className="inline-flex min-h-11 items-center" aria-label={t`Voltar ao início`}>
               <BrandLogo variant="responsive" size="md" decorative />
             </Link>
             <PublicThemeButton />
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">
-          <h1 className="font-display text-2xl font-bold">Kit de cena</h1>
+          <h1 className="font-display text-2xl font-bold"><Trans>Kit de cena</Trans></h1>
           <p className="mb-8 mt-1 text-sm text-text-secondary">
-            Só em desenvolvimento. Peças de `src/components/landing/kit/` com a copy aprovada.
-            {reduced ? " Movimento reduzido forçado." : ""}
+            {reduced ? <Trans>Só em desenvolvimento. Peças de `src/components/landing/kit/` com a copy aprovada. Movimento reduzido forçado.</Trans> : <Trans>Só em desenvolvimento. Peças de `src/components/landing/kit/` com a copy aprovada.</Trans>}
           </p>
           <KitShowcase reducedMotion={reduced || undefined} />
         </main>

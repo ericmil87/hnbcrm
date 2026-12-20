@@ -1,5 +1,6 @@
 import { ChevronRight, type LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import { t } from "@lingui/core/macro";
 
 export interface SettingsNavItem {
   id: string;
@@ -27,7 +28,7 @@ export interface SettingsNavViewProps {
 export function SettingsNavView({ groups, active, onSelect, variant = "sidebar" }: SettingsNavViewProps) {
   const isList = variant === "list";
   return (
-    <nav aria-label="Seções de configurações" className="space-y-5">
+    <nav aria-label={t`Seções de configurações`} className="space-y-5">
       {groups.map((group) => (
         <section key={group.id} aria-labelledby={`settings-group-${group.id}`}>
           <h2

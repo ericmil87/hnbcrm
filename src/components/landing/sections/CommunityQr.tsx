@@ -1,4 +1,5 @@
 import { QRCodeSVG } from "qrcode.react";
+import { t } from "@lingui/core/macro";
 import { QR_BG, QR_FG } from "../qrColors";
 
 interface CommunityQrProps {
@@ -22,7 +23,7 @@ export default function CommunityQr({ url }: CommunityQrProps) {
         fgColor={QR_FG}
         bgColor={QR_BG}
         role="img"
-        aria-label="QR code do grupo do WhatsApp"
+        aria-label={t`QR code do grupo do WhatsApp`}
         className="size-48"
       />
     </div>

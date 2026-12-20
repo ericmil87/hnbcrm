@@ -14,6 +14,7 @@ import { ROADMAP_STEPS } from "../../convex/lib/onboardingRoadmap";
 import type { NewOrgTrial } from "../../convex/lib/onboardingRestart";
 import { TRIAL } from "../../convex/lib/plans";
 import { formatDate } from "./format";
+import { t } from "@lingui/core/macro";
 
 export interface EntryOrg {
   organizationId: string;
@@ -133,17 +134,19 @@ export function decideOnboardingEntry(input: EntryInput): EntryDecision {
 
 /** O que acontece com o teste grátis numa empresa nova (dito ANTES de criar). */
 export function newOrgTrialNotice(trial: NewOrgTrial, endsAt: number | null): string {
+  const dias = TRIAL.days;
+  const quando = endsAt ? formatDate(endsAt) : "";
   switch (trial) {
     case "fresh":
-      return `A nova empresa começa com ${TRIAL.days} dias de teste grátis.`;
+      return t`A nova empresa começa com ${dias} dias de teste grátis.`;
     case "shared_active":
       return endsAt
-        ? `O teste grátis é um por pessoa: a nova empresa usa o mesmo teste, que termina em ${formatDate(endsAt)}.`
-        : "O teste grátis é um por pessoa: a nova empresa usa o mesmo teste da primeira.";
+        ? t`O teste grátis é um por pessoa: a nova empresa usa o mesmo teste, que termina em ${quando}.`
+        : t`O teste grátis é um por pessoa: a nova empresa usa o mesmo teste da primeira.`;
     case "shared_expired":
-      return "O seu teste grátis já terminou: a nova empresa começa em modo leitura (a IA fica pausada) até você assinar um plano.";
+      return t`O seu teste grátis já terminou: a nova empresa começa em modo leitura (a IA fica pausada) até você assinar um plano.`;
     case "none":
-      return "A nova empresa começa do zero, separada desta.";
+      return t`A nova empresa começa do zero, separada desta.`;
   }
 }
 

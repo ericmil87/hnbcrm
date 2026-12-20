@@ -10,6 +10,8 @@
  *   ?pendencias=1          (push; abre a fila de pendências)
  * `?event=` e `?task=` seguem sendo os dos compromissos e tarefas (a página é única).
  */
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { addLocalDays, isValidLocalDate, weekdayOf, weekStartOf, type LocalDate } from "./agendaZone";
 import { WEEK_STARTS_ON } from "./agendaDates";
 import { enumParam, stringParam, type ParamCodec } from "./searchParamState";
@@ -91,8 +93,14 @@ export function monthLeadingBlanks(date: LocalDate): number {
   return (weekdayOf(firstOfMonth(date)) - WEEK_STARTS_ON + 7) % 7;
 }
 
-const MONTH_NAMES = ["Janeiro", "Fevereiro", "Março", "Abril", "Maio", "Junho", "Julho", "Agosto", "Setembro", "Outubro", "Novembro", "Dezembro"] as const;
-export const MONTH_ABBR = ["jan.", "fev.", "mar.", "abr.", "mai.", "jun.", "jul.", "ago.", "set.", "out.", "nov.", "dez."] as const;
+const MONTH_NAMES: readonly string[] = defineCopy(() => [
+  t`Janeiro`, t`Fevereiro`, t`Março`, t`Abril`, t`Maio`, t`Junho`,
+  t`Julho`, t`Agosto`, t`Setembro`, t`Outubro`, t`Novembro`, t`Dezembro`,
+]);
+export const MONTH_ABBR: readonly string[] = defineCopy(() => [
+  t`jan.`, t`fev.`, t`mar.`, t`abr.`, t`mai.`, t`jun.`,
+  t`jul.`, t`ago.`, t`set.`, t`out.`, t`nov.`, t`dez.`,
+]);
 
 const dayOf = (d: LocalDate) => Number(d.slice(8));
 const monthIdx = (d: LocalDate) => Number(d.slice(5, 7)) - 1;
@@ -105,7 +113,10 @@ const monthLong = (d: LocalDate) => MONTH_NAMES[monthIdx(d)].toLowerCase();
  */
 export function periodLabel(date: LocalDate, view: AgendaView, compact = false): string {
   const year = date.slice(0, 4);
-  if (view === "mes") return `${MONTH_NAMES[monthIdx(date)]} de ${year}`;
+  if (view === "mes") {
+    const mes = MONTH_NAMES[monthIdx(date)];
+    return t`${mes} de ${year}`;
+  }
   if (view === "semana") {
     const first = weekStartOf(date);
     const last = addLocalDays(first, 6);
@@ -113,12 +124,20 @@ export function periodLabel(date: LocalDate, view: AgendaView, compact = false):
       const ab = (d: LocalDate) => MONTH_ABBR[monthIdx(d)].replace(".", "");
       return first.slice(0, 7) === last.slice(0, 7) ? `${dayOf(first)} – ${dayOf(last)} ${ab(last)}` : `${dayOf(first)} ${ab(first)} – ${dayOf(last)} ${ab(last)}`;
     }
-    const tail = ` de ${last.slice(0, 4)}`;
-    if (first.slice(0, 7) === last.slice(0, 7)) return `${dayOf(first)} – ${dayOf(last)} de ${MONTH_ABBR[monthIdx(last)]}${tail}`;
-    if (first.slice(0, 4) === last.slice(0, 4)) return `${dayOf(first)} de ${MONTH_ABBR[monthIdx(first)]} – ${dayOf(last)} de ${MONTH_ABBR[monthIdx(last)]}${tail}`;
-    return `${dayOf(first)} de ${MONTH_ABBR[monthIdx(first)]} de ${first.slice(0, 4)} – ${dayOf(last)} de ${MONTH_ABBR[monthIdx(last)]} de ${last.slice(0, 4)}`;
+    const d1 = dayOf(first);
+    const d2 = dayOf(last);
+    const m1 = MONTH_ABBR[monthIdx(first)];
+    const m2 = MONTH_ABBR[monthIdx(last)];
+    const y1 = first.slice(0, 4);
+    const y2 = last.slice(0, 4);
+    if (first.slice(0, 7) === last.slice(0, 7)) return t`${d1} – ${d2} de ${m2} de ${y2}`;
+    if (y1 === y2) return t`${d1} de ${m1} – ${d2} de ${m2} de ${y2}`;
+    return t`${d1} de ${m1} de ${y1} – ${d2} de ${m2} de ${y2}`;
   }
-  return compact ? `${dayOf(date)} de ${MONTH_ABBR[monthIdx(date)]}` : `${dayOf(date)} de ${monthLong(date)} de ${year}`;
+  const dia = dayOf(date);
+  const mesAbrev = MONTH_ABBR[monthIdx(date)];
+  const mesLongo = monthLong(date);
+  return compact ? t`${dia} de ${mesAbrev}` : t`${dia} de ${mesLongo} de ${year}`;
 }
 
 /**

@@ -37,8 +37,8 @@ import {
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
-import { createNotification } from "./lib/notify";
-import { notificationCopy, type NotificationCopy } from "./lib/notificationCopy";
+import { createNotification, type NotificationCopyFor } from "./lib/notify";
+import { notificationCopy } from "./lib/notificationCopy";
 import { isSessionLostState } from "./lib/channelHealthSignals";
 import { membersWithPermission } from "./lib/groupChatCore";
 import { orgAiActive } from "./lib/agentSecurity";
@@ -164,7 +164,7 @@ async function notifyWatchers(
   post: Doc<"groupPosts">,
   args: {
     type: "group_post_pending" | "group_post_failed";
-    copy: NotificationCopy;
+    copyFor: NotificationCopyFor;
     emailEvent: "groupPostPending" | "groupPostFailed";
     templateData: Record<string, unknown>;
   }
@@ -174,7 +174,7 @@ async function notifyWatchers(
       organizationId: post.organizationId,
       memberId,
       type: args.type,
-      ...args.copy,
+      copyFor: args.copyFor,
       groupPostId: post._id,
     });
     await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
@@ -206,7 +206,7 @@ async function failAndPause(
   });
   await notifyWatchers(ctx, fresh, {
     type: "group_post_failed",
-    copy: notificationCopy({ type: "group_post_failed", kind: "paused", postName: post.name, reason }),
+    copyFor: (locale) => notificationCopy({ type: "group_post_failed", kind: "paused", postName: post.name, reason }, { locale }),
     emailEvent: "groupPostFailed",
     templateData: {
       postName: post.name,
@@ -784,12 +784,13 @@ export const tick = internalMutation({
     if (okCount === 0) {
       await notifyWatchers(ctx, (await ctx.db.get(post._id))!, {
         type: "group_post_failed",
-        copy: notificationCopy({
+        copyFor: (locale) => notificationCopy({
           type: "group_post_failed",
           kind: "not_sent",
           postName: post.name,
-          reason: sends.find((s) => s.error)?.error ?? "Nenhum grupo recebeu a mensagem",
-        }),
+          reason: sends.find((s) => s.error)?.error,
+          noneReceived: true,
+        }, { locale }),
         emailEvent: "groupPostFailed",
         templateData: {
           postName: post.name,
@@ -1032,13 +1033,16 @@ export const internalStorePending = internalMutation({
     });
     await notifyWatchers(ctx, (await ctx.db.get(post._id))!, {
       type: "group_post_pending",
-      copy: notificationCopy({ type: "group_post_pending", postName: post.name, preview: args.text }),
+      copyFor: (locale) => notificationCopy({ type: "group_post_pending", postName: post.name, preview: args.text }, { locale }),
       emailEvent: "groupPostPending",
       templateData: {
         postName: post.name,
         postId: post._id,
         groups: groupNames.join(", "),
         scheduledFor,
+        // Com o instante e o fuso, o e-mail em es/en reformata o horário no idioma de quem recebe.
+        runAt: args.runAt,
+        timezone: post.schedule.timezone,
         text: args.text,
         missedBehavior: post.content.ai?.onMissedApproval ?? "skip",
         appUrl: resolveAppUrl(),
@@ -1078,7 +1082,7 @@ export const internalRecordGenerateFailure = internalMutation({
     });
     await notifyWatchers(ctx, fresh, {
       type: "group_post_failed",
-      copy: notificationCopy({ type: "group_post_failed", kind: "ai_failed", postName: post.name, reason }),
+      copyFor: (locale) => notificationCopy({ type: "group_post_failed", kind: "ai_failed", postName: post.name, reason }, { locale }),
       emailEvent: "groupPostFailed",
       templateData: {
         postName: post.name,

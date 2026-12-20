@@ -4,6 +4,9 @@
  * `customFields`. Sem Convex nem React.
  */
 
+import { t as tr } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
+
 export type LeadPriority = "low" | "medium" | "high" | "urgent";
 export type LeadTemperature = "cold" | "warm" | "hot";
 
@@ -75,12 +78,12 @@ export function toggleCustomFieldOption(
 /*  Qualificação (critérios BANT, que a interface chama de "Qualificação") */
 /* ------------------------------------------------------------------ */
 
-export const QUALIFICATION_CRITERIA = [
-  { key: "budget", label: "Orçamento", desc: "O prospect tem verba disponível?" },
-  { key: "authority", label: "Autoridade", desc: "Está falando com o decisor?" },
-  { key: "need", label: "Necessidade", desc: "Existe uma dor real a resolver?" },
-  { key: "timeline", label: "Prazo", desc: "Há urgência ou prazo definido?" },
-] as const;
+export const QUALIFICATION_CRITERIA = defineCopy(() => [
+  { key: "budget", label: tr`Orçamento`, desc: tr`O prospect tem verba disponível?` },
+  { key: "authority", label: tr`Autoridade`, desc: tr`Está falando com o decisor?` },
+  { key: "need", label: tr`Necessidade`, desc: tr`Existe uma dor real a resolver?` },
+  { key: "timeline", label: tr`Prazo`, desc: tr`Há urgência ou prazo definido?` },
+] as const);
 
 export type QualificationKey = (typeof QUALIFICATION_CRITERIA)[number]["key"];
 export type QualificationState = Record<QualificationKey, boolean>;
@@ -147,8 +150,8 @@ export function parseLeadTags(raw: string): string[] {
 
 /** Mensagem de erro do formulário de detalhes, ou `null` quando pode salvar. */
 export function validateLeadDetails(form: Pick<LeadDetailsForm, "title" | "value">): string | null {
-  if (!form.title.trim()) return "Informe o título do lead.";
-  if (!Number.isFinite(form.value) || form.value < 0) return "O valor não pode ser negativo.";
+  if (!form.title.trim()) return tr`Informe o título do lead.`;
+  if (!Number.isFinite(form.value) || form.value < 0) return tr`O valor não pode ser negativo.`;
   return null;
 }
 

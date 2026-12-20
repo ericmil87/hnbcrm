@@ -13,6 +13,8 @@ import { cn } from "@/lib/utils";
 import { assignableMembers, memberLabel, memberRoleLabel } from "@/lib/teamMembers";
 import { mutationErrorMessage } from "@/lib/errors";
 import { LeadBlockHeading, type LeadDoc } from "./LeadBlockHeading";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface LeadOwnerStageBlockProps {
   leadId: Id<"leads">;
@@ -54,9 +56,9 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
     try {
       await assignLead({ leadId, assignedTo });
       setShowAssignee(false);
-      toast.success(assignedTo ? "Lead atribuído" : "Lead desatribuído");
+      toast.success(assignedTo ? t`Lead atribuído` : t`Lead desatribuído`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível atribuir o lead."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível atribuir o lead.`));
     }
   };
 
@@ -70,16 +72,16 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
     try {
       await moveLeadToStage({ leadId, stageId });
       closeStagePicker();
-      toast.success("Lead movido");
+      toast.success(t`Lead movido`);
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível mover o lead."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível mover o lead.`));
     }
   };
 
   const assigneeSummary = (
     <>
       <User size={16} className="text-text-muted" aria-hidden="true" />
-      <span className="text-sm text-text-primary font-medium">{lead.assignee ? lead.assignee.name : "Não atribuído"}</span>
+      <span className="text-sm text-text-primary font-medium">{lead.assignee ? lead.assignee.name : t`Não atribuído`}</span>
       {lead.assignee && (
         <Badge variant="default" className="text-xs">
           {memberRoleLabel(lead.assignee)}
@@ -91,7 +93,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
   return (
     <>
       <div className="relative">
-        <LeadBlockHeading>Atribuído a</LeadBlockHeading>
+        <LeadBlockHeading><Trans>Atribuído a</Trans></LeadBlockHeading>
         {can("leads", "edit_all") ? (
           <button
             type="button"
@@ -119,7 +121,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
               >
                 <span className="flex items-center gap-2">
                   <UserPlus size={16} className="text-text-muted" aria-hidden="true" />
-                  <span className="text-sm text-text-primary font-medium">Não atribuído</span>
+                  <span className="text-sm text-text-primary font-medium"><Trans>Não atribuído</Trans></span>
                 </span>
               </button>
               {assignableMembers(teamMembers, [lead.assignedTo]).map((member) => (
@@ -149,7 +151,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
       </div>
 
       <div className="relative">
-        <LeadBlockHeading>Funil e etapa</LeadBlockHeading>
+        <LeadBlockHeading><Trans>Funil e etapa</Trans></LeadBlockHeading>
         <button
           type="button"
           aria-expanded={showStage}
@@ -160,8 +162,8 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
           className="w-full min-h-11 px-4 py-3 bg-surface-sunken rounded-card text-left hover:bg-surface-raised transition-colors flex items-center justify-between"
         >
           <span>
-            <span className="block text-xs text-text-muted">{lead.board?.name || "Funil"}</span>
-            <span className="block text-sm text-text-primary font-medium mt-0.5">{lead.stage?.name || "Sem etapa"}</span>
+            <span className="block text-xs text-text-muted">{lead.board?.name || t`Funil`}</span>
+            <span className="block text-sm text-text-primary font-medium mt-0.5">{lead.stage?.name || t`Sem etapa`}</span>
           </span>
           <ChevronDown size={16} className="text-text-muted" aria-hidden="true" />
         </button>
@@ -172,12 +174,12 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
             <div className="absolute left-0 right-0 top-full mt-2 z-50 bg-surface-overlay border border-border rounded-xl shadow-elevated max-h-96 overflow-hidden">
               <div className="p-3 border-b border-border bg-surface-raised">
                 <Select
-                  label="Funil"
+                  label={t`Funil`}
                   size="sm"
                   value={selectedBoardId || ""}
                   onValueChange={(value) => setSelectedBoardId(value ? (value as Id<"boards">) : null)}
                   options={[
-                    { value: "", label: "Selecione um funil" },
+                    { value: "", label: t`Selecione um funil` },
                     ...(boards ?? []).map((board) => ({ value: board._id as string, label: board.name })),
                   ]}
                 />
@@ -196,7 +198,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
                         <span className="text-sm text-text-primary font-medium">{stage.name}</span>
                         {(stage.isClosedWon || stage.isClosedLost) && (
                           <Badge variant={stage.isClosedWon ? "success" : "error"} className="text-xs">
-                            {stage.isClosedWon ? "Ganho" : "Perdido"}
+                            {stage.isClosedWon ? t`Ganho` : t`Perdido`}
                           </Badge>
                         )}
                       </span>
@@ -204,10 +206,10 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
                   ))
                 ) : selectedBoardId ? (
                   <div className="px-4 py-8 text-center text-sm text-text-muted">
-                    {stages === undefined ? <Spinner size="sm" /> : "Nenhuma etapa encontrada"}
+                    {stages === undefined ? <Spinner size="sm" /> : t`Nenhuma etapa encontrada`}
                   </div>
                 ) : (
-                  <div className="px-4 py-8 text-center text-sm text-text-muted">Selecione um funil acima</div>
+                  <div className="px-4 py-8 text-center text-sm text-text-muted"><Trans>Selecione um funil acima</Trans></div>
                 )}
               </div>
             </div>

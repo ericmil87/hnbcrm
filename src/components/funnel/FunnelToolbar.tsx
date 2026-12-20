@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { useMemo, useState, type ReactNode } from "react";
 import {
   Archive,
@@ -32,7 +35,6 @@ import {
   type FunnelView,
 } from "@/lib/funnelFilters";
 import { cn } from "@/lib/utils";
-import { VOCAB } from "@/lib/vocab";
 import { FunnelCardPicker, FunnelCardPrefsFields } from "./FunnelCardPicker";
 import { FunnelFiltersSheet } from "./FunnelFiltersSheet";
 import type { FunnelCardPrefs } from "@/lib/funnelCardPrefs";
@@ -56,10 +58,10 @@ interface FunnelToolbarProps {
   onCardPrefsChange: (next: FunnelCardPrefs) => void;
 }
 
-const VIEW_OPTIONS = [
-  { value: "board", label: "Modo quadro", icon: <LayoutGrid size={16} aria-hidden="true" /> },
-  { value: "list", label: "Modo lista", icon: <List size={16} aria-hidden="true" /> },
-];
+const VIEW_OPTIONS = defineCopy(() => [
+  { value: "board", label: t`Modo quadro`, icon: <LayoutGrid size={16} aria-hidden="true" /> },
+  { value: "list", label: t`Modo lista`, icon: <List size={16} aria-hidden="true" /> },
+]);
 
 /** Ícones dos itens de configuração do funil no ⋯ do celular (o desktop segue sem ícone). */
 const BOARD_SETTING_ICONS: Record<string, ReactNode> = {
@@ -91,16 +93,16 @@ export function FunnelToolbar({
 }: FunnelToolbarProps) {
   const ownerOptions = useMemo<SelectOption[]>(
     () => [
-      { value: "all", label: "Todos responsáveis" },
-      { value: "unassigned", label: "Não atribuído" },
+      { value: "all", label: t`Todos responsáveis` },
+      { value: "unassigned", label: t`Não atribuído` },
       ...(teamMembers ?? []).map((m) => ({ value: m._id, label: memberLabel(m) })),
     ],
     [teamMembers]
   );
   const unitOptions = useMemo<SelectOption[]>(
     () => [
-      { value: "all", label: "Todas unidades" },
-      { value: "none", label: "Sem unidade" },
+      { value: "all", label: t`Todas unidades` },
+      { value: "none", label: t`Sem unidade` },
       ...(units ?? []).map((u) => ({ value: u._id, label: u.name })),
     ],
     [units]
@@ -166,7 +168,7 @@ export function FunnelToolbar({
   usePageHeader(
     isMobile
       ? {
-          menuLabel: "Mais ações",
+          menuLabel: t`Mais ações`,
           menuItems: headerPlan.menuItems.map(toPageEntry),
           actions: headerPlan.actions.map(({ id, label, command }) => ({
             id,
@@ -188,8 +190,8 @@ export function FunnelToolbar({
             variant="pill"
             value={filters.q}
             onValueChange={(q) => onFiltersChange({ q })}
-            placeholder={`Buscar ${VOCAB.lead.many}…`}
-            ariaLabel={`Buscar ${VOCAB.lead.many}`}
+            placeholder={t`Buscar leads…`}
+            ariaLabel={t`Buscar leads`}
             className="min-w-0 flex-1"
           />
           <Button
@@ -213,7 +215,7 @@ export function FunnelToolbar({
           </Button>
           <SegmentedControl
             iconOnly
-            ariaLabel="Modo de exibição"
+            ariaLabel={t`Modo de exibição`}
             value={filters.view}
             onValueChange={(view) => {
               onFiltersChange({ view: view as FunnelView });
@@ -228,10 +230,10 @@ export function FunnelToolbar({
           <div className="mb-3 flex items-center justify-between gap-2 rounded-card border border-brand-500 bg-brand-500/10 py-1 pl-3 pr-1">
             <span className="flex min-w-0 items-center gap-2 text-sm text-text-primary">
               <Archive size={16} aria-hidden="true" className="shrink-0 text-brand-500" />
-              <span className="truncate">Mostrando leads arquivados</span>
+              <span className="truncate"><Trans>Mostrando leads arquivados</Trans></span>
             </span>
             <Button type="button" variant="ghost" size="sm" className="shrink-0" onClick={onToggleArchived}>
-              Ver ativos
+              <Trans>Ver ativos</Trans>
             </Button>
           </div>
         )}
@@ -248,14 +250,14 @@ export function FunnelToolbar({
           onClear={() => onFiltersChange(CLEARED_SHEET_FILTERS)}
         />
 
-        <Modal open={sheet === "cards"} onClose={closeSheet} title="Exibição dos cards">
+        <Modal open={sheet === "cards"} onClose={closeSheet} title={t`Exibição dos cards`}>
           <FunnelCardPrefsFields prefs={cardPrefs} onChange={onCardPrefsChange} />
           <Button type="button" variant="primary" size="lg" className="mt-4 w-full" onClick={closeSheet}>
-            Pronto
+            <Trans>Pronto</Trans>
           </Button>
         </Modal>
 
-        <Modal open={sheet === "archivedBoards"} onClose={closeSheet} title="Funis arquivados">
+        <Modal open={sheet === "archivedBoards"} onClose={closeSheet} title={t`Funis arquivados`}>
           <ul className="-mx-4 -my-2">
             {archivedItems.map((item) => (
               <li key={item.id}>
@@ -280,7 +282,7 @@ export function FunnelToolbar({
             ))}
           </ul>
           <Button type="button" variant="primary" size="lg" className="mt-4 w-full" onClick={closeSheet}>
-            Pronto
+            <Trans>Pronto</Trans>
           </Button>
         </Modal>
       </>
@@ -295,14 +297,14 @@ export function FunnelToolbar({
         <SearchInput
           value={filters.q}
           onValueChange={(q) => onFiltersChange({ q })}
-          placeholder={`Buscar ${VOCAB.lead.many}…`}
-          ariaLabel={`Buscar ${VOCAB.lead.many}`}
+          placeholder={t`Buscar leads…`}
+          ariaLabel={t`Buscar leads`}
           className="min-w-[200px] flex-1"
         />
 
         <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-44">
           <Select
-            aria-label="Filtrar por prioridade"
+            aria-label={t`Filtrar por prioridade`}
             value={filters.priority}
             onValueChange={(priority) => onFiltersChange({ priority })}
             options={PRIORITY_FILTER_OPTIONS}
@@ -310,7 +312,7 @@ export function FunnelToolbar({
         </div>
         <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-44">
           <Select
-            aria-label="Filtrar por temperatura"
+            aria-label={t`Filtrar por temperatura`}
             value={filters.temp}
             onValueChange={(temp) => onFiltersChange({ temp })}
             options={TEMPERATURE_FILTER_OPTIONS}
@@ -318,7 +320,7 @@ export function FunnelToolbar({
         </div>
         <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-48">
           <Select
-            aria-label="Filtrar por responsável"
+            aria-label={t`Filtrar por responsável`}
             value={filters.owner}
             onValueChange={(owner) => onFiltersChange({ owner })}
             options={ownerOptions}
@@ -337,7 +339,7 @@ export function FunnelToolbar({
         {units && units.length > 0 && (
           <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-44">
             <Select
-              aria-label="Filtrar por unidade"
+              aria-label={t`Filtrar por unidade`}
               value={filters.unit}
               onValueChange={(unit) => onFiltersChange({ unit })}
               options={unitOptions}
@@ -347,13 +349,13 @@ export function FunnelToolbar({
 
         {activeFilterCount(filters) > 0 && (
           <Button type="button" variant="ghost" size="md" onClick={onClearFilters}>
-            Limpar filtros
+            <Trans>Limpar filtros</Trans>
           </Button>
         )}
 
         <div className="ml-auto flex items-center gap-2">
           <SegmentedControl
-            ariaLabel="Modo de exibição"
+            ariaLabel={t`Modo de exibição`}
             value={filters.view}
             onValueChange={(view) => {
               onFiltersChange({ view: view as FunnelView });
@@ -370,7 +372,7 @@ export function FunnelToolbar({
             className={cn("whitespace-nowrap", showArchived && "border-brand-500 bg-brand-600/15 text-brand-300")}
           >
             <Archive size={16} aria-hidden="true" />
-            Arquivados
+            <Trans>Arquivados</Trans>
           </Button>
         </div>
       </div>

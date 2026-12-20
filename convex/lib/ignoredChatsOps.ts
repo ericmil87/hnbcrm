@@ -819,13 +819,13 @@ async function notifyAdminsOfRemovedDeal(
       organizationId: args.org._id,
       memberId: m._id,
       type: "private_contact_removed",
-      ...notificationCopy({
+      copyFor: (locale) => notificationCopy({
         type: "private_contact_removed",
         actorName: args.actor.name,
         stageName: args.stageName,
         channelName: args.label,
         ...(args.last4 ? { phoneLast4: args.last4 } : {}),
-      }),
+      }, { locale }),
       channelConfigId: args.channel._id,
       data: args.last4 ? { phoneLast4: args.last4 } : {},
       actorId: args.actor._id,

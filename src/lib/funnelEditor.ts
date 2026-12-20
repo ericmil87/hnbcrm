@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import type { FunctionArgs } from "convex/server";
 import type { api } from "../../convex/_generated/api";
 import type { FieldSeed, SegmentTemplate } from "../../convex/lib/onboardingTemplates";
@@ -104,6 +105,7 @@ export function addStage(
   const stages = [...value.stages];
   stages.splice(at, 0, {
     key,
+    // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (enviado ao servidor)
     name: "Nova etapa",
     color: STAGE_COLORS[value.stages.length % STAGE_COLORS.length],
   });
@@ -185,24 +187,24 @@ export function validateFunnel(
 ): { ok: boolean; errors: FunnelErrors } {
   const errors: FunnelErrors = { stages: {} };
   const boardName = value.boardName.trim();
-  if (boardName.length < 1) errors.boardName = "Dê um nome ao funil";
-  else if (boardName.length > FUNNEL_NAME_MAX) errors.boardName = "O nome do funil aceita até 60 caracteres";
+  if (boardName.length < 1) errors.boardName = t`Dê um nome ao funil`;
+  else if (boardName.length > FUNNEL_NAME_MAX) errors.boardName = t`O nome do funil aceita até 60 caracteres`;
 
   for (const s of value.stages) {
     const name = s.name.trim();
-    if (name.length < 1) errors.stages[s.key] = "Dê um nome à etapa";
-    else if (name.length > FUNNEL_NAME_MAX) errors.stages[s.key] = "O nome da etapa aceita até 60 caracteres";
-    else if (s.isClosedWon && s.isClosedLost) errors.stages[s.key] = "Uma etapa não pode ser ganha e perdida ao mesmo tempo";
+    if (name.length < 1) errors.stages[s.key] = t`Dê um nome à etapa`;
+    else if (name.length > FUNNEL_NAME_MAX) errors.stages[s.key] = t`O nome da etapa aceita até 60 caracteres`;
+    else if (s.isClosedWon && s.isClosedLost) errors.stages[s.key] = t`Uma etapa não pode ser ganha e perdida ao mesmo tempo`;
   }
 
-  if (value.stages.length < min) errors.form = `O funil precisa de pelo menos ${min} etapas`;
-  else if (value.stages.length > max) errors.form = `O funil aceita no máximo ${max} etapas`;
-  else if (value.stages[0] && isClosed(value.stages[0])) errors.form = "A primeira etapa precisa ser uma etapa aberta";
+  if (value.stages.length < min) errors.form = t`O funil precisa de pelo menos ${min} etapas`;
+  else if (value.stages.length > max) errors.form = t`O funil aceita no máximo ${max} etapas`;
+  else if (value.stages[0] && isClosed(value.stages[0])) errors.form = t`A primeira etapa precisa ser uma etapa aberta`;
   else if (
     value.stages.filter((s) => s.isClosedWon).length > 1 ||
     value.stages.filter((s) => s.isClosedLost).length > 1
   ) {
-    errors.form = "O funil aceita no máximo uma etapa ganha e uma perdida";
+    errors.form = t`O funil aceita no máximo uma etapa ganha e uma perdida`;
   }
 
   const ok = !errors.boardName && !errors.form && Object.keys(errors.stages).length === 0;

@@ -25,6 +25,7 @@ import {
   sinceText,
   type MyIgnoredGroup,
 } from "@/lib/privateContactsUi";
+import { Trans } from "@lingui/react/macro";
 
 export interface PrivateContactsPanelViewProps {
   /** `undefined` = carregando. */
@@ -171,7 +172,7 @@ function AddNumberModal({
             </p>
           ) : (
             <p role="status" className="text-sm text-text-muted">
-              Nenhum WhatsApp ativo disponível para você.
+              <Trans>Nenhum WhatsApp ativo disponível para você.</Trans>
             </p>
           )}
           <Input

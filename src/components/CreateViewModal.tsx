@@ -11,6 +11,8 @@ import { cn } from "@/lib/utils";
 import { memberLabel } from "@/lib/teamMembers";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { toast } from "sonner";
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface CreateViewModalProps {
   organizationId: Id<"organizations">;
@@ -73,7 +75,7 @@ export function CreateViewModal({
     e.preventDefault();
 
     if (!name.trim()) {
-      toast.error("Digite um nome para o filtro salvo");
+      toast.error(tr`Digite um nome para o filtro salvo`);
       return;
     }
 
@@ -110,10 +112,10 @@ export function CreateViewModal({
         sortOrder,
       });
 
-      toast.success("Filtro salvo criado");
+      toast.success(tr`Filtro salvo criado`);
       onCreated?.(viewId);
     } catch (error: any) {
-      toast.error(error.message || "Não foi possível criar o filtro salvo.");
+      toast.error(error.message || tr`Não foi possível criar o filtro salvo.`);
     } finally {
       setIsSubmitting(false);
     }
@@ -128,13 +130,14 @@ export function CreateViewModal({
   };
 
   return (
-    <Modal open={true} onClose={onClose} title="Criar filtro salvo">
+    <Modal open={true} onClose={onClose} title={tr`Criar filtro salvo`}>
       <form onSubmit={handleSubmit} className="space-y-6">
         {/* Name */}
         <Input
-          label="Nome do filtro salvo"
+          label={tr`Nome do filtro salvo`}
           value={name}
           onChange={(e) => setName(e.target.value)}
+          // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
           placeholder="Ex.: Leads urgentes do funil A"
           required
           style={{ fontSize: "16px" }}
@@ -143,7 +146,7 @@ export function CreateViewModal({
         {/* Share Toggle */}
         <div className="flex items-center justify-between">
           <label className="text-sm font-medium text-text-primary">
-            Compartilhar com equipe?
+            <Trans>Compartilhar com equipe?</Trans>
           </label>
           <button
             type="button"
@@ -152,7 +155,7 @@ export function CreateViewModal({
               "relative inline-flex h-6 w-11 items-center rounded-full transition-colors",
               isShared ? "bg-brand-600" : "bg-surface-overlay"
             )}
-            aria-label="Toggle compartilhamento"
+            aria-label={tr`Toggle compartilhamento`}
           >
             <span
               className={cn(
@@ -165,14 +168,14 @@ export function CreateViewModal({
 
         {/* Filters Section */}
         <div className="space-y-4">
-          <h3 className="text-sm font-semibold text-text-primary">Filtros</h3>
+          <h3 className="text-sm font-semibold text-text-primary"><Trans>Filtros</Trans></h3>
 
           {/* Pipeline (Leads only) */}
           {entityType === "leads" && (
             <>
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Funil
+                  <Trans>Funil</Trans>
                 </label>
                 <select
                   value={selectedBoardId || ""}
@@ -190,7 +193,7 @@ export function CreateViewModal({
                   )}
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Todos os pipelines</option>
+                  <option value="">{tr`Todos os pipelines`}</option>
                   {boards?.map((board) => (
                     <option key={board._id} value={board._id}>
                       {board.name}
@@ -203,7 +206,7 @@ export function CreateViewModal({
               {selectedBoardId && stages && stages.length > 0 && (
                 <div>
                   <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                    Etapas
+                    <Trans>Etapas</Trans>
                   </label>
                   <div className="space-y-2 max-h-40 overflow-y-auto p-2 bg-surface-raised border border-border-strong rounded-field">
                     {stages.map((stage) => (
@@ -221,7 +224,7 @@ export function CreateViewModal({
               {/* Assignee */}
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Atribuído a
+                  <Trans>Atribuído a</Trans>
                 </label>
                 <select
                   value={selectedAssignee || ""}
@@ -238,7 +241,7 @@ export function CreateViewModal({
                   )}
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Qualquer pessoa</option>
+                  <option value="">{tr`Qualquer pessoa`}</option>
                   {teamMembers
                     ?.filter((m) => m.type === "human")
                     .map((member) => (
@@ -252,7 +255,7 @@ export function CreateViewModal({
               {/* Priority */}
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Prioridade
+                  <Trans>Prioridade</Trans>
                 </label>
                 <select
                   value={selectedPriority || ""}
@@ -269,18 +272,18 @@ export function CreateViewModal({
                   )}
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Qualquer prioridade</option>
-                  <option value="low">Baixa</option>
-                  <option value="medium">Média</option>
-                  <option value="high">Alta</option>
-                  <option value="urgent">Urgente</option>
+                  <option value="">{tr`Qualquer prioridade`}</option>
+                  <option value="low">{tr`Baixa`}</option>
+                  <option value="medium">{tr`Média`}</option>
+                  <option value="high">{tr`Alta`}</option>
+                  <option value="urgent">{tr`Urgente`}</option>
                 </select>
               </div>
 
               {/* Temperature */}
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Temperatura
+                  <Trans>Temperatura</Trans>
                 </label>
                 <select
                   value={selectedTemperature || ""}
@@ -297,17 +300,17 @@ export function CreateViewModal({
                   )}
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Qualquer temperatura</option>
-                  <option value="cold">Frio</option>
-                  <option value="warm">Morno</option>
-                  <option value="hot">Quente</option>
+                  <option value="">{tr`Qualquer temperatura`}</option>
+                  <option value="cold">{tr`Frio`}</option>
+                  <option value="warm">{tr`Morno`}</option>
+                  <option value="hot">{tr`Quente`}</option>
                 </select>
               </div>
 
               {/* Channel */}
               <div>
                 <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                  Canal
+                  <Trans>Canal</Trans>
                 </label>
                 <select
                   value={selectedChannel || ""}
@@ -332,21 +335,21 @@ export function CreateViewModal({
                   )}
                   style={{ fontSize: "16px" }}
                 >
-                  <option value="">Todos os canais</option>
+                  <option value="">{tr`Todos os canais`}</option>
                   <option value="whatsapp">WhatsApp</option>
                   {modules.metaMessaging && <option value="instagram">Instagram</option>}
                   {modules.metaMessaging && <option value="messenger">Messenger</option>}
                   <option value="telegram">Telegram</option>
-                  <option value="email">E-mail</option>
-                  <option value="webchat">Chat do site</option>
-                  <option value="internal">Interno</option>
+                  <option value="email">{tr`E-mail`}</option>
+                  <option value="webchat">{tr`Chat do site`}</option>
+                  <option value="internal">{tr`Interno`}</option>
                 </select>
               </div>
 
               {/* Value Range */}
               <div className="grid grid-cols-2 gap-3">
                 <Input
-                  label="Valor mínimo"
+                  label={tr`Valor mínimo`}
                   type="number"
                   value={minValue}
                   onChange={(e) => setMinValue(e.target.value)}
@@ -354,7 +357,7 @@ export function CreateViewModal({
                   style={{ fontSize: "16px" }}
                 />
                 <Input
-                  label="Valor máximo"
+                  label={tr`Valor máximo`}
                   type="number"
                   value={maxValue}
                   onChange={(e) => setMaxValue(e.target.value)}
@@ -366,7 +369,7 @@ export function CreateViewModal({
               {/* Has Contact Toggle */}
               <div className="flex items-center justify-between">
                 <label className="text-sm font-medium text-text-primary">
-                  Tem contato vinculado?
+                  <Trans>Tem contato vinculado?</Trans>
                 </label>
                 <div className="flex gap-2">
                   <button
@@ -381,7 +384,7 @@ export function CreateViewModal({
                         : "bg-surface-overlay text-text-secondary hover:bg-surface-raised"
                     )}
                   >
-                    Sim
+                    <Trans>Sim</Trans>
                   </button>
                   <button
                     type="button"
@@ -395,7 +398,7 @@ export function CreateViewModal({
                         : "bg-surface-overlay text-text-secondary hover:bg-surface-raised"
                     )}
                   >
-                    Não
+                    <Trans>Não</Trans>
                   </button>
                 </div>
               </div>
@@ -405,19 +408,20 @@ export function CreateViewModal({
           {/* Company (Contacts only) */}
           {entityType === "contacts" && (
             <Input
-              label="Empresa"
+              label={tr`Empresa`}
               value={company}
               onChange={(e) => setCompany(e.target.value)}
-              placeholder="Nome da empresa"
+              placeholder={tr`Nome da empresa`}
               style={{ fontSize: "16px" }}
             />
           )}
 
           {/* Etiquetas (both) */}
           <Input
-            label="Etiquetas"
+            label={tr`Etiquetas`}
             value={tags}
             onChange={(e) => setTags(e.target.value)}
+            // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
             placeholder="etiqueta1, etiqueta2, etiqueta3"
             style={{ fontSize: "16px" }}
           />
@@ -426,12 +430,12 @@ export function CreateViewModal({
         {/* Sort Options */}
         <div className="space-y-4">
           <h3 className="text-sm font-semibold text-text-primary">
-            Ordenação
+            <Trans>Ordenação</Trans>
           </h3>
           <div className="grid grid-cols-2 gap-3">
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                Ordenar por
+                <Trans>Ordenar por</Trans>
               </label>
               <select
                 value={sortBy}
@@ -444,19 +448,19 @@ export function CreateViewModal({
                 )}
                 style={{ fontSize: "16px" }}
               >
-                <option value="createdAt">Data de criação</option>
-                <option value="updatedAt">Última atualização</option>
+                <option value="createdAt">{tr`Data de criação`}</option>
+                <option value="updatedAt">{tr`Última atualização`}</option>
                 {entityType === "leads" && (
                   <>
-                    <option value="value">Valor</option>
-                    <option value="title">Título</option>
+                    <option value="value">{tr`Valor`}</option>
+                    <option value="title">{tr`Título`}</option>
                   </>
                 )}
               </select>
             </div>
             <div>
               <label className="block text-[13px] font-medium text-text-secondary mb-1.5">
-                Direção
+                <Trans>Direção</Trans>
               </label>
               <select
                 value={sortOrder}
@@ -469,8 +473,8 @@ export function CreateViewModal({
                 )}
                 style={{ fontSize: "16px" }}
               >
-                <option value="desc">Decrescente</option>
-                <option value="asc">Crescente</option>
+                <option value="desc">{tr`Decrescente`}</option>
+                <option value="asc">{tr`Crescente`}</option>
               </select>
             </div>
           </div>
@@ -485,7 +489,7 @@ export function CreateViewModal({
             disabled={isSubmitting}
             className="flex-1"
           >
-            Cancelar
+            <Trans>Cancelar</Trans>
           </Button>
           <Button
             type="submit"
@@ -493,7 +497,7 @@ export function CreateViewModal({
             disabled={isSubmitting || !name.trim()}
             className="flex-1"
           >
-            {isSubmitting ? <Spinner size="sm" /> : "Criar filtro salvo"}
+            {isSubmitting ? <Spinner size="sm" /> : tr`Criar filtro salvo`}
           </Button>
         </div>
       </form>

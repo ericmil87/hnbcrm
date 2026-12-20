@@ -3,6 +3,8 @@ import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router";
 import { useMutation, usePaginatedQuery, useQuery } from "convex/react";
 import { toast } from "sonner";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { Crown, Search, Send, ShieldCheck, UserPlus, UserRound, Users } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
@@ -148,15 +150,16 @@ export function GroupMembersPanel({
     setBusyKey(key);
     try {
       const result = await createLeadFromMember({ groupChatId, participantKey: key });
+      const nome = participantDisplayName(participant);
       toast.success(
         result.created
-          ? `Lead criado para ${participantDisplayName(participant)}`
-          : `${participantDisplayName(participant)} já era contato — lead vinculado`
+          ? t`Lead criado para ${nome}`
+          : t`${nome} já era contato — lead vinculado`
       );
       navigate(`${TAB_ROUTES.board}?lead=${result.leadId}`);
       onClose();
     } catch (error) {
-      toast.error(mutationErrorMessage(error, "Não foi possível criar o lead."));
+      toast.error(mutationErrorMessage(error, t`Não foi possível criar o lead.`));
     } finally {
       setBusyKey(null);
     }
@@ -185,20 +188,24 @@ export function GroupMembersPanel({
     }
     setBulkProgress(null);
     setSelected(new Map());
-    if (failed === 0) toast.success(`${created} lead(s) criado(s)`);
-    else toast.warning(`${created} lead(s) criado(s), ${failed} falharam`);
+    if (failed === 0) toast.success(t`${created} lead(s) criado(s)`);
+    else toast.warning(t`${created} lead(s) criado(s), ${failed} falharam`);
   };
 
   // Quem é "você" na sala é decidido no SERVIDOR (`isSelf` por participante):
   // a chave crua do nosso número não desce mais para o cliente sob o gate de
   // inbox (review de segurança nº 9).
   const totalMembers = group?.participantsCount ?? 0;
+  const assunto = group?.subject ?? "";
+  const encontrados = filtered.length;
+  const semLead = selectedWithoutLead.length;
+  const selecionados = selected.size;
 
   return (
     <SlideOver
       open={open}
       onClose={onClose}
-      title={group ? `Membros · ${group.subject}` : "Membros"}
+      title={group ? t`Membros · ${assunto}` : t`Membros`}
       titleIcon={<Users size={18} className="text-brand-500 shrink-0" />}
       bodyClassName="flex-1 min-h-0 flex flex-col overflow-hidden"
     >
@@ -207,18 +214,19 @@ export function GroupMembersPanel({
           <Spinner size="lg" />
         </div>
       ) : group === null ? (
-        <p className="p-6 text-sm text-text-muted">Grupo não encontrado.</p>
+        <p className="p-6 text-sm text-text-muted"><Trans>Grupo não encontrado.</Trans></p>
       ) : (
         <>
           <div className="shrink-0 border-b border-border px-4 md:px-6 py-3 space-y-2">
             <div className="flex items-center gap-2 text-xs text-text-muted">
               <span className="tabular-nums">
-                {totalMembers} membro{totalMembers === 1 ? "" : "s"}
+                {totalMembers === 1 ? <Trans>{totalMembers} membro</Trans> : <Trans>{totalMembers} membros</Trans>}
               </span>
               {debouncedSearch && !loadingFirstPage && (
                 <span className="tabular-nums">
-                  · {filtered.length}
-                  {canLoadMore ? "+" : ""} encontrado{filtered.length === 1 ? "" : "s"}
+                  {canLoadMore
+                    ? encontrados === 1 ? <Trans>· {encontrados}+ encontrado</Trans> : <Trans>· {encontrados}+ encontrados</Trans>
+                    : encontrados === 1 ? <Trans>· {encontrados} encontrado</Trans> : <Trans>· {encontrados} encontrados</Trans>}
                 </span>
               )}
             </div>
@@ -231,8 +239,8 @@ export function GroupMembersPanel({
                 type="search"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Buscar por nome ou começo do telefone"
-                aria-label="Buscar membro"
+                placeholder={t`Buscar por nome ou começo do telefone`}
+                aria-label={t`Buscar membro`}
                 className="h-9 w-full rounded-full border border-border-strong bg-surface-sunken pl-9 pr-3 text-sm text-text-primary placeholder:text-text-muted focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 [&::-webkit-search-cancel-button]:hidden"
               />
             </div>
@@ -246,8 +254,8 @@ export function GroupMembersPanel({
             ) : filtered.length === 0 ? (
               <p className="p-6 text-center text-sm text-text-muted">
                 {debouncedSearch
-                  ? "Nenhum membro com esse nome ou telefone."
-                  : "Nenhum participante conhecido ainda — atualize a lista de grupos."}
+                  ? <Trans>Nenhum membro com esse nome ou telefone.</Trans>
+                  : <Trans>Nenhum participante conhecido ainda — atualize a lista de grupos.</Trans>}
               </p>
             ) : (
               <>
@@ -259,14 +267,14 @@ export function GroupMembersPanel({
                     ? canSeeFullPhone
                       ? formatGroupPhone(participant.phone)
                       : maskPhone(participant.phone)
-                    : "sem telefone visível";
+                    : t`sem telefone visível`;
                   return (
                     <li key={key} className="flex items-start gap-3 px-4 md:px-6 py-3">
                       <input
                         type="checkbox"
                         checked={selected.has(key)}
                         onChange={() => toggle(key, participant)}
-                        aria-label={`Selecionar ${label}`}
+                        aria-label={t`Selecionar ${label}`}
                         className="mt-1.5 h-4 w-4 shrink-0 rounded border-border-strong bg-surface-sunken accent-brand-600"
                       />
                       <span
@@ -281,17 +289,17 @@ export function GroupMembersPanel({
                           <span className="truncate text-sm font-medium text-text-primary">
                             {label}
                           </span>
-                          {isSelf && <Badge variant="brand">você</Badge>}
+                          {isSelf && <Badge variant="brand"><Trans>você</Trans></Badge>}
                           {participant.isSuperAdmin ? (
                             <Badge variant="warning">
                               <span className="inline-flex items-center gap-1">
-                                <Crown size={10} /> Dono
+                                <Crown size={10} /> <Trans>Dono</Trans>
                               </span>
                             </Badge>
                           ) : participant.isAdmin ? (
                             <Badge variant="info">
                               <span className="inline-flex items-center gap-1">
-                                <ShieldCheck size={10} /> Admin
+                                <ShieldCheck size={10} /> <Trans>Admin</Trans>
                               </span>
                             </Badge>
                           ) : null}
@@ -310,7 +318,7 @@ export function GroupMembersPanel({
                               className="inline-flex items-center gap-1 rounded-full bg-brand-500/15 px-2 py-0.5 text-caption font-medium text-brand-400 transition-colors hover:bg-brand-500/25 disabled:opacity-60"
                             >
                               <UserRound size={11} />
-                              Abrir contato
+                              <Trans>Abrir contato</Trans>
                             </button>
                           ) : canCreateLead && participant.phone && !isSelf ? (
                             <button
@@ -320,7 +328,7 @@ export function GroupMembersPanel({
                               className="inline-flex items-center gap-1 rounded-full border border-border-strong px-2 py-0.5 text-caption font-medium text-text-secondary transition-colors hover:border-brand-500 hover:text-brand-400 disabled:opacity-50"
                             >
                               {busyKey === key ? <Spinner size="sm" /> : <UserPlus size={11} />}
-                              Criar lead deste membro
+                              <Trans>Criar lead deste membro</Trans>
                             </button>
                           ) : null}
                         </div>
@@ -341,7 +349,7 @@ export function GroupMembersPanel({
                     onClick={() => loadMore(MEMBERS_PAGE_SIZE)}
                   >
                     {loadingMore ? <Spinner size="sm" /> : null}
-                    Carregar mais
+                    <Trans>Carregar mais</Trans>
                   </Button>
                 </div>
               )}
@@ -353,15 +361,15 @@ export function GroupMembersPanel({
             <div className="shrink-0 border-t border-border bg-surface-raised px-4 md:px-6 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="mr-auto text-xs text-text-secondary tabular-nums">
-                  {selected.size} selecionado{selected.size === 1 ? "" : "s"}
+                  {selecionados === 1 ? <Trans>{selecionados} selecionado</Trans> : <Trans>{selecionados} selecionados</Trans>}
                   {bulkProgress && ` · ${bulkProgress.done}/${bulkProgress.total}`}
                 </span>
                 <Button variant="ghost" size="sm" onClick={() => setSelected(new Map())}>
-                  Limpar
+                  <Trans>Limpar</Trans>
                 </Button>
                 {canCreateLead && (
                   <Tooltip content={selectedWithoutLead.length === 0
-                        ? "Os selecionados já são contatos (ou não expõem telefone)"
+                        ? t`Os selecionados já são contatos (ou não expõem telefone)`
                         : undefined} asInfo>
                     <Button
                       size="sm"
@@ -370,26 +378,26 @@ export function GroupMembersPanel({
                       onClick={() => void handleBulkCreateLeads()}
                     >
                       {bulkProgress ? <Spinner size="sm" /> : <UserPlus size={14} />}
-                      Criar leads dos selecionados ({selectedWithoutLead.length})
+                      <Trans>Criar leads dos selecionados ({semLead})</Trans>
                     </Button>
                   </Tooltip>
                 )}
                 <Tooltip content={onDispatchSelected
-                      ? "Abre uma campanha com os números selecionados"
-                      : "Precisa de permissão para gerenciar campanhas"} asInfo>
+                      ? t`Abre uma campanha com os números selecionados`
+                      : t`Precisa de permissão para gerenciar campanhas`} asInfo>
                   <Button
                     size="sm"
                     disabled={!onDispatchSelected || selectedPhones.length === 0}
                     onClick={() => onDispatchSelected?.(selectedPhones, groupChatId)}
                   >
                     <Send size={14} />
-                    Disparar para selecionados
+                    <Trans>Disparar para selecionados</Trans>
                   </Button>
                 </Tooltip>
               </div>
               {!onDispatchSelected && (
                 <p className="mt-1.5 text-caption text-text-muted">
-                  Disparar para membros exige permissão de campanhas.
+                  <Trans>Disparar para membros exige permissão de campanhas.</Trans>
                 </p>
               )}
             </div>
@@ -418,11 +426,11 @@ export function GroupMembersButton({
         "inline-flex items-center gap-1 rounded-full text-xs text-text-muted transition-colors hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500",
         className
       )}
-      aria-label="Ver membros do grupo"
+      aria-label={t`Ver membros do grupo`}
     >
       <Users size={13} className="shrink-0" />
       <span className="tabular-nums">
-        {participantsCount} membro{participantsCount === 1 ? "" : "s"}
+        {participantsCount === 1 ? <Trans>{participantsCount} membro</Trans> : <Trans>{participantsCount} membros</Trans>}
       </span>
     </button>
   );

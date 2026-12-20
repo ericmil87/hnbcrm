@@ -1,3 +1,5 @@
+import { t as tr } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import { useEffect, useState } from "react";
 import { useQuery } from "convex/react";
 import { AlertTriangle, Lock, ShieldCheck, Unlock } from "lucide-react";
@@ -119,6 +121,25 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
 
   const startLocal = schedule.startAt ? new Date(schedule.startAt - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16) : "";
 
+  const diaAquecimento = defaults.warmupDay;
+  const seguroDia = safe.maxPerDay;
+  const seguroHora = safe.maxPerHour;
+  const seguroMinDelay = safe.minDelaySec;
+  const seguroMaxDelay = safe.maxDelaySec;
+  const seguroNovos = safe.maxNewContactsPerDay ?? "—";
+  const tierLabel = defaults.tier ?? "250";
+  const detalheLimites = isBridge
+    ? tr`Dia ${diaAquecimento} de aquecimento: até ${seguroDia}/dia, ${seguroHora}/h, ${seguroMinDelay}–${seguroMaxDelay}s entre envios, ${seguroNovos} novos contatos/dia.`
+    : tr`Tier ${tierLabel}: até ${seguroDia}/dia (80% do limite do portfólio), ${seguroHora}/h.`;
+  const tetoDia = hard.maxPerDay;
+  const tetoHora = hard.maxPerHour;
+  const tetoMinDelay = hard.minDelaySec;
+  const tetoNovos = String(hard.maxNewContactsPerDay);
+  const tetoDiaTexto = hard.maxPerDay.toLocaleString("pt-BR");
+  const tetoDuro = isBridge
+    ? tr`O teto duro não é ultrapassável nem no modo avançado: ${tetoDia}/dia, ${tetoHora}/h, delay mínimo de ${tetoMinDelay}s, ${tetoNovos} novos contatos/dia.`
+    : tr`O teto duro não é ultrapassável nem no modo avançado: ${tetoDiaTexto}/dia (100% do tier).`;
+
   return (
     <div className="space-y-6">
       {/* Modo seguro vs avançado */}
@@ -137,13 +158,11 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             )}
             <div>
               <p className="text-sm font-semibold text-text-primary">
-                {withinSafe ? "Modo seguro" : "Limites acima do modo seguro"}
+                {withinSafe ? <Trans>Modo seguro</Trans> : <Trans>Limites acima do modo seguro</Trans>}
               </p>
               <p className="text-xs text-text-secondary mt-0.5">
-                {isBridge
-                  ? `Dia ${defaults.warmupDay} de aquecimento: até ${safe.maxPerDay}/dia, ${safe.maxPerHour}/h, ${safe.minDelaySec}–${safe.maxDelaySec}s entre envios, ${safe.maxNewContactsPerDay ?? "—"} novos contatos/dia.`
-                  : `Tier ${defaults.tier ?? "250"}: até ${safe.maxPerDay}/dia (80% do limite do portfólio), ${safe.maxPerHour}/h.`}{" "}
-                Todos os números são estimativas de engenharia calibráveis, não limites oficiais.
+                {detalheLimites}{" "}
+                <Trans>Todos os números são estimativas de engenharia calibráveis, não limites oficiais.</Trans>
               </p>
             </div>
           </div>
@@ -154,22 +173,20 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             className="inline-flex items-center gap-1.5 rounded-full border border-border px-3 py-2 text-xs font-medium text-text-secondary hover:bg-surface-overlay min-h-[36px] disabled:opacity-50"
           >
             {advanced ? <Lock size={13} /> : <Unlock size={13} />}
-            {advanced ? "Voltar ao modo seguro" : "Modo avançado"}
+            {advanced ? <Trans>Voltar ao modo seguro</Trans> : <Trans>Modo avançado</Trans>}
           </button>
         </div>
         {advanced && (
           <div className="space-y-2">
             <p className="text-xs text-text-secondary">
-              O teto duro não é ultrapassável nem no modo avançado
-              {isBridge
-                ? `: ${hard.maxPerDay}/dia, ${hard.maxPerHour}/h, delay mínimo de ${hard.minDelaySec}s, ${hard.maxNewContactsPerDay} novos contatos/dia.`
-                : `: ${hard.maxPerDay.toLocaleString("pt-BR")}/dia (100% do tier).`}
+              {tetoDuro}
             </p>
             {!withinSafe && (
               <Input
-                label='Para lançar acima do modo seguro, digite "ENTENDO"'
+                label={tr`Para lançar acima do modo seguro, digite "ENTENDO"`}
                 value={draft.overrideWord}
                 onChange={(e) => setDraft((d) => ({ ...d, overrideWord: e.target.value }))}
+                // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
                 placeholder="ENTENDO"
                 disabled={!editable}
               />
@@ -181,76 +198,76 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
       {/* Pacing */}
       <div className="grid gap-3 md:grid-cols-3">
         <NumberField
-          label="Delay mínimo (s)"
+          label={tr`Delay mínimo (s)`}
           value={pacing.minDelaySec}
           min={advanced ? hard.minDelaySec : safe.minDelaySec}
           onChange={(v) => setPacing({ minDelaySec: clampField("minDelaySec", v), maxDelaySec: Math.max(pacing.maxDelaySec, clampField("minDelaySec", v)) })}
           disabled={!editable}
-          hint={`seguro ≥ ${safe.minDelaySec}s`}
+          hint={tr`seguro ≥ ${seguroMinDelay}s`}
         />
         <NumberField
-          label="Delay máximo (s)"
+          label={tr`Delay máximo (s)`}
           value={pacing.maxDelaySec}
           min={pacing.minDelaySec}
           onChange={(v) => setPacing({ maxDelaySec: Math.max(pacing.minDelaySec, Math.round(v) || 0) })}
           disabled={!editable}
-          hint="jitter aleatório entre mín. e máx."
+          hint={tr`jitter aleatório entre mín. e máx.`}
         />
         <NumberField
-          label="Máx. por hora"
+          label={tr`Máx. por hora`}
           value={pacing.maxPerHour}
           min={1}
           max={advanced ? hard.maxPerHour : safe.maxPerHour}
           onChange={(v) => setPacing({ maxPerHour: Math.max(1, clampField("maxPerHour", v)) })}
           disabled={!editable}
-          hint={`seguro ≤ ${safe.maxPerHour}`}
+          hint={tr`seguro ≤ ${seguroHora}`}
         />
         <NumberField
-          label="Máx. por dia"
+          label={tr`Máx. por dia`}
           value={pacing.maxPerDay}
           min={1}
           max={advanced ? hard.maxPerDay : safe.maxPerDay}
           onChange={(v) => setPacing({ maxPerDay: Math.max(1, clampField("maxPerDay", v)) })}
           disabled={!editable}
-          hint={`seguro ≤ ${safe.maxPerDay}`}
+          hint={tr`seguro ≤ ${seguroDia}`}
         />
         {isBridge && (
           <NumberField
-            label="Novos contatos por dia"
+            label={tr`Novos contatos por dia`}
             value={pacing.maxNewContactsPerDay ?? safe.maxNewContactsPerDay ?? 0}
             min={0}
             max={advanced ? hard.maxNewContactsPerDay ?? undefined : safe.maxNewContactsPerDay}
             onChange={(v) => setPacing({ maxNewContactsPerDay: clampField("maxNewContactsPerDay", v) })}
             disabled={!editable}
-            hint="números sem conversa prévia — o maior risco"
+            hint={tr`números sem conversa prévia — o maior risco`}
           />
         )}
         <div className="grid grid-cols-2 gap-2">
           <NumberField
-            label="Lote"
+            label={tr`Lote`}
             value={pacing.batchSize}
             min={0}
             onChange={(v) => setPacing({ batchSize: Math.max(0, Math.round(v) || 0) })}
             disabled={!editable}
-            hint="0 = sem pausa"
+            hint={tr`0 = sem pausa`}
           />
           <NumberField
-            label="Pausa (min)"
+            label={tr`Pausa (min)`}
             value={pacing.batchPauseMin}
             min={0}
             onChange={(v) => setPacing({ batchPauseMin: Math.max(0, Math.round(v) || 0) })}
             disabled={!editable}
-            hint="a cada lote"
+            hint={tr`a cada lote`}
           />
         </div>
       </div>
 
       {/* Janela */}
       <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
-        <p className="text-sm font-medium text-text-primary">Janela de envio</p>
+        <p className="text-sm font-medium text-text-primary"><Trans>Janela de envio</Trans></p>
         <div className="grid gap-3 md:grid-cols-3">
           <NumberField
-            label="Das (hora)"
+            label={tr`Das (hora)`}
             value={schedule.windowStartHour}
             min={0}
             max={23}
@@ -258,7 +275,7 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             disabled={!editable}
           />
           <NumberField
-            label="Até (hora)"
+            label={tr`Até (hora)`}
             value={schedule.windowEndHour}
             min={1}
             max={24}
@@ -266,7 +283,7 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             disabled={!editable}
           />
           <label className="block">
-            <span className="block text-[13px] font-medium text-text-secondary mb-1.5">Fuso</span>
+            <span className="block text-[13px] font-medium text-text-secondary mb-1.5"><Trans>Fuso</Trans></span>
             <select
               className="w-full h-10 rounded-lg border border-border bg-surface-raised px-3 text-base md:text-sm text-text-primary"
               value={schedule.timezone}
@@ -304,7 +321,7 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
         <div className="grid gap-3 md:grid-cols-2 items-end">
           <Input
             type="datetime-local"
-            label="Início (vazio = ao lançar)"
+            label={tr`Início (vazio = ao lançar)`}
             value={startLocal}
             disabled={!editable}
             onChange={(e) => {
@@ -313,30 +330,32 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             }}
           />
           <p className="text-xs text-text-muted">
-            Fora da janela a campanha espera a próxima abertura. Fim de semana fica fora por padrão.
+            <Trans>Fora da janela a campanha espera a próxima abertura. Fim de semana fica fora por padrão.</Trans>
           </p>
         </div>
       </div>
 
       {/* Kill switches */}
       <div className="rounded-lg border border-border bg-surface-sunken p-4 space-y-3">
-        <p className="text-sm font-medium text-text-primary">Paradas automáticas de segurança</p>
+        <p className="text-sm font-medium text-text-primary"><Trans>Paradas automáticas de segurança</Trans></p>
         <p className="text-xs text-text-muted">
+          <Trans>
           Quando um sinal de risco aparece a campanha pausa sozinha e avisa você. O que derruba um número é bloqueio e denúncia, então taxa
           de resposta e de entrega valem mais que qualquer delay.
+          </Trans>
         </p>
         <div className="space-y-2.5">
           {isBridge && (
             <>
               <RateSwitch
-                label="Pausar se a taxa de resposta ficar abaixo de"
+                label={tr`Pausar se a taxa de resposta ficar abaixo de`}
                 value={draft.safety.stopOnReplyRateBelow ?? null}
                 defaultValue={0.1}
                 disabled={!editable}
                 onChange={(v) => setDraft((d) => ({ ...d, safety: { ...d.safety, stopOnReplyRateBelow: v } }))}
               />
               <RateSwitch
-                label="Pausar se a entrega (✓✓) ficar abaixo de"
+                label={tr`Pausar se a entrega (✓✓) ficar abaixo de`}
                 value={draft.safety.stopOnDeliveryRateBelow ?? null}
                 defaultValue={0.6}
                 disabled={!editable}
@@ -345,7 +364,7 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
             </>
           )}
           <div className="flex items-center gap-3 flex-wrap">
-            <span className="text-sm text-text-primary">Pausar após</span>
+            <span className="text-sm text-text-primary"><Trans>Pausar após</Trans></span>
             <input
               type="number"
               min={1}
@@ -356,17 +375,17 @@ export function StepLimits({ draft, setDraft, now, editable }: StepLimitsProps) 
                 setDraft((d) => ({ ...d, safety: { ...d.safety, maxConsecutiveFailures: Math.max(1, Number(e.target.value) || 1) } }))
               }
               className="h-10 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary tabular-nums"
-              aria-label="Falhas consecutivas"
+              aria-label={tr`Falhas consecutivas`}
             />
-            <span className="text-sm text-text-primary">falhas consecutivas</span>
+            <span className="text-sm text-text-primary"><Trans>falhas consecutivas</Trans></span>
           </div>
           {isBridge && (
             <Checkbox
               checked={draft.safety.checkNumbersFirst ?? true}
               disabled={!editable}
               onChange={(e) => setDraft((d) => ({ ...d, safety: { ...d.safety, checkNumbersFirst: e.target.checked } }))}
-              label="Verificar se o número tem WhatsApp antes de enviar"
-              description="Grátis no WhatsApp por QR code. Enviar para número inexistente é sinal de lista comprada."
+              label={tr`Verificar se o número tem WhatsApp antes de enviar`}
+              description={tr`Grátis no WhatsApp por QR code. Enviar para número inexistente é sinal de lista comprada.`}
             />
           )}
         </div>
@@ -441,9 +460,9 @@ function RateSwitch({
         value={on ? Math.round((value ?? defaultValue) * 100) : Math.round(defaultValue * 100)}
         onChange={(e) => onChange(Math.min(100, Math.max(1, Number(e.target.value) || 1)) / 100)}
         className="h-10 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary tabular-nums disabled:opacity-50"
-        aria-label="Percentual"
+        aria-label={tr`Percentual`}
       />
-      <span className="text-sm text-text-secondary">% (após 50 envios)</span>
+      <span className="text-sm text-text-secondary"><Trans>% (após 50 envios)</Trans></span>
     </div>
   );
 }

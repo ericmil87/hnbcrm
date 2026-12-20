@@ -1,4 +1,6 @@
 // Convites do passo "Equipe" do assistente: regras puras (sem Convex nem React).
+import { t } from "@lingui/core/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 
 export type InviteRole = "admin" | "manager" | "agent";
 
@@ -10,11 +12,11 @@ export interface InviteRow {
 
 export const MAX_INVITES = 10;
 
-export const ROLE_OPTIONS: { value: InviteRole; label: string }[] = [
-  { value: "agent", label: "Atendente" },
-  { value: "manager", label: "Gerente" },
-  { value: "admin", label: "Administrador" },
-];
+export const ROLE_OPTIONS: { value: InviteRole; label: string }[] = defineCopy(() => [
+  { value: "agent", label: t`Atendente` },
+  { value: "manager", label: t`Gerente` },
+  { value: "admin", label: t`Administrador` },
+]);
 
 export function inviteKey(row: Pick<InviteRow, "email">): string {
   return `human:${row.email.trim().toLowerCase()}`;

@@ -17,6 +17,8 @@ import type { InboxMessage } from "./types";
 import { useInboxChannelAccounts } from "@/hooks/useInboxChannelAccounts";
 import { shouldShowAccount } from "@/lib/channelAccounts";
 import { isComposerBlockedByWindow } from "@/lib/serviceWindow";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 interface ForwardModalProps {
   open: boolean;
@@ -77,12 +79,12 @@ export function ForwardModal({
         targetConversationId: targetConversationId as Id<"conversations">,
         ...(notOnWhatsappAck ? { notOnWhatsappAck: true } : {}),
       });
-      toast.success("Mensagem encaminhada");
+      toast.success(t`Mensagem encaminhada`);
       onClose();
     } catch (error) {
       // Destino sem WhatsApp: pede o aceite (a lista de destinos continua aberta).
       if (!intercept(error, () => void handleForward(targetConversationId, true))) {
-        toast.error(convexErrorOr(error, "Não foi possível encaminhar a mensagem."));
+        toast.error(convexErrorOr(error, t`Não foi possível encaminhar a mensagem.`));
       }
     } finally {
       setSendingTo(null);
@@ -91,7 +93,7 @@ export function ForwardModal({
 
   return (
     <>
-    <Modal open={open} onClose={onClose} title="Encaminhar mensagem">
+    <Modal open={open} onClose={onClose} title={t`Encaminhar mensagem`}>
       <div className="flex flex-col gap-3">
         <div className="relative">
           <Search
@@ -102,9 +104,9 @@ export function ForwardModal({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Buscar conversa…"
+            placeholder={t`Buscar conversa…`}
             className="w-full h-11 pl-9 pr-3 text-base md:text-sm bg-surface-sunken border border-border-strong text-text-primary rounded-lg focus:outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-500/20"
-            aria-label="Buscar conversa"
+            aria-label={t`Buscar conversa`}
           />
         </div>
 
@@ -114,7 +116,7 @@ export function ForwardModal({
               <Spinner size="md" />
             </div>
           ) : valid.length === 0 ? (
-            <p className="text-center text-sm text-text-muted py-8">Nenhuma conversa encontrada</p>
+            <p className="text-center text-sm text-text-muted py-8"><Trans>Nenhuma conversa encontrada</Trans></p>
           ) : (
             <ul className="flex flex-col gap-1">
               {valid.map((c: any) => {
@@ -125,7 +127,7 @@ export function ForwardModal({
                   isComposerBlockedByWindow(c.serviceWindowKind, c.serviceWindowExpiresAt, now);
                 return (
                   <li key={c._id}>
-                    <Tooltip content={windowClosed ? "Janela fechada — aguarde o cliente escrever de novo" : undefined} asInfo>
+                    <Tooltip content={windowClosed ? t`Janela fechada — aguarde o cliente escrever de novo` : undefined} asInfo>
                       <button
                         type="button"
                         onClick={() => handleForward(c._id)}
@@ -148,7 +150,7 @@ export function ForwardModal({
                             <p className="text-xs text-text-muted truncate">{c.lead.title}</p>
                           )}
                           {windowClosed && (
-                            <p className="text-xs text-semantic-warning truncate">Janela fechada</p>
+                            <p className="text-xs text-semantic-warning truncate"><Trans>Janela fechada</Trans></p>
                           )}
                         </div>
                         <ChannelOriginBadge

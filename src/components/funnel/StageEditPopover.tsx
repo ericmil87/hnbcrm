@@ -6,6 +6,8 @@ import { Popover } from "@/components/ui/Popover";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Stage } from "./types";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 // Stage Edit Popover Component
 // Cores sugeridas: são dado da etapa (o usuário escolhe), por isso hex.
@@ -41,6 +43,7 @@ export function StageEditPopover({
   const [name, setName] = useState(stage.name);
   const [selectedColor, setSelectedColor] = useState(stage.color);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
+  const stageName = stage.name;
 
   const handleSaveName = () => {
     if (name.trim() && name.trim() !== stage.name) {
@@ -65,12 +68,12 @@ export function StageEditPopover({
       side="bottom"
       align="end"
       role="dialog"
-      aria-label={`Editar etapa ${stage.name}`}
+      aria-label={t`Editar etapa ${stageName}`}
       className="w-72 max-w-[calc(100vw-1rem)] rounded-card p-4 space-y-4"
     >
       {/* Name field */}
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">Nome</label>
+        <label className="block text-xs font-medium text-text-secondary mb-1.5"><Trans>Nome</Trans></label>
         <input
           type="text"
           value={name}
@@ -84,7 +87,7 @@ export function StageEditPopover({
 
       {/* Color picker */}
       <div>
-        <label className="block text-xs font-medium text-text-secondary mb-1.5">Cor</label>
+        <label className="block text-xs font-medium text-text-secondary mb-1.5"><Trans>Cor</Trans></label>
         <div className="grid grid-cols-6 coarse:grid-cols-4 gap-2">
           {PRESET_COLORS.map((color) => (
             <button
@@ -97,7 +100,7 @@ export function StageEditPopover({
                   : "hover:scale-110"
               )}
               style={{ backgroundColor: color }}
-              aria-label={`Cor ${color}`}
+              aria-label={t`Cor ${color}`}
             />
           ))}
         </div>
@@ -108,9 +111,9 @@ export function StageEditPopover({
             value={selectedColor}
             onChange={(e) => handleColorSelect(e.target.value)}
             className="w-8 h-8 coarse:w-11 coarse:h-11 rounded cursor-pointer border border-border-strong"
-            aria-label="Cor personalizada"
+            aria-label={t`Cor personalizada`}
           />
-          <span className="text-xs text-text-muted">Personalizada</span>
+          <span className="text-xs text-text-muted"><Trans>Personalizada</Trans></span>
         </div>
       </div>
 
@@ -121,14 +124,14 @@ export function StageEditPopover({
           onChange={(e) => {
             onUpdate(stage._id, { isClosedWon: e.target.checked, isClosedLost: false });
           }}
-          label={<span className="text-xs">Fechado - ganho</span>}
+          label={<span className="text-xs"><Trans>Fechado - ganho</Trans></span>}
         />
         <Checkbox
           checked={stage.isClosedLost || false}
           onChange={(e) => {
             onUpdate(stage._id, { isClosedLost: e.target.checked, isClosedWon: false });
           }}
-          label={<span className="text-xs">Fechado - perdido</span>}
+          label={<span className="text-xs"><Trans>Fechado - perdido</Trans></span>}
         />
       </div>
 
@@ -139,7 +142,7 @@ export function StageEditPopover({
           className="w-full min-h-11 px-3 py-2 text-left text-sm text-semantic-error hover:bg-semantic-error/10 rounded-field transition-colors flex items-center gap-2"
         >
           <Trash2 size={14} />
-          Excluir etapa
+          <Trans>Excluir etapa</Trans>
         </button>
       </div>
     </Popover>
@@ -150,9 +153,9 @@ export function StageEditPopover({
         onDelete(stage._id);
         onClose();
       }}
-      title="Excluir etapa"
-      description={`Tem certeza que deseja excluir a etapa "${stage.name}"? Leads vinculados precisarão ser movidos primeiro.`}
-      confirmLabel="Excluir"
+      title={t`Excluir etapa`}
+      description={t`Tem certeza que deseja excluir a etapa "${stageName}"? Leads vinculados precisarão ser movidos primeiro.`}
+      confirmLabel={t`Excluir`}
       variant="danger"
     />
     </>

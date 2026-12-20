@@ -1,3 +1,6 @@
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { defineCopy } from "@/i18n/defineCopy";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { VOCAB } from "@/lib/vocab";
@@ -60,20 +63,24 @@ interface ColumnDefinition {
   fixed?: boolean;
 }
 
-const AVAILABLE_COLUMNS: ColumnDefinition[] = [
-  { key: "contact", label: "Contato", fixed: true },
-  { key: "company", label: "Empresa" },
-  { key: "email", label: "E-mail" },
-  { key: "phone", label: "Telefone" },
-  { key: "tags", label: "Etiquetas" },
-  { key: "city", label: "Cidade" },
-  { key: "state", label: "Estado" },
-  { key: "country", label: "País" },
-  { key: "industry", label: "Indústria" },
-  { key: "social", label: "Redes sociais" },
-  { key: "companySize", label: "Porte" },
-  { key: "acquisitionChannel", label: "Canal" },
-];
+const AVAILABLE_COLUMNS: ColumnDefinition[] = defineCopy(() => [
+  { key: "contact", label: t`Contato`, fixed: true },
+  { key: "company", label: t`Empresa` },
+  { key: "email", label: t`E-mail` },
+  { key: "phone", label: t`Telefone` },
+  { key: "tags", label: t`Etiquetas` },
+  { key: "city", label: t`Cidade` },
+  { key: "state", label: t`Estado` },
+  { key: "country", label: t`País` },
+  { key: "industry", label: t`Indústria` },
+  { key: "social", label: t`Redes sociais` },
+  { key: "companySize", label: t`Porte` },
+  { key: "acquisitionChannel", label: t`Canal` },
+]);
+
+function contarSelecionados(n: number) {
+  return n === 1 ? t`${n} selecionado` : t`${n} selecionados`;
+}
 
 const DEFAULT_COLUMNS: ColumnKey[] = ["contact", "company", "email", "tags"];
 
@@ -277,7 +284,7 @@ export function ContactsPage() {
 
   const renderCellContent = (contact: any, columnKey: ColumnKey) => {
     const fullName = [contact.firstName, contact.lastName].filter(Boolean).join(" ");
-    const displayName = fullName || contact.email || contact.phone || "Sem nome";
+    const displayName = fullName || contact.email || contact.phone || t`Sem nome`;
 
     switch (columnKey) {
       case "contact":
@@ -388,6 +395,9 @@ export function ContactsPage() {
     }
   };
 
+  const quantidadeMarcada = selectedIds.size;
+  const relacaoMarcada = confirmRelation ? CONTACT_RELATION_LABEL[confirmRelation] : "";
+
   return (
     <>
       <div className="max-w-7xl">
@@ -396,7 +406,7 @@ export function ContactsPage() {
         <div className="flex flex-col gap-4 mb-6">
           <PageHeader
             title={VOCAB.contact.nav}
-            subtitle="Gerencie seus contatos e relacionamentos"
+            subtitle={t`Gerencie seus contatos e relacionamentos`}
             actions={
               can("contacts", "edit") ? (
                 <div className="flex shrink-0 items-center gap-2">
@@ -416,8 +426,8 @@ export function ContactsPage() {
               className="flex-1"
               value={debouncedSearch}
               onValueChange={handleSearchChange}
-              placeholder="Buscar por nome, e-mail ou empresa…"
-              ariaLabel="Buscar contatos"
+              placeholder={t`Buscar por nome, e-mail ou empresa…`}
+              ariaLabel={t`Buscar contatos`}
             />
 
             {canEdit && (
@@ -430,8 +440,8 @@ export function ContactsPage() {
                 className="shrink-0"
               >
                 <CheckSquare size={18} aria-hidden="true" />
-                <span className="hidden sm:inline">{selectMode ? "Cancelar seleção" : "Selecionar"}</span>
-                <span className="sr-only sm:hidden">{selectMode ? "Cancelar seleção" : "Selecionar contatos"}</span>
+                <span className="hidden sm:inline">{selectMode ? t`Cancelar seleção` : t`Selecionar`}</span>
+                <span className="sr-only sm:hidden">{selectMode ? t`Cancelar seleção` : t`Selecionar contatos`}</span>
               </Button>
             )}
 
@@ -440,7 +450,7 @@ export function ContactsPage() {
               <button
                 onClick={() => setShowColumnSelector(!showColumnSelector)}
                 className="p-2.5 bg-surface-raised border border-border-strong text-text-secondary hover:text-text-primary hover:border-brand-500 rounded-field transition-colors focus:outline-none focus:ring-2 focus:ring-brand-500"
-                aria-label="Configurar colunas"
+                aria-label={t`Configurar colunas`}
               >
                 <Settings2 size={20} />
               </button>
@@ -449,7 +459,7 @@ export function ContactsPage() {
                 <div className="absolute right-0 top-full mt-2 w-64 bg-surface-overlay border border-border rounded-xl shadow-lg z-50 overflow-hidden">
                   <div className="p-3 border-b border-border">
                     <h3 className="text-sm font-semibold text-text-primary">
-                      Colunas visíveis
+                      <Trans>Colunas visíveis</Trans>
                     </h3>
                   </div>
                   <div className="max-h-80 overflow-y-auto">
@@ -474,7 +484,7 @@ export function ContactsPage() {
                           />
                           {isFixed && (
                             <span className="text-xs text-text-muted">
-                              Fixo
+                              <Trans>Fixo</Trans>
                             </span>
                           )}
                         </div>
@@ -488,7 +498,7 @@ export function ContactsPage() {
         </div>
 
         <FilterChips
-          ariaLabel="Filtrar contatos por tipo"
+          ariaLabel={t`Filtrar contatos por tipo`}
           chips={contactsRelationChips(relationFilter)}
           onToggle={handleRelationChip}
           className="-mx-4 mb-4 px-4 md:mx-0 md:px-0"
@@ -497,11 +507,11 @@ export function ContactsPage() {
         {selectMode && (
           <div
             role="region"
-            aria-label="Ações em massa"
+            aria-label={t`Ações em massa`}
             className="mb-4 flex flex-wrap items-center gap-2 rounded-card border border-border bg-surface-raised p-3"
           >
             <span className="min-w-[8rem] flex-1 text-sm text-text-secondary tabular-nums">
-              {selectedIds.size} selecionado{selectedIds.size === 1 ? "" : "s"}
+              {contarSelecionados(selectedIds.size)}
             </span>
             <Button
               type="button"
@@ -511,10 +521,10 @@ export function ContactsPage() {
               onClick={() => setRelationSheetOpen(true)}
             >
               <Tags size={14} aria-hidden="true" />
-              Definir tipo…
+              <Trans>Definir tipo…</Trans>
             </Button>
             <Button type="button" variant="ghost" size="sm" onClick={exitSelection}>
-              Cancelar
+              <Trans>Cancelar</Trans>
             </Button>
           </div>
         )}
@@ -529,21 +539,21 @@ export function ContactsPage() {
             icon={Contact2}
             title={
               debouncedSearch
-                ? "Nenhum contato encontrado"
+                ? t`Nenhum contato encontrado`
                 : relationFilter
                   ? contactsRelationEmptyMessage(relationFilter).title
                   : VOCAB.contact.empty.title
             }
             description={
               debouncedSearch
-                ? "Tente ajustar a busca ou adicione um novo contato."
+                ? t`Tente ajustar a busca ou adicione um novo contato.`
                 : relationFilter
                   ? contactsRelationEmptyMessage(relationFilter).hint
                   : VOCAB.contact.empty.hint
             }
             action={
               !debouncedSearch && !relationFilter && can("contacts", "edit")
-                ? { label: "Criar contato", onClick: () => setShowCreateModal(true) }
+                ? { label: t`Criar contato`, onClick: () => setShowCreateModal(true) }
                 : undefined
             }
           />
@@ -560,7 +570,7 @@ export function ContactsPage() {
                         <Checkbox
                           checked={allPageSelected}
                           onChange={togglePage}
-                          aria-label="Selecionar todos desta página"
+                          aria-label={t`Selecionar todos desta página`}
                         />
                       </th>
                     )}
@@ -579,6 +589,7 @@ export function ContactsPage() {
                 </thead>
                 <tbody className="divide-y divide-border">
                   {paginatedContacts?.map((contact) => {
+                    const nomeSelecao = [contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || contact.phone || t`contato`;
                     return (
                       <tr
                         key={contact._id}
@@ -594,7 +605,7 @@ export function ContactsPage() {
                             <Checkbox
                               checked={selectedIds.has(contact._id)}
                               onChange={() => toggleSelected(contact._id)}
-                              aria-label={`Selecionar ${[contact.firstName, contact.lastName].filter(Boolean).join(" ") || contact.email || contact.phone || "contato"}`}
+                              aria-label={t`Selecionar ${nomeSelecao}`}
                             />
                           </td>
                         )}
@@ -614,7 +625,7 @@ export function ContactsPage() {
             <div className="md:hidden divide-y divide-border">
               {paginatedContacts?.map((contact) => {
                 const fullName = [contact.firstName, contact.lastName].filter(Boolean).join(" ");
-                const displayName = fullName || contact.email || contact.phone || "Sem nome";
+                const displayName = fullName || contact.email || contact.phone || t`Sem nome`;
                 const hasSocial = contact.linkedinUrl || contact.instagramUrl || contact.facebookUrl || contact.twitterUrl;
 
                 return (
@@ -633,7 +644,7 @@ export function ContactsPage() {
                           <Checkbox
                             checked={selectedIds.has(contact._id)}
                             onChange={() => toggleSelected(contact._id)}
-                            aria-label={`Selecionar ${displayName}`}
+                            aria-label={t`Selecionar ${displayName}`}
                           />
                         </span>
                       )}
@@ -680,7 +691,7 @@ export function ContactsPage() {
 
           {contacts && contacts.length === 500 && (
             <p className="text-xs text-text-muted text-center mt-3">
-              Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos.
+              <Trans>Exibindo os primeiros 500 contatos. Use a busca para encontrar contatos específicos.</Trans>
             </p>
           )}
           </>
@@ -722,10 +733,10 @@ export function ContactsPage() {
               if (relation) void runBulkRelation(relation);
             }}
             title={
-              confirmRelation ? `Marcar ${selectedIds.size} contatos como ${CONTACT_RELATION_LABEL[confirmRelation]}?` : ""
+              confirmRelation ? t`Marcar ${quantidadeMarcada} contatos como ${relacaoMarcada}?` : ""
             }
-            description="A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer."
-            confirmLabel="Confirmar"
+            description={t`A IA para de responder esses contatos e os leads deles saem do funil (ficam arquivados). Dá para desfazer.`}
+            confirmLabel={t`Confirmar`}
           />
         </>
       )}

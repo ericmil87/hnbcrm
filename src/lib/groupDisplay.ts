@@ -1,3 +1,5 @@
+import { t } from "@lingui/core/macro";
+
 /**
  * Helpers de apresentação de grupo de WhatsApp (F2).
  *
@@ -71,7 +73,7 @@ export function participantDisplayName(
 ): string {
   if (p.name && p.name.trim()) return p.name.trim();
   if (p.phone) return full ? formatGroupPhone(p.phone) : maskPhone(p.phone);
-  return "Membro";
+  return t`Membro`;
 }
 
 /** Chave estável do participante — espelha `participantKey` do backend. */
@@ -99,19 +101,20 @@ export function initialsOf(name: string): string {
  * menor do review de correção). Quem monta a frase agora é o helper.
  */
 export function activityLabel(timestamp: number | null | undefined, now = Date.now()): string {
-  if (!timestamp) return "sem atividade";
-  return `ativo ${relativeTime(timestamp, now)}`;
+  if (!timestamp) return t`sem atividade`;
+  const quando = relativeTime(timestamp, now);
+  return t`ativo ${quando}`;
 }
 
 export function relativeTime(timestamp: number | null | undefined, now = Date.now()): string {
-  if (!timestamp) return "sem atividade";
+  if (!timestamp) return t`sem atividade`;
   const diff = now - timestamp;
   const minutes = Math.floor(diff / 60_000);
-  if (minutes < 1) return "agora";
-  if (minutes < 60) return `há ${minutes} min`;
+  if (minutes < 1) return t`agora`;
+  if (minutes < 60) return t`há ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `há ${hours}h`;
+  if (hours < 24) return t`há ${hours}h`;
   const days = Math.floor(hours / 24);
-  if (days < 7) return `há ${days} dia${days > 1 ? "s" : ""}`;
+  if (days < 7) return days > 1 ? t`há ${days} dias` : t`há ${days} dia`;
   return new Date(timestamp).toLocaleDateString("pt-BR");
 }

@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { i18n } from "@lingui/core";
+import { generateMessageId } from "@lingui/message-utils/generateMessageId";
 import { TRIAL } from "../../../convex/lib/plans";
 import { ACTOR_LABEL, DAY_IN_THE_LIFE } from "./dayInTheLife";
 import {
@@ -59,5 +61,18 @@ describe("dayInTheLife", () => {
     const pix = DAY_IN_THE_LIFE.find((m) => m.id === "comprovante-pix");
     expect(pix?.actor).toBe("ia-equipe");
     expect(pix?.text).toMatch(/nunca a IA/);
+  });
+});
+
+describe("socialProof por idioma", () => {
+  it("SOCIAL_PROOF acompanha o idioma ativo (não congela no idioma em que o módulo carregou)", () => {
+    const before = itemsOfKind(SOCIAL_PROOF, "fato").find((f) => f.id === "fato-aberto")?.title;
+    expect(before).toBe("Código aberto");
+    i18n.loadAndActivate({ locale: "es", messages: { [generateMessageId("Código aberto")]: "Código abierto" } });
+    try {
+      expect(itemsOfKind(SOCIAL_PROOF, "fato").find((f) => f.id === "fato-aberto")?.title).toBe("Código abierto");
+    } finally {
+      i18n.loadAndActivate({ locale: "pt-BR", messages: {} });
+    }
   });
 });

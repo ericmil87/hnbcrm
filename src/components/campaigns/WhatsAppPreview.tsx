@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 import {
   ArrowLeft,
   CheckCheck,
@@ -122,7 +124,7 @@ function DocumentChip({ name, size, url, mimeType }: WhatsAppPreviewAttachment) 
       {url ? (
         <Download size={16} className="shrink-0 opacity-80" />
       ) : (
-        <span className={cn("text-[10px]", BUBBLE_MUTED)}>sem arquivo</span>
+        <span className={cn("text-[10px]", BUBBLE_MUTED)}><Trans>sem arquivo</Trans></span>
       )}
     </div>
   );
@@ -139,7 +141,7 @@ function Attachment({ file }: { file: WhatsAppPreviewAttachment }) {
       />
     ) : (
       <div className="h-32 w-full rounded-lg bg-black/15 flex items-center justify-center text-xs opacity-70">
-        Imagem
+        <Trans>Imagem</Trans>
       </div>
     );
   }
@@ -148,7 +150,7 @@ function Attachment({ file }: { file: WhatsAppPreviewAttachment }) {
       <video src={file.url} controls preload="metadata" className="max-w-full max-h-[240px] rounded-lg" />
     ) : (
       <div className="h-32 w-full rounded-lg bg-black/15 flex items-center justify-center text-xs opacity-70">
-        <Video size={18} className="mr-1.5" /> Vídeo
+        <Video size={18} className="mr-1.5" /> <Trans>Vídeo</Trans>
       </div>
     );
   }
@@ -157,7 +159,7 @@ function Attachment({ file }: { file: WhatsAppPreviewAttachment }) {
       <AudioPlayer src={file.url} variant="outbound" isVoiceNote className="min-w-[200px]" />
     ) : (
       <div className="h-10 w-full rounded-lg bg-black/15 flex items-center justify-center text-xs opacity-70">
-        Áudio
+        <Trans>Áudio</Trans>
       </div>
     );
   }
@@ -173,7 +175,7 @@ function TemplateHeader({ header }: { header: WhatsAppPreviewHeader }) {
       <img src={header.url} alt="" className="max-w-full max-h-[200px] w-full object-cover rounded-lg" />
     ) : (
       <div className="h-28 w-full rounded-lg bg-black/15 flex items-center justify-center text-xs opacity-70">
-        Imagem do cabeçalho
+        <Trans>Imagem do cabeçalho</Trans>
       </div>
     );
   }
@@ -182,12 +184,13 @@ function TemplateHeader({ header }: { header: WhatsAppPreviewHeader }) {
       <video src={header.url} controls preload="metadata" className="max-w-full max-h-[200px] rounded-lg" />
     ) : (
       <div className="h-28 w-full rounded-lg bg-black/15 flex items-center justify-center text-xs opacity-70">
-        <Video size={18} className="mr-1.5" /> Vídeo do cabeçalho
+        <Video size={18} className="mr-1.5" /> <Trans>Vídeo do cabeçalho</Trans>
       </div>
     );
   }
   return (
     <DocumentChip
+      // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
       name={header.filename ?? "documento.pdf"}
       mimeType="application/pdf"
       url={header.url ?? null}
@@ -215,7 +218,7 @@ export function WhatsAppPreview({
   header,
   footer,
   buttons = [],
-  businessName = "Sua empresa",
+  businessName = t`Sua empresa`,
   businessAvatarUrl,
   timestamp,
   className,
@@ -227,6 +230,7 @@ export function WhatsAppPreview({
   const resolved = useMemo(() => renderForRecipient(text, vars ?? {}, seed), [text, vars, seed]);
   const hasLink = useMemo(() => containsLink(resolved), [resolved]);
   const clock = formatClock(ts);
+  const totalCaracteres = resolved.length;
   const hasContent = resolved.trim().length > 0 || attachments.length > 0 || header !== undefined;
 
   const bubble = (
@@ -256,7 +260,7 @@ export function WhatsAppPreview({
             </p>
           ) : (
             !hasContent && (
-              <p className={cn("text-[14.2px] italic px-0.5", BUBBLE_MUTED)}>Sua mensagem aparece aqui…</p>
+              <p className={cn("text-[14.2px] italic px-0.5", BUBBLE_MUTED)}><Trans>Sua mensagem aparece aqui…</Trans></p>
             )
           )}
           {footer && <p className={cn("text-xs px-0.5", BUBBLE_MUTED)}>{footer}</p>}
@@ -287,10 +291,10 @@ export function WhatsAppPreview({
 
   const meta = showMeta && (
     <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] text-text-muted">
-      <span className="tabular-nums">{resolved.length} caracteres</span>
+      <span className="tabular-nums"><Trans>{totalCaracteres} caracteres</Trans></span>
       {hasLink && (
         <span className="inline-flex items-center gap-1 text-semantic-warning">
-          <Link2 size={12} /> contém link
+          <Link2 size={12} /> <Trans>contém link</Trans>
         </span>
       )}
     </div>
@@ -301,7 +305,7 @@ export function WhatsAppPreview({
       <div className={className}>
         <div
           role="img"
-          aria-label="Prévia da mensagem no WhatsApp"
+          aria-label={t`Prévia da mensagem no WhatsApp`}
           className={cn("rounded-xl p-3", WALLPAPER_CLASS)}
         >
           {bubble}
@@ -315,7 +319,7 @@ export function WhatsAppPreview({
     <div className={cn("w-full max-w-[360px]", className)}>
       <div
         role="img"
-        aria-label="Prévia da mensagem no WhatsApp"
+        aria-label={t`Prévia da mensagem no WhatsApp`}
         className="rounded-[2rem] border-[6px] border-[#111] bg-[#111] shadow-elevated overflow-hidden max-w-full"
       >
         <div className={cn("flex flex-col h-[560px] max-h-[70vh]", WALLPAPER_CLASS)}>
@@ -340,7 +344,7 @@ export function WhatsAppPreview({
             </div>
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold truncate leading-tight">{businessName}</p>
-              <p className="text-[11px] opacity-80 leading-tight">online</p>
+              <p className="text-[11px] opacity-80 leading-tight"><Trans>online</Trans></p>
             </div>
             <Video size={18} className="shrink-0 opacity-90" />
             <Phone size={17} className="shrink-0 opacity-90" />
@@ -359,7 +363,7 @@ export function WhatsAppPreview({
           >
             <div className="flex justify-center">
               <span className={cn("rounded-md px-2 py-0.5 text-[11px] shadow-sm", DATE_CHIP_CLASS)}>
-                Hoje
+                <Trans>Hoje</Trans>
               </span>
             </div>
             <div className="text-[#e9edef] light-theme:text-[#111b21]">{bubble}</div>
@@ -367,7 +371,7 @@ export function WhatsAppPreview({
           {/* barra do compositor (decorativa) */}
           <div className={cn("flex items-center gap-2 px-2.5 py-2", "bg-[#202c33] light-theme:bg-[#f0f2f5]")}>
             <div className="flex-1 h-9 rounded-full bg-[#2a3942] light-theme:bg-white px-3 flex items-center text-xs text-[#8696a0]">
-              Mensagem
+              <Trans>Mensagem</Trans>
             </div>
             <div className="h-9 w-9 rounded-full bg-[#00a884] flex items-center justify-center text-white">
               <span className="text-[10px] font-bold">●</span>

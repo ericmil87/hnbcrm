@@ -51,6 +51,8 @@ import type { ListPreview } from "@/lib/listPreview";
 import { VOCAB } from "@/lib/vocab";
 import { cn } from "@/lib/utils";
 import { useTrackSearchNoResults } from "@/lib/analytics/after";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
 
 export interface InboxSearchResult {
   _id: string;
@@ -222,7 +224,11 @@ function SearchResults({ search, now }: { search: ConversationListSearch; now: n
   if (status === "empty") {
     return (
       <div className="p-4 text-center text-text-muted text-sm">
-        Nada encontrado{month ? " nesse mês" : ""} para "{term}"
+        {month ? (
+          <Trans>Nada encontrado nesse mês para "{term}"</Trans>
+        ) : (
+          <Trans>Nada encontrado para "{term}"</Trans>
+        )}
       </div>
     );
   }
@@ -230,8 +236,8 @@ function SearchResults({ search, now }: { search: ConversationListSearch; now: n
   return (
     <>
       {hasContacts && (
-        <section aria-label="Contatos">
-          <SearchSectionHeader>Contatos</SearchSectionHeader>
+        <section aria-label={t`Contatos`}>
+          <SearchSectionHeader>{t`Contatos`}</SearchSectionHeader>
           {contactResults.map((result) => (
             <ContactSearchRow
               key={`contact:${result.conversationId}`}
@@ -247,8 +253,8 @@ function SearchResults({ search, now }: { search: ConversationListSearch; now: n
           <Spinner size="sm" />
         </div>
       ) : results.length > 0 ? (
-        <section aria-label="Mensagens">
-          {hasContacts && <SearchSectionHeader>Mensagens</SearchSectionHeader>}
+        <section aria-label={t`Mensagens`}>
+          {hasContacts && <SearchSectionHeader>{t`Mensagens`}</SearchSectionHeader>}
           {results.map((result) => (
             <button
               key={result._id}
@@ -263,7 +269,7 @@ function SearchResults({ search, now }: { search: ConversationListSearch; now: n
                 <span className="flex items-center gap-2">
                   <span className="min-w-0 flex-1 truncate text-base font-semibold leading-tight text-text-primary">
                     {result.contactName}
-                    {result.direction !== "inbound" && <span className="font-normal text-text-muted"> · você</span>}
+                    {result.direction !== "inbound" && <span className="font-normal text-text-muted"> <Trans>· você</Trans></span>}
                   </span>
                   <span className="shrink-0 text-caption text-text-muted tabular-nums">
                     {formatListTime(result.createdAt, now)}
@@ -271,7 +277,7 @@ function SearchResults({ search, now }: { search: ConversationListSearch; now: n
                 </span>
                 <span className="mt-1 flex items-center gap-1 text-sm leading-tight text-text-muted">
                   {result.matchedTranscript && (
-                    <Mic size={14} className="shrink-0" aria-label="Encontrado na transcrição" />
+                    <Mic size={14} className="shrink-0" aria-label={t`Encontrado na transcrição`} />
                   )}
                   {result.matchedImage &&
                     (readingMatchInfo(result.contentType).kind === "file" ? (
@@ -320,19 +326,20 @@ function LoadMore({ paging }: { paging: ConversationListPaging }) {
           {paging.loadingMore ? (
             <span className="inline-flex items-center gap-2">
               <Spinner size="sm" />
-              Carregando mais conversas…
+              <Trans>Carregando mais conversas…</Trans>
             </span>
           ) : (
-            "Carregar mais conversas"
+            <Trans>Carregar mais conversas</Trans>
           )}
         </Button>
       </div>
     );
   }
   if (paging.reachedMax) {
+    const maxLimit = paging.maxLimit;
     return (
       <div className="text-center py-2">
-        <span className="text-xs text-text-muted">Mostrando as {paging.maxLimit} conversas mais recentes</span>
+        <span className="text-xs text-text-muted"><Trans>Mostrando as {maxLimit} conversas mais recentes</Trans></span>
       </div>
     );
   }
@@ -354,7 +361,7 @@ function BulkBar({
   const count = selection.selectedIds.size;
   const labelItems: MenuItem[] =
     labels.length === 0
-      ? [{ label: "Nenhuma etiqueta — crie uma no menu ⋯ de uma conversa", onSelect: () => {}, disabled: true }]
+      ? [{ label: t`Nenhuma etiqueta — crie uma no menu ⋯ de uma conversa`, onSelect: () => {}, disabled: true }]
       : labels.map((l) => ({
           id: l._id,
           label: l.name,
@@ -369,11 +376,11 @@ function BulkBar({
     <div className="shrink-0 border-t border-border bg-surface-raised p-3 flex flex-wrap items-center gap-2">
       {showCancel && (
         <Button type="button" variant="ghost" size="sm" onClick={selection.onToggleMode}>
-          Cancelar
+          <Trans>Cancelar</Trans>
         </Button>
       )}
       <span className="min-w-[6rem] flex-1 text-xs text-text-secondary tabular-nums">
-        {count} selecionada{count === 1 ? "" : "s"}
+        {count === 1 ? <Trans>{count} selecionada</Trans> : <Trans>{count} selecionadas</Trans>}
       </span>
       {relation && (
         <>
@@ -386,7 +393,7 @@ function BulkBar({
               onClick={relation.onTurnLead}
             >
               <UserCheck size={14} aria-hidden="true" />
-              Virar lead
+              <Trans>Virar lead</Trans>
             </Button>
           )}
           <Button
@@ -397,7 +404,7 @@ function BulkBar({
             onClick={relation.onNotCustomer}
           >
             <UserX size={14} aria-hidden="true" />
-            Não é cliente
+            <Trans>Não é cliente</Trans>
           </Button>
         </>
       )}
@@ -415,17 +422,17 @@ function BulkBar({
         </Button>
       )}
       <Menu
-        ariaLabel="Etiquetar conversas selecionadas"
+        ariaLabel={t`Etiquetar conversas selecionadas`}
         align="end"
         items={labelItems}
         trigger={(props) => (
           <Button type="button" variant="secondary" size="sm" disabled={count === 0} {...props}>
-            Etiquetar
+            <Trans>Etiquetar</Trans>
           </Button>
         )}
       />
       <Button type="button" size="sm" disabled={count === 0} onClick={selection.onArchive}>
-        {showArchived ? "Desarquivar" : "Arquivar"}
+        {showArchived ? t`Desarquivar` : t`Arquivar`}
       </Button>
       {noIgnoreTargets && (
         <p id="bulk-ignore-why" className="basis-full text-caption text-text-muted">
@@ -497,7 +504,7 @@ export function ConversationList({
           )}
         >
           <CalendarDays size={14} aria-hidden="true" />
-          <span>{formatMonthValue(search.month) ?? "Qualquer mês"}</span>
+          <span>{formatMonthValue(search.month) ?? t`Qualquer mês`}</span>
           <input
             type="month"
             value={search.month}
@@ -511,7 +518,7 @@ export function ConversationList({
               }
             }}
             className="absolute inset-0 h-full w-full min-w-0 cursor-pointer appearance-none opacity-0 text-base"
-            aria-label="Filtrar por mês"
+            aria-label={t`Filtrar por mês`}
           />
         </label>
       ) : (
@@ -524,7 +531,7 @@ export function ConversationList({
             "focus:outline-none focus:ring-2 focus:ring-brand-500/20 focus:border-brand-500",
             search.month && "border-brand-500 text-text-primary"
           )}
-          aria-label="Filtrar por mês"
+          aria-label={t`Filtrar por mês`}
         />
       )}
       {search.month && (
@@ -533,7 +540,7 @@ export function ConversationList({
           onClick={() => search.onMonthChange("")}
           className="coarse:min-h-11 text-xs text-text-muted hover:text-text-primary transition-colors"
         >
-          Limpar mês
+          <Trans>Limpar mês</Trans>
         </button>
       )}
       <span className="ml-auto text-xs text-text-muted tabular-nums">
@@ -545,7 +552,7 @@ export function ConversationList({
   const menuItems: MenuItem[] = [
     {
       id: "select",
-      label: selection.mode ? "Cancelar seleção" : "Selecionar conversas",
+      label: selection.mode ? t`Cancelar seleção` : t`Selecionar conversas`,
       icon: <CheckSquare size={16} aria-hidden="true" />,
       onSelect: selection.onToggleMode,
     },
@@ -553,7 +560,7 @@ export function ConversationList({
       ? [
           {
             id: "filters",
-            label: "Filtrar por tipo e canal",
+            label: t`Filtrar por tipo e canal`,
             icon: <SlidersHorizontal size={16} aria-hidden="true" />,
             onSelect: quick.onOpenFilters,
           },
@@ -591,18 +598,18 @@ export function ConversationList({
                   variant="secondary"
                   onClick={onNewConversation}
                   className="h-11 w-11 p-0 md:h-8 md:w-auto md:px-3"
-                  aria-label="Nova conversa"
+                  aria-label={t`Nova conversa`}
                 >
                   <MessageSquarePlus size={16} aria-hidden="true" />
-                  <span className="hidden md:inline">Nova conversa</span>
+                  <span className="hidden md:inline"><Trans>Nova conversa</Trans></span>
                 </Button>
               )}
               <Menu
-                ariaLabel="Mais ações"
+                ariaLabel={t`Mais ações`}
                 align="end"
                 items={menuItems}
                 trigger={(props) => (
-                  <Button type="button" size="sm" variant="ghost" iconOnly aria-label="Mais ações" {...props}>
+                  <Button type="button" size="sm" variant="ghost" iconOnly aria-label={t`Mais ações`} {...props}>
                     <MoreVertical size={18} aria-hidden="true" />
                   </Button>
                 )}
@@ -617,8 +624,9 @@ export function ConversationList({
             className="-ml-2 flex min-h-11 items-center gap-2 rounded-full pr-3 pl-2 text-text-primary hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <ArrowLeft size={20} aria-hidden="true" />
+            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface) */}
             <span className="sr-only">Voltar de </span>
-            <span className="text-lg font-semibold">Arquivadas</span>
+            <span className="text-lg font-semibold"><Trans>Arquivadas</Trans></span>
           </button>
         )}
         {attentionBanner}
@@ -626,14 +634,14 @@ export function ConversationList({
           variant="pill"
           value={search.term}
           onValueChange={search.onTermChange}
-          placeholder="Buscar contatos e mensagens…"
-          ariaLabel="Buscar contatos e mensagens"
+          placeholder={t`Buscar contatos e mensagens…`}
+          ariaLabel={t`Buscar contatos e mensagens`}
         />
         {search.active ? (
           searchMonthRow
         ) : (
           <FilterChips
-            ariaLabel="Filtrar conversas"
+            ariaLabel={t`Filtrar conversas`}
             chips={quick.chips}
             onToggle={quick.onChip}
             // Desktop: uma linha só (estilo WhatsApp Web), o que não cabe vai para o ▾; celular desliza.
@@ -663,7 +671,7 @@ export function ConversationList({
                   <Archive size={20} />
                 </span>
                 <span className="flex min-h-12 flex-1 items-center border-b border-border pr-4 text-base font-medium text-text-secondary">
-                  Arquivadas
+                  <Trans>Arquivadas</Trans>
                 </span>
               </button>
             )}
@@ -682,7 +690,7 @@ export function ConversationList({
                 description={
                   empty.hint ?? (empty.isDefault ? VOCAB.conversations.empty.hint : undefined)
                 }
-                action={empty.chooseGroups ? { label: "Escolher grupos", onClick: onChooseGroups } : undefined}
+                action={empty.chooseGroups ? { label: t`Escolher grupos`, onClick: onChooseGroups } : undefined}
               />
             ) : (
               conversations.map((conversation) => (
