@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.97.0] - 2026-12-20
 
 ### Acabamento das telas de "sem contato"
 
