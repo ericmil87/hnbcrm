@@ -462,6 +462,12 @@ describe("commit transacional (TOCTOU)", () => {
     });
     expect(commit.committed).toBe(true);
 
+    // Carimbos de contato (PR-B): resposta automática da IA = `ai`, nunca `human`.
+    const stampedLead = await t.run(async (ctx) => (await ctx.db.get(seed.leadId))!);
+    expect(stampedLead.lastAiMessageAt).toBeGreaterThan(0);
+    expect(stampedLead.lastTeamContactAt).toBe(stampedLead.lastAiMessageAt);
+    expect(stampedLead.lastHumanMessageAt).toBeUndefined();
+
     const { messages, conversation, queueItem } = await t.run(async (ctx) => ({
       messages: await ctx.db
         .query("messages")

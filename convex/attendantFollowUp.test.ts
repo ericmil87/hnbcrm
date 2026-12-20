@@ -941,6 +941,12 @@ describe("turno de follow-up", () => {
     expect(sent).toBeTruthy();
     expect((sent!.metadata?.followUp as { followUpId?: string })?.followUpId).toBe(followUp._id);
 
+    // Carimbos de contato (PR-B): o follow-up da IA conta como `ai`, não como `human`.
+    const followLead = await t.run(async (ctx) => (await ctx.db.get(seed.leadId))!);
+    expect(followLead.lastAiMessageAt).toBeGreaterThan(0);
+    expect(followLead.lastTeamContactAt).toBe(followLead.lastAiMessageAt);
+    expect(followLead.lastHumanMessageAt).toBeUndefined();
+
     // Commit ≠ entregue: a tarefa só conclui no gancho de entrega.
     const afterCommit = await t.run(async (ctx) => ctx.db.get(followUp._id));
     expect(afterCommit!.status).toBe("queued");
@@ -1575,6 +1581,12 @@ describe("rascunho: coaching, aceite e descarte", () => {
       (await ctx.db.query("messages").collect()).find((m) => m.direction === "outbound")
     );
     expect((sent!.metadata?.followUp as { followUpId?: string })?.followUpId).toBe(followUp._id);
+
+    // Carimbos de contato (PR-B): rascunho da IA aprovado por pessoa (Davi) conta como `ai`.
+    const acceptedLead = await t.run(async (ctx) => (await ctx.db.get(seed.leadId))!);
+    expect(acceptedLead.lastAiMessageAt).toBeGreaterThan(0);
+    expect(acceptedLead.lastTeamContactAt).toBe(acceptedLead.lastAiMessageAt);
+    expect(acceptedLead.lastHumanMessageAt).toBeUndefined();
 
     // O teto diário conta mensagens que SAEM: em modo rascunho quem manda é o
     // aceite, e sem isto o teto valeria só para orgs em autopilot.

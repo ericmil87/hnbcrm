@@ -440,6 +440,7 @@ async function publishToTargets(
         messageId,
         now,
         activityContent: `Publicação programada «${post.name}» enviada`,
+        contact: "none", // sala de grupo: sem lead
       });
 
       sends.push({ groupChatId: group._id, conversationId: conversation._id, messageId });

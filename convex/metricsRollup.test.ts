@@ -152,7 +152,7 @@ async function sendViaPort(s: Seed, who: "ai" | "admin", content: string, metada
       direction: "outbound", senderId: member._id, senderType: who === "ai" ? "ai" : "human",
       content, contentType: "text", isInternal: false, ...(metadata ? { metadata } : {}), createdAt: now,
     }));
-    await applyOutboundMessageSideEffects(ctx, { conversation, member, messageId, now });
+    await applyOutboundMessageSideEffects(ctx, { conversation, member, messageId, now, contact: who === "ai" ? "ai" : "human" });
   });
 }
 async function seedGroup(s: Seed) {

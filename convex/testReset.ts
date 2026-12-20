@@ -375,6 +375,7 @@ async function replyToCommand(
     messageId,
     now,
     activityContent: "Resposta de comando de teste via whatsapp",
+    contact: "none", // resposta de comando de teste não é contato
   });
 }
 

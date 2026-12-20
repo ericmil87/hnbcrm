@@ -595,6 +595,7 @@ export const internalSendInboundLeadWelcome = internalMutation({
       messageId,
       now,
       activityContent: "Boas-vindas automáticas enviadas pelo WhatsApp",
+      contact: "automated",
     });
 
     const fresh = (await ctx.db.get(lead._id))!;

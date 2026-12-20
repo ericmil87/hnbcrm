@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### O CRM passa a registrar no lead quando foi o último contato
+
+- Cada lead agora guarda, separadamente, quando o cliente escreveu pela última vez, quando alguém da equipe falou com ele e quando a IA respondeu. Mensagens automáticas (campanha, boas-vindas, lembretes e avisos da agenda, resposta automática do WhatsApp Business) ficam registradas à parte e não contam como contato da equipe.
+- Notas internas, rascunhos da IA ainda não enviados, classificação da IA, mudança de etapa e etiquetas não mexem nesses registros.
+- É a base dos próximos avisos de "lead sem contato há X dias". Nada muda na tela por enquanto; os leads antigos são preenchidos a partir das mensagens já trocadas.
+
 ### Campanhas para públicos muito grandes não ficam mais paradas ao montar a lista
 
 - Antes, em bases muito grandes, a montagem da lista de destinatários falhava e a campanha ficava "agendada" para sempre, sem explicação.

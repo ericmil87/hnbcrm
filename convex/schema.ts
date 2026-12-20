@@ -1340,6 +1340,14 @@ const applicationTables = {
     contactKind: v.optional(contactKindValidator),
     attribution: v.optional(leadAttributionValidator),
     lastActivityAt: v.number(),
+    // Carimbos de contato (PR-B, 12/2026). Escritos SÓ por `lib/leadContact.ts` (`leadContactPatch`/
+    // `stampLeadContact`, guard `leadContactPort.test.ts`), sempre com Math.max (nunca andam para trás).
+    // `lastActivityAt` continua com seus ~35 escritores e NÃO é "último contato".
+    lastCustomerMessageAt: v.optional(v.number()), // última mensagem do cliente
+    lastHumanMessageAt: v.optional(v.number()), // última mensagem de uma pessoa da equipe (app, API, celular)
+    lastAiMessageAt: v.optional(v.number()), // última mensagem escrita pela IA e enviada (rascunho aprovado conta aqui)
+    lastTeamContactAt: v.optional(v.number()), // max(humano, IA): o campo indexado do alerta "sem contato nosso"
+    lastAutomatedMessageAt: v.optional(v.number()), // campanha, boas-vindas, agenda: só dado, fora de qualquer conta de contato
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -1367,7 +1375,20 @@ const applicationTables = {
     .index("by_organization_and_channel_config_and_board_and_archived", ["organizationId", "channelConfigId", "boardId", "archivedAt"])
     // Carteira por responsável: leads do número sem recorte de funil (seletores, painel).
     .index("by_organization_and_channel_config_and_archived", ["organizationId", "channelConfigId", "archivedAt"])
-    .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"]),
+    .index("by_organization_and_board_and_archived", ["organizationId", "boardId", "archivedAt"])
+    // "Sem contato nosso há N dias" por etapa (PR-D/E): ativos (`archivedAt` ausente) com contato da equipe
+    // antes do corte, ou nunca respondidos (`lastTeamContactAt` ausente) com mensagem do cliente antes do corte.
+    // SEM `staged`, como os outros índices de `leads` (precedente do projeto; a tabela tem milhares de linhas por
+    // conta, não milhões, e o índice fica pronto no próprio deploy). Ninguém lê este índice antes do backfill
+    // `opsLeadContact:internalBackfillLeadContact` rodar em PROD: a leitura não tem fallback.
+    // Nome com `org` (não `organization`): o Convex recusa identificador acima de 64 caracteres (schemaIndexNames.test.ts).
+    .index("by_org_and_stage_and_archived_and_team_contact_and_customer", [
+      "organizationId",
+      "stageId",
+      "archivedAt",
+      "lastTeamContactAt",
+      "lastCustomerMessageAt",
+    ]),
 
   // Channel configurations (per-org connections to external messaging providers)
   channelConfigs: defineTable({

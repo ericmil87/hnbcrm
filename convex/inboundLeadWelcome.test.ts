@@ -260,6 +260,10 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
     expect(lead?.tags).toContain("contato:iniciado");
     expect(lead?.sourceId).toBe(s.sourceId);
     expect(lead?.boardId).toBe(s.eventBoardId);
+    // Carimbo de contato (PR-B): boas-vindas é automática; a nota do formulário não é contato.
+    expect(lead?.lastAutomatedMessageAt).toBe(outbound[0].createdAt);
+    expect(lead?.lastTeamContactAt).toBeUndefined();
+    expect(lead?.lastHumanMessageAt).toBeUndefined();
   });
 
   test("(d) sem telefone ou sem a tag exigida → nada sai, lead criado", async () => {
@@ -361,6 +365,10 @@ describe("POST /api/v1/inbound/lead — v0.64", () => {
     expect(msgs[0].content).toBe("Olá do site");
     const conv = await t.run((ctx) => ctx.db.get(msgs[0].conversationId));
     expect(conv?.channel).toBe("webchat");
+    // Carimbo de contato (PR-B): o texto do formulário é do lead, gravado como saída por legado: não é contato da equipe.
+    const legacyLead = await t.run((ctx) => ctx.db.get(r.json.leadId as Id<"leads">));
+    expect(legacyLead?.lastTeamContactAt).toBeUndefined();
+    expect(legacyLead?.lastHumanMessageAt).toBeUndefined();
 
     const wa = await post(t, { title: "WA", contact: { phone: "11987654321" }, message: "Oi", channel: "whatsapp" });
     const waMsgs = await messagesOfLead(t, wa.json.leadId);

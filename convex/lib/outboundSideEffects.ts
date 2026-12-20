@@ -18,6 +18,7 @@ import { lastMessagePatchForId } from "./conversationListFields";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { maybeAcceptHandoffOnReply } from "./handoffOnReply";
 import { metricsOutboundPatch } from "./metricsHooks";
+import { leadContactPatch, outboundContactStamp, type OutboundContact } from "./leadContact";
 
 export async function applyOutboundMessageSideEffects(
   ctx: MutationCtx,
@@ -29,6 +30,12 @@ export async function applyOutboundMessageSideEffects(
     activityContent?: string;
     /** Mensagem digitada/escolhida por um humano agora (só `forwardMessage`); automação nunca passa. */
     humanReply?: boolean;
+    /**
+     * OBRIGATÓRIO: o que esta saída conta no carimbo de contato do lead (`lib/leadContact.ts`). `human` = pessoa da
+     * equipe; `ai` = texto da IA (resposta, rascunho aprovado, follow-up, agente pela API); `automated` = campanha,
+     * boas-vindas; `none` = nada a carimbar (grupo, comando de teste). Guard: `leadContactPort.test.ts`.
+     */
+    contact: OutboundContact;
   }
 ): Promise<void> {
   const { conversation, member, messageId, now } = args;
@@ -49,10 +56,13 @@ export async function applyOutboundMessageSideEffects(
   // é idêntico ao 1:1.
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead) {
+    const stamp = outboundContactStamp(args.contact, now);
     await ctx.db.patch(lead._id, {
       lastActivityAt: now,
       updatedAt: now,
       conversationStatus: "active",
+      // Carimbo de contato no MESMO patch (porta `lib/leadContact.ts`; só os campos que crescem).
+      ...(stamp ? leadContactPatch(lead, stamp) : {}),
     });
   }
 

@@ -146,6 +146,10 @@ describe("envio de ponta a ponta (bridge)", () => {
     const lead = (await t.run((ctx) => ctx.db.get(ana.leadId!)))!;
     expect(lead.stageId).toBe(s.stage2Id);
     expect(lead.tags).toContain("campanha");
+    // Carimbo de contato (PR-B): campanha é automática, nunca contato da equipe.
+    expect(lead.lastAutomatedMessageAt).toEqual(expect.any(Number));
+    expect(lead.lastTeamContactAt).toBeUndefined();
+    expect(lead.lastHumanMessageAt).toBeUndefined();
     expect(lead.sourceId).toBeTruthy();
     const source = (await t.run((ctx) => ctx.db.get(lead.sourceId!)))!;
     expect(source.type).toBe("campaign");

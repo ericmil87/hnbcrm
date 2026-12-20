@@ -903,6 +903,7 @@ async function sendCore(
         messageId,
         now,
         activityContent: `Mensagem da campanha «${campaign.name}» enviada`,
+        contact: "automated",
       });
 
       await ctx.db.patch(recipient._id, {
@@ -1086,6 +1087,7 @@ async function sendToGroupCore(
       messageId,
       now,
       activityContent: `Mensagem da campanha «${campaign.name}» enviada no grupo`,
+      contact: "none", // sala de grupo: sem lead
     });
 
     await ctx.db.patch(recipient._id, {

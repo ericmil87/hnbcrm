@@ -814,6 +814,7 @@ export const internalCommitGroupAiReply = internalMutation({
       messageId,
       now,
       activityContent: "Resposta do agente de IA no grupo",
+      contact: "none", // sala de grupo: sem lead
     });
     const timelinePatch = await recordTimeline(ctx, loaded.group, [
       { at: now, type: "ai_reply", data: args.text.slice(0, 200) },

@@ -3960,6 +3960,7 @@ export const internalCommitAiReply = internalMutation({
       conversation,
       member: agent!,
       messageId,
+      contact: "ai",
       now,
       activityContent: `${queueItem?.followUpId ? "Follow-up enviado" : "Resposta enviada"} pelo atendente IA via ${channelLabelFor(transportOf(channelConfig), conversation.channel)}`,
     });
@@ -4022,6 +4023,7 @@ export const internalCommitAiReply = internalMutation({
           conversation: fresh ?? conversation,
           member: agent!,
           messageId: textMessageId,
+          contact: "ai",
           now: now + 1,
           activityContent: `Dados da resposta em áudio enviados em texto pelo atendente IA via ${channelLabelFor(transportOf(channelConfig), conversation.channel)}`,
         });
@@ -6706,6 +6708,7 @@ export async function acceptAiDraftCore(
     conversation,
     member: agent ?? member,
     messageId,
+    contact: "ai",
     now,
     activityContent: `Sugestão da IA aprovada por ${member.name}${wasEdited ? " (editada)" : ""}`,
   });

@@ -145,6 +145,10 @@ describe("staff avisa; IA, cliente, sistema e marcação nova não", () => {
     // Não conta como resposta da equipe nem pausa/assume; não acorda o Atendente.
     const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(conv?.firstResponseAt).toBeUndefined();
+    // Carimbo de contato (PR-B): aviso da agenda é automático, nunca contato da equipe.
+    const noticeLead = await t.run((ctx) => ctx.db.get(s.leadId));
+    expect(noticeLead?.lastAutomatedMessageAt).toBe(msgs[0].createdAt);
+    expect(noticeLead?.lastTeamContactAt).toBeUndefined();
     expect(conv?.aiPausedUntil).toBeUndefined();
     const queue = await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect()).filter((q) => q.conversationId === s.conversationId));
     expect(queue).toHaveLength(0);

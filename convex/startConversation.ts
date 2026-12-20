@@ -1441,6 +1441,8 @@ async function startConversationCore(
         messageId,
         now,
         activityContent: `Message sent via ${conversation.channel}`,
+        // Agente (membro IA ou chave `actsAs:"agent"`) = IA; pessoa = humano (`lib/agentActor`).
+        contact: actor.agent ? "ai" : "human",
       });
       // "Só classificar": primeira mensagem ao REABRIR uma conversa em que o cliente já falou é fala
       // da equipe (conversa nova não tem `lastInboundAt`: a porta recusa).

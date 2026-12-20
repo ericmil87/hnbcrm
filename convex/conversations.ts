@@ -1,5 +1,6 @@
 import { stampLeadChannelIfUnset } from "./lib/leadChannel";
-import { HUMAN_ONLY_PREFIX, isAgentActor } from "./lib/agentActor";
+import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor } from "./lib/agentActor";
+import { classifyMessageContact, leadContactPatch } from "./lib/leadContact";
 import { API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly, verifiedInboundPatch } from "./lib/verifiedInbound";
 import { v, ConvexError, type Infer } from "convex/values";
 import { resolveEntityNotifications, resolveRepliedNotifications } from "./lib/notificationResolve";
@@ -1917,6 +1918,8 @@ export const sendMessage = mutation({
         lastActivityAt: now,
         updatedAt: now,
         conversationStatus: "active",
+        // Carimbo de contato (lib/leadContact): nota interna não é contato.
+        ...(args.isInternal ? {} : leadContactPatch(lead, { by: isAgentActor({ member: userMember }) ? "ai" : "human", at: now })),
       });
     }
 
@@ -2132,7 +2135,14 @@ export const forwardMessage = mutation({
     }
 
     if (notOnWhatsappAcked) await recordNotOnWhatsappAck(ctx, { messageId, member, now });
-    await applyOutboundMessageSideEffects(ctx, { conversation: target, member, messageId, now, humanReply: true });
+    await applyOutboundMessageSideEffects(ctx, {
+      conversation: target,
+      member,
+      messageId,
+      now,
+      humanReply: true,
+      contact: isAgentActor({ member }) ? "ai" : "human",
+    });
     // "Só classificar": encaminhar a um cliente é fala da equipe (1:1; grupo sai na porta).
     if (member.type !== "ai") await maybeScheduleClassifyOnTeamMessage(ctx, { conversation: target, messageId });
 
@@ -2648,6 +2658,12 @@ export async function internalSendMessageCore(
     apiKeyId?: Id<"apiKeys">;
     /** Entrada de sistema (`/inbound/lead`): não aplica a carteira do ator. Ver `internalSendMessage`. */
     systemIngest?: boolean;
+    /**
+     * Carimbo de contato do lead (`lib/leadContact`). Ausente = decide o ator: agente (membro IA ou chave
+     * `actsAs:"agent"`) é `ai`, pessoa é `human`. O Copiloto no modo automático do Telegram passa `ai` (o texto é
+     * da IA e ninguém o aprovou).
+     */
+    contactAs?: "human" | "ai";
   }
 ): Promise<Id<"messages">> {
   const teamMember = await ctx.db.get(args.teamMemberId);
@@ -2738,10 +2754,14 @@ export async function internalSendMessageCore(
   // Update lead activity
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead) {
+    const contactBy = args.contactAs ?? (agentActorOf(teamMember, args.apiKeyActsAs) ? "ai" : "human");
     await ctx.db.patch(lead._id, {
       lastActivityAt: now,
       updatedAt: now,
       conversationStatus: "active",
+      // Carimbo de contato (lib/leadContact): nota interna não é contato, nem a entrada de sistema
+      // (`systemIngest`: o texto do formulário do próprio lead gravado como saída no webchat legado do `/inbound/lead`).
+      ...(args.isInternal || args.systemIngest ? {} : leadContactPatch(lead, { by: contactBy, at: now })),
     });
   }
 
@@ -3092,6 +3112,10 @@ export const internalReceiveMessage = internalMutation({
       updatedAt: now,
       conversationStatus: "active",
       ...(recordAttribution ? { attribution: attribution! } : {}),
+      // Carimbo de contato (lib/leadContact). Inbound importado do histórico NÃO carimba: aqui `now` é a hora da
+      // importação, não a da mensagem (a data original não chega a esta mutation), e um "cliente escreveu agora"
+      // falso tiraria o lead do alerta. A REST `/receive` (`viaApiReceive`) conta como cliente.
+      ...(metadata?.importedFromHistory === true ? {} : leadContactPatch(lead, { by: "customer", at: now })),
     });
 
     // Log activity
@@ -3293,10 +3317,15 @@ export const internalReceiveDeviceMessage = internalMutation({
       ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata })),
     });
 
+    // Carimbo de contato (lib/leadContact) pela MESMA regra do backfill: digitado no celular = humano; saudação/
+    // ausência do WhatsApp Business (`autoReply`) e eco de outro app (`viaApp` other/page_inbox) = automático. Usa
+    // `sentAt` (data original; a porta faz Math.max, então histórico antigo nunca regride o carimbo).
+    const deviceContact = classifyMessageContact({ direction: "outbound", senderType: "human", metadata: deviceMetadata });
     await ctx.db.patch(args.leadId, {
       lastActivityAt: Math.max(lead.lastActivityAt ?? 0, sentAt),
       updatedAt: now,
       conversationStatus: "active",
+      ...(deviceContact.by ? leadContactPatch(lead, { by: deviceContact.by, at: sentAt }) : {}),
     });
 
     await ctx.db.insert("activities", {
@@ -4063,6 +4092,8 @@ export const internalSendTemplate = internalMutation({
         lastActivityAt: now,
         updatedAt: now,
         conversationStatus: "active",
+        // Carimbo de contato (lib/leadContact): agente = IA, pessoa = humano.
+        ...leadContactPatch(lead, { by: agentActorOf(teamMember, args.apiKeyActsAs) ? "ai" : "human", at: now }),
       });
     }
 

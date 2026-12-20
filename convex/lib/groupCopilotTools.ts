@@ -515,6 +515,7 @@ export async function confirmGroupPendingAction(
       messageId,
       now,
       activityContent: `Mensagem publicada no grupo por ${member.name} (via Copiloto)`,
+      contact: "none", // sala de grupo: sem lead
     });
     return;
   }

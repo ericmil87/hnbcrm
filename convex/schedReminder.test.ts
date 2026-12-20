@@ -117,6 +117,10 @@ describe("véspera", () => {
     const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(conv?.firstResponseAt).toBeUndefined();
     expect(conv?.aiPausedUntil).toBeUndefined();
+    // Carimbo de contato (PR-B): lembrete é automático, nunca contato da equipe.
+    const lead = await t.run((ctx) => ctx.db.get(conv!.leadId!));
+    expect(lead?.lastAutomatedMessageAt).toBe(msgs[0].createdAt);
+    expect(lead?.lastTeamContactAt).toBeUndefined();
     expect(await t.run(async (ctx) => (await ctx.db.query("aiReplyQueue").collect()).filter((q) => q.conversationId === s.conversationId))).toHaveLength(0);
     const audits = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).filter((l) => (l.metadata as { via?: string })?.via === "reminder"));
     expect(audits).toHaveLength(1);

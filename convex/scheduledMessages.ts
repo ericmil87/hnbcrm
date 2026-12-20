@@ -8,6 +8,7 @@ import { buildAuditDescription } from "./lib/auditDescription";
 import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { getLeadRef } from "./lib/leadRef";
+import { leadContactPatch } from "./lib/leadContact";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { firstResponsePatch } from "./lib/conversationTiming";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
@@ -321,6 +322,8 @@ export const deliver = internalMutation({
         lastActivityAt: now,
         updatedAt: now,
         conversationStatus: "active",
+        // Carimbo de contato (lib/leadContact) pelo AUTOR do agendamento: membro IA = IA, pessoa = humano.
+        ...leadContactPatch(lead, { by: actorType, at: now }),
       });
     }
 

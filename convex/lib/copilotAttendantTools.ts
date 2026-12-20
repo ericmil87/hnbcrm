@@ -569,7 +569,15 @@ export async function executeAttendantPendingAction(
     try {
       // Sem `notOnWhatsappAck`: o aceite de enviar a número sem WhatsApp é de um
       // HUMANO no app; o Copiloto/IA nunca o define.
-      await internalSendMessageCore(ctx, { conversationId: conversation._id, content: text, teamMemberId: member._id, via });
+      // Carimbo de contato: o texto é do Copiloto (IA), com ou sem aprovação de uma pessoa (decisão do produto, igual ao
+      // rascunho aprovado do atendente): `ai`.
+      await internalSendMessageCore(ctx, {
+        conversationId: conversation._id,
+        content: text,
+        teamMemberId: member._id,
+        via,
+        contactAs: "ai",
+      });
     } catch (e) {
       const raw = e instanceof Error ? e.message : "";
       const data = (e as { data?: unknown })?.data;
