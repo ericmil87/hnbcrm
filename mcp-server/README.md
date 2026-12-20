@@ -66,11 +66,11 @@ mcp-publisher publish           # run from mcp-server/
 
 ## Release 0.9.0 (117 tools)
 
-Not published yet: deploy the matching backend (with the lead contact stamps backfill) first. `crm_list_leads` gains `noTeamContactForDays` (1-365): leads with no message from the team for at least N days (requires boardId or stageId; one capped page). No new tools.
+Needs the backend with the lead contact stamps (live on hnbcrm.com since 2026-12-20). `crm_list_leads` gains `noTeamContactForDays` (1-365): leads with no message from the team for at least N days (requires boardId or stageId; one capped page). No new tools.
 
 ## Release 0.8.0 (117 tools)
 
-Not published yet: deploy the matching backend first. 30 new tools over 0.7.0 (87 → 117). The notes below, from "Inbox and SDR" down to "v0.8", are all part of 0.8.0 (they were written as the round went on, so each one states the tool count at that moment). Breaking changes for existing integrations are listed in the repository `CHANGELOG.md` (`[Unreleased]` › "Mudanças incompatíveis").
+Published on 2026-12-18. 30 new tools over 0.7.0 (87 → 117). The notes below, from "Inbox and SDR" down to "v0.8", are all part of 0.8.0 (they were written as the round went on, so each one states the tool count at that moment). Breaking changes for existing integrations are listed in the repository `CHANGELOG.md` (`[Unreleased]` › "Mudanças incompatíveis").
 
 ## Inbox and SDR note (MCP server 0.8.0)
 
