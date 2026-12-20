@@ -3770,6 +3770,10 @@ msgstr "A list of what customers asked that the AI didn't know, so you can teach
 msgid "A lista é longa e só parte dela cabe aqui."
 msgstr "The list is long and only part of it fits here."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez."
+msgstr "The list is incomplete: there are more leads without contact from us than fit here. Use a longer number of days to see fewer leads at a time."
+
 #: src/lib/agendaExceptionsCopy.ts
 msgid "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas."
 msgstr "The list shows only some of the exceptions. There may be other rows of the same type on this day, and they are all removed together."
@@ -10052,6 +10056,10 @@ msgstr "Set up the webhook with the callback URL and Verify Token above, subscri
 #: src/pages/DevelopersPage.tsx
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Set your Base URL and API Key, pick an endpoint, and send requests, all from your browser."
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Confira a data e a hora do aparelho para usar o filtro sem contato."
+msgstr "Check your device's date and time to use the no-contact filter."
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Confira a data e a hora do aparelho."
@@ -22861,10 +22869,6 @@ msgstr "Showing the first 500 contacts."
 msgid "Mostrando só os '{n}' mais recentes. Resolva estes para ver os demais."
 msgstr "Showing only the '{n}' most recent. Resolve these to see the rest."
 
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "Mostrando só os primeiros leads sem contato nosso; há mais que não cabem aqui. Aumente o prazo ou refine os filtros para ver o restante."
-msgstr "Showing only the first leads without contact from us; there are more that do not fit here. Increase the number of days or refine the filters to see the rest."
-
 #: src/lib/agendaViewsCopy.ts
 msgid "Mostrando só parte dos horários da semana: há mais do que cabe aqui. Abra um dia para ver todos."
 msgstr "Showing only some of this week's time slots: there are more than fit here. Open a day to see them all."
@@ -27357,10 +27361,6 @@ msgstr "The closure for “'{escopo}'” still applies on this day."
 #: src/lib/agendaViewsCopy.ts
 msgid "O fechamento não terminou por inteiro. Confira a fila de pendências."
 msgstr "Closing didn't finish completely. Check the pending queue."
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "O filtro de número não vale junto com \"sem contato nosso\"; a lista mostra todos os números."
-msgstr "The number filter does not apply together with \"no contact from us\"; the list shows all numbers."
 
 #: src/components/funnel/NoContactFilterField.tsx
 msgid "O filtro de sem contato nosso não vale para leads arquivados."
