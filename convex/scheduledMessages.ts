@@ -291,6 +291,7 @@ export const deliver = internalMutation({
       translationFields = {};
     }
 
+    // leadContact: actor (pelo autor da agendada; leadContactPatch no patch do lead)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: row.conversationId,

@@ -1863,6 +1863,7 @@ export const sendMessage = mutation({
       now
     );
 
+    // leadContact: actor (sendMessage: human, ou ai se agente; nota interna = nada)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: args.conversationId,
@@ -2107,6 +2108,7 @@ export const forwardMessage = mutation({
     const carriesTranscript =
       source.contentType === "audio" && sourceTranscription?.status === "done";
 
+    // leadContact: via-applyOutbound (forwardMessage: human, ou ai se agente)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: target.organizationId,
       conversationId: target._id,
@@ -2660,8 +2662,10 @@ export async function internalSendMessageCore(
     systemIngest?: boolean;
     /**
      * Carimbo de contato do lead (`lib/leadContact`). Ausente = decide o ator: agente (membro IA ou chave
-     * `actsAs:"agent"`) é `ai`, pessoa é `human`. O Copiloto no modo automático do Telegram passa `ai` (o texto é
-     * da IA e ninguém o aprovou).
+     * `actsAs:"agent"`) é `ai`, pessoa é `human`. A resposta ao cliente escrita pelo Copiloto passa `ai` SEMPRE,
+     * confirmada por uma pessoa ou no modo automático do Telegram (o texto é da IA, como o rascunho aprovado). A
+     * resposta que a pessoa digitou no bot do Telegram (`reply_customer`, mesmo com o envio automático após a
+     * contagem) não passa nada: é `human`.
      */
     contactAs?: "human" | "ai";
   }
@@ -2702,6 +2706,7 @@ export async function internalSendMessageCore(
     now
   );
 
+  // leadContact: actor (REST/MCP/Telegram/Copiloto: agente ou Copiloto = ai, pessoa = human; nota e systemIngest = nada)
   const messageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: conversation.organizationId,
     conversationId: args.conversationId,
@@ -3030,6 +3035,7 @@ export const internalReceiveMessage = internalMutation({
 
     const now = Date.now();
 
+    // leadContact: customer (importado do histórico = nada)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId,
@@ -3280,6 +3286,7 @@ export const internalReceiveDeviceMessage = internalMutation({
 
     // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
     const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
+    // leadContact: device (classifyMessageContact: digitado = human, autoReply/viaApp = automated)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId,
@@ -3551,6 +3558,7 @@ export const internalReceiveGroupMessage = internalMutation({
       sentAt
     );
 
+    // leadContact: none (sala de grupo, sem lead)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId: conversation._id,
@@ -3767,6 +3775,7 @@ export const internalReceiveGroupDeviceMessage = internalMutation({
     const now = Date.now();
     const sentAt = args.sentAt && args.sentAt <= now ? args.sentAt : now;
 
+    // leadContact: none (sala de grupo, sem lead)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId: conversation._id,
@@ -4058,6 +4067,7 @@ export const internalSendTemplate = internalMutation({
     await takeAgentSendSlot(ctx, { conversation, member: teamMember, isInternal: false, now, apiKeyActsAs: args.apiKeyActsAs });
 
     // Best-effort rendered body — the real text lives in Meta's template definition
+    // leadContact: actor (template: human, ou ai se agente)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: args.conversationId,

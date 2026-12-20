@@ -356,6 +356,7 @@ async function replyToCommand(
   }
 
   const now = Date.now();
+  // leadContact: via-applyOutbound (contact none: resposta de comando de teste)
   const messageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: conversation.organizationId,
     conversationId,

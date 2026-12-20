@@ -1423,6 +1423,7 @@ async function startConversationCore(
     // 9. Primeira mensagem (só bridge) — mesmo caminho de saída do sendMessage.
     let messageId: Id<"messages"> | undefined;
     if (content) {
+      // leadContact: via-applyOutbound (human, ou ai se agente)
       messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: args.organizationId,
         conversationId,

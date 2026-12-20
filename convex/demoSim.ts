@@ -889,6 +889,7 @@ async function applyOp(ctx: MutationCtx, state: ApplyState, op: Op, realNow: num
         throw new ConvexError("demoSim: mensagem de equipe/IA precisa de senderId");
       }
       const inbound = op.direction === "inbound";
+      // leadContact: none (simulador de demonstração)
       const messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: orgId,
         conversationId: conversation._id,

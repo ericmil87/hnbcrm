@@ -795,6 +795,7 @@ export const internalCommitGroupAiReply = internalMutation({
       return { committed: false as const, reason: "humano_respondeu" };
     }
 
+    // leadContact: via-applyOutbound (none: sala de grupo)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -866,6 +867,7 @@ export const internalCommitGroupAiSuggestion = internalMutation({
     }
 
     const agent = await ctx.db.get(args.agentMemberId);
+    // leadContact: none (sugestão interna em sala de grupo, sem lead)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,

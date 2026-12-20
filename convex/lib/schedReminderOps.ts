@@ -292,6 +292,7 @@ async function insertAgendaMessage(
   // de lembretes por passada subiam dezenas de conversas paradas. A resposta "Presença confirmada" responde a um ato do
   // cliente e segue como antes. Conversa sem nenhuma data ainda ganha `lastMessageAt` (senão some do fim da lista).
   const reorders = args.automated !== "agenda_reminder";
+  // leadContact: automated
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({

@@ -344,3 +344,85 @@ describe("escritores ao vivo", () => {
     expect(JSON.stringify(await getLead(s))).toBe(snapshot);
   });
 });
+
+describe("escritores ao vivo: encaminhar, Nova conversa e template", () => {
+  /** Segundo lead (com conversa aberta por inbound) para receber o encaminhamento. */
+  async function secondLead(s: Seed) {
+    const leadId = await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(s.leadId))!;
+      const contactId = await ctx.db.insert("contacts", { organizationId: s.organizationId, firstName: "Otávio", lastName: "Reis", tags: [], createdAt: T0, updatedAt: T0 });
+      return await ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Casa Praia", contactId, boardId: lead.boardId, stageId: lead.stageId, value: 0, currency: "BRL",
+        priority: "medium", temperature: "warm", tags: [], customFields: {}, conversationStatus: "new", lastActivityAt: T0, createdAt: T0, updatedAt: T0,
+      });
+    });
+    await t.mutation(internal.conversations.internalReceiveMessage, {
+      organizationId: s.organizationId, leadId, channel: "whatsapp", content: "oi", externalId: `in2-${++ext}`, skipAiEnqueue: true,
+    });
+    const conversation = await t.run(async (ctx) => (await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", leadId)).first())!);
+    return { leadId, conversation };
+  }
+
+  test("encaminhar mensagem = humano no lead de destino", async () => {
+    const s = await seed();
+    await inbound(s);
+    const source = await t.run(async (ctx) => (await ctx.db.query("messages").withIndex("by_lead", (q) => q.eq("leadId", s.leadId)).first())!);
+    const target = await secondLead(s);
+    vi.setSystemTime(T0 + 40_000);
+    await asAdmin(s).mutation(api.conversations.forwardMessage, { messageId: source._id, targetConversationId: target.conversation._id });
+    const lead = await t.run(async (ctx) => (await ctx.db.get(target.leadId))!);
+    expect(lead.lastHumanMessageAt).toBe(T0 + 40_000);
+    expect(lead.lastTeamContactAt).toBe(T0 + 40_000);
+    expect(lead.lastAiMessageAt).toBeUndefined();
+  });
+
+  async function addChannels(s: Seed) {
+    return await t.run(async (ctx) => {
+      const bridgeId = await ctx.db.insert("channelConfigs", {
+        organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "Bridge", status: "active",
+        bridgeBaseUrl: "https://wuzapi.example.com", bridgeInstanceId: "inst_fake", bridgeTokenEncrypted: "enc:fake", bridgeTokenLast4: "fake",
+        bridgeSessionState: "connected", createdAt: T0, updatedAt: T0,
+      });
+      const metaId = await ctx.db.insert("channelConfigs", {
+        organizationId: s.organizationId, channel: "whatsapp", provider: "meta", displayName: "Oficial", status: "active",
+        phoneNumberId: "pn_fake", accessTokenEncrypted: "enc:tok", accessTokenLast4: "1234", appSecretEncrypted: "enc:app", verifyToken: "vt",
+        createdAt: T0, updatedAt: T0,
+      });
+      return { bridgeId, metaId };
+    });
+  }
+
+  for (const [who, actsAs, field] of [
+    ["pessoa", "person", "lastHumanMessageAt"],
+    ["chave de agente", "agent", "lastAiMessageAt"],
+  ] as const) {
+    test(`Nova conversa (startConversationCore) com 1ª mensagem por ${who}`, async () => {
+      const s = await seed();
+      const { bridgeId } = await addChannels(s);
+      vi.setSystemTime(T0 + 60_000);
+      const r = await t.mutation(internal.startConversation.internalStartConversationForMember, {
+        organizationId: s.organizationId, channelConfigId: bridgeId, phone: "5511990001234", firstName: "Lúcia",
+        content: "Olá Lúcia, aqui é da imobiliária", actorMemberId: s.admin.memberId, apiKeyActsAs: actsAs,
+      });
+      const lead = await t.run(async (ctx) => (await ctx.db.get(r.leadId))!);
+      expect(lead[field]).toBe(T0 + 60_000);
+      expect(lead.lastTeamContactAt).toBe(T0 + 60_000);
+      expect(lead[field === "lastHumanMessageAt" ? "lastAiMessageAt" : "lastHumanMessageAt"]).toBeUndefined();
+    });
+
+    test(`template do WhatsApp oficial por ${who}`, async () => {
+      const s = await seed();
+      const { metaId } = await addChannels(s);
+      await inbound(s);
+      const conversation = await conversationOf(s);
+      await t.run((ctx) => ctx.db.patch(conversation._id, { channelConfigId: metaId }));
+      vi.setSystemTime(T0 + 80_000);
+      await t.mutation(internal.conversations.internalSendTemplate, {
+        conversationId: conversation._id, teamMemberId: s.admin.memberId, templateName: "retomada", languageCode: "pt_BR", apiKeyActsAs: actsAs,
+      });
+      const lead = await getLead(s);
+      expect(lead[field]).toBe(T0 + 80_000);
+      expect(lead.lastTeamContactAt).toBe(T0 + 80_000);
+    });
+  }
+});

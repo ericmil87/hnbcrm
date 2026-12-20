@@ -3913,6 +3913,7 @@ export const internalCommitAiReply = internalMutation({
       });
     }
 
+    // leadContact: via-applyOutbound (ai)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -4003,6 +4004,7 @@ export const internalCommitAiReply = internalMutation({
       }
       if (args.textAfterVoice && args.textAfterVoice.trim().length > 0) {
         const fresh = await ctx.db.get(conversation._id);
+        // leadContact: via-applyOutbound (ai)
         const textMessageId = await ctx.db.insert("messages", withMessageSearch({
           organizationId: conversation.organizationId,
           conversationId: conversation._id,
@@ -4156,6 +4158,7 @@ export const internalCommitAiSuggestion = internalMutation({
         ?.followUpId ??
         undefined);
 
+    // leadContact: none (rascunho da IA, direction internal)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -6676,6 +6679,7 @@ export async function acceptAiDraftCore(
       })
     );
   }
+  // leadContact: via-applyOutbound (ai: rascunho aprovado)
   const messageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: conversation.organizationId,
     conversationId: conversation._id,

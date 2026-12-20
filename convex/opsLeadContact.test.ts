@@ -35,6 +35,7 @@ type Msg = {
   withSender?: boolean;
   isInternal?: boolean;
   metadata?: Record<string, unknown>;
+  failed?: boolean;
   at: number;
 };
 
@@ -73,7 +74,7 @@ async function seedOrg(name: string, leads: Array<{ conversations: Msg[][] }>) {
             organizationId, conversationId, leadId, direction: m.direction, senderType: m.senderType,
             ...(m.withSender === false || m.senderType === "contact" ? {} : { senderId: memberId }),
             content: "texto", contentType: "text", isInternal: m.isInternal ?? m.direction === "internal",
-            ...(m.metadata ? { metadata: m.metadata } : {}), createdAt: m.at,
+            ...(m.metadata ? { metadata: m.metadata } : {}), ...(m.failed ? { deliveryStatus: "failed" as const } : {}), createdAt: m.at,
           });
         }
       }
@@ -92,6 +93,8 @@ const FULL: Msg[] = [
   { direction: "inbound", senderType: "contact", metadata: { importedFromHistory: true }, at: T0 + 60 * MIN },
   { direction: "outbound", senderType: "human", withSender: false, metadata: { via: "device", autoReply: true }, at: T0 + 5 * MIN },
   { direction: "outbound", senderType: "human", withSender: false, at: T0 + 70 * MIN }, // sem marca nem remetente: desconhecida
+  { direction: "outbound", senderType: "human", failed: true, at: T0 + 80 * MIN }, // envio que falhou: não carimba
+  { direction: "inbound", senderType: "contact", at: T0 + 5_000 * MIN }, // data no futuro (relógio do teste em T0 + 1.000 min)
 ];
 const AUTOMATED_ONLY: Msg[] = [
   { direction: "outbound", senderType: "human", withSender: false, metadata: { schedNotice: { event: "reminder_day_before" } }, at: T0 + 7 * MIN },
@@ -99,6 +102,12 @@ const AUTOMATED_ONLY: Msg[] = [
 
 const run = (args: Record<string, unknown>) => t.mutation(internal.opsLeadContact.internalBackfillLeadContact, args);
 const leadOf = (id: Id<"leads">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+const backfillAudits = (organizationId: Id<"organizations">) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)).collect()).filter(
+      (l) => (l.metadata as { op?: string } | undefined)?.op === "opsLeadContact.internalBackfillLeadContact"
+    )
+  );
 
 describe("internalBackfillLeadContact", () => {
   test("dry run não escreve e devolve contagens (sem nomes)", async () => {
@@ -111,9 +120,9 @@ describe("internalBackfillLeadContact", () => {
       scanned: 3,
       leadsWritten: 2,
       leadsWithoutMessages: 1,
-      wouldWrite: { lastCustomerMessageAt: 1, lastHumanMessageAt: 1, lastAiMessageAt: 1, lastTeamContactAt: 1, lastAutomatedMessageAt: 2 },
+      wouldWrite: { customer: 1, human: 1, ai: 1, team: 1, automated: 2 },
       classified: { customer: 1, human: 1, ai: 1, automated: 3 },
-      skipped: { internal: 1, imported_inbound: 1, test_command: 0, demo: 0 },
+      skipped: { internal: 1, imported_inbound: 1, test_command: 0, demo: 0, failed_delivery: 1, future_date: 1 },
       unclassified: { human_without_sender: 1, inbound_not_contact: 0, outbound_contact_sender: 0, unknown_direction: 0 },
     });
     expect(JSON.stringify(res)).not.toMatch(/Davi|Lead 1|texto/);
@@ -208,25 +217,104 @@ describe("internalBackfillLeadContact", () => {
     expect(lead.lastCustomerMessageAt).toBe(T0 + 1 * MIN);
   });
 
-  test("orçamento de bytes estourado: nada da página é escrito, mesmo cursor de volta, cadeia para", async () => {
+  /** Põe UMA mensagem grande (só o tamanho importa) na conversa do lead e devolve os bytes estimados do lead inteiro. */
+  async function makeHeavy(leadId: Id<"leads">, organizationId: Id<"organizations">, chars: number) {
+    return await t.run(async (ctx) => {
+      const conversation = (await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", leadId)).first())!;
+      await ctx.db.insert("messages", {
+        organizationId, conversationId: conversation._id, leadId, direction: "inbound", senderType: "contact",
+        content: "x".repeat(chars), contentType: "text", isInternal: false, createdAt: T0 + 9 * MIN,
+      });
+      return await leadBytes(ctx, leadId);
+    });
+  }
+  async function leadBytes(ctx: { db: { get: (id: Id<"leads">) => Promise<unknown>; query: (t: "conversations" | "messages") => any } }, leadId: Id<"leads">) {
+    const lead = await ctx.db.get(leadId);
+    const convs = await ctx.db.query("conversations").withIndex("by_lead", (q: any) => q.eq("leadId", leadId)).collect();
+    let bytes = JSON.stringify(lead).length;
+    for (const c of convs) {
+      bytes += JSON.stringify(c).length;
+      const msgs = await ctx.db.query("messages").withIndex("by_conversation", (q: any) => q.eq("conversationId", c._id)).collect();
+      for (const m of msgs) bytes += JSON.stringify(m).length;
+    }
+    return bytes;
+  }
+
+  test("dry run sem countAll: orçamento estourado devolve budgetHit, o mesmo cursor e o tamanho sugerido; nada escrito", async () => {
     const a = await seedOrg("Org A", [{ conversations: [FULL] }, { conversations: [[]] }]);
-    // Segundo lead com mensagens enormes (7 × ~0,95 MiB > 6 MiB estimados).
+    const heavy = await makeHeavy(a.leadIds[1], a.organizationId, 20_000);
+    const res = await run({ organizationId: a.organizationId, pageSize: 2, bytesBudget: heavy - 1 });
+    expect(res).toMatchObject({ budgetHit: true, scheduledNext: false, cursor: null, continueCursor: null, nextPageSize: 1 });
+    expect((await leadOf(a.leadIds[0])).lastCustomerMessageAt).toBeUndefined();
+  });
+
+  test("cadeia real: página acima do orçamento é repetida com metade do tamanho, mesmos totais, e termina com tudo carimbado", async () => {
+    const a = await seedOrg("Org A", [{ conversations: [FULL] }, { conversations: [[]] }, { conversations: [AUTOMATED_ONLY] }]);
+    const heavy = await makeHeavy(a.leadIds[1], a.organizationId, 20_000);
+    const first = await t.run((ctx) => leadBytes(ctx, a.leadIds[0]));
+    expect(first).toBeGreaterThan(200);
+    // Cada lead sozinho cabe; o primeiro + o pesado não.
+    const res = await run({ organizationId: a.organizationId, dryRun: false, pageSize: 4, delayMs: 0, bytesBudget: heavy + 100 });
+    expect(res).toMatchObject({ budgetHit: true, scheduledNext: true, nextPageSize: 2 });
+    expect(res.totals.scanned).toBe(0);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+
+    expect((await leadOf(a.leadIds[0])).lastCustomerMessageAt).toBe(T0 + 1 * MIN);
+    expect((await leadOf(a.leadIds[1])).lastCustomerMessageAt).toBe(T0 + 9 * MIN);
+    expect((await leadOf(a.leadIds[2])).lastAutomatedMessageAt).toBe(T0 + 7 * MIN);
+    const [audit] = await backfillAudits(a.organizationId);
+    // Página cortada não entra nos totais: cada lead contado UMA vez.
+    expect(audit.metadata).toMatchObject({ scanned: 3, leadsWritten: 3, leadsSkippedOverBudget: 0 });
+  });
+
+  test("página de 1 lead ainda acima do orçamento: pula ESSE lead (contado) e a cadeia segue", async () => {
+    const a = await seedOrg("Org A", [{ conversations: [FULL] }, { conversations: [[]] }, { conversations: [AUTOMATED_ONLY] }]);
+    const heavy = await makeHeavy(a.leadIds[1], a.organizationId, 20_000);
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
+    try {
+      await run({ organizationId: a.organizationId, dryRun: false, pageSize: 2, delayMs: 0, bytesBudget: heavy - 100 });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const lines = log.mock.calls.map((c) => String(c[0]));
+      expect(lines.some((l) => l.includes('"leadSkippedOverBudget":true') && l.includes('"cursor"'))).toBe(true);
+      expect(lines.some((l) => l.includes('"budgetHit":true') && l.includes('"nextPageSize":1'))).toBe(true);
+      expect(lines.join("\n")).not.toMatch(/Davi|Lead 2|xxxx/);
+    } finally {
+      log.mockRestore();
+    }
+    expect((await leadOf(a.leadIds[0])).lastCustomerMessageAt).toBe(T0 + 1 * MIN);
+    expect((await leadOf(a.leadIds[1])).lastCustomerMessageAt).toBeUndefined();
+    expect((await leadOf(a.leadIds[2])).lastAutomatedMessageAt).toBe(T0 + 7 * MIN);
+    const [audit] = await backfillAudits(a.organizationId);
+    expect(audit.metadata).toMatchObject({ scanned: 3, leadsWritten: 2, leadsSkippedOverBudget: 1 });
+  });
+
+  test("conversa velha e ATIVA é lida primeiro: o teto de 40 mensagens não a mata", async () => {
+    const a = await seedOrg("Org A", [{ conversations: [] }]);
+    const leadId = a.leadIds[0];
     await t.run(async (ctx) => {
-      const conversation = (await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", a.leadIds[1])).first())!;
-      for (let i = 0; i < 7; i++) {
-        await ctx.db.insert("messages", {
-          organizationId: a.organizationId, conversationId: conversation._id, leadId: a.leadIds[1], direction: "inbound", senderType: "contact",
-          content: "x".repeat(1_000_000), contentType: "text", isInternal: false, createdAt: T0 + i,
-        });
+      const mkConv = (channel: "whatsapp" | "instagram" | "webchat", lastMessageAt: number) =>
+        ctx.db.insert("conversations", { organizationId: a.organizationId, leadId, channel, status: "active", messageCount: 20, lastMessageAt, createdAt: T0, updatedAt: T0 });
+      // Criada PRIMEIRO (a mais velha), mas é a viva: o cliente escreveu por último aqui.
+      const active = await mkConv("whatsapp", T0 + 900 * MIN);
+      await ctx.db.insert("messages", {
+        organizationId: a.organizationId, conversationId: active, leadId, direction: "inbound", senderType: "contact",
+        content: "ainda tenho interesse", contentType: "text", isInternal: false, createdAt: T0 + 900 * MIN,
+      });
+      // Duas conversas mais novas e paradas, com 20 mensagens da equipe cada (enchem o teto de 40).
+      for (const channel of ["instagram", "webchat"] as const) {
+        const idle = await mkConv(channel, T0 + 10 * MIN);
+        for (let i = 0; i < 20; i++) {
+          await ctx.db.insert("messages", {
+            organizationId: a.organizationId, conversationId: idle, leadId, direction: "outbound", senderType: "ai",
+            content: "olá", contentType: "text", isInternal: false, createdAt: T0 + i,
+          });
+        }
       }
     });
-    const res = await run({ organizationId: a.organizationId, dryRun: false });
-    expect(res.budgetHit).toBe(true);
-    expect(res.scheduledNext).toBe(false);
-    expect(res.continueCursor).toBeNull();
-    expect(res.cursor).toBeNull();
-    expect((await leadOf(a.leadIds[0])).lastCustomerMessageAt).toBeUndefined();
-    expect((await leadOf(a.leadIds[1])).lastCustomerMessageAt).toBeUndefined();
+    await run({ organizationId: a.organizationId, dryRun: false });
+    const lead = await leadOf(leadId);
+    expect(lead.lastCustomerMessageAt).toBe(T0 + 900 * MIN);
+    expect(lead.lastAiMessageAt).toBeDefined();
   });
 
   test("sem organizationId percorre a tabela toda; pageSize acima do teto é limitado", async () => {

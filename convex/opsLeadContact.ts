@@ -4,15 +4,19 @@
  *
  * `internalBackfillLeadContact` percorre `leads` (com `organizationId`, índice `by_organization`; sem, a tabela
  * toda), UMA `.paginate()` por execução. Para cada lead lê as conversas pelo índice `conversations.by_lead`
- * (mais novas primeiro, até `CONVERSATIONS_PER_LEAD`) e, de cada conversa 1 a 1, as últimas mensagens por
+ * (as `CONVERSATIONS_PER_LEAD` mais novas; LIDAS na ordem de atividade, `lastMessageAt ?? createdAt` desc, para o
+ * teto de mensagens não matar a conversa viva) e, de cada conversa 1 a 1, as últimas mensagens por
  * `messages.by_conversation_and_created` desc (até `MESSAGES_PER_CONVERSATION`, com teto de
  * `MESSAGES_PER_LEAD` somando as conversas). Cada mensagem é classificada pela função pura
  * `classifyMessageContact` e o maior `createdAt` de cada tipo vai para a porta (`stampLeadContact`, Math.max
- * contra o gravado). NUNCA usa `conversations.lastMessageAt` (sobe com nota interna e rascunho da IA).
+ * contra o gravado). `conversations.lastMessageAt` NUNCA vira carimbo (sobe com nota interna e rascunho da IA):
+ * serve só para decidir a ordem de leitura. Fora do carimbo: envio com `deliveryStatus: "failed"` (não chegou) e
+ * `createdAt` no futuro (contados em `skipped.failed_delivery`/`skipped.future_date`).
  *
  * Idempotente: a porta só escreve o que cresce; a segunda passada não escreve nada (e o ao vivo, que já
- * carimba desde o deploy, nunca é regredido). Não toca `lastActivityAt` nem `updatedAt` (`updatedAt` alimenta
- * `GET /leads?updatedSince=`; os carimbos ainda não saem na API).
+ * carimba desde o deploy, nunca é regredido). Não toca `lastActivityAt` nem `updatedAt`. Os carimbos SAEM na API
+ * (`GET /api/v1/leads` espalha o documento do lead), mas como o backfill não sobe `updatedAt`, quem sincroniza por
+ * `updatedSince` não vê os valores preenchidos aqui até a próxima mudança do lead (aceito e documentado).
  *
  * Limites conhecidos (aparecem nas contagens do dry run):
  *  - Só as últimas `MESSAGES_PER_CONVERSATION` mensagens de cada conversa: se a equipe mandou mais que isso
@@ -31,9 +35,14 @@
  *  - docs: 150 leads + 150 × 10 conversas + 150 × 40 mensagens (teto por lead) = 7.650 ≤ 16.000;
  *  - escritas: ≤ 150 patches de lead + 1 agendamento (+ 1 audit no fim) ≤ 8.000;
  *  - bytes: 7.650 docs; o que pesa são as 6.000 mensagens. Como não há teto de tamanho por mensagem, a execução
- *    estima o lido (`JSON.stringify`) e, passando de `BYTES_BUDGET` (6 MiB), PARA a página antes do próximo lead,
- *    não escreve nada da página (rola de volta), e devolve `budgetHit: true` com o MESMO cursor: rode de novo com
- *    `pageSize` menor (ex.: 50). Nada é pulado em silêncio.
+ *    estima o lido (`JSON.stringify`) e, passando de `BYTES_BUDGET` (6 MiB), para de ler e NÃO escreve nada da
+ *    página. Com `pageSize` > 1, a cadeia reagenda o MESMO cursor com metade do tamanho e os mesmos totais
+ *    (`budgetHalvings`; o log traz o cursor opaco); depois de uma página que passa, o tamanho volta a dobrar até o
+ *    pedido. Com `pageSize` 1 e ainda acima, o lead é pulado (`leadsSkippedOverBudget`, cursor no log) e a cadeia
+ *    segue. Dry run sem `countAll` só devolve `budgetHit` e o `nextPageSize` sugerido. Nada para em silêncio.
+ *    Limite: o corte é checado entre conversas; uma única conversa com 20 mensagens perto de 1 MiB cada ainda pode
+ *    estourar o teto real do Convex: a execução falha com erro visível, e o cursor está nos argumentos da função
+ *    agendada (painel do Convex) para retomar com `pageSize` 1.
  *
  * Saída e logs: só contagens (nunca nome, telefone, e-mail ou texto de mensagem). A execução real encadeia as
  * páginas (`delayMs` entre elas, padrão 500) e, no fim, grava UM `auditLogs` quando há `organizationId` e um
@@ -58,6 +67,7 @@ import { internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc } from "./_generated/dataModel";
 import {
+  LEAD_CONTACT_FIELDS,
   classifyMessageContact,
   leadContactPatch,
   stampLeadContact,
@@ -86,18 +96,28 @@ const kindCounts = {
   ai: v.number(),
   automated: v.number(),
 };
-const fieldCounts = {
-  lastCustomerMessageAt: v.number(),
-  lastHumanMessageAt: v.number(),
-  lastAiMessageAt: v.number(),
-  lastTeamContactAt: v.number(),
-  lastAutomatedMessageAt: v.number(),
+/**
+ * Leads que ganhariam/ganharam cada carimbo. Chaves curtas (não os nomes dos campos do lead) de propósito: este
+ * arquivo grava os carimbos SÓ pela porta, e o guard `leadContactPort.test.ts` o vigia como qualquer outro.
+ * Ordem alinhada com `LEAD_CONTACT_FIELDS`.
+ */
+const WOULD_WRITE_KEYS = ["customer", "human", "ai", "team", "automated"] as const;
+const wouldWriteCounts = {
+  customer: v.number(),
+  human: v.number(),
+  ai: v.number(),
+  team: v.number(),
+  automated: v.number(),
 };
 const skipCounts = {
   internal: v.number(),
   test_command: v.number(),
   demo: v.number(),
   imported_inbound: v.number(),
+  /** Envio que falhou (`deliveryStatus: "failed"`): não chegou ao cliente. */
+  failed_delivery: v.number(),
+  /** `createdAt` no futuro (relógio errado): nunca vira carimbo. */
+  future_date: v.number(),
 };
 const unknownCounts = {
   inbound_not_contact: v.number(),
@@ -110,12 +130,19 @@ const totalsValidator = v.object({
   pages: v.number(),
   scanned: v.number(),
   leadsWritten: v.number(),
-  wouldWrite: v.object(fieldCounts),
+  wouldWrite: v.object(wouldWriteCounts),
   leadsWithoutMessages: v.number(),
   leadsTruncatedMissingCustomer: v.number(),
   leadsConversationCapped: v.number(),
+  /** Lead que sozinho (página de 1) passou do orçamento de bytes: pulado, sem carimbo (ver no log o cursor). */
+  leadsSkippedOverBudget: v.number(),
+  /** Vezes que a cadeia repetiu uma página com metade do tamanho por causa do orçamento de bytes. */
+  budgetHalvings: v.number(),
   conversationsRead: v.number(),
-  groupConversationsSkipped: v.number(),
+  /** Conversa de grupo pendurada num lead (não deveria existir; defensivo). */
+  conversationsSkippedGroup: v.number(),
+  /** Conversa de outra org pendurada num lead (não deveria existir; defensivo). */
+  conversationsSkippedOtherOrg: v.number(),
   messagesRead: v.number(),
   classified: v.object(kindCounts),
   skipped: v.object(skipCounts),
@@ -128,15 +155,18 @@ function emptyTotals(): Totals {
     pages: 0,
     scanned: 0,
     leadsWritten: 0,
-    wouldWrite: { lastCustomerMessageAt: 0, lastHumanMessageAt: 0, lastAiMessageAt: 0, lastTeamContactAt: 0, lastAutomatedMessageAt: 0 },
+    wouldWrite: { customer: 0, human: 0, ai: 0, team: 0, automated: 0 },
     leadsWithoutMessages: 0,
     leadsTruncatedMissingCustomer: 0,
     leadsConversationCapped: 0,
+    leadsSkippedOverBudget: 0,
+    budgetHalvings: 0,
     conversationsRead: 0,
-    groupConversationsSkipped: 0,
+    conversationsSkippedGroup: 0,
+    conversationsSkippedOtherOrg: 0,
     messagesRead: 0,
     classified: { customer: 0, human: 0, ai: 0, automated: 0 },
-    skipped: { internal: 0, test_command: 0, demo: 0, imported_inbound: 0 },
+    skipped: { internal: 0, test_command: 0, demo: 0, imported_inbound: 0, failed_delivery: 0, future_date: 0 },
     unclassified: { inbound_not_contact: 0, outbound_contact_sender: 0, human_without_sender: 0, unknown_direction: 0 },
   };
 }
@@ -147,17 +177,21 @@ function addTotals(a: Totals, b: Totals): Totals {
     for (const k of Object.keys(y) as Array<keyof T>) out[k] = ((x[k] ?? 0) + y[k]) as T[keyof T];
     return out;
   };
+  const scalar = (k: Exclude<keyof Totals, "wouldWrite" | "classified" | "skipped" | "unclassified">) => a[k] + b[k];
   return {
-    pages: a.pages + b.pages,
-    scanned: a.scanned + b.scanned,
-    leadsWritten: a.leadsWritten + b.leadsWritten,
+    pages: scalar("pages"),
+    scanned: scalar("scanned"),
+    leadsWritten: scalar("leadsWritten"),
     wouldWrite: sum(a.wouldWrite, b.wouldWrite),
-    leadsWithoutMessages: a.leadsWithoutMessages + b.leadsWithoutMessages,
-    leadsTruncatedMissingCustomer: a.leadsTruncatedMissingCustomer + b.leadsTruncatedMissingCustomer,
-    leadsConversationCapped: a.leadsConversationCapped + b.leadsConversationCapped,
-    conversationsRead: a.conversationsRead + b.conversationsRead,
-    groupConversationsSkipped: a.groupConversationsSkipped + b.groupConversationsSkipped,
-    messagesRead: a.messagesRead + b.messagesRead,
+    leadsWithoutMessages: scalar("leadsWithoutMessages"),
+    leadsTruncatedMissingCustomer: scalar("leadsTruncatedMissingCustomer"),
+    leadsConversationCapped: scalar("leadsConversationCapped"),
+    leadsSkippedOverBudget: scalar("leadsSkippedOverBudget"),
+    budgetHalvings: scalar("budgetHalvings"),
+    conversationsRead: scalar("conversationsRead"),
+    conversationsSkippedGroup: scalar("conversationsSkippedGroup"),
+    conversationsSkippedOtherOrg: scalar("conversationsSkippedOtherOrg"),
+    messagesRead: scalar("messagesRead"),
     classified: sum(a.classified, b.classified),
     skipped: sum(a.skipped, b.skipped),
     unclassified: sum(a.unclassified, b.unclassified),
@@ -168,6 +202,14 @@ function approxBytes(doc: unknown): number {
   return JSON.stringify(doc).length;
 }
 
+/** Ordem de LEITURA das conversas: a mais ativa primeiro (o teto de mensagens por lead não pode matar a conversa viva). */
+function byActivityDesc(a: Doc<"conversations">, b: Doc<"conversations">): number {
+  return (b.lastMessageAt ?? b.createdAt) - (a.lastMessageAt ?? a.createdAt);
+}
+
+const clampInt = (raw: number | undefined, fallback: number, min: number, max: number) =>
+  Math.max(min, Math.min(max, Math.floor(raw !== undefined && Number.isFinite(raw) ? raw : fallback)));
+
 export const internalBackfillLeadContact = internalMutation({
   args: {
     organizationId: v.optional(v.id("organizations")),
@@ -175,33 +217,58 @@ export const internalBackfillLeadContact = internalMutation({
     countAll: v.optional(v.boolean()),
     cursor: v.optional(v.union(v.string(), v.null())),
     pageSize: v.optional(v.number()),
+    /** Tamanho pedido pelo operador; depois de uma página reduzida pelo orçamento, a cadeia volta a crescer até ele. */
+    basePageSize: v.optional(v.number()),
     delayMs: v.optional(v.number()),
+    /** Orçamento estimado de bytes por execução (só para teste/diagnóstico; limitado a `BYTES_BUDGET`). */
+    bytesBudget: v.optional(v.number()),
     totals: v.optional(totalsValidator),
   },
   returns: v.object({
     dryRun: v.boolean(),
-    /** Esta página (real: o que foi escrito; dry run: o que seria). */
+    /** Esta página (real: o que foi escrito; dry run: o que seria). Com `budgetHit`, o que foi lido antes do corte. */
     page: totalsValidator,
-    /** Acumulado da cadeia (inclui esta página). */
+    /** Acumulado da cadeia (sem a página cortada). */
     totals: totalsValidator,
-    /** Orçamento de bytes estourado: nada desta página foi escrito; rode de novo com o MESMO cursor e `pageSize` menor. */
+    /** Orçamento de bytes estourado com `pageSize` > 1: nada desta página foi escrito; a cadeia repete o MESMO cursor com metade do tamanho. */
     budgetHit: v.boolean(),
-    /** Cursor desta execução (para repetir a página quando `budgetHit`). */
+    /** Cursor desta execução. */
     cursor: v.union(v.string(), v.null()),
     isDone: v.boolean(),
     continueCursor: v.union(v.string(), v.null()),
+    /** Tamanho de página da próxima execução agendada (ou sugerido, num dry run sem `countAll`). */
+    nextPageSize: v.number(),
     scheduledNext: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const dryRun = args.dryRun !== false;
-    const pageSize = Math.max(1, Math.min(MAX_PAGE_SIZE, Math.floor(Number.isFinite(args.pageSize) ? args.pageSize! : DEFAULT_PAGE_SIZE)));
-    const delayMs = Math.max(0, Math.min(MAX_DELAY_MS, Math.floor(Number.isFinite(args.delayMs) ? args.delayMs! : DEFAULT_DELAY_MS)));
+    const chained = !dryRun || args.countAll === true;
+    const pageSize = clampInt(args.pageSize, DEFAULT_PAGE_SIZE, 1, MAX_PAGE_SIZE);
+    const basePageSize = clampInt(args.basePageSize, pageSize, pageSize, MAX_PAGE_SIZE);
+    const delayMs = clampInt(args.delayMs, DEFAULT_DELAY_MS, 0, MAX_DELAY_MS);
+    const bytesBudget = clampInt(args.bytesBudget, BYTES_BUDGET, 1, BYTES_BUDGET);
     const organizationId = args.organizationId;
     const cursor = args.cursor ?? null;
+    const prevTotals = args.totals ?? emptyTotals();
+    const now = Date.now();
     const base = organizationId
       ? ctx.db.query("leads").withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
       : ctx.db.query("leads");
     const result = await base.paginate({ cursor, numItems: pageSize });
+
+    const scheduleNext = async (nextCursor: string | null, nextPageSize: number, totals: Totals) => {
+      await ctx.scheduler.runAfter(dryRun ? 0 : delayMs, internal.opsLeadContact.internalBackfillLeadContact, {
+        ...(organizationId ? { organizationId } : {}),
+        dryRun,
+        ...(args.countAll ? { countAll: true } : {}),
+        cursor: nextCursor,
+        pageSize: nextPageSize,
+        basePageSize,
+        delayMs,
+        ...(args.bytesBudget !== undefined ? { bytesBudget } : {}),
+        totals,
+      });
+    };
 
     const page = emptyTotals();
     page.pages = 1;
@@ -218,15 +285,23 @@ export const internalBackfillLeadContact = internalMutation({
         .take(CONVERSATIONS_PER_LEAD);
       if (conversations.length >= CONVERSATIONS_PER_LEAD) page.leadsConversationCapped++;
       page.conversationsRead += conversations.length;
+      // `by_lead` desc = ordem de criação. Só para decidir a ORDEM DE LEITURA (o carimbo vem sempre das mensagens),
+      // a conversa mais ativa vai primeiro: senão uma conversa velha e viva perde o teto de 40 para outras novas e paradas.
+      conversations.sort(byActivityDesc);
 
       const latest: Partial<Record<LeadContactBy, number>> = {};
       let messagesForLead = 0;
       let truncated = false;
       for (const conversation of conversations) {
+        if (bytes > bytesBudget) break; // já passou: não lê mais nada deste lead
         bytes += approxBytes(conversation);
-        // Conversa de lead nunca é grupo (grupo não tem lead); defensivo para dado antigo.
-        if (conversation.kind === "group" || conversation.organizationId !== lead.organizationId) {
-          page.groupConversationsSkipped++;
+        // Conversa de lead nunca é grupo nem de outra org; defensivo para dado antigo.
+        if (conversation.kind === "group") {
+          page.conversationsSkippedGroup++;
+          continue;
+        }
+        if (conversation.organizationId !== lead.organizationId) {
+          page.conversationsSkippedOtherOrg++;
           continue;
         }
         const room = Math.min(MESSAGES_PER_CONVERSATION, MESSAGES_PER_LEAD - messagesForLead);
@@ -244,6 +319,15 @@ export const internalBackfillLeadContact = internalMutation({
         page.messagesRead += messages.length;
         for (const m of messages) {
           bytes += approxBytes(m);
+          // Envio que falhou não chegou ao cliente (ao vivo o carimbo é gravado no commit: limite documentado).
+          if (m.deliveryStatus === "failed") {
+            page.skipped.failed_delivery++;
+            continue;
+          }
+          if (m.createdAt > now) {
+            page.skipped.future_date++;
+            continue;
+          }
           const c = classifyMessageContact(m);
           if (c.by) {
             page.classified[c.by]++;
@@ -256,11 +340,21 @@ export const internalBackfillLeadContact = internalMutation({
         }
       }
 
-      if (bytes > BYTES_BUDGET) {
-        // Página pesada demais: nada é escrito (as escritas ficam para depois do laço) e a mesma página é devolvida.
-        console.log(JSON.stringify({ op: "backfillLeadContact", budgetHit: true, byOrg: !!organizationId, scannedBeforeStop: page.scanned }));
-        const totals = args.totals ?? emptyTotals();
-        return { dryRun, page, totals, budgetHit: true, cursor, isDone: false, continueCursor: cursor, scheduledNext: false };
+      if (bytes > bytesBudget) {
+        if (pageSize > 1) {
+          // Página pesada demais: nada é escrito (as escritas ficam para depois do laço). A cadeia repete o MESMO
+          // cursor com metade do tamanho e os MESMOS totais; nunca para em silêncio.
+          const nextPageSize = Math.max(1, Math.floor(pageSize / 2));
+          const totals = { ...prevTotals, budgetHalvings: prevTotals.budgetHalvings + 1 };
+          // Cursor é opaco (posição no índice, sem PII).
+          console.log(JSON.stringify({ op: "backfillLeadContact", budgetHit: true, byOrg: !!organizationId, cursor, pageSize, nextPageSize }));
+          if (chained) await scheduleNext(cursor, nextPageSize, totals);
+          return { dryRun, page, totals, budgetHit: true, cursor, isDone: false, continueCursor: cursor, nextPageSize, scheduledNext: chained };
+        }
+        // Página de 1 lead e ainda acima do orçamento: pula ESTE lead (contado e logado) e segue para o próximo.
+        page.leadsSkippedOverBudget++;
+        console.log(JSON.stringify({ op: "backfillLeadContact", leadSkippedOverBudget: true, byOrg: !!organizationId, cursor }));
+        continue;
       }
 
       if (messagesForLead === 0) page.leadsWithoutMessages++;
@@ -269,9 +363,13 @@ export const internalBackfillLeadContact = internalMutation({
       const stamps: LeadContactStamp[] = (Object.keys(latest) as LeadContactBy[]).map((by) => ({ by, at: latest[by]! }));
       if (stamps.length === 0) continue;
       const patch = leadContactPatch(lead, stamps);
-      const fields = Object.keys(patch) as Array<keyof typeof page.wouldWrite>;
-      if (fields.length === 0) continue;
-      for (const f of fields) page.wouldWrite[f]++;
+      let grows = false;
+      LEAD_CONTACT_FIELDS.forEach((field, i) => {
+        if (patch[field] === undefined) return;
+        page.wouldWrite[WOULD_WRITE_KEYS[i]]++;
+        grows = true;
+      });
+      if (!grows) continue;
       page.leadsWritten++;
       writes.push({ lead, stamps });
     }
@@ -281,32 +379,30 @@ export const internalBackfillLeadContact = internalMutation({
       for (const w of writes) await stampLeadContact(ctx, w.lead, w.stamps);
     }
 
-    const totals = addTotals(args.totals ?? emptyTotals(), page);
-    const chain = !result.isDone && (!dryRun || args.countAll === true);
-    if (chain) {
-      await ctx.scheduler.runAfter(dryRun ? 0 : delayMs, internal.opsLeadContact.internalBackfillLeadContact, {
-        ...(organizationId ? { organizationId } : {}),
-        dryRun,
-        ...(args.countAll ? { countAll: true } : {}),
-        cursor: result.continueCursor,
-        pageSize,
-        delayMs,
-        totals,
-      });
-    }
-    if (result.isDone && (!dryRun || args.countAll === true)) {
+    const totals = addTotals(prevTotals, page);
+    // Página reduzida pelo orçamento que passou: volta a crescer até o tamanho pedido.
+    const nextPageSize = Math.min(basePageSize, pageSize * 2);
+    const chain = !result.isDone && chained;
+    if (chain) await scheduleNext(result.continueCursor, nextPageSize, totals);
+    if (result.isDone && chained) {
       console.log(JSON.stringify({ op: "backfillLeadContact", dryRun, byOrg: !!organizationId, ...totals }));
-      if (!dryRun && organizationId && totals.leadsWritten > 0) {
+      if (!dryRun && organizationId && (totals.leadsWritten > 0 || totals.leadsSkippedOverBudget > 0)) {
         await ctx.db.insert("auditLogs", {
           organizationId,
           entityType: "organization",
           entityId: organizationId,
           action: "update",
           actorType: "system",
-          metadata: { op: "opsLeadContact.internalBackfillLeadContact", scanned: totals.scanned, leadsWritten: totals.leadsWritten, pages: totals.pages },
+          metadata: {
+            op: "opsLeadContact.internalBackfillLeadContact",
+            scanned: totals.scanned,
+            leadsWritten: totals.leadsWritten,
+            leadsSkippedOverBudget: totals.leadsSkippedOverBudget,
+            pages: totals.pages,
+          },
           description: `Ops: carimbos de contato preenchidos em ${totals.leadsWritten} lead(s) de ${totals.scanned}`,
           severity: "low",
-          createdAt: Date.now(),
+          createdAt: now,
         });
       }
     }
@@ -319,6 +415,7 @@ export const internalBackfillLeadContact = internalMutation({
       cursor,
       isDone: result.isDone,
       continueCursor: result.isDone ? null : result.continueCursor,
+      nextPageSize,
       scheduledNext: chain,
     };
   },

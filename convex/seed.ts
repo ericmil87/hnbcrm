@@ -238,6 +238,7 @@ export const seedMockData = internalMutation({
       });
 
       for (const m of msgs) {
+        // leadContact: none (seed de desenvolvimento)
         await ctx.db.insert("messages", withMessageSearch({
           organizationId,
           conversationId: convoId,

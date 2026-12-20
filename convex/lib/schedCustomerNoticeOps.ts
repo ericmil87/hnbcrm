@@ -609,6 +609,7 @@ export async function deliverCustomerNoticeCore(
   });
 
   const conversation = ch.conversation;
+  // leadContact: automated
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({

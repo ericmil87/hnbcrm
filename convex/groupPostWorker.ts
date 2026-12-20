@@ -400,6 +400,7 @@ async function publishToTargets(
       const text = renderPostText(content.text, vars, `${post._id}:${slotKey}:${group._id}`);
       const body = text || content.text;
 
+      // leadContact: via-applyOutbound (none: sala de grupo)
       const messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: post.organizationId,
         conversationId: conversation._id,

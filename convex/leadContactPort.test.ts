@@ -6,8 +6,13 @@
  *     pularia o Math.max (histórico do celular regrediria o carimbo) e o recálculo de `lastTeamContactAt`;
  *  2. toda chamada de `applyOutboundMessageSideEffects(` passa `contact:` (o tipo também exige; isto pega o
  *     `as any`/spread que escapa do tsc);
- *  3. todo arquivo que insere em `messages` chama a porta (direto ou pela porta de saída) ou está em `NO_STAMP`
- *     com o motivo.
+ *  3. todo `insert("messages", …)` (inclusive na forma de várias linhas) traz, no bloco de comentários colado acima
+ *     (até 3 linhas), o marcador
+ *     `// leadContact: <tipo>` com a decisão daquele ponto: `customer` | `actor` (humano ou IA pelo ator) |
+ *     `automated` | `device` (regra do aparelho) → a porta (`leadContactPatch`/`stampLeadContact`) aparece nas
+ *     150 linhas seguintes; `via-applyOutbound` → `applyOutboundMessageSideEffects(` nas 80 seguintes (e o guard 2
+ *     cobra o `contact:`); `none (<motivo>)` → nada a carimbar, motivo obrigatório. Insert novo sem marcador falha:
+ *     quem escreve decide e a revisão vê a decisão no próprio ponto.
  *
  * HEURÍSTICA (lê os fontes, sem AST): (1) o nome do campo como CHAVE de objeto (`campo:`, `"campo":`, chave
  * curta `{ campo }`) ou atribuição (`.campo =`, `["campo"] =`) é escrita, exceto validador (`campo: v.`). Tipo
@@ -29,23 +34,15 @@ const FIELDS = [
   "lastAutomatedMessageAt",
 ] as const;
 
-/** Podem gravar os campos. */
+/** Podem gravar os campos. O backfill (`opsLeadContact.ts`) NÃO está aqui: grava só pela porta e é vigiado como os outros. */
 const ALLOWED: Record<string, string> = {
   "lib/leadContact.ts": "a porta única (leadContactPatch, stampLeadContact)",
-  "opsLeadContact.ts": "backfill: grava pela porta (stampLeadContact); as chaves aqui são contadores do relatório",
   "schema.ts": "declaração dos campos e do índice",
 };
 
 /** Leem e repassam os carimbos (serialização), sem gravar no lead. Vazio no PR-B (sem leitores). */
 const READ_ONLY: Record<string, string> = {};
 
-/** Arquivos que inserem em `messages` SEM carimbar o lead, com o motivo. */
-const NO_STAMP: Record<string, string> = {
-  "onboardingSeed.ts": "conversas de exemplo do onboarding (dados de demonstração)",
-  "demoSim.ts": "simulador de demonstração (`metadata.demo`)",
-  "seed.ts": "seed de desenvolvimento",
-  "lib/conversationTransfer.ts": "nota interna de transferência (não é contato)",
-};
 
 /**
  * Chamadas de `applyOutboundMessageSideEffects(` ainda sem `contact:`, que outra fase liga. Cada entrada TEM de
@@ -113,8 +110,58 @@ function findCallsWithoutContact(raw: string, file = "<mem>"): MissingContact[] 
   return out;
 }
 
-const PORT_CALL_RE = /\b(?:leadContactPatch|stampLeadContact|applyOutboundMessageSideEffects)\s*\(/;
-const MESSAGE_INSERT_RE = /\.insert\s*\(\s*["']messages["']/;
+const MESSAGE_INSERT_RE = /\.insert\s*\(\s*["']messages["']/g;
+const MARKER_RE = /\/\/\s*leadContact:\s*([a-zA-Z-]+)(.*)$/;
+const STAMP_KINDS = new Set(["customer", "actor", "automated", "device"]);
+const MARKER_LOOKBACK = 3;
+const STAMP_WINDOW = 150;
+const OUTBOUND_WINDOW = 80;
+
+type InsertProblem = { file: string; line: number; problem: string };
+
+/** Cada `insert("messages"` precisa do marcador e da prova do que ele diz (ver o cabeçalho). */
+function checkMessageInserts(raw: string, file = "<mem>"): { inserts: number; problems: InsertProblem[] } {
+  const code = stripComments(raw);
+  const rawLines = raw.split("\n");
+  const codeLines = code.split("\n");
+  const problems: InsertProblem[] = [];
+  let inserts = 0;
+  let m: RegExpExecArray | null;
+  MESSAGE_INSERT_RE.lastIndex = 0;
+  while ((m = MESSAGE_INSERT_RE.exec(code))) {
+    inserts++;
+    const idx = code.slice(0, m.index).split("\n").length - 1; // 0-based
+    const line = idx + 1;
+    let marker: RegExpExecArray | null = null;
+    // Só o bloco de comentários COLADO acima do insert (até 3 linhas): um marcador não cobre o insert seguinte.
+    for (let k = 1; k <= MARKER_LOOKBACK && !marker; k++) {
+      const prev = rawLines[idx - k] ?? "";
+      if (!/^\s*\/\//.test(prev)) break;
+      marker = MARKER_RE.exec(prev);
+    }
+    if (!marker) {
+      problems.push({ file, line, problem: "sem marcador `// leadContact: <tipo>` no comentário colado acima" });
+      continue;
+    }
+    const kind = marker[1];
+    const rest = marker[2].replace(/[\s():.-]/g, "");
+    const after = (n: number) => codeLines.slice(idx, idx + n).join("\n");
+    if (kind === "none") {
+      if (rest.length < 3) problems.push({ file, line, problem: "`none` sem motivo" });
+    } else if (kind === "via-applyOutbound") {
+      if (!/\bapplyOutboundMessageSideEffects\s*\(/.test(after(OUTBOUND_WINDOW))) {
+        problems.push({ file, line, problem: "marcado via-applyOutbound sem applyOutboundMessageSideEffects( logo depois" });
+      }
+    } else if (STAMP_KINDS.has(kind)) {
+      if (!/\b(?:leadContactPatch|stampLeadContact)\s*\(/.test(after(STAMP_WINDOW))) {
+        problems.push({ file, line, problem: `marcado ${kind} sem leadContactPatch(/stampLeadContact( logo depois` });
+      }
+    } else {
+      problems.push({ file, line, problem: `tipo desconhecido no marcador: ${kind}` });
+    }
+  }
+  return { inserts, problems };
+}
 
 function walk(dir: string, acc: string[] = []): string[] {
   for (const entry of readdirSync(dir)) {
@@ -129,6 +176,26 @@ function walk(dir: string, acc: string[] = []): string[] {
 const rel = (abs: string) => path.relative(CONVEX_DIR, abs).split(path.sep).join("/");
 
 describe("heurística (auto-teste)", () => {
+  test("insert de mensagem: marcador obrigatório e provado", () => {
+    const ok = (src: string) => checkMessageInserts(src).problems;
+    expect(ok(`const id = await ctx.db.insert("messages", { a });`)).toHaveLength(1); // sem marcador
+    expect(ok(`// leadContact: none (nota interna)\nawait ctx.db.insert("messages", { a });`)).toEqual([]);
+    expect(ok(`// leadContact: none\nawait ctx.db.insert("messages", { a });`)).toHaveLength(1); // sem motivo
+    expect(ok(`// leadContact: via-applyOutbound (ai)\nconst id = await ctx.db.insert("messages", {});\nawait applyOutboundMessageSideEffects(ctx, { contact: "ai" });`)).toEqual([]);
+    expect(ok(`// leadContact: via-applyOutbound (ai)\nconst id = await ctx.db.insert("messages", {});`)).toHaveLength(1);
+    expect(ok(`// leadContact: actor\nconst id = await ctx.db.insert("messages", {});\nawait ctx.db.patch(lead._id, { ...leadContactPatch(lead, s) });`)).toEqual([]);
+    expect(ok(`// leadContact: customer\nconst id = await ctx.db.insert("messages", {});\nawait ctx.db.patch(lead._id, {});`)).toHaveLength(1);
+    expect(ok(`// leadContact: talvez (x)\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
+    // forma de várias linhas, marcador até 3 linhas acima
+    expect(ok(`// leadContact: automated\nconst id = await ctx.db.insert(\n  "messages",\n  doc\n);\nawait stampLeadContact(ctx, lead, s);`)).toEqual([]);
+    // marcador separado por linha em branco/código não vale; dois inserts precisam de dois marcadores
+    expect(ok(`// leadContact: none (x y z)\n\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
+    expect(ok(`// leadContact: none (x y z)\n// outro comentário\nawait ctx.db.insert("messages", {});`)).toEqual([]);
+    expect(ok(`// leadContact: none (exemplo)\nawait ctx.db.insert("messages", {});\nawait ctx.db.insert("messages", {});`)).toHaveLength(1);
+    // marcador comentado dentro de bloco não esconde insert novo de outra tabela
+    expect(checkMessageInserts(`await ctx.db.insert("leads", {});`).inserts).toBe(0);
+  });
+
   test("pega chave, chave curta, chave entre aspas e atribuição", () => {
     expect(findLeadContactWrites(`await ctx.db.patch(lead._id, { lastTeamContactAt: now })`)).toHaveLength(1);
     expect(findLeadContactWrites(`await ctx.db.patch(lead._id, {\n  updatedAt: now,\n  "lastCustomerMessageAt": now,\n})`)).toHaveLength(1);
@@ -165,7 +232,7 @@ describe("heurística (auto-teste)", () => {
 describe("porta única dos carimbos de contato", () => {
   const files = walk(CONVEX_DIR);
 
-  test("ninguém grava os carimbos fora de lib/leadContact.ts (e do backfill)", () => {
+  test("ninguém grava os carimbos fora de lib/leadContact.ts (o backfill inclusive: só pela porta)", () => {
     const violations: FieldWrite[] = [];
     for (const abs of files) {
       const r = rel(abs);
@@ -202,25 +269,33 @@ describe("porta única dos carimbos de contato", () => {
     }
   });
 
-  test("todo arquivo que insere em messages chama a porta (ou está em NO_STAMP com motivo)", () => {
-    const offenders: string[] = [];
+  test("todo insert em messages traz a decisão de carimbo (marcador provado)", () => {
+    const problems: InsertProblem[] = [];
+    let total = 0;
     for (const abs of files) {
       const r = rel(abs);
-      const src = readFileSync(abs, "utf8");
-      if (!MESSAGE_INSERT_RE.test(src) && !/\.insert\s*\(\s*\n\s*["']messages["']/.test(src)) continue;
-      if (NO_STAMP[r]) continue;
-      if (!PORT_CALL_RE.test(src)) offenders.push(r);
+      const res = checkMessageInserts(readFileSync(abs, "utf8"), r);
+      total += res.inserts;
+      problems.push(...res.problems);
     }
-    expect(offenders, "Escritor novo de `messages` em conversa com lead: carimbe pela porta (lib/leadContact.ts) ou justifique em NO_STAMP").toEqual([]);
+    // Controle positivo: os ~28 pontos de hoje são achados (se cair muito, a regex quebrou).
+    expect(total).toBeGreaterThanOrEqual(25);
+    expect(
+      problems,
+      "Escritor de `messages`: ponha `// leadContact: <customer|actor|automated|device|via-applyOutbound|none (motivo)>` logo acima do insert e carimbe pela porta (lib/leadContact.ts)"
+    ).toEqual([]);
   });
 
-  test("toda exceção listada aponta para um arquivo que existe e ainda se aplica", () => {
-    for (const key of [...Object.keys(ALLOWED), ...Object.keys(READ_ONLY), ...Object.keys(NO_STAMP)]) {
+  test("controle positivo: o backfill é vigiado e grava só pela porta", () => {
+    const src = readFileSync(path.join(CONVEX_DIR, "opsLeadContact.ts"), "utf8");
+    expect(ALLOWED["opsLeadContact.ts"]).toBeUndefined();
+    expect(src).toMatch(/\bstampLeadContact\s*\(/);
+    expect(findLeadContactWrites(src)).toEqual([]);
+  });
+
+  test("toda exceção listada aponta para um arquivo que existe", () => {
+    for (const key of [...Object.keys(ALLOWED), ...Object.keys(READ_ONLY), ...Object.keys(PENDING_CONTACT_ARG)]) {
       expect(files.some((f) => rel(f) === key), key).toBe(true);
-    }
-    for (const key of Object.keys(NO_STAMP)) {
-      const src = readFileSync(path.join(CONVEX_DIR, key), "utf8");
-      expect(MESSAGE_INSERT_RE.test(src) || /\.insert\s*\(\s*\n\s*["']messages["']/.test(src), `${key} não insere mais em messages: apague de NO_STAMP`).toBe(true);
     }
   });
 });

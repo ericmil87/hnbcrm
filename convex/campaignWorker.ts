@@ -881,6 +881,7 @@ async function sendCore(
       }
       if (args.note) metadata.campaignNote = args.note;
 
+      // leadContact: via-applyOutbound (automated)
       const messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: campaign.organizationId,
         conversationId,
@@ -1062,6 +1063,7 @@ async function sendToGroupCore(
       }
     }
 
+    // leadContact: via-applyOutbound (none: sala de grupo)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: campaign.organizationId,
       conversationId: conversation._id,

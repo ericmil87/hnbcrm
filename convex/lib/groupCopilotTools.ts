@@ -497,6 +497,7 @@ export async function confirmGroupPendingAction(
     const text = String(pending.args.text ?? "").trim();
     if (!text) throw new Error("Mensagem vazia");
 
+    // leadContact: via-applyOutbound (none: sala de grupo)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: pending.organizationId,
       conversationId: conversation._id,
