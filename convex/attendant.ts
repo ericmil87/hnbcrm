@@ -5438,7 +5438,7 @@ export const internalProcessQueueItem = internalAction({
       // modelo é saneado AQUI (a porta não saneia). A resposta ao cliente do mesmo turno segue para o commit normalmente.
       const notifyTeamFromFollowUp = async (detailRaw: string): Promise<boolean> => {
         if (!context.followUp) return false;
-        const detail = sanitizeFollowUpNote(detailRaw).replace(/[\s.;:,!]+$/, "");
+        const detail = sanitizeFollowUpNote(detailRaw).replace(/[\s.;:,!?…]+$/, "");
         const notified = await ctx.runMutation(internal.attendantFollowUp.internalFollowUpAskTeam, {
           organizationId: context.organizationId,
           conversationId: context.conversationId,
@@ -6073,7 +6073,7 @@ export const internalProcessQueueItem = internalAction({
               const parsed = JSON.parse(tc.function.arguments || "{}");
               detailRaw = [parsed.reason, parsed.summary]
                 .filter((part: unknown): part is string => typeof part === "string" && part.trim().length > 0)
-                .map((part) => part.trim().replace(/[\s.;:,!]+$/, ""))
+                .map((part) => part.trim().replace(/[\s.;:,!?…]+$/, ""))
                 .join(". ");
             } catch {
               // argumentos malformados: avisa a equipe sem detalhe

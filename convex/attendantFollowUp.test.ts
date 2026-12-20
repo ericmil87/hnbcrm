@@ -2910,13 +2910,17 @@ describe("follow-up: pedir a equipe vira tarefa, nunca repasse", () => {
         name: "requestHandoff",
         args: {
           reason: "Cliente quer falar com o dono sobre desconto. Contato https://exemplo.com.br/x ou 11 98888-7777.",
-          summary: "Davi Moreira pediu condição especial",
+          // Pontuação final ("?") sai antes de compor a frase: nada de "…?. A tarefa voltou".
+          summary: "Davi Moreira pediu condição especial, dá pra ver?",
         },
       },
       { kind: "empty" },
     ]);
 
-    const { fu, bell } = await expectTeamNotified(t, seed, followUp._id);
+    const { fu, bell, comment } = await expectTeamNotified(t, seed, followUp._id);
+    expect(fu.reason).toMatch(/Davi Moreira pediu condição especial, dá pra ver$/);
+    expect(comment.content).toContain("dá pra ver. A tarefa voltou para a equipe.");
+    expect(comment.content).not.toMatch(/[?!]\./);
     // Texto do modelo saneado NO EXECUTOR: sem URL nem telefone, e no corpo do sino também.
     expect(fu.reason).toContain("Cliente quer falar com o dono sobre desconto");
     expect(fu.reason).not.toContain("exemplo.com.br");
@@ -3094,6 +3098,99 @@ describe("follow-up: pedir a equipe vira tarefa, nunca repasse", () => {
     expect((await t.run(async (ctx) => ctx.db.get(followUp._id)))!.status).toBe("needs_human");
     const next = await customerWritesAgain(t, seed);
     expect(next!.status).toBe("pending");
+    await cancelPendingJobs(t);
+  });
+
+  test("follow-up CANCELADO no meio da run: requestHandoff devolve erro, ninguém é dado como avisado e 'já passei para a equipe' é barrado", async () => {
+    const t = setup();
+    const { seed, followUp } = await fireFollowUp(t, {
+      mode: "autopilot",
+      followUps: { mode: "send" },
+      scheduling: true,
+    });
+    const item = (await queueItems(t)).find((i) => i.origin === "follow_up" && i.status === "pending")!;
+    const fetchMock = stubLlmSequence([
+      { kind: "tool", name: "requestHandoff", args: { reason: "Cliente quer remarcar", summary: "Pediu outro dia" } },
+      { kind: "tool", name: "replyToCustomer", args: { text: "Já passei seu pedido para a equipe, eles te chamam em breve." } },
+      { kind: "tool", name: "replyToCustomer", args: { text: "Já passei seu pedido para a equipe, eles te chamam em breve." } },
+    ]);
+    // A equipe cancela a tarefa DEPOIS do claim, enquanto o modelo pensa (1ª chamada): o follow-up vira `canceled`.
+    const inner = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementationOnce(async (...callArgs: unknown[]) => {
+      await t.run(async (ctx) =>
+        resolveFollowUpOutcome(ctx, followUp._id, { kind: "canceled", reason: "tarefa_cancelada" })
+      );
+      return (inner as (...a: unknown[]) => Promise<Response>)(...callArgs);
+    });
+    await t.action(internal.attendant.internalProcessQueueItem, { queueItemId: item._id });
+
+    // O modelo ouviu o erro (não `equipe_avisada`).
+    const secondCall = JSON.parse(((fetchMock.mock.calls[1] as unknown[] | undefined)?.[1] as { body: string }).body);
+    const results = secondCall.messages.filter((m: { role: string }) => m.role === "tool").map((m: { content: string }) => JSON.parse(m.content));
+    expect(results).toContainEqual({ error: "Falha ao avisar a equipe" });
+    // Sem lastro, o guard descarta "já passei para a equipe" (rodada 2) e a nova tentativa (rodada 3): a frase nunca sai.
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    expect((await aiOutbound(t)).some((m) => m.content.includes("Já passei seu pedido"))).toBe(false);
+    const fu = (await t.run(async (ctx) => ctx.db.get(followUp._id)))!;
+    expect(fu.status).toBe("canceled");
+    expect(await handoffsOf(t)).toHaveLength(0);
+    expect((await notificationsOf(t)).filter((n) => n.type === "ai_followup_needs_human")).toHaveLength(0);
+    void seed;
+    await cancelPendingJobs(t);
+  });
+
+  test("internalFollowUpAskTeam: true só com needs_human gravado; false fora do escopo ou com follow-up já encerrado", async () => {
+    const t = setup();
+    const { seed, followUp } = await fireFollowUp(t, { mode: "autopilot", followUps: { mode: "send" } });
+    const other = await t.run(async (ctx) => {
+      const now = Date.now();
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Outra org",
+        slug: "outra-org",
+        settings: { timezone: "America/Sao_Paulo", currency: "BRL" },
+        createdAt: now,
+        updatedAt: now,
+      });
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId: seed.organizationId,
+        leadId: seed.leadId,
+        channel: "whatsapp",
+        channelConfigId: seed.configId,
+        status: "active",
+        messageCount: 0,
+        createdAt: now,
+        updatedAt: now,
+      });
+      return { organizationId, conversationId };
+    });
+    const ask = (organizationId: Id<"organizations">, conversationId: Id<"conversations">) =>
+      t.mutation(internal.attendantFollowUp.internalFollowUpAskTeam, {
+        organizationId,
+        conversationId,
+        followUpId: followUp._id,
+        detail: "quer falar com o dono",
+        runStartedAt: Date.now(),
+      });
+    expect(await ask(other.organizationId, seed.conversationId), "outra org").toBe(false);
+    expect(await ask(seed.organizationId, other.conversationId), "outra conversa").toBe(false);
+    expect((await t.run(async (ctx) => ctx.db.get(followUp._id)))!.status).toBe("queued");
+
+    expect(await ask(seed.organizationId, seed.conversationId)).toBe(true);
+    // Já `needs_human` (pedido repetido na mesma run): continua verdade que a equipe tem a tarefa; o segundo detalhe é descartado.
+    expect(await ask(seed.organizationId, seed.conversationId)).toBe(true);
+
+    // Encerrado sem ser needs_human (ex.: tarefa cancelada): ninguém foi avisado.
+    await armDefault(t, seed, { title: "Confirmar presença", dueAtLocal: "2026-09-23T09:00" });
+    const second = (await followUpsOf(t)).find((f) => f._id !== followUp._id)!;
+    await t.run(async (ctx) => resolveFollowUpOutcome(ctx, second._id, { kind: "canceled", reason: "tarefa_cancelada" }));
+    expect(
+      await t.mutation(internal.attendantFollowUp.internalFollowUpAskTeam, {
+        organizationId: seed.organizationId,
+        conversationId: seed.conversationId,
+        followUpId: second._id,
+        runStartedAt: Date.now(),
+      })
+    ).toBe(false);
     await cancelPendingJobs(t);
   });
 

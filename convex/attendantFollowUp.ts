@@ -557,7 +557,7 @@ export const internalFinishSilentTurn = internalMutation({
  * `detail` chega JÁ saneado (`sanitizeFollowUpNote`, no executor); a porta não
  * saneia. `runStartedAt` deixa este pedido vencer um `not_needed` gravado pela
  * mesma run. Devolve `false` quando o follow-up não existe ou é de outra
- * conversa (nada foi avisado).
+ * conversa, ou quando ele já estava encerrado sem ser `needs_human` (nada foi avisado).
  */
 export const internalFollowUpAskTeam = internalMutation({
   args: {
@@ -583,7 +583,11 @@ export const internalFollowUpAskTeam = internalMutation({
       ...(args.detail ? { detail: args.detail } : {}),
       sameRunSince: args.runStartedAt,
     });
-    return true;
+    // A porta é no-op sobre follow-up já terminal (tarefa cancelada no meio da run, opt-out…): aí NINGUÉM foi avisado, e o modelo
+    // não pode ouvir `equipe_avisada` (nem o guard de afirmação ganhar lastro para "já passei para a equipe"). Qualquer
+    // `needs_human` conta: este pedido ou uma escalada anterior (ex.: `humano_assumiu`), em que alguém já está com a tarefa.
+    const after = await ctx.db.get(followUp._id);
+    return after?.status === "needs_human";
   },
 });
 
