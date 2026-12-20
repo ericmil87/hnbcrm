@@ -111,6 +111,10 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { title: "A IA não conseguiu fazer o follow-up", body: "Retomar contato · o cliente pediu um humano" },
   ],
   [
+    { type: "ai_followup_needs_human", taskTitle: "Retomar contato", reason: "a IA pediu ajuda da equipe: quer falar com o dono", askedTeam: true },
+    { title: "A IA pediu ajuda da equipe no follow-up", body: "Retomar contato · a IA pediu ajuda da equipe: quer falar com o dono" },
+  ],
+  [
     { type: "conversation_transferred", kind: "assign", actorName: "Bruno", contactName: "Ana Souza" },
     { title: "Bruno atribuiu a conversa com Ana Souza a você" },
   ],

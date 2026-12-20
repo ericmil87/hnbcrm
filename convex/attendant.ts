@@ -623,6 +623,10 @@ export const APPROVABLE_DRAFT_ACTIONS: readonly string[] = [
   BOOK_TOOL,
 ];
 
+/** Rótulo do simulador para `requestHandoff` num turno de follow-up (produção: `needs_human` `ia_pediu_equipe`, sem repasse). */
+export const SIM_FOLLOW_UP_TEAM_ACTION =
+  "Avisaria a equipe por tarefa (follow-up: sem repasse, a IA continua atendendo o cliente)";
+
 export function describeAttendantAction(
   name: string,
   argsJson: string,
@@ -5319,6 +5323,10 @@ export const internalProcessQueueItem = internalAction({
       // Turno de follow-up: "não mandar nada" é um DESFECHO, e precisa ter sido
       // decidido por ferramenta — texto solto do modelo não conta.
       let followUpResolvedThisRun = false;
+      // Turno de follow-up: a IA pediu a equipe e ela FOI avisada (tarefa + sino, `ia_pediu_equipe`), sem repasse. Vale como
+      // repasse só para o guard de afirmação ("já passei para a equipe" é verdade); NÃO entra em `handoffRequestedThisRun`, que
+      // alimenta `allowPendingHandoff` no commit.
+      let teamNotifiedThisRun = false;
       // SEGUNDA CHANCE do turno de follow-up. Medido no E2E de 19/09/2026: o
       // deepseek-v4-flash (modelo de raciocínio) recebeu "releia e decida",
       // gastou os 1200 tokens INTEIROS pensando e devolveu 0 tool calls — e o
@@ -5404,7 +5412,7 @@ export const internalProcessQueueItem = internalAction({
           serviceNames: context.sched?.services.map((sv) => sv.name) ?? [],
           guardNames: context.sched?.guardNames ?? [],
           knowledgeTimes: schedKnowledgeTimes,
-          handoff: handoffRequestedThisRun || context.sched?.handoffPending === true,
+          handoff: handoffRequestedThisRun || teamNotifiedThisRun || context.sched?.handoffPending === true,
           noBookingOnFile: context.sched?.noBookingOnFile === true,
           changeTools: context.sched?.tools.change !== undefined,
           presenceConfirm: context.sched?.presenceConfirm === true,
@@ -5430,6 +5438,26 @@ export const internalProcessQueueItem = internalAction({
           .map((t) => formatSlotText(t, now, schedTz));
         return labels.length > 0 ? { people: group.people, labels } : null;
       };
+      // Follow-up que precisa de gente vira TAREFA da equipe, NUNCA repasse (o repasse pendente calaria a IA no próximo inbound do
+      // cliente, condição 5 `handoff_pendente`). Porta única: `resolveFollowUpOutcome` (`needs_human`, `ia_pediu_equipe`). O texto do
+      // modelo é saneado AQUI (a porta não saneia). A resposta ao cliente do mesmo turno segue para o commit normalmente.
+      const notifyTeamFromFollowUp = async (detailRaw: string): Promise<boolean> => {
+        if (!context.followUp) return false;
+        const detail = sanitizeFollowUpNote(detailRaw).replace(/[\s.;:,!?…]+$/, "");
+        const notified = await ctx.runMutation(internal.attendantFollowUp.internalFollowUpAskTeam, {
+          organizationId: context.organizationId,
+          conversationId: context.conversationId,
+          followUpId: context.followUp.followUpId,
+          ...(detail ? { detail } : {}),
+          runStartedAt: context.runStartedAt,
+        });
+        if (notified) {
+          teamNotifiedThisRun = true;
+          // O desfecho está gravado: sem nudge "nada aconteceu" e sem `modelo_sem_resposta` por cima.
+          followUpResolvedThisRun = true;
+        }
+        return notified;
+      };
       const useSafeSchedText = async (kind: string) => {
         schedSafeFallback = true;
         // Texto conforme a INTENÇÃO do cliente (remarcar, cancelar, presença, grupo, profissional, pedido pendente, verificar) e motivo
@@ -5451,6 +5479,11 @@ export const internalProcessQueueItem = internalAction({
         console.warn(JSON.stringify({ event: "attendantSchedSafeText", kind, situation: safe.situation }));
         // Texto de SITUAÇÃO (já diz o estado real): não abre repasse.
         if (safe.handoff === false) return;
+        // Turno de follow-up: a equipe é avisada por tarefa, sem repasse (o texto seguro sai ao cliente pelo commit).
+        if (context.followUp) {
+          await notifyTeamFromFollowUp(safe.reason);
+          return;
+        }
         try {
           await ctx.runMutation(internal.handoffs.internalRequestHandoff, {
             leadId: context.leadId,
@@ -5695,7 +5728,8 @@ export const internalProcessQueueItem = internalAction({
               roundToolCalls.some((tc) => tc.function.name === "flagAutomatedSender"),
           };
           // `requestHandoff` na MESMA rodada vale como repasse criado ("já passei seu pedido para a equipe" é verdade).
-          const roundClaimState = { ...schedClaimState(), handoff: handoffRequestedThisRun || context.sched?.handoffPending === true || roundToolCalls.some((tc) => tc.function.name === "requestHandoff") };
+          // No follow-up, `requestHandoff` avisa a equipe por tarefa (`teamNotifiedThisRun`): "passei para a equipe" continua verdade.
+          const roundClaimState = { ...schedClaimState(), handoff: handoffRequestedThisRun || teamNotifiedThisRun || context.sched?.handoffPending === true || roundToolCalls.some((tc) => tc.function.name === "requestHandoff") };
           let claim = claimInOutgoingRound(resp.message, claimOpts, roundClaimState);
           if (!claim) {
             // Segunda camada (D3): o léxico deixou passar; o juiz lê o que a mensagem AFIRMA e o servidor compara com o estado.
@@ -5739,7 +5773,8 @@ export const internalProcessQueueItem = internalAction({
               content:
                 "Você não chamou nenhuma ferramenta, então NADA aconteceu. Decida agora, sem explicar: " +
                 "chame replyToCustomer com a mensagem curta ao cliente, OU resolveFollowUp " +
-                '(outcome "not_needed" se o assunto já se resolveu; "reschedule" se o cliente pediu outra data).',
+                '(outcome "not_needed" se o assunto já se resolveu; "reschedule" se o cliente pediu outra data), ' +
+                "OU requestHandoff se o cliente precisa de alguém da equipe.",
             });
             continue;
           }
@@ -6034,6 +6069,23 @@ export const internalProcessQueueItem = internalAction({
               reason,
             });
             result = { status: "encaminhado_para_verificacao" };
+          } else if (name === "requestHandoff" && context.followUp) {
+            // Turno de FOLLOW-UP: "Follow-up que falhou vira tarefa de gente — NUNCA repasse" vale também para o pedido do
+            // modelo. Executa nos DOIS modos; a resposta ao cliente da mesma rodada ainda sai (ou vira rascunho) pelo commit, e
+            // a entrega dela não reabre este `needs_human` (`applyFollowUpDeliveryUpdate`).
+            let detailRaw = "";
+            try {
+              const parsed = JSON.parse(tc.function.arguments || "{}");
+              detailRaw = [parsed.reason, parsed.summary]
+                .filter((part: unknown): part is string => typeof part === "string" && part.trim().length > 0)
+                .map((part) => part.trim().replace(/[\s.;:,!?…]+$/, ""))
+                .join(". ");
+            } catch {
+              // argumentos malformados: avisa a equipe sem detalhe
+            }
+            result = (await notifyTeamFromFollowUp(detailRaw))
+              ? { status: "equipe_avisada" }
+              : { error: "Falha ao avisar a equipe" };
           } else if (name === "requestHandoff") {
             // Handoff executa NOS DOIS modos (escalar pro humano é sempre seguro).
             try {
@@ -7876,6 +7928,10 @@ export const simulateAttendant = action({
         // Mesma montagem da produção: a hora que o cliente citou e a IA só repete para negar/corrigir não é inventada.
         customerText: simCustomerText,
       });
+    // Espelho do runtime: no follow-up o texto seguro e o `requestHandoff` avisam a equipe por tarefa, sem repasse.
+    const simSafeTeamEffect = context.followUp
+      ? "a equipe é avisada por tarefa (follow-up: sem repasse)"
+      : "um repasse é criado";
     const simSafeReply = (kind: string) => schedSafeReply({ kind, customerText: simCustomerText, pendingRequest: false, hasUpcoming: false });
 
     try {
@@ -7972,7 +8028,7 @@ export const simulateAttendant = action({
               // Produção: barrado duas vezes = texto seguro fixo + repasse (o turno não falha).
               reply = simSafeReply(claim.kind).text;
               simSafeText = true;
-              actions.push(`O guard de agenda barrou a resposta duas vezes (${claim.kind}): em produção sai o texto padrão e um repasse é criado`);
+              actions.push(`O guard de agenda barrou a resposta duas vezes (${claim.kind}): em produção sai o texto padrão e ${simSafeTeamEffect}`);
               break;
             }
             simClaimedOnce = true;
@@ -8133,7 +8189,11 @@ export const simulateAttendant = action({
             if (tc.function.name === "flagAutomatedSender") botFlagged = true;
             // NUNCA executa de verdade — só relata, com rótulo humano (v4.2),
             // o movimento que faria (inclusive os valores capturados).
-            actions.push(describeAttendantAction(tc.function.name, tc.function.arguments));
+            actions.push(
+              tc.function.name === "requestHandoff" && context.followUp
+                ? SIM_FOLLOW_UP_TEAM_ACTION
+                : describeAttendantAction(tc.function.name, tc.function.arguments)
+            );
             messages.push({
               role: "tool",
               tool_call_id: tc.id,
@@ -8160,7 +8220,7 @@ export const simulateAttendant = action({
         const finalClaim = detectUnbackedBookingClaim(reply, simClaimState());
         if (finalClaim) {
           reply = simSafeReply(finalClaim.kind).text;
-          actions.push(`O guard de agenda barrou a resposta (${finalClaim.kind}): em produção sai o texto padrão e um repasse é criado`);
+          actions.push(`O guard de agenda barrou a resposta (${finalClaim.kind}): em produção sai o texto padrão e ${simSafeTeamEffect}`);
         }
       }
       const finalReply = reply === null ? null : formatReplyForTransport(reply, simulatedTransport);
