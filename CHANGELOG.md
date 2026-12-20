@@ -2,6 +2,15 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [0.97.2] - 2026-12-20
+
+### Redefinição de senha e sessão mais seguras
+
+- **Código de redefinição só vale para quem pediu:** o código que chega por e-mail em "Esqueci a senha" agora só troca a senha da conta que o pediu. Antes, em condições específicas, ele podia ser aceito para outra conta. Para quem usa a redefinição normalmente, nada muda.
+- **Renovação de sessão reforçada:** o servidor confere melhor os dados de sessão que o navegador envia para continuar conectado. Ninguém precisa entrar de novo.
+- **Conta travada responde na hora:** depois de muitas senhas erradas seguidas, a conta continua travada por um tempo, como antes, e a resposta agora vem sem fazer o servidor conferir a senha à toa.
+- **Limite de tamanho de senha:** senhas com mais de 1.024 caracteres são recusadas no login, no cadastro e na troca de senha.
+
 ## [0.97.1] - 2026-12-20
 
 ### Entrar com senha voltou a funcionar
