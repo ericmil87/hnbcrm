@@ -138,6 +138,8 @@ export const ptBR = {
   ai_followup_needs_human: {
     titleNamed: (contact: string) => `A IA não conseguiu fazer o follow-up: ${contact}`,
     title: "A IA não conseguiu fazer o follow-up",
+    askedTeamNamed: (contact: string) => `A IA pediu ajuda da equipe no follow-up: ${contact}`,
+    askedTeam: "A IA pediu ajuda da equipe no follow-up",
   },
   conversation_transferred: {
     assign: (actor: string, contact: string) => `${actor} atribuiu a conversa com ${contact} a você`,

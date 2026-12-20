@@ -89,6 +89,7 @@ export const FOLLOW_UP_REASON_LABELS: Record<string, string> = defineCopy(() => 
   fora_da_janela: t`fora da janela de envio configurada`,
   modo_desligado: t`a execução automática de follow-ups está desligada`,
   modelo_sem_resposta: t`a IA não produziu nem mensagem nem decisão`,
+  ia_pediu_equipe: t`a IA pediu ajuda da equipe`,
   remarcado: t`o prazo foi alterado enquanto o follow-up esperava`,
   adiada_pela_equipe: t`a tarefa foi adiada pela equipe (lembrete)`,
   nao_agendado: t`o follow-up não está mais agendado`,
