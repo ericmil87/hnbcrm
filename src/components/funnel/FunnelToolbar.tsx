@@ -30,6 +30,7 @@ import {
   CLEARED_SHEET_FILTERS,
   activeFilterCount,
   filtersButtonLabel,
+  noContactDaysOf,
   sheetFilterCount,
   type FunnelFilters,
   type FunnelView,
@@ -37,6 +38,7 @@ import {
 import { cn } from "@/lib/utils";
 import { FunnelCardPicker, FunnelCardPrefsFields } from "./FunnelCardPicker";
 import { FunnelFiltersSheet } from "./FunnelFiltersSheet";
+import { NoContactChip, NoContactFilterField } from "./NoContactFilterField";
 import type { FunnelCardPrefs } from "@/lib/funnelCardPrefs";
 import { track } from "@/lib/analytics";
 import { FunnelSelector, useFunnelBoardMenus, type FunnelSelectorProps } from "./FunnelSelector";
@@ -113,6 +115,8 @@ export function FunnelToolbar({
   const closeSheet = () => setSheet(null);
   const { archivedItems, settingsItems } = useFunnelBoardMenus(selector);
   const sheetCount = sheetFilterCount(filters, units !== null, numberOptions !== null);
+  const noContactDays = noContactDaysOf(filters);
+  const clearNoContact = () => onFiltersChange({ semContato: "all" });
 
   // Cabeçalho do AppShell no celular: o plano (ids, rótulos, ordem) é puro em
   // `lib/funnelHeader.ts`; aqui só entram ícones e handlers.
@@ -225,6 +229,12 @@ export function FunnelToolbar({
             className="shrink-0 rounded-full [&>button]:rounded-full"
           />
         </div>
+
+        {noContactDays !== null && (
+          <div className="mb-3 flex">
+            <NoContactChip days={noContactDays} onClear={clearNoContact} />
+          </div>
+        )}
 
         {showArchived && (
           <div className="mb-3 flex items-center justify-between gap-2 rounded-card border border-brand-500 bg-brand-500/10 py-1 pl-3 pr-1">
@@ -346,6 +356,15 @@ export function FunnelToolbar({
             />
           </div>
         )}
+
+        <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-48">
+          <NoContactFilterField
+            ariaLabel={t`Filtrar por sem contato nosso`}
+            value={filters.semContato}
+            onValueChange={(semContato) => onFiltersChange({ semContato })}
+          />
+        </div>
+        {noContactDays !== null && <NoContactChip days={noContactDays} onClear={clearNoContact} />}
 
         {activeFilterCount(filters) > 0 && (
           <Button type="button" variant="ghost" size="md" onClick={onClearFilters}>

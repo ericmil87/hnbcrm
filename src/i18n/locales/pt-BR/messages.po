@@ -845,6 +845,18 @@ msgstr "{dataProximoEnvio} ({faltaProximoEnvio})"
 msgid "{day} às {time}"
 msgstr "{day} às {time}"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "{days, plural, one {Nenhum lead sem contato nosso há # dia com os filtros atuais} other {Nenhum lead sem contato nosso há # dias com os filtros atuais}}"
+msgstr "{days, plural, one {Nenhum lead sem contato nosso há # dia com os filtros atuais} other {Nenhum lead sem contato nosso há # dias com os filtros atuais}}"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "{days, plural, one {Nenhum lead sem contato nosso há # dia neste funil} other {Nenhum lead sem contato nosso há # dias neste funil}}"
+msgstr "{days, plural, one {Nenhum lead sem contato nosso há # dia neste funil} other {Nenhum lead sem contato nosso há # dias neste funil}}"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "{days, plural, one {Sem contato nosso há # dia} other {Sem contato nosso há # dias}}"
+msgstr "{days, plural, one {Sem contato nosso há # dia} other {Sem contato nosso há # dias}}"
+
 #: src/lib/format.ts
 msgid "{daysAgo}d atrás"
 msgstr "{daysAgo}d atrás"
@@ -1221,6 +1233,10 @@ msgstr "{leadCount} lead · {totalLabel}"
 #: src/components/funnel/StageColumn.tsx
 msgid "{leadCount} leads · {totalLabel}"
 msgstr "{leadCount} leads · {totalLabel}"
+
+#: src/components/funnel/StageColumn.tsx
+msgid "{leadCount}+ leads · {totalLabel}+"
+msgstr "{leadCount}+ leads · {totalLabel}+"
 
 #: src/components/developers/ResponseViewer.tsx
 msgid "{lineCount} linhas"
@@ -13117,9 +13133,17 @@ msgstr "dias extras"
 msgid "Dias fechados e horários especiais, da organização ou de um recurso"
 msgstr "Dias fechados e horários especiais, da organização ou de um recurso"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "dias ou mais (1 a 365)"
+msgstr "dias ou mais (1 a 365)"
+
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Dias sem contato"
 msgstr "Dias sem contato"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Dias sem contato nosso"
+msgstr "Dias sem contato nosso"
 
 #: src/components/groups/posts/postUtils.ts
 msgid "Dias úteis"
@@ -17353,6 +17377,10 @@ msgstr "Filtrar por prioridade"
 msgid "Filtrar por responsável"
 msgstr "Filtrar por responsável"
 
+#: src/components/funnel/FunnelToolbar.tsx
+msgid "Filtrar por sem contato nosso"
+msgstr "Filtrar por sem contato nosso"
+
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
@@ -18514,6 +18542,10 @@ msgstr "há {hours}h"
 #: src/lib/groupDisplay.ts
 msgid "há {minutes} min"
 msgstr "há {minutes} min"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Há {n} dias ou mais"
+msgstr "Há {n} dias ou mais"
 
 #: src/lib/agendaFutureAccept.ts
 msgid "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
@@ -22836,6 +22868,10 @@ msgstr "Mostrando os primeiros 500 contatos."
 #: src/lib/agendaViewsCopy.ts
 msgid "Mostrando só os '{n}' mais recentes. Resolva estes para ver os demais."
 msgstr "Mostrando só os '{n}' mais recentes. Resolva estes para ver os demais."
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Mostrando só os primeiros leads sem contato nosso; há mais que não cabem aqui. Aumente o prazo ou refine os filtros para ver o restante."
+msgstr "Mostrando só os primeiros leads sem contato nosso; há mais que não cabem aqui. Aumente o prazo ou refine os filtros para ver o restante."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Mostrando só parte dos horários da semana: há mais do que cabe aqui. Abra um dia para ver todos."
@@ -27314,6 +27350,14 @@ msgstr "O fechamento de “'{escopo}'” continua valendo neste dia."
 msgid "O fechamento não terminou por inteiro. Confira a fila de pendências."
 msgstr "O fechamento não terminou por inteiro. Confira a fila de pendências."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "O filtro de número não vale junto com \"sem contato nosso\"; a lista mostra todos os números."
+msgstr "O filtro de número não vale junto com \"sem contato nosso\"; a lista mostra todos os números."
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "O filtro de sem contato nosso não vale para leads arquivados."
+msgstr "O filtro de sem contato nosso não vale para leads arquivados."
+
 #: src/components/calendar/CalendarEventModal.tsx
 msgid "O fim deve ser depois do início."
 msgstr "O fim deve ser depois do início."
@@ -29012,6 +29056,10 @@ msgstr "Outro motivo"
 #: src/components/groups/posts/StepTargets.tsx
 msgid "outro número já escolhido"
 msgstr "outro número já escolhido"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Outro prazo…"
+msgstr "Outro prazo…"
 
 #: src/components/inbox/central/centralMeta.ts
 msgid "outro responsável"
@@ -31541,6 +31589,10 @@ msgstr "Qualquer mês"
 msgid "Qualquer pessoa"
 msgstr "Qualquer pessoa"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Qualquer prazo"
+msgstr "Qualquer prazo"
+
 #: src/components/CreateViewModal.tsx
 msgid "Qualquer prioridade"
 msgstr "Qualquer prioridade"
@@ -32913,6 +32965,10 @@ msgstr "Remover etiqueta {tag}"
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Remover exceção"
 msgstr "Remover exceção"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Remover filtro de sem contato"
+msgstr "Remover filtro de sem contato"
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Remover horário '{n}'"
@@ -34535,6 +34591,10 @@ msgstr "Sem contato"
 msgid "Sem contato há pelo menos"
 msgstr "Sem contato há pelo menos"
 
+#: src/components/funnel/FunnelFiltersSheet.tsx
+msgid "Sem contato nosso"
+msgstr "Sem contato nosso"
+
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há {days} d"
 msgstr "Sem contato nosso há {days} d"
@@ -35506,6 +35566,10 @@ msgstr "Só classificar ativado. A IA classifica e move de etapa; a equipe respo
 #: src/lib/groupMedia.ts
 msgid "só com a gente"
 msgstr "só com a gente"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Só contam leads em etapas abertas, com ao menos uma mensagem trocada."
+msgstr "Só contam leads em etapas abertas, com ao menos uma mensagem trocada."
 
 #: src/lib/privateContactsUi.ts
 msgid "Só conversas com uma pessoa, no WhatsApp, no Instagram ou no Messenger, podem sair do CRM. Grupos e outros canais ficam de fora."

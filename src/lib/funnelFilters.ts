@@ -1,6 +1,7 @@
 
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
+import { NO_CONTACT_DAYS_MAX, NO_CONTACT_DAYS_MIN } from "@/lib/noContactDays";
 
 export const getPriorityVariant = (priority: string): "error" | "warning" | "default" => {
   if (priority === "urgent") return "error";
@@ -37,7 +38,7 @@ export const PRIORITY_VALUES = ["urgent", "high", "medium", "low"] as const;
 export const TEMPERATURE_VALUES = ["hot", "warm", "cold"] as const;
 export type FunnelView = "board" | "list";
 
-/** Filtros e modo do Funil, tal como moram na URL (`?view=&q=&owner=&temp=&priority=&unit=&numero=`). */
+/** Filtros e modo do Funil, tal como moram na URL (`?view=&q=&owner=&temp=&priority=&unit=&numero=&semContato=`). */
 export interface FunnelFilters {
   view: FunnelView;
   q: string;
@@ -51,6 +52,39 @@ export interface FunnelFilters {
   unit: string;
   /** `"all"` | id do número (`channelConfigs`). Só vale para quem vê a org inteira com a Carteira ligada. */
   numero: string;
+  /** `"all"` | número inteiro de dias (1..365) como texto: "sem mensagem nossa há pelo menos N dias". */
+  semContato: string;
+}
+
+/** Atalhos do filtro "Sem contato nosso"; qualquer outro valor válido (1..365) é um prazo livre. */
+export const NO_CONTACT_PRESET_DAYS = [3, 7, 15, 30] as const;
+
+/** Texto da URL -> dias (inteiro 1..365) ou `null` (ausente, "all", decimal, fora da faixa, lixo). */
+export function parseSemContato(raw: string | null | undefined): number | null {
+  const s = raw?.trim();
+  if (!s || !/^\d+$/.test(s)) return null;
+  const n = Number(s);
+  return n >= NO_CONTACT_DAYS_MIN && n <= NO_CONTACT_DAYS_MAX ? n : null;
+}
+
+/** Dias do filtro ativo, ou `null` sem filtro. */
+export function noContactDaysOf(filters: Pick<FunnelFilters, "semContato">): number | null {
+  return parseSemContato(filters.semContato);
+}
+
+const HOUR_MS = 3_600_000;
+
+/**
+ * Espelha `isValidAttentionNow` do servidor (hora cheia entre 2025 e 2100). Relógio errado no aparelho
+ * vira "skip" em vez de a query lançar e derrubar a página.
+ */
+export function isValidFunnelNow(now: number): boolean {
+  return (
+    Number.isInteger(now) &&
+    now % HOUR_MS === 0 &&
+    now > Date.UTC(2025, 0, 1) &&
+    now < Date.UTC(2100, 0, 1)
+  );
 }
 
 export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
@@ -61,9 +95,10 @@ export const DEFAULT_FUNNEL_FILTERS: FunnelFilters = {
   priority: "all",
   unit: "all",
   numero: "all",
+  semContato: "all",
 };
 
-const FILTER_KEYS = ["view", "q", "owner", "temp", "priority", "unit", "numero"] as const;
+const FILTER_KEYS = ["view", "q", "owner", "temp", "priority", "unit", "numero", "semContato"] as const;
 
 /** Lê os filtros da URL; valor ausente ou inválido cai no padrão. */
 export function parseFunnelFilters(search: string | URLSearchParams): FunnelFilters {
@@ -80,6 +115,7 @@ export function parseFunnelFilters(search: string | URLSearchParams): FunnelFilt
     priority: pick("priority", PRIORITY_VALUES),
     unit: params.get("unit")?.trim() || "all",
     numero: params.get("numero")?.trim() || "all",
+    semContato: String(parseSemContato(params.get("semContato")) ?? "all"),
   };
 }
 
@@ -138,12 +174,13 @@ export function activeFilterCount(filters: FunnelFilters): number {
     (filters.temp !== "all" ? 1 : 0) +
     (filters.priority !== "all" ? 1 : 0) +
     (filters.unit !== "all" ? 1 : 0) +
-    (filters.numero !== "all" ? 1 : 0)
+    (filters.numero !== "all" ? 1 : 0) +
+    (noContactDaysOf(filters) !== null ? 1 : 0)
   );
 }
 
 /** Filtros que moram na folha "Filtros" do celular; a busca fica sempre à vista, fora dela. */
-export const SHEET_FILTER_KEYS = ["priority", "temp", "owner", "unit", "numero"] as const;
+export const SHEET_FILTER_KEYS = ["priority", "temp", "owner", "unit", "numero", "semContato"] as const;
 
 /** Valores que o "Limpar filtros" da folha grava (a busca e o modo ficam como estão). */
 export const CLEARED_SHEET_FILTERS: Pick<FunnelFilters, (typeof SHEET_FILTER_KEYS)[number]> = {
@@ -152,6 +189,7 @@ export const CLEARED_SHEET_FILTERS: Pick<FunnelFilters, (typeof SHEET_FILTER_KEY
   owner: DEFAULT_FUNNEL_FILTERS.owner,
   unit: DEFAULT_FUNNEL_FILTERS.unit,
   numero: DEFAULT_FUNNEL_FILTERS.numero,
+  semContato: DEFAULT_FUNNEL_FILTERS.semContato,
 };
 
 /**

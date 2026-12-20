@@ -7,6 +7,9 @@ import {
   sheetFilterCount,
   defaultSortOrder,
   filterLeads,
+  isValidFunnelNow,
+  noContactDaysOf,
+  parseSemContato,
   getPriorityLabel,
   getPriorityVariant,
   getTemperatureLabel,
@@ -60,7 +63,7 @@ describe("parseFunnelFilters", () => {
   });
 
   it("lê modo, busca e filtros", () => {
-    expect(parseFunnelFilters("?view=list&q=acme&owner=m1&temp=hot&priority=urgent&unit=none")).toEqual({
+    expect(parseFunnelFilters("?view=list&q=acme&owner=m1&temp=hot&priority=urgent&unit=none&semContato=15")).toEqual({
       view: "list",
       q: "acme",
       owner: "m1",
@@ -68,6 +71,7 @@ describe("parseFunnelFilters", () => {
       priority: "urgent",
       unit: "none",
       numero: "all",
+      semContato: "15",
     });
   });
 
@@ -281,5 +285,51 @@ describe("filtro por número (?numero=)", () => {
     expect(activeFilterCount(f)).toBe(1);
     expect(sheetFilterCount(f, false)).toBe(0);
     expect(sheetFilterCount(f, false, true)).toBe(1);
+  });
+});
+
+describe("filtro sem contato nosso (?semContato=)", () => {
+  it("lê inteiros 1..365 da URL e ignora o resto", () => {
+    expect(parseFunnelFilters("semContato=7").semContato).toBe("7");
+    expect(parseFunnelFilters("semContato=365").semContato).toBe("365");
+    for (const bad of ["0", "366", "-3", "1.5", "abc", "", "7d", "1e2"]) {
+      expect(parseFunnelFilters(`semContato=${bad}`).semContato).toBe("all");
+    }
+    expect(parseFunnelFilters("").semContato).toBe("all");
+  });
+
+  it("parseSemContato e noContactDaysOf devolvem dias ou null", () => {
+    expect(parseSemContato(" 15 ")).toBe(15);
+    expect(parseSemContato(null)).toBeNull();
+    expect(noContactDaysOf({ semContato: "30" })).toBe(30);
+    expect(noContactDaysOf({ semContato: "all" })).toBeNull();
+  });
+
+  it("grava na URL e o padrão sai dela", () => {
+    const on = writeFunnelFilters(new URLSearchParams("view=list"), { semContato: "7" });
+    expect(on.get("semContato")).toBe("7");
+    expect(on.get("view")).toBe("list");
+    expect(writeFunnelFilters(on, { semContato: "all" }).has("semContato")).toBe(false);
+  });
+
+  it("conta como filtro ativo, inclusive na folha, e a folha limpa", () => {
+    const f = { ...DEFAULT_FUNNEL_FILTERS, semContato: "7" };
+    expect(activeFilterCount(f)).toBe(1);
+    expect(sheetFilterCount(f, false)).toBe(1);
+    expect(sheetFilterCount({ ...f, ...CLEARED_SHEET_FILTERS }, false)).toBe(0);
+  });
+
+  it("não mexe no filterLeads (o prazo vai para o servidor)", () => {
+    const leads = [lead(), lead({ title: "Outro" })];
+    expect(filterLeads(leads, { ...DEFAULT_FUNNEL_FILTERS, semContato: "7" }, false)).toHaveLength(2);
+  });
+
+  it("isValidFunnelNow aceita só hora cheia plausível", () => {
+    const h = Math.floor(Date.now() / 3_600_000) * 3_600_000;
+    expect(isValidFunnelNow(h)).toBe(true);
+    expect(isValidFunnelNow(h + 1)).toBe(false);
+    expect(isValidFunnelNow(0)).toBe(false);
+    expect(isValidFunnelNow(Number.NaN)).toBe(false);
+    expect(isValidFunnelNow(Date.UTC(2101, 0, 1))).toBe(false);
   });
 });

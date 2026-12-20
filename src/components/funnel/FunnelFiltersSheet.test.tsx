@@ -60,6 +60,12 @@ describe("FunnelFiltersSheet", () => {
     expect(props.onClose).toHaveBeenCalled();
   });
 
+  it("mostra o prazo sem contato nosso e grava na hora", () => {
+    const props = setup();
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "7" } });
+    expect(props.onFiltersChange).toHaveBeenCalledWith({ semContato: "7" });
+  });
+
   it("fechada não renderiza nada", () => {
     setup({ open: false });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();

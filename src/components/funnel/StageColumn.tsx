@@ -26,6 +26,7 @@ export function StageColumn({
   stages,
   onMoveLead,
   highlightedLeadId,
+  countCapped = false,
 }: {
   stage: Stage;
   leads: Lead[];
@@ -40,6 +41,8 @@ export function StageColumn({
   stages?: Stage[];
   onMoveLead?: (leadId: Id<"leads">, stageId: Id<"stages">) => void;
   highlightedLeadId?: Id<"leads"> | null;
+  /** A lista desta etapa foi cortada pelo servidor: o número mostrado é um mínimo ("N+"). */
+  countCapped?: boolean;
 }) {
   const { setNodeRef, isOver } = useDroppable({
     id: stage._id,
@@ -89,7 +92,7 @@ export function StageColumn({
           </div>
         </div>
         <div className="truncate text-xs text-text-muted tabular-nums">
-          {leadCount === 1 ? <Trans>{leadCount} lead · {totalLabel}</Trans> : <Trans>{leadCount} leads · {totalLabel}</Trans>}
+          {countCapped ? <Trans>{leadCount}+ leads · {totalLabel}+</Trans> : leadCount === 1 ? <Trans>{leadCount} lead · {totalLabel}</Trans> : <Trans>{leadCount} leads · {totalLabel}</Trans>}
         </div>
       </div>
 
