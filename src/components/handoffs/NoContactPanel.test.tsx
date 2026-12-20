@@ -106,4 +106,23 @@ describe("NoContactPanel", () => {
     expect(screen.getByText("Ninguém sem contato")).toBeInTheDocument();
     expect(screen.getByText("Nenhum lead passou do prazo nas 2 etapas com aviso ligado.")).toBeInTheDocument();
   });
+
+  it("lista cortada com zero visível não diz que ninguém está sem contato", () => {
+    const d = data({ total: 0, totalTruncated: true });
+    d.groups[0].leads = [];
+    d.groups[0].count = 0;
+    d.groups[0].truncated = true;
+    setup(d);
+    expect(screen.queryByText("Ninguém sem contato")).toBeNull();
+    const group = screen.getByRole("region", { name: "Vendas · Proposta" });
+    expect(within(group).getByText("0+")).toBeInTheDocument();
+    expect(within(group).queryByText("Ninguém passou do prazo nesta etapa.")).toBeNull();
+    expect(within(group).getByText(/Lista parcial/)).toBeInTheDocument();
+    expect(screen.getByText(/Há mais leads sem contato do que a lista mostra/)).toBeInTheDocument();
+  });
+
+  it("grupo vazio e não cortado continua dizendo que ninguém passou do prazo", () => {
+    setup(data());
+    expect(screen.queryByText(/Lista parcial/)).toBeNull();
+  });
 });

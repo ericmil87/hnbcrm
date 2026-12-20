@@ -7,20 +7,28 @@
  * assinatura estável por uma hora). A query não consegue comparar com o relógio real: valida só
  * formato e faixa plausível.
  *
- * Conta por transação contra METADE dos tetos do Convex (16 mil docs, 2.048 faixas, 8 MiB):
- *  - auth + escopo: ≤ ~5 faixas; escopo do restrito +2 faixas, ≤ 201 docs (org + números);
+ * Conta por transação contra METADE dos tetos do Convex (16 mil docs de 32 mil, 8 MiB de 16 MiB,
+ * 2.048 faixas de 4.096). Tamanhos ASSUMIDOS (não medidos): lead, conversa, contato e número ≈ 2 KiB;
+ * membro ≈ 1 KiB; quadro e etapa ≈ 0,2 KiB.
+ *  - auth + escopo: ≤ ~5 faixas; escopo do restrito +2 faixas, ≤ 201 docs (org + 200 números ≈ 0,4 MiB);
  *  - quadros: 1 faixa, ≤ 100 docs (examina os `BOARD_CAP` = 50 primeiros ativos);
- *  - etapas: 1 faixa por quadro (`take(STAGES_PER_BOARD)` = 50) → ≤ 50 faixas, ≤ 2.500 docs pequenos;
+ *  - etapas: 1 faixa por quadro (`take(STAGES_PER_BOARD)` = 50; quadro cheio = `totalTruncated`)
+ *    → ≤ 50 faixas, ≤ 2.500 docs (≈ 0,5 MiB);
  *  - leitura do aviso: ≤ `MAX_CONFIGURED_STAGES` (30) etapas × 2 faixas = 60 faixas;
- *    quem vê a org toda: ≤ 30 × 2 × 51 = 3.060 leads (≈ 6 MiB a ~2 KiB por lead, o teto que aperta);
- *  - restrito (carteira): os leads lidos somam no máximo `RESTRICTED_SCAN_BUDGET` = 300 (janela
- *    por faixa dividida entre as etapas restantes, 1..100); cada lead passa por `filterVisibleLeads`
- *    (`canSeeLeadDoc`: até 1 faixa + 10 conversas quando a regra direta nega) → ≤ 300 faixas,
- *    ≤ 3.300 docs (≈ 6,6 MiB a ~2 KiB por doc);
+ *  - quem vê a org toda: cada faixa lê `take(cap + 1)`; se a etapa devolve menos que `cap`, as duas
+ *    faixas leram só o que voltou; se devolve `cap`, leram no máximo 2·cap + 2. Soma ≤ 2 × 200
+ *    devolvidos + 2 × 30 etapas = 460 leads (≈ 0,9 MiB);
+ *  - restrito (carteira): os leads lidos somam no máximo `RESTRICTED_SCAN_BUDGET` = 300 (a janela da
+ *    etapa, 1..100, é a sobra do orçamento dividida pelas etapas que faltam, e cada etapa lê
+ *    ≤ 2·(janela+1)). `filterVisibleLeads` roda só em `res.items` (≤ janela por etapa, todos já
+ *    lidos) → ≤ 300 chamadas de `canSeeLeadDoc`, cada uma ≤ 1 faixa + 10 conversas quando a regra
+ *    direta nega → ≤ 300 faixas e ≤ 3.000 conversas (≈ 5,9 MiB, o teto que aperta). Com 600 seriam
+ *    ≈ 11,7 MiB só de conversas, acima da metade: por isso fica 300;
  *  - junções só dos leads DEVOLVIDOS (≤ `GLOBAL_CAP` = 200): contato + responsável por `db.get`
- *    → ≤ 400 faixas, ≤ 400 docs. A conversa do lead NÃO é devolvida (a UI abre o lead no funil;
- *    ler `by_lead` por lead custaria +200 faixas e reabriria a pergunta da carteira da conversa).
- * Pior caso: ~820 faixas, ~6.600 docs. Cortes avisados com `truncated`/`totalTruncated`.
+ *    → ≤ 400 faixas, ≤ 400 docs (≈ 0,6 MiB). A conversa do lead NÃO é devolvida (a UI abre o lead no
+ *    funil; ler `by_lead` por lead custaria +200 faixas e reabriria a pergunta da carteira da conversa).
+ * Pior caso (restrito): ~820 faixas, ~6.500 docs, ≈ 7,9 MiB. Org toda: ~520 faixas, ~3.500 docs,
+ * ≈ 2 MiB. Cortes avisados com `truncated`/`totalTruncated`.
  *
  * Carteira (membro restrito): filtro DEPOIS de uma leitura limitada (janela por faixa), aceito
  * aqui como em `handoffs.getHandoffs`: nada invisível sai (o corte vem antes das junções).
@@ -44,7 +52,7 @@ import {
 
 const BOARDS_READ = 100;
 const BOARD_CAP = 50;
-const STAGES_PER_BOARD = 50;
+export const STAGES_PER_BOARD = 50;
 export const MAX_CONFIGURED_STAGES = 30;
 /** Leads devolvidos por etapa (a UI mostra "50+" com `truncated`). */
 export const PER_STAGE_CAP = 50;
@@ -131,6 +139,8 @@ export const listNoContactAttention = query({
           .take(STAGES_PER_BOARD),
       ),
     );
+    // Quadro com `STAGES_PER_BOARD` etapas pode ter mais: as que ficaram de fora não foram examinadas.
+    if (stagesByBoard.some((stages) => stages.length === STAGES_PER_BOARD)) totalTruncated = true;
     const configured: Array<{ board: Doc<"boards">; stage: Doc<"stages">; days: number }> = [];
     boards.forEach((board, i) => {
       for (const stage of stagesByBoard[i]) {

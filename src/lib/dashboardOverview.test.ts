@@ -3,6 +3,7 @@ import {
   PIPELINE_REFRESH_MS,
   formatCappedCount,
   statGridClass,
+  statLastCardClass,
   localDayBounds,
   pipelineTotals,
   shouldRefreshSnapshot,
@@ -53,9 +54,16 @@ describe("sourceLabel", () => {
 });
 
 describe("statGridClass", () => {
-  it("3, 4 e 5 cartões não deixam casa vazia", () => {
+  it("escolhe as colunas por quantidade de cartões", () => {
     expect(statGridClass(3)).toBe("grid-cols-1 sm:grid-cols-3");
     expect(statGridClass(4)).toBe("grid-cols-2 md:grid-cols-4");
     expect(statGridClass(5)).toContain("xl:grid-cols-5");
+  });
+});
+
+describe("statLastCardClass", () => {
+  it("só com 5 cartões o último ocupa a linha toda no celular", () => {
+    expect(statLastCardClass(5)).toBe("col-span-2 md:col-span-1");
+    expect(statLastCardClass(4)).toBeUndefined();
   });
 });

@@ -19,6 +19,10 @@
  *    "cliente aguardando há N d" é um piso: ele pode estar esperando desde uma mensagem anterior);
  *  - `no_team_contact` nos outros casos; `sinceAt` = `lastTeamContactAt` ("sem contato nosso há N d").
  * Ordem de saída (`compareNoContact`): `customer_waiting` primeiro, depois o mais antigo primeiro.
+ * Essa ordem ("mais urgente primeiro") vale SÓ dentro da janela lida: cada faixa pega os `limit + 1`
+ * leads de `lastTeamContactAt` (ou, na faixa b, `lastCustomerMessageAt`) mais antigo, e só então
+ * ordena. Um `customer_waiting` da faixa (a) com contato nosso relativamente recente (ainda antes do
+ * corte) pode ficar fora do teto quando a etapa tem mais de `limit` leads; `truncated` avisa.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";

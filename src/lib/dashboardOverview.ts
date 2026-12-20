@@ -34,12 +34,18 @@ export function formatCappedCount(n: number, capped: boolean): string {
 
 /**
  * Colunas da grade de cartões de números do painel (3 fixos + "Requer atenção" + "Sem contato", cada um
- * só para quem tem a permissão). Casa vazia na última linha fica fora: 3 em linha, 4 em 2x2/4 e 5 em 2/3/5.
+ * só para quem tem a permissão). 3 em linha; 4 em 2x2 (celular) e 4 (md); 5 em 2 colunas no celular (o último
+ * cartão ocupa a linha toda, ver `statLastCardClass`), 3 em md (sobram duas casas) e 5 em xl.
  */
 export function statGridClass(cardCount: number): string {
   if (cardCount <= 3) return "grid-cols-1 sm:grid-cols-3";
   if (cardCount === 4) return "grid-cols-2 md:grid-cols-4";
   return "grid-cols-2 md:grid-cols-3 xl:grid-cols-5";
+}
+
+/** Com 5 cartões em 2 colunas, o último ocupa a linha inteira no celular (sem casa vazia). */
+export function statLastCardClass(cardCount: number): string | undefined {
+  return cardCount >= 5 ? "col-span-2 md:col-span-1" : undefined;
 }
 
 /** Começo e fim do dia local de `now` (o cartão de tarefas conta "de hoje" no fuso do aparelho). */

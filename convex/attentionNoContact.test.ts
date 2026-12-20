@@ -14,6 +14,7 @@ import { api } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { listNoTeamContactLeadsForStage, classifyNoContact } from "./lib/noContactLeads";
+import { STAGES_PER_BOARD } from "./attentionNoContact";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -291,6 +292,17 @@ describe("listNoContactAttention", () => {
     expect(caio.totalTruncated).toBe(true);
     // Nada da Rita vaza.
     expect(caio.total).toBe(0);
+  });
+
+  test("quadro com etapas acima da janela de leitura → totalTruncated", async () => {
+    const s = await seed();
+    for (let i = 0; i < STAGES_PER_BOARD; i++) await addStage(s, { name: `Etapa ${i}`, order: i });
+    const late = await addStage(s, { name: "Etapa extra", days: 7, order: STAGES_PER_BOARD });
+    await addLead(s, late, { title: "Na etapa extra", team: NOW - 30 * DAY });
+    const r = await list(s);
+    // A etapa extra não foi lida; o corte tem de aparecer.
+    expect(r.groups).toEqual([]);
+    expect(r.totalTruncated).toBe(true);
   });
 
   test("teto de 50 por etapa com truncated", async () => {

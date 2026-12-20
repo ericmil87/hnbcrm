@@ -18516,8 +18516,8 @@ msgid "Há mais horários hoje"
 msgstr "More appointments today"
 
 #: src/components/handoffs/NoContactPanel.tsx
-msgid "Há mais leads sem contato do que a lista mostra; os mais urgentes vêm primeiro."
-msgstr "There are more leads with no contact than the list shows; the most urgent come first."
+msgid "Há mais leads sem contato do que a lista mostra."
+msgstr "There are more leads with no contact than the list shows."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -20973,7 +20973,7 @@ msgstr "Turn on the AI assistant first"
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Ligue o aviso na edição de uma etapa do funil e os leads sem contato nosso há X dias aparecem aqui."
-msgstr "Turn on the alert when editing a funnel stage and leads with no contact from us for X days will show up here."
+msgstr "Turn on the alert when editing a pipeline stage and leads with no contact from us for X days will show up here."
 
 #: src/components/groups/GroupsPage.tsx
 msgid "Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas."
@@ -21408,6 +21408,10 @@ msgstr "Lists active WhatsApp numbers that can start a conversation"
 #: src/lib/apiRegistry.ts
 msgid "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 msgstr "Paginated list of recipients with per-row status (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."
+msgstr "Partial list: we could not check all the leads in this stage. Open the pipeline to see everything."
 
 #: src/lib/apiRegistry.ts
 msgid "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga. Tarefa sem prazo não aparece."
@@ -31894,7 +31898,7 @@ msgstr "Four themes"
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Quem administra o funil pode ligar o aviso."
-msgstr "Whoever manages the funnel can turn the alert on."
+msgstr "Whoever manages the pipeline can turn the alert on."
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte \"Campanha\". A resposta cai no inbox e no atendente IA, se o canal tiver um."

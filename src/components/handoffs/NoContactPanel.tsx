@@ -46,7 +46,8 @@ export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFun
     );
   }
 
-  if (data.total === 0) {
+  // Lista cortada com zero visível não é "ninguém": a leitura parou antes de conferir tudo.
+  if (data.total === 0 && !data.totalTruncated) {
     const stages = data.configuredStageCount;
     return (
       <EmptyState
@@ -68,7 +69,7 @@ export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFun
       ))}
       {data.totalTruncated && (
         <p className="text-caption text-text-muted">
-          <Trans>Há mais leads sem contato do que a lista mostra; os mais urgentes vêm primeiro.</Trans>
+          <Trans>Há mais leads sem contato do que a lista mostra.</Trans>
         </p>
       )}
     </div>
@@ -104,7 +105,11 @@ function GroupSection({
       </header>
       {group.leads.length === 0 ? (
         <p className="text-caption text-text-muted">
-          <Trans>Ninguém passou do prazo nesta etapa.</Trans>
+          {group.truncated ? (
+            <Trans>Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo.</Trans>
+          ) : (
+            <Trans>Ninguém passou do prazo nesta etapa.</Trans>
+          )}
         </p>
       ) : (
         <ul className="-mx-4 divide-y divide-border-subtle border-y border-border-subtle md:mx-0 md:overflow-hidden md:rounded-card md:border">

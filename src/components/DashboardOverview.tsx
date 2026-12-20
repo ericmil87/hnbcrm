@@ -42,7 +42,7 @@ import {
   Clock,
 } from "lucide-react";
 import { formatCount, formatDueRelative, formatMoney, formatRelative } from "@/lib/format";
-import { formatCappedCount, localDayBounds, pipelineTotals, statGridClass } from "@/lib/dashboardOverview";
+import { formatCappedCount, localDayBounds, pipelineTotals, statGridClass, statLastCardClass } from "@/lib/dashboardOverview";
 import { noContactCountLabel } from "@/lib/noContactAttention";
 import { useNoContactAttention } from "@/hooks/useNoContactAttention";
 import { DASHBOARD_LEAD_CAP } from "../../convex/lib/dashboardOverview";
@@ -85,6 +85,7 @@ export function DashboardOverview() {
     return <LoadingSkeleton />;
   }
 
+  const statCount = 3 + (canSeeAttention ? 1 : 0) + (canSeeNoContact ? 1 : 0);
   const totals = pipeline.data ? pipelineTotals(pipeline.data) : null;
   const firstName = currentMember.name.split(" ")[0];
   const orgName = header.organizationName;
@@ -106,7 +107,7 @@ export function DashboardOverview() {
       {canConfigure && <OnboardingChecklist organizationId={organizationId} />}
 
       {/* Os cartões opcionais (Requer atenção, Sem contato) mudam a conta: a grade não deixa casa vazia. */}
-      <div className={cn("grid gap-3 md:gap-4", statGridClass(3 + (canSeeAttention ? 1 : 0) + (canSeeNoContact ? 1 : 0)))}>
+      <div className={cn("grid gap-3 md:gap-4", statGridClass(statCount))}>
         <StatCard
           icon={DollarSign}
           label={t`Valor do funil`}
@@ -141,6 +142,7 @@ export function DashboardOverview() {
           label={t`Membros da equipe`}
           value={formatCount(header.teamMemberCount)}
           colorClass="bg-semantic-info/10 text-semantic-info"
+          className={statLastCardClass(statCount)}
         />
       </div>
 
@@ -505,11 +507,12 @@ interface StatCardProps {
   colorClass: string;
   /** Rota de destino: o cartão inteiro vira link. */
   to?: string;
+  className?: string;
 }
 
-function StatCard({ icon: Icon, label, value, colorClass, to }: StatCardProps) {
+function StatCard({ icon: Icon, label, value, colorClass, to, className }: StatCardProps) {
   const card = (
-    <Card variant={to ? "interactive" : "default"} className={to ? "h-full" : undefined}>
+    <Card variant={to ? "interactive" : "default"} className={cn(to && "h-full", !to && className)}>
       <div className="flex items-start gap-3">
         <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0", colorClass)}>
           <Icon size={18} aria-hidden="true" />
@@ -529,7 +532,7 @@ function StatCard({ icon: Icon, label, value, colorClass, to }: StatCardProps) {
   return (
     <Link
       to={to}
-      className="block min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base"
+      className={cn("block min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base", className)}
     >
       {card}
     </Link>

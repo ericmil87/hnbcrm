@@ -18516,8 +18516,8 @@ msgid "Há mais horários hoje"
 msgstr "Há mais horários hoje"
 
 #: src/components/handoffs/NoContactPanel.tsx
-msgid "Há mais leads sem contato do que a lista mostra; os mais urgentes vêm primeiro."
-msgstr "Há mais leads sem contato do que a lista mostra; os mais urgentes vêm primeiro."
+msgid "Há mais leads sem contato do que a lista mostra."
+msgstr "Há mais leads sem contato do que a lista mostra."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -21408,6 +21408,10 @@ msgstr "Lista os números de WhatsApp ativos que podem iniciar conversa"
 #: src/lib/apiRegistry.ts
 msgid "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 msgstr "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."
+msgstr "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."
 
 #: src/lib/apiRegistry.ts
 msgid "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga. Tarefa sem prazo não aparece."
