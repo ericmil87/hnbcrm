@@ -57,7 +57,14 @@ export type CopyInput =
   | { type: "group_post_failed"; postName: string; reason?: string; /** Sem `reason`: nenhum grupo recebeu (texto fixo no idioma de quem recebe). */ noneReceived?: boolean; kind: "paused" | "not_sent" | "ai_failed" }
   | { type: "group_opportunity"; groupName: string; label: string; /** Código do tipo (orcamento, compra…): quando presente o rótulo sai no idioma de quem recebe e `label` é só o texto em português. */ tipo?: string; memberName?: string; summary: string }
   | { type: "group_digest"; groupName: string; summary: string }
-  | { type: "ai_followup_needs_human"; contactName?: string; taskTitle?: string; reason: string }
+  | {
+      type: "ai_followup_needs_human";
+      contactName?: string;
+      taskTitle?: string;
+      reason: string;
+      /** A própria IA pediu a equipe no follow-up (`ia_pediu_equipe`): título próprio, não "não conseguiu". */
+      askedTeam?: boolean;
+    }
   | {
       type: "conversation_transferred";
       kind: "assign" | "transfer";
@@ -451,11 +458,16 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
       };
     case "group_digest":
       return { title: L.group_digest.title(ent(input.groupName, F.groupLower)), body: body(input.summary) };
-    case "ai_followup_needs_human":
+    case "ai_followup_needs_human": {
+      const T = L.ai_followup_needs_human;
+      const title = input.askedTeam
+        ? input.contactName ? T.askedTeamNamed(contactOf(input.contactName)) : T.askedTeam
+        : input.contactName ? T.titleNamed(contactOf(input.contactName)) : T.title;
       return {
-        title: input.contactName ? L.ai_followup_needs_human.titleNamed(contactOf(input.contactName)) : L.ai_followup_needs_human.title,
+        title,
         body: body(input.taskTitle ? `${input.taskTitle} · ${input.reason}` : input.reason),
       };
+    }
     case "conversation_transferred": {
       const T = L.conversation_transferred;
       const actor = ent(input.actorName, F.someone);

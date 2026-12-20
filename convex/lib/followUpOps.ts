@@ -18,7 +18,7 @@ import { resolveTaskNotifications } from "./notificationResolve";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { internal } from "../_generated/api";
-import { applyTaskCompletion, addTaskCommentCore, taskDeepLink } from "./taskOps";
+import { applyTaskCompletion, addTaskCommentCore, reopenTaskCore, taskDeepLink } from "./taskOps";
 import { createNotification, inboxRepliers } from "./notify";
 import { notificationCopy } from "./notificationCopy";
 import type { UiLocale } from "./uiLocale";
@@ -41,6 +41,16 @@ export const QUEUE_BUSY_DELAY_MS = 30 * 60 * 1000;
 export const FIRE_JITTER_MS = 10 * 60 * 1000;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Motivo do `needs_human` quando a PRÓPRIA IA pede alguém da equipe num turno de
+ * follow-up (`requestHandoff` ou o texto seguro da agenda). Num follow-up isso
+ * NUNCA vira repasse: o repasse pendente acionaria `handoff_pendente` e deixaria
+ * a IA muda para o próximo inbound do cliente. A resposta ao cliente do mesmo
+ * turno ainda sai, e a entrega dela não reabre este desfecho (ver
+ * `applyFollowUpDeliveryUpdate`).
+ */
+export const FOLLOW_UP_TEAM_REQUEST_REASON = "ia_pediu_equipe";
 
 export type FollowUpDoc = Doc<"aiFollowUps">;
 
@@ -263,7 +273,25 @@ export type FollowUpOutcome =
    * `actorId` é quem PROVOCOU a escalada (o humano que assumiu a conversa):
    * ele não recebe a notificação, porque acabou de agir.
    */
-  | { kind: "needs_human"; reason: string; actorId?: Id<"teamMembers"> }
+  | {
+      kind: "needs_human";
+      reason: string;
+      actorId?: Id<"teamMembers">;
+      /**
+       * Complemento livre da frase do motivo (ex.: o que a IA pediu à equipe).
+       * A porta NÃO saneia: quem chama passa texto já saneado
+       * (`sanitizeFollowUpNote`) quando ele vem do modelo.
+       */
+      detail?: string;
+      /**
+       * Início da run que pede a escalada. Um `not_needed` gravado pela MESMA
+       * run (`updatedAt >= sameRunSince`) cede a este `needs_human`: a IA
+       * encerrou o follow-up e, na mesma run, pediu a equipe — o pedido vence
+       * (a tarefa concluída é reaberta). Fora da mesma run, terminal continua
+       * terminal.
+       */
+      sameRunSince?: number;
+    }
   /** Opt-out, conversa arquivada, tarefa cancelada, rascunho descartado. */
   | { kind: "canceled"; reason: string; reassignTo?: Id<"teamMembers"> };
 
@@ -280,18 +308,26 @@ export async function resolveFollowUpOutcome(
   const followUp = await ctx.db.get(followUpId);
   if (!followUp) return;
   const lateDelivery = outcome.kind === "done" && outcome.force === true;
-  if (isTerminalFollowUp(followUp.status) && !lateDelivery) return;
+  // A IA encerrou (`not_needed`) e, na MESMA run, pediu a equipe: o pedido vence.
+  const sameRunTeamRequest =
+    outcome.kind === "needs_human" &&
+    outcome.sameRunSince !== undefined &&
+    followUp.status === "not_needed" &&
+    followUp.updatedAt >= outcome.sameRunSince;
+  if (isTerminalFollowUp(followUp.status) && !lateDelivery && !sameRunTeamRequest) return;
   // Entrega tardia só reabre o que o watchdog escalou por DEMORA, e só para a
-  // mensagem que este follow-up de fato comprometeu.
+  // mensagem que este follow-up de fato comprometeu. Nunca reabre o pedido de
+  // equipe da própria IA: a mensagem saiu, mas alguém ainda precisa agir.
   if (lateDelivery && isTerminalFollowUp(followUp.status)) {
     if (followUp.status !== "needs_human") return;
+    if (followUp.reasonCode === FOLLOW_UP_TEAM_REQUEST_REASON) return;
     if (outcome.kind === "done" && outcome.messageId && followUp.resultMessageId !== outcome.messageId) {
       return;
     }
   }
 
   const now = Date.now();
-  const task = await ctx.db.get(followUp.taskId);
+  let task = await ctx.db.get(followUp.taskId);
   const agent = await ctx.db.get(followUp.agentMemberId);
   // Motivo: código estável (a UI tem o mapa) + frase pronta para quem lê o doc
   // cru — comentário na tarefa, REST, notificação.
@@ -308,11 +344,15 @@ export async function resolveFollowUpOutcome(
   // e na notificação — "janela do Instagram", não "do WhatsApp".
   const reasonConversation = reasonCode === "janela_24h" ? await ctx.db.get(followUp.conversationId) : null;
   const channelName = reasonConversation ? channelDisplayName(null, reasonConversation.channel) : null;
-  const reasonText = rawReason
+  const baseReasonText = rawReason
     ? reasonCode
       ? describeFollowUpReason(reasonCode, channelName)
       : rawReason
     : undefined;
+  const reasonDetail =
+    outcome.kind === "needs_human" && outcome.detail?.trim() ? outcome.detail.trim() : undefined;
+  const reasonText =
+    baseReasonText && reasonDetail ? `${baseReasonText}: ${reasonDetail}` : baseReasonText;
 
   if (outcome.kind === "reschedule") {
     await ctx.db.patch(followUp._id, {
@@ -420,6 +460,11 @@ export async function resolveFollowUpOutcome(
   }
 
   // needs_human — a tarefa deixa de ser da IA e alguém é avisado.
+  // `not_needed` da mesma run já concluiu a tarefa: reabre antes de devolvê-la.
+  if (sameRunTeamRequest && task && agent && task.status === "completed") {
+    await reopenTaskCore(ctx, task, agent, now);
+    task = await ctx.db.get(task._id);
+  }
   await ctx.db.patch(followUp._id, {
     status: "needs_human",
     reason: reasonText,
@@ -448,7 +493,11 @@ export async function resolveFollowUpOutcome(
       await addTaskCommentCore(ctx, {
         task,
         author: agent,
-        content: `A IA não conseguiu fazer este follow-up: ${reasonText ?? describeFollowUpReason("")}. A tarefa voltou para a equipe.`,
+        content:
+          reasonCode === FOLLOW_UP_TEAM_REQUEST_REASON
+            ? // Sem afirmar "mensagem enviada": aqui o commit ainda não aconteceu.
+              `${capitalizeFirst(reasonText ?? describeFollowUpReason(reasonCode))}. A tarefa voltou para a equipe. Se a IA também respondeu o cliente, confira a conversa: ${resolveAppUrl()}/app/entrada?conversation=${followUp.conversationId}`
+            : `A IA não conseguiu fazer este follow-up: ${reasonText ?? describeFollowUpReason("")}. A tarefa voltou para a equipe.`,
       });
     }
   }
@@ -462,6 +511,7 @@ export async function resolveFollowUpOutcome(
       type: "ai_followup_needs_human",
       taskTitle: task?.title ?? "Follow-up",
       reason: reasonText ?? describeFollowUpReason(""),
+      ...(reasonCode === FOLLOW_UP_TEAM_REQUEST_REASON ? { askedTeam: true } : {}),
     }, { locale }),
     taskId: followUp.taskId,
     conversationId: followUp.conversationId,
@@ -652,6 +702,7 @@ const FOLLOW_UP_REASONS: Record<string, string> = {
   disparo_antecipado: "o disparo acordou antes da hora remarcada",
   adiada_pela_equipe: "a equipe adiou a tarefa",
   // ── Turno e entrega ──
+  ia_pediu_equipe: "a IA pediu ajuda da equipe",
   modelo_sem_resposta: "a IA não produziu nem mensagem nem decisão",
   falha_tecnica: "falha técnica na geração da resposta",
   falha_envio: "o WhatsApp recusou o envio",
@@ -666,6 +717,10 @@ const FOLLOW_UP_REASONS: Record<string, string> = {
   follow_up_inexistente: "o follow-up não existe mais",
   fora_da_janela: "está fora da janela de horário do follow-up",
 };
+
+function capitalizeFirst(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
 
 /** Códigos estáveis de motivo — o frontend mapeia os mesmos. */
 export const FOLLOW_UP_REASON_CODES = Object.keys(FOLLOW_UP_REASONS);
@@ -762,10 +817,13 @@ export async function applyFollowUpDeliveryUpdate(
   if (!followUp) return;
   // Estado terminal: só a ENTREGA CONFIRMADA da própria mensagem reabre — e só
   // a partir de `needs_human`, que é onde o watchdog coloca quem demorou.
+  // O pedido de equipe da própria IA (`ia_pediu_equipe`) nunca reabre: a
+  // resposta do mesmo turno saiu, mas o pedido de gente não pode se perder.
   if (isTerminalFollowUp(followUp.status)) {
     const lateOk =
       args.ok &&
       followUp.status === "needs_human" &&
+      followUp.reasonCode !== FOLLOW_UP_TEAM_REQUEST_REASON &&
       followUp.resultMessageId === args.messageId;
     if (!lateOk) return;
   }
