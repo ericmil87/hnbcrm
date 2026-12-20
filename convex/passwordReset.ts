@@ -30,6 +30,7 @@ import { EmailConfig, GenericActionCtxWithAuthConfig } from "@convex-dev/auth/se
 import { internal } from "./_generated/api";
 import { DataModel } from "./_generated/dataModel";
 import { RESET_CODE_TTL_MINUTES } from "./lib/passwordResetConfig";
+import type { Value } from "convex/values";
 
 const RESET_CODE_LENGTH = 8;
 
@@ -62,6 +63,31 @@ async function sendPasswordResetVerification(
   });
 }
 
+/**
+ * O código de reset só vale para a conta que o pediu. O `@convex-dev/auth`
+ * 0.0.80 acha o código só pelo hash (de qualquer conta) e o Password troca a
+ * senha da conta de `params.email`: sem esta conferência, um código pedido para
+ * uma conta trocava a senha de outra. A biblioteca chama este `authorize`
+ * dentro da mutation `auth:store` (`verifyCodeAndSignIn.ts`); o throw desfaz a
+ * mutation inteira (nada de sessão, código nem senha muda). `params.email` já
+ * chega canônico (`withCanonicalEmail`), igual ao `providerAccountId` da conta.
+ * A 0.0.100 confere o mesmo upstream (e devolve `null`); manter mesmo depois de subir.
+ */
+export async function authorizeResetCode(
+  params: Record<string, Value | undefined>,
+  // O tipo publicado é `GenericDoc<GenericDataModel, "authAccounts">` (campos
+  // sem tipo); em runtime é a linha da `authAccounts`.
+  account: Record<string, unknown>,
+): Promise<void> {
+  if (
+    account.provider !== "password" ||
+    typeof params.email !== "string" ||
+    params.email !== account.providerAccountId
+  ) {
+    throw new Error("Invalid code");
+  }
+}
+
 // Passado a `Password({ reset: passwordResetProvider })` em convex/auth.ts.
 export const passwordResetProvider: EmailConfig = {
   id: "password-reset-otp",
@@ -69,6 +95,7 @@ export const passwordResetProvider: EmailConfig = {
   name: "Redefinir senha",
   maxAge: RESET_CODE_TTL_MINUTES * 60,
   generateVerificationToken: generateResetCode,
+  authorize: authorizeResetCode,
   // O `as` direto falha (TS2352: "neither type sufficiently overlaps") porque
   // as assinaturas divergem demais para o TS aceitar sem o passo por
   // `unknown` — mesmo assim, isto NUNCA vira `any`: o alvo do cast é o tipo

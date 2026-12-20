@@ -12,8 +12,8 @@
  *
  * O prefixo tem um caractere de controle e o `authorize` recusa senha digitada
  * que comece com ele, então ninguém consegue mandar um hash pronto como senha.
- * Sem prefixo (algum caminho que não passou pelo action), cai no Scrypt do
- * Lucia como antes.
+ * Sem prefixo (algum caminho que não passou pelo action) o `crypto` falha
+ * fechado desde a v0.97.2: nunca mais Scrypt JS dentro da mutation.
  */
 export const PREHASHED_PREFIX = "\u0000hnbcrm-prehashed:";
 
@@ -45,16 +45,42 @@ export function saltOfLuciaHash(hash: string | undefined | null): string | null 
   return parts[0];
 }
 
-/** `crypto` do provider Password: aceita o hash pronto do action; senão, Scrypt do Lucia. */
+/** Teto de tamanho da senha digitada (login, cadastro, troca pelo código). */
+export const MAX_PASSWORD_LENGTH = 1024;
+
+/**
+ * Pré-checagem do limite de tentativas do `@convex-dev/auth` 0.0.80
+ * (`implementation/rateLimit.ts`): `min(max, attemptsLeft + decorrido·max/1 h) < 1`
+ * é conta travada. A folga soma ao `now` para a pré-checagem (feita no action,
+ * antes do scrypt) ser só MAIS permissiva que a mutation, que segue a autoridade.
+ */
+export const SIGN_IN_MAX_FAILED_ATTEMPTS_PER_HOUR = 10;
+export const SIGN_IN_LOCK_PRECHECK_SLACK_MS = 2_000;
+
+export function isSignInLockedAt(
+  limit: { attemptsLeft: number; lastAttemptTime: number } | null | undefined,
+  now: number,
+): boolean {
+  if (!limit) return false;
+  const max = SIGN_IN_MAX_FAILED_ATTEMPTS_PER_HOUR;
+  const elapsed = now + SIGN_IN_LOCK_PRECHECK_SLACK_MS - limit.lastAttemptTime;
+  const attemptsLeft = Math.min(max, limit.attemptsLeft + (elapsed * max) / (60 * 60 * 1000));
+  return attemptsLeft < 1;
+}
+
+/**
+ * `crypto` do provider Password: só aceita o hash pronto do action. Sem prefixo
+ * falha fechado (compara `false`, grava lança erro) — o Scrypt JS do Lucia dentro
+ * da mutation foi o que derrubou o login em 20/12/2026. Convite e troca de senha
+ * logado (`nodeActions.ts`) usam o Lucia direto num action, não este `crypto`.
+ */
 export const passwordProviderCrypto = {
   async hashSecret(secret: string): Promise<string> {
     if (isPrehashed(secret)) return unwrap(secret);
-    const { Scrypt } = await import("lucia");
-    return await new Scrypt().hash(secret);
+    throw new Error("Invalid password");
   },
   async verifySecret(secret: string, hash: string): Promise<boolean> {
     if (isPrehashed(secret)) return constantTimeEqualStrings(unwrap(secret), hash);
-    const { Scrypt } = await import("lucia");
-    return await new Scrypt().verify(hash, secret);
+    return false;
   },
 };

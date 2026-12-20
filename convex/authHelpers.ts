@@ -3,7 +3,7 @@ import { internalQuery, internalMutation, QueryCtx, MutationCtx } from "./_gener
 import { Doc } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { normalizeEmail } from "./lib/emailAddress";
-import { saltOfLuciaHash } from "./lib/passwordCrypto";
+import { isSignInLockedAt, saltOfLuciaHash } from "./lib/passwordCrypto";
 
 // ── Lookup de e-mail sem distinção de caixa, também para dado ANTIGO ──
 // Desde a normalização tudo é gravado minúsculo, mas contas antigas guardam o
@@ -131,19 +131,28 @@ export const resolvePasswordAccountEmail = internalQuery({
 });
 
 /**
- * Salt do hash da conta de senha (só o salt, nunca a chave) para o login com
- * scrypt nativo (`passwordCryptoNode.prepareSignInSecret`). O e-mail já chega
- * canônico (`withCanonicalEmail`), igual ao que a biblioteca procura.
+ * Estado do login com senha para o action de scrypt nativo
+ * (`passwordCryptoNode.prepareSignInSecret`, chamado de `withPrehashedSecrets`):
+ * o salt do hash da conta (só o salt, nunca a chave) e se a conta está travada
+ * pelo limite de tentativas da biblioteca (`authRateLimits`, identificador =
+ * `_id` da `authAccounts`). Conta travada não gasta scrypt; a mutation
+ * `auth:store` continua sendo a autoridade. `now` vem do action (query não lê o
+ * relógio). O e-mail já chega canônico (`withCanonicalEmail`).
  */
-export const getPasswordHashSalt = internalQuery({
-  args: { email: v.string() },
-  returns: v.union(v.string(), v.null()),
+export const getPasswordSignInState = internalQuery({
+  args: { email: v.string(), now: v.number() },
+  returns: v.object({ salt: v.union(v.string(), v.null()), locked: v.boolean() }),
   handler: async (ctx, args) => {
     const account = await ctx.db
       .query("authAccounts")
       .withIndex("providerAndAccountId", (q) => q.eq("provider", "password").eq("providerAccountId", args.email))
       .unique();
-    return saltOfLuciaHash(account?.secret);
+    if (!account) return { salt: null, locked: false };
+    const limit = await ctx.db
+      .query("authRateLimits")
+      .withIndex("identifier", (q) => q.eq("identifier", account._id))
+      .unique();
+    return { salt: saltOfLuciaHash(account.secret), locked: isSignInLockedAt(limit, args.now) };
   },
 });
 

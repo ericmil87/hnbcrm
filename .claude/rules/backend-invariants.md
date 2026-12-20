@@ -89,6 +89,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 - New REQUIRED field on a populated table blocks ALL deploys: widen (optional) → migrate → narrow. Schema changes stay additive (DEV and PROD accept the same documents).
 - Rewriting a file: preserve every export (diff the export list).
 - Auth envs (`JWT_PRIVATE_KEY`, `JWKS`, `SITE_URL`) are per deployment; multiline PEM via `"$(cat key.pem)"`.
+- Password auth (`auth.ts`): the provider `crypto` only accepts the action-computed hash (`PREHASHED_PREFIX`; no prefix = fail closed), so any new password path hashes in an action (`passwordCryptoNode`). `store` is a GHSA-579h wrapper over the library's `authStore`: keep the export name `store`. convex-test runs nested `ctx.runMutation` without identity (`docs/architecture/auth-multi-org.md`, v0.97.2).
 
 ## Cross-area triggers (area rules no longer auto-load on every `convex/` file)
 

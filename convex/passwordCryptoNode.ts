@@ -7,7 +7,6 @@
 import { randomBytes, scrypt } from "node:crypto";
 import { v } from "convex/values";
 import { internalAction } from "./_generated/server";
-import { internal } from "./_generated/api";
 import { wrapPrehashed } from "./lib/passwordCrypto";
 
 // Salt fixo para conta inexistente: o tempo da resposta não revela se o e-mail existe.
@@ -30,15 +29,15 @@ export async function nativeScryptHash(password: string): Promise<string> {
   return `${salt}:${await nativeScryptKeyHex(password, salt)}`;
 }
 
-/** Login: calcula o hash da senha digitada com o salt da conta. */
+/**
+ * Login: calcula o hash da senha digitada com o salt da conta (o chamador,
+ * `withPrehashedSecrets`, já leu o salt e recusou conta travada).
+ */
 export const prepareSignInSecret = internalAction({
-  args: { email: v.string(), password: v.string() },
+  args: { password: v.string(), salt: v.union(v.string(), v.null()) },
   returns: v.string(),
-  handler: async (ctx, args): Promise<string> => {
-    const salt: string | null = await ctx.runQuery(internal.authHelpers.getPasswordHashSalt, {
-      email: args.email,
-    });
-    const used: string = salt ?? DUMMY_SALT;
+  handler: async (_ctx, args): Promise<string> => {
+    const used: string = args.salt ?? DUMMY_SALT;
     const key: string = await nativeScryptKeyHex(args.password, used);
     return wrapPrehashed(`${used}:${key}`);
   },
