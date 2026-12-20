@@ -53,6 +53,7 @@ import { resolveAgentTimezone } from "./lib/promptDateTime";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import { sanitizeFollowUpNote } from "./lib/followUpNote";
 import {
+  FOLLOW_UP_TEAM_REQUEST_REASON,
   MAX_DEFERRALS,
   QUEUE_BUSY_DELAY_MS,
   armFollowUp,
@@ -541,6 +542,52 @@ export const internalFinishSilentTurn = internalMutation({
       });
     }
     return null;
+  },
+});
+
+/**
+ * A IA pediu alguém da equipe DURANTE um turno de follow-up (`requestHandoff`,
+ * ou o texto seguro da agenda depois de duas afirmações barradas). Num
+ * follow-up isso NUNCA abre repasse: um repasse pendente aciona a condição 5
+ * (`handoff_pendente`) e deixa a IA muda para o próximo inbound do cliente (caso
+ * real: ~35 h sem IA, 15 mensagens do cliente puladas). Vira `needs_human`
+ * (`ia_pediu_equipe`) pela porta única: tarefa de volta para a equipe,
+ * comentário, sino e webhook, sem `handoffState` — a IA continua elegível.
+ *
+ * `detail` chega JÁ saneado (`sanitizeFollowUpNote`, no executor); a porta não
+ * saneia. `runStartedAt` deixa este pedido vencer um `not_needed` gravado pela
+ * mesma run. Devolve `false` quando o follow-up não existe ou é de outra
+ * conversa, ou quando ele já estava encerrado sem ser `needs_human` (nada foi avisado).
+ */
+export const internalFollowUpAskTeam = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    conversationId: v.id("conversations"),
+    followUpId: v.id("aiFollowUps"),
+    detail: v.optional(v.string()),
+    runStartedAt: v.number(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const followUp = await ctx.db.get(args.followUpId);
+    if (
+      !followUp ||
+      followUp.organizationId !== args.organizationId ||
+      followUp.conversationId !== args.conversationId
+    ) {
+      return false;
+    }
+    await resolveFollowUpOutcome(ctx, followUp._id, {
+      kind: "needs_human",
+      reason: FOLLOW_UP_TEAM_REQUEST_REASON,
+      ...(args.detail ? { detail: args.detail } : {}),
+      sameRunSince: args.runStartedAt,
+    });
+    // A porta é no-op sobre follow-up já terminal (tarefa cancelada no meio da run, opt-out…): aí NINGUÉM foi avisado, e o modelo
+    // não pode ouvir `equipe_avisada` (nem o guard de afirmação ganhar lastro para "já passei para a equipe"). Qualquer
+    // `needs_human` conta: este pedido ou uma escalada anterior (ex.: `humano_assumiu`), em que alguém já está com a tarefa.
+    const after = await ctx.db.get(followUp._id);
+    return after?.status === "needs_human";
   },
 });
 

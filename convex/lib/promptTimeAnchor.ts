@@ -129,6 +129,7 @@ const FOLLOW_UP_INSTRUCTION = [
   '- Já resolvido (o cliente mandou o comprovante, já comprou, já respondeu) → NÃO mande mensagem: chame resolveFollowUp com outcome "not_needed".',
   "- Ainda faz sentido → chame replyToCustomer com uma mensagem curta e leve, que retome o assunto sem cobrar.",
   '- O cliente pediu outra data → resolveFollowUp com outcome "reschedule".',
+  "- Precisa de alguém da equipe (o cliente pediu um humano, ou é um assunto que você não resolve) → chame requestHandoff com o motivo; a equipe é avisada por tarefa e você NÃO fica pausada.",
   "Nunca escreva nada fora de uma ferramenta: texto solto NÃO chega ao cliente.",
 ].join("\n");
 

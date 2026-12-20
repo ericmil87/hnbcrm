@@ -3637,6 +3637,10 @@ msgstr "La IA pasa a solo sugerir y tu equipo envía. No se cobra nada extra. Si
 msgid "A IA pediu ajuda"
 msgstr "La IA pidió ayuda"
 
+#: src/lib/followUp.ts
+msgid "a IA pediu ajuda da equipe"
+msgstr "la IA pidió ayuda al equipo"
+
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA pergunta se ele confirma e só então cancela, sem passar por você."
 msgstr "La IA pregunta si lo confirma y solo entonces cancela, sin pasar por ti."
