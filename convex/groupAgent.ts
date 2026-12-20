@@ -795,6 +795,7 @@ export const internalCommitGroupAiReply = internalMutation({
       return { committed: false as const, reason: "humano_respondeu" };
     }
 
+    // leadContact: via-applyOutbound (none: sala de grupo)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -814,6 +815,7 @@ export const internalCommitGroupAiReply = internalMutation({
       messageId,
       now,
       activityContent: "Resposta do agente de IA no grupo",
+      contact: "none", // sala de grupo: sem lead
     });
     const timelinePatch = await recordTimeline(ctx, loaded.group, [
       { at: now, type: "ai_reply", data: args.text.slice(0, 200) },
@@ -865,6 +867,7 @@ export const internalCommitGroupAiSuggestion = internalMutation({
     }
 
     const agent = await ctx.db.get(args.agentMemberId);
+    // leadContact: none (sugestão interna em sala de grupo, sem lead)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,

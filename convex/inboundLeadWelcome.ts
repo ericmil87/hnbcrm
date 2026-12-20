@@ -575,6 +575,7 @@ export const internalSendInboundLeadWelcome = internalMutation({
       await ctx.db.patch(contact._id, { whatsappNumber: g.phone, updatedAt: now });
     }
 
+    // leadContact: via-applyOutbound (automated)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
       conversationId,
@@ -595,6 +596,7 @@ export const internalSendInboundLeadWelcome = internalMutation({
       messageId,
       now,
       activityContent: "Boas-vindas automáticas enviadas pelo WhatsApp",
+      contact: "automated",
     });
 
     const fresh = (await ctx.db.get(lead._id))!;

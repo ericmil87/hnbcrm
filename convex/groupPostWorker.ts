@@ -400,6 +400,7 @@ async function publishToTargets(
       const text = renderPostText(content.text, vars, `${post._id}:${slotKey}:${group._id}`);
       const body = text || content.text;
 
+      // leadContact: via-applyOutbound (none: sala de grupo)
       const messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: post.organizationId,
         conversationId: conversation._id,
@@ -440,6 +441,7 @@ async function publishToTargets(
         messageId,
         now,
         activityContent: `Publicação programada «${post.name}» enviada`,
+        contact: "none", // sala de grupo: sem lead
       });
 
       sends.push({ groupChatId: group._id, conversationId: conversation._id, messageId });

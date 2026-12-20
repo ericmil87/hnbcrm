@@ -507,6 +507,7 @@ export const generateSampleData = internalMutation({
 
       let lastMessageId: Id<"messages"> | null = null;
       for (const m of msgs) {
+        // leadContact: none (conversas de exemplo do onboarding)
         lastMessageId = await ctx.db.insert("messages", withMessageSearch({
           organizationId,
           conversationId: convoId,

@@ -881,6 +881,7 @@ async function sendCore(
       }
       if (args.note) metadata.campaignNote = args.note;
 
+      // leadContact: via-applyOutbound (automated)
       const messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: campaign.organizationId,
         conversationId,
@@ -903,6 +904,7 @@ async function sendCore(
         messageId,
         now,
         activityContent: `Mensagem da campanha «${campaign.name}» enviada`,
+        contact: "automated",
       });
 
       await ctx.db.patch(recipient._id, {
@@ -1061,6 +1063,7 @@ async function sendToGroupCore(
       }
     }
 
+    // leadContact: via-applyOutbound (none: sala de grupo)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: campaign.organizationId,
       conversationId: conversation._id,
@@ -1086,6 +1089,7 @@ async function sendToGroupCore(
       messageId,
       now,
       activityContent: `Mensagem da campanha «${campaign.name}» enviada no grupo`,
+      contact: "none", // sala de grupo: sem lead
     });
 
     await ctx.db.patch(recipient._id, {

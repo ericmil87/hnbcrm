@@ -1423,6 +1423,7 @@ async function startConversationCore(
     // 9. Primeira mensagem (só bridge) — mesmo caminho de saída do sendMessage.
     let messageId: Id<"messages"> | undefined;
     if (content) {
+      // leadContact: via-applyOutbound (human, ou ai se agente)
       messageId = await ctx.db.insert("messages", withMessageSearch({
         organizationId: args.organizationId,
         conversationId,
@@ -1441,6 +1442,8 @@ async function startConversationCore(
         messageId,
         now,
         activityContent: `Message sent via ${conversation.channel}`,
+        // Agente (membro IA ou chave `actsAs:"agent"`) = IA; pessoa = humano (`lib/agentActor`).
+        contact: actor.agent ? "ai" : "human",
       });
       // "Só classificar": primeira mensagem ao REABRIR uma conversa em que o cliente já falou é fala
       // da equipe (conversa nova não tem `lastInboundAt`: a porta recusa).

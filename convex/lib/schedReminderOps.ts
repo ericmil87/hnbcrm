@@ -23,6 +23,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { type AppointmentDoc, type AppointmentId, setAppointmentStatusCore } from "./schedBookingOps";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { getLeadRef } from "./leadRef";
+import { leadContactPatch } from "./leadContact";
 import { withMessageSearch } from "./messageSearch";
 import { modulesOf } from "./orgModules";
 import { scheduleOutboundDispatch } from "./outboundDispatch";
@@ -291,6 +292,7 @@ async function insertAgendaMessage(
   // de lembretes por passada subiam dezenas de conversas paradas. A resposta "Presença confirmada" responde a um ato do
   // cliente e segue como antes. Conversa sem nenhuma data ainda ganha `lastMessageAt` (senão some do fim da lista).
   const reorders = args.automated !== "agenda_reminder";
+  // leadContact: automated
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({
@@ -315,7 +317,8 @@ async function insertAgendaMessage(
   });
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
-    await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now });
+    // Carimbo de contato (lib/leadContact): mensagem da agenda é automática, nunca contato da equipe.
+    await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now, ...leadContactPatch(lead, { by: "automated", at: now }) });
     await ctx.db.insert("activities", {
       organizationId: conversation.organizationId,
       leadId: lead._id,

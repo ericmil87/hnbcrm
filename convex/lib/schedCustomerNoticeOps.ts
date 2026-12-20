@@ -28,6 +28,7 @@ import { isSessionLostState } from "./channelHealthSignals";
 import { isOffBusiness } from "./contactRelation";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { getLeadRef } from "./leadRef";
+import { leadContactPatch } from "./leadContact";
 import { withMessageSearch } from "./messageSearch";
 import { META_AI_WINDOW_MARGIN_MS, metaConversationWindow } from "./metaSend";
 import { modulesOf } from "./orgModules";
@@ -608,6 +609,7 @@ export async function deliverCustomerNoticeCore(
   });
 
   const conversation = ch.conversation;
+  // leadContact: automated
   const messageId = await ctx.db.insert(
     "messages",
     withMessageSearch({
@@ -636,7 +638,8 @@ export async function deliverCustomerNoticeCore(
   const what = CUSTOMER_NOTICE_EVENT_LABEL[plan.event];
   const lead = await getLeadRef(ctx.db, conversation.leadId);
   if (lead && lead.organizationId === conversation.organizationId) {
-    await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now });
+    // Carimbo de contato (lib/leadContact): mensagem da agenda é automática, nunca contato da equipe.
+    await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now, ...leadContactPatch(lead, { by: "automated", at: now }) });
     await ctx.db.insert("activities", {
       organizationId: conversation.organizationId,
       leadId: lead._id,

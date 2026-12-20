@@ -51,6 +51,7 @@ export async function transferConversationCore(
 
   // Evento de sistema na timeline da conversa (nota interna, nunca sai).
   const target = [toDept?.name, toMember?.name].filter(Boolean).join(" · ");
+  // leadContact: none (nota interna de transferência)
   const noteMessageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: orgId,
     conversationId: conversation._id,

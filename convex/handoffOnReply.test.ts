@@ -337,7 +337,7 @@ describe("não aceita", () => {
           content: "automática", contentType: "text", isInternal: false,
           metadata: member.type === "ai" ? {} : { campaign: {} }, createdAt: Date.now(),
         });
-        await applyOutboundMessageSideEffects(ctx, { conversation, member, messageId, now: Date.now() });
+        await applyOutboundMessageSideEffects(ctx, { conversation, member, messageId, now: Date.now(), contact: member.type === "ai" ? "ai" : "automated" });
       }
     });
     expect((await getHandoff(handoffId)).status).toBe("pending");

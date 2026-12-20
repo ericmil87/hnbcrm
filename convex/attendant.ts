@@ -3917,6 +3917,7 @@ export const internalCommitAiReply = internalMutation({
       });
     }
 
+    // leadContact: via-applyOutbound (ai)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -3964,6 +3965,7 @@ export const internalCommitAiReply = internalMutation({
       conversation,
       member: agent!,
       messageId,
+      contact: "ai",
       now,
       activityContent: `${queueItem?.followUpId ? "Follow-up enviado" : "Resposta enviada"} pelo atendente IA via ${channelLabelFor(transportOf(channelConfig), conversation.channel)}`,
     });
@@ -4006,6 +4008,7 @@ export const internalCommitAiReply = internalMutation({
       }
       if (args.textAfterVoice && args.textAfterVoice.trim().length > 0) {
         const fresh = await ctx.db.get(conversation._id);
+        // leadContact: via-applyOutbound (ai)
         const textMessageId = await ctx.db.insert("messages", withMessageSearch({
           organizationId: conversation.organizationId,
           conversationId: conversation._id,
@@ -4026,6 +4029,7 @@ export const internalCommitAiReply = internalMutation({
           conversation: fresh ?? conversation,
           member: agent!,
           messageId: textMessageId,
+          contact: "ai",
           now: now + 1,
           activityContent: `Dados da resposta em áudio enviados em texto pelo atendente IA via ${channelLabelFor(transportOf(channelConfig), conversation.channel)}`,
         });
@@ -4158,6 +4162,7 @@ export const internalCommitAiSuggestion = internalMutation({
         ?.followUpId ??
         undefined);
 
+    // leadContact: none (rascunho da IA, direction internal)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
       conversationId: conversation._id,
@@ -6726,6 +6731,7 @@ export async function acceptAiDraftCore(
       })
     );
   }
+  // leadContact: via-applyOutbound (ai: rascunho aprovado)
   const messageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: conversation.organizationId,
     conversationId: conversation._id,
@@ -6758,6 +6764,7 @@ export async function acceptAiDraftCore(
     conversation,
     member: agent ?? member,
     messageId,
+    contact: "ai",
     now,
     activityContent: `Sugestão da IA aprovada por ${member.name}${wasEdited ? " (editada)" : ""}`,
   });

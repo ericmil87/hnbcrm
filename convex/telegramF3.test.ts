@@ -490,6 +490,11 @@ describe("confirmação pelo Telegram (pa:)", () => {
     const id = await proposeReply(s);
     await tap(500, `pa:${id}`);
     expect(await outbound()).toHaveLength(1);
+    // Carimbos de contato (PR-B): resposta do Copiloto confirmada por pessoa conta como `ai`.
+    const lead = await t.run(async (ctx) => (await ctx.db.get(s.leadId))!);
+    expect(lead.lastAiMessageAt).toBeGreaterThan(0);
+    expect(lead.lastTeamContactAt).toBe(lead.lastAiMessageAt);
+    expect(lead.lastHumanMessageAt).toBeUndefined();
     const id2 = await proposeReply(s);
     vi.advanceTimersByTime(11 * 60 * 1000);
     tgCalls = [];
