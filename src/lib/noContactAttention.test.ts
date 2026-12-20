@@ -1,10 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { isValidAttentionNow as serverIsValidNow } from "../../convex/attentionNoContact";
 import {
   ATTENTION_AFTER_DAYS_DEFAULT,
   attentionAfterLabel,
   daysSince,
-  isValidAttentionNow,
   noContactCountLabel,
   noContactSinceLabel,
   parseAttentionDays,
@@ -70,7 +68,7 @@ describe("noContactSinceLabel", () => {
 });
 
 describe("rótulos de contagem", () => {
-  it("mostra N+ só quando cortado e nunca 0+", () => {
+  it("mostra N+ quando cortado (inclusive 0+) e o número puro sem corte", () => {
     expect(noContactCountLabel(50, true)).toBe("50+");
     expect(noContactCountLabel(12, false)).toBe("12");
     expect(noContactCountLabel(0, true)).toBe("0+");
@@ -79,25 +77,5 @@ describe("rótulos de contagem", () => {
   it("aviso após N dia(s)", () => {
     expect(attentionAfterLabel(1)).toBe("aviso após 1 dia");
     expect(attentionAfterLabel(7)).toBe("aviso após 7 dias");
-  });
-});
-
-describe("isValidAttentionNow (espelho do servidor)", () => {
-  it("bate com o servidor nos casos de borda", () => {
-    const H = 3_600_000;
-    const cases = [
-      0,
-      Date.UTC(2024, 11, 31, 23),
-      Date.UTC(2025, 0, 1),
-      Date.UTC(2025, 0, 1, 1),
-      Math.floor(Date.now() / H) * H,
-      Math.floor(Date.now() / H) * H + 1,
-      Date.UTC(2099, 11, 31, 23),
-      Date.UTC(2100, 0, 1),
-      Number.NaN,
-      1.5 * H,
-    ];
-    for (const n of cases) expect(isValidAttentionNow(n)).toBe(serverIsValidNow(n));
-    expect(isValidAttentionNow(Date.UTC(2024, 5, 1))).toBe(false);
   });
 });

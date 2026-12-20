@@ -18,15 +18,17 @@ describe("useNoContactAttention", () => {
   it("manda a hora cheia atual", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-12-20T12:34:56Z"));
-    renderHook(() => useNoContactAttention(org, true));
+    const { result } = renderHook(() => useNoContactAttention(org, true));
     expect(useQuery).toHaveBeenCalledWith(expect.anything(), { organizationId: org, now: Date.UTC(2026, 11, 20, 12) });
+    expect(result.current.clockInvalid).toBe(false);
   });
 
   it("relógio antes de 2025: a consulta nem sai", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2024-06-01T10:00:00Z"));
-    renderHook(() => useNoContactAttention(org, true));
+    const { result } = renderHook(() => useNoContactAttention(org, true));
     expect(useQuery).toHaveBeenCalledWith(expect.anything(), "skip");
+    expect(result.current.clockInvalid).toBe(true);
   });
 
   it("sem permissão: skip", () => {

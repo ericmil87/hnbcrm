@@ -3770,6 +3770,10 @@ msgstr "La lista es larga y solo una parte cabe aquí."
 msgid "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas."
 msgstr "La lista muestra solo parte de las excepciones: puede haber otras líneas del mismo tipo en este día, y todas se quitan juntas."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo."
+msgstr "La lista no cubre todas las etapas ni todos los leads. Abre el embudo para verlo todo."
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
 msgstr "La máquina funcionando, a las 23:14"
@@ -10036,6 +10040,10 @@ msgstr "Configura el webhook con la URL de callback y el Verify Token de arriba,
 #: src/pages/DevelopersPage.tsx
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Configura tu Base URL y API Key, selecciona un endpoint y envía solicitudes, todo directo desde el navegador."
+
+#: src/components/HandoffQueue.tsx
+msgid "Confira a data e a hora do aparelho."
+msgstr "Revisa la fecha y la hora del dispositivo."
 
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
@@ -18507,6 +18515,10 @@ msgstr "hace {minutes} min"
 msgid "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
 msgstr "Hay {quantos} de este servicio. Siguen vigentes, pero nadie nuevo podrá agendarlo."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo."
+msgstr "Hay etapas que no se revisaron (embudos con demasiadas etapas). Abre el embudo para verlo todo."
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
 msgstr "Hay más compromisos en este período de los que caben en la pantalla. Reduce el período para ver todos."
@@ -18514,10 +18526,6 @@ msgstr "Hay más compromisos en este período de los que caben en la pantalla. R
 #: src/lib/agendaToday.ts
 msgid "Há mais horários hoje"
 msgstr "Hay más horarios hoy"
-
-#: src/components/handoffs/NoContactPanel.tsx
-msgid "Há mais leads sem contato do que a lista mostra."
-msgstr "Hay más leads sin contacto de los que muestra la lista."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -20033,6 +20041,7 @@ msgstr "iPhone o iPad"
 
 #: src/components/DashboardOverview.tsx
 #: src/components/handoffs/NoContactPanel.tsx
+#: src/components/handoffs/NoContactPanel.tsx
 msgid "Ir ao funil"
 msgstr "Ir al embudo"
 
@@ -21408,6 +21417,10 @@ msgstr "Lista los números de WhatsApp activos que pueden iniciar una conversaci
 #: src/lib/apiRegistry.ts
 msgid "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 msgstr "Lista paginada de destinatarios con estado por fila (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial"
+msgstr "Lista parcial"
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."

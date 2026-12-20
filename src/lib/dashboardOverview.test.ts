@@ -62,8 +62,8 @@ describe("statGridClass", () => {
 });
 
 describe("statLastCardClass", () => {
-  it("só com 5 cartões o último ocupa a linha toda no celular", () => {
-    expect(statLastCardClass(5)).toBe("col-span-2 md:col-span-1");
+  it("só com 5 cartões o último ocupa 2 colunas (celular e md) e volta a 1 no xl", () => {
+    expect(statLastCardClass(5)).toBe("col-span-2 xl:col-span-1");
     expect(statLastCardClass(4)).toBeUndefined();
   });
 });

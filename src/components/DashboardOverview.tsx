@@ -75,7 +75,7 @@ export function DashboardOverview() {
   const pendingAttention = useQuery(api.handoffs.getPendingHandoffCount, canSeeAttention ? { organizationId } : "skip");
   // "Sem contato": lista de leads (permissão de leads), mesma assinatura da página Requer atenção.
   const canSeeNoContact = can("leads", "view_own");
-  const { data: noContact } = useNoContactAttention(organizationId, canSeeNoContact);
+  const { data: noContact, clockInvalid: noContactClockInvalid } = useNoContactAttention(organizationId, canSeeNoContact);
   const pipeline = usePipelineSnapshot(organizationId);
   // Atalho de Relatórios — só com o módulo opcional ligado.
   const { modules } = useOrgModules(organizationId);
@@ -132,7 +132,7 @@ export function DashboardOverview() {
           <StatCard
             icon={Clock}
             label={t`Sem contato`}
-            value={noContact === undefined ? null : noContactCountLabel(noContact.total, noContact.totalTruncated)}
+            value={noContactClockInvalid ? "—" : noContact === undefined ? null : noContactCountLabel(noContact.total, noContact.totalTruncated)}
             colorClass="bg-semantic-info/10 text-semantic-info"
             to={`${TAB_ROUTES.handoffs}?aba=sem-contato`}
           />

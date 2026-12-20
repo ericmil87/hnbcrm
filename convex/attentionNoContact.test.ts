@@ -170,6 +170,19 @@ async function list(s: Seed, who: { userId: Id<"users"> } = s.admin, now = NOW) 
 
 const titles = (r: Awaited<ReturnType<typeof list>>) => r.groups.flatMap((g) => g.leads.map((l) => l.title)).sort();
 
+describe("isValidAttentionNow (lib pura, re-exportada pelo módulo)", () => {
+  test("lib e re-export são a mesma função", async () => {
+    const lib = await import("./lib/noContactLeads");
+    const mod = await import("./attentionNoContact");
+    expect(mod.isValidAttentionNow).toBe(lib.isValidAttentionNow);
+    expect(mod.NOW_INVALID).toBe(lib.NOW_INVALID);
+    expect(lib.isValidAttentionNow(NOW)).toBe(true);
+    expect(lib.isValidAttentionNow(NOW + 1)).toBe(false);
+    expect(lib.isValidAttentionNow(lib.NOW_MIN)).toBe(false);
+    expect(lib.isValidAttentionNow(lib.NOW_MAX)).toBe(false);
+  });
+});
+
 describe("helper: faixas do índice", () => {
   test("eq(lastTeamContactAt, undefined) casa só o lead SEM o campo", async () => {
     const s = await seed();
@@ -300,9 +313,43 @@ describe("listNoContactAttention", () => {
     const late = await addStage(s, { name: "Etapa extra", days: 7, order: STAGES_PER_BOARD });
     await addLead(s, late, { title: "Na etapa extra", team: NOW - 30 * DAY });
     const r = await list(s);
-    // A etapa extra não foi lida; o corte tem de aparecer.
+    // A etapa extra (51ª) só marca o corte; não é examinada.
     expect(r.groups).toEqual([]);
+    expect(r.configuredStageCount).toBe(0);
     expect(r.totalTruncated).toBe(true);
+  });
+
+  test("quadro com exatamente STAGES_PER_BOARD etapas → lido inteiro, sem corte", async () => {
+    const s = await seed();
+    for (let i = 0; i < STAGES_PER_BOARD - 1; i++) await addStage(s, { name: `Etapa ${i}`, order: i });
+    const last = await addStage(s, { name: "Última etapa", days: 7, order: STAGES_PER_BOARD - 1 });
+    await addLead(s, last, { title: "Na última etapa", team: NOW - 30 * DAY });
+    const r = await list(s);
+    expect(titles(r)).toEqual(["Na última etapa"]);
+    expect(r.totalTruncated).toBe(false);
+  });
+
+  test("exatamente 100 quadros não é corte; 101 é", async () => {
+    const s = await seed(); // já tem 1 quadro ativo ("Vendas")
+    const addBoards = (n: number, from: number) =>
+      t.run(async (ctx) => {
+        for (let i = 0; i < n; i++) {
+          await ctx.db.insert("boards", {
+            organizationId: s.organizationId,
+            name: `Arquivado ${from + i}`,
+            color: "#999999",
+            isDefault: false,
+            order: from + i,
+            archivedAt: Date.now(),
+            createdAt: Date.now(),
+            updatedAt: Date.now(),
+          });
+        }
+      });
+    await addBoards(99, 1);
+    expect((await list(s)).totalTruncated).toBe(false);
+    await addBoards(1, 100);
+    expect((await list(s)).totalTruncated).toBe(true);
   });
 
   test("teto de 50 por etapa com truncated", async () => {

@@ -22,18 +22,6 @@ export const ATTENTION_AFTER_DAYS_DEFAULT = 7;
 /** `now` da query: hora cheia (o servidor recusa outro valor e a assinatura fica estável por uma hora). */
 export const NO_CONTACT_NOW_STEP_MS = HOUR_MS;
 
-const NOW_MIN = Date.UTC(2025, 0, 1);
-const NOW_MAX = Date.UTC(2100, 0, 1);
-
-/**
- * Espelho de `isValidAttentionNow` (`convex/attentionNoContact.ts`, módulo de servidor que o front não importa;
- * o teste de paridade confere os dois): hora cheia entre 2025 e 2100. Relógio do aparelho fora disso
- * faria o servidor lançar erro, então a consulta nem sai.
- */
-export function isValidAttentionNow(now: number): boolean {
-  return Number.isInteger(now) && now % NO_CONTACT_NOW_STEP_MS === 0 && now > NOW_MIN && now < NOW_MAX;
-}
-
 export type NoContactKind = "customer_waiting" | "no_team_contact";
 
 /** Abas do Requer atenção; o id vai na URL (`?aba=sem-contato`). */

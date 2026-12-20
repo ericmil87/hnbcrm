@@ -11,9 +11,9 @@
  * 2.048 faixas de 4.096). Tamanhos ASSUMIDOS (não medidos): lead, conversa, contato e número ≈ 2 KiB;
  * membro ≈ 1 KiB; quadro e etapa ≈ 0,2 KiB.
  *  - auth + escopo: ≤ ~5 faixas; escopo do restrito +2 faixas, ≤ 201 docs (org + 200 números ≈ 0,4 MiB);
- *  - quadros: 1 faixa, ≤ 100 docs (examina os `BOARD_CAP` = 50 primeiros ativos);
- *  - etapas: 1 faixa por quadro (`take(STAGES_PER_BOARD)` = 50; quadro cheio = `totalTruncated`)
- *    → ≤ 50 faixas, ≤ 2.500 docs (≈ 0,5 MiB);
+ *  - quadros: 1 faixa, ≤ 101 docs (`take(BOARDS_READ + 1)`; examina os `BOARD_CAP` = 50 primeiros ativos);
+ *  - etapas: 1 faixa por quadro (`take(STAGES_PER_BOARD + 1)` = 51; a 51ª só marca `totalTruncated`)
+ *    → ≤ 50 faixas, ≤ 2.550 docs (≈ 0,5 MiB);
  *  - leitura do aviso: ≤ `MAX_CONFIGURED_STAGES` (30) etapas × 2 faixas = 60 faixas;
  *  - quem vê a org toda: cada faixa lê `take(cap + 1)`; se a etapa devolve menos que `cap`, as duas
  *    faixas leram só o que voltou; se devolve `cap`, leram no máximo 2·cap + 2. Soma ≤ 2 × 200
@@ -44,7 +44,8 @@ import { loadMemberScope, filterVisibleLeads } from "./lib/memberScopeDb";
 import { contactDisplayName } from "./lib/campaignAudience";
 import {
   DAY_MS,
-  HOUR_MS,
+  NOW_INVALID,
+  isValidAttentionNow,
   listNoTeamContactLeadsForStage,
   stageAttentionDays,
   type NoContactItem,
@@ -61,14 +62,8 @@ export const GLOBAL_CAP = 200;
 export const RESTRICTED_SCAN_BUDGET = 300;
 const RESTRICTED_RANGE_WINDOW = 100;
 
-/** Faixa aceita para `now` (ms): de 01/01/2025 a 01/01/2100, hora cheia. */
-const NOW_MIN = Date.UTC(2025, 0, 1);
-const NOW_MAX = Date.UTC(2100, 0, 1);
-export const NOW_INVALID = "Horário de referência inválido: envie o horário atual arredondado para a hora cheia.";
-
-export function isValidAttentionNow(now: number): boolean {
-  return Number.isInteger(now) && now % HOUR_MS === 0 && now > NOW_MIN && now < NOW_MAX;
-}
+// Validação de `now` mora na lib pura (o front importa de lá); re-export para os imports antigos.
+export { isValidAttentionNow, NOW_INVALID } from "./lib/noContactLeads";
 
 const kindValidator = v.union(v.literal("customer_waiting"), v.literal("no_team_contact"));
 
@@ -126,21 +121,25 @@ export const listNoContactAttention = query({
     const allBoards = await ctx.db
       .query("boards")
       .withIndex("by_organization_and_order", (q) => q.eq("organizationId", args.organizationId))
-      .take(BOARDS_READ);
-    const activeBoards = allBoards.filter((b) => b.archivedAt === undefined && b.deletionStartedAt === undefined);
-    if (activeBoards.length > BOARD_CAP || allBoards.length === BOARDS_READ) totalTruncated = true;
+      .take(BOARDS_READ + 1);
+    // Um a mais que a janela: só há corte quando ele volta (exatamente `BOARDS_READ` não é corte).
+    const boardsCut = allBoards.length > BOARDS_READ;
+    const activeBoards = allBoards.slice(0, BOARDS_READ).filter((b) => b.archivedAt === undefined && b.deletionStartedAt === undefined);
+    if (activeBoards.length > BOARD_CAP || boardsCut) totalTruncated = true;
     const boards = activeBoards.slice(0, BOARD_CAP);
 
-    const stagesByBoard = await Promise.all(
+    const stagesRead = await Promise.all(
       boards.map((board) =>
         ctx.db
           .query("stages")
           .withIndex("by_board_and_order", (q) => q.eq("boardId", board._id))
-          .take(STAGES_PER_BOARD),
+          .take(STAGES_PER_BOARD + 1),
       ),
     );
-    // Quadro com `STAGES_PER_BOARD` etapas pode ter mais: as que ficaram de fora não foram examinadas.
-    if (stagesByBoard.some((stages) => stages.length === STAGES_PER_BOARD)) totalTruncated = true;
+    // Lê uma etapa a mais só para saber se há corte; a extra não é examinada. Exatamente
+    // `STAGES_PER_BOARD` etapas = quadro inteiro lido, sem corte.
+    if (stagesRead.some((stages) => stages.length > STAGES_PER_BOARD)) totalTruncated = true;
+    const stagesByBoard = stagesRead.map((stages) => stages.slice(0, STAGES_PER_BOARD));
     const configured: Array<{ board: Doc<"boards">; stage: Doc<"stages">; days: number }> = [];
     boards.forEach((board, i) => {
       for (const stage of stagesByBoard[i]) {

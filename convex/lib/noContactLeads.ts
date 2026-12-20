@@ -34,6 +34,19 @@ export const ATTENTION_AFTER_DAYS_INVALID = "O aviso de sem contato aceita um n�
 export const DAY_MS = 86_400_000;
 export const HOUR_MS = 3_600_000;
 
+/**
+ * `now` de `listNoContactAttention`: vem do cliente (query não usa relógio), inteiro, hora cheia,
+ * entre 01/01/2025 e 01/01/2100 (só formato e faixa plausível; a query não compara com o relógio real).
+ * O front importa daqui e não manda a query com relógio fora da faixa.
+ */
+export const NOW_MIN = Date.UTC(2025, 0, 1);
+export const NOW_MAX = Date.UTC(2100, 0, 1);
+export const NOW_INVALID = "Horário de referência inválido: envie o horário atual arredondado para a hora cheia.";
+
+export function isValidAttentionNow(now: number): boolean {
+  return Number.isInteger(now) && now % HOUR_MS === 0 && now > NOW_MIN && now < NOW_MAX;
+}
+
 /** `stages.attentionAfterDays` válido: inteiro 1..365. */
 export function isValidAttentionAfterDays(days: number): boolean {
   return Number.isInteger(days) && days >= ATTENTION_AFTER_DAYS_MIN && days <= ATTENTION_AFTER_DAYS_MAX;

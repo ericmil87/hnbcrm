@@ -1,4 +1,4 @@
-import { CheckCircle2, ChevronRight, Clock, MessageCircle, SlidersHorizontal } from "lucide-react";
+import { CheckCircle2, ChevronRight, Clock, Info, MessageCircle, SlidersHorizontal } from "lucide-react";
 import type { FunctionReturnType } from "convex/server";
 import type { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -29,7 +29,8 @@ interface NoContactPanelProps {
 
 /** Conteúdo da aba "Sem contato": grupos por etapa, uma linha por lead. Sem Convex (o contêiner traz os dados). */
 export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFunnel }: NoContactPanelProps) {
-  if (data.configuredStageCount === 0) {
+  // Com leitura cortada, "nenhuma etapa" pode ser só etapa que o servidor não chegou a ler.
+  if (data.configuredStageCount === 0 && !data.totalTruncated) {
     return (
       <EmptyState
         icon={SlidersHorizontal}
@@ -43,6 +44,17 @@ export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFun
           </p>
         )}
       </EmptyState>
+    );
+  }
+
+  if (data.groups.length === 0 && data.totalTruncated) {
+    return (
+      <EmptyState
+        icon={Info}
+        title={t`Lista parcial`}
+        description={t`Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo.`}
+        action={{ label: t`Ir ao funil`, onClick: onGoToFunnel }}
+      />
     );
   }
 
@@ -69,7 +81,7 @@ export function NoContactPanel({ data, now, canEditStages, onOpenLead, onGoToFun
       ))}
       {data.totalTruncated && (
         <p className="text-caption text-text-muted">
-          <Trans>Há mais leads sem contato do que a lista mostra.</Trans>
+          <Trans>A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo.</Trans>
         </p>
       )}
     </div>

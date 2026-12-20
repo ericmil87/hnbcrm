@@ -3770,6 +3770,10 @@ msgstr "The list is long and only part of it fits here."
 msgid "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas."
 msgstr "The list shows only some of the exceptions. There may be other rows of the same type on this day, and they are all removed together."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo."
+msgstr "The list does not cover all stages or all leads. Open the pipeline to see everything."
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
 msgstr "The machine at work, at 11:14 pm"
@@ -10036,6 +10040,10 @@ msgstr "Set up the webhook with the callback URL and Verify Token above, subscri
 #: src/pages/DevelopersPage.tsx
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Set your Base URL and API Key, pick an endpoint, and send requests, all from your browser."
+
+#: src/components/HandoffQueue.tsx
+msgid "Confira a data e a hora do aparelho."
+msgstr "Check your device's date and time."
 
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
@@ -18507,6 +18515,10 @@ msgstr "{minutes} min ago"
 msgid "Há {quantos} deste serviço. Eles continuam, mas ninguém novo poderá marcá-lo."
 msgstr "There are {quantos} for this service. They stay, but no one new will be able to book it."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Há etapas que não foram conferidas (funis com etapas demais). Abra o funil para ver tudo."
+msgstr "Some stages were not checked (pipelines with too many stages). Open the pipeline to see everything."
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Há mais compromissos neste período do que cabem na tela. Reduza o período para ver todos."
 msgstr "There are more appointments in this period than fit on the screen. Shorten the period to see them all."
@@ -18514,10 +18526,6 @@ msgstr "There are more appointments in this period than fit on the screen. Short
 #: src/lib/agendaToday.ts
 msgid "Há mais horários hoje"
 msgstr "More appointments today"
-
-#: src/components/handoffs/NoContactPanel.tsx
-msgid "Há mais leads sem contato do que a lista mostra."
-msgstr "There are more leads with no contact than the list shows."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -20033,6 +20041,7 @@ msgstr "iPhone or iPad"
 
 #: src/components/DashboardOverview.tsx
 #: src/components/handoffs/NoContactPanel.tsx
+#: src/components/handoffs/NoContactPanel.tsx
 msgid "Ir ao funil"
 msgstr "Go to pipeline"
 
@@ -21408,6 +21417,10 @@ msgstr "Lists active WhatsApp numbers that can start a conversation"
 #: src/lib/apiRegistry.ts
 msgid "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 msgstr "Paginated list of recipients with per-row status (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial"
+msgstr "Partial list"
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."

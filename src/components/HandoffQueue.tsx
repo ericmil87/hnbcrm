@@ -84,7 +84,7 @@ export function HandoffQueue() {
   // membro aplicada no servidor), não a da caixa de entrada. A página abre para quem tem uma
   // das duas e cada aba só aparece para quem tem a sua; ninguém ganha pedido de ajuda por isso.
   const canNoContact = can("leads", "view_own");
-  const { data: noContact, now: noContactNow } = useNoContactAttention(organizationId, canNoContact);
+  const { data: noContact, now: noContactNow, clockInvalid } = useNoContactAttention(organizationId, canNoContact);
   const canEditStages = role === "admin" || role === "manager";
   const tabParam = useSearchParamState("aba", attentionTabParam);
   const activeTab = resolveAttentionTab({ canHandoffs: canView, canNoContact, param: tabParam.value });
@@ -253,8 +253,11 @@ export function HandoffQueue() {
     ) : (
       node
     );
-  const noContactView =
-    noContact === undefined ? (
+  const noContactView = clockInvalid ? (
+    <p role="alert" className="py-10 text-center text-sm text-text-secondary">
+      <Trans>Confira a data e a hora do aparelho.</Trans>
+    </p>
+  ) : noContact === undefined ? (
       <div className="flex justify-center items-center h-48">
         <Spinner size="lg" />
       </div>

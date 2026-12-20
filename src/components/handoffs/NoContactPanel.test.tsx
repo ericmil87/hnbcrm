@@ -118,11 +118,18 @@ describe("NoContactPanel", () => {
     expect(within(group).getByText("0+")).toBeInTheDocument();
     expect(within(group).queryByText("Ninguém passou do prazo nesta etapa.")).toBeNull();
     expect(within(group).getByText(/Lista parcial/)).toBeInTheDocument();
-    expect(screen.getByText(/Há mais leads sem contato do que a lista mostra/)).toBeInTheDocument();
+    expect(screen.getByText(/A lista não cobre todas as etapas ou todos os leads/)).toBeInTheDocument();
   });
 
   it("grupo vazio e não cortado continua dizendo que ninguém passou do prazo", () => {
     setup(data());
     expect(screen.queryByText(/Lista parcial/)).toBeNull();
+  });
+
+  it("sem grupos e cortado (quadro com etapas demais): não diz que nenhuma etapa tem aviso", () => {
+    setup(data({ groups: [], total: 0, totalTruncated: true, configuredStageCount: 0 }));
+    expect(screen.queryByText("Nenhuma etapa com aviso ligado")).toBeNull();
+    expect(screen.queryByText("Ninguém sem contato")).toBeNull();
+    expect(screen.getByText(/Há etapas que não foram conferidas/)).toBeInTheDocument();
   });
 });
