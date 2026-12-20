@@ -845,18 +845,6 @@ msgstr "{dataProximoEnvio} ({faltaProximoEnvio})"
 msgid "{day} às {time}"
 msgstr "{day} às {time}"
 
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "{days, plural, one {Nenhum lead sem contato nosso há # dia com os filtros atuais} other {Nenhum lead sem contato nosso há # dias com os filtros atuais}}"
-msgstr "{days, plural, one {Nenhum lead sem contato nosso há # dia com os filtros atuais} other {Nenhum lead sem contato nosso há # dias com os filtros atuais}}"
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "{days, plural, one {Nenhum lead sem contato nosso há # dia neste funil} other {Nenhum lead sem contato nosso há # dias neste funil}}"
-msgstr "{days, plural, one {Nenhum lead sem contato nosso há # dia neste funil} other {Nenhum lead sem contato nosso há # dias neste funil}}"
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "{days, plural, one {Sem contato nosso há # dia} other {Sem contato nosso há # dias}}"
-msgstr "{days, plural, one {Sem contato nosso há # dia} other {Sem contato nosso há # dias}}"
-
 #: src/lib/format.ts
 msgid "{daysAgo}d atrás"
 msgstr "{daysAgo}d atrás"
@@ -25543,6 +25531,22 @@ msgstr "Nenhum lead passou do prazo na etapa com aviso ligado."
 msgid "Nenhum lead passou do prazo nas {stages} etapas com aviso ligado."
 msgstr "Nenhum lead passou do prazo nas {stages} etapas com aviso ligado."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há {days} dias com os filtros atuais"
+msgstr "Nenhum lead sem contato nosso há {days} dias com os filtros atuais"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há {days} dias neste funil"
+msgstr "Nenhum lead sem contato nosso há {days} dias neste funil"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há 1 dia com os filtros atuais"
+msgstr "Nenhum lead sem contato nosso há 1 dia com os filtros atuais"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Nenhum lead sem contato nosso há 1 dia neste funil"
+msgstr "Nenhum lead sem contato nosso há 1 dia neste funil"
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead vinculado"
 msgstr "Nenhum lead vinculado"
@@ -34602,6 +34606,14 @@ msgstr "Sem contato nosso"
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há {days} d"
 msgstr "Sem contato nosso há {days} d"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há {days} dias"
+msgstr "Sem contato nosso há {days} dias"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há 1 dia"
+msgstr "Sem contato nosso há 1 dia"
 
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há menos de 1 dia"

@@ -42,7 +42,9 @@ const ALLOWED: Record<string, string> = {
 };
 
 /** Leem e repassam os carimbos (serialização), sem gravar no lead. Vazio no PR-B (sem leitores). */
-const READ_ONLY: Record<string, string> = {};
+const READ_ONLY: Record<string, string> = {
+  "openapiSpec.ts": "documentação OpenAPI do Lead (PR-E): só nomeia os carimbos no schema, não grava nada",
+};
 
 
 /**

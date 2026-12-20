@@ -1,4 +1,4 @@
-import { t, plural } from "@lingui/core/macro";
+import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { UserX, X } from "lucide-react";
@@ -12,10 +12,7 @@ const CUSTOM = "custom";
 
 /** Texto do chip do filtro ativo. */
 export function noContactChipText(days: number): string {
-  return plural(days, {
-    one: "Sem contato nosso há # dia",
-    other: "Sem contato nosso há # dias",
-  });
+  return days === 1 ? t`Sem contato nosso há 1 dia` : t`Sem contato nosso há ${days} dias`;
 }
 
 interface NoContactFilterFieldProps {
@@ -175,14 +172,12 @@ export function NoContactArchivedNotice() {
 /** Nenhum lead no filtro; `withOtherFilters` = há outros filtros ligados juntos. */
 export function NoContactEmptyState({ days, withOtherFilters }: { days: number; withOtherFilters: boolean }) {
   const title = withOtherFilters
-    ? plural(days, {
-        one: "Nenhum lead sem contato nosso há # dia com os filtros atuais",
-        other: "Nenhum lead sem contato nosso há # dias com os filtros atuais",
-      })
-    : plural(days, {
-        one: "Nenhum lead sem contato nosso há # dia neste funil",
-        other: "Nenhum lead sem contato nosso há # dias neste funil",
-      });
+    ? days === 1
+      ? t`Nenhum lead sem contato nosso há 1 dia com os filtros atuais`
+      : t`Nenhum lead sem contato nosso há ${days} dias com os filtros atuais`
+    : days === 1
+      ? t`Nenhum lead sem contato nosso há 1 dia neste funil`
+      : t`Nenhum lead sem contato nosso há ${days} dias neste funil`;
   return (
     <EmptyState
       icon={UserX}
