@@ -4,8 +4,6 @@ import { useEffect, useId, useState } from "react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import {
   NO_CONTACT_DAYS_DEFAULT,
-  NO_CONTACT_DAYS_MAX,
-  NO_CONTACT_DAYS_MIN,
   clampNoContactDays,
   parseNoContactDays,
 } from "@/lib/noContactDays";
@@ -47,11 +45,10 @@ export function NoContactDaysField({
           label={tr`Sem contato há pelo menos`}
         />
         <input
-          type="number"
+          type="text"
           inputMode="numeric"
-          step={1}
-          min={NO_CONTACT_DAYS_MIN}
-          max={NO_CONTACT_DAYS_MAX}
+          pattern="[0-9]*"
+          maxLength={3}
           disabled={value === undefined}
           value={text}
           onChange={(e) => {

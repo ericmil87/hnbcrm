@@ -7,6 +7,8 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Campanhas: público "sem contato há N dias"
 
 - Campanhas: filtro 'sem contato há pelo menos N dias' (conta a última mensagem do cliente ou da equipe)
+- Campanhas: não dá mais para mudar o início agendado enquanto a lista do público "sem contato há N dias" está sendo montada, para o corte não variar entre os lotes.
+- API: a prévia de público (`/campaigns/preview-audience`) aceita `scheduleStartAt`, o início agendado do rascunho, para o filtro "sem contato há N dias" usar a mesma referência do lançamento.
 
 ### O cartão do funil mostra o último contato de verdade
 

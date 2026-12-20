@@ -261,3 +261,50 @@ describe("noContactForDays: início agendado não muda com o snapshot em andamen
     ).resolves.toBeNull();
   });
 });
+
+describe("noContactForDays: guard do início agendado, casos limite", () => {
+  test("campanha manual com filtro sobrando: lançada e pausada, mudar startAt é permitido", async () => {
+    const t = trackT(convexTest(schema, modules));
+    const seed = await seedOrg(t);
+    const me = asUser(t, seed.adminUserId);
+    const campaignId = await me.mutation(api.campaigns.createCampaign, {
+      organizationId: seed.organizationId, name: "Manual", channelConfigId: seed.bridgeConfigId,
+      content: { kind: "text", variants: [{ text: "a {{nome}}" }, { text: "b {{nome}}" }] },
+      audience: { source: "manual", filters: { noContactForDays: 7 } }, schedule: schedule(NOW + 5 * DAY),
+    });
+    await me.mutation(api.campaigns.addManualRecipients, {
+      campaignId, entries: [{ phone: "5511988000099", name: "Pessoa Manual" }],
+    });
+    await me.mutation(api.campaigns.launchCampaign, { campaignId, consentAck: true, bridgeRiskAck: true });
+    await me.mutation(api.campaigns.pauseCampaign, { campaignId });
+    const c = (await t.run((ctx) => ctx.db.get(campaignId)))!;
+    expect(c.status).toBe("paused");
+    expect(c.startedAt).toBeDefined();
+    expect(c.audience.snapshotAt).toBeUndefined();
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId, patch: { schedule: schedule(NOW + 9 * DAY) } })
+    ).resolves.toBeNull();
+  });
+
+  test("segmento com snapshot concluído e pausada: mudar startAt passa; agendada no meio do snapshot, sem pausa: recusa", async () => {
+    const t = trackT(convexTest(schema, modules));
+    const seed = await seedOrg(t);
+    await seedProfiles(t, seed);
+    const me = asUser(t, seed.adminUserId);
+
+    const midSnapshot = await launch(t, seed, { noContactForDays: 7 }, NOW + 5 * DAY);
+    expect((await t.run((ctx) => ctx.db.get(midSnapshot)))!.status).toBe("scheduled");
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId: midSnapshot, patch: { schedule: schedule(NOW + 9 * DAY) } })
+    ).rejects.toThrow(/retome a campanha/);
+
+    const done = await launch(t, seed, { noContactForDays: 7 }, NOW + 5 * DAY);
+    await snapshotLeadIds(t, done);
+    const after = (await t.run((ctx) => ctx.db.get(done)))!;
+    expect(after.audience.snapshotAt).toBeDefined();
+    await me.mutation(api.campaigns.pauseCampaign, { campaignId: done });
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId: done, patch: { schedule: schedule(NOW + 9 * DAY) } })
+    ).resolves.toBeNull();
+  });
+});

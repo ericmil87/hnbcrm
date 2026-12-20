@@ -1484,12 +1484,13 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
       const days = campaign.audience.filters?.noContactForDays;
       if (
         days !== undefined &&
+        campaign.audience.source === "segment" && // manual/importação/grupos não têm snapshot de segmento (filtro sobra de REST/MCP)
         campaign.startedAt !== undefined &&
         campaign.audience.snapshotAt === undefined &&
         p.schedule.startAt !== campaign.schedule.startAt
       ) {
         throw new ConvexError(
-          `Não dá para mudar o início enquanto o público com "sem contato há ${days} dias" está sendo montado; aguarde terminar ou cancele.`
+          `Não dá para mudar o início enquanto o público com "sem contato há ${days} dias" está sendo montado; retome a campanha e aguarde a lista terminar de ser montada, ou cancele.`
         );
       }
       next.schedule = p.schedule;

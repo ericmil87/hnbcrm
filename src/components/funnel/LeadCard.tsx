@@ -100,10 +100,10 @@ export function LeadCardView({
   }[agingTone(daysSinceActivity)];
   const agingText =
     lastSpeaker === "customer"
-      ? daysSinceActivity === 0 ? t`Cliente aguardando desde hoje` : daysSinceActivity === 1 ? t`Cliente aguardando há ${daysSinceActivity} dia` : t`Cliente aguardando há ${daysSinceActivity} dias`
+      ? daysSinceActivity === 0 ? t`Cliente aguardando há menos de 1 dia` : daysSinceActivity === 1 ? t`Cliente aguardando há ${daysSinceActivity} dia` : t`Cliente aguardando há ${daysSinceActivity} dias`
       : lastSpeaker === "team"
-        ? daysSinceActivity === 0 ? t`Sem resposta do cliente desde hoje` : daysSinceActivity === 1 ? t`Sem resposta do cliente há ${daysSinceActivity} dia` : t`Sem resposta do cliente há ${daysSinceActivity} dias`
-        : daysSinceActivity === 0 ? t`Última atividade hoje` : daysSinceActivity === 1 ? t`Última atividade há ${daysSinceActivity} dia` : t`Última atividade há ${daysSinceActivity} dias`;
+        ? daysSinceActivity === 0 ? t`Sem resposta do cliente há menos de 1 dia` : daysSinceActivity === 1 ? t`Sem resposta do cliente há ${daysSinceActivity} dia` : t`Sem resposta do cliente há ${daysSinceActivity} dias`
+        : daysSinceActivity === 0 ? t`Última atividade há menos de 1 dia` : daysSinceActivity === 1 ? t`Última atividade há ${daysSinceActivity} dia` : t`Última atividade há ${daysSinceActivity} dias`;
   const AgingIcon = lastSpeaker === "customer" ? MessageCircleReply : lastSpeaker === "team" ? Send : Clock;
 
   const compact = prefs.density === "compact";

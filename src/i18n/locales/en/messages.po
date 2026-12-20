@@ -8871,16 +8871,16 @@ msgid "Cliente"
 msgstr "Customer"
 
 #: src/components/funnel/LeadCard.tsx
-msgid "Cliente aguardando desde hoje"
-msgstr "Customer waiting since today"
-
-#: src/components/funnel/LeadCard.tsx
 msgid "Cliente aguardando há {daysSinceActivity} dia"
 msgstr "Customer waiting for {daysSinceActivity} day"
 
 #: src/components/funnel/LeadCard.tsx
 msgid "Cliente aguardando há {daysSinceActivity} dias"
 msgstr "Customer waiting for {daysSinceActivity} days"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Cliente aguardando há menos de 1 dia"
+msgstr "Customer waiting for less than a day"
 
 #: src/lib/customerNoticeUi.ts
 msgid "Cliente avisado pelo {canal} ({ev}) em {when}"
@@ -34733,16 +34733,16 @@ msgid "Sem responsável: só administradores e gerentes veem as conversas deste 
 msgstr "No owner: only admins and managers see conversations for this number."
 
 #: src/components/funnel/LeadCard.tsx
-msgid "Sem resposta do cliente desde hoje"
-msgstr "No reply from the customer since today"
-
-#: src/components/funnel/LeadCard.tsx
 msgid "Sem resposta do cliente há {daysSinceActivity} dia"
 msgstr "No reply from the customer for {daysSinceActivity} day"
 
 #: src/components/funnel/LeadCard.tsx
 msgid "Sem resposta do cliente há {daysSinceActivity} dias"
 msgstr "No reply from the customer for {daysSinceActivity} days"
+
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem resposta do cliente há menos de 1 dia"
+msgstr "No reply from the customer for less than a day"
 
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Sem resumo"
@@ -37924,8 +37924,8 @@ msgid "Última atividade há {daysSinceActivity} dias"
 msgstr "Last activity {daysSinceActivity} days ago"
 
 #: src/components/funnel/LeadCard.tsx
-msgid "Última atividade hoje"
-msgstr "Last activity today"
+msgid "Última atividade há menos de 1 dia"
+msgstr "Last activity less than a day ago"
 
 #: src/components/CreateViewModal.tsx
 msgid "Última atualização"

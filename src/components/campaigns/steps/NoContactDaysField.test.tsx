@@ -16,14 +16,14 @@ describe("NoContactDaysField", () => {
     const input = screen.getByLabelText("Dias sem contato");
     await userEvent.clear(input);
     await userEvent.type(input, "45");
-    expect(input).toHaveValue(45);
+    expect(input).toHaveValue("45");
     expect(onChange).toHaveBeenLastCalledWith(45);
     await userEvent.clear(input);
     await userEvent.type(input, "2.5");
     for (const [n] of onChange.mock.calls) expect(Number.isInteger(n)).toBe(true);
     await userEvent.tab();
     expect(onChange).toHaveBeenLastCalledWith(2);
-    expect(input).toHaveValue(2);
+    expect(input).toHaveValue("2");
   });
 
   it("vazio ao sair volta ao valor anterior; acima do teto prende em 365", async () => {
@@ -32,7 +32,7 @@ describe("NoContactDaysField", () => {
     const input = screen.getByLabelText("Dias sem contato");
     await userEvent.clear(input);
     await userEvent.tab();
-    expect(input).toHaveValue(30);
+    expect(input).toHaveValue("30");
     await userEvent.clear(input);
     await userEvent.type(input, "999{Enter}");
     expect(onChange).toHaveBeenLastCalledWith(365);
