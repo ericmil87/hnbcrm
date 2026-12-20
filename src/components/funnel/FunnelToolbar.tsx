@@ -367,7 +367,7 @@ export function FunnelToolbar({
           </div>
         )}
 
-        <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-48">
+        <div className="min-w-[9rem] flex-1 sm:flex-none sm:w-64">
           <NoContactFilterField
             ariaLabel={t`Filtrar por sem contato nosso`}
             value={filters.semContato}

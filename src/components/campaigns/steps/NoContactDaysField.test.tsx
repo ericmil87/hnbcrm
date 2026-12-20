@@ -26,6 +26,13 @@ describe("NoContactDaysField", () => {
     expect(input).toHaveValue("2");
   });
 
+  it("o número e a palavra dias ficam juntos (não quebram linha separados no celular)", () => {
+    render(<NoContactDaysField value={30} onChange={vi.fn()} />);
+    const group = screen.getByLabelText("Dias sem contato").parentElement!;
+    expect(group).toHaveClass("whitespace-nowrap");
+    expect(group).toHaveTextContent("dias");
+  });
+
   it("vazio ao sair volta ao valor anterior; acima do teto prende em 365", async () => {
     const onChange = vi.fn();
     render(<Harness onChange={onChange} />);

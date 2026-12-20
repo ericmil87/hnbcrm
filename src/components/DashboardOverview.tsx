@@ -513,7 +513,8 @@ interface StatCardProps {
 function StatCard({ icon: Icon, label, value, colorClass, to, className }: StatCardProps) {
   const card = (
     <Card variant={to ? "interactive" : "default"} className={cn(to && "h-full", !to && className)}>
-      <div className="flex items-start gap-3">
+      {/* Celular (2 colunas): ícone acima do texto, para o rótulo e o valor caberem inteiros. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3">
         <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0", colorClass)}>
           <Icon size={18} aria-hidden="true" />
         </div>
@@ -522,7 +523,7 @@ function StatCard({ icon: Icon, label, value, colorClass, to, className }: StatC
           {value === null ? (
             <Skeleton className="h-8 w-16 mt-0.5" />
           ) : (
-            <p className="text-2xl font-bold tabular-nums text-text-primary">{value}</p>
+            <p className="text-xl sm:text-2xl font-bold tabular-nums text-text-primary">{value}</p>
           )}
         </div>
       </div>

@@ -34587,17 +34587,15 @@ msgstr "Sem conexão com o servidor. Confira sua internet e tente de novo."
 msgid "Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta."
 msgstr "Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta."
 
-#: src/components/campaigns/steps/StepAudience.tsx
-msgid "sem contato"
-msgstr "sem contato"
-
 #: src/components/CreateLeadModal.tsx
 #: src/components/DashboardOverview.tsx
-#: src/components/funnel/LeadCard.tsx
-#: src/components/funnel/LeadCard.tsx
 #: src/components/HandoffQueue.tsx
 msgid "Sem contato"
 msgstr "Sem contato"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato há {n}+ dias"
+msgstr "Sem contato há {n}+ dias"
 
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Sem contato há pelo menos"
@@ -34622,6 +34620,23 @@ msgstr "Sem contato nosso há 1 dia"
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há menos de 1 dia"
 msgstr "Sem contato nosso há menos de 1 dia"
+
+#: src/components/campaigns/steps/StepAudience.tsx
+msgid "sem contato vinculado"
+msgstr "sem contato vinculado"
+
+#: src/components/funnel/LeadCard.tsx
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem contato vinculado"
+msgstr "Sem contato vinculado"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato: outro prazo…"
+msgstr "Sem contato: outro prazo…"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato: qualquer prazo"
+msgstr "Sem contato: qualquer prazo"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
