@@ -24,6 +24,8 @@ export interface FunnelFiltersSheetProps {
   /** Filtros da folha ativos agora (habilita o "Limpar filtros"). */
   activeCount: number;
   onClear: () => void;
+  /** Muda a cada "Limpar filtros" (fecha o prazo livre do filtro sem contato). */
+  resetSignal?: number;
 }
 
 /**
@@ -40,6 +42,7 @@ export function FunnelFiltersSheet({
   unitOptions,
   activeCount,
   onClear,
+  resetSignal,
 }: FunnelFiltersSheetProps) {
   return (
     <Modal open={open} onClose={onClose} title={t`Filtros`}>
@@ -81,6 +84,7 @@ export function FunnelFiltersSheet({
 
         <NoContactFilterField
           label={t`Sem contato nosso`}
+          resetSignal={resetSignal}
           value={filters.semContato}
           onValueChange={(semContato) => onFiltersChange({ semContato })}
         />

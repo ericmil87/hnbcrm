@@ -149,7 +149,8 @@ const OPENAPI_BASE = `{
                     "nextCursor": { "type": "string", "nullable": true, "description": "Cursor para a próxima página (null se não houver mais)" },
                     "hasMore": { "type": "boolean", "description": "Indica se há mais resultados" },
                     "truncated": { "type": "boolean", "description": "Só com noTeamContactForDays: houve corte (teto por etapa/total ou janela da carteira)" },
-                    "truncatedStageIds": { "type": "array", "items": { "type": "string" }, "description": "Só com noTeamContactForDays: etapas em que houve corte" }
+                    "truncatedStageIds": { "type": "array", "items": { "type": "string" }, "description": "Só com noTeamContactForDays: etapas em que houve corte" },
+                    "readCapped": { "type": "boolean", "description": "Só com noTeamContactForDays: a leitura em si não cobriu tudo (membro de carteira que bateu no teto de leitura, ou funil com mais de 50 etapas / 30 abertas), então pode haver lead atrasado nunca lido. Não acende com o corte de 50 por etapa nem de 200 no total (esses só acendem truncated)" }
                   }
                 }
               }

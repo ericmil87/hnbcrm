@@ -51,6 +51,16 @@ describe("NoContactFilterField limpeza externa", () => {
     expect(screen.getByLabelText("Dias sem contato nosso")).toHaveValue("");
   });
 
+  it("Limpar filtros com o prazo livre aberto e vazio fecha o campo", () => {
+    const props = { value: "all", onValueChange: vi.fn(), label: "Sem contato nosso" };
+    const { rerender } = render(<NoContactFilterField {...props} resetSignal={0} />);
+    fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "custom" } });
+    expect(screen.getByLabelText("Dias sem contato nosso")).toBeInTheDocument();
+    rerender(<NoContactFilterField {...props} resetSignal={1} />);
+    expect(screen.queryByLabelText("Dias sem contato nosso")).not.toBeInTheDocument();
+    expect(screen.getByLabelText("Sem contato nosso")).toHaveValue("all");
+  });
+
   it("escolher Outro prazo sem digitar não fecha sozinho", () => {
     render(<NoContactFilterField value="all" onValueChange={vi.fn()} label="Sem contato nosso" />);
     fireEvent.change(screen.getByLabelText("Sem contato nosso"), { target: { value: "custom" } });
@@ -79,6 +89,16 @@ describe("avisos do filtro", () => {
     const text = screen.getByRole("status").textContent ?? "";
     expect(text).toContain("A lista está incompleta");
     expect(text).not.toContain("refine");
+  });
+
+  it("leitura que não cobriu tudo usa texto neutro; só o corte mantém o texto do prazo", () => {
+    const { unmount } = render(<NoContactTruncatedNotice readCapped />);
+    const neutral = screen.getByRole("status").textContent ?? "";
+    expect(neutral).toContain("nem todos os leads foram verificados");
+    expect(neutral).not.toContain("prazo maior");
+    unmount();
+    render(<NoContactTruncatedNotice />);
+    expect(screen.getByRole("status").textContent).toContain("Use um prazo maior");
   });
 
   it("relógio errado pede para conferir data e hora", () => {

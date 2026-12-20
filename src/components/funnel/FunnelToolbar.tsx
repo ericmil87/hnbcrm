@@ -116,6 +116,12 @@ export function FunnelToolbar({
   const { archivedItems, settingsItems } = useFunnelBoardMenus(selector);
   const sheetCount = sheetFilterCount(filters, units !== null, numberOptions !== null);
   const noContactDays = noContactDaysOf(filters);
+  // Soma a cada "Limpar filtros": o campo de prazo livre fecha mesmo com o valor já em "all".
+  const [clearTick, setClearTick] = useState(0);
+  const clearAll = () => {
+    setClearTick((n) => n + 1);
+    onClearFilters();
+  };
   const clearNoContact = () => onFiltersChange({ semContato: "all" });
 
   // Cabeçalho do AppShell no celular: o plano (ids, rótulos, ordem) é puro em
@@ -257,7 +263,11 @@ export function FunnelToolbar({
           numberOptions={numberOptions}
           unitOptions={units && (units.length > 0 || filters.unit !== "all") ? unitOptions : null}
           activeCount={sheetCount}
-          onClear={() => onFiltersChange(CLEARED_SHEET_FILTERS)}
+          resetSignal={clearTick}
+          onClear={() => {
+            setClearTick((n) => n + 1);
+            onFiltersChange(CLEARED_SHEET_FILTERS);
+          }}
         />
 
         <Modal open={sheet === "cards"} onClose={closeSheet} title={t`Exibição dos cards`}>
@@ -362,12 +372,13 @@ export function FunnelToolbar({
             ariaLabel={t`Filtrar por sem contato nosso`}
             value={filters.semContato}
             onValueChange={(semContato) => onFiltersChange({ semContato })}
+            resetSignal={clearTick}
           />
         </div>
         {noContactDays !== null && <NoContactChip days={noContactDays} onClear={clearNoContact} />}
 
         {activeFilterCount(filters) > 0 && (
-          <Button type="button" variant="ghost" size="md" onClick={onClearFilters}>
+          <Button type="button" variant="ghost" size="md" onClick={clearAll}>
             <Trans>Limpar filtros</Trans>
           </Button>
         )}

@@ -216,6 +216,8 @@ export const getLeadsWithoutTeamContact = query({
     leads: v.any(),
     truncated: v.boolean(),
     truncatedStageIds: v.array(v.id("stages")),
+    // A leitura não cobriu tudo (teto do restrito ou funil grande demais); não acende com o corte de 50/200.
+    readCapped: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const me = await requirePermission(ctx, args.organizationId, "leads", "view_own");
@@ -233,6 +235,7 @@ export const getLeadsWithoutTeamContact = query({
       leads: await withLeadRelations(ctx, res.leads),
       truncated: res.truncated,
       truncatedStageIds: res.truncatedStageIds,
+      readCapped: res.readCapped,
     };
   },
 });
@@ -1181,6 +1184,7 @@ export const internalGetLeads = internalQuery({
         hasMore: false,
         truncated: res.truncated,
         truncatedStageIds: res.truncatedStageIds,
+        readCapped: res.readCapped,
       };
     }
     if (args.updatedSince !== undefined) {

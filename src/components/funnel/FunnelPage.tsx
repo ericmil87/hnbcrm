@@ -404,7 +404,9 @@ export function FunnelPage() {
 
   const selectedBoard = boards?.find((b) => b._id === selectedBoardId);
   const noContactLoaded = noContactDays !== null && noContactResult !== undefined;
-  const noContactTruncated = noContactLoaded && noContactResult.truncated;
+  // `readCapped`: a leitura do servidor não cobriu tudo (carteira grande ou etapas demais).
+  const noContactReadCapped = noContactLoaded && noContactResult.readCapped;
+  const noContactTruncated = noContactLoaded && (noContactResult.truncated || noContactReadCapped);
   // Lista vazia só afirma "nenhum lead" quando o servidor não cortou nada; cortada, fica só o aviso.
   const noContactEmpty = noContactLoaded && filteredLeads.length === 0;
   const draggedLead = leads?.find((l) => l._id === draggedLeadId);
@@ -481,7 +483,7 @@ export function FunnelPage() {
         />
 
         {capNotice && <FunnelCapNotice notice={capNotice} />}
-        {noContactTruncated && <NoContactTruncatedNotice />}
+        {noContactTruncated && <NoContactTruncatedNotice readCapped={noContactReadCapped} />}
         {source.clockNotice && <NoContactClockNotice />}
         {source.archivedNotice && <NoContactArchivedNotice />}
         {noContactEmpty && !noContactTruncated && noContactDays !== null && (

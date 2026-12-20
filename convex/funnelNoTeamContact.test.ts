@@ -205,9 +205,12 @@ describe("getLeadsWithoutTeamContact", () => {
     const capped = await run(a, {}, a.rita);
     expect(capped.leads).toEqual([]);
     expect(capped.truncated).toBe(true);
+    expect(capped.readCapped).toBe(true);
     expect(capped.truncatedStageIds).toEqual([]);
     // Caio tem poucos leads: leitura não bate no teto.
-    expect((await run(a, {}, a.caio)).truncated).toBe(false);
+    const caio = await run(a, {}, a.caio);
+    expect(caio.truncated).toBe(false);
+    expect(caio.readCapped).toBe(false);
   });
 
   test("teto de 50 por etapa avisado com truncated", async () => {
@@ -217,6 +220,27 @@ describe("getLeadsWithoutTeamContact", () => {
     expect(res.leads).toHaveLength(50);
     expect(res.truncated).toBe(true);
     expect(res.truncatedStageIds).toEqual([a.novo]);
+  });
+
+  test("readCapped: só a leitura que não cobriu tudo; o corte de 50 por etapa não acende", async () => {
+    const { a } = await seed();
+    for (let i = 0; i < 55; i++) await addLead(a, a.novo, { title: `L${i}`, team: NOW - (30 + i) * DAY });
+    const cut = await run(a);
+    expect(cut.truncated).toBe(true);
+    expect(cut.readCapped).toBe(false);
+    // Funil com mais de 30 etapas abertas: a leitura examina só as 30 primeiras.
+    const big = await t.run(async (ctx) => {
+      const now = Date.now();
+      const boardId = await ctx.db.insert("boards", { organizationId: a.organizationId, name: "Grande", color: "#000", isDefault: false, order: 1, createdAt: now, updatedAt: now });
+      for (let i = 0; i < 31; i++) {
+        await ctx.db.insert("stages", { organizationId: a.organizationId, boardId, name: `E${i}`, color: "#6366f1", order: i, isClosedWon: false, isClosedLost: false, createdAt: now, updatedAt: now });
+      }
+      return boardId;
+    });
+    const res = await run(a, { boardId: big });
+    expect(res.leads).toEqual([]);
+    expect(res.readCapped).toBe(true);
+    expect(res.truncated).toBe(true);
   });
 
   test("sem permissão de leads: recusa", async () => {
@@ -243,7 +267,7 @@ describe("internalGetLeads + noTeamContactForDays", () => {
     const base = { organizationId: a.organizationId, boardId: a.boardId, noTeamContactForDays: 7, now: NOW };
     const admin = await t.query(internal.leads.internalGetLeads, { ...base, actorMemberId: a.admin.memberId });
     expect((admin.leads as any[]).map((l) => l.title).sort()).toEqual(["Da Rita", "Do Caio"]);
-    expect(admin).toMatchObject({ nextCursor: null, hasMore: false, truncated: false });
+    expect(admin).toMatchObject({ nextCursor: null, hasMore: false, truncated: false, readCapped: false });
     const rita = await t.query(internal.leads.internalGetLeads, { ...base, actorMemberId: a.rita.memberId });
     expect((rita.leads as any[]).map((l) => l.title)).toEqual(["Da Rita"]);
   });

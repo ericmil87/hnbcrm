@@ -3790,6 +3790,10 @@ msgstr "The list shows only some of the exceptions. There may be other rows of t
 msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo."
 msgstr "The list does not cover all stages or all leads. Open the pipeline to see everything."
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "A lista pode estar incompleta: nem todos os leads foram verificados. Escolha uma etapa para conferir menos leads de cada vez."
+msgstr "The list may be incomplete: not all leads were checked. Pick a stage to check fewer leads at a time."
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
 msgstr "The machine at work, at 11:14 pm"

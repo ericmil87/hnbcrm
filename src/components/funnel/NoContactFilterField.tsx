@@ -26,13 +26,15 @@ interface NoContactFilterFieldProps {
   label?: string;
   /** Nome acessível quando não há rótulo visível (barra do desktop). */
   ariaLabel?: string;
+  /** Muda quando o usuário aperta "Limpar filtros": fecha o prazo livre mesmo com o valor já em "all". */
+  resetSignal?: number;
 }
 
 /**
  * Filtro "Sem contato nosso": atalhos de 3/7/15/30 dias ou um prazo livre (inteiro 1..365). O texto do
  * prazo livre fica local para apagar e redigitar; só valores válidos vão para a URL.
  */
-export function NoContactFilterField({ value, onValueChange, label, ariaLabel }: NoContactFilterFieldProps) {
+export function NoContactFilterField({ value, onValueChange, label, ariaLabel, resetSignal }: NoContactFilterFieldProps) {
   const days = parseSemContato(value);
   const isPreset = days !== null && (NO_CONTACT_PRESET_DAYS as readonly number[]).includes(days);
   const [customMode, setCustomMode] = useState(false);
@@ -48,6 +50,16 @@ export function NoContactFilterField({ value, onValueChange, label, ariaLabel }:
     }
     prevDays.current = days;
   }, [days]);
+
+  const firstSignal = useRef(true);
+  useEffect(() => {
+    if (firstSignal.current) {
+      firstSignal.current = false;
+      return;
+    }
+    setCustomMode(false);
+    setText("");
+  }, [resetSignal]);
 
   const options = useMemo<SelectOption[]>(
     () => [
@@ -130,12 +142,17 @@ export function NoContactChip({ days, onClear }: { days: number; onClear: () => 
   );
 }
 
-/** Aviso de lista parcial: o servidor corta por etapa e no total (os mais antigos primeiro). */
-export function NoContactTruncatedNotice() {
+/**
+ * Aviso de lista parcial. `readCapped` = a leitura nem chegou a verificar todos os leads (carteira ou
+ * etapas demais): texto neutro. Só `truncated` = o corte de 50 por etapa / 200 no total.
+ */
+export function NoContactTruncatedNotice({ readCapped = false }: { readCapped?: boolean }) {
   return (
     <FunnelCapNotice
       notice={{
-        text: t`A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez.`,
+        text: readCapped
+          ? t`A lista pode estar incompleta: nem todos os leads foram verificados. Escolha uma etapa para conferir menos leads de cada vez.`
+          : t`A lista está incompleta: há mais leads sem contato nosso do que cabem aqui. Use um prazo maior para ver menos leads de cada vez.`,
       }}
     />
   );

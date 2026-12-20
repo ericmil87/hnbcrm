@@ -95,7 +95,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .min(1)
         .max(365)
         .optional()
-        .describe("Only leads with no message from the team (human or AI) for at least N days, including customers who wrote and never got an answer; requires boardId or stageId; leads with no messages at all are excluded. Open stages only; a single capped page (no cursor; the answer has truncated: true when more exist); not combinable with cursor, updatedSince, assignedTo or contactId"),
+        .describe("Only leads with no message from the team (human or AI) for at least N days, including customers who wrote and never got an answer; requires boardId or stageId; leads with no messages at all are excluded. Open stages only; a single capped page (no cursor; the answer has truncated: true when more exist, and readCapped: true when the read itself did not cover every lead, so the list may be incomplete); not combinable with cursor, updatedSince, assignedTo or contactId"),
       limit: z.number().int().positive().optional().describe("Page size (default 50, max 200)"),
       cursor: z.string().optional().describe("nextCursor from the previous page"),
     },

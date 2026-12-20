@@ -27,7 +27,13 @@
  * Carteira do restrito: as linhas saem SÓ dos índices dele (números dele + atribuídos a ele), sem janela
  * por etapa: lead de colega não ocupa vaga. Fica de fora (como no `getLeads`) o lead sem número e sem dono
  * que só entra pela conversa. `truncatedStageIds` só lista etapas com mais de 50 atrasados; o corte da
- * leitura (acima) acende só `truncated`.
+ * leitura (acima) acende `truncated` e `readCapped`.
+ *
+ * Limite conhecido (só documentado): quando a leitura do restrito bate no teto, ela fica com os leads MAIS
+ * RECENTES (`order("desc")`), então os mais antigos, os mais prováveis de estar atrasados, ficam sem leitura.
+ * A fonte "atribuídos a ele" conta para o teto ANTES do filtro de funil/arquivado, então pode acender
+ * `readCapped` sem o funil ter leads demais. Opção futura: leitura do escopo por carimbo (índice com
+ * `lastTeamContactAt` por número/responsável). Não implementada.
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -66,6 +72,12 @@ export type FunnelNoContactResult = {
   truncated: boolean;
   /** Etapas em que houve corte. */
   truncatedStageIds: Id<"stages">[];
+  /**
+   * A LEITURA em si não cobriu tudo: o restrito bateu no teto da leitura pelo escopo, ou o funil tem mais de
+   * 50 etapas / mais de 30 abertas. Não acende com o corte de 50 por etapa nem de 200 no total (esses só
+   * acendem `truncated`): aqui pode haver lead atrasado nunca lido.
+   */
+  readCapped: boolean;
 };
 
 export async function listNoTeamContactLeadsForFunnel(
@@ -113,6 +125,7 @@ export async function listNoTeamContactLeadsForFunnel(
   const picked: Doc<"leads">[] = [];
   const truncatedStageIds: Id<"stages">[] = [];
   let overflow = stagesTruncated;
+  let readCapped = stagesTruncated;
   // Restrito: uma leitura pelos índices do escopo, agrupada por etapa em memória.
   const scopedByStage = new Map<string, NoContactItem[]>();
   if (!scope.all && open.length > 0) {
@@ -126,7 +139,10 @@ export async function listNoTeamContactLeadsForFunnel(
       limit: perSource,
       report,
     });
-    if (report.capped) overflow = true;
+    if (report.capped) {
+      overflow = true;
+      readCapped = true;
+    }
     const openIds = new Set<string>(open.map((st) => st._id));
     for (const lead of rows) {
       if (!openIds.has(lead.stageId)) continue;
@@ -162,5 +178,5 @@ export async function listNoTeamContactLeadsForFunnel(
     picked.push(...items.map((it) => it.lead));
   }
   picked.sort((a, b) => a._creationTime - b._creationTime || (a._id < b._id ? -1 : 1));
-  return { leads: picked, truncated: overflow || truncatedStageIds.length > 0, truncatedStageIds };
+  return { leads: picked, truncated: overflow || truncatedStageIds.length > 0, truncatedStageIds, readCapped };
 }
