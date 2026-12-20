@@ -419,6 +419,7 @@ export function registerCampaignTools(server: McpServer, client: HnbCrmClient) {
       groupChatIds: z.array(z.string()).optional(),
       memberFilters: memberFilters.optional(),
       channelConfigId: z.string().optional().describe("Channel the campaign will use"),
+      scheduleStartAt: z.number().optional().describe("Timestamp ms of the draft's scheduled start; with filters.noContactForDays the cutoff reference becomes max(now, this)"),
     },
     { title: "Preview campaign audience", readOnlyHint: true, destructiveHint: false, openWorldHint: false },
     async (args) => {

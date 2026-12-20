@@ -75,6 +75,16 @@ describe("LeadCardView", () => {
       expect(screen.getByTestId("lead-aging")).toHaveClass("text-semantic-error");
     });
 
+    it("hoje: frases próprias, sem 'há 0 dias'", () => {
+      const now = Date.now();
+      const { rerender } = render(<LeadCardView lead={aged({ lastCustomerMessageAt: now })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByText("Cliente aguardando desde hoje")).toBeInTheDocument();
+      rerender(<LeadCardView lead={aged({ lastTeamContactAt: now })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByText("Sem resposta do cliente desde hoje")).toBeInTheDocument();
+      rerender(<LeadCardView lead={aged({ lastActivityAt: now })} prefs={{ density: "compact", fields: age }} />);
+      expect(screen.getByText("Última atividade hoje")).toBeInTheDocument();
+    });
+
     it("sem carimbos: rótulo neutro", () => {
       render(<LeadCardView lead={aged({ lastActivityAt: Date.now() - DAY })} prefs={{ density: "compact", fields: age }} />);
       expect(screen.getByText("Última atividade há 1 dia")).toBeInTheDocument();

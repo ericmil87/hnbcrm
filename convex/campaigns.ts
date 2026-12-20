@@ -1478,6 +1478,20 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
     }
     if (p.schedule !== undefined) {
       validateSchedule(p.schedule);
+      // O corte de `noContactForDays` usa `schedule.startAt` como referência e é calculado a cada lote: mudar o
+      // início com o snapshot no meio (pausada/agendada, lançada, sem `snapshotAt`) daria cortes diferentes
+      // entre os lotes antes e depois da edição.
+      const days = campaign.audience.filters?.noContactForDays;
+      if (
+        days !== undefined &&
+        campaign.startedAt !== undefined &&
+        campaign.audience.snapshotAt === undefined &&
+        p.schedule.startAt !== campaign.schedule.startAt
+      ) {
+        throw new ConvexError(
+          `Não dá para mudar o início enquanto o público com "sem contato há ${days} dias" está sendo montado; aguarde terminar ou cancele.`
+        );
+      }
       next.schedule = p.schedule;
     }
     if (p.pacing !== undefined) {

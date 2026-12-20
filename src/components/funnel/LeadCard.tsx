@@ -100,10 +100,10 @@ export function LeadCardView({
   }[agingTone(daysSinceActivity)];
   const agingText =
     lastSpeaker === "customer"
-      ? daysSinceActivity === 1 ? t`Cliente aguardando há ${daysSinceActivity} dia` : t`Cliente aguardando há ${daysSinceActivity} dias`
+      ? daysSinceActivity === 0 ? t`Cliente aguardando desde hoje` : daysSinceActivity === 1 ? t`Cliente aguardando há ${daysSinceActivity} dia` : t`Cliente aguardando há ${daysSinceActivity} dias`
       : lastSpeaker === "team"
-        ? daysSinceActivity === 1 ? t`Sem resposta do cliente há ${daysSinceActivity} dia` : t`Sem resposta do cliente há ${daysSinceActivity} dias`
-        : daysSinceActivity === 1 ? t`Última atividade há ${daysSinceActivity} dia` : t`Última atividade há ${daysSinceActivity} dias`;
+        ? daysSinceActivity === 0 ? t`Sem resposta do cliente desde hoje` : daysSinceActivity === 1 ? t`Sem resposta do cliente há ${daysSinceActivity} dia` : t`Sem resposta do cliente há ${daysSinceActivity} dias`
+        : daysSinceActivity === 0 ? t`Última atividade hoje` : daysSinceActivity === 1 ? t`Última atividade há ${daysSinceActivity} dia` : t`Última atividade há ${daysSinceActivity} dias`;
   const AgingIcon = lastSpeaker === "customer" ? MessageCircleReply : lastSpeaker === "team" ? Send : Clock;
 
   const compact = prefs.density === "compact";
@@ -128,7 +128,7 @@ export function LeadCardView({
   const stripe = <div className={cn("absolute left-0 top-0 bottom-0 w-1 rounded-l-card", priorityColor)} />;
 
   const age = show("age") && (
-    <Tooltip content={agingText}>
+    <Tooltip content={agingText} wrapperClassName="shrink-0">
       <div className={cn("flex shrink-0 items-center gap-1 text-caption font-medium", agingColor)} data-testid="lead-aging">
         <AgingIcon size={12} aria-hidden="true" />
         <span className="tabular-nums" aria-hidden="true">{agingLabel}</span>

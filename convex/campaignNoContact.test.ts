@@ -217,3 +217,47 @@ describe("noContactForDays: limites 1..365", () => {
     ).resolves.toBeDefined();
   });
 });
+
+describe("noContactForDays: início agendado não muda com o snapshot em andamento", () => {
+  test("pausada no meio do snapshot: mudar startAt é recusado; outras edições passam; sem o filtro passa", async () => {
+    const t = trackT(convexTest(schema, modules));
+    const seed = await seedOrg(t);
+    await seedProfiles(t, seed);
+    const me = asUser(t, seed.adminUserId);
+    const campaignId = await launch(t, seed, { noContactForDays: 7 }, NOW + 5 * DAY);
+    await me.mutation(api.campaigns.pauseCampaign, { campaignId });
+    const paused = (await t.run((ctx) => ctx.db.get(campaignId)))!;
+    expect(paused.status).toBe("paused");
+    expect(paused.audience.snapshotAt).toBeUndefined();
+
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId, patch: { schedule: schedule(NOW + 9 * DAY) } })
+    ).rejects.toThrow(/sem contato há 7 dias/);
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId, patch: { schedule: schedule(undefined) } })
+    ).rejects.toThrow(/sem contato há 7 dias/);
+    // Mesmo início (só a janela muda) e outras edições passam.
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId, patch: { schedule: { ...schedule(NOW + 5 * DAY), windowStartHour: 8 } } })
+    ).resolves.toBeNull();
+    await expect(me.mutation(api.campaigns.updateCampaign, { campaignId, patch: { safeMode: true } })).resolves.toBeNull();
+    expect((await t.run((ctx) => ctx.db.get(campaignId)))!.schedule.startAt).toBe(NOW + 5 * DAY);
+
+    // Sem o filtro, mudar o início continua permitido.
+    const plain = await launch(t, seed, {}, NOW + 5 * DAY);
+    await me.mutation(api.campaigns.pauseCampaign, { campaignId: plain });
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId: plain, patch: { schedule: schedule(NOW + 9 * DAY) } })
+    ).resolves.toBeNull();
+
+    // Rascunho com o filtro: ainda não lançou, pode mudar.
+    const draft = await me.mutation(api.campaigns.createCampaign, {
+      organizationId: seed.organizationId, name: "Rascunho", channelConfigId: seed.bridgeConfigId,
+      content: { kind: "text", variants: [{ text: "a" }] },
+      audience: { source: "segment", filters: { noContactForDays: 7 } }, schedule: schedule(NOW + DAY),
+    });
+    await expect(
+      me.mutation(api.campaigns.updateCampaign, { campaignId: draft, patch: { schedule: schedule(NOW + 2 * DAY) } })
+    ).resolves.toBeNull();
+  });
+});
