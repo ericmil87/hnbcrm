@@ -62,12 +62,12 @@ export function NoContactFilterField({ value, onValueChange, label, ariaLabel, r
   const standalone = !label;
   const options = useMemo<SelectOption[]>(
     () => [
-      { value: "all", label: standalone ? t`Sem contato: qualquer prazo` : t`Qualquer prazo` },
+      { value: "all", label: standalone ? t`Sem contato nosso: todos` : t`Qualquer prazo` },
       ...NO_CONTACT_PRESET_DAYS.map((n) => ({
         value: String(n),
-        label: standalone ? t`Sem contato há ${n}+ dias` : t`Há ${n} dias ou mais`,
+        label: standalone ? t`Sem contato nosso há ${n}+ dias` : t`Há ${n} dias ou mais`,
       })),
-      { value: CUSTOM, label: standalone ? t`Sem contato: outro prazo…` : t`Outro prazo…` },
+      { value: CUSTOM, label: standalone ? t`Sem contato nosso: outro…` : t`Outro prazo…` },
     ],
     [standalone]
   );

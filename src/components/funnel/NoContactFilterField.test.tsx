@@ -38,12 +38,12 @@ describe("NoContactFilterField", () => {
     const select = screen.getByLabelText("Filtrar por sem contato nosso");
     const labels = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
     expect(labels).toEqual([
-      "Sem contato: qualquer prazo",
-      "Sem contato há 3+ dias",
-      "Sem contato há 7+ dias",
-      "Sem contato há 15+ dias",
-      "Sem contato há 30+ dias",
-      "Sem contato: outro prazo…",
+      "Sem contato nosso: todos",
+      "Sem contato nosso há 3+ dias",
+      "Sem contato nosso há 7+ dias",
+      "Sem contato nosso há 15+ dias",
+      "Sem contato nosso há 30+ dias",
+      "Sem contato nosso: outro…",
     ]);
   });
 

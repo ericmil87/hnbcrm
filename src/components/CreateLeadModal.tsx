@@ -174,7 +174,7 @@ export function CreateLeadModal({ organizationId, boardId, onClose }: CreateLead
                   : "bg-surface-raised text-text-secondary border-2 border-border hover:border-border-strong"
               )}
             >
-              <Trans>Sem contato</Trans>
+              <Trans>Sem contato vinculado</Trans>
             </button>
             <button
               type="button"

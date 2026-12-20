@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   PIPELINE_REFRESH_MS,
   formatCappedCount,
+  statCardStacked,
   statGridClass,
   statLastCardClass,
   localDayBounds,
@@ -65,5 +66,20 @@ describe("statLastCardClass", () => {
   it("só com 5 cartões o último ocupa 2 colunas (celular e md) e volta a 1 no xl", () => {
     expect(statLastCardClass(5)).toBe("col-span-2 xl:col-span-1");
     expect(statLastCardClass(4)).toBeUndefined();
+  });
+});
+
+describe("statCardStacked", () => {
+  it("3 cartões (1 coluna no celular): nunca empilha", () => {
+    expect(statCardStacked(3, false)).toBe(false);
+    expect(statCardStacked(3, true)).toBe(false);
+  });
+  it("4 cartões (2x2): todos empilham, inclusive o último", () => {
+    expect(statCardStacked(4, false)).toBe(true);
+    expect(statCardStacked(4, true)).toBe(true);
+  });
+  it("5 cartões: empilham os de 2 colunas; o último ocupa a linha toda e fica lado a lado", () => {
+    expect(statCardStacked(5, false)).toBe(true);
+    expect(statCardStacked(5, true)).toBe(false);
   });
 });

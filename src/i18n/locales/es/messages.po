@@ -34587,15 +34587,10 @@ msgstr "Sin conexión con el servidor. Revisa tu internet e inténtalo de nuevo.
 msgid "Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta."
 msgstr "Sin conexión con el servidor. Revisa tu internet e inténtalo de nuevo. O elige abajo si ya tienes cuenta."
 
-#: src/components/CreateLeadModal.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/HandoffQueue.tsx
 msgid "Sem contato"
 msgstr "Sin contacto"
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "Sem contato há {n}+ dias"
-msgstr "Sin contacto hace {n}+ días"
 
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Sem contato há pelo menos"
@@ -34614,6 +34609,10 @@ msgid "Sem contato nosso há {days} dias"
 msgstr "Sin contacto nuestro hace {days} días"
 
 #: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há {n}+ dias"
+msgstr "Sin contacto nuestro: {n}+ días"
+
+#: src/components/funnel/NoContactFilterField.tsx
 msgid "Sem contato nosso há 1 dia"
 msgstr "Sin contacto nuestro hace 1 día"
 
@@ -34621,22 +34620,23 @@ msgstr "Sin contacto nuestro hace 1 día"
 msgid "Sem contato nosso há menos de 1 dia"
 msgstr "Sin contacto nuestro hace menos de 1 día"
 
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso: outro…"
+msgstr "Sin contacto nuestro: otro…"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso: todos"
+msgstr "Sin contacto nuestro: todos"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "sem contato vinculado"
 msgstr "sin contacto vinculado"
 
+#: src/components/CreateLeadModal.tsx
 #: src/components/funnel/LeadCard.tsx
 #: src/components/funnel/LeadCard.tsx
 msgid "Sem contato vinculado"
 msgstr "Sin contacto vinculado"
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "Sem contato: outro prazo…"
-msgstr "Sin contacto: otro plazo…"
-
-#: src/components/funnel/NoContactFilterField.tsx
-msgid "Sem contato: qualquer prazo"
-msgstr "Sin contacto: cualquier plazo"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"

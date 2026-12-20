@@ -48,6 +48,16 @@ export function statLastCardClass(cardCount: number): string | undefined {
   return cardCount >= 5 ? "col-span-2 xl:col-span-1" : undefined;
 }
 
+/**
+ * No celular (abaixo do `sm`), cartão em grade de 2 colunas (4 ou 5 cartões) põe o ícone acima do texto:
+ * lado a lado, rótulo e valor não cabem em ~160 px. Cartão que ocupa a linha toda (1 coluna, ou o último
+ * de 5 com `col-span-2`) segue lado a lado.
+ */
+export function statCardStacked(cardCount: number, isLast: boolean): boolean {
+  if (cardCount <= 3) return false;
+  return !(isLast && statLastCardClass(cardCount) !== undefined);
+}
+
 /** Começo e fim do dia local de `now` (o cartão de tarefas conta "de hoje" no fuso do aparelho). */
 export function localDayBounds(now: number): { dayStart: number; dayEnd: number } {
   const start = new Date(now);
