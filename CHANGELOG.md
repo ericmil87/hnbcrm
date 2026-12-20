@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Acabamento das telas de "sem contato"
+
+- **Funil no computador:** o filtro novo agora diz o que filtra ("Sem contato nosso há 7+ dias"), em vez de só "Qualquer prazo".
+- **Sem confusão de nomes:** lead sem contato cadastrado aparece como "Sem contato vinculado" no cartão do funil, no resumo do público da campanha e ao criar um lead, para não confundir com "sem contato há N dias".
+- **Celular:** no público da campanha, o número de dias e a palavra "dias" ficam juntos; no painel, os cartões de números mostram o nome e o valor inteiros.
+
 ### API e MCP: filtro "sem contato nosso há N dias" nos leads
 
 - API: `GET /api/v1/leads?noTeamContactForDays=N` (1 a 365) lista os leads ativos de etapas abertas sem mensagem da equipe (pessoa ou IA) há pelo menos N dias, incluindo clientes que escreveram e nunca foram respondidos. Exige `boardId` ou `stageId`, devolve uma única página com teto (50 por etapa, 200 no total; `truncated` avisa o corte; `readCapped` avisa que a leitura em si não cobriu tudo, no caso de corretor com carteira muito grande ou funil com mais de 30 etapas abertas) e não combina com `cursor`, `updatedSince`, `assignedTo` nem `contactId`.

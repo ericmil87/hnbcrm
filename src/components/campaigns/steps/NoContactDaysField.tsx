@@ -44,30 +44,32 @@ export function NoContactDaysField({
           }}
           label={tr`Sem contato há pelo menos`}
         />
-        <input
-          type="text"
-          inputMode="numeric"
-          pattern="[0-9]*"
-          maxLength={3}
-          disabled={value === undefined}
-          value={text}
-          onChange={(e) => {
-            setText(e.target.value);
-            const n = parseNoContactDays(e.target.value);
-            if (n !== null) onChange(n);
-          }}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") {
-              e.preventDefault();
-              commit();
-            }
-          }}
-          className="h-11 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary disabled:opacity-50 tabular-nums"
-          aria-label={tr`Dias sem contato`}
-          aria-describedby={helpId}
-        />
-        <span className="text-sm text-text-secondary"><Trans>dias</Trans></span>
+        <span className="inline-flex items-center gap-2 whitespace-nowrap">
+          <input
+            type="text"
+            inputMode="numeric"
+            pattern="[0-9]*"
+            maxLength={3}
+            disabled={value === undefined}
+            value={text}
+            onChange={(e) => {
+              setText(e.target.value);
+              const n = parseNoContactDays(e.target.value);
+              if (n !== null) onChange(n);
+            }}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                commit();
+              }
+            }}
+            className="h-11 w-20 rounded-lg border border-border bg-surface-raised px-2 text-base md:text-sm text-text-primary disabled:opacity-50 tabular-nums"
+            aria-label={tr`Dias sem contato`}
+            aria-describedby={helpId}
+          />
+          <span className="text-sm text-text-secondary"><Trans>dias</Trans></span>
+        </span>
       </div>
       <p id={helpId} className="text-xs text-text-muted">
         <Trans>Conta a última mensagem do cliente ou da equipe. Conferido no lançamento.</Trans>

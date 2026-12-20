@@ -175,7 +175,7 @@ export function LeadCardView({
                   {lead.contact?.company && ` • ${lead.contact.company}`}
                 </span>
               ) : (
-                <span className="min-w-0 flex-1 truncate text-caption italic text-text-muted"><Trans>Sem contato</Trans></span>
+                <span className="min-w-0 flex-1 truncate text-caption italic text-text-muted"><Trans>Sem contato vinculado</Trans></span>
               ))}
             {!show("contact") && <span className="flex-1" />}
             {show("value") && lead.value > 0 && (
@@ -226,7 +226,7 @@ export function LeadCardView({
             {lead.contact.company && ` • ${lead.contact.company}`}
           </p>
         ) : (
-          <p className="text-xs text-text-muted mb-2 pl-2 italic"><Trans>Sem contato</Trans></p>
+          <p className="text-xs text-text-muted mb-2 pl-2 italic"><Trans>Sem contato vinculado</Trans></p>
         ))}
 
       {lastMessageEl}

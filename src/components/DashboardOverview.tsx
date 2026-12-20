@@ -42,7 +42,7 @@ import {
   Clock,
 } from "lucide-react";
 import { formatCount, formatDueRelative, formatMoney, formatRelative } from "@/lib/format";
-import { formatCappedCount, localDayBounds, pipelineTotals, statGridClass, statLastCardClass } from "@/lib/dashboardOverview";
+import { formatCappedCount, localDayBounds, pipelineTotals, statCardStacked, statGridClass, statLastCardClass } from "@/lib/dashboardOverview";
 import { noContactCountLabel } from "@/lib/noContactAttention";
 import { useNoContactAttention } from "@/hooks/useNoContactAttention";
 import { DASHBOARD_LEAD_CAP } from "../../convex/lib/dashboardOverview";
@@ -109,12 +109,14 @@ export function DashboardOverview() {
       {/* Os cartões opcionais (Requer atenção, Sem contato) mudam a conta: a grade não deixa casa vazia. */}
       <div className={cn("grid gap-3 md:gap-4", statGridClass(statCount))}>
         <StatCard
+          stacked={statCardStacked(statCount, false)}
           icon={DollarSign}
           label={t`Valor do funil`}
           value={totals ? formatMoney(totals.openValue, "BRL", { compact: true }) + (totals.capped ? "+" : "") : null}
           colorClass="bg-semantic-success/10 text-semantic-success"
         />
         <StatCard
+          stacked={statCardStacked(statCount, false)}
           icon={Target}
           label={t`Leads ativos`}
           value={totals ? formatCappedCount(totals.openLeads, totals.capped) : null}
@@ -122,6 +124,7 @@ export function DashboardOverview() {
         />
         {canSeeAttention && (
           <StatCard
+            stacked={statCardStacked(statCount, false)}
             icon={ArrowRightLeft}
             label={VOCAB.attention.title}
             value={pendingAttention === undefined ? null : formatCount(pendingAttention)}
@@ -130,6 +133,7 @@ export function DashboardOverview() {
         )}
         {canSeeNoContact && (
           <StatCard
+            stacked={statCardStacked(statCount, false)}
             icon={Clock}
             label={t`Sem contato`}
             value={noContactClockInvalid ? "—" : noContact === undefined ? null : noContactCountLabel(noContact.total, noContact.totalTruncated)}
@@ -138,6 +142,7 @@ export function DashboardOverview() {
           />
         )}
         <StatCard
+          stacked={statCardStacked(statCount, true)}
           icon={Users}
           label={t`Membros da equipe`}
           value={formatCount(header.teamMemberCount)}
@@ -508,21 +513,24 @@ interface StatCardProps {
   /** Rota de destino: o cartão inteiro vira link. */
   to?: string;
   className?: string;
+  /** Celular em grade de 2 colunas: ícone acima do texto (`statCardStacked`). */
+  stacked?: boolean;
 }
 
-function StatCard({ icon: Icon, label, value, colorClass, to, className }: StatCardProps) {
+function StatCard({ icon: Icon, label, value, colorClass, to, className, stacked = false }: StatCardProps) {
   const card = (
     <Card variant={to ? "interactive" : "default"} className={cn(to && "h-full", !to && className)}>
-      <div className="flex items-start gap-3">
+      {/* Celular em 2 colunas (`stacked`): ícone acima do texto, para o rótulo e o valor caberem inteiros. */}
+      <div className={stacked ? "flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3" : "flex items-start gap-3"}>
         <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0", colorClass)}>
           <Icon size={18} aria-hidden="true" />
         </div>
         <div className="flex-1 min-w-0">
           <p className="text-sm text-text-secondary truncate">{label}</p>
           {value === null ? (
-            <Skeleton className="h-8 w-16 mt-0.5" />
+            <Skeleton className={cn("w-16 mt-0.5", stacked ? "h-7 sm:h-8" : "h-8")} />
           ) : (
-            <p className="text-2xl font-bold tabular-nums text-text-primary">{value}</p>
+            <p className={cn("font-bold tabular-nums text-text-primary", stacked ? "text-xl sm:text-2xl" : "text-2xl")}>{value}</p>
           )}
         </div>
       </div>

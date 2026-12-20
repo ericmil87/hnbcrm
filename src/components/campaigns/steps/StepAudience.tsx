@@ -52,8 +52,8 @@ const GROUP_SOURCE_TABS: { id: AudienceSource; label: string; icon: React.Elemen
   { id: "group_members", label: tr`Membros de grupos`, icon: UserRoundSearch, hint: tr`Privado, 1 a 1, para os participantes` },
 ]);
 
-const EXCLUSION_LABELS: Record<string, string> = defineCopy(() => ({
-  no_contact: tr`sem contato`,
+export const EXCLUSION_LABELS: Record<string, string> = defineCopy(() => ({
+  no_contact: tr`sem contato vinculado`,
   non_customer: tr`fora por não serem clientes`,
   no_phone: tr`sem telefone`,
   invalid_phone: tr`telefone inválido`,

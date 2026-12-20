@@ -51,9 +51,10 @@ describe("LeadCardView", () => {
     expect(screen.getByTestId("lead-last-message")).toHaveTextContent("Você: Enviei agora");
   });
 
-  it("lead sem contato mostra o aviso", () => {
+  it("lead sem contato mostra o aviso (sem confundir com o \"sem contato há N dias\")", () => {
     render(<LeadCardView lead={{ ...lead, contact: null }} prefs={comfortable} />);
-    expect(screen.getByText("Sem contato")).toBeInTheDocument();
+    expect(screen.getByText("Sem contato vinculado")).toBeInTheDocument();
+    expect(screen.queryByText("Sem contato")).not.toBeInTheDocument();
   });
 
   describe("idade do último contato", () => {

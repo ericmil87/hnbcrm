@@ -34587,14 +34587,7 @@ msgstr "Sem conexão com o servidor. Confira sua internet e tente de novo."
 msgid "Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta."
 msgstr "Sem conexão com o servidor. Confira sua internet e tente de novo. Ou escolha abaixo se já tem conta."
 
-#: src/components/campaigns/steps/StepAudience.tsx
-msgid "sem contato"
-msgstr "sem contato"
-
-#: src/components/CreateLeadModal.tsx
 #: src/components/DashboardOverview.tsx
-#: src/components/funnel/LeadCard.tsx
-#: src/components/funnel/LeadCard.tsx
 #: src/components/HandoffQueue.tsx
 msgid "Sem contato"
 msgstr "Sem contato"
@@ -34616,12 +34609,34 @@ msgid "Sem contato nosso há {days} dias"
 msgstr "Sem contato nosso há {days} dias"
 
 #: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso há {n}+ dias"
+msgstr "Sem contato nosso há {n}+ dias"
+
+#: src/components/funnel/NoContactFilterField.tsx
 msgid "Sem contato nosso há 1 dia"
 msgstr "Sem contato nosso há 1 dia"
 
 #: src/lib/noContactAttention.ts
 msgid "Sem contato nosso há menos de 1 dia"
 msgstr "Sem contato nosso há menos de 1 dia"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso: outro…"
+msgstr "Sem contato nosso: outro…"
+
+#: src/components/funnel/NoContactFilterField.tsx
+msgid "Sem contato nosso: todos"
+msgstr "Sem contato nosso: todos"
+
+#: src/components/campaigns/steps/StepAudience.tsx
+msgid "sem contato vinculado"
+msgstr "sem contato vinculado"
+
+#: src/components/CreateLeadModal.tsx
+#: src/components/funnel/LeadCard.tsx
+#: src/components/funnel/LeadCard.tsx
+msgid "Sem contato vinculado"
+msgstr "Sem contato vinculado"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"

@@ -58,13 +58,18 @@ export function NoContactFilterField({ value, onValueChange, label, ariaLabel, r
     setText("");
   }, [resetSignal]);
 
+  // Sem rótulo visível (barra do desktop), cada opção diz o que filtra, como "Todas prioridades".
+  const standalone = !label;
   const options = useMemo<SelectOption[]>(
     () => [
-      { value: "all", label: t`Qualquer prazo` },
-      ...NO_CONTACT_PRESET_DAYS.map((n) => ({ value: String(n), label: t`Há ${n} dias ou mais` })),
-      { value: CUSTOM, label: t`Outro prazo…` },
+      { value: "all", label: standalone ? t`Sem contato nosso: todos` : t`Qualquer prazo` },
+      ...NO_CONTACT_PRESET_DAYS.map((n) => ({
+        value: String(n),
+        label: standalone ? t`Sem contato nosso há ${n}+ dias` : t`Há ${n} dias ou mais`,
+      })),
+      { value: CUSTOM, label: standalone ? t`Sem contato nosso: outro…` : t`Outro prazo…` },
     ],
-    []
+    [standalone]
   );
   const selectValue = custom ? CUSTOM : days === null ? "all" : String(days);
 

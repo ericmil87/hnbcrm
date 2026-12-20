@@ -33,6 +33,26 @@ describe("NoContactFilterField", () => {
     expect(onValueChange).toHaveBeenCalledWith("45");
   });
 
+  it("sem rótulo visível (barra do desktop), cada opção diz que é o filtro de sem contato", () => {
+    render(<NoContactFilterField value="all" onValueChange={vi.fn()} ariaLabel="Filtrar por sem contato nosso" />);
+    const select = screen.getByLabelText("Filtrar por sem contato nosso");
+    const labels = Array.from(select.querySelectorAll("option")).map((o) => o.textContent);
+    expect(labels).toEqual([
+      "Sem contato nosso: todos",
+      "Sem contato nosso há 3+ dias",
+      "Sem contato nosso há 7+ dias",
+      "Sem contato nosso há 15+ dias",
+      "Sem contato nosso há 30+ dias",
+      "Sem contato nosso: outro…",
+    ]);
+  });
+
+  it("com rótulo visível (folha do celular), as opções ficam curtas", () => {
+    render(<NoContactFilterField value="all" onValueChange={vi.fn()} label="Sem contato nosso" />);
+    const select = screen.getByLabelText("Sem contato nosso");
+    expect(select.querySelector("option")?.textContent).toBe("Qualquer prazo");
+  });
+
   it("valor fora dos atalhos aparece como prazo livre já preenchido", () => {
     render(<NoContactFilterField value="45" onValueChange={vi.fn()} label="Sem contato nosso" />);
     expect(screen.getByLabelText("Dias sem contato nosso")).toHaveValue("45");
