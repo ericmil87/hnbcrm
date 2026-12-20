@@ -3627,7 +3627,8 @@ const OPENAPI_BASE = `{
           "color": { "type": "string", "description": "Cor de exibição" },
           "order": { "type": "integer", "description": "Ordem de exibição" },
           "isClosedWon": { "type": "boolean", "description": "Marca como estágio de ganho" },
-          "isClosedLost": { "type": "boolean", "description": "Marca como estágio de perda" }
+          "isClosedLost": { "type": "boolean", "description": "Marca como estágio de perda" },
+          "attentionAfterDays": { "type": "integer", "minimum": 1, "maximum": 365, "description": "Aviso 'sem contato nosso há X dias' (Requer atenção › Sem contato). Ausente = desligado. Ignorado em etapas de ganho/perda. Somente leitura pela API (configurado no app)." }
         }
       },
       "TeamMember": {

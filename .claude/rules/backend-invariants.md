@@ -50,6 +50,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | Third-party URL fetch (agenda, flyer, onboarding, outbound webhooks) | `safeFetch` (`lib/safeFetchNode.ts`); PDF text via `extractPdfText` | `safeFetchPort.test.ts` |
 | Voice reply | `planVoiceReply` + `internalSynthesizeVoiceNote`; ogg/opus only `lib/voiceNoteConvert.ts`; failure falls back to text | `voiceNoteConvertPort.test.ts` |
 | Lead contact stamps (`lastCustomerMessageAt`, `lastHumanMessageAt`, `lastAiMessageAt`, `lastTeamContactAt`, `lastAutomatedMessageAt`) | only `lib/leadContact.ts` (`leadContactPatch`/`stampLeadContact`, Math.max); `applyOutboundMessageSideEffects` requires `contact`; every `insert("messages"` carries a `// leadContact: <customer|actor|automated|device|via-applyOutbound|none (reason)>` comment right above it and stamps accordingly | `leadContactPort.test.ts` |
+| "Sem contato nosso há X dias" (reading the stamps per stage) | `listNoTeamContactLeadsForStage` / `classifyNoContact` (`lib/noContactLeads.ts`); never a new range on `lastTeamContactAt` elsewhere; config `stages.attentionAfterDays` only via `boards.updateStage` | `attentionNoContact.test.ts` |
 | Onboarding funnel | `applyFunnelTemplate` (`onboarding.ts`; never deletes a board that has leads, never touches `leadSources`); UI/wizard boards via `createBoardWithStagesCore` (`lib/boardOps.ts`) | `onboardingV2.test.ts` |
 
 ## Gates and untrusted input

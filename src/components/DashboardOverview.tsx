@@ -39,9 +39,12 @@ import {
   BarChart3,
   RefreshCw,
   ListChecks,
+  Clock,
 } from "lucide-react";
 import { formatCount, formatDueRelative, formatMoney, formatRelative } from "@/lib/format";
-import { formatCappedCount, localDayBounds, pipelineTotals } from "@/lib/dashboardOverview";
+import { formatCappedCount, localDayBounds, pipelineTotals, statGridClass, statLastCardClass } from "@/lib/dashboardOverview";
+import { noContactCountLabel } from "@/lib/noContactAttention";
+import { useNoContactAttention } from "@/hooks/useNoContactAttention";
 import { DASHBOARD_LEAD_CAP } from "../../convex/lib/dashboardOverview";
 import { track } from "@/lib/analytics";
 import { t } from "@lingui/core/macro";
@@ -70,6 +73,9 @@ export function DashboardOverview() {
   // "Requer atenção": mesma regra e mesma assinatura do contador do menu (o cliente deduplica).
   const canSeeAttention = can("inbox", "view_own");
   const pendingAttention = useQuery(api.handoffs.getPendingHandoffCount, canSeeAttention ? { organizationId } : "skip");
+  // "Sem contato": lista de leads (permissão de leads), mesma assinatura da página Requer atenção.
+  const canSeeNoContact = can("leads", "view_own");
+  const { data: noContact, clockInvalid: noContactClockInvalid } = useNoContactAttention(organizationId, canSeeNoContact);
   const pipeline = usePipelineSnapshot(organizationId);
   // Atalho de Relatórios — só com o módulo opcional ligado.
   const { modules } = useOrgModules(organizationId);
@@ -79,6 +85,7 @@ export function DashboardOverview() {
     return <LoadingSkeleton />;
   }
 
+  const statCount = 3 + (canSeeAttention ? 1 : 0) + (canSeeNoContact ? 1 : 0);
   const totals = pipeline.data ? pipelineTotals(pipeline.data) : null;
   const firstName = currentMember.name.split(" ")[0];
   const orgName = header.organizationName;
@@ -99,8 +106,8 @@ export function DashboardOverview() {
 
       {canConfigure && <OnboardingChecklist organizationId={organizationId} />}
 
-      {/* Sem "Requer atenção" (sem inbox:view_own) são 3 cartões: a grade não deixa casa vazia. */}
-      <div className={cn("grid gap-3 md:gap-4", canSeeAttention ? "grid-cols-2 md:grid-cols-4" : "grid-cols-1 sm:grid-cols-3")}>
+      {/* Os cartões opcionais (Requer atenção, Sem contato) mudam a conta: a grade não deixa casa vazia. */}
+      <div className={cn("grid gap-3 md:gap-4", statGridClass(statCount))}>
         <StatCard
           icon={DollarSign}
           label={t`Valor do funil`}
@@ -121,11 +128,21 @@ export function DashboardOverview() {
             colorClass="bg-semantic-warning/10 text-semantic-warning"
           />
         )}
+        {canSeeNoContact && (
+          <StatCard
+            icon={Clock}
+            label={t`Sem contato`}
+            value={noContactClockInvalid ? "—" : noContact === undefined ? null : noContactCountLabel(noContact.total, noContact.totalTruncated)}
+            colorClass="bg-semantic-info/10 text-semantic-info"
+            to={`${TAB_ROUTES.handoffs}?aba=sem-contato`}
+          />
+        )}
         <StatCard
           icon={Users}
           label={t`Membros da equipe`}
           value={formatCount(header.teamMemberCount)}
           colorClass="bg-semantic-info/10 text-semantic-info"
+          className={statLastCardClass(statCount)}
         />
       </div>
 
@@ -488,11 +505,14 @@ interface StatCardProps {
   /** `null` = carregando. */
   value: string | null;
   colorClass: string;
+  /** Rota de destino: o cartão inteiro vira link. */
+  to?: string;
+  className?: string;
 }
 
-function StatCard({ icon: Icon, label, value, colorClass }: StatCardProps) {
-  return (
-    <Card>
+function StatCard({ icon: Icon, label, value, colorClass, to, className }: StatCardProps) {
+  const card = (
+    <Card variant={to ? "interactive" : "default"} className={cn(to && "h-full", !to && className)}>
       <div className="flex items-start gap-3">
         <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0", colorClass)}>
           <Icon size={18} aria-hidden="true" />
@@ -507,6 +527,15 @@ function StatCard({ icon: Icon, label, value, colorClass }: StatCardProps) {
         </div>
       </div>
     </Card>
+  );
+  if (!to) return card;
+  return (
+    <Link
+      to={to}
+      className={cn("block min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base", className)}
+    >
+      {card}
+    </Link>
   );
 }
 

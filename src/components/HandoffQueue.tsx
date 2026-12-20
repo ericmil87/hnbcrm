@@ -14,6 +14,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Spinner } from "@/components/ui/Spinner";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { TabPanel, Tabs } from "@/components/ui/Tabs";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { VOCAB } from "@/lib/vocab";
 import { useOpenEntityParam } from "@/hooks/useOpenEntityParam";
@@ -24,7 +25,18 @@ import { AttentionListItem } from "@/components/handoffs/AttentionListItem";
 import { useCloseGoneHandoff } from "@/components/handoffs/useCloseGoneHandoff";
 import { AssumeFromPushDialog } from "@/components/handoffs/AssumeFromPushDialog";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useSearchParamState } from "@/hooks/useSearchParamState";
+import { useNoContactAttention } from "@/hooks/useNoContactAttention";
+import { NoContactTabContent } from "@/components/handoffs/NoContactPanel";
+import { enumParam } from "@/lib/searchParamState";
+import {
+  ATTENTION_TABS,
+  noContactCountLabel,
+  resolveAttentionTab,
+  type AttentionTab,
+} from "@/lib/noContactAttention";
 import { attentionSummaryLine, pendingCountLabel } from "@/lib/attentionList";
+import { formatCount } from "@/lib/format";
 import {
   parseAttentionDensity,
   readAttentionDensity,
@@ -37,11 +49,14 @@ import { track } from "@/lib/analytics";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
+// `?aba=sem-contato`; "pedidos" é o padrão e não vai para a URL.
+const attentionTabParam = enumParam<AttentionTab>(ATTENTION_TABS, "pedidos");
+
 export function HandoffQueue() {
   usePageTitle(VOCAB.attention.title);
   const { organizationId } = useOutletContext<AppOutletContext>();
   const navigate = useNavigate();
-  const { can } = usePermissions(organizationId);
+  const { can, role } = usePermissions(organizationId);
   // Celular: lista de duas linhas estilo Conversas, sem densidade nem dica;
   // o título já está no cabeçalho do AppShell.
   const isMobile = useMediaQuery("(max-width: 767px)");
@@ -64,6 +79,16 @@ export function HandoffQueue() {
     api.handoffs.getHandoffs,
     canView ? { organizationId, status: "pending" } : "skip"
   );
+
+  // Aba "Sem contato": a permissão é a de leads (a lista é de leads, com a carteira de cada
+  // membro aplicada no servidor), não a da caixa de entrada. A página abre para quem tem uma
+  // das duas e cada aba só aparece para quem tem a sua; ninguém ganha pedido de ajuda por isso.
+  const canNoContact = can("leads", "view_own");
+  const { data: noContact, now: noContactNow, clockInvalid } = useNoContactAttention(organizationId, canNoContact);
+  const canEditStages = role === "admin" || role === "manager";
+  const tabParam = useSearchParamState("aba", attentionTabParam);
+  const activeTab = resolveAttentionTab({ canHandoffs: canView, canNoContact, param: tabParam.value });
+  const hasTabs = canView && canNoContact;
 
   const acceptHandoff = useMutation(api.handoffs.acceptHandoff);
   const rejectHandoff = useMutation(api.handoffs.rejectHandoff);
@@ -99,7 +124,7 @@ export function HandoffQueue() {
   // na fila (resolvido por outra pessoa, inválido ou de outra org) fecha sozinho.
   useCloseGoneHandoff({ handoffId: peekHandoffId, handoffs, acao: acaoParam, close: closePeek });
 
-  if (!can("inbox", "view_own")) {
+  if (!canView && !canNoContact) {
     return (
       <div className="flex flex-col items-center justify-center gap-3 py-20">
         <p className="text-text-secondary text-sm"><Trans>Você não tem permissão para ver o que requer atenção.</Trans></p>
@@ -184,7 +209,7 @@ export function HandoffQueue() {
     }
   };
 
-  if (!handoffs) {
+  if (activeTab === "pedidos" && !handoffs) {
     return (
       <div className="flex justify-center items-center h-64">
         <Spinner size="lg" />
@@ -192,7 +217,7 @@ export function HandoffQueue() {
     );
   }
 
-  const peekHandoff = peekHandoffId
+  const peekHandoff = peekHandoffId && handoffs
     ? (handoffs.find((h: PeekHandoff) => h._id === peekHandoffId) as PeekHandoff | undefined)
     : undefined;
 
@@ -207,6 +232,123 @@ export function HandoffQueue() {
     />
   ) : null;
 
+  const noContactLabel = noContact ? noContactCountLabel(noContact.total, noContact.totalTruncated) : undefined;
+  const tabsBar = hasTabs ? (
+    <Tabs
+      ariaLabel={t`Listas do Requer atenção`}
+      idPrefix="attention"
+      value={activeTab}
+      onValueChange={(id) => tabParam.set(id === "sem-contato" ? "sem-contato" : "pedidos")}
+      items={[
+        { id: "pedidos", label: t`Pedidos de ajuda`, badge: handoffs ? formatCount(handoffs.length) : undefined },
+        { id: "sem-contato", label: t`Sem contato`, badge: noContactLabel },
+      ]}
+    />
+  ) : null;
+  const inPanel = (node: React.ReactNode) =>
+    hasTabs ? (
+      <TabPanel id={activeTab} idPrefix="attention" className="pt-4">
+        {node}
+      </TabPanel>
+    ) : (
+      node
+    );
+  const noContactView = (
+    <NoContactTabContent
+      clockInvalid={clockInvalid}
+      data={noContact}
+      now={noContactNow}
+      canEditStages={canEditStages}
+      onOpenLead={(leadId) => navigate(`${TAB_ROUTES.board}?lead=${leadId}`)}
+      onGoToFunnel={() => navigate(TAB_ROUTES.board)}
+    />
+  );
+
+  // Conteúdo da aba "Pedidos de ajuda" (só existe com a lista carregada).
+  const pedidosMobile = handoffs ? (
+    <>
+      {handoffs.length === 0 ? (
+        <EmptyState
+          icon={CheckCircle2}
+          title={VOCAB.attention.emptyTitle}
+          description={VOCAB.attention.emptyHint}
+        />
+      ) : (
+        <>
+          <p className="-mt-1 pb-2 text-caption text-text-muted tabular-nums">
+            {attentionSummaryLine(handoffs, now)}
+          </p>
+          <ul
+            aria-label={VOCAB.attention.title}
+            className="-mx-4 divide-y divide-border-subtle border-y border-border-subtle"
+          >
+            {handoffs.map((handoff) => (
+              <AttentionListItem
+                key={handoff._id}
+                handoff={handoff as AttentionItem}
+                now={now}
+                selected={peekHandoffId === handoff._id}
+                onOpen={() => openPeek(handoff._id)}
+              />
+            ))}
+          </ul>
+        </>
+      )}
+    </>
+  ) : null;
+  const pedidosDesktop = handoffs ? (
+    <>
+      {handoffs.length === 0 ? (
+        <EmptyState
+          icon={CheckCircle2}
+          title={VOCAB.attention.emptyTitle}
+          description={VOCAB.attention.emptyHint}
+        />
+      ) : (
+        <div className={density === "compact" ? "grid min-w-0 gap-2" : "grid min-w-0 gap-6"}>
+          {handoffs.map((handoff) => (
+            <AttentionRow
+              key={handoff._id}
+              handoff={handoff as AttentionItem}
+              density={density}
+              now={now}
+              expanded={expandedIds.has(handoff._id)}
+              onToggleExpanded={() => toggleExpanded(handoff._id)}
+              onView={() => openPeek(handoff._id)}
+              onAccept={() => handleAccept(handoff._id)}
+              onToggleGiveBack={() =>
+                setReturnPopoverFor((v) => (v === handoff._id ? null : handoff._id))
+              }
+              giveBackOpen={returnPopoverFor === handoff._id}
+              renderGiveBackPopover={(anchor) => (
+                <AiInstructionPopover
+                  open={returnPopoverFor === handoff._id}
+                  anchor={anchor}
+                  title={
+                    handoff.isGroup
+                      ? t`${devolver}: o que ela precisa saber (opcional)`
+                      : t`${devolver}: responda o que ela precisa (opcional)`
+                  }
+                  placeholder={
+                    handoff.isGroup
+                      ? t`Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.`
+                      : t`Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.`
+                  }
+                  submitLabel={t`Devolver`}
+                  onSubmit={(instruction) => {
+                    setReturnPopoverFor(null);
+                    void handleReject(handoff._id, instruction, handoff.isGroup);
+                  }}
+                  onClose={() => setReturnPopoverFor(null)}
+                />
+              )}
+            />
+          ))}
+        </div>
+      )}
+    </>
+  ) : null;
+
   // A espiada fica fora dos dois layouts (mesma posição na árvore): cruzar os
   // 768 px com ela aberta não a remonta (rascunho de instrução e rolagem ficam).
   return (
@@ -216,33 +358,8 @@ export function HandoffQueue() {
         <div className="min-w-0 pb-safe">
           {/* O AppShell mostra "Requer atenção" num <p>: o <h1> fica para leitores de tela. */}
           <h1 className="sr-only">{VOCAB.attention.title}</h1>
-          {handoffs.length === 0 ? (
-            <EmptyState
-              icon={CheckCircle2}
-              title={VOCAB.attention.emptyTitle}
-              description={VOCAB.attention.emptyHint}
-            />
-          ) : (
-            <>
-              <p className="-mt-1 pb-2 text-caption text-text-muted tabular-nums">
-                {attentionSummaryLine(handoffs, now)}
-              </p>
-              <ul
-                aria-label={VOCAB.attention.title}
-                className="-mx-4 divide-y divide-border-subtle border-y border-border-subtle"
-              >
-                {handoffs.map((handoff) => (
-                  <AttentionListItem
-                    key={handoff._id}
-                    handoff={handoff as AttentionItem}
-                    now={now}
-                    selected={peekHandoffId === handoff._id}
-                    onOpen={() => openPeek(handoff._id)}
-                  />
-                ))}
-              </ul>
-            </>
-          )}
+          {tabsBar}
+          {inPanel(activeTab === "sem-contato" ? noContactView : pedidosMobile)}
         </div>
       ) : (
         <div className="min-w-0 space-y-4 pb-safe md:space-y-6">
@@ -250,75 +367,37 @@ export function HandoffQueue() {
 
           <PageHeader
             title={VOCAB.attention.title}
-            subtitle={VOCAB.attention.subtitle}
+            subtitle={
+              activeTab === "sem-contato"
+                ? t`Leads sem contato da equipe há mais tempo que o aviso da etapa`
+                : VOCAB.attention.subtitle
+            }
             badge={
-              // Um único texto: o Badge é inline-flex e engolia o espaço entre os nós.
-              <Badge variant="warning" className="tabular-nums">
-                {pendingCountLabel(handoffs.length)}
-              </Badge>
+              activeTab === "pedidos" && handoffs ? (
+                // Um único texto: o Badge é inline-flex e engolia o espaço entre os nós.
+                <Badge variant="warning" className="tabular-nums">
+                  {pendingCountLabel(handoffs.length)}
+                </Badge>
+              ) : undefined
             }
             actions={
-              <SegmentedControl
-                ariaLabel={t`Densidade da lista`}
-                size="sm"
-                value={density}
-                onValueChange={changeDensity}
-                options={[
-                  { value: "compact", label: t`Compacto` },
-                  { value: "comfortable", label: t`Completo` },
-                ]}
-              />
+              activeTab === "pedidos" ? (
+                <SegmentedControl
+                  ariaLabel={t`Densidade da lista`}
+                  size="sm"
+                  value={density}
+                  onValueChange={changeDensity}
+                  options={[
+                    { value: "compact", label: t`Compacto` },
+                    { value: "comfortable", label: t`Completo` },
+                  ]}
+                />
+              ) : undefined
             }
           />
 
-          {handoffs.length === 0 ? (
-            <EmptyState
-              icon={CheckCircle2}
-              title={VOCAB.attention.emptyTitle}
-              description={VOCAB.attention.emptyHint}
-            />
-          ) : (
-            <div className={density === "compact" ? "grid min-w-0 gap-2" : "grid min-w-0 gap-6"}>
-              {handoffs.map((handoff) => (
-                <AttentionRow
-                  key={handoff._id}
-                  handoff={handoff as AttentionItem}
-                  density={density}
-                  now={now}
-                  expanded={expandedIds.has(handoff._id)}
-                  onToggleExpanded={() => toggleExpanded(handoff._id)}
-                  onView={() => openPeek(handoff._id)}
-                  onAccept={() => handleAccept(handoff._id)}
-                  onToggleGiveBack={() =>
-                    setReturnPopoverFor((v) => (v === handoff._id ? null : handoff._id))
-                  }
-                  giveBackOpen={returnPopoverFor === handoff._id}
-                  renderGiveBackPopover={(anchor) => (
-                    <AiInstructionPopover
-                      open={returnPopoverFor === handoff._id}
-                      anchor={anchor}
-                      title={
-                        handoff.isGroup
-                          ? t`${devolver}: o que ela precisa saber (opcional)`
-                          : t`${devolver}: responda o que ela precisa (opcional)`
-                      }
-                      placeholder={
-                        handoff.isGroup
-                          ? t`Ex.: "o preço do plano é R$ 150" — vale a partir da próxima menção na sala. Vazio = só devolver.`
-                          : t`Ex.: "o Pix é financeiro@empresa.com e o valor é R$ 150 — pode passar ao cliente". Vazio = só devolver.`
-                      }
-                      submitLabel={t`Devolver`}
-                      onSubmit={(instruction) => {
-                        setReturnPopoverFor(null);
-                        void handleReject(handoff._id, instruction, handoff.isGroup);
-                      }}
-                      onClose={() => setReturnPopoverFor(null)}
-                    />
-                  )}
-                />
-              ))}
-            </div>
-          )}
+          {tabsBar}
+          {inPanel(activeTab === "sem-contato" ? noContactView : pedidosDesktop)}
         </div>
       )}
       {peek}

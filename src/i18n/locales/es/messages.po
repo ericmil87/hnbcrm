@@ -3774,6 +3774,10 @@ msgstr "La lista es larga y solo una parte cabe aquí."
 msgid "A lista mostra só parte das exceções: pode haver outras linhas do mesmo tipo neste dia, e todas saem juntas."
 msgstr "La lista muestra solo parte de las excepciones: puede haber otras líneas del mismo tipo en este día, y todas se quitan juntas."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "A lista não cobre todas as etapas ou todos os leads. Abra o funil para ver tudo."
+msgstr "La lista no cubre todas las etapas ni todos los leads. Abre el embudo para verlo todo."
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "A máquina funcionando, às 23h14"
 msgstr "La máquina funcionando, a las 23:14"
@@ -5787,6 +5791,10 @@ msgstr "Aplicación en el celular"
 msgid "Aponte a câmera do celular para entrar."
 msgstr "Apunta la cámara del celular para entrar."
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Após"
+msgstr "Después de"
+
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Após fechar ou enviar, o formulário não reaparecerá por este período"
 msgstr "Después de cerrarlo o enviarlo, el formulario no volverá a aparecer durante este período"
@@ -7087,6 +7095,10 @@ msgstr "Avisar al cliente automáticamente"
 msgid "Avisar o cliente quando a equipe mudar o horário"
 msgstr "Avisar al cliente cuando el equipo cambie el horario"
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Avisar quando ficar sem contato nosso"
+msgstr "Avisar cuando pase sin contacto nuestro"
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Aviso"
 msgstr "Aviso"
@@ -7107,6 +7119,14 @@ msgstr "Aviso al cliente desactivado"
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Aviso ao cliente ligado"
 msgstr "Aviso al cliente activado"
+
+#: src/lib/noContactAttention.ts
+msgid "aviso após {days} dia"
+msgstr "aviso tras {days} día"
+
+#: src/lib/noContactAttention.ts
+msgid "aviso após {days} dias"
+msgstr "aviso tras {days} días"
 
 #: src/components/inbox/MessageBubble.tsx
 msgid "Aviso da agenda<0> (mensagem automática da agenda: aviso de mudança de horário ou lembrete)</0>"
@@ -8874,6 +8894,10 @@ msgstr "¡Claro, Rafael! Para ayudarte mejor: ¿piensas financiar? ¿Y para cuá
 msgid "Cliente"
 msgstr "Cliente"
 
+#: src/lib/noContactAttention.ts
+msgid "Cliente aguardando há {days} d"
+msgstr "Cliente esperando hace {days} d"
+
 #: src/components/funnel/LeadCard.tsx
 msgid "Cliente aguardando há {daysSinceActivity} dia"
 msgstr "Cliente esperando hace {daysSinceActivity} día"
@@ -8883,6 +8907,7 @@ msgid "Cliente aguardando há {daysSinceActivity} dias"
 msgstr "Cliente esperando hace {daysSinceActivity} días"
 
 #: src/components/funnel/LeadCard.tsx
+#: src/lib/noContactAttention.ts
 msgid "Cliente aguardando há menos de 1 dia"
 msgstr "Cliente esperando hace menos de 1 día"
 
@@ -9988,6 +10013,10 @@ msgstr "Configurar en 3 pasos"
 msgid "Configurar o agendamento"
 msgstr "Configurar la agenda"
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Configurar o aviso nas etapas"
+msgstr "Configurar el aviso en las etapas"
+
 #: src/lib/bookingCopy.ts
 msgid "Configurar serviços"
 msgstr "Configurar servicios"
@@ -10019,6 +10048,10 @@ msgstr "Configura el webhook con la URL de callback y el Verify Token de arriba,
 #: src/pages/DevelopersPage.tsx
 msgid "Configure sua Base URL e API Key, selecione um endpoint e envie requisições — tudo direto do navegador."
 msgstr "Configura tu Base URL y API Key, selecciona un endpoint y envía solicitudes, todo directo desde el navegador."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Confira a data e a hora do aparelho."
+msgstr "Revisa la fecha y la hora del dispositivo."
 
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
@@ -13059,6 +13092,7 @@ msgstr "Diaria"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 #: src/components/campaigns/steps/NoContactDaysField.tsx
+#: src/components/funnel/AttentionAfterDaysField.tsx
 #: src/lib/agendaConfigForms.ts
 msgid "dias"
 msgstr "días"
@@ -15690,6 +15724,10 @@ msgstr "Pasos de la importación"
 #: src/components/inbox/InboxStageFilter.tsx
 msgid "Etapas de {boardName}"
 msgstr "Etapas de {boardName}"
+
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Etapas de ganho e de perda não têm aviso de sem contato."
+msgstr "Las etapas de ganado y de perdido no tienen aviso de sin contacto."
 
 #: src/lib/bookingCopy.ts
 msgid "Etapas de marcar horário"
@@ -20006,6 +20044,8 @@ msgid "iPhone ou iPad"
 msgstr "iPhone o iPad"
 
 #: src/components/DashboardOverview.tsx
+#: src/components/handoffs/NoContactPanel.tsx
+#: src/components/handoffs/NoContactPanel.tsx
 msgid "Ir ao funil"
 msgstr "Ir al embudo"
 
@@ -20591,6 +20631,10 @@ msgstr "Leads que ya están en el CRM"
 msgid "Leads quentes"
 msgstr "Leads calientes"
 
+#: src/components/HandoffQueue.tsx
+msgid "Leads sem contato da equipe há mais tempo que o aviso da etapa"
+msgstr "Leads sin contacto del equipo hace más tiempo que el aviso de la etapa"
+
 #: src/pages/DevelopersPage.tsx
 msgid "Legado: nome do evento"
 msgstr "Heredado: nombre del evento"
@@ -20939,6 +20983,10 @@ msgstr "Activa las citas para agendar horarios, ver salas y profesionales y deja
 #: src/lib/onboardingWizard.ts
 msgid "Ligue o Atendente IA primeiro"
 msgstr "Primero activa el Asistente de IA"
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ligue o aviso na edição de uma etapa do funil e os leads sem contato nosso há X dias aparecem aqui."
+msgstr "Activa el aviso al editar una etapa del embudo y los leads sin contacto nuestro hace X días aparecerán aquí."
 
 #: src/components/groups/GroupsPage.tsx
 msgid "Ligue os grupos num número por QR code em Configurações → Canais para o CRM listar as salas."
@@ -21374,6 +21422,14 @@ msgstr "Lista los números de WhatsApp activos que pueden iniciar una conversaci
 msgid "Lista paginada de destinatários com status por linha (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 msgstr "Lista paginada de destinatarios con estado por fila (pending, queued, sent, delivered, read, replied, failed, skipped, opted_out)."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial"
+msgstr "Lista parcial"
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Lista parcial: não deu para conferir todos os leads desta etapa. Abra o funil para ver tudo."
+msgstr "Lista parcial: no se pudieron revisar todos los leads de esta etapa. Abre el embudo para verlo todo."
+
 #: src/lib/apiRegistry.ts
 msgid "Lista tarefas com data de vencimento no passado e status pendente ou em andamento, da que venceu mais recentemente para a mais antiga. Tarefa sem prazo não aparece."
 msgstr "Lista tareas con fecha de vencimiento en el pasado y estado pendiente o en curso, de la que venció más recientemente a la más antigua. Las tareas sin plazo no aparecen."
@@ -21473,6 +21529,10 @@ msgstr "Listar publicaciones programadas"
 #: src/lib/apiRegistry.ts
 msgid "Listar Tarefas"
 msgstr "Listar tareas"
+
+#: src/components/HandoffQueue.tsx
+msgid "Listas do Requer atenção"
+msgstr "Listas de Requiere atención"
 
 #: src/lib/vocab.ts
 msgid "livre até '{hora}'"
@@ -25154,6 +25214,10 @@ msgstr "Ni robot solo, ni personas solas"
 msgid "Nem todos os compromissos deste dia aparecem."
 msgstr "No todos los compromisos de este día aparecen."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo."
+msgstr "No se revisaron todos los embudos y etapas. Abre el embudo para verlo todo."
+
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/CalendarEventModal.tsx
@@ -25435,6 +25499,14 @@ msgstr "Ningún lead ni inversión en el período."
 msgid "Nenhum lead novo no período."
 msgstr "Ningún lead nuevo en el período."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhum lead passou do prazo na etapa com aviso ligado."
+msgstr "Ningún lead superó el plazo en la etapa con aviso activado."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhum lead passou do prazo nas {stages} etapas com aviso ligado."
+msgstr "Ningún lead superó el plazo en las {stages} etapas con aviso activado."
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Nenhum lead vinculado"
 msgstr "Ningún lead vinculado"
@@ -25667,6 +25739,10 @@ msgstr "Ninguna conversación en el período."
 msgid "Nenhuma entrega nos últimos 7 dias."
 msgstr "Ninguna entrega en los últimos 7 días."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Nenhuma etapa com aviso ligado"
+msgstr "Ninguna etapa con aviso activado"
+
 #: src/components/forms/builder/StepManager.tsx
 msgid "Nenhuma etapa criada ainda."
 msgstr "Aún no hay etapas."
@@ -25872,9 +25948,17 @@ msgstr "Nadie más entra en ese horario, aunque quepan más personas."
 msgid "Ninguém passa para outro profissional sozinho: '{n}' viram conflitos para você resolver, com sugestões de horário."
 msgstr "Nadie pasa solo a otro profesional: '{n}' se vuelven conflictos para que los resuelvas, con sugerencias de horario."
 
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ninguém passou do prazo nesta etapa."
+msgstr "Nadie superó el plazo en esta etapa."
+
 #: src/components/campaigns/OptOutsPanel.tsx
 msgid "Ninguém pediu para sair ainda. Contatos que responderem SAIR entram aqui sozinhos."
 msgstr "Nadie ha pedido salir todavía. Los contactos que respondan SALIR aparecen aquí automáticamente."
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Ninguém sem contato"
+msgstr "Nadie sin contacto"
 
 #: src/components/team/PermissionsEditor.tsx
 msgid "Nível de acesso"
@@ -28744,6 +28828,10 @@ msgstr "Los horarios siguen la zona horaria de la empresa: <0>{timezoneLabel}</0
 msgid "Os itens não podem repetir o nome."
 msgstr "Los ítems no pueden repetir el nombre."
 
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Os leads aparecem na aba Sem contato do Requer atenção."
+msgstr "Los leads aparecen en la pestaña Sin contacto de Requiere atención."
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Os leads criados para este contato aparecem aqui."
 msgstr "Los leads creados para este contacto aparecen aquí."
@@ -29814,6 +29902,7 @@ msgstr "Las solicitudes de la IA y del enlace retienen el horario hasta que el e
 
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
+#: src/components/HandoffQueue.tsx
 msgid "Pedidos de ajuda"
 msgstr "Pedidos de ayuda"
 
@@ -31827,6 +31916,10 @@ msgstr "Casi listo…"
 #: src/components/landing/featuresCatalog.ts
 msgid "Quatro temas"
 msgstr "Cuatro temas"
+
+#: src/components/handoffs/NoContactPanel.tsx
+msgid "Quem administra o funil pode ligar o aviso."
+msgstr "Quien administra el embudo puede activar el aviso."
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem ainda não é contato vira contato + lead + conversa no momento do envio, com a fonte \"Campanha\". A resposta cai no inbox e no atendente IA, se o canal tiver um."
@@ -34435,14 +34528,24 @@ msgid "sem contato"
 msgstr "sin contacto"
 
 #: src/components/CreateLeadModal.tsx
+#: src/components/DashboardOverview.tsx
 #: src/components/funnel/LeadCard.tsx
 #: src/components/funnel/LeadCard.tsx
+#: src/components/HandoffQueue.tsx
 msgid "Sem contato"
 msgstr "Sin contacto"
 
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Sem contato há pelo menos"
 msgstr "Sin contacto desde hace al menos"
+
+#: src/lib/noContactAttention.ts
+msgid "Sem contato nosso há {days} d"
+msgstr "Sin contacto nuestro hace {days} d"
+
+#: src/lib/noContactAttention.ts
+msgid "Sem contato nosso há menos de 1 dia"
+msgstr "Sin contacto nuestro hace menos de 1 día"
 
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "sem conversa no inbox"
@@ -34717,6 +34820,7 @@ msgstr "Sin profesional definido"
 msgid "Sem projeto"
 msgstr "Sin proyecto"
 
+#: src/components/handoffs/NoContactPanel.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/tasks/AssigneesPicker.tsx
@@ -38448,6 +38552,10 @@ msgstr "Usa un número del 1 al {MAX_CAPACITY}."
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Use um número dedicado e descartável, nunca o principal do seu negócio."
 msgstr "Usa un número dedicado y descartable, nunca el principal de tu negocio."
+
+#: src/components/funnel/AttentionAfterDaysField.tsx
+msgid "Use um número inteiro de {min} a {max}."
+msgstr "Usa un número entero de {min} a {max}."
 
 #: src/lib/billingPanel.ts
 msgid "Use um valor inteiro em reais, sem centavos."

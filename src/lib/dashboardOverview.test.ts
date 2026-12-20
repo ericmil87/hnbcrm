@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   PIPELINE_REFRESH_MS,
   formatCappedCount,
+  statGridClass,
+  statLastCardClass,
   localDayBounds,
   pipelineTotals,
   shouldRefreshSnapshot,
@@ -48,5 +50,20 @@ describe("sourceLabel", () => {
     expect(sourceLabel("No Source")).toBe("Sem origem");
     expect(sourceLabel("Unknown")).toBe("Origem desconhecida");
     expect(sourceLabel("Instagram")).toBe("Instagram");
+  });
+});
+
+describe("statGridClass", () => {
+  it("escolhe as colunas por quantidade de cartões", () => {
+    expect(statGridClass(3)).toBe("grid-cols-1 sm:grid-cols-3");
+    expect(statGridClass(4)).toBe("grid-cols-2 md:grid-cols-4");
+    expect(statGridClass(5)).toContain("xl:grid-cols-5");
+  });
+});
+
+describe("statLastCardClass", () => {
+  it("só com 5 cartões o último ocupa 2 colunas (celular e md) e volta a 1 no xl", () => {
+    expect(statLastCardClass(5)).toBe("col-span-2 xl:col-span-1");
+    expect(statLastCardClass(4)).toBeUndefined();
   });
 });

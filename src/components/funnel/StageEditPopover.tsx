@@ -6,6 +6,7 @@ import { Popover } from "@/components/ui/Popover";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { Stage } from "./types";
+import { AttentionAfterDaysField } from "./AttentionAfterDaysField";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 
@@ -132,6 +133,15 @@ export function StageEditPopover({
             onUpdate(stage._id, { isClosedLost: e.target.checked, isClosedWon: false });
           }}
           label={<span className="text-xs"><Trans>Fechado - perdido</Trans></span>}
+        />
+      </div>
+
+      {/* Aviso de sem contato (Requer atenção › Sem contato) */}
+      <div className="pt-2 border-t border-border">
+        <AttentionAfterDaysField
+          value={stage.attentionAfterDays}
+          closed={!!(stage.isClosedWon || stage.isClosedLost)}
+          onChange={(next) => onUpdate(stage._id, { attentionAfterDays: next })}
         />
       </div>
 

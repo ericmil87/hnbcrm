@@ -230,6 +230,7 @@ A column within a board.
 | order | number | Display order |
 | isClosedWon | boolean | Marks as won stage |
 | isClosedLost | boolean | Marks as lost stage |
+| attentionAfterDays | number? | "No team contact for X days" alert (1–365) shown in the app's Requer atenção › Sem contato tab; absent = off; ignored on won/lost stages. Read-only over the API (set in the app). |
 
 ### Conversation
 A message thread on a lead, scoped by channel.

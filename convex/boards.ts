@@ -1,4 +1,4 @@
-import { v } from "convex/values";
+import { ConvexError, v } from "convex/values";
 import { query, mutation, internalQuery, internalMutation, QueryCtx, MutationCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
@@ -6,6 +6,7 @@ import { requireAuth } from "./lib/auth";
 import { createBoardWithStagesCore } from "./lib/boardOps";
 import { loadMemberScope, listScopedLeads, canFilterByChannel, listLeadsOfChannel } from "./lib/memberScopeDb";
 import { buildAuditDescription } from "./lib/auditDescription";
+import { isValidAttentionAfterDays, ATTENTION_AFTER_DAYS_INVALID } from "./lib/noContactLeads";
 import {
   CASCADE_WRITE_BUDGET,
   actorTypeValidator,
@@ -655,6 +656,8 @@ export const updateStage = mutation({
     color: v.optional(v.string()),
     isClosedWon: v.optional(v.boolean()),
     isClosedLost: v.optional(v.boolean()),
+    // Aviso "sem contato nosso há X dias": inteiro 1..365; `null` desliga (remove o campo); ausente = não mexe.
+    attentionAfterDays: v.optional(v.union(v.number(), v.null())),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -666,16 +669,37 @@ export const updateStage = mutation({
       throw new Error("Not authorized");
     }
 
+    if (
+      args.attentionAfterDays !== undefined &&
+      args.attentionAfterDays !== null &&
+      !isValidAttentionAfterDays(args.attentionAfterDays)
+    ) {
+      throw new ConvexError(ATTENTION_AFTER_DAYS_INVALID);
+    }
+
     const now = Date.now();
     const changes: Record<string, any> = {};
+    const before: Record<string, any> = { name: stage.name };
     if (args.name !== undefined) changes.name = args.name;
     if (args.color !== undefined) changes.color = args.color;
     if (args.isClosedWon !== undefined) changes.isClosedWon = args.isClosedWon;
     if (args.isClosedLost !== undefined) changes.isClosedLost = args.isClosedLost;
+    // `null` no audit = desligado (o patch com `undefined` remove o campo do doc).
+    const nextAttention = args.attentionAfterDays === null ? undefined : args.attentionAfterDays;
+    const attentionChanged = args.attentionAfterDays !== undefined && nextAttention !== stage.attentionAfterDays;
+    if (attentionChanged) {
+      changes.attentionAfterDays = nextAttention ?? null;
+      before.attentionAfterDays = stage.attentionAfterDays ?? null;
+    }
 
     if (Object.keys(changes).length === 0) return null;
 
-    await ctx.db.patch(args.stageId, { ...changes, updatedAt: now });
+    const { attentionAfterDays: _attention, ...plainChanges } = changes;
+    await ctx.db.patch(args.stageId, {
+      ...plainChanges,
+      ...(attentionChanged ? { attentionAfterDays: nextAttention } : {}),
+      updatedAt: now,
+    });
 
     await ctx.db.insert("auditLogs", {
       organizationId: stage.organizationId,
@@ -684,8 +708,8 @@ export const updateStage = mutation({
       action: "update",
       actorId: userMember._id,
       actorType: "human",
-      changes: { before: { name: stage.name }, after: changes },
-      description: buildAuditDescription({ action: "update", entityType: "stage", changes: { before: { name: stage.name }, after: changes } }),
+      changes: { before, after: changes },
+      description: buildAuditDescription({ action: "update", entityType: "stage", changes: { before, after: changes } }),
       severity: "medium",
       createdAt: now,
     });

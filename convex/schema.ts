@@ -1096,6 +1096,9 @@ const applicationTables = {
     order: v.number(),
     isClosedWon: v.boolean(),
     isClosedLost: v.boolean(),
+    // Aviso "sem contato nosso há X dias" (Requer atenção › Sem contato): inteiro 1..365, ausente =
+    // desligado. Etapas de ganho/perda nunca entram, mesmo com o campo. Leitor: `attentionNoContact.ts`.
+    attentionAfterDays: v.optional(v.number()),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
