@@ -1,7 +1,6 @@
-import { describe, expect, it, vi } from "vitest";
-import { fireEvent } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StageEditPopover } from "./StageEditPopover";
 import type { Stage } from "./types";
@@ -50,6 +49,9 @@ describe("StageEditPopover › aviso de sem contato", () => {
 });
 
 describe("StageEditPopover › mobile", () => {
+  afterEach(() => {
+    mobile = false;
+  });
   it("vira folha e não fecha com scroll ao focar o campo de dias", async () => {
     mobile = true;
     const onClose = vi.fn();
@@ -74,6 +76,5 @@ describe("StageEditPopover › mobile", () => {
     expect(onClose).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Excluir etapa" }));
     expect(screen.getByText("Excluir", { selector: "button" })).toBeInTheDocument();
-    mobile = false;
   });
 });
