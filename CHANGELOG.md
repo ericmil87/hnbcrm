@@ -2,9 +2,9 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Unreleased]
+## [0.97.3] - 2026-12-20
 
-### Corrigido
+### Menu da etapa funciona no iPhone
 
 - **Menu da etapa no celular:** no funil, o menu de uma coluna agora abre como folha de baixo para cima no celular. Antes, no iPhone, tocar no campo de dias do aviso "sem contato" (ou no nome da etapa) fazia o menu sumir e a página rolar, sem deixar digitar.
 
