@@ -122,6 +122,9 @@ const SCANS: Scan[] = [
   { table: "optOuts", index: "by_organization", mode: "creation" },
   { table: "conversationTransfers", index: "by_organization_and_created", mode: "field", field: "createdAt", upper: true },
   { table: "schedCustomerNotices", index: "by_organization_and_created", mode: "field", field: "createdAt", upper: true },
+  // Suporte: chamado aberto pelo membro tem `lastMessageAt` ≥ criação dele; mensagens por `createdAt`.
+  { table: "supportTickets", index: "by_organization_and_last_message", mode: "field", field: "lastMessageAt", upper: false }, // createdByMemberId
+  { table: "supportTicketMessages", index: "by_organization_and_created", mode: "field", field: "createdAt", upper: true }, // authorMemberId
   // Tarefas: `createdBy`/`assigneeIds` sem índice; toda escrita sobe `updatedAt`.
   { table: "tasks", index: "by_organization_and_updated", mode: "field", field: "updatedAt", upper: false },
 ];
@@ -218,6 +221,7 @@ async function findPurgeAudit(
   const rows = await ctx.db
     .query("auditLogs")
     .withIndex("by_entity", (q) => q.eq("entityType", "teamMember").eq("entityId", teamMemberId))
+    .order("desc")
     .take(50);
   return rows.some((r) => r.organizationId === organizationId && r.action === "delete" && r.metadata?.purge === true);
 }
