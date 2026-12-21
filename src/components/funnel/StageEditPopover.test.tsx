@@ -1,9 +1,12 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { createRef } from "react";
-import { render, screen } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { StageEditPopover } from "./StageEditPopover";
 import type { Stage } from "./types";
+
+let mobile = false;
+vi.mock("@/hooks/useMediaQuery", () => ({ useMediaQuery: () => mobile }));
 
 const stage = { _id: "s1", name: "Proposta", color: "#3B82F6" } as unknown as Stage;
 
@@ -42,5 +45,36 @@ describe("StageEditPopover › aviso de sem contato", () => {
     setup({ isClosedLost: true });
     expect(screen.queryByRole("switch")).toBeNull();
     expect(screen.getByText("Etapas de ganho e de perda não têm aviso de sem contato.")).toBeInTheDocument();
+  });
+});
+
+describe("StageEditPopover › mobile", () => {
+  afterEach(() => {
+    mobile = false;
+  });
+  it("vira folha e não fecha com scroll ao focar o campo de dias", async () => {
+    mobile = true;
+    const onClose = vi.fn();
+    const anchor = { current: document.createElement("button") };
+    document.body.appendChild(anchor.current);
+    render(
+      <StageEditPopover
+        stage={{ ...stage, attentionAfterDays: 7 } as Stage}
+        anchor={anchor}
+        onClose={onClose}
+        onUpdate={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    const dialog = screen.getByRole("dialog");
+    expect(dialog).toHaveClass("pb-safe");
+    expect(dialog).not.toHaveClass("w-72");
+    const input = screen.getByLabelText("Após");
+    input.focus();
+    fireEvent.scroll(window);
+    fireEvent(window, new Event("resize"));
+    expect(onClose).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Excluir etapa" }));
+    expect(screen.getByText("Excluir", { selector: "button" })).toBeInTheDocument();
   });
 });
