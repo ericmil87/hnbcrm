@@ -214,9 +214,9 @@ export function FunnelPage() {
       ? filterByChannel(noContactResult?.leads as Array<{ channelConfigId?: string }> | undefined, numberArgs.channelConfigId)
       : allLeads
   ) as typeof allLeads;
-  // Filtro "Responsável" corta os leads carregados no cliente: removido só vira opção se ainda tem lead aqui.
+  // Filtro "Responsável" corta os leads carregados no cliente (por `assignee._id`, o mesmo campo de `filterLeads`): removido só vira opção se ainda tem lead aqui.
   const assigneeIdsInUse = useMemo(
-    () => (leads ?? []).map((l) => l.assignee?._id ?? l.assignedTo),
+    () => (leads ?? []).map((l) => l.assignee?._id),
     [leads]
   );
   const truncatedStageIds = new Set<string>(noContactDays !== null ? (noContactResult?.truncatedStageIds ?? []) : []);
