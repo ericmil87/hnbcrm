@@ -102,6 +102,32 @@ describe("Popover", () => {
     expect(dialog).toHaveClass("max-h-[80dvh]");
   });
 
+  it("rolagem/resize com foco dentro e âncora fora da tela não fecha; sem foco dentro, fecha", async () => {
+    function Field() {
+      const [open, setOpen] = useState(true);
+      const ref = useRef<HTMLButtonElement>(null);
+      return (
+        <div>
+          <button ref={ref}>gatilho</button>
+          <input aria-label="campo" />
+          <Popover open={open} onOpenChange={setOpen} anchor={ref} role="dialog" aria-label="Conteúdo">
+            <input aria-label="dentro" />
+          </Popover>
+        </div>
+      );
+    }
+    render(<Field />);
+    const rect = { top: -500, bottom: -460, left: 0, right: 40, width: 40, height: 40, x: 0, y: -500, toJSON() {} };
+    screen.getByText("gatilho").getBoundingClientRect = () => rect as DOMRect;
+    screen.getByLabelText("dentro").focus();
+    fireEvent.scroll(window);
+    fireEvent(window, new Event("resize"));
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    screen.getByLabelText("campo").focus();
+    fireEvent.scroll(window);
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
   it("fechado, o Esc chega a listeners do document", async () => {
     const seen = vi.fn();
     document.addEventListener("keydown", seen);

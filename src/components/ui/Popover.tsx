@@ -56,8 +56,12 @@ export function Popover({
     if (!a || !p) return;
     const r = a.getBoundingClientRect();
     if (r.bottom < 0 || r.top > window.innerHeight || r.right < 0 || r.left > window.innerWidth) {
-      onOpenChange(false);
-      return;
+      // Com o foco num campo do popover, o scroll/resize pode vir do teclado
+      // virtual (iOS rola a página ao focar): reposiciona em vez de fechar.
+      if (!p.contains(document.activeElement)) {
+        onOpenChange(false);
+        return;
+      }
     }
     setPos(
       computePopoverPosition(

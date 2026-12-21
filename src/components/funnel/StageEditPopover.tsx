@@ -2,6 +2,7 @@ import { useState, type RefObject } from "react";
 import { Trash2 } from "lucide-react";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { Popover } from "@/components/ui/Popover";
 import { cn } from "@/lib/utils";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -45,6 +46,8 @@ export function StageEditPopover({
   const [selectedColor, setSelectedColor] = useState(stage.color);
   const [showDeleteConfirm, setShowDeleteConfirm] = useState(false);
   const stageName = stage.name;
+  // No iOS focar um campo rola a página e abre o teclado: ancorado, o popover fecharia. Folha no mobile.
+  const isMobile = useMediaQuery("(max-width: 767px)");
 
   const handleSaveName = () => {
     if (name.trim() && name.trim() !== stage.name) {
@@ -68,9 +71,10 @@ export function StageEditPopover({
       anchor={anchor}
       side="bottom"
       align="end"
+      sheet={isMobile}
       role="dialog"
       aria-label={t`Editar etapa ${stageName}`}
-      className="w-72 max-w-[calc(100vw-1rem)] rounded-card p-4 space-y-4"
+      className={cn("p-4 space-y-4", !isMobile && "w-72 max-w-[calc(100vw-1rem)] rounded-card")}
     >
       {/* Name field */}
       <div>
