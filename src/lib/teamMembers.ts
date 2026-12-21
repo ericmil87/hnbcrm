@@ -24,6 +24,31 @@ export function assignableMembers<T extends MemberLike>(
   return members.filter((m) => !m.removed || keep.has(m._id));
 }
 
+/**
+ * Opções de um FILTRO por responsável (não de atribuição). Ativos sempre
+ * aparecem; removido só aparece se (a) é o valor selecionado agora (link ou
+ * filtro salvo não quebra) ou (b) ainda tem algo atribuído no escopo que o
+ * filtro corta (leads do funil, tarefas, eventos do período). Assim o convite
+ * feito por engano e removido não fica para sempre na lista, mas o lead órfão
+ * de quem saiu continua achável pelo filtro.
+ */
+export function filterableMembers<T extends MemberLike>(
+  members: readonly T[] | undefined | null,
+  {
+    keepIds = [],
+    inUseIds = [],
+  }: {
+    keepIds?: Iterable<string | null | undefined>;
+    inUseIds?: Iterable<string | null | undefined>;
+  } = {}
+): T[] {
+  if (!members) return [];
+  const visible = new Set<string>();
+  for (const id of keepIds) if (id) visible.add(id);
+  for (const id of inUseIds) if (id) visible.add(id);
+  return members.filter((m) => !m.removed || visible.has(m._id));
+}
+
 /** Nome para exibição, marcando quem já saiu da org. */
 export function memberLabel(member: Pick<MemberLike, "name" | "removed">): string {
   return member.removed ? `${member.name} (removido)` : member.name;

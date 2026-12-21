@@ -238,6 +238,11 @@ export function TasksPage() {
   ) as
     | TaskListItem[]
     | undefined;
+  // Removido só aparece no filtro "Responsável" se ainda tem tarefa carregada (ou é o filtro atual).
+  const assigneeIdsInUse = useMemo(
+    () => (tasks ?? []).flatMap((t) => [...(t.assigneeIds ?? []), t.assignedTo]),
+    [tasks]
+  );
   useTrackSearchNoResults("tasks", search, search.length >= 2 && tasks !== undefined && tasks.length === 0);
 
   const completeTask = useMutation(api.tasks.completeTask);
@@ -634,6 +639,7 @@ export function TasksPage() {
         filters={filters}
         onChange={setFilters}
         teamMembers={teamMembers}
+        assigneeIdsInUse={assigneeIdsInUse}
         labels={labels}
         projects={projects}
         showProjectFilter={selectedProjectId === null}

@@ -26,7 +26,7 @@ import { toast } from "sonner";
 import { useKeepPrevious } from "@/hooks/useKeepPrevious";
 import { addDays, startOfWeek } from "@/lib/agendaDates";
 import { calendarQueryKey, serverEventTypeFilter } from "@/lib/agendaQuery";
-import { memberLabel } from "@/lib/teamMembers";
+import { filterableMembers, memberLabel } from "@/lib/teamMembers";
 import { usePermissions } from "@/hooks/usePermissions";
 import { mutationErrorMessage } from "@/lib/errors";
 import { isCalendarItemDraggable } from "@/lib/agendaPermissions";
@@ -100,6 +100,16 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
   const isLoadingEvents = rawEvents === undefined;
 
   const teamMembers = useQuery(api.teamMembers.getTeamMembers, { organizationId });
+  // Filtro "Responsável": removido só vira opção se tem evento/tarefa no período carregado
+  // (é o que o filtro corta) ou se é o filtro atual.
+  const memberOptions = useMemo(
+    () =>
+      filterableMembers(teamMembers, {
+        keepIds: [selectedMemberId],
+        inUseIds: (events ?? []).map((e: { assignedTo?: string }) => e.assignedTo),
+      }).map((m) => ({ _id: m._id, name: memberLabel(m) })),
+    [teamMembers, selectedMemberId, events]
+  );
 
   const rescheduleEvent = useMutation(api.calendar.rescheduleEvent);
 
@@ -252,7 +262,7 @@ export function CalendarPage({ embedded = false }: { embedded?: boolean } = {}) 
           onGoToToday={goToToday}
           onCreateEvent={handleCreateEvent}
           canCreate={canCreate}
-          teamMembers={teamMembers.map((m) => ({ _id: m._id, name: memberLabel(m) }))}
+          teamMembers={memberOptions}
           selectedMemberId={selectedMemberId}
           selectedEventTypes={selectedEventTypes}
           onMemberChange={setSelectedMemberId}

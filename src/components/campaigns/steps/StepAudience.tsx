@@ -15,7 +15,7 @@ import { Input } from "@/components/ui/Input";
 import { Spinner } from "@/components/ui/Spinner";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { cn } from "@/lib/utils";
-import { memberLabel } from "@/lib/teamMembers";
+import { filterableMembers, memberLabel } from "@/lib/teamMembers";
 import { mutationErrorMessage } from "@/lib/errors";
 import type {
   AudiencePreview,
@@ -218,7 +218,8 @@ function SegmentTab({
               onChange={(e) => update({ assignedTo: (e.target.value || undefined) as Id<"teamMembers"> | undefined })}
             >
               <option value=""><Trans>Qualquer um</Trans></option>
-              {(members ?? []).map((m) => {
+              {/* Sem a lista de leads aqui: removido só aparece se já é o filtro do rascunho. */}
+              {filterableMembers(members, { keepIds: [filters.assignedTo] }).map((m) => {
                 const nome = memberLabel(m);
                 return (
                   <option key={m._id} value={m._id}>

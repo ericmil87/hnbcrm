@@ -15,7 +15,7 @@ vi.mock("./FunnelCardPicker", () => ({
   FunnelCardPrefsFields: () => null,
 }));
 
-function renderToolbar(filters = DEFAULT_FUNNEL_FILTERS) {
+function renderToolbar(filters = DEFAULT_FUNNEL_FILTERS, extra: Record<string, unknown> = {}) {
   const props = {
     selector: { selectedBoardId: null, archivedBoards: [], canCreateLead: false } as never,
     filters,
@@ -28,6 +28,7 @@ function renderToolbar(filters = DEFAULT_FUNNEL_FILTERS) {
     onToggleArchived: vi.fn(),
     cardPrefs: {} as never,
     onCardPrefsChange: vi.fn(),
+    ...extra,
   };
   render(<FunnelToolbar {...props} />);
   return props;
@@ -56,5 +57,36 @@ describe("FunnelToolbar Limpar filtros fecha o prazo livre", () => {
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(props.onFiltersChange).toHaveBeenCalled();
     expect(screen.queryByLabelText("Dias sem contato nosso")).not.toBeInTheDocument();
+  });
+});
+
+describe("FunnelToolbar filtro por responsável com removidos", () => {
+  beforeEach(() => {
+    mobile = false;
+  });
+
+  const teamMembers = [
+    { _id: "m1", name: "Ana", type: "human" as const },
+    { _id: "m2", name: "Bia", type: "human" as const, removed: true },
+    { _id: "m3", name: "Caio", type: "human" as const, removed: true },
+  ];
+  const optionNames = () =>
+    Array.from((screen.getByLabelText("Filtrar por responsável") as HTMLSelectElement).options).map(
+      (o) => o.textContent
+    );
+
+  it("removido sem lead no funil não vira opção", () => {
+    renderToolbar(DEFAULT_FUNNEL_FILTERS, { teamMembers, assigneeIdsInUse: ["m1", undefined] });
+    expect(optionNames()).toEqual(["Todos responsáveis", "Não atribuído", "Ana"]);
+  });
+
+  it("removido que ainda tem lead aparece, marcado como removido", () => {
+    renderToolbar(DEFAULT_FUNNEL_FILTERS, { teamMembers, assigneeIdsInUse: ["m3"] });
+    expect(optionNames()).toEqual(["Todos responsáveis", "Não atribuído", "Ana", "Caio (removido)"]);
+  });
+
+  it("removido selecionado no filtro continua na lista", () => {
+    renderToolbar({ ...DEFAULT_FUNNEL_FILTERS, owner: "m2" }, { teamMembers, assigneeIdsInUse: [] });
+    expect(optionNames()).toEqual(["Todos responsáveis", "Não atribuído", "Ana", "Bia (removido)"]);
   });
 });
