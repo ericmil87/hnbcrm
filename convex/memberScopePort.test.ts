@@ -328,6 +328,7 @@ const INTERNAL_EXEMPT: Record<string, string> = {
   "restIdempotencyStore.ts:internalClaim": "reserva de Idempotency-Key das criações (tabela restIdempotencyKeys); não lê conversa",
   "notifications.ts:internalMarkAllReadBatch": "marca os avisos do PRÓPRIO membro",
   "opsContactRelation.ts:internalSetRelationByPhones": "ops por CLI (dryRun), não é superfície de membro",
+  "opsMemberPurge.ts:internalPurgeMistakenMember": "ops por CLI (dryRun); procura o id do membro como rastro e devolve só contagens, não é superfície de membro",
   "schedulingExceptions.ts:internalProcessClosureBatch": "lote agendado do fechamento de recurso; actorMemberId só assina a auditoria",
   "schedulingMutations.ts:internalRescheduleAppointment": "única leitura de conversa = checagem de org do ator IA (resolveActor)",
   "schedulingMutations.ts:internalCancelAppointment": "idem",
