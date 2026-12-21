@@ -6,6 +6,7 @@ import { ChevronDown, Tag, X } from "lucide-react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import type { TaskProjectSummary } from "./ProjectSwitcher";
+import { filterableMembers, memberLabel } from "@/lib/teamMembers";
 
 // Barra de filtros da página de tarefas. Os "smart filters" (pills) e a busca
 // continuam na TasksPage; aqui ficam os filtros combináveis enviados ao
@@ -50,7 +51,12 @@ interface TaskLabelOption {
 interface TaskFiltersBarProps {
   filters: TaskFilters;
   onChange: (filters: TaskFilters) => void;
-  teamMembers: { _id: Id<"teamMembers">; name: string }[] | undefined;
+  teamMembers: { _id: Id<"teamMembers">; name: string; removed?: boolean }[] | undefined;
+  /**
+   * Responsáveis das tarefas carregadas. Removido só vira opção se ainda tem
+   * tarefa aqui ou é o filtro atual (o convite errado e removido não fica na lista).
+   */
+  assigneeIdsInUse?: readonly (string | null | undefined)[];
   labels: TaskLabelOption[] | undefined;
   projects: TaskProjectSummary[] | undefined;
   /** A visão de projeto já filtra por projeto; o select só aparece em "Todas". */
@@ -66,11 +72,16 @@ export function TaskFiltersBar({
   filters,
   onChange,
   teamMembers,
+  assigneeIdsInUse,
   labels,
   projects,
   showProjectFilter,
   trailing,
 }: TaskFiltersBarProps) {
+  const memberOptions = filterableMembers(teamMembers, {
+    keepIds: [filters.assigneeId],
+    inUseIds: assigneeIdsInUse,
+  });
   const activeCount = countActiveFilters(filters);
   const [open, setOpen] = useState(activeCount > 0);
 
@@ -174,9 +185,9 @@ export function TaskFiltersBar({
               style={{ fontSize: "16px" }}
             >
               <option value="">{t`Todos`}</option>
-              {teamMembers?.map((member) => (
+              {memberOptions.map((member) => (
                 <option key={member._id} value={member._id}>
-                  {member.name}
+                  {memberLabel(member)}
                 </option>
               ))}
             </select>

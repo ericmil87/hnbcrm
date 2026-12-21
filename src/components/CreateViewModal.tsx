@@ -8,7 +8,7 @@ import { Input } from "@/components/ui/Input";
 import { Button } from "@/components/ui/Button";
 import { Spinner } from "@/components/ui/Spinner";
 import { cn } from "@/lib/utils";
-import { memberLabel } from "@/lib/teamMembers";
+import { filterableMembers, memberLabel } from "@/lib/teamMembers";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { toast } from "sonner";
 import { t as tr } from "@lingui/core/macro";
@@ -242,8 +242,9 @@ export function CreateViewModal({
                   style={{ fontSize: "16px" }}
                 >
                   <option value="">{tr`Qualquer pessoa`}</option>
-                  {teamMembers
-                    ?.filter((m) => m.type === "human")
+                  {/* Sem leads carregados aqui: removido só aparece se já está escolhido. */}
+                  {filterableMembers(teamMembers, { keepIds: [selectedAssignee] })
+                    .filter((m) => m.type === "human")
                     .map((member) => (
                       <option key={member._id} value={member._id}>
                         {memberLabel(member)}

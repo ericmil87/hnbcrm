@@ -23,7 +23,7 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { MEMBER_SCOPE_COPY } from "@/lib/memberScopeUi";
-import { memberLabel } from "@/lib/teamMembers";
+import { filterableMembers, memberLabel } from "@/lib/teamMembers";
 import {
   PRIORITY_FILTER_OPTIONS,
   TEMPERATURE_FILTER_OPTIONS,
@@ -48,7 +48,12 @@ interface FunnelToolbarProps {
   filters: FunnelFilters;
   onFiltersChange: (changes: Partial<FunnelFilters>) => void;
   onClearFilters: () => void;
-  teamMembers: readonly { _id: string; name: string; type: "human" | "ai" }[] | undefined;
+  teamMembers: readonly { _id: string; name: string; type: "human" | "ai"; removed?: boolean }[] | undefined;
+  /**
+   * Responsáveis dos leads carregados no funil (o filtro corta só esses, no cliente).
+   * Removido sem lead aqui e fora do filtro atual não vira opção.
+   */
+  assigneeIdsInUse?: readonly (string | null | undefined)[];
   /** Só com o módulo de unidades ligado e ao menos uma unidade cadastrada. */
   units: readonly { _id: string; name: string }[] | null;
   /** Filtro "Número" (Carteira por responsável): `null` = não aparece. */
@@ -86,6 +91,7 @@ export function FunnelToolbar({
   onFiltersChange,
   onClearFilters,
   teamMembers,
+  assigneeIdsInUse,
   units,
   numberOptions,
   showArchived,
@@ -97,9 +103,12 @@ export function FunnelToolbar({
     () => [
       { value: "all", label: t`Todos responsáveis` },
       { value: "unassigned", label: t`Não atribuído` },
-      ...(teamMembers ?? []).map((m) => ({ value: m._id, label: memberLabel(m) })),
+      ...filterableMembers(teamMembers, {
+        keepIds: [filters.owner],
+        inUseIds: assigneeIdsInUse,
+      }).map((m) => ({ value: m._id, label: memberLabel(m) })),
     ],
-    [teamMembers]
+    [teamMembers, filters.owner, assigneeIdsInUse]
   );
   const unitOptions = useMemo<SelectOption[]>(
     () => [

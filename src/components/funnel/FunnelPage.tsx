@@ -214,6 +214,11 @@ export function FunnelPage() {
       ? filterByChannel(noContactResult?.leads as Array<{ channelConfigId?: string }> | undefined, numberArgs.channelConfigId)
       : allLeads
   ) as typeof allLeads;
+  // Filtro "Responsável" corta os leads carregados no cliente: removido só vira opção se ainda tem lead aqui.
+  const assigneeIdsInUse = useMemo(
+    () => (leads ?? []).map((l) => l.assignee?._id ?? l.assignedTo),
+    [leads]
+  );
   const truncatedStageIds = new Set<string>(noContactDays !== null ? (noContactResult?.truncatedStageIds ?? []) : []);
 
   // Teto do getLeads: avisa quando a lista bateu no limite e a contagem do funil diz que há mais.
@@ -473,6 +478,7 @@ export function FunnelPage() {
           cardPrefs={cardPrefs}
           onCardPrefsChange={setCardPrefs}
           teamMembers={teamMembers}
+          assigneeIdsInUse={assigneeIdsInUse}
           units={orgModules.units ? (units ?? null) : null}
           numberOptions={numberOptions}
           showArchived={showArchived}

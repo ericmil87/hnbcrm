@@ -2,6 +2,13 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Filtro por responsável sem quem saiu por engano
+
+- **Membro removido some dos filtros quando não tem mais nada:** no funil ("Todos responsáveis"), nas tarefas, na agenda, no público da campanha e no filtro salvo, quem foi removido da equipe só aparece no filtro de responsável se ainda tiver leads, tarefas ou eventos ali, ou se já for o filtro escolhido. Quem foi convidado por engano e removido em seguida não fica mais na lista para sempre, e os leads que ficaram com quem saiu continuam fáceis de achar.
+- **Tarefas:** o filtro de responsável passa a marcar quem saiu como "(removido)", como nas outras telas.
+
 ## [0.97.3] - 2026-12-20
 
 ### Menu da etapa funciona no iPhone

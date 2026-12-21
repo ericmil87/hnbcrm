@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { assignableMembers, isPendingMember, memberLabel, memberRoleLabel } from "./teamMembers";
+import { assignableMembers, filterableMembers, isPendingMember, memberLabel, memberRoleLabel } from "./teamMembers";
 
 const members = [
   { _id: "a", name: "Ana" },
@@ -18,6 +18,36 @@ describe("assignableMembers", () => {
 
   it("aceita lista ainda carregando", () => {
     expect(assignableMembers(undefined)).toEqual([]);
+  });
+});
+
+describe("filterableMembers", () => {
+  const list = [
+    { _id: "a", name: "Ana" },
+    { _id: "b", name: "Bia", removed: true },
+    { _id: "c", name: "Caio", removed: true },
+    { _id: "d", name: "Duda", removed: false },
+  ];
+  const ids = (xs: { _id: string }[]) => xs.map((m) => m._id);
+
+  it("esconde removido sem nada atribuído e não selecionado", () => {
+    expect(ids(filterableMembers(list))).toEqual(["a", "d"]);
+  });
+
+  it("mostra removido que ainda tem algo atribuído no escopo", () => {
+    expect(ids(filterableMembers(list, { inUseIds: ["c", undefined, null, "a"] }))).toEqual(["a", "c", "d"]);
+  });
+
+  it("mostra removido que é o filtro selecionado", () => {
+    expect(ids(filterableMembers(list, { keepIds: ["b"] }))).toEqual(["a", "b", "d"]);
+  });
+
+  it("ignora valores especiais do select e aceita Set", () => {
+    expect(ids(filterableMembers(list, { keepIds: ["all", ""], inUseIds: new Set(["b"]) }))).toEqual(["a", "b", "d"]);
+  });
+
+  it("aceita lista ainda carregando", () => {
+    expect(filterableMembers(undefined, { keepIds: ["b"] })).toEqual([]);
   });
 });
 
