@@ -28,7 +28,7 @@ import { ConvexError, v, type Infer, type ObjectType } from "convex/values";
 import { action, internalQuery, mutation, query, MutationCtx, QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
-import { assertAttachmentsInScope, loadMemberScope } from "./lib/memberScopeDb";
+import { loadMemberScope, takeAttachments } from "./lib/memberScopeDb";
 import {
   authorizeGroupPost,
   authorizeGroups,
@@ -385,7 +385,7 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
     if (!groupPostVisible(await loadMemberScope(ctx, member), { channelConfigId })) {
       throw new Error("Grupo não encontrado");
     }
-    await assertAttachmentsInOrg(ctx, args.organizationId, args.content, member);
+    const storedContent = await contentWithFiles(ctx, member, args.content);
 
     const now = Date.now();
     const postId = await ctx.db.insert("groupPosts", {
@@ -395,7 +395,7 @@ export async function createHandler(ctx: MutationCtx, args: CreateArgs) {
       channelConfigId,
       targets: Array.from(new Set(args.groupChatIds)).map((groupChatId) => ({ groupChatId })),
       schedule: schedule.value,
-      content: args.content,
+      content: storedContent,
       stats: { sent: 0, skipped: 0, failed: 0 },
       timeline: [{ at: now, kind: "created", actorId: member._id, detail: name }],
       createdBy: member._id,
@@ -505,8 +505,7 @@ export async function updateHandler(ctx: MutationCtx, args: UpdateArgs) {
           ctx, post.organizationId, args.actorMemberId, GROUP_POST_FULL_REQUIRED_NO_APPROVAL, args.keyPermissions
         );
       }
-      await assertAttachmentsInOrg(ctx, post.organizationId, args.content, member);
-      patch.content = args.content;
+      patch.content = await contentWithFiles(ctx, member, args.content);
       // Texto pendente pertence ao conteúdo ANTIGO — mudar o conteúdo o invalida.
       patch.pending = undefined;
     }
@@ -903,26 +902,27 @@ export const sendNow = action({
 // Internos
 // ─────────────────────────────────────────────────────────────────────────────
 
-/** Anexos da biblioteca têm que ser da org (mesma guarda de `sendMessage`). */
-async function assertAttachmentsInOrg(
-  ctx: QueryCtx,
-  organizationId: Id<"organizations">,
-  content: { library?: { items: Array<{ attachmentFileIds?: Id<"files">[] }> } },
-  // Carteira por responsável: o restrito só usa arquivo que subiu ou anexo de conversa da carteira
-  // dele (`assertAttachmentsInScope`); quem vê tudo não lê nada a mais.
-  member?: Doc<"teamMembers">
-): Promise<void> {
-  const ids: Id<"files">[] = [];
-  for (const item of content.library?.items ?? []) {
+/**
+ * O conteúdo a gravar, com os anexos da biblioteca conferidos: da organização (mesma guarda de `sendMessage`) e, na carteira
+ * por responsável, só arquivo que o restrito subiu ou anexo de conversa da carteira dele. O de item do catálogo entra como
+ * cópia (`takeAttachments`).
+ */
+async function contentWithFiles(ctx: MutationCtx, member: Doc<"teamMembers">, content: Doc<"groupPosts">["content"]): Promise<Doc<"groupPosts">["content"]> {
+  const { library } = content;
+  const files: Doc<"files">[] = [];
+  for (const item of library?.items ?? []) {
     for (const fileId of item.attachmentFileIds ?? []) {
       const file = await ctx.db.get(fileId);
-      if (!file || file.organizationId !== organizationId) {
+      if (!file || file.organizationId !== member.organizationId) {
         throw new Error("Anexo inválido para esta organização");
       }
-      ids.push(fileId);
+      files.push(file);
     }
   }
-  if (member && ids.length > 0) await assertAttachmentsInScope(ctx, member, ids);
+  if (!library || files.length === 0) return content;
+  const toStore = await takeAttachments(ctx, member, files, { fileType: "message_attachment" });
+  const items = library.items.map((item) => (item.attachmentFileIds ? { ...item, attachmentFileIds: item.attachmentFileIds.map(toStore) } : item));
+  return { ...content, library: { ...library, items } };
 }
 
 /**

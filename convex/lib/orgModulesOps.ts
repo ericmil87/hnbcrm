@@ -27,6 +27,7 @@ export type OrgModulesPatch = {
   scheduling?: boolean;
   /** Carteira por responsável (lib/memberScope.ts). Liga/desliga por `orgModules.setOrgModules` (Configurações) e `internalSetMemberScope`. */
   memberScope?: boolean;
+  catalog?: boolean;
   /** Contatos fora do CRM (lib/ignoredChats.ts). Liga/desliga por `orgModules.setOrgModules`. */
   privateContacts?: boolean;
 };
@@ -93,15 +94,25 @@ export async function setOrgModulesCore(
       throw new ConvexError(`${MODULE_LABELS.privateContacts} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
     }
   }
+  // Catálogo: só liga organização liberada pela plataforma (D-I), e só na transição desligado → ligado (quem já está
+  // ligado continua; desligar nunca recusa). Sem gate de plano.
+  if (modules.catalog === true && !before.catalog && org.settings.catalog?.released !== true) {
+    throw new ConvexError(`${MODULE_LABELS.catalog} ainda não está liberado para esta organização.`);
+  }
   const current = org.settings.modules ?? {};
   const next = { ...current };
-  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope", "privateContacts"] as const) {
+  for (const key of ["units", "departments", "attribution", "central", "metaMessaging", "telegram", "translation", "scheduling", "memberScope", "privateContacts", "catalog"] as const) {
     const value = modules[key];
     if (value !== undefined) next[key] = value;
   }
+  // Org liberada ligando o catálogo sem ter escolhido: a extensão Loja nasce desligada, gravada (o padrão muda com a liberação).
+  const catalog = org.settings.catalog;
+  const turnsCatalogOn = modules.catalog === true && !before.catalog;
+  const shopChoice =
+    turnsCatalogOn && catalog?.extensions?.shop === undefined ? { catalog: { ...catalog, extensions: { shop: false } } } : {};
   const now = Date.now();
   await ctx.db.patch(org._id, {
-    settings: { ...org.settings, modules: next },
+    settings: { ...org.settings, ...shopChoice, modules: next },
     updatedAt: now,
   });
 
@@ -159,6 +170,7 @@ export async function setOrgModulesCore(
         translation: before.translation,
         scheduling: before.scheduling,
         memberScope: before.memberScope,
+        catalog: before.catalog,
         privateContacts: before.privateContacts,
       },
       after: {
@@ -171,6 +183,7 @@ export async function setOrgModulesCore(
         translation: after.translation,
         scheduling: after.scheduling,
         memberScope: after.memberScope,
+        catalog: after.catalog,
         privateContacts: after.privateContacts,
       },
     },
@@ -210,6 +223,7 @@ const MODULE_AUDIT_LABELS: ReadonlyArray<readonly [string, string]> = [
   ["translation", "Tradução automática"],
   ["scheduling", "Agendamento"],
   ["memberScope", "Carteira por responsável"],
+  ["catalog", "Catálogo de produtos"],
   ["privateContacts", "Contatos fora do CRM"],
 ];
 

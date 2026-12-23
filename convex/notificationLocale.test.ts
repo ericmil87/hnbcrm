@@ -191,6 +191,9 @@ const SAMPLES: Record<CopyInput["type"], CopyInput[]> = {
     { type: "support_reply", ticketNumber: 12, kind: "resolved" },
   ],
   private_contact_removed: [{ type: "private_contact_removed", actorName: "Bruno", stageName: "Proposta", channelName: "Principal", phoneLast4: "••• 1234" }],
+  catalog_flag: (["price", "availability", "photo", "info", "other"] as const).map((reason) => ({
+    type: "catalog_flag" as const, itemName: "Sala Ipê", reason, actorName: "Bruno",
+  })),
 };
 
 /** Títulos que são iguais em português e no idioma (cognatos). */

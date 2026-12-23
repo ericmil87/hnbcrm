@@ -12,7 +12,7 @@
  * Recusa (`ok:false`, nada escrito) se a linha não existe, é de outra org, é IA, não foi removida
  * (`isMembershipRevoked`) ou tem rastro. Rastro é procurado por índice:
  *  - índice exato do membro: leads/tarefas/conversas/eventos atribuídos, chave de API, thread do
- *    copiloto, vínculo do Telegram, recurso-pessoa da agenda;
+ *    copiloto, vínculo do Telegram, recurso-pessoa da agenda, dono de item do catálogo;
  *  - tabelas que crescem, só na JANELA em que a pessoa podia agir: `_creationTime`/`createdAt` entre a
  *    criação da linha (−1 min) e `removedAt` + 1 h (o id não existia antes; removido não autentica depois). Mensagens,
  *    comentários, repasses, mensagens agendadas, arquivos, contatos, documentos, opt-outs, transferências;
@@ -110,6 +110,7 @@ const SCANS: Scan[] = [
   { table: "schedAppointments", index: "by_organization", mode: "org" }, // createdBy, approvedBy
   { table: "schedConflicts", index: "by_organization_and_status_and_created", mode: "org" }, // resolvedBy
   { table: "schedInterpretations", index: "by_organization_and_created", mode: "org" }, // answeredBy
+  { table: "catalogItemFlags", index: "by_organization_and_status", mode: "org" }, // createdBy, assignedTo, resolvedBy
   // Tabelas que crescem: só a janela em que a pessoa podia agir.
   { table: "messages", index: "by_organization", mode: "creation" }, // senderId, mentionedUserIds
   { table: "taskComments", index: "by_organization", mode: "creation" }, // authorId, mentionedUserIds
@@ -291,6 +292,8 @@ export const internalPurgeMistakenMember = internalMutation({
       // Recurso-pessoa da agenda: serviços, exceções, alocações e conflitos apontam para ele.
       ["schedResources", () => ctx.db.query("schedResources").withIndex("by_team_member", (q) => q.eq("teamMemberId", args.teamMemberId)).take(1)],
       ["agentProfileTexts", () => ctx.db.query("agentProfileTexts").withIndex("by_member", (q) => q.eq("teamMemberId", args.teamMemberId)).take(1)],
+      // Dono de item do catálogo: sem ele, item de gestão ou privado ficaria sem quem o veja.
+      ["catalogItems", () => ctx.db.query("catalogItems").withIndex("by_organization_and_owner_and_scope_and_sort_name", (q) => q.eq("organizationId", args.organizationId).eq("ownerMemberId", args.teamMemberId)).take(1)],
     ];
     for (const [table, read] of exact) {
       const rows = await read();

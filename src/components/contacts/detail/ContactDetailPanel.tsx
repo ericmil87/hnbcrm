@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, lazy, Suspense } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { toast } from "sonner";
@@ -24,10 +24,16 @@ import { ContactInfoTab } from "./ContactInfoTab";
 import { ContactLeadsTab } from "./ContactLeadsTab";
 import { ContactGroupsTab } from "./ContactGroupsTab";
 import { ContactOptOutControl } from "./ContactOptOutControl";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { ContactRelationField } from "./ContactRelationField";
 import { ContactRelationSheet } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
 import { asContactRelation, relationMetaLine, type ContactRelation, type RelationMeta } from "@/lib/contactRelationUi";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+const CustomerOrdersBlock = lazy(() =>
+  import("@/components/catalog/orders/CustomerOrdersBlock").then((m) => ({ default: m.CustomerOrdersBlock }))
+);
 
 const TABS_ID_PREFIX = "contact-detail";
 
@@ -67,6 +73,9 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
 
   const contactData = useQuery(api.contacts.getContactWithLeads, { contactId });
   const { can } = usePermissions(contactData?.organizationId as Id<"organizations">);
+  const { modules } = useOrgModules(contactData?.organizationId);
+  // The org currency only matters to the catalog orders block.
+  const organizations = useQuery(api.organizations.getUserOrganizations, modules.catalog ? {} : "skip");
   const canStartConversation = !!contactData && can("inbox", "reply");
   const sendableChannels = useQuery(
     api.startConversation.listSendableWhatsappChannels,
@@ -171,6 +180,7 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
 
   const contact = contactData;
   const organizationId = contact.organizationId as Id<"organizations">;
+  const currency = organizations?.find((o) => o?._id === organizationId)?.settings.currency;
   const leads = contactData.leads || [];
   const fullName = [contact.firstName, contact.lastName].filter(Boolean).join(" ");
   // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (usado em lógica)
@@ -267,6 +277,15 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                       void updateContactPhoto({ contactId, photoFileId: fileId });
                     }}
                   />
+                  {modules.catalog && (
+                    <ErrorBoundary key={`orders:${contactId}`} fallback={<></>}>
+                      <Suspense fallback={null}>
+                        <div className="mt-4">
+                          <CustomerOrdersBlock organizationId={organizationId} contactId={contactId} currency={currency} />
+                        </div>
+                      </Suspense>
+                    </ErrorBoundary>
+                  )}
                 </>
               )}
             </TabPanel>

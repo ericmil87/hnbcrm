@@ -69,6 +69,20 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "schedJobState", index: "by_organization" },
   { table: "schedClosureRuns", index: "by_organization_and_created" },
   { table: "savedViews", index: "by_organization" },
+  // Importação do catálogo: os "antes" (por rodada, índice by_run) saem com a rodada (ramo abaixo).
+  { table: "catalogImportRuns", index: "by_organization_and_created" },
+  // Sinalizações antes do item.
+  { table: "catalogItemFlags", index: "by_organization_and_status" },
+  { table: "catalogItems", index: "by_organization" },
+  { table: "catalogWords", index: "by_organization_and_scope_and_length" },
+  { table: "catalogTotals", index: "by_organization" },
+  { table: "catalogFacets", index: "by_organization_and_scope_and_owner" },
+  { table: "catalogFieldDefs", index: "by_organization" },
+  { table: "catalogPairings", index: "by_organization" },
+  { table: "catalogOrders", index: "by_organization" },
+  { table: "catalogProfileTraits", index: "by_organization" },
+  { table: "catalogOffers", index: "by_organization" },
+  { table: "catalogProductSends", index: "by_organization" },
   { table: "onboardingProgress", index: "by_organization" },
   // Onboarding v2: filhos da sessão antes do pai (P2.3), sessão com o rascunho (P2.1).
   { table: "onboardingMessages", index: "by_organization" },
@@ -234,6 +248,13 @@ async function purgeSome(
         for (const st of state) await ctx.db.delete(st._id);
         deleted += state.length;
         childrenLeft = state.length >= cap;
+      } else if (table === "catalogImportRuns") {
+        // O "antes" de cada produto não tem índice por org: sai junto com a rodada.
+        const cap = childCap(200);
+        const changes = await ctx.db.query("catalogImportChanges").withIndex("by_run", (q) => q.eq("runId", row._id as unknown as Id<"catalogImportRuns">)).take(cap);
+        for (const c of changes) await ctx.db.delete(c._id);
+        deleted += changes.length;
+        childrenLeft = changes.length >= cap;
       } else if (table === "messages") {
         const cap = careful ? CAREFUL_CHILD_CAP : 5;
         const deferred = await ctx.db.query("deferredGroupMedia").withIndex("by_message", (q) => q.eq("messageId", row._id as unknown as Id<"messages">)).take(cap);

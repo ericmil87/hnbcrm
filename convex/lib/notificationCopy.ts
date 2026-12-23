@@ -127,7 +127,9 @@ export type CopyInput =
   | { type: "approval_requested"; kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom"; actorName?: string; entityName?: string; note?: string }
   | { type: "webhook_auto_disabled"; webhookName: string; reason?: string }
   // Contatos fora do CRM: sem nome do contato; só a etapa do negócio, o número conectado e "••• 1234".
-  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string };
+  | { type: "private_contact_removed"; actorName?: string; stageName?: string; channelName?: string; phoneLast4?: string }
+  // Catálogo: só o nome do item e o motivo (nunca preço nem a observação livre).
+  | { type: "catalog_flag"; itemName: string; reason: "price" | "availability" | "photo" | "info" | "other"; actorName?: string };
 
 export type CopyOptions = {
   timeZone?: string | null;
@@ -695,6 +697,10 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
               : T.custom(who);
       return { title, body: bodyOf(input.note) };
     }
+    case "catalog_flag": {
+      const T = L.catalog_flag;
+      return { title: T.title(ent(input.actorName, F.someone), ent(input.itemName, T.item)), body: T.reasons[input.reason] };
+    }
     case "private_contact_removed": {
       const T = L.private_contact_removed;
       const actor = ent(input.actorName, F.someone);
@@ -771,4 +777,5 @@ export const COPY_TYPES = [
   "approval_requested",
   "webhook_auto_disabled",
   "private_contact_removed",
+  "catalog_flag",
 ] as const satisfies readonly CopyInput["type"][];

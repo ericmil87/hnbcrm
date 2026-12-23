@@ -65,6 +65,11 @@ export function notificationTargetPath(type: NotificationType | string, d: Notif
       const path = d.data?.path;
       return typeof path === "string" && /^\/app\/[\w\-/?=&%.]*$/.test(path) ? path : "/app/painel";
     }
+    // Catálogo: abre o item sinalizado (`?item=`); quem não o vê mais recebe a ficha "não disponível" da própria tela.
+    case "catalog_flag": {
+      const itemId = d.data?.itemId;
+      return typeof itemId === "string" && itemId ? `/app/catalogo?item=${encodeURIComponent(itemId)}` : "/app/catalogo";
+    }
     case "webhook_auto_disabled":
       return "/app/configuracoes?secao=webhooks";
     case "ai_followup_needs_human":

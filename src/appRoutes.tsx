@@ -118,6 +118,7 @@ export const ROUTES: RouteObject[] = [
           { path: "formularios/:formId/submissoes", ...appPage(() => import("./components/forms/FormSubmissionsPage").then(m => ({ default: m.FormSubmissionsPage }))) },
           { path: "formularios/:formId/analytics", ...appPage(() => import("./components/forms/FormAnalyticsPage").then(m => ({ default: m.FormAnalyticsPage }))) },
           { path: "formularios/:formId/experimento/:experimentId", ...appPage(() => import("./components/forms/FormExperimentPage").then(m => ({ default: m.FormExperimentPage }))) },
+          { path: "catalogo", ...appPage(() => import("./components/catalog/CatalogPage").then(m => ({ default: m.CatalogPage }))) },
           { path: "campanhas", ...appPage(() => import("./components/CampaignsPage").then(m => ({ default: m.CampaignsPage }))) },
           { path: "grupos", ...appPage(() => import("./components/groups/GroupsPage").then(m => ({ default: m.GroupsPage }))) },
           { path: "central", ...appPage(() => import("./components/central/CentralPage").then(m => ({ default: m.CentralPage }))) },

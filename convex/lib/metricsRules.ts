@@ -66,13 +66,15 @@ type Meta = Record<string, unknown> | undefined;
 /**
  * A mensagem entra nas métricas? Fora: nota interna, histórico importado do aparelho e aviso da
  * agenda (`metadata.schedNotice`: saída da empresa montada pelo servidor, que não passa pelos
- * ganchos e não é fala da equipe).
+ * ganchos e não é fala da equipe). Balão 2 em diante de uma resposta da IA (`metadata.replyPart`) também
+ * não: a primeira mensagem representa a resposta inteira.
  */
 export function countsForMetrics(message: { isInternal?: boolean; direction?: string; metadata?: Meta }): boolean {
   if (message.isInternal === true || message.direction === "internal") return false;
   const meta = message.metadata;
   if (meta?.importedFromHistory === true) return false;
   if (meta?.schedNotice !== undefined) return false;
+  if (meta?.replyPart !== undefined) return false;
   return true;
 }
 

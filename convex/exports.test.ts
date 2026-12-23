@@ -671,7 +671,8 @@ describe("regras do job de export", () => {
         scope: "entity",
         entity: "leads",
       })
-    ).rejects.toThrow(/já existe uma exportação em andamento/i);
+      // `ConvexError`: o texto chega ao navegador (um `Error` comum viraria "Server Error").
+    ).rejects.toMatchObject({ data: expect.stringMatching(/já existe uma exportação em andamento/i) });
   });
 
   test("libera a fila quando o job ativo está travado há mais de 30 minutos", async () => {

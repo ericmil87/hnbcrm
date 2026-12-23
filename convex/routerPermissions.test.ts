@@ -80,6 +80,7 @@ const NO_PERMISSIONS: Permissions = {
   apiKeys: "none",
   campaigns: "none",
   agenda: "none",
+  catalog: "none",
 };
 
 describe("completude do mapa rota → permissão", () => {
@@ -147,6 +148,7 @@ describe("validade dos pares categoria:nível", () => {
     "apiKeys",
     "campaigns",
     "agenda",
+    "catalog",
   ];
 
   test("toda categoria usada existe em lib/permissions", () => {

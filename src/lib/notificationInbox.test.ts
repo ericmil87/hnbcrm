@@ -72,6 +72,14 @@ describe("resolvido", () => {
 });
 
 describe("notificationHref", () => {
+  it("catalog_flag abre o item sinalizado; sem id confiável, a lista do catálogo", () => {
+    const flag = (data?: Record<string, unknown>) => notificationHref(n({ type: "catalog_flag", data }));
+    expect(flag({ itemId: "k17abc", flagId: "f1" })).toBe("/app/catalogo?item=k17abc");
+    expect(flag({ flagId: "f1" })).toBe("/app/catalogo");
+    expect(flag({ itemId: "a&aba=pedidos" })).toBe("/app/catalogo");
+    expect(flag()).toBe("/app/catalogo");
+  });
+
   it("appointment_no_outcome abre a fila de pendências da agenda", () => {
     expect(notificationHref(n({ type: "appointment_no_outcome" }))).toBe("/app/calendario?pendencias=1");
   });

@@ -34,6 +34,19 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "schedCustomerNotices",
   // Melhorias B2 (item 9): registro técnico dos lembretes ao cliente (idempotência e motivo); mesmo critério dos avisos.
   "schedReminders",
+  // Catálogo: rodadas de importação e o "antes" de cada produto (para desfazer): dado de trabalho.
+  "catalogImportRuns",
+  "catalogImportChanges",
+  // Catálogo: produtos oferecidos por conversa (medição da recomendação): efêmero.
+  "catalogOffers",
+  // Catálogo: produtos que a equipe enviou pelo chat (medição do envio da equipe): efêmero.
+  "catalogProductSends",
+  // Catálogo: avisos da equipe sobre um item ("preço errado"): fila de trabalho interna, sem valor num restore.
+  "catalogItemFlags",
+  // Catálogo: vocabulário da busca, total de itens e opções de filtro: derivados de `catalogItems`, refeitos pela escrita ou pelo backfill.
+  "catalogWords",
+  "catalogTotals",
+  "catalogFacets",
   // Chaves de idempotência da REST (send-template): registro técnico de 24 h, sem valor num restore.
   "restIdempotencyKeys",
   // Feed de eventos para puxar (frente M): cópia técnica dos eventos (7 dias) e o interruptor; restaurar não serve.

@@ -197,6 +197,7 @@ import {
 import { buildTaskSearchText } from "./lib/taskSearchText";
 import { notifyNewAssignees } from "./lib/taskOps";
 import { DEFAULT_AGENDA_HEADER, AgendaEvent, isAllowedImageUrl } from "./lib/externalAgenda";
+import { type CatalogRun, catalogCommitArgs, catalogDraftFields, catalogPromptBlocks, catalogRunFields, isCatalogTool, knownCalls, openDraftParts, openReplyParts, simulatedOrderValidator, startCatalogTurn, withCatalogTools } from "./attendantCatalog";
 import { prepareAgendaImageFile, runConsultarAgenda } from "./attendantAgenda";
 import {
   BOT_GUARD_HISTORY,
@@ -529,6 +530,7 @@ async function countAiReplies(
     .take(200);
   const aiOutbound = recent.filter(
     (m) => m.direction === "outbound" && m.senderType === "ai" && !m.isInternal
+      && !m.metadata?.replyPart // balões seguintes da mesma resposta não contam no teto
   );
   return {
     total: aiOutbound.length,
@@ -2183,6 +2185,7 @@ export const internalClaimForProcessing = internalMutation({
         // v0.64 — agenda externa: só a REFERÊNCIA da chave sai daqui; o
         // decrypt acontece na action (mesmo padrão do BYO em lib/agentRoutes).
         externalAgenda: externalAgendaForRun(profile.externalAgenda),
+        ...(await catalogRunFields(ctx, org)),
         botGuardEnabled: resolveBotGuardSettings(profile).enabled,
         schedulingOn: modulesOf(org).scheduling === true,
         // Meta Messaging F3: decide o formato da saída (texto puro no IG/Messenger).
@@ -2795,6 +2798,7 @@ export async function executeAttendantToolCore(
   ctx: MutationCtx,
   args: AttendantToolExecArgs
 ): Promise<Record<string, unknown>> {
+  if (isCatalogTool(args.name)) return { error: `Tool desconhecida: ${args.name}` };
   const spec = toolSpecByName(args.name);
   if (!spec || spec.audience !== "attendant") {
     return { error: `Tool desconhecida: ${args.name}` };
@@ -3738,6 +3742,7 @@ export const internalCommitAiReply = internalMutation({
     voiceFallbackReason: v.optional(v.string()),
     // B3 (re-revisão do PR #231): o texto é a pergunta canônica de confirmação de cancelamento da intenção com este código (marca na mensagem).
     cancelPromptCode: v.optional(v.string()),
+    ...catalogCommitArgs,
     // Simulação de 11/12: o texto é a pergunta de presença do servidor (`askPresenceConfirmation`) sobre este agendamento (marca na mensagem).
     presenceAsk: v.optional(v.object({ appointmentId: v.string(), startTime: v.number() })),
   },
@@ -3917,6 +3922,7 @@ export const internalCommitAiReply = internalMutation({
       });
     }
 
+    const parts = await openReplyParts(ctx, conversation, args, text, now);
     // leadContact: via-applyOutbound (ai)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: conversation.organizationId,
@@ -3928,6 +3934,7 @@ export const internalCommitAiReply = internalMutation({
       content: text,
       contentType: args.attachments && args.attachments.length > 0 ? (args.contentType ?? "image") : "text",
       ...(args.attachments && args.attachments.length > 0 ? { attachments: args.attachments } : {}),
+      ...parts.firstMessage,
       isInternal: false,
       metadata: {
         agentRunId: args.agentRunId,
@@ -3968,6 +3975,7 @@ export const internalCommitAiReply = internalMutation({
       contact: "ai",
       now,
       activityContent: `${queueItem?.followUpId ? "Follow-up enviado" : "Resposta enviada"} pelo atendente IA via ${channelLabelFor(transportOf(channelConfig), conversation.channel)}`,
+      replyParts: parts.count,
     });
     // Telegram (D20, 0.77.2): só a resposta de uma instrução/regeneração pedida pelo bot
     // volta ao Telegram, para quem pediu (nunca toda resposta da IA na conversa em foco).
@@ -4000,6 +4008,7 @@ export const internalCommitAiReply = internalMutation({
       await bumpFollowUpChannelCounter(ctx, conversation, now);
     }
 
+    await parts.sendRest(messageId, agent!);
     // P4.1: os dados que não vão na voz saem em TEXTO, logo depois do áudio
     // (mesma porta de envio; o pacing por conversa mantém a ordem).
     if (args.voiceNote && args.contentType === "audio") {
@@ -4077,6 +4086,7 @@ export const internalCommitAiSuggestion = internalMutation({
     attachments: v.optional(v.array(v.id("files"))),
     contentType: v.optional(v.union(v.literal("text"), v.literal("image"))),
     imageRejected: v.optional(v.boolean()),
+    ...catalogCommitArgs,
   },
   returns: v.union(
     v.object({ committed: v.literal(true), messageId: v.id("messages") }),
@@ -4189,11 +4199,13 @@ export const internalCommitAiSuggestion = internalMutation({
             ? { attachments: args.attachments, contentType: args.contentType ?? "image" }
             : {}),
           ...(args.imageRejected ? { imageRejected: true } : {}),
+          ...catalogDraftFields(args),
         },
       },
       createdAt: now,
     }));
     await linkFilesToMessage(ctx, args.attachments, messageId, conversation.organizationId);
+    await linkFilesToMessage(ctx, args.photos?.map((p) => p.fileId), messageId, conversation.organizationId);
     // Tradução (F3): rascunho no idioma do lead ganha a versão pt-BR para a
     // equipe revisar (no-op barato sem módulo ou sem idioma estrangeiro).
     await scheduleMessageTranslation(ctx, { messageId, role: "draft", conversation });
@@ -4441,6 +4453,7 @@ function externalAgendaForRun(
  * `replyToCustomer`? Então a resposta foi escrita sem ver o resultado.
  */
 function roundHasReadAndReply(toolCalls: { function: { name: string } }[]): boolean {
+  toolCalls = knownCalls(toolCalls);
   const names = toolCalls.map((tc) => tc.function.name);
   if (!names.includes("replyToCustomer")) return false;
   // Agenda v2 (D1): as tools de horário (consulta E reserva) também valem: o texto da resposta depende do resultado
@@ -4536,6 +4549,7 @@ type RunContext = {
   pendingFollowUps: { titulo: string; quando: string; nota: string | null }[];
   /** Agenda externa configurada e ligada (v0.64) — null = sem `consultarAgenda`. */
   externalAgenda: ExternalAgendaRunConfig | null;
+  catalog?: CatalogRun;
   /** Guardrail anti-bot ligado (v0.65) — oferece `flagAutomatedSender` + REGRA 11. */
   botGuardEnabled: boolean;
   /**
@@ -4670,6 +4684,7 @@ type PromptContext = Pick<
   | "followUp"
   | "pendingFollowUps"
   | "channelLabel"
+  | "catalog"
 > & { externalAgenda?: ExternalAgendaRunConfig | null; botGuardEnabled?: boolean; sched?: SchedRunContext | null; schedToolsOff?: boolean; timezone?: string };
 
 /** "[dom 22/11 22:29] " (com o espaço) para a nota da equipe; vazio se o instante não for utilizável. */
@@ -4683,6 +4698,7 @@ function noteStamp(at: number | undefined, timezone: string | undefined): string
 function attendantToolsFor(
   context: Pick<RunContext, "allowMoveStages" | "followUp" | "pendingFollowUps"> & {
     externalAgenda?: ExternalAgendaRunConfig | null;
+    catalog?: CatalogRun;
     botGuardEnabled?: boolean;
     sched?: SchedRunContext | null;
     /** Turno proativo (follow-up): o guard de afirmação fica ligado, mas as tools de agenda não entram. */
@@ -4694,6 +4710,7 @@ function attendantToolsFor(
     : ATTENDANT_TOOLS.filter((t) => t.name !== "moveThisLead");
   // Agenda externa (v0.64): a tool só existe com a agenda configurada e ligada.
   if (!context.externalAgenda) base = base.filter((t) => t.name !== "consultarAgenda");
+  base = withCatalogTools(base, context.catalog);
   // Guardrail anti-bot (v0.65): com o guard desligado no perfil, a tool some
   // junto com a REGRA 11 — o operador que desligou não quer a IA parando.
   if (context.botGuardEnabled !== true) base = base.filter((t) => t.name !== "flagAutomatedSender");
@@ -4807,6 +4824,7 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
     // Agenda externa (v0.64): parte ESTÁVEL do prompt (depende só da config),
     // então fica longe do carimbo de data/hora que fecha o prompt.
     context.externalAgenda ? EXTERNAL_AGENDA_PROMPT_BLOCK : "",
+    ...catalogPromptBlocks(context.catalog),
     // Notas da equipe: o gerente/atendente humano respondeu o que a IA não
     // sabia ("Devolver para IA" com instrução). Precisam VENCER regras de
     // persona do tipo "você não sabe/não tem acesso" — senão a IA recusa a
@@ -5258,7 +5276,9 @@ export const internalProcessQueueItem = internalAction({
       // A pergunta de presença do servidor não sai em rascunho (a marca só vai no commit do autopilot).
       if (context.sched && effectiveMode === "suggest" && context.sched.presenceAsk) context.sched = { ...context.sched, presenceAsk: undefined };
 
+      const catalog = await startCatalogTurn(ctx, context);
       const envelope = wrapUntrustedJson("contexto do atendimento", {
+        ...catalog?.envelope(),
         lead: context.lead,
         contato: context.contact,
         historico: context.history,
@@ -5417,6 +5437,7 @@ export const internalProcessQueueItem = internalAction({
           changeTools: context.sched?.tools.change !== undefined,
           presenceConfirm: context.sched?.presenceConfirm === true,
           customerText: customerTail(context.history),
+          catalog: catalog?.claimContext(),
         });
       // O guard liga com o módulo (não com as tools): a IA não pode afirmar marcação em nenhum turno.
       const schedGuardOn = context.schedulingOn === true;
@@ -5670,6 +5691,7 @@ export const internalProcessQueueItem = internalAction({
           continue;
         }
 
+        catalog?.startRound(resp.message);
         // GUARDRAIL DE SAÍDA (incidente de 07/10/2026): o texto que esta
         // rodada mandaria ao cliente traz marcação técnica de ferramenta
         // (DSML/`<tool_call>`/`<|…|>`/JSON de função) em vez de texto. Mesma
@@ -5862,6 +5884,8 @@ export const internalProcessQueueItem = internalAction({
             result = replyText
               ? { status: effectiveMode === "suggest" ? "rascunho_registrado" : "enfileirada" }
               : { error: "text é obrigatório" };
+            if (catalog && replyText) ({ replyText, replyImageUrl, result } = catalog.review({ replyText, replyImageUrl, result }));
+          } else if (catalog?.owns(name)) { result = await catalog.handleTool(name, tc.function.arguments);
           } else if (name === "consultarAgenda") {
             // LEITURA: roda nos DOIS modos (não muda nada no CRM nem fala com
             // o cliente) — em modo sugestão virar "proposta" deixaria a IA
@@ -6096,6 +6120,7 @@ export const internalProcessQueueItem = internalAction({
                 reason:
                   typeof parsed.reason === "string" ? parsed.reason.slice(0, 200) : "Escalado pela IA",
                 summary: typeof parsed.summary === "string" ? parsed.summary.slice(0, 1000) : undefined,
+                ...catalog?.handoffFields(parsed.summary),
                 suggestedActions: Array.isArray(parsed.suggestedActions)
                   ? parsed.suggestedActions.filter((a: unknown) => typeof a === "string").slice(0, 5)
                   : [],
@@ -6103,6 +6128,7 @@ export const internalProcessQueueItem = internalAction({
                 origin: "ai_tool",
               });
               handoffRequestedThisRun = true;
+              await catalog?.saveForHandoff();
               result = { status: "repasse_criado" };
             } catch (e) {
               result = {
@@ -6298,6 +6324,7 @@ export const internalProcessQueueItem = internalAction({
           await useSafeSchedText(finalClaim.kind);
         }
       }
+      if (catalog) ({ replyText, replyImageUrl, handoffRequestedThisRun } = await catalog.finish({ replyText, replyImageUrl, handoffRequestedThisRun }));
       // Formato por canal (F3): WhatsApp entende `*x*`; Instagram e Messenger
       // não entendem formatação nenhuma — texto puro. Sempre DEPOIS do guard.
       replyText = formatReplyForTransport(replyText, context.transport ?? null);
@@ -6337,10 +6364,12 @@ export const internalProcessQueueItem = internalAction({
         text: replyText,
         draft: effectiveMode === "suggest",
         hasImage: imageFileId !== null,
+        ...catalog?.voiceFields(),
         ...(cancelPromptCode || presenceAskMark ? { serverText: true } : {}),
       });
       if (voice?.kind === "audio") voiceFileId = voice.fileId;
 
+      const output = await catalog?.prepareOutput({ text: replyText, bubbles: voice?.kind !== "audio" && !imageFileId && !cancelPromptCode && !presenceAskMark, handoff: handoffRequestedThisRun });
       // Commit transacional (a checagem que conta).
       const commitArgsBase = {
         queueItemId: args.queueItemId,
@@ -6353,6 +6382,7 @@ export const internalProcessQueueItem = internalAction({
         disclosure: context.disclosure,
         ...(imageFileId ? { attachments: [imageFileId], contentType: "image" as const } : {}),
         ...(imageRejected ? { imageRejected: true } : {}),
+        ...output?.commitArgs,
       };
       const voiceCommitArgs =
         voice?.kind === "audio"
@@ -6400,6 +6430,7 @@ export const internalProcessQueueItem = internalAction({
         requestCount,
         toolCallNames,
         ...finishRunCostFields(usage),
+        ...catalog?.runLog,
         ...(commit.committed ? { resultMessageId: commit.messageId } : {}),
       });
       runFinished = true;
@@ -6409,6 +6440,7 @@ export const internalProcessQueueItem = internalAction({
         const unlinked = [
           ...(imageFileId ? [imageFileId] : []),
           ...(voice?.kind === "audio" ? [voice.fileId] : []),
+          ...(output?.fileIds ?? []),
         ];
         if (unlinked.length > 0) {
           await ctx.runMutation(internal.attendantAgenda.internalDiscardUnlinkedFiles, {
@@ -6731,6 +6763,7 @@ export async function acceptAiDraftCore(
       })
     );
   }
+  const parts = await openDraftParts(ctx, conversation, aiDraft, finalText, now);
   // leadContact: via-applyOutbound (ai: rascunho aprovado)
   const messageId = await ctx.db.insert("messages", withMessageSearch({
     organizationId: conversation.organizationId,
@@ -6742,6 +6775,7 @@ export async function acceptAiDraftCore(
     content: finalText,
     contentType: outboundAttachments.length > 0 ? "image" : "text",
     ...(outboundAttachments.length > 0 ? { attachments: outboundAttachments } : {}),
+    ...parts.firstMessage,
     isInternal: false,
     ...(draftMentions ? { mentions: draftMentions } : {}),
     metadata: {
@@ -6767,6 +6801,7 @@ export async function acceptAiDraftCore(
     contact: "ai",
     now,
     activityContent: `Sugestão da IA aprovada por ${member.name}${wasEdited ? " (editada)" : ""}`,
+    replyParts: parts.count,
   });
   // "Só classificar": rascunho aprovado por HUMANO foi ao cliente com aval humano = fala da equipe
   // (auto-envio do assistente do Telegram, `telegram_auto`, é automação e fica de fora).
@@ -6775,6 +6810,7 @@ export async function acceptAiDraftCore(
   }
   // Tradução automática (D6): tradução de exibição da resposta aprovada.
   await scheduleMessageTranslation(ctx, { messageId, role: "display", conversation });
+  await parts.sendRest(messageId, agent ?? member);
   // Agenda v2 (D1): a mensagem aprovada SAIU (texto final, possivelmente editado): o cliente viu os horários citados.
   // Só se o módulo estava ligado quando o rascunho foi gerado (`aiDraft.schedulingOn`): sem leitura a mais com o módulo desligado.
   if ((aiDraft as { schedulingOn?: boolean }).schedulingOn === true) {
@@ -7645,6 +7681,7 @@ export const simulateAttendant = action({
     // Com `voice`: o aviso de voz sintética já foi falado num áudio anterior
     // desta conversa de teste (produção: `conversations.aiVoiceNoticeAt`).
     voiceNoticeSpoken: v.optional(v.boolean()),
+    order: v.optional(simulatedOrderValidator),
     // Agenda v2 (D1): ofertas (`h1`…) que a simulação ANTERIOR deixou, devolvidas em `schedState`. O simulador não grava
     // nada; quem encadeia as falas (a tela, um teste) reenvia o estado, com `simulatedNow` maior que o anterior (a oferta
     // só vale se foi MOSTRADA numa resposta anterior e o cliente falou depois, como em produção).
@@ -7665,6 +7702,7 @@ export const simulateAttendant = action({
     error: v.union(v.string(), v.null()),
     // Flyer que a IA anexaria (v0.64) — só URL vinda da agenda consultada.
     imageUrl: v.optional(v.union(v.string(), v.null())),
+    order: v.optional(simulatedOrderValidator),
     // Só com `voice:true` e resposta: o que a resposta em áudio faria.
     voice: v.optional(simulatedVoiceValidator),
     // Agenda v2 (D1): estado das ofertas depois desta fala (reenviar na próxima).
@@ -7834,6 +7872,7 @@ export const simulateAttendant = action({
         : attendantToolsFor(context)
     );
 
+    const catalog = args.group ? null : await startCatalogTurn(ctx, { ...setup, history }, { order: args.order });
     const messages: ChatMessage[] = args.group
       ? [
           {
@@ -7864,6 +7903,7 @@ export const simulateAttendant = action({
           {
             role: "user",
             content: `${wrapUntrustedJson("contexto do atendimento (SIMULAÇÃO)", {
+              ...catalog?.envelope(),
               lead: context.lead,
               contato: context.contact,
               historico: history,
@@ -7927,6 +7967,7 @@ export const simulateAttendant = action({
         handoff: false,
         // Mesma montagem da produção: a hora que o cliente citou e a IA só repete para negar/corrigir não é inventada.
         customerText: simCustomerText,
+        catalog: catalog?.claimContext(),
       });
     // Espelho do runtime: no follow-up o texto seguro e o `requestHandoff` avisam a equipe por tarefa, sem repasse.
     const simSafeTeamEffect = context.followUp
@@ -7971,6 +8012,7 @@ export const simulateAttendant = action({
           });
           continue;
         }
+        catalog?.startRound(resp.message);
         // Mesmo guardrail de saída do runtime: marcação técnica vazada no
         // texto ao cliente descarta a rodada e pede de novo uma vez.
         {
@@ -8073,6 +8115,7 @@ export const simulateAttendant = action({
             } catch {
               // argumentos malformados na simulação: ignora
             }
+            if (catalog?.simulateRefusal(reply, tc, messages)) { reply = null; continue; }
             if (imageUrl) {
               if (isAllowedImageUrl(imageUrl, agendaEventsSeen)) replyImageUrl = imageUrl;
               else actions.push("Imagem recusada: a URL não veio da agenda consultada");
@@ -8185,6 +8228,7 @@ export const simulateAttendant = action({
                 projectToolResult(toolSpecByName("consultarAgenda")!, agenda.result)
               ),
             });
+          } else if (catalog?.owns(tc.function.name)) { messages.push(await catalog.simulateTool(tc, actions));
           } else {
             if (tc.function.name === "flagAutomatedSender") botFlagged = true;
             // NUNCA executa de verdade — só relata, com rótulo humano (v4.2),
@@ -8194,6 +8238,7 @@ export const simulateAttendant = action({
                 ? SIM_FOLLOW_UP_TEAM_ACTION
                 : describeAttendantAction(tc.function.name, tc.function.arguments)
             );
+            catalog?.noteHandoff(tc.function.name, actions);
             messages.push({
               role: "tool",
               tool_call_id: tc.id,
@@ -8223,6 +8268,7 @@ export const simulateAttendant = action({
           actions.push(`O guard de agenda barrou a resposta (${finalClaim.kind}): em produção sai o texto padrão e ${simSafeTeamEffect}`);
         }
       }
+      if (catalog && reply !== null) ({ reply, replyImageUrl } = catalog.simulateFinish({ reply, replyImageUrl }, actions));
       const finalReply = reply === null ? null : formatReplyForTransport(reply, simulatedTransport);
       // Resposta em áudio (teste): mesma decisão do runtime, DEPOIS do guard e
       // da formatação por canal, como em `prepareVoiceReply`.
@@ -8237,6 +8283,7 @@ export const simulateAttendant = action({
               lastInboundWasAudio: lastCustomerTurn(args.transcript)?.audio === true,
               followUp: context.followUp !== null && context.followUp !== undefined,
               hasImage: replyImageUrl !== null,
+              ...catalog?.voiceFields(),
               text: finalReply,
               // Limitação conhecida: com idioma "auto" o simulador não detecta o
               // idioma da conversa (produção usa `conversationLang`) e trata como pt-BR.
@@ -8254,6 +8301,7 @@ export const simulateAttendant = action({
       }
       return {
         reply: finalReply,
+        ...catalog?.simulatedResult(finalReply, replyImageUrl !== null),
         actions,
         error: null,
         ...(simOffers.offers.length > 0
@@ -8402,6 +8450,7 @@ export const internalGetSimulatorSetup = internalQuery({
       // aceita o `simulatedNow`).
       dateTimeBlock: null as string | null,
       // Agenda externa (v0.64): o simulador consulta DE VERDADE (é leitura).
+      ...(await catalogRunFields(ctx, org)),
       externalAgenda: externalAgendaForRun(profile.externalAgenda),
       botGuardEnabled: resolveBotGuardSettings(profile).enabled,
       includeCurrentDateTime: shouldIncludeCurrentDateTime(profile),

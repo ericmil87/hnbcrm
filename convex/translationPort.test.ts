@@ -115,7 +115,9 @@ describe("porta única da tradução", () => {
       expect(conv.slice(start, next), fn).toMatch(/scheduleMessageTranslation\(/);
     }
     expect(stripComments(read("transcription.ts"))).toMatch(/scheduleMessageTranslation\(ctx, \{[\s\S]{0,120}role: "inbound"/);
+    // Commit direto e aprovação do rascunho; os balões seguintes saem por `attendantCatalog.ts` (`insertReplyParts`).
     expect((stripComments(read("attendant.ts")).match(/scheduleMessageTranslation\(ctx, \{ messageId, role: "display"/g) ?? []).length).toBe(2);
+    expect(stripComments(read("attendantCatalog.ts"))).toMatch(/scheduleMessageTranslation\(ctx, \{ messageId, role: "display"/);
     // F3: o rascunho do modo sugerir (commit de sugestão) ganha a versão da equipe.
     expect((stripComments(read("attendant.ts")).match(/scheduleMessageTranslation\(ctx, \{ messageId, role: "draft"/g) ?? []).length).toBe(1);
   });

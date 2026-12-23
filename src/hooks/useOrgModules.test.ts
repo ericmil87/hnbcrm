@@ -12,6 +12,7 @@ const off: OrgModules = {
   translation: false,
   scheduling: false,
   memberScope: false,
+  catalog: false,
   privateContacts: false,
 };
 

@@ -9,6 +9,7 @@ import { Switch } from "@/components/ui/Switch";
 import { Input } from "@/components/ui/Input";
 import { Badge } from "@/components/ui/Badge";
 import { PermissionsEditor } from "./PermissionsEditor";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import {
   type Permissions,
   type Role,
@@ -75,6 +76,7 @@ export function InviteMemberModal({
   const [customPermissions, setCustomPermissions] = useState(false);
   const [permissions, setPermissions] = useState<Permissions>(DEFAULT_PERMISSIONS.agent);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const { modules } = useOrgModules(organizationId);
 
   // Result state
   const [tempPassword, setTempPassword] = useState<string | null>(null);
@@ -326,6 +328,7 @@ export function InviteMemberModal({
           value={permissions}
           onChange={setPermissions}
           role={role}
+          catalogEnabled={modules.catalog}
         />
       )}
     </>
@@ -406,6 +409,7 @@ export function InviteMemberModal({
           value={permissions}
           onChange={setPermissions}
           role="ai"
+          catalogEnabled={modules.catalog}
         />
       )}
     </>

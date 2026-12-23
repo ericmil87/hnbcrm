@@ -481,7 +481,7 @@ async function deferOrEscalate(
   return { ok: false, reason: `adiado_${opts.reason}` };
 }
 
-/** Mesma contagem do atendente (outbound da IA, sem notas internas). */
+/** Mesma contagem do atendente (outbound da IA, sem notas internas nem balões seguintes da mesma resposta). */
 async function countAiRepliesForFollowUp(
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
@@ -493,7 +493,7 @@ async function countAiRepliesForFollowUp(
     .order("desc")
     .take(200);
   const aiOutbound = recent.filter(
-    (m) => m.direction === "outbound" && m.senderType === "ai" && !m.isInternal
+    (m) => m.direction === "outbound" && m.senderType === "ai" && !m.isInternal && !m.metadata?.replyPart
   );
   return {
     total: aiOutbound.length,

@@ -20,6 +20,7 @@ import { registerEventTools } from "./tools/events.js";
 import { registerInboxTools } from "./tools/inbox.js";
 import { registerFileTools } from "./tools/files.js";
 import { registerApprovalTools } from "./tools/approvals.js";
+import { registerCatalogTools } from "./tools/catalog.js";
 import { registerPrompts } from "./prompts.js";
 import { registerResources } from "./resources.js";
 import { routeToolErrorsThroughErrorResult } from "./utils.js";
@@ -66,6 +67,7 @@ function createServer(apiUrl: string, apiKey: string) {
   registerInboxTools(server, client);
   registerFileTools(server, client);
   registerApprovalTools(server, client);
+  registerCatalogTools(server, client);
   registerResources(server, client);
   registerPrompts(server);
 

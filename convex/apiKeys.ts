@@ -19,6 +19,7 @@ import {
   intersectPermissions,
   isReadOnlyPermissions,
   isSubsetOf,
+  withoutDisabledModules,
   memberPermissions,
   presetPermissions,
 } from "./lib/apiKeyModel";
@@ -43,7 +44,7 @@ const apiKeyViewValidator = v.object({
   readOnly: v.boolean(),
 });
 
-function apiKeyView(key: Doc<"apiKeys">, member: Doc<"teamMembers"> | null | undefined) {
+function apiKeyView(key: Doc<"apiKeys">, member: Doc<"teamMembers"> | null | undefined, modules: { catalog: boolean }) {
   return {
     _id: key._id,
     _creationTime: key._creationTime,
@@ -57,7 +58,7 @@ function apiKeyView(key: Doc<"apiKeys">, member: Doc<"teamMembers"> | null | und
     ...(key.permissions ? { permissions: key.permissions } : {}),
     ...(key.actsAs ? { actsAs: key.actsAs } : {}),
     ...(key.createdBy ? { createdBy: key.createdBy } : {}),
-    readOnly: isReadOnlyPermissions(effectiveKeyPermissions(member, key.permissions)),
+    readOnly: isReadOnlyPermissions(withoutDisabledModules(effectiveKeyPermissions(member, key.permissions), modules)),
   };
 }
 
@@ -73,7 +74,8 @@ export const getApiKeys = query({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .collect();
     const memberMap = await batchGet(ctx.db, apiKeys.map((k) => k.teamMemberId));
-    return apiKeys.map((key) => apiKeyView(key, memberMap.get(key.teamMemberId)));
+    const modules = modulesOf(await ctx.db.get(args.organizationId));
+    return apiKeys.map((key) => apiKeyView(key, memberMap.get(key.teamMemberId), modules));
   },
 });
 
@@ -101,11 +103,12 @@ export const listApiKeysWithMembers = query({
       ...apiKeys.flatMap((k) => (k.createdBy ? [k.createdBy] : [])),
     ]);
 
+    const modules = modulesOf(await ctx.db.get(args.organizationId));
     return apiKeys.map((key) => {
       const member = memberMap.get(key.teamMemberId);
       const creator = key.createdBy ? memberMap.get(key.createdBy) : undefined;
       return {
-        ...apiKeyView(key, member),
+        ...apiKeyView(key, member, modules),
         teamMemberName: member?.name ?? null,
         createdByName: creator?.name ?? null,
         teamMemberType: member ? (member.type === "ai" ? ("ai" as const) : ("human" as const)) : null,
@@ -168,7 +171,8 @@ export const getApiKeysForMember = query({
       .query("apiKeys")
       .withIndex("by_team_member", (q) => q.eq("teamMemberId", args.teamMemberId))
       .collect();
-    return keys.filter((k) => k.organizationId === args.organizationId).map((k) => apiKeyView(k, member));
+    const modules = modulesOf(await ctx.db.get(args.organizationId));
+    return keys.filter((k) => k.organizationId === args.organizationId).map((k) => apiKeyView(k, member, modules));
   },
 });
 
@@ -208,6 +212,8 @@ export const getByKeyHash = internalQuery({
     return {
       ...apiKey,
       teamMember,
+      // Para o router zerar as categorias de módulo desligado.
+      modules: { catalog: modulesOf(await ctx.db.get(apiKey.organizationId)).catalog },
     };
   },
 });
@@ -294,8 +300,11 @@ export const internalWhoAmI = internalQuery({
     if (!key) return null;
     const [org, member] = await Promise.all([ctx.db.get(key.organizationId), ctx.db.get(key.teamMemberId)]);
     if (!org || !member || member.organizationId !== org._id) return null;
-    const permissions = effectiveKeyPermissions(member, key.permissions);
     const modules = modulesOf(org);
+    const permissions = withoutDisabledModules(effectiveKeyPermissions(member, key.permissions), modules);
+    // Módulo desligado: a categoria nem aparece na resposta.
+    const shown: Record<string, string> = { ...(permissions as unknown as Record<string, string>) };
+    if (!modules.catalog) delete shown.catalog;
     const schedDoc = modules.scheduling
       ? await ctx.db
           .query("schedSettings")
@@ -327,7 +336,7 @@ export const internalWhoAmI = internalQuery({
         readOnly: isReadOnlyPermissions(permissions),
         hasOwnPermissions: key.permissions !== undefined,
       },
-      permissions: { ...(permissions as unknown as Record<string, string>) },
+      permissions: shown,
       limits: { requestsPerMinute: RATE_LIMIT_PER_WINDOW, windowSeconds: RATE_WINDOW_MS / 1000 },
       eventFeed: { enabled: feedSettings?.enabled === true },
     };
@@ -405,6 +414,10 @@ export const insertApiKey = internalMutation({
     let keyPermissions: Permissions | undefined;
     if (args.permissions) {
       const requested = completeLegacyPermissions(args.permissions as Permissions) as Permissions;
+      // `catalog` derivado (não pedido) nunca passa do membro nem de quem cria: não pode recusar a criação.
+      if (args.permissions.catalog === undefined) {
+        requested.catalog = intersectPermissions(requested, intersectPermissions(fromMember, creatorPerms)).catalog;
+      }
       if (!isSubsetOf(requested, fromMember)) throw new ConvexError(API_KEY_ABOVE_MEMBER_ERROR);
       if (!isSubsetOf(requested, creatorPerms)) throw new ConvexError(API_KEY_ABOVE_CREATOR_ERROR);
       keyPermissions = requested;
@@ -443,7 +456,9 @@ export const insertApiKey = internalMutation({
       ...(args.expiresAt && { expiresAt: args.expiresAt }),
     });
 
-    const readOnly = isReadOnlyPermissions(effective);
+    const readOnly = isReadOnlyPermissions(
+      withoutDisabledModules(effective, modulesOf(await ctx.db.get(args.organizationId))),
+    );
     const metadata = {
       name: args.name,
       teamMemberId: args.teamMemberId,

@@ -22,6 +22,7 @@ export const modulesReturn = v.object({
   translation: v.boolean(),
   scheduling: v.boolean(),
   memberScope: v.boolean(),
+  catalog: v.boolean(),
   privateContacts: v.boolean(),
   demoMode: v.boolean(),
 });
@@ -32,6 +33,20 @@ export const getOrgModules = query({
   handler: async (ctx, args) => {
     await requireAuth(ctx, args.organizationId);
     return await getModules(ctx, args.organizationId);
+  },
+});
+
+/**
+ * Módulos que dependem de liberação da plataforma: a tela só oferece ligar o que está liberado (o gate de verdade é o
+ * `setOrgModulesCore`).
+ */
+export const getModuleReleases = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.object({ catalog: v.boolean() }),
+  handler: async (ctx, args) => {
+    await requireAuth(ctx, args.organizationId);
+    const org = await ctx.db.get(args.organizationId);
+    return { catalog: org?.settings.catalog?.released === true };
   },
 });
 
@@ -51,6 +66,7 @@ export const setOrgModules = mutation({
       translation: v.optional(v.boolean()),
       scheduling: v.optional(v.boolean()),
       memberScope: v.optional(v.boolean()),
+      catalog: v.optional(v.boolean()),
       privateContacts: v.optional(v.boolean()),
     }),
   },

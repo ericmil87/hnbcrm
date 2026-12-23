@@ -9,12 +9,12 @@
     "subfolder": "mcp-server"
   },
   "websiteUrl": "https://hnbcrm.com/developers",
-  "version": "0.9.0",
+  "version": "0.10.0",
   "packages": [
     {
       "registryType": "npm",
       "identifier": "hnbcrm-mcp",
-      "version": "0.9.0",
+      "version": "0.10.0",
       "transport": {
         "type": "stdio"
       },

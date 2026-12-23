@@ -25,7 +25,7 @@ function walk(dir: string, out: string[] = []): string[] {
 describe("porta única do safeFetch", () => {
   test("agenda externa, flyer e onboarding não chamam fetch() cru", () => {
     // Webhooks de saída (frente L, 12/2026): o destino é escolhido pelo admin da org.
-    for (const rel of ["attendantAgenda.ts", "attendantAgendaFetch.ts", "onboardingExtract.ts", "webhookDeliveryNode.ts"]) {
+    for (const rel of ["attendantAgenda.ts", "attendantAgendaFetch.ts", "onboardingExtract.ts", "webhookDeliveryNode.ts", "catalogPhotos.ts", "catalogRestPhotos.ts"]) {
       const code = read(rel).replace(/\/\*[\s\S]*?\*\//g, "").replace(/\/\/[^\n]*/g, "");
       expect(code, rel).not.toMatch(/(^|[^.\w])fetch\s*\(/);
     }

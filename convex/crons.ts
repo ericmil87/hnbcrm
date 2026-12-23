@@ -94,6 +94,10 @@ crons.interval(
   { dryRun: false }
 );
 
+// Catálogo: apaga foto e anexo enviados e nunca salvos num item (> 24 h). Só lê arquivo de org com o módulo ligado.
+// 08:10 UTC = 05:10 BRT. `cronsDisabled()` dentro do handler.
+crons.daily("catalog loose uploads", { hourUTC: 8, minuteUTC: 10 }, internal.catalogCleanup.internalSweepLooseUploads, {});
+
 // Retenção (perf Convex I/O, fase 4a): apaga notificações lidas, fila/runs de
 // IA terminais, parciais abandonados e auditoria `low` além da janela.
 // 07:30 UTC = 04:30 BRT, depois do "expire deferred group media" (06:00 UTC).

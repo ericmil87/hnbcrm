@@ -13,8 +13,9 @@
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { QueryCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { batchGet } from "./batchGet";
+import { catalogFileVerdict, detachCatalogFile, type FileDestination } from "./catalogFileAccess";
 import { modulesOf } from "./orgModules";
 import {
   SCOPE_ALL,
@@ -293,20 +294,28 @@ export async function listScopedConversationsPage(
 }
 
 /**
- * Anexos que um membro RESTRITO pode pôr numa mensagem: arquivo que ele mesmo subiu, ou anexo de
- * uma mensagem de conversa da carteira dele. Sem isto, mandar o `fileId` do anexo de um colega
- * religaria o arquivo à mensagem nova (`files.messageId`) e abriria a URL. Quem vê tudo: sem leitura.
+ * Arquivos que o membro pode pôr numa mensagem, campanha, publicação ou foto. Foto ou anexo de item do catálogo: só quem vê
+ * o item (`catalogFileAccess.ts`), qualquer que seja o papel. Os demais: o RESTRITO só usa o que ele mesmo subiu ou o anexo
+ * de uma mensagem de conversa da carteira dele (senão mandar o `fileId` do anexo de um colega religaria o arquivo à mensagem
+ * nova, `files.messageId`, e abriria a URL). Passe o documento quando já o leu: aí quem vê tudo não custa leitura nenhuma.
  */
 export async function assertAttachmentsInScope(
   ctx: ReadCtx,
   member: ScopeMember,
-  attachments: Id<"files">[] | undefined,
+  attachments: (Id<"files"> | Doc<"files">)[] | undefined,
 ): Promise<void> {
   if (!attachments || attachments.length === 0) return;
+  const rest: (Doc<"files"> | null)[] = [];
+  for (const entry of attachments) {
+    const file = typeof entry === "string" ? await ctx.db.get(entry) : entry;
+    const ofCatalog = file && (await catalogFileVerdict(ctx, member, file));
+    if (ofCatalog === false) throw new ConvexError("Anexo inválido para esta organização");
+    if (!ofCatalog) rest.push(file);
+  }
+  if (rest.length === 0) return;
   const scope = await loadMemberScope(ctx, member);
   if (scope.all) return;
-  for (const fileId of attachments) {
-    const file = await ctx.db.get(fileId);
+  for (const file of rest) {
     let ok = !!file && file.uploadedBy !== undefined && file.uploadedBy === scope.memberId;
     if (!ok && file?.messageId) {
       const message = await ctx.db.get(file.messageId);
@@ -314,6 +323,22 @@ export async function assertAttachmentsInScope(
     }
     if (!ok) throw new ConvexError("Anexo inválido para esta organização");
   }
+}
+
+/**
+ * `assertAttachmentsInScope` de quem vai GRAVAR a referência: devolve, por id pedido, o id a gravar. É o próprio, menos no
+ * arquivo de item do catálogo, que vira uma cópia comum (`detachCatalogFile`): apagar o destino não mexe no item.
+ */
+export async function takeAttachments(
+  ctx: MutationCtx,
+  member: ScopeMember,
+  files: Doc<"files">[],
+  destination: FileDestination,
+): Promise<(fileId: Id<"files">) => Id<"files">> {
+  await assertAttachmentsInScope(ctx, member, files);
+  const ids = new Map<Id<"files">, Id<"files">>();
+  for (const file of files) if (!ids.has(file._id)) ids.set(file._id, await detachCatalogFile(ctx, member, file, destination));
+  return (fileId) => ids.get(fileId) ?? fileId;
 }
 
 // ── Leads, contatos e tarefas (PR 2) ─────────────────────────────────────────

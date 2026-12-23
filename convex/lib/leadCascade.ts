@@ -264,6 +264,39 @@ export async function deleteConversationCascade(
   }
   if (budget.left <= 0) return false;
 
+  // Pedidos do catálogo montados nesta conversa.
+  const orders = await ctx.db
+    .query("catalogOrders")
+    .withIndex("by_conversation", (q) => q.eq("conversationId", conversationId))
+    .take(Math.max(1, budget.left));
+  for (const order of orders) {
+    await ctx.db.delete(order._id);
+    budget.left -= 1;
+  }
+  if (budget.left <= 0) return false;
+
+  // Produtos oferecidos nesta conversa (medição da recomendação).
+  const offers = await ctx.db
+    .query("catalogOffers")
+    .withIndex("by_conversation_and_code", (q) => q.eq("conversationId", conversationId))
+    .take(Math.max(1, budget.left));
+  for (const offer of offers) {
+    await ctx.db.delete(offer._id);
+    budget.left -= 1;
+  }
+  if (budget.left <= 0) return false;
+
+  // Produtos que a equipe enviou nesta conversa (medição do envio da equipe).
+  const productSends = await ctx.db
+    .query("catalogProductSends")
+    .withIndex("by_conversation_and_code", (q) => q.eq("conversationId", conversationId))
+    .take(Math.max(1, budget.left));
+  for (const send of productSends) {
+    await ctx.db.delete(send._id);
+    budget.left -= 1;
+  }
+  if (budget.left <= 0) return false;
+
   await ctx.db.delete(conversationId);
   budget.left -= 1;
   return true;

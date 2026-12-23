@@ -14,7 +14,8 @@ export type Tab =
   | "forms"
   | "campaigns"
   | "groups"
-  | "central";
+  | "central"
+  | "catalog";
 
 export const TAB_ROUTES: Record<Tab, string> = {
   dashboard: "/app/painel",
@@ -30,6 +31,7 @@ export const TAB_ROUTES: Record<Tab, string> = {
   campaigns: "/app/campanhas",
   groups: "/app/grupos",
   central: "/app/central",
+  catalog: "/app/catalogo",
   settings: "/app/configuracoes",
 };
 

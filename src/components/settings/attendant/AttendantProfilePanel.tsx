@@ -1,4 +1,6 @@
+import { lazy, Suspense } from "react";
 import { t } from "@lingui/core/macro";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { SectionCard } from "@/components/ui/SectionCard";
 import {
   isClassifyMode,
@@ -10,6 +12,7 @@ import {
   scheduleFromProfile,
   scheduleToPatch,
 } from "@/lib/attendantConfig";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { VOCAB } from "@/lib/vocab";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { AttendantHoursForm } from "./AttendantHoursForm";
@@ -19,7 +22,12 @@ import { AttendantPersonaForm } from "./AttendantPersonaForm";
 import { AttendantPanelFrame, SaveBar, usePanelSave, type ReadyProfileCtx } from "./AttendantPanelFrame";
 import { useFormDraft } from "./useAttendantProfile";
 
-function Body({ ctx }: { ctx: ReadyProfileCtx }) {
+const KnowledgePriceWarning = lazy(() =>
+  import("@/components/catalog/KnowledgePriceWarning").then((m) => ({ default: m.KnowledgePriceWarning })),
+);
+
+function Body({ ctx, organizationId }: { ctx: ReadyProfileCtx; organizationId: Id<"organizations"> }) {
+  const { modules } = useOrgModules(organizationId);
   const persona = useFormDraft(personaFromTexts(ctx.texts));
   const knowledge = useFormDraft(knowledgeFromTexts(ctx.texts));
   const hours = useFormDraft(scheduleFromProfile(ctx.profile));
@@ -53,6 +61,13 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
           disabled={locked || saving}
           lockedPlaceholder={lockedPlaceholder}
         />
+        {modules.catalog && ctx.canManage && (
+          <ErrorBoundary resetKey={ctx.attendant._id} fallback={<></>}>
+            <Suspense fallback={null}>
+              <KnowledgePriceWarning agentMemberId={ctx.attendant._id} />
+            </Suspense>
+          </ErrorBoundary>
+        )}
       </SectionCard>
       <SectionCard title={t`Horário de atendimento`}>
         {isClassifyMode(ctx.profile.mode) ? (
@@ -71,7 +86,7 @@ function Body({ ctx }: { ctx: ReadyProfileCtx }) {
 export function AttendantProfilePanel({ organizationId }: { organizationId: Id<"organizations"> }) {
   return (
     <AttendantPanelFrame organizationId={organizationId} needsTexts>
-      {(ctx) => <Body ctx={ctx} />}
+      {(ctx) => <Body ctx={ctx} organizationId={organizationId} />}
     </AttendantPanelFrame>
   );
 }

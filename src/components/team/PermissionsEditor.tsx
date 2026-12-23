@@ -27,6 +27,8 @@ interface PermissionsEditorProps {
   role?: Role;
   /** Whether the editor is read-only */
   disabled?: boolean;
+  /** Módulo Catálogo ligado na org: sem ele a categoria não aparece (o valor gravado é mantido). */
+  catalogEnabled?: boolean;
 }
 
 export function PermissionsEditor({
@@ -34,7 +36,9 @@ export function PermissionsEditor({
   onChange,
   role,
   disabled = false,
+  catalogEnabled = false,
 }: PermissionsEditorProps) {
+  const categories = CATEGORIES.filter((c) => c !== "catalog" || catalogEnabled);
   const handleChange = (category: PermissionCategory, level: string) => {
     onChange({ ...value, [category]: level });
   };
@@ -78,7 +82,7 @@ export function PermissionsEditor({
         </div>
 
         {/* Rows */}
-        {CATEGORIES.map((category, i) => {
+        {categories.map((category, i) => {
           const levels = getLevelsForCategory(category);
           // Permissões explícitas antigas não têm categorias novas: mesma função do servidor
           // (`resolvePermissions`: `agenda` ausente deriva do `tasks` gravado), a tela não mente.
@@ -89,7 +93,7 @@ export function PermissionsEditor({
               key={category}
               className={cn(
                 "grid grid-cols-1 md:grid-cols-[180px_1fr] gap-2 md:gap-4 px-4 py-3 items-center",
-                i < CATEGORIES.length - 1 && "border-b border-border-subtle"
+                i < categories.length - 1 && "border-b border-border-subtle"
               )}
             >
               {/* Category label */}

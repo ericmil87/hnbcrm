@@ -252,6 +252,7 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   internalStartConversationForMember: { file: "startConversation.ts", reason: "idem, REST/MCP: startConversationCore com o membro da chave" },
   runStartConversation: { file: "startConversation.ts", reason: "action de Nova conversa: loadStartContext + internalStartConversation/ForMember" },
   addOptOutHandler: { file: "optOuts.ts", reason: "supressão por contactId (app e REST): canAccessContact; fora da carteira = 'Contato não encontrado'" },
+  internalPrepareSend: { file: "catalogSend.ts", reason: "query que autoriza sendProducts (envio de produtos do catálogo): assertConversationAccess; internalCommitSend reconfere na gravação" },
 };
 
 /**
@@ -265,6 +266,7 @@ const NON_EXPOSING_HELPERS: Record<string, { file: string; reason: string }> = {
   resolveLeadReassignedNotifications: { file: "lib/notificationResolve.ts", reason: "lê até 5 conversas do lead só para limpar avisos do dono anterior; contagem" },
   draftNotificationAlreadyPending: { file: "lib/notificationResolve.ts", reason: "dedupe do aviso de rascunho; devolve boolean" },
   markMemberNotificationsRead: { file: "lib/notificationResolve.ts", reason: "membro removido: marca os avisos DELE como lidos; contagem" },
+  eraseMemberNotifications: { file: "lib/notificationResolve.ts", reason: "apaga avisos do sino de UM membro por coalesceKey (ele deixou de ver o assunto); só lê notifications e devolve a contagem" },
   createNotification: { file: "lib/notify.ts", reason: "grava o aviso com o conversationId recebido; não lê conversa" },
   syncContactRelationMirrorForLead: { file: "lib/contactRelationGuard.ts", reason: "regrava o espelho contactRelation nas conversas do lead; contagem" },
   resyncLeadContactRelationMirror: { file: "lib/contactRelationGuard.ts", reason: "idem, a partir do contato atual" },

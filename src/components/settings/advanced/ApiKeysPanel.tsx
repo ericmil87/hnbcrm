@@ -1,4 +1,5 @@
 import { useInlineCrud } from "@/hooks/useInlineCrud";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { useState } from "react";
 import { useQuery, useMutation, useAction } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
@@ -45,6 +46,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
   } = useInlineCrud(EMPTY_FORM);
   const [revealedApiKey, setRevealedApiKey] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const { modules } = useOrgModules(organizationId);
 
   const apiKeys = useQuery(api.apiKeys.listApiKeysWithMembers, {
     organizationId,
@@ -185,6 +187,7 @@ export function ApiKeysPanel({ organizationId }: { organizationId: Id<"organizat
           currentMemberId={currentMember?._id}
           canChooseMember={currentMember?.role === "admin"}
           creatorPermissions={currentMember ? memberPermissions(currentMember) : undefined}
+          catalogEnabled={modules.catalog}
           submitting={submitting}
           onSubmit={handleCreateApiKey}
           onCancel={() => cancel()}

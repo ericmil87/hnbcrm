@@ -1,3 +1,4 @@
+import { lazy, Suspense } from "react";
 import { useQuery } from "convex/react";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -10,6 +11,12 @@ import { LeadBasicsBlock } from "./LeadBasicsBlock";
 import { LeadCustomFieldsBlock } from "./LeadCustomFieldsBlock";
 import { LeadQualificationBlock } from "./LeadQualificationBlock";
 import { LeadDocumentsBlock } from "./LeadDocumentsBlock";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { useOrgModules } from "@/hooks/useOrgModules";
+
+const CustomerOrdersBlock = lazy(() =>
+  import("@/components/catalog/orders/CustomerOrdersBlock").then((m) => ({ default: m.CustomerOrdersBlock }))
+);
 
 interface LeadDetailsTabProps {
   leadId: Id<"leads">;
@@ -19,6 +26,7 @@ interface LeadDetailsTabProps {
 /** Aba "Detalhes": só carrega o lead e compõe os blocos; cada um salva o que é seu. */
 export function LeadDetailsTab({ leadId, organizationId }: LeadDetailsTabProps) {
   const lead = useQuery(api.leads.getLead, { leadId });
+  const { modules } = useOrgModules(organizationId);
 
   if (!lead) {
     return (
@@ -36,6 +44,13 @@ export function LeadDetailsTab({ leadId, organizationId }: LeadDetailsTabProps) 
       {/* Central (opcional por org): unidade, tipo de contato e origem */}
       <LeadCentralSection organizationId={organizationId} lead={lead} />
       <AppointmentsBlock organizationId={organizationId} leadId={leadId} name={leadClientName} phone={leadContact?.phone} />
+      {modules.catalog && (
+        <ErrorBoundary key={`orders:${leadId}`} fallback={<></>}>
+          <Suspense fallback={null}>
+            <CustomerOrdersBlock organizationId={organizationId} leadId={leadId} currency={lead.currency} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <LeadContactBlock leadId={leadId} organizationId={organizationId} lead={lead} />
       <LeadOwnerStageBlock leadId={leadId} organizationId={organizationId} lead={lead} />
       <LeadBasicsBlock leadId={leadId} lead={lead} />

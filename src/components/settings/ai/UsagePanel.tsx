@@ -31,6 +31,7 @@ export const USAGE_KIND_LABELS: Record<string, string> = defineCopy(() => ({
   tts: t`Respostas em áudio`,
   sched_interpret: t`Leitura de confirmações de horário`,
   sched_claim_judge: t`Conferência das respostas sobre horário`,
+  catalog_profile: t`Perfil dos produtos`,
 }));
 
 export const SPEND_MODE_OPTIONS = defineCopy(() => [

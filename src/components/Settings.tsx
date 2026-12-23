@@ -77,9 +77,16 @@ export function Settings() {
   const myIgnored = useQuery(api.ignoredChats.listMyIgnoredChats, !modulesLoading && !modules.privateContacts ? { organizationId } : "skip");
   const hasPrivateContacts = (myIgnored ?? []).some((g) => g.rows.length > 0);
 
+  // Módulo que a plataforma precisa liberar: só quem pode ligar pergunta, e só enquanto está desligado.
+  const releases = useQuery(
+    api.orgModules.getModuleReleases,
+    !modulesLoading && !modules.catalog && can("settings", "manage") ? { organizationId } : "skip"
+  );
+  const catalogReleased = releases?.catalog === true;
+
   const visible = useMemo(
-    () => visibleSettingsPanels({ can, modules, billingMode, hasPrivateContacts }),
-    [can, modules, billingMode, hasPrivateContacts]
+    () => visibleSettingsPanels({ can, modules, billingMode, hasPrivateContacts, catalogReleased }),
+    [can, modules, billingMode, hasPrivateContacts, catalogReleased]
   );
   // Param desconhecido: lista (celular) ou `general` (desktop), sem erro.
   const { panel: resolved, denied, requested } = resolveSettingsPanelState(searchParams.get("secao"), visible);

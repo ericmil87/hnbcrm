@@ -2,7 +2,7 @@
 
 [![npm version](https://img.shields.io/npm/v/hnbcrm-mcp.svg)](https://www.npmjs.com/package/hnbcrm-mcp)
 
-MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **117 tools across 15 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals and notification preferences via AI agents.
+MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **126 tools across 16 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals, notification preferences and the product/service catalog via AI agents.
 
 ## Prerequisites
 
@@ -43,7 +43,7 @@ npm install -g hnbcrm-mcp
 - **Read-only mode:** with `HNBCRM_READ_ONLY=true` all tools stay listed, but any call that would write (including POST previews such as `crm_preview_appointment`) fails locally with a clear message.
 - **Destructive actions need `confirm`:** tools that delete data or discard content (`crm_delete_campaign`, `crm_reject_group_post`, `crm_set_group_monitored` with `monitored=false`) require `confirm: true`, and the descriptions tell the agent to pass it only after a human said yes.
 - **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for agent keys (every AI member key, and human keys created as agent): 403 `human_ack_required`.
-- **Idempotency on creates:** `crm_create_lead`, `crm_create_contact`, `crm_create_task`, `crm_create_activity`, `crm_create_campaign` and `calendar_create_event` send an `Idempotency-Key` on every call (generated, or the `idempotencyKey` you pass): a retry with the same key returns the first result (`replayed: true`) instead of creating twice, and these writes can be retried on 429/503.
+- **Idempotency on creates:** `crm_create_lead`, `crm_create_contact`, `crm_create_task`, `crm_create_activity`, `crm_create_campaign`, `crm_catalog_create_item`, `crm_catalog_upsert_items` and `calendar_create_event` send an `Idempotency-Key` on every call (generated, or the `idempotencyKey` you pass): a retry with the same key returns the first result (`replayed: true`) instead of creating twice, and these writes can be retried on 429/503.
 - **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. `crm_send_message` and `crm_send_group_message` generate one per call when the agent does not pass it (and return it), so a 429/503 is retried safely and the agent can repeat the same send after a timeout by passing that key back. Writes without a key are never retried automatically.
 - **Server guards for agents:** with an agent key (every AI member key, and human keys created as agent) the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over (`human_owns_conversation`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the agent send cap (per conversation, and per agent member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
 - **Local files are closed by default (prompt injection):** an agent reads untrusted text (customer messages, documents, web pages) that may tell it to "upload" `~/.ssh/id_rsa` or a `.env` and send it to someone. `crm_upload_file` therefore refuses a local `path` unless `HNBCRM_UPLOAD_DIR` is set, and then only reads regular, non-hidden files inside that directory, with an accepted extension, checked before any byte leaves the machine. Point it at a folder that holds only files meant to be sent.
@@ -63,6 +63,10 @@ mcp-publisher publish           # run from mcp-server/
 ```
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
+
+## Release 0.10.0 (126 tools)
+
+Not published yet. Needs the backend with the `/api/v1/catalog/*` routes. Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.
 
 ## Release 0.9.0 (117 tools)
 
@@ -455,6 +459,22 @@ The same events webhooks deliver, pulled instead of pushed, with no public URL. 
 | Tool | Description |
 |------|-------------|
 | `crm_request_human_approval` | When the server refuses an act only a person may do: notifies the members who can decide and see the item, with a link (1 per item and 10 in total per hour; the note stays in the app) |
+
+### Catalog (9 tools)
+
+Optional **Catalog** module (products, services, properties, vehicles...): with it off, every tool answers 403. Prices are integer **cents**; `currentPriceCents` is the price in force now. Call `crm_catalog_list_fields` before filtering by or writing business fields. Single-item tools identify the item by exactly one of `id`, `code` or `externalCode`; an item the key cannot see answers like one that does not exist. Reading and flagging need `catalog: view`, writing needs `catalog: edit_own`; AI members never write items. Nothing is deleted through the API.
+
+| Tool | Description |
+|------|-------------|
+| `crm_catalog_search` | Search (`q`) or list items with filters (category, brand, tag, availability, price range, business fields); follow `nextCursor` |
+| `crm_catalog_get_item` | Full record: photos, variants, scheduled prices, business fields, attachments, open flags |
+| `crm_catalog_list_fields` | Business fields, item labels and what this key may do |
+| `crm_catalog_create_item` | Create one item (sends an `Idempotency-Key`); new photo URLs are downloaded |
+| `crm_catalog_update_item` | Change only the fields sent; `null` clears |
+| `crm_catalog_set_availability` | Availability, stock quantity or note |
+| `crm_catalog_upsert_items` | Create or update up to 100 items by `externalCode`/`code`; preview with `dryRun: true` first |
+| `crm_catalog_archive_item` | Hide an item from the built-in AI and sending, or restore it |
+| `crm_catalog_flag_item` | Tell the owner or managers something is wrong, without changing the item |
 
 ## Prompts
 

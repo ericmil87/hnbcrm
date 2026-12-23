@@ -88,6 +88,7 @@ export const FLAG_COPY: Record<
   billingCritical: { label: t`Falha de pagamento e cancelamento`, desc: t`Para administradores: cartão recusado, fatura vencida, modo leitura, cancelamento e reembolso` },
   supportReply: { label: t`Resposta do suporte`, desc: t`Quando o suporte responde ou resolve um chamado que você abriu` },
   webhookDisabled: { label: t`Webhook desativado`, desc: t`Para administradores: quando um webhook é desativado sozinho depois de falhas seguidas` },
+  catalogFlag: { label: t`Item do catálogo sinalizado`, desc: t`Quando alguém avisa que há algo errado em um item sob sua responsabilidade` },
   dailyDigest: { label: t`Resumo diário`, desc: t`Resumo das atividades do dia anterior, às 08:00`, channels: ["email"], bell: false },
 }));
 
@@ -106,11 +107,12 @@ export function pauseScopeText(pushEnabled: boolean, urgentBypass: boolean): str
 }
 
 /** Todas as linhas da matriz, agrupadas na ordem de `NOTIFICATION_GROUPS`. */
-export function buildMatrixGroups(): { group: NotificationGroup; rows: FlagRow[] }[] {
+export function buildMatrixGroups({ catalog = true }: { catalog?: boolean } = {}): { group: NotificationGroup; rows: FlagRow[] }[] {
   const byGroup = new Map<NotificationGroup, FlagRow[]>(NOTIFICATION_GROUPS.map((g) => [g, []]));
   const seen = new Set<string>();
   const add = (flag: string, group: NotificationGroup) => {
-    if (seen.has(flag)) return;
+    // Módulo desligado: a tela não ganha linha nova.
+    if (seen.has(flag) || (flag === "catalogFlag" && !catalog)) return;
     seen.add(flag);
     const copy = FLAG_COPY[flag];
     byGroup.get(group)?.push({

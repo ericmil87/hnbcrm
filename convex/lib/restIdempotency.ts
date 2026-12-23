@@ -170,8 +170,8 @@ export async function recordRestIdempotency(
 // `REST_IDEMPOTENCY_PENDING_TTL_MS` e pode ser retomada.
 
 export const REST_IDEMPOTENCY_PENDING_TTL_MS = 2 * 60 * 1000;
-/** Teto da resposta guardada (o corpo de uma criação é pequeno: ids e flags). */
-export const REST_IDEMPOTENCY_RESULT_MAX_CHARS = 8000;
+/** Teto da resposta guardada: ids e flags numa criação; no lote do catálogo, até 100 linhas de resultado. */
+export const REST_IDEMPOTENCY_RESULT_MAX_CHARS = 64_000;
 
 export type RestIdempotencyClaim =
   | { kind: "new" }

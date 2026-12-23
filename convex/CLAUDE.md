@@ -32,7 +32,7 @@ const entity = await ctx.db.get(args.entityId);                             // o
 const m2 = await requireAuth(ctx, entity.organizationId);
 const m3 = await requirePermission(ctx, args.organizationId, "leads", "edit_own"); // category, level
 ```
-(from `./lib/auth`). `getAuthUserId` directly only without org context (e.g. `getUserOrganizations`). Categories: `leads`, `contacts`, `inbox`, `tasks`, `reports`, `team`, `settings`, `auditLogs`, `apiKeys`, `campaigns`, `agenda`; levels are hierarchical; `resolvePermissions(role, explicit?)` falls back to role defaults (`lib/permissions.ts`, `DEFAULT_PERMISSIONS`).
+(from `./lib/auth`). `getAuthUserId` directly only without org context (e.g. `getUserOrganizations`). Categories: `leads`, `contacts`, `inbox`, `tasks`, `reports`, `team`, `settings`, `auditLogs`, `apiKeys`, `campaigns`, `agenda`, `catalog`; levels are hierarchical; `resolvePermissions(role, explicit?)` falls back to role defaults (`lib/permissions.ts`, `DEFAULT_PERMISSIONS`).
 
 ## Mutation side effects (every mutation that creates/updates/deletes)
 1. `activities`: `ctx.db.insert("activities", { organizationId, leadId, type, actorId, actorType, content, metadata, createdAt })`.

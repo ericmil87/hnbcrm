@@ -103,7 +103,16 @@ export type ClaimState = {
    * oferta de horário inventado. Oferta e fechamento continuam exigindo lastro (ver `echoExempt`). Ausente = sem eco (o guard de antes).
    */
   customerEcho?: Array<{ timeMin: number; day?: DayRef }>;
+  /**
+   * O módulo Catálogo está ligado neste turno: falar de item ("a Kitnet está reservada", "separei estas opções") não é marcar horário (ver
+   * `catalogTalk`). Ausente = o guard de sempre.
+   */
+  catalog?: ClaimCatalog;
+  /** Só com `catalog`: o CLIENTE pediu neste turno para reservar, separar ou guardar algo (`asksToHold`). "Está reservada" pode ser a resposta. */
+  customerAsksHold?: boolean;
 };
+/** `itemNames`: itens que o modelo viu neste turno. `itemLabels`: como a organização chama o item ("Imóvel", "Imóveis"). */
+export type ClaimCatalog = { itemNames: string[]; itemLabels: string[] };
 export type ClaimViolation = {
   kind: "claim_without_booking" | "confirmed_but_pending" | "time_not_offered" | "reschedule_claim" | "resource_not_offered" | "handoff_claim" | "stale_pending" | "booking_not_on_file";
   /** Trecho da frase (≤ 80 caracteres) para log; nunca o texto inteiro. */
@@ -770,6 +779,119 @@ function mentionsAnyTime(raw: string): boolean {
   return extractAiTimes(raw).length > 0;
 }
 
+// ---------------------------------------------------------------------------
+// Catálogo ligado: fechamento que fala de ITEM, não de horário
+// ---------------------------------------------------------------------------
+
+const ITEM_REF = "itemref";
+const AGENDA_ITEM_REF = "itemagenda";
+/** Dia citado, com ou sem hora: a frase pode ser de agenda e nada afrouxa. */
+const DAY_CITED = /\b(?:segunda|terca|quarta|quinta|sexta|sabado|domingo)s?\b|\b(?:hoje|amanha)\b|\bdia \d|\b\d{1,2}\/\d{1,2}\b|\b(?:semana|mes) que vem\b|\bproxim[oa] (?:semana|mes)\b/;
+/**
+ * O que `catalogTalk` conta como dia além de `DAY_CITED`: data por extenso, mês, feriado, fim de semana. Separado para não mudar o veredito
+ * sem catálogo. "em Natal" é a cidade; "maiô" sai do texto antes (sem acento vira "maio").
+ */
+const CATALOG_PERIOD_CITED =
+  /\b(?:janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b|\b\d{1,2}\s*(?:\/|-|de\s)?\s*(?:jan|fev|mar|abr|mai|jun|jul|ago|set|out|nov|dez)\b|\bdia (?:primeiro|um|dois|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze|treze|quatorze|catorze|quinze|dezesseis|dezessete|dezoito|dezenove|vinte|trinta)\b|\b(?:fim|final|fins|finais) de semana\b|\b(?:fds|findi)\b|\bferiad\w*|(?<!\bem )\bnatal\b|\b(?:reveillon|ano novo|virada do ano|carnaval|pascoa|semana santa)\b|\b(?:n|d)?es[st][ae] (?:semana|mes)\b|\bsemana d[oe]\b|\b(?:fim|final|comeco|inicio) d[eo] (?:mes|ano)\b|\bdaqui a\b/;
+const citesPeriod = (message: string) => CATALOG_PERIOD_CITED.test(norm(message.normalize("NFC").replace(/mai[ôÔ]s?/gi, " ")));
+/** Verbo, substantivo ou período de agenda (além de `SCHEDULE_NOUN`): aqui o fechamento pode ser de horário. */
+const AGENDA_CUE =
+  /\b(?:agend\w*|(?:re|des)?marc(?:ad\w*|ar|amos|acao)|(?:re|des)?marquei|encaix\w*|confirm\w*|registr\w*|garant\w*|combinad\w*|fechad[oa]|fechou|horas?|aulas?|procedimentos?|compromisso|presenca|turno|manha|compare\w+|atendid[oa]|voce ja|te (?:esper|aguard|vej|receb|atend)\w*|(?:esperamos|aguardamos) (?:voce|vc)|nos vemos|ate (?:la|logo|breve))\b|(?<!\bboa )\b(?:tarde|noite)\b/;
+const isAgendaTalk = (n: string) => SCHEDULE_NOUN.test(n) || AGENDA_CUE.test(n);
+/** "reservado para você", "deixei reservado": fala do cliente ou de um ato, não da situação do item. */
+const RESERVED_FOR_CUSTOMER = /\b(?:voces?|vcs?|senhora?|sra?|seus?|suas?|te|ti|contigo|deixei|deixamos)\b/;
+/** O que vem DEPOIS de "reservado": "para <alguém, uma data>" e "de 20 a 27" são promessa. Só "para outro cliente" é situação do item. */
+const RESERVED_FOR_WHOM = new RegExp(
+  `\\b(?:para|pra|pro|pras|pros)\\s+(?!(?:(?:o|a|um|uma)\\s+)?(?:${ITEM_REF}\\b|outr[oa]s?\\s+(?:clientes?|pessoas?|interessad[oa]s?|comprador(?:a|es|as)?|familias?)\\b))|\\b(?:de|do|por|ate|entre)\\s+(?:o\\s+)?\\d|\\b(?:no|em)\\s+nome\\b`
+);
+/** Abertura que fecha um ato, além dos `closer` de `MARKERS`: "Perfeito! A Kitnet está reservada." */
+const ACT_OPENER = /(?:^|[.!?,:\n])\W*(?:ok|okay|certo|perfeito|beleza|blz|show|otimo|excelente|maravilha|joia|fechou)\b|\btudo certo\b|✅|✔/;
+/** "Pronto para morar" é característica do item, não "Pronto!". */
+const READY_FEATURE = /\bpront[oa]s?\s+(?:para|pra)\s+(?:morar|entrega|uso|usar)\b/g;
+const closesAct = (whole: string) => ACT_OPENER.test(whole) || markersIn(whole.replace(READY_FEATURE, " ")).some((h) => h.level === "closer");
+/**
+ * O cliente pede para reservar, separar, segurar ou guardar. Substantivos de loja e imóvel ("garantia", "guarda-roupa", "segurança") não contam,
+ * nem a pergunta pela situação ("está reservada?"); "deixa reservado pra mim" é pedido.
+ */
+const HOLD_REQUEST = /\bdeix\w+\s+(?:reservad|separad|guardad)|\b(?:reserv(?!ad[oa]s?\b)\w*|segur(?!anca\b|os?\b)\w*|guard(?!a[- ]?(?:roupa|sol|chuva|corpo|volume)s?\b)\w*|separ\w*|garant(?!ias?\b)\w*)/;
+export const asksToHold = (customerText: string): boolean => HOLD_REQUEST.test(norm(customerText));
+const RESERVED_CLAUSE_SEP = /[,;]|\b(?:mas|porem|e)\b/;
+const LISTED = "(?:(?:aqui|ja|tambem|para voce|pra voce|para vc|pra vc|estas|estes|essas|esses|algumas|alguns|umas|uns|outras|outros|as|os|a|o|mais|duas|dois|tres|quatro|cinco|\\d)\\s+)*";
+
+/**
+ * O ponto de `{{p1.item}}` não termina a frase. Vira `:`, que separa orações: um "para ver" ou "não" antes do marcador continua sem alcançar
+ * o fechamento que vem depois. Mesmo comprimento, as posições dos horários não mudam.
+ */
+const joinPlaceholders = (text: string) => text.replace(/\{\{[^{}\n]*\}\}/g, (m) => m.replace(/\./g, ":"));
+
+/**
+ * Com o catálogo ligado, tira da frase (normalizada) o que fala de ITEM, antes de procurar fechamento:
+ *  1. a situação do item: "{{p1.item}} está reservado", "a Kitnet está reservada no momento". Nunca "reservado para você/para <data>", nem
+ *     com fechamento de ato na mensagem ("Pronto! A Kitnet está reservada.");
+ *  2. a lista apresentada: "separei estas opções", "já separei os itens do seu pedido";
+ *  3. sem nada de agenda em jogo (`quiet`): o nome de item com palavra de agenda ("Certinho! A avaliação nutricional custa…") e o "Tudo
+ *     certo!" que abre uma mensagem com item.
+ * `null` = mensagem com dia, período ou hora, ou o cliente pediu para reservar/separar: vale o guard de sempre. Nome que também é serviço,
+ * recurso ou palavra de agenda nunca serve de sujeito em 1 e 2 ("a avaliação está reservada" continua barrado); pelo marcador, serve.
+ */
+function catalogTalk(message: string, st: ClaimState, catalog: ClaimCatalog): ((n: string) => string) | null {
+  if (st.customerAsksHold === true) return null;
+  const whole = norm(message);
+  if (extractAiTimes(message).length > 0 || DAY_CITED.test(whole) || citesPeriod(message)) return null;
+
+  const agendaNames = [...(st.serviceNames ?? []), ...(st.resourceNames ?? [])].map((x) => wordsOf(x).join(" ")).filter((x) => x.length >= 3);
+  const agendaWords = new Set(agendaNames.flatMap((x) => x.split(" ")));
+  const isAgendaName = (x: string) => isAgendaTalk(x) || agendaNames.some((a) => x.includes(a) || a.includes(x));
+  // Nome inteiro e começos dele com 2+ palavras ("avaliação nutricional" de "Avaliação nutricional com bioimpedância").
+  const names = new Set<string>();
+  const subjects = new Set(["item", "itens", "produto", "produtos", "modelo", "modelos", "unidade", "unidades"]);
+  if (st.offered.length === 0) ["opcao", "opcoes"].forEach((x) => subjects.add(x)); // com horário ofertado, "a opção" pode ser ele
+  for (const name of catalog.itemNames) {
+    const ws = wordsOf(name);
+    for (let k = Math.min(2, ws.length); k <= ws.length; k++) if (k === ws.length || !PAIR_STOP.has(ws[k - 1])) names.add(ws.slice(0, k).join(" "));
+    const first = ws[0] ?? "";
+    if (first.length >= 4 && !GENERIC_FIRST.has(first) && !agendaWords.has(first) && !isAgendaName(first)) subjects.add(first);
+  }
+  for (const label of catalog.itemLabels) {
+    const x = wordsOf(label).join(" ");
+    if (x.length >= 3 && !isAgendaName(x)) subjects.add(x);
+  }
+  const alt = (xs: Iterable<string>) => [...xs].sort((a, b) => b.length - a.length).map((x) => escapeRe(x).replace(/ /g, "[^a-z0-9]+")).join("|");
+  const nameRe = new RegExp(`(\\b(?:seu|sua|teu|tua)\\s+(?:\\w+\\s+)?)?(?<![a-z0-9])(${alt([...names].filter((x) => x.length >= 3)) || "(?!)"})(?![a-z0-9])`, "g");
+  /** Troca os itens citados por uma palavra neutra; o nome com palavra de agenda só com `agendaToo`, e nunca depois de "seu/sua". */
+  const refs = (n: string, agendaToo: boolean) =>
+    n
+      .replace(/\{\{\s*p\d[^}]*\}\}/g, `${ITEM_REF}:`)
+      .replace(nameRe, (all, own: string | undefined, name: string) => (!isAgendaName(wordsOf(name).join(" ")) ? `${own ?? ""}${ITEM_REF}` : own || !agendaToo ? all : AGENDA_ITEM_REF));
+
+  const seen = refs(whole, true);
+  const citesItem = seen.includes(ITEM_REF) || seen.includes(AGENDA_ITEM_REF) || /\{\{\s*pedido\s*\}\}/.test(seen);
+  const quiet =
+    st.booked.length === 0 &&
+    st.offered.length === 0 &&
+    st.changes === undefined &&
+    !st.existing.some((k) => k.status === "pending") &&
+    !splitSentences(seen).some((p) => (!p.term.includes("?") || TAG_QUESTION.test(`${p.raw}${p.term}`)) && isAgendaTalk(p.raw));
+  // "A Kitnet está reservada! Te esperamos.": quem espera o cliente está falando da visita dele.
+  const awaitsCustomer = /\bte (?:esper|aguard|vej|receb)\w*|\b(?:esperamos|aguardamos) (?:voce|vc)\b|\bnos vemos\b|\bate la\b/.test(whole);
+  const closed = closesAct(whole);
+  const subjectRe = new RegExp(`\\b(?:${ITEM_REF}|${alt(subjects)})\\b`);
+  const listedRe = new RegExp(`\\bseparei\\s+${LISTED}(?:${ITEM_REF}|${alt([...subjects].filter((x) => x.endsWith("s")))})\\b`, "g");
+
+  return (raw) => {
+    let n = refs(raw, quiet);
+    const forCustomer = awaitsCustomer || /\b(?:para|pra|pro)\s+(?:voces?|vcs?|ti|(?:[oa]\s+)?(?:senhora?|sra?))\b|\bno seu nome\b/.test(n);
+    if (quiet && citesItem) n = n.replace(/^\W*(?:(?:esta|ta)\s+)?tudo certo(?=\s*(?:,|$))/, " ");
+    if (!isAgendaTalk(n)) n = n.replace(listedRe, ITEM_REF);
+    if (forCustomer || closed) return n;
+    return n.replace(/\breservad[oa]s?\b/g, (word, at: number) => {
+      const after = n.slice(at + word.length).split(RESERVED_CLAUSE_SEP)[0];
+      const clause = `${n.slice(0, at).split(RESERVED_CLAUSE_SEP).pop() ?? ""} ${after}`;
+      return !RESERVED_FOR_WHOM.test(after) && subjectRe.test(clause) && !RESERVED_FOR_CUSTOMER.test(clause) && !isAgendaTalk(clause) ? " " : word;
+    });
+  };
+}
+
 type Sentence = {
   raw: string;
   n: string;
@@ -783,7 +905,8 @@ type Sentence = {
 
 export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimViolation | null {
   if (typeof text !== "string" || !text.trim()) return null;
-  const stripped = text.replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, " ");
+  const stripped = (st.catalog ? joinPlaceholders(text) : text).replace(/"[^"]*"|“[^”]*”|«[^»]*»/g, " ");
+  const itemTalk = st.catalog ? catalogTalk(stripped, st, st.catalog) : null;
   const today = todayOf(st.now, st.tz);
   const all = extractAiTimes(stripped);
   const parts = splitSentences(stripped);
@@ -795,7 +918,7 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
   const sentences: Sentence[] = parts.map((p, i) => {
     const tag = TAG_QUESTION.test(`${p.raw}${p.term}`) || isEchoQuestion(p.raw, p.term);
     const body = tag ? p.raw.replace(/,\s*[^,]*$/, "") : p.raw;
-    const n = norm(body);
+    const n = itemTalk ? itemTalk(norm(body)) : norm(body);
     const question = p.term.includes("?");
     const skip = CUSTOMER_CITATION.test(norm(body.replace(VOCATIVE, ""))) || UNAVAILABLE_CUE.test(n) || BUSINESS_CUE.test(n);
     const verifyAt = n.search(VERIFY_PROMISE);

@@ -1,5 +1,5 @@
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useOutletContext, useNavigate } from "react-router";
 import { useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -39,6 +39,11 @@ import { ConversationRoutingBar } from "@/components/inbox/central/ConversationR
 import { useChatFrame } from "@/hooks/useVisualViewport";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+
+// Lazy and mounted only with the catalog module on: orgs without it get neither the chunk nor the order query.
+const ConversationOrderCard = lazy(() =>
+  import("@/components/inbox/ConversationOrderCard").then((m) => ({ default: m.ConversationOrderCard }))
+);
 
 /**
  * Orquestrador de Conversas (/app/entrada): liga os hooks de filtros, lista,
@@ -352,6 +357,18 @@ export function Inbox() {
               </div>
             )}
 
+            {centralModules.catalog && !isGroupConversation && (
+              // A failure here (stale chunk after a deploy, query error) hides the card, not the conversation.
+              <ErrorBoundary key={`order:${selectedConversation}`} fallback={<></>}>
+                <Suspense fallback={null}>
+                  <ConversationOrderCard
+                    organizationId={organizationId}
+                    conversationId={selectedConversation as Id<"conversations">}
+                    canReply={canReply}
+                  />
+                </Suspense>
+              </ErrorBoundary>
+            )}
             <ConversationThread
               organizationId={organizationId}
               conversationId={selectedConversation as Id<"conversations">}

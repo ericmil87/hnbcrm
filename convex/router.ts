@@ -14,7 +14,7 @@ import {
   type PermissionCategory,
 } from "./lib/permissions";
 import { encodeHeaderKey } from "./lib/importKeys";
-import { effectiveKeyPermissions, isReadOnlyPermissions } from "./lib/apiKeyModel";
+import { effectiveKeyPermissions, isReadOnlyPermissions, withoutDisabledModules } from "./lib/apiKeyModel";
 import { convexErrorText, isAgentActor, parseHumanOnlyError, type ApiKeyActsAs } from "./lib/agentActor";
 import { API_RECEIVE_AGENT_NEXT_STEP, API_RECEIVE_AGENT_REFUSED, isConnectedChannelOnly } from "./lib/verifiedInbound";
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
@@ -69,6 +69,22 @@ import {
   suggestWebhookEvent,
   type WebhookEventDef,
 } from "./lib/webhookEvents";
+import {
+  catalogErrorStatus,
+  isWriteConflict,
+  WRITE_CONFLICT_MESSAGE,
+  readCreateRequest,
+  readUpsertRequest,
+  restArchiveItem,
+  restCreateItem,
+  restFlagItem,
+  restGetItem,
+  restListFields,
+  restListItems,
+  restSetAvailability,
+  restUpdateItem,
+  restUpsertItems,
+} from "./lib/catalogRestHttp";
 import { cursorAtNow, decodeFeedCursor, type FeedCursor } from "./eventFeed";
 import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
@@ -170,7 +186,9 @@ type CreateIdempotencyScope =
   | "task_create"
   | "campaign_create"
   | "activity_create"
-  | "calendar_event_create";
+  | "calendar_event_create"
+  | "catalog_item_create"
+  | "catalog_items_upsert";
 type CreateIdempotencyHandle = {
   early: null;
   finish: (res: Response) => Promise<Response>;
@@ -352,7 +370,10 @@ async function authenticateApiKey(ctx: any, request: Request) {
 
   const teamMember = apiKeyRecord.teamMember;
   // Chave legada com permissões gravadas e sem `agenda`: deriva de `tasks` (completeLegacyPermissions) antes do cruzamento.
-  const permissions: Permissions = effectiveKeyPermissions(teamMember, apiKeyRecord.permissions);
+  const permissions: Permissions = withoutDisabledModules(
+    effectiveKeyPermissions(teamMember, apiKeyRecord.permissions),
+    apiKeyRecord.modules,
+  );
   const actsAs: ApiKeyActsAs | undefined = apiKeyRecord.actsAs;
   const agentActor = isAgentActor({ member: teamMember ?? { type: "ai" }, apiKey: { actsAs } });
 
@@ -474,6 +495,16 @@ export const ROUTE_PERMISSIONS: Record<string, RouteAccess> = {
   "POST /api/v1/imports/rollback": { category: "settings", level: "manage" }, // imports.rollbackImport
   "GET /api/v1/imports/failed-rows": { category: "settings", level: "manage" }, // imports.getFailedRowsCsv
 
+  // Catálogo — convex/catalogRest.ts. Módulo desligado zera a categoria da chave: 403 em todas.
+  "GET /api/v1/catalog/items": { category: "catalog", level: "view" }, // catalog.listItems / searchProducts
+  "GET /api/v1/catalog/items/get": { category: "catalog", level: "view" }, // catalog.getItemDetail
+  "GET /api/v1/catalog/fields": { category: "catalog", level: "view" }, // catalogFields.listFieldDefs
+  "POST /api/v1/catalog/items/create": { category: "catalog", level: "edit_own" }, // catalog.createProduct (dono e visibilidade decididos em `lib/catalogAccess.ts`)
+  "POST /api/v1/catalog/items/update": { category: "catalog", level: "edit_own" }, // catalog.updateProduct (+ `assertCanEditItem`)
+  "POST /api/v1/catalog/items/availability": { category: "catalog", level: "edit_own" }, // catalogAvailability.setItemAvailability; por chave só quem EDITA o item (o atalho da equipe é do app)
+  "POST /api/v1/catalog/items/upsert": { category: "catalog", level: "edit_own" }, // catalog.importProducts (item a item)
+  "POST /api/v1/catalog/items/archive": { category: "catalog", level: "edit_own" }, // catalog.updateProduct com `visible: false`; a API não exclui
+  "POST /api/v1/catalog/items/flag": { category: "catalog", level: "view" }, // catalogFlags.flagItem: quem VÊ o item sinaliza (chave somente leitura não)
   // Referência (leitura de configuração do funil)
   "GET /api/v1/boards": { category: "leads", level: "view_own" }, // boards.getBoards (requireAuth)
   "GET /api/v1/team-members": "authenticated", // teamMembers.getTeamMembers usa requireAuth puro; P0-3: sem `team: view` a resposta é só {_id, name, type, role, status} (sem e-mail nem permissões) — o agente continua achando o id do colega para atribuir
@@ -3548,6 +3579,8 @@ http.route({
 
       const result = await ctx.runQuery(internal.auditLogs.internalGetAuditLogs, {
         organizationId: apiKeyRecord.organizationId,
+        actorMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
         entityType,
         action,
         severity,
@@ -6969,6 +7002,186 @@ http.route({
   }),
 });
 
+// ---- Catálogo (módulo opcional) ----
+// Pedido e chamadas em `lib/catalogRestHttp.ts`; regras em `catalogRest.ts` e na porta `lib/catalogAccess.ts`.
+
+/** 404 = não existe OU a chave não vê (o mesmo corpo); 403 = vê e não pode; as outras recusas de regra, 400. */
+function catalogErrorResponse(error: unknown): Response {
+  if (isWriteConflict(error)) return errorResponse(WRITE_CONFLICT_MESSAGE, 503);
+  const message = plainErrorMessage(error);
+  const status = catalogErrorStatus(message);
+  if (status) return errorResponse(message, status);
+  const raw = error instanceof Error ? error.message : "";
+  // Recusa escrita para quem chama; o resto (chave, limite, validador, falha interna) é da borda comum.
+  const refusal = error instanceof ConvexError || /ConvexError/.test(raw) || raw.startsWith('"');
+  return refusal ? errorResponse(message, 400) : errorResponse(raw || "Internal server error");
+}
+
+http.route({
+  path: "/api/v1/catalog/items",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "GET", "/api/v1/catalog/items");
+      if (denied) return denied;
+      const badCursor = cursorGate(new URL(request.url).searchParams.get("cursor"), "opaque");
+      if (badCursor) return badCursor;
+      return jsonResponse(await restListItems(ctx, auth, new URL(request.url).searchParams));
+    } catch (error) {
+      // Recusa escrita pela própria rota (`ConvexError`) fala por si, mesmo citando o cursor.
+      return (error instanceof ConvexError ? null : cursorErrorResponse(request, error)) ?? catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/get",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "GET", "/api/v1/catalog/items/get");
+      if (denied) return denied;
+      return jsonResponse(await restGetItem(ctx, auth, new URL(request.url).searchParams));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/fields",
+  method: "GET",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "GET", "/api/v1/catalog/fields");
+      if (denied) return denied;
+      return jsonResponse(await restListFields(ctx, auth));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/create",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let idem: CreateIdempotencyHandle = NO_CREATE_IDEMPOTENCY;
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/create");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      const input = readCreateRequest(body);
+      const begun = await beginCreateIdempotency(ctx, request, auth, "catalog_item_create", body);
+      if (begun.early) return begun.early;
+      idem = begun;
+      return await idem.finish(jsonResponse(await restCreateItem(ctx, auth, input), 201));
+    } catch (error) {
+      await idem.release();
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/update",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/update");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      return jsonResponse(await restUpdateItem(ctx, auth, body));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/availability",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/availability");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      return jsonResponse(await restSetAvailability(ctx, auth, body));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/upsert",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    let idem: CreateIdempotencyHandle = NO_CREATE_IDEMPOTENCY;
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/upsert");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      const input = readUpsertRequest(body);
+      // A prévia não grava nada: não gasta a chave da gravação que vem depois.
+      if (!input.dryRun) {
+        const begun = await beginCreateIdempotency(ctx, request, auth, "catalog_items_upsert", body);
+        if (begun.early) return begun.early;
+        idem = begun;
+      }
+      return await idem.finish(jsonResponse(await restUpsertItems(ctx, auth, input)));
+    } catch (error) {
+      await idem.release();
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/archive",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/archive");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      return jsonResponse(await restArchiveItem(ctx, auth, body));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
+http.route({
+  path: "/api/v1/catalog/items/flag",
+  method: "POST",
+  handler: httpAction(async (ctx, request) => {
+    try {
+      const auth = await authenticateApiKey(ctx, request);
+      const denied = requireRoutePermission(auth, "POST", "/api/v1/catalog/items/flag");
+      if (denied) return denied;
+      const body = await schedBody(request);
+      if (!body) return errorResponse(INVALID_JSON_MESSAGE, 400);
+      return jsonResponse(await restFlagItem(ctx, auth, body));
+    } catch (error) {
+      return catalogErrorResponse(error);
+    }
+  }),
+});
+
 // ---- CORS Preflight Routes ----
 const optionsHandler = httpAction(async () => handleOptions());
 
@@ -7110,5 +7323,15 @@ http.route({ path: "/api/v1/group-posts/activate", method: "OPTIONS", handler: o
 http.route({ path: "/api/v1/group-posts/pause", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/group-posts/approve", method: "OPTIONS", handler: optionsHandler });
 http.route({ path: "/api/v1/group-posts/reject", method: "OPTIONS", handler: optionsHandler });
+
+http.route({ path: "/api/v1/catalog/items", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/get", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/fields", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/create", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/update", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/availability", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/upsert", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/archive", method: "OPTIONS", handler: optionsHandler });
+http.route({ path: "/api/v1/catalog/items/flag", method: "OPTIONS", handler: optionsHandler });
 
 export default http;

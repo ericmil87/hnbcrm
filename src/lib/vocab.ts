@@ -287,6 +287,10 @@ export const VOCAB = defineCopy(() => ({
   groups: { nav: t`Grupos`, title: t`Grupos`, empty: { title: t`Nenhum grupo acompanhado`, hint: t`Escolha os grupos do WhatsApp que a equipe vai acompanhar.` } },
   forms: { nav: t`Formulários`, title: t`Formulários`, empty: { title: t`Nenhum formulário ainda`, hint: t`Crie um formulário para captar leads direto do seu site ou de um link.` } },
   campaigns: { nav: t`Campanhas`, title: t`Campanhas`, empty: { title: t`Nenhuma campanha ainda`, hint: t`Dispare mensagens para uma lista de contatos, com limites de envio e relatório por destinatário.` } },
+  catalog: {
+    nav: t`Produtos e serviços`,
+    title: t`Produtos e serviços`,
+  },
   team: { nav: t`Equipe`, title: t`Equipe`, empty: { title: t`Nenhum membro na equipe ainda`, hint: t`Convide pessoas para trabalhar com você no HNBCRM.` } },
   settings: { nav: t`Configurações`, title: t`Configurações`, empty: { title: t`Nada encontrado`, hint: t`Tente outra palavra, como “número” ou “chave”.` } },
 } as const));

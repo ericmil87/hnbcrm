@@ -89,7 +89,7 @@ import {
   SNAPSHOT_FAILED_REASON,
 } from "./lib/campaignHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope } from "./lib/memberScopeDb";
+import { assertAttachmentsInScope, canAccessLead, canSeeConversationId, loadMemberScope, takeAttachments } from "./lib/memberScopeDb";
 import { ownsChannel, type MemberScope } from "./lib/memberScope";
 import { assertHumanActor } from "./lib/agentActor";
 
@@ -345,26 +345,27 @@ function validateContent(content: Doc<"campaigns">["content"], provider: "meta" 
   }
 }
 
-async function assertFilesInOrg(
-  ctx: QueryCtx | MutationCtx,
-  organizationId: Id<"organizations">,
-  fileIds: Id<"files">[],
-  // Carteira por responsável: com o membro, o restrito só usa arquivo que ele subiu ou anexo de
-  // conversa da carteira dele (`assertAttachmentsInScope`); quem vê tudo não lê nada a mais.
-  member?: Doc<"teamMembers">
-) {
+/**
+ * O conteúdo a gravar, com os anexos conferidos: da organização e, na carteira por responsável, só arquivo que o restrito
+ * subiu ou anexo de conversa da carteira dele. O de item do catálogo entra como cópia (`takeAttachments`).
+ */
+async function contentWithFiles(ctx: MutationCtx, member: Doc<"teamMembers">, content: Doc<"campaigns">["content"]): Promise<Doc<"campaigns">["content"]> {
+  const { variants, template } = content;
+  const fileIds = variants.flatMap((variant) => variant.attachmentFileIds ?? []);
+  if (template?.headerFileId) fileIds.push(template.headerFileId);
+  if (fileIds.length === 0) return content;
+  const files: Doc<"files">[] = [];
   for (const fileId of fileIds) {
     const file = await ctx.db.get(fileId);
-    if (!file || file.organizationId !== organizationId) throw new ConvexError("Anexo não pertence a esta organização");
+    if (!file || file.organizationId !== member.organizationId) throw new ConvexError("Anexo não pertence a esta organização");
+    files.push(file);
   }
-  if (member && fileIds.length > 0) await assertAttachmentsInScope(ctx, member, fileIds);
-}
-
-function contentFileIds(content: Doc<"campaigns">["content"]): Id<"files">[] {
-  const ids: Id<"files">[] = [];
-  for (const vr of content.variants) for (const id of vr.attachmentFileIds ?? []) ids.push(id);
-  if (content.template?.headerFileId) ids.push(content.template.headerFileId);
-  return ids;
+  const toStore = await takeAttachments(ctx, member, files, { fileType: "message_attachment" });
+  return {
+    ...content,
+    variants: variants.map((variant) => (variant.attachmentFileIds ? { ...variant, attachmentFileIds: variant.attachmentFileIds.map(toStore) } : variant)),
+    ...(template?.headerFileId ? { template: { ...template, headerFileId: toStore(template.headerFileId) } } : {}),
+  };
 }
 
 // ── Público de grupo (v0.57 / F5 — D9 e D15) ──
@@ -1340,7 +1341,7 @@ export async function createCampaignHandler(ctx: MutationCtx, args: CreateCampai
     const provider = configProvider(config);
     validateContent(args.content, provider);
     await assertGroupAudienceWritable(ctx, args.organizationId, args.audience, config, provider);
-    await assertFilesInOrg(ctx, args.organizationId, contentFileIds(args.content), member);
+    const content = await contentWithFiles(ctx, member, args.content);
     if (args.audience.targetBoardId) {
       const board = await ctx.db.get(args.audience.targetBoardId);
       if (!board || board.organizationId !== args.organizationId) throw new ConvexError("Funil de destino não encontrado");
@@ -1370,7 +1371,7 @@ export async function createCampaignHandler(ctx: MutationCtx, args: CreateCampai
       status: "draft",
       channelConfigId: config._id,
       provider,
-      content: args.content,
+      content,
       audience: args.audience,
       schedule,
       pacing,
@@ -1451,8 +1452,7 @@ export async function updateCampaignHandler(ctx: MutationCtx, args: UpdateCampai
     if (p.description !== undefined) next.description = p.description?.trim() || undefined;
     if (p.content !== undefined) {
       validateContent(p.content, provider);
-      await assertFilesInOrg(ctx, campaign.organizationId, contentFileIds(p.content), member);
-      next.content = p.content;
+      next.content = await contentWithFiles(ctx, member, p.content);
     } else if (p.channelConfigId !== undefined) {
       validateContent(campaign.content, provider);
     }
@@ -2017,7 +2017,7 @@ export const internalImportContext = internalQuery({
       if (!file || file.organizationId !== campaign.organizationId) throw new ConvexError("Arquivo não encontrado");
       if (file.fileType !== "import_file") throw new ConvexError("Envie o arquivo como import_file");
       // Carteira por responsável: o CSV de um colega não vira prévia/destinatários do restrito.
-      await assertAttachmentsInScope(ctx, importMember, [args.fileId]);
+      await assertAttachmentsInScope(ctx, importMember, [file]);
       storageId = file.storageId;
     }
     const org = await ctx.db.get(campaign.organizationId);

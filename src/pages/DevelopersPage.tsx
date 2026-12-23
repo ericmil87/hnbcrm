@@ -526,7 +526,7 @@ npm run dev`}</CodeBlock>
               <Trans>Tools MCP — Referência</Trans>
             </h2>
             <p className="text-text-secondary">
-              <Trans>O servidor MCP expõe 117 ferramentas organizadas por categoria. Cada
+              <Trans>O servidor MCP expõe 126 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.</Trans>
             </p>
 
@@ -1028,6 +1028,38 @@ npm run dev`}</CodeBlock>
                 política da IA da agenda da conta (Agenda &gt; Configurações &gt; IA), sempre dentro da conversa do cliente; fechar
                 recurso, forçar regra, resolver conflito, mudar status e marcar em grupo ficam com uma pessoa.</Trans>
               </p>
+            </Card>
+
+            {/* Catálogo */}
+            <Card className="p-0 overflow-hidden">
+              <div className="px-4 py-3 bg-surface-overlay border-b border-border">
+                <h3 className="font-semibold text-text-primary flex items-center gap-2">
+                  <Trans>Catálogo</Trans>
+                  <Badge variant="brand"><Trans>9 tools</Trans></Badge>
+                </h3>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left">
+                  <thead>
+                    <tr className="border-b border-border">
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-40"><Trans>Tool</Trans></th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted"><Trans>Descrição</Trans></th>
+                      <th className="py-2 px-3 text-xs font-semibold text-text-muted w-48"><Trans>Parâmetros chave</Trans></th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    <ToolRow name="crm_catalog_search" description={t`Busca e lista itens do catálogo com filtros`} params="q?, category?, availability?, fieldFilters?" />
+                    <ToolRow name="crm_catalog_get_item" description={t`Retorna a ficha completa de um item`} params="id | code | externalCode" />
+                    <ToolRow name="crm_catalog_list_fields" description={t`Lista os campos do ramo e o que a chave pode fazer no catálogo`} params="—" />
+                    <ToolRow name="crm_catalog_create_item" description={t`Cadastra um item (preços em centavos)`} params="name, priceCents, fields?" />
+                    <ToolRow name="crm_catalog_update_item" description={t`Altera só os campos enviados de um item`} params="id | code | externalCode, campos..." />
+                    <ToolRow name="crm_catalog_set_availability" description={t`Muda a disponibilidade, a quantidade ou a observação`} params="id | code | externalCode, availability?, quantity?" />
+                    <ToolRow name="crm_catalog_upsert_items" description={t`Cria ou atualiza até 100 itens; simule antes com dryRun`} params="items, dryRun" />
+                    <ToolRow name="crm_catalog_archive_item" description={t`Arquiva ou restaura um item; nada é apagado`} params="id | code | externalCode, archived?" />
+                    <ToolRow name="crm_catalog_flag_item" description={t`Sinaliza um problema no item para o responsável`} params="id | code | externalCode, reason, note?" />
+                  </tbody>
+                </table>
+              </div>
             </Card>
 
             {/* Notifications */}

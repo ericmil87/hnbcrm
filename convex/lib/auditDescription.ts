@@ -4,6 +4,7 @@
 
 const ENTITY_LABELS: Record<string, { article: string; label: string }> = {
   lead: { article: "o", label: "lead" },
+  catalogItem: { article: "o", label: "produto" },
   contact: { article: "o", label: "contato" },
   organization: { article: "a", label: "organização" },
   teamMember: { article: "o", label: "membro" },

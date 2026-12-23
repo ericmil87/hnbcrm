@@ -31,6 +31,15 @@ function setup(currentMemberId = "m_me", extra: { canChooseMember?: boolean; cre
 const summary = () => screen.getByRole("region", { name: "Permissões efetivas" });
 
 describe("ApiKeyCreateForm", () => {
+  it("Catálogo só entra no resumo com o módulo ligado", () => {
+    setup();
+    expect(within(summary()).queryByText("Catálogo")).not.toBeInTheDocument();
+    const on = renderWithRouter(
+      <ApiKeyCreateForm members={MEMBERS} currentMemberId="m_me" canChooseMember catalogEnabled onSubmit={() => {}} onCancel={() => {}} />,
+    );
+    expect(within(on.container).getByText("Catálogo")).toBeInTheDocument();
+  });
+
   it("padrão: membro IA, preset Atendimento, sem escolha agente × pessoa; envia actsAs agent", async () => {
     const { onSubmit, container } = setup();
     expect(screen.getByRole("radio", { name: /Atendimento/ })).toHaveAttribute("aria-checked", "true");

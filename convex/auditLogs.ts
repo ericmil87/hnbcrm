@@ -1,10 +1,12 @@
 import { v } from "convex/values";
-import { query, internalQuery } from "./_generated/server";
+import { query, internalQuery, type QueryCtx } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt } from "./lib/cursor";
+import { buildScanCursor, parseScanCursor, positionOf, takeReadableLogs, type AuditReader, type LogPosition } from "./lib/catalogAuditLogs";
+import { permissionsValidator } from "./schema";
 
 const PAGE_SIZE = 50;
 
@@ -36,9 +38,9 @@ async function enrichLogs(
   });
 }
 
-// Core query logic shared between public and internal
+// Core query logic shared between public and internal. `reader` ausente = chamada de sistema (vê tudo).
 async function queryAuditLogs(
-  ctx: { db: any },
+  ctx: QueryCtx,
   args: {
     organizationId: string;
     severity?: string;
@@ -49,50 +51,52 @@ async function queryAuditLogs(
     endDate?: number;
     cursor?: string;
     limit?: number;
-  }
+  },
+  reader?: AuditReader
 ) {
   const limit = Math.min(args.limit || PAGE_SIZE, 200);
   const cursor = parseCursor(args.cursor);
 
   // Pick most selective index
-  let baseQuery;
+  // `range` = restrição a mais em `createdAt` (o último campo de todos os índices abaixo).
+  let baseQuery: (range?: (q: any) => any) => any;
   const jsFilters: ((log: any) => boolean)[] = [];
 
   if (args.actorId) {
-    baseQuery = ctx.db
+    baseQuery = (range = (q) => q) => (ctx.db as any)
       .query("auditLogs")
       .withIndex("by_organization_and_actor_and_created", (q: any) =>
-        q.eq("organizationId", args.organizationId).eq("actorId", args.actorId)
+        range(q.eq("organizationId", args.organizationId).eq("actorId", args.actorId))
       );
     if (args.entityType) jsFilters.push((l: any) => l.entityType === args.entityType);
     if (args.action) jsFilters.push((l: any) => l.action === args.action);
     if (args.severity) jsFilters.push((l: any) => l.severity === args.severity);
   } else if (args.entityType) {
-    baseQuery = ctx.db
+    baseQuery = (range = (q) => q) => (ctx.db as any)
       .query("auditLogs")
       .withIndex("by_organization_and_entity_type_and_created", (q: any) =>
-        q.eq("organizationId", args.organizationId).eq("entityType", args.entityType)
+        range(q.eq("organizationId", args.organizationId).eq("entityType", args.entityType))
       );
     if (args.action) jsFilters.push((l: any) => l.action === args.action);
     if (args.severity) jsFilters.push((l: any) => l.severity === args.severity);
   } else if (args.action) {
-    baseQuery = ctx.db
+    baseQuery = (range = (q) => q) => (ctx.db as any)
       .query("auditLogs")
       .withIndex("by_organization_and_action_and_created", (q: any) =>
-        q.eq("organizationId", args.organizationId).eq("action", args.action)
+        range(q.eq("organizationId", args.organizationId).eq("action", args.action))
       );
     if (args.severity) jsFilters.push((l: any) => l.severity === args.severity);
   } else if (args.severity) {
-    baseQuery = ctx.db
+    baseQuery = (range = (q) => q) => (ctx.db as any)
       .query("auditLogs")
       .withIndex("by_organization_and_severity_and_created", (q: any) =>
-        q.eq("organizationId", args.organizationId).eq("severity", args.severity)
+        range(q.eq("organizationId", args.organizationId).eq("severity", args.severity))
       );
   } else {
-    baseQuery = ctx.db
+    baseQuery = (range = (q) => q) => (ctx.db as any)
       .query("auditLogs")
       .withIndex("by_organization_and_created", (q: any) =>
-        q.eq("organizationId", args.organizationId)
+        range(q.eq("organizationId", args.organizationId))
       );
   }
 
@@ -104,8 +108,9 @@ async function queryAuditLogs(
     jsFilters.push((l: any) => l.createdAt <= args.endDate!);
   }
 
-  // Cursor filter (skip past the cursor position)
-  if (cursor) {
+  // Cursor filter (skip past the cursor position). O de continuação vai ao índice, não a este filtro.
+  const scanFrom = parseScanCursor(cursor);
+  if (cursor && !scanFrom) {
     jsFilters.push(
       (l: any) =>
         l.createdAt < cursor.ts ||
@@ -115,7 +120,19 @@ async function queryAuditLogs(
 
   // Fetch with over-read to account for JS filters
   const overRead = jsFilters.length > 0 ? 4 : 1;
-  const rawLogs = await baseQuery.order("desc").take(limit * overRead + 1);
+  const window = limit * overRead + 1;
+  const take = async (count: number, after?: LogPosition) => {
+    if (!after) return await baseQuery().order("desc").take(count);
+    // Primeiro o resto do mesmo instante (uma importação grava muitos registros com o mesmo `createdAt`).
+    const same = await baseQuery((q) => q.eq("createdAt", after.createdAt).lt("_creationTime", after.creationTime)).order("desc").take(count);
+    if (same.length === count) return same;
+    return [...same, ...(await baseQuery((q) => q.lt("createdAt", after.createdAt)).order("desc").take(count - same.length))];
+  };
+  // Registro de item do catálogo só vai a quem vê o item.
+  const read = reader
+    ? await takeReadableLogs(ctx, reader, { window, entityType: args.entityType, since: args.startDate, after: scanFrom ?? undefined, take })
+    : null;
+  const rawLogs = read ? read.logs : await take(window, scanFrom ?? undefined);
 
   // Apply JS filters
   let filtered = rawLogs;
@@ -124,9 +141,26 @@ async function queryAuditLogs(
   }
 
   // Paginate
-  const hasMore = filtered.length > limit;
   const page = filtered.slice(0, limit);
-  const nextCursor = hasMore && page.length > 0 ? buildCursorFromCreatedAt(page[page.length - 1]) : null;
+  let hasMore = filtered.length > limit;
+  let nextCursor: string | null = null;
+  if (hasMore && page.length > 0) {
+    const end = page[page.length - 1];
+    // Quem veio por continuação segue por ela: o cursor comum releria do topo e pararia no mesmo teto.
+    nextCursor = scanFrom ? buildScanCursor(positionOf(end)) : buildCursorFromCreatedAt(end);
+  } else if (read?.last && (read.stop === "capped" || (scanFrom && read.stop === "window"))) {
+    // Parou antes do fim: página curta (ou vazia), e a próxima começa depois do último registro LIDO.
+    let from = read.last;
+    // Registros novos podem ter empurrado o teto para antes do cursor recebido: continua dele, nunca volta.
+    if (cursor && !scanFrom && from.createdAt >= cursor.ts) {
+      const id = ctx.db.normalizeId("auditLogs", cursor.id);
+      const seen = id && (await ctx.db.get(id));
+      const given = seen ? positionOf(seen) : { createdAt: cursor.ts, creationTime: 0 };
+      if (from.createdAt > given.createdAt || from.creationTime > given.creationTime) from = given;
+    }
+    hasMore = true;
+    nextCursor = buildScanCursor(from);
+  }
 
   // Enrich with actor info
   const enriched = await enrichLogs(ctx, page);
@@ -168,7 +202,7 @@ export const getAuditLogs = query({
     // Sem `auditLogs: view` ou restrito pela Carteira por responsável (a auditoria é da org inteira: leads,
     // contatos, mensagens de todos): página vazia, mesma forma, sem erro (PWAs antigos chamam para todo papel).
     if (!(await canReadAuditLogs(ctx, userMember))) return { logs: [], nextCursor: null, hasMore: false };
-    return queryAuditLogs(ctx, args);
+    return queryAuditLogs(ctx, args, { member: userMember });
   },
 });
 
@@ -195,10 +229,15 @@ export const internalGetAuditLogs = internalQuery({
     endDate: v.optional(v.number()),
     cursor: v.optional(v.string()),
     limit: v.optional(v.number()),
+    /** Membro e permissões da chave de API; ausentes = chamada de sistema. */
+    actorMemberId: v.optional(v.id("teamMembers")),
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.any(),
-  handler: async (ctx, args) => {
-    return queryAuditLogs(ctx, args);
+  handler: async (ctx, { actorMemberId, actorPermissions, ...args }) => {
+    if (!actorMemberId) return queryAuditLogs(ctx, args);
+    if (!actorPermissions) throw new Error("actorPermissions é obrigatório com actorMemberId");
+    return queryAuditLogs(ctx, args, { organizationId: args.organizationId, actorMemberId, actorPermissions: actorPermissions as Permissions });
   },
 });
 
