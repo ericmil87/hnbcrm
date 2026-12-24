@@ -141,7 +141,7 @@ const SEAMS: Record<string, Seam> = {
     only: ["convex/lib/catalogRelease"],
   },
   "convex/orgModules.ts": {
-    why: "a tela de Configurações pergunta se a organização pode ligar o módulo (só com ele desligado)",
+    why: "pergunta se a organização pode ligar o módulo, na tela de Configurações, com o módulo ligado ou desligado",
     only: ["convex/lib/catalogRelease"],
   },
   "convex/platformModules.ts": {

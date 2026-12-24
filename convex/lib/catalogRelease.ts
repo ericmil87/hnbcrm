@@ -1,5 +1,5 @@
 // Liberação do catálogo pela plataforma: a regra única (`canEnableCatalog`), o modo global e o estado por organização.
-// O modo só é lido ao LIGAR o módulo, na tela de Configurações (módulo desligado), no /admin e em ops. Nada que roda com
+// O modo só é lido ao LIGAR o módulo, na tela de Configurações, com o módulo ligado ou desligado, no /admin e em ops. Nada que roda com
 // o módulo já decidido (atendente, busca, telas do catálogo) lê `platformModuleReleases`: olha só a organização.
 import type { Infer } from "convex/values";
 import type { Doc } from "../_generated/dataModel";
