@@ -146,6 +146,7 @@ Estes guards falham o build. Se um deles falhar, leia a mensagem; não apague o 
 | Preço | `lib/catalogPrice.ts` (`withEffectivePrice`, `effectivePrice`) e `lib/catalogAi.ts` (`priceValueText`, `productPriceText`) | `catalogPricePort.test.ts`: leitura de `priceCents`/`compareAtPriceCents` que mostra ou soma preço está numa lista fechada, com motivo e quantidade; uso novo passa pela porta |
 | Costuras com o resto do sistema | `SEAMS` em `catalogSeams.test.ts` | Arquivo fora do catálogo só importa e referencia o catálogo pelas costuras registradas; tabela `catalog*` escrita como string fora da lista falha o build. Tela existente entra só por `lazy(() => import(…))` montado com `modules.catalog` |
 | Módulo desligado = comportamento da `main` | `catalogOffParity.test.ts` | Turnos reais do atendente (reativo, follow-up, simulador, aceite de rascunho) com o modelo roteirizado comparados byte a byte com a fixture da `main` (`__fixtures__/catalogOffParity.main.json`). Nenhuma leitura extra com o módulo desligado |
+| Liberação pela plataforma | `lib/catalogRelease.ts` | `catalogReleasePort.test.ts`: `platformModuleReleases` só na porta e no schema; lista fechada de quem importa a porta |
 | Permissões e rotas | `router.ts` + `routerPermissions.test.ts` | Cada rota `/api/v1/catalog/*` tem entrada em `ROUTE_PERMISSIONS` |
 
 ## Campos do ramo e modelos
@@ -460,7 +461,11 @@ O passo 1 roda JUNTO do deploy; os outros, na ordem, depois dele. Todos `interna
   - `npx convex run opsCatalog:internalSetCatalogReleaseMode '{"mode":"all","dryRun":false}'` (`closed`, `selected` ou `all`). Sem usuário para assinar, a troca fica só no log da função, não em `platformAdminAudit`.
   - `npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked","dryRun":false}'` (`released`, `blocked` ou `default`).
 - O passo 1 pula organização bloqueada.
-- `internalSetCatalogReleased` libera ou retira a liberação de uma organização específica (forma antiga; liberar tira o bloqueio, retirar não mexe em quem está bloqueada). Mudar a liberação grava a escolha da Loja que valia antes (`setCatalogReleased`). Exceção: organização antiga que DESLIGA o módulo antes do passo 1 e é liberada à mão religa o módulo sem a Loja. Os dados ficam; a Loja se liga em Configurações. Por isso o passo 1 roda junto do deploy.
+- O passo 1 é de transição, uma vez: rodar de novo libera outra vez quem está com o módulo ligado e foi devolvido ao padrão no painel.
+- Voltar de `blocked` para `default` não restaura a liberação anterior; para isso, `released`.
+- Volta de versão: com alguma organização com `settings.catalog.blocked`, o deploy do schema anterior falha na validação. Desbloquear antes (`released` ou `default` removem o campo).
+- Depois do deploy, rodar `npx convex run platformFeatureUsage:internalRefreshFeatureUsage '{}'`: sem isso, "Uso por funcionalidade" mostra zero em `catalog_module` até o próximo cron diário.
+- `internalSetCatalogReleased` libera ou retira a liberação de uma organização específica (forma antiga; liberar tira o bloqueio, retirar não mexe em quem está bloqueada; o retorno traz `stateBefore` e `stateAfter`, também na prévia). Mudar a liberação grava a escolha da Loja que valia antes (`setCatalogReleased`). Exceção: organização antiga que DESLIGA o módulo antes do passo 1 e é liberada à mão religa o módulo sem a Loja. Os dados ficam; a Loja se liga em Configurações. Por isso o passo 1 roda junto do deploy.
 - Reparo, fora da sequência: `catalogFlags:internalRequeueOrphanFlags` (responsável e escopo de sinalização aberta).
 - Os backfills trabalham por cursor: com `dryRun` em `false` seguem sozinhos até o fim; cada chamada devolve a página e o cursor. Conferir a contagem antes com a prévia.
 
@@ -511,6 +516,7 @@ Os guards de build estão em "Portas únicas e guards de build". Principais arqu
 | `convex/catalogFields.test.ts`, `convex/catalogItemFields.test.ts`, `convex/catalogFieldOps.test.ts` | Campos do ramo e modelos |
 | `convex/catalogFlags.test.ts`, `convex/catalogFlagNotify.test.ts` | Sinalizações e aviso |
 | `convex/lib/schedClaimGuard.catalog.test.ts` | Guard da agenda com o catálogo ligado: fala de item passa, promessa de horário barra, corpus da agenda igual |
+| `convex/catalogRelease.test.ts`, `convex/catalogReleasePort.test.ts` | Quem pode ligar o módulo, painel, ops e porta do modo global |
 | `convex/catalogSeams.test.ts` | Costuras com o resto do sistema |
 | `convex/catalogContract.test.ts` | Escopo gravado, regravação, tabelas registradas |
 | `convex/catalogOffParity.test.ts` | Módulo desligado = comportamento da `main` |
