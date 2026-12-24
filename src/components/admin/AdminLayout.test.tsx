@@ -41,7 +41,10 @@ async function renderAdmin(route = "/admin/visao-geral") {
   const { AdminLayout } = await import("./AdminLayout");
   const router = createMemoryRouter(
     [
-      { path: "/admin", element: <AdminLayout />, children: [{ path: "visao-geral", element: <Probe /> }] },
+      { path: "/admin", element: <AdminLayout />, children: [
+        { path: "visao-geral", element: <Probe /> },
+        { path: "modulos", element: <Probe /> },
+      ] },
       { path: "/entrar", element: <p>tela de entrada</p> },
       { path: "/app", element: <p>tela do app</p> },
     ],
@@ -140,6 +143,28 @@ describe("AdminLayout guard", () => {
     expect(screen.getAllByRole("link", { name: /Voltar ao app/ }).length).toBeGreaterThan(0);
     expect(screen.getAllByRole("link", { name: "Suporte" })[0]).toHaveAttribute("href", "/admin/suporte");
     expect(h.heartbeat).toHaveBeenCalledWith({ area: "admin" });
+  });
+
+  it("scrolls the current section of the mobile strip into view, on mount and on route change", async () => {
+    const scrolled: [string | null, unknown][] = [];
+    // jsdom has no scrollIntoView (the other tests of this file run without it).
+    Element.prototype.scrollIntoView = function (this: Element, options?: boolean | ScrollIntoViewOptions) {
+      scrolled.push([this.getAttribute("href"), options]);
+    };
+    try {
+      h.answers["platformAdmin:me"] = { isAdmin: true };
+      h.answers["teamMembers:getMustChangePassword"] = false;
+      const { router } = await renderAdmin("/admin/modulos");
+      expect(await screen.findByText("pagina admin")).toBeInTheDocument();
+      const options = { inline: "nearest", block: "nearest" };
+      expect(scrolled).toEqual([["/admin/modulos", options]]);
+      await act(async () => {
+        await router.navigate("/admin/visao-geral");
+      });
+      expect(scrolled.at(-1)).toEqual(["/admin/visao-geral", options]);
+    } finally {
+      delete (Element.prototype as Partial<Element>).scrollIntoView;
+    }
   });
 
   it("sends an admin with a temporary password through the app screen first", async () => {
