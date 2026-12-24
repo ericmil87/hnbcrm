@@ -376,7 +376,8 @@ export const internalRecodeManagementAutoCodes = internalMutation({
 // Estado da organização: `released`, `blocked` (vence o modo e a liberação) ou `default`.
 //   npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked"}'   # prévia
 //   npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked","dryRun":false}'
-// Forma antiga, só liberar ou retirar a liberação (liberar tira o bloqueio; retirar não mexe em quem está bloqueada):
+// Forma antiga, só liberar ou retirar a liberação (liberar tira o bloqueio; retirar não mexe em quem está bloqueada).
+// `before`/`after` só dizem se consta como liberada; `stateBefore`/`stateAfter` dizem o estado real, bloqueio incluído:
 //   npx convex run opsCatalog:internalSetCatalogReleased '{"organizationId":"…","released":true}'   # prévia
 //   npx convex run opsCatalog:internalSetCatalogReleased '{"organizationId":"…","released":true,"dryRun":false}'
 // Transição (quem já está com o módulo ligado passa a constar como liberado):
@@ -391,16 +392,23 @@ export const internalSetCatalogReleased = internalMutation({
     applied: v.boolean(),
     before: v.boolean(),
     after: v.boolean(),
+    stateBefore: moduleReleaseStateValidator,
+    /** Estado depois de aplicar; na prévia, o que ficaria. */
+    stateAfter: moduleReleaseStateValidator,
     moduleEnabled: v.boolean(),
   }),
   handler: async (ctx, args) => {
     const dryRun = args.dryRun !== false;
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");
-    const before = catalogReleaseStateOf(org) === "released";
+    const stateBefore = catalogReleaseStateOf(org);
+    const before = stateBefore === "released";
+    const target = args.released ? "released" : "default";
+    // Pedido igual ao que já consta não grava nada: retirar de quem está bloqueada deixa o bloqueio.
+    const stateAfter = before === args.released ? stateBefore : target;
     const applied = !dryRun && before !== args.released;
-    if (applied) await setCatalogReleaseState(ctx, org, args.released ? "released" : "default");
-    return { dryRun, applied, before, after: args.released, moduleEnabled: modulesOf(org).catalog };
+    if (applied) await setCatalogReleaseState(ctx, org, target);
+    return { dryRun, applied, before, after: args.released, stateBefore, stateAfter, moduleEnabled: modulesOf(org).catalog };
   },
 });
 

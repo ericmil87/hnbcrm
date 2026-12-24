@@ -213,7 +213,10 @@ describe("liberação por organização (D-I)", () => {
     const s = await seed(t, "org-a", { released: false });
     const run = (args: object) =>
       t.mutation(internal.opsCatalog.internalSetCatalogReleased, { organizationId: s.organizationId, released: true, ...args });
-    expect(await run({})).toEqual({ dryRun: true, applied: false, before: false, after: true, moduleEnabled: true });
+    expect(await run({})).toEqual({
+      dryRun: true, applied: false, before: false, after: true,
+      stateBefore: "default", stateAfter: "released", moduleEnabled: true,
+    });
     expect(await storedCatalog(t, s.organizationId)).toEqual({ released: false });
     expect(await run({ dryRun: false })).toMatchObject({ applied: true });
     expect(await run({ dryRun: false })).toMatchObject({ applied: false, before: true });
