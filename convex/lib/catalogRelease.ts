@@ -28,11 +28,12 @@ export function canEnableCatalog(state: ModuleReleaseState, mode: ModuleReleaseM
   return state !== "blocked" && mode !== "closed" && (state === "released" || mode === "all");
 }
 
+// `.first()` e não `.unique()`: uma segunda linha (inserção ou importação à mão) não pode derrubar quem liga o módulo.
 function catalogModeDoc(ctx: QueryCtx | MutationCtx) {
   return ctx.db
     .query("platformModuleReleases")
     .withIndex("by_module", (q) => q.eq("module", "catalog"))
-    .unique();
+    .first();
 }
 
 export async function readCatalogReleaseMode(
