@@ -1,15 +1,15 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
-import { mutationErrorMessage } from "@/lib/errors";
+import { convexErrorOr } from "@/lib/errors";
 
 interface ConfirmActionModalProps {
   open: boolean;
   title: string;
   confirmLabel: string;
-  /** PT-BR text shown when the server gives no message of its own. */
+  /** PT-BR text shown for anything that is not a `ConvexError` with a message. */
   errorFallback: string;
   variant?: "primary" | "danger";
   onClose: () => void;
@@ -21,6 +21,11 @@ interface ConfirmActionModalProps {
 function Body({ onClose, onConfirm, onPending, confirmLabel, errorFallback, variant, children }: Omit<ConfirmActionModalProps, "open" | "title"> & { onPending: (p: boolean) => void }) {
   const [pending, setPendingState] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const errorRef = useRef<HTMLParagraphElement>(null);
+  // The buttons are disabled while it runs, which drops the focus to the page behind: bring it back to the message.
+  useEffect(() => {
+    if (error) errorRef.current?.focus();
+  }, [error]);
   const setPending = (p: boolean) => {
     setPendingState(p);
     onPending(p);
@@ -34,7 +39,7 @@ function Body({ onClose, onConfirm, onPending, confirmLabel, errorFallback, vari
       setPending(false);
       onClose();
     } catch (err) {
-      setError(mutationErrorMessage(err, errorFallback));
+      setError(convexErrorOr(err, errorFallback));
       setPending(false);
     }
   };
@@ -42,7 +47,7 @@ function Body({ onClose, onConfirm, onPending, confirmLabel, errorFallback, vari
     <div className="space-y-4">
       {children}
       {error && (
-        <p role="alert" className="rounded-field border border-semantic-error/40 bg-semantic-error/10 p-3 text-sm text-semantic-error">
+        <p ref={errorRef} role="alert" tabIndex={-1} className="rounded-field border border-semantic-error/40 bg-semantic-error/10 p-3 text-sm text-semantic-error focus:outline-none focus-visible:ring-2 focus-visible:ring-semantic-error">
           {error}
         </p>
       )}
