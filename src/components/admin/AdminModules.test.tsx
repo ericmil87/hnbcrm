@@ -175,6 +175,15 @@ describe("CatalogReleaseModal", () => {
     expect(screen.queryByRole("note")).toBeNull();
   });
 
+  it.each([
+    ["released", true, "O catálogo já está ligado. A liberação garante que a empresa consiga ligar de novo se desligar."],
+    ["released", false, "A empresa vai poder ligar o catálogo em Configurações."],
+    ["default", true, "Se desligar o catálogo, não consegue ligar de novo."],
+  ] as const)("%s with the module on=%s words the consequence", (state, moduleEnabled, sentence) => {
+    render(<CatalogReleaseModal target={target({ state, moduleEnabled })} onClose={noop} onConfirm={vi.fn()} />);
+    expect(screen.getByRole("dialog")).toHaveTextContent(sentence);
+  });
+
   const lostRelease = /a liberação não volta: libere de novo se for o caso/;
 
   it("removing a release with the module on says it stays on, without the block sentence", () => {

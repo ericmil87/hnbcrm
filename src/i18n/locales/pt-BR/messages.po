@@ -3737,6 +3737,14 @@ msgid "A empresa passa a seguir o modo geral ({modeLabel}) e vai poder ligar o c
 msgstr "A empresa passa a seguir o modo geral ({modeLabel}) e vai poder ligar o catálogo."
 
 #: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, consegue ligar de novo."
+msgstr "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, consegue ligar de novo."
+
+#: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, não consegue ligar de novo."
+msgstr "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, não consegue ligar de novo."
+
+#: src/lib/adminModules.ts
 msgid "A empresa vai poder ligar o catálogo em Configurações."
 msgstr "A empresa vai poder ligar o catálogo em Configurações."
 
@@ -29610,6 +29618,14 @@ msgstr "O catálogo está ligado e continua ligado. Se a empresa desligar, não 
 #: src/components/admin/AdminCatalogCard.tsx
 msgid "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."
 msgstr "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."
+
+#: src/lib/adminModules.ts
+msgid "O catálogo já está ligado. A liberação fica registrada, mas o modo geral está em Fechado: se a empresa desligar, só consegue ligar de novo quando o modo mudar."
+msgstr "O catálogo já está ligado. A liberação fica registrada, mas o modo geral está em Fechado: se a empresa desligar, só consegue ligar de novo quando o modo mudar."
+
+#: src/lib/adminModules.ts
+msgid "O catálogo já está ligado. A liberação garante que a empresa consiga ligar de novo se desligar."
+msgstr "O catálogo já está ligado. A liberação garante que a empresa consiga ligar de novo se desligar."
 
 #: src/lib/catalogImportPresets.ts
 msgid "O catálogo passa a ser igual à planilha: atualiza, apaga o que ficou vazio e tira do atendimento o que não está nela."

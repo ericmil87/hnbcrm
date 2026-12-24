@@ -49,14 +49,27 @@ export const RELEASE_ACTION_COPY = defineCopy(() => ({
   default: { button: t`Voltar ao modo geral`, title: t`Voltar ao modo geral`, done: t`A empresa voltou a seguir o modo geral` },
 }));
 
-/** One sentence of consequence for the confirmation of a company action. */
-export function releaseConsequence(target: ModuleReleaseState, mode: ModuleReleaseMode): string {
+/**
+ * One sentence of consequence for the confirmation of a company action. With the module already on, releasing or going
+ * back to the global mode only decides whether the company can turn it on again after turning it off.
+ */
+export function releaseConsequence(target: ModuleReleaseState, mode: ModuleReleaseMode, moduleEnabled: boolean): string {
   const modeLabel = MODE_COPY[mode].label;
   if (target === "blocked") return t`A empresa não vai conseguir ligar o catálogo, qualquer que seja o modo geral.`;
   if (target === "released") {
+    if (moduleEnabled) {
+      return mode === "closed"
+        ? t`O catálogo já está ligado. A liberação fica registrada, mas o modo geral está em Fechado: se a empresa desligar, só consegue ligar de novo quando o modo mudar.`
+        : t`O catálogo já está ligado. A liberação garante que a empresa consiga ligar de novo se desligar.`;
+    }
     return mode === "closed"
       ? t`A liberação fica registrada, mas o modo geral está em Fechado: a empresa só consegue ligar quando o modo mudar.`
       : t`A empresa vai poder ligar o catálogo em Configurações.`;
+  }
+  if (moduleEnabled) {
+    return mode === "all"
+      ? t`A empresa passa a seguir o modo geral (${modeLabel}). Se desligar o catálogo, consegue ligar de novo.`
+      : t`A empresa passa a seguir o modo geral (${modeLabel}). Se desligar o catálogo, não consegue ligar de novo.`;
   }
   return mode === "all"
     ? t`A empresa passa a seguir o modo geral (${modeLabel}) e vai poder ligar o catálogo.`

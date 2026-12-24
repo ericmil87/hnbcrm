@@ -3737,6 +3737,14 @@ msgid "A empresa passa a seguir o modo geral ({modeLabel}) e vai poder ligar o c
 msgstr "The company will follow the global mode ({modeLabel}) and will be able to turn the catalog on."
 
 #: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, consegue ligar de novo."
+msgstr "The company will follow the global mode ({modeLabel}). If it turns the catalog off, it can turn it on again."
+
+#: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}). Se desligar o catálogo, não consegue ligar de novo."
+msgstr "The company will follow the global mode ({modeLabel}). If it turns the catalog off, it can't turn it on again."
+
+#: src/lib/adminModules.ts
 msgid "A empresa vai poder ligar o catálogo em Configurações."
 msgstr "The company will be able to turn the catalog on in Settings."
 
@@ -29610,6 +29618,14 @@ msgstr "The catalog is on and stays on. If the company turns it off, it can't tu
 #: src/components/admin/AdminCatalogCard.tsx
 msgid "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."
 msgstr "The catalog is on. If the company turns it off, it can turn it on again."
+
+#: src/lib/adminModules.ts
+msgid "O catálogo já está ligado. A liberação fica registrada, mas o modo geral está em Fechado: se a empresa desligar, só consegue ligar de novo quando o modo mudar."
+msgstr "The catalog is already on. The release is recorded, but the global mode is Closed: if the company turns it off, it can only turn it on again when the mode changes."
+
+#: src/lib/adminModules.ts
+msgid "O catálogo já está ligado. A liberação garante que a empresa consiga ligar de novo se desligar."
+msgstr "The catalog is already on. The release ensures the company can turn it on again if it turns it off."
 
 #: src/lib/catalogImportPresets.ts
 msgid "O catálogo passa a ser igual à planilha: atualiza, apaga o que ficou vazio e tira do atendimento o que não está nela."

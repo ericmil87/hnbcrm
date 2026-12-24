@@ -137,7 +137,7 @@ export function CatalogReleaseModal({
               Empresa: <span className="font-medium text-text-primary">{name}</span>
             </Trans>
           </p>
-          <p className="text-sm text-text-primary">{releaseConsequence(target.state, target.mode)}</p>
+          <p className="text-sm text-text-primary">{releaseConsequence(target.state, target.mode, target.moduleEnabled)}</p>
           {target.state === "blocked" && target.currentState === "released" && (
             <p className="text-sm text-text-primary">
               <Trans>A liberação atual sai. Para devolver depois, use Liberar.</Trans>
