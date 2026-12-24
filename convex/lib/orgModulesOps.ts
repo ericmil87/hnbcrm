@@ -14,6 +14,7 @@ import { requireAccountWithEmail } from "./auth";
 import { MODULE_LABELS, modulesOf, type OrgModules } from "./orgModules";
 import { PLANS } from "./plans";
 import { checkModule, resolveEntitlements } from "./entitlements";
+import { prepareCatalogActivation } from "./catalogRelease";
 import type { ConfigVia } from "./attendantConfigOps";
 
 export type OrgModulesPatch = {
@@ -41,7 +42,8 @@ export async function setOrgModulesCore(
     via?: ConfigVia;
   },
 ): Promise<OrgModules> {
-  const { org, member, modules, via } = params;
+  const { member, modules, via } = params;
+  let org = params.org;
   if (member.organizationId !== org._id) throw new Error("Organização não encontrada");
   const before = modulesOf(org);
   // Tradução automática: o texto do cliente passa a ir a um provedor de
@@ -94,10 +96,13 @@ export async function setOrgModulesCore(
       throw new ConvexError(`${MODULE_LABELS.privateContacts} faz parte do plano ${PLANS[check.upgradeTo].label}.`);
     }
   }
-  // Catálogo: só liga organização liberada pela plataforma (D-I), e só na transição desligado → ligado (quem já está
-  // ligado continua; desligar nunca recusa). Sem gate de plano.
-  if (modules.catalog === true && !before.catalog && org.settings.catalog?.released !== true) {
-    throw new ConvexError(`${MODULE_LABELS.catalog} ainda não está liberado para esta organização.`);
+  // Catálogo: só liga quem a plataforma deixa (D-I), e só na transição desligado → ligado (quem já está ligado continua;
+  // desligar nunca recusa). Sem gate de plano. `org` passa a ser o documento atual: a liberação pode ter sido gravada nele.
+  const turnsCatalogOn = modules.catalog === true && !before.catalog;
+  if (turnsCatalogOn) {
+    const ready = await prepareCatalogActivation(ctx, org);
+    if (!ready) throw new ConvexError(`${MODULE_LABELS.catalog} ainda não está liberado para esta organização.`);
+    org = ready;
   }
   const current = org.settings.modules ?? {};
   const next = { ...current };
@@ -107,7 +112,6 @@ export async function setOrgModulesCore(
   }
   // Org liberada ligando o catálogo sem ter escolhido: a extensão Loja nasce desligada, gravada (o padrão muda com a liberação).
   const catalog = org.settings.catalog;
-  const turnsCatalogOn = modules.catalog === true && !before.catalog;
   const shopChoice =
     turnsCatalogOn && catalog?.extensions?.shop === undefined ? { catalog: { ...catalog, extensions: { shop: false } } } : {};
   const now = Date.now();

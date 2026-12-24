@@ -33,10 +33,16 @@ import { autoCodeBase, catalogSearchText, isGuessableAutoCode } from "./lib/cata
 import { freeAutoCode } from "./lib/catalogAccess";
 import { openItemWrites } from "./lib/catalogItemStore";
 import { scopeFields, visibilityOf } from "./lib/catalogScope";
-import { setCatalogReleased } from "./lib/catalogSettingsStore";
+import {
+  catalogReleaseStateOf,
+  readCatalogReleaseMode,
+  setCatalogReleaseMode,
+  setCatalogReleaseState,
+} from "./lib/catalogRelease";
 import { modulesOf } from "./lib/orgModules";
-import type { Doc, Id } from "./_generated/dataModel";
+import type { Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
+import { moduleReleaseModeValidator, moduleReleaseStateValidator } from "./schemaPlatform";
 
 const totalsValidator = v.object({ scanned: v.number(), wouldWrite: v.number(), pages: v.number() });
 
@@ -362,29 +368,20 @@ export const internalRecodeManagementAutoCodes = internalMutation({
 });
 
 // ── Liberação do catálogo por organização (D-I) ───────────────────────────
-// A organização só LIGA o módulo se a plataforma liberou (`settings.catalog.released`, gate em `lib/orgModulesOps.ts`).
+// Quem pode LIGAR o módulo: modo global + estado da organização (regra em `lib/catalogRelease.ts`). O caminho normal é o
+// painel /admin (`platformModules.ts`); estas operações são a reserva pelo terminal. Nenhuma desliga quem já está ligado.
+// Modo global: `closed` (ninguém), `selected` (padrão: só as liberadas), `all` (todas).
+//   npx convex run opsCatalog:internalSetCatalogReleaseMode '{"mode":"all"}'   # prévia
+//   npx convex run opsCatalog:internalSetCatalogReleaseMode '{"mode":"all","dryRun":false}'
+// Estado da organização: `released`, `blocked` (vence o modo e a liberação) ou `default`.
+//   npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked"}'   # prévia
+//   npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked","dryRun":false}'
+// Forma antiga, só liberar ou retirar a liberação (liberar tira o bloqueio; retirar não mexe em quem está bloqueada):
 //   npx convex run opsCatalog:internalSetCatalogReleased '{"organizationId":"…","released":true}'   # prévia
 //   npx convex run opsCatalog:internalSetCatalogReleased '{"organizationId":"…","released":true,"dryRun":false}'
 // Transição (quem já está com o módulo ligado passa a constar como liberado):
 //   npx convex run opsCatalog:internalBackfillCatalogReleased '{"countAll":true}'   # prévia
 //   npx convex run opsCatalog:internalBackfillCatalogReleased '{"dryRun":false}'
-
-async function applyCatalogReleased(ctx: MutationCtx, org: Doc<"organizations">, released: boolean): Promise<void> {
-  const before = org.settings.catalog?.released === true;
-  await setCatalogReleased(ctx, org, released);
-  await ctx.db.insert("auditLogs", {
-    organizationId: org._id,
-    entityType: "organization",
-    entityId: org._id,
-    action: "update",
-    actorType: "system",
-    changes: { before: { catalogReleased: before }, after: { catalogReleased: released } },
-    metadata: { catalogRelease: true },
-    description: released ? "A plataforma liberou o catálogo para a organização" : "A plataforma retirou a liberação do catálogo",
-    severity: "high",
-    createdAt: Date.now(),
-  });
-}
 
 /** Retirar a liberação não desliga o módulo de quem já está ligado: só impede religar. */
 export const internalSetCatalogReleased = internalMutation({
@@ -400,10 +397,50 @@ export const internalSetCatalogReleased = internalMutation({
     const dryRun = args.dryRun !== false;
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");
-    const before = org.settings.catalog?.released === true;
+    const before = catalogReleaseStateOf(org) === "released";
     const applied = !dryRun && before !== args.released;
-    if (applied) await applyCatalogReleased(ctx, org, args.released);
+    if (applied) await setCatalogReleaseState(ctx, org, args.released ? "released" : "default");
     return { dryRun, applied, before, after: args.released, moduleEnabled: modulesOf(org).catalog };
+  },
+});
+
+export const internalSetCatalogReleaseState = internalMutation({
+  args: { organizationId: v.id("organizations"), state: moduleReleaseStateValidator, dryRun: v.optional(v.boolean()) },
+  returns: v.object({
+    dryRun: v.boolean(),
+    applied: v.boolean(),
+    before: moduleReleaseStateValidator,
+    after: moduleReleaseStateValidator,
+    moduleEnabled: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new ConvexError("Organização não encontrada");
+    if (dryRun) {
+      const before = catalogReleaseStateOf(org);
+      return { dryRun, applied: false, before, after: args.state, moduleEnabled: modulesOf(org).catalog };
+    }
+    const { changed, ...result } = await setCatalogReleaseState(ctx, org, args.state);
+    return { dryRun, applied: changed, ...result };
+  },
+});
+
+/** Sem usuário para assinar `platformAdminAudit`: a troca do modo pelo terminal fica só no log da função. */
+export const internalSetCatalogReleaseMode = internalMutation({
+  args: { mode: moduleReleaseModeValidator, dryRun: v.optional(v.boolean()) },
+  returns: v.object({
+    dryRun: v.boolean(),
+    applied: v.boolean(),
+    before: moduleReleaseModeValidator,
+    after: moduleReleaseModeValidator,
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    if (dryRun) return { dryRun, applied: false, before: (await readCatalogReleaseMode(ctx)).mode, after: args.mode };
+    const { changed, before, after } = await setCatalogReleaseMode(ctx, args.mode);
+    if (changed) console.log(JSON.stringify({ op: "setCatalogReleaseMode", before, after }));
+    return { dryRun, applied: changed, before, after };
   },
 });
 
@@ -435,11 +472,11 @@ export const internalBackfillCatalogReleased = internalMutation({
     for (const org of page.page) {
       // Só quem usa o catálogo sem estar liberado. Sem escolha gravada, a extensão Loja estava ligada nele e assim fica
       // (`setCatalogReleased`): abas e ferramentas de pedido não somem. Org já liberada e sem escolha não é tocada:
-      // rodar de novo mais tarde não liga a Loja em quem é novo.
-      if (!modulesOf(org).catalog || org.settings.catalog?.released === true) continue;
+      // rodar de novo mais tarde não liga a Loja em quem é novo. Bloqueada pela plataforma também fica como está.
+      if (!modulesOf(org).catalog || catalogReleaseStateOf(org) !== "default") continue;
       wouldWrite++;
       if (!dryRun) {
-        await applyCatalogReleased(ctx, org, true);
+        await setCatalogReleaseState(ctx, org, "released");
         written++;
       }
     }

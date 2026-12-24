@@ -136,6 +136,22 @@ const SEAMS: Record<string, Seam> = {
     why: "importação de contatos: anexo de item do catálogo não serve de arquivo de origem",
     only: ["convex/lib/catalogFileAccess"],
   },
+  "convex/lib/orgModulesOps.ts": {
+    why: "gate de ligar o módulo: a regra de liberação só roda na transição desligado → ligado",
+    only: ["convex/lib/catalogRelease"],
+  },
+  "convex/orgModules.ts": {
+    why: "a tela de Configurações pergunta se a organização pode ligar o módulo (só com ele desligado)",
+    only: ["convex/lib/catalogRelease"],
+  },
+  "convex/platformModules.ts": {
+    why: "painel /admin: modo global e exceção por organização da liberação",
+    only: ["convex/lib/catalogRelease"],
+  },
+  "convex/platformAdmin.ts": {
+    why: "detalhe da organização no /admin: estado da liberação",
+    only: ["convex/lib/catalogRelease"],
+  },
   "convex/router.ts": {
     why: "rotas /api/v1/catalog/*: o guard das rotas exige os blocos no próprio router.ts; pedido, chamadas e regras ficam em arquivos do catálogo",
     only: ["convex/lib/catalogRestHttp"],

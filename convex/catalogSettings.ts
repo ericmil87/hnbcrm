@@ -1,6 +1,6 @@
 /**
  * Configurações do módulo Catálogo (`organizations.settings.catalog`): nome do item, regras dos itens dos membros,
- * extensões e o que a IA conta. `released` é da plataforma (`opsCatalog.internalSetCatalogReleased`) e `template` é de
+ * extensões e o que a IA conta. `released` é da plataforma (`lib/catalogRelease.ts`) e `template` é de
  * quem aplica o modelo do ramo: nenhum dos dois entra no patch daqui. A escrita é sempre `patchCatalogSettings`.
  *
  * Desligar `memberItems.enabled` não apaga nada: os itens dos membros continuam existindo e editáveis por `edit_all`+
