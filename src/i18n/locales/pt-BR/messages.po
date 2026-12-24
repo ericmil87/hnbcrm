@@ -24855,6 +24855,10 @@ msgstr "Mostra as mensagens dos clientes no idioma da equipe e envia as resposta
 msgid "Mostra um botão sobre as telas para abrir o Copiloto. Vale só neste aparelho; o Copiloto continua no menu ⋯ (celular) e na barra lateral (computador)."
 msgstr "Mostra um botão sobre as telas para abrir o Copiloto. Vale só neste aparelho; o Copiloto continua no menu ⋯ (celular) e na barra lateral (computador)."
 
+#: src/components/Settings.tsx
+msgid "Mostrando {activeLabel}."
+msgstr "Mostrando {activeLabel}."
+
 #: src/components/inbox/ConversationList.tsx
 msgid "Mostrando as {maxLimit} conversas mais recentes"
 msgstr "Mostrando as {maxLimit} conversas mais recentes"
@@ -29603,6 +29607,7 @@ msgid "O cartão recusou a cobrança. Troque o cartão em Configurações › Us
 msgstr "O cartão recusou a cobrança. Troque o cartão em Configurações › Uso e fatura e tente de novo."
 
 #: src/components/catalog/CatalogPage.tsx
+#: src/components/Settings.tsx
 #: src/components/settings/CatalogSettingsPanel.tsx
 msgid "O catálogo ainda não está disponível para esta organização."
 msgstr "O catálogo ainda não está disponível para esta organização."
@@ -43508,6 +43513,10 @@ msgstr "Você não tem créditos ativos."
 #: src/components/layout/AuthLayout.tsx
 msgid "Você não tem mais acesso à organização \"{orgNome}\"."
 msgstr "Você não tem mais acesso à organização \"{orgNome}\"."
+
+#: src/components/Settings.tsx
+msgid "Você não tem permissão para abrir «{requestedLabel}»."
+msgstr "Você não tem permissão para abrir «{requestedLabel}»."
 
 #: src/components/Settings.tsx
 msgid "Você não tem permissão para acessar as configurações."

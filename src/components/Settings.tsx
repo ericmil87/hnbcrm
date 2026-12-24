@@ -151,7 +151,9 @@ export function Settings() {
   if (active?.href) return <Navigate to={active.href} replace />;
 
   // Módulos ainda carregando: `central` pareceria invisível e cairia noutro painel por um instante.
-  if (modulesLoading || entitlementsLoading) {
+  // O mesmo vale para o catálogo aberto por link: sem saber da liberação, o aviso de permissão piscaria.
+  const catalogOff = secao === "catalog" && !modules.catalog && can("settings", "manage");
+  if (modulesLoading || entitlementsLoading || (catalogOff && releases === undefined)) {
     return (
       <div className="space-y-4">
         <PageHeader title={VOCAB.settings.title} />
@@ -161,6 +163,15 @@ export function Settings() {
   }
 
   const Panel = active?.Component;
+  const requestedLabel = requested?.label ?? "";
+  const activeLabel = active?.label;
+  // Para quem administra, o catálogo oculto é falta de liberação da plataforma, não de permissão.
+  const notice =
+    !denied || !requested
+      ? null
+      : catalogOff && releases?.catalog === false
+        ? t`O catálogo ainda não está disponível para esta organização.`
+        : (schedulingLockedNotice(requested, modules, can) ?? t`Você não tem permissão para abrir «${requestedLabel}».`);
   const navItems = (panels: typeof visible) => groupSettingsPanels(panels);
 
   if (isMobile && !active) {
@@ -180,11 +191,10 @@ export function Settings() {
 
   const body = Panel && (
     <div className="space-y-4">
-      {denied && requested && active && (
+      {notice && active && (
         <p role="status" className="flex items-center gap-2 rounded-lg border border-border bg-surface-sunken p-3 text-sm text-text-secondary">
           <Lock size={14} className="shrink-0" aria-hidden="true" />
-          {/* eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (frase com muitas condições) */}
-          {schedulingLockedNotice(requested, modules, can) ?? `Você não tem permissão para abrir «${requested.label}».`} Mostrando {active.label}.
+          {notice} <Trans>Mostrando {activeLabel}.</Trans>
         </p>
       )}
       <ErrorBoundary resetKey={active.id} fallback={<PanelError />}>

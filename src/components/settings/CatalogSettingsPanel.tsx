@@ -2,7 +2,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useState } from "react";
 import { useMutation, useQuery } from "convex/react";
-import { Link } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { toast } from "sonner";
 import { Package } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
@@ -21,6 +21,7 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
   const { modules, isLoading } = useOrgModules(organizationId);
   const { can } = usePermissions(organizationId);
   const setOrgModules = useMutation(api.orgModules.setOrgModules);
+  const navigate = useNavigate();
   // A liberação decide se dá para ligar e, com o módulo ligado, se desligar tem volta.
   const releases = useQuery(api.orgModules.getModuleReleases, !isLoading ? { organizationId } : "skip");
   const settings = useQuery(api.catalogSettings.getSettings, modules.catalog ? { organizationId } : "skip");
@@ -34,8 +35,10 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
     try {
       await setOrgModules({ organizationId, modules: { catalog: next } });
       toast.success(next ? t`Catálogo ligado` : t`Catálogo desligado`);
+      return true;
     } catch (e) {
       toast.error(mutationErrorMessage(e, t`Não foi possível alterar o módulo.`));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -45,6 +48,12 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
   const change = (next: boolean) => {
     if (!next && releases?.catalog === false) setConfirmOff(true);
     else void toggle(next);
+  };
+
+  // Sem liberação a seção some junto com o módulo: volta ao início das Configurações. A troca de painel já pode ter
+  // desmontado este componente quando a mutação responde; o `navigate` continua valendo.
+  const turnOffForGood = async () => {
+    if (await toggle(false)) navigate(TAB_ROUTES.settings, { replace: true });
   };
 
   return (
@@ -84,7 +93,7 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
       <ConfirmDialog
         open={confirmOff}
         onClose={() => setConfirmOff(false)}
-        onConfirm={() => void toggle(false)}
+        onConfirm={() => void turnOffForGood()}
         title={t`Desligar o catálogo?`}
         description={t`Os dados são mantidos, mas esta organização não poderá religar o catálogo sozinha: no momento ele não está liberado para ela.`}
         confirmLabel={t`Desligar`}
