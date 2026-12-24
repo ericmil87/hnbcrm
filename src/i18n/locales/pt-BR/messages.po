@@ -601,6 +601,14 @@ msgstr "{baseLabel} · {summary}"
 msgid "{bestRoas} · {bestSpend} viraram {bestRevenue}"
 msgstr "{bestRoas} · {bestSpend} viraram {bestRevenue}"
 
+#: src/lib/adminModules.ts
+msgid "{blocked} bloqueada"
+msgstr "{blocked} bloqueada"
+
+#: src/lib/adminModules.ts
+msgid "{blocked} bloqueadas"
+msgstr "{blocked} bloqueadas"
+
 #: src/lib/conversationHeader.ts
 msgid "{board} → {stage}"
 msgstr "{board} → {stage}"
@@ -973,6 +981,10 @@ msgstr "{emImplantacao} unidades em implantação"
 #: src/components/central/CentralPage.tsx
 msgid "{emptyHint} Tente um período maior ou outra unidade."
 msgstr "{emptyHint} Tente um período maior ou outra unidade."
+
+#: src/lib/adminModules.ts
+msgid "{enabled} com o módulo ligado"
+msgstr "{enabled} com o módulo ligado"
 
 #: src/components/developers/ApiPlayground.tsx
 msgid "{endpointCount} endpoints disponíveis"
@@ -1773,6 +1785,14 @@ msgstr "{openDeals} contato tem negócio aberto. Ele sai do funil."
 msgid "{openDeals} contatos têm negócio aberto. Eles saem do funil."
 msgstr "{openDeals} contatos têm negócio aberto. Eles saem do funil."
 
+#: src/lib/adminModules.ts
+msgid "{organizations} empresa"
+msgstr "{organizations} empresa"
+
+#: src/lib/adminModules.ts
+msgid "{organizations} empresas"
+msgstr "{organizations} empresas"
+
 #: src/components/onboarding-chat/blocks/UploadProgressoBlock.tsx
 msgid "{origem}: leitura"
 msgstr "{origem}: leitura"
@@ -2025,6 +2045,14 @@ msgstr "{regras} regra de pedido de ajuda"
 #: src/lib/onboardingApplyView.ts
 msgid "{regras} regras de pedido de ajuda"
 msgstr "{regras} regras de pedido de ajuda"
+
+#: src/lib/adminModules.ts
+msgid "{released} liberada"
+msgstr "{released} liberada"
+
+#: src/lib/adminModules.ts
+msgid "{released} liberadas"
+msgstr "{released} liberadas"
 
 #: src/components/settings/billing/BillingCards.tsx
 msgid "{remaining} de {granted} · vence em {expiresDate}"
@@ -3696,6 +3724,26 @@ msgstr "A diferença é proporcional aos dias que faltam no ciclo. Veja os <0>Te
 msgid "A do atendente IA"
 msgstr "A do atendente IA"
 
+#: src/lib/adminModules.ts
+msgid "A empresa não vai conseguir ligar o catálogo, qualquer que seja o modo geral."
+msgstr "A empresa não vai conseguir ligar o catálogo, qualquer que seja o modo geral."
+
+#: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}) e não vai conseguir ligar o catálogo."
+msgstr "A empresa passa a seguir o modo geral ({modeLabel}) e não vai conseguir ligar o catálogo."
+
+#: src/lib/adminModules.ts
+msgid "A empresa passa a seguir o modo geral ({modeLabel}) e vai poder ligar o catálogo."
+msgstr "A empresa passa a seguir o modo geral ({modeLabel}) e vai poder ligar o catálogo."
+
+#: src/lib/adminModules.ts
+msgid "A empresa vai poder ligar o catálogo em Configurações."
+msgstr "A empresa vai poder ligar o catálogo em Configurações."
+
+#: src/lib/adminModules.ts
+msgid "A empresa voltou a seguir o modo geral"
+msgstr "A empresa voltou a seguir o modo geral"
+
 #: src/components/settings/ai/AiFeaturesPanel.tsx
 msgid "A equipe fala com o Copiloto pelo Telegram. A conexão e os avisos ficam em Notificações."
 msgstr "A equipe fala com o Copiloto pelo Telegram. A conexão e os avisos ficam em Notificações."
@@ -4117,6 +4165,10 @@ msgstr "A leitura da IA falhou."
 #: src/lib/agendaHumanConfirm.ts
 msgid "A leitura da IA não foi confiável."
 msgstr "A leitura da IA não foi confiável."
+
+#: src/lib/adminModules.ts
+msgid "A liberação fica registrada, mas o modo geral está em Fechado: a empresa só consegue ligar quando o modo mudar."
+msgstr "A liberação fica registrada, mas o modo geral está em Fechado: a empresa só consegue ligar quando o modo mudar."
 
 #: src/components/landing/featuresCatalog.ts
 msgid "A lista do que os clientes perguntaram e a IA não sabia, para você ensinar de uma vez."
@@ -5261,6 +5313,10 @@ msgstr "Admin"
 #: src/components/layout/Sidebar.tsx
 msgid "Administração"
 msgstr "Administração"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Administração · Módulos"
+msgstr "Administração · Módulos"
 
 #: src/components/tasks/AssigneesPicker.tsx
 #: src/components/team/InviteMemberModal.tsx
@@ -7950,10 +8006,12 @@ msgid "Bio"
 msgstr "Bio"
 
 #: src/components/tasks/detail/TaskDetailSlideOver.tsx
+#: src/lib/adminModules.ts
 msgid "Bloqueada"
 msgstr "Bloqueada"
 
 #: src/components/settings/ai/BridgeAiCard.tsx
+#: src/lib/adminModules.ts
 msgid "Bloquear"
 msgstr "Bloquear"
 
@@ -7972,6 +8030,10 @@ msgstr "Bloquear intervalo"
 #: src/components/settings/ai/BridgeAiCard.tsx
 msgid "Bloquear o Atendente IA no WhatsApp por QR code?"
 msgstr "Bloquear o Atendente IA no WhatsApp por QR code?"
+
+#: src/lib/adminModules.ts
+msgid "Bloquear o catálogo"
+msgstr "Bloquear o catálogo"
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Bloquear um intervalo exige um recurso ou um tipo de recurso."
@@ -8880,6 +8942,7 @@ msgstr "Cancelamento agendado. {trocaDescartada}"
 msgid "Cancelando…"
 msgstr "Cancelando…"
 
+#: src/components/admin/ConfirmActionModal.tsx
 #: src/components/agenda/WeeklyHoursEditor.tsx
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/EventDetailSlideOver.tsx
@@ -9293,9 +9356,14 @@ msgstr "Cartões já enviados no Telegram e e-mails de aviso já entregues."
 msgid "catálogo"
 msgstr "catálogo"
 
+#: src/components/admin/AdminCatalogCard.tsx
 #: src/pages/DevelopersPage.tsx
 msgid "Catálogo"
 msgstr "Catálogo"
+
+#: src/lib/adminModules.ts
+msgid "Catálogo bloqueado para a empresa"
+msgstr "Catálogo bloqueado para a empresa"
 
 #: src/lib/apiRegistry.ts
 msgid "Catálogo de Eventos"
@@ -9308,6 +9376,10 @@ msgstr "Catálogo desligado"
 #: src/components/catalog/CatalogIntegrationsTab.tsx
 msgid "Catálogo do WhatsApp Business"
 msgstr "Catálogo do WhatsApp Business"
+
+#: src/lib/adminModules.ts
+msgid "Catálogo liberado para a empresa"
+msgstr "Catálogo liberado para a empresa"
 
 #: src/components/settings/CatalogSettingsPanel.tsx
 msgid "Catálogo ligado"
@@ -11283,6 +11355,10 @@ msgstr "Contadores, taxas (entrega/leitura/resposta/falha/opt-out), motivos de f
 msgid "Contagem parcial"
 msgstr "Contagem parcial"
 
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Contagem parcial: há mais empresas do que o limite lido."
+msgstr "Contagem parcial: há mais empresas do que o limite lido."
+
 #: src/components/settings/channels/InstagramPanel.tsx
 msgid "Contas conectadas pela conexão oficial da Meta."
 msgstr "Contas conectadas pela conexão oficial da Meta."
@@ -12877,6 +12953,14 @@ msgstr "Dados pessoais mascarados"
 #: src/components/CreateContactModal.tsx
 msgid "Dados profissionais"
 msgstr "Dados profissionais"
+
+#: src/lib/adminModules.ts
+msgid "Daqui em diante, nenhuma empresa vai conseguir ligar o módulo, nem as liberadas."
+msgstr "Daqui em diante, nenhuma empresa vai conseguir ligar o módulo, nem as liberadas."
+
+#: src/lib/adminModules.ts
+msgid "Daqui em diante, só as empresas liberadas vão conseguir ligar o módulo."
+msgstr "Daqui em diante, só as empresas liberadas vão conseguir ligar o módulo."
 
 #: src/components/inbox/InlineNameEditor.tsx
 msgid "Dar um nome a este contato"
@@ -15225,6 +15309,14 @@ msgstr "Empresa (sem responsável)"
 msgid "Empresa bloqueou o usuário (130403)"
 msgstr "Empresa bloqueou o usuário (130403)"
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Empresa: <0>{name}</0>"
+msgstr "Empresa: <0>{name}</0>"
+
+#: src/lib/adminModules.ts
+msgid "Empresas escolhidas"
+msgstr "Empresas escolhidas"
+
 #: src/components/inbox/MessageActionsBar.tsx
 msgid "Encaminhar"
 msgstr "Encaminhar"
@@ -16570,6 +16662,14 @@ msgstr "Esta é uma mensagem antiga. Use o botão da mensagem mais recente."
 #: src/components/landing/LegalTranslationNotice.tsx
 msgid "Esta é uma tradução de cortesia. Em caso de divergência, vale <0>a versão em português</0>."
 msgstr "Esta é uma tradução de cortesia. Em caso de divergência, vale <0>a versão em português</0>."
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Esta empresa não consegue ligar o catálogo."
+msgstr "Esta empresa não consegue ligar o catálogo."
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Esta empresa pode ligar o catálogo."
+msgstr "Esta empresa pode ligar o catálogo."
 
 #: src/lib/leadFields.ts
 msgid "Está falando com o decisor?"
@@ -18429,6 +18529,7 @@ msgid "fechadas no período"
 msgstr "fechadas no período"
 
 #: src/components/agenda/WeeklyHoursEditor.tsx
+#: src/lib/adminModules.ts
 #: src/lib/agendaExceptionsCopy.ts
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/agendaViewsCopy.ts
@@ -22597,10 +22698,22 @@ msgstr "Li e aceito os <0>Termos de Uso</0> e a <1>Política de Privacidade</1>"
 msgid "Li e entendi"
 msgstr "Li e entendi"
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Liberação da empresa"
+msgstr "Liberação da empresa"
+
+#: src/lib/adminModules.ts
+msgid "Liberada"
+msgstr "Liberada"
+
 #: src/components/onboarding-chat/blocks/ConhecimentoListaBlock.tsx
 #: src/components/onboarding-chat/blocks/RespostasRapidasBlock.tsx
 msgid "Liberado por você"
 msgstr "Liberado por você"
+
+#: src/lib/adminModules.ts
+msgid "Liberar"
+msgstr "Liberar"
 
 #: src/lib/bridgeAiAck.ts
 msgid "Liberar a IA neste número"
@@ -22609,6 +22722,10 @@ msgstr "Liberar a IA neste número"
 #: src/components/settings/ai/BridgeAiCard.tsx
 msgid "Liberar no WhatsApp por QR code"
 msgstr "Liberar no WhatsApp por QR code"
+
+#: src/lib/adminModules.ts
+msgid "Liberar o catálogo"
+msgstr "Liberar o catálogo"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -24611,6 +24728,14 @@ msgstr "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última
 msgid "Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
 msgstr "Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Modo geral"
+msgstr "Modo geral"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Modo geral do catálogo alterado"
+msgstr "Modo geral do catálogo alterado"
+
 #: src/components/funnel/FunnelToolbar.tsx
 #: src/lib/vocab.ts
 msgid "Modo lista"
@@ -24628,6 +24753,22 @@ msgstr "Modo seguro"
 #: src/components/settings/registry.ts
 msgid "módulo"
 msgstr "módulo"
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Módulo"
+msgstr "Módulo"
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Módulo desligado"
+msgstr "Módulo desligado"
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Módulo ligado"
+msgstr "Módulo ligado"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Módulos"
+msgstr "Módulos"
 
 #: src/components/settings/CentralSection.tsx
 msgid "Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM."
@@ -25053,6 +25194,14 @@ msgstr "Mudar horário"
 #: src/lib/catalogBulk.ts
 msgid "Mudar marca"
 msgstr "Mudar marca"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Mudar modo"
+msgstr "Mudar modo"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Mudar para \"{modeLabel}\"?"
+msgstr "Mudar para \"{modeLabel}\"?"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Mudar para este horário?"
@@ -25557,6 +25706,10 @@ msgstr "Não foi possível agendar."
 msgid "Não foi possível alterar a disponibilidade."
 msgstr "Não foi possível alterar a disponibilidade."
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Não foi possível alterar a liberação do catálogo."
+msgstr "Não foi possível alterar a liberação do catálogo."
+
 #: src/components/notifications/NotificationPauseMenu.tsx
 msgid "Não foi possível alterar a pausa."
 msgstr "Não foi possível alterar a pausa."
@@ -25576,6 +25729,10 @@ msgstr "Não foi possível alterar a senha."
 #: src/lib/vocab.ts
 msgid "Não foi possível alterar o agendamento"
 msgstr "Não foi possível alterar o agendamento"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Não foi possível alterar o modo geral."
+msgstr "Não foi possível alterar o modo geral."
 
 #: src/components/onboarding-chat/blocks/ConectarCanalBlock.tsx
 #: src/components/settings/ai/AttendantCard.tsx
@@ -27939,6 +28096,10 @@ msgstr "Nenhuma conversa nesta fila"
 msgid "Nenhuma conversa no período."
 msgstr "Nenhuma conversa no período."
 
+#: src/lib/adminModules.ts
+msgid "Nenhuma empresa consegue ligar o módulo."
+msgstr "Nenhuma empresa consegue ligar o módulo."
+
 #: src/components/settings/advanced/WebhookDeliveries.tsx
 msgid "Nenhuma entrega nos últimos 7 dias."
 msgstr "Nenhuma entrega nos últimos 7 dias."
@@ -29980,6 +30141,14 @@ msgstr "o modo do atendente mudou durante a classificação"
 msgid "O modo escuro do WhatsApp, confortável à noite."
 msgstr "O modo escuro do WhatsApp, confortável à noite."
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O módulo já está ligado e continua ligado."
+msgstr "O módulo já está ligado e continua ligado."
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O módulo já está ligado e continua ligado. O bloqueio só impede ligar de novo."
+msgstr "O módulo já está ligado e continua ligado. O bloqueio só impede ligar de novo."
+
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 msgid "O motivo fica registrado no histórico de alterações."
 msgstr "O motivo fica registrado no histórico de alterações."
@@ -31911,6 +32080,10 @@ msgstr "Para fechar a agenda inteira ou um tipo de recurso, é preciso a permiss
 msgid "Para lançar acima do modo seguro, digite \"ENTENDO\""
 msgstr "Para lançar acima do modo seguro, digite \"ENTENDO\""
 
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Para liberar ou bloquear uma empresa, abra a página dela."
+msgstr "Para liberar ou bloquear uma empresa, abra a página dela."
+
 #: src/components/catalog/settings/ShopSection.tsx
 msgid "Para lojas: acrescenta ao catálogo as abas Pedidos, Combinações e Perfil."
 msgstr "Para lojas: acrescenta ao catálogo as abas Pedidos, Combinações e Perfil."
@@ -33785,6 +33958,10 @@ msgstr "Produtos"
 msgid "Produtos e serviços"
 msgstr "Produtos e serviços"
 
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Produtos e serviços (catálogo)"
+msgstr "Produtos e serviços (catálogo)"
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Produtos, preços e regras que o atendente IA já conhece."
 msgstr "Produtos, preços e regras que o atendente IA já conhece."
@@ -34280,6 +34457,10 @@ msgstr "Quais arquivos das salas acompanhadas o CRM baixa sozinho. <0>\"Com a ge
 msgid "Quais chamados mostrar"
 msgstr "Quais chamados mostrar"
 
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Quais empresas podem ligar cada módulo opcional."
+msgstr "Quais empresas podem ligar cada módulo opcional."
+
 #: src/components/copilot/CopilotPanel.tsx
 msgid "Quais leads quentes estão sem resposta?"
 msgstr "Quais leads quentes estão sem resposta?"
@@ -34350,6 +34531,10 @@ msgstr "Qualquer atendente que vê a conversa"
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Qualquer condição"
 msgstr "Qualquer condição"
+
+#: src/lib/adminModules.ts
+msgid "Qualquer empresa pode ligar em Configurações. Quem não ligar não muda nada."
+msgstr "Qualquer empresa pode ligar em Configurações. Quem não ligar não muda nada."
 
 #: src/lib/vocab.ts
 msgid "Qualquer equipamento"
@@ -34870,6 +35055,10 @@ msgstr "Quem já está fora do CRM neste número é pulado na importação."
 msgid "Quem já traduziu o texto pode enviar"
 msgstr "Quem já traduziu o texto pode enviar"
 
+#: src/lib/adminModules.ts
+msgid "Quem já usa o módulo continua usando."
+msgstr "Quem já usa o módulo continua usando."
+
 #: src/components/catalog/CatalogPairingsTab.tsx
 msgid "Quem leva “{ruleName}”"
 msgstr "Quem leva “{ruleName}”"
@@ -34894,6 +35083,10 @@ msgstr "Quem pediu para sair, sai"
 #: src/components/landing/sections/S3Team.tsx
 msgid "Quem pediu preço hoje?"
 msgstr "Quem pediu preço hoje?"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Quem pode ligar o módulo"
+msgstr "Quem pode ligar o módulo"
 
 #: src/components/settings/agenda/ServiceFormFields.tsx
 msgid "Quem pode marcar"
@@ -37155,6 +37348,10 @@ msgstr "Se ainda não tem conta, volte e escolha Criar conta."
 msgid "Se desligado, aparece só nesta tela: a IA não usa."
 msgstr "Se desligado, aparece só nesta tela: a IA não usa."
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "Se ela estava liberada antes do bloqueio, a liberação não volta: libere de novo se for o caso."
+msgstr "Se ela estava liberada antes do bloqueio, a liberação não volta: libere de novo se for o caso."
+
 #: src/components/auth/ForgotPasswordForm.tsx
 msgid "Se existir uma conta com este e-mail, enviamos um código de 8 dígitos. Ele vale por 15 minutos."
 msgstr "Se existir uma conta com este e-mail, enviamos um código de 8 dígitos. Ele vale por 15 minutos."
@@ -37272,6 +37469,10 @@ msgstr "Segredo do webhook"
 #: src/components/settings/advanced/WebhookList.tsx
 msgid "Segredo terminado em {secretLast4}"
 msgstr "Segredo terminado em {secretLast4}"
+
+#: src/lib/adminModules.ts
+msgid "Segue o modo geral"
+msgstr "Segue o modo geral"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -38737,6 +38938,10 @@ msgstr "Só as {MAX_BULK_IGNORE} primeiras conversas da seleção entram neste l
 #: src/lib/privateContactsUi.ts
 msgid "Só as {MAX_BULK_IGNORE} primeiras conversas da seleção entram neste lote. {cut} ficam para depois."
 msgstr "Só as {MAX_BULK_IGNORE} primeiras conversas da seleção entram neste lote. {cut} ficam para depois."
+
+#: src/lib/adminModules.ts
+msgid "Só as empresas que você liberar, uma a uma."
+msgstr "Só as empresas que você liberar, uma a uma."
 
 #: src/lib/apiRegistry.ts
 msgid "Só as publicações deste número"
@@ -40587,6 +40792,10 @@ msgstr "Toda a agenda"
 msgid "Toda a equipe"
 msgstr "Toda a equipe"
 
+#: src/lib/adminModules.ts
+msgid "Toda empresa que não estiver bloqueada vai poder ligar o módulo em Configurações."
+msgstr "Toda empresa que não estiver bloqueada vai poder ligar o módulo em Configurações."
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "Toda hora alguém pergunta a data do próximo encontro."
 msgstr "Toda hora alguém pergunta a data do próximo encontro."
@@ -40648,6 +40857,10 @@ msgstr "Todas as conversas num lugar só, com cara de WhatsApp e memória de CRM
 #: src/components/landing/featuresCatalog.ts
 msgid "Todas as conversas num lugar, com busca até dentro de áudio e imagem."
 msgstr "Todas as conversas num lugar, com busca até dentro de áudio e imagem."
+
+#: src/lib/adminModules.ts
+msgid "Todas as empresas"
+msgstr "Todas as empresas"
 
 #: src/components/inbox/InboxStageFilter.tsx
 #: src/components/inbox/InboxStageFilter.tsx
@@ -41441,6 +41654,10 @@ msgstr "Última falha {quando}: {lastError}"
 #: src/lib/funnelCardPrefs.ts
 msgid "Última mensagem"
 msgstr "Última mensagem"
+
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Última mudança em {changedOn}"
+msgstr "Última mudança em {changedOn}"
 
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
 msgid "Última sincronização em {quandoSync}: {ultimoResultado}"
@@ -42646,6 +42863,10 @@ msgstr "Ver em {idiomaEquipe}"
 msgid "Ver em {team}"
 msgstr "Ver em {team}"
 
+#: src/components/admin/AdminModulesPage.tsx
+msgid "Ver empresas"
+msgstr "Ver empresas"
+
 #: src/components/settings/billing/AttendancesStatement.tsx
 msgid "Ver extrato"
 msgstr "Ver extrato"
@@ -43593,6 +43814,11 @@ msgstr "Voltar ao início"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Voltar ao mapeamento"
 msgstr "Voltar ao mapeamento"
+
+#: src/lib/adminModules.ts
+#: src/lib/adminModules.ts
+msgid "Voltar ao modo geral"
+msgstr "Voltar ao modo geral"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Voltar ao modo seguro"

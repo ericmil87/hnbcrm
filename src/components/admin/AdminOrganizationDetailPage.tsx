@@ -38,6 +38,7 @@ import { adminActionDetailLines, adminActionLabel, vipActionLabel, vipActionsFor
 import { AdminTable } from "./AdminTable";
 import { AdminBadgeView, AdminLoading, ADMIN_TIME_ZONE, Facts, LoadMoreFooter, TrialDaysBadge, type PagedStatus } from "./adminUi";
 import { OrgFeatureUsageCard } from "./OrgFeatureUsageCard";
+import { AdminCatalogCard, CatalogReleaseDialog, useCatalogReleaseSession, type AdminCatalogRelease, type CatalogReleaseTarget } from "./AdminCatalogCard";
 import { ExtendTrialDialog, useExtendSession } from "./ExtendTrialDialog";
 import { ProviderCancelDialog, useProviderCancelSession, useVipSession, VipDialog } from "./VipDialog";
 import { CopyableId, ProviderItemsList } from "./ProviderItems";
@@ -118,6 +119,7 @@ export interface AdminOrgDetail {
   usage: Array<{ month: string; aiAttendances: number; campaignSends: number; overageBrlCents: number; aiCostUsdMicros: number; aiRuns: number }>;
   channelCount: number;
   onboarding: { wizardCompletedAt: number | null; wizardVersion: number | null; industry: string | null };
+  catalogRelease: AdminCatalogRelease;
 }
 
 export interface AdminActivityRow {
@@ -252,13 +254,15 @@ interface AdminOrganizationDetailViewProps {
   onVip?: (target: VipTarget) => void;
   /** Opens the "Já cancelei" dialog; without it the reminder has no button. */
   onProviderCancel?: (target: ProviderCancelTarget) => void;
+  /** Opens the catalog release confirmation; without it the card has no actions. */
+  onCatalog?: (target: CatalogReleaseTarget) => void;
   /** Platform-admin action history (`listAdminActions`); absent = section hidden. */
   adminActions?: { rows: ReadonlyArray<AdminActionRow> | undefined; status: PagedStatus; onLoadMore: () => void };
   /** "Uso por funcionalidade" card (own query and boundary); absent = not shown. */
   featureUsage?: ReactNode;
 }
 
-export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVip, onProviderCancel, adminActions, featureUsage }: AdminOrganizationDetailViewProps) {
+export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVip, onProviderCancel, onCatalog, adminActions, featureUsage }: AdminOrganizationDetailViewProps) {
   if (org === undefined) return <AdminLoading />;
   if (org === null) {
     return (
@@ -390,6 +394,15 @@ export function AdminOrganizationDetailView({ org, now, activity, onExtend, onVi
         )}
       </SectionCard>
 
+      <AdminCatalogCard
+        release={org.catalogRelease}
+        onPick={
+          onCatalog
+            ? (state) => onCatalog({ organizationId: org._id, name: org.name, currentState: org.catalogRelease.state, state, moduleEnabled: org.catalogRelease.moduleEnabled, mode: org.catalogRelease.mode })
+            : undefined
+        }
+      />
+
       <SectionCard title="Equipe" description={`${org.members.length}${org.membersCapped ? "+" : ""} no total`} icon={<Users size={18} aria-hidden="true" />}>
         {org.members.length === 0 ? (
           <p className="text-sm text-text-secondary">Nenhum membro.</p>
@@ -514,6 +527,7 @@ export function AdminOrganizationDetailPage() {
   usePageTitle(org ? `Administração · ${org.name}` : "Administração · Empresa");
   const vip = useVipSession();
   const cancel = useProviderCancelSession();
+  const catalog = useCatalogReleaseSession();
   const session = useExtendSession((orgId) => (org && org._id === orgId ? orgExtendTarget(org as AdminOrgDetail) : null));
   return (
     <>
@@ -521,6 +535,7 @@ export function AdminOrganizationDetailPage() {
       onExtend={session.open}
       onVip={vip.open}
       onProviderCancel={cancel.open}
+      onCatalog={catalog.open}
       adminActions={{
         rows: id && actions.status === "LoadingFirstPage" ? undefined : (actions.results as AdminActionRow[]),
         status: actions.status,
@@ -537,6 +552,7 @@ export function AdminOrganizationDetailPage() {
     />
     <VipDialog target={vip.snapshot} onClose={vip.close} />
     <ProviderCancelDialog target={cancel.snapshot} onClose={cancel.close} />
+    <CatalogReleaseDialog target={catalog.snapshot} onClose={catalog.close} />
     <ExtendTrialDialog target={session.snapshot} live={session.live} onRefresh={session.refresh} now={now} onClose={session.close} />
     </>
   );
