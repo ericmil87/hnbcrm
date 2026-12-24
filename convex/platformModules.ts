@@ -15,8 +15,9 @@ import { moduleReleaseModeValidator, moduleReleaseStateValidator, releasableModu
 /** Teto de organizações lidas para as contagens. */
 const COUNT_CAP = 1000;
 
-const MODE_TEXT = { closed: "fechado", selected: "selecionadas", all: "todas" } as const;
-const STATE_TEXT = { released: "liberada", blocked: "bloqueada", default: "padrão" } as const;
+// Mesmos nomes da tela (`src/lib/adminModules.ts`): aparecem no histórico da empresa no /admin.
+const MODE_TEXT = { closed: "Fechado", selected: "Empresas escolhidas", all: "Todas as empresas" } as const;
+const STATE_TEXT = { released: "Liberada", blocked: "Bloqueada", default: "Segue o modo geral" } as const;
 
 export const getModuleReleases = query({
   args: {},
