@@ -27,15 +27,25 @@ export interface AdminCatalogRelease {
   mode: ModuleReleaseMode;
 }
 
+/** What the confirmation shows. Only `state` is fixed when it opens; the rest follows the company as it is now. */
 export interface CatalogReleaseTarget {
   organizationId: Id<"organizations">;
   name: string;
-  /** State the company has when the dialog opens. */
+  /** State the company has now. */
   currentState: ModuleReleaseState;
   /** State the confirmation will write. */
   state: ModuleReleaseState;
   moduleEnabled: boolean;
   mode: ModuleReleaseMode;
+}
+
+function enableSentence({ moduleEnabled, canEnable }: AdminCatalogRelease): string {
+  if (moduleEnabled) {
+    return canEnable
+      ? t`O catálogo está ligado. Se a empresa desligar, pode ligar de novo.`
+      : t`O catálogo está ligado e continua ligado. Se a empresa desligar, não consegue ligar de novo.`;
+  }
+  return canEnable ? t`Esta empresa pode ligar o catálogo.` : t`Esta empresa não consegue ligar o catálogo.`;
 }
 
 /** "Catálogo" card of the company page. Without `onPick` no action is offered. */
@@ -52,7 +62,7 @@ export function AdminCatalogCard({ release, onPick }: { release: AdminCatalogRel
       />
       <p className="mt-3 flex items-start gap-2 text-sm font-medium text-text-primary">
         <Icon size={18} aria-hidden="true" className={release.canEnable ? "mt-0.5 shrink-0 text-semantic-success" : "mt-0.5 shrink-0 text-text-muted"} />
-        <span>{release.canEnable ? t`Esta empresa pode ligar o catálogo.` : t`Esta empresa não consegue ligar o catálogo.`}</span>
+        <span>{enableSentence(release)}</span>
       </p>
       {onPick && (
         <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:flex-wrap">
@@ -67,10 +77,35 @@ export function AdminCatalogCard({ release, onPick }: { release: AdminCatalogRel
   );
 }
 
-/** Snapshot of the confirmation data, taken when it opens. */
-export function useCatalogReleaseSession() {
-  const [snapshot, setSnapshot] = useState<CatalogReleaseTarget | null>(null);
-  return { snapshot, open: (target: CatalogReleaseTarget) => setSnapshot(target), close: () => setSnapshot(null) };
+/** Company the page is showing now. */
+export interface CatalogReleaseOrg {
+  _id: Id<"organizations">;
+  name: string;
+  catalogRelease: AdminCatalogRelease;
+}
+
+/**
+ * Keeps only the state picked (and for which company). `snapshot` is rebuilt from `org` on every render, so the dialog
+ * text follows a change made elsewhere while it is open.
+ */
+export function useCatalogReleaseSession(org: CatalogReleaseOrg | null | undefined) {
+  const [picked, setPicked] = useState<Pick<CatalogReleaseTarget, "organizationId" | "state"> | null>(null);
+  const snapshot: CatalogReleaseTarget | null =
+    picked && org && org._id === picked.organizationId
+      ? {
+          organizationId: org._id,
+          name: org.name,
+          currentState: org.catalogRelease.state,
+          state: picked.state,
+          moduleEnabled: org.catalogRelease.moduleEnabled,
+          mode: org.catalogRelease.mode,
+        }
+      : null;
+  return {
+    snapshot,
+    open: ({ organizationId, state }: Pick<CatalogReleaseTarget, "organizationId" | "state">) => setPicked({ organizationId, state }),
+    close: () => setPicked(null),
+  };
 }
 
 export function CatalogReleaseModal({
@@ -103,6 +138,11 @@ export function CatalogReleaseModal({
             </Trans>
           </p>
           <p className="text-sm text-text-primary">{releaseConsequence(target.state, target.mode)}</p>
+          {target.state === "blocked" && target.currentState === "released" && (
+            <p className="text-sm text-text-primary">
+              <Trans>A liberação atual sai. Para devolver depois, use Liberar.</Trans>
+            </p>
+          )}
           {target.state === "default" && target.currentState === "blocked" && (
             <p className="text-sm text-text-primary">
               <Trans>Se ela estava liberada antes do bloqueio, a liberação não volta: libere de novo se for o caso.</Trans>

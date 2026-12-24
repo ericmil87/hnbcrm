@@ -1,10 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { MemoryRouter } from "react-router";
 import { ConvexError } from "convex/values";
-import { AdminModulesView, type AdminModuleRelease } from "./AdminModulesPage";
-import { AdminCatalogCard, CatalogReleaseModal, type AdminCatalogRelease, type CatalogReleaseTarget } from "./AdminCatalogCard";
+import { AdminModulesPage, AdminModulesView, type AdminModuleRelease } from "./AdminModulesPage";
+import {
+  AdminCatalogCard,
+  CatalogReleaseDialog,
+  CatalogReleaseModal,
+  useCatalogReleaseSession,
+  type AdminCatalogRelease,
+  type CatalogReleaseOrg,
+  type CatalogReleaseTarget,
+} from "./AdminCatalogCard";
+
+// Only the Convex edge is replaced (containers below); the views never touch it.
+const h = vi.hoisted(() => ({
+  modules: undefined as unknown,
+  mutate: vi.fn<(name: string, args: unknown) => Promise<unknown>>(),
+}));
+
+vi.mock("convex/react", async () => {
+  const server = await import("convex/server");
+  return {
+    useQuery: () => ({ modules: h.modules }),
+    useMutation: (ref: Parameters<typeof server.getFunctionName>[0]) => (args: unknown) => h.mutate(server.getFunctionName(ref), args),
+  };
+});
 
 const inRouter = (ui: React.ReactElement) => render(<MemoryRouter>{ui}</MemoryRouter>);
 const noop = () => undefined;
@@ -105,8 +127,18 @@ describe("AdminCatalogCard", () => {
     expect(onPick).toHaveBeenCalledWith("released");
     rerender(<AdminCatalogCard release={release({ state: "released", moduleEnabled: true, canEnable: true })} />);
     expect(screen.getByText("Módulo ligado")).toBeInTheDocument();
-    expect(screen.getByText("Esta empresa pode ligar o catálogo.")).toBeInTheDocument();
+    expect(screen.getByText("O catálogo está ligado. Se a empresa desligar, pode ligar de novo.")).toBeInTheDocument();
     expect(buttons()).toEqual([]);
+  });
+
+  it.each([
+    [false, true, "Esta empresa pode ligar o catálogo."],
+    [false, false, "Esta empresa não consegue ligar o catálogo."],
+    [true, true, "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."],
+    [true, false, "O catálogo está ligado e continua ligado. Se a empresa desligar, não consegue ligar de novo."],
+  ])("module on=%s, can enable=%s", (moduleEnabled, canEnable, sentence) => {
+    render(<AdminCatalogCard release={release({ moduleEnabled, canEnable })} />);
+    expect(screen.getByText(sentence)).toBeInTheDocument();
   });
 });
 
@@ -157,5 +189,186 @@ describe("CatalogReleaseModal", () => {
     expect(screen.getByRole("dialog")).toHaveTextContent("A empresa passa a seguir o modo geral");
     expect(screen.getByText(lostRelease)).toBeInTheDocument();
     expect(screen.queryByRole("note")).toBeNull();
+  });
+});
+
+describe("ConfirmActionModal errors", () => {
+  it("shows the Portuguese fallback for a technical error and moves the focus to it", async () => {
+    const onSetMode = vi.fn().mockRejectedValue(new Error("[CONVEX M(x)] [Request ID: y] Server Error"));
+    inRouter(<AdminModulesView modules={[catalog()]} onSetMode={onSetMode} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Fechado/ }));
+    const dialog = screen.getByRole("dialog");
+    await user.click(within(dialog).getByRole("button", { name: "Mudar modo" }));
+    const alert = await within(dialog).findByRole("alert");
+    expect(alert).toHaveTextContent("Não foi possível alterar o modo geral.");
+    expect(dialog).not.toHaveTextContent(/CONVEX|Request ID|Server Error/);
+    await waitFor(() => expect(alert).toHaveFocus());
+  });
+});
+
+describe("blocking a released company", () => {
+  const lost = "A liberação atual sai. Para devolver depois, use Liberar.";
+  const target = (currentState: CatalogReleaseTarget["currentState"], state: CatalogReleaseTarget["state"]): CatalogReleaseTarget => ({
+    organizationId: "o1" as CatalogReleaseTarget["organizationId"],
+    name: "Padaria Exemplo",
+    currentState,
+    state,
+    moduleEnabled: false,
+    mode: "selected",
+  });
+
+  it("says the current release goes away", () => {
+    render(<CatalogReleaseModal target={target("released", "blocked")} onClose={noop} onConfirm={vi.fn()} />);
+    expect(screen.getByRole("dialog")).toHaveTextContent(lost);
+  });
+
+  it.each([
+    ["default", "blocked"],
+    ["released", "default"],
+  ] as const)("says nothing from %s to %s", (from, to) => {
+    render(<CatalogReleaseModal target={target(from, to)} onClose={noop} onConfirm={vi.fn()} />);
+    expect(screen.queryByText(lost)).toBeNull();
+  });
+});
+
+const deferred = () => {
+  let resolve!: () => void;
+  const promise = new Promise<void>((r) => (resolve = r));
+  return { promise, resolve };
+};
+
+/** Esc, backdrop and X: none may close while the write is running. */
+async function tryToClose(user: ReturnType<typeof userEvent.setup>) {
+  await user.keyboard("{Escape}");
+  await user.click(document.querySelector<HTMLElement>(".backdrop-blur-sm")!);
+  await user.click(screen.getByRole("button", { name: "Fechar" }));
+}
+
+describe("AdminModulesPage (container)", () => {
+  beforeEach(() => {
+    h.modules = [catalog()];
+    h.mutate.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ["Fechado", "closed"],
+    ["Todas as empresas", "all"],
+  ])("writes %s only after the confirmation", async (label, mode) => {
+    inRouter(<AdminModulesPage />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: new RegExp(label) }));
+    expect(h.mutate).not.toHaveBeenCalled();
+    await user.click(screen.getByRole("button", { name: "Mudar modo" }));
+    expect(h.mutate).toHaveBeenCalledWith("platformModules:setModuleReleaseMode", { module: "catalog", mode });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("calls once on a double click and stays open while pending", async () => {
+    const write = deferred();
+    h.mutate.mockReturnValue(write.promise);
+    inRouter(<AdminModulesPage />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Fechado/ }));
+    await user.dblClick(screen.getByRole("button", { name: "Mudar modo" }));
+    expect(h.mutate).toHaveBeenCalledTimes(1);
+    await tryToClose(user);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    write.resolve();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("after an error the dialog closes, and the action can be tried again", async () => {
+    h.mutate.mockRejectedValueOnce(new ConvexError("Acesso negado"));
+    inRouter(<AdminModulesPage />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: /Fechado/ }));
+    await user.click(screen.getByRole("button", { name: "Mudar modo" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Acesso negado");
+    await user.keyboard("{Escape}");
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: /Fechado/ }));
+    expect(screen.queryByRole("alert")).toBeNull();
+    await user.click(screen.getByRole("button", { name: "Mudar modo" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.mutate).toHaveBeenCalledTimes(2);
+  });
+});
+
+function CompanyHarness({ org }: { org: CatalogReleaseOrg }) {
+  const session = useCatalogReleaseSession(org);
+  return (
+    <>
+      <AdminCatalogCard release={org.catalogRelease} onPick={(state) => session.open({ organizationId: org._id, state })} />
+      <CatalogReleaseDialog target={session.snapshot} onClose={session.close} />
+    </>
+  );
+}
+
+describe("company release dialog (container)", () => {
+  const organizationId = "o1" as CatalogReleaseOrg["_id"];
+  const company = (release: Partial<AdminCatalogRelease> = {}): CatalogReleaseOrg => ({
+    _id: organizationId,
+    name: "Padaria Exemplo",
+    catalogRelease: { state: "default", moduleEnabled: false, canEnable: false, mode: "selected", ...release },
+  });
+  const confirmIn = (name: string) => within(screen.getByRole("dialog")).getByRole("button", { name });
+
+  beforeEach(() => {
+    h.mutate.mockReset().mockResolvedValue(undefined);
+  });
+
+  it.each([
+    ["default", "Liberar", "released"],
+    ["released", "Bloquear", "blocked"],
+    ["blocked", "Voltar ao modo geral", "default"],
+  ] as const)("from %s, %s writes the target state", async (current, button, state) => {
+    render(<CompanyHarness org={company({ state: current })} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: button }));
+    await user.click(confirmIn(button));
+    expect(h.mutate).toHaveBeenCalledWith("platformModules:setOrgModuleRelease", { organizationId, module: "catalog", state });
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("calls once on a double click and stays open while pending", async () => {
+    const write = deferred();
+    h.mutate.mockReturnValue(write.promise);
+    render(<CompanyHarness org={company()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Liberar" }));
+    await user.dblClick(confirmIn("Liberar"));
+    expect(h.mutate).toHaveBeenCalledTimes(1);
+    await tryToClose(user);
+    expect(screen.getByRole("dialog")).toBeInTheDocument();
+    write.resolve();
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  });
+
+  it("after an error the dialog closes, and the action can be tried again", async () => {
+    h.mutate.mockRejectedValueOnce(new Error("[CONVEX M(x)] [Request ID: y] Server Error"));
+    render(<CompanyHarness org={company()} />);
+    const user = userEvent.setup();
+    await user.click(screen.getByRole("button", { name: "Liberar" }));
+    await user.click(confirmIn("Liberar"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Não foi possível alterar a liberação do catálogo.");
+    await user.click(screen.getByRole("button", { name: "Fechar" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+    await user.click(screen.getByRole("button", { name: "Liberar" }));
+    await user.click(confirmIn("Liberar"));
+    await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+    expect(h.mutate).toHaveBeenCalledTimes(2);
+  });
+
+  it("the text follows a change made elsewhere while the dialog is open", async () => {
+    const { rerender } = render(<CompanyHarness org={company()} />);
+    await userEvent.setup().click(screen.getByRole("button", { name: "Bloquear" }));
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(screen.getByRole("dialog")).not.toHaveTextContent("A liberação atual sai.");
+    rerender(<CompanyHarness org={company({ state: "released", moduleEnabled: true })} />);
+    expect(screen.getByRole("note")).toHaveTextContent("O módulo já está ligado e continua ligado.");
+    expect(screen.getByRole("dialog")).toHaveTextContent("A liberação atual sai.");
   });
 });

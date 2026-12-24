@@ -4166,6 +4166,10 @@ msgstr "La lectura de la IA falló."
 msgid "A leitura da IA não foi confiável."
 msgstr "La lectura de la IA no fue confiable."
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "A liberação atual sai. Para devolver depois, use Liberar."
+msgstr "La habilitación actual se quita. Para devolverla después, usa Habilitar."
+
 #: src/lib/adminModules.ts
 msgid "A liberação fica registrada, mas o modo geral está em Fechado: a empresa só consegue ligar quando o modo mudar."
 msgstr "La habilitación queda registrada, pero el modo general está en Cerrado: la empresa solo podrá activarlo cuando cambie el modo."
@@ -29599,6 +29603,14 @@ msgstr "El catálogo todavía no está disponible para esta organización."
 msgid "O catálogo está desligado"
 msgstr "El catálogo está desactivado"
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O catálogo está ligado e continua ligado. Se a empresa desligar, não consegue ligar de novo."
+msgstr "El catálogo está activado y sigue activado. Si la empresa lo desactiva, no podrá activarlo de nuevo."
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."
+msgstr "El catálogo está activado. Si la empresa lo desactiva, puede activarlo de nuevo."
+
 #: src/lib/catalogImportPresets.ts
 msgid "O catálogo passa a ser igual à planilha: atualiza, apaga o que ficou vazio e tira do atendimento o que não está nela."
 msgstr "El catálogo pasa a ser igual a la hoja: actualiza, borra lo que quedó vacío y quita de la atención lo que no está en ella."
@@ -34533,8 +34545,8 @@ msgid "Qualquer condição"
 msgstr "Cualquier condición"
 
 #: src/lib/adminModules.ts
-msgid "Qualquer empresa pode ligar em Configurações. Quem não ligar não muda nada."
-msgstr "Cualquier empresa puede activarlo en Configuración. Para quien no lo active no cambia nada."
+msgid "Qualquer empresa pode ligar em Configurações. Para quem não ligar, nada muda."
+msgstr "Cualquier empresa puede activarlo en Configuración. Para las que no lo activen, nada cambia."
 
 #: src/lib/vocab.ts
 msgid "Qualquer equipamento"

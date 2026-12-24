@@ -1,10 +1,13 @@
 // Copy and pure rules of the module release controls in /admin (the "Módulos" page and the company card).
 // Who decides is the backend (`convex/lib/catalogRelease.ts`); here there is only text and which actions to offer.
 import { t } from "@lingui/core/macro";
+import type { FunctionArgs, FunctionReturnType } from "convex/server";
 import { defineCopy } from "@/i18n/defineCopy";
-import type { ModuleReleaseMode, ModuleReleaseState } from "../../convex/lib/catalogRelease";
+import type { api } from "../../convex/_generated/api";
 
-export type { ModuleReleaseMode, ModuleReleaseState };
+// Derived from the public API: a file outside the catalog imports no catalog code, not even types (`catalogSeams.test.ts`).
+export type ModuleReleaseMode = FunctionReturnType<typeof api.platformModules.getModuleReleases>["modules"][number]["mode"];
+export type ModuleReleaseState = FunctionArgs<typeof api.platformModules.setOrgModuleRelease>["state"];
 
 export const MODE_ORDER: ReadonlyArray<ModuleReleaseMode> = ["closed", "selected", "all"];
 
@@ -21,7 +24,7 @@ export const MODE_COPY = defineCopy(() => ({
   },
   all: {
     label: t`Todas as empresas`,
-    help: t`Qualquer empresa pode ligar em Configurações. Quem não ligar não muda nada.`,
+    help: t`Qualquer empresa pode ligar em Configurações. Para quem não ligar, nada muda.`,
     consequence: t`Toda empresa que não estiver bloqueada vai poder ligar o módulo em Configurações.`,
   },
 }));

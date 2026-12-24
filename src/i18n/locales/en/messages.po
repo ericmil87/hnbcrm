@@ -4166,6 +4166,10 @@ msgstr "The AI's reading failed."
 msgid "A leitura da IA não foi confiável."
 msgstr "The AI's reading wasn't reliable."
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "A liberação atual sai. Para devolver depois, use Liberar."
+msgstr "The current release is removed. To give it back later, use Release."
+
 #: src/lib/adminModules.ts
 msgid "A liberação fica registrada, mas o modo geral está em Fechado: a empresa só consegue ligar quando o modo mudar."
 msgstr "The release is saved, but the global mode is Closed: the company can only turn it on when the mode changes."
@@ -29599,6 +29603,14 @@ msgstr "The catalog is not available for this organization yet."
 msgid "O catálogo está desligado"
 msgstr "The catalog is turned off"
 
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O catálogo está ligado e continua ligado. Se a empresa desligar, não consegue ligar de novo."
+msgstr "The catalog is on and stays on. If the company turns it off, it can't turn it on again."
+
+#: src/components/admin/AdminCatalogCard.tsx
+msgid "O catálogo está ligado. Se a empresa desligar, pode ligar de novo."
+msgstr "The catalog is on. If the company turns it off, it can turn it on again."
+
 #: src/lib/catalogImportPresets.ts
 msgid "O catálogo passa a ser igual à planilha: atualiza, apaga o que ficou vazio e tira do atendimento o que não está nela."
 msgstr "The catalog becomes the same as the spreadsheet: updates, clears what was left empty and removes from customer service what isn't in it."
@@ -34533,7 +34545,7 @@ msgid "Qualquer condição"
 msgstr "Any condition"
 
 #: src/lib/adminModules.ts
-msgid "Qualquer empresa pode ligar em Configurações. Quem não ligar não muda nada."
+msgid "Qualquer empresa pode ligar em Configurações. Para quem não ligar, nada muda."
 msgstr "Any company can turn it on in Settings. Nothing changes for those that don't."
 
 #: src/lib/vocab.ts

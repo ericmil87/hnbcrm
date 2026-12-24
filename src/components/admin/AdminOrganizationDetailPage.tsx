@@ -527,7 +527,7 @@ export function AdminOrganizationDetailPage() {
   usePageTitle(org ? `Administração · ${org.name}` : "Administração · Empresa");
   const vip = useVipSession();
   const cancel = useProviderCancelSession();
-  const catalog = useCatalogReleaseSession();
+  const catalog = useCatalogReleaseSession(org as AdminOrgDetail | null | undefined);
   const session = useExtendSession((orgId) => (org && org._id === orgId ? orgExtendTarget(org as AdminOrgDetail) : null));
   return (
     <>
