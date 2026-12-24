@@ -190,6 +190,68 @@ describe("modo 'todas' grava a liberação na organização", () => {
   });
 });
 
+describe("Loja, auditoria e outras escritas", () => {
+  const setState = (admin: Id<"users">, o: Org, state: ModuleReleaseState) =>
+    as(admin).mutation(api.platformModules.setOrgModuleRelease, { organizationId: o.organizationId, module: "catalog", state });
+  const shopOf = async (o: Org) =>
+    (await as(o.admin).query(api.catalogSettings.getSettings, { organizationId: o.organizationId })).extensions.shop;
+
+  test.each([
+    [true, ["released", "default", "released"]],
+    [true, ["blocked", "default"]],
+    [false, ["released", "default", "released"]],
+    [false, ["blocked", "default"]],
+  ] as const)("catálogo em uso sem escolha da Loja (released %s): %j nunca vira a Loja", async (released, steps) => {
+    const admin = await seedPlatformAdmin();
+    const o = await seedOrg("org-a", { enabled: true, catalog: { released } });
+    const initial = await shopOf(o);
+    expect(initial).toBe(!released);
+    for (const state of steps) {
+      await setState(admin, o, state);
+      expect(await shopOf(o), state).toBe(initial);
+    }
+  });
+
+  test("descrição da auditoria: retirar bloqueio, liberar bloqueada e modo 'todas'", async () => {
+    const admin = await seedPlatformAdmin();
+    const last = async (o: Org) => (await releaseAudits(o)).at(-1)!.description;
+
+    const unblocked = await seedOrg("org-a", { catalog: { blocked: true } });
+    await setState(admin, unblocked, "default");
+    expect(await last(unblocked)).toBe("A plataforma retirou o bloqueio do catálogo");
+
+    const released = await seedOrg("org-b", { catalog: { blocked: true } });
+    await setState(admin, released, "released");
+    expect(await last(released)).toBe("A plataforma liberou o catálogo para a organização");
+
+    await setMode("all");
+    const viaMode = await seedOrg("org-c");
+    await toggle(viaMode, true);
+    expect(await last(viaMode)).toBe("Liberação do catálogo aplicada pelo modo global da plataforma");
+  });
+
+  test.each(["blocked", "released"] as const)("%s sobrevive às outras escritas de settings", async (state) => {
+    const o = await seedOrg("org-a", { enabled: true, catalog: STORED[state] });
+    const organizationId = o.organizationId;
+    const expectState = async (step: string) => expect(catalogReleaseStateOf(await orgDoc(o)), step).toBe(state);
+
+    await as(o.admin).mutation(api.catalogSettings.updateSettings, { organizationId, patch: { aiSharesQuantity: true } });
+    await expectState("catalogSettings.updateSettings");
+    await as(o.admin).mutation(api.organizations.updateOrganization, {
+      organizationId, settings: { timezone: "America/Sao_Paulo", currency: "USD" },
+    });
+    await expectState("organizations.updateOrganization");
+    // O modelo "Loja" é o que escreve em `settings.catalog` (nome do item e extensão).
+    await as(o.admin).mutation(api.catalogFields.applyTemplate, { organizationId, template: "loja" });
+    await expectState("catalogFields.applyTemplate");
+
+    expect((await orgDoc(o)).settings).toMatchObject({
+      currency: "USD",
+      catalog: { ...STORED[state], aiSharesQuantity: true, template: "loja", extensions: { shop: true } },
+    });
+  });
+});
+
 describe("platformModules", () => {
   test("só o super-admin", async () => {
     const o = await seedOrg("org-a");
@@ -202,6 +264,29 @@ describe("platformModules", () => {
     }
     expect(await modeDocs()).toEqual([]);
     expect((await orgDoc(o)).settings.catalog).toBeUndefined();
+  });
+
+  test("membro comum e e-mail da lista sem confirmação são recusados nas três funções", async () => {
+    const o = await seedOrg("org-a");
+    const { member, unverified } = await t.run(async (ctx) => {
+      const member = await ctx.db.insert("users", { email: "bia@example.test", emailVerificationTime: NOW });
+      await ctx.db.insert("teamMembers", {
+        organizationId: o.organizationId, userId: member, name: "Bia", role: "agent", type: "human", status: "active",
+        createdAt: NOW, updatedAt: NOW,
+      });
+      const unverified = await ctx.db.insert("users", { email: ADMIN_EMAIL, name: "Sem confirmação" });
+      return { member, unverified };
+    });
+    for (const who of [as(member), as(unverified)]) {
+      await expect(who.query(api.platformModules.getModuleReleases, {})).rejects.toThrow(PLATFORM_ADMIN_DENIED);
+      await expect(who.mutation(api.platformModules.setModuleReleaseMode, { module: "catalog", mode: "all" })).rejects.toThrow(PLATFORM_ADMIN_DENIED);
+      await expect(
+        who.mutation(api.platformModules.setOrgModuleRelease, { organizationId: o.organizationId, module: "catalog", state: "released" }),
+      ).rejects.toThrow(PLATFORM_ADMIN_DENIED);
+    }
+    expect(await modeDocs()).toEqual([]);
+    expect((await orgDoc(o)).settings.catalog).toBeUndefined();
+    expect(await adminAudit()).toEqual([]);
   });
 
   test("modo: grava uma linha só, audita a troca e repetir não faz nada", async () => {
@@ -342,10 +427,45 @@ describe("ops", () => {
     const o = await seedOrg("org-a", { catalog: { blocked: true } });
     const run = (released: boolean) =>
       t.mutation(internal.opsCatalog.internalSetCatalogReleased, { organizationId: o.organizationId, released, dryRun: false });
-    expect(await run(false)).toMatchObject({ applied: false, before: false });
+    expect(await run(false)).toMatchObject({ applied: false, before: false, stateBefore: "blocked", stateAfter: "blocked" });
     expect((await orgDoc(o)).settings.catalog).toEqual({ blocked: true });
-    expect(await run(true)).toMatchObject({ applied: true, before: false, after: true });
+    expect(await run(true)).toMatchObject({ applied: true, before: false, after: true, stateBefore: "blocked", stateAfter: "released" });
     expect((await orgDoc(o)).settings.catalog).toEqual({ released: true, extensions: { shop: false } });
+  });
+
+  test("internalSetCatalogReleased: a prévia de organização bloqueada mostra o bloqueio e não grava", async () => {
+    const o = await seedOrg("org-a", { catalog: { blocked: true } });
+    const preview = (released: boolean) =>
+      t.mutation(internal.opsCatalog.internalSetCatalogReleased, { organizationId: o.organizationId, released });
+    expect(await preview(true)).toEqual({
+      dryRun: true, applied: false, before: false, after: true,
+      stateBefore: "blocked", stateAfter: "released", moduleEnabled: false,
+    });
+    expect(await preview(false)).toMatchObject({ applied: false, stateBefore: "blocked", stateAfter: "blocked" });
+    expect((await orgDoc(o)).settings.catalog).toEqual({ blocked: true });
+    expect(await releaseAudits(o)).toEqual([]);
+  });
+
+  test("internalSetCatalogReleased: estados fora do bloqueio", async () => {
+    const o = await seedOrg("org-a");
+    const run = (released: boolean) =>
+      t.mutation(internal.opsCatalog.internalSetCatalogReleased, { organizationId: o.organizationId, released, dryRun: false });
+    expect(await run(false)).toMatchObject({ applied: false, stateBefore: "default", stateAfter: "default" });
+    expect(await run(true)).toMatchObject({ applied: true, stateBefore: "default", stateAfter: "released" });
+    expect(await run(false)).toMatchObject({ applied: true, stateBefore: "released", stateAfter: "default" });
+  });
+
+  test("uma segunda linha do modo não derruba a leitura nem o ligar", async () => {
+    await t.run(async (ctx) => {
+      for (const mode of ["all", "closed"] as const) {
+        await ctx.db.insert("platformModuleReleases", { module: "catalog", mode, updatedAt: NOW });
+      }
+    });
+    const o = await seedOrg("org-a");
+    expect(await offered(o)).toEqual({ catalog: true });
+    expect((await toggle(o, true)).catalog).toBe(true);
+    expect(await setMode("selected")).toMatchObject({ applied: true, before: "all", after: "selected" });
+    expect((await modeDocs()).map((d) => d.mode)).toEqual(["selected", "closed"]);
   });
 
   test("o backfill de liberação pula organização bloqueada", async () => {
