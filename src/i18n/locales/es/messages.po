@@ -31498,8 +31498,8 @@ msgid "Os dados são mantidos enquanto a conta e a organização estiverem ativa
 msgstr "Los datos se conservan mientras la cuenta y la organización estén activas y durante el tiempo necesario para cumplir las finalidades descritas u obligaciones legales. Guardamos los datos por 90 días después de la cancelación o del fin de la prueba no contratada, para que la organización exporte lo que quiera; después pueden eliminarse o anonimizarse, con aviso previo, salvo obligación legal (por ejemplo, datos fiscales)."
 
 #: src/components/settings/CatalogSettingsPanel.tsx
-msgid "Os dados são mantidos, mas esta organização não poderá religar o catálogo sozinha: ele ainda não está liberado para ela."
-msgstr "Los datos se conservan, pero esta organización no podrá volver a activar el catálogo por sí sola: todavía no está habilitado para ella."
+msgid "Os dados são mantidos, mas esta organização não poderá religar o catálogo sozinha: no momento ele não está liberado para ela."
+msgstr "Los datos se conservan, pero esta organización no podrá volver a activar el catálogo por sí sola: en este momento no está habilitado para ella."
 
 #: src/components/CampaignsPage.tsx
 msgid "Os destinatários e o relatório desta campanha serão apagados. As mensagens já enviadas continuam nas conversas."

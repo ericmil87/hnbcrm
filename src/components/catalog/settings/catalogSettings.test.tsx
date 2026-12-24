@@ -10,6 +10,8 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 const state = vi.hoisted(() => ({
   moduleOn: true,
   released: true,
+  /** `getModuleReleases`: whether the server would let this organization turn the module on. `undefined` = loading. */
+  canEnable: true as boolean | undefined,
   manage: true,
   /** Member without `catalog: view`: the server answers `null`. */
   blind: false,
@@ -25,7 +27,7 @@ vi.mock("convex/react", () => ({
     const name = getFunctionName(ref);
     state.queries.push(name);
     if (name === "catalog:getViewerAccess") return state.blind ? null : { canManage: state.manage };
-    if (name === "orgModules:getModuleReleases") return { catalog: state.released };
+    if (name === "orgModules:getModuleReleases") return state.canEnable === undefined ? undefined : { catalog: state.canEnable };
     if (name === "organizations:getUserOrganizations") {
       return [{ _id: "org1", settings: { currency: "BRL", catalog: { extensions: { shop: state.storedShop } } } }];
     }
@@ -78,7 +80,7 @@ const organizationId = "org1" as Id<"organizations">;
 const openPanel = () => renderWithRouter(<CatalogSettingsPanel organizationId={organizationId} />);
 
 beforeEach(() => {
-  Object.assign(state, { moduleOn: true, released: true, manage: true, blind: false, storedShop: undefined });
+  Object.assign(state, { moduleOn: true, released: true, canEnable: true, manage: true, blind: false, storedShop: undefined });
   state.queries.length = 0;
   state.calls.length = 0;
 });
@@ -126,18 +128,36 @@ describe("configurações do catálogo", () => {
 
   it("sem liberação e desligado: explica, sem interruptor que falharia", () => {
     state.moduleOn = false;
-    state.released = false;
+    state.canEnable = false;
     openPanel();
     expect(screen.getByText("O catálogo ainda não está disponível para esta organização.")).toBeInTheDocument();
     expect(screen.queryByRole("switch")).toBeNull();
   });
 
-  it("ligado sem liberação: desligar pede confirmação", async () => {
-    state.released = false;
+  const moduleSwitch = () => screen.getByRole("switch", { name: "Usar o catálogo nesta organização" });
+
+  // `released` stays true on purpose: blocked or closed mode is what the server answers, not the stored release.
+  it.each([true, false])("ligado e o servidor não deixaria religar (released %s): desligar pede confirmação", async (released) => {
+    state.released = released;
+    state.canEnable = false;
     openPanel();
-    await userEvent.click(screen.getByRole("switch", { name: "Usar o catálogo nesta organização" }));
+    await userEvent.click(moduleSwitch());
     expect(screen.getByRole("dialog", { name: "Desligar o catálogo?" })).toBeInTheDocument();
     expect(state.calls).toEqual([]);
+  });
+
+  it.each([true, false])("ligado e pode religar (released %s): desliga direto", async (released) => {
+    state.released = released;
+    openPanel();
+    await userEvent.click(moduleSwitch());
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(state.calls).toEqual([{ name: "orgModules:setOrgModules", args: { organizationId, modules: { catalog: false } } }]);
+  });
+
+  it("ligado sem a resposta da liberação: o interruptor espera", () => {
+    state.canEnable = undefined;
+    openPanel();
+    expect(moduleSwitch()).toBeDisabled();
   });
 });
 

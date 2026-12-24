@@ -21,8 +21,8 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
   const { modules, isLoading } = useOrgModules(organizationId);
   const { can } = usePermissions(organizationId);
   const setOrgModules = useMutation(api.orgModules.setOrgModules);
-  // Desligado: a liberação decide se dá para ligar. Ligado: ela vem com as configurações.
-  const releases = useQuery(api.orgModules.getModuleReleases, !isLoading && !modules.catalog ? { organizationId } : "skip");
+  // A liberação decide se dá para ligar e, com o módulo ligado, se desligar tem volta.
+  const releases = useQuery(api.orgModules.getModuleReleases, !isLoading ? { organizationId } : "skip");
   const settings = useQuery(api.catalogSettings.getSettings, modules.catalog ? { organizationId } : "skip");
   const [busy, setBusy] = useState(false);
   const [confirmOff, setConfirmOff] = useState(false);
@@ -41,9 +41,9 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
     }
   };
 
-  // Ligado sem liberação (anterior a ela): desligar não tem volta por aqui, então pergunta antes.
+  // O servidor não deixaria religar (sem liberação, bloqueada ou modo fechado): pergunta antes de desligar.
   const change = (next: boolean) => {
-    if (!next && settings?.released === false) setConfirmOff(true);
+    if (!next && releases?.catalog === false) setConfirmOff(true);
     else void toggle(next);
   };
 
@@ -63,7 +63,7 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
             label={t`Usar o catálogo nesta organização`}
             checked={modules.catalog}
             onCheckedChange={change}
-            disabled={!canManage || busy || isLoading || (modules.catalog ? !settings : !releases)}
+            disabled={!canManage || busy || isLoading || !releases || (modules.catalog && !settings)}
           />
         )}
         {modules.catalog && (
@@ -86,7 +86,7 @@ export function CatalogSettingsPanel({ organizationId }: { organizationId: Id<"o
         onClose={() => setConfirmOff(false)}
         onConfirm={() => void toggle(false)}
         title={t`Desligar o catálogo?`}
-        description={t`Os dados são mantidos, mas esta organização não poderá religar o catálogo sozinha: ele ainda não está liberado para ela.`}
+        description={t`Os dados são mantidos, mas esta organização não poderá religar o catálogo sozinha: no momento ele não está liberado para ela.`}
         confirmLabel={t`Desligar`}
       />
     </div>
