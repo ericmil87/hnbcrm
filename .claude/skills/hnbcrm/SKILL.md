@@ -21,7 +21,7 @@ You are a `teamMember` with `type: "ai"` and `role: "ai"`. You have the same CRM
 
 ## Permissions
 
-Your operations are governed by a granular RBAC system with 11 permission categories: leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns and agenda. Each category has hierarchical levels (e.g., leads: none < view_own < view_all < edit_own < edit_all < full).
+Your operations are governed by a granular RBAC system with 12 permission categories: leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns, agenda and catalog. Each category has hierarchical levels (e.g., leads: none < view_own < view_all < edit_own < edit_all < full).
 
 As an AI agent (`role: "ai"`), you typically have:
 - **Leads/Tasks**: `edit_own` — create and edit records assigned to you
@@ -88,6 +88,8 @@ If `crm_*` tools are available in your environment, use them directly. They hand
 **Calendar tools**: `calendar_list_events`, `calendar_get_event`, `calendar_create_event`, `calendar_update_event`, `calendar_delete_event`, `calendar_reschedule_event`, `calendar_complete_event`, `calendar_cancel_event`
 
 **Scheduling tools** (Agenda v2, see `references/API_REFERENCE.md`): `crm_list_scheduling_services`, `crm_list_scheduling_resources`, `crm_find_slots`, `crm_list_agenda`, `crm_get_appointment`, `crm_list_scheduling_pending`, `crm_preview_appointment`, `crm_book_appointment`, `crm_reschedule_appointment`, `crm_cancel_appointment`, `crm_set_appointment_status`, `crm_undo_appointment_status`, `crm_change_appointment_resources`, `crm_close_resource`, `crm_reopen_resource`, `crm_get_closure_run`, `crm_resolve_conflict`. Never invent a time, preview before booking, handle 409 with the alternatives, always send an `idempotencyKey`.
+
+**Catalog tools** (optional module; 403 when off): `crm_catalog_search`, `crm_catalog_get_item`, `crm_catalog_list_fields`, `crm_catalog_create_item`, `crm_catalog_update_item`, `crm_catalog_set_availability`, `crm_catalog_upsert_items`, `crm_catalog_archive_item`, `crm_catalog_flag_item`. Call `crm_catalog_list_fields` before using business fields; identify an item by exactly one of `id`, `code` or `externalCode`; prices are in cents and `currentPriceCents` is the one to quote; preview an upsert with `dryRun: true` first. AI members cannot create or change items: when something is wrong, use `crm_catalog_flag_item`.
 
 **Event tools** (react to what happens in the CRM without a webhook URL): `crm_poll_events`, `crm_list_event_types`. Start with `after: "now"`, save `nextCursor` and pass it as `after` next time; call again at once while `hasMore`, otherwise poll every 15–30 s. The feed is off by default: `event_feed_disabled` means an admin must turn it on in Settings → Event feed — tell the user and stop polling. A key restricted to its own portfolio gets 403: use incremental sync instead.
 
@@ -208,6 +210,7 @@ Use this to reach out first (a human asked you to contact someone) instead of wa
 | Conversations | `crm_list_conversations`, `crm_get_messages`, `crm_send_message`, `crm_list_whatsapp_channels`, `crm_start_conversation`, `crm_send_template_message`, `crm_mark_conversation_read`, `crm_archive_conversation`, `crm_assume_conversation`, `crm_get_conversation_ai_state`, `crm_pause_conversation_ai` |
 | Files | `crm_upload_file`, `crm_get_file_url`, `crm_delete_file` |
 | Approvals | `crm_request_human_approval` |
+| Catalog | `crm_catalog_search`, `crm_catalog_get_item`, `crm_catalog_list_fields`, `crm_catalog_create_item`, `crm_catalog_update_item`, `crm_catalog_set_availability`, `crm_catalog_upsert_items`, `crm_catalog_archive_item`, `crm_catalog_flag_item` |
 | Handoffs | `crm_request_handoff`, `crm_list_handoffs`, `crm_accept_handoff`, `crm_reject_handoff` |
 | Pipeline | `crm_whoami`, `crm_list_boards`, `crm_list_team`, `crm_get_dashboard`, `crm_list_field_definitions` |
 | Activities | `crm_get_activities`, `crm_create_activity` |

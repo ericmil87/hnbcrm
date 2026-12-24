@@ -10,9 +10,9 @@ describe("NAV_ITEMS", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
-  it("tem os 14 itens na ordem do plano", () => {
+  it("tem os 15 itens na ordem do plano", () => {
     expect(NAV_ITEMS.map((i) => i.id)).toEqual([
-      "dashboard", "inbox", "handoffs", "board", "contacts", "tasks", "calendar",
+      "dashboard", "inbox", "handoffs", "board", "contacts", "tasks", "calendar", "catalog",
       "campaigns", "groups", "forms", "central", "team", "audit", "settings",
     ]);
   });
@@ -50,6 +50,14 @@ describe("visibleNavItems", () => {
     const can = () => true;
     expect(visibleNavItems(can, {}).some((i) => i.id === "central")).toBe(false);
     expect(visibleNavItems(can, { central: true }).some((i) => i.id === "central")).toBe(true);
+  });
+
+  it("Catálogo exige o módulo e catalog:view; ver conversas não basta", () => {
+    const shows = (category: string, modules: { catalog?: boolean }) =>
+      visibleNavItems((c, level) => c === category && level === (c === "catalog" ? "view" : "view_own"), modules).some((i) => i.id === "catalog");
+    expect(shows("catalog", { catalog: true })).toBe(true);
+    expect(shows("inbox", { catalog: true })).toBe(false);
+    expect(shows("catalog", {})).toBe(false);
   });
 
   it("Formulários exige settings:manage e Configurações settings:view", () => {

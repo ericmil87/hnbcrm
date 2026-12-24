@@ -10,6 +10,8 @@ import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
 import type { Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
+import { catalogFileVerdict, detachCatalogFile } from "./lib/catalogFileAccess";
+import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { ensureLeadForContact } from "./lib/inboundRouting";
@@ -1015,14 +1017,19 @@ export const addLeadDocument = mutation({
     // O arquivo tem de ser da org do lead; o membro restrito só anexa arquivo que ele mesmo
     // enviou ou que já é deste lead (senão o anexo viraria leitura do arquivo de outra carteira).
     if (!file || file.organizationId !== lead.organizationId) throw new Error("Arquivo não encontrado");
-    if (!scope.all && file.uploadedBy !== scope.memberId && file.leadId !== lead._id) {
+    // Foto ou anexo de item do catálogo: só quem vê o item.
+    const ofCatalog = await catalogFileVerdict(ctx, userMember, file);
+    if (ofCatalog === false || (ofCatalog === null && !scope.all && file.uploadedBy !== scope.memberId && file.leadId !== lead._id)) {
       throw new Error("Arquivo não encontrado");
     }
+
+    // O documento de um item é uma cópia: remover do lead não mexe no item.
+    const fileId = await detachCatalogFile(ctx, userMember, file, { fileType: "lead_document", leadId: lead._id });
 
     const docId = await ctx.db.insert("leadDocuments", {
       organizationId: lead.organizationId,
       leadId: args.leadId,
-      fileId: args.fileId,
+      fileId,
       title: args.title,
       category: args.category,
       uploadedBy: userMember._id,
@@ -1049,7 +1056,7 @@ export const addLeadDocument = mutation({
       actorId: userMember._id,
       actorType: userMember.type === "ai" ? "ai" : "human",
       changes: {
-        after: { document: args.title || file.name, fileId: args.fileId },
+        after: { document: args.title || file.name, fileId },
       },
       metadata: { title: lead.title },
       description: buildAuditDescription({ action: "update", entityType: "lead", metadata: { title: lead.title }, changes: { after: { document: args.title || file.name } } }),
@@ -1089,9 +1096,9 @@ export const removeLeadDocument = mutation({
     const file = await ctx.db.get(doc.fileId);
     const fileName = file?.name || "arquivo desconhecido";
 
-    // Delete file from storage
+    // O blob só cai quando nenhuma outra linha de `files` o usa.
     if (file) {
-      await ctx.storage.delete(file.storageId);
+      await deleteBlobIfUnreferenced(ctx, file);
       await deleteFileRow(ctx, file);
     }
 

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Link } from "react-router";
 import { api } from "../../../convex/_generated/api";
@@ -11,6 +11,7 @@ import {
   DatabaseBackup,
   Download,
   FileSpreadsheet,
+  Package,
   ShieldAlert,
   Smartphone,
   Target,
@@ -20,6 +21,7 @@ import {
   X,
 } from "lucide-react";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { Card } from "@/components/ui/Card";
 import { Button } from "@/components/ui/Button";
 import { Badge } from "@/components/ui/Badge";
@@ -46,17 +48,22 @@ import { trackAfter } from "@/lib/analytics/after";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { defineCopy } from "@/i18n/defineCopy";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+const CatalogExportModal = lazy(() =>
+  import("@/components/catalog/CatalogExportModal").then((m) => ({ default: m.CatalogExportModal }))
+);
 
 // ===== Tipos do lado de exportação =====
 
 // "expired" = concluída cujo arquivo o cron já removeu (7 dias): sem download.
 type ExportStatus = "queued" | "running" | "completed" | "failed" | "expired";
-type ExportEntity = "contacts" | "leads" | "tasks";
+type ExportEntity = "contacts" | "leads" | "tasks" | "products";
 
 interface ExportJobDoc {
   _id: Id<"exportJobs">;
   status: ExportStatus;
-  format: "csv" | "json";
+  format: "csv" | "json" | "xlsx";
   scope: "entity" | "full_backup";
   entity?: ExportEntity;
   progress: { processed: number; total?: number; currentEntity?: string };
@@ -73,6 +80,7 @@ const EXPORT_ENTITY_LABEL: Record<ExportEntity, string> = defineCopy(() => ({
   contacts: t`Contatos`,
   leads: t`Leads`,
   tasks: t`Tarefas`,
+  products: t`Produtos`,
 }));
 
 const ACTIVE_EXPORT_STATUSES: ExportStatus[] = ["queued", "running"];
@@ -126,9 +134,9 @@ interface ExportAction {
   label: string;
   description: string;
   icon: typeof Users;
-  format: "csv" | "json";
+  format: "csv" | "json" | "xlsx";
   scope: "entity" | "full_backup";
-  entity?: ExportEntity;
+  entity?: Exclude<ExportEntity, "products">;
   note?: string;
 }
 
@@ -161,6 +169,14 @@ const EXPORT_ACTIONS: ExportAction[] = defineCopy(() => [
     entity: "tasks",
   },
   {
+    key: "products",
+    label: t`Produtos`,
+    description: t`Planilha do catálogo com filtros e colunas à sua escolha, para ajustar em massa.`,
+    icon: Package,
+    format: "xlsx",
+    scope: "entity",
+  },
+  {
     key: "backup",
     label: t`Backup completo`,
     description: t`JSON versionado com as tabelas principais da organização.`,
@@ -177,6 +193,8 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
   const { can } = usePermissions(organizationId);
   const canManage = can("settings", "manage");
 
+  const { modules } = useOrgModules(organizationId);
+  const [productsExportOpen, setProductsExportOpen] = useState(false);
   const [wizardOpen, setWizardOpen] = useState(false);
   const [downloadJobId, setDownloadJobId] = useState<Id<"exportJobs"> | null>(null);
   const [rollbackJob, setRollbackJob] = useState<ImportJobDoc | null>(null);
@@ -243,6 +261,11 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
   const now = Date.now();
 
   const handleExport = (action: ExportAction) => {
+    // Produtos têm janela própria (filtros, colunas e formato); o resto sai direto.
+    if (action.key === "products" || action.format === "xlsx") {
+      setProductsExportOpen(true);
+      return;
+    }
     const request = createExportJob({
       organizationId,
       format: action.format,
@@ -310,7 +333,7 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
         </div>
 
         <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
-          {EXPORT_ACTIONS.map((action) => {
+          {EXPORT_ACTIONS.filter((action) => action.key !== "products" || modules.catalog).map((action) => {
             const Icon = action.icon;
             return (
               <button
@@ -611,6 +634,14 @@ export function DataSection({ organizationId }: { organizationId: Id<"organizati
         onClose={() => setWizardOpen(false)}
         initialJobId={activeImport?._id ?? null}
       />
+
+      {modules.catalog && productsExportOpen && (
+        <ErrorBoundary fallback={<></>}>
+          <Suspense fallback={null}>
+            <CatalogExportModal organizationId={organizationId} onClose={() => setProductsExportOpen(false)} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       <ConfirmDialog
         open={rollbackJob !== null}

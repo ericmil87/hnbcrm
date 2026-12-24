@@ -448,6 +448,10 @@ const golden: Array<[CopyInput, { title: string; body?: string }]> = [
     { type: "webhook_auto_disabled", webhookName: "Zapier", reason: "10 falhas seguidas em mais de 24 h." },
     { title: "Webhook Zapier desativado por falhas seguidas", body: "10 falhas seguidas em mais de 24 h." },
   ],
+  [
+    { type: "catalog_flag", itemName: "Sala Ipê", reason: "availability", actorName: "Bia" },
+    { title: "Bia sinalizou Sala Ipê", body: "Conferir a disponibilidade" },
+  ],
 ];
 
 describe("notificationCopy — golden por tipo (PT-BR)", () => {

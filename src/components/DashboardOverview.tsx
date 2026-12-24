@@ -1,5 +1,5 @@
 import { usePageTitle } from "@/hooks/usePageTitle";
-import { useMemo, useState } from "react";
+import { lazy, Suspense, useMemo, useState } from "react";
 import { Link, useOutletContext, useNavigate } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
@@ -9,6 +9,7 @@ import { Card } from "@/components/ui/Card";
 import { Badge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { StatCard } from "@/components/ui/StatCard";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterChips } from "@/components/ui/FilterChips";
@@ -50,6 +51,11 @@ import { track } from "@/lib/analytics";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { defineCopy } from "@/i18n/defineCopy";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+const CatalogSalesShortcut = lazy(() =>
+  import("@/components/catalog/orders/CatalogSalesShortcut").then((m) => ({ default: m.CatalogSalesShortcut }))
+);
 
 /**
  * Painel atual. Não assina `getDashboardStats` (pesada, rodava a cada mensagem): o topo e as
@@ -80,6 +86,7 @@ export function DashboardOverview() {
   // Atalho de Relatórios — só com o módulo opcional ligado.
   const { modules } = useOrgModules(organizationId);
   const showCentral = modules.central && can("reports", "view");
+  const showCatalogSales = modules.catalog && can("reports", "view");
 
   if (!header || !currentMember) {
     return <LoadingSkeleton />;
@@ -150,6 +157,14 @@ export function DashboardOverview() {
           className={statLastCardClass(statCount)}
         />
       </div>
+
+      {showCatalogSales && (
+        <ErrorBoundary fallback={<></>}>
+          <Suspense fallback={null}>
+            <CatalogSalesShortcut organizationId={organizationId} />
+          </Suspense>
+        </ErrorBoundary>
+      )}
 
       <div>
         <h2 className="text-lg font-semibold text-text-primary mb-3"><Trans>Ações rápidas</Trans></h2>
@@ -501,49 +516,6 @@ function AiActivationBanner({ onClick }: { onClick: () => void }) {
       </span>
       <ChevronRight size={16} className="shrink-0 text-text-muted" aria-hidden="true" />
     </button>
-  );
-}
-
-interface StatCardProps {
-  icon: React.ElementType;
-  label: string;
-  /** `null` = carregando. */
-  value: string | null;
-  colorClass: string;
-  /** Rota de destino: o cartão inteiro vira link. */
-  to?: string;
-  className?: string;
-  /** Celular em grade de 2 colunas: ícone acima do texto (`statCardStacked`). */
-  stacked?: boolean;
-}
-
-function StatCard({ icon: Icon, label, value, colorClass, to, className, stacked = false }: StatCardProps) {
-  const card = (
-    <Card variant={to ? "interactive" : "default"} className={cn(to && "h-full", !to && className)}>
-      {/* Celular em 2 colunas (`stacked`): ícone acima do texto, para o rótulo e o valor caberem inteiros. */}
-      <div className={stacked ? "flex flex-col gap-2 sm:flex-row sm:items-start sm:gap-3" : "flex items-start gap-3"}>
-        <div className={cn("h-8 w-8 rounded-lg flex items-center justify-center shrink-0", colorClass)}>
-          <Icon size={18} aria-hidden="true" />
-        </div>
-        <div className="flex-1 min-w-0">
-          <p className="text-sm text-text-secondary truncate">{label}</p>
-          {value === null ? (
-            <Skeleton className={cn("w-16 mt-0.5", stacked ? "h-7 sm:h-8" : "h-8")} />
-          ) : (
-            <p className={cn("font-bold tabular-nums text-text-primary", stacked ? "text-xl sm:text-2xl" : "text-2xl")}>{value}</p>
-          )}
-        </div>
-      </div>
-    </Card>
-  );
-  if (!to) return card;
-  return (
-    <Link
-      to={to}
-      className={cn("block min-w-0 rounded-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-2 focus-visible:ring-offset-surface-base", className)}
-    >
-      {card}
-    </Link>
   );
 }
 

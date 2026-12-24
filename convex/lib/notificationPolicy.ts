@@ -101,6 +101,8 @@ export const PREFERENCE_FLAG: Record<NotificationType, string> = {
   // Contatos fora do CRM: reaproveita o flag do aviso de NÚMERO conectado (mesmo público, admin, e
   // acionável: o sino nunca desliga). Flag próprio exigiria coluna nova na tela de preferências.
   private_contact_removed: "channelSessionLost",
+  // Catálogo: item sinalizado (sino e Telegram; sem push nem e-mail).
+  catalog_flag: "catalogFlag",
 };
 
 /**

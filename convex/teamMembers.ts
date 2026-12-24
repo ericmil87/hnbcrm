@@ -3,7 +3,7 @@ import { deactivatePersonResourcesForMemberCore } from "./lib/schedConfigOps";
 import { markMemberNotificationsRead } from "./lib/notificationResolve";
 import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
-import { assertPhotoFileInScope } from "./lib/contactAvatarOps";
+import { takePhotoFile } from "./lib/contactAvatarOps";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { QueryCtx, MutationCtx } from "./_generated/server";
@@ -31,6 +31,8 @@ import { uiLocaleValidator } from "./lib/uiLocale";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { revokeTelegramLinksForMember } from "./lib/telegramLinks";
 import { revokePushLinksForMember } from "./lib/pushStore";
+import { requeueFlagsOfMember } from "./lib/catalogFlagOps";
+import { getModules } from "./lib/orgModules";
 
 // Role hierarchy for elevation checks: admin > manager > agent/ai
 const ROLE_RANK: Record<string, number> = { admin: 3, manager: 2, agent: 1, ai: 0 };
@@ -468,6 +470,9 @@ export const removeTeamMember = mutation({
     // B1: o que o removido tinha por ler não reaparece numa readmissão.
     await markMemberNotificationsRead(ctx, args.teamMemberId, "member_removed");
 
+    // Catálogo: as sinalizações abertas dele voltam para a fila da gestão (só com o módulo ligado).
+    if ((await getModules(ctx, teamMember.organizationId)).catalog) await requeueFlagsOfMember(ctx, teamMember.organizationId, args.teamMemberId);
+
     // Log audit entry
     await ctx.db.insert("auditLogs", {
       organizationId: teamMember.organizationId,
@@ -562,10 +567,11 @@ export const updateMemberAvatar = mutation({
 
     // O arquivo novo tem de ser da MESMA org (qualquer papel) e, para o membro restrito da
     // carteira, dele (ou anexo de conversa da carteira dele): senão a URL de um anexo alheio vira avatar.
+    let avatarFileId = args.avatarFileId;
     if (args.avatarFileId) {
       const next = await ctx.db.get(args.avatarFileId);
       if (!next || next.organizationId !== teamMember.organizationId) throw new Error("Arquivo não encontrado");
-      if (args.avatarFileId !== teamMember.avatarFileId) await assertPhotoFileInScope(ctx, userMember, args.avatarFileId);
+      if (args.avatarFileId !== teamMember.avatarFileId) avatarFileId = await takePhotoFile(ctx, userMember, next, next._id, "member_avatar");
     }
 
     // Delete old avatar file if exists: só apaga o que é mesmo um avatar de membro desta org
@@ -579,7 +585,7 @@ export const updateMemberAvatar = mutation({
     }
 
     await ctx.db.patch(args.teamMemberId, {
-      avatarFileId: args.avatarFileId,
+      avatarFileId,
       updatedAt: now,
     });
 
@@ -592,14 +598,14 @@ export const updateMemberAvatar = mutation({
       actorType: "human",
       changes: {
         before: { avatarFileId: teamMember.avatarFileId },
-        after: { avatarFileId: args.avatarFileId },
+        after: { avatarFileId },
       },
       metadata: { name: teamMember.name },
       description: buildAuditDescription({
         action: "update",
         entityType: "teamMember",
         metadata: { name: teamMember.name },
-        changes: { before: { avatarFileId: teamMember.avatarFileId }, after: { avatarFileId: args.avatarFileId } },
+        changes: { before: { avatarFileId: teamMember.avatarFileId }, after: { avatarFileId } },
       }),
       severity: "low",
       createdAt: now,

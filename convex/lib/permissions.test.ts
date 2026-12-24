@@ -71,6 +71,41 @@ describe("categoria agenda", () => {
   });
 });
 
+describe("categoria catalog", () => {
+  const legacy = (settings: string) => ({ ...LEGACY_EXPLICIT, settings }) as unknown as Permissions;
+
+  test("hierarquia, rótulo e padrões por papel", () => {
+    expect(getLevelsForCategory("catalog")).toEqual(["none", "view", "edit_own", "edit_all", "manage"]);
+    expect(CATEGORY_LABELS.catalog).toBe("Catálogo");
+    expect((["admin", "manager", "agent", "ai"] as Role[]).map((r) => DEFAULT_PERMISSIONS[r].catalog)).toEqual([
+      "manage", "edit_all", "edit_own", "view",
+    ]);
+  });
+
+  test("permissões gravadas sem `catalog`: settings manage segue mandando; os demais só veem, qualquer que seja o papel", () => {
+    for (const role of ["admin", "manager", "agent", "ai"] as Role[]) {
+      expect(resolvePermissions(role, legacy("manage")).catalog).toBe("manage");
+    }
+    for (const role of ["admin", "manager", "agent", "ai"] as Role[]) {
+      for (const settings of ["none", "view"]) expect(resolvePermissions(role, legacy(settings)).catalog, `${role}/${settings}`).toBe("view");
+      // Sem nada personalizado: o padrão do papel.
+      expect(resolvePermissions(role, null).catalog).toBe(DEFAULT_PERMISSIONS[role].catalog);
+    }
+  });
+
+  test("`catalog` gravado vence, inclusive none", () => {
+    const p = resolvePermissions("admin", { ...legacy("manage"), catalog: "none" } as Permissions);
+    expect(hasPermission(p, "catalog", "view")).toBe(false);
+  });
+
+  test.each([["none", "view"], ["view", "view"], ["manage", "manage"], ["xyz", "view"], [undefined, "view"]])(
+    "chave legada: settings %s vira catalog %s (escrita só com settings manage)",
+    (settings, catalog) => {
+      expect(completeLegacyPermissions({ tasks: "none", agenda: "none", settings } as any).catalog).toBe(catalog);
+    },
+  );
+});
+
 describe("completeLegacyPermissions (chave de API legada sem agenda)", () => {
   const base = { leads: "none", contacts: "none", inbox: "none", reports: "none", team: "none", settings: "none", auditLogs: "none", apiKeys: "none" } as const;
   const expected: Array<[string, string]> = [
@@ -90,12 +125,12 @@ describe("completeLegacyPermissions (chave de API legada sem agenda)", () => {
     for (const [tasks] of expected) {
       const out = completeLegacyPermissions({ ...base, tasks } as any);
       expect(out.agenda).not.toBe("manage");
-      expect({ ...out, agenda: undefined }).toEqual({ ...base, tasks, agenda: undefined });
+      expect({ ...out, agenda: undefined }).toEqual({ ...base, tasks, agenda: undefined, catalog: "view" });
     }
   });
 
-  test("quem já tem agenda volta igual (idempotente, inclusive none)", () => {
-    const p = { ...base, tasks: "full", agenda: "none" } as any;
+  test("quem já tem agenda e catalog volta igual (idempotente, inclusive none)", () => {
+    const p = { ...base, tasks: "full", agenda: "none", catalog: "none" } as any;
     expect(completeLegacyPermissions(p)).toBe(p);
     expect(completeLegacyPermissions(completeLegacyPermissions({ ...base, tasks: "edit_own" } as any)).agenda).toBe("edit");
   });

@@ -107,6 +107,10 @@ O gate `scheduleWebhookEvent(ctx, {organizationId, event, payload})` agenda dire
 
 **Chave somente leitura** (`isReadOnlyPermissions`) recebe 403 em todo método que não é GET, dentro de `requireRoutePermission` (inclusive nas rotas `"authenticated"`, por onde `PUT /notifications/preferences` escapava); sem exceções. **Agenda com chave agente:** `contactId`/`leadId` informados e diferentes dos da conversa = 409 `agent_policy` `outro_contato`/`outro_lead`; mudanças pela IA desligadas = 409 `agent_policy` `mudancas_desligadas` (era 403; marcar com `aiBookingMode: off` continua 403). `send-template` com conversa alheia = 404. Leitura por id de evento/agendamento/fechamento com id malformado = 400 `Invalid value for <campo>` (o `startConversationError` passa o texto inteiro do validador para a borda). MCP: 429 `send_cap` vira "AI agent message cap reached" com a espera legível.
 
+## Catálogo na REST (22/12/2026)
+
+Nove rotas `/api/v1/catalog/*` (`openapiCatalog.ts`), área de eventos `catalog` com três eventos e dois escopos novos de `Idempotency-Key` (`catalog_item_create`, `catalog_items_upsert`; a prévia `dryRun` não gasta a chave). `REST_IDEMPOTENCY_RESULT_MAX_CHARS` subiu de 8 mil para 64 mil caracteres: a resposta de um lote de 100 itens passava do teto, e aí a chave era solta e a repetição gravava de novo. `catalogErrorResponse` (`router.ts`): 404 só para o texto exato de item não encontrado, 403 para recusa de permissão, 400 para as demais recusas. Regras em [`catalog.md`](catalog.md), "API REST e webhooks".
+
 ## Notas de versão do pacote `hnbcrm-mcp` (0.7.0, 0.8.0 e 0.9.0)
 
 - **0.7.0 (10/12/2026, publicada no npm em 11/12/2026, junto da release v0.85.0 do app):** nenhuma tool nova (continua com 87). Mudou só a agenda (`mcp-server/src/tools/scheduling.ts`, commits `b7c6735d`, `51fef8aa`, `98b0655a`, `66b6a22f`, `797bcefd`): `notifyCustomer` em marcar, remarcar, cancelar, mudar status e resolver conflito (pela API/MCP o cliente SÓ é avisado com `true` explícito; ausente ou `false` = não avisa; `cancelledBy: "client"` só registra); `allowResourceFallback` (padrão `false`: sala/profissional pedido nunca é trocado em silêncio; recurso fechado vira 409 `warn`); `force` aceita o par `CÓDIGO:recursoId`; `companions` em `crm_book_appointment` (reserva em grupo, 1 a 3 acompanhantes, tudo ou nada, idempotente por grupo); `reject` só para proposta pendente (nos outros status é 400 e nada muda). O backend correspondente saiu na release v0.85.0 do app.
@@ -118,3 +122,7 @@ O gate `scheduleWebhookEvent(ctx, {organizationId, event, payload})` agenda dire
 Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).
 
 | Contact type ("não é cliente" / "virar lead") | `setContactRelationCore` (`convex/lib/contactRelationOps.ts`): `contacts.relation` + mirror `conversations.contactRelation`, archive/restore leads via `setLeadArchivedCore` (`lib/leadArchive.ts`), follow-ups, handoff `canceled` + `metadata.reason:"non_customer"`, AI draft discard, audit + `contact.updated`. Human actors only (`contacts:edit`) | `contactRelation.test.ts` |
+
+## MCP do catálogo (0.10.0, não publicada)
+
+`mcp-server/src/tools/catalog.ts`: nove `crm_catalog_*`, uma por rota `/api/v1/catalog/*` (117 → 126). Os objetos aninhados do zod são `strict` (a REST recusa campo desconhecido; sem isso o SDK o descartaria calado). `dryRun` é obrigatório em `crm_catalog_upsert_items` (na REST o padrão é `false`). Publicar só depois do deploy do backend com as rotas.

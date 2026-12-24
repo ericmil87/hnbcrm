@@ -35,6 +35,7 @@ import { getLeadRef } from "./leadRef";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { configProvider } from "../channelConfigs";
 import { verifiedInboundAt } from "./verifiedInbound";
+import { getModules } from "./orgModules";
 
 export const SEND_GUARD_PREFIX = "SEND_GUARD:";
 
@@ -46,6 +47,8 @@ export const AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION = 5;
 export const AGENT_SEND_CONVERSATION_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** Quantas mensagens recentes a contagem por conversa lê (índice `by_conversation_and_created`, desc). */
 export const AGENT_SEND_CONVERSATION_SCAN = 40;
+/** Com o catálogo ligado uma resposta sai em até 8 balões, que ocupam a janela sem contar: a leitura é refeita maior. */
+export const AGENT_SEND_CONVERSATION_SCAN_BUBBLES = 80;
 // Por membro agente (todas as chaves dele somadas; janelas fixas): abaixo dos 300 req/min da chave e do teto local do
 // MCP (60 escritas/min). Contar por membro impede que um agente com duas chaves dobre o limite.
 export const AGENT_SEND_MAX_PER_MINUTE = 30;
@@ -321,16 +324,30 @@ export async function takeAgentSendSlot(
   // Por conversa: só as mensagens depois da última resposta do cliente (e dentro de 24 h), pelo índice.
   // Entrada registrada pela REST não zera a contagem (`verifiedInboundAt`).
   const since = Math.max(verifiedInboundAt(conversation) ?? 0, now - AGENT_SEND_CONVERSATION_WINDOW_MS);
-  const recent = await ctx.db
-    .query("messages")
-    .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gt("createdAt", since))
-    .order("desc")
-    .take(AGENT_SEND_CONVERSATION_SCAN);
+  const readRecent = (limit: number) =>
+    ctx.db
+      .query("messages")
+      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gt("createdAt", since))
+      .order("desc")
+      .take(limit);
   // Mensagens de agente: as de IA e, para chave de pessoa "age como agente", as do próprio membro (saem como humano).
+  // Balões seguintes da mesma resposta (`replyPart`) não contam.
   const keyAgent = member.type !== "ai";
-  const agentOutbound = recent.filter(
-    (m) => m.direction === "outbound" && !m.isInternal && (m.senderType === "ai" || (keyAgent && m.senderId === member._id))
-  );
+  const countable = (rows: Doc<"messages">[]) =>
+    rows.filter(
+      (m) => m.direction === "outbound" && !m.isInternal && !m.metadata?.replyPart && (m.senderType === "ai" || (keyAgent && m.senderId === member._id))
+    );
+  const recent = await readRecent(AGENT_SEND_CONVERSATION_SCAN);
+  let agentOutbound = countable(recent);
+  // Janela cheia, com balões e ainda abaixo do teto: só aí a organização é lida e a janela maior vale. Sem balão nada muda.
+  if (
+    agentOutbound.length < AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION &&
+    recent.length === AGENT_SEND_CONVERSATION_SCAN &&
+    recent.some((m) => m.metadata?.replyPart) &&
+    (await getModules(ctx, conversation.organizationId)).catalog
+  ) {
+    agentOutbound = countable(await readRecent(AGENT_SEND_CONVERSATION_SCAN_BUBBLES));
+  }
   if (agentOutbound.length >= AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION) {
     const oldestCounted = agentOutbound[AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION - 1].createdAt;
     const retryAfterSeconds = Math.max(1, Math.ceil((oldestCounted + AGENT_SEND_CONVERSATION_WINDOW_MS - now) / 1000));

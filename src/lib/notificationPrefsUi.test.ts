@@ -20,6 +20,12 @@ import {
 } from "./notificationPrefsUi";
 
 describe("buildMatrixGroups", () => {
+  it("sem o módulo Catálogo a linha de item sinalizado não aparece", () => {
+    const flags = (catalog: boolean) => buildMatrixGroups({ catalog }).flatMap((g) => g.rows.map((r) => r.flag));
+    expect(flags(false)).not.toContain("catalogFlag");
+    expect(flags(true)).toContain("catalogFlag");
+  });
+
   it("cobre todos os flags conhecidos, sem repetir, com rótulo", () => {
     const flags = buildMatrixGroups().flatMap((g) => g.rows.map((r) => r.flag));
     expect([...flags].sort()).toEqual([...KNOWN_FLAGS].sort());

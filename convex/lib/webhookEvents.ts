@@ -19,6 +19,7 @@ export type WebhookEventArea =
   | "leads"
   | "contacts"
   | "inbox"
+  | "catalog"
   | "groups"
   | "tasks"
   | "agenda"
@@ -38,6 +39,7 @@ export const WEBHOOK_EVENT_AREAS: Record<WebhookEventArea, { label: string; perm
   leads: { label: "Leads", permission: { category: "leads", level: "view_all" } },
   contacts: { label: "Contatos", permission: { category: "contacts", level: "view" } },
   inbox: { label: "Conversas e mensagens", permission: { category: "inbox", level: "view_all" } },
+  catalog: { label: "Catálogo", permission: { category: "catalog", level: "view" } },
   groups: { label: "Grupos do WhatsApp", permission: { category: "inbox", level: "view_all" } },
   tasks: { label: "Tarefas", permission: { category: "tasks", level: "view_all" } },
   agenda: { label: "Agenda", permission: { category: "agenda", level: "view_all" } },
@@ -82,10 +84,18 @@ export const WEBHOOK_EVENTS = [
   { name: "lead.stage_changed", area: "leads", description: "Lead mudou de etapa", descriptionEn: "Lead moved to a different stage (payload: leadId, boardId, oldStageId, newStageId, oldStageName, newStageName, closedType `won`/`lost`/null, reopened, actorType `human`/`ai`/`api`/`automation`)", piiFields: NO_PII },
   { name: "lead.won", area: "leads", description: "Lead ganho (uma vez por fechamento)", descriptionEn: "Lead closed as won, fired ONCE per closing by every path (UI, bulk, API/MCP, AI attendant, Copilot). Payload: leadId, value, currency, reason, stageId, stageName, boardId, actorType, actorId, closedAt. Moving between two won stages does not fire it again", piiFields: NO_PII },
   { name: "lead.lost", area: "leads", description: "Lead perdido (uma vez por fechamento)", descriptionEn: "Lead closed as lost; same rules and payload as lead.won (reason is the loss reason)", piiFields: NO_PII },
+  { name: "order.completed", area: "leads", description: "Pedido do catálogo concluído", descriptionEn: "A catalog order built by the AI attendant was completed by the team (= confirmed sale). Payload: orderId, conversationId, leadId, totalCents, items [{code, variant?, quantity, name?, unitPriceCents?}]", piiFields: NO_PII },
+  { name: "order.discarded", area: "leads", description: "Pedido do catálogo descartado", descriptionEn: "A catalog order was discarded by the team (same payload as order.completed)", piiFields: NO_PII },
   { name: "lead.assigned", area: "leads", description: "Responsável do lead mudou", descriptionEn: "Lead assigned or unassigned (payload: leadId, oldAssignedTo, newAssignedTo)", piiFields: NO_PII },
   { name: "lead.qualification_updated", area: "leads", description: "Qualificação (BANT) do lead mudou", descriptionEn: "Lead qualification (BANT) updated by a person, the API or the AI attendant (payload: leadId, qualification)", piiFields: NO_PII },
   { name: "lead.archived", area: "leads", description: "Lead arquivado", descriptionEn: "Lead archived (payload: leadId, title)", piiFields: NO_PII },
   { name: "lead.unarchived", area: "leads", description: "Lead desarquivado", descriptionEn: "Lead restored from the archive (payload: leadId, title)", piiFields: NO_PII },
+  // ── Catálogo ── (`lib/catalogSideEffects.ts`; nunca de item visível só para a gestão)
+  { name: "catalog.item.created", area: "catalog", description: "Item do catálogo criado", descriptionEn: "Catalog item visible to the whole team created by a person or the API/MCP (one event per item; spreadsheet imports in the app send catalog.items.imported instead). Payload: itemId, code, externalCode?, name, brand?, category?, itemType?, priceMode?, priceCents (base price), availability, quantity?, visible, visibility, ownerMemberId?. Management-only items (`visibility: \"admins\"`) never fire", piiFields: NO_PII },
+  { name: "catalog.item.updated", area: "catalog", description: "Item do catálogo alterado", descriptionEn: "Catalog item changed, archived (`visible: false`) or restored (payload of catalog.item.created plus changedFields: string[]). When a team item becomes management-only the payload is just `{ itemId, visibility, changedFields: [\"visibility\"] }`: drop your copy. Availability changes fire catalog.item.availability_changed. Deleting an item fires catalog.item.removed. Spreadsheet imports in the app send catalog.items.imported instead", piiFields: NO_PII },
+  { name: "catalog.item.availability_changed", area: "catalog", description: "Disponibilidade ou quantidade de um item mudou", descriptionEn: "Availability, quantity or availability note of a catalog item changed (payload of catalog.item.created plus previousAvailability?, previousQuantity?, changedFields). The note text is never sent, only the field name", piiFields: NO_PII },
+  { name: "catalog.item.removed", area: "catalog", description: "Item do catálogo excluído", descriptionEn: "Catalog item deleted in the app: drop your copy (items that undoing a spreadsheet import took away come in catalog.items.imported instead). Payload: `{ itemId, code? }` (code is absent when the item had no code of its own). No name or price. Management-only items never fire, and archiving fires catalog.item.updated", piiFields: NO_PII },
+  { name: "catalog.items.imported", area: "catalog", description: "Lote de uma importação por planilha gravado ou desfeito (um evento por lote, no lugar dos eventos por item)", descriptionEn: "One batch (up to 100 rows) of a spreadsheet import in the app was saved, or undone. It replaces the per-item catalog.item.* events for that batch; a large file sends one event per batch, all with the same runId. Payload: runId?, created, updated, removed, createdItemIds: string[], updatedItemIds: string[], removedItemIds: string[] (items that became management-only, or that undoing the import deleted: drop your copy). No names or prices: read the items through the API. Management-only items are neither counted nor listed", piiFields: NO_PII },
   // ── Contatos ──
   { name: "contact.created", area: "contacts", description: "Contato criado", descriptionEn: "New contact created by a person, the API/MCP, the Copilot, an inbound message or an Instagram/Messenger identity (payload: contactId, source `app`/`api`/`inbound`/`copilot`/`meta`). Bulk imports do not fire it (see import.completed). No phone, no e-mail", piiFields: NO_PII },
   { name: "contact.updated", area: "contacts", description: "Contato alterado", descriptionEn: "Contact changed by a person or the API (automatic enrichment, avatar sync and WhatsApp checks do not fire it). Field edits: `{ contactId, changedFields: string[], changes: {}, previous: {}, source: \"app\"|\"api\" }` (field NAMES only; `changes`/`previous` stay present and empty for compatibility). Contact type change: `{ contactId, changedFields: [\"relation\"], changes: { relation }, previous: { relation }, source }`", piiFields: NO_PII },
@@ -183,7 +193,7 @@ export const WEBHOOK_EVENTS = [
   { name: "form.abandoned", area: "forms", description: "Formulário abandonado no meio", descriptionEn: "A partially filled form was abandoned (payload: formId, sessionId, completionPercent, ...)", piiFields: NO_PII },
   { name: "experiment.concluded", area: "forms", description: "Teste A/B de formulário concluído", descriptionEn: "Form A/B experiment concluded (payload: experimentId, name, winnerVariantKey)", piiFields: NO_PII },
   // ── Exportação e importação ──
-  { name: "export.completed", area: "data", description: "Exportação pronta", descriptionEn: "Export job finished (payload: jobId, scope, entity, format, status, rowCount, fileName, size, expiresAt, requestedBy)", piiFields: NO_PII },
+  { name: "export.completed", area: "data", description: "Exportação pronta", descriptionEn: "Export job finished (payload: jobId, scope, entity, format, status, rowCount and size (both absent when entity is products), fileName, expiresAt, requestedBy)", piiFields: NO_PII },
   { name: "export.failed", area: "data", description: "Exportação falhou", descriptionEn: "Export job failed (same payload, with `error`)", piiFields: NO_PII },
   { name: "import.completed", area: "data", description: "Importação concluída", descriptionEn: "Import job finished, `status` is `completed` or `completed_with_errors` (payload: jobId, entity, fileName, created, updated, skipped, failed, total)", piiFields: NO_PII },
   { name: "import.failed", area: "data", description: "Importação falhou", descriptionEn: "Import job failed (payload: jobId, entity, fileName, error)", piiFields: NO_PII },

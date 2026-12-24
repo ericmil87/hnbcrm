@@ -1,5 +1,6 @@
 import { lazy, type ComponentType, type LazyExoticComponent } from "react";
 import {
+  Package,
   Bell,
   Bot,
   Instagram,
@@ -65,6 +66,8 @@ export interface SettingsPanelDef {
     billingMode?: BillingMode | null;
     /** `listMyIgnoredChats` devolveu linhas (Contatos fora do CRM com o módulo desligado: ainda dá para devolver). */
     hasPrivateContacts?: boolean;
+    /** A plataforma liberou o catálogo (`getModuleReleases`); só é lido com o módulo desligado. */
+    catalogReleased?: boolean;
   }) => boolean;
   /** Painel renderizado; lazy para não carregar o que não foi aberto. */
   Component?: LazyExoticComponent<ComponentType<SettingsPanelProps>>;
@@ -340,6 +343,18 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     keywords: ["importar", "exportar", "planilha", "csv", "backup", "baixar"],
     permission: view,
     Component: lazy(() => import("./DataSection").then((m) => ({ default: m.DataSection }))),
+  },
+  {
+    id: "catalog",
+    group: "dados",
+    label: t`Produtos e serviços`,
+    description: t`Catálogo: ligar, modelo do ramo, campos e regras`,
+    icon: Package,
+    keywords: [t`catálogo`, t`produto`, t`serviço`, t`preço`, t`módulo`, t`estoque`],
+    permission: view,
+    // Ligado: aparece. Desligado: só para quem pode ligar E com o catálogo liberado pela plataforma.
+    visible: ({ can, modules, catalogReleased }) => modules.catalog || (can("settings", "manage") && !!catalogReleased),
+    Component: lazy(() => import("./CatalogSettingsPanel").then((m) => ({ default: m.CatalogSettingsPanel }))),
   },
   {
     id: "fields",

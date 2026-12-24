@@ -427,6 +427,40 @@ describe("teto de envio do agente", () => {
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "depois da resposta" })).status).toBe(201);
   });
 
+  // A janela maior (80 linhas) é só de quem tem o catálogo, onde a resposta sai em balões.
+  test.each([true, false])("resposta em 8 balões conta como uma mensagem no teto por conversa, com notas no meio (catálogo %s)", async (catalog) => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(org._id, { settings: { ...org.settings, modules: { ...org.settings.modules, catalog } } });
+    });
+    const insertReply = (replies: number) =>
+      t.run(async (ctx) => {
+        for (let r = 0; r < replies; r++) {
+          for (let part = 0; part < 8; part++) {
+            await ctx.db.insert("messages", {
+              organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound",
+              senderId: s.aiId, senderType: "ai", content: `b${part}`, contentType: "text", isInternal: false,
+              ...(part > 0 ? { metadata: { replyPart: part } } : {}), createdAt: Date.now() - 1000 + part,
+            });
+          }
+        }
+      });
+    await insertReply(AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION - 1);
+    // As notas ocupam a janela lida sem contar: com 40 linhas a primeira resposta sairia dela.
+    await t.run(async (ctx) => {
+      for (let i = 0; i < 15; i++) {
+        await ctx.db.insert("messages", {
+          organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "internal",
+          senderId: s.humanId, senderType: "human", content: `nota ${i}`, contentType: "text", isInternal: true, createdAt: Date.now() - 500 + i,
+        });
+      }
+    });
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "a última que cabe" })).status).toBe(201);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "mais uma" })).status).toBe(catalog ? 429 : 201);
+  });
+
   test("por membro (minuto): estouro = 429 agent_minute; a janela vira e libera; chave humana não tem teto", async () => {
     const t = setup();
     const s = await seed(t);

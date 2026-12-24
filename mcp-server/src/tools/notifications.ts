@@ -80,6 +80,7 @@ export function registerNotificationTools(server: McpServer, client: HnbCrmClien
       agendaApproval: z.boolean().optional().describe("Agendamento aguardando aprovação"),
       agendaAiBooked: z.boolean().optional().describe("A IA marcou um agendamento"),
       agendaChanged: z.boolean().optional().describe("Um agendamento foi remarcado ou cancelado"),
+      catalogFlag: z.boolean().optional().describe("Um item do catálogo sob sua responsabilidade foi sinalizado"),
     },
     { title: "Update notification preferences", readOnlyHint: false, destructiveHint: false, openWorldHint: false },
     async (args) => {

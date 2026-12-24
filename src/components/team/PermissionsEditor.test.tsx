@@ -11,4 +11,11 @@ describe("PermissionsEditor", () => {
     expect(screen.queryByText(/Permissoes|Nivel de/)).toBeNull();
     expect(screen.getByText("Agenda")).toBeInTheDocument();
   });
+
+  it("Catálogo só aparece com o módulo ligado", () => {
+    const { rerender } = render(<PermissionsEditor value={DEFAULT_PERMISSIONS.admin} onChange={() => {}} role="admin" />);
+    expect(screen.queryByText("Catálogo")).toBeNull();
+    rerender(<PermissionsEditor value={DEFAULT_PERMISSIONS.admin} onChange={() => {}} role="admin" catalogEnabled />);
+    expect(screen.getByText("Catálogo")).toBeInTheDocument();
+  });
 });

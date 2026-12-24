@@ -21,7 +21,6 @@ import {
   canAccessConversation,
   assertConversationAccess,
   assertConversationVisible,
-  assertAttachmentsInScope,
   filterVisibleConversations,
   listScopedConversations,
   MESSAGE_NOT_FOUND,
@@ -29,6 +28,7 @@ import {
   LEAD_NOT_FOUND,
   canSeeLeadId,
   CONVERSATION_NOT_FOUND,
+  takeAttachments,
 } from "./lib/memberScopeDb";
 import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { SCOPE_ALL, type MemberScope } from "./lib/memberScope";
@@ -330,18 +330,21 @@ export async function inboxRowExtras(
 
 // Guard that every attachment belongs to `organizationId`. REST callers pass file
 // ids directly, so this prevents attaching another org's file. No-op when empty.
+// Returns the docs it read, for `takeAttachments`.
 async function assertAttachmentsInOrg(
   ctx: MutationCtx,
   organizationId: Id<"organizations">,
   attachments: Id<"files">[] | undefined
-): Promise<void> {
-  if (!attachments || attachments.length === 0) return;
-  for (const fileId of attachments) {
+): Promise<Doc<"files">[]> {
+  const files: Doc<"files">[] = [];
+  for (const fileId of attachments ?? []) {
     const file = await ctx.db.get(fileId);
     if (!file || file.organizationId !== organizationId) {
       throw new Error("Anexo inválido para esta organização");
     }
+    files.push(file);
   }
+  return files;
 }
 
 // Build the metadata bag for an outbound reply from `replyToMessageId`. Carries
@@ -1845,9 +1848,10 @@ export const sendMessage = mutation({
     const notOnWhatsappAcked = args.isInternal
       ? false
       : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, userMember);
-    await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
+    const attachedFiles = await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
     // Carteira por responsável: o restrito só anexa o que subiu ou o que já está na carteira dele.
-    await assertAttachmentsInScope(ctx, userMember, args.attachments);
+    const toStore = await takeAttachments(ctx, userMember, attachedFiles, { fileType: "message_attachment" });
+    args = { ...args, attachments: args.attachments?.map(toStore) };
     const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
 
     // Menção só existe em grupo, e só vale para quem ESTÁ na sala: o JID entra
@@ -2690,8 +2694,9 @@ export async function internalSendMessageCore(
   const notOnWhatsappAcked = args.isInternal
     ? false
     : await assertManualSendAllowed(ctx, conversation, args.notOnWhatsappAck, teamMember, { actsAs: args.apiKeyActsAs });
-  await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
-  await assertAttachmentsInScope(ctx, teamMember, args.attachments);
+  const attachedFiles = await assertAttachmentsInOrg(ctx, conversation.organizationId, args.attachments);
+  const toStore = await takeAttachments(ctx, teamMember, attachedFiles, { fileType: "message_attachment" });
+  args = { ...args, attachments: args.attachments?.map(toStore) };
   const replyMeta = await resolveReplyMeta(ctx, conversation, args.replyToMessageId);
 
   // Menção só existe em grupo, e só para quem está DENTRO da sala.

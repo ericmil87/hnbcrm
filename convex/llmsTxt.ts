@@ -15,12 +15,12 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (117 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (126 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
 - Auth: API key passed in X-API-Key header (SHA-256 hashed, stored per team member)
-- Permissions: Granular RBAC with 11 categories (leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns, agenda). API keys can have scoped permissions. EVERY /api/v1 route enforces a minimum category+level (see the route→permission table in /llms-full.txt); insufficient keys get 403 \`{ error: "Permissão insuficiente", code: 403 }\`.
+- Permissions: Granular RBAC with 12 categories (leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns, agenda, catalog). API keys can have scoped permissions. EVERY /api/v1 route enforces a minimum category+level (see the route→permission table in /llms-full.txt); insufficient keys get 403 \`{ error: "Permissão insuficiente", code: 403 }\`.
 
 ## WhatsApp Channel
 
@@ -127,6 +127,8 @@ Paths below omit the \`/api/v1\` prefix:
 | \`leads: edit_own\` | POST /inbound/lead, POST /leads/create, POST /leads/update, POST /leads/move-stage, POST /leads/assign, POST /activities, POST /files/upload-url, POST /files, POST /files/delete |
 | \`leads: full\` | POST /leads/delete |
 | \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
+| \`catalog: view\` | GET /catalog/items, GET /catalog/items/get, GET /catalog/fields, POST /catalog/items/flag |
+| \`catalog: edit_own\` | POST /catalog/items/create, POST /catalog/items/update, POST /catalog/items/availability, POST /catalog/items/upsert, POST /catalog/items/archive |
 | \`reports: view\` | GET /dashboard |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
 | \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
@@ -324,7 +326,7 @@ Authentication key for REST API and MCP access, tied to a team member.
 | teamMemberId | Id<teamMembers> | Associated team member |
 | keyHash | string | SHA-256 hash (never stored in plaintext) |
 | isActive | boolean | Whether the key is valid |
-| permissions | object | Optional own permissions (11 categories). Effective = key ∩ member. Null = exactly the member's |
+| permissions | object | Optional own permissions (12 categories). Effective = key ∩ member. Null = exactly the member's |
 | actsAs | "agent" \\| "person" | Agent (robot) or person in person-only acknowledgements. Null (older keys) = follows the member type |
 | expiresAt | number | Optional expiration timestamp |
 | lastUsed | number | Last successful use timestamp |
@@ -343,6 +345,7 @@ Authentication key for REST API and MCP access, tied to a team member.
 | settings | none, view, manage |
 | auditLogs | none, view |
 | apiKeys | none, view, manage |
+| catalog (optional module) | none, view, edit_own, edit_all, manage |
 
 Role defaults: admin (full), manager (edit_all leads/tasks), agent (edit_own leads/tasks), ai (same as agent). Explicit permissions override role defaults.
 
@@ -1288,6 +1291,32 @@ Appointments for services that use resources (people, rooms, equipment), with th
 
 **Side effects (same as the app).** Audit log (\`schedAppointment\`, \`via: "rest"\`, \`origin: "api"\`), activity on the lead timeline when \`leadId\` is set (\`appointment_booked\`, \`appointment_changed\`, \`appointment_completed\`) and webhooks (see **Webhook Events**: \`appointment.*\`).
 
+### Catalog Endpoints
+
+Items the organization sells or manages (products, services, properties, vehicles). Optional **Catalog** module: while it is off, every route answers \`403 Permissão insuficiente\`, exactly as for a key without the \`catalog\` category. Prices are integer cents in the organization currency. Read \`GET /catalog/fields\` first: it lists the business-specific fields (key, type, options, required, filterable) and what THIS key may do (\`access\`).
+
+**Who sees and edits what.** \`visibility: "team"\` items are visible to everyone; \`"admins"\` items only to their owner and to human admins/managers. An item the key cannot see answers the SAME 404 as one that does not exist. \`catalog: edit_own\` writes only items owned by the key's member (and only when the organization lets members register items); \`edit_all\` and up write every item they see. A key that sees the item but cannot write it gets 403. **AI members never write items** (create, update, availability, upsert, archive = 403); they can read and flag. An agent key of a human member writes with that person's permissions. \`visibility: "private"\` is refused (400).
+
+Single-item POST routes identify the item by exactly ONE of \`id\`, \`code\`, \`externalCode\`. Unknown body fields or query parameters are a 400 that lists the accepted ones.
+
+| Route | Permission | What it does |
+|-------|-----------|--------------|
+| GET /catalog/items | catalog: view | List by name (\`limit\` 1-200, default 50; \`cursor\`) or search with \`q\` (up to 50 by relevance, no cursor). Filters: \`view\` (all, company, mine, management), \`category\`, \`brand\`, \`tag\`, \`missing\` (foto, categoria, marca, perfil), \`availability\`, \`visible\`, \`itemType\`, \`minPriceCents\`, \`maxPriceCents\`, \`fieldFilters\` (JSON: \`[{"key":"quartos","op":"gte","value":2}]\`; op eq, in, gte, lte, between, is_true, is_false). → \`{ items, hasMore, nextCursor }\`. A page may be short or EMPTY with \`hasMore: true\`: keep following the cursor. Archived items are included unless \`visible=true\` |
+| GET /catalog/items/get | catalog: view | \`{ item }\` with description, photos, variants, scheduled prices, \`fieldDetails\`, attachments, \`openFlags\` |
+| GET /catalog/fields | catalog: view | \`{ fields, itemLabels, access }\` |
+| POST /catalog/items/create | catalog: edit_own | \`{ name, priceCents, ... }\` → 201 \`{ success, id, code, photoWarnings }\`. Accepts \`Idempotency-Key\`. \`priceCents\` is optional only with \`priceMode: "on_quote"\`; required business fields are enforced |
+| POST /catalog/items/update | catalog: edit_own | Only the fields sent change; \`null\` clears. New codes go in \`newCode\` / \`newExternalCode\` → \`{ success, id, code, photoWarnings }\` |
+| POST /catalog/items/availability | catalog: edit_own | \`{ availability?, quantity?, note?, reopen?, confirm? }\` → \`{ availability, quantity, note, changed, needsReopenConfirm }\`. availability: available, unavailable, reserved, on_request. The team shortcut of the app does not apply to API keys: the key must be able to EDIT the item |
+| POST /catalog/items/upsert | catalog: edit_own | Up to 100 \`items\`, matched by \`externalCode\`, then \`code\` → \`{ created, updated, unchanged, items: [{ index, outcome, id }], errors: [{ index, message }] }\`. \`dryRun: true\` only checks (default false = writes). Accepts \`Idempotency-Key\`. A refused line does not stop the others |
+| POST /catalog/items/archive | catalog: edit_own | \`visible: false\`; \`archived: false\` restores. Reversible: the API never deletes items |
+| POST /catalog/items/flag | catalog: view | \`{ reason: price, availability, photo, info or other, note? }\` tells the owner something is wrong; idempotent per reason while open. A read-only key cannot flag |
+
+**Photos.** On create and update, \`imageUrls\` is the whole ordered list (max 10). Each new URL is downloaded (public https only, JPG/PNG/WebP by content, 5 MB) and stored; a photo that fails goes to \`photoWarnings: [{ url, message }]\` and the item is still saved. On upsert the https URL is stored as a link, not downloaded.
+
+**Stock sync.** Send \`{ "items": [{ "externalCode": "ERP-1", "quantity": 0 }] }\` to upsert: an existing item needs only its code and what changed. Quantity 0 makes it unavailable; quantity back above 0 does not reopen it (send \`availability: "available"\`).
+
+**Side effects (same as the app).** Audit log (\`catalogItem\`, \`actorType: "api"\`, or \`"ai"\` for an AI member) and webhooks \`catalog.item.created\`, \`catalog.item.updated\`, \`catalog.item.availability_changed\`; deleting an item in the app fires \`catalog.item.removed\` with only \`{ itemId, code? }\`; a spreadsheet import in the app, and undoing it, fire one \`catalog.items.imported\` per batch (deleted items come in \`removedItemIds\`). Items with \`visibility: "admins"\` never fire webhooks, because a webhook is read by the whole organization.
+
 ### File Storage Endpoints
 
 #### POST /api/v1/files/upload-url
@@ -1351,12 +1380,12 @@ For an act only a person may do (the server refused it, or a decision is needed)
 **Response (201):** \`{ success, kind, entityType, entityId, path, notified, warning? }\` (\`warning\` when nobody could be notified)
 
 ### Idempotency on creates
-\`POST /leads/create\`, \`/inbound/lead\`, \`/contacts/create\`, \`/tasks/create\`, \`/campaigns/create\`, \`/activities\` and \`/calendar/events/create\` accept an optional \`Idempotency-Key\` header (or \`idempotencyKey\` in the body; 1–128 chars of \`A-Za-z0-9._:-\`, else 400). Within 24 h, per key + actor: the same body returns the first successful answer again with \`replayed: true\` and header \`Idempotent-Replayed: true\`; a different body → 409 \`idempotency_key_reused\`; the first call still running → 409 \`idempotency_in_progress\`. A failed call releases the key. Without the header nothing changes.
+\`POST /leads/create\`, \`/inbound/lead\`, \`/contacts/create\`, \`/tasks/create\`, \`/campaigns/create\`, \`/activities\`, \`/calendar/events/create\`, \`/catalog/items/create\` and \`/catalog/items/upsert\` accept an optional \`Idempotency-Key\` header (or \`idempotencyKey\` in the body; 1–128 chars of \`A-Za-z0-9._:-\`, else 400). Within 24 h, per key + actor: the same body returns the first successful answer again with \`replayed: true\` and header \`Idempotent-Replayed: true\`; a different body → 409 \`idempotency_key_reused\`; the first call still running → 409 \`idempotency_in_progress\`. A failed call releases the key. Without the header nothing changes.
 
 ### Request validation
 A body that is not valid JSON → **400** \`Invalid JSON body\` on every route. An invalid \`limit\` (not a number, zero or negative) → **400**; above the maximum it is capped. Argument errors name the field (\`Invalid value for <field>: …\`).
 
-**Invalid cursor → 400 on every list.** A \`cursor\` that is not the \`nextCursor\` of the same list (corrupted, truncated, from another list or another sort) → **400** \`{ "error": "Invalid cursor: …", "code": "invalid_cursor" }\` on \`GET /leads\`, \`/contacts\`, \`/conversations\` (list and queue), \`/conversations/messages\`, \`/handoffs\`, \`/activities\`, \`/audit-logs\`, \`/tasks\`, \`/tasks/overdue\`, \`/tasks/comments\`, \`/calendar/events\`, \`/scheduling/appointments\`, \`/campaigns/recipients\`, \`/opt-outs\` (and \`after\` on \`/events\`). Before 0.8.0 the first six answered 200 with an empty list and \`hasMore: false\`, which looks like the end of the list. Restart without \`cursor\`.
+**Invalid cursor → 400 on every list.** A \`cursor\` that is not the \`nextCursor\` of the same list (corrupted, truncated, from another list or another sort) → **400** \`{ "error": "Invalid cursor: …", "code": "invalid_cursor" }\` on \`GET /leads\`, \`/contacts\`, \`/conversations\` (list and queue), \`/conversations/messages\`, \`/handoffs\`, \`/activities\`, \`/audit-logs\`, \`/tasks\`, \`/tasks/overdue\`, \`/tasks/comments\`, \`/calendar/events\`, \`/scheduling/appointments\`, \`/campaigns/recipients\`, \`/opt-outs\`, \`/catalog/items\` (and \`after\` on \`/events\`). Before 0.8.0 the first six answered 200 with an empty list and \`hasMore: false\`, which looks like the end of the list. Restart without \`cursor\`.
 
 ### Dashboard Endpoint
 
@@ -1542,7 +1571,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 117 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 126 tools for AI agents:
 
 ### Lead Management
 
@@ -1646,6 +1675,18 @@ Upload \`base64\` + \`name\`, or a local file ONLY when \`HNBCRM_UPLOAD_DIR\` is
 
 #### crm_request_human_approval
 When the server refuses an act only a person may do: \`POST /api/v1/approvals/request\` (**kind**, **entityId**, **note**). Notifies who can decide and see the item; never performs the act; one request per item per hour, 10 per hour in total.
+
+#### crm_catalog_search / crm_catalog_get_item / crm_catalog_list_fields
+Read the catalog (optional module; see "Catalog Endpoints"). Call \`crm_catalog_list_fields\` first for the business fields. Search takes \`q\` or the list filters (\`fieldFilters\` as an array of \`{ key, op, value }\`); get takes exactly one of \`id\`, \`code\`, \`externalCode\`. Prices are cents; \`currentPriceCents\` is the price in force.
+
+#### crm_catalog_create_item / crm_catalog_update_item / crm_catalog_set_availability / crm_catalog_archive_item
+Single-item writes (\`catalog: edit_own\`; AI members get 403). Same bodies as the REST routes. Create sends an \`Idempotency-Key\`. Archive is reversible (\`archived: false\`); nothing is deleted.
+
+#### crm_catalog_upsert_items
+Up to 100 **items** by \`externalCode\`/\`code\`. **dryRun** (boolean) is required: preview with true, then write with false.
+
+#### crm_catalog_flag_item
+**reason** (price, availability, photo, info, other) and optional **note**; needs only \`catalog: view\`.
 
 #### crm_list_whatsapp_channels
 List the organization's active channel accounts (WhatsApp numbers with canStart true; Instagram/Messenger accounts with canStart false). Despite the name it also lists Meta accounts so you can pick a \`channelConfigId\` to filter conversations; only WhatsApp entries can start conversations. Same as \`GET /api/v1/conversations/channels\`.

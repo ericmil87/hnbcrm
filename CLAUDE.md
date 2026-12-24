@@ -6,7 +6,7 @@ HNBCRM: multi-tenant CRM where humans and AI agents work as one team. Backend **
 
 - `convex/` backend (≈200 modules; pure helpers in `convex/lib/`; tests `convex/**/*.test.ts`). See `convex/CLAUDE.md`.
 - `src/` frontend (`src/components/<area>/`, primitives in `src/components/ui/`, pure logic in `src/lib/`). See `src/CLAUDE.md`, `STYLE_GUIDE.md`.
-- `mcp-server/` MCP server (117 `crm_*`/`calendar_*` tools) over the REST API. `scripts/claude/` hook scripts + no-loss guard. `docs/` plans, status, architecture. `temp/` gitignored scratch.
+- `mcp-server/` MCP server (126 `crm_*`/`calendar_*` tools) over the REST API. `scripts/claude/` hook scripts + no-loss guard. `docs/` plans, status, architecture. `temp/` gitignored scratch.
 
 ## Commands
 
@@ -34,7 +34,7 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 
 ## Non-negotiable invariants
 
-- **Multi-tenant**: every table has `organizationId`; every query/mutation scopes to the caller's org via `requireAuth(ctx, organizationId)` or `requirePermission(ctx, organizationId, category, level)` (`convex/lib/auth.ts`, RBAC in `convex/lib/permissions.ts`, 11 categories). Removed members (`removedAt`) must not authenticate; new assignments go through `assertAssignableMember`.
+- **Multi-tenant**: every table has `organizationId`; every query/mutation scopes to the caller's org via `requireAuth(ctx, organizationId)` or `requirePermission(ctx, organizationId, category, level)` (`convex/lib/auth.ts`, RBAC in `convex/lib/permissions.ts`, 12 categories). Removed members (`removedAt`) must not authenticate; new assignments go through `assertAssignableMember`.
 - **Critical doors require an account with e-mail** (`requireAccountWithEmail`): org creation, channel provisioning, API keys, invites, AI toggles, campaign launch. Never add an anonymous auth provider (`anonymousLogin.test.ts` fails the build).
 - **Side effects**: mutations write `activities` + `auditLogs` and emit webhooks only via `scheduleWebhookEvent(ctx, {organizationId, event, payload})` (`convex/lib/webhookDispatch.ts`); scheduling `internal.nodeActions.triggerWebhooks` directly fails the build.
 - **Single ports** (never bypass): stage moves `moveLeadToStageCore` (`convex/lib/leadStageMove.ts`), handoffs `createHandoffCore`, outbound e-mail `sendTransactionalEmail`, phones `convex/lib/phone.ts`, blob deletes `convex/lib/fileRefs.ts`, group sends `convex/lib/groupGuard.ts`, lead deletion `hardDeleteLead` (`convex/lib/leadCascade.ts`), follow-up outcomes `resolveFollowUpOutcome`, plan/entitlements `resolveEntitlements` + `applySubscriptionChange` (`docs/architecture/billing.md`).
@@ -57,7 +57,7 @@ Rules: (1) no flag = DEV; PROD only with `--prod` (`run`, `env`, `data`, `logs`,
 ## Where to look
 
 - `docs/architecture/README.md` — map of 31 area files + `convex-guidelines.md` (official Convex guide) (auth, e-mail, WhatsApp bridge, groups, campaigns, AI attendant/vision/core, leads, inbox, tasks, central, export/import, security, frontend, ops). Read the area file before touching the area.
-- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `i18n` (src/**), `inbox-ui`, `runtime-plumbing`, `tests` (*.test.ts). Rules are short on purpose: the detail lives in the area file.
+- `.claude/rules/` — auto-loaded by path: `convex-official`, `backend-invariants` (convex/**), `whatsapp-bridge`, `ai-pipeline`, `meta-messaging`, `telegram`, `agenda`, `dashboard`, `billing`, `frontend` (src/**), `i18n` (src/**), `inbox-ui`, `runtime-plumbing`, `catalog`, `tests` (*.test.ts). Rules are short on purpose: the detail lives in the area file.
 - Skills: `/convex-ops` (dev×prod runbook, ops catalog), `/release` (version bump, CHANGELOG, docs). Agents: `frontend-specialist`, `convex-backend`, `reviewer`.
 - `CHANGELOG.md` (PT-BR, user-facing). Plans, status logs, ops runbooks and `docs/perf/` are LOCAL files (gitignored, see `CLAUDE.local.md`); `docs/architecture/` is the public, anonymized record.
 

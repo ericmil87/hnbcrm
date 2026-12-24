@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useId, useRef, useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
 import { Link } from "react-router";
 import { toast } from "sonner";
@@ -43,6 +43,9 @@ import {
   replyPreviewText,
 } from "@/lib/composerRules";
 import { FileUploadButton } from "@/components/ui/FileUploadButton";
+import { Tooltip } from "@/components/ui/Tooltip";
+import { ShoppingBag } from "lucide-react";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { useAttachmentUpload, type UploadedFile } from "@/hooks/useAttachmentUpload";
 import { useFileDropTarget } from "@/hooks/useFileDropTarget";
 import { FileDropOverlay } from "@/components/inbox/FileDropOverlay";
@@ -67,6 +70,20 @@ import { TranslationPreviewRow } from "@/components/inbox/TranslationPreviewRow"
 import { track } from "@/lib/analytics";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
+
+// `React.lazy` guarda a rejeição para sempre: se o chunk falhar, troca o componente para o próximo toque
+// no botão tentar de novo.
+let ProductSendPicker = lazy(function load(): Promise<{
+  default: typeof import("@/components/inbox/ProductSendPicker").ProductSendPicker;
+}> {
+  return import("@/components/inbox/ProductSendPicker")
+    .then((m) => ({ default: m.ProductSendPicker }))
+    .catch((error: unknown) => {
+      ProductSendPicker = lazy(load);
+      throw error;
+    });
+});
 
 export interface ComposerFeatures {
   /** Gravar nota de voz (padrão: ligado). O painel do lead desliga. */
@@ -122,6 +139,13 @@ export function Composer({
   const [text, setText] = useState("");
   const [isInternal, setIsInternal] = useState(false);
   const [stagedFiles, setStagedFiles] = useState<UploadedFile[]>([]);
+  const { modules } = useOrgModules(organizationId);
+  // Catálogo: enviar produtos (foto + legenda do cadastro), vários de uma vez.
+  const [productPickerOpen, setProductPickerOpen] = useState(false);
+  const [productPickerTries, setProductPickerTries] = useState(0);
+  // The organization's name for catalog items ("consultas"); `undefined` = the default word.
+  const [itemsName, setItemsName] = useState<string>();
+  const sendItemsLabel = itemsName ? t`Enviar ${itemsName}` : t`Enviar itens`;
   const [recorderActive, setRecorderActive] = useState(false);
   const [sending, setSending] = useState(false);
   // Aceite de envio a número sem WhatsApp (texto e nota de voz).
@@ -630,6 +654,24 @@ export function Composer({
             transport={transport}
           />
         }
+        productButton={
+          modules.catalog && conversationId && !isInternal ? (
+            <Tooltip content={mediaBlocked ? mediaBlockedHint() : itemsName ? t`Enviar ${itemsName} do catálogo` : t`Enviar itens do catálogo`}>
+              <button
+                type="button"
+                onClick={() => {
+                  setProductPickerOpen(true);
+                  setProductPickerTries((n) => n + 1);
+                }}
+                disabled={sending || blocked || mediaBlocked || recorderActive}
+                className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-text-muted transition-colors hover:bg-brand-500/10 hover:text-brand-500 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-text-muted"
+                aria-label={sendItemsLabel}
+              >
+                <ShoppingBag size={18} aria-hidden="true" />
+              </button>
+            </Tooltip>
+          ) : undefined
+        }
         emojiButton={<EmojiPickerButton onPick={insertEmoji} disabled={sending} />}
         schedule={
           showSchedule
@@ -674,6 +716,24 @@ export function Composer({
           ) : undefined
         }
       />
+      {modules.catalog && conversationId && (
+        <ErrorBoundary resetKey={productPickerTries} fallback={<></>}>
+          <Suspense fallback={null}>
+            <ProductSendPicker
+              organizationId={organizationId}
+              conversationId={conversationId}
+              open={productPickerOpen}
+              onClose={() => setProductPickerOpen(false)}
+              onSent={() => {
+                typing.stop();
+                onSent?.();
+              }}
+              interceptNotOnWhatsapp={interceptNotOnWhatsapp}
+              onItemsName={setItemsName}
+            />
+          </Suspense>
+        </ErrorBoundary>
+      )}
       <QuickRepliesModal
         organizationId={organizationId}
         open={quickReplies.manageOpen}

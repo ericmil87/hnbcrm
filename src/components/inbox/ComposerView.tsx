@@ -57,6 +57,8 @@ export interface ComposerViewProps {
   pendingRows?: ReactNode;
   dropdowns?: ReactNode;
   attachButton?: ReactNode;
+  /** Botão "Enviar produtos" do catálogo (ao lado do clipe), quando o módulo está ligado. */
+  productButton?: ReactNode;
   emojiButton?: ReactNode;
   schedule?: ComposerScheduleState | null;
   /** Gravador de voz: quando presente, substitui o botão de enviar. */
@@ -112,6 +114,7 @@ export function ComposerView({
   pendingRows,
   dropdowns,
   attachButton,
+  productButton,
   emojiButton,
   schedule,
   voice,
@@ -240,6 +243,7 @@ export function ComposerView({
           {!hideField && (
             <>
               {attachButton}
+              {productButton}
               <div
                 data-testid="composer-pill"
                 onPaste={handlePaste}

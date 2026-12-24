@@ -84,6 +84,8 @@ describe("o que conta", () => {
     expect(countsForMetrics({ metadata: { importedFromHistory: true } })).toBe(false);
     expect(countsForMetrics({ metadata: { schedNotice: { event: "reminder_day" } } })).toBe(false);
     expect(countsForMetrics({ isInternal: false, metadata: { via: "device" } })).toBe(true);
+    // Balão seguinte da mesma resposta da IA: a primeira mensagem já contou.
+    expect(countsForMetrics({ metadata: { agentRunId: "r", replyPart: 1 } })).toBe(false);
     expect(countsForMetrics({})).toBe(true);
   });
 

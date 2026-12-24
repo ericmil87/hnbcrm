@@ -18,7 +18,7 @@ import { restActorScope } from "./lib/memberScopeRest";
 import { searchContactsByText } from "./lib/contactTextSearch";
 import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
-import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields } from "./lib/contactAvatarOps";
+import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields, takePhotoFile } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
 import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
@@ -348,7 +348,8 @@ export const createContact = mutation({
     // dele). Módulo desligado e quem vê tudo gravam exatamente o de antes. Não há dedupe aqui
     // (telefone/e-mail repetido cria outro contato), então nada de um contato alheio é revelado.
     const scope = await loadMemberScope(ctx, userMember);
-    await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
+    const photoFile = args.photoFileId ? await ctx.db.get(args.photoFileId) : undefined;
+    if (args.photoFileId) args = { ...args, photoFileId: await takePhotoFile(ctx, userMember, photoFile ?? null, args.photoFileId, "contact_photo") };
     const now = Date.now();
 
     const searchText = buildSearchText(args);
@@ -367,7 +368,7 @@ export const createContact = mutation({
       searchText: searchText || undefined,
       photoFileId: args.photoFileId,
       ...(args.photoFileId
-        ? await manualAvatarFields(ctx, { organizationId: args.organizationId, photoFileId: args.photoFileId })
+        ? await manualAvatarFields(ctx, { organizationId: args.organizationId, photoFileId: args.photoFileId, photoFile })
         : {}),
       bio: args.bio,
       linkedinUrl: args.linkedinUrl,
@@ -1393,7 +1394,8 @@ export const internalCreateContact = internalMutation({
 
     // Carteira por responsável: o restrito carimba o criador (põe o contato na carteira dele), como `createContact`.
     const scope = await loadMemberScope(ctx, teamMember);
-    await assertPhotoFileInScope(ctx, teamMember, args.photoFileId);
+    const photoFile = args.photoFileId ? await ctx.db.get(args.photoFileId) : undefined;
+    if (args.photoFileId) args = { ...args, photoFileId: await takePhotoFile(ctx, teamMember, photoFile ?? null, args.photoFileId, "contact_photo") };
 
     if (args.normalizePhone) {
       const country = resolveDefaultCountry((await ctx.db.get(args.organizationId))?.settings);
@@ -1443,7 +1445,7 @@ export const internalCreateContact = internalMutation({
       searchText: searchText || undefined,
       photoFileId: args.photoFileId,
       ...(args.photoFileId
-        ? await manualAvatarFields(ctx, { organizationId: args.organizationId, photoFileId: args.photoFileId })
+        ? await manualAvatarFields(ctx, { organizationId: args.organizationId, photoFileId: args.photoFileId, photoFile })
         : {}),
       bio: args.bio,
       linkedinUrl: args.linkedinUrl,
@@ -1681,10 +1683,13 @@ export const updateContactPhoto = mutation({
     if (!(await canAccessContact(ctx, userMember, contact))) throw new Error("Contact not found");
     const now = Date.now();
 
+    let photoFileId = args.photoFileId;
+    let photoFile: Doc<"files"> | undefined;
     if (args.photoFileId) {
       const next = await ctx.db.get(args.photoFileId);
       if (!next || next.organizationId !== contact.organizationId) throw new Error("File not found");
-      if (args.photoFileId !== contact.photoFileId) await assertPhotoFileInScope(ctx, userMember, args.photoFileId);
+      if (args.photoFileId !== contact.photoFileId) photoFileId = await takePhotoFile(ctx, userMember, next, next._id, "contact_photo");
+      photoFile = next;
     }
 
     // Foto manual antiga: pela porta de exclusão (o blob só cai sem outra referência).
@@ -1698,11 +1703,12 @@ export const updateContactPhoto = mutation({
 
     // A manual vence; ao remover, cai para a foto do WhatsApp guardada (ou nada).
     await ctx.db.patch(args.contactId, {
-      photoFileId: args.photoFileId,
+      photoFileId,
       ...(await manualAvatarFields(ctx, {
         organizationId: contact.organizationId,
         contactId: contact._id,
-        photoFileId: args.photoFileId,
+        photoFileId,
+        photoFile,
       })),
       updatedAt: now,
     });
@@ -1716,13 +1722,13 @@ export const updateContactPhoto = mutation({
       actorType: userMember.type === "ai" ? "ai" : "human",
       changes: {
         before: { photoFileId: contact.photoFileId },
-        after: { photoFileId: args.photoFileId },
+        after: { photoFileId },
       },
       description: buildAuditDescription({
         action: "update",
         entityType: "contact",
         metadata: { name: `${contact.firstName || ""} ${contact.lastName || ""}`.trim() },
-        changes: { before: { photoFileId: contact.photoFileId }, after: { photoFileId: args.photoFileId } },
+        changes: { before: { photoFileId: contact.photoFileId }, after: { photoFileId } },
       }),
       severity: "low",
       createdAt: now,

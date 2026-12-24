@@ -161,7 +161,7 @@ export function importStatusMeta(status: ImportStatus): {
 
 // ===== Download helpers (usados aqui e na aba "Dados") =====
 
-function saveBlob(blob: Blob, fileName: string) {
+export function saveBlob(blob: Blob, fileName: string) {
   const objectUrl = URL.createObjectURL(blob);
   const anchor = document.createElement("a");
   anchor.href = objectUrl;

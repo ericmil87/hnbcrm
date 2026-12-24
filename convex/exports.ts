@@ -12,7 +12,7 @@
  * validators em toda função, `Date.now()` nunca em query, e nenhum segredo no
  * arquivo gerado (denylist central + teste de build `exportSecurity.test.ts`).
  */
-import { v, ConvexError } from "convex/values";
+import { v, ConvexError, type Infer } from "convex/values";
 import {
   mutation,
   query,
@@ -37,6 +37,8 @@ import {
 } from "./lib/exportColumns";
 import { sanitizeDocument, EXCLUDED_BACKUP_TABLES } from "./lib/exportSanitize";
 import { cronsDisabled } from "./lib/cronGuard";
+import { catalogExportFilterValidator } from "./schema";
+import { canReadItemExport } from "./lib/catalogAccess";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 
 // ===== Constantes =====
@@ -92,6 +94,12 @@ export const BACKUP_TABLES: readonly string[] = [
   "schedExceptions",
   "schedAppointments",
   "savedViews",
+  // Catálogo (módulo `catalog`): as definições dos campos do ramo antes dos itens que guardam os valores.
+  "catalogFieldDefs",
+  "catalogItems",
+  "catalogPairings",
+  "catalogOrders",
+  "catalogProfileTraits",
   "webhooks",
   // Campanhas (v0.55): dependem de contacts/leads/conversations/messages acima.
   "campaigns",
@@ -157,18 +165,32 @@ async function requireApiMember(
 export const EXPORT_RESTRICTED_MESSAGE =
   "Com a Carteira por responsável ligada, a exportação é feita por um administrador ou gerente.";
 
-/** Job visível ao membro: quem vê a org toda vê todos; o restrito só os que ele mesmo pediu. */
-function jobVisibleTo(scope: Awaited<ReturnType<typeof loadMemberScope>>, memberId: Id<"teamMembers">, job: Doc<"exportJobs">): boolean {
-  return scope.all || job.requestedBy === memberId;
+/**
+ * Job visível ao membro: quem vê a org toda vê todos; o restrito só os que ele mesmo pediu. Planilha de produtos: só quem
+ * pediu (leva itens que os outros podem não ver; a gestão as acha na tela do módulo) e, se saiu com a visão da gestão, só
+ * enquanto a pessoa for da gestão.
+ */
+function jobVisibleTo(scope: Awaited<ReturnType<typeof loadMemberScope>>, member: Doc<"teamMembers">, job: Doc<"exportJobs">): boolean {
+  if (job.entity === "products" && (job.requestedBy !== member._id || !canReadItemExport(member, job))) return false;
+  return scope.all || job.requestedBy === member._id;
 }
 
-interface CreateExportInput {
+export interface CreateExportInput {
   organizationId: Id<"organizations">;
   requestedBy: Id<"teamMembers">;
-  format: "csv" | "json";
+  format: "csv" | "json" | "xlsx";
   scope: "entity" | "full_backup";
-  entity?: "contacts" | "leads" | "tasks";
+  entity?: "contacts" | "leads" | "tasks" | "products";
   columns?: string[];
+  /** Só `products`: o que entra no arquivo. */
+  filters?: Infer<typeof catalogExportFilterValidator>;
+}
+
+/** "Contatos (CSV)", "Produtos (XLSX)", "backup completo (JSON)": texto de auditoria. */
+function exportWhat(scope: string, entity: string | undefined, format: string): string {
+  if (scope === "full_backup") return "backup completo (JSON)";
+  const label = entity === "products" ? "Produtos" : (ENTITY_LABELS[entity as ExportEntity] ?? entity);
+  return `${label} (${format.toUpperCase()})`;
 }
 
 /**
@@ -177,7 +199,7 @@ interface CreateExportInput {
  * (`createExportJob`, gate `settings:manage`) e pela internal da REST
  * (`internalCreateExportJob`, gate feito no router pela chave de API).
  */
-async function createExportJobCore(
+export async function createExportJobCore(
   ctx: MutationCtx,
   args: CreateExportInput
 ): Promise<Id<"exportJobs">> {
@@ -191,9 +213,12 @@ async function createExportJobCore(
   if (args.scope === "entity" && !args.entity) {
     throw new Error("Informe a entidade a exportar (contatos, leads ou tarefas)");
   }
-  if (args.scope === "entity" && args.format !== "csv") {
+  if (args.scope === "entity" && args.entity === "products") {
+    if (args.format !== "csv" && args.format !== "xlsx") throw new Error("Produtos saem em Excel ou CSV");
+  } else if (args.scope === "entity" && args.format !== "csv") {
     throw new Error("Exportação por entidade está disponível só em CSV");
   }
+  if (args.filters && args.entity !== "products") throw new Error("Filtros valem só para a exportação de produtos");
   if (args.scope === "full_backup" && args.format !== "json") {
     throw new Error("Backup completo está disponível só em JSON");
   }
@@ -211,7 +236,7 @@ async function createExportJobCore(
       .take(25);
     for (const job of active) {
       if (now - job.createdAt < STALE_JOB_MS) {
-        throw new Error("Já existe uma exportação em andamento nesta organização");
+        throw new ConvexError("Já existe uma exportação em andamento nesta organização");
       }
       await ctx.db.patch(job._id, {
         status: "failed",
@@ -241,15 +266,13 @@ async function createExportJobCore(
     scope: args.scope,
     entity: args.entity,
     columns: args.columns,
+    ...(args.filters ? { filters: args.filters } : {}),
     progress: { processed: 0 },
     expiresAt: now + EXPIRY_MS,
     createdAt: now,
   });
 
-  const what =
-    args.scope === "full_backup"
-      ? "backup completo (JSON)"
-      : `${ENTITY_LABELS[args.entity as ExportEntity]} (CSV)`;
+  const what = exportWhat(args.scope, args.entity, args.format);
 
   await ctx.db.insert("auditLogs", {
     organizationId: args.organizationId,
@@ -264,7 +287,11 @@ async function createExportJobCore(
     createdAt: now,
   });
 
-  await ctx.scheduler.runAfter(0, internal.exports.internalRunExport, { jobId });
+  if (args.entity === "products") {
+    await ctx.scheduler.runAfter(0, internal.exportsCatalog.internalRunCatalogExport, { jobId });
+  } else {
+    await ctx.scheduler.runAfter(0, internal.exports.internalRunExport, { jobId });
+  }
 
   return jobId;
 }
@@ -299,8 +326,8 @@ export const getExportJobs = query({
       .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
       .order("desc")
       .take(20);
-    // Restrito: só os jobs que ele mesmo pediu (sem índice por criador; a lista já é a janela de 20).
-    return scope.all ? jobs : jobs.filter((j) => jobVisibleTo(scope, me._id, j));
+    // Sem índice por criador: a lista já é a janela de 20.
+    return jobs.filter((j) => jobVisibleTo(scope, me, j));
   },
 });
 
@@ -311,7 +338,7 @@ export const getExportJob = query({
     const me = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const job = await ctx.db.get(args.jobId);
     if (!job || job.organizationId !== args.organizationId) return null;
-    if (!jobVisibleTo(await loadMemberScope(ctx, me), me._id, job)) return null;
+    if (!jobVisibleTo(await loadMemberScope(ctx, me), me, job)) return null;
     return job;
   },
 });
@@ -323,7 +350,7 @@ export const getExportDownloadUrl = query({
     const me = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const job = await ctx.db.get(args.jobId);
     if (!job || job.organizationId !== args.organizationId) return null;
-    if (!jobVisibleTo(await loadMemberScope(ctx, me), me._id, job)) return null;
+    if (!jobVisibleTo(await loadMemberScope(ctx, me), me, job)) return null;
     if (job.status !== "completed" || !job.resultStorageId) return null;
     // Job expirado já teve o blob apagado pelo cron → getUrl devolve null.
     return await ctx.storage.getUrl(job.resultStorageId);
@@ -378,7 +405,7 @@ export const internalListExportJobs = internalQuery({
     const actor = await ctx.db.get(args.actorMemberId);
     if (!actor || actor.organizationId !== args.organizationId) return [];
     const scope = await loadMemberScope(ctx, actor);
-    return scope.all ? jobs : jobs.filter((j) => jobVisibleTo(scope, actor._id, j));
+    return jobs.filter((j) => jobVisibleTo(scope, actor, j));
   },
 });
 
@@ -402,7 +429,7 @@ export const internalGetExportJob = internalQuery({
     if (args.actorMemberId) {
       const actor = await ctx.db.get(args.actorMemberId);
       if (!actor || actor.organizationId !== args.organizationId) return null;
-      if (!jobVisibleTo(await loadMemberScope(ctx, actor), actor._id, job)) return null;
+      if (!jobVisibleTo(await loadMemberScope(ctx, actor), actor, job)) return null;
     }
     return job;
   },
@@ -681,6 +708,8 @@ export const internalFinishJob = internalMutation({
     resultFileName: v.optional(v.string()),
     resultSize: v.optional(v.number()),
     rowCount: v.optional(v.number()),
+    /** Só produtos: o arquivo saiu com a visão da gestão. */
+    managementView: v.optional(v.boolean()),
     error: v.optional(v.string()),
   },
   returns: v.null(),
@@ -695,6 +724,7 @@ export const internalFinishJob = internalMutation({
       resultFileName: args.resultFileName,
       resultSize: args.resultSize,
       rowCount: args.rowCount,
+      ...(args.managementView !== undefined ? { managementView: args.managementView } : {}),
       error: args.error,
       finishedAt: now,
       progress: {
@@ -704,10 +734,10 @@ export const internalFinishJob = internalMutation({
       },
     });
 
-    const what =
-      job.scope === "full_backup"
-        ? "backup completo (JSON)"
-        : `${ENTITY_LABELS[job.entity as ExportEntity] ?? job.entity} (CSV)`;
+    const what = exportWhat(job.scope, job.entity, job.format);
+    // Auditoria e webhook são da organização inteira: o total de uma planilha de itens, ou o tamanho dela em bytes, diria
+    // quantos há fora da vista de quem lê. Ficam só no job, para quem pode abri-lo.
+    const showsCount = job.entity !== "products";
 
     await ctx.db.insert("auditLogs", {
       organizationId: job.organizationId,
@@ -721,13 +751,13 @@ export const internalFinishJob = internalMutation({
         entity: job.entity,
         format: job.format,
         status: args.status,
-        rowCount: args.rowCount,
+        ...(showsCount ? { rowCount: args.rowCount } : {}),
         fileName: args.resultFileName,
-        size: args.resultSize,
+        ...(showsCount ? { size: args.resultSize } : {}),
       },
       description:
         args.status === "completed"
-          ? `Concluiu a exportação de ${what} (${args.rowCount ?? 0} registros)`
+          ? `Concluiu a exportação de ${what}${showsCount ? ` (${args.rowCount ?? 0} registros)` : ""}`
           : `Falhou a exportação de ${what}: ${args.error ?? "erro desconhecido"}`,
       severity: job.scope === "full_backup" ? "high" : "medium",
       createdAt: now,
@@ -742,9 +772,9 @@ export const internalFinishJob = internalMutation({
         entity: job.entity ?? null,
         format: job.format,
         status: args.status,
-        rowCount: args.rowCount ?? 0,
+        ...(showsCount ? { rowCount: args.rowCount ?? 0 } : {}),
         fileName: args.resultFileName ?? null,
-        size: args.resultSize ?? 0,
+        ...(showsCount ? { size: args.resultSize ?? 0 } : {}),
         error: args.error ?? null,
         expiresAt: job.expiresAt,
         requestedBy: job.requestedBy,

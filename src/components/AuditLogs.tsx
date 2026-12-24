@@ -740,34 +740,36 @@ export function AuditLogs() {
                   </div>
                 </div>
               ))}
-
-            {/* Pagination */}
-            <div className="flex items-center justify-between py-3 px-4 border-t border-border">
-              <span className="text-xs text-text-muted">
-                <Trans>Página {paginaAtual}</Trans>
-              </span>
-              <div className="flex items-center gap-2">
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={currentPage === 0}
-                  onClick={handlePrevPage}
-                >
-                  <ChevronLeft size={16} />
-                  <Trans>Anterior</Trans>
-                </Button>
-                <Button
-                  variant="secondary"
-                  size="sm"
-                  disabled={!auditLogs.hasMore}
-                  onClick={handleNextPage}
-                >
-                  <Trans>Próximo</Trans>
-                  <ChevronRight size={16} />
-                </Button>
-              </div>
-            </div>
           </>
+        )}
+
+        {/* Pagination: também na página vazia; com o corte do que a pessoa não vê, ela não quer dizer fim. */}
+        {auditLogs && (auditLogs.logs.length > 0 || auditLogs.hasMore || currentPage > 0) && (
+          <div className="flex items-center justify-between py-3 px-4 border-t border-border">
+            <span className="text-xs text-text-muted">
+              <Trans>Página {paginaAtual}</Trans>
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={currentPage === 0}
+                onClick={handlePrevPage}
+              >
+                <ChevronLeft size={16} />
+                <Trans>Anterior</Trans>
+              </Button>
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!auditLogs.hasMore}
+                onClick={handleNextPage}
+              >
+                <Trans>Próximo</Trans>
+                <ChevronRight size={16} />
+              </Button>
+            </div>
+          </div>
         )}
       </Card>
     </div>

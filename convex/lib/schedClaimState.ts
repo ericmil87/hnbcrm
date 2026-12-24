@@ -5,7 +5,7 @@
  * E/R/O (agendamentos do contato, reserva da rodada, ofertas): se um repasse foi criado, as horas fixas do CONHECIMENTO da
  * org e os nomes dos recursos (para barrar "terça às 14h com o Léo" quando a oferta não nomeou o Léo).
  */
-import { type ClaimState, knownTime, resourceKey } from "./schedClaimGuard";
+import { asksToHold, type ClaimCatalog, type ClaimState, knownTime, resourceKey } from "./schedClaimGuard";
 import type { SchedCurrentOffer, SchedDecided, SchedUpcoming } from "./schedAttendantTools";
 import { extractAiTimes } from "./schedTimeText";
 
@@ -48,9 +48,12 @@ export function buildClaimState(input: {
   presenceConfirm?: boolean;
   /**
    * Rodada de acertos: o que o CLIENTE escreveu neste turno (`customerTail`). Só as HORAS dele entram no estado (`customerEcho`): a IA repetir
-   * a hora do cliente para negar/corrigir não é horário inventado. Ausente/vazio = sem eco.
+   * a hora do cliente para negar/corrigir não é horário inventado. Com `catalog`, também se ele pediu para reservar/separar
+   * (`customerAsksHold`). Ausente/vazio = sem eco.
    */
   customerText?: string;
+  /** Módulo Catálogo ligado (`CatalogTurn.claimContext`): falar de item não é marcar horário. Ausente = o guard de sempre. */
+  catalog?: ClaimCatalog;
 }): ClaimState {
   const { tz } = input;
   // Nome ligado a um horário: o das ofertas vigentes e o das desta rodada (a reserva herda o nome da oferta).
@@ -119,6 +122,7 @@ export function buildClaimState(input: {
       : {}),
     ...(customerEcho.length > 0 ? { customerEcho } : {}),
     ...(input.handoff ? { handoff: true } : {}),
+    ...(input.catalog ? { catalog: input.catalog, ...(asksToHold(input.customerText ?? "") ? { customerAsksHold: true } : {}) } : {}),
     ...(input.knowledgeTimes.length > 0 ? { knowledgeTimes: [...input.knowledgeTimes] } : {}),
     ...(input.noBookingOnFile === true ? { noBookingOnFile: true } : {}),
     ...(input.changeTools === true ? { changeTools: true } : {}),

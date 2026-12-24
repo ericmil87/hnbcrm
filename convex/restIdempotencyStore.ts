@@ -17,7 +17,9 @@ const createScope = v.union(
   v.literal("task_create"),
   v.literal("campaign_create"),
   v.literal("activity_create"),
-  v.literal("calendar_event_create")
+  v.literal("calendar_event_create"),
+  v.literal("catalog_item_create"),
+  v.literal("catalog_items_upsert")
 );
 
 const refArgs = {

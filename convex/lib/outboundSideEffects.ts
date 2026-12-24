@@ -36,6 +36,10 @@ export async function applyOutboundMessageSideEffects(
      * boas-vindas; `none` = nada a carimbar (grupo, comando de teste). Guard: `leadContactPort.test.ts`.
      */
     contact: OutboundContact;
+    /** Primeira mensagem de uma resposta em balões: quantas mensagens a resposta tem (campo `parts` do `message.sent`). */
+    replyParts?: number;
+    /** Balão 2 em diante da MESMA resposta: vai ao canal, sem atividade nem `message.sent` próprios (a métrica sai por `countsForMetrics`). */
+    continuation?: boolean;
   }
 ): Promise<void> {
   const { conversation, member, messageId, now } = args;
@@ -73,7 +77,7 @@ export async function applyOutboundMessageSideEffects(
   // `activities.leadId` é obrigatório e a timeline é do LEAD — numa sala de
   // grupo não há onde pendurar o evento (a linha do tempo do grupo vive em
   // `groupChats.timeline`). A própria linha de `messages` (+ webhook) registra o envio.
-  if (lead) {
+  if (lead && !args.continuation) {
     await ctx.db.insert("activities", {
       organizationId: conversation.organizationId,
       leadId: lead._id,
@@ -90,20 +94,23 @@ export async function applyOutboundMessageSideEffects(
   // do ingest. `message.sent` sempre carregou `leadId`; um consumidor que o usa
   // como chave estrangeira não pode começar a receber eventos sem lead por
   // causa de uma publicação programada (review de correção nº 23).
-  await scheduleWebhookEvent(ctx, {
-    organizationId: conversation.organizationId,
-    event: conversation.kind === "group" ? "group.message.sent" : "message.sent",
-    payload: {
-      messageId,
-      conversationId: conversation._id,
-      // Ausente numa conversa de grupo — consumidores do 1:1 não mudam.
-      ...(conversation.leadId ? { leadId: conversation.leadId } : {}),
-      ...(conversation.kind === "group" ? { kind: "group" } : {}),
-      channel: conversation.channel,
-      senderType: actorType,
-      senderId: member._id,
-    },
-  });
+  if (!args.continuation) {
+    await scheduleWebhookEvent(ctx, {
+      organizationId: conversation.organizationId,
+      event: conversation.kind === "group" ? "group.message.sent" : "message.sent",
+      payload: {
+        messageId,
+        conversationId: conversation._id,
+        // Ausente numa conversa de grupo — consumidores do 1:1 não mudam.
+        ...(conversation.leadId ? { leadId: conversation.leadId } : {}),
+        ...(conversation.kind === "group" ? { kind: "group" } : {}),
+        channel: conversation.channel,
+        senderType: actorType,
+        senderId: member._id,
+        ...(args.replyParts !== undefined && args.replyParts > 1 ? { parts: args.replyParts } : {}),
+      },
+    });
+  }
 
   await scheduleOutboundDispatch(ctx, conversation, messageId);
 

@@ -22,6 +22,7 @@ import {
   isReadOnlyPermissions,
   isSubsetOf,
   presetPermissions,
+  withoutDisabledModules,
 } from "./lib/apiKeyModel";
 import { isAgentActor } from "./lib/agentActor";
 import { OTHERS_RECORD_DENIED, recordEditVerdict } from "./lib/recordAccess";
@@ -39,7 +40,7 @@ const KEY = (name: string) => `hnb_test_k_perm_${name}_0001`;
 
 const READ_ONLY_MEMBER: Permissions = {
   leads: "view_all", contacts: "view", inbox: "view_all", tasks: "view_all", reports: "view",
-  team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "view", agenda: "view_all",
+  team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "view", agenda: "view_all", catalog: "view",
 };
 
 let t: TestConvex<typeof schema>;
@@ -123,6 +124,8 @@ async function seed() {
 }
 
 type Json = Record<string, any>;
+/** `/me` com o módulo Catálogo desligado não traz a categoria. */
+const noCatalog = ({ catalog: _c, ...rest }: Permissions) => rest;
 async function call(key: string, method: "GET" | "POST", path: string, body?: unknown) {
   const resp = await t.fetch(path, {
     method,
@@ -164,6 +167,16 @@ describe("modelo puro (lib/apiKeyModel, lib/agentActor, lib/recordAccess)", () =
     const legacy = { ...DEFAULT_PERMISSIONS.admin } as Record<string, string>;
     delete legacy.agenda;
     expect(effectiveKeyPermissions({ role: "admin" }, legacy).agenda).toBeDefined();
+    // chave legada sem catalog: sai do `settings` da chave, sempre no teto do membro
+    delete legacy.catalog;
+    expect(effectiveKeyPermissions({ role: "admin" }, legacy).catalog).toBe("manage");
+    expect(effectiveKeyPermissions({ role: "agent" }, legacy).catalog).toBe("edit_own");
+    // sem `settings: manage` a chave antiga só lê, e só se o membro lê
+    const readOnlyLegacy = { ...legacy, settings: "none" };
+    expect(effectiveKeyPermissions({ role: "admin" }, readOnlyLegacy).catalog).toBe("view");
+    expect(effectiveKeyPermissions({ role: "agent" }, readOnlyLegacy).catalog).toBe("view");
+    const noCatalogMember = { role: "agent", permissions: { ...DEFAULT_PERMISSIONS.agent, catalog: "none" } };
+    expect(effectiveKeyPermissions(noCatalogMember, readOnlyLegacy).catalog).toBe("none");
     expect(isSubsetOf(DEFAULT_PERMISSIONS.agent, DEFAULT_PERMISSIONS.manager)).toBe(true);
     expect(isSubsetOf(DEFAULT_PERMISSIONS.admin, DEFAULT_PERMISSIONS.manager)).toBe(false);
   });
@@ -338,7 +351,7 @@ describe("GET /api/v1/me e /team-members", () => {
     });
     expect(ai.json.member).toEqual({ id: s.ai, name: "Robo", type: "ai", role: "ai" });
     expect(ai.json.key).toMatchObject({ name: "ai", actsAs: "agent", expiresAt: null, readOnly: false, hasOwnPermissions: false });
-    expect(ai.json.permissions).toEqual(DEFAULT_PERMISSIONS.ai);
+    expect(ai.json.permissions).toEqual(noCatalog(DEFAULT_PERMISSIONS.ai));
     expect(ai.json.limits).toEqual({ requestsPerMinute: 300, windowSeconds: 60 });
     const text = JSON.stringify(ai.json);
     expect(text).not.toMatch(/@example\.test|keyHash|rateWindow/);
@@ -346,9 +359,29 @@ describe("GET /api/v1/me e /team-members", () => {
     expect((await get("agent", "/api/v1/me")).json.key.actsAs).toBe("person"); // chave antiga de humano
     expect((await get("agentAsAgent", "/api/v1/me")).json.key.actsAs).toBe("agent");
     const capped = await get("readerAsAdmin", "/api/v1/me");
-    expect(capped.json.permissions).toEqual(READ_ONLY_MEMBER);
+    expect(capped.json.permissions).toEqual(noCatalog(READ_ONLY_MEMBER));
     expect(capped.json.key).toMatchObject({ readOnly: true, hasOwnPermissions: true });
     expect((await call("nope", "GET", "/api/v1/me")).status).toBe(401);
+  });
+
+  test("categoria catalog: só aparece com o módulo ligado, e desligada não conta como escrita", async () => {
+    const s = await seed();
+    // Membro só de leitura gravado ANTES da categoria: resolve `edit_own` (padrão do papel), que não pode valer com o módulo off.
+    const { catalog: _c, ...stored } = READ_ONLY_MEMBER;
+    await t.run((ctx) => ctx.db.patch(s.reader, { permissions: stored }));
+    const off = await get("reader", "/api/v1/me");
+    expect(off.json.permissions).not.toHaveProperty("catalog");
+    expect(off.json.key.readOnly).toBe(true);
+    expect((await call("reader", "POST", "/api/v1/tasks/create", { title: "nova" })).status).toBe(403);
+    expect(withoutDisabledModules(DEFAULT_PERMISSIONS.admin, { catalog: false }).catalog).toBe("none");
+
+    await t.run((ctx) =>
+      ctx.db.patch(s.organizationId, { settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { catalog: true } } }),
+    );
+    expect((await get("ai", "/api/v1/me")).json.permissions).toEqual(DEFAULT_PERMISSIONS.ai);
+    // Personalizado sem a chave `catalog`: só vê, então a chave segue de leitura com o módulo ligado.
+    const on = await get("reader", "/api/v1/me");
+    expect([on.json.permissions.catalog, on.json.key.readOnly]).toEqual(["view", true]);
   });
 
   test("/me: agenda reflete a política (propose padrão; auto sem aceite = propose)", async () => {
@@ -382,6 +415,14 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
     t.mutation(internal.apiKeys.insertApiKey, {
       organizationId: s.organizationId, teamMemberId: s.agent, name: "nova", keyHash: `h-${Math.random()}`, actorId: s.admin, ...args,
     } as never);
+
+  test("chave com permissões sem `catalog` é criada mesmo para membro com o catálogo cortado, e não o ganha", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.agent, { permissions: { ...DEFAULT_PERMISSIONS.agent, catalog: "none" } }));
+    const { catalog: _c, ...requested } = DEFAULT_PERMISSIONS.agent;
+    const id = await insert(s, { teamMemberId: s.agent, permissions: requested });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.permissions!.catalog).toBe("none");
+  });
 
   test("preset, subconjunto, quem cria para quem e actsAs", async () => {
     const s = await seed();
@@ -419,11 +460,11 @@ describe("criar e listar chaves (P1-3, P2-1, P2-2)", () => {
     expect(doc!.permissions).toEqual(DEFAULT_PERMISSIONS.agent); // preset "member" ∩ membro ∩ criador
     await t.run((ctx) => ctx.db.patch(s.agent, { role: "admin" }));
     const me = await get("forAgent", "/api/v1/me");
-    expect(me.json.permissions).toEqual(DEFAULT_PERMISSIONS.agent);
+    expect(me.json.permissions).toEqual(noCatalog(DEFAULT_PERMISSIONS.agent));
     expect(me.json.key.hasOwnPermissions).toBe(true);
     // e acompanha para baixo: membro rebaixado rebaixa a chave
     await t.run((ctx) => ctx.db.patch(s.agent, { role: "agent", permissions: READ_ONLY_MEMBER }));
-    expect((await get("forAgent", "/api/v1/me")).json.permissions).toEqual(READ_ONLY_MEMBER);
+    expect((await get("forAgent", "/api/v1/me")).json.permissions).toEqual(noCatalog(READ_ONLY_MEMBER));
   });
 
   test("retrato limitado por quem cria: admin com permissões reduzidas não dá à chave mais do que tem", async () => {

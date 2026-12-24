@@ -836,6 +836,31 @@ describe("fire — cadeia de guardas", () => {
     expect(updated!.status).toBe("needs_human");
   });
 
+  test.each([
+    { replies: 1, reason: null },
+    { replies: 2, reason: "teto_hora" },
+  ])("resposta em 4 balões conta 1 no teto por hora ($replies resposta(s), teto 2)", async ({ replies, reason }) => {
+    const t = setup();
+    const seed = await seedFollowUpOrg(t, { followUps: { mode: "send" } });
+    const followUp = await arm(t, seed);
+    await advanceToFireTime(t, followUp);
+    await t.run(async (ctx) => {
+      const agent = (await ctx.db.get(seed.agentId))!;
+      await ctx.db.patch(agent._id, { agentProfile: { ...agent.agentProfile!, maxRepliesPerHour: 2 } });
+      for (let i = 0; i < replies * 4; i++) {
+        await ctx.db.insert("messages", {
+          organizationId: seed.organizationId, conversationId: seed.conversationId, leadId: seed.leadId, direction: "outbound",
+          senderId: seed.agentId, senderType: "ai", content: `b${i}`, contentType: "text", isInternal: false,
+          ...(i % 4 > 0 ? { metadata: { replyPart: i % 4 } } : {}), createdAt: Date.now() - 1000 + i,
+        });
+      }
+    });
+
+    const result = await t.mutation(internal.attendantFollowUp.fire, { followUpId: followUp._id });
+    expect(result.reason).toBe(reason);
+    expect((await queueItems(t)).length).toBe(reason ? 0 : 1);
+  });
+
   test("teto diário por número: re-arma em vez de enfileirar", async () => {
     const t = setup();
     const seed = await seedFollowUpOrg(t, { followUps: { mode: "send", dailyCap: 1 } });

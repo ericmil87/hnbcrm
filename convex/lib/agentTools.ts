@@ -120,6 +120,89 @@ export const ATTENDANT_TOOLS: AgentToolSpec[] = [
     resultFields: ["status", "eventos", "total", "categoriasDisponiveis", "filtroSemResultado", "erro"],
   },
   {
+    // Catálogo de produtos (módulo `catalog`): LEITURA. Só é oferecida com o
+    // módulo ligado. Devolve produtos SEM valores (marcadores): lib/catalogAi.
+    name: "consultarCatalogo",
+    description:
+      "Procura produtos no catálogo da empresa (fonte de verdade). Use SEMPRE antes de falar de um produto, preço ou disponibilidade que não esteja em catalogo_encontrado. Chame SOZINHA e espere o resultado antes de responder.",
+    parameters: schema(
+      {
+        busca: {
+          type: "string",
+          description: "Nome, marca, categoria ou código do produto, em poucas palavras",
+        },
+      },
+      ["busca"]
+    ),
+    permission: { category: "inbox", level: "view_own" },
+    audience: "attendant",
+    effect: "read",
+    resultFields: ["status", "produtos", "total", "mais_opcoes", "combina_com", "categorias", "orientacao", "erro"],
+  },
+  {
+    // Recomendação pelo perfil (lib/catalogProfile): LEITURA. Só existe com o
+    // catálogo ligado E vocabulário criado. O servidor filtra e escreve o motivo.
+    name: "recomendarProdutos",
+    description:
+      "Recomenda produtos do catálogo pelo que o cliente quer (ocasião, gosto, uso, necessidade), usando as características da empresa. Use quando ele não pedir um produto pelo nome. Chame SOZINHA e espere o resultado.",
+    parameters: schema(
+      {
+        perfil: {
+          type: "array",
+          description: "Características pedidas, com os valores escritos como na lista da empresa",
+          items: {
+            type: "object",
+            properties: {
+              caracteristica: { type: "string", description: "Nome da característica, ex.: Ocasião" },
+              valores: { type: "array", items: { type: "string" }, description: "Valores pedidos, ex.: [\"noite\"]" },
+            },
+            required: ["caracteristica", "valores"],
+          },
+        },
+        tipo: { type: "string", description: "Tipo de produto, se o cliente disse (ex.: perfume, hidratante)" },
+      },
+      ["perfil"]
+    ),
+    permission: { category: "inbox", level: "view_own" },
+    audience: "attendant",
+    effect: "read",
+    resultFields: ["status", "produtos", "ignorados", "parcial", "orientacao", "erro"],
+  },
+  {
+    // Pedido do catálogo: o servidor busca os preços, soma e escreve o resumo (lib/catalogOrder).
+    name: "montarPedido",
+    description:
+      "Guarda e calcula o pedido do cliente com os preços do catálogo. Use quando ele escolher, tirar ou trocar produtos, perguntar quanto deu ou for fechar. Chame SOZINHA e espere o resultado; para mostrar o pedido escreva {{pedido}} na resposta.",
+    parameters: schema(
+      {
+        acao: {
+          type: "string",
+          enum: ["adicionar", "remover", "definir", "ver", "limpar"],
+          description: "adicionar = só os itens novos; remover = itens a tirar; definir = lista inteira; ver = mostrar o total; limpar = cancelar",
+        },
+        itens: {
+          type: "array",
+          description: "Itens da ação (não envie em ver e limpar)",
+          items: {
+            type: "object",
+            properties: {
+              produto: { type: "string", description: "Nome exato do produto, como foi mostrado ao cliente (ou o código ref, ex.: p1)" },
+              variacao: { type: "string", description: "Cor, tamanho ou outra variação escolhida, se houver" },
+              quantidade: { type: "integer", description: "Quantidade pedida (sem ela vale 1; em remover, sai tudo)" },
+            },
+            required: ["produto"],
+          },
+        },
+        entrega: { type: "boolean", description: "true se o cliente quer entrega (o frete não entra na soma)" },
+      },
+      ["acao"]
+    ),
+    permission: { category: "inbox", level: "view_own" },
+    audience: "attendant",
+    effect: "read",
+    resultFields: ["status", "problemas", "produtos", "pedido_atual", "orientacao", "erro"],
+  },
+  {
     name: "moveThisLead",
     description:
       "Move o lead deste atendimento para outro estágio do funil (use o nome exato de um estágio listado no contexto). Para um estágio de PERDA (lead perdido) o campo reason é obrigatório.",

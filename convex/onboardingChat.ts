@@ -113,6 +113,7 @@ const NO_PERMISSIONS: Permissions = {
   apiKeys: "none",
   campaigns: "none",
   agenda: "none",
+  catalog: "none",
 };
 
 const EMPTY_PAGE = { page: [], isDone: true, continueCursor: "" };

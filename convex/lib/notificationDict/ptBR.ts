@@ -383,6 +383,17 @@ export const ptBR = {
     one: (ref: string) => `O suporte respondeu o chamado ${ref}`,
     many: (ref: string, n: number) => `O suporte respondeu o chamado ${ref} (${n} mensagens)`,
   },
+  catalog_flag: {
+    title: (actor: string, item: string) => `${actor} sinalizou ${item}`,
+    item: "um item",
+    reasons: {
+      price: "Conferir o preço",
+      availability: "Conferir a disponibilidade",
+      photo: "Conferir a foto",
+      info: "Conferir as informações",
+      other: "Conferir o item",
+    },
+  },
   private_contact_removed: {
     title: (actor: string) => `${actor} tirou do CRM um contato com negócio aberto`,
     stage: (stage: string) => `Etapa ${stage}`,

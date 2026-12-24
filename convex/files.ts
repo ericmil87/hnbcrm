@@ -30,7 +30,7 @@ import {
   LEAD_NOT_FOUND,
   MESSAGE_NOT_FOUND,
 } from "./lib/memberScopeDb";
-import type { MemberScope } from "./lib/memberScope";
+import { CATALOG_FILE_NOT_DELETABLE, catalogFileVerdict, isCatalogFile } from "./lib/catalogFileAccess";
 import { permissionsValidator } from "./schema";
 import { hasPermission, type Permissions } from "./lib/permissions";
 import { OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
@@ -44,9 +44,12 @@ import { OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, isLeadOfMember, recordEditVer
  *  - foto de membro da equipe (`teamMemberId`): vê (não é dado de cliente);
  *  - qualquer outro (foto de contato/grupo/conta, arquivo de importação, mídia recebida ainda
  *    sem mensagem, flyer da agenda): não vê (fail-closed).
- * Quem vê tudo: `true` sem leitura.
+ * Quem vê tudo: `true` sem leitura. Foto ou anexo de item do catálogo: só quem vê o item (`lib/catalogFileAccess.ts`).
  */
-async function scopeAllowsFile(ctx: QueryCtx, scope: MemberScope, file: Doc<"files">): Promise<boolean> {
+async function scopeAllowsFile(ctx: QueryCtx, member: Doc<"teamMembers">, file: Doc<"files">): Promise<boolean> {
+  const ofCatalog = await catalogFileVerdict(ctx, member, file);
+  if (ofCatalog !== null) return ofCatalog;
+  const scope = await loadMemberScope(ctx, member);
   // Anexo de chamado de suporte: servido só por `support.getTicket` (quem vê o chamado) e pelo
   // painel do suporte; nunca pelas rotas genéricas de arquivo (nem para quem vê a org toda).
   if (file.fileType === "support_attachment") return false;
@@ -237,7 +240,7 @@ export const getFileUrl = query({
       return null;
     }
     // Carteira por responsável: fora da carteira = mesmo `null` de outra org.
-    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, member), file))) return null;
+    if (!(await scopeAllowsFile(ctx, member, file))) return null;
 
     // Get URL from storage
     const url = await ctx.storage.getUrl(file.storageId);
@@ -262,9 +265,11 @@ export const deleteFile = mutation({
     // Auth: Requires edit permission
     const userMember = await requirePermission(ctx, file.organizationId, "leads", "edit_own");
     // Carteira por responsável: arquivo que ele não vê = o mesmo "não encontrado".
-    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, userMember), file))) {
+    if (!(await scopeAllowsFile(ctx, userMember, file))) {
       throw new Error("Arquivo não encontrado");
     }
+
+    if (isCatalogFile(file)) throw new ConvexError(CATALOG_FILE_NOT_DELETABLE);
 
     // Delete from storage — só quando nenhuma outra linha de `files` compartilha
     // o blob (mensagem encaminhada duplica a linha, não o blob).
@@ -407,7 +412,7 @@ export const getFile = query({
       return null;
     }
     // Carteira por responsável: fora da carteira = mesmo `null` de outra org.
-    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, member), file))) return null;
+    if (!(await scopeAllowsFile(ctx, member, file))) return null;
 
     const url = await ctx.storage.getUrl(file.storageId);
 
@@ -613,7 +618,7 @@ export const internalGetFileUrl = internalQuery({
       const actor = await ctx.db.get(args.actorMemberId);
       if (!actor || actor.organizationId !== args.organizationId) return null;
       // Fora da carteira = mesmo `null` de outra org (como o `getFileUrl` público).
-      if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return null;
+      if (!(await scopeAllowsFile(ctx, actor, file))) return null;
     }
 
     const url = await ctx.storage.getUrl(file.storageId);
@@ -636,9 +641,11 @@ export const internalDeleteFile = internalMutation({
     // Carteira por responsável (como o `deleteFile` público): arquivo que ele não vê = "não encontrado".
     const actor = await ctx.db.get(args.teamMemberId);
     if (!actor || actor.organizationId !== args.organizationId) throw new Error("Arquivo não encontrado");
-    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) {
+    if (!(await scopeAllowsFile(ctx, actor, file))) {
       throw new Error("Arquivo não encontrado");
     }
+
+    if (isCatalogFile(file)) throw new ConvexError(CATALOG_FILE_NOT_DELETABLE);
 
     // Delete from storage — ver `lib/fileRefs.ts`: blob compartilhado fica
     await deleteBlobIfUnreferenced(ctx, file);
@@ -709,7 +716,7 @@ export const internalDeleteFileForApi = internalMutation({
     if (file.fileType === "message_attachment" && !hasPermission(permissions, "inbox", "view_own")) return notFound;
     const actor = await ctx.db.get(args.teamMemberId);
     if (!actor || actor.organizationId !== args.organizationId) return notFound;
-    if (!(await scopeAllowsFile(ctx, await loadMemberScope(ctx, actor), file))) return notFound;
+    if (!(await scopeAllowsFile(ctx, actor, file))) return notFound;
 
     let lead: Doc<"leads"> | null = null;
     if (file.leadId) {

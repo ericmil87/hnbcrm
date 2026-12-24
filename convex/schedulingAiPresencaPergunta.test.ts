@@ -170,6 +170,25 @@ describe("Atendente: resposta vaga ao lembrete → a pergunta é do servidor e o
     expect(await t.run((ctx) => ctx.db.query("handoffs").collect())).toHaveLength(0);
   });
 
+  test("com o catálogo ligado e o aviso de IA na frente, a pergunta sai numa mensagem só e o 'sim' confirma", async () => {
+    const s = await setup();
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(org._id, { settings: { ...org.settings, modules: { ...org.settings.modules, catalog: true } } });
+      const agent = (await ctx.db.get(s.agentId))!;
+      await ctx.db.patch(agent._id, { agentProfile: { ...agent.agentProfile!, disclosureMode: "first_reply" } });
+    });
+    await reminder(s);
+    const before = (await outbound(s.ana)).length;
+    stubLlm([call("askPresenceConfirmation"), reply("Você vem mesmo?")]);
+    await turn(s, s.ana, "acho que vou, anota aí que eu vou");
+    const sent = (await outbound(s.ana)).slice(before);
+    expect(sent).toHaveLength(1);
+    expect(sent[0].content).toMatch(/\n\nSó para confirmar/);
+    expect(await sayYes(s)).toMatch(/^confirmed/);
+    expect(await status(s)).toBe("confirmed");
+  });
+
   test("IA pergunta OUTRA coisa com as próprias palavras + 'sim' → não confirma (vai ao Atendente)", async () => {
     const s = await setup();
     await reminder(s);

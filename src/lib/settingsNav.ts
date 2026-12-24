@@ -11,6 +11,8 @@ export interface SettingsCtx {
   billingMode?: BillingMode | null;
   /** Há contatos fora do CRM do próprio membro (painel pessoal com o módulo desligado). */
   hasPrivateContacts?: boolean;
+  /** Catálogo liberado pela plataforma (decide o painel com o módulo desligado). */
+  catalogReleased?: boolean;
 }
 
 /** Parte de um painel que a navegação usa (o registro completo acrescenta ícone e componente). */

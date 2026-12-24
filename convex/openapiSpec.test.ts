@@ -5,6 +5,7 @@ import path from "node:path";
 import { OPENAPI_SPEC } from "./openapiSpec";
 import { SCHEDULING_WEBHOOK_EVENTS } from "./openapiScheduling";
 import { ROUTE_PERMISSIONS } from "./router";
+import { CATALOG_LINE_KEYS, CATALOG_LIST_PARAMS, CATALOG_WRITE_KEYS } from "./lib/catalogRestHttp";
 import { WEBHOOK_EVENTS } from "./lib/webhookEvents";
 import { LLMS_FULL_TXT } from "./llmsTxt";
 
@@ -125,5 +126,30 @@ describe("openapiSpec: eventos e sincronização", () => {
     expect(spec.paths["/api/v1/handoffs"].get.parameters.map((x: any) => x.name)).toEqual(
       expect.arrayContaining(["since", "conversationId", "leadId"])
     );
+  });
+});
+
+describe("spec do Catálogo", () => {
+  const spec = JSON.parse(OPENAPI_SPEC) as any;
+  const operations = Object.entries(spec.paths as Record<string, Record<string, any>>)
+    .filter(([path]) => path.startsWith("/api/v1/catalog/"))
+    .flatMap(([path, methods]) => Object.entries(methods).map(([method, op]) => ({ key: `${method.toUpperCase()} ${path}`, op })));
+
+  test("toda operação tem entrada em ROUTE_PERMISSIONS (e vice-versa), citada na descrição", () => {
+    const routes = Object.keys(ROUTE_PERMISSIONS).filter((key) => key.includes("/api/v1/catalog/")).sort();
+    expect(operations.map((o) => o.key).sort()).toEqual(routes);
+    for (const { key, op } of operations) {
+      const permission = ROUTE_PERMISSIONS[key];
+      if (permission === "authenticated") throw new Error(key);
+      expect(op.description, key).toContain(`catalog: ${permission.level}`);
+    }
+  });
+
+  test("os campos documentados são os que a rota aceita", () => {
+    const fieldsOf = (path: string) => spec.paths[`/api/v1/catalog/items/${path}`].post.requestBody.content["application/json"].schema.properties;
+    expect(Object.keys(fieldsOf("create")).sort()).toEqual([...CATALOG_WRITE_KEYS, "idempotencyKey"].sort());
+    expect(Object.keys(fieldsOf("update")).sort()).toEqual([...CATALOG_WRITE_KEYS, "id", "newCode", "newExternalCode"].sort());
+    expect(Object.keys(fieldsOf("upsert").items.items.properties).sort()).toEqual([...CATALOG_LINE_KEYS].sort());
+    expect(spec.paths["/api/v1/catalog/items"].get.parameters.map((p: any) => p.name).sort()).toEqual([...CATALOG_LIST_PARAMS].sort());
   });
 });

@@ -3,6 +3,7 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { Spinner } from "@/components/ui/Spinner";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import { useNow } from "@/hooks/useNow";
 import { PUSH_ENABLED } from "@/lib/featureFlags";
 import { PWA_KILL_SWITCH } from "@/lib/pwa/appBuild";
@@ -27,6 +28,7 @@ export function NotificationsSection({ organizationId }: NotificationsSectionPro
   );
   const { can } = usePermissions(organizationId);
   const now = useNow();
+  const { modules } = useOrgModules(organizationId);
 
   const setPreset = useMutation(api.notificationPreferences.setPreset);
   const setChannelPref = useMutation(api.notificationPreferences.setChannelPref);
@@ -64,6 +66,7 @@ export function NotificationsSection({ organizationId }: NotificationsSectionPro
       <NotificationPreferencesView
         prefs={prefs}
         now={now}
+        catalogOn={modules.catalog}
         canManageOrg={can("settings", "manage")}
         telegramLinked={telegramLinked}
         pushAvailable={pushAvailable}

@@ -44,6 +44,8 @@ export interface QuietHoursInput {
 }
 
 export interface NotificationPreferencesViewProps {
+  /** `modules.catalog` da org: sem ele a linha de item sinalizado não aparece. */
+  catalogOn?: boolean;
   prefs: EffectivePrefs;
   now: number;
   /** `settings:manage`: mostra os padrões da organização. */
@@ -129,7 +131,8 @@ function useChannelOverrides(onChannel: NotificationPreferencesViewProps["onChan
 export function NotificationPreferencesView(props: NotificationPreferencesViewProps) {
   const { prefs, now, canManageOrg } = props;
   const paused = isPaused(prefs.pausedUntil, now);
-  const groups = useMemo(() => buildMatrixGroups(), []);
+  const catalog = props.catalogOn === true;
+  const groups = useMemo(() => buildMatrixGroups({ catalog }), [catalog]);
   const { overrides, toggle, reset } = useChannelOverrides(props.onChannel);
 
   const valueOf = (channel: MatrixChannel, flag: string) =>

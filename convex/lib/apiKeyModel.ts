@@ -35,6 +35,7 @@ export const WRITE_FLOOR: Record<PermissionCategory, string> = {
   apiKeys: "manage",
   campaigns: "manage",
   agenda: "edit",
+  catalog: "edit_own",
 };
 
 function minLevel(category: PermissionCategory, a: string, b: string): string {
@@ -81,6 +82,14 @@ export function effectiveKeyPermissions(member: MemberLike | null | undefined, k
   return intersectPermissions(key, fromMember);
 }
 
+/**
+ * Categoria de módulo desligado vale `none`: não conta como escrita (chave só de leitura continua só de leitura) e não
+ * abre rota. Quem devolve as permissões ao cliente ainda omite a chave (`GET /api/v1/me`).
+ */
+export function withoutDisabledModules(permissions: Permissions, modules: { catalog: boolean }): Permissions {
+  return modules.catalog ? permissions : { ...permissions, catalog: "none" };
+}
+
 export type ApiKeyPreset = "readOnly" | "attendance" | "member";
 
 const READ_ONLY_TEMPLATE: Permissions = {
@@ -95,6 +104,7 @@ const READ_ONLY_TEMPLATE: Permissions = {
   apiKeys: "none",
   campaigns: "view",
   agenda: "view_all",
+  catalog: "view",
 };
 
 const ATTENDANCE_TEMPLATE: Permissions = {
@@ -109,6 +119,7 @@ const ATTENDANCE_TEMPLATE: Permissions = {
   apiKeys: "none",
   campaigns: "view",
   agenda: "edit",
+  catalog: "view",
 };
 
 /**

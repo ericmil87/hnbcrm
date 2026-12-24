@@ -4,7 +4,7 @@ import type { OrgModules } from "@/hooks/useOrgModules";
 import { groupOf, groupSettingsPanels, resolveSettingsPanel, resolveSettingsPanelState, visibleSettingsPanels, type SettingsCtx } from "./settingsNav";
 
 const NO_MODULES: OrgModules = {
-  units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false, privateContacts: false,
+  units: false, departments: false, attribution: false, central: false, demoMode: false, catalog: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false, privateContacts: false,
 };
 const ctx = (allowed: Array<[string, string]>, modules: Partial<OrgModules> = {}): SettingsCtx => ({
   can: (c, l) => allowed.some(([ac, al]) => ac === c && (al === l || (al === "manage" && l === "view"))),
@@ -144,5 +144,23 @@ describe("painel pessoal Contatos fora do CRM", () => {
     expect(ids(AGENT)).not.toContain("private-contacts");
     expect(ids(ctx([], { privateContacts: true }))).toContain("private-contacts");
     expect(ids({ ...AGENT, hasPrivateContacts: true })).toContain("private-contacts");
+  });
+});
+
+describe("painel do catálogo: liberação pela plataforma", () => {
+  const visibleWith = (can: boolean, catalog: boolean, catalogReleased?: boolean) =>
+    visibleSettingsPanels({
+      can: (category, level) => level === "view" || (can && category === "settings"),
+      modules: { catalog } as never,
+      catalogReleased,
+    }).some((p) => p.id === "catalog");
+
+  it("desligado: só quem pode ligar e com a organização liberada; ligado: aparece", () => {
+    expect(visibleWith(true, false)).toBe(false);
+    expect(visibleWith(true, false, false)).toBe(false);
+    expect(visibleWith(true, false, true)).toBe(true);
+    expect(visibleWith(false, false, true)).toBe(false);
+    expect(visibleWith(true, true)).toBe(true);
+    expect(visibleWith(false, true)).toBe(true);
   });
 });

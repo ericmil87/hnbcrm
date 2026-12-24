@@ -205,7 +205,9 @@ export type NotificationType =
   // Webhook de saída desativado sozinho por falhas seguidas (admins). `data.webhookId`.
   | "webhook_auto_disabled"
   // Contatos fora do CRM: tiraram do CRM um contato com negócio aberto (admin/gerente; `channelConfigId`).
-  | "private_contact_removed";
+  | "private_contact_removed"
+  // Catálogo: item sinalizado. `data.itemId`/`data.flagId`.
+  | "catalog_flag";
 
 // Tipo → flag de preferência: `PREFERENCE_FLAG` mora em `lib/notificationPolicy.ts` (pura).
 

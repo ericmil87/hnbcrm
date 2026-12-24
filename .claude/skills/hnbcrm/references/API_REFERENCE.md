@@ -445,6 +445,24 @@ Another organization's or an invisible conversation is a 404 on all of them. The
 
 `crm_upload_file` takes `base64` + `name`, or an absolute `path` ONLY when `HNBCRM_UPLOAD_DIR` is set (regular, non-hidden file inside it; closed by default because an agent can be steered by text it reads into uploading a secret). The type comes from the extension and is checked before sending; the server re-checks the real size and type (`POST /api/v1/files` returns them; over the limit = 400 and the blob is deleted). Limit `HNBCRM_MAX_UPLOAD_BYTES` (16 MB default); content is never logged. `GET /api/v1/files/url` only serves attachments, lead documents and contact photos; the URL lasts as long as the file: treat it as a secret. Send it with `crm_send_message` `attachments: [fileId]`. Every route is flat (the Convex router has no path parameters): the old `/files/:id` forms never matched and were removed.
 
+### Catalog (optional module)
+
+With the module off every route answers 403. Prices are integer cents. Single-item calls take exactly one of `id`, `code`, `externalCode`; an invisible item is the same 404 as a missing one.
+
+| MCP tool | REST | Permission |
+|----------|------|------------|
+| `crm_catalog_search` | `GET /api/v1/catalog/items` | `catalog: view` |
+| `crm_catalog_get_item` | `GET /api/v1/catalog/items/get` | `catalog: view` |
+| `crm_catalog_list_fields` | `GET /api/v1/catalog/fields` | `catalog: view` |
+| `crm_catalog_create_item` | `POST /api/v1/catalog/items/create` | `catalog: edit_own` |
+| `crm_catalog_update_item` | `POST /api/v1/catalog/items/update` | `catalog: edit_own` |
+| `crm_catalog_set_availability` | `POST /api/v1/catalog/items/availability` | `catalog: edit_own` |
+| `crm_catalog_upsert_items` | `POST /api/v1/catalog/items/upsert` (≤ 100; `dryRun: true` first) | `catalog: edit_own` |
+| `crm_catalog_archive_item` | `POST /api/v1/catalog/items/archive` (reversible) | `catalog: edit_own` |
+| `crm_catalog_flag_item` | `POST /api/v1/catalog/items/flag` | `catalog: view` |
+
+AI members never write items (403); they read and flag.
+
 ### crm_request_human_approval
 
 When the server refuses an act only a person may do. `POST /api/v1/approvals/request` `{ kind: "campaign_launch" | "group_post_activate" | "opt_out_remove" | "custom", entityId?, note }` (`inbox: reply`). Notifies the active human members with the level of the act (campaign kinds: `campaigns: full`; custom: `inbox: reply`) who can also see the item, with a link to it in the app, and writes an audit entry. The `note` (URLs removed) shows only in the app's bell; push and Telegram carry a fixed title. No decision flow: the human decides in the app. One request per actor + kind + item per hour (custom without item: 3 per hour) and 10 per actor per hour in total → **429** `approval_throttled` with `retryAfterSeconds`. Response (201): `{ success, kind, entityType, entityId, path, notified, warning? }`.

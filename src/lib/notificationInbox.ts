@@ -140,6 +140,11 @@ export function notificationHref(n: InboxNotification): string | null {
       return notificationTargetPath(n.type, {});
     case "appointment_no_outcome":
       return notificationTargetPath(n.type, {});
+    // Catálogo: abre o item sinalizado (`?item=`); quem não o vê mais recebe o aviso da própria ficha, sobre a lista.
+    case "catalog_flag": {
+      const itemId = (n.data as { itemId?: unknown } | undefined)?.itemId;
+      return typeof itemId === "string" && /^\w+$/.test(itemId) ? `${TAB_ROUTES.catalog}?item=${itemId}` : TAB_ROUTES.catalog;
+    }
     case "appointment_pending_approval":
       return notificationTargetPath(n.type, {});
     // Agenda v2 (C1): "Marquei … a partir da sua confirmação" (sem push) abre a conversa de origem.

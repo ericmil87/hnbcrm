@@ -15,7 +15,8 @@ export type PermissionCategory =
   | "auditLogs"
   | "apiKeys"
   | "campaigns"
-  | "agenda";
+  | "agenda"
+  | "catalog";
 
 // Level definitions per category
 export type LeadsLevel = "none" | "view_own" | "view_all" | "edit_own" | "edit_all" | "full";
@@ -29,6 +30,7 @@ export type AuditLogsLevel = "none" | "view";
 export type ApiKeysLevel = "none" | "view" | "manage";
 export type CampaignsLevel = "none" | "view" | "manage" | "full";
 export type AgendaLevel = "none" | "view_own" | "view_all" | "edit" | "manage";
+export type CatalogLevel = "none" | "view" | "edit_own" | "edit_all" | "manage";
 
 export interface Permissions {
   leads: LeadsLevel;
@@ -42,6 +44,7 @@ export interface Permissions {
   apiKeys: ApiKeysLevel;
   campaigns: CampaignsLevel;
   agenda: AgendaLevel;
+  catalog: CatalogLevel;
 }
 
 export type Role = "admin" | "manager" | "agent" | "ai";
@@ -61,6 +64,8 @@ const LEVEL_HIERARCHIES: Record<PermissionCategory, string[]> = {
   campaigns: ["none", "view", "manage", "full"],
   // Agenda: compromissos internos e agendamentos. manage = serviços, recursos, regras e política da IA.
   agenda: ["none", "view_own", "view_all", "edit", "manage"],
+  // Catálogo: edit_own = cadastrar e editar os próprios itens; manage = campos, regras da equipe e configurações.
+  catalog: ["none", "view", "edit_own", "edit_all", "manage"],
 };
 
 // Default permissions per role
@@ -77,6 +82,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Permissions> = {
     apiKeys: "manage",
     campaigns: "full",
     agenda: "manage",
+    catalog: "manage",
   },
   manager: {
     leads: "edit_all",
@@ -90,6 +96,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Permissions> = {
     apiKeys: "manage",
     campaigns: "manage",
     agenda: "edit",
+    catalog: "edit_all",
   },
   agent: {
     leads: "edit_own",
@@ -103,6 +110,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Permissions> = {
     apiKeys: "none",
     campaigns: "view",
     agenda: "edit",
+    catalog: "edit_own",
   },
   ai: {
     leads: "edit_own",
@@ -116,6 +124,7 @@ export const DEFAULT_PERMISSIONS: Record<Role, Permissions> = {
     apiKeys: "none",
     campaigns: "view",
     agenda: "edit",
+    catalog: "view",
   },
 };
 
@@ -125,12 +134,12 @@ export const DEFAULT_PERMISSIONS: Record<Role, Permissions> = {
  */
 export function resolvePermissions(
   role: Role,
-  explicit?: (Partial<Permissions> & Omit<Permissions, "campaigns" | "agenda">) | null
+  explicit?: (Partial<Permissions> & Omit<Permissions, "campaigns" | "agenda" | "catalog">) | null
 ): Permissions {
   const defaults = DEFAULT_PERMISSIONS[role];
   if (!explicit) return defaults;
   // Categorias criadas depois de o membro ter permissões explícitas gravadas
-  // (ex.: campaigns) caem no default do role em vez de "undefined" (= negado).
+  // (ex.: campaigns) caem no default do role em vez de "undefined" (= negado). `catalog` não: ver `catalogFromSettings`.
   return {
     ...explicit,
     campaigns: explicit.campaigns ?? defaults.campaigns,
@@ -140,7 +149,18 @@ export function resolvePermissions(
     // configura a Agenda: sem isso um admin com permissões personalizadas não conseguiria
     // ligar nem ajustar o módulo.
     agenda: explicit.agenda ?? deriveAgendaLevel(explicit.tasks, explicit.settings) ?? defaults.agenda,
+    catalog: explicit.catalog ?? catalogFromSettings(explicit.settings),
   };
+}
+
+/**
+ * ÚNICA derivação de `catalog` para permissões gravadas antes da categoria (membro com permissões personalizadas E chave
+ * de API): `settings: manage` (quem já escrevia no catálogo) segue `manage`; todas as outras ficam com `view`, que já era
+ * de qualquer membro. Escrita nunca é concedida sozinha, nem pelo padrão do papel: quem teve as permissões cortadas não
+ * ganha uma nova. Na chave, o efetivo ainda é chave ∩ membro.
+ */
+function catalogFromSettings(settings: string | undefined): CatalogLevel {
+  return settings === "manage" ? "manage" : "view";
 }
 
 /**
@@ -185,11 +205,17 @@ export function deriveAgendaLevel(tasks: string | undefined, settings: string | 
   return promoteAgendaForSettingsManager(agendaFromTasks(tasks), settings);
 }
 
-export function completeLegacyPermissions<T extends { tasks: TasksLevel; agenda?: AgendaLevel; settings?: string }>(
-  perms: T
-): T & { agenda: AgendaLevel } {
-  if (perms.agenda !== undefined) return perms as T & { agenda: AgendaLevel };
-  return { ...perms, agenda: deriveAgendaLevel(perms.tasks, perms.settings) ?? "none" };
+export function completeLegacyPermissions<
+  T extends { tasks: TasksLevel; agenda?: AgendaLevel; catalog?: CatalogLevel; settings?: string },
+>(perms: T): T & { agenda: AgendaLevel; catalog: CatalogLevel } {
+  if (perms.agenda !== undefined && perms.catalog !== undefined) {
+    return perms as T & { agenda: AgendaLevel; catalog: CatalogLevel };
+  }
+  return {
+    ...perms,
+    agenda: perms.agenda ?? deriveAgendaLevel(perms.tasks, perms.settings) ?? "none",
+    catalog: perms.catalog ?? catalogFromSettings(perms.settings),
+  };
 }
 
 /**
@@ -228,6 +254,7 @@ export const CATEGORY_LABELS: Record<PermissionCategory, string> = {
   apiKeys: "Chaves API",
   campaigns: "Campanhas",
   agenda: "Agenda",
+  catalog: "Catálogo",
 };
 
 // PT-BR labels for levels

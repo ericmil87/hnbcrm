@@ -7,6 +7,24 @@ import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
 import { customerNoticeEventValidator, customerNoticeSkipReasonValidator } from "./lib/schedCustomerNotice";
+import {
+  catalogAttachmentValidator,
+  catalogAvailabilityValidator,
+  catalogCountedAsValidator,
+  catalogFacetValueValidator,
+  catalogFieldTypeValidator,
+  catalogFieldsValidator,
+  catalogFlagReasonValidator,
+  catalogFlagResolutionValidator,
+  catalogFlagStatusValidator,
+  catalogScheduledPriceValidator,
+  catalogTemplateValidator,
+  catalogVisibilityValidator,
+  catalogWordScopeValidator,
+  orgCatalogSettingsValidator,
+  catalogViewValidator,
+  catalogFieldFilterValidator,
+} from "./lib/catalogTypes";
 import { platformTables } from "./schemaPlatform";
 import { supportTables } from "./schemaSupport";
 
@@ -84,6 +102,10 @@ const permissionsValidator = v.object({
   // Agenda (compromissos e agendamentos). Opcional pelo mesmo motivo de campaigns.
   agenda: v.optional(
     v.union(v.literal("none"), v.literal("view_own"), v.literal("view_all"), v.literal("edit"), v.literal("manage"))
+  ),
+  // Catálogo. Opcional pelo mesmo motivo; ausente = `deriveCatalogLevel` (lib/permissions.ts).
+  catalog: v.optional(
+    v.union(v.literal("none"), v.literal("view"), v.literal("edit_own"), v.literal("edit_all"), v.literal("manage"))
   ),
 });
 
@@ -731,6 +753,8 @@ export const orgModulesValidator = v.object({
   // Carteira por responsável: membro `agent` só vê as conversas dos números de que é responsável
   // (lib/memberScope.ts). NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao de Setores.
   memberScope: v.optional(v.boolean()),
+  // Catálogo de produtos. NÃO é da Central: fora de assertAnyModule. Sem gate de plano.
+  catalog: v.optional(v.boolean()),
   // Contatos fora do CRM (lib/ignoredChats.ts): o par (número conectado, telefone) marcado é descartado
   // na entrada. NÃO é da Central: fora de assertAnyModule. Gate de plano igual ao da Carteira.
   privateContacts: v.optional(v.boolean()),
@@ -741,6 +765,79 @@ export const orgPrivateContactsSettingsValidator = v.object({
   whoCan: v.optional(v.union(v.literal("owner"), v.literal("anyAgent"), v.literal("managers"))),
   adminSees: v.optional(v.union(v.literal("countAndLast4"), v.literal("countOnly"))),
 });
+
+// ── Catálogo de produtos (lib/catalog.ts) ─────────────────────────────────
+// Os validadores do catálogo modular (campos do ramo, visibilidade, sinalizações, configurações) moram em lib/catalogTypes.ts.
+export { catalogAvailabilityValidator, orgCatalogSettingsValidator };
+// Produto ou serviço; preço fixo, "a partir de" ou sob consulta (lib/catalog.ts). Ausentes = produto, fixo.
+export const catalogItemTypeValidator = v.union(v.literal("product"), v.literal("service"));
+export const catalogPriceModeValidator = v.union(v.literal("fixed"), v.literal("from"), v.literal("on_quote"));
+export const catalogUsageValidator = v.object({
+  code: v.string(),
+  name: v.string(),
+  variant: v.optional(v.string()),
+  priceCents: v.number(),
+  /** Ausente = fixo. "A partir de" e sob consulta não entram em soma. */
+  priceMode: v.optional(catalogPriceModeValidator),
+  compareAtPriceCents: v.optional(v.number()),
+  availability: catalogAvailabilityValidator,
+});
+export const catalogVariantValidator = v.object({
+  name: v.string(),
+  code: v.optional(v.string()),
+  priceCents: v.optional(v.number()),
+  availability: v.optional(catalogAvailabilityValidator),
+  quantity: v.optional(v.number()),
+});
+export const catalogAttributeValidator = v.object({ name: v.string(), value: v.string() });
+// Item do pedido. `name` e `unitPriceCents` são a "foto" do momento do cálculo
+// (para relatório e separação); ausentes em pedidos antigos e em item indisponível.
+export const catalogOrderItemValidator = v.object({
+  code: v.string(),
+  variant: v.optional(v.string()),
+  quantity: v.number(),
+  name: v.optional(v.string()),
+  unitPriceCents: v.optional(v.number()),
+  /** Item sem preço fixo ("a partir de", sob consulta): sem `unitPriceCents`, fica fora do total; a equipe combina. */
+  priceMode: v.optional(v.union(v.literal("from"), v.literal("on_quote"))),
+  /** Entrou depois de oferecido pela recomendação, por uma combinação ou por envio da equipe (medição). */
+  origin: v.optional(v.union(v.literal("recommendation"), v.literal("pairing"), v.literal("team"))),
+});
+export const catalogOfferOriginValidator = v.union(v.literal("recommendation"), v.literal("pairing"));
+export const catalogOrderStateValidator = v.object({
+  items: v.array(catalogOrderItemValidator),
+  delivery: v.boolean(),
+  /** Resumo escrito pelo sistema, com os valores do momento do cálculo. */
+  summaryText: v.string(),
+  totalCents: v.number(),
+});
+export const catalogOrderStatusValidator = v.union(
+  v.literal("open"),
+  v.literal("sent"),
+  v.literal("closed"),
+  v.literal("discarded"),
+);
+// Filtro da exportação do catálogo (lib/catalogExport.ts): tudo o que vier precisa valer.
+export const catalogExportFilterValidator = v.object({
+  search: v.optional(v.string()),
+  category: v.optional(v.string()),
+  brand: v.optional(v.string()),
+  availability: v.optional(catalogAvailabilityValidator),
+  visibility: v.optional(v.union(v.literal("visiveis"), v.literal("ocultos"))),
+  missing: v.optional(v.union(v.literal("foto"), v.literal("categoria"), v.literal("marca"))),
+  tag: v.optional(v.string()),
+  itemType: v.optional(catalogItemTypeValidator),
+  minPriceCents: v.optional(v.number()),
+  maxPriceCents: v.optional(v.number()),
+  productIds: v.optional(v.array(v.id("catalogItems"))),
+  // Os mesmos de `catalog.listItems`, aplicados no servidor pelas faixas de quem pediu.
+  view: v.optional(catalogViewValidator),
+  fieldFilters: v.optional(v.array(catalogFieldFilterValidator)),
+});
+export const catalogPairingSuggestionValidator = v.union(
+  v.object({ kind: v.literal("search"), term: v.string() }),
+  v.object({ kind: v.literal("product"), code: v.string() }),
+);
 
 // Tradução automática (F1): opções da org. Ausente = padrões (lib/translationGate.ts).
 export const orgTranslationSettingsValidator = v.object({
@@ -907,6 +1004,8 @@ const applicationTables = {
       translation: v.optional(orgTranslationSettingsValidator),
       // Contatos fora do CRM: só age com `modules.privateContacts === true`.
       privateContacts: v.optional(orgPrivateContactsSettingsValidator),
+      // Catálogo modular: liberação, nome do item, regras da equipe e extensões (`catalogSettingsOf`).
+      catalog: v.optional(orgCatalogSettingsValidator),
       // Org de demonstração: habilita `demoSim` e BLOQUEIA todo envio real
       // (o dispatch do WhatsApp marca `delivered` sem chamar rede).
       demoMode: v.optional(v.boolean()),
@@ -2367,6 +2466,264 @@ const applicationTables = {
     .index("by_organization", ["organizationId"])
     .index("by_organization_and_shortcut", ["organizationId", "shortcut"]),
 
+  // Catálogo de produtos (módulo opcional `catalog`). Preço em centavos.
+  catalogItems: defineTable({
+    organizationId: v.id("organizations"),
+    code: v.string(), // único por org; `auto:…` quando derivado de nome + marca
+    // Código no sistema externo (ERP, loja virtual) para sincronizar; único por org quando preenchido.
+    externalCode: v.optional(v.string()),
+    name: v.string(),
+    aliases: v.array(v.string()),
+    brand: v.optional(v.string()),
+    category: v.optional(v.string()),
+    description: v.optional(v.string()),
+    // Ausente = produto; gravado só quando é serviço.
+    itemType: v.optional(catalogItemTypeValidator),
+    // Ausente = preço fixo; `on_quote` guarda `priceCents: 0`, que nunca é mostrado.
+    priceMode: v.optional(catalogPriceModeValidator),
+    priceCents: v.number(),
+    compareAtPriceCents: v.optional(v.number()),
+    availability: catalogAvailabilityValidator,
+    visible: v.boolean(),
+    imageUrls: v.array(v.string()),
+    // Fotos enviadas pela tela: endereço de `imageUrls` ↔ arquivo guardado no sistema.
+    imageFiles: v.optional(v.array(v.object({ url: v.string(), fileId: v.id("files") }))),
+    tags: v.array(v.string()),
+    attributes: v.array(catalogAttributeValidator),
+    variants: v.array(catalogVariantValidator),
+    sortName: v.string(),
+    searchText: v.string(),
+    // Dono; ausente = item da empresa.
+    ownerMemberId: v.optional(v.id("teamMembers")),
+    // Quem enxerga. Ausente = `team`. `private` (Entrega 2) é recusado por toda mutation.
+    visibility: v.optional(catalogVisibilityValidator),
+    // Derivado de `visibility` + `ownerMemberId` (`scopeKeyFor`, lib/catalogScope.ts): `team`, `admins` ou `p:<dono>`.
+    // Toda escrita grava; ausente = `team`, mas não aparece em faixa por escopo até o backfill
+    // (opsCatalog:internalBackfillCatalogScope).
+    scopeKey: v.optional(v.string()),
+    // Valores dos campos do ramo (chave = `catalogFieldDefs.key`); formato por tipo em lib/catalogTypes.ts.
+    fields: v.optional(catalogFieldsValidator),
+    // Quantidade do item (inteiro ≥ 0). Ausente = não controlada.
+    quantity: v.optional(v.number()),
+    availabilityNote: v.optional(v.string()),
+    // Última mudança de disponibilidade ou quantidade, e a última vez que alguém só confirmou.
+    availabilityUpdatedAt: v.optional(v.number()),
+    availabilityUpdatedBy: v.optional(v.id("teamMembers")),
+    availabilityCheckedAt: v.optional(v.number()),
+    link: v.optional(v.string()),
+    attachments: v.optional(v.array(catalogAttachmentValidator)), // ≤ 5
+    scheduledPrices: v.optional(v.array(catalogScheduledPriceValidator)), // ≤ 5, sem sobreposição
+    createdAt: v.number(),
+    // Como o item foi contado no vocabulário e no total (`countedAsFor`, lib/catalogWords.ts). Ausente = ainda não contado
+    // (opsCatalog:internalBackfillCatalogWords). Só `lib/catalogItemStore.ts` grava.
+    countedAs: v.optional(catalogCountedAsValidator),
+    // Sobe em toda EDIÇÃO do item (inclusive disponibilidade e escopo): é por ele que o desfazer da importação sabe que alguém editou depois.
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_organization_and_code", ["organizationId", "code"])
+    .index("by_organization_and_external_code", ["organizationId", "externalCode"])
+    .index("by_organization_and_sort_name", ["organizationId", "sortName"])
+    // Listar por escopo e por dono: as faixas saem de `visibleScopeRanges` (lib/catalogAccess.ts).
+    .index("by_organization_and_scope_and_sort_name", ["organizationId", "scopeKey", "sortName"])
+    .index("by_organization_and_owner_and_scope_and_sort_name", ["organizationId", "ownerMemberId", "scopeKey", "sortName"])
+    // Filtros da lista dentro do escopo (`listVisibleItems`).
+    .index("by_organization_and_scope_and_category_and_sort_name", ["organizationId", "scopeKey", "category", "sortName"])
+    .index("by_organization_and_scope_and_availability_and_sort_name", ["organizationId", "scopeKey", "availability", "sortName"])
+    .index("by_organization_and_scope_and_visible_and_sort_name", ["organizationId", "scopeKey", "visible", "sortName"])
+    .searchIndex("search_catalog", {
+      searchField: "searchText",
+      filterFields: ["organizationId", "visible", "scopeKey", "ownerMemberId"],
+    }),
+
+  // Palavras dos itens da EQUIPE, para corrigir erro de digitação na busca sem ler os itens (lib/catalogWords.ts). Uma
+  // linha por escopo e comprimento da palavra; `counts[i]` = itens com `words[i]`. Item de gestão NUNCA entra aqui.
+  // Derivada de `catalogItems`: fora do backup.
+  catalogWords: defineTable({
+    organizationId: v.id("organizations"),
+    scope: catalogWordScopeValidator,
+    length: v.number(),
+    words: v.array(v.string()), // ≤ MAX_WORDS_PER_BUCKET, em ordem alfabética
+    counts: v.array(v.number()),
+  }).index("by_organization_and_scope_and_length", ["organizationId", "scope", "length"]),
+
+  // Itens contados por organização, para o teto do cadastro sem ler o catálogo. Uma linha por org; derivada, fora do backup.
+  catalogTotals: defineTable({
+    organizationId: v.id("organizations"),
+    items: v.number(),
+  }).index("by_organization", ["organizationId"]),
+
+  // Categorias, marcas e etiquetas em uso, para as opções de filtro (lib/catalogFacets.ts). Uma linha por escopo e dono: cada
+  // pessoa só lê as faixas que vê. Derivada de `catalogItems`: fora do backup.
+  catalogFacets: defineTable({
+    organizationId: v.id("organizations"),
+    scopeKey: v.string(),
+    ownerMemberId: v.optional(v.id("teamMembers")), // ausente = itens da empresa
+    categories: v.array(catalogFacetValueValidator), // ≤ FACET_LIMITS
+    brands: v.array(catalogFacetValueValidator),
+    tags: v.array(catalogFacetValueValidator),
+    full: v.optional(v.boolean()), // algum valor novo já não coube
+  }).index("by_organization_and_scope_and_owner", ["organizationId", "scopeKey", "ownerMemberId"]),
+
+  // Campos do ramo que a organização define para os itens (quartos, duração, capacidade…). Próprios do catálogo:
+  // não são os `fieldDefinitions` de lead e contato. Os valores ficam em `catalogItems.fields`.
+  catalogFieldDefs: defineTable({
+    organizationId: v.id("organizations"),
+    key: v.string(), // `CATALOG_FIELD_KEY`; único por org e nunca muda
+    label: v.string(),
+    type: catalogFieldTypeValidator,
+    options: v.optional(v.array(v.string())), // só select e multiselect
+    unit: v.optional(v.string()), // "m²", "min"
+    filterable: v.optional(v.boolean()),
+    aiVisible: v.optional(v.boolean()), // o atendente de IA recebe o valor
+    required: v.optional(v.boolean()),
+    order: v.number(),
+    archivedAt: v.optional(v.number()), // removido da tela; os valores nos itens ficam
+    template: v.optional(catalogTemplateValidator), // modelo de ramo que criou o campo
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_organization_and_order", ["organizationId", "order"])
+    .index("by_organization_and_key", ["organizationId", "key"]),
+
+  // Aviso de quem vê o item mas não edita: "o preço está errado". Sai junto com o item.
+  catalogItemFlags: defineTable({
+    organizationId: v.id("organizations"),
+    itemId: v.id("catalogItems"),
+    reason: catalogFlagReasonValidator,
+    note: v.optional(v.string()),
+    createdBy: v.id("teamMembers"),
+    assignedTo: v.optional(v.id("teamMembers")), // dono do item; ausente = quem edita todos os itens
+    // `scopeKey` do item, copiado para a fila de quem não é da gestão sair de índice. Acompanha o item
+    // (`reassignItemFlags`); ausente = sinalização antiga, só a gestão a vê na fila.
+    itemScopeKey: v.optional(v.string()),
+    // Quem recebeu o aviso e ainda pode tê-lo no sino (≤ 10): resolver ou excluir limpa o de cada um pelo índice por
+    // membro. Ausente = sinalização antiga.
+    notifiedMemberIds: v.optional(v.array(v.id("teamMembers"))),
+    status: catalogFlagStatusValidator,
+    resolution: v.optional(catalogFlagResolutionValidator),
+    resolvedBy: v.optional(v.id("teamMembers")),
+    resolvedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_status", ["organizationId", "status"])
+    .index("by_item_and_status", ["itemId", "status"])
+    .index("by_organization_and_assigned_and_status", ["organizationId", "assignedTo", "status"])
+    .index("by_organization_and_assigned_and_status_and_scope", ["organizationId", "assignedTo", "status", "itemScopeKey"]),
+
+  // Importação do catálogo: cada gravação por planilha é uma "rodada"; o que ela mudou fica em
+  // `catalogImportChanges` (antes de cada produto) para poder desfazer. Dados de trabalho: ficam de fora
+  // do backup e as últimas 10 rodadas por organização são mantidas.
+  catalogImportRuns: defineTable({
+    organizationId: v.id("organizations"),
+    requestedBy: v.id("teamMembers"),
+    fileName: v.optional(v.string()),
+    status: v.union(v.literal("running"), v.literal("completed"), v.literal("undoing"), v.literal("undone")),
+    created: v.number(),
+    updated: v.number(),
+    /** Produtos escondidos ou marcados indisponíveis por estarem fora da planilha. */
+    missingChanged: v.number(),
+    undoReverted: v.optional(v.number()),
+    /** Não voltaram porque foram editados depois da importação. */
+    undoSkipped: v.optional(v.number()),
+    /** Tentativa de desfazer (1, 2…): separa o que esta já pulou por falta de acesso do que ainda não olhou. */
+    undoAttempt: v.optional(v.number()),
+    /** O último desfazer deixou mudança por falta de acesso: a rodada voltou a `completed` e pode ser desfeita de novo. */
+    undoPartial: v.optional(v.boolean()),
+    undoneAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index("by_organization_and_created", ["organizationId", "createdAt"])
+    // Fora da gestão, cada um só vê as próprias rodadas.
+    .index("by_organization_and_requester_and_created", ["organizationId", "requestedBy", "createdAt"]),
+
+  catalogImportChanges: defineTable({
+    organizationId: v.id("organizations"),
+    runId: v.id("catalogImportRuns"),
+    productId: v.id("catalogItems"),
+    kind: v.union(v.literal("created"), v.literal("updated")),
+    /** Produto como era (sem `_id` e `_creationTime`); só em `updated`. */
+    before: v.optional(v.any()),
+    /** `updatedAt` que a importação deixou: se mudou, alguém editou depois e o desfazer não toca. */
+    afterUpdatedAt: v.number(),
+    undone: v.boolean(),
+    /** Tentativa de desfazer que pulou esta mudança por falta de acesso ao item (segue `undone: false`). */
+    undoAttempt: v.optional(v.number()),
+  })
+    .index("by_run", ["runId"])
+    .index("by_run_and_undone_and_attempt", ["runId", "undone", "undoAttempt"]),
+
+  // Produtos que combinam: quando o produto contém `trigger`, oferecer `suggestions`.
+  catalogPairings: defineTable({
+    organizationId: v.id("organizations"),
+    trigger: v.string(),
+    suggestions: v.array(catalogPairingSuggestionValidator),
+    active: v.boolean(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  }).index("by_organization", ["organizationId"]),
+
+  // Vocabulário de perfil do catálogo: características que a empresa define
+  // (ex.: "Ocasião": dia, noite). O produto guarda os valores em `attributes`.
+  catalogProfileTraits: defineTable({
+    organizationId: v.id("organizations"),
+    name: v.string(),
+    key: v.string(),
+    values: v.array(v.object({ value: v.string(), synonyms: v.array(v.string()) })),
+    multi: v.boolean(),
+    order: v.number(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_organization_and_key", ["organizationId", "key"]),
+
+  // Produtos oferecidos pela recomendação ou por combinação numa conversa (um por código):
+  // marca a origem do item quando entra no pedido num turno seguinte. Fora do backup.
+  catalogOffers: defineTable({
+    organizationId: v.id("organizations"),
+    conversationId: v.id("conversations"),
+    code: v.string(),
+    origin: catalogOfferOriginValidator,
+    at: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_conversation_and_code", ["conversationId", "code"]),
+
+  // Produtos que a equipe enviou pelo chat (um registro por produto e envio): na conclusão
+  // do pedido, item sem origem enviado nos 7 dias anteriores conta como "envio da equipe". Fora do backup.
+  catalogProductSends: defineTable({
+    organizationId: v.id("organizations"),
+    conversationId: v.id("conversations"),
+    leadId: v.optional(v.id("leads")),
+    messageId: v.id("messages"),
+    code: v.string(),
+    variant: v.optional(v.string()),
+    memberId: v.id("teamMembers"),
+    sentAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_conversation_and_code", ["conversationId", "code"]),
+
+  // Pedido montado pelo atendente, um em aberto por conversa.
+  catalogOrders: defineTable({
+    organizationId: v.id("organizations"),
+    conversationId: v.id("conversations"),
+    leadId: v.optional(v.id("leads")),
+    ...catalogOrderStateValidator.fields,
+    status: catalogOrderStatusValidator,
+    closedBy: v.optional(v.id("teamMembers")),
+    // Separação: itens já separados (`key` = `code|variant`), quem e quando.
+    picking: v.optional(v.array(v.object({ key: v.string(), by: v.id("teamMembers"), at: v.number() }))),
+    createdAt: v.number(),
+    updatedAt: v.number(),
+  })
+    .index("by_organization", ["organizationId"])
+    .index("by_conversation", ["conversationId"])
+    .index("by_organization_and_status_and_updated", ["organizationId", "status", "updatedAt"])
+    .index("by_lead", ["leadId"]),
+
   // Handoffs
   handoffs: defineTable({
     organizationId: v.id("organizations"),
@@ -2740,7 +3097,9 @@ const applicationTables = {
       v.literal("approval_requested"),
       // Contatos fora do CRM: um membro tirou do CRM um contato que tinha negócio aberto (só admin/gerente).
       // `channelConfigId` = o número; `data.phoneLast4`. Nunca nome nem telefone inteiro.
-      v.literal("private_contact_removed")
+      v.literal("private_contact_removed"),
+      // Catálogo: alguém sinalizou um item (ao responsável; sem ele, a quem tem `catalog: edit_all`+). `data.itemId`/`flagId`.
+      v.literal("catalog_flag")
     ),
     title: v.string(),
     body: v.optional(v.string()),
@@ -2990,6 +3349,8 @@ const applicationTables = {
     agendaChanged: v.optional(v.boolean()),
     // Cobranca desativavel (recibo, cobranca a caminho, trocas); ausente = ligado. O critico nao tem coluna.
     billingNotices: v.optional(v.boolean()),
+    // Catálogo — item sinalizado (`catalog_flag`). Sino + Telegram; ausente = ligado.
+    catalogFlag: v.optional(v.boolean()),
     // C1 — todos opcionais; ausente = comportamento de antes (flags valem para todos os canais).
     channels: v.optional(notifChannelFlagsValidator),
     preset: v.optional(notifPresetValidator),
@@ -3589,7 +3950,9 @@ const applicationTables = {
       // Agenda v2 (C1): segunda leitura (classificador) da confirmação que o humano mandou.
       v.literal("sched_interpret"),
       // Agenda v2 (D3): juiz de afirmação (segunda camada do guard; extrai o que a resposta da IA afirma).
-      v.literal("sched_claim_judge")
+      v.literal("sched_claim_judge"),
+      // Catálogo: sugestão de perfil dos produtos ("Gerar perfil com IA"); não grava nada.
+      v.literal("catalog_profile")
     ),
     status: v.union(
       v.literal("running"),
@@ -3630,6 +3993,9 @@ const applicationTables = {
     // Erro SANITIZADO (lib/llm/sanitize) — nunca contém keys/headers.
     error: v.optional(v.string()),
     resultMessageId: v.optional(v.id("messages")),
+    // Catálogo: valores que o servidor escreveu na resposta, ou por que ela foi barrada.
+    catalogUsed: v.optional(v.array(catalogUsageValidator)),
+    catalogBlocked: v.optional(v.string()),
     startedAt: v.number(),
     finishedAt: v.optional(v.number()),
   })
@@ -4359,7 +4725,9 @@ const applicationTables = {
       v.literal("task_create"),
       v.literal("campaign_create"),
       v.literal("activity_create"),
-      v.literal("calendar_event_create")
+      v.literal("calendar_event_create"),
+      v.literal("catalog_item_create"),
+      v.literal("catalog_items_upsert")
     ),
     // Opcional só por linhas antigas (24 h) gravadas antes do ator entrar no escopo; toda gravação
     // nova leva o ator, e a consulta sempre filtra por ele (linha sem ator nunca é casada).
@@ -4798,10 +5166,13 @@ const applicationTables = {
     requestedBy: v.id("teamMembers"),
     // "expired" = completed cujo blob o cron já apagou (sai do range do cron).
     status: v.union(v.literal("queued"), v.literal("running"), v.literal("completed"), v.literal("failed"), v.literal("expired")),
-    format: v.union(v.literal("csv"), v.literal("json")),
+    format: v.union(v.literal("csv"), v.literal("json"), v.literal("xlsx")), // xlsx só para `products`
     scope: v.union(v.literal("entity"), v.literal("full_backup")),
-    entity: v.optional(v.union(v.literal("contacts"), v.literal("leads"), v.literal("tasks"))), // obrigatório quando scope=entity
+    entity: v.optional(v.union(v.literal("contacts"), v.literal("leads"), v.literal("tasks"), v.literal("products"))), // obrigatório quando scope=entity
     columns: v.optional(v.array(v.string())),        // subconjunto de colunas p/ CSV (precedente: savedViews.columns)
+    filters: v.optional(catalogExportFilterValidator), // só `products`
+    // Só `products`, gravado ao concluir: o arquivo saiu com a visão da gestão. Ausente = de antes do campo (tratado como sim).
+    managementView: v.optional(v.boolean()),
     progress: v.object({ processed: v.number(), total: v.optional(v.number()), currentEntity: v.optional(v.string()) }),
     resultStorageId: v.optional(v.id("_storage")),
     resultFileName: v.optional(v.string()),

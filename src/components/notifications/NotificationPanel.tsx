@@ -35,6 +35,7 @@ import {
   Building2,
   Volume2,
   VolumeX,
+  Flag,
 } from "lucide-react";
 import { toast } from "sonner";
 import { api } from "../../../convex/_generated/api";
@@ -113,6 +114,8 @@ const TYPE_ICON: Record<NotificationDoc["type"], React.ElementType> = {
   channel_session_lost: WifiOff,
   // Contatos fora do CRM — tiraram do CRM um contato com negócio aberto (admin/gerente).
   private_contact_removed: AlertTriangle,
+  // Catálogo — alguém sinalizou um item.
+  catalog_flag: Flag,
   // v0.69 — gasto de IA do mês: aviso (80%) / teto atingido.
   ai_spend_warning: Gauge,
   ai_spend_reached: Gauge,

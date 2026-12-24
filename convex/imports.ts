@@ -33,6 +33,7 @@ import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requirePermission } from "./lib/auth";
 import { loadMemberScope } from "./lib/memberScopeDb";
+import { isCatalogFile } from "./lib/catalogFileAccess";
 import { buildSearchText } from "./lib/searchText";
 import { formatFileSize } from "./lib/fileValidation";
 import { parseCsv, serializeCsv } from "./lib/csv";
@@ -323,7 +324,8 @@ async function createImportJobCore(
   args: CreateImportInput
 ): Promise<Id<"importJobs">> {
   const file = await ctx.db.get(args.fileId);
-  if (!file || file.organizationId !== args.organizationId) {
+  // Anexo de item do catálogo não é lista de contatos: lê-lo aqui mostraria o conteúdo a quem não vê o item.
+  if (!file || file.organizationId !== args.organizationId || isCatalogFile(file)) {
     throw new Error("Arquivo não encontrado nesta organização");
   }
   if (!isCsvFile(file.mimeType, file.name)) {

@@ -221,6 +221,28 @@ export async function resolveEntityNotifications(
 }
 
 /**
+ * Apaga os avisos de uma pessoa com esta chave, lidos ou não: ela deixou de poder ver o assunto, e o título leva o nome dele.
+ * Marcar como lido não basta, porque a lista completa do sino mostra os lidos. Para assunto RESOLVIDO use
+ * `resolveEntityNotifications`, que guarda o rastro. Entrega ainda agendada (Telegram, push) lê a linha e não acha nada.
+ */
+export async function eraseMemberNotifications(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; memberId: Id<"teamMembers">; coalesceKey: string }
+): Promise<number> {
+  const rows = await ctx.db
+    .query("notifications")
+    .withIndex("by_member_and_coalesce_and_read", (q) => q.eq("memberId", args.memberId).eq("coalesceKey", args.coalesceKey))
+    .take(RESOLVE_BATCH);
+  let erased = 0;
+  for (const n of rows) {
+    if (n.organizationId !== args.organizationId) continue;
+    await ctx.db.delete(n._id);
+    erased++;
+  }
+  return erased;
+}
+
+/**
  * Quem respondeu ao cliente (app, Telegram, REST/MCP) resolveu os PRÓPRIOS
  * `new_message` e `conversation_transferred` da conversa. Só remetente humano e
  * resposta de verdade (nota interna não conta). Chamar das portas de envio.

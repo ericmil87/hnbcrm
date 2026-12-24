@@ -13,6 +13,7 @@ import { Avatar } from "@/components/ui/Avatar";
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PermissionsEditor } from "./PermissionsEditor";
+import { useOrgModules } from "@/hooks/useOrgModules";
 import {
   type Permissions,
   type Role,
@@ -96,6 +97,7 @@ export function MemberDetailSlideOver({
   const [customPermissions, setCustomPermissions] = useState(false);
   const [isSaving, setIsSaving] = useState(false);
   const [showRemoveConfirm, setShowRemoveConfirm] = useState(false);
+  const { modules } = useOrgModules(organizationId);
 
   // API key state (for AI agents)
   const [showNewKey, setShowNewKey] = useState(false);
@@ -413,6 +415,7 @@ export function MemberDetailSlideOver({
                 onChange={setEditPermissions}
                 role={editRole}
                 disabled={!customPermissions}
+                catalogEnabled={modules.catalog}
               />
             </div>
           ) : (
@@ -422,6 +425,7 @@ export function MemberDetailSlideOver({
                 onChange={() => {}}
                 role={member.role as Role}
                 disabled
+                catalogEnabled={modules.catalog}
               />
             </div>
           )}

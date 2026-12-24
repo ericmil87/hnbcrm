@@ -14,6 +14,7 @@ import {
   isReadOnlyPermissions,
   memberPermissions,
   presetPermissions,
+  withoutDisabledModules,
   type ApiKeyPreset,
 } from "../../../../convex/lib/apiKeyModel";
 import { CATEGORY_LABELS, LEVEL_LABELS, type Permissions } from "../../../../convex/lib/permissions";
@@ -43,6 +44,8 @@ interface ApiKeyCreateFormProps {
   canChooseMember: boolean;
   /** Permissões de quem cria: a chave para outro membro nunca passa delas (retrato gravado no servidor). */
   creatorPermissions?: Permissions;
+  /** Módulo Catálogo ligado na org: sem ele a categoria não aparece. */
+  catalogEnabled?: boolean;
   submitting?: boolean;
   onSubmit: (values: ApiKeyFormValues) => void;
   onCancel: () => void;
@@ -68,6 +71,7 @@ export function ApiKeyCreateForm({
   currentMemberId,
   canChooseMember,
   creatorPermissions,
+  catalogEnabled = false,
   submitting,
   onSubmit,
   onCancel,
@@ -86,9 +90,16 @@ export function ApiKeyCreateForm({
   const isHuman = member?.type === "human";
   const isSelf = !!member && member._id === currentMemberId;
   const effective = useMemo(
-    () => (member ? effectivePresetPermissions(preset, member, member._id !== currentMemberId ? creatorPermissions : undefined) : null),
-    [member, preset, currentMemberId, creatorPermissions]
+    () =>
+      member
+        ? withoutDisabledModules(
+            effectivePresetPermissions(preset, member, member._id !== currentMemberId ? creatorPermissions : undefined),
+            { catalog: catalogEnabled },
+          )
+        : null,
+    [member, preset, currentMemberId, creatorPermissions, catalogEnabled]
   );
+  const categories = PERMISSION_CATEGORIES.filter((c) => c !== "catalog" || catalogEnabled);
   const readOnly = effective ? isReadOnlyPermissions(effective) : false;
   const asPerson = isHuman && isSelf && actsAs === "person";
   const canSubmit = !!member && name.trim().length > 0 && (!asPerson || confirmPerson) && !submitting;
@@ -146,7 +157,7 @@ export function ApiKeyCreateForm({
             <span>{readOnly ? <Trans>Esta chave só lê</Trans> : <Trans>O que esta chave pode fazer</Trans>}</span>
           </div>
           <dl className="grid grid-cols-1 gap-x-4 gap-y-1 text-sm sm:grid-cols-2">
-            {PERMISSION_CATEGORIES.map((c) => (
+            {categories.map((c) => (
               <div key={c} className="flex justify-between gap-2">
                 <dt className="text-text-muted">{CATEGORY_LABELS[c]}</dt>
                 <dd className={cn("text-text-primary", effective[c] === "none" && "text-text-muted")}>{LEVEL_LABELS[effective[c]] ?? effective[c]}</dd>

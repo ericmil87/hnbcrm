@@ -366,6 +366,17 @@ export const en: NotificationDictionary = {
     one: (ref) => `Support replied to ticket ${ref}`,
     many: (ref, n) => `Support replied to ticket ${ref} (${n} messages)`,
   },
+  catalog_flag: {
+    title: (actor: string, item: string) => `${actor} flagged ${item}`,
+    item: "an item",
+    reasons: {
+      price: "Check the price",
+      availability: "Check the availability",
+      photo: "Check the photo",
+      info: "Check the details",
+      other: "Check the item",
+    },
+  },
   private_contact_removed: {
     title: (actor) => `${actor} removed from the CRM a contact with an open deal`,
     stage: (stage) => `Stage ${stage}`,

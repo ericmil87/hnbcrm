@@ -18,6 +18,8 @@ export interface OrgModules {
   scheduling: boolean;
   /** Carteira por responsável: membro `agent` só vê as conversas da carteira dele. NÃO acende a Central. */
   memberScope: boolean;
+  /** Catálogo de produtos. NÃO acende a Central. */
+  catalog: boolean;
   /** Contatos fora do CRM: quem atende tira contatos pessoais do CRM (o CRM deixa de guardá-los). NÃO acende a Central. */
   privateContacts: boolean;
 }
@@ -36,6 +38,7 @@ const ALL_OFF: OrgModules = {
   translation: false,
   scheduling: false,
   memberScope: false,
+  catalog: false,
   privateContacts: false,
 };
 

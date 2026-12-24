@@ -10,7 +10,7 @@
  *  - `deleteContactAvatarArtifacts`: exclusão do contato (LGPD) pelas portas de
  *    `files` e `fileRefs`.
  *  - `manualAvatarFields`: `avatarUrl` quando a foto manual (`photoFileId`) muda.
- *  - `assertPhotoFileInScope`: carteira por responsável: o membro restrito só usa como foto um
+ *  - `takePhotoFile`: carteira por responsável: o membro restrito só usa como foto um
  *    arquivo dele (ou anexo de conversa da carteira dele); os demais, sem leitura a mais.
  *
  * `contacts` só é escrito quando o valor exibido muda (`whatsappAvatarContactPatch`).
@@ -23,7 +23,7 @@ import { phoneLookupCandidates } from "./phone";
 import { isSessionLostState } from "./channelHealthSignals";
 import { deleteBlobIfUnreferenced } from "./fileRefs";
 import { deleteFileRow } from "./storageUsage";
-import { assertAttachmentsInScope } from "./memberScopeDb";
+import { assertAttachmentsInScope, loadMemberScope, takeAttachments } from "./memberScopeDb";
 import {
   AVATAR_CONFIG_SKIP_BACKOFF_MS,
   AVATAR_NON_BRIDGE_BACKOFF_MS,
@@ -302,18 +302,35 @@ export async function removeWhatsappAvatarNow(
 }
 
 /**
- * Foto manual (contato ou membro): para o membro RESTRITO o arquivo tem de ser dele ou anexo de
- * uma conversa da carteira dele (`assertAttachmentsInScope`); senão a URL assinada do arquivo de
- * um colega viraria `avatarUrl`. Lança o erro de anexo inválido. Quem vê tudo/módulo desligado:
- * só o `loadMemberScope` que a porta já faz (sem leitura a mais).
+ * Foto manual (contato ou membro) escolhida por id: o id a gravar. Para o membro RESTRITO o arquivo tem de ser dele ou anexo
+ * de uma conversa da carteira dele; senão a URL assinada do arquivo de um colega viraria `avatarUrl`. Foto de item do
+ * catálogo: só quem vê o item, e entra como cópia (`takeAttachments`). Lança o erro de anexo inválido. `file` = o documento
+ * já lido, que também serve a `manualAvatarFields`; `null` (não existe) só passa para quem vê tudo, como sempre foi.
+ */
+export async function takePhotoFile(
+  ctx: MutationCtx,
+  member: Pick<Doc<"teamMembers">, "_id" | "organizationId" | "role" | "type">,
+  file: Doc<"files"> | null,
+  fileId: Id<"files">,
+  fileType: "contact_photo" | "member_avatar"
+): Promise<Id<"files">> {
+  if (!file) {
+    await assertAttachmentsInScope(ctx, member, [fileId]);
+    return fileId;
+  }
+  return (await takeAttachments(ctx, member, [file], { fileType }))(file._id);
+}
+
+/**
+ * Só a recusa do membro restrito, para a edição do contato: ela aceita `photoFileId`, mas não o grava (`trackableFields`;
+ * quem troca a foto é `updateContactPhoto`), então não há referência a criar. Quem vê tudo não lê o arquivo.
  */
 export async function assertPhotoFileInScope(
   ctx: Pick<MutationCtx, "db">,
   member: Pick<Doc<"teamMembers">, "_id" | "organizationId" | "role" | "type">,
-  fileId: Id<"files"> | undefined | null
+  fileId: Id<"files">
 ): Promise<void> {
-  if (!fileId) return;
-  await assertAttachmentsInScope(ctx, member, [fileId]);
+  if (!(await loadMemberScope(ctx, member)).all) await assertAttachmentsInScope(ctx, member, [fileId]);
 }
 
 /**
@@ -327,11 +344,13 @@ export async function manualAvatarFields(
     organizationId: Id<"organizations">;
     contactId?: Id<"contacts">;
     photoFileId?: Id<"files">;
+    /** O arquivo, quando quem chama já o leu (a cópia de `takePhotoFile` tem o mesmo blob): evita a releitura. */
+    photoFile?: Doc<"files"> | null;
   }
 ): Promise<{ avatarUrl: string | undefined }> {
   let manualUrl: string | null = null;
   if (args.photoFileId) {
-    const file = await ctx.db.get(args.photoFileId);
+    const file = args.photoFile !== undefined ? args.photoFile : await ctx.db.get(args.photoFileId);
     if (file && file.organizationId === args.organizationId) {
       manualUrl = await ctx.storage.getUrl(file.storageId as Id<"_storage">);
     }

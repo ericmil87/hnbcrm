@@ -7,6 +7,7 @@ import { v } from "convex/values";
 import { internalMutation, internalQuery } from "./_generated/server";
 import { sanitizeLlmError } from "./lib/llm/sanitize";
 import { recordRunUsage } from "./aiSpend";
+import { catalogUsageValidator } from "./schema";
 import { notePlatformLlmFailure } from "./lib/platformLlmFailure";
 
 export const internalStartRun = internalMutation({
@@ -37,7 +38,9 @@ export const internalStartRun = internalMutation({
       // Agenda v2 (C1): segunda leitura da confirmação de horário enviada pelo humano.
       v.literal("sched_interpret"),
       // Agenda v2 (D3): juiz de afirmação da resposta da IA.
-      v.literal("sched_claim_judge")
+      v.literal("sched_claim_judge"),
+      // Catálogo: "Gerar perfil com IA".
+      v.literal("catalog_profile")
     ),
     conversationId: v.optional(v.id("conversations")),
     leadId: v.optional(v.id("leads")),
@@ -82,6 +85,8 @@ export const internalFinishRun = internalMutation({
     confidence: v.optional(v.number()),
     error: v.optional(v.string()),
     resultMessageId: v.optional(v.id("messages")),
+    catalogUsed: v.optional(v.array(catalogUsageValidator)),
+    catalogBlocked: v.optional(v.string()),
   },
   returns: v.null(),
   handler: async (ctx, args) => {

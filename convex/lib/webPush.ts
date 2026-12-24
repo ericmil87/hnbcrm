@@ -98,6 +98,8 @@ export const IGNORED_FOR_PUSH: ReadonlySet<NotificationType> = new Set<Notificat
   "appointment_created",
   // Contatos fora do CRM: aviso de auditoria ao admin (sino e Telegram), não vibra o aparelho.
   "private_contact_removed",
+  // Catálogo: item sinalizado não é urgente (sino e Telegram).
+  "catalog_flag",
 ]);
 
 export function pushTemplateOf(type: NotificationType): PushTemplate | null {
