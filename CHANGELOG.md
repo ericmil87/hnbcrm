@@ -2,6 +2,16 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [0.100.0] - 2026-12-24
+
+### Quem pode ligar o catálogo agora se decide no painel da plataforma
+
+- **Liberação pelo painel.** A equipe do HNBCRM passa a escolher, no painel de administração, quem pode ligar o módulo Produtos e serviços: ninguém, só as empresas escolhidas (como era até aqui) ou todas as empresas. Cada empresa também pode ser liberada ou bloqueada à parte.
+- **Continua opcional.** Mesmo liberado, o módulo só liga quando o administrador da conta ativa em Configurações → Produtos e serviços. Para quem não liga, nada muda.
+- **Ninguém é desligado.** Fechar a liberação ou bloquear uma empresa só impede ligar de novo; quem já usa o catálogo continua usando.
+- **Aviso ao desligar.** Se a empresa não puder religar o catálogo sozinha, a tela avisa antes de desligar e, depois, mostra que o catálogo não está disponível, em vez de uma mensagem de falta de permissão.
+- **Uso por funcionalidade.** O painel de administração passa a contar as empresas com o catálogo ligado.
+
 ## [0.99.0] - 2026-12-23
 
 ### Catálogo de produtos e serviços (módulo opcional, liberado conta a conta)
