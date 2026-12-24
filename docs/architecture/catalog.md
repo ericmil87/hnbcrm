@@ -34,7 +34,10 @@ fala do cliente ──► pré-busca do servidor ──► visão SEM valores �
 
 - `settings.modules.catalog`: desligado por padrão, **sem gate de plano**, fora de `assertAnyModule`.
 - Desligado: queries devolvem vazio ou `null`, mutations recusam (`assertModule`), o atendente não ganha ferramenta, bloco de prompt nem conferência, e o menu some. Desligar não apaga produtos.
-- `organizations.settings.catalog` é lido por `catalogSettingsOf` (`lib/catalogSettings.ts`). `released` ausente = não liberado; só liga o módulo em organização liberada (`lib/orgModulesOps.ts`).
+- `organizations.settings.catalog` é lido por `catalogSettingsOf` (`lib/catalogSettings.ts`). `released` ausente = não liberado.
+- **Quem pode ligar** (`canEnableCatalog`, `lib/catalogRelease.ts`, regra única): não bloqueada, modo diferente de `closed`, e liberada ou modo `all`. O modo global fica em `platformModuleReleases` (uma linha por módulo): `closed` (ninguém), `selected` (padrão sem documento: só `released`), `all` (qualquer uma). Por organização há três estados: `released`, `blocked` (`settings.catalog.blocked`, vence o modo e a liberação) e padrão. Muda no painel `/admin` (`platformModules.ts`) ou por ops.
+- O gate vale só na transição desligado → ligado (`lib/orgModulesOps.ts`). Fechar o modo, retirar a liberação ou bloquear não desliga ninguém, e desligar nunca é recusado; quem desliga sem poder ligar não religa.
+- **Modo `all` grava a liberação na organização** na mesma mutation que liga o módulo (`prepareCatalogActivation`: `released: true`, Loja desligada se nada foi escolhido, auditoria com `viaGlobalMode`). Assim as demais leituras olham só para a organização: atendente, busca e telas não leem `platformModuleReleases`, que só é lida ao ligar, em `orgModules.getModuleReleases` (módulo desligado), no `/admin` e em ops. Consequência: voltar para `selected` não tira a liberação de quem ligou enquanto o modo era `all`.
 - Schema só aditivo (tabelas e campos novos; campos opcionais no item).
 
 ### Extensão Loja e `shopExtensionOn`
@@ -453,7 +456,11 @@ O passo 1 roda JUNTO do deploy; os outros, na ordem, depois dele. Todos `interna
 | 4 | `npx convex run opsCatalog:internalBackfillCatalogWords '{"dryRun":false}'` | Conta o item no vocabulário, no total da organização e nas opções de filtro (`catalogFacets`) | Sem correção de digitação, o teto de itens ignora os antigos e `listFilterOptions` omite categorias, marcas e etiquetas deles |
 | 5 | `npx convex run opsCatalog:internalRecodeManagementAutoCodes '{"dryRun":false}'` | Dá sufixo aleatório ao código automático de item de gestão antigo | O sufixo do item da equipe de mesmo nome denuncia o de gestão |
 
-- `internalSetCatalogReleased` libera ou retira a liberação de uma organização específica. Mudar a liberação grava a escolha da Loja que valia antes (`setCatalogReleased`). Exceção: organização antiga que DESLIGA o módulo antes do passo 1 e é liberada à mão religa o módulo sem a Loja. Os dados ficam; a Loja se liga em Configurações. Por isso o passo 1 roda junto do deploy.
+- Liberação pelo terminal, reserva do painel `/admin` (`dryRun` padrão `true`):
+  - `npx convex run opsCatalog:internalSetCatalogReleaseMode '{"mode":"all","dryRun":false}'` (`closed`, `selected` ou `all`). Sem usuário para assinar, a troca fica só no log da função, não em `platformAdminAudit`.
+  - `npx convex run opsCatalog:internalSetCatalogReleaseState '{"organizationId":"…","state":"blocked","dryRun":false}'` (`released`, `blocked` ou `default`).
+- O passo 1 pula organização bloqueada.
+- `internalSetCatalogReleased` libera ou retira a liberação de uma organização específica (forma antiga; liberar tira o bloqueio, retirar não mexe em quem está bloqueada). Mudar a liberação grava a escolha da Loja que valia antes (`setCatalogReleased`). Exceção: organização antiga que DESLIGA o módulo antes do passo 1 e é liberada à mão religa o módulo sem a Loja. Os dados ficam; a Loja se liga em Configurações. Por isso o passo 1 roda junto do deploy.
 - Reparo, fora da sequência: `catalogFlags:internalRequeueOrphanFlags` (responsável e escopo de sinalização aberta).
 - Os backfills trabalham por cursor: com `dryRun` em `false` seguem sozinhos até o fim; cada chamada devolve a página e o cursor. Conferir a contagem antes com a prévia.
 
@@ -482,7 +489,7 @@ O passo 1 roda JUNTO do deploy; os outros, na ordem, depois dele. Todos `interna
 - **Centavos inteiros** para nunca arredondar preço.
 - **Determinismo no servidor**, não no prompt: busca, preenchimento, recomendação e conferência são código.
 - **Cópia local** (em vez de consultar sistema externo a cada turno): ordem estável, sem dependência de rede no atendimento.
-- **Sem gate de plano** no módulo: a liberação é por organização (`released`).
+- **Sem gate de plano** no módulo: a liberação é da plataforma (modo global e exceção por organização).
 - **Serviço e forma de preço são duas marcações independentes** (`itemType`, `priceMode`): há serviço com preço fixo (corte de cabelo) e produto sem preço fixo (móvel planejado). Os dois campos são opcionais e o padrão não é gravado, então nenhum produto muda e não há migração.
 - **`externalCode` não substitui `code`**: `code` segue como chave da reimportação.
 - **Sob consulta grava `priceCents: 0`** (o campo continua obrigatório em todas as leituras), e todo texto ao cliente passa por `priceValueText`/`productPriceText`.
