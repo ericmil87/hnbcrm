@@ -469,6 +469,33 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect((await conversation()).archivedAt).toBe(NOW);
   });
 
+  test("arquivar não é contorno: pessoa assumiu → archive do agente 409, desarquivar 409 e /start com content segue 409", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const { conversationId } = first.json;
+    const archive = (archived: boolean) => call(t, AGENT_KEY, "POST", "/api/v1/conversations/archive", { conversationId, archived });
+    const archivedAt = () => t.run(async (ctx) => ((await ctx.db.get(conversationId)) as any).archivedAt);
+    // Sem pessoa atendendo, o agente arquiva e desarquiva como antes.
+    expect((await archive(true)).status).toBe(200);
+    expect((await archive(false)).status).toBe(200);
+
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+    const refused = await archive(true);
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(refused.json.nextStep).toBeTruthy();
+    expect(await archivedAt()).toBeNull(); // o `t.run` devolve undefined como null
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(409);
+
+    // A pessoa arquivou: o agente também não traz de volta.
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { archivedAt: NOW }));
+    expect((await archive(false)).status).toBe(409);
+    expect(await archivedAt()).toBe(NOW);
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

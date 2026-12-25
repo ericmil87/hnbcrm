@@ -253,6 +253,16 @@ async function assertLeadNotHeldByPerson(
   }
 }
 
+/** Agente não arquiva a conversa que uma pessoa assumiu: ela sairia da fila da pessoa, e a guarda por lead cairia. */
+export async function assertAgentMayArchive(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs) || !isAiPaused(args.conversation.aiPausedUntil)) return;
+  const owner = await personOwningLead(ctx, await getLeadRef(ctx.db, args.conversation.leadId), args.member);
+  if (owner) throw heldByPersonError(owner, "assumiu esta conversa. Ela NÃO foi arquivada");
+}
+
 /** Agente não troca o número nem desarquiva a conversa que uma pessoa assumiu, ou com repasse esperando uma pessoa. */
 export async function assertAgentMayReopen(
   ctx: MutationCtx,
