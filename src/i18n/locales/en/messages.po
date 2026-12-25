@@ -14633,6 +14633,10 @@ msgstr "and {moreOutside} more"
 msgid "E mais {morePrices}."
 msgstr "And {morePrices} more."
 
+#: src/components/landing/manifestoCopy.ts
+msgid "E o código é aberto, então você mesmo confere."
+msgstr "And the code is open, so you can check it yourself."
+
 #: src/components/campaigns/steps/StepReview.tsx
 msgid "É o disparo mais bloqueado pelo WhatsApp e o de maior risco de denúncia. O envio é espalhado em dias, com teto por grupo de origem, e fica registrado na auditoria com os grupos e os filtros usados."
 msgstr "This is the type of broadcast WhatsApp blocks the most, with the highest risk of reports. Sending is spread over several days, with a cap per source group, and is logged in the audit log with the groups and filters used."
@@ -31268,6 +31272,10 @@ msgstr "Admins get an alert (bell and email) when the chosen percentage is reach
 msgid "Os agendamentos ficam guardados, nada é apagado. A agenda volta a mostrar só compromissos e tarefas, e a IA deixa de consultar e marcar horários."
 msgstr "Appointments are kept, nothing is deleted. The calendar goes back to showing only events and tasks, and the AI stops checking and booking times."
 
+#: src/components/landing/manifestoCopy.ts
+msgid "Os atos que só uma pessoa pode confirmar, como retomar uma campanha ou liberar um número que pediu para não ser contatado, são recusados quando vêm de uma chave de agente. A regra não mora no prompt: mora no servidor, e tem teste."
+msgstr "Acts that only a person can confirm, such as resuming a campaign or releasing a number that asked not to be contacted, are refused when they come from an agent key. The rule doesn't live in the prompt: it lives in the server, and it has tests."
+
 #: src/components/notifications/PushActivationCard.tsx
 msgid "Os avisos estão bloqueados neste aparelho"
 msgstr "Alerts are blocked on this device"
@@ -41056,6 +41064,10 @@ msgstr "Bring in contacts and leads from another system via CSV, with column map
 msgid "Traga contatos e leads, com simulação antes e desfazer depois."
 msgstr "Bring in contacts and leads, with a preview before and undo after."
 
+#: src/components/landing/manifestoCopy.ts
+msgid "Traga o seu agente"
+msgstr "Bring your own agent"
+
 #: src/components/onboarding/v2/StepExtras.tsx
 msgid "Transcreve as mensagens de voz dos clientes para a equipe e o Atendente IA lerem. A escolha é por número."
 msgstr "Transcribes customers' voice messages so your team and the AI assistant can read them. Set per number."
@@ -43219,6 +43231,10 @@ msgstr "You changed something in the wizard and haven't created the calendar yet
 #: src/lib/subscriptionManagement.ts
 msgid "Você não concluiu o cadastro do cartão. Nada foi cobrado."
 msgstr "You didn't finish registering the card. Nothing was charged."
+
+#: src/components/landing/manifestoCopy.ts
+msgid "Você não precisa usar a nossa IA. Quem constrói o próprio agente, ou tem uma agência que faz isso, entra pela API REST ou pelo servidor MCP, com uma chave que tem nome, permissões e registro do que faz."
+msgstr "You don't have to use our AI. If you build your own agent, or have an agency that does, it comes in through the REST API or the MCP server, with a key that has a name, permissions, and a record of what it does."
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Você não sabe em que pé está cada lead."
