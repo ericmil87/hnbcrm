@@ -118,7 +118,10 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
     const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
     const re = /Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused \(internal notes still work\)/;
     expect(AGENT_NEXT_STEP.agent_policy).toMatch(re);
-    expect(HANDOFF_NEXT_STEP).toMatch(re);
+    // Lead ou conversa que JÁ é de uma pessoa: mandar avisar o cliente empurraria o agente a escrever por cima dela.
+    expect(HANDOFF_NEXT_STEP).not.toMatch(/tell the customer/i);
+    expect(HANDOFF_NEXT_STEP).toMatch(/crm_request_handoff/);
+    expect(src("prompts.ts")).toMatch(/If NO person holds it and one must take over, tell the customer first/);
     expect(src("index.ts")).toMatch(re);
     expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/tell the customer[\s\S]*BEFORE this call/);
     expect(read("convex/llmsTxt.ts").match(new RegExp(re, "g"))).toHaveLength(2); // REST e MCP

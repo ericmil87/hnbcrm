@@ -32,8 +32,9 @@ export function isRestAgent(
   return agentActorOf(member, apiKeyActsAs);
 }
 
+/** Sem o "avise o cliente antes" dos outros textos de repasse: aqui o cliente já é de uma pessoa, e o agente não escreve. */
 export const HANDOFF_NEXT_STEP =
-  "A person holds this conversation. Do not take it over: leave an internal note (crm_send_message with isInternal: true) or ask for a handoff (POST /api/v1/leads/handoff, crm_request_handoff) and let that person decide. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).";
+  "A person holds this conversation. Do not take it over: leave an internal note (crm_send_message with isInternal: true) or ask for a handoff (POST /api/v1/leads/handoff, crm_request_handoff) and let that person decide.";
 
 function humanOwnsError(
   owner: Doc<"teamMembers"> | null,
