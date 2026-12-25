@@ -26,6 +26,9 @@ import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
 import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { assertHumanActor, type ApiKeyActsAs, type HumanOnlyAct } from "./lib/agentActor";
+import { memberPermissions } from "./lib/apiKeyModel";
+import type { Permissions } from "./lib/permissions";
+import { isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
 import {
   canAccessConversation,
   canSeeConversationId,
@@ -138,6 +141,8 @@ export async function createHandoffCore(
     suggestedActions: string[];
     origin: HandoffOrigin;
     onDuplicate: "skip" | "throw";
+    /** Quem pede é uma pessoa que pode mudar o responsável do lead (`personMayReassign`). */
+    byPersonWhoMayReassign?: boolean;
   }
 ): Promise<Id<"handoffs"> | null> {
   const lead = args.leadId ? await ctx.db.get(args.leadId) : null;
@@ -225,6 +230,7 @@ export async function createHandoffCore(
     summary: args.summary,
     suggestedActions: args.suggestedActions,
     origin: args.origin,
+    ...(lead && args.byPersonWhoMayReassign ? { personRequest: { leadAssignedTo: lead.assignedTo } } : {}),
     status: "pending",
     createdAt: now,
   });
@@ -375,6 +381,21 @@ export async function createHandoffCore(
   }
 
   return handoffId;
+}
+
+/** Pessoa (não agente) com permissão de editar este lead: o repasse dela pode levar o lead a um membro IA. */
+function personMayReassign(
+  lead: Doc<"leads">,
+  member: Doc<"teamMembers">,
+  key: { actsAs?: ApiKeyActsAs; permissions?: Permissions } = {}
+): boolean {
+  if (isRestAgent(member, key.actsAs)) return false;
+  return recordEditVerdict({
+    member,
+    permissions: key.permissions ?? memberPermissions(member),
+    category: "leads",
+    isOwn: isLeadOfMember(lead, member._id),
+  }).ok;
 }
 
 /** Tipo real de quem resolveu o repasse (audit e activity): membro IA nunca aparece como pessoa. */
@@ -773,7 +794,8 @@ async function enrichHandoffs(ctx: QueryCtx, handoffs: Doc<"handoffs">[]) {
   const contactMap = await batchGet(ctx.db, Array.from(leadMap.values()).map((l: any) => l?.contactId));
 
   const enriched = [];
-  for (const handoff of handoffs) {
+  // `personRequest` é interno (decide o aceite do membro IA): não sai na tela nem na REST.
+  for (const { personRequest: _personRequest, ...handoff } of handoffs) {
     const lead = handoff.leadId ? leadMap.get(handoff.leadId) ?? null : null;
     enriched.push({
       ...handoff,
@@ -990,6 +1012,7 @@ export const requestHandoff = mutation({
       suggestedActions: args.suggestedActions,
       origin: "human",
       onDuplicate: "throw",
+      byPersonWhoMayReassign: personMayReassign(lead, userMember),
     });
 
     return handoffId!;
@@ -1260,6 +1283,9 @@ export const internalRequestHandoff = internalMutation({
     suggestedActions: v.array(v.string()),
     teamMemberId: v.id("teamMembers"),
     origin: v.optional(requestableHandoffOriginValidator),
+    /** `actsAs` e permissões efetivas da chave: só o pedido de uma pessoa leva o lead de um colega a um membro IA. */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
+    actorPermissions: v.optional(v.any()),
   },
   returns: v.id("handoffs"),
   handler: async (ctx, args) => {
@@ -1286,6 +1312,12 @@ export const internalRequestHandoff = internalMutation({
       suggestedActions: args.suggestedActions,
       origin: args.origin ?? (teamMember.type === "ai" ? "ai_tool" : "human"),
       onDuplicate: "throw",
+      byPersonWhoMayReassign:
+        scopedLead !== null &&
+        personMayReassign(scopedLead, teamMember, {
+          actsAs: args.apiKeyActsAs,
+          permissions: args.actorPermissions as Permissions | undefined,
+        }),
     });
 
     return handoffId!;
@@ -1319,9 +1351,12 @@ export const internalAcceptHandoff = internalMutation({
 
     assertMayResolveHandoff(handoff, teamMember, args.apiKeyActsAs, "handoff_accept");
     // Aceitar troca o responsável do lead: o membro IA destinatário não o tira de uma pessoa (dois agentes combinados, ou
-    // alguém que assumiu com o repasse aberto). A própria pessoa que repassou o lead dela pode.
+    // alguém que assumiu com o repasse aberto). Pode quando quem repassou foi a própria pessoa do lead, ou uma pessoa com
+    // permissão de mudar o responsável (gestor) e ele não mudou desde o pedido.
     const lead = await getLeadRef(ctx.db, handoff.leadId);
-    if (lead && lead.assignedTo !== handoff.fromMemberId) {
+    const personHandedItOver =
+      handoff.personRequest !== undefined && handoff.personRequest.leadAssignedTo === lead?.assignedTo;
+    if (lead && lead.assignedTo !== handoff.fromMemberId && !personHandedItOver) {
       await assertAgentMayReassignLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
     }
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });

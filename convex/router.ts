@@ -1289,6 +1289,8 @@ http.route({
         summary: body.summary,
         suggestedActions: body.suggestedActions || [],
         teamMemberId: apiKeyRecord.teamMemberId,
+        actorPermissions: apiKeyRecord.permissions,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true, handoffId }, 201);
