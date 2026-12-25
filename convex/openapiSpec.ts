@@ -1807,7 +1807,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
         "operationId": "sendMessage",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
@@ -1883,7 +1883,7 @@ const OPENAPI_BASE = `{
             }
           },
           "409": {
-            "description": "Recusa estruturada: contato sem WhatsApp (code 409, notOnWhatsapp: true; reenvie com notOnWhatsappAck=true após confirmação humana), opt_out (optOut: true), non_customer, human_owns_conversation (ownerMemberId), native_ai_active, window_closed (windowClosedAt) ou idempotency_key_reused",
+            "description": "Recusa estruturada: contato sem WhatsApp (code 409, notOnWhatsapp: true; reenvie com notOnWhatsappAck=true após confirmação humana), opt_out (optOut: true), non_customer, human_owns_conversation (ownerMemberId; handoffPending quando o repasse ainda não foi aceito), native_ai_active, window_closed (windowClosedAt) ou idempotency_key_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -1894,7 +1894,9 @@ const OPENAPI_BASE = `{
                     "notOnWhatsapp": { "type": "boolean", "const": true },
                     "optOut": { "type": "boolean", "const": true },
                     "relation": { "type": "string" },
-                    "ownerMemberId": { "type": "string" },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" },
                     "windowClosedAt": { "type": "integer", "nullable": true }
                   }
                 }

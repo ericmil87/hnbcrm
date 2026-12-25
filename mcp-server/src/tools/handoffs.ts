@@ -9,7 +9,7 @@ export function registerHandoffTools(
 ) {
   server.tool(
     "crm_request_handoff",
-    "Request an AI-to-human handoff for a lead. Used when the AI agent determines a human team member should take over — for example, when a deal reaches negotiation stage or the customer asks for a human. Provide a reason and optional summary of the conversation so far.",
+    "Request an AI-to-human handoff for a lead. Used when the AI agent determines a human team member should take over — for example, when a deal reaches negotiation stage or the customer asks for a human. Provide a reason and optional summary of the conversation so far. While the handoff waits for a person, agent keys cannot write to the customer (409 human_owns_conversation with handoffPending=true): tell the customer you are calling someone BEFORE this call, and use internal notes after it.",
     {
       leadId: z.string().describe("ID of the lead to hand off"),
       reason: z.string().describe("Why the handoff is needed"),

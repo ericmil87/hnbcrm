@@ -100,6 +100,7 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
       expect(toolBlock("handoffs.ts", name), name).toMatch(/act of a person[\s\S]*human_ack_required[\s\S]*ANOTHER member addressed to it/);
     }
     expect(NEXT_STEP_BY_CODE.human_ack_required).toMatch(/accepting or rejecting a handoff/);
+    expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/handoffPending=true/);
   });
 
   test("crm_approve_group_post continua existindo e diz que a chave de IA é recusada; recusar é o caminho", () => {

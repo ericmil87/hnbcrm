@@ -13,6 +13,8 @@
  *   - contato "não é cliente" (`isOffBusiness`) → 409 `non_customer` (agente);
  *   - conversa assumida por humano / repasse aceito (pausa indefinida + lead de um humano) → 409
  *     `human_owns_conversation` com `ownerMemberId` (agente);
+ *   - repasse PENDENTE à espera de uma pessoa (ninguém aceitou ainda) → o mesmo 409 `human_owns_conversation`, com
+ *     `handoffPending: true` e `ownerMemberId` do destinatário ou null (agente);
  *   - Atendente IA nativo respondendo sozinho na conversa (modo `auto`) → 409 `native_ai_active` (agente que NÃO é o
  *     próprio atendente; lead atribuído ao agente da chave já desliga o nativo);
  *   - WhatsApp oficial com a janela de 24 h fechada → 409 `window_closed` (qualquer ator; dica: template). Conversa de
@@ -181,9 +183,36 @@ function assertAgentContactAllowed(conversation: Doc<"conversations">, contact: 
   }
 }
 
+const HANDOFF_PENDING_NEXT_STEP =
+  "A handoff is waiting for a person on this lead. Do not write to the customer: leave an internal note (crm_send_message with isInternal: true) with the context. A person has to accept the handoff (and take over) or reject it (back to the AI); follow it with GET /api/v1/handoffs (crm_list_handoffs).";
+
 /**
- * Guarda de CONTATO do agente para uma conversa recém-criada (1ª mensagem do `/start`): só "não é cliente". As de
- * conversa (assumida por humano, Atendente nativo) não se aplicam a conversa nova.
+ * Repasse pendente: a equipe foi chamada e ninguém aceitou ainda, então não há pausa nem dono no lead. O Atendente
+ * nativo já fica mudo nesse intervalo (`handoff_pendente`, também pelo `handoffState` do LEAD); o agente de fora também.
+ * Repasse dirigido a um membro IA não espera uma pessoa e não barra.
+ */
+async function assertNoHandoffWaitingForPerson(
+  ctx: MutationCtx,
+  lead: Doc<"leads"> | null
+): Promise<void> {
+  const state = lead?.handoffState;
+  if (!state || state.status === "completed") return;
+  const target = state.toMemberId ? await ctx.db.get(state.toMemberId) : null;
+  if (target && isAgentActor({ member: target })) return;
+  throw sendGuardError({
+    status: 409,
+    code: "human_owns_conversation",
+    ownerMemberId: target?._id ?? null,
+    handoffPending: true,
+    error: `Há um repasse pendente neste lead, esperando ${target ? target.name : "uma pessoa da equipe"}. A mensagem NÃO foi enviada: deixe uma nota interna (isInternal: true); agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
+    nextStep: HANDOFF_PENDING_NEXT_STEP,
+  });
+}
+
+/**
+ * Guarda do agente para uma conversa recém-criada (1ª mensagem do `/start`): "não é cliente" e repasse pendente do lead
+ * (que pode já existir, com a conversa antiga em outro número). As de conversa (assumida por humano, Atendente nativo)
+ * não se aplicam a conversa nova.
  */
 export async function assertAgentContactGuard(
   ctx: MutationCtx,
@@ -191,10 +220,12 @@ export async function assertAgentContactGuard(
 ): Promise<void> {
   if (!agentActorOf(args.member, args.apiKeyActsAs) || args.conversation.kind === "group") return;
   assertAgentContactAllowed(args.conversation, await contactOfConversation(ctx, args.conversation));
+  await assertNoHandoffWaitingForPerson(ctx, await getLeadRef(ctx.db, args.conversation.leadId));
 }
 
 /**
- * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", conversa de humano e Atendente nativo ativo.
+ * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", conversa de humano, repasse pendente e Atendente
+ * nativo ativo.
  * Usadas pelo envio REST, pelo `send-template` e pela 1ª mensagem do `/start` numa conversa que já existia.
  */
 export async function assertAgentConversationGuards(
@@ -222,6 +253,8 @@ export async function assertAgentConversationGuards(
     }
   }
 
+  await assertNoHandoffWaitingForPerson(ctx, lead);
+
   // Atendente IA nativo respondendo sozinho aqui (modo automático): dois robôs na mesma conversa. Lead atribuído ao
   // agente da chave já dá `off` em `conversationAiMode`; a chave do PRÓPRIO atendente não é "outro robô".
   const org = await ctx.db.get(conversation.organizationId);
@@ -230,7 +263,10 @@ export async function assertAgentConversationGuards(
       .query("teamMembers")
       .withIndex("by_organization_and_type", (q) => q.eq("organizationId", conversation.organizationId).eq("type", "ai"))
       .take(20);
-    const mode = conversationAiMode({ org, aiMembers, conversation, lead, contact, now });
+    // Aqui só chega repasse dirigido a um membro IA. Ele deixa o nativo mudo, mas não pode baixar esta guarda (handoffPending
+    // não barrou): senão o agente pediria um repasse para si e escreveria no lugar do nativo. Quem recebe aceita antes.
+    const leadForMode = lead ? { ...lead, handoffState: undefined } : lead;
+    const mode = conversationAiMode({ org, aiMembers, conversation, lead: leadForMode, contact, now });
     if (mode === "auto" && pickAttendantFor(aiMembers, conversation, lead)?._id !== member._id) {
       throw sendGuardError({
         status: 409,
@@ -285,7 +321,7 @@ export async function assertRestSendAllowed(
     optOutAcked = true;
   }
 
-  // 2–4. Só agente: "não é cliente", conversa de humano, Atendente nativo ativo.
+  // 2–4. Só agente: "não é cliente", conversa de humano, repasse pendente, Atendente nativo ativo.
   await assertAgentConversationGuards(ctx, { conversation, member, now, apiKeyActsAs: args.apiKeyActsAs });
 
   // 5. WhatsApp oficial com a janela de 24 h fechada (qualquer ator): a Meta recusaria depois (131026).

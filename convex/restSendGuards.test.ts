@@ -14,6 +14,7 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import {
   AGENT_SEND_MAX_PER_MINUTE,
   AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION,
+  assertAgentContactGuard,
   parseSendGuardError,
 } from "./lib/restSendGuard";
 import { convexErrorText, isAgentActor, parseHumanOnlyError } from "./lib/agentActor";
@@ -638,6 +639,93 @@ async function post(t: TestConvex<typeof schema>, key: string, path: string, bod
   });
   return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, any> };
 }
+
+describe("repasse PENDENTE segura o envio do agente (ninguém aceitou ainda)", () => {
+  test("agente pede repasse e tenta escrever: 409 human_owns_conversation com handoffPending; nota interna e pessoa passam", async () => {
+    const t = setup();
+    const s = await seed(t);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Vou chamar alguém da equipe" })).status).toBe(201);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "Davi Moreira pediu desconto" });
+    expect(asked.status).toBe(201);
+    // O repasse pendente não pausa a conversa nem atribui o lead.
+    const state = await t.run(async (ctx) => ({ conv: await ctx.db.get(s.conversationId), lead: await ctx.db.get(s.leadId) }));
+    expect(state.conv?.aiPausedUntil).toBeUndefined();
+    expect(state.lead?.assignedTo).toBeUndefined();
+
+    const a = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Enquanto isso..." });
+    expect(a.status).toBe(409);
+    expect(a.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: null, handoffPending: true });
+    expect(a.json.error).toMatch(/repasse pendente/);
+    expect(a.json.nextStep).toMatch(/isInternal: true/);
+    expect(await outbound(t, s.conversationId)).toHaveLength(1);
+
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "contexto", isInternal: true })).status).toBe(201);
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi, sou a Ana" })).status).toBe(201);
+  });
+
+  test("repasse dirigido a uma pessoa: ownerMemberId = ela; a chave de pessoa com actsAs agent também para; a recusa da pessoa libera", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await addAgentKeyOfAna(t, s);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.humanId });
+    for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+      const r = await send(t, key, { conversationId: s.conversationId, content: "Oi" });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId, handoffPending: true });
+      expect(r.json.error).toMatch(/esperando Ana/);
+    }
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Voltei" })).status).toBe(201);
+  });
+
+  test("repasse dirigido a um membro IA não espera pessoa: não barra", async () => {
+    const t = setup();
+    const s = await seed(t);
+    expect((await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId })).status).toBe(201);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+
+  test("repasse pedido pelo agente não baixa a guarda do Atendente nativo (aberto ou para ele mesmo)", async () => {
+    for (const toSelf of [false, true]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        const org = (await ctx.db.get(s.organizationId))!;
+        const ack = { acceptedAt: now, acceptedBy: s.humanId };
+        await ctx.db.patch(s.organizationId, {
+          settings: { ...org.settings, aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: ack, bridgeAiAck: ack } } as any,
+        });
+        await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Atendente", role: "ai", type: "ai", status: "active",
+          agentProfile: { kind: "attendant", mode: "autopilot" }, createdAt: now, updatedAt: now,
+        } as any);
+      });
+      expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "1" })).json.code).toBe("native_ai_active");
+      await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", ...(toSelf ? { toMemberId: s.aiId } : {}) });
+      const r = await send(t, AI_KEY, { conversationId: s.conversationId, content: "2" });
+      expect(r.status).toBe(409);
+      // handoffPending no aberto; no dirigido a ele mesmo segue a guarda do nativo.
+      expect(r.json.code).toBe(toSelf ? "native_ai_active" : "human_owns_conversation");
+      expect(await outbound(t, s.conversationId)).toHaveLength(0);
+    }
+  });
+
+  test("guarda do /start em conversa nova: o repasse pendente do lead também vale", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    await expect(
+      t.run(async (ctx) => {
+        const now = Date.now();
+        const id = await ctx.db.insert("conversations", {
+          organizationId: s.organizationId, leadId: s.leadId, channel: "whatsapp", status: "active", messageCount: 0, createdAt: now, updatedAt: now,
+        });
+        await assertAgentContactGuard(ctx as any, { conversation: (await ctx.db.get(id))!, member: (await ctx.db.get(s.aiId))! });
+      })
+    ).rejects.toThrow(/handoffPending/);
+  });
+});
 
 const ANA_AGENT_KEY = "hnb_test_rest_send_ana_agent_7";
 async function addAgentKeyOfAna(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; humanId: Id<"teamMembers"> }) {
