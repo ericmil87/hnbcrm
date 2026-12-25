@@ -764,6 +764,7 @@ describe("aceitar/recusar repasse pela REST é ato de pessoa", () => {
         expect(r.status, `${to} ${key}`).toBe(403);
         expect(r.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
         expect(r.json.error).toMatch(/^Somente uma pessoa pode/);
+        expect(r.json.error).toMatch(/em Requer atenção\.$/); // o nome da tela (VOCAB.attention em src/lib/vocab.ts)
       }
       const after = await trail(t, s, asked.json.handoffId);
       expect(after.handoff?.status).toBe("pending");

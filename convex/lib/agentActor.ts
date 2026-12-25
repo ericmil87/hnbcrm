@@ -72,9 +72,9 @@ const HUMAN_ONLY_MESSAGES: Record<HumanOnlyAct, string> = {
   group_post_edit_active:
     "Somente uma pessoa pode mudar grupos, agenda ou conteúdo de uma publicação ATIVA — a IA e chaves de API que agem como agente não podem (renomear continua liberado). Peça a uma pessoa da equipe, ou pause a publicação e deixe a mudança pronta para alguém reativar.",
   handoff_accept:
-    "Somente uma pessoa pode aceitar este repasse (aceitar é assumir a conversa) — a IA e chaves de API que agem como agente só aceitam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe aceitar em Repasses.",
+    "Somente uma pessoa pode aceitar este repasse (aceitar é assumir a conversa) — a IA e chaves de API que agem como agente só aceitam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe aceitar em Requer atenção.",
   handoff_reject:
-    "Somente uma pessoa pode recusar este repasse (recusar é devolver a conversa à IA) — a IA e chaves de API que agem como agente só recusam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe decidir em Repasses.",
+    "Somente uma pessoa pode recusar este repasse (recusar é devolver a conversa à IA) — a IA e chaves de API que agem como agente só recusam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe decidir em Requer atenção.",
 };
 
 export function humanOnlyMessage(act: HumanOnlyAct): string {
