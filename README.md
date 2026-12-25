@@ -5,26 +5,38 @@
 <h1 align="center">HNBCRM</h1>
 
 <p align="center">
-  <strong>The CRM where humans and AI agents work together.</strong>
+  <strong>Open-source CRM (MIT) with WhatsApp, a sales funnel and handoffs, where AI agents work on the same team as people.</strong>
 </p>
 
 <p align="center">
   <a href="https://github.com/ericmil87/hnbcrm/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/ericmil87/hnbcrm/actions/workflows/ci.yml/badge.svg" /></a>
-  <img alt="Version" src="https://img.shields.io/badge/version-0.68.0-brand" />
+  <img alt="Version" src="https://img.shields.io/github/package-json/v/ericmil87/hnbcrm?label=version" />
   <img alt="License" src="https://img.shields.io/badge/license-MIT-green" />
-  <img alt="TypeScript" src="https://img.shields.io/badge/TypeScript-5.7-blue" />
-  <img alt="React" src="https://img.shields.io/badge/React-19-61DAFB" />
+  <img alt="126 tools over MCP" src="https://img.shields.io/badge/MCP%20tools-126-blue" />
+</p>
+
+<p align="center">
+  <a href="README.pt-BR.md">Português</a> · <a href="https://hnbcrm.com">hnbcrm.com</a> · <a href="https://hnbcrm.com/manifesto">Manifesto</a> · <a href="https://hnbcrm.com/llms.txt">llms.txt</a>
 </p>
 
 ---
 
-HNBCRM (Humans & Bots CRM) is a multi-tenant CRM built for teams that combine human agents and AI bots. Leads, conversations, and handoffs flow seamlessly between people and machines through a shared pipeline, unified inbox, and real-time collaboration tools.
+HNBCRM (Humans & Bots CRM) is an open-source, multi-tenant CRM for teams that mix people and AI agents, built around WhatsApp. Leads, conversations and handoffs live in one pipeline and one inbox, in real time. A number connects through our own bridge (QR code) or the official Meta Cloud API. **Not through Evolution API (yet).**
 
-<!-- TODO: Add screenshot or demo GIF here -->
+An AI agent — the built-in attendant, or one you bring through the REST API or the MCP server — comes in through the same permissioned door as a team member: a name, a role, scoped permissions and an audit trail. Acts that only a person can confirm (resuming a campaign, releasing a number that asked not to be contacted) are refused to agent keys.
+
+**Try it:** [hnbcrm.com](https://hnbcrm.com) (30-day trial; what each plan includes is on [hnbcrm.com/precos](https://hnbcrm.com/precos)), or run it yourself from this repository.
+
+**Who it is for:** people who build and deploy agents for customer service and sales (agencies, freelancers, implementers), and the small businesses they serve. The interface is in Portuguese, Spanish and English; WhatsApp is the main channel.
+
+<p align="center">
+  <img src="public/screenshots/funil-wide.png" alt="Sales funnel (kanban) in HNBCRM, with fictional leads" width="49%" />
+  <img src="public/screenshots/atendimento-wide.png" alt="Inbox in HNBCRM: the AI attendant answering a customer, with fictional data" width="49%" />
+</p>
 
 ## Features
 
-- **AI-Human Collaboration** — Human team members and AI bots are equal participants with shared context
+- **People and AI on one team** — Human members and AI members (the built-in attendant, or agents you bring) share the same pipeline, inbox and permissions. An AI member has a name, a role, scoped permissions and an audit trail
 - **AI Copilot** — In-app assistant (opt-in per org) that reads and edits the CRM as the logged-in user (their RBAC), with streaming chat, tool use, and two-phase confirmation for destructive actions, and a floating button you can drag (and that remembers its position) so it never covers the composer
 - **AI WhatsApp Attendant** — Virtual attendant that drafts replies to customers (suggest mode with human review by default; autopilot gated behind acceptance metrics), with per-record scoping, LGPD disclosure, deterministic human-handoff keywords, configurable pipeline rules and an anti-bot guardrail (stops replying to auto-responders, newsletters or other AI assistants, opens a handoff for a human to verify and tags the lead — on by default)
 - **Anti-ban Send Queue** — Two-level pacing per conversation (Meta pair rate) and per phone number, humanized typing simulation on unofficial channels, official 4^X retry backoff, and automatic channel freeze on quality flags
@@ -56,24 +68,25 @@ HNBCRM (Humans & Bots CRM) is a multi-tenant CRM built for teams that combine hu
 | Styling | [TailwindCSS](https://tailwindcss.com) (dark theme, mobile-first) |
 | Routing | [react-router v7](https://reactrouter.com) |
 | Backend | [Convex](https://convex.dev) (real-time queries, mutations, actions, HTTP endpoints) |
-| Auth | [@convex-dev/auth](https://auth.convex.dev) (Email/Password + Anonymous) |
+| Auth | [@convex-dev/auth](https://auth.convex.dev) (email + password; no anonymous accounts) |
 | Drag & Drop | [@dnd-kit](https://dndkit.com) |
 | Icons | [Lucide React](https://lucide.dev) |
 
-## Quick Start
+## Quick Start (development)
 
-**Prerequisites:** Node.js 18+
+**Prerequisites:** Node.js 24 (see `.nvmrc`) and npm.
 
 ```bash
 git clone https://github.com/ericmil87/hnbcrm.git
 cd hnbcrm
-npm install
-npm run dev
+nvm use                        # Node 24
+npm ci
+npm ci --prefix mcp-server     # the tests and type checks import mcp-server/src
 ```
 
-Open [http://localhost:5173](http://localhost:5173). The app starts with an anonymous sign-in option for quick exploration.
+You do not need a Convex deployment to run the type checks or a single test file: `npx tsc -p convex` and `npx vitest run <file>` work on a clone. To run the whole app, `npm run dev` starts Vite and a Convex **development** deployment; sign-in needs the Convex Auth keys (`JWT_PRIVATE_KEY`, `JWKS`, `SITE_URL`) set on that deployment (see [docs/architecture/backend-core.md](docs/architecture/backend-core.md)). We do not have a tested step-by-step for that part yet.
 
-To populate the DEV database with sample data, run the internal mutation from the CLI: `npx convex run seed:seedMockData '{"organizationId":"<id>"}'`. It is an `internalMutation` on purpose and can never be called from a client.
+To populate the development database with sample data, run the internal mutation from the CLI: `npx convex run seed:seedMockData '{"organizationId":"<id>"}'` (it is an `internalMutation` on purpose and can never be called from a client).
 
 ## Development
 
@@ -83,8 +96,8 @@ To populate the DEV database with sample data, run the internal mutation from th
 | `npm run dev:frontend` | Start only the Vite dev server |
 | `npm run dev:backend` | Start only the Convex dev server |
 | `npm run build` | Production build (Vite) |
-| `npm run test` | Test suite (vitest + convex-test, ~2.4k tests) |
-| `npm run lint` | Full check: TypeScript + Convex push to the **dev** deployment + Vite build |
+| `npm run test` | Test suite (vitest + convex-test; about 17,000 tests, several minutes). While developing run only the files you touched: `npx vitest run path/to/file.test.ts` |
+| `npm run lint` | Full check **for maintainers**: 3× `tsc` + `convex dev --once` (pushes to your Convex **dev** deployment) + Vite build. Without a deployment, run only the type checks: `npx tsc -p convex && npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json` |
 
 ## Project Structure
 
@@ -123,35 +136,7 @@ public/             Logo assets
 
 ### Working with Claude Code
 
-The repo is set up so that each agent only pays for the context it needs. The root `CLAUDE.md` is short (stack, commands, dev × prod, invariants); everything else loads on demand: `convex/CLAUDE.md` and `src/CLAUDE.md` when files in those folders are touched, `.claude/rules/*.md` by path glob, and `docs/architecture/<area>.md` holds the decisions and measured gotchas to read before changing an area. `scripts/claude/check-no-loss.mjs` (run in CI) guarantees nothing from that documentation disappears. See [CONTRIBUTING.md](CONTRIBUTING.md).
-
-**Orchestrate with Fable, delegate to Opus/Sonnet.** The main session runs on Fable (the default model in `~/.claude/settings.json`) and acts as the orchestrator: it holds the conversation with you, reads the plan, splits the work, reviews what comes back and keeps the summary. Delegate anything that is well-specified or read-heavy so the orchestrator's context stays small:
-
-| Task | Delegate to | Why |
-|---|---|---|
-| Find where something lives, sweep many files | built-in `Explore` (Sonnet) | read-only, skips `CLAUDE.md`, returns only the conclusion |
-| Design an implementation strategy | built-in `Plan` (Opus) | read-only, returns the plan and critical files |
-| Research docs, libraries, vendors, best practices | `scout` (web) or `claude-code-guide` (Claude Code itself) | reports with sources, no repo context needed |
-| Implement a UI change under `src/` | `frontend-specialist` (Sonnet) | gets `.claude/rules/frontend.md` + `src/CLAUDE.md` automatically, nothing else |
-| Implement a backend change under `convex/` | `convex-backend` (Sonnet) | gets the Convex rules, backend invariants and the area rule (bridge, AI, tests) by path |
-| Review a diff or a branch before merge | `reviewer` (Opus, read-only) | preloads the review checklist; findings ranked, never edits |
-| Mechanical multi-file edits, scripts, cleanups | `general-purpose` with `model: sonnet` | cheap, gets the full `CLAUDE.md` |
-| Risky or long experiments (upgrades, migrations) | any agent with `isolation: worktree` | works on its own checkout and branch; nothing touches `main` |
-
-Rules of thumb that make this cheap and safe:
-
-- **One brief per agent, written for a peer**: goal, what is already ruled out, the files and docs to read, the explicit scope, and what to report back. The agent sees nothing else.
-- **Fan out independent work in one message** (several `Agent` calls at once); keep dependent work sequential. Keep the orchestrator out of the file dumps — ask agents for conclusions, not contents.
-- **Review before merge, always**: the implementer and the reviewer are different agents (Sonnet writes, Opus reads). The reviewer caught two real bugs in the first script written this way.
-- **Rules only load through Read/Edit**: an agent that `cat`s a file via Bash gets no path rules. Implementers should open files with the Read tool.
-- **Nobody runs deployments**: `npx convex dev`, `deploy`, `--prod` are for the human. Agents typecheck (`npx tsc -p convex`, `npx tsc -p tsconfig.app.json`) and run `npx vitest run <file>`. `/convex-ops` is the runbook when you do need an operation, `/release` when shipping a version.
-- **Measure**: `/context` shows what is loaded; a headless `claude -p "ok" --output-format json` prints the exact token count of the initial context (≈36k today, was ≈103k before this layout).
-
-**Frontend work.** Say what the user should see, in PT-BR, and where (`/app/<route>`). The frontend agent reuses `src/components/ui/` primitives, keeps the URL as the source of truth for deep links, gates UI with `usePermissions`/`PermissionGate`, and puts pure logic in `src/lib/*.ts` with a vitest next to it. `STYLE_GUIDE.md` is the full design system when a token or component detail is missing from the rule.
-
-**Backend work.** Point the agent at the area file in `docs/architecture/` and the single port it must extend (`moveLeadToStageCore`, `createHandoffCore`, `sendTransactionalEmail`, `scheduleWebhookEvent`, `convex/lib/phone.ts`…). Every public function starts with `requireAuth`/`requirePermission`, every change is additive to the schema, every ops function is `internal*` with `dryRun` and a cursor. Tests are convex-test (`convex/*.test.ts`); build-guard tests exist on purpose and must not be deleted.
-
-**Keeping it this way.** A new feature adds one paragraph to `docs/architecture/<area>.md`, at most a few bullets to `.claude/rules/<area>.md`, a PT-BR entry to `CHANGELOG.md`, and zero lines to the root `CLAUDE.md`. The no-loss guard fails CI if documentation goes missing.
+The repository is set up so that each coding agent only loads the context it needs. See [docs/WORKING-WITH-CLAUDE-CODE.md](docs/WORKING-WITH-CLAUDE-CODE.md) and [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## API & Integrations
 
@@ -164,6 +149,17 @@ Rules of thumb that make this cheap and safe:
 **Webhooks** — HMAC-SHA256 signed webhook events for lead, conversation, and handoff state changes.
 
 **llms.txt** — AI-readable documentation at [hnbcrm.com/llms.txt](https://hnbcrm.com/llms.txt) (summary) and [hnbcrm.com/llms-full.txt](https://hnbcrm.com/llms-full.txt) (full reference) for LLM-powered tools and agents; the OpenAPI spec is also at [hnbcrm.com/openapi.json](https://hnbcrm.com/openapi.json). `vercel.json` proxies these paths to the production backend, which generates them.
+
+## For people who build agents
+
+You do not have to use the built-in attendant. Any agent that speaks MCP or HTTP can work inside an HNBCRM organization:
+
+- **MCP:** `npx hnbcrm-mcp` — 126 tools, 5 resources, 3 prompts ([setup](mcp-server/README.md)). Listed in the official MCP Registry as `io.github.ericmil87/hnbcrm`. Set `HNBCRM_API_URL` to your deployment's **`.convex.site`** URL (`.convex.cloud` returns 404).
+- **REST:** `/api/v1/*` with an `X-API-Key`; OpenAPI at [hnbcrm.com/openapi.json](https://hnbcrm.com/openapi.json); the full reference an LLM can read at [hnbcrm.com/llms-full.txt](https://hnbcrm.com/llms-full.txt).
+- **Agent Skill:** [`.claude/skills/hnbcrm/`](.claude/skills/hnbcrm/SKILL.md), a portable skill (AgentSkills.io) that teaches an agent the workflows.
+- **Who am I?** `crm_whoami` / `GET /api/v1/me` tells the agent its member, permissions and whether its key acts as `agent` or `person`.
+- **Channels:** a WhatsApp number connects through our bridge (QR) or the official Meta Cloud API. An agent key cannot register an inbound WhatsApp, Instagram or Messenger message (`403` on `/conversations/receive`), and the `message.received` webhook does not carry the text: fetch the message by REST.
+- **Refusals are machine-readable:** the guards answer with a `code` (for example `human_ack_required`), and the MCP tools add a `nextStep` for the common ones.
 
 ## Email Setup (Resend)
 
@@ -249,9 +245,9 @@ Local `npx convex dev` always targets the dev deployment. See `docs/OPS-SEPARAR-
 
 See [Convex Hosting & Deployment](https://docs.convex.dev/production/) for details.
 
-## UI Language
+## Language
 
-The interface is in **Portuguese (PT-BR)**. English localization is planned.
+The app, the public site and the e-mails are available in Portuguese (BR, the source language), Spanish and English; the platform admin area and the public form pages are Portuguese only. Identifiers and the public docs are in English; code comments and internal docs are mostly in Portuguese, and the [CHANGELOG.md](CHANGELOG.md) is in Portuguese. Contributions in either language are fine. Translations by a native speaker are welcome.
 
 ## Contributing
 
