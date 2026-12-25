@@ -27,6 +27,7 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { AGENT_NEXT_STEP } from "./agentNextStep";
 import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
@@ -351,6 +352,8 @@ export async function assertRestSendAllowed(
         status: 409,
         code: "opt_out",
         optOut: true,
+        // "Nunca contorne" é só para o agente: a pessoa pode repetir com `optOutAck`.
+        ...(agent ? { nextStep: AGENT_NEXT_STEP.opt_out } : {}),
         error: agent
           ? "Este número pediu para não receber mensagens e não escreveu desde então. A mensagem NÃO foi enviada: só uma pessoa da equipe pode decidir enviar mesmo assim (a IA e chaves de API que agem como agente não podem dar esse aceite)."
           : "Este número pediu para não receber mensagens e não escreveu desde então. Confirme que quer continuar mesmo assim (optOutAck: true).",

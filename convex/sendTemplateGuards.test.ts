@@ -196,6 +196,18 @@ describe("send-template: guardas de agente e teto (as mesmas do /conversations/s
     await cancelPendingJobs(t);
   });
 
+  test("opt-out: nextStep só para o agente", async () => {
+    for (const memberType of ["human", "ai"] as const) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t, { memberType });
+      await optOut(t, s.organizationId);
+      const res = await post(t, base(s.conversationId));
+      expect(res.status).toBe(409);
+      expect("nextStep" in res.json, memberType).toBe(memberType === "ai");
+      await cancelPendingJobs(t);
+    }
+  });
+
   test("chave de membro IA: teto estourado → 429 send_cap com Retry-After", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { memberType: "ai" });

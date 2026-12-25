@@ -401,6 +401,21 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect((await conversation()).archivedAt).toBeUndefined();
   });
 
+  test("opt-out: nextStep (\"nunca contorne\") só para o agente; a chave de pessoa pode dar o aceite e não recebe", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: NOW }));
+    const start = () => call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" });
+    const person = await start();
+    expect(person.status).toBe(409);
+    expect(person.json).toMatchObject({ optOut: true });
+    expect(person.json).not.toHaveProperty("nextStep");
+    await asAi(t, s);
+    const agent = await start();
+    expect(agent.status).toBe(409);
+    expect(agent.json.nextStep).toMatch(/never override it on your own/);
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

@@ -176,7 +176,9 @@ describe("opt-out do destinatário (igual ao /start)", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: Date.now() });
     });
-    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(409);
+    const refused = await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" });
+    expect(refused.status).toBe(409);
+    expect(refused.json).not.toHaveProperty("nextStep"); // "nunca contorne" é para agente; pessoa pode dar o aceite
     const ok = await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi", optOutAck: true });
     expect(ok.status).toBe(201);
     const audit = await t.run(async (ctx) =>
