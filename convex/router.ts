@@ -2579,8 +2579,8 @@ http.route({
 
       return jsonResponse({ success: true });
     } catch (error) {
-      const humanOnly = humanOnlyResponse(error);
-      if (humanOnly) return humanOnly;
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),

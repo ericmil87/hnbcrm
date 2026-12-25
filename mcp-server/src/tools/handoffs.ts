@@ -69,7 +69,7 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_accept_handoff",
-    "Accept a pending handoff request, taking ownership of the lead. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member). Optionally add notes about the acceptance.",
+    "Accept a pending handoff request, taking ownership of the lead. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member). Even then, accepting is refused (409 human_owns_conversation) while the lead belongs to a person other than the one who requested the handoff. Optionally add notes about the acceptance.",
     {
       handoffId: z.string().describe("ID of the handoff to accept"),
       notes: z.string().optional().describe("Notes about accepting the handoff"),

@@ -2004,7 +2004,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Handoffs"],
         "summary": "Aceitar handoff",
-        "description": "Aceita uma solicitação de handoff pendente. Ato de pessoa: chave agente (membro de IA ou chave de pessoa que age como agente) = 403 code human_ack_required, humanRequired true. Exceção: a chave de um membro de IA aceita o handoff que outro membro dirigiu a ele (toMemberId). Requer permissão inbox: reply na chave de API.",
+        "description": "Aceita uma solicitação de handoff pendente. Ato de pessoa: chave agente (membro de IA ou chave de pessoa que age como agente) = 403 code human_ack_required, humanRequired true. Exceção: a chave de um membro de IA aceita o handoff que outro membro dirigiu a ele (toMemberId). Mesmo assim, 409 code human_owns_conversation (ownerMemberId, nextStep) quando o lead está com uma pessoa que não é quem pediu o handoff. Requer permissão inbox: reply na chave de API.",
         "operationId": "acceptHandoff",
         "requestBody": {
           "required": true,
@@ -2026,6 +2026,22 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "Lead com outra pessoa e chave agente: human_owns_conversation (ownerMemberId, nextStep). Nada muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "const": "human_owns_conversation" },
+                    "ownerMemberId": { "type": "string" },
+                    "nextStep": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }

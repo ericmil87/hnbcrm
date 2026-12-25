@@ -880,7 +880,7 @@ List pending handoffs (shortcut for status=pending).
 **Response:** \`{ handoffs: [...] }\`
 
 #### POST /api/v1/handoffs/accept
-Accept a handoff (take over the conversation). An act of a person: an agent key (every AI member key, and human keys created as agent) gets **403** \`{ code: "human_ack_required", humanRequired: true }\`. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (\`toMemberId\` = the AI member).
+Accept a handoff (take over the conversation). An act of a person: an agent key (every AI member key, and human keys created as agent) gets **403** \`{ code: "human_ack_required", humanRequired: true }\`. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (\`toMemberId\` = the AI member). Even then, accepting is refused (409 human_owns_conversation) while the lead belongs to a person other than the one who requested the handoff.
 
 **Body:** handoffId (required), notes (optional)
 

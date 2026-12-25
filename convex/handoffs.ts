@@ -24,6 +24,7 @@ import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
+import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { assertHumanActor, type ApiKeyActsAs, type HumanOnlyAct } from "./lib/agentActor";
 import {
   canAccessConversation,
@@ -1310,6 +1311,12 @@ export const internalAcceptHandoff = internalMutation({
     }
 
     assertMayResolveHandoff(handoff, teamMember, args.apiKeyActsAs, "handoff_accept");
+    // Aceitar troca o responsável do lead: o membro IA destinatário não o tira de uma pessoa (dois agentes combinados, ou
+    // alguém que assumiu com o repasse aberto). A própria pessoa que repassou o lead dela pode.
+    const lead = await getLeadRef(ctx.db, handoff.leadId);
+    if (lead && lead.assignedTo !== handoff.fromMemberId) {
+      await assertAgentMayReassignLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
+    }
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 
     return null;

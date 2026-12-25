@@ -867,3 +867,51 @@ describe("contorno 1: agente não tira de uma pessoa o lead dela (/leads/assign)
     }
   });
 });
+
+describe("contorno 2: repasse + aceite não tira a conversa de uma pessoa", () => {
+  async function assumed(t: TestConvex<typeof schema>, s: { conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+    });
+  }
+  const code = async (t: TestConvex<typeof schema>, conversationId: Id<"conversations">) =>
+    (await send(t, AI_KEY, { conversationId, content: "Oi" })).json.code;
+
+  test("send 409 → handoff 201 → accept 403 → send continua 409; o lead segue com a pessoa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumed(t, s);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect(asked.status).toBe(201);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId })).status).toBe(403);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await t.run(async (ctx) => ctx.db.get(s.leadId)))?.assignedTo).toBe(s.humanId);
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+  });
+
+  test("dois agentes combinados: o destinatário IA não aceita lead de pessoa (409); se a pessoa repassa o dela, aceita", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumed(t, s);
+    await t.run(async (ctx) => {
+      const otherAi = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Outra IA", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId: s.organizationId, teamMemberId: otherAi, name: "b", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+    });
+    const byAi = await post(t, AI_KEY_2, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId });
+    const refused = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: byAi.json.handoffId });
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
+    expect(refused.json.nextStep).toBeTruthy();
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: byAi.json.handoffId })).status).toBe(200);
+
+    const byAna = await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
+    expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: byAna.json.handoffId })).status).toBe(200);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+});
