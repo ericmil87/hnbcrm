@@ -1257,10 +1257,13 @@ http.route({
         assignedTo: body.assignedTo ? (body.assignedTo as Id<"teamMembers">) : undefined,
         teamMemberId: apiKeyRecord.teamMemberId,
         actorPermissions: apiKeyRecord.permissions,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),

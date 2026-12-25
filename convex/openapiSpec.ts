@@ -305,7 +305,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Atribuir lead",
-        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
+        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos. Chave agente (membro de IA ou chave de pessoa que age como agente) não muda nem tira o responsável de um lead que está com outra pessoa: 409 code human_owns_conversation com ownerMemberId e nextStep; lead sem responsável, de membro de IA ou do próprio membro da chave continua liberado.",
         "operationId": "assignLead",
         "requestBody": {
           "required": true,
@@ -327,6 +327,22 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "Lead com outra pessoa e chave agente: human_owns_conversation (ownerMemberId, nextStep). Nada muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "const": "human_owns_conversation" },
+                    "ownerMemberId": { "type": "string" },
+                    "nextStep": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }

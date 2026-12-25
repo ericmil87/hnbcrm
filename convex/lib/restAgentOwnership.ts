@@ -8,6 +8,8 @@
  *    pausa feita por pessoa (ou por caminho que não registra quem pausou), recusa.
  *  - Assumir: recusa quando a conversa tem como responsável outra pessoa, ou quando o lead está com uma pessoa e a
  *    conversa está pausada (o "Assumir" do humano / repasse aceito).
+ *  - Reatribuir o lead (`POST /leads/assign`): recusa quando o responsável é outra pessoa, para quem quer que vá. Sem
+ *    isto o agente tirava o lead da pessoa e a guarda de envio (pausa + lead de uma pessoa) deixava de valer.
  *
  * A recusa usa o MESMO corpo da guarda de envio da frente J (409 `human_owns_conversation` com `ownerMemberId`,
  * transportado com `SEND_GUARD_PREFIX`), então a REST responde pelo mesmo `sendGuardResponse` e o MCP dá o mesmo
@@ -32,8 +34,11 @@ export function isRestAgent(
 export const HANDOFF_NEXT_STEP =
   "A person holds this conversation. Do not take it over: leave an internal note (crm_send_message with isInternal: true) or ask for a handoff (POST /api/v1/leads/handoff, crm_request_handoff) and let that person decide.";
 
-function humanOwnsError(owner: Doc<"teamMembers"> | null, tail: string): ConvexError<string> {
-  const who = owner ? `${owner.name} assumiu esta conversa.` : "Uma pessoa da equipe pausou a IA desta conversa.";
+function humanOwnsError(
+  owner: Doc<"teamMembers"> | null,
+  tail: string,
+  who = owner ? `${owner.name} assumiu esta conversa.` : "Uma pessoa da equipe pausou a IA desta conversa."
+): ConvexError<string> {
   const body = {
     status: 409,
     code: "human_owns_conversation",
@@ -91,4 +96,20 @@ export async function assertAgentMayAssume(
     const leadOwner = await humanMember(ctx, conversation.organizationId, lead?.assignedTo, actor._id);
     if (leadOwner) throw humanOwnsError(leadOwner, tail);
   }
+}
+
+/**
+ * Agente mudando (ou tirando) o responsável do lead: nunca quando ele é de outra pessoa, com ou sem a IA pausada. Lead
+ * sem dono, de um membro IA, do próprio ator ou de quem já saiu da equipe continua livre.
+ */
+export async function assertAgentMayReassignLead(
+  ctx: MutationCtx,
+  actor: Doc<"teamMembers">,
+  lead: Doc<"leads">,
+  agent: boolean
+): Promise<void> {
+  if (!agent) return;
+  const owner = await humanMember(ctx, lead.organizationId, lead.assignedTo, actor._id);
+  if (!owner || owner.removedAt !== undefined) return;
+  throw humanOwnsError(owner, "O responsável NÃO foi alterado.", `Este lead está com ${owner.name}.`);
 }

@@ -794,3 +794,76 @@ describe("aceitar/recusar repasse pela REST é ato de pessoa", () => {
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
   });
 });
+
+describe("contorno 1: agente não tira de uma pessoa o lead dela (/leads/assign)", () => {
+  /** O mesmo estado do "Assumir conversa" do app. */
+  async function assumedByAna(t: TestConvex<typeof schema>, s: { conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+    });
+  }
+  const ownerOf = (t: TestConvex<typeof schema>, leadId: Id<"leads">) => t.run(async (ctx) => (await ctx.db.get(leadId))?.assignedTo);
+
+  test("send 409 → assign para si 409 → send continua 409; nem para outro membro nem sem responsável", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumedByAna(t, s);
+    const biaId = await t.run(async (ctx) =>
+      ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Bia", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any)
+    );
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "1" })).json.code).toBe("human_owns_conversation");
+    for (const assignedTo of [s.aiId, biaId, undefined]) {
+      const r = await post(t, AI_KEY, "/api/v1/leads/assign", { leadId: s.leadId, ...(assignedTo ? { assignedTo } : {}) });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
+      expect(r.json.nextStep).toMatch(/leads\/handoff/);
+      expect(await ownerOf(t, s.leadId)).toBe(s.humanId);
+    }
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "2" })).json.code).toBe("human_owns_conversation");
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+  });
+
+  test("lead de pessoa sem a IA pausada também não sai dela; chave de pessoa que age como agente cai na mesma regra", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await addAgentKeyOfAna(t, s);
+    const biaId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Bia", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.patch(s.leadId, { assignedTo: id });
+      return id;
+    });
+    for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+      const r = await post(t, key, "/api/v1/leads/assign", { leadId: s.leadId, assignedTo: s.aiId });
+      expect(r.status).toBe(409);
+      expect(r.json.ownerMemberId).toBe(biaId);
+    }
+    expect(await ownerOf(t, s.leadId)).toBe(biaId);
+  });
+
+  test("continua valendo: pessoa reatribui; agente atribui lead sem dono, o dele, o de outra IA e o de quem saiu da equipe", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const assign = async (key: string, assignedTo: Id<"teamMembers">) =>
+      (await post(t, key, "/api/v1/leads/assign", { leadId: s.leadId, assignedTo })).status;
+    expect(await assign(AI_KEY, s.aiId)).toBe(200); // sem dono
+    expect(await assign(AI_KEY, s.humanId)).toBe(200); // era dele, passa para uma pessoa
+    expect(await assign(AI_KEY, s.humanId)).toBe(200); // mesmo dono: não muda nada
+    expect(await assign(HUMAN_KEY, s.aiId)).toBe(200); // pessoa reatribui
+    const [otherAi, gone] = await t.run(async (ctx) => {
+      const base = { organizationId: s.organizationId, status: "active", createdAt: NOW, updatedAt: NOW };
+      return [
+        await ctx.db.insert("teamMembers", { ...base, name: "Outra IA", role: "ai", type: "ai" } as any),
+        await ctx.db.insert("teamMembers", { ...base, name: "Saiu", role: "agent", type: "human", removedAt: NOW } as any),
+      ];
+    });
+    for (const owner of [otherAi, gone]) {
+      await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: owner }));
+      expect(await assign(AI_KEY, s.aiId)).toBe(200);
+    }
+  });
+});

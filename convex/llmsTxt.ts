@@ -700,7 +700,7 @@ Move lead to a different pipeline stage (the stage must belong to the lead's boa
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/leads/assign
-Assign or unassign a lead.
+Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
 
 **Body:** leadId (required), assignedTo (optional, omit to unassign)
 
@@ -1615,7 +1615,7 @@ Move a lead to a different pipeline stage.
 - **stageId** (string, required): Target stage ID
 
 #### crm_assign_lead
-Assign or unassign a lead.
+Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
 - **leadId** (string, required): The lead ID
 - **assignedTo** (string, optional): Team member ID (omit to unassign)
 

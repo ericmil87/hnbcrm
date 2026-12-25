@@ -265,7 +265,7 @@ Moving into a won/lost stage closes the lead (`closedAt`/`closedType`) and fires
 
 ### crm_assign_lead
 
-Assign a lead to a team member or unassign.
+Assign a lead to a team member or unassign. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
 
 **MCP Parameters:**
 | Param | Type | Required | Description |
