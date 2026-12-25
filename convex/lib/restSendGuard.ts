@@ -250,6 +250,16 @@ export async function assertAgentLeadNotHeld(
   }
 }
 
+/** `/start` sem mensagem: o agente não troca o número nem desarquiva a conversa que uma pessoa assumiu. */
+export async function assertAgentMayReopen(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs) || !isAiPaused(args.conversation.aiPausedUntil)) return;
+  const owner = await personOwningLead(ctx, await getLeadRef(ctx.db, args.conversation.leadId), args.member);
+  if (owner) throw heldByPersonError(owner, "assumiu esta conversa. Ela NÃO foi desarquivada nem trocou de número");
+}
+
 /**
  * Guarda do agente para uma conversa recém-criada (1ª mensagem do `/start`): "não é cliente" e repasse pendente do lead
  * (que pode já existir, com a conversa antiga em outro número). As de conversa (assumida por humano, Atendente nativo)

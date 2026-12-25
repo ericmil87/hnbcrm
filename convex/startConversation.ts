@@ -50,7 +50,7 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
-import { assertAgentContactGuard, assertAgentLeadNotHeld, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
+import { assertAgentContactGuard, assertAgentLeadNotHeld, assertAgentMayReopen, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -1356,6 +1356,10 @@ async function startConversationCore(
     Object.assign(convPatch, await channelConfigPatchFor(ctx, conversation, args.channelConfigId));
     const unarchived = conversation.archivedAt !== undefined;
     if (unarchived) convPatch.archivedAt = undefined;
+    // Com 1ª mensagem quem decide é o 7b (a transação desfaz esta escrita).
+    if (actor.agent && !content && !createdConversation && (channelSwitched || unarchived)) {
+      await assertAgentMayReopen(ctx, { conversation, member, apiKeyActsAs: actor.apiKeyActsAs });
+    }
     if (Object.keys(convPatch).length > 0) {
       await ctx.db.patch(conversationId, { ...convPatch, updatedAt: now });
       conversation = (await ctx.db.get(conversationId))!;

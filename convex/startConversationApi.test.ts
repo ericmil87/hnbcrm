@@ -369,6 +369,38 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(201);
   });
 
+  test("sem content: agente não troca o número nem desarquiva conversa que está com uma pessoa (409); pessoa troca", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Gestora", role: "admin", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+        } as any), name: "p", keyHash: await sha256Hex("hnb_test_start_person_4"), isActive: true, createdAt: NOW,
+      });
+    });
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const conversation = () => t.run(async (ctx) => (await ctx.db.get(first.json.conversationId)) as any);
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+
+    const switched = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(switched.status).toBe(409);
+    expect(switched.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(switched.json.nextStep).toBeTruthy();
+    expect((await conversation()).channelConfigId).toBe(s.bridgeId);
+
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { archivedAt: NOW }));
+    const unarchived = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    expect(unarchived.status).toBe(409);
+    expect((await conversation()).archivedAt).toBe(NOW);
+
+    const person = await call(t, "hnb_test_start_person_4", "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(person.status).toBe(201);
+    expect(await conversation()).toMatchObject({ channelConfigId: s.metaId });
+    expect((await conversation()).archivedAt).toBeUndefined();
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
