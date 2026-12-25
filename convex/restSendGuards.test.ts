@@ -629,3 +629,22 @@ describe("entrada pela REST (/conversations/receive) não destrava as guardas (B
     expect(await attendantJobs(t)).toHaveLength(1);
   });
 });
+
+async function post(t: TestConvex<typeof schema>, key: string, path: string, body: Record<string, unknown>) {
+  const res = await t.fetch(path, {
+    method: "POST",
+    headers: { "X-API-Key": key, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, any> };
+}
+
+const ANA_AGENT_KEY = "hnb_test_rest_send_ana_agent_7";
+async function addAgentKeyOfAna(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; humanId: Id<"teamMembers"> }) {
+  await t.run(async (ctx) =>
+    ctx.db.insert("apiKeys", {
+      organizationId: s.organizationId, teamMemberId: s.humanId, name: "robô", keyHash: await sha256Hex(ANA_AGENT_KEY),
+      isActive: true, actsAs: "agent", createdAt: Date.now(),
+    })
+  );
+}
