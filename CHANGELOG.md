@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [0.100.0] - 2026-12-24
+## [0.100.0] - 2026-12-25
 
 ### Quem pode ligar o catálogo agora se decide no painel da plataforma
 
