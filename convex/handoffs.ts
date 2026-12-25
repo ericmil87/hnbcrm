@@ -26,6 +26,7 @@ import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
 import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { assertHumanActor, type ApiKeyActsAs, type HumanOnlyAct } from "./lib/agentActor";
+import { permissionsValidator } from "./schema";
 import { memberPermissions } from "./lib/apiKeyModel";
 import type { Permissions } from "./lib/permissions";
 import { isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
@@ -1285,7 +1286,7 @@ export const internalRequestHandoff = internalMutation({
     origin: v.optional(requestableHandoffOriginValidator),
     /** `actsAs` e permissões efetivas da chave: só o pedido de uma pessoa leva o lead de um colega a um membro IA. */
     apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
-    actorPermissions: v.optional(v.any()),
+    actorPermissions: v.optional(permissionsValidator),
   },
   returns: v.id("handoffs"),
   handler: async (ctx, args) => {

@@ -1084,6 +1084,16 @@ describe("pessoa atendendo o lead numa conversa: o agente não escreve em outra 
   });
 });
 
+test("internalRequestHandoff valida o formato das permissões da chave", async () => {
+  const t = setup();
+  const s = await seed(t);
+  await expect(
+    t.mutation(internal.handoffs.internalRequestHandoff, {
+      leadId: s.leadId, reason: "x", suggestedActions: [], teamMemberId: s.humanId, actorPermissions: { leads: "tudo" } as any,
+    })
+  ).rejects.toThrow(/Validator/);
+});
+
 describe("as recusas de guarda a agente na REST trazem code e nextStep", () => {
   test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
     const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [
