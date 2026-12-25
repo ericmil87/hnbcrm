@@ -29,13 +29,19 @@ assignees: ''
 | Field | Value |
 |-------|-------|
 | OS | e.g. macOS 14, Ubuntu 22.04 |
-| Node.js version | e.g. 20.11.0 |
+| Node.js version | e.g. 24.x |
 | Browser (if frontend) | e.g. Chrome 122 |
-| Convex CLI version | run `npx convex --version` |
+| Convex CLI version | only if you run your own deployment: `npx convex --version` |
+
+## Where it happened
+
+- [ ] hnbcrm.com (hosted)
+- [ ] Self-hosted / my own Convex deployment
+- [ ] Local development
 
 ## Screenshots
 
-<!-- If applicable, add screenshots to help explain the problem. -->
+<!-- If applicable, add screenshots to help explain the problem. No real customer names, phone numbers or e-mails. -->
 
 ## Additional context
 
