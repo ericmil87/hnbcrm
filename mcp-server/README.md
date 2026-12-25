@@ -4,9 +4,15 @@
 
 MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **126 tools across 16 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals, notification preferences and the product/service catalog via AI agents.
 
+## Before you connect an agent
+
+An agent that uses this server is one more member of an HNBCRM organization, not a super-user. Create the AI member in the app first, on the Team page, where you can also generate its API key (there is no REST route to create members). Then set `HNBCRM_API_URL` to your deployment's **`.convex.site`** URL; the `.convex.cloud` URL returns 404.
+
+Start with `crm_whoami`: it tells the agent which member and key it is (`actsAs: agent | person`), what it may do, and whether it is read-only. When the server refuses something with a `code` (for example `human_ack_required`), the tool error carries that `code` and, for the common ones, a `nextStep` to follow instead of retrying. Details: [Guardrails](#guardrails).
+
 ## Prerequisites
 
-- Node.js 18 or later
+- Node.js 18 or later to run the server (developing this repository uses Node.js 24, see `.nvmrc` at the root)
 - A HNBCRM instance with a valid API key (generate one from Settings > API Keys)
 
 ## Installation
@@ -27,7 +33,7 @@ npm install -g hnbcrm-mcp
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `HNBCRM_API_URL` | Yes | Your Convex deployment URL (production example: `https://careful-anaconda-127.convex.site`) |
+| `HNBCRM_API_URL` | Yes | Your Convex deployment's **`.convex.site`** URL, not `.convex.cloud` (production example: `https://careful-anaconda-127.convex.site`) |
 | `HNBCRM_API_KEY` | Yes | API key generated from HNBCRM Settings |
 | `HNBCRM_TIMEOUT_MS` | No | Per-request timeout in milliseconds (default `30000`) |
 | `HNBCRM_MAX_WRITES_PER_MINUTE` | No | Local cap on writes (POST/PUT) in any 60 s window (default `60`; `0` = no local cap) |
@@ -66,7 +72,7 @@ mcp-publisher publish           # run from mcp-server/
 
 ## Release 0.10.0 (126 tools)
 
-Not published yet. Needs the backend with the `/api/v1/catalog/*` routes. Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.
+Published on 2026-12-24. Needs the backend with the `/api/v1/catalog/*` routes (live on hnbcrm.com since 2026-12-23). Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.
 
 ## Release 0.9.0 (117 tools)
 
