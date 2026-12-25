@@ -231,21 +231,22 @@ function heldByPersonError(owner: Doc<"teamMembers">, what: string): ConvexError
 }
 
 /**
- * 1ª mensagem do `/start` por agente: uma pessoa assumiu QUALQUER conversa 1:1 não arquivada deste lead (outro canal)?
- * O agente não abre outra frente com o mesmo cliente. Só o mesmo lead: outro lead do mesmo contato não entra aqui.
+ * Uma pessoa atende o lead: assumiu ESTA conversa, ou qualquer outra 1:1 não arquivada do mesmo lead (outro canal, ou uma
+ * que o agente acabou de abrir)? O agente não fala com o cliente por fora dela. Outro lead do mesmo contato não entra.
  */
-export async function assertAgentLeadNotHeld(
+async function assertLeadNotHeldByPerson(
   ctx: MutationCtx,
-  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+  conversation: Doc<"conversations">,
+  lead: Doc<"leads"> | null,
+  member: Doc<"teamMembers">
 ): Promise<void> {
-  if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
-  const lead = await getLeadRef(ctx.db, args.conversation.leadId);
-  const owner = await personOwningLead(ctx, lead, args.member);
+  const owner = await personOwningLead(ctx, lead, member);
   if (!lead || !owner) return;
+  if (isAiPaused(conversation.aiPausedUntil)) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
   const conversations = await ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
-    .collect();
+    .take(50);
   if (conversations.some((c) => c.kind !== "group" && c.archivedAt === undefined && isAiPaused(c.aiPausedUntil))) {
     throw heldByPersonError(owner, "assumiu uma conversa deste cliente. A mensagem NÃO foi enviada");
   }
@@ -262,9 +263,8 @@ export async function assertAgentMayReopen(
 }
 
 /**
- * Guarda do agente para uma conversa recém-criada (1ª mensagem do `/start`): "não é cliente" e repasse pendente do lead
- * (que pode já existir, com a conversa antiga em outro número). As de conversa (assumida por humano, Atendente nativo)
- * não se aplicam a conversa nova.
+ * Guarda do agente para uma conversa recém-criada (1ª mensagem do `/start`): "não é cliente", pessoa atendendo o lead em
+ * outra conversa e repasse pendente do lead (que pode já existir). A do Atendente nativo não se aplica a conversa nova.
  */
 export async function assertAgentContactGuard(
   ctx: MutationCtx,
@@ -272,12 +272,14 @@ export async function assertAgentContactGuard(
 ): Promise<void> {
   if (!agentActorOf(args.member, args.apiKeyActsAs) || args.conversation.kind === "group") return;
   assertAgentContactAllowed(args.conversation, await contactOfConversation(ctx, args.conversation));
-  await assertNoHandoffWaitingForPerson(ctx, await getLeadRef(ctx.db, args.conversation.leadId));
+  const lead = await getLeadRef(ctx.db, args.conversation.leadId);
+  await assertLeadNotHeldByPerson(ctx, args.conversation, lead, args.member);
+  await assertNoHandoffWaitingForPerson(ctx, lead);
 }
 
 /**
- * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", conversa de humano, repasse pendente e Atendente
- * nativo ativo.
+ * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", pessoa atendendo o lead (nesta ou em outra
+ * conversa), repasse pendente e Atendente nativo ativo.
  * Usadas pelo envio REST, pelo `send-template` e pela 1ª mensagem do `/start` numa conversa que já existia.
  */
 export async function assertAgentConversationGuards(
@@ -292,11 +294,8 @@ export async function assertAgentConversationGuards(
   // Contato marcado "não é cliente" (pessoal, equipe, fornecedor, parceiro, automático).
   assertAgentContactAllowed(conversation, contact);
 
-  // Conversa assumida por humano (ou repasse aceito): pausa indefinida da IA e o lead está com uma pessoa.
-  if (isAiPaused(conversation.aiPausedUntil)) {
-    const owner = await personOwningLead(ctx, lead, member);
-    if (owner) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
-  }
+  // Lead com uma pessoa e conversa assumida por humano (ou repasse aceito): pausa indefinida da IA, nesta ou em outra.
+  await assertLeadNotHeldByPerson(ctx, conversation, lead, member);
 
   await assertNoHandoffWaitingForPerson(ctx, lead);
 

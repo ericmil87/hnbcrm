@@ -50,7 +50,7 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
-import { assertAgentContactGuard, assertAgentLeadNotHeld, assertAgentMayReopen, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
+import { assertAgentContactGuard, assertAgentMayReopen, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
 import { completeLegacyPermissions, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
@@ -1373,11 +1373,9 @@ async function startConversationCore(
       if (!createdConversation) {
         await assertRestSendAllowed(ctx, { conversation, member, isInternal: false, optOutAck: args.optOutAck, now, ...keyActs });
       } else {
-        // Conversa nova: guarda de contato ("não é cliente") e repasse pendente do lead; a transação desfaz contato/lead/conversa.
+        // Conversa nova: guarda de contato ("não é cliente"), pessoa atendendo o lead e repasse pendente; a transação desfaz contato/lead/conversa.
         await assertAgentContactGuard(ctx, { conversation, member, ...keyActs });
       }
-      // Pessoa atendendo o MESMO lead em outra conversa (outro canal): o agente não fala por fora dela.
-      await assertAgentLeadNotHeld(ctx, { conversation, member, ...keyActs });
       await takeAgentSendSlot(ctx, { conversation, member, isInternal: false, now, ...keyActs });
     }
 

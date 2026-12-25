@@ -1045,6 +1045,45 @@ describe("gestor repassa à IA o lead de um colega", () => {
   });
 });
 
+describe("pessoa atendendo o lead numa conversa: o agente não escreve em outra do mesmo lead", () => {
+  /** Ana assume a conversa do WhatsApp; o lead tem outra, livre, no chat do site. */
+  async function twoConversations(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    return await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+      return await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: s.leadId, channel: "webchat", status: "active", messageCount: 0, createdAt: NOW, updatedAt: NOW,
+      } as any);
+    });
+  }
+
+  test("send na outra conversa: agente 409; nota interna e chave de pessoa passam", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const other = await twoConversations(t, s);
+    const r = await send(t, AI_KEY, { conversationId: other, content: "Oi" });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId, nextStep: AGENT_NEXT_STEP.human_owns_conversation });
+    expect(await outbound(t, other)).toHaveLength(0);
+    expect((await send(t, AI_KEY, { conversationId: other, content: "contexto", isInternal: true })).status).toBe(201);
+    expect((await send(t, HUMAN_KEY, { conversationId: other, content: "Oi, é a Ana" })).status).toBe(201);
+  });
+
+  test("não barra: conversa da pessoa arquivada, lead do próprio agente e grupo pausado do mesmo lead", async () => {
+    for (const who of ["arquivada", "lead-do-agente", "grupo"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      const other = await twoConversations(t, s);
+      await t.run(async (ctx) => {
+        if (who === "arquivada") await ctx.db.patch(s.conversationId, { archivedAt: NOW });
+        if (who === "lead-do-agente") await ctx.db.patch(s.leadId, { assignedTo: s.aiId });
+        if (who === "grupo") await ctx.db.patch(s.conversationId, { kind: "group" });
+      });
+      expect((await send(t, AI_KEY, { conversationId: other, content: "Oi" })).status, who).toBe(201);
+    }
+  });
+});
+
 describe("as recusas de guarda a agente na REST trazem code e nextStep", () => {
   test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
     const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [

@@ -433,6 +433,22 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     }
   });
 
+  test("contorno: /start SEM content abre conversa nova no mesmo lead de uma pessoa, mas o send nela é 409", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+    const opened = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    expect(opened.status).toBe(201);
+    expect(opened.json).toMatchObject({ createdConversation: true, leadId: first.json.leadId });
+    const sent = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/send", { conversationId: opened.json.conversationId, content: "Oi" });
+    expect(sent.status).toBe(409);
+    expect(sent.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

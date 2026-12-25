@@ -226,6 +226,25 @@ describe("send-template: guardas de agente e teto (as mesmas do /conversations/s
     await cancelPendingJobs(t);
   });
 
+  test("pessoa atende o mesmo lead em outra conversa: template do agente é 409 e nada sai", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberType: "ai" });
+    const humanId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Ana", role: "admin", type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now(),
+      } as any);
+      await ctx.db.patch(s.webchatId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch((await ctx.db.get(s.conversationId))!.leadId!, { assignedTo: id });
+      return id;
+    });
+    const res = await post(t, base(s.conversationId));
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(res.json.nextStep).toBeTruthy();
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
   test("chave de membro IA: teto estourado → 429 send_cap com Retry-After", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { memberType: "ai" });
