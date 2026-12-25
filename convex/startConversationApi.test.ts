@@ -416,6 +416,23 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect(agent.json.nextStep).toMatch(/never override it on your own/);
   });
 
+  test("repasse esperando uma pessoa no lead: /start com content é 409 handoffPending, com a conversa já aberta ou numa nova", async () => {
+    for (const other of [false, true]) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await asAi(t, s);
+      const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+      if (other) await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+      expect((await call(t, AGENT_KEY, "POST", "/api/v1/leads/handoff", { leadId: first.json.leadId, reason: "Davi Moreira quer falar com alguém" })).status).toBe(201);
+      const res = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" });
+      expect(res.status).toBe(409);
+      expect(res.json).toMatchObject({ code: "human_owns_conversation", handoffPending: true, ownerMemberId: null });
+      expect(res.json.nextStep).toMatch(/waiting for a person/);
+      const counts = await t.run(async (ctx) => [(await ctx.db.query("conversations").collect()).length, (await ctx.db.query("messages").collect()).length]);
+      expect(counts).toEqual([1, 0]);
+    }
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
