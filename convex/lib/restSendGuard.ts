@@ -194,7 +194,8 @@ const HANDOFF_PENDING_NEXT_STEP =
  */
 async function assertNoHandoffWaitingForPerson(
   ctx: MutationCtx,
-  lead: Doc<"leads"> | null
+  lead: Doc<"leads"> | null,
+  outcome = "A mensagem NÃO foi enviada"
 ): Promise<void> {
   const state = lead?.handoffState;
   if (!state || state.status === "completed") return;
@@ -205,7 +206,7 @@ async function assertNoHandoffWaitingForPerson(
     code: "human_owns_conversation",
     ownerMemberId: target?._id ?? null,
     handoffPending: true,
-    error: `Há um repasse pendente neste lead, esperando ${target ? target.name : "uma pessoa da equipe"}. A mensagem NÃO foi enviada: deixe uma nota interna (isInternal: true); agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
+    error: `Há um repasse pendente neste lead, esperando ${target ? target.name : "uma pessoa da equipe"}. ${outcome}: deixe uma nota interna (isInternal: true); agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
     nextStep: HANDOFF_PENDING_NEXT_STEP,
   });
 }
@@ -252,14 +253,17 @@ async function assertLeadNotHeldByPerson(
   }
 }
 
-/** `/start` sem mensagem: o agente não troca o número nem desarquiva a conversa que uma pessoa assumiu. */
+/** Agente não troca o número nem desarquiva a conversa que uma pessoa assumiu, ou com repasse esperando uma pessoa. */
 export async function assertAgentMayReopen(
   ctx: MutationCtx,
   args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
 ): Promise<void> {
-  if (!agentActorOf(args.member, args.apiKeyActsAs) || !isAiPaused(args.conversation.aiPausedUntil)) return;
-  const owner = await personOwningLead(ctx, await getLeadRef(ctx.db, args.conversation.leadId), args.member);
-  if (owner) throw heldByPersonError(owner, "assumiu esta conversa. Ela NÃO foi desarquivada nem trocou de número");
+  if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
+  const lead = await getLeadRef(ctx.db, args.conversation.leadId);
+  const outcome = "NÃO foi desarquivada nem trocou de número";
+  const owner = isAiPaused(args.conversation.aiPausedUntil) ? await personOwningLead(ctx, lead, args.member) : null;
+  if (owner) throw heldByPersonError(owner, `assumiu esta conversa. Ela ${outcome}`);
+  await assertNoHandoffWaitingForPerson(ctx, lead, `A conversa ${outcome}`);
 }
 
 /**

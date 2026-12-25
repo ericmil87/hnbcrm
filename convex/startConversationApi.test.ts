@@ -449,6 +449,26 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
   });
 
+  test("repasse só pendente: /start sem content não troca o número nem desarquiva (409 handoffPending); no mesmo número reabre", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const conversation = () => t.run(async (ctx) => (await ctx.db.get(first.json.conversationId)) as any);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/leads/handoff", { leadId: first.json.leadId, reason: "Davi Moreira quer falar com alguém" })).status).toBe(201);
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE })).status).toBe(201);
+
+    const switched = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(switched.status).toBe(409);
+    expect(switched.json).toMatchObject({ code: "human_owns_conversation", handoffPending: true });
+    expect(switched.json.nextStep).toMatch(/waiting for a person/);
+    expect((await conversation()).channelConfigId).toBe(s.bridgeId);
+
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { archivedAt: NOW }));
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE })).status).toBe(409);
+    expect((await conversation()).archivedAt).toBe(NOW);
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
