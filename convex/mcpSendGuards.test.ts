@@ -95,6 +95,13 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
     expect(toolBlock("campaigns.ts", name)).toMatch(re);
   });
 
+  test("aceitar/recusar repasse: a tool diz que a chave de agente é recusada e qual é a exceção; o nextStep cita repasse", () => {
+    for (const name of ["crm_accept_handoff", "crm_reject_handoff"]) {
+      expect(toolBlock("handoffs.ts", name), name).toMatch(/act of a person[\s\S]*human_ack_required[\s\S]*ANOTHER member addressed to it/);
+    }
+    expect(NEXT_STEP_BY_CODE.human_ack_required).toMatch(/accepting or rejecting a handoff/);
+  });
+
   test("crm_approve_group_post continua existindo e diz que a chave de IA é recusada; recusar é o caminho", () => {
     const block = toolBlock("groups.ts", "crm_approve_group_post");
     expect(block).toMatch(/REFUSES it \(HTTP 403 code human_ack_required\), with or without editedText/);

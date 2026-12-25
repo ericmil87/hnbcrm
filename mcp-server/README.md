@@ -303,8 +303,8 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 |------|-------------|
 | `crm_request_handoff` | Request AI-to-human handoff for a lead |
 | `crm_list_handoffs` | List handoff requests by status (pending, accepted, rejected, canceled), `conversationId`, `leadId` or `since`; items carry `origin` |
-| `crm_accept_handoff` | Accept a pending handoff |
-| `crm_reject_handoff` | Reject a pending handoff with optional feedback |
+| `crm_accept_handoff` | Accept a pending handoff (a person; an AI member only one addressed to it) |
+| `crm_reject_handoff` | Reject a pending handoff with optional feedback (same rule as accept) |
 
 ### Pipeline & Analytics (4 tools)
 

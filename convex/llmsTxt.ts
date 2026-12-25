@@ -880,14 +880,14 @@ List pending handoffs (shortcut for status=pending).
 **Response:** \`{ handoffs: [...] }\`
 
 #### POST /api/v1/handoffs/accept
-Accept a handoff.
+Accept a handoff (take over the conversation). An act of a person: an agent key (every AI member key, and human keys created as agent) gets **403** \`{ code: "human_ack_required", humanRequired: true }\`. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (\`toMemberId\` = the AI member).
 
 **Body:** handoffId (required), notes (optional)
 
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/handoffs/reject
-Reject a handoff.
+Reject a handoff (give the conversation back to the AI). Same rule for agent keys as accept: **403** \`human_ack_required\`, except a handoff another member addressed to that AI member.
 
 **Body:** handoffId (required), notes (optional)
 
@@ -1739,12 +1739,12 @@ List handoff requests, optionally filtered by status. Each item carries \`origin
 - **since** (number | string, optional): Created OR resolved from this instant, ascending
 
 #### crm_accept_handoff
-Accept a pending handoff request.
+Accept a pending handoff request. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member).
 - **handoffId** (string, required): The handoff ID
 - **notes** (string, optional): Notes about accepting
 
 #### crm_reject_handoff
-Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation goes back to the AI attendant — only reject one after a human verified it.
+Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation goes back to the AI attendant — only a person rejects one. Same rule for agent keys as crm_accept_handoff.
 - **handoffId** (string, required): The handoff ID
 - **notes** (string, optional): Reason for rejection
 

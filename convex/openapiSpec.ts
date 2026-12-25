@@ -1986,7 +1986,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Handoffs"],
         "summary": "Aceitar handoff",
-        "description": "Aceita uma solicitação de handoff pendente. Requer permissão inbox: reply na chave de API.",
+        "description": "Aceita uma solicitação de handoff pendente. Ato de pessoa: chave agente (membro de IA ou chave de pessoa que age como agente) = 403 code human_ack_required, humanRequired true. Exceção: a chave de um membro de IA aceita o handoff que outro membro dirigiu a ele (toMemberId). Requer permissão inbox: reply na chave de API.",
         "operationId": "acceptHandoff",
         "requestBody": {
           "required": true,
@@ -2016,7 +2016,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Handoffs"],
         "summary": "Rejeitar handoff",
-        "description": "Rejeita uma solicitação de handoff pendente. Num handoff de origem bot_suspect, rejeitar = 'é uma pessoa de verdade': a suspeita de robô é limpa, a etiqueta sai do lead e a conversa volta para o atendente IA. Requer permissão inbox: reply na chave de API.",
+        "description": "Rejeita uma solicitação de handoff pendente. Num handoff de origem bot_suspect, rejeitar = 'é uma pessoa de verdade': a suspeita de robô é limpa, a etiqueta sai do lead e a conversa volta para o atendente IA. Ato de pessoa: chave agente = 403 code human_ack_required, com a mesma exceção do aceitar (handoff que outro membro dirigiu ao próprio membro de IA). Requer permissão inbox: reply na chave de API.",
         "operationId": "rejectHandoff",
         "requestBody": {
           "required": true,

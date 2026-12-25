@@ -2571,10 +2571,13 @@ http.route({
         handoffId: body.handoffId as Id<"handoffs">,
         notes: body.notes,
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const humanOnly = humanOnlyResponse(error);
+      if (humanOnly) return humanOnly;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -2596,10 +2599,13 @@ http.route({
         handoffId: body.handoffId as Id<"handoffs">,
         notes: body.notes,
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const humanOnly = humanOnlyResponse(error);
+      if (humanOnly) return humanOnly;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),

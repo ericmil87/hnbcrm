@@ -24,6 +24,7 @@ import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
+import { assertHumanActor, type ApiKeyActsAs, type HumanOnlyAct } from "./lib/agentActor";
 import {
   canAccessConversation,
   canSeeConversationId,
@@ -375,6 +376,28 @@ export async function createHandoffCore(
   return handoffId;
 }
 
+/** Tipo real de quem resolveu o repasse (audit e activity): membro IA nunca aparece como pessoa. */
+function handoffActorType(member: Doc<"teamMembers">): "ai" | "human" {
+  return member.type === "ai" ? "ai" : "human";
+}
+
+/**
+ * Aceitar/recusar pela chave de API é ato de pessoa. Exceção: o membro IA resolve o repasse que OUTRO membro dirigiu a
+ * ele (é o destinatário, não está no lugar de ninguém). Repasse aberto, dirigido a uma pessoa ou pedido pelo próprio
+ * agente espera uma pessoa. Chave de pessoa que age como agente não tem exceção: o destinatário é a pessoa, não o robô.
+ */
+function assertMayResolveHandoff(
+  handoff: Doc<"handoffs">,
+  member: Doc<"teamMembers">,
+  apiKeyActsAs: ApiKeyActsAs | undefined,
+  act: HumanOnlyAct
+): void {
+  const addressedToThisAi =
+    member.type === "ai" && handoff.toMemberId === member._id && handoff.fromMemberId !== member._id;
+  if (addressedToThisAi) return;
+  assertHumanActor({ member, apiKey: { actsAs: apiKeyActsAs } }, act);
+}
+
 /**
  * Aceitar = ASSUMIR a conversa: pausa a IA indefinidamente e desarquiva, para o
  * humano cair numa conversa viva. Retorna a conversa (quando existe) para o
@@ -476,7 +499,7 @@ export async function acceptHandoffCore(
     entityId: handoff._id,
     action: "update",
     actorId: member._id,
-    actorType: "human",
+    actorType: handoffActorType(member),
     changes: {
       before: { status: "pending" },
       after: { status: "accepted", acceptedBy: member._id },
@@ -509,7 +532,7 @@ export async function acceptHandoffCore(
       leadId: handoff.leadId,
       type: "handoff",
       actorId: member._id,
-      actorType: "human",
+      actorType: handoffActorType(member),
       content: `Repasse aceito por ${member.name} — conversa assumida (IA pausada)`,
       metadata: { handoffId: handoff._id, conversationId, ...(args.via ? { via: args.via } : {}), ...(args.op ? { op: args.op } : {}) },
       createdAt: now,
@@ -656,7 +679,7 @@ async function rejectHandoffCore(
     entityId: handoff._id,
     action: "update",
     actorId: member._id,
-    actorType: "human",
+    actorType: handoffActorType(member),
     changes: {
       before: { status: "pending" },
       after: { status: "rejected", resolvedBy: member._id },
@@ -687,7 +710,7 @@ async function rejectHandoffCore(
       leadId: handoff.leadId,
       type: "handoff",
       actorId: member._id,
-      actorType: "human",
+      actorType: handoffActorType(member),
       content: `Repasse rejeitado por ${member.name} — devolvido à IA`,
       metadata: { handoffId: handoff._id },
       createdAt: now,
@@ -1267,6 +1290,8 @@ export const internalAcceptHandoff = internalMutation({
     handoffId: v.id("handoffs"),
     notes: v.optional(v.string()),
     teamMemberId: v.id("teamMembers"),
+    /** `actsAs` da chave: agente só resolve repasse dirigido a ele (`assertMayResolveHandoff`). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1284,6 +1309,7 @@ export const internalAcceptHandoff = internalMutation({
       throw new Error("Handoff not found");
     }
 
+    assertMayResolveHandoff(handoff, teamMember, args.apiKeyActsAs, "handoff_accept");
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 
     return null;
@@ -1296,6 +1322,8 @@ export const internalRejectHandoff = internalMutation({
     handoffId: v.id("handoffs"),
     notes: v.optional(v.string()),
     teamMemberId: v.id("teamMembers"),
+    /** `actsAs` da chave: agente só resolve repasse dirigido a ele (`assertMayResolveHandoff`). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1313,6 +1341,7 @@ export const internalRejectHandoff = internalMutation({
       throw new Error("Handoff not found");
     }
 
+    assertMayResolveHandoff(handoff, teamMember, args.apiKeyActsAs, "handoff_reject");
     await rejectHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 
     return null;

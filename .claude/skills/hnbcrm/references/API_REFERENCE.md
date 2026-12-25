@@ -631,7 +631,7 @@ List handoff requests by status with cursor-based pagination.
 
 ### crm_accept_handoff
 
-Accept a pending handoff.
+Accept a pending handoff. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member).
 
 **MCP Parameters:**
 | Param | Type | Required | Description |
@@ -647,7 +647,7 @@ Accept a pending handoff.
 
 ### crm_reject_handoff
 
-Reject a pending handoff with optional feedback. On a `bot_suspect` handoff, rejecting means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation returns to the AI attendant — only after a human verified it.
+Reject a pending handoff with optional feedback. On a `bot_suspect` handoff, rejecting means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation returns to the AI attendant. Same rule for agent keys as `crm_accept_handoff`.
 
 **MCP Parameters:**
 | Param | Type | Required | Description |

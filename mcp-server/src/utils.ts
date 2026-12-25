@@ -22,7 +22,7 @@ function cleanMessage(message: string): string {
  */
 export const NEXT_STEP_BY_CODE: Record<string, string> = {
   human_ack_required:
-    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message) and ask a human on the team to finish it in the HNBCRM app.",
+    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, accepting or rejecting a handoff not addressed to you, or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message, internal note) and ask a human on the team to finish it in the HNBCRM app.",
   non_customer:
     "This contact is marked as not a customer (personal, team, supplier, partner or automated): AI agents do not message them. Do not retry; if the classification looks wrong, ask a human to change the contact type in the app.",
   human_owns_conversation:

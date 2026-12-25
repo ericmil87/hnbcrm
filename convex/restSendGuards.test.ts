@@ -648,3 +648,61 @@ async function addAgentKeyOfAna(t: TestConvex<typeof schema>, s: { organizationI
     })
   );
 }
+
+describe("aceitar/recusar repasse pela REST é ato de pessoa", () => {
+  async function trail(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; leadId: Id<"leads"> }, handoffId: string) {
+    return await t.run(async (ctx) => ({
+      handoff: await ctx.db.get(handoffId as Id<"handoffs">),
+      lead: await ctx.db.get(s.leadId),
+      audits: (await ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect())
+        .filter((a) => a.entityId === handoffId && a.action === "update"),
+      activities: (await ctx.db.query("activities").withIndex("by_lead", (q) => q.eq("leadId", s.leadId)).collect())
+        .filter((a) => /^Repasse (aceito|rejeitado)/.test(a.content ?? "")),
+    }));
+  }
+
+  test.each(["accept", "reject"])("%s: agente leva 403 no repasse aberto, no dirigido a uma pessoa e no próprio; nada muda", async (act) => {
+    for (const to of ["ninguem", "ana", "ele-mesmo"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      await addAgentKeyOfAna(t, s);
+      const toMemberId = to === "ana" ? s.humanId : to === "ele-mesmo" ? s.aiId : undefined;
+      const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", ...(toMemberId ? { toMemberId } : {}) });
+      for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+        const r = await post(t, key, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId });
+        expect(r.status, `${to} ${key}`).toBe(403);
+        expect(r.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+        expect(r.json.error).toMatch(/^Somente uma pessoa pode/);
+      }
+      const after = await trail(t, s, asked.json.handoffId);
+      expect(after.handoff?.status).toBe("pending");
+      expect(after.lead?.handoffState?.status).toBe("requested");
+      expect(after.audits).toHaveLength(0);
+      expect(after.activities).toHaveLength(0);
+    }
+  });
+
+  test.each([["accept", "accepted"], ["reject", "rejected"]])("%s: chave de pessoa passa e o rastro diz human", async (act, status) => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect((await post(t, HUMAN_KEY, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId })).status).toBe(200);
+    const after = await trail(t, s, asked.json.handoffId);
+    expect(after.handoff?.status).toBe(status);
+    expect(after.audits.map((a) => a.actorType)).toEqual(["human"]);
+    expect(after.activities.map((a) => a.actorType)).toEqual(["human"]);
+  });
+
+  test.each([["accept", "accepted"], ["reject", "rejected"]])("%s: membro IA resolve o repasse que outra pessoa dirigiu a ele, e o rastro diz ai", async (act, status) => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
+    expect((await post(t, AI_KEY, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId })).status).toBe(200);
+    const after = await trail(t, s, asked.json.handoffId);
+    expect(after.handoff).toMatchObject({ status, resolvedBy: s.aiId });
+    expect(after.audits.map((a) => a.actorType)).toEqual(["ai"]);
+    expect(after.activities.map((a) => a.actorType)).toEqual(["ai"]);
+    // Aceito ou recusado, o agente pode escrever (o lead ficou com ele, ou o repasse acabou).
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+});
