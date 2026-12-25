@@ -13,7 +13,7 @@ Start with `crm_whoami`: it tells the agent which member and key it is (`actsAs:
 ## Prerequisites
 
 - Node.js 18 or later to run the server (developing this repository uses Node.js 24, see `.nvmrc` at the root)
-- A HNBCRM instance with a valid API key (generate one from Settings > API Keys)
+- A HNBCRM instance with a valid API key (in the app: Settings → API keys; in Portuguese, Configurações → Chaves de integração; in Spanish, Configuración → Claves de integración)
 
 ## Installation
 
