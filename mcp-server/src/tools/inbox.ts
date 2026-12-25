@@ -15,7 +15,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_archive_conversation",
-    "Archive a conversation (it leaves the active inbox; a new customer message brings it back) or unarchive it with archived=false. Nothing is sent to the customer. Returns { success, archived, changed }. Requires inbox:reply.",
+    "Archive a conversation (it leaves the active inbox; a new customer message brings it back) or unarchive it with archived=false. Nothing is sent to the customer. An agent key cannot archive or unarchive a conversation a person took over, nor unarchive one while a handoff waits for a person: HTTP 409 code human_owns_conversation (follow nextStep). Returns { success, archived, changed }. Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID"),
       archived: z.boolean().optional().describe("true (default) = archive; false = unarchive"),
