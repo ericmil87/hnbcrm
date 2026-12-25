@@ -1094,6 +1094,23 @@ test("internalRequestHandoff valida o formato das permissões da chave", async (
   ).rejects.toThrow(/Validator/);
 });
 
+test("responsável removido ou inativo não conta como pessoa atendendo: o agente escreve, e a pausa da IA nativa fica", async () => {
+  for (const gone of [{ removedAt: NOW }, { status: "inactive" }, {}] as const) {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Saiu", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW, ...gone,
+      } as any);
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: id });
+    });
+    const active = Object.keys(gone).length === 0;
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status, JSON.stringify(gone)).toBe(active ? 409 : 201);
+    expect((await t.run(async (ctx) => ctx.db.get(s.conversationId)))?.aiPausedUntil).toBe(Number.MAX_SAFE_INTEGER);
+  }
+});
+
 describe("as recusas de guarda a agente na REST trazem code e nextStep", () => {
   test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
     const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [

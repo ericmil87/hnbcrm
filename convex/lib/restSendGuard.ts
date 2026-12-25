@@ -29,6 +29,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
 import { AGENT_NEXT_STEP } from "./agentNextStep";
 import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
+import { isMembershipRevoked } from "./auth";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
@@ -211,7 +212,7 @@ async function assertNoHandoffWaitingForPerson(
   });
 }
 
-/** Pessoa (outra que não o ator) responsável pelo lead, ou null. */
+/** Pessoa (outra que não o ator) responsável pelo lead, ou null. Removida ou inativa não está atendendo ninguém. */
 async function personOwningLead(
   ctx: MutationCtx,
   lead: Doc<"leads"> | null,
@@ -219,7 +220,8 @@ async function personOwningLead(
 ): Promise<Doc<"teamMembers"> | null> {
   if (!lead?.assignedTo || lead.assignedTo === member._id) return null;
   const owner = await ctx.db.get(lead.assignedTo);
-  return owner && owner.organizationId === lead.organizationId && !isAgentActor({ member: owner }) ? owner : null;
+  if (!owner || owner.organizationId !== lead.organizationId || isMembershipRevoked(owner)) return null;
+  return isAgentActor({ member: owner }) ? null : owner;
 }
 
 function heldByPersonError(owner: Doc<"teamMembers">, what: string): ConvexError<string> {
