@@ -9,6 +9,7 @@ import { describe, expect, test } from "vitest";
 import { HnbCrmApiError, HnbCrmClientError } from "../mcp-server/src/client";
 import { errorResult, NEXT_STEP_BY_CODE, sendIdempotencyKey } from "../mcp-server/src/utils";
 import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
+import { HANDOFF_NEXT_STEP } from "./lib/restAgentOwnership";
 
 const ROOT = path.join(__dirname, "..");
 const src = (file: string) => readFileSync(path.join(ROOT, "mcp-server/src", file), "utf8");
@@ -111,6 +112,21 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
     }
     expect(NEXT_STEP_BY_CODE.human_ack_required).toMatch(/accepting or rejecting a handoff/);
     expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/handoffPending=true/);
+  });
+
+  test("onde o produto sugere pedir repasse, avisa: diga ao cliente ANTES, porque depois a mensagem é recusada", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+    const re = /Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused \(internal notes still work\)/;
+    expect(AGENT_NEXT_STEP.agent_policy).toMatch(re);
+    expect(HANDOFF_NEXT_STEP).toMatch(re);
+    expect(src("index.ts")).toMatch(re);
+    expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/tell the customer[\s\S]*BEFORE this call/);
+    expect(read("convex/llmsTxt.ts").match(new RegExp(re, "g"))).toHaveLength(2); // REST e MCP
+    expect(read(".claude/skills/hnbcrm/references/API_REFERENCE.md")).toMatch(re);
+    expect(read("convex/openapiSpec.ts")).toMatch(/avise o cliente ANTES de pedir; enquanto o repasse espera uma pessoa/);
+    const workflow = read(".claude/skills/hnbcrm/references/WORKFLOWS.md");
+    expect(workflow.indexOf("### Step 2: Tell the Customer")).toBeGreaterThan(-1);
+    expect(workflow.indexOf("### Step 2: Tell the Customer")).toBeLessThan(workflow.indexOf("### Step 3: Request Handoff"));
   });
 
   test("crm_approve_group_post continua existindo e diz que a chave de IA é recusada; recusar é o caminho", () => {

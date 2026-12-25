@@ -33,7 +33,7 @@ export function isRestAgent(
 }
 
 export const HANDOFF_NEXT_STEP =
-  "A person holds this conversation. Do not take it over: leave an internal note (crm_send_message with isInternal: true) or ask for a handoff (POST /api/v1/leads/handoff, crm_request_handoff) and let that person decide.";
+  "A person holds this conversation. Do not take it over: leave an internal note (crm_send_message with isInternal: true) or ask for a handoff (POST /api/v1/leads/handoff, crm_request_handoff) and let that person decide. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).";
 
 function humanOwnsError(
   owner: Doc<"teamMembers"> | null,

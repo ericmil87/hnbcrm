@@ -351,7 +351,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads", "Handoffs"],
         "summary": "Solicitar handoff",
-        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Requer permissão inbox: reply na chave de API.",
+        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Chave agente: avise o cliente ANTES de pedir; enquanto o repasse espera uma pessoa, as suas mensagens ao cliente são recusadas (409 human_owns_conversation com handoffPending: true), e a nota interna continua funcionando. Requer permissão inbox: reply na chave de API.",
         "operationId": "requestHandoff",
         "requestBody": {
           "required": true,

@@ -594,7 +594,7 @@ Start a 1:1 WhatsApp conversation from the team side (v0.66/v0.67).
 
 ### crm_request_handoff
 
-Request an AI-to-human (or human-to-human) handoff for a lead.
+Request an AI-to-human (or human-to-human) handoff for a lead. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work). The refusal is 409 `human_owns_conversation` with `handoffPending: true`, for agent keys only.
 
 **MCP Parameters:**
 | Param | Type | Required | Description |

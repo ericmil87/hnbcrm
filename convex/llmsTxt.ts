@@ -707,7 +707,7 @@ Assign or unassign a lead. An agent key (every AI member key, and human keys cre
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/leads/handoff
-Request a handoff for a lead.
+Request a handoff for a lead. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work). The refusal is **409** \`human_owns_conversation\` with \`handoffPending: true\`, for agent keys only.
 
 **Body:** leadId (required), reason (required), toMemberId, summary, suggestedActions
 
@@ -1725,7 +1725,7 @@ Send a message to a conversation.
 ### Handoffs
 
 #### crm_request_handoff
-Request a handoff for a lead.
+Request a handoff for a lead. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).
 - **leadId** (string, required): The lead ID
 - **reason** (string, required): Why the handoff is needed
 - **toMemberId** (string, optional): Target team member
