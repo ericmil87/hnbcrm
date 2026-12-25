@@ -4,7 +4,7 @@ Thanks for your interest in contributing! This guide will help you get started.
 
 ## Prerequisites
 
-- Node.js 18 or higher
+- Node.js 24 (see `.nvmrc`)
 - npm
 
 ## Development Setup
@@ -12,7 +12,8 @@ Thanks for your interest in contributing! This guide will help you get started.
 ```bash
 git clone https://github.com/ericmil87/hnbcrm.git
 cd hnbcrm
-npm install
+npm ci
+npm ci --prefix mcp-server     # the tests and type checks import mcp-server/src
 npm run dev
 ```
 
@@ -44,10 +45,13 @@ public/        Static assets (logos)
    git checkout -b feat/your-feature
    ```
 3. Make your changes
-4. Run the full check:
+4. Run the type checks and the tests, as CI does (no Convex deployment needed):
    ```bash
-   npm run lint
+   npx tsc -p convex && npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json
+   npm run test                             # full suite, several minutes
+   npx vitest run path/to/file.test.ts      # while developing: only the files you touched
    ```
+   `npm run lint` is not a local-only check: it also pushes to your Convex development deployment.
 5. Commit with a descriptive message:
    ```bash
    git commit -m "feat: add widget to dashboard"
@@ -90,7 +94,7 @@ For production deployment on Vercel, only `VITE_CONVEX_URL` is required in the p
 
 ## Notes
 
-- No test framework is configured yet — contributions to set one up are welcome
+- Tests use vitest + convex-test and live next to the code (`convex/**/*.test.ts`, `src/**/*.test.ts`)
 - Seed data is available via `convex/seed.ts` for local development
 - The HTTP API is documented in `convex/router.ts`
 
