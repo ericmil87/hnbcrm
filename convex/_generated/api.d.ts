@@ -108,6 +108,7 @@ import type * as leadSources from "../leadSources.js";
 import type * as leads from "../leads.js";
 import type * as lib_agentActor from "../lib/agentActor.js";
 import type * as lib_agentKnowledge from "../lib/agentKnowledge.js";
+import type * as lib_agentNextStep from "../lib/agentNextStep.js";
 import type * as lib_agentPersonas from "../lib/agentPersonas.js";
 import type * as lib_agentProfileTexts from "../lib/agentProfileTexts.js";
 import type * as lib_agentRoutes from "../lib/agentRoutes.js";
@@ -778,6 +779,7 @@ declare const fullApi: ApiFromModules<{
   leads: typeof leads;
   "lib/agentActor": typeof lib_agentActor;
   "lib/agentKnowledge": typeof lib_agentKnowledge;
+  "lib/agentNextStep": typeof lib_agentNextStep;
   "lib/agentPersonas": typeof lib_agentPersonas;
   "lib/agentProfileTexts": typeof lib_agentProfileTexts;
   "lib/agentRoutes": typeof lib_agentRoutes;
