@@ -567,6 +567,7 @@ Start a 1:1 WhatsApp conversation from the team side (v0.66/v0.67).
 - Every 1:1 conversation hangs off a lead: the contact's most recent lead (and its WhatsApp conversation, unarchived) is reused; otherwise a lead is created, assigned to the API key's team member (never the AI attendant), source "Conversa iniciada pela equipe". An existing conversation is switched to the chosen number (`channelSwitched`).
 - `content` is accepted only on bridge. On Meta a new conversation is outside the 24h window: it opens empty and the first message must be a template via `POST /api/v1/conversations/send-template`.
 - Opted-out number → **409** `{ error, code: 409, optOut: true }` until resent with `optOutAck: true` (explicit human acknowledgement; audited, high severity).
+- Agent key: with `content`, a person who took over any other non-archived 1:1 conversation of the same lead, or a handoff waiting for a person, → **409** `human_owns_conversation`. Without `content`, an agent cannot switch the number of, or unarchive, a conversation a person took over (same 409).
 
 **Response (201):** `{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }`
 

@@ -1576,7 +1576,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Iniciar conversa pelo WhatsApp",
-        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta).",
+        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). Chave agente: com content, uma pessoa que assumiu qualquer conversa 1 a 1 não arquivada do mesmo lead (outro canal) ou um repasse esperando uma pessoa = 409 human_owns_conversation; sem content, o agente não troca o número nem desarquiva conversa assumida por uma pessoa (mesmo 409). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta).",
         "operationId": "startConversation",
         "requestBody": {
           "required": true,
@@ -1631,15 +1631,18 @@ const OPENAPI_BASE = `{
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "409": {
-            "description": "Número em opt-out — reenvie com optOutAck=true após confirmação humana",
+            "description": "Número em opt-out (code 409, optOut: true): reenvie com optOutAck=true após confirmação humana. Só chave agente: non_customer, human_owns_conversation (ownerMemberId; handoffPending com repasse pendente) e native_ai_active. Para chave agente vem nextStep",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": { "type": "string" },
-                    "code": { "type": "integer", "const": 409 },
-                    "optOut": { "type": "boolean", "const": true }
+                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "enum": ["non_customer", "human_owns_conversation", "native_ai_active"] }] },
+                    "optOut": { "type": "boolean", "const": true },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" }
                   }
                 }
               }
@@ -1801,7 +1804,7 @@ const OPENAPI_BASE = `{
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "409": {
-            "description": "Número em opt-out ({ error, code: 409, optOut: true }; reenvie com optOutAck=true) ou chave de idempotência reaproveitada com outros dados ({ error, code: idempotency_key_reused }). Só chave agente: non_customer, human_owns_conversation (ownerMemberId; handoffPending com repasse pendente) e native_ai_active. As recusas trazem nextStep, menos a de idempotência",
+            "description": "Número em opt-out ({ error, code: 409, optOut: true }; reenvie com optOutAck=true) ou chave de idempotência reaproveitada com outros dados ({ error, code: idempotency_key_reused }). Só chave agente: non_customer, human_owns_conversation (ownerMemberId; handoffPending com repasse pendente) e native_ai_active. As recusas a chave agente trazem nextStep, menos a de idempotência",
             "content": {
               "application/json": {
                 "schema": {

@@ -1045,7 +1045,7 @@ describe("gestor repassa à IA o lead de um colega", () => {
   });
 });
 
-describe("toda recusa a agente na REST traz code e nextStep", () => {
+describe("as recusas de guarda a agente na REST trazem code e nextStep", () => {
   test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
     const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [
       ["opt_out", {}, (ctx, s) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW })],
