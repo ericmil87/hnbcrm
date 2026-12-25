@@ -4,7 +4,7 @@ import { EVENT_FEED_RETENTION_DAYS, WEBHOOK_EVENTS, webhookEventsMarkdownTable }
 
 export const LLMS_TXT = `# HNBCRM
 
-> CRM where humans and AI agents are equal team members.
+> CRM where people and AI agents work on the same team.
 
 HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collaboration between human sales reps and AI agents. It features a kanban pipeline, multi-channel conversations, AI-to-human handoffs, and contact enrichment.
 
@@ -21,6 +21,10 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
 - Auth: API key passed in X-API-Key header (SHA-256 hashed, stored per team member)
 - Permissions: Granular RBAC with 12 categories (leads, contacts, inbox, tasks, reports, team, settings, auditLogs, apiKeys, campaigns, agenda, catalog). API keys can have scoped permissions. EVERY /api/v1 route enforces a minimum category+level (see the route→permission table in /llms-full.txt); insufficient keys get 403 \`{ error: "Permissão insuficiente", code: 403 }\`.
+
+## Whose conversation is it?
+
+Before you send anything to a customer, check who is handling the conversation: read the latest messages and call \`GET /api/v1/conversations/ai-state?conversationId=…\` (MCP: \`crm_get_conversation_ai_state\`). If the built-in attendant is answering on its own (\`mode: "auto"\`), do not write on top of it. If a person took over the conversation in the CRM (the AI is paused on it and the lead is assigned to that person), a send into that conversation with an agent key is refused with \`409 human_owns_conversation\`: do not look for a way around it; leave an internal note (\`isInternal: true\`) or request a handoff (MCP: \`crm_request_handoff\`). The refusal covers only that state, so if the messages show a person answering, stay out even when the server would accept your send. Acts that only a person can confirm return \`403 human_ack_required\`. When an MCP tool error carries a \`nextStep\`, follow it instead of retrying.
 
 ## WhatsApp Channel
 
@@ -85,9 +89,9 @@ Or use the MCP server for tool access: \`npx hnbcrm-mcp\`
 
 export const LLMS_FULL_TXT = `# HNBCRM — Full API Reference
 
-> CRM where humans and AI agents are equal team members.
+> CRM where people and AI agents work on the same team.
 
-HNBCRM is an open-source, multi-tenant CRM built on Convex. Every table is scoped by organizationId for multi-tenancy. AI agents authenticate via API keys and operate as first-class team members alongside humans.
+HNBCRM is an open-source, multi-tenant CRM built on Convex. Every table is scoped by organizationId for multi-tenancy. AI agents authenticate via API keys and operate as members of the team, through the same permissioned door as a person.
 
 ---
 

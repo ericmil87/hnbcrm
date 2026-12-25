@@ -36,10 +36,11 @@ dist-ssr
 temp/
 
 # Internal planning docs, status logs, ops runbooks and personal/client reports (not for the public repo).
-# Public docs/ = docs/architecture/ (technical decisions, anonymized) + docs/AI-WHATSAPP-LIMITS.md (research).
+# Public docs/ = docs/architecture/ (technical decisions, anonymized) + docs/AI-WHATSAPP-LIMITS.md (research) + the setup/how-to files below.
 docs/*
 !docs/architecture/
 !docs/AI-WHATSAPP-LIMITS.md
 !docs/META-MESSAGING-SETUP.md
 !docs/LIBRETRANSLATE-SETUP.md
+!docs/WORKING-WITH-CLAUDE-CODE.md
 CLAUDE.local.md
