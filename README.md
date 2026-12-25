@@ -25,7 +25,7 @@ HNBCRM (Humans & Bots CRM) is an open-source, multi-tenant CRM for teams that mi
 
 An AI agent — the built-in attendant, or one you bring through the REST API or the MCP server — comes in through the same permissioned door as a team member: a name, a role, scoped permissions and an audit trail. Acts that only a person can confirm (resuming a campaign, releasing a number that asked not to be contacted) are refused to agent keys.
 
-**Try it:** [hnbcrm.com](https://hnbcrm.com) (30-day trial; what each plan includes is on [hnbcrm.com/precos](https://hnbcrm.com/precos)), or run it yourself from this repository.
+**Try it:** [hnbcrm.com](https://hnbcrm.com) (30-day trial; what each plan includes is on [hnbcrm.com/precos](https://hnbcrm.com/precos)), or run it yourself from this repository (there is no tested self-hosting guide yet).
 
 **Who it is for:** people who build and deploy agents for customer service and sales (agencies, freelancers, implementers), and the small businesses they serve. The interface is in Portuguese, Spanish and English; WhatsApp is the main channel.
 
@@ -36,7 +36,7 @@ An AI agent — the built-in attendant, or one you bring through the REST API or
 
 ## Features
 
-- **People and AI on one team** — Human members and AI members (the built-in attendant, or agents you bring) share the same pipeline, inbox and permissions. An AI member has a name, a role, scoped permissions and an audit trail
+- **People and AI on one team** — Human members and AI members (the built-in attendant, or agents you bring) share the same pipeline, inbox and permission model. An AI member has a name, a role, scoped permissions and an audit trail
 - **AI Copilot** — In-app assistant (opt-in per org) that reads and edits the CRM as the logged-in user (their RBAC), with streaming chat, tool use, and two-phase confirmation for destructive actions, and a floating button you can drag (and that remembers its position) so it never covers the composer
 - **AI WhatsApp Attendant** — Virtual attendant that drafts replies to customers (suggest mode with human review by default; autopilot gated behind acceptance metrics), with per-record scoping, LGPD disclosure, deterministic human-handoff keywords, configurable pipeline rules and an anti-bot guardrail (stops replying to auto-responders, newsletters or other AI assistants, opens a handoff for a human to verify and tags the lead — on by default)
 - **Anti-ban Send Queue** — Two-level pacing per conversation (Meta pair rate) and per phone number, humanized typing simulation on unofficial channels, official 4^X retry backoff, and automatic channel freeze on quality flags
@@ -96,7 +96,7 @@ To populate the development database with sample data, run the internal mutation
 | `npm run dev:frontend` | Start only the Vite dev server |
 | `npm run dev:backend` | Start only the Convex dev server |
 | `npm run build` | Production build (Vite) |
-| `npm run test` | Test suite (vitest + convex-test; about 17,000 tests, several minutes). While developing run only the files you touched: `npx vitest run path/to/file.test.ts` |
+| `npm run test` | Test suite (vitest + convex-test; about 21,000 tests, several minutes). While developing run only the files you touched: `npx vitest run path/to/file.test.ts` |
 | `npm run lint` | Full check **for maintainers**: 3× `tsc` + `convex dev --once` (pushes to your Convex **dev** deployment) + Vite build. Without a deployment, run only the type checks: `npx tsc -p convex && npx tsc -p tsconfig.app.json && npx tsc -p tsconfig.node.json` |
 
 ## Project Structure
@@ -247,7 +247,7 @@ See [Convex Hosting & Deployment](https://docs.convex.dev/production/) for detai
 
 ## Language
 
-The app, the public site and the e-mails are available in Portuguese (BR, the source language), Spanish and English; the platform admin area and the public form pages are Portuguese only. Identifiers and the public docs are in English; code comments and internal docs are mostly in Portuguese, and the [CHANGELOG.md](CHANGELOG.md) is in Portuguese. Contributions in either language are fine. Translations by a native speaker are welcome.
+The app, the public site and most e-mails are available in Portuguese (BR, the source language), Spanish and English; the platform admin area, the public form pages and a few e-mails sent before we know your language (such as invitations) are Portuguese only. Identifiers and this README are in English; most of `docs/`, most code comments and the [CHANGELOG.md](CHANGELOG.md) are in Portuguese. Contributions in either language are fine. Translations by a native speaker are welcome.
 
 ## Contributing
 

@@ -5,7 +5,7 @@
 <h1 align="center">HNBCRM</h1>
 
 <p align="center">
-  <strong>CRM de código aberto (MIT) com WhatsApp, funil e repasse, em que agentes de IA trabalham no mesmo time que as pessoas.</strong>
+  <strong>CRM de código aberto (MIT) com WhatsApp e funil de vendas, em que agentes de IA trabalham no mesmo time que as pessoas.</strong>
 </p>
 
 <p align="center">
@@ -14,11 +14,11 @@
 
 ---
 
-O HNBCRM (Humans & Bots CRM) é um CRM multi-organização, de código aberto, para times que misturam pessoas e agentes de IA, feito em torno do WhatsApp. Leads, conversas e repasses vivem no mesmo funil e na mesma caixa de entrada, em tempo real. O número conecta pela bridge própria (QR) ou pela API oficial da Meta. **Ainda não pela Evolution API.**
+O HNBCRM (Humans & Bots CRM) é um CRM multi-organização, de código aberto, para times que misturam pessoas e agentes de IA, feito em torno do WhatsApp. Leads, conversas e pedidos de ajuda da IA à equipe ficam no mesmo lugar, em tempo real. O número conecta por QR code (conexão própria do HNBCRM) ou pelo WhatsApp oficial (Meta). **Ainda não pela Evolution API.**
 
-Um agente de IA (o atendente embutido ou um que você traz pela API REST ou pelo servidor MCP) entra pela mesma porta que um membro do time: nome, função, permissões próprias e trilha de auditoria. Atos que só uma pessoa pode confirmar, como retomar uma campanha ou liberar um número que pediu para não ser contatado, são recusados a chaves de agente.
+Um agente de IA (o Atendente IA, que já vem no sistema, ou um que você traz pela API REST ou pelo servidor MCP) entra pela mesma porta que um membro do time: nome, função, permissões próprias e histórico de alterações. Atos que só uma pessoa pode confirmar, como retomar uma campanha ou liberar um número que pediu para não ser contatado, são recusados a chaves de agente.
 
-**Para testar:** [hnbcrm.com](https://hnbcrm.com) (30 dias de teste; os planos estão em [hnbcrm.com/precos](https://hnbcrm.com/precos)), ou rode você mesmo a partir deste repositório.
+**Para testar:** [hnbcrm.com](https://hnbcrm.com) (30 dias de teste; os planos estão em [hnbcrm.com/precos](https://hnbcrm.com/precos)), ou rode você mesmo a partir deste repositório (ainda não há um guia testado de auto-hospedagem).
 
 **Para quem é:** quem constrói e implanta agentes de atendimento e vendas (agências, freelancers, implantadores) e os pequenos negócios que eles atendem.
 
@@ -26,7 +26,7 @@ Um agente de IA (o atendente embutido ou um que você traz pela API REST ou pelo
 
 <p align="center">
   <img src="public/screenshots/funil-wide.png" alt="Funil de vendas (kanban) no HNBCRM, com leads fictícios" width="49%" />
-  <img src="public/screenshots/atendimento-wide.png" alt="Caixa de entrada do HNBCRM: o atendente de IA respondendo a uma cliente, com dados fictícios" width="49%" />
+  <img src="public/screenshots/atendimento-wide.png" alt="Tela de Conversas do HNBCRM: o Atendente IA respondendo a uma cliente, com dados fictícios" width="49%" />
 </p>
 <p align="center">
   <img src="public/screenshots/atendimento-narrow.png" alt="A mesma conversa no celular, com dados fictícios" width="240" />
@@ -52,9 +52,13 @@ Checagem de tipos e testes de um arquivo não precisam de conta Convex: `npx tsc
 - **REST:** `/api/v1/*` com `X-API-Key`; referência completa legível por LLM em [hnbcrm.com/llms-full.txt](https://hnbcrm.com/llms-full.txt).
 - **Skill de agente:** [`.claude/skills/hnbcrm/`](.claude/skills/hnbcrm/SKILL.md).
 
+## Idiomas
+
+O app, o site e a maioria dos e-mails existem em português (a língua de origem), espanhol e inglês. A área de administração da plataforma, os formulários públicos e alguns e-mails enviados antes de sabermos o seu idioma (como o convite) são só em português. Os identificadores do código e o [README principal](README.md) são em inglês; a maior parte de `docs/`, a maioria dos comentários do código e o [CHANGELOG.md](CHANGELOG.md) são em português. Contribuições em português ou em inglês são bem-vindas, assim como a revisão das traduções por falantes nativos.
+
 ## Contribuir
 
-Contribuições e perguntas são bem-vindas: abra uma issue e leia o [CONTRIBUTING.md](CONTRIBUTING.md). O histórico de mudanças ([CHANGELOG.md](CHANGELOG.md)) é em português.
+Contribuições e perguntas são bem-vindas: abra uma issue e leia o [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Licença
 
