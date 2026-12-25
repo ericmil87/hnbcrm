@@ -39,6 +39,7 @@ import { getModules } from "./lib/orgModules";
 import { assertAssignableMember } from "./lib/auth";
 import { buildQueueCursor, isAfterQueueCursor, parseQueueCursor } from "./lib/conversationRestView";
 import { assertAgentMayAssume, assertAgentMayResumeAi, isRestAgent } from "./lib/restAgentOwnership";
+import { assertAgentMayArchive, assertAgentMayReopen } from "./lib/restSendGuard";
 
 const CONVERSATION_NOT_FOUND_REST = "Conversation not found";
 
@@ -123,6 +124,8 @@ export const internalRestSetArchived = internalMutation({
     const { actor, conversation } = await loadForWrite(ctx, args);
     const wasArchived = conversation.archivedAt !== undefined;
     if (wasArchived === args.archived) return { success: true as const, archived: args.archived, changed: false };
+    const guard = { conversation, member: actor, apiKeyActsAs: args.apiKeyActsAs };
+    await (args.archived ? assertAgentMayArchive(ctx, guard) : assertAgentMayReopen(ctx, guard));
     await setConversationArchivedCore(ctx, conversation, args.archived, actor._id);
     await auditApiAct(ctx, {
       actor,

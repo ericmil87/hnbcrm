@@ -8,6 +8,8 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { HnbCrmApiError, HnbCrmClientError } from "../mcp-server/src/client";
 import { errorResult, NEXT_STEP_BY_CODE, sendIdempotencyKey } from "../mcp-server/src/utils";
+import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
+import { HANDOFF_NEXT_STEP } from "./lib/restAgentOwnership";
 
 const ROOT = path.join(__dirname, "..");
 const src = (file: string) => readFileSync(path.join(ROOT, "mcp-server/src", file), "utf8");
@@ -44,6 +46,15 @@ describe("errorResult: nextStep para os códigos novos", () => {
     expect(send.nextStep).toMatch(/HTTP 403 code human_ack_required/);
     const start = parse(errorResult(new HnbCrmApiError("o", 409, { error: "o", code: 409, optOut: true })));
     expect(start.nextStep).toMatch(/HTTP 400/);
+  });
+
+  test("REST e MCP dizem o mesmo próximo passo por código; o do corpo da REST vence o do MCP", () => {
+    for (const [code, text] of Object.entries(AGENT_NEXT_STEP)) {
+      const own = parse(errorResult(new HnbCrmApiError("m", 409, { error: "m", code, ...(code === "opt_out" ? { optOut: true } : {}) })));
+      expect(own.nextStep, code).toBe(text);
+    }
+    const body = { error: "m", code: "human_owns_conversation", handoffPending: true, nextStep: "do corpo" };
+    expect(parse(errorResult(new HnbCrmApiError("m", 409, body))).nextStep).toBe("do corpo");
   });
 
   test("o extra (idempotencyKey) vai junto, sem sobrescrever o status", () => {
@@ -93,6 +104,32 @@ describe("tools de envio passam a chave e descrevem as recusas", () => {
     ["crm_retry_failed_campaign_recipients", /COMPLETED campaign is an act of a PERSON[\s\S]*human_ack_required[\s\S]*plan_quota/],
   ])("%s diz que a chave de IA é recusada", (name, re) => {
     expect(toolBlock("campaigns.ts", name)).toMatch(re);
+  });
+
+  test("aceitar/recusar repasse: a tool diz que a chave de agente é recusada e qual é a exceção; o nextStep cita repasse", () => {
+    for (const name of ["crm_accept_handoff", "crm_reject_handoff"]) {
+      expect(toolBlock("handoffs.ts", name), name).toMatch(/act of a person[\s\S]*human_ack_required[\s\S]*ANOTHER member addressed to it/);
+    }
+    expect(NEXT_STEP_BY_CODE.human_ack_required).toMatch(/accepting or rejecting a handoff/);
+    expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/handoffPending=true/);
+  });
+
+  test("onde o produto sugere pedir repasse, avisa: diga ao cliente ANTES, porque depois a mensagem é recusada", () => {
+    const read = (file: string) => readFileSync(path.join(ROOT, file), "utf8");
+    const re = /Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused \(internal notes still work\)/;
+    expect(AGENT_NEXT_STEP.agent_policy).toMatch(re);
+    // Lead ou conversa que JÁ é de uma pessoa: mandar avisar o cliente empurraria o agente a escrever por cima dela.
+    expect(HANDOFF_NEXT_STEP).not.toMatch(/tell the customer/i);
+    expect(HANDOFF_NEXT_STEP).toMatch(/crm_request_handoff/);
+    expect(src("prompts.ts")).toMatch(/If NO person holds it and one must take over, tell the customer first/);
+    expect(src("index.ts")).toMatch(re);
+    expect(toolBlock("handoffs.ts", "crm_request_handoff")).toMatch(/tell the customer[\s\S]*BEFORE this call/);
+    expect(read("convex/llmsTxt.ts").match(new RegExp(re, "g"))).toHaveLength(2); // REST e MCP
+    expect(read(".claude/skills/hnbcrm/references/API_REFERENCE.md")).toMatch(re);
+    expect(read("convex/openapiSpec.ts")).toMatch(/avise o cliente ANTES de pedir; enquanto o repasse espera uma pessoa/);
+    const workflow = read(".claude/skills/hnbcrm/references/WORKFLOWS.md");
+    expect(workflow.indexOf("### Step 2: Tell the Customer")).toBeGreaterThan(-1);
+    expect(workflow.indexOf("### Step 2: Tell the Customer")).toBeLessThan(workflow.indexOf("### Step 3: Request Handoff"));
   });
 
   test("crm_approve_group_post continua existindo e diz que a chave de IA é recusada; recusar é o caminho", () => {

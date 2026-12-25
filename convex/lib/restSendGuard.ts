@@ -13,6 +13,8 @@
  *   - contato "não é cliente" (`isOffBusiness`) → 409 `non_customer` (agente);
  *   - conversa assumida por humano / repasse aceito (pausa indefinida + lead de um humano) → 409
  *     `human_owns_conversation` com `ownerMemberId` (agente);
+ *   - repasse PENDENTE à espera de uma pessoa (ninguém aceitou ainda) → o mesmo 409 `human_owns_conversation`, com
+ *     `handoffPending: true` e `ownerMemberId` do destinatário ou null (agente);
  *   - Atendente IA nativo respondendo sozinho na conversa (modo `auto`) → 409 `native_ai_active` (agente que NÃO é o
  *     próprio atendente; lead atribuído ao agente da chave já desliga o nativo);
  *   - WhatsApp oficial com a janela de 24 h fechada → 409 `window_closed` (qualquer ator; dica: template). Conversa de
@@ -25,7 +27,9 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
+import { AGENT_NEXT_STEP } from "./agentNextStep";
 import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
+import { isMembershipRevoked } from "./auth";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
@@ -181,9 +185,102 @@ function assertAgentContactAllowed(conversation: Doc<"conversations">, contact: 
   }
 }
 
+const HANDOFF_PENDING_NEXT_STEP =
+  "A handoff is waiting for a person on this lead. Do not write to the customer: leave an internal note (crm_send_message with isInternal: true) with the context. A person has to accept the handoff (and take over) or reject it (back to the AI); follow it with GET /api/v1/handoffs (crm_list_handoffs).";
+
 /**
- * Guarda de CONTATO do agente para uma conversa recém-criada (1ª mensagem do `/start`): só "não é cliente". As de
- * conversa (assumida por humano, Atendente nativo) não se aplicam a conversa nova.
+ * Repasse pendente: a equipe foi chamada e ninguém aceitou ainda, então não há pausa nem dono no lead. O Atendente
+ * nativo já fica mudo nesse intervalo (`handoff_pendente`, também pelo `handoffState` do LEAD); o agente de fora também.
+ * Repasse dirigido a um membro IA não espera uma pessoa e não barra.
+ */
+async function assertNoHandoffWaitingForPerson(
+  ctx: MutationCtx,
+  lead: Doc<"leads"> | null,
+  outcome = "A mensagem NÃO foi enviada"
+): Promise<void> {
+  const state = lead?.handoffState;
+  if (!state || state.status === "completed") return;
+  const target = state.toMemberId ? await ctx.db.get(state.toMemberId) : null;
+  if (target && isAgentActor({ member: target })) return;
+  throw sendGuardError({
+    status: 409,
+    code: "human_owns_conversation",
+    ownerMemberId: target?._id ?? null,
+    handoffPending: true,
+    error: `Há um repasse pendente neste lead, esperando ${target ? target.name : "uma pessoa da equipe"}. ${outcome}: deixe uma nota interna (isInternal: true); agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
+    nextStep: HANDOFF_PENDING_NEXT_STEP,
+  });
+}
+
+/** Pessoa (outra que não o ator) responsável pelo lead, ou null. Removida ou inativa não está atendendo ninguém. */
+async function personOwningLead(
+  ctx: MutationCtx,
+  lead: Doc<"leads"> | null,
+  member: Doc<"teamMembers">
+): Promise<Doc<"teamMembers"> | null> {
+  if (!lead?.assignedTo || lead.assignedTo === member._id) return null;
+  const owner = await ctx.db.get(lead.assignedTo);
+  if (!owner || owner.organizationId !== lead.organizationId || isMembershipRevoked(owner)) return null;
+  return isAgentActor({ member: owner }) ? null : owner;
+}
+
+function heldByPersonError(owner: Doc<"teamMembers">, what: string): ConvexError<string> {
+  return sendGuardError({
+    status: 409,
+    code: "human_owns_conversation",
+    ownerMemberId: owner._id,
+    error: `${owner.name} ${what}: deixe uma nota interna (isInternal: true) ou peça um repasse; agentes de IA não escrevem por cima de quem está atendendo.`,
+  });
+}
+
+/**
+ * Uma pessoa atende o lead: assumiu ESTA conversa, ou qualquer outra 1:1 não arquivada do mesmo lead (outro canal, ou uma
+ * que o agente acabou de abrir)? O agente não fala com o cliente por fora dela. Outro lead do mesmo contato não entra.
+ */
+async function assertLeadNotHeldByPerson(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  lead: Doc<"leads"> | null,
+  member: Doc<"teamMembers">
+): Promise<void> {
+  const owner = await personOwningLead(ctx, lead, member);
+  if (!lead || !owner) return;
+  if (isAiPaused(conversation.aiPausedUntil)) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+    .take(50);
+  if (conversations.some((c) => c.kind !== "group" && c.archivedAt === undefined && isAiPaused(c.aiPausedUntil))) {
+    throw heldByPersonError(owner, "assumiu uma conversa deste cliente. A mensagem NÃO foi enviada");
+  }
+}
+
+/** Agente não arquiva a conversa que uma pessoa assumiu: ela sairia da fila da pessoa, e a guarda por lead cairia. */
+export async function assertAgentMayArchive(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs) || !isAiPaused(args.conversation.aiPausedUntil)) return;
+  const owner = await personOwningLead(ctx, await getLeadRef(ctx.db, args.conversation.leadId), args.member);
+  if (owner) throw heldByPersonError(owner, "assumiu esta conversa. Ela NÃO foi arquivada");
+}
+
+/** Agente não troca o número nem desarquiva a conversa que uma pessoa assumiu, ou com repasse esperando uma pessoa. */
+export async function assertAgentMayReopen(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
+  const lead = await getLeadRef(ctx.db, args.conversation.leadId);
+  const outcome = "NÃO foi desarquivada nem trocou de número";
+  const owner = isAiPaused(args.conversation.aiPausedUntil) ? await personOwningLead(ctx, lead, args.member) : null;
+  if (owner) throw heldByPersonError(owner, `assumiu esta conversa. Ela ${outcome}`);
+  await assertNoHandoffWaitingForPerson(ctx, lead, `A conversa ${outcome}`);
+}
+
+/**
+ * Guarda do agente para uma conversa recém-criada (1ª mensagem do `/start`): "não é cliente", pessoa atendendo o lead em
+ * outra conversa e repasse pendente do lead (que pode já existir). A do Atendente nativo não se aplica a conversa nova.
  */
 export async function assertAgentContactGuard(
   ctx: MutationCtx,
@@ -191,10 +288,14 @@ export async function assertAgentContactGuard(
 ): Promise<void> {
   if (!agentActorOf(args.member, args.apiKeyActsAs) || args.conversation.kind === "group") return;
   assertAgentContactAllowed(args.conversation, await contactOfConversation(ctx, args.conversation));
+  const lead = await getLeadRef(ctx.db, args.conversation.leadId);
+  await assertLeadNotHeldByPerson(ctx, args.conversation, lead, args.member);
+  await assertNoHandoffWaitingForPerson(ctx, lead);
 }
 
 /**
- * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", conversa de humano e Atendente nativo ativo.
+ * Guardas que só valem para AGENTE numa conversa 1:1: "não é cliente", pessoa atendendo o lead (nesta ou em outra
+ * conversa), repasse pendente e Atendente nativo ativo.
  * Usadas pelo envio REST, pelo `send-template` e pela 1ª mensagem do `/start` numa conversa que já existia.
  */
 export async function assertAgentConversationGuards(
@@ -209,18 +310,10 @@ export async function assertAgentConversationGuards(
   // Contato marcado "não é cliente" (pessoal, equipe, fornecedor, parceiro, automático).
   assertAgentContactAllowed(conversation, contact);
 
-  // Conversa assumida por humano (ou repasse aceito): pausa indefinida da IA e o lead está com uma pessoa.
-  if (isAiPaused(conversation.aiPausedUntil) && lead?.assignedTo && lead.assignedTo !== member._id) {
-    const owner = await ctx.db.get(lead.assignedTo);
-    if (owner && owner.organizationId === conversation.organizationId && !isAgentActor({ member: owner })) {
-      throw sendGuardError({
-        status: 409,
-        code: "human_owns_conversation",
-        ownerMemberId: owner._id,
-        error: `${owner.name} assumiu esta conversa. A mensagem NÃO foi enviada: deixe uma nota interna (isInternal: true) ou peça um repasse; agentes de IA não escrevem por cima de quem está atendendo.`,
-      });
-    }
-  }
+  // Lead com uma pessoa e conversa assumida por humano (ou repasse aceito): pausa indefinida da IA, nesta ou em outra.
+  await assertLeadNotHeldByPerson(ctx, conversation, lead, member);
+
+  await assertNoHandoffWaitingForPerson(ctx, lead);
 
   // Atendente IA nativo respondendo sozinho aqui (modo automático): dois robôs na mesma conversa. Lead atribuído ao
   // agente da chave já dá `off` em `conversationAiMode`; a chave do PRÓPRIO atendente não é "outro robô".
@@ -230,7 +323,10 @@ export async function assertAgentConversationGuards(
       .query("teamMembers")
       .withIndex("by_organization_and_type", (q) => q.eq("organizationId", conversation.organizationId).eq("type", "ai"))
       .take(20);
-    const mode = conversationAiMode({ org, aiMembers, conversation, lead, contact, now });
+    // Aqui só chega repasse dirigido a um membro IA. Ele deixa o nativo mudo, mas não pode baixar esta guarda (handoffPending
+    // não barrou): senão o agente pediria um repasse para si e escreveria no lugar do nativo. Quem recebe aceita antes.
+    const leadForMode = lead ? { ...lead, handoffState: undefined } : lead;
+    const mode = conversationAiMode({ org, aiMembers, conversation, lead: leadForMode, contact, now });
     if (mode === "auto" && pickAttendantFor(aiMembers, conversation, lead)?._id !== member._id) {
       throw sendGuardError({
         status: 409,
@@ -271,6 +367,8 @@ export async function assertRestSendAllowed(
         status: 409,
         code: "opt_out",
         optOut: true,
+        // "Nunca contorne" é só para o agente: a pessoa pode repetir com `optOutAck`.
+        ...(agent ? { nextStep: AGENT_NEXT_STEP.opt_out } : {}),
         error: agent
           ? "Este número pediu para não receber mensagens e não escreveu desde então. A mensagem NÃO foi enviada: só uma pessoa da equipe pode decidir enviar mesmo assim (a IA e chaves de API que agem como agente não podem dar esse aceite)."
           : "Este número pediu para não receber mensagens e não escreveu desde então. Confirme que quer continuar mesmo assim (optOutAck: true).",
@@ -285,7 +383,7 @@ export async function assertRestSendAllowed(
     optOutAcked = true;
   }
 
-  // 2–4. Só agente: "não é cliente", conversa de humano, Atendente nativo ativo.
+  // 2–4. Só agente: "não é cliente", conversa de humano, repasse pendente, Atendente nativo ativo.
   await assertAgentConversationGuards(ctx, { conversation, member, now, apiKeyActsAs: args.apiKeyActsAs });
 
   // 5. WhatsApp oficial com a janela de 24 h fechada (qualquer ator): a Meta recusaria depois (131026).

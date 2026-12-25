@@ -249,7 +249,18 @@ Before handing off, compile:
 - What the contact is asking for
 - Your assessment of the situation
 
-### Step 2: Request Handoff
+### Step 2: Tell the Customer
+
+Send this BEFORE requesting the handoff. While it waits for a person, your messages to the customer are refused (409 `human_owns_conversation` with `handoffPending: true`); internal notes still work.
+
+```
+crm_send_message({
+  conversationId: "...",
+  content: "I'm calling someone from our team to help you with this. They will reply here."
+})
+```
+
+### Step 3: Request Handoff
 
 ```
 crm_request_handoff({
@@ -265,7 +276,7 @@ crm_request_handoff({
 })
 ```
 
-### Step 3: Notify in Conversation
+### Step 4: Notify the Team
 
 Leave an internal note so the team sees the handoff context inline:
 

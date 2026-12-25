@@ -2757,6 +2757,9 @@ const applicationTables = {
         v.literal("ai_budget")
       )
     ),
+    // Pedido por uma PESSOA que podia mudar o responsável do lead, com o responsável daquele momento (aditivo). O
+    // aceite do membro IA destinatário usa isto: vale se o responsável ainda é o mesmo. Ausente = agente ou antigo.
+    personRequest: v.optional(v.object({ leadAssignedTo: v.optional(v.id("teamMembers")) })),
     status: v.union(
       v.literal("pending"),
       v.literal("accepted"),

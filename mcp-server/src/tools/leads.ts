@@ -214,7 +214,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_assign_lead",
-    "Assign a lead to a team member (human or AI agent). Omit assignedTo to unassign. Use crm_list_team to find team member IDs.",
+    "Assign a lead to a team member (human or AI agent). Omit assignedTo to unassign. Use crm_list_team to find team member IDs. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.",
     {
       leadId: z.string().describe("ID of the lead to assign"),
       assignedTo: z
