@@ -1,5 +1,5 @@
 import { ConvexError, v } from "convex/values";
-import { aiPauseFields } from "./lib/conversationAiMode";
+import { aiPauseFields, isAiPaused } from "./lib/conversationAiMode";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -641,7 +641,14 @@ async function rejectHandoffCore(
       // Marca a volta à IA SEMPRE (pausada ou não): o item `handoff_pendente`
       // pulado enquanto o repasse estava aberto não descreve mais o estado e
       // o chip "IA em espera" deve sumir (getConversationAiState).
-      if (conversation && conversation.organizationId === handoff.organizationId) {
+      // Recusa por um membro IA (repasse dirigido a ele): a pausa que não foi ele que fez é de outra pessoa (ou de
+      // caminho que não registra quem) e fica; só uma pessoa a desfaz.
+      const keepsPause =
+        member.type === "ai" &&
+        conversation !== null &&
+        isAiPaused(conversation.aiPausedUntil, now) &&
+        conversation.aiPausedByAgentId !== member._id;
+      if (conversation && conversation.organizationId === handoff.organizationId && !keepsPause) {
         await ctx.db.patch(candidateId, {
           ...aiPauseFields(undefined),
           aiResumedAt: now,

@@ -918,6 +918,47 @@ describe("contorno 2: repasse + aceite não tira a conversa de uma pessoa", () =
   });
 });
 
+describe("recusa de repasse por um membro IA e a pausa da conversa", () => {
+  async function addAi2(t: TestConvex<typeof schema>, organizationId: Id<"organizations">) {
+    return await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId, name: "Outra IA", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: id, name: "b", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+      return id;
+    });
+  }
+  const conv = (t: TestConvex<typeof schema>, id: Id<"conversations">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+
+  test("lead sem dono, pausa feita por pessoa: IA 2 repassa à IA 1, IA 1 recusa e a pausa fica; a pausa da própria IA 1 sai", async () => {
+    for (const by of ["pessoa", "outra-ia", "ia-1"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      const ai2 = await addAi2(t, s.organizationId);
+      const until = NOW + 5 * HOUR;
+      await t.run(async (ctx) =>
+        ctx.db.patch(s.conversationId, {
+          aiPausedUntil: until, ...(by === "pessoa" ? {} : { aiPausedByAgentId: by === "ia-1" ? s.aiId : ai2 }),
+        })
+      );
+      const asked = await post(t, AI_KEY_2, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId });
+      expect(asked.status).toBe(201);
+      expect((await post(t, AI_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+      expect((await conv(t, s.conversationId)).aiPausedUntil, by).toBe(by === "ia-1" ? undefined : until);
+      expect((await t.run(async (ctx) => ctx.db.get(s.leadId)))?.handoffState).toBeUndefined();
+    }
+  });
+
+  test("a recusa de uma PESSOA segue devolvendo à IA: a pausa órfã some", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER }));
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+    expect((await conv(t, s.conversationId)).aiPausedUntil).toBeUndefined();
+  });
+});
+
 describe("toda recusa a agente na REST traz code e nextStep", () => {
   test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
     const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [
