@@ -2,6 +2,17 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [0.99.1] - 2026-12-25
+
+### Agente de fora não passa por cima de quem está atendendo
+
+- **Aceitar ou recusar um repasse passa a ser decisão de pessoa.** Um agente conectado por chave de API conseguia aceitar o próprio pedido de ajuda, e a auditoria registrava o ato como se fosse de uma pessoa. Agora a API recusa (403 `human_ack_required`) e o repasse continua esperando a equipe. Continua valendo o caso em que alguém passa a conversa para um agente de IA: esse agente pode aceitar ou recusar o que foi dirigido a ele.
+- **Com um repasse pendente, o agente de fora não escreve ao cliente.** Entre o pedido de ajuda e o aceite, um agente conectado por chave de API ainda conseguia mandar mensagem. Agora recebe 409 `human_owns_conversation` com `handoffPending: true`. Notas internas continuam liberadas, e nada muda para a equipe nem para o Atendente IA.
+- **Agente de fora não tira o lead de uma pessoa.** Bastava o agente atribuir o lead a si mesmo para voltar a escrever numa conversa que alguém tinha assumido. Agora a API recusa (409 `human_owns_conversation`) mudar ou tirar o responsável de um lead que está com uma pessoa. Lead sem responsável, do próprio agente ou de outra IA continua livre, e a equipe reatribui como sempre.
+- **A auditoria mostra quem resolveu o repasse de verdade.** Aceite ou recusa feita por um membro de IA aparece como IA no registro e na linha do tempo do lead.
+- **Toda recusa a um agente diz o próximo passo.** As respostas da API trazem `nextStep`, o texto que antes só aparecia pelo MCP. Nenhum campo saiu nem mudou de nome.
+- **Para quem integra pela API ou pelo MCP:** avise o cliente antes de pedir o repasse, porque depois do pedido a mensagem é recusada até uma pessoa aceitar ou recusar.
+
 ## [0.99.0] - 2026-12-23
 
 ### Catálogo de produtos e serviços (módulo opcional, liberado conta a conta)
