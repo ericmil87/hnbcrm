@@ -22,7 +22,7 @@ function cleanMessage(message: string): string {
  */
 export const NEXT_STEP_BY_CODE: Record<string, string> = {
   human_ack_required:
-    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, accepting or rejecting a handoff not addressed to you, or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message, internal note) and ask a human on the team to finish it in the HNBCRM app.",
+    "Only a person can do this (launching or resuming a campaign, retrying failures of a completed campaign or of one paused by the plan quota, removing an opt-out, activating a group post, approving a group post text, changing targets/schedule/content of an ACTIVE group post, accepting or rejecting a handoff not addressed to you, changing a contact type, a person-only agenda act (force, closing resources, resolving conflicts, status), or acknowledging a warning such as optOutAck or notOnWhatsappAck). Do NOT retry with this API key: leave everything ready (draft, post, message, internal note) and ask a human on the team to finish it in the HNBCRM app.",
   non_customer:
     "This contact is marked as not a customer (personal, team, supplier, partner or automated): AI agents do not message them. Do not retry; if the classification looks wrong, ask a human to change the contact type in the app.",
   human_owns_conversation:
@@ -33,6 +33,8 @@ export const NEXT_STEP_BY_CODE: Record<string, string> = {
     "The official WhatsApp 24-hour service window is closed: free text would not be delivered. Re-engage with an approved template (crm_send_template_message), and only when a human wants it.",
   send_cap:
     "Server-side send cap for AI agents reached (see scope and limit). Do not retry in a loop: wait retryAfterSeconds; for scope 'conversation' wait for the customer to reply or hand the conversation to a human.",
+  agent_policy:
+    "The organization's agenda policy does not let an AI agent do this (see reason, when present). Do not retry or work around it: leave the exact request ready in an internal note and ask a human on the team, for example with crm_request_handoff (POST /api/v1/leads/handoff).",
   invalid_cursor:
     "The cursor is not a nextCursor of this list (corrupted, truncated or from another list). The list did NOT end: start over without cursor and page with the nextCursor of each answer.",
   file_in_message:

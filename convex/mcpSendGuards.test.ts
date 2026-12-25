@@ -8,6 +8,7 @@ import path from "node:path";
 import { describe, expect, test } from "vitest";
 import { HnbCrmApiError, HnbCrmClientError } from "../mcp-server/src/client";
 import { errorResult, NEXT_STEP_BY_CODE, sendIdempotencyKey } from "../mcp-server/src/utils";
+import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
 
 const ROOT = path.join(__dirname, "..");
 const src = (file: string) => readFileSync(path.join(ROOT, "mcp-server/src", file), "utf8");
@@ -44,6 +45,15 @@ describe("errorResult: nextStep para os códigos novos", () => {
     expect(send.nextStep).toMatch(/HTTP 403 code human_ack_required/);
     const start = parse(errorResult(new HnbCrmApiError("o", 409, { error: "o", code: 409, optOut: true })));
     expect(start.nextStep).toMatch(/HTTP 400/);
+  });
+
+  test("REST e MCP dizem o mesmo próximo passo por código; o do corpo da REST vence o do MCP", () => {
+    for (const [code, text] of Object.entries(AGENT_NEXT_STEP)) {
+      const own = parse(errorResult(new HnbCrmApiError("m", 409, { error: "m", code, ...(code === "opt_out" ? { optOut: true } : {}) })));
+      expect(own.nextStep, code).toBe(text);
+    }
+    const body = { error: "m", code: "human_owns_conversation", handoffPending: true, nextStep: "do corpo" };
+    expect(parse(errorResult(new HnbCrmApiError("m", 409, body))).nextStep).toBe("do corpo");
   });
 
   test("o extra (idempotencyKey) vai junto, sem sobrescrever o status", () => {

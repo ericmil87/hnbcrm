@@ -20,6 +20,7 @@ import { API_RECEIVE_AGENT_NEXT_STEP, API_RECEIVE_AGENT_REFUSED, isConnectedChan
 import { OPT_OUT_ERROR_PREFIX } from "./lib/startConversation";
 import { IDEMPOTENCY_KEY_REUSED_PREFIX, fingerprintOf, parseRestIdempotencyKey } from "./lib/restIdempotency";
 import { parseSendGuardError } from "./lib/restSendGuard";
+import { AGENT_NEXT_STEP, agentNextStep } from "./lib/agentNextStep";
 import { NOT_ON_WHATSAPP_SEND_PREFIX } from "./lib/whatsappCheck";
 import { FORM_NOTE_PREFIX } from "./lib/inboundLeadWelcome";
 import { buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
@@ -1470,7 +1471,7 @@ http.route({
       }
       // Tipo de contato é aceite "só de pessoa": agente (membro IA ou chave `actsAs: "agent"`) não muda.
       if (body.relation !== undefined && apiKeyRecord.agentActor) {
-        return errorResponse(PERMISSION_DENIED_MESSAGE, 403);
+        return agentRefusal(PERMISSION_DENIED_MESSAGE, AGENT_NEXT_STEP.human_ack_required);
       }
 
       // Tradução automática (F1): idioma preferido validado pelo catálogo.
@@ -1865,7 +1866,15 @@ function humanOnlyResponse(error: unknown): Response | null {
   // `data` do ConvexError quando vier com a classe (texto exato); senão o `message` (prefixo do runtime, pilha).
   const message = parseHumanOnlyError(convexErrorText(error));
   if (message === null) return null;
-  return new Response(JSON.stringify({ error: message, code: "human_ack_required", humanRequired: true }), {
+  return new Response(JSON.stringify({ error: message, code: "human_ack_required", humanRequired: true, nextStep: AGENT_NEXT_STEP.human_ack_required }), {
+    status: 403,
+    headers: { "Content-Type": "application/json", ...corsHeaders },
+  });
+}
+
+/** 403 a agente nas rotas que já respondiam `code: 403` (agenda, tipo de contato): o mesmo corpo, mais `nextStep`. */
+function agentRefusal(message: string, nextStep: string): Response {
+  return new Response(JSON.stringify({ error: message, code: 403, nextStep }), {
     status: 403,
     headers: { "Content-Type": "application/json", ...corsHeaders },
   });
@@ -1882,7 +1891,12 @@ function sendGuardResponse(error: unknown): Response | null {
     const extra: Record<string, string> =
       status === 429 && retryAfterSeconds !== undefined ? { "Retry-After": String(retryAfterSeconds) } : {};
     return new Response(
-      JSON.stringify({ ...rest, ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}) }),
+      JSON.stringify({
+        ...rest,
+        ...(retryAfterSeconds !== undefined ? { retryAfterSeconds } : {}),
+        // A recusa com texto próprio (repasse pendente, assumir, reatribuir) mantém o dela.
+        nextStep: rest.nextStep ?? agentNextStep(guard.code),
+      }),
       { status, headers: { "Content-Type": "application/json", ...corsHeaders, ...extra } }
     );
   }
@@ -1925,7 +1939,7 @@ function startConversationError(error: unknown): Response {
   const optOutAt = raw.indexOf(OPT_OUT_ERROR_PREFIX);
   if (optOutAt !== -1) {
     const message = raw.slice(optOutAt + OPT_OUT_ERROR_PREFIX.length).trim();
-    return new Response(JSON.stringify({ error: message, code: 409, optOut: true }), {
+    return new Response(JSON.stringify({ error: message, code: 409, optOut: true, nextStep: AGENT_NEXT_STEP.opt_out }), {
       status: 409,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });
@@ -4928,17 +4942,17 @@ async function schedError(ctx: any, organizationId: Id<"organizations"> | undefi
   }
   if (/não encontrad[oa]$/i.test(raw)) return errorResponse(raw, 404);
   if (raw.includes("O ator humano precisa ser um membro humano")) {
-    return errorResponse(AGENT_PERSON_ONLY, 403);
+    return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
   }
   // P1-2: chave de agente sob a política da IA da agenda.
-  if (raw.includes(AGENT_AGENDA_OFF)) return errorResponse(AGENT_AGENDA_OFF, 403);
+  if (raw.includes(AGENT_AGENDA_OFF)) return agentRefusal(AGENT_AGENDA_OFF, AGENT_NEXT_STEP.agent_policy);
   const blockedAt = raw.indexOf(AGENT_BLOCKED_PREFIX);
   if (blockedAt !== -1) {
     const rest = raw.slice(blockedAt + AGENT_BLOCKED_PREFIX.length);
     const sep = rest.indexOf(":");
     const reason = sep === -1 ? rest.trim() : rest.slice(0, sep).trim();
     const message = sep === -1 ? rest.trim() : rest.slice(sep + 1).trim().split("\n")[0];
-    return new Response(JSON.stringify({ error: message, code: "agent_policy", reason }), {
+    return new Response(JSON.stringify({ error: message, code: "agent_policy", reason, nextStep: AGENT_NEXT_STEP.agent_policy }), {
       status: 409,
       headers: { "Content-Type": "application/json", ...corsHeaders },
     });
@@ -5031,7 +5045,7 @@ function schedAgentParts(parts: Exclude<Awaited<ReturnType<typeof schedBookParts
   allowResourceFallback?: boolean;
   notes?: string;
 } {
-  if (parts.force) return errorResponse(AGENT_PERSON_ONLY, 403);
+  if (parts.force) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
   if (parts.fromAppointmentId) return errorResponse("fromAppointmentId não está disponível para chave de agente: informe conversationId.", 400);
   return {
     serviceId: parts.serviceId,
@@ -5358,7 +5372,7 @@ http.route({
       if (parts instanceof Response) return parts;
       if (auth.agentActor) {
         // P1-2: agente marca sob a política da IA da agenda: off = 403, propose = pedido (pending_approval), auto = marca.
-        if (body.companions !== undefined) return errorResponse(AGENT_PERSON_ONLY, 403);
+        if (body.companions !== undefined) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
         const agentParts = schedAgentParts(parts);
         if (agentParts instanceof Response) return agentParts;
         const booked = await ctx.runMutation(internal.schedulingMutations.internalAgentBookAppointment, {
@@ -5441,7 +5455,7 @@ http.route({
       if (key && !key.ok) return errorResponse(key.error, 400);
       if (auth.agentActor) {
         // P1-2: agente remarca sob a política da IA da agenda (auto = troca; propose = pedido de troca).
-        if (force) return errorResponse(AGENT_PERSON_ONLY, 403);
+        if (force) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
         const conversationRaw = body.conversationId;
         const conversationId = conversationRaw === undefined || conversationRaw === null ? undefined : schedId<Id<"conversations">>(conversationRaw);
         if (conversationId === null) return errorResponse("conversationId inválido", 400);
@@ -5537,7 +5551,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/status");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5588,7 +5602,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/undo-status");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5617,7 +5631,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/appointments/resources");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const appointmentId = schedId<SchedAppointmentId>(body.appointmentId);
@@ -5684,7 +5698,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/resources/day");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const parts = schedClosureParts(body);
@@ -5725,7 +5739,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/resources/reopen");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const parts = schedClosureParts(body);
@@ -5778,7 +5792,7 @@ http.route({
       const denied = requireRoutePermission(auth, "POST", "/api/v1/scheduling/conflicts/resolve");
       if (denied) return denied;
       // P1-2: ato só de pessoa (agente = membro IA ou chave `actsAs: "agent"`).
-      if (auth.agentActor) return errorResponse(AGENT_PERSON_ONLY, 403);
+      if (auth.agentActor) return agentRefusal(AGENT_PERSON_ONLY, AGENT_NEXT_STEP.human_ack_required);
       const body = await schedBody(request);
       if (!body) return errorResponse("Corpo JSON inválido", 400);
       const conflictId = schedId<Id<"schedConflicts">>(body.conflictId);

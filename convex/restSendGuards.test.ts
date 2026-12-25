@@ -17,6 +17,7 @@ import {
   assertAgentContactGuard,
   parseSendGuardError,
 } from "./lib/restSendGuard";
+import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
 import { convexErrorText, isAgentActor, parseHumanOnlyError } from "./lib/agentActor";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -913,5 +914,53 @@ describe("contorno 2: repasse + aceite não tira a conversa de uma pessoa", () =
     const byAna = await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
     expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: byAna.json.handoffId })).status).toBe(200);
     expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+});
+
+describe("toda recusa a agente na REST traz code e nextStep", () => {
+  test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
+    const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [
+      ["opt_out", {}, (ctx, s) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW })],
+      ["human_ack_required", {}, (ctx, s) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW }), { optOutAck: true }],
+      ["non_customer", {}, (ctx, s) => ctx.db.patch(s.contactId, { relation: "personal" })],
+      ["human_owns_conversation", {}, async (ctx, s) => {
+        await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+        await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+      }],
+      ["native_ai_active", {}, async (ctx, s) => {
+        const ack = { acceptedAt: NOW, acceptedBy: s.humanId };
+        const org = await ctx.db.get(s.organizationId);
+        await ctx.db.patch(s.organizationId, {
+          settings: { ...org.settings, aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: ack, bridgeAiAck: ack } },
+        });
+        await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Atendente", role: "ai", type: "ai", status: "active",
+          agentProfile: { kind: "attendant", mode: "autopilot" }, createdAt: NOW, updatedAt: NOW,
+        });
+      }],
+      ["window_closed", { meta: true }, async () => null],
+      ["send_cap", {}, (ctx, s) => ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.aiId, minuteStart: NOW, minuteCount: AGENT_SEND_MAX_PER_MINUTE, hourStart: NOW, hourCount: 30, updatedAt: NOW,
+      })],
+    ];
+    for (const [code, opts, arrange, extra] of cases) {
+      const t = setup();
+      const s = await seed(t, opts);
+      await t.run(async (ctx) => { await arrange(ctx, s); });
+      const r = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi", ...extra });
+      expect(r.json.code, code).toBe(code);
+      expect(r.json.nextStep, code).toBe(AGENT_NEXT_STEP[code]);
+    }
+  });
+
+  test("fora do envio: aceitar repasse e tipo de contato (este mantém code 403)", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    const accept = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId });
+    expect(accept.json).toMatchObject({ code: "human_ack_required", nextStep: AGENT_NEXT_STEP.human_ack_required });
+    const relation = await post(t, AI_KEY, "/api/v1/contacts/update", { contactId: s.contactId, relation: "personal" });
+    expect(relation.status).toBe(403);
+    expect(relation.json).toMatchObject({ code: 403, nextStep: AGENT_NEXT_STEP.human_ack_required });
   });
 });

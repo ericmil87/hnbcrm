@@ -17,6 +17,7 @@ import { schedInvariantProblems } from "./lib/schedInvariants.test-helper";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { sameResourceSet } from "./lib/schedBookingOps";
 import { isReadLimitError } from "./lib/schedRestView";
+import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
 import { AGENT_AGENDA_OFF, AGENT_CHANGE_OFF, AGENT_CONVERSATION_REQUIRED, AGENT_PERSON_ONLY } from "./lib/schedAgentRestOps";
 import { setSafeFetchDepsForTests } from "./lib/safeFetchNode";
 import { useFetchBackedSafeFetchForTests } from "./lib/safeFetchNode.test-helper";
@@ -1192,6 +1193,7 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
     const forced = await agentBook("ai", "f-1", { force: ["closed"] });
     expect(forced.status).toBe(403);
     expect(forced.json.error).toBe(AGENT_PERSON_ONLY);
+    expect(forced.json).toMatchObject({ code: 403, nextStep: expect.any(String) });
     const party = await agentBook("ai", "p-1", { companions: [{ guestName: "X" }] });
     expect(party.status).toBe(403);
     expect((await agentBook("ai", "fa-1", { fromAppointmentId: await ghostId() })).status).toBe(400);
@@ -1205,7 +1207,7 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
     for (const path of ["/appointments/preview", "/appointments/book"]) {
       const r = await post("ai", path, bookBody({ requestId: "oc-x", conversationId: s.conversationId, contactId: otherContact }));
       expect(r.status, path).toBe(409);
-      expect(r.json, path).toMatchObject({ code: "agent_policy", reason: "outro_contato" });
+      expect(r.json, path).toMatchObject({ code: "agent_policy", reason: "outro_contato", nextStep: expect.any(String) });
       expect(r.json.error, path).toMatch(/contactId informado não é o contato desta conversa/);
     }
     const otherLead = await t.run(async (ctx) => {
@@ -1259,7 +1261,7 @@ describe("chave agente na agenda (P1-2): mesma política da IA nativa", () => {
           : { appointmentId: id, startsAtLocal: `${MON}T14:00` };
       const off = await post("ai", path, body);
       expect(off.status, path).toBe(409);
-      expect(off.json, path).toEqual({ error: AGENT_CHANGE_OFF, code: "agent_policy", reason: "mudancas_desligadas" });
+      expect(off.json, path).toEqual({ error: AGENT_CHANGE_OFF, code: "agent_policy", reason: "mudancas_desligadas", nextStep: AGENT_NEXT_STEP.agent_policy });
     }
 
     await setAi({ changeToolsEnabled: true, cancelMinNoticeHours: 0 });
