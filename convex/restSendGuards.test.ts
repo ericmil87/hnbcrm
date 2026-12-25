@@ -846,7 +846,7 @@ describe("contorno 1: agente não tira de uma pessoa o lead dela (/leads/assign)
     expect(await ownerOf(t, s.leadId)).toBe(biaId);
   });
 
-  test("continua valendo: pessoa reatribui; agente atribui lead sem dono, o dele, o de outra IA e o de quem saiu da equipe", async () => {
+  test("continua valendo: pessoa reatribui; agente atribui lead sem dono, o dele, o de outra IA e o de quem saiu da equipe ou está inativo", async () => {
     const t = setup();
     const s = await seed(t);
     const assign = async (key: string, assignedTo: Id<"teamMembers">) =>
@@ -855,14 +855,15 @@ describe("contorno 1: agente não tira de uma pessoa o lead dela (/leads/assign)
     expect(await assign(AI_KEY, s.humanId)).toBe(200); // era dele, passa para uma pessoa
     expect(await assign(AI_KEY, s.humanId)).toBe(200); // mesmo dono: não muda nada
     expect(await assign(HUMAN_KEY, s.aiId)).toBe(200); // pessoa reatribui
-    const [otherAi, gone] = await t.run(async (ctx) => {
+    const [otherAi, gone, inactive] = await t.run(async (ctx) => {
       const base = { organizationId: s.organizationId, status: "active", createdAt: NOW, updatedAt: NOW };
       return [
         await ctx.db.insert("teamMembers", { ...base, name: "Outra IA", role: "ai", type: "ai" } as any),
         await ctx.db.insert("teamMembers", { ...base, name: "Saiu", role: "agent", type: "human", removedAt: NOW } as any),
+        await ctx.db.insert("teamMembers", { ...base, name: "Inativa", role: "agent", type: "human", status: "inactive" } as any),
       ];
     });
-    for (const owner of [otherAi, gone]) {
+    for (const owner of [otherAi, gone, inactive]) {
       await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: owner }));
       expect(await assign(AI_KEY, s.aiId)).toBe(200);
     }

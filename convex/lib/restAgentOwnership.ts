@@ -18,6 +18,7 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { isMembershipRevoked } from "./auth";
 import { agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { SEND_GUARD_PREFIX } from "./restSendGuard";
 import { isAiPaused } from "./conversationAiMode";
@@ -100,7 +101,8 @@ export async function assertAgentMayAssume(
 
 /**
  * Agente mudando (ou tirando) o responsável do lead: nunca quando ele é de outra pessoa, com ou sem a IA pausada. Lead
- * sem dono, de um membro IA, do próprio ator ou de quem já saiu da equipe continua livre.
+ * sem dono, de um membro IA, do próprio ator ou de quem foi removido ou está inativo
+ * continua livre.
  */
 export async function assertAgentMayReassignLead(
   ctx: MutationCtx,
@@ -110,6 +112,6 @@ export async function assertAgentMayReassignLead(
 ): Promise<void> {
   if (!agent) return;
   const owner = await humanMember(ctx, lead.organizationId, lead.assignedTo, actor._id);
-  if (!owner || owner.removedAt !== undefined) return;
+  if (!owner || isMembershipRevoked(owner)) return;
   throw humanOwnsError(owner, "O responsável NÃO foi alterado.", `Este lead está com ${owner.name}.`);
 }
