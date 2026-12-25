@@ -220,6 +220,8 @@ const ADMIN_ACTION_LABELS: Record<string, string> = {
   "vip.unset": "Conta tirada do VIP",
   "trial.extend": "Teste estendido",
   "vip.provider_cancel_confirmed": "Cancelamento no Asaas declarado",
+  "module.release_mode": "Modo geral de um módulo alterado",
+  "module.org_release": "Liberação de módulo alterada",
 };
 
 export function adminActionLabel(action: string): string {

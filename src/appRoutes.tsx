@@ -149,6 +149,7 @@ export const ROUTES: RouteObject[] = [
           { path: "usuarios", ...appPage(() => import("./components/admin/AdminUsersPage").then(m => ({ default: m.AdminUsersPage }))) },
           { path: "uso", ...appPage(() => import("./components/admin/AdminUsagePage").then(m => ({ default: m.AdminUsagePage }))) },
           { path: "pagamentos", ...appPage(() => import("./components/admin/AdminPaymentsPage").then(m => ({ default: m.AdminPaymentsPage }))) },
+          { path: "modulos", ...appPage(() => import("./components/admin/AdminModulesPage").then(m => ({ default: m.AdminModulesPage }))) },
           // Support inbox (list) and one chamado (thread + composer).
           { path: "suporte", ...appPage(() => import("./components/admin/support/AdminSupportPage").then(m => ({ default: m.AdminSupportPage }))) },
           { path: "suporte/:ticketId", ...appPage(() => import("./components/admin/support/AdminSupportTicketPage").then(m => ({ default: m.AdminSupportTicketPage }))) },

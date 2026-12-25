@@ -143,6 +143,7 @@ export async function gatherOrgFacts(ctx: QueryCtx, org: Doc<"organizations">, n
       departments: mods.departments === true,
       attribution: mods.attribution === true,
       central: mods.central === true,
+      catalog: mods.catalog === true,
     },
     whatsappConnected: ofChannel(isWhats),
     whatsappBridgeConnected: ofChannel(isBridge),
