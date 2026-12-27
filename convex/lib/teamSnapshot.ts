@@ -39,11 +39,12 @@ export function waitingWindowStart(now: number): number {
 }
 
 /**
- * Recebido sem a primeira mensagem da pessoa. ÚNICO lugar da decisão. Por ora sempre `false`: o item A2 cria
- * `leads.pendingAssignmentId` e liga aqui (o balde já existe no retorno das consultas e nas listas).
+ * Recebido sem a primeira mensagem da pessoa. ÚNICO lugar da decisão: `leads.pendingAssignmentId` existe só
+ * enquanto falta a 1ª resposta (`lib/leadAssign.ts`, env `LEAD_ASSIGNMENT_LEDGER`). Vale para leads ABERTOS
+ * (quem chama é `classifyOpenLead`); inclui quem assumiu ou iniciou e ainda não escreveu.
  */
-export function hasPendingFirstReply(_lead: Doc<"leads">): boolean {
-  return false;
+export function hasPendingFirstReply(lead: Pick<Doc<"leads">, "pendingAssignmentId">): boolean {
+  return lead.pendingAssignmentId !== undefined;
 }
 
 // ── Entrada e chaves ────────────────────────────────────────────────────────
