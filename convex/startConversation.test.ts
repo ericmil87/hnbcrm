@@ -260,6 +260,34 @@ describe("startConversation — número conferido no WhatsApp (bridge)", () => {
     await t.finishInProgressScheduledFunctions();
   });
 
+  test("registro de atribuição: quem inicia ganha a linha `start`; a 1ª mensagem já responde, sem ela a espera fica aberta", async () => {
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const asAgent = t.withIdentity({ subject: `${s.agent.userId}|s1` });
+    const start = async (phone: string, content?: string) => {
+      const { leadId } = await asAgent.action(api.startConversation.startConversation, {
+        organizationId: s.organizationId, channelConfigId: s.bridgeId, phone, ...(content ? { content } : {}),
+      });
+      return await t.run(async (ctx) => ({
+        lead: (await ctx.db.get(leadId))!,
+        rows: await ctx.db.query("leadAssignments").withIndex("by_lead", (q) => q.eq("leadId", leadId)).collect(),
+      }));
+    };
+    const silent = await start("85999994444");
+    expect(silent.rows).toEqual([expect.objectContaining({ via: "start", memberId: s.agent.memberId, assignedBy: s.agent.memberId })]);
+    expect(silent.lead.pendingAssignmentId).toBe(silent.rows[0]._id);
+    const spoke = await start("85988887777", "Oi");
+    expect(spoke.rows).toEqual([expect.objectContaining({ via: "start", firstReplyBy: s.agent.memberId, firstReplyVia: "app" })]);
+    expect(spoke.lead).not.toHaveProperty("pendingAssignmentId");
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+      }
+    });
+    await t.finishInProgressScheduledFunctions();
+  });
+
   test("contato já gravado como o WhatsApp o conhece é reaproveitado (sem duplicar)", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

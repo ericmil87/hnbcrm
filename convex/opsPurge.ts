@@ -122,6 +122,7 @@ const ORG_TABLES: { table: string; index: string }[] = [
   { table: "metricsMemberDaily", index: "by_organization_and_day_and_member" },
   // Equipe, Relatórios e Painel: layouts e páginas próprias, da conta e das pessoas.
   { table: "dashboardLayouts", index: "by_organization" },
+  { table: "leadAssignments", index: "by_organization" },
   { table: "aiReplyQueue", index: "by_organization_and_status" },
   { table: "aiFollowUps", index: "by_organization_and_status" },
   { table: "aiPacing", index: "by_organization" },

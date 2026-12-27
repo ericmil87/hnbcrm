@@ -15,6 +15,7 @@
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { autoLeadArchivePatch, type ContactRelation } from "./contactRelation";
+import { importedAssignmentFields } from "./leadAssign";
 import { leadCreationStagePatch } from "./leadStageMove";
 import { bumpLeadCreated } from "./metricsHooks";
 
@@ -120,6 +121,7 @@ export async function insertImportedLead(
     boardId: args.board._id,
     stageId: args.stage._id,
     assignedTo: args.assignedTo,
+    ...importedAssignmentFields(args.organizationId, args.assignedTo, now),
     value: args.value ?? 0,
     currency: args.currency,
     priority: args.priority ?? "medium",

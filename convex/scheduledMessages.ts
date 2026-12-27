@@ -9,6 +9,7 @@ import { scheduleOutboundDispatch } from "./lib/outboundDispatch";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { getLeadRef } from "./lib/leadRef";
 import { leadContactPatch } from "./lib/leadContact";
+import { firstReplyPatch } from "./lib/leadAssign";
 import { assertGroupConversationSendable, resolveGroupMentions } from "./lib/groupGuard";
 import { firstResponsePatch } from "./lib/conversationTiming";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
@@ -325,6 +326,7 @@ export const deliver = internalMutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact) pelo AUTOR do agendamento: membro IA = IA, pessoa = humano.
         ...leadContactPatch(lead, { by: actorType, at: now }),
+        ...(await firstReplyPatch(ctx, { lead, at: now, author: outboundAuthor(member) })),
       });
     }
 

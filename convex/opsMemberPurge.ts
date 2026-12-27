@@ -13,7 +13,9 @@
  * (`isMembershipRevoked`) ou tem rastro. Rastro é procurado por índice:
  *  - índice exato do membro: leads/tarefas/conversas/eventos atribuídos, chave de API, thread do
  *    copiloto, vínculo do Telegram, recurso-pessoa da agenda, dono de item do catálogo, contadores por
- *    pessoa (`metricsMemberDaily`: linha com o id = trabalhou, e é o vínculo removido que dá nome a ela);
+ *    pessoa (`metricsMemberDaily`: linha com o id = trabalhou, e é o vínculo removido que dá nome a ela),
+ *    lead que recebeu (`leadAssignments.memberId`). NÃO barram, por não terem índice: `leadAssignments.assignedBy` (quem só atribuiu) e
+ *    `leads.closedOwnerId`. Podem apontar para um vínculo purgado: quem lê tolera `db.get` nulo;
  *  - tabelas que crescem, só na JANELA em que a pessoa podia agir: `_creationTime`/`createdAt` entre a
  *    criação da linha (−1 min) e `removedAt` + 1 h (o id não existia antes; removido não autentica depois). Mensagens,
  *    comentários, repasses, mensagens agendadas, arquivos, contatos, documentos, opt-outs, transferências;
@@ -299,6 +301,7 @@ export const internalPurgeMistakenMember = internalMutation({
       ["catalogItems", () => ctx.db.query("catalogItems").withIndex("by_organization_and_owner_and_scope_and_sort_name", (q) => q.eq("organizationId", args.organizationId).eq("ownerMemberId", args.teamMemberId)).take(1)],
       // Contadores por pessoa (histórico): por índice exato, porque a tabela cresce todo dia e estouraria `SCAN_CAP`.
       ["metricsMemberDaily", () => ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_member_and_day", (q) => q.eq("organizationId", args.organizationId).eq("memberKey", args.teamMemberId)).take(1)],
+      ["leadAssignments", () => ctx.db.query("leadAssignments").withIndex("by_organization_and_member_and_assigned_at", (q) => q.eq("organizationId", args.organizationId).eq("memberId", args.teamMemberId)).take(1)],
     ];
     for (const [table, read] of exact) {
       const rows = await read();

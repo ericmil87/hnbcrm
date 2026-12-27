@@ -323,6 +323,7 @@ import type * as lib_inboxScope from "../lib/inboxScope.js";
 import type * as lib_languageDetect from "../lib/languageDetect.js";
 import type * as lib_languages from "../lib/languages.js";
 import type * as lib_leadArchive from "../lib/leadArchive.js";
+import type * as lib_leadAssign from "../lib/leadAssign.js";
 import type * as lib_leadAttribution from "../lib/leadAttribution.js";
 import type * as lib_leadCascade from "../lib/leadCascade.js";
 import type * as lib_leadChannel from "../lib/leadChannel.js";
@@ -1009,6 +1010,7 @@ declare const fullApi: ApiFromModules<{
   "lib/languageDetect": typeof lib_languageDetect;
   "lib/languages": typeof lib_languages;
   "lib/leadArchive": typeof lib_leadArchive;
+  "lib/leadAssign": typeof lib_leadAssign;
   "lib/leadAttribution": typeof lib_leadAttribution;
   "lib/leadCascade": typeof lib_leadCascade;
   "lib/leadChannel": typeof lib_leadChannel;

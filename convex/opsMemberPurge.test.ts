@@ -182,6 +182,18 @@ describe("internalPurgeMistakenMember", () => {
     expect(await t.run(async (ctx) => (await ctx.db.get(s.memberId)) !== null)).toBe(true);
   });
 
+  test("recusa quem já recebeu um lead, mesmo sem ser mais o responsável (registro de atribuição)", async () => {
+    const s = await seed();
+    const { leadId } = await seedLead(s);
+    await t.run((ctx) =>
+      ctx.db.insert("leadAssignments", {
+        organizationId: s.orgA, leadId, memberId: s.memberId, assignedAt: Date.now(), via: "app", endedAt: Date.now(), endReason: "reassigned",
+      })
+    );
+    await removeViaUi(s);
+    expect(await purge(s, { dryRun: false })).toMatchObject({ ok: false, reason: "has_footprint", blocking: [{ table: "leadAssignments", count: 1 }] });
+  });
+
   test("recusa quem mandou mensagem e quem está em assigneeIds de tarefa (campos sem índice)", async () => {
     const s = await seed();
     const { leadId } = await seedLead(s);

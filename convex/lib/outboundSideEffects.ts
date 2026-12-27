@@ -18,6 +18,7 @@ import { lastMessagePatchForId } from "./conversationListFields";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { maybeAcceptHandoffOnReply } from "./handoffOnReply";
 import { metricsOutboundPatch, outboundAuthor } from "./metricsHooks";
+import { firstReplyPatch } from "./leadAssign";
 import { leadContactPatch, outboundContactStamp, type OutboundContact } from "./leadContact";
 
 export async function applyOutboundMessageSideEffects(
@@ -72,6 +73,7 @@ export async function applyOutboundMessageSideEffects(
       conversationStatus: "active",
       // Carimbo de contato no MESMO patch (porta `lib/leadContact.ts`; só os campos que crescem).
       ...(stamp ? leadContactPatch(lead, stamp) : {}),
+      ...(await firstReplyPatch(ctx, { lead, at: now, author: args.contact === "human" ? outboundAuthor(member) : null })),
     });
   }
 
