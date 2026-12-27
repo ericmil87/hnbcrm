@@ -1,33 +1,36 @@
 // Modal de fechamento (view): sem lista é o de sempre; com ela, um motivo tocado ou um texto.
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
-import { screen } from "@testing-library/react";
+import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { renderWithRouter } from "@/test/render";
-import type { CloseReasonFormat } from "@/lib/closeReasonFormat";
 import { LOST_REASONS_BY_SEGMENT } from "../../convex/lib/lostReasons";
 import { CloseReasonModalView } from "./CloseReasonModalView";
 
-const OFF: CloseReasonFormat = { kind: "ready", reasonOptions: null };
-const ON: CloseReasonFormat = { kind: "ready", reasonOptions: LOST_REASONS_BY_SEGMENT.imobiliaria };
+/** `null` = desligado OU acesso ainda carregando: a view não distingue. */
+const OFF = null;
+const ON = LOST_REASONS_BY_SEGMENT.imobiliaria;
 
-function open(format: CloseReasonFormat, isWon = false) {
+const view = (reasonOptions: typeof ON | null, onSubmit: (values: unknown) => Promise<void>) => (
+  <CloseReasonModalView
+    open
+    isWon={false}
+    currentValue={100}
+    reasonOptions={reasonOptions}
+    onCancel={() => {}}
+    onSubmit={onSubmit}
+  />
+);
+
+function open(reasonOptions: typeof ON | null) {
   const onSubmit = vi.fn().mockResolvedValue(undefined);
-  renderWithRouter(
-    <CloseReasonModalView
-      open
-      isWon={isWon}
-      currentValue={100}
-      format={format}
-      onCancel={() => {}}
-      onSubmit={onSubmit}
-    />
-  );
+  renderWithRouter(view(reasonOptions, onSubmit));
   return onSubmit;
 }
 const confirmButton = () => screen.getByRole("button", { name: "Confirmar" });
 
 describe("CloseReasonModalView", () => {
-  it("sem lista: o formulário de sempre, texto obrigatório e nenhuma chave", async () => {
+  it("sem lista (desligado ou carregando): o formulário de sempre, texto obrigatório e nenhuma chave", async () => {
     const onSubmit = open(OFF);
     expect(screen.queryByText("Por que não fechou")).toBeNull();
     expect(screen.queryByText("Escolha um motivo ou escreva o que aconteceu")).toBeNull();
@@ -65,10 +68,17 @@ describe("CloseReasonModalView", () => {
     expect(onSubmit).toHaveBeenLastCalledWith({ closedReason: "mudou de cidade", finalValue: 100, lossReasonKey: "other" });
   });
 
-  it("carregando: nenhum dos dois formatos", () => {
-    open({ kind: "loading" });
-    expect(screen.getByRole("status", { name: "Carregando…" })).toBeInTheDocument();
-    expect(screen.queryByRole("textbox")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
+  it("a lista que chega depois do carregamento não apaga o que já foi digitado", async () => {
+    let answer = () => {};
+    function Loading() {
+      const [options, setOptions] = useState<typeof ON | null>(OFF);
+      answer = () => setOptions(ON);
+      return view(options, async () => {});
+    }
+    renderWithRouter(<Loading />);
+    await userEvent.type(screen.getByPlaceholderText("Motivo da perda (obrigatório)"), "achou caro");
+    act(() => answer());
+    expect(screen.getByRole("textbox", { name: "Detalhes (opcional)" })).toHaveValue("achou caro");
+    expect(screen.getByRole("button", { name: "Preço" })).toBeInTheDocument();
   });
 });

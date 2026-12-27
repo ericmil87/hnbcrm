@@ -9455,7 +9455,6 @@ msgstr "Carregando..."
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/CatalogProductsTab.tsx
-#: src/components/CloseReasonModalView.tsx
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/NewConversationModal.tsx

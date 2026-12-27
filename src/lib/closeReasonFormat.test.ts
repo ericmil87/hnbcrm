@@ -1,25 +1,19 @@
 import { describe, expect, test } from "vitest";
 import { DEFAULT_LOST_REASONS, LOST_REASONS_BY_SEGMENT } from "../../convex/lib/lostReasons";
-import { closeReasonFormat } from "./closeReasonFormat";
+import { closeReasonOptions } from "./closeReasonFormat";
 
 const orgs = [null, { _id: "org1", onboardingMeta: { industry: "saude" } }];
 const base = { isWon: false, organizationId: "org1", access: { enabled: true }, orgs };
 
-describe("closeReasonFormat", () => {
-  test("ganho não espera nada", () => {
-    expect(closeReasonFormat({ ...base, isWon: true, access: undefined })).toEqual({ kind: "ready", reasonOptions: null });
+describe("closeReasonOptions", () => {
+  test("ganho, desligado e carregando = formulário de sempre", () => {
+    expect(closeReasonOptions({ ...base, isWon: true })).toBeNull();
+    expect(closeReasonOptions({ ...base, access: { enabled: false } })).toBeNull();
+    expect(closeReasonOptions({ ...base, access: undefined })).toBeNull();
+    expect(closeReasonOptions({ ...base, orgs: undefined })).toBeNull();
   });
-  test("carregando até saber o acesso e, ligado, o ramo", () => {
-    expect(closeReasonFormat({ ...base, access: undefined })).toEqual({ kind: "loading" });
-    expect(closeReasonFormat({ ...base, orgs: undefined })).toEqual({ kind: "loading" });
-  });
-  test("desligado = formulário de sempre; ligado = lista do ramo", () => {
-    expect(closeReasonFormat({ ...base, access: { enabled: false }, orgs: undefined })).toEqual({
-      kind: "ready", reasonOptions: null,
-    });
-    expect(closeReasonFormat(base)).toEqual({ kind: "ready", reasonOptions: LOST_REASONS_BY_SEGMENT.saude });
-    expect(closeReasonFormat({ ...base, organizationId: "outra" })).toEqual({
-      kind: "ready", reasonOptions: DEFAULT_LOST_REASONS,
-    });
+  test("ligado = lista do ramo da conta", () => {
+    expect(closeReasonOptions(base)).toBe(LOST_REASONS_BY_SEGMENT.saude);
+    expect(closeReasonOptions({ ...base, organizationId: "outra" })).toBe(DEFAULT_LOST_REASONS);
   });
 });
