@@ -1,11 +1,15 @@
 /** Geometria pura dos gráficos de `components/ui/charts`. */
 
 /** Topo "redondo" do eixo e 3 marcas intermediárias. */
-export function niceTicks(max: number, count = 4): number[] {
-  if (max <= 0) return [0, 1];
+export function niceTicks(max: number, count = 4, { integer = false }: { integer?: boolean } = {}): number[] {
+  if (!Number.isFinite(max) || max <= 0) return [0, 1];
   const rough = max / count;
   const pow = Math.pow(10, Math.floor(Math.log10(rough)));
-  const step = [1, 2, 2.5, 5, 10].map((m) => m * pow).find((s) => s >= rough) ?? rough;
+  const steps = [1, 2, 2.5, 5, 10].map((m) => m * pow);
+  // Passo inteiro para contagens pequenas: sem marcas "0,5 lead".
+  const step = integer
+    ? Math.max(1, steps.find((s) => s >= rough && Number.isInteger(s)) ?? Math.ceil(rough))
+    : (steps.find((s) => s >= rough) ?? rough);
   const ticks: number[] = [];
   for (let v = 0; v <= max + step * 0.001; v += step) ticks.push(v);
   if (ticks[ticks.length - 1] < max) ticks.push(ticks[ticks.length - 1] + step);
@@ -19,7 +23,7 @@ export const WAIT_BAND_EDGES_MIN = [0, 5, 30, 120, 1440] as const;
 export const WAIT_BAND_COUNT = 4;
 /** A partir daqui a espera é pintada de vermelho (corte fixo na primeira versão). */
 export const WAIT_LATE_MIN = 120;
-/** Distância mínima entre dois pontos da mesma faixa, em % da largura. */
+/** Distância entre dois pontos da mesma faixa, em % da largura (encolhe quando não cabem todos). */
 export const WAIT_MIN_GAP = 3.6;
 /** Acima disto, a faixa vira uma pílula "+N". */
 export const WAIT_MAX_DOTS_PER_BAND = 8;
@@ -56,8 +60,8 @@ export interface WaitPill {
 }
 
 /**
- * Pontos (e pílulas) da régua. Pontos próximos se afastam até `WAIT_MIN_GAP` sem trocar de faixa:
- * os que passariam do fim da faixa são empurrados de volta.
+ * Pontos (e pílulas) da régua. Pontos próximos se afastam até `WAIT_MIN_GAP` (menos, se a faixa não
+ * comportar) sem trocar de faixa: os que passariam do fim dela são empurrados de volta.
  */
 export function layoutWaits(waitsMin: readonly number[]): { dots: WaitDot[]; pills: WaitPill[] } {
   const dots: WaitDot[] = [];
@@ -71,15 +75,17 @@ export function layoutWaits(waitsMin: readonly number[]): { dots: WaitDot[]; pil
       pills.push({ position: BAND_WIDTH * (band + 0.5), count: inBand.length, late });
       continue;
     }
+    const gap =
+      inBand.length > 1 ? Math.min(WAIT_MIN_GAP, (BAND_WIDTH - 2 * EDGE) / (inBand.length - 1)) : WAIT_MIN_GAP;
     const positions: number[] = [];
     for (const m of inBand) {
       const prev = positions[positions.length - 1] ?? -Infinity;
-      positions.push(Math.max(waitPosition(m), prev + WAIT_MIN_GAP));
+      positions.push(Math.max(waitPosition(m), prev + gap));
     }
     let limit = BAND_WIDTH * (band + 1) - EDGE;
     for (let i = positions.length - 1; i >= 0; i--) {
       positions[i] = Math.min(positions[i], limit);
-      limit = positions[i] - WAIT_MIN_GAP;
+      limit = positions[i] - gap;
     }
     inBand.forEach((m, i) => dots.push({ position: positions[i], minutes: m, late: m > WAIT_LATE_MIN }));
   }

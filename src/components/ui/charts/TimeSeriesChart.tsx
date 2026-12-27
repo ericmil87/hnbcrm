@@ -30,6 +30,10 @@ interface TimeSeriesChartProps {
   previous?: { key: string; label: string };
   /** Preenche a área sob a primeira série (só no tipo `line`). */
   area?: boolean;
+  /** Desenha um ponto quando há um dia só (a linha sozinha não aparece). */
+  showSinglePoint?: boolean;
+  /** Marcas do eixo só em números inteiros (contagens pequenas). */
+  integerTicks?: boolean;
 }
 
 export function TimeSeriesChart({
@@ -42,6 +46,8 @@ export function TimeSeriesChart({
   ariaLabel,
   previous,
   area = false,
+  showSinglePoint = false,
+  integerTicks = false,
 }: TimeSeriesChartProps) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -55,7 +61,7 @@ export function TimeSeriesChart({
     }
     return max;
   }, [data, series, previous]);
-  const ticks = niceTicks(maxValue);
+  const ticks = niceTicks(maxValue, 4, { integer: integerTicks });
   const top = ticks[ticks.length - 1] || 1;
 
   const axisFmt = formatAxis ?? formatValue;
@@ -109,7 +115,7 @@ export function TimeSeriesChart({
   const linePath = (key: string) =>
     data.map((_, i) => `${i === 0 ? "M" : "L"}${xCenter(i).toFixed(1)},${y(values(i, key)).toFixed(1)}`).join(" ");
 
-  return (
+  const chart = (
     <div ref={ref} className="relative w-full" style={{ height }}>
       {width > 0 && (
         <svg
@@ -220,7 +226,8 @@ export function TimeSeriesChart({
               );
             })}
 
-          {kind === "line" &&
+          {showSinglePoint &&
+            kind === "line" &&
             n === 1 &&
             series.map((s) => <circle key={s.key} cx={xCenter(0)} cy={y(values(0, s.key))} r={4} style={{ fill: s.color }} />)}
 
@@ -284,6 +291,25 @@ export function TimeSeriesChart({
           ))}
         </div>
       )}
+    </div>
+  );
+  if (!compared) return chart;
+  // Com comparação, a linha tracejada precisa de nome sem depender do toque.
+  return (
+    <div>
+      {chart}
+      <ul className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-xs text-text-secondary">
+        {series.map((s) => (
+          <li key={s.key} className="flex items-center gap-1.5">
+            <span className="h-0.5 w-4 shrink-0" style={{ background: s.color }} aria-hidden="true" />
+            {s.label}
+          </li>
+        ))}
+        <li className="flex items-center gap-1.5">
+          <span className="w-4 shrink-0 border-t-2 border-dashed border-text-muted" aria-hidden="true" />
+          {compared.label}
+        </li>
+      </ul>
     </div>
   );
 }

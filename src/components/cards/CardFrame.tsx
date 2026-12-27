@@ -3,9 +3,10 @@ import { Link } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { ChevronRight, Info } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
 import { Skeleton } from "@/components/ui/Skeleton";
-import { formatDate } from "@/lib/format";
+import { formatFullDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 import type { CardDataState } from "./registry";
 
@@ -18,6 +19,8 @@ export interface CardFrameProps extends Partial<CardDataState> {
   emptyText?: string;
   /** Explica o corte quando o aviso genérico não basta ("Contamos os 2.000 leads mais recentes"). */
   truncatedText?: string;
+  /** Botão "Tentar de novo" do estado de erro. */
+  onRetry?: () => void;
   /** Destino da lista que o número conta; sem lista que bata com o número, não passe. */
   listHref?: string;
   className?: string;
@@ -34,6 +37,7 @@ export function CardFrame({
   truncated = false,
   truncatedText,
   measuredSince,
+  onRetry,
   listHref,
   className,
 }: CardFrameProps) {
@@ -41,17 +45,20 @@ export function CardFrame({
   const infoId = useId();
   const infoRef = useRef<HTMLButtonElement>(null);
   const [infoOpen, setInfoOpen] = useState(false);
-  const since = measuredSince === undefined ? null : formatDate(measuredSince);
+  const since = measuredSince ? formatFullDate(measuredSince) : null;
+  // Os avisos valem também no vazio: "nada" pode ser só "ainda não medido".
+  const notes = status === "ready" || status === "empty";
+  const link = status === "ready" ? listHref : undefined;
 
   return (
     <section
       aria-labelledby={titleId}
       aria-busy={status === "loading" || undefined}
-      className={cn("flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-raised p-4 md:p-5", className)}
+      className={cn("flex h-full min-w-0 flex-col rounded-card border border-border bg-surface-raised p-3 md:p-5", className)}
     >
       <header className="mb-3 flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <h2 id={titleId} className="text-base font-semibold text-text-primary">
+          <h2 id={titleId} className="break-words text-base font-semibold text-text-primary">
             {title}
           </h2>
           {subtitle && <p className="mt-0.5 text-xs text-text-muted">{subtitle}</p>}
@@ -91,10 +98,22 @@ export function CardFrame({
             <Trans>Você não tem permissão para ver este número.</Trans>
           </p>
         )}
+        {status === "error" && (
+          <div role="alert" className="py-2">
+            <p className="mb-2 text-sm text-text-muted">
+              <Trans>Não foi possível carregar este cartão.</Trans>
+            </p>
+            {onRetry && (
+              <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={onRetry}>
+                <Trans>Tentar de novo</Trans>
+              </Button>
+            )}
+          </div>
+        )}
         {status === "ready" && children}
       </div>
 
-      {status === "ready" && (truncated || since || listHref) && (
+      {notes && (truncated || since || link) && (
         <footer className="mt-3 flex flex-col gap-1 text-xs text-text-muted">
           {truncated && <p>{truncatedText ?? t`Há mais registros do que o limite de leitura: os números contam só uma parte.`}</p>}
           {since && (
@@ -102,9 +121,9 @@ export function CardFrame({
               <Trans>Medido desde {since}</Trans>
             </p>
           )}
-          {listHref && (
+          {link && (
             <Link
-              to={listHref}
+              to={link}
               className="inline-flex min-h-[44px] items-center gap-1 self-start rounded-field text-sm font-medium text-brand-500 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Trans>Ver lista</Trans>

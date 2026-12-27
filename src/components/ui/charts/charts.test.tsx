@@ -115,6 +115,7 @@ describe("StatNumber", () => {
   it("pinta a variação conforme o sentido bom e sempre escreve o texto", () => {
     const { rerender } = render(<StatNumber value="11" delta={{ direction: "up", text: "2 a mais" }} goodDirection="down" />);
     expect(screen.getByText("2 a mais")).toHaveClass("text-semantic-error");
+    expect(screen.getByText("subiu")).toHaveClass("sr-only");
     rerender(<StatNumber value="—" />);
     expect(screen.getByText("—")).toBeInTheDocument();
   });
@@ -145,9 +146,16 @@ describe("TimeSeriesChart", () => {
       expect(screen.getByRole("img", { name: "Leads por dia" })).toBeInTheDocument();
       expect(parts(first.container, "area")).toHaveLength(1);
       expect(parts(first.container, "previous")).toHaveLength(1);
+      expect(screen.getByRole("list")).toHaveTextContent("LeadsAnterior");
       first.unmount();
 
-      const one = render(<TimeSeriesChart data={data.slice(0, 1)} series={series} formatValue={count} ariaLabel="Um dia" />);
+      const plain = render(<TimeSeriesChart data={data.slice(0, 1)} series={series} formatValue={count} ariaLabel="Um dia" />);
+      expect(plain.container.querySelectorAll("circle")).toHaveLength(0);
+      plain.unmount();
+
+      const one = render(
+        <TimeSeriesChart data={data.slice(0, 1)} series={series} formatValue={count} ariaLabel="Um dia" showSinglePoint />
+      );
       expect(one.container.querySelectorAll("circle")).toHaveLength(1);
       expect(parts(one.container, "previous")).toHaveLength(0);
       one.unmount();
