@@ -9,6 +9,7 @@ import { v, ConvexError } from "convex/values";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
 import { assertAgentCan } from "./lib/agentSecurity";
+import { catalogReleaseOf } from "./lib/catalogRelease";
 import { getModules, isDemoOrg, modulesOf } from "./lib/orgModules";
 import { setOrgModulesCore } from "./lib/orgModulesOps";
 
@@ -46,7 +47,7 @@ export const getModuleReleases = query({
   handler: async (ctx, args) => {
     await requireAuth(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
-    return { catalog: org?.settings.catalog?.released === true };
+    return { catalog: org !== null && (await catalogReleaseOf(ctx, org)).canEnable };
   },
 });
 

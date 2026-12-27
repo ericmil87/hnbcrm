@@ -32,7 +32,7 @@ export interface OrgFeatureFacts {
   visionOn: boolean;
   voiceReplyOn: boolean;
   groupAgentOn: boolean;
-  modules: { scheduling: boolean; translation: boolean; memberScope: boolean; units: boolean; departments: boolean; attribution: boolean; central: boolean };
+  modules: { scheduling: boolean; translation: boolean; memberScope: boolean; units: boolean; departments: boolean; attribution: boolean; central: boolean; catalog: boolean };
   whatsappConnected: Counted;
   whatsappBridgeConnected: Counted;
   whatsappMetaConnected: Counted;
@@ -143,6 +143,7 @@ export function evaluateOrgFeatures(x: OrgFeatureFacts): FeatureResult[] {
   put("attribution", m.attribution);
   put("central", m.central);
   put("team_multi", x.humans.n > 1, { volume: x.humans.n, capped: x.humans.capped });
+  put("catalog_module", m.catalog);
 
   return FEATURES.map((spec) => byKey[spec.key] ?? make(spec.key, false));
 }

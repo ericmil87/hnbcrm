@@ -1,8 +1,9 @@
 // Tabelas da administração da PLATAFORMA (painel /admin, acima das organizações).
 // Exceção deliberada ao invariante "toda tabela tem organizationId": são dados da
-// plataforma (contadores do dia, auditoria do super-admin, presença por usuário), lidos só
-// por funções que passam por `requirePlatformAdmin` (`convex/lib/platformAdmin.ts`) ou por
-// internas. Decisões: docs/architecture/platform-admin.md.
+// plataforma (contadores do dia, auditoria do super-admin, presença por usuário, liberação de
+// módulos), lidos só por funções que passam por `requirePlatformAdmin`
+// (`convex/lib/platformAdmin.ts`) ou por internas; exceção: `platformModuleReleases`, lida também
+// pela regra de liberação (`lib/catalogRelease.ts`) ao ligar o módulo. Decisões: docs/architecture/platform-admin.md.
 import { defineTable } from "convex/server";
 import { v } from "convex/values";
 
@@ -64,7 +65,21 @@ export const fleetFeatureEntryValidator = v.object({
   volume: v.optional(v.number()),
 });
 
+/** Módulos que dependem de liberação da plataforma. */
+export const releasableModuleValidator = v.literal("catalog");
+/** Quem pode LIGAR o módulo: ninguém, só as organizações liberadas (padrão sem documento) ou todas. */
+export const moduleReleaseModeValidator = v.union(v.literal("closed"), v.literal("selected"), v.literal("all"));
+/** Exceção por organização; `blocked` vence qualquer modo. */
+export const moduleReleaseStateValidator = v.union(v.literal("released"), v.literal("blocked"), v.literal("default"));
+
 export const platformTables = {
+  // Modo global de liberação, uma linha por módulo. Leitura e escrita: `lib/catalogRelease.ts`.
+  platformModuleReleases: defineTable({
+    module: releasableModuleValidator,
+    mode: moduleReleaseModeValidator,
+    updatedAt: v.number(),
+  }).index("by_module", ["module"]),
+
   // "Uso por funcionalidade" (painel /admin): UMA linha por org, recalculada pelo cron diário
   // `platformFeatureUsage.internalRefreshFeatureUsage` (lotes por cursor) e pela op
   // `opsPlatformAdmin.internalRecomputeFeatureUsage`. Só ids e números. Fica fora de backup/purge.
