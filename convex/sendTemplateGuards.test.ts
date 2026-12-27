@@ -196,6 +196,55 @@ describe("send-template: guardas de agente e teto (as mesmas do /conversations/s
     await cancelPendingJobs(t);
   });
 
+  test("opt-out: nextStep só para o agente", async () => {
+    for (const memberType of ["human", "ai"] as const) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t, { memberType });
+      await optOut(t, s.organizationId);
+      const res = await post(t, base(s.conversationId));
+      expect(res.status).toBe(409);
+      expect("nextStep" in res.json, memberType).toBe(memberType === "ai");
+      await cancelPendingJobs(t);
+    }
+  });
+
+  test("chave de membro IA com repasse esperando uma pessoa: 409 handoffPending e nenhum template sai", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberType: "ai" });
+    const leadId = await t.run(async (ctx) => (await ctx.db.get(s.conversationId))!.leadId!);
+    const asked = await t.fetch("/api/v1/leads/handoff", {
+      method: "POST",
+      headers: { "X-API-Key": KEY, "Content-Type": "application/json" },
+      body: JSON.stringify({ leadId, reason: "Davi Moreira quer falar com alguém" }),
+    });
+    expect(asked.status).toBe(201);
+    const res = await post(t, base(s.conversationId));
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "human_owns_conversation", handoffPending: true });
+    expect(res.json.nextStep).toMatch(/waiting for a person/);
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
+  test("pessoa atende o mesmo lead em outra conversa: template do agente é 409 e nada sai", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { memberType: "ai" });
+    const humanId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Ana", role: "admin", type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now(),
+      } as any);
+      await ctx.db.patch(s.webchatId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch((await ctx.db.get(s.conversationId))!.leadId!, { assignedTo: id });
+      return id;
+    });
+    const res = await post(t, base(s.conversationId));
+    expect(res.status).toBe(409);
+    expect(res.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(res.json.nextStep).toBeTruthy();
+    expect(await templateMessages(t, s.conversationId)).toHaveLength(0);
+    await cancelPendingJobs(t);
+  });
+
   test("chave de membro IA: teto estourado → 429 send_cap com Retry-After", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { memberType: "ai" });

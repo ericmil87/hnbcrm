@@ -3,7 +3,8 @@
  *
  * Regra do produto: "avisar, não travar". Risco que é decisão do operador HUMANO vira aviso + aceite explícito e
  * auditado; um agente (membro IA, ou a chave de API dele) NUNCA dá esse aceite nem faz os atos "só de pessoa"
- * (lançar/retomar campanha, reenviar uma campanha concluída, remover opt-out, ativar publicação em grupo).
+ * (lançar/retomar campanha, reenviar uma campanha concluída, remover opt-out, ativar publicação em grupo, aceitar ou
+ * recusar repasse que não foi dirigido a ele).
  *
  * "Agente" (frentes J + K):
  *  - membro `type: "ai"`: sempre agente, com ou sem chave;
@@ -49,7 +50,9 @@ export type HumanOnlyAct =
   | "opt_out_remove"
   | "group_post_activate"
   | "group_post_approve"
-  | "group_post_edit_active";
+  | "group_post_edit_active"
+  | "handoff_accept"
+  | "handoff_reject";
 
 const HUMAN_ONLY_MESSAGES: Record<HumanOnlyAct, string> = {
   campaign_launch:
@@ -68,6 +71,10 @@ const HUMAN_ONLY_MESSAGES: Record<HumanOnlyAct, string> = {
     "Somente uma pessoa pode aprovar o texto de uma publicação em grupo (é a aprovação humana que a publicação exige antes de sair) — a IA e chaves de API que agem como agente não podem, nem editando o texto. Você pode recusar o texto; para aprovar, peça a uma pessoa da equipe no app.",
   group_post_edit_active:
     "Somente uma pessoa pode mudar grupos, agenda ou conteúdo de uma publicação ATIVA — a IA e chaves de API que agem como agente não podem (renomear continua liberado). Peça a uma pessoa da equipe, ou pause a publicação e deixe a mudança pronta para alguém reativar.",
+  handoff_accept:
+    "Somente uma pessoa pode aceitar este repasse (aceitar é assumir a conversa) — a IA e chaves de API que agem como agente só aceitam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe aceitar em Requer atenção.",
+  handoff_reject:
+    "Somente uma pessoa pode recusar este repasse (recusar é devolver a conversa à IA) — a IA e chaves de API que agem como agente só recusam repasse que outro membro dirigiu ao próprio agente. Deixe uma nota interna com o contexto e espere uma pessoa da equipe decidir em Requer atenção.",
 };
 
 export function humanOnlyMessage(act: HumanOnlyAct): string {

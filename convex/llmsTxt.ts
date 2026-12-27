@@ -700,14 +700,14 @@ Move lead to a different pipeline stage (the stage must belong to the lead's boa
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/leads/assign
-Assign or unassign a lead.
+Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
 
 **Body:** leadId (required), assignedTo (optional, omit to unassign)
 
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/leads/handoff
-Request a handoff for a lead.
+Request a handoff for a lead. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work). The refusal is **409** \`human_owns_conversation\` with \`handoffPending: true\`, for agent keys only.
 
 **Body:** leadId (required), reason (required), toMemberId, summary, suggestedActions
 
@@ -804,12 +804,12 @@ Also optional: \`translation: { authoredText, sourceLang, targetLang, edited? }\
 
 Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins; 1 to 128 chars of letters, digits, \`. _ : -\`). Within 24 h, per organization and per API key member, the same key with the same data returns the FIRST message without sending again → **200** \`created: false\`; the same key with different data → **409** \`{ error, code: "idempotency_key_reused" }\`. Without a key every call sends. The MCP tool generates one per call.
 
-**Guards (customer-facing messages only; \`isInternal: true\` notes skip all of them).** Every refusal is a structured body \`{ error, code, ... }\`; nothing is stored:
+**Guards (customer-facing messages only; \`isInternal: true\` notes skip all of them).** Every refusal is a structured body \`{ error, code, nextStep, ... }\` (\`nextStep\` tells the agent what to do now; every guard refusal listed here carries it for an agent key, and other errors, such as validation, permission and rate limit, do not); nothing is stored:
 - Recipient opted out AND has not written since → **409** \`{ code: "opt_out", optOut: true }\` for any key. The suppression list is for starting contact, not for answering someone who wrote after opting out: when the conversation's last customer message is newer than the opt-out, the reply goes through with no ack. Otherwise resend with \`optOutAck: true\` only after a person confirms (audited, high severity). \`optOutAck\` from an agent key → **403** \`{ code: "human_ack_required" }\`.
-- Agent key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to a human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`; HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (not for the attendant's own key; to take over, assign the lead to yourself with \`POST /leads/assign\`, which turns the built-in attendant off for it, or pause the AI with \`POST /conversations/ai-pause\` if available).
+- Agent key only: contact marked as not a customer (personal, team, supplier, partner, automated) → **409** \`non_customer\`; conversation taken over by a person or with an accepted handoff (AI paused indefinitely and the lead assigned to an active human) → **409** \`human_owns_conversation\` with \`ownerMemberId\`, in that conversation and in every other 1:1 conversation of the same lead while the one the person holds is not archived; handoff still PENDING on the lead, waiting for a person → the same **409** \`human_owns_conversation\` with \`handoffPending: true\`, \`ownerMemberId\` (the recipient, or null) and \`nextStep\` (tell the customer you are calling someone BEFORE requesting the handoff; a handoff addressed to an AI member does not block); HNBCRM's built-in AI attendant answering the conversation on autopilot → **409** \`native_ai_active\` (not for the attendant's own key; to take over, assign the lead to yourself with \`POST /leads/assign\`, which turns the built-in attendant off for it, or pause the AI with \`POST /conversations/ai-pause\` if available).
 - \`notOnWhatsappAck\` from an agent key → **403** \`{ code: "human_ack_required" }\` (only a person confirms it).
 - Official WhatsApp (Cloud API) with the 24 h window closed (no customer message in the last 24 h) → **409** \`window_closed\` for any key: use \`POST /conversations/send-template\`. Bridge conversations have no window; a WhatsApp conversation whose channel cannot be resolved is treated as official (same rule as the app).
-- Agent key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per agent member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an agent key (every AI member key, and human keys created as agent) (on a conversation that already existed; a new one only counts toward the cap).
+- Agent key send cap → **429** \`{ code: "send_cap", scope, limit, retryAfterSeconds }\` with \`Retry-After\`: at most 5 AI messages in a row in a conversation without a customer reply (counted over the last 24 h, \`scope: "conversation"\`) and 30 per minute / 600 per hour per agent member, all its keys combined (\`agent_minute\` / \`agent_hour\`). The same agent guards and cap apply to \`POST /conversations/send-template\` and to the first message (\`content\`) of \`POST /conversations/start\` with an agent key (every AI member key, and human keys created as agent) (the conversation guards need a conversation that already existed; a new one still checks the contact type, a handoff waiting for a person and a person already serving the same lead on another channel).
 
 **Response:** \`{ success: true, messageId, created }\` (201; 200 with \`created: false\` on an idempotent repeat)
 
@@ -817,7 +817,7 @@ Also optional: \`idempotencyKey\` (or the \`Idempotency-Key\` header, which wins
 The same operations as the app buttons, on one conversation. Another organization's or an out-of-scope conversation → 404. The writes are audited with \`metadata.via: "api"\`.
 
 - **POST /api/v1/conversations/read** \`{ conversationId }\` (\`inbox: view_own\`) — zeroes the unread counter. **Response:** \`{ success, cleared }\`
-- **POST /api/v1/conversations/archive** \`{ conversationId, archived? }\` (\`inbox: reply\`; archived defaults to true, false unarchives). **Response:** \`{ success, archived, changed }\`
+- **POST /api/v1/conversations/archive** \`{ conversationId, archived? }\` (\`inbox: reply\`; archived defaults to true, false unarchives). An agent key cannot archive or unarchive a conversation a person took over, nor unarchive one whose lead has a handoff waiting for a person: **409** \`human_owns_conversation\` with \`nextStep\`, nothing changes. **Response:** \`{ success, archived, changed }\`
 - **POST /api/v1/conversations/assume** \`{ conversationId }\` (\`inbox: reply\`) — human member's key: the app's "Assume" (AI paused on the conversation, lead assigned to them) → \`mode: "assumed"\`; agent key (AI member, or a key with \`actsAs: "agent"\`): becomes the conversation's assignee without pausing the built-in attendant (needs the departments module, otherwise 400 explaining to use ai-pause or a handoff) → \`mode: "assigned"\`; refused with **409** \`{ code: "human_owns_conversation", ownerMemberId, nextStep }\` (nextStep: \`POST /leads/handoff\`) when another PERSON is the conversation's assignee, or the lead is with a person and the AI is paused. **Response:** \`{ success, mode, changed }\`
 - **GET /api/v1/conversations/ai-state?conversationId=** (\`inbox: view_own\`). **Response:** \`{ conversationId, mode: "auto"|"suggest"|"classify"|"off", paused, aiPausedUntil, leadAssignedTo, leadAssignedToType, conversationAssignedTo, handoffStatus, lastRun: { status, reason, at, afterLastInbound } | null }\`
 - **POST /api/v1/conversations/ai-pause** \`{ conversationId, paused? }\` (\`inbox: reply\`; paused defaults to true, false resumes). An agent key only resumes a pause an agent made: lead or conversation with a person, or a pause made by a person → **409** \`human_owns_conversation\` (same body as the send guard). Pause/resume by an agent key is audited as \`medium\`. **Response:** \`{ success, paused, changed }\`
@@ -839,7 +839,7 @@ Start a 1:1 WhatsApp conversation from the team side, without waiting for the co
 - \`content\` is accepted only on bridge. On Meta a new conversation is outside the 24h window, so the conversation opens empty and the first message must be a template via \`POST /conversations/send-template\`.
 - Instagram and Messenger accounts cannot be used here: a \`channelConfigId\` of those channels → 400 "Instagram e Messenger não permitem iniciar conversa nem templates; a pessoa precisa escrever primeiro." (same for \`POST /conversations/send-template\` on their conversations).
 - Opted-out number → **409** \`{ error, code: 409, optOut: true }\` until the caller resends with \`optOutAck: true\` (explicit human acknowledgement; audited, high severity). An agent key cannot give this acknowledgement: **403** \`{ code: "human_ack_required" }\` "Somente uma pessoa pode confirmar este envio — a IA e chaves de API que agem como agente não podem dar esse aceite" (same rule as \`notOnWhatsappAck\`).
-- Agent key with \`content\`: on a conversation that already existed the agent guards of \`POST /conversations/send\` apply (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`, structured body) and, new conversation or not, the first message counts toward the AI send cap (**429** \`send_cap\` with \`Retry-After\`). Nothing is created or changed when refused. Without \`content\` none of this applies.
+- Agent key with \`content\`: on a conversation that already existed the agent guards of \`POST /conversations/send\` apply (**409** \`non_customer\`, \`human_owns_conversation\`, \`native_ai_active\`, structured body) and, new conversation or not, the first message counts toward the AI send cap (**429** \`send_cap\` with \`Retry-After\`). If a person took over ANY other non-archived 1:1 conversation of the same lead (another channel), or a handoff on that lead is waiting for a person, it is also **409** \`human_owns_conversation\`. Nothing is created or changed when refused. Without \`content\` the only guard is this: an agent cannot switch the number of, or unarchive, a conversation a person took over or whose lead has a handoff waiting for a person (**409** \`human_owns_conversation\`).
 
 **Response (201):** \`{ success: true, conversationId, leadId, contactId, createdContact, createdLead, createdConversation, unarchived, channelSwitched, messageId?, verified, canonicalPhone, phoneChanged, verifyReason? }\`. **Errors:** 400 validation (PT-BR message), 403 permission, 409 opt-out.
 
@@ -880,14 +880,14 @@ List pending handoffs (shortcut for status=pending).
 **Response:** \`{ handoffs: [...] }\`
 
 #### POST /api/v1/handoffs/accept
-Accept a handoff.
+Accept a handoff (take over the conversation). An act of a person: an agent key (every AI member key, and human keys created as agent) gets **403** \`{ code: "human_ack_required", humanRequired: true }\`. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (\`toMemberId\` = the AI member). Even then, accepting is refused (409 human_owns_conversation) while the lead belongs to a person other than the one who requested the handoff.
 
 **Body:** handoffId (required), notes (optional)
 
 **Response:** \`{ success: true }\`
 
 #### POST /api/v1/handoffs/reject
-Reject a handoff.
+Reject a handoff (give the conversation back to the AI). Same rule for agent keys as accept: **403** \`human_ack_required\`, except a handoff another member addressed to that AI member.
 
 **Body:** handoffId (required), notes (optional)
 
@@ -1615,7 +1615,7 @@ Move a lead to a different pipeline stage.
 - **stageId** (string, required): Target stage ID
 
 #### crm_assign_lead
-Assign or unassign a lead.
+Assign or unassign a lead. An agent key (every AI member key, and human keys created as agent) cannot change or clear the owner of a lead that belongs to another person: HTTP 409 code human_owns_conversation with ownerMemberId and nextStep. Leads without an owner, owned by an AI member or by the key's own member can be assigned.
 - **leadId** (string, required): The lead ID
 - **assignedTo** (string, optional): Team member ID (omit to unassign)
 
@@ -1725,7 +1725,7 @@ Send a message to a conversation.
 ### Handoffs
 
 #### crm_request_handoff
-Request a handoff for a lead.
+Request a handoff for a lead. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).
 - **leadId** (string, required): The lead ID
 - **reason** (string, required): Why the handoff is needed
 - **toMemberId** (string, optional): Target team member
@@ -1739,12 +1739,12 @@ List handoff requests, optionally filtered by status. Each item carries \`origin
 - **since** (number | string, optional): Created OR resolved from this instant, ascending
 
 #### crm_accept_handoff
-Accept a pending handoff request.
+Accept a pending handoff request. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member).
 - **handoffId** (string, required): The handoff ID
 - **notes** (string, optional): Notes about accepting
 
 #### crm_reject_handoff
-Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation goes back to the AI attendant — only reject one after a human verified it.
+Reject a pending handoff request. On a \`bot_suspect\` handoff this means "the other side is a real person": the bot suspicion is cleared, the bot tag removed and the conversation goes back to the AI attendant — only a person rejects one. Same rule for agent keys as crm_accept_handoff.
 - **handoffId** (string, required): The handoff ID
 - **notes** (string, optional): Reason for rejection
 
