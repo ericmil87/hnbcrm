@@ -52,11 +52,11 @@ const ALL_PARTS: SnapshotParts = { tasks: true, waiting: true };
 export type LoadedSnapshot = { input: SnapshotInput; truncated: SnapshotTruncated };
 
 /** `take(cap + 1)`: só há corte quando o documento a mais volta. */
-function cut<T>(rows: T[], cap: number): { rows: T[]; truncated: boolean } {
+export function cut<T>(rows: T[], cap: number): { rows: T[]; truncated: boolean } {
   return { rows: rows.slice(0, cap), truncated: rows.length > cap };
 }
 
-async function loadPeople(ctx: ReadCtx, organizationId: OrgId) {
+export async function loadPeople(ctx: ReadCtx, organizationId: OrgId) {
   const [members, channels] = await Promise.all([
     ctx.db
       .query("teamMembers")
