@@ -331,6 +331,23 @@ describe("desfecho", () => {
     expect(routing?.outcome?.status).toBe("not_converted");
   });
 
+  test("perda só com a chave: desfecho e painel devolvem chave + rótulo pt-BR de reserva", async () => {
+    const s = await seed({ modules: ALL_ON });
+    await as(s).mutation(api.leads.moveLeadToStage, {
+      leadId: s.leadId, stageId: s.lostStageId!, lossReasonKey: "no_vacancy",
+    });
+    const routing = await as(s).query(api.conversationRouting.getConversationRouting, {
+      conversationId: s.conversationId,
+    });
+    expect(routing?.outcome).toMatchObject({ reason: "Sem vaga na data", lossReasonKey: "no_vacancy" });
+    const dashboard = await as(s).query(api.centralAnalytics.getCentralDashboard, {
+      organizationId: s.organizationId,
+      fromDate: new Date(NOW - 2 * 86_400_000).toISOString().slice(0, 10),
+      toDate: new Date(NOW + 86_400_000).toISOString().slice(0, 10),
+    });
+    expect(dashboard?.lostReasons).toEqual([{ reason: "Sem vaga na data", count: 1, lossReasonKey: "no_vacancy" }]);
+  });
+
   test("pipeline sem estágio de ganho → erro claro", async () => {
     const s = await seed({ modules: ALL_ON, withWonLost: false });
     await expect(

@@ -79,11 +79,26 @@ export function stageClosePatch(
 }
 
 /**
+ * Perda: um motivo novo substitui o par (texto, chave), para nada do anterior sobrar. Texto novo sem
+ * chave apaga a chave; chave diferente da gravada, sem texto, apaga o texto.
+ */
+function supersededLossReason(
+  lead: Partial<Pick<Doc<"leads">, "closedReason" | "lossReasonKey">> | null,
+  opts: { closedReason?: string; lossReasonKey?: string }
+): { closedReason?: undefined; lossReasonKey?: undefined } {
+  if (opts.lossReasonKey === undefined) {
+    return opts.closedReason && opts.closedReason !== lead?.closedReason ? { lossReasonKey: undefined } : {};
+  }
+  const replaced = !!lead?.lossReasonKey && lead.lossReasonKey !== opts.lossReasonKey;
+  return replaced && !opts.closedReason ? { closedReason: undefined } : {};
+}
+
+/**
  * Plano puro de uma mudança de etapa: o patch de fechamento e se ela é um
  * fechamento NOVO (que emite `lead.won`/`lead.lost`).
  */
 export function planStageMove(
-  lead: Pick<Doc<"leads">, "closedAt" | "closedType"> | null,
+  lead: (Pick<Doc<"leads">, "closedAt" | "closedType"> & Partial<Pick<Doc<"leads">, "closedReason" | "lossReasonKey">>) | null,
   stage: StageFlags | null,
   now: number,
   opts: {
@@ -113,6 +128,7 @@ export function planStageMove(
     if (closedType === "lost") {
       if (opts.lossReasonKey !== undefined) patch.lossReasonKey = opts.lossReasonKey;
       if (opts.lostFromStageId !== undefined) patch.lostFromStageId = opts.lostFromStageId;
+      Object.assign(patch, supersededLossReason(lead, opts));
     } else {
       patch.lossReasonKey = undefined;
       patch.lostFromStageId = undefined;
@@ -227,7 +243,10 @@ export async function moveLeadToStageCore(
       if (args.closedReason) inPlace.closedReason = args.closedReason;
       if (args.finalValue !== undefined) inPlace.value = args.finalValue;
     }
-    if (closedTypeOfStage(newStage) === "lost" && args.lossReasonKey) inPlace.lossReasonKey = args.lossReasonKey;
+    if (closedTypeOfStage(newStage) === "lost") {
+      if (args.lossReasonKey) inPlace.lossReasonKey = args.lossReasonKey;
+      Object.assign(inPlace, supersededLossReason(lead, args));
+    }
     if (Object.keys(inPlace).length > 0) {
       await ctx.db.patch(lead._id, { ...inPlace, updatedAt: now });
     }
@@ -299,6 +318,7 @@ export async function moveLeadToStageCore(
       newStageId: newStage._id,
       ...(plan.closedType ? { closedType: plan.closedType } : {}),
       ...(args.closedReason ? { closedReason: args.closedReason } : {}),
+      ...(plan.closedType === "lost" && args.lossReasonKey ? { lossReasonKey: args.lossReasonKey } : {}),
       ...(args.metadata ?? {}),
     },
     createdAt: now,

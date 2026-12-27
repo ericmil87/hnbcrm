@@ -1218,7 +1218,7 @@ http.route({
       if (body.closedReason !== undefined && typeof body.closedReason !== "string") {
         return errorResponse("closedReason must be a string", 400);
       }
-      if (body.lossReasonKey !== undefined && !isLostReasonKey(body.lossReasonKey)) {
+      if (typeof body.lossReasonKey === "string" && !isLostReasonKey(body.lossReasonKey)) {
         return errorResponse(`lossReasonKey must be one of: ${LOST_REASON_KEYS.join(", ")}`, 400);
       }
       if (

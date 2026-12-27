@@ -9147,7 +9147,7 @@ msgstr "Cancelando…"
 #: src/components/catalog/profile/TraitModal.tsx
 #: src/components/catalog/send/SendItemActions.tsx
 #: src/components/catalog/settings/FieldDefModal.tsx
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/ContactsPage.tsx
@@ -9455,6 +9455,7 @@ msgstr "Carregando..."
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/CatalogProductsTab.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/inbox/ConversationActionsMenu.tsx
 #: src/components/inbox/NewConversationModal.tsx
@@ -9816,6 +9817,10 @@ msgstr "Chave de integração"
 #: src/components/ui/ApiKeyRevealModal.tsx
 msgid "Chave de integração criada"
 msgstr "Chave de integração criada"
+
+#: src/lib/apiRegistry.ts
+msgid "Chave do motivo de perda (só em etapa de perda)"
+msgstr "Chave do motivo de perda (só em etapa de perda)"
 
 #: src/components/inbox/ImageDescription.tsx
 msgid "Chave Pix"
@@ -11375,7 +11380,7 @@ msgstr "Confirmado por '{nome}'"
 msgid "Confirmando o pagamento. O painel atualiza sozinho."
 msgstr "Confirmando o pagamento. O painel atualiza sozinho."
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/copilot/CopilotPanel.tsx
 #: src/components/funnel/FunnelDialogs.tsx
@@ -11823,7 +11828,7 @@ msgstr "Conte em poucas frases o que você vende"
 msgid "Conte em poucas palavras por que está tudo bem (mínimo {RELEASE_REASON_MIN} letras)."
 msgstr "Conte em poucas palavras por que está tudo bem (mínimo {RELEASE_REASON_MIN} letras)."
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Conte o que aconteceu"
 msgstr "Conte o que aconteceu"
 
@@ -14382,8 +14387,8 @@ msgstr "Detalhe (opcional)"
 msgid "Detalhes"
 msgstr "Detalhes"
 
-#: src/components/CloseReasonModal.tsx
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Detalhes (opcional)"
 msgstr "Detalhes (opcional)"
 
@@ -16731,7 +16736,7 @@ msgstr "Escolha um lugar para cada horário"
 msgid "Escolha um modelo"
 msgstr "Escolha um modelo"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Escolha um motivo ou escreva o que aconteceu"
 msgstr "Escolha um motivo ou escreva o que aconteceu"
 
@@ -18979,7 +18984,7 @@ msgstr "Fechamento registrado"
 msgid "fechamentos"
 msgstr "fechamentos"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Fechando como Ganho"
 msgstr "Fechando como Ganho"
 
@@ -18987,7 +18992,7 @@ msgstr "Fechando como Ganho"
 msgid "Fechando como ganho…"
 msgstr "Fechando como ganho…"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Fechando como Perdido"
 msgstr "Fechando como Perdido"
 
@@ -25510,7 +25515,7 @@ msgid "Mostrar senha"
 msgstr "Mostrar senha"
 
 #: src/components/catalog/send/SendItemActions.tsx
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/inbox/central/OutcomeModal.tsx
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/apiRegistry.ts
@@ -25531,15 +25536,19 @@ msgstr "Motivo (fica na linha do tempo)"
 msgid "Motivo (opcional)"
 msgstr "Motivo (opcional)"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo da perda (obrigatório)"
 msgstr "Motivo da perda (obrigatório)"
+
+#: src/components/leads/detail/LeadActivityTab.tsx
+msgid "Motivo da perda:"
+msgstr "Motivo da perda:"
 
 #: src/lib/apiRegistry.ts
 msgid "Motivo da rejeição"
 msgstr "Motivo da rejeição"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo da vitória (opcional)"
 msgstr "Motivo da vitória (opcional)"
 
@@ -25556,7 +25565,7 @@ msgstr "Motivo do pedido de ajuda"
 msgid "Motivo do repasse"
 msgstr "Motivo do repasse"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo é obrigatório para leads perdidos"
 msgstr "Motivo é obrigatório para leads perdidos"
 
@@ -34140,7 +34149,7 @@ msgid "Por que este trecho pode entrar?"
 msgstr "Por que este trecho pode entrar?"
 
 #: src/components/cards/cardCopy.ts
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Por que não fechou"
 msgstr "Por que não fechou"
 
@@ -43482,7 +43491,7 @@ msgstr "Valor em {deals} dividido pelo número de {deals} com valor."
 msgid "Valor enviado de forma oculta"
 msgstr "Valor enviado de forma oculta"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Valor Final"
 msgstr "Valor Final"
 

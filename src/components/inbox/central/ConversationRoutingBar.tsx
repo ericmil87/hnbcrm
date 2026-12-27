@@ -15,6 +15,7 @@ import { toast } from "sonner";
 import { api } from "../../../../convex/_generated/api";
 import { Id } from "../../../../convex/_generated/dataModel";
 import { cn } from "@/lib/utils";
+import { lostReasonDisplay } from "@/lib/lostReasonLabels";
 import { mutationErrorMessage } from "@/lib/errors";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { OrgModules } from "@/hooks/useOrgModules";
@@ -315,7 +316,7 @@ export function ConversationRoutingBar({
                     ? [t`Reserva confirmada`, outcome.value > 0 ? formatBRL(outcome.value) : null, stay]
                         .filter(Boolean)
                         .join(" · ")
-                    : [t`Não convertido`, outcome.reason].filter(Boolean).join(" · ")}
+                    : [t`Não convertido`, lostReasonDisplay(outcome.lossReasonKey, outcome.reason)].filter(Boolean).join(" · ")}
                   {canEditLead && reopenStage && (
                     <button
                       type="button"

@@ -322,6 +322,45 @@ describe("motivo de perda em lista (lossReasonKey)", () => {
     expect(lead.lossReasonKey).toBeUndefined();
   });
 
+  test("motivo novo substitui o par: texto sem chave apaga a chave (nos dois ramos) e vice-versa", async () => {
+    const s = await seed();
+    const lost2 = await t.run(async (ctx) => {
+      const stage = (await ctx.db.get(s.lostStageId))!;
+      const { _id, _creationTime, ...fields } = stage;
+      return await ctx.db.insert("stages", { ...fields, name: "Perdido 2", order: 9 });
+    });
+    const lead = async () => (await moveTrail(s.a.leadId)).lead;
+
+    await move(s, s.lostStageId, { lossReasonKey: "price" });
+    // Mesma etapa (Central "não convertido" de novo).
+    await move(s, s.lostStageId, { closedReason: "sumiu" });
+    expect((await lead()).lossReasonKey).toBeUndefined();
+    expect((await lead()).closedReason).toBe("sumiu");
+
+    // Outra etapa de perda.
+    await move(s, s.lostStageId, { lossReasonKey: "price", closedReason: "queria parcelar" });
+    await move(s, lost2, { closedReason: "comprou fora" });
+    expect((await lead()).lossReasonKey).toBeUndefined();
+
+    // Sem motivo nenhum, ou repetindo o mesmo texto, a chave fica.
+    await move(s, lost2, { lossReasonKey: "timing", closedReason: "ano que vem" });
+    await move(s, s.lostStageId);
+    await move(s, s.lostStageId, { closedReason: "ano que vem" });
+    expect(await lead()).toMatchObject({ lossReasonKey: "timing", closedReason: "ano que vem" });
+
+    // Chave diferente sem texto: o detalhe antigo não sobra.
+    await move(s, lost2, { lossReasonKey: "price" });
+    expect((await lead()).lossReasonKey).toBe("price");
+    expect((await lead()).closedReason).toBeUndefined();
+  });
+
+  test("a chave vai na atividade do histórico", async () => {
+    const s = await seed();
+    await move(s, s.lostStageId, { lossReasonKey: "price", closedReason: "caro" });
+    const { activities } = await moveTrail(s.a.leadId);
+    expect(activities[0].metadata).toMatchObject({ lossReasonKey: "price", closedReason: "caro" });
+  });
+
   test("chave desconhecida é recusada sem alterar o lead", async () => {
     const s = await seed();
     await expect(move(s, s.lostStageId, { lossReasonKey: "caro demais" })).rejects.toThrow(/Motivo de perda desconhecido/);
@@ -364,8 +403,12 @@ describe("motivo de perda em lista (lossReasonKey)", () => {
         body: JSON.stringify({ leadId: s.a.leadId, stageId: s.lostStageId, lossReasonKey }),
       });
     expect((await post("xyz")).status).toBe(400);
+    expect((await post("")).status).toBe(400);
     expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
     expect((await post("no_response")).status).toBe(200);
+    expect((await moveTrail(s.a.leadId)).lead.lossReasonKey).toBe("no_response");
+    // null = sem chave, como se não viesse.
+    expect((await post(null)).status).toBe(200);
     expect((await moveTrail(s.a.leadId)).lead.lossReasonKey).toBe("no_response");
   });
 });

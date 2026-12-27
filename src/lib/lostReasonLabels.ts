@@ -1,6 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
-import type { LostReasonKey } from "../../convex/lib/lostReasons";
+import { isLostReasonKey, type LostReasonKey } from "../../convex/lib/lostReasons";
+import { composeLostReason, LOST_REASON_TEXT } from "../../convex/lib/lostReasonText";
 
 /** Rótulo de cada chave do catálogo `convex/lib/lostReasons.ts`. */
 export const LOST_REASON_LABELS = defineCopy<Record<LostReasonKey, string>>(() => ({
@@ -23,3 +24,13 @@ export const LOST_REASON_LABELS = defineCopy<Record<LostReasonKey, string>>(() =
   out_of_area: t`Fora da área atendida`,
   other: t`Outro`,
 }));
+
+/**
+ * Motivo para a tela, no idioma de quem vê: rótulo da chave (+ detalhe); sem chave, o texto gravado.
+ * O detalhe que é só o rótulo pt-BR de reserva (que o servidor manda ao bundle antigo) não se repete.
+ */
+export function lostReasonDisplay(key: unknown, detail: string | null | undefined): string {
+  const text = detail?.trim() ?? "";
+  if (!isLostReasonKey(key)) return text;
+  return composeLostReason(LOST_REASON_LABELS[key], text, [LOST_REASON_TEXT["pt-BR"][key]]);
+}

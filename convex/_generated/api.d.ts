@@ -336,6 +336,7 @@ import type * as lib_llm_sanitize from "../lib/llm/sanitize.js";
 import type * as lib_llm_types from "../lib/llm/types.js";
 import type * as lib_llmOutputGuard from "../lib/llmOutputGuard.js";
 import type * as lib_lockExpiry from "../lib/lockExpiry.js";
+import type * as lib_lostReasonText from "../lib/lostReasonText.js";
 import type * as lib_lostReasons from "../lib/lostReasons.js";
 import type * as lib_manualPaid from "../lib/manualPaid.js";
 import type * as lib_mediaEnrichment from "../lib/mediaEnrichment.js";
@@ -1022,6 +1023,7 @@ declare const fullApi: ApiFromModules<{
   "lib/llm/types": typeof lib_llm_types;
   "lib/llmOutputGuard": typeof lib_llmOutputGuard;
   "lib/lockExpiry": typeof lib_lockExpiry;
+  "lib/lostReasonText": typeof lib_lostReasonText;
   "lib/lostReasons": typeof lib_lostReasons;
   "lib/manualPaid": typeof lib_manualPaid;
   "lib/mediaEnrichment": typeof lib_mediaEnrichment;

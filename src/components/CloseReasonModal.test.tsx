@@ -1,100 +1,74 @@
-// Modal de fechamento: sem REPORTS_V2 é o de sempre; com ele, a lista curta do ramo e a chave na mutation.
-import { beforeEach, describe, expect, it, vi } from "vitest";
+// Modal de fechamento (view): sem lista é o de sempre; com ela, um motivo tocado ou um texto.
+import { describe, expect, it, vi } from "vitest";
 import { screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { getFunctionName } from "convex/server";
-import type { Id } from "../../convex/_generated/dataModel";
 import { renderWithRouter } from "@/test/render";
-import { CloseReasonModal } from "./CloseReasonModal";
+import type { CloseReasonFormat } from "@/lib/closeReasonFormat";
+import { LOST_REASONS_BY_SEGMENT } from "../../convex/lib/lostReasons";
+import { CloseReasonModalView } from "./CloseReasonModalView";
 
-const state = vi.hoisted(() => ({ enabled: false, industry: "imobiliaria", move: vi.fn() }));
+const OFF: CloseReasonFormat = { kind: "ready", reasonOptions: null };
+const ON: CloseReasonFormat = { kind: "ready", reasonOptions: LOST_REASONS_BY_SEGMENT.imobiliaria };
 
-vi.mock("sonner", () => ({
-  toast: { error: vi.fn(), promise: (p: Promise<unknown>) => ({ unwrap: () => p }) },
-}));
-vi.mock("@/lib/analytics/after", () => ({ trackAfter: vi.fn() }));
-vi.mock("convex/react", () => ({
-  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
-    if (args === "skip") return undefined;
-    const name = getFunctionName(ref);
-    if (name === "reports:getAccess") return { enabled: state.enabled };
-    if (name === "organizations:getUserOrganizations") {
-      return [{ _id: "org1", onboardingMeta: { industry: state.industry } }];
-    }
-    return undefined;
-  },
-  useMutation: () => state.move,
-}));
-
-function open(isWon = false) {
+function open(format: CloseReasonFormat, isWon = false) {
+  const onSubmit = vi.fn().mockResolvedValue(undefined);
   renderWithRouter(
-    <CloseReasonModal
+    <CloseReasonModalView
       open
-      onClose={() => {}}
-      organizationId={"org1" as Id<"organizations">}
-      leadId={"lead1" as Id<"leads">}
-      stageId={"stage1" as Id<"stages">}
       isWon={isWon}
       currentValue={100}
+      format={format}
+      onCancel={() => {}}
+      onSubmit={onSubmit}
     />
   );
+  return onSubmit;
 }
-const confirm = () => userEvent.click(screen.getByRole("button", { name: "Confirmar" }));
+const confirmButton = () => screen.getByRole("button", { name: "Confirmar" });
 
-beforeEach(() => {
-  state.enabled = false;
-  state.move = vi.fn().mockResolvedValue(null);
-});
-
-describe("CloseReasonModal", () => {
-  it("desligado: sem lista, texto obrigatório e nenhuma chave na mutation", async () => {
-    open();
+describe("CloseReasonModalView", () => {
+  it("sem lista: o formulário de sempre, texto obrigatório e nenhuma chave", async () => {
+    const onSubmit = open(OFF);
     expect(screen.queryByText("Por que não fechou")).toBeNull();
-    expect(screen.queryByRole("button", { name: "Preço" })).toBeNull();
+    expect(screen.queryByText("Escolha um motivo ou escreva o que aconteceu")).toBeNull();
     const input = screen.getByPlaceholderText("Motivo da perda (obrigatório)");
     expect(input).toBeRequired();
+    expect(screen.getByText("*")).toBeInTheDocument();
+    expect(confirmButton()).toBeEnabled();
     await userEvent.type(input, "achou caro");
-    await confirm();
-    expect(state.move).toHaveBeenCalledWith({
-      leadId: "lead1", stageId: "stage1", closedReason: "achou caro", finalValue: 100,
-    });
-    expect(state.move.mock.calls[0][0]).not.toHaveProperty("lossReasonKey");
+    await userEvent.click(confirmButton());
+    expect(onSubmit).toHaveBeenCalledWith({ closedReason: "achou caro", finalValue: 100 });
+    expect(onSubmit.mock.calls[0][0]).not.toHaveProperty("lossReasonKey");
   });
 
-  it("ligado: lista do ramo, a chave vai na mutation e o texto é opcional", async () => {
-    state.enabled = true;
-    open();
-    expect(screen.getByRole("button", { name: "Crédito não aprovado" })).toBeInTheDocument();
+  it("com lista: só a chave, sem rótulo no texto, e sem asterisco", async () => {
+    const onSubmit = open(ON);
+    expect(screen.getByText("Escolha um motivo ou escreva o que aconteceu")).toBeInTheDocument();
+    expect(screen.queryByText("*")).toBeNull();
     expect(screen.queryByRole("button", { name: "Convênio não atendido" })).toBeNull();
+    expect(confirmButton()).toBeDisabled();
     await userEvent.click(screen.getByRole("button", { name: "Preço" }));
     expect(screen.getByRole("button", { name: "Preço" })).toHaveAttribute("aria-pressed", "true");
-    await confirm();
-    expect(state.move).toHaveBeenCalledWith({
-      leadId: "lead1", stageId: "stage1", closedReason: "Preço", lossReasonKey: "price", finalValue: 100,
-    });
+    await userEvent.click(confirmButton());
+    expect(onSubmit).toHaveBeenCalledWith({ closedReason: undefined, finalValue: 100, lossReasonKey: "price" });
   });
 
-  it("ligado: o complemento digitado prevalece no texto", async () => {
-    state.enabled = true;
-    open();
+  it("com lista: chave e detalhe; só o texto também vale", async () => {
+    const onSubmit = open(ON);
+    const input = screen.getByRole("textbox", { name: "Detalhes (opcional)" });
+    await userEvent.type(input, "mudou de cidade");
+    expect(confirmButton()).toBeEnabled();
+    await userEvent.click(confirmButton());
+    expect(onSubmit).toHaveBeenLastCalledWith({ closedReason: "mudou de cidade", finalValue: 100 });
     await userEvent.click(screen.getByRole("button", { name: "Outro" }));
-    await userEvent.type(screen.getByRole("textbox", { name: "Detalhes (opcional)" }), "mudou de cidade");
-    await confirm();
-    expect(state.move).toHaveBeenCalledWith(
-      expect.objectContaining({ closedReason: "mudou de cidade", lossReasonKey: "other" })
-    );
+    await userEvent.click(confirmButton());
+    expect(onSubmit).toHaveBeenLastCalledWith({ closedReason: "mudou de cidade", finalValue: 100, lossReasonKey: "other" });
   });
 
-  it("ligado: sem motivo e sem texto não fecha", async () => {
-    state.enabled = true;
-    open();
-    await confirm();
-    expect(state.move).not.toHaveBeenCalled();
-  });
-
-  it("ganho: nunca mostra a lista", () => {
-    state.enabled = true;
-    open(true);
-    expect(screen.queryByText("Por que não fechou")).toBeNull();
+  it("carregando: nenhum dos dois formatos", () => {
+    open({ kind: "loading" });
+    expect(screen.getByRole("status", { name: "Carregando…" })).toBeInTheDocument();
+    expect(screen.queryByRole("textbox")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Confirmar" })).toBeNull();
   });
 });

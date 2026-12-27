@@ -39,6 +39,7 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
+import { lostReasonLine } from "./lib/lostReasonText";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
   listCampaignsHandler,
@@ -832,7 +833,7 @@ async function getLeadDetailTool(
     lead: {
       ...leadRow(lead, { stage, board, assignee, contact, source, clock }),
       qualification: lead.qualification ?? null,
-      closedReason: lead.closedReason ?? null,
+      closedReason: lostReasonLine(lead.lossReasonKey, lead.closedReason) || null,
       stageEnteredAt: clock.at(lead.stageEnteredAt),
       contact: contact
         ? {
