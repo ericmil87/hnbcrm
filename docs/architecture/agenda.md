@@ -423,6 +423,17 @@ Três defeitos de fluidez achados com modelo real depois do #259. Nada no schema
 - **Limite: título com ponto.** "Aguarda o OK da Dra. Helena" segue barrada: o ponto parte a frase. Não mude a segmentação geral (`splitSentences`) por isso: "marcada para a sra. Quer mais algo?" viraria pergunta e `offersShownInText` desalinha.
 - **Limites:** "A SUA sessão é de 1h" sem agendamento segue barrada (posse, regra da premissa); "não precisa aguardar o OK do X" já passava pela regra de negação (`NEGATES_RESOURCE`).
 
+## Salas e grupos: `sharedOnlyWithinParty` e `splitParty`
+
+Duas opções desligadas por padrão, guardadas só quando ligadas:
+
+- **`schedResources.sharedOnlyWithinParty`** (capacidade > 1): só pessoas do MESMO grupo dividem o recurso. Regra única em `rowsForParty` (`lib/schedAvailability.ts`): a linha de outro grupo (ou sem grupo) passa a valer a capacidade inteira. Passa por ela tudo o que decide vaga: `computeDayAvailability` (busca, plano, realocação de fechamento) e `readCapacityRows` (porta). A alocação guarda `partyKey`; linha antiga, sem ela, conta como outro grupo. `force` não vence (é `CAPACITY_EXCEEDED`). Ligar a opção não mexe no que já está marcado. O aviso de redução de capacidade usa as unidades reais de propósito: ele pergunta se o que já existe continua cabendo.
+- **`schedServices.splitParty`**: o grupo que não cabe em um recurso só pode ser distribuído (`distributeParty`, menor número de salas). Juntos vence sempre: o candidato dividido (`Candidate.splitMembers`) só nasce quando não há plano junto naquele início. Sem a opção, a BUSCA só oferece horário em que todos cabem juntos; a PORTA já aceitava espalhar acompanhantes e continua assim.
+
+`planWholeParty` (porta) decide o lugar do grupo inteiro antes de marcar a primeira pessoa; senão ela iria para a primeira sala livre e o casal acabaria separado com a sala dupla vaga. Recurso fixado (`allowResourceFallback: false`) só aceita esse plano se a pessoa principal ficar com ele. `requireTogether` recusa em vez de separar: a IA manda quando a oferta dizia "juntos" (`offers[].placement`) e a tela quando o horário veio como `partyPlacement: "together"`. Acompanhante somado depois de escolher o horário apaga essa marca e a tela deixa o servidor escolher a sala (`serverPlacesParty`).
+
+Grupo sem chave de idempotência, contato nem lead recebe `partyKey` único: com o valor fixo de antes, dois grupos só com nomes no mesmo horário virariam um só. Limite conhecido: pessoa SOZINHA fora do expediente continua sem sala alternativa automática (a equipe escolhe a sala); o grupo de serviço com `splitParty` tem (`occupancyOnly`). Testes: `convex/schedPartyRooms.test.ts`.
+
 ## Detalhe movido das regras (convex/CLAUDE.md)
 
 Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).

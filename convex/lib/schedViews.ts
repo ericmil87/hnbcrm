@@ -119,6 +119,8 @@ export const slotValidator = v.object({
   reasons: v.array(v.string()),
   /** Motivos estruturados (`SCORE_REASON_CODES` em `schedScore.ts`; `ADJACENT` = encostado). Só audiência equipe. */
   reasonCodes: v.array(v.string()),
+  /** Só na busca para grupo de serviço que pode dividir (`splitParty`): neste horário o grupo fica junto ou em salas diferentes. */
+  partyPlacement: v.optional(v.union(v.literal("together"), v.literal("split"))),
 });
 /** Formato ÚNICO de horário oferecido: busca (`findSlots`) e `alternatives` das portas de reserva. */
 export type Slot = Infer<typeof slotValidator>;
@@ -129,8 +131,8 @@ export type Slot = Infer<typeof slotValidator>;
  * `resourceIds` ficam (opacos; a oferta precisa deles).
  */
 export function toSlot(
-  c: { startTime: number; endTime: number; plan: ReadonlyArray<{ resourceId: string }>; score?: number; reasons?: string[]; reasonCodes?: readonly string[] },
-  o: { now: number; tz: string; resourceNames: ReadonlyMap<string, string>; reveal: boolean }
+  c: { startTime: number; endTime: number; plan: ReadonlyArray<{ resourceId: string }>; score?: number; reasons?: string[]; reasonCodes?: readonly string[]; splitMembers?: ReadonlyArray<readonly string[]> },
+  o: { now: number; tz: string; resourceNames: ReadonlyMap<string, string>; reveal: boolean; party?: boolean }
 ): Slot {
   return {
     startTime: c.startTime,
@@ -138,10 +140,11 @@ export function toSlot(
     localDate: localDateOf(c.startTime, o.tz),
     label: formatSlotLabel(c.startTime, o.now, o.tz),
     resourceIds: c.plan.map((p) => p.resourceId as Id<"schedResources">),
-    resourceNames: o.reveal ? c.plan.map((p) => o.resourceNames.get(p.resourceId) ?? "") : [],
+    resourceNames: o.reveal ? [...new Set(c.splitMembers ? c.splitMembers.flat() : c.plan.map((p) => p.resourceId))].map((id) => o.resourceNames.get(id) ?? "") : [],
     score: o.reveal ? (c.score ?? 0) : 0,
     reasons: o.reveal ? [...(c.reasons ?? [])] : [],
     reasonCodes: o.reveal ? [...(c.reasonCodes ?? [])] : [],
+    ...(o.party ? { partyPlacement: c.splitMembers ? ("split" as const) : ("together" as const) } : {}),
   };
 }
 

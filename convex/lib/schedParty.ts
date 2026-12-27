@@ -9,6 +9,9 @@
  *  - SALA e EQUIPAMENTO: UM MESMO recurso comporta todas as pessoas ao mesmo tempo: capacidade − ocupação
  *    ≥ unidades × N. `exclusive` (capacidade inteira) nunca comporta mais de uma pessoa.
  *
+ * DIVISÃO (`schedServices.splitParty`, desligada por padrão): só quando o grupo NÃO cabe junto, cada pessoa pode ir para uma sala diferente
+ * (`distributeParty`: o menor número de salas). Junto vence sempre.
+ *
  * Na porta, `bookPartyCore` aloca uma pessoa por vez pela checagem de capacidade de sempre; o que esta regra
  * decide lá é ONDE o acompanhante tenta primeiro (a mesma sala/equipamento da pessoa principal: `sharedResourceIds`).
  * Se esse recurso não couber, o fallback de sempre ainda procura outro plano (a busca é mais estrita do que a porta,
@@ -59,29 +62,53 @@ export function sharedResourceIds(
  * passos devolve `false` (fail-closed).
  */
 export function canStaffParty(eligibleByRequirement: ReadonlyArray<ReadonlyArray<string>>, partySize: number): boolean {
-  const groups = eligibleByRequirement;
-  if (groups.some((g) => g.length < partySize)) return false;
+  return staffParty(eligibleByRequirement, partySize) !== null;
+}
+
+/** Como `canStaffParty`, mas devolve QUEM atende: `[requisito][pessoa]`. `null` = não há profissionais suficientes. */
+export function staffParty(groups: ReadonlyArray<ReadonlyArray<string>>, partySize: number): string[][] | null {
+  if (groups.some((g) => g.length < partySize)) return null;
   const total = new Set(groups.flat()).size;
-  if (total < groups.length * partySize) return false;
+  if (total < groups.length * partySize) return null;
   // Grupos mais escassos primeiro; cada grupo escolhe `partySize` profissionais livres (combinação).
-  const order = [...groups].sort((a, b) => a.length - b.length);
+  const order = groups.map((pool, index) => ({ pool, index })).sort((a, b) => a.pool.length - b.pool.length || a.index - b.index);
+  const picked: string[][] = groups.map(() => []);
   let steps = 0;
   const used = new Set<string>();
   const place = (gi: number): boolean => {
     if (gi === order.length) return true;
-    const pool = order[gi];
+    const { pool, index } = order[gi];
     const pick = (from: number, count: number): boolean => {
       if (count === partySize) return place(gi + 1);
       for (let i = from; i < pool.length; i++) {
         if (++steps > MATCH_STEP_CAP) return false;
         if (used.has(pool[i])) continue;
         used.add(pool[i]);
+        picked[index].push(pool[i]);
         if (pick(i + 1, count + 1)) return true;
+        picked[index].pop();
         used.delete(pool[i]);
       }
       return false;
     };
     return pick(0, 0);
   };
-  return place(0);
+  return place(0) ? picked : null;
+}
+
+/**
+ * Divide o grupo entre recursos (serviço com `splitParty`): `[recurso da pessoa 1, da 2, …]`, com o MENOR número de recursos. Cabe todo mundo
+ * num só: juntos (o primeiro na ordem de preferência recebida). Senão, enche o de mais lugares e repete com quem sobrou. `null` = não cabe.
+ */
+export function distributeParty(pool: ReadonlyArray<{ id: string; seats: number }>, partySize: number): string[] | null {
+  const left = pool.filter((r) => r.seats >= 1);
+  const out: string[] = [];
+  while (out.length < partySize) {
+    const missing = partySize - out.length;
+    const next = left.find((r) => r.seats >= missing) ?? left.reduce<{ id: string; seats: number } | undefined>((best, r) => (!best || r.seats > best.seats ? r : best), undefined);
+    if (!next) return null;
+    left.splice(left.indexOf(next), 1);
+    for (let i = 0; i < Math.min(next.seats, missing); i++) out.push(next.id);
+  }
+  return out;
 }

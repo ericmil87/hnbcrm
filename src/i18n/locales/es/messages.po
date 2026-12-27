@@ -15235,6 +15235,10 @@ msgstr "En Responder sola, la IA publica directamente en la sala, sin que nadie 
 msgid "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
 msgstr "En Responder sola, considera definir un horario de atención (<0>Estilo de atención</0>) si no quieres envíos de madrugada."
 
+#: src/lib/bookingCopy.ts
+msgid "Em salas diferentes"
+msgstr "En salas diferentes"
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Em sequência (uma por vez, e volta ao começo)"
 msgstr "En secuencia (una por vez, y vuelve al inicio)"
@@ -20066,6 +20070,10 @@ msgstr "el grupo no está siendo monitoreado"
 msgid "Grupo no WhatsApp"
 msgstr "Grupo de WhatsApp"
 
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Grupo pode ficar em salas diferentes"
+msgstr "El grupo puede quedar en salas diferentes"
+
 #: src/lib/aiStateReasons.ts
 msgid "grupo removido"
 msgstr "grupo eliminado"
@@ -22276,6 +22284,10 @@ msgstr "Junio"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "Juntar"
 msgstr "Unir"
+
+#: src/lib/bookingCopy.ts
+msgid "Juntos se couberem na mesma sala; se não, em salas diferentes"
+msgstr "Juntos si caben en la misma sala; si no, en salas diferentes"
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Keys da plataforma"
@@ -34832,6 +34844,10 @@ msgstr "Cuando un archivo no se descarga, la plataforma no almacena su contenido
 msgid "Quando um canal conectado perde a conexão"
 msgstr "Cuando un canal conectado pierde la conexión"
 
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos."
+msgstr "Cuando una pareja o un grupo no cabe en la misma sala, la búsqueda y la IA también ofrecen los horarios en que cada persona queda en una sala. Si caben juntos, quedan juntos."
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele."
 msgstr "Cuando un cliente escribe en otro idioma, tú lees en tu idioma y respondes en tu idioma. El mensaje sale en el idioma del cliente."
@@ -39081,6 +39097,10 @@ msgstr "Solo las derivaciones de esta conversación"
 msgid "Só os repasses deste lead"
 msgstr "Solo las derivaciones de este lead"
 
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Só pessoas do mesmo grupo dividem"
+msgstr "Solo la comparten personas del mismo grupo"
+
 #: src/components/catalog/CatalogListFilters.tsx
 msgid "Só produtos"
 msgstr "Solo productos"
@@ -40967,6 +40987,10 @@ msgstr "Todo el período"
 msgid "Todos"
 msgstr "Todos"
 
+#: src/lib/bookingCopy.ts
+msgid "Todos na mesma sala"
+msgstr "Todos en la misma sala"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Todos os '{n}' horários deste período ficam sem lugar e vão para a fila de pendências."
 msgstr "Los '{n}' horarios de este período quedan sin lugar y pasan a la fila de pendientes."
@@ -41760,6 +41784,10 @@ msgstr "Se crea un Asistente de IA en modo Sugerir respuestas: nada se envía al
 #: src/components/settings/ai/ActivationWizardCard.tsx
 msgid "Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada resposta é revisada por você antes de sair. Leva menos de um minuto para configurar."
 msgstr "Un Asistente de IA responde a clientes en WhatsApp en modo Sugerir respuestas: tú revisas cada respuesta antes de que salga. Configurarlo toma menos de un minuto."
+
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Um casal ou uma família usa junto. Dois clientes que não se conhecem nunca são marcados juntos aqui, nem pela equipe."
+msgstr "Una pareja o una familia la usa junta. Dos clientes que no se conocen nunca se reservan juntos aquí, ni siquiera por el equipo."
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa."

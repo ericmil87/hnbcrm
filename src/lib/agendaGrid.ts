@@ -30,6 +30,8 @@ export interface DayResource {
   kind: ResourceKind;
   name: string;
   capacity: number;
+  /** Só pessoas do mesmo grupo dividem: com alguém dentro, não há vaga livre para outro cliente. */
+  sharedOnlyWithinParty?: boolean;
   sortOrder: number;
   teamMemberId?: string;
   open: MsInterval[];
@@ -586,12 +588,13 @@ export function freeGaps(
     points.add(i.endMin);
   }
   const sorted = [...points].filter((p) => p >= fromMin).sort((a, b) => a - b);
+  const seats = r.sharedOnlyWithinParty === true ? 1 : column.capacity;
   const gaps: FreeGap[] = [];
   for (let k = 0; k < sorted.length - 1; k++) {
     const a = sorted[k];
     const b = sorted[k + 1];
     const insideOpen = open.some((s) => s.startMin <= a && b <= s.endMin);
-    if (!insideOpen || concurrencyAt(items, a) >= column.capacity) continue;
+    if (!insideOpen || concurrencyAt(items, a) >= seats) continue;
     const last = gaps[gaps.length - 1];
     if (last && last.endMin === a) last.endMin = b;
     else gaps.push({ startMin: a, endMin: b });

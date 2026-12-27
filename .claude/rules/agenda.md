@@ -23,6 +23,7 @@ Leia `docs/architecture/agenda.md` antes de mexer (detalhe das regras de IA, avi
 - Configuração sempre por `resolveSchedSettings(doc)` (`lib/schedSettingsDefaults.ts`); constantes em `lib/schedConstants.ts`. Doc `schedSettings` ausente = padrões.
 - `schedAllocations` só tem linha de agendamento ATIVO (cancelar, remarcar e faltar apagam); capacidade dura usa `coreStart/coreEnd`, folga usa `blockStart/blockEnd`. Sem índice por org nessa tabela (quente); purga e cascata vão por `by_appointment`.
 - Bloco = duração (com variantes) + folgas ≤ `MAX_BLOCK_MIN`: toda escrita de serviço e toda alocação recusa mais que isso. `schedAllocations.exclusive` mantém o recurso inteiro ocupado se a capacidade subir.
+- Leitura nova que decide vaga passa as linhas por `rowsForParty(rows, resource, partyKey)` (sala `sharedOnlyWithinParty`: outro grupo = capacidade inteira); prefira `computeDayAvailability({ partyKey })`. Nunca some `units` direto.
 - Exceção da org inteira só por `by_organization_and_date`. Nunca consulte `by_resource_and_date`, `by_lead_and_start`, `by_contact_and_start`, `by_team_member` com valor `undefined` (lê documento de outra org).
 - Tipo novo de notificação entra com as 5 pontas juntas (`notificationTypesParity.test`), no PR que o usa.
 - Ligar o módulo passa por `setOrgModulesCore` (gate de plano só na transição desligado → ligado). Verbo de UI: "Marcar horário"; "Agendar" é envio programado de mensagem.

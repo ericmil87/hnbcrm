@@ -142,6 +142,8 @@ const dayResourceValidator = v.object({
   kind: v.union(v.literal("person"), v.literal("room"), v.literal("equipment")),
   name: v.string(),
   capacity: v.number(),
+  /** Só pessoas do mesmo grupo dividem: ocupada por um grupo, não há vaga para outro. */
+  sharedOnlyWithinParty: v.optional(v.boolean()),
   sortOrder: v.number(),
   teamMemberId: v.optional(v.id("teamMembers")),
   /** Intervalos abertos (UTC ms) já com exceções aplicadas e bloqueios descontados. */

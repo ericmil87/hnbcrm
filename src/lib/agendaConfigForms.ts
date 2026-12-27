@@ -223,6 +223,8 @@ export interface ResourceForm {
   name: string;
   /** "Quantas pessoas ao mesmo tempo". Profissional = 1. */
   capacity: string;
+  /** Só pessoas do mesmo grupo dividem a sala (só vale com capacidade acima de 1). */
+  sharedOnlyWithinParty: boolean;
   teamMemberId: string;
   week: WeekForm;
 }
@@ -238,14 +240,15 @@ export function defaultBusinessWeek(): WeekForm {
 }
 
 export function newResourceForm(kind: ResourceKind): ResourceForm {
-  return { kind, name: "", capacity: "1", teamMemberId: "", week: defaultBusinessWeek() };
+  return { kind, name: "", capacity: "1", sharedOnlyWithinParty: false, teamMemberId: "", week: defaultBusinessWeek() };
 }
 
-export function resourceFormFrom(r: Pick<Doc<"schedResources">, "kind" | "name" | "capacity" | "teamMemberId" | "weekly">): ResourceForm {
+export function resourceFormFrom(r: Pick<Doc<"schedResources">, "kind" | "name" | "capacity" | "sharedOnlyWithinParty" | "teamMemberId" | "weekly">): ResourceForm {
   return {
     kind: r.kind,
     name: r.name,
     capacity: String(r.capacity),
+    sharedOnlyWithinParty: r.sharedOnlyWithinParty === true,
     teamMemberId: r.teamMemberId ?? "",
     week: weekFromWeekly(r.weekly),
   };
@@ -288,9 +291,16 @@ export interface ResourceCreateArgs {
   kind: ResourceKind;
   name: string;
   capacity: number;
+  sharedOnlyWithinParty?: true;
   teamMemberId?: Id<"teamMembers">;
   weekly: WeeklyItem[];
 }
+
+/** A opção "só o mesmo grupo divide" só existe onde cabe mais de uma pessoa. */
+export function canShareWithinParty(f: Pick<ResourceForm, "kind" | "capacity">): boolean {
+  return f.kind !== "person" && (parseIntField(f.capacity) ?? 1) > 1;
+}
+const sharedOnly = (f: ResourceForm) => canShareWithinParty(f) && f.sharedOnlyWithinParty;
 
 /** Só chame depois de `resourceErrors` vazio. */
 export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
@@ -299,6 +309,7 @@ export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
     kind: f.kind,
     name: clean(f.name),
     capacity: f.kind === "person" ? 1 : Number(f.capacity),
+    ...(sharedOnly(f) ? { sharedOnlyWithinParty: true as const } : {}),
     ...(f.teamMemberId !== "" ? { teamMemberId: f.teamMemberId as Id<"teamMembers"> } : {}),
     weekly: w.ok ? w.weekly : [],
   };
@@ -307,6 +318,7 @@ export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
 export interface ResourcePatchArgs {
   name?: string;
   capacity?: number;
+  sharedOnlyWithinParty?: boolean | null;
   teamMemberId?: Id<"teamMembers"> | null;
   weekly?: WeeklyItem[];
 }
@@ -316,6 +328,7 @@ export function resourcePatchArgs(f: ResourceForm, saved: ResourceForm): Resourc
   const patch: ResourcePatchArgs = {};
   if (clean(f.name) !== clean(saved.name)) patch.name = clean(f.name);
   if (f.capacity.trim() !== saved.capacity.trim()) patch.capacity = Number(f.capacity);
+  if (sharedOnly(f) !== sharedOnly(saved)) patch.sharedOnlyWithinParty = sharedOnly(f) ? true : null;
   if (f.teamMemberId !== saved.teamMemberId) patch.teamMemberId = f.teamMemberId === "" ? null : (f.teamMemberId as Id<"teamMembers">);
   if (!sameWeek(f.week, saved.week)) {
     const w = weeklyFromWeek(f.week);
@@ -352,6 +365,8 @@ export interface ServiceForm {
   bufferBeforeMin: string;
   bufferAfterMin: string;
   requirements: RequirementForm[];
+  /** Grupo que não cabe na mesma sala pode ser dividido entre salas. */
+  splitParty: boolean;
   slotIntervalMin: string;
   minNotice: NoticeForm;
   maxAdvanceDays: string;
@@ -388,6 +403,7 @@ export function newServiceForm(): ServiceForm {
     bufferBeforeMin: "",
     bufferAfterMin: "",
     requirements: [newRequirement("person")],
+    splitParty: false,
     slotIntervalMin: "",
     minNotice: { value: "", unit: "h" },
     maxAdvanceDays: "",
@@ -417,6 +433,7 @@ export function serviceFormFrom(s: Doc<"schedServices">): ServiceForm {
       units: str(r.units),
       exclusive: r.exclusive === true,
     })),
+    splitParty: s.splitParty === true,
     slotIntervalMin: str(s.slotIntervalMin),
     minNotice: noticeFromMinutes(s.minNoticeMin),
     maxAdvanceDays: str(s.maxAdvanceDays),
@@ -615,6 +632,7 @@ export interface ServiceArgs {
   bufferBeforeMin?: number | null;
   bufferAfterMin?: number | null;
   requirements?: ServiceRequirementArg[];
+  splitParty?: boolean | null;
   slotIntervalMin?: number | null;
   minNoticeMin?: number | null;
   maxAdvanceDays?: number | null;
@@ -643,6 +661,7 @@ export function servicePatchArgs(f: ServiceForm, saved: ServiceForm): ServiceArg
   if (f.bufferBeforeMin.trim() !== saved.bufferBeforeMin.trim()) p.bufferBeforeMin = numOrNull(f.bufferBeforeMin);
   if (f.bufferAfterMin.trim() !== saved.bufferAfterMin.trim()) p.bufferAfterMin = numOrNull(f.bufferAfterMin);
   if (JSON.stringify(f.requirements) !== JSON.stringify(saved.requirements)) p.requirements = requirementsArgs(f.requirements);
+  if (f.splitParty !== saved.splitParty) p.splitParty = f.splitParty ? true : null;
   if (f.slotIntervalMin.trim() !== saved.slotIntervalMin.trim()) p.slotIntervalMin = numOrNull(f.slotIntervalMin);
   if (!sameNotice(f.minNotice, saved.minNotice)) p.minNoticeMin = noticeToMinutes(f.minNotice) ?? null;
   if (f.maxAdvanceDays.trim() !== saved.maxAdvanceDays.trim()) p.maxAdvanceDays = numOrNull(f.maxAdvanceDays);

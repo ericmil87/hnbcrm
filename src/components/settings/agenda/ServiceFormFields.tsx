@@ -1,4 +1,3 @@
-import { useId } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { AI_AND_LINK_TEXT, AI_AND_LINK_USE, CLIENT_SELF_SERVICE_READY } from "@/lib/agendaClientSelfService";
@@ -8,12 +7,12 @@ import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { Switch } from "@/components/ui/Switch";
 import {
   changeRequirementKind, MAX_REQUIREMENTS, MAX_VARIANTS, newRequirement, newVariant, type RequirementForm, type ResourceKind, type ServiceErrorKey, type ServiceForm, type FormErrors,
 } from "@/lib/agendaConfigForms";
 import { VOCAB } from "@/lib/vocab";
 import { NoticeField } from "./NoticeField";
+import { SwitchRow } from "./SwitchRow";
 
 export interface ResourceChoice {
   _id: string;
@@ -31,20 +30,6 @@ interface ServiceFormFieldsProps {
 }
 
 const DURATION_PRESETS = [15, 30, 45, 60, 90];
-
-function SwitchRow({ title, description, checked, onChange, disabled }: { title: string; description?: string; checked: boolean; onChange: (v: boolean) => void; disabled?: boolean }) {
-  const id = useId();
-  return (
-    <div className="flex items-center justify-between gap-4">
-      {/* O texto é o rótulo da chave: tocar nele também liga e desliga. */}
-      <label htmlFor={id} className={disabled ? "min-w-0 flex-1" : "min-w-0 flex-1 cursor-pointer"}>
-        <span className="block text-sm font-medium text-text-primary">{title}</span>
-        {description && <span className="mt-0.5 block text-sm text-text-muted">{description}</span>}
-      </label>
-      <Switch id={id} checked={checked} onCheckedChange={onChange} label={title} hideLabel disabled={disabled} />
-    </div>
-  );
-}
 
 function NumberInput({ label, value, onChange, hint, error, placeholder, disabled }: { label: string; value: string; onChange: (v: string) => void; hint?: string; error?: string; placeholder?: string; disabled?: boolean }) {
   return (
@@ -200,6 +185,15 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
               </Button>
             ))}
           </div>
+        )}
+        {value.requirements.some((r) => r.kind !== "person") && (
+          <SwitchRow
+            title={t`Grupo pode ficar em salas diferentes`}
+            description={t`Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos.`}
+            checked={value.splitParty}
+            disabled={disabled}
+            onChange={(splitParty) => set({ splitParty })}
+          />
         )}
       </section>
 

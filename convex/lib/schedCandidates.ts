@@ -26,7 +26,7 @@ import {
   type SchedId,
   usableIntervals,
 } from "./schedAvailability";
-import { canStaffParty, partyDemand } from "./schedParty";
+import { canStaffParty, distributeParty, isSharedRequirement, partyDemand, staffParty } from "./schedParty";
 import { atLocalMinutes, dayBounds, type LocalDate, minutesOfDay } from "./schedTime";
 
 export type ServiceRequirementLite = {
@@ -46,6 +46,8 @@ export type ServiceLite = {
   bufferAfterMin: number;
   requirements: ServiceRequirementLite[];
   slotIntervalMin?: number;
+  /** Grupo que não cabe junto pode ir para salas diferentes (`schedParty.distributeParty`). */
+  splitParty?: boolean;
 };
 export type Candidate = {
   startTime: number;
@@ -53,6 +55,8 @@ export type Candidate = {
   blockStart: number;
   blockEnd: number;
   plan: Array<{ role: string; resourceId: SchedId; units: number }>;
+  /** Só quando o grupo NÃO cabe junto (serviço com `splitParty`): recursos de cada pessoa, na ordem dos requisitos. `plan` é o da 1ª. */
+  splitMembers?: SchedId[][];
 };
 
 const MINUTE_MS = 60_000;
@@ -84,11 +88,21 @@ function coveredBy(intervals: Interval[], start: number, end: number): boolean {
   return intervals.some((iv) => iv.start <= start && iv.end >= end);
 }
 
+type CandidateTiming = Pick<Candidate, "startTime" | "endTime" | "blockStart" | "blockEnd">;
+
+/** Unidades livres do recurso no horário (0 = fechado, bloqueado, fora do expediente ou cheio). */
+function freeUnits(day: ResourceDay, usable: Interval[], c: CandidateTiming, basis: "core" | "block"): number {
+  if (day.closed || !coveredBy(usable, c.startTime, c.endTime)) return 0;
+  const rows: AllocationLite[] = day.allocations;
+  const peak = basis === "core" ? peakUnits(rows, c.startTime, c.endTime, "core") : peakUnits(rows, c.blockStart, c.blockEnd, "block");
+  return Math.max(0, day.resource.capacity - peak);
+}
+
 function resourceFits(
   day: ResourceDay,
   usable: Interval[],
   req: ServiceRequirementLite,
-  c: Pick<Candidate, "startTime" | "endTime" | "blockStart" | "blockEnd">,
+  c: CandidateTiming,
   basis: "core" | "block",
   partySize = 1
 ): boolean {
@@ -96,14 +110,7 @@ function resourceFits(
   unitsFor(req, day.resource); // valida (lança para unidades inválidas)
   // Grupo: sala/equipamento pede unidades × pessoas do MESMO recurso; profissional, as do requisito (um por pessoa).
   const units = partyDemand(req, day.resource.capacity, partySize).unitsOnResource;
-  if (units > day.resource.capacity) return false;
-  if (!coveredBy(usable, c.startTime, c.endTime)) return false;
-  const rows: AllocationLite[] = day.allocations;
-  const peak =
-    basis === "core"
-      ? peakUnits(rows, c.startTime, c.endTime, "core")
-      : peakUnits(rows, c.blockStart, c.blockEnd, "block");
-  return peak + units <= day.resource.capacity;
+  return units <= freeUnits(day, usable, c, basis);
 }
 
 function byPreference(preferred: Set<SchedId>) {
@@ -131,6 +138,8 @@ export function generateCandidates(input: {
   basis?: "core" | "block"; // default "block"
   /** Pessoas no mesmo horário (1–4; default 1): ver `schedParty.ts` (um profissional por pessoa, mesma sala para todas). */
   partySize?: number;
+  /** Só este início (UTC ms), dentro ou fora da grade: a porta confere o horário pedido, não procura outros. */
+  onlyStart?: number;
 }): Candidate[] {
   const { date, tz, service, day, earliest, latest } = input;
   const step = service.slotIntervalMin ?? input.gridMinutes;
@@ -153,22 +162,16 @@ export function generateCandidates(input: {
   const bounds = dayBounds(date, tz);
   const plainDay = bounds.end - bounds.start === 1440 * MINUTE_MS;
 
-  const out: Candidate[] = [];
-  const seenStarts = new Set<number>();
-  for (let m = 0; m < 1440; m += step) {
-    const startTime = plainDay ? bounds.start + m * MINUTE_MS : atLocalMinutes(date, m, tz);
+  /** Minuto local da grade em UTC ms; `null` = hora inexistente (salto do horário de verão). */
+  const startAt = (m: number): number | null => {
+    if (plainDay) return bounds.start + m * MINUTE_MS;
+    const at = atLocalMinutes(date, m, tz);
     // Hora inexistente (salto) cai em outro minuto local: a regra OFF_GRID a recusaria, então não oferece.
-    if (!plainDay && minutesOfDay(startTime, tz) !== m) continue;
-    if (seenStarts.has(startTime)) continue;
-    seenStarts.add(startTime);
-    if (startTime < earliest || startTime > latest) continue;
-    const c = {
-      startTime,
-      endTime: startTime + durationMin * MINUTE_MS,
-      blockStart: startTime - service.bufferBeforeMin * MINUTE_MS,
-      blockEnd: startTime + (durationMin + service.bufferAfterMin) * MINUTE_MS,
-    };
+    return minutesOfDay(at, tz) === m ? at : null;
+  };
 
+  /** Planos em que cada recurso compartilhado comporta o grupo INTEIRO (ou a pessoa única). */
+  const togetherPlans = (c: CandidateTiming): Candidate["plan"][] => {
     // Elegíveis por requisito neste início.
     const eligible: ResourceLite[][] = service.requirements.map((req) =>
       resources.filter((r) => {
@@ -176,11 +179,11 @@ export function generateCandidates(input: {
         return resourceFits(day.get(r._id)!, usableByResource.get(r._id)!, req, c, basis, partySize);
       })
     );
-    if (eligible.some((list) => list.length === 0)) continue;
+    if (eligible.some((list) => list.length === 0)) return [];
     // Grupo: profissionais suficientes para TODAS as pessoas ao mesmo tempo (um por pessoa, sem repetir).
     if (partySize > 1) {
       const staff = eligible.filter((_, i) => service.requirements[i].kind === "person").map((list) => list.map((r) => r._id));
-      if (!canStaffParty(staff, partySize)) continue;
+      if (!canStaffParty(staff, partySize)) return [];
     }
 
     // Papel mais escasso primeiro (empate: ordem declarada); DFS com retrocesso.
@@ -214,7 +217,57 @@ export function generateCandidates(input: {
       }
     };
     dfs(0);
+    return plans;
+  };
+
+  const splitPlan = (c: CandidateTiming): Pick<Candidate, "plan" | "splitMembers"> | null => {
+    const byReq: SchedId[][] = service.requirements.map(() => []);
+    const taken = new Set<SchedId>();
+    const staffReqs: Array<{ index: number; pool: SchedId[] }> = [];
+    for (const [index, req] of service.requirements.entries()) {
+      const pool = resources.filter((r) => requirementMatches(r, req) && !taken.has(r._id));
+      if (!isSharedRequirement(req)) {
+        staffReqs.push({ index, pool: pool.filter((r) => resourceFits(day.get(r._id)!, usableByResource.get(r._id)!, req, c, basis)).map((r) => r._id) });
+        continue;
+      }
+      const seats = pool.map((r) => ({ id: r._id, seats: Math.floor(freeUnits(day.get(r._id)!, usableByResource.get(r._id)!, c, basis) / unitsFor(req, r)) }));
+      const placed = distributeParty(seats, partySize);
+      if (!placed) return null;
+      byReq[index] = placed;
+      for (const id of placed) taken.add(id);
+    }
+    const staff = staffParty(staffReqs.map((x) => x.pool), partySize);
+    if (!staff) return null;
+    for (const [i, x] of staffReqs.entries()) byReq[x.index] = staff[i];
+    const splitMembers = Array.from({ length: partySize }, (_, person) => byReq.map((ids) => ids[person]));
+    return {
+      plan: service.requirements.map((req, i) => ({ role: req.role, resourceId: splitMembers[0][i], units: unitsFor(req, day.get(splitMembers[0][i])!.resource) })),
+      splitMembers,
+    };
+  };
+
+  const out: Candidate[] = [];
+  const seenStarts = new Set<number>();
+  for (let m = 0; m < (input.onlyStart !== undefined ? step : 1440); m += step) {
+    const startTime = input.onlyStart ?? startAt(m);
+    if (startTime === null) continue;
+    if (seenStarts.has(startTime)) continue;
+    seenStarts.add(startTime);
+    if (startTime < earliest || startTime > latest) continue;
+    const c = {
+      startTime,
+      endTime: startTime + durationMin * MINUTE_MS,
+      blockStart: startTime - service.bufferBeforeMin * MINUTE_MS,
+      blockEnd: startTime + (durationMin + service.bufferAfterMin) * MINUTE_MS,
+    };
+
+    const plans = togetherPlans(c);
     for (const plan of plans) out.push({ ...c, plan });
+    // Juntos vence sempre: só divide o grupo quando não há recurso para todos.
+    if (plans.length === 0 && partySize > 1 && service.splitParty === true) {
+      const split = splitPlan(c);
+      if (split) out.push({ ...c, ...split });
+    }
   }
   return out;
 }
