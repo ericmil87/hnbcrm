@@ -76,7 +76,7 @@ export async function setOrgModulesCore(
       const stopped = (entitlements.status === "read_only" || entitlements.status === "canceled")
         && entitlements.plan !== null && PLANS[entitlements.plan].modules.includes("central");
       throw new ConvexError(
-        stopped ? `Sua conta está em modo leitura: renove o plano para ligar o ${MODULE_LABELS.central}.` : check.message,
+        stopped ? `Sua conta está em modo leitura: renove o plano para ligar ${MODULE_LABELS.central}.` : check.message,
       );
     }
   }
@@ -235,7 +235,7 @@ const MODULE_AUDIT_LABELS: ReadonlyArray<readonly [string, string]> = [
   ["units", "Unidades"],
   ["departments", "Setores"],
   ["attribution", "Atribuição"],
-  ["central", "Central"],
+  ["central", "Relatórios"],
   ["metaMessaging", "Instagram e Messenger"],
   ["telegram", "Telegram"],
   ["translation", "Tradução automática"],

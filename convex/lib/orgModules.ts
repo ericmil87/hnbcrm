@@ -38,7 +38,7 @@ export const MODULE_LABELS: Record<OrgModuleKey, string> = {
   units: "Unidades",
   departments: "Setores",
   attribution: "Atribuição de mídia",
-  central: "Painel da Central",
+  central: "Relatórios",
   metaMessaging: "Instagram e Messenger",
   telegram: "Telegram para a equipe",
   translation: "Tradução automática",

@@ -6,6 +6,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { resolveReportsAccess, assertReportsModule } from "./lib/reportsAccess";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
+import { PLANS, TRIAL } from "./lib/plans";
 import { assertCanSeeMember, teamReportAccess, type ReportViewer } from "./lib/teamCredit";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -79,6 +80,17 @@ async function seed(t: TestConvex<typeof schema>, opts: { billing?: Billing; cen
 
 const as = (t: TestConvex<typeof schema>, m: { userId: Id<"users"> }) => t.withIdentity({ subject: `${m.userId}|s1` });
 const plan = (p: Billing["plan"], status: Billing["status"] = "active"): Billing => ({ status, plan: p, updatedAt: 0 });
+/** Teste grátis que acaba `days` dias a partir de agora (negativo = já vencido). */
+const trial = (days: number): Billing => ({ ...plan("profissional", "trial"), trialEndsAt: Date.now() + days * 86_400_000 });
+
+test("o plano do teste grátis não inclui central", () => {
+  expect(
+    PLANS[TRIAL.plan].modules,
+    "O teste grátis passou a incluir `central`: reveja `resolveReportsAccess` (lib/reportsAccess.ts chama " +
+      "resolveEntitlements com now = 0 e não enxerga teste vencido) e o `stopped` de lib/orgModulesOps.ts " +
+      "(teste vencido precisa pedir renovação, não outro plano)."
+  ).not.toContain("central");
+});
 
 describe("reports.getAccess", () => {
   test("membro de outra conta é recusado", async () => {
@@ -140,7 +152,10 @@ describe("reports.getAccess", () => {
 
   test.each<[string, Billing, string]>([
     ["plano com central", plan("empresa"), "can_enable"],
-    ["teste grátis", plan("empresa", "trial"), "needs_plan"],
+    ["teste grátis em curso", trial(+1), "needs_plan"],
+    ["teste grátis vencido", trial(-1), "needs_plan"],
+    ["cancelada com central no plano", plan("empresa", "canceled"), "hidden"],
+    ["cancelada sem central no plano", plan("profissional", "canceled"), "needs_plan"],
     ["modo leitura de plano com central", plan("empresa", "read_only"), "hidden"],
   ])("%s -> %s", async (_, billing, expected) => {
     vi.stubEnv("REPORTS_V2", "on");
@@ -166,7 +181,10 @@ describe("gate de plano ao ligar central", () => {
 
   test.each<[string, Billing, RegExp]>([
     ["plano sem central", plan("profissional"), /faz parte do plano Empresa/],
-    ["teste grátis", plan("empresa", "trial"), /faz parte do plano Empresa/],
+    ["teste grátis em curso", trial(+1), /Relatórios faz parte do plano Empresa/],
+    ["teste grátis vencido", trial(-1), /Relatórios faz parte do plano Empresa/],
+    ["cancelada com central no plano", plan("empresa", "canceled"), /renove o plano para ligar Relatórios\./],
+    ["cancelada sem central no plano", plan("profissional", "canceled"), /faz parte do plano Empresa/],
     ["modo leitura de plano com central", plan("empresa", "read_only"), /renove o plano/],
     ["modo leitura de plano sem central", plan("essencial", "read_only"), /faz parte do plano Empresa/],
   ])("%s é recusado", async (_, billing, message) => {

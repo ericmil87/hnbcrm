@@ -13,7 +13,11 @@ import { hasPermission, resolvePermissions } from "./permissions";
 import { PLANS, type PlanKey } from "./plans";
 import { teamReportAccess, type TeamReportAccess } from "./teamCredit";
 
-/** Estado do módulo Relatórios (`central`) para quem pergunta. */
+/**
+ * Estado do módulo Relatórios (`central`) para quem pergunta. CONTRATO: `"on"` diz só que o módulo está
+ * ligado na conta, NÃO que o ator pode ver os relatórios (atendente e IA também recebem `"on"`). Quem consome
+ * confere também `access`.
+ */
 export type ReportsModuleState = "on" | "can_enable" | "needs_plan" | "hidden";
 
 export type ReportsAccessInfo = {
@@ -55,7 +59,9 @@ export async function resolveReportsAccess(
   if (!hasPermission(resolvePermissions(member.role, member.permissions), "settings", "manage")) {
     return { ...base, reports: "hidden" };
   }
-  // `now = 0`: query não lê o relógio. Só o teste depende dele, e teste vencido ou não mede pelo mesmo plano.
+  // `now = 0`: query não lê o relógio. Só o teste grátis depende dele (com 0, nunca aparece como vencido).
+  // A resposta só bate com a do gate de ligar ENQUANTO o plano do teste (`TRIAL.plan`) não incluir `central`;
+  // se passar a incluir, teste vencido ainda não marcado `read_only` veria `can_enable` e seria recusado.
   const entitlements = resolveEntitlements(org, 0);
   const check = checkModule(entitlements, "central");
   if (check.ok) return { ...base, reports: "can_enable" };
@@ -69,6 +75,8 @@ export async function resolveReportsAccess(
 /**
  * Gate das consultas de Relatórios e da escrita de páginas/cartões: exige o módulo LIGADO, sem reconferir o
  * plano (quem já ligou continua). O plano só é conferido ao ligar (`setOrgModulesCore`).
+ * CONTRATO: passar aqui não autoriza o ator. O consumidor confere também `access` (`teamReportAccess` ou
+ * `resolveReportsAccess`): o módulo ligado vale para a conta inteira, atendente e IA inclusive.
  */
 export async function assertReportsModule(
   ctx: { db: QueryCtx["db"] },
