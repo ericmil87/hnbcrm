@@ -189,7 +189,7 @@ Op de SÓ LEITURA (`opsBilling:internalAsaasAuditSubscriptions({organizationId?,
 ## Medições no sandbox (10/12/2026)
 
 - `PUT /subscriptions/{id}` com `{value, updatePendingPayments:true}` em assinatura de CARTÃO muda só a cobrança PENDING; NÃO toca cobrança OVERDUE, REFUNDED nem cobrança avulsa do mesmo cliente com `externalReference` `upg:` (sem `subscription`). Por isso não foi preciso levar a trava de fatura vencida a `cancelScheduledChange` nem a `finalizeAdjustment` no cartão.
-- Assinatura por FATURA (`UNDEFINED`) com cobrança OVERDUE: A MEDIR (o Asaas recusa data passada: `invalid_nextDueDate`/`invalid_dueDate`). Trocar esta linha por uma frase quando medido.
+- Assinatura por FATURA (`UNDEFINED`) com cobrança OVERDUE (medido no sandbox em 27/12/2026): `PUT /subscriptions/{id}` com `{value, updatePendingPayments:true}` muda só a cobrança PENDING; a OVERDUE fica com o valor antigo, igual ao cartão. Não dá para forçar o OVERDUE (o Asaas recusa data passada: `invalid_nextDueDate`/`invalid_dueDate`); a medição esperou a cobrança vencer.
 - No fim da trava de fundador o PUT usa `updatePendingPayments:false`: a cobrança já gerada sai mais um ciclo com desconto (consequência aceita).
 
 ## Orçamento de IA do onboarding por tipo de org (P2.4)
