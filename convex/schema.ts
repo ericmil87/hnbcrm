@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { uiThemeValidator } from "./lib/uiTheme";
 import { uiLocaleValidator } from "./lib/uiLocale";
+import { orgLabelsValidator } from "./lib/orgLabels";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
@@ -1006,6 +1007,8 @@ const applicationTables = {
       privateContacts: v.optional(orgPrivateContactsSettingsValidator),
       // Catálogo modular: liberação, nome do item, regras da equipe e extensões (`catalogSettingsOf`).
       catalog: v.optional(orgCatalogSettingsValidator),
+      // Vocabulário da conta (`lib/orgLabels.ts`). Ausente = padrão do ramo ou geral.
+      labels: v.optional(orgLabelsValidator),
       // Org de demonstração: habilita `demoSim` e BLOQUEIA todo envio real
       // (o dispatch do WhatsApp marca `delivered` sem chamar rede).
       demoMode: v.optional(v.boolean()),

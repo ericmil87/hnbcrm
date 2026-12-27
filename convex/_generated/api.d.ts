@@ -392,6 +392,7 @@ import type * as lib_onboardingSetupContext from "../lib/onboardingSetupContext.
 import type * as lib_onboardingStatus from "../lib/onboardingStatus.js";
 import type * as lib_onboardingTemplates from "../lib/onboardingTemplates.js";
 import type * as lib_onboardingTurn from "../lib/onboardingTurn.js";
+import type * as lib_orgLabels from "../lib/orgLabels.js";
 import type * as lib_orgModules from "../lib/orgModules.js";
 import type * as lib_orgModulesOps from "../lib/orgModulesOps.js";
 import type * as lib_orgPhone from "../lib/orgPhone.js";
@@ -1065,6 +1066,7 @@ declare const fullApi: ApiFromModules<{
   "lib/onboardingStatus": typeof lib_onboardingStatus;
   "lib/onboardingTemplates": typeof lib_onboardingTemplates;
   "lib/onboardingTurn": typeof lib_onboardingTurn;
+  "lib/orgLabels": typeof lib_orgLabels;
   "lib/orgModules": typeof lib_orgModules;
   "lib/orgModulesOps": typeof lib_orgModulesOps;
   "lib/orgPhone": typeof lib_orgPhone;

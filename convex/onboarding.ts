@@ -7,6 +7,7 @@ import { hasAccountEmail, isMembershipRevoked, requireAuth, requirePermission } 
 import { buildAuditDescription } from "./lib/auditDescription";
 import { applyFunnelTemplateCore } from "./lib/onboardingFunnel";
 import { SEGMENT_TEMPLATES } from "./lib/onboardingTemplates";
+import { HOSPITALITY_SEGMENT } from "./lib/orgLabels";
 import {
   ONBOARDING_STEPS,
   deriveOnboardingStatus,
@@ -548,7 +549,9 @@ const MAX_OFFER = 600;
 const MAX_AUDIENCE = 400;
 const MAX_REGION = 80;
 
-const SEGMENT_KEYS: readonly string[] = SEGMENT_TEMPLATES.map((t) => t.key);
+// `hotelaria` ainda não tem modelo próprio (nem cartão na tela do passo 1): `segmentTemplate` cai
+// em `outro`; a chave já define o vocabulário da conta (`lib/orgLabels.ts`).
+const SEGMENT_KEYS: readonly string[] = [...SEGMENT_TEMPLATES.map((t) => t.key), HOSPITALITY_SEGMENT];
 const LEGACY_SEGMENTS: Record<string, string> = { financeiro: "servicos" };
 
 function cut(value: string, max: number): string | undefined {
