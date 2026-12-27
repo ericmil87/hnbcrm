@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Não lançado]
+## [Unreleased]
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
@@ -15,6 +15,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Grupo que não cabe junto.** No serviço, a opção "Grupo pode ficar em salas diferentes" faz a busca e a IA oferecerem também os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos, e cada horário diz qual é o caso.
 - **A IA conta antes.** A oferta para um grupo informa se todos ficam na mesma sala. Se a sala lotar antes da resposta do cliente, o pedido não separa o grupo sem avisar.
 - **Nada muda sozinho.** As duas opções vêm desligadas e os horários já marcados ficam como estão.
+
+### Cobrança
+
+- **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
 
 ## [0.100.0] - 2026-12-25
 
