@@ -70,6 +70,10 @@ As duas URLs que o admin da org digita e o servidor chama passam pela mesma regr
 - **Assinatura**: `X-HNBCRM-Signature: v1=` HMAC-SHA256 de `${timestamp}.${corpo}` com `X-HNBCRM-Timestamp` (segundos), `X-HNBCRM-Event-Id` (estável entre tentativas e reenvios) e `X-HNBCRM-Delivery-Id`; `X-Webhook-Signature: sha256=` do corpo continua idêntico (legado). Tolerância recomendada de 5 min e deduplicação por `Event-Id` documentadas na página de desenvolvedores e no `llms-full`.
 - **Permissão**: ler = `settings: view` (sem a permissão, lista vazia; antes a query lançava e quebrava o painel para gerente); gerir (criar, editar, excluir, rotacionar, revelar, testar, reenviar) = `settings: manage` + `requireAccountWithEmail`. Auditoria `high` em criar, mudar URL/ativo, rotacionar, revelar, excluir e na desativação automática.
 
+### Leitura das respostas de formulário (27/12/2026)
+
+`formPartials.getFormPartials` e `getPartialStats` checavam só a org do argumento e liam por `formId`: um membro de outra org, com o id do formulário, recebia as respostas parciais. As completas (`formSubmissions`) já tinham a checagem. As duas famílias agora usam a mesma porta, `canReadSubmissions` (`convex/lib/formAccess.ts`): formulário da mesma org e membro que vê a org inteira; recusa = lista vazia ou contagens zeradas. Toda leitura nova por `formId` passa por ela. Teste: `convex/memberScopeLeads.test.ts`.
+
 ## Carteira por responsável (módulo `memberScope`, 12/2026)
 
 Módulo opcional por org, desligado por padrão. Ligado, o membro humano de papel `agent` ("restrito") só lê e age no que é da carteira dele; `admin`, `manager` e membros IA veem tudo. É um eixo de ESCOPO, separado do nível de permissão: `inbox: reply` continua dizendo o que o membro pode fazer, a carteira diz em quais registros. Vazamento entre dois membros da mesma org é o pior defeito possível aqui; por isso a regra é fail-closed (conversa sem número, número sem responsável, lead apagado = não vê).
