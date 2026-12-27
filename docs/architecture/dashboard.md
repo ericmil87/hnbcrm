@@ -72,6 +72,10 @@ Gravados no patch de conversa que cada porta já faz, só com a env ligada.
 - `internalBackfillMetrics({organizationId, metric, fromDay, toDay, dryRun, cursor, pageSize})`: `metric` é a FAMÍLIA (`leads_created`, `leads_closed`, `handoffs`, `messages`). Recalcula um (conta, dia) por vez pela origem e substitui as linhas das métricas da família naquele dia. `dryRun` padrão `true`. `beforeDay` é obrigatório: o dia UTC em que a env foi ligada para a conta; só dias anteriores a ele são aceitos (`toDay < beforeDay ≤ hoje`), porque do corte em diante o incremento ao vivo é a contagem exata dos eventos e o backfill a trocaria por uma aproximação da origem. `pageSize` = teto de documentos lidos por execução (padrão 4000, máximo 6000; até 31 dias por execução). Dia que sozinho passa do teto é pulado (`skipped_too_big`), nunca gravado pela metade. A execução real exige a env ligada para a conta e se reagenda pelo cursor.
 - `internalVerifyMetrics({organizationId, day, metric?})`: compara o rollup do dia com a contagem direta na origem e devolve as divergências. Não escreve.
 
+## Cartões e gráficos
+
+As listas fechadas moram em `convex/lib/widgetCatalog.ts` (puro, como `metricsCatalog.ts`): cartões prontos (id, superfícies, tamanhos P/M/G, público, requisitos, grupo da galeria), medidas, divisões, formas de mostrar e períodos do cartão criado em 3 passos com a matriz válida (`isValidCardConfig`), os limites (30 cartões por página, 10 páginas por conta) e os modelos por ramo e papel. Ids são gravados em layouts: não renomeie. No front, `src/components/cards/` tem os textos (`cardCopy.ts`), o registro `widgetId` → componente (`registry.ts`, vazio até as telas chegarem), a moldura `CardFrame` e a grade `CardGrid`, que pula o que não tem componente. Os gráficos são os primitivos de `src/components/ui/charts/` (SVG/HTML próprio, cores por token; geometria em `src/lib/chartMath.ts`); `central/charts.tsx` reexporta os genéricos, e os do `/admin` seguem em `components/admin/charts/`.
+
 ## Decisões, pegadinhas medidas e histórico
 
 ### Por que horas em UTC
