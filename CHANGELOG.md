@@ -9,6 +9,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.
 - **Dizer quem confirma o pedido também não.** "Seu pedido de terça às 10h aguarda o OK do Davi" era tratado como promessa de atendimento com aquela pessoa. Agora passa. Prometer atendimento com um profissional que não foi oferecido continua barrado.
 
+## [Unreleased]
+
+### Cobrança
+
+- **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
+
 ## [0.100.0] - 2026-12-25
 
 ### Quem pode ligar o catálogo agora se decide no painel da plataforma
