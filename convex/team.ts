@@ -1,6 +1,7 @@
 /**
- * Equipe: a foto de AGORA (linha da equipe, ficha da pessoa e listas). A regra mora em `lib/teamSnapshot.ts`
- * (pura) e a leitura em `lib/teamSnapshotDb.ts`. Período é outro módulo.
+ * Equipe. A foto de AGORA (linha da equipe, ficha da pessoa e listas): regra em `lib/teamSnapshot.ts` (pura) e
+ * leitura em `lib/teamSnapshotDb.ts`. Os números de um PERÍODO (segunda metade do arquivo): regra em
+ * `lib/teamPeriod.ts`, leitura e tetos em `lib/teamPeriodDb.ts`, retorno em `lib/teamPeriodReturns.ts`.
  *
  * Acesso (`teamReportAccess`, resolvido no servidor): "team" vê a equipe e qualquer ficha da mesma conta;
  * "self" vê só a própria, com ou sem carteira; pedir a de outro é ERRO, nunca vazio. Com a env `REPORTS_V2`
@@ -9,7 +10,7 @@
  * `now` vem do cliente, minuto cheio (query não lê o relógio). Não assine estas consultas: leem muito e
  * reexecutariam a cada mensagem da conta. Leia ao abrir e no botão Atualizar.
  *
- * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB, 2.048 faixas). Tamanhos ASSUMIDOS,
+ * Conta por execução DA FOTO contra METADE dos tetos do Convex (16 mil docs, 8 MiB, 2.048 faixas). Tamanhos ASSUMIDOS,
  * não medidos: lead, conversa e número 2 KiB; contato, tarefa e membro 1 KiB; etapa e quadro 0,2 KiB.
  *  - equipe: leads abertos 2.501 (4,9 MiB) + esperas 502 (1,0) + leads das esperas fora dos abertos 200 (0,4)
  *    + tarefas 500 (0,5) + contatos fora do comercial 301 (0,3) + membros 201 (0,2) + números 201 (0,4)
@@ -35,7 +36,8 @@ import { contactDisplayName } from "./lib/campaignAudience";
 import { canSeeContactDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
 import { metricsRollupEnabled } from "./lib/metricsRollup";
-import { reportsV2Enabled } from "./lib/reportsAccess";
+import { safeMetricsTimezone } from "./lib/metricsRead";
+import { assertReportsModule, reportsV2Enabled } from "./lib/reportsAccess";
 import { assertCanSeeMember, teamReportAccess, MEMBER_REPORT_FORBIDDEN, type TeamReportAccess } from "./lib/teamCredit";
 import {
   SNAPSHOT_NOW_INVALID,
@@ -49,10 +51,30 @@ import {
   pageOfEntries,
   type SnapshotBoard,
   type SnapshotCounts,
-  type SnapshotKey,
   type SnapshotRow,
   type SnapshotStage,
 } from "./lib/teamSnapshot";
+import {
+  PERIOD_SPECIAL_KEYS,
+  buildPeriodRows,
+  classifyPeriod,
+  isFreeWindow,
+  periodEntries,
+  periodMedian,
+  previousPeriod,
+  resolvePeriod,
+  type PeriodRange,
+} from "./lib/teamPeriod";
+import { loadMeasuredSince, loadPeriodPeople, loadPeriodRows, loadPeriods, type PeriodTruncated } from "./lib/teamPeriodDb";
+import {
+  memberPeriodReturns,
+  myComparisonReturns,
+  periodLeadsReturns,
+  teamPeriodReturns,
+  toMedian,
+  toMemberPeriod,
+  toTeamPeriod,
+} from "./lib/teamPeriodReturns";
 import { loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
 
 export const TEAM_DISABLED = "Os relatórios da equipe ainda não estão ligados nesta conta.";
@@ -351,19 +373,19 @@ export const getMemberSnapshot = query({
   },
 });
 
-const isAccountKey = (key: string): key is "all" | (typeof SPECIAL_KEYS)[number] =>
-  key === "all" || (SPECIAL_KEYS as readonly string[]).includes(key);
-
+const ACCOUNT_KEYS = ["all", ...SPECIAL_KEYS] as const;
 /** De quem é a lista: uma pessoa (com a permissão conferida) ou a conta/uma chave especial, só para a gestão. */
-async function resolveListKey(
+async function resolveListKey<K extends string>(
   ctx: QueryCtx,
   viewer: { me: Doc<"teamMembers">; access: TeamReportAccess },
   scope: MemberScope,
   memberKey: string,
-): Promise<{ key: SnapshotKey | "all"; member: Doc<"teamMembers"> | null }> {
-  if (isAccountKey(memberKey)) {
+  accountKeys: readonly K[],
+): Promise<{ key: Id<"teamMembers"> | K; member: Doc<"teamMembers"> | null }> {
+  const accountKey = accountKeys.find((k) => k === memberKey);
+  if (accountKey) {
     if (viewer.access !== "team" || !scope.all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
-    return { key: memberKey, member: null };
+    return { key: accountKey, member: null };
   }
   const memberId = ctx.db.normalizeId("teamMembers", memberKey);
   if (!memberId) throw new ConvexError(TEAM_MEMBER_NOT_FOUND);
@@ -400,7 +422,7 @@ export const getMemberLeads = query({
     if (bucket === "stage" && !stageId) throw new ConvexError("Informe a etapa.");
     const scope = await loadMemberScope(ctx, viewer.me);
 
-    const { key, member } = await resolveListKey(ctx, viewer, scope, memberKey);
+    const { key, member } = await resolveListKey(ctx, viewer, scope, memberKey, ACCOUNT_KEYS);
 
     const isWaiting = bucket === "waiting" || bucket === "waiting_over_2h" || bucket === "waiting_old";
     const parts = { tasks: false, waiting: isWaiting };
@@ -459,7 +481,7 @@ export const getMemberTasks = query({
     const { organizationId, now } = args;
     const viewer = await enterTeam(ctx, args);
     const scope = await loadMemberScope(ctx, viewer.me);
-    const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey);
+    const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey, ACCOUNT_KEYS);
 
     const { input, truncated } = await loadTaskInput(ctx, { organizationId, member, now });
     const entries = overdueEntries(classifyTeam(input), key);
@@ -491,5 +513,175 @@ export const getMemberTasks = query({
       }),
     );
     return { access: viewer.access, items, total: entries.length, nextCursor: page.nextCursor, truncated };
+  },
+});
+
+// ── Período ─────────────────────────────────────────────────────────────────
+
+const PERIOD_ARGS = {
+  organizationId: v.id("organizations"),
+  /** Dias LOCAIS da conta (AAAA-MM-DD), inclusive; no máximo 92. */
+  fromDay: v.string(),
+  toDay: v.string(),
+  now: v.number(),
+};
+
+async function enterPeriod(
+  ctx: QueryCtx,
+  args: { organizationId: Id<"organizations">; fromDay: string; toDay: string },
+): Promise<{ range: PeriodRange; timeZone: string }> {
+  const org = await ctx.db.get(args.organizationId);
+  const timeZone = safeMetricsTimezone(org?.settings.timezone);
+  return { range: resolvePeriod(args.fromDay, args.toDay, timeZone), timeZone };
+}
+
+/** A equipe num período, por pessoa. `compare` traz o período anterior de mesmo tamanho, a coorte no mesmo ponto. */
+export const getTeamPeriod = query({
+  args: { ...PERIOD_ARGS, compare: v.optional(v.boolean()) },
+  returns: teamPeriodReturns,
+  handler: async (ctx, args) => {
+    const { me, access } = await enterTeam(ctx, args);
+    if (access !== "team" || !(await loadMemberScope(ctx, me)).all) throw new ConvexError(TEAM_FORBIDDEN);
+    const { organizationId, now } = args;
+    const { range, timeZone } = await enterPeriod(ctx, args);
+
+    const [{ current, previous }, measuredSince] = await Promise.all([
+      loadPeriods(ctx, { organizationId, range, previous: args.compare ? previousPeriod(range, now, timeZone) : null }),
+      loadMeasuredSince(ctx, organizationId, timeZone),
+    ]);
+    return { access, now, current: toTeamPeriod(current), previous: previous && toTeamPeriod(previous), measuredSince };
+  },
+});
+
+/**
+ * A ficha num período. Janela de 7 ou 30 dias terminando hoje é livre em qualquer plano; qualquer outra exige o
+ * módulo Relatórios ligado.
+ */
+export const getMemberPeriod = query({
+  args: { ...PERIOD_ARGS, memberId: v.id("teamMembers"), compare: v.optional(v.boolean()) },
+  returns: memberPeriodReturns,
+  handler: async (ctx, args) => {
+    const viewer = await enterTeam(ctx, args);
+    const member = await loadTarget(ctx, viewer, args.memberId);
+    // Só saem contagens da própria pessoa (nenhum lead): a carteira não as recorta; aqui ela só fecha a ficha alheia.
+    if (member._id !== viewer.me._id && !(await loadMemberScope(ctx, viewer.me)).all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
+    const { organizationId, now } = args;
+    const { range, timeZone } = await enterPeriod(ctx, args);
+    if (!isFreeWindow(range, now, timeZone)) await assertReportsModule(ctx, organizationId);
+
+    const [{ current, previous }, measuredSince] = await Promise.all([
+      loadPeriods(ctx, { organizationId, member, range, previous: args.compare ? previousPeriod(range, now, timeZone) : null }),
+      loadMeasuredSince(ctx, organizationId, timeZone),
+    ]);
+    return {
+      access: viewer.access,
+      now,
+      isSelf: member._id === viewer.me._id,
+      current: toMemberPeriod(current, member._id, timeZone),
+      previous: previous && toMemberPeriod(previous, member._id, timeZone),
+      measuredSince,
+    };
+  },
+});
+
+/**
+ * A mediana da equipe, para a pessoa se comparar. Só o valor do meio: nunca lista, posição, nome nem quantas pessoas
+ * são. Não lê nenhum lead (só o registro de atribuição e o rollup).
+ */
+export const getMyComparison = query({
+  args: PERIOD_ARGS,
+  returns: myComparisonReturns,
+  handler: async (ctx, args) => {
+    const { me } = await enterTeam(ctx, args);
+    if (me.type !== "human") throw new ConvexError(TEAM_FORBIDDEN);
+    const { organizationId } = args;
+    const { range } = await enterPeriod(ctx, args);
+    const people = await loadPeriodPeople(ctx, organizationId);
+    const { input, truncated } = await loadPeriodRows(ctx, { organizationId, range, people });
+    const median = periodMedian(buildPeriodRows(classifyPeriod(input)));
+    if (!median) return { enough: false, median: null, truncated: false };
+    return { enough: true, median: toMedian(median), truncated: truncated.assignments || truncated.metrics || truncated.people };
+  },
+});
+
+const PERIOD_ACCOUNT_KEYS = ["all", ...PERIOD_SPECIAL_KEYS] as const;
+
+/** Os leads por trás de um número do período (`won`/`lost` listam `wonListed`/`lostListed`). */
+export const getPeriodLeads = query({
+  args: {
+    ...PERIOD_ARGS,
+    /** Id da pessoa, "shared", "none", "device" ou "all" (`totals`). */
+    memberKey: v.string(),
+    bucket: v.union(
+      v.literal("received"),
+      v.literal("no_reply_left"),
+      v.literal("still_waiting"),
+      v.literal("won"),
+      v.literal("lost"),
+      v.literal("cohort_won"),
+      v.literal("cohort_lost"),
+      v.literal("cohort_open"),
+    ),
+    /** `nextCursor` da página anterior, com os MESMOS argumentos. */
+    cursor: v.optional(v.union(v.string(), v.null())),
+  },
+  returns: periodLeadsReturns,
+  handler: async (ctx, args) => {
+    const { organizationId, bucket } = args;
+    const viewer = await enterTeam(ctx, args);
+    const scope = await loadMemberScope(ctx, viewer.me);
+    const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey, PERIOD_ACCOUNT_KEYS);
+    const { range } = await enterPeriod(ctx, args);
+
+    const closures = bucket === "won" || bucket === "lost";
+    const cohort = bucket === "cohort_won" || bucket === "cohort_lost" || bucket === "cohort_open";
+    const waiting = bucket === "still_waiting";
+    const { current } = await loadPeriods(
+      ctx,
+      { organizationId, range, member: member ?? undefined },
+      { metrics: false, assignments: !closures, closures, cohort, waiting },
+    );
+    const entries = periodEntries(classifyPeriod(current.input), key)[bucket];
+    const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE);
+    if (!page) throw new ConvexError(INVALID_PAGE);
+
+    const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, page.items.map((e) => e.leadId));
+    // O lead que a pessoa recebeu pode estar hoje com um colega: o item continua na conta, sem os dados dele.
+    const visible = new Map<string, Doc<"leads">>();
+    await Promise.all(
+      [...leads.values()].map(async (lead) => {
+        if (lead.organizationId === organizationId && (await canSeeLeadDoc(ctx, scope, lead))) visible.set(lead._id, lead);
+      }),
+    );
+    const contacts: Map<string, Doc<"contacts">> = await batchGet(ctx.db, [...visible.values()].map((l) => l.contactId));
+    const names = new Map(current.input.members.map((m) => [m._id, m.name]));
+    const cut: (keyof PeriodTruncated)[] = closures ? ["closures", "people"] : cohort ? ["cohort"] : waiting ? ["waiting"] : ["assignments"];
+    return {
+      access: viewer.access,
+      items: page.items.map(({ leadId, since }) => {
+        const lead = visible.get(leadId);
+        if (!lead) return { lead: null, since };
+        const contact = lead.contactId && contacts.get(lead.contactId);
+        return {
+          lead: {
+            leadId: lead._id,
+            title: lead.title,
+            contactName: (contact && contactDisplayName(contact)) || null,
+            boardId: lead.boardId,
+            stageId: lead.stageId,
+            value: lead.value,
+            currency: lead.currency,
+            assignedTo: lead.assignedTo ?? null,
+            assigneeName: (lead.assignedTo && names.get(lead.assignedTo)) || null,
+            closedType: lead.closedType ?? null,
+            closedAt: lead.closedAt ?? null,
+          },
+          since,
+        };
+      }),
+      total: entries.length,
+      nextCursor: page.nextCursor,
+      truncated: cut.some((k) => current.truncated[k]),
+    };
   },
 });

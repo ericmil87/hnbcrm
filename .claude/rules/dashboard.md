@@ -7,6 +7,9 @@ paths:
   - "convex/lib/teamCredit*.ts"
   - "convex/team.ts"
   - "convex/lib/teamSnapshot*.ts"
+  - "convex/lib/teamPeriod*.ts"
+  - "convex/lib/leadSplit.ts"
+  - "convex/reports.ts"
   - "convex/lib/metrics*.ts"
   - "convex/dashboardLayouts.ts"
   - "convex/lib/dashboardLayout.ts"
@@ -37,5 +40,6 @@ Leia `docs/architecture/dashboard.md` antes de mexer.
 - `metricsMemberDaily.day` é o dia LOCAL da conta; `metricsDaily.day` é UTC. Nunca some as duas fontes no mesmo número.
 - "De quem é o lead/número" vem só de `lib/teamCredit.ts` (`creditedMember`, `effectiveChannelOwner`); a pessoa do fechamento, só de `resolveClosingMember`.
 - Foto da equipe: número de cartão e lista saem da MESMA classificação (`classifyTeam`, `lib/teamSnapshot.ts`); balde novo entra ali, nunca num filtro à parte na consulta ou na tela.
+- **Números de período**: balde, contagem e lista saem de `periodEntries` (`lib/teamPeriod.ts`); a tabela "Como ler" (`leads-pipeline.md`) só é aplicada em `classifyPeriod`. Porcentagem é da tela: devolva numerador e denominador. `getMyComparison` não ganha nome, posição, quantidade de pessoas nem leitura de lead. Leitura nova de lead entra no `LEADS_BUDGET` de `lib/teamPeriodDb.ts`.
 - Nunca mostre custo de IA nem limite de plano a partir destas métricas.
 - **Layouts (`dashboardLayouts`)**: o que entra no documento passa por `validateLayoutItems` (`lib/dashboardLayout.ts`), que recoloca o item que a pessoa não recebeu para desenhar; a tela que salva devolve TODOS os itens recebidos de `get`, inclusive `widgetId` que ela não sabe desenhar (o servidor novo o entrega, e omitir apaga). Manda também `expectedUpdatedAt` (`updatedAt` no `saveMine`, `orgUpdatedAt` no `saveOrgDefault`; 0 se não veio). O padrão da conta do Painel é por `role`.
