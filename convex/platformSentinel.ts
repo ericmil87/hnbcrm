@@ -12,6 +12,8 @@
  *   >= 12 de cada dia agenda `internalRenewalCheck`).
  * - `internalRenewalCheck` (diária, action): renovação parada (ciclo vencido há
  *   > 48 h) e pagamento do Asaas não processado. Só detecção.
+ * - O mesmo carimbo diário agenda `billingCron.internalManualPaidCheck` ("pago até" manual chegando ou vencido):
+ *   mora lá porque carimba o marco pela porta do plano, que este arquivo não pode usar.
  * - `internalScanTick` (cron 30 min, mutation): saída presa, transcrição presa,
  *   rajada de erros de IA, webhook do Asaas falhando, atraso com carência
  *   vencida, canais bridge caídos.
@@ -41,6 +43,7 @@ import {
 } from "./lib/asaasApi";
 import { configTransport } from "./lib/channelTransport";
 import { PAST_DUE_GRACE_MS, pastDueGraceExpired } from "./lib/billingPeriod";
+import { manualPaidCoversEnded } from "./lib/manualPaid";
 import { maskDigitRuns } from "./lib/telegramFormat";
 import {
   billingWatchExcluded,
@@ -250,6 +253,8 @@ export const internalClaimAsaasSlots = internalMutation({
       daily = await claimStamp(ctx, STAMP_RENEWAL_DAY, Math.floor(now / (24 * HOUR)) * 24 * HOUR, now);
       // Verificação de renovação (só detecção) em ação própria: falha dela não derruba as sondas.
       if (daily) await ctx.scheduler.runAfter(0, internal.platformSentinel.internalRenewalCheck, {});
+      // "Pago até" manual: mutation própria (só leitura local, sem Asaas); falha dela não derruba as outras.
+      if (daily) await ctx.scheduler.runAfter(0, internal.billingCron.internalManualPaidCheck, {});
     }
     return { hourly, daily };
   },
@@ -449,6 +454,8 @@ export const internalRenewalCandidates = internalQuery({
     for (const sub of subs) {
       const subscriptionId = sub.providerSubscriptionId;
       if (!subscriptionId) continue;
+      // Plano pago por fora e assinatura já conferida como apagada: nada a reler no Asaas.
+      if (manualPaidCoversEnded(sub)) continue;
       const org = await ctx.db.get(sub.organizationId);
       if (!org || billingWatchExcluded(org.billing)) continue;
       const status = org.billing?.status;

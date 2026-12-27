@@ -4186,6 +4186,21 @@ const applicationTables = {
     adjustmentRefundIssue: v.optional(v.object({ at: v.number(), paymentIds: v.array(v.string()) })),
     // Endereço de cobrança (T3): gravado pelo checkout de cartão; troca de cartão e reativação reusam.
     billingAddress: v.optional(billingAddressValidator),
+    // "Pago até" manual: plano pago POR FORA da assinatura do Asaas (`lib/manualPaid.ts`). Só avisa o dono,
+    // nunca muda status/acesso nem aparece para o cliente. Escritor: `opsBilling.internalSetManualPaidUntil`
+    // (o cron só carimba `notified`). `endedSubscriptionId`: a assinatura que a op releu como apagada.
+    manualPaid: v.optional(
+      v.object({
+        until: v.number(),
+        amountCents: v.optional(v.number()),
+        note: v.optional(v.string()),
+        setAt: v.number(),
+        endedSubscriptionId: v.optional(v.string()),
+        notified: v.optional(
+          v.object({ mark: v.union(v.literal("d30"), v.literal("d7"), v.literal("due"), v.literal("overdue")), at: v.number() })
+        ),
+      })
+    ),
     createdAt: v.number(),
     updatedAt: v.number(),
   })
@@ -4196,7 +4211,8 @@ const applicationTables = {
     .index("by_payment_status", ["paymentStatus"])
     .index("by_pending_checkout_id", ["pendingCheckoutId"])
     .index("by_pending_upgrade_subscription", ["pendingUpgradeSubscriptionId"])
-    .index("by_pending_adjustment_ref", ["pendingAdjustmentRef"]),
+    .index("by_pending_adjustment_ref", ["pendingAdjustmentRef"])
+    .index("by_manual_paid_until", ["manualPaid.until"]),
 
   // Cobrança (Asaas): uma linha por fatura, manual ou do gateway. Valores em centavos inteiros;
   // `dueDate` em ms (meia-noite UTC do dia de vencimento). Sem PII: o link da fatura é do Asaas.

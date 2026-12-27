@@ -11,6 +11,7 @@
  *    e só para org que tem assinatura no gateway).
  *  - `source:"customer"` só mexe em `overage`: status, plano, unidades, canais extra,
  *    add-ons e overrides são intocáveis por quem é o cliente (anti-autodesbloqueio).
+ *  - `manualPaid` ("pago até" manual) só `source:"ops"` grava; o cron só muda o carimbo `notified` dele.
  *  - Transição inválida lança `ConvexError({ code: "invalid_transition", from, to, source })`
  *    ANTES de gravar qualquer coisa (o webhook marca o evento como ignorado).
  */
@@ -217,6 +218,12 @@ export function validateBillingChange(
   }
 }
 
+/** O cron só pode carimbar `manualPaid.notified`: qualquer outra diferença (ou criar/limpar o campo) recusa. */
+export function isManualPaidStamp(before: SubscriptionPatch["manualPaid"], next: SubscriptionPatch["manualPaid"]): boolean {
+  if (!before || !next) return false;
+  return stable({ ...before, notified: undefined }) === stable({ ...next, notified: undefined });
+}
+
 /** Snapshot para audit: `Id` já é string; remove `undefined` (Convex não aceita). */
 function snapshot(b: OrgBilling | null | undefined): Record<string, unknown> | undefined {
   if (!b) return undefined;
@@ -249,6 +256,17 @@ export async function applySubscriptionChange(
   if (!org) throw new ConvexError("Organização não encontrada");
   const before = org.billing ?? null;
   const now = Date.now();
+
+  // Antes das recusas genéricas: vale para toda origem que não seja ops, inclusive se a allowlist do checkout mudar.
+  if (args.patch.subscription && "manualPaid" in args.patch.subscription && args.source !== "ops") {
+    const current = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (args.source !== "cron" || !isManualPaidStamp(current?.manualPaid, args.patch.subscription.manualPaid)) {
+      throw new ConvexError({ code: "manual_paid_forbidden", fields: ["manualPaid"], source: args.source });
+    }
+  }
 
   if (args.source === "customer" && args.patch.subscription) {
     throw new ConvexError({ code: "customer_forbidden", fields: ["subscription"], source: args.source });

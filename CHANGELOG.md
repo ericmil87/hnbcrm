@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Não lançado]
+## [Unreleased]
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
@@ -32,6 +32,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Três salas no celular.** A grade do dia ganhou **Todas**, que mostra as duas ou três salas lado a lado.
 - **Quem acessa e quem é avisado.** O novo cartão **Acesso da equipe** mostra o que cada pessoa pode fazer na Agenda e deixa escolher quem recebe os pedidos para aprovar. Sem escolha, continuam todos.
 - **Perfil "Só agenda".** Ao convidar alguém, um botão dá acesso à Agenda e à consulta de contatos, sem conversas, leads, tarefas nem relatórios. Essa pessoa entra direto na Agenda e não vê o Painel. Para quem já usa o app nada muda.
+
+### Cobrança
+
+- **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
 
 ## [0.100.0] - 2026-12-25
 
