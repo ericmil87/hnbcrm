@@ -9159,7 +9159,7 @@ msgstr "Canceling…"
 #: src/components/catalog/profile/TraitModal.tsx
 #: src/components/catalog/send/SendItemActions.tsx
 #: src/components/catalog/settings/FieldDefModal.tsx
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
 #: src/components/ContactsPage.tsx
@@ -9832,6 +9832,10 @@ msgstr "API key"
 #: src/components/ui/ApiKeyRevealModal.tsx
 msgid "Chave de integração criada"
 msgstr "API key created"
+
+#: src/lib/apiRegistry.ts
+msgid "Chave do motivo de perda (só em etapa de perda)"
+msgstr "Loss reason key (lost stages only)"
 
 #: src/components/inbox/ImageDescription.tsx
 msgid "Chave Pix"
@@ -11404,7 +11408,7 @@ msgstr "Confirmed by '{nome}'"
 msgid "Confirmando o pagamento. O painel atualiza sozinho."
 msgstr "Confirming payment. The dashboard updates on its own."
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/ContactsPage.tsx
 #: src/components/copilot/CopilotPanel.tsx
 #: src/components/funnel/FunnelDialogs.tsx
@@ -11852,6 +11856,10 @@ msgstr "Tell us in a few sentences what you sell"
 msgid "Conte em poucas palavras por que está tudo bem (mínimo {RELEASE_REASON_MIN} letras)."
 msgstr "Briefly tell us why everything is fine (minimum {RELEASE_REASON_MIN} letters)."
 
+#: src/components/CloseReasonModalView.tsx
+msgid "Conte o que aconteceu"
+msgstr "Tell what happened"
+
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Conte o seu negócio."
 msgstr "Tell us about your business."
@@ -12003,6 +12011,10 @@ msgstr "AI controls"
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Controles de divisão de tráfego"
 msgstr "Traffic split controls"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Convênio não atendido"
+msgstr "Insurance not accepted"
 
 #: src/components/campaigns/LeadCampaignsSection.tsx
 #: src/lib/vocab.ts
@@ -12699,6 +12711,10 @@ msgstr "CPF/CNPJ and address: being updated"
 #: src/lib/billingPanel.ts
 msgid "Crédito"
 msgstr "Credit"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Crédito não aprovado"
+msgstr "Financing not approved"
 
 #: src/components/settings/billing/BillingCards.tsx
 msgid "Créditos"
@@ -14406,6 +14422,11 @@ msgstr "Details (optional)"
 #: src/components/leads/detail/LeadDetailPanel.tsx
 msgid "Detalhes"
 msgstr "Details"
+
+#: src/components/CloseReasonModalView.tsx
+#: src/components/CloseReasonModalView.tsx
+msgid "Detalhes (opcional)"
+msgstr "Details (optional)"
 
 #: src/components/CreateTaskModal.tsx
 msgid "Detalhes adicionais…"
@@ -16759,6 +16780,10 @@ msgstr "Choose a spot for each time slot"
 msgid "Escolha um modelo"
 msgstr "Choose a template"
 
+#: src/components/CloseReasonModalView.tsx
+msgid "Escolha um motivo ou escreva o que aconteceu"
+msgstr "Pick a reason or write what happened"
+
 #: src/components/landing/pricing/PlanCards.tsx
 msgid "Escolha um plano para ver os detalhes"
 msgstr "Choose a plan to see the details"
@@ -18872,6 +18897,10 @@ msgstr "Day or time is missing: open the conversation and book it in Calendar."
 msgid "Faltou"
 msgstr "No-show"
 
+#: src/lib/lostReasonLabels.ts
+msgid "Faltou um recurso"
+msgstr "Missing a feature"
+
 #: src/lib/contactRelationUi.ts
 msgid "Família e amigos"
 msgstr "Family and friends"
@@ -18999,7 +19028,7 @@ msgstr "Closure saved"
 msgid "fechamentos"
 msgstr "closures"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Fechando como Ganho"
 msgstr "Closing as Won"
 
@@ -19007,7 +19036,7 @@ msgstr "Closing as Won"
 msgid "Fechando como ganho…"
 msgstr "Closing as won…"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Fechando como Perdido"
 msgstr "Closing as Lost"
 
@@ -19122,6 +19151,10 @@ msgstr "Close without saving"
 #: src/lib/agendaViewsCopy.ts
 msgid "Fechar um período"
 msgstr "Close a period"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Fechou com outro"
+msgstr "Went with someone else"
 
 #: src/components/settings/advanced/EventFeedPanel.tsx
 #: src/components/settings/registry.ts
@@ -19626,6 +19659,10 @@ msgstr "Sources"
 msgid "Fora"
 msgstr "Out"
 
+#: src/lib/lostReasonLabels.ts
+msgid "Fora da área atendida"
+msgstr "Outside the service area"
+
 #: src/components/catalog/CatalogImportModal.tsx
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Fora da criação"
@@ -19722,6 +19759,10 @@ msgstr "outside business hours"
 msgid "Fora do horário de atendimento"
 msgstr "Outside business hours"
 
+#: src/lib/lostReasonLabels.ts
+msgid "Fora do perfil"
+msgstr "Not a good fit"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Fora do público:"
 msgstr "Not in the audience:"
@@ -19742,6 +19783,10 @@ msgstr "left out for not being customers"
 #: src/components/developers/RequestBuilder.tsx
 msgid "Form"
 msgstr "Form"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Forma de pagamento"
+msgstr "Payment method"
 
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 msgid "Forma de pagamento: "
@@ -19929,6 +19974,10 @@ msgstr "Allowance used up"
 #: src/components/settings/attendant/VoiceReplyCard.tsx
 msgid "Frase dita no início do primeiro áudio de cada conversa, avisando que a voz é sintética. Sem números, links, e-mails, valores, endereços ou códigos. Em Ouvir amostra, o aviso digitado é falado mesmo antes de salvar."
 msgstr "Phrase spoken at the start of the first audio in each conversation, saying the voice is synthetic. No numbers, links, emails, amounts, addresses or codes. In Play sample, the notice you typed is spoken even before saving."
+
+#: src/lib/lostReasonLabels.ts
+msgid "Frete ou prazo de entrega"
+msgstr "Shipping cost or delivery time"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/CreateLeadModal.tsx
@@ -20944,6 +20993,10 @@ msgstr "Booked time"
 #: src/lib/vocab.ts
 msgid "Horário no passado"
 msgstr "Time in the past"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Horário ou turno"
+msgstr "Schedule or shift"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
@@ -25514,7 +25567,7 @@ msgid "Mostrar senha"
 msgstr "Show password"
 
 #: src/components/catalog/send/SendItemActions.tsx
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 #: src/components/inbox/central/OutcomeModal.tsx
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/apiRegistry.ts
@@ -25535,15 +25588,19 @@ msgstr "Reason (shown in the timeline)"
 msgid "Motivo (opcional)"
 msgstr "Reason (optional)"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo da perda (obrigatório)"
 msgstr "Loss reason (required)"
+
+#: src/components/leads/detail/LeadActivityTab.tsx
+msgid "Motivo da perda:"
+msgstr "Loss reason:"
 
 #: src/lib/apiRegistry.ts
 msgid "Motivo da rejeição"
 msgstr "Rejection reason"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo da vitória (opcional)"
 msgstr "Win reason (optional)"
 
@@ -25560,7 +25617,7 @@ msgstr "Reason for help request"
 msgid "Motivo do repasse"
 msgstr "Handoff reason"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Motivo é obrigatório para leads perdidos"
 msgstr "Reason is required for lost leads"
 
@@ -25768,6 +25825,10 @@ msgstr "Change owner or who can see it"
 #: src/lib/contactRelationList.ts
 msgid "Mude o filtro para ver outros contatos."
 msgstr "Change the filter to see other contacts."
+
+#: src/lib/lostReasonLabels.ts
+msgid "Mudou de planos"
+msgstr "Changed plans"
 
 #: src/lib/onboardingStream.ts
 msgid "Muitas mensagens em pouco tempo. Espere um pouco e tente de novo."
@@ -26112,6 +26173,10 @@ msgstr "Not a customer…"
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não é igual a"
 msgstr "does not equal"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Não é o momento"
+msgstr "Not the right time"
 
 #: src/components/ManageStagesModal.tsx
 msgid "Não é possível excluir uma etapa com leads. Mova ou exclua todos os leads primeiro."
@@ -28033,6 +28098,10 @@ msgstr "we're not admin"
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Não tem fidelidade. Cancele quando quiser pelo painel Uso e fatura, sem multa. O acesso vale até o fim do período já pago. Nos {REFUND_DAYS} primeiros dias depois do primeiro pagamento, você pede o reembolso integral."
 msgstr "No lock-in. Cancel anytime in the Usage & billing panel, with no penalty. Access lasts until the end of the period you've already paid for. In the first {REFUND_DAYS} days after your first payment, you can request a full refund."
+
+#: src/lib/lostReasonLabels.ts
+msgid "Não temos o que procurava"
+msgstr "We don't have what they wanted"
 
 #: src/components/inbox/TranslationBanner.tsx
 msgid "Não traduzir este contato"
@@ -32411,6 +32480,7 @@ msgstr "Other groups on this number"
 #: src/components/landing/sections/S1HeroCopy.ts
 #: src/components/LeadDocuments.tsx
 #: src/components/LeadDocuments.tsx
+#: src/lib/lostReasonLabels.ts
 msgid "Outro"
 msgstr "Other"
 
@@ -33028,6 +33098,10 @@ msgstr "Look like family"
 #: src/components/inbox/GroupConversationPanels.tsx
 msgid "Parou de acompanhar o grupo — a conversa foi arquivada"
 msgstr "You stopped following the group — the conversation was archived"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Parou de responder"
+msgstr "Stopped replying"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "parte da agenda fechada"
@@ -34172,6 +34246,7 @@ msgid "Por que este trecho pode entrar?"
 msgstr "Why can this excerpt be included?"
 
 #: src/components/cards/cardCopy.ts
+#: src/components/CloseReasonModalView.tsx
 msgid "Por que não fechou"
 msgstr "Why it did not close"
 
@@ -34320,6 +34395,11 @@ msgstr "price"
 #: src/components/landing/sections/S6PriceSummary.tsx
 msgid "Preço"
 msgstr "Pricing"
+
+#: src/lib/lostReasonLabels.ts
+msgctxt "motivo de perda"
+msgid "Preço"
+msgstr "Price"
 
 #: src/components/catalog/CatalogRowItem.tsx
 #: src/components/catalog/item/ItemForm.tsx
@@ -34698,6 +34778,10 @@ msgstr "product"
 #: src/lib/catalogForm.ts
 msgid "Produto"
 msgstr "Product"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Produto em falta"
+msgstr "Out of stock"
 
 #: src/lib/catalogImportRun.ts
 msgid "produto ou serviço"
@@ -38904,6 +38988,10 @@ msgstr "No dedicated pipeline (current behavior)"
 msgid "Sem horário"
 msgstr "No hours"
 
+#: src/lib/lostReasonLabels.ts
+msgid "Sem horário disponível"
+msgstr "No time slot available"
+
 #: src/components/groups/posts/GroupPostDetail.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "sem horário futuro"
@@ -39223,6 +39311,10 @@ msgstr "Not translated"
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Sem unidade"
 msgstr "No location"
+
+#: src/lib/lostReasonLabels.ts
+msgid "Sem vaga na data"
+msgstr "No availability on the date"
 
 #: src/lib/vocab.ts
 msgid "Sem vaga neste horário"
@@ -43536,7 +43628,7 @@ msgstr "Value of {deals} divided by the number of {deals} with a value."
 msgid "Valor enviado de forma oculta"
 msgstr "Value sent as hidden"
 
-#: src/components/CloseReasonModal.tsx
+#: src/components/CloseReasonModalView.tsx
 msgid "Valor Final"
 msgstr "Final value"
 

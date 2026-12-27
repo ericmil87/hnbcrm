@@ -8,7 +8,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { Badge } from "@/components/ui/Badge";
 import { Select } from "@/components/ui/Select";
 import { Spinner } from "@/components/ui/Spinner";
-import { CloseReasonModal } from "@/components/CloseReasonModal";
+import { CloseReasonModal, useCloseReasonAccess } from "@/components/CloseReasonModal";
 import { cn } from "@/lib/utils";
 import { assignableMembers, memberLabel, memberRoleLabel } from "@/lib/teamMembers";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -30,6 +30,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
   const { can } = usePermissions(organizationId);
   const assignLead = useMutation(api.leads.assignLead);
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage);
+  useCloseReasonAccess(organizationId);
 
   const [showAssignee, setShowAssignee] = useState(false);
   const teamMembers = useQuery(api.teamMembers.getTeamMembers, { organizationId });
@@ -221,6 +222,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
         <CloseReasonModal
           open
           onClose={() => setPendingClose(null)}
+          organizationId={organizationId}
           leadId={leadId}
           stageId={pendingClose.stageId}
           isWon={pendingClose.isWon}

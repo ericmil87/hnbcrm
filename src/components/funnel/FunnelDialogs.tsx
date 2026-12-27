@@ -8,7 +8,7 @@ import type { Doc, Id } from "../../../convex/_generated/dataModel";
 import { CreateLeadModal } from "../CreateLeadModal";
 import { ManageStagesModal } from "../ManageStagesModal";
 import { EditBoardModal } from "../EditBoardModal";
-import { CloseReasonModal } from "../CloseReasonModal";
+import { CloseReasonModal, useCloseReasonAccess } from "../CloseReasonModal";
 import { DeleteBoardModal } from "../DeleteBoardModal";
 import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
@@ -228,6 +228,7 @@ export function FunnelDialogs({
   pendingClose,
   onClearPendingClose,
 }: FunnelDialogsProps) {
+  useCloseReasonAccess(organizationId);
   const archiveBoard = useMutation(api.boards.archiveBoard);
 
   const handleArchiveBoard = async () => {
@@ -305,6 +306,7 @@ export function FunnelDialogs({
         <CloseReasonModal
           open
           onClose={onClearPendingClose}
+          organizationId={organizationId}
           leadId={pendingClose.leadId}
           stageId={pendingClose.stageId}
           isWon={pendingClose.isWon}

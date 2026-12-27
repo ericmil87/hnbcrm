@@ -89,6 +89,7 @@ import { cursorAtNow, decodeFeedCursor, type FeedCursor } from "./eventFeed";
 import { DEFAULT_ORG_TIMEZONE, needsOrgTimezone, parseTaskDate, type EpochParse } from "./lib/restParams";
 import { apiAppointment, apiConfigDoc, apiConflict, apiParty, cleanBodyText, isReadLimitError, parseWhen, restIdempotencyKey, type SchedAppointmentId, withTimes } from "./lib/schedRestView";
 import { isRestReceiveDiscarded } from "./lib/ignoredChatsGate";
+import { LOST_REASON_KEYS, isLostReasonKey } from "./lib/lostReasons";
 
 /** Valores aceitos em `GET /api/v1/contacts?relation=`. */
 const CONTACT_RELATION_FILTERS: readonly string[] = [...CONTACT_RELATIONS, "none", "non_customer"];
@@ -1217,6 +1218,9 @@ http.route({
       if (body.closedReason !== undefined && typeof body.closedReason !== "string") {
         return errorResponse("closedReason must be a string", 400);
       }
+      if (typeof body.lossReasonKey === "string" && !isLostReasonKey(body.lossReasonKey)) {
+        return errorResponse(`lossReasonKey must be one of: ${LOST_REASON_KEYS.join(", ")}`, 400);
+      }
       if (
         body.finalValue !== undefined &&
         (typeof body.finalValue !== "number" || !Number.isFinite(body.finalValue) || body.finalValue < 0)
@@ -1231,6 +1235,7 @@ http.route({
         actorPermissions: apiKeyRecord.permissions,
         ...(typeof body.closedReason === "string" ? { closedReason: body.closedReason } : {}),
         ...(typeof body.finalValue === "number" ? { finalValue: body.finalValue } : {}),
+        ...(typeof body.lossReasonKey === "string" ? { lossReasonKey: body.lossReasonKey } : {}),
       });
 
       return jsonResponse({ success: true });
