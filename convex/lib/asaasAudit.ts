@@ -149,6 +149,11 @@ export function remoteSubscriptionGone(remote: AuditRemote): boolean {
   return s.deleted === true || (s.status !== undefined && s.status !== "ACTIVE");
 }
 
+/** Cobranças ainda não pagas que podem vencer (ou já venceram); apagada não conta. */
+export function openChargeCount(payments: readonly AuditRemotePayment[]): number {
+  return payments.filter((p) => p.deleted !== true && OPEN_FOR_DATE.has(p.status ?? "")).length;
+}
+
 /** Achados que só dependem do espelho local (valem também quando a leitura do Asaas falhou). */
 export function localOnlyFindings(local: AuditLocal): AuditFinding[] {
   const out: AuditFinding[] = [];

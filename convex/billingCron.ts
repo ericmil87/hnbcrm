@@ -40,6 +40,7 @@ import {
   MANUAL_PAID_FIRST_NOTICE_DAYS,
   MANUAL_RENEWAL_ALERT_KIND,
   MANUAL_RENEWAL_ALERT_THROTTLE_MS,
+  manualPaidBackOnAsaas,
   manualPaidMarkDue,
   manualRenewalAlertText,
 } from "./lib/manualPaid";
@@ -419,7 +420,7 @@ export const internalBillingTick = internalMutation({
 /**
  * "Pago até" manual (`orgSubscriptions.manualPaid`): e-mail ao DONO (`billing_manual_renewal_due`) a 30 dias, a
  * 7 dias, no dia e, vencido, 1x por semana. Só leitura local (sem Asaas). Um e-mail por marco por org: o carimbo
- * `notified` só é gravado depois de o envio dar certo (sem destinatário ou envio recusado, tenta no dia
+ * `notified` só é gravado depois de o e-mail entrar na fila de envio (não prova entrega; sem destinatário ou envio recusado, tenta no dia
  * seguinte). Nunca muda status, acesso ou aviso ao cliente. VIP e org que não paga mais ficam fora.
  */
 export const internalManualPaidCheck = internalMutation({
@@ -453,6 +454,7 @@ export const internalManualPaidCheck = internalMutation({
             organizationId: org._id,
             until: manualPaid.until,
             amountCents: manualPaid.amountCents,
+            backOnAsaas: manualPaidBackOnAsaas(sub),
             now,
           }),
         });

@@ -47,6 +47,7 @@ beforeEach(() => {
   sent.length = 0;
   throwFor = null;
   deliver = true;
+  payments = {};
   vi.stubEnv("PLATFORM_ALERT_EMAIL", "alertas@acme.com.br");
   vi.stubEnv("RESEND_TEST_MODE", "false");
   vi.stubEnv("CRONS_DISABLED", "");
@@ -61,6 +62,8 @@ afterEach(() => {
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status });
 type Remote = Record<string, unknown> | number;
+/** Cobranças por assinatura: lista, status HTTP da lista ou "truncated" (sempre há mais uma página). */
+let payments: Record<string, unknown[] | number | "truncated"> = {};
 
 /** Asaas falso: só GET. Id ausente = 404; número = status HTTP. `onRead` roda entre a leitura e a gravação. */
 function stubAsaas(remotes: Record<string, Remote> = {}, onRead?: () => Promise<void>) {
@@ -74,7 +77,11 @@ function stubAsaas(remotes: Record<string, Remote> = {}, onRead?: () => Promise<
       calls.push(u);
       const m = /\/subscriptions\/([^/?]+)(\/payments)?/.exec(u);
       const r = m ? remotes[decodeURIComponent(m[1]!)] : undefined;
-      if (m?.[2]) return json({ data: [], hasMore: false });
+      if (m?.[2]) {
+        const list = payments[decodeURIComponent(m[1]!)] ?? [];
+        if (typeof list === "number") return json({}, list);
+        return list === "truncated" ? json({ data: [{ id: "p", status: "RECEIVED" }], hasMore: true }) : json({ data: list, hasMore: false });
+      }
       if (onRead) await onRead();
       if (r === undefined || typeof r === "number") return json({}, r ?? 404);
       return json({ id: m![1], status: "ACTIVE", value: 4970, cycle: "YEARLY", billingType: "UNDEFINED", nextDueDate: "2027-12-01", ...r });
@@ -142,9 +149,10 @@ describe("op internalSetManualPaidUntil", () => {
     const calls = stubAsaas();
     const org = await seed();
     const before = await snapshot();
+    const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const args = { until: "2027-12-10", amountCents: 497000, note: " anual em 10x, tel 11 98765-4321 " };
     const dry = await op(org, args);
-    expect(dry).toMatchObject({ dryRun: true, applied: false, reason: null, wouldChange: true, before: null });
+    expect(dry).toMatchObject({ dryRun: true, applied: false, reason: null, wouldChange: true, before: null, openCharges: 0 });
     expect(dry.after).toMatchObject({ until: "2027-12-10", amountCents: 497000 });
     expect(JSON.stringify(dry)).not.toMatch(/98765|sub_apagada|cus_segredo|11122233344/);
     expect(await snapshot()).toEqual(before);
@@ -164,14 +172,18 @@ describe("op internalSetManualPaidUntil", () => {
     });
     expect(after.audits).toHaveLength(1);
     expect(after.audits[0]!.severity).toBe("high");
-    expect(after.audits[0]!.metadata?.reason).toContain("ausente -> 2027-12-10 (497000 centavos)");
-    // A nota é só do operador: o Histórico é lido pelos admins da org.
-    expect(JSON.stringify(after.audits)).not.toContain("10x");
+    expect(after.audits[0]!.metadata?.reason).toBe("Registro interno de renovação atualizado");
+    // O Histórico (e a REST) devolve o documento inteiro aos admins da org: nada de data, valor ou nota.
+    expect(JSON.stringify(after.audits)).not.toMatch(/2027|497000|10x/);
+    expect(JSON.stringify(after.audits)).not.toContain(String(Date.UTC(2027, 11, 10)));
+    expect(log.mock.calls.map((c) => JSON.parse(String(c[0])))).toEqual([
+      { event: "manual_paid_updated", organizationId: org, before: null, after: { until: "2027-12-10", amountCents: 497000 } },
+    ]);
     expect(after.scheduled).toHaveLength(0);
 
     expect(await op(org, { ...args, dryRun: false })).toMatchObject({ applied: false, reason: null, wouldChange: false });
     expect((await snapshot()).audits).toHaveLength(1);
-    expect(calls.every((u) => /\/subscriptions\/sub_apagada$/.test(u))).toBe(true);
+    expect(calls.every((u) => /\/subscriptions\/sub_apagada(\/payments\?.*)?$/.test(u))).toBe(true);
   });
 
   test("nova data zera o carimbo dos avisos; mudar só o valor o mantém", async () => {
@@ -238,7 +250,42 @@ describe("op internalSetManualPaidUntil", () => {
       expect(await op(org, { until: "2026-12-10", dryRun: false })).toMatchObject({ applied: true });
       expect((await subOf(org))?.manualPaid?.until).toBe(DEC10);
     }
-    expect(calls).toHaveLength(2);
+    expect(calls).toHaveLength(4);
+  });
+
+  const row = (status: string, extra: Record<string, unknown> = {}) => ({ id: "pay_x", status, value: 497, dueDate: "2027-01-10", ...extra });
+  test.each<[string, unknown[] | number | "truncated", string, number | null]>([
+    ["PENDING", [row("PENDING"), row("RECEIVED")], "open_charges", 1],
+    ["OVERDUE", [row("OVERDUE"), row("PENDING")], "open_charges", 2],
+    ["cartão em análise", [row("AWAITING_RISK_ANALYSIS")], "open_charges", 1],
+    ["lista truncada", "truncated", "payments_truncated", 0],
+    ["lista fora do ar", 503, "api_error", null],
+    ["lista 404 com a assinatura existindo", 404, "api_error", null],
+  ])("assinatura INACTIVE com cobranças: %s recusa, no dry run e de verdade", async (_label, list, reason, openCharges) => {
+    stubAsaas({ sub_apagada: { status: "INACTIVE" } });
+    payments = { sub_apagada: list };
+    const org = await seed();
+    const before = await snapshot();
+    for (const dryRun of [true, false]) {
+      expect(await op(org, { ...ok, dryRun })).toMatchObject({ dryRun, applied: false, reason, openCharges, wouldChange: false });
+    }
+    expect(await snapshot()).toEqual(before);
+  });
+
+  test("passa: cobranças só pagas, estornadas ou apagadas; assinatura e lista 404", async () => {
+    stubAsaas({ sub_apagada: { status: "INACTIVE" } });
+    payments = { sub_apagada: [row("RECEIVED"), row("REFUNDED"), row("PENDING", { deleted: true })], sub_404: 404 };
+    for (const providerSubscriptionId of ["sub_apagada", "sub_404"]) {
+      expect(await op(await seed({ sub: { providerSubscriptionId } }), { ...ok, dryRun: false })).toMatchObject({ applied: true, openCharges: 0 });
+    }
+  });
+
+  test("past_due continua em atraso depois da op", async () => {
+    stubAsaas();
+    const org = await seed({ billing: { ...active, status: "past_due" }, sub: { paymentStatus: "overdue", graceUntil: DEC10 } });
+    await op(org, { ...ok, dryRun: false });
+    expect((await snapshot()).orgs[0]!.billing?.status).toBe("past_due");
+    expect(await subOf(org)).toMatchObject({ paymentStatus: "overdue", graceUntil: DEC10 });
   });
 
   test("assinatura nova entre a leitura e a gravação: não grava", async () => {
@@ -255,12 +302,16 @@ describe("op internalSetManualPaidUntil", () => {
 });
 
 describe("porta: quem pode gravar manualPaid", () => {
-  test("checkout, customer e webhook recusam; o cron só carimba notified", async () => {
+  test("checkout, customer e webhook recusam pela recusa própria do campo; o cron só carimba notified", async () => {
     const org = await seed({ sub: paidUntil(DEC10) });
     const apply = (source: BillingSource, manualPaid: { until: number; setAt: number; notified?: { mark: "due"; at: number } } | undefined) =>
       t.run((ctx) => applySubscriptionChange(ctx as never, { organizationId: org, patch: { subscription: { manualPaid } }, source, reason: "teste" }));
     const same = { until: DEC10, setAt: T0 };
-    for (const source of ["checkout", "customer", "webhook"] as const) await expect(apply(source, same)).rejects.toThrow(/forbidden/);
+    for (const source of ["checkout", "customer", "webhook"] as const) {
+      await expect(apply(source, same)).rejects.toThrow(/manual_paid_forbidden/);
+      await expect(apply(source, undefined)).rejects.toThrow(/manual_paid_forbidden/);
+    }
+    expect((await subOf(org))?.manualPaid).toEqual(same);
     await expect(apply("cron", { ...same, until: DEC10 + DAY })).rejects.toThrow(/manual_paid_forbidden/);
     await expect(apply("cron", undefined)).rejects.toThrow(/manual_paid_forbidden/);
     await apply("cron", { ...same, notified: { mark: "due", at: T0 } });
@@ -269,9 +320,9 @@ describe("porta: quem pode gravar manualPaid", () => {
 });
 
 describe("aviso ao dono (billing_manual_renewal_due)", () => {
-  test("um ano de cron diário: 30 d, 7 d, no dia e depois 1 por semana; nada muda na conta nem avisa o cliente", async () => {
+  test("cron diário: 30 d, 7 d, no dia e depois 1 por semana; nada muda na conta nem avisa o cliente", async () => {
     const until = DEC10 + 32 * DAY;
-    const org = await seed({ sub: paidUntil(until, { amountCents: 497000 }) });
+    const org = await seed({ sub: paidUntil(until, { amountCents: 497000, endedSubscriptionId: "sub_apagada" }) });
     const orgBefore = (await snapshot()).orgs[0]!;
     const days: number[] = [];
     for (let d = 0; d <= 55; d++) {
@@ -324,6 +375,24 @@ describe("aviso ao dono (billing_manual_renewal_due)", () => {
     throwFor = null;
     expect(await check()).toEqual({ skipped: false, sent: 1, failed: 0 });
     expect(sent[1]!.html).toContain("Exemplo A");
+  });
+
+  test("org que voltou a assinar pelo Asaas: manda limpar o campo, não cobrar", async () => {
+    const mp = paidUntil(DEC10, { endedSubscriptionId: "sub_apagada" });
+    await seed({ name: "Exemplo Nova", sub: { ...mp, providerSubscriptionId: "sub_nova" } });
+    await seed({ name: "Exemplo Ciclo", sub: { ...mp, currentPeriodEnd: DEC10 + 30 * DAY } });
+    await seed({ name: "Exemplo Sem Vinculo", sub: { ...mp, providerSubscriptionId: undefined } });
+    await seed({ name: "Exemplo Por Fora", sub: mp });
+    await check();
+    const mail = (name: string) => sent.find((s) => s.html.includes(name))!;
+    for (const name of ["Exemplo Nova", "Exemplo Ciclo"]) {
+      expect(mail(name).subject).toContain("Conta já assina pelo Asaas");
+      expect(mail(name).html).toMatch(/clear(&quot;|"):true/);
+      expect(mail(name).html).toContain("Não cobre por fora");
+      expect(mail(name).html).not.toContain("Cobre o cliente");
+      expect(mail(name).html).not.toMatch(/sub_nova/);
+    }
+    for (const name of ["Exemplo Sem Vinculo", "Exemplo Por Fora"]) expect(mail(name).html).toContain("Cobre o cliente por fora");
   });
 
   test("legacy, quiet, sem billing e org que não paga mais nunca avisam", async () => {

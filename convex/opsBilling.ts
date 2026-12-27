@@ -37,6 +37,7 @@ import {
   AUDIT_CODES,
   auditSubscription,
   isDivergent,
+  openChargeCount,
   localOnlyFindings,
   repricedChargeCents,
   RESYNC_REFUSALS,
@@ -1958,7 +1959,7 @@ export const internalAsaasResyncSubscriptionMirror = internalAction({
 });
 
 // ── "Pago até" manual (plano pago por fora da assinatura do Asaas) ─────────
-// Uma org por vez, dry run antes. No Asaas só GET da assinatura. Grava só `manualPaid`, pela porta.
+// Uma org por vez, dry run antes. No Asaas só GET (assinatura + cobranças). Grava só `manualPaid`, pela porta.
 
 const manualPaidRefusalValidator = v.union(...MANUAL_PAID_REFUSALS.map((r) => v.literal(r)));
 const manualPaidInputArgs = {
@@ -2017,7 +2018,8 @@ type ManualPaidApplyResult = { applied: boolean; reason: ManualPaidRefusal | nul
 /**
  * Grava (ou limpa) o `manualPaid`. Revalida entrada e estado local aqui dentro e confere que a assinatura
  * vinculada e o campo são os mesmos que a action leu (`changed`). O carimbo dos avisos só sobrevive se a data
- * não mudou. O audit leva data e valor antes/depois, nunca o texto da nota (admins da org leem o Histórico).
+ * não mudou. O audit é genérico (sem data, valor nem nota): os admins da org leem o Histórico inteiro, também
+ * pela REST.
  */
 export const internalApplyManualPaid = internalMutation({
   args: {
@@ -2044,15 +2046,19 @@ export const internalApplyManualPaid = internalMutation({
       ...(sub?.providerSubscriptionId ? { endedSubscriptionId: sub.providerSubscriptionId } : {}),
       ...(current?.notified && current.until === parsed.value.until ? { notified: current.notified } : {}),
     };
-    const describe = (mp: ManualPaidValue | null | undefined) =>
-      mp ? `${billingDayOf(mp.until)}${mp.amountCents !== undefined ? ` (${mp.amountCents} centavos)` : ""}` : "ausente";
     await applySubscriptionChange(ctx, {
       organizationId: args.organizationId,
       patch: { subscription: { manualPaid: next ?? undefined } },
       source: "ops",
-      reason: `internalSetManualPaidUntil: pago até ${describe(current)} -> ${describe(next)}`,
+      reason: "Registro interno de renovação atualizado",
       severity: "high",
     });
+    // Antes/depois só aqui e no retorno da op: `platformAdminAudit` exige um super-admin logado como autor, e
+    // uma op interna não tem usuário. Sem nome, nota nem id do Asaas.
+    const logged = (mp: ManualPaidValue | null | undefined) => (mp ? { until: billingDayOf(mp.until), amountCents: mp.amountCents ?? null } : null);
+    console.log(
+      JSON.stringify({ event: "manual_paid_updated", organizationId: args.organizationId, before: logged(current), after: logged(next) })
+    );
     return { applied: true, reason: null };
   },
 });
@@ -2063,8 +2069,8 @@ export const internalApplyManualPaid = internalMutation({
  * para o relatório. Vencido, NADA muda sozinho. Substitui o campo inteiro: `amountCents`/`note` omitidos somem.
  * `clear:true` remove. Recusa sem escrever (`reason`, `lib/manualPaid.ts`): VIP/sem billing, status que não
  * paga, data inválida/no passado, nota longa, espelho com `currentPeriodEnd`, mudança pendente e assinatura
- * vinculada que o Asaas não confirme apagada/inativa (GET; falha de leitura também recusa). `dryRun` padrão
- * true. Não toca `billing`, plano, faturas, `chargeCents`, `currentPeriodEnd` nem escreve no Asaas.
+ * vinculada que o Asaas não confirme apagada/inativa e SEM cobrança aberta (GET; falha de leitura ou lista
+ * truncada também recusam). `dryRun` padrão true. Não toca `billing`, plano, faturas, `chargeCents`, `currentPeriodEnd` nem escreve no Asaas.
  */
 export const internalSetManualPaidUntil = internalAction({
   args: { ...manualPaidInputArgs, dryRun: v.optional(v.boolean()) },
@@ -2077,10 +2083,13 @@ export const internalSetManualPaidUntil = internalAction({
     before: manualPaidViewValidator,
     after: manualPaidViewValidator,
     wouldChange: v.boolean(),
+    /** Cobranças abertas vistas na assinatura vinculada; `null` = lista não lida (sem assinatura, `clear`, outra recusa). */
+    openCharges: v.union(v.number(), v.null()),
   }),
   handler: async (ctx, args) => {
     const { dryRun: dryRunArg, ...input } = args;
     const dryRun = dryRunArg !== false;
+    let openCharges: number | null = null;
     const refuse = (reason: ManualPaidRefusal, before: ManualPaidView = null, httpStatus: number | null = null) => ({
       dryRun,
       applied: false,
@@ -2089,6 +2098,7 @@ export const internalSetManualPaidUntil = internalAction({
       before,
       after: before,
       wouldChange: false,
+      openCharges,
     });
     const parsed = parseManualPaidInput(input, Date.now());
     if (!parsed.ok) return refuse(parsed.reason);
@@ -2108,6 +2118,26 @@ export const internalSetManualPaidUntil = internalAction({
         remote = { kind: "not_found" };
       }
       if (!remoteSubscriptionGone(remote)) return refuse("live_subscription", before);
+      // Inativa não é apagada: a cobrança que ficou aberta ainda vence e o webhook a casaria com esta org. Depois
+      // de um DELETE a lista vem vazia (o caso esperado).
+      const payments: AsaasPaymentStatusRow[] = [];
+      let truncated = false;
+      try {
+        for (let p = 0; p < AUDIT_PAYMENT_PAGES; p++) {
+          const r = await listSubscriptionPaymentsPage(local.providerSubscriptionId, { offset: p * AUDIT_PAYMENT_PAGE_SIZE, limit: AUDIT_PAYMENT_PAGE_SIZE });
+          payments.push(...r.payments);
+          if (!r.hasMore) break;
+          truncated = p === AUDIT_PAYMENT_PAGES - 1;
+        }
+      } catch (e) {
+        // Assinatura 404 e lista 404: não há cobrança. Qualquer outra falha = não sabemos.
+        if (!(remote.kind === "not_found" && e instanceof AsaasError && e.status === 404)) {
+          return refuse("api_error", before, e instanceof AsaasError ? e.status : 0);
+        }
+      }
+      openCharges = openChargeCount(payments);
+      if (openCharges > 0) return refuse("open_charges", before);
+      if (truncated) return refuse("payments_truncated", before);
     }
     const after = manualPaidView(parsed.value);
     const next = parsed.value;
@@ -2116,7 +2146,7 @@ export const internalSetManualPaidUntil = internalAction({
       next === null
         ? cur === null
         : cur !== null && local.sameSubscription && cur.until === next.until && cur.amountCents === next.amountCents && cur.note === next.note;
-    const out = { dryRun, httpStatus: null, before, after, wouldChange: !unchanged };
+    const out = { dryRun, httpStatus: null, before, after, wouldChange: !unchanged, openCharges };
     if (dryRun || !out.wouldChange) return { ...out, applied: false, reason: null };
     const res: ManualPaidApplyResult = await ctx.runMutation(internal.opsBilling.internalApplyManualPaid, {
       ...input,

@@ -64,8 +64,21 @@ export function manualPaidMarkDue(mp: Pick<ManualPaid, "until" | "notified">, no
   return MANUAL_PAID_MARKS.indexOf(current) > MANUAL_PAID_MARKS.indexOf(last.mark) ? current : null;
 }
 
+/**
+ * A org voltou a ter vínculo de cobrança no Asaas depois de o campo ser gravado: fim de ciclo no espelho ou
+ * assinatura vinculada diferente da conferida como apagada. Sem id vinculado e sem ciclo = segue por fora.
+ */
+export function manualPaidBackOnAsaas(sub: {
+  providerSubscriptionId?: string;
+  currentPeriodEnd?: number;
+  manualPaid?: { endedSubscriptionId?: string };
+}): boolean {
+  if (sub.currentPeriodEnd !== undefined) return true;
+  return sub.providerSubscriptionId !== undefined && sub.providerSubscriptionId !== sub.manualPaid?.endedSubscriptionId;
+}
+
 /** Texto do e-mail ao dono: só nome da org (dígitos mascarados), data e valor. Nunca a nota nem dado do cliente. */
-export function manualRenewalAlertText(input: { orgName: string; organizationId: string; until: number; amountCents?: number; now: number }): {
+export function manualRenewalAlertText(input: { orgName: string; organizationId: string; until: number; amountCents?: number; backOnAsaas?: boolean; now: number }): {
   title: string;
   detail: string;
   howToFix: string;
@@ -73,6 +86,16 @@ export function manualRenewalAlertText(input: { orgName: string; organizationId:
 } {
   const left = manualPaidDaysLeft(input.until, input.now);
   const day = formatDueDay(input.until);
+  if (input.backOnAsaas) {
+    return {
+      title: "Conta já assina pelo Asaas: limpe o pago até manual",
+      detail: `A org "${maskDigitRuns(input.orgName)}" está marcada como paga por fora até ${day}, mas já tem assinatura no Asaas. Não cobre por fora: o cliente pagaria duas vezes.`,
+      howToFix:
+        "Confira a assinatura no painel do Asaas e limpe o campo: npx convex run --prod opsBilling:internalSetManualPaidUntil " +
+        `'{"organizationId":"${input.organizationId}","clear":true}' (dry run; para gravar, inclua "dryRun":false).`,
+      fallback: "O campo não muda nada na conta: só gera este lembrete.",
+    };
+  }
   const when =
     left > 1 ? `vence em ${left} dias, em ${day}` : left === 1 ? `vence amanhã, ${day}` : left === 0 ? `vence hoje, ${day}` : `venceu em ${day}`;
   const amount = input.amountCents !== undefined ? ` Valor registrado: ${formatBrl(input.amountCents / 100)}.` : "";
@@ -82,7 +105,7 @@ export function manualRenewalAlertText(input: { orgName: string; organizationId:
     howToFix:
       "Cobre o cliente por fora. Quando ele pagar, atualize a data: npx convex run --prod opsBilling:internalSetManualPaidUntil " +
       `'{"organizationId":"${input.organizationId}","until":"AAAA-MM-DD"}' (dry run; para gravar, inclua "dryRun":false). ` +
-      'Se ele passou a assinar pelo Asaas ou não vai renovar, limpe o campo com "clear":true no lugar de "until".',
+      'Se ele não vai renovar, limpe o campo com "clear":true no lugar de "until".',
     fallback: "Nada muda sozinho: a conta segue funcionando e o cliente não recebe aviso.",
   };
 }
@@ -125,6 +148,10 @@ export const MANUAL_PAID_REFUSALS = [
   "pending_change",
   /** Assinatura relida no Asaas e ainda viva. */
   "live_subscription",
+  /** Assinatura encerrada, mas com cobrança aberta: ao vencer, o webhook poria a org em atraso e avisaria o cliente. */
+  "open_charges",
+  /** Mais cobranças do que as lidas: não dá para afirmar que não há aberta. */
+  "payments_truncated",
   /** A leitura no Asaas falhou: sem prova de que a assinatura acabou, não grava. */
   "api_error",
   /** O espelho mudou entre a leitura e a gravação. */

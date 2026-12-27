@@ -257,6 +257,17 @@ export async function applySubscriptionChange(
   const before = org.billing ?? null;
   const now = Date.now();
 
+  // Antes das recusas genéricas: vale para toda origem que não seja ops, inclusive se a allowlist do checkout mudar.
+  if (args.patch.subscription && "manualPaid" in args.patch.subscription && args.source !== "ops") {
+    const current = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
+      .first();
+    if (args.source !== "cron" || !isManualPaidStamp(current?.manualPaid, args.patch.subscription.manualPaid)) {
+      throw new ConvexError({ code: "manual_paid_forbidden", fields: ["manualPaid"], source: args.source });
+    }
+  }
+
   if (args.source === "customer" && args.patch.subscription) {
     throw new ConvexError({ code: "customer_forbidden", fields: ["subscription"], source: args.source });
   }
@@ -267,16 +278,6 @@ export async function applySubscriptionChange(
     const forbidden = Object.keys(args.patch.subscription ?? {}).filter((k) => !CHECKOUT_SUBSCRIPTION_FIELDS.has(k));
     if (forbidden.length > 0) {
       throw new ConvexError({ code: "checkout_forbidden", fields: forbidden, source: args.source });
-    }
-  }
-
-  if (args.patch.subscription && "manualPaid" in args.patch.subscription && args.source !== "ops") {
-    const current = await ctx.db
-      .query("orgSubscriptions")
-      .withIndex("by_organization", (q) => q.eq("organizationId", args.organizationId))
-      .first();
-    if (args.source !== "cron" || !isManualPaidStamp(current?.manualPaid, args.patch.subscription.manualPaid)) {
-      throw new ConvexError({ code: "manual_paid_forbidden", fields: ["manualPaid"], source: args.source });
     }
   }
 
