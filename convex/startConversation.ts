@@ -1304,7 +1304,7 @@ async function startConversationCore(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId, at: now });
-      await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo: member._id, actorMemberId: member._id, via: "start", now });
+      await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo: member._id, actorMemberId: member._id, via: "start", stage, now });
       lead = (await ctx.db.get(leadId))!;
       createdLead = true;
       await ctx.db.insert("auditLogs", {

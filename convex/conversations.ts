@@ -3294,6 +3294,7 @@ export const internalReceiveDeviceMessage = internalMutation({
 
     // Painel v2: o MESMO objeto vai ao insert e ao gancho de métricas (toda marca do metadata, como `autoReply`, entra aqui).
     const deviceMetadata: Record<string, unknown> = { ...(args.metadata ?? {}), via: "device", ...autoReply };
+    const deviceAuthor = { via: "device" as const, channelConfigId: args.channelConfigId ?? conversation.channelConfigId };
     // leadContact: device (classifyMessageContact: digitado = human, autoReply/viaApp = automated)
     const messageId = await ctx.db.insert("messages", withMessageSearch({
       organizationId: args.organizationId,
@@ -3329,7 +3330,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata, author: { via: "device", channelConfigId: args.channelConfigId ?? conversation.channelConfigId } })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata, author: deviceAuthor })),
     });
 
     // Carimbo de contato (lib/leadContact) pela MESMA regra do backfill: digitado no celular = humano; saudação/
@@ -3341,7 +3342,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       updatedAt: now,
       conversationStatus: "active",
       ...(deviceContact.by ? leadContactPatch(lead, { by: deviceContact.by, at: sentAt }) : {}),
-      ...(await firstReplyPatch(ctx, { lead, at: sentAt, metadata: deviceMetadata, author: { via: "device", channelConfigId: args.channelConfigId ?? conversation.channelConfigId } })),
+      ...(await firstReplyPatch(ctx, { lead, at: sentAt, metadata: deviceMetadata, author: deviceAuthor })),
     });
 
     await ctx.db.insert("activities", {

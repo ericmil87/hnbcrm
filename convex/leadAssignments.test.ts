@@ -486,6 +486,20 @@ describe("repasse", () => {
     expect(row).not.toHaveProperty("firstReplyBy");
   });
 
+  test("op em massa de repasses já respondidos: a linha nasce aproximada, com a hora real da resposta", async () => {
+    const s = await seed();
+    await handoff(s);
+    later(3);
+    await send(s, s.bia); // sem a env do aceite por resposta: o repasse fica pendente
+    enable();
+    vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
+    later(500);
+    await t.mutation(internal.opsHandoffs.internalAcceptAnsweredHandoffs, { dryRun: false, organizationId: s.organizationId });
+    expect(await rowsOf(s.leadId)).toEqual([
+      expect.objectContaining({ via: "handoff_reply", approx: true, requestedAt: T0, assignedAt: T0 + 500 * MIN, firstReplyAt: T0 + 3 * MIN, firstReplyBy: s.bia.memberId }),
+    ]);
+  });
+
   test("destinatário do repasse com resposta por celular de outra pessoa: o autor é o dono do número", async () => {
     const s = await seed();
     enable();
@@ -552,8 +566,13 @@ describe("fechamento", () => {
     expect(lead.closedOwnerId).toBe(s.bia.memberId);
     expect(lead).not.toHaveProperty("pendingAssignmentId");
 
+    later(40);
     await assign(s, s.caio);
-    expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
+    lead = await leadOf(s);
+    expect(lead).toMatchObject({ closedOwnerId: s.bia.memberId, assignedTo: s.caio.memberId, assignedAt: T0 + 40 * MIN });
+    // Reatribuir lead fechado: nem linha nem espera.
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+    expect(await rowsOf(s.leadId)).toEqual([row]);
     await move(s, s.openStageId);
     lead = await leadOf(s);
     expect(lead).not.toHaveProperty("closedOwnerId");
@@ -563,7 +582,7 @@ describe("fechamento", () => {
     expect((await leadOf(s)).closedOwnerId).toBe(s.caio.memberId);
   });
 
-  test("lead com a IA: a pessoa do fechamento é o dono efetivo do número; compartilhado fica sem", async () => {
+  test("lead com a IA: a pessoa do fechamento é o dono efetivo do número; compartilhado e sem dono ficam explícitos", async () => {
     const s = await seed();
     enable();
     await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: s.ai.memberId, channelConfigId: s.configId }));
@@ -572,7 +591,112 @@ describe("fechamento", () => {
     expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
     await setOwners(s, [s.admin, s.admin2]);
     await move(s, s.lostStageId); // ganho → perdido é fechamento novo
-    expect(await leadOf(s)).not.toHaveProperty("closedOwnerId");
+    expect((await leadOf(s)).closedOwnerId).toBe("shared");
+    // Atribuir depois não passa o fechamento para a pessoa.
+    await assign(s, s.caio);
+    expect((await leadOf(s)).closedOwnerId).toBe("shared");
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: undefined, channelConfigId: undefined }));
+    await move(s, s.wonStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe("none");
+  });
+
+  test("lote de leads fechados: nenhuma linha nova nem espera", async () => {
+    const s = await seed();
+    enable();
+    const other = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...lead } = (await ctx.db.get(s.leadId))!;
+      return await ctx.db.insert("leads", { ...lead, title: "Outro" });
+    });
+    const leadIds = [s.leadId, other];
+    await as(s.admin).mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId: s.wonStageId });
+    await as(s.admin).mutation(api.leads.bulkAssignLeads, { organizationId: s.organizationId, leadIds, assignedTo: s.bia.memberId });
+    for (const id of leadIds) {
+      const lead = await t.run((ctx) => ctx.db.get(id));
+      expect(lead).toMatchObject({ assignedTo: s.bia.memberId, assignedAt: T0, closedOwnerId: "none" });
+      expect(lead).not.toHaveProperty("pendingAssignmentId");
+      expect(await rowsOf(id)).toEqual([]);
+    }
+  });
+
+  test("lead que nasce em etapa de ganho: fechamento da pessoa, sem linha nem espera", async () => {
+    const s = await seed();
+    enable();
+    const leadId = await as(s.admin).mutation(api.leads.createLead, {
+      organizationId: s.organizationId, title: "Já ganho", contactId: s.contactId, boardId: s.boardId, stageId: s.wonStageId, assignedTo: s.bia.memberId,
+    });
+    const lead = await t.run((ctx) => ctx.db.get(leadId));
+    expect(lead).toMatchObject({ closedType: "won", assignedAt: T0, closedOwnerId: s.bia.memberId });
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+    expect(await rowsOf(leadId)).toEqual([]);
+  });
+
+  test("desfazer com o lead já fechado não reabre a linha nem a espera", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(1);
+    await portAssign(s, s.ai, "return_to_ai");
+    await move(s, s.lostStageId);
+    await portAssign(s, s.bia, "undo");
+    expect((await rowsOf(s.leadId)).map((r) => r.endReason)).toEqual(["returned_to_ai"]);
+    const lead = await leadOf(s);
+    expect(lead).toMatchObject({ assignedTo: s.bia.memberId, assignedAt: T0 });
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+  });
+
+  test("closedOwnerId e o rollup por pessoa dizem o mesmo; admin por falta de opção não leva o ganho, nem ao fechar de novo", async () => {
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
+    const won = async (s: Seed) => {
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const rows = await t.run((ctx) =>
+        ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", s.organizationId)).collect()
+      );
+      return Object.fromEntries(rows.filter((r) => r.won > 0).map((r) => [r.memberKey, r.won]));
+    };
+    const acceptedByPhone = async (slug: string) => {
+      const s = await seed(slug);
+      await setOwners(s, [s.admin, s.admin2]);
+      await handoff(s);
+      vi.advanceTimersByTime(MIN);
+      await device(s);
+      expect((await leadOf(s)).assignedTo).toBe(s.admin.memberId);
+      return s;
+    };
+    enable();
+    const s = await acceptedByPhone("ligada");
+    await move(s, s.wonStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe("shared");
+    await move(s, s.openStageId);
+    await move(s, s.wonStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe("shared");
+    expect(await won(s)).toEqual({ shared: 2 });
+    // Atribuído de propósito a uma pessoa, o ganho seguinte é dela.
+    await move(s, s.openStageId);
+    await assign(s, s.bia);
+    await move(s, s.wonStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
+    expect(await won(s)).toEqual({ shared: 2, [s.bia.memberId]: 1 });
+
+    enable("off");
+    const off = await acceptedByPhone("desligada");
+    await move(off, off.wonStageId);
+    expect(await leadOf(off)).not.toHaveProperty("closedOwnerId");
+    expect(await won(off)).toEqual({ [off.admin.memberId]: 1 });
+  });
+
+  test("dono do número muda entre o fechamento e a tarefa: o rollup usa o que foi gravado no lead", async () => {
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    const s = await seed();
+    enable();
+    await t.run((ctx) => ctx.db.patch(s.leadId, { channelConfigId: s.configId }));
+    await setOwners(s, [s.bia]);
+    await move(s, s.wonStageId);
+    await setOwners(s, [s.caio]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
+    const rows = await t.run((ctx) => ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", s.organizationId)).collect());
+    expect(rows.map((r) => [r.memberKey, r.won])).toEqual([[s.bia.memberId, 1]]);
   });
 
   test("responsável com linha aberta: fechar não lê o membro dele", async () => {

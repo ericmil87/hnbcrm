@@ -367,7 +367,7 @@ export const createLead = mutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
-    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: userMember._id, via: "create", now });
+    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: userMember._id, via: "create", stage: initialStage, now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -1472,7 +1472,7 @@ export const internalCreateLead = internalMutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
-    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: teamMember._id, via: args.assignmentVia ?? "create", now });
+    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: teamMember._id, via: args.assignmentVia ?? "create", stage: initialStage, now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {

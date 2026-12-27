@@ -14,7 +14,8 @@
  *  - índice exato do membro: leads/tarefas/conversas/eventos atribuídos, chave de API, thread do
  *    copiloto, vínculo do Telegram, recurso-pessoa da agenda, dono de item do catálogo, contadores por
  *    pessoa (`metricsMemberDaily`: linha com o id = trabalhou, e é o vínculo removido que dá nome a ela),
- *    lead que recebeu (`leadAssignments.memberId`; quem só atribuiu ou respondeu aparece em mensagens e repasses);
+ *    lead que recebeu (`leadAssignments.memberId`). NÃO barram, por não terem índice: `leadAssignments.assignedBy` (quem só atribuiu) e
+ *    `leads.closedOwnerId`. Podem apontar para um vínculo purgado: quem lê tolera `db.get` nulo;
  *  - tabelas que crescem, só na JANELA em que a pessoa podia agir: `_creationTime`/`createdAt` entre a
  *    criação da linha (−1 min) e `removedAt` + 1 h (o id não existia antes; removido não autentica depois). Mensagens,
  *    comentários, repasses, mensagens agendadas, arquivos, contatos, documentos, opt-outs, transferências;

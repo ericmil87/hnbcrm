@@ -1572,7 +1572,7 @@ async function runWriteTool(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId, at: now });
-      await recordInitialAssignment(ctx, { organizationId, leadId, assignedTo: scopedOwner.assignedTo, actorMemberId: member._id, via: "create", now });
+      await recordInitialAssignment(ctx, { organizationId, leadId, assignedTo: scopedOwner.assignedTo, actorMemberId: member._id, via: "create", stage, now });
       await audit({
         entityType: "lead",
         entityId: leadId,

@@ -94,6 +94,8 @@ export type AssignLeadArgs = {
   reply?: AssignmentReply;
   /** Atribuição sem crédito para a pessoa (vai para a auditoria). Ausente = o normal. */
   creditFallback?: LeadCreditFallback;
+  /** Op em massa: `assignedAt` é a hora da op, não a do ato. Marca a linha do registro. */
+  approx?: boolean;
   /** Texto/metadados próprios da auditoria (somados a título e nome do responsável). */
   audit?: { description?: string; metadata?: Record<string, unknown> };
   /** Texto/metadados próprios da atividade; `"caller"` = o chamador já escreve a dele (nunca duas na linha do tempo). */
@@ -262,10 +264,13 @@ async function recordReassignment(
       : { assignedAt: undefined, pendingAssignmentId: undefined };
   }
   const rows = await assignmentRows(ctx, lead._id);
-  if (via === "undo") return await undoReassignment(ctx, rows, toPersonId, now);
+  const closed = lead.closedType !== undefined;
+  if (via === "undo") return await undoReassignment(ctx, rows, { toPersonId, closed, now });
 
   await endOpenRows(ctx, rows, toPersonId ? "reassigned" : args.toMemberId ? "returned_to_ai" : "unassigned", now);
   if (!toPersonId) return { assignedAt: undefined, pendingAssignmentId: undefined };
+  // Lead já fechado não é atendimento recebido: só "com a pessoa desde", como na importação.
+  if (closed) return { assignedAt: now, pendingAssignmentId: undefined };
 
   const rowId = await ctx.db.insert("leadAssignments", {
     organizationId: lead.organizationId,
@@ -277,6 +282,7 @@ async function recordReassignment(
     ...(args.handoffId ? { handoffId: args.handoffId } : {}),
     ...(args.requestedAt !== undefined ? { requestedAt: args.requestedAt } : {}),
     ...(args.creditFallback ? { creditFallback: args.creditFallback } : {}),
+    ...(args.approx ? { approx: true } : {}),
     ...(args.reply ? await firstReplyFields(ctx, lead.organizationId, args.reply) : {}),
   });
   return { assignedAt: now, pendingAssignmentId: args.reply ? undefined : rowId };
@@ -289,9 +295,9 @@ async function recordReassignment(
 async function undoReassignment(
   ctx: MutationCtx,
   rows: readonly Doc<"leadAssignments">[],
-  toPersonId: Id<"teamMembers"> | null,
-  now: number
+  args: { toPersonId: Id<"teamMembers"> | null; closed: boolean; now: number }
 ): Promise<LedgerFields> {
+  const { toPersonId, closed, now } = args;
   const none = { assignedAt: undefined, pendingAssignmentId: undefined };
   await endOpenRows(ctx, rows, "undone", now);
   if (!toPersonId) return none;
@@ -301,8 +307,8 @@ async function undoReassignment(
     if (!previous || row.assignedAt > previous.assignedAt) previous = row;
   }
   if (!previous || previous.memberId !== toPersonId) return none;
-  // Encerrada pelo fechamento, não pelo passo desfeito: continua encerrada.
-  if (previous.endReason === "lead_closed") return { assignedAt: previous.assignedAt, pendingAssignmentId: undefined };
+  // Encerrada pelo fechamento, não pelo passo desfeito, ou lead fechado desde então: continua encerrada.
+  if (closed || previous.endReason === "lead_closed") return { assignedAt: previous.assignedAt, pendingAssignmentId: undefined };
   await ctx.db.patch(previous._id, { endedAt: undefined, endReason: undefined });
   return {
     assignedAt: previous.assignedAt,
@@ -349,8 +355,9 @@ export async function firstReplyPatch(
 }
 
 /**
- * Fechar e reabrir (só `moveLeadToStageCore`, no patch dele). Fechamento novo: grava a pessoa do fechamento e encerra a
- * linha aberta. Reabrir: tira `closedOwnerId`; a linha NÃO reabre (a espera daquela atribuição já terminou).
+ * Fechar e reabrir (só `moveLeadToStageCore`, no patch dele). Fechamento novo: grava de quem ele é, sempre explícito
+ * (pessoa, "shared" ou "none"), e encerra a linha aberta. Reabrir: tira `closedOwnerId`; a linha NÃO reabre (a espera
+ * daquela atribuição já terminou). O `closedOwnerId` devolvido também é o crédito do rollup por pessoa.
  */
 export async function leadClosurePatch(
   ctx: MutationCtx,
@@ -363,12 +370,14 @@ export async function leadClosurePatch(
   if (!assignmentLedgerEnabled(lead.organizationId)) return cleared;
 
   const rows = await assignmentRows(ctx, lead._id);
-  // A linha aberta do responsável já prova que ele é uma pessoa: dispensa ler o membro.
-  const owner = rows.some((r) => r.endedAt === undefined && r.memberId === lead.assignedTo)
-    ? lead.assignedTo
-    : await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead });
+  // A linha da atribuição atual (a data a identifica, mesmo já encerrada por um fechamento anterior) prova que o
+  // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção.
+  const current = rows.find((r) => r.memberId === lead.assignedTo && r.assignedAt === lead.assignedAt && r.endReason !== "undone");
+  const closedOwnerId = current?.creditFallback
+    ? "shared"
+    : (current?.memberId ?? (await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead })));
   await endOpenRows(ctx, rows, "lead_closed", now);
-  return { closedOwnerId: owner === "shared" || owner === "none" ? undefined : owner, pendingAssignmentId: undefined };
+  return { closedOwnerId, pendingAssignmentId: undefined };
 }
 
 /** Lead importado: só "com a pessoa desde". Não é atribuição recebida, então não tem linha. */
@@ -383,7 +392,8 @@ export function importedAssignmentFields(
 /**
  * Lead que NASCE atribuído: chamada por quem insere o lead, logo depois do insert (importação, demo e seeds não chamam).
  * Grava a primeira linha quando o responsável é uma pessoa. NUNCA emite `lead.assigned`: o `lead.created` já saiu.
- * `assignedTo` ausente = nasceu sem responsável.
+ * `assignedTo` ausente = nasceu sem responsável. Nascido em etapa de ganho ou perda: sem linha nem espera, e o fechamento
+ * fica da pessoa (nascido fechado com a IA ou sem responsável fica sem `closedOwnerId`: resolver exigiria ler o número).
  */
 export async function recordInitialAssignment(
   ctx: MutationCtx,
@@ -394,6 +404,8 @@ export async function recordInitialAssignment(
     /** Quem criou; ausente = sistema (mensagem recebida). */
     actorMemberId?: Id<"teamMembers">;
     via: LeadInitialAssignVia;
+    /** Etapa em que o lead nasceu (o chamador já a tem). */
+    stage: Pick<Doc<"stages">, "isClosedWon" | "isClosedLost">;
     now: number;
   }
 ): Promise<void> {
@@ -401,6 +413,10 @@ export async function recordInitialAssignment(
   if (!assignedTo || !assignmentLedgerEnabled(organizationId)) return;
   const member = await ctx.db.get(assignedTo);
   if (!member || member.organizationId !== organizationId || member.type !== "human") return;
+  if (args.stage.isClosedWon || args.stage.isClosedLost) {
+    await ctx.db.patch(leadId, { assignedAt: now, closedOwnerId: member._id });
+    return;
+  }
   const rowId = await ctx.db.insert("leadAssignments", {
     organizationId,
     leadId,

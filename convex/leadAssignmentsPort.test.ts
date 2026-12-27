@@ -26,6 +26,7 @@ const MEMBER_PURGE = "opsMemberPurge.ts";
 const WRITE_ALLOWED: Record<string, string> = {
   "opsPurge.ts": "purga da conta apaga as linhas pelo índice por org (delete puro)",
   "lib/leadCascade.ts": "exclusão do lead apaga as linhas dele (delete puro)",
+  "testReset.ts": "comando de teste /resetme apaga o lead inteiro, com as linhas dele (delete puro)",
   "exports.ts": "lista BACKUP_TABLES (só o nome); os .patch do arquivo são de exportJobs",
 };
 /** `opsMemberPurge.ts` só pode ler UMA linha, exatamente assim: ela é rastro que impede a purga do vínculo. */

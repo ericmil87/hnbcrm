@@ -1430,7 +1430,9 @@ const applicationTables = {
     // Registro de atribuição (env `LEAD_ASSIGNMENT_LEDGER`), escritos SÓ por `lib/leadAssign.ts`:
     assignedAt: v.optional(v.number()), // com a pessoa desde; ausente = sem pessoa, ou atribuído antes do registro
     pendingAssignmentId: v.optional(v.id("leadAssignments")), // existe só enquanto falta a 1ª resposta da equipe
-    closedOwnerId: v.optional(v.id("teamMembers")), // a pessoa do fechamento; sai ao reabrir
+    // De quem é o ganho/perda, fixado ao fechar; sai ao reabrir. "shared"/"none" = fechou sem uma pessoa a creditar (número
+    // compartilhado, admin escolhido por falta de opção, sem dono). AUSENTE num lead fechado = o registro não viu o fechamento.
+    closedOwnerId: v.optional(v.union(v.id("teamMembers"), v.literal("shared"), v.literal("none"))),
     // T03 (porta única de etapa): instante em que o lead ENTROU na etapa
     // atual — gravado na criação e em toda mudança por
     // lib/leadStageMove.moveLeadToStageCore. Ausente = legado (backfill em
@@ -6139,12 +6141,12 @@ const applicationTables = {
     firstReplyAt: v.optional(v.number()),
     firstReplyBy: v.optional(v.id("teamMembers")), // ausente com `firstReplyAt` = celular de número sem dono efetivo
     firstReplyVia: v.optional(v.union(v.literal("app"), v.literal("device"))),
-    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não credita métrica à pessoa
+    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não credita à pessoa (fechamento = "shared")
     endedAt: v.optional(v.number()),
     endReason: v.optional(
       v.union(v.literal("reassigned"), v.literal("unassigned"), v.literal("returned_to_ai"), v.literal("undone"), v.literal("lead_closed"))
     ),
-    approx: v.optional(v.boolean()), // veio do backfill
+    approx: v.optional(v.boolean()), // veio do backfill, ou da op em massa de repasses (`assignedAt` = hora da op)
   })
     .index("by_organization", ["organizationId"]) // paginação do backup (`exports.internalCollectPage`)
     .index("by_organization_and_assigned_at", ["organizationId", "assignedAt"])

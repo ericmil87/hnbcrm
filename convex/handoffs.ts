@@ -442,6 +442,7 @@ export async function acceptHandoffCore(
       requestedAt: handoff.createdAt,
       reply: args.reply,
       creditFallback: args.creditFallback,
+      approx: args.op !== undefined, // `op` = limpeza em massa: o aceite é antigo
       audit: { metadata: { ...(args.via ? { via: args.via } : {}), ...(args.op ? { op: args.op } : {}) } },
       activity: "caller", // "Repasse aceito por…", abaixo
       now,
