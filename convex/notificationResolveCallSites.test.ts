@@ -109,12 +109,16 @@ describe("call sites da porta resolveEntityNotifications", () => {
     expect(text.slice(i, i + 2000)).toMatch(/resolveEntityNotifications\([\s\S]*conversation_transferred_away/);
   });
 
-  test("B2: trocar o dono do lead resolve os avisos do dono anterior (3 portas)", () => {
-    const leads = src("leads.ts");
-    expect(leads.match(/await resolveLeadReassignedNotifications\(ctx, \{/g) ?? []).toHaveLength(2);
-    expect(leads.match(/eventType: "leadAssigned"/g) ?? []).toHaveLength(2);
-    const copilot = src("copilot.ts");
-    expect(copilot.match(/await resolveLeadReassignedNotifications\(ctx, \{/g) ?? []).toHaveLength(1);
+  test("B2: trocar o dono do lead resolve os avisos do dono anterior (porta única de atribuição)", () => {
+    const port = bodyOf("lib/leadAssign.ts", "assignLeadCore");
+    expect(port).toMatch(/await resolveLeadReassignedNotifications\(ctx, \{/);
+    expect(src("lib/leadAssign.ts").match(/eventType: "leadAssigned"/g) ?? []).toHaveLength(1);
+    // Tela, REST e lote; Copiloto. Ninguém mais tem cópia própria do aviso.
+    expect(src("leads.ts").match(/await assignLeadCore\(ctx, \{/g) ?? []).toHaveLength(3);
+    expect(src("copilot.ts").match(/await assignLeadCore\(ctx, \{/g) ?? []).toHaveLength(1);
+    for (const f of ["leads.ts", "copilot.ts"]) {
+      expect(src(f), f).not.toMatch(/resolveLeadReassignedNotifications|eventType: "leadAssigned"/);
+    }
     expect(bodyOf("lib/notificationResolve.ts", "resolveLeadReassignedNotifications")).toMatch(
       /resolveEntityNotifications\([\s\S]*lead_reassigned/
     );

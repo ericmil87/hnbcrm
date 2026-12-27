@@ -25,6 +25,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | Concern | Port | Guard |
 |---|---|---|
 | Lead stage move (any actor) | `moveLeadToStageCore` (`lib/leadStageMove.ts`; emits `lead.won`/`lead.lost`) | `leadStageMovePort.test.ts` |
+| Lead assignment (any actor) | `assignLeadCore` (`lib/leadAssign.ts`; the only writer of `leads.assignedTo` on an existing lead; emits `lead.assigned` with `via`). Caller checks permission, wallet and agent × person first. Lead born assigned: `recordInitialAssignment` right after the insert | `leadAssignPort.test.ts` |
 | New lead insert | `leadCreationStagePatch` on every `insert("leads")` | — |
 | Handoff create | `createHandoffCore` (`handoffs.ts`); `origin` `bot_suspect`/`ai_budget` refused by public validator | — |
 | Handoff accept | `acceptHandoffCore`; reply hooks via `maybeAcceptHandoffOnReply` (`lib/handoffOnReply.ts`); automation never passes `humanReply` | `handoffOnReply.test.ts` |

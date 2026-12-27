@@ -23,7 +23,6 @@ import {
   newBudget,
   scheduleLeadCascade,
 } from "./lib/leadCascade";
-import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { setLeadArchivedCore } from "./lib/leadArchive";
 import { autoLeadArchivePatch } from "./lib/contactRelation";
 import { resyncLeadContactRelationMirror } from "./lib/contactRelationGuard";
@@ -37,8 +36,7 @@ import {
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
-import { notifyLeadAssigned } from "./lib/notify";
-import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
+import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
 import {
   loadMemberScope,
   canAccessLead,
@@ -369,6 +367,7 @@ export const createLead = mutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
+    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: userMember._id, via: "create", now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -818,95 +817,14 @@ export const assignLead = mutation({
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new ConvexError(LEAD_NOT_FOUND);
     assertCanEditRecord({ member: userMember, category: "leads", isOwn: isLeadOfMember(lead, userMember._id) });
 
-    const oldAssignedTo = lead.assignedTo;
-    const now = Date.now();
-
     // Reatribuir ao MESMO responsável é no-op — inclusive quando ele foi
     // removido depois: o painel ainda o lista como atual, e clicar nele não
     // pode virar erro "removido".
     if (args.assignedTo === lead.assignedTo) return null;
     assertScopedAssignee(scope, args.assignedTo);
 
-    // Responsável tem que ser da MESMA org do lead (senão a notificação levava
-    // o título do lead para fora) e não pode ter sido removido.
-    const newAssignee = args.assignedTo
-      ? await assertAssignableMember(ctx, lead.organizationId, args.assignedTo)
-      : null;
-
-    await ctx.db.patch(args.leadId, {
-      assignedTo: args.assignedTo,
-      lastActivityAt: now,
-      updatedAt: now,
-    });
-
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: lead.organizationId,
-      entityType: "lead",
-      entityId: args.leadId,
-      action: "assign",
-      actorId: userMember._id,
-      actorType: "human",
-      changes: {
-        before: { assignedTo: oldAssignedTo },
-        after: { assignedTo: args.assignedTo },
-      },
-      metadata: { title: lead.title, assigneeName: newAssignee?.name },
-      description: buildAuditDescription({ action: "assign", entityType: "lead", metadata: { title: lead.title, assigneeName: newAssignee?.name }, changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo: args.assignedTo } } }),
-      severity: "medium",
-      createdAt: now,
-    });
-
-    // Log activity
-    await ctx.db.insert("activities", {
-      organizationId: lead.organizationId,
-      leadId: args.leadId,
-      type: "assignment",
-      actorId: userMember._id,
-      actorType: userMember.type === "ai" ? "ai" : "human",
-      content: newAssignee ? `Assigned to ${newAssignee.name}` : "Unassigned",
-      metadata: { oldAssignedTo, newAssignedTo: args.assignedTo },
-      createdAt: now,
-    });
-
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: lead.organizationId,
-      event: "lead.assigned",
-      payload: { leadId: args.leadId, oldAssignedTo, newAssignedTo: args.assignedTo },
-    });
-
-    // B2 (review): o dono anterior não fica com avisos das conversas do lead.
-    await resolveLeadReassignedNotifications(ctx, {
-      lead,
-      previousOwnerId: oldAssignedTo,
-      nextOwnerId: args.assignedTo,
-      resolvedByMemberId: userMember._id,
-    });
-
-    // Sino (B2) + e-mail
-    if (args.assignedTo) {
-      await notifyLeadAssigned(ctx, {
-        organizationId: lead.organizationId,
-        leadId: args.leadId,
-        leadTitle: lead.title,
-        memberId: args.assignedTo,
-        actor: userMember,
-      });
-      // Auto-atribuição: o sino já pula e o e-mail também.
-      if (args.assignedTo !== userMember._id) await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
-        organizationId: lead.organizationId,
-        recipientMemberId: args.assignedTo,
-        eventType: "leadAssigned",
-        templateData: {
-          leadTitle: lead.title,
-          value: lead.value > 0 ? `${lead.currency} ${lead.value.toLocaleString("pt-BR")}` : undefined,
-          contactName: undefined,
-          assignedByName: userMember.name,
-          leadUrl: `${resolveAppUrl()}/app/pipeline`,
-        },
-      });
-    }
+    // Porta única: valida o destino (mesma org, não removido), audita, avisa e emite `lead.assigned`.
+    await assignLeadCore(ctx, { lead, toMemberId: args.assignedTo, actor: userMember, via: "app", notify: "full" });
 
     return null;
   },
@@ -1459,6 +1377,8 @@ export const internalCreateLead = internalMutation({
      * (`memberScopeEdgeFixesC.test.ts` varre o código); nenhuma rota de leitura/escrita de membro.
      */
     systemIngest: v.optional(v.boolean()),
+    /** Lead que nasce atribuído: por onde nasceu (`recordInitialAssignment`). Ausente = "create". */
+    assignmentVia: v.optional(v.literal("form")),
     /**
      * REST `POST /leads/create` (frente N): permissões EFETIVAS da chave (chave ∩ membro). Com `assignedTo` de
      * OUTRO membro vale "próprio × de todos" (`lib/recordAccess.ts`): criar o lead já na mão de um colega é
@@ -1552,6 +1472,7 @@ export const internalCreateLead = internalMutation({
       updatedAt: now,
     });
     await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId: args.sourceId, at: now });
+    await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, actorMemberId: teamMember._id, via: args.assignmentVia ?? "create", now });
 
     // Log audit entry
     await ctx.db.insert("auditLogs", {
@@ -1871,95 +1792,14 @@ export const internalAssignLead = internalMutation({
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
     assertCanEditRecord({ member: teamMember, permissions: args.actorPermissions as Permissions | undefined, category: "leads", isOwn: isLeadOfMember(lead, teamMember._id) });
 
-    const oldAssignedTo = lead.assignedTo;
-    const now = Date.now();
-
     // Reatribuir ao MESMO responsável é no-op — inclusive quando ele foi
     // removido depois: o painel ainda o lista como atual, e clicar nele não
     // pode virar erro "removido".
     if (args.assignedTo === lead.assignedTo) return null;
     assertScopedAssignee(scope, args.assignedTo);
 
-    // Responsável tem que ser da MESMA org do lead (senão a notificação levava
-    // o título do lead para fora) e não pode ter sido removido.
-    const newAssignee = args.assignedTo
-      ? await assertAssignableMember(ctx, lead.organizationId, args.assignedTo)
-      : null;
-
-    await ctx.db.patch(args.leadId, {
-      assignedTo: args.assignedTo,
-      lastActivityAt: now,
-      updatedAt: now,
-    });
-
-    // Log audit entry
-    await ctx.db.insert("auditLogs", {
-      organizationId: lead.organizationId,
-      entityType: "lead",
-      entityId: args.leadId,
-      action: "assign",
-      actorId: teamMember._id,
-      actorType: teamMember.type === "ai" ? "ai" : "human",
-      changes: {
-        before: { assignedTo: oldAssignedTo },
-        after: { assignedTo: args.assignedTo },
-      },
-      metadata: { title: lead.title, assigneeName: newAssignee?.name },
-      description: buildAuditDescription({ action: "assign", entityType: "lead", metadata: { title: lead.title, assigneeName: newAssignee?.name }, changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo: args.assignedTo } } }),
-      severity: "medium",
-      createdAt: now,
-    });
-
-    // Log activity
-    await ctx.db.insert("activities", {
-      organizationId: lead.organizationId,
-      leadId: args.leadId,
-      type: "assignment",
-      actorId: teamMember._id,
-      actorType: teamMember.type === "ai" ? "ai" : "human",
-      content: newAssignee ? `Assigned to ${newAssignee.name}` : "Unassigned",
-      metadata: { oldAssignedTo, newAssignedTo: args.assignedTo },
-      createdAt: now,
-    });
-
-    // Trigger webhooks
-    await scheduleWebhookEvent(ctx, {
-      organizationId: lead.organizationId,
-      event: "lead.assigned",
-      payload: { leadId: args.leadId, oldAssignedTo, newAssignedTo: args.assignedTo },
-    });
-
-    // B2 (review): o dono anterior não fica com avisos das conversas do lead.
-    await resolveLeadReassignedNotifications(ctx, {
-      lead,
-      previousOwnerId: oldAssignedTo,
-      nextOwnerId: args.assignedTo,
-      resolvedByMemberId: teamMember._id,
-    });
-
-    // Sino (B2) + e-mail
-    if (args.assignedTo) {
-      await notifyLeadAssigned(ctx, {
-        organizationId: lead.organizationId,
-        leadId: args.leadId,
-        leadTitle: lead.title,
-        memberId: args.assignedTo,
-        actor: teamMember,
-      });
-      // Auto-atribuição: o sino já pula e o e-mail também.
-      if (args.assignedTo !== teamMember._id) await ctx.scheduler.runAfter(0, internal.email.dispatchNotification, {
-        organizationId: lead.organizationId,
-        recipientMemberId: args.assignedTo,
-        eventType: "leadAssigned",
-        templateData: {
-          leadTitle: lead.title,
-          value: lead.value > 0 ? `${lead.currency} ${lead.value.toLocaleString("pt-BR")}` : undefined,
-          contactName: undefined,
-          assignedByName: teamMember.name,
-          leadUrl: `${resolveAppUrl()}/app/pipeline`,
-        },
-      });
-    }
+    // Porta única: valida o destino (mesma org, não removido), audita, avisa e emite `lead.assigned`.
+    await assignLeadCore(ctx, { lead, toMemberId: args.assignedTo, actor: teamMember, via: "rest", notify: "full" });
 
     return null;
   },
@@ -2031,9 +1871,8 @@ export const bulkAssignLeads = mutation({
     assertScopedAssignee(scope, args.assignedTo);
 
     const now = Date.now();
-    const newAssignee = args.assignedTo
-      ? await assertAssignableMember(ctx, args.organizationId, args.assignedTo)
-      : null;
+    // Antes do laço: destino inválido é erro mesmo quando nenhum lead mudaria.
+    if (args.assignedTo) await assertAssignableMember(ctx, args.organizationId, args.assignedTo);
     let updated = 0;
 
     for (const leadId of args.leadIds) {
@@ -2042,50 +1881,7 @@ export const bulkAssignLeads = mutation({
       if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
       if (lead.assignedTo === args.assignedTo) continue;
 
-      const oldAssignedTo = lead.assignedTo;
-
-      await ctx.db.patch(leadId, {
-        assignedTo: args.assignedTo,
-        lastActivityAt: now,
-        updatedAt: now,
-      });
-
-      // Audit log
-      await ctx.db.insert("auditLogs", {
-        organizationId: lead.organizationId,
-        entityType: "lead",
-        entityId: leadId,
-        action: "assign",
-        actorId: userMember._id,
-        actorType: userMember.type === "ai" ? "ai" : "human",
-        changes: {
-          before: { assignedTo: oldAssignedTo },
-          after: { assignedTo: args.assignedTo },
-        },
-        metadata: { title: lead.title, assigneeName: newAssignee?.name },
-        description: buildAuditDescription({ action: "assign", entityType: "lead", metadata: { title: lead.title, assigneeName: newAssignee?.name }, changes: { before: { assignedTo: oldAssignedTo }, after: { assignedTo: args.assignedTo } } }),
-        severity: "medium",
-        createdAt: now,
-      });
-
-      // Activity log
-      await ctx.db.insert("activities", {
-        organizationId: lead.organizationId,
-        leadId,
-        type: "assignment",
-        actorId: userMember._id,
-        actorType: userMember.type === "ai" ? "ai" : "human",
-        content: newAssignee ? `Assigned to ${newAssignee.name}` : "Unassigned",
-        metadata: { oldAssignedTo, newAssignedTo: args.assignedTo },
-        createdAt: now,
-      });
-
-      // Trigger webhooks
-      await scheduleWebhookEvent(ctx, {
-        organizationId: lead.organizationId,
-        event: "lead.assigned",
-        payload: { leadId, oldAssignedTo, newAssignedTo: args.assignedTo },
-      });
+      await assignLeadCore(ctx, { lead, toMemberId: args.assignedTo, actor: userMember, via: "bulk", notify: "none", now });
 
       updated += 1;
     }
