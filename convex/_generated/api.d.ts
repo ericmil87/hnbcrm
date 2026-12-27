@@ -608,6 +608,7 @@ import type * as opsSchedChangeTools from "../opsSchedChangeTools.js";
 import type * as opsSchedPresenceConfirm from "../opsSchedPresenceConfirm.js";
 import type * as opsSearchFold from "../opsSearchFold.js";
 import type * as opsTasks from "../opsTasks.js";
+import type * as opsTeam from "../opsTeam.js";
 import type * as opsTelegram from "../opsTelegram.js";
 import type * as opsTranscription from "../opsTranscription.js";
 import type * as opsUnreadIndex from "../opsUnreadIndex.js";
@@ -1293,6 +1294,7 @@ declare const fullApi: ApiFromModules<{
   opsSchedPresenceConfirm: typeof opsSchedPresenceConfirm;
   opsSearchFold: typeof opsSearchFold;
   opsTasks: typeof opsTasks;
+  opsTeam: typeof opsTeam;
   opsTelegram: typeof opsTelegram;
   opsTranscription: typeof opsTranscription;
   opsUnreadIndex: typeof opsUnreadIndex;

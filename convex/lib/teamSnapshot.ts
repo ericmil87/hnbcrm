@@ -5,13 +5,13 @@
  * entra; `buildTeamSnapshot`/`buildMemberRow` contam essas entradas e `bucketEntries` as lista. Por isso o número
  * do cartão é o tamanho da lista. Não recalcule nenhum balde fora daqui. Ver docs/architecture/dashboard.md.
  *
- * Definições ("aberto" = não arquivado, sem `closedAt`, fora de etapa final e de contato fora do comercial):
- *  - prazo da etapa: `stages.attentionAfterDays`, com `STALLED_LEAD_DAYS` (7) de padrão;
- *  - parado: na MESMA ETAPA há mais que o prazo (`METRIC_GLOSSARY.stalled`);
- *  - sem contato: a regra do funil (`lib/noContactLeads.ts`) com o prazo da etapa. Contato é de pessoa ou IA;
- *    lead sem mensagem nenhuma não entra;
+ * Definições ("aberto" = não arquivado, sem `closedAt`, fora de etapa final, de funil arquivado ou em
+ * exclusão e de contato fora do comercial):
+ *  - parado: na MESMA ETAPA há mais de `STALLED_LEAD_DAYS` (`METRIC_GLOSSARY.stalled`);
+ *  - sem contato: a regra do funil (`lib/noContactLeads.ts`) com o prazo da etapa (`attentionAfterDays`, 7 de
+ *    padrão). Contato é de pessoa ou IA; lead sem mensagem nenhuma não entra;
  *  - esperando: conversa 1 a 1 não arquivada com `awaitingReplySince` nas últimas 48 h, creditada à pessoa do
- *    LEAD (mesmo já fechado; arquivado não). Mais antigas que 48 h ficam em `olderThanWindow`, à parte;
+ *    LEAD (mesmo já fechado ou de funil arquivado, porque a conversa segue na tela; lead arquivado não). Mais antigas que 48 h ficam em `olderThanWindow`, à parte;
  *  - tarefa atrasada: `pending`/`in_progress` com prazo vencido, pelo responsável principal (`assignedTo`).
  */
 import type { Doc, Id } from "../_generated/dataModel";
@@ -63,7 +63,7 @@ type WaitingConversation = Pick<
   Doc<"conversations">,
   "_id" | "leadId" | "kind" | "archivedAt" | "contactRelation" | "awaitingReplySince"
 >;
-type SnapshotTask = Pick<Doc<"tasks">, "assignedTo" | "status" | "dueDate">;
+export type SnapshotBoard = Pick<Doc<"boards">, "name" | "order" | "archivedAt" | "deletionStartedAt">;
 
 export type SnapshotInput = {
   now: number;
@@ -72,12 +72,13 @@ export type SnapshotInput = {
   conversations: readonly WaitingConversation[];
   /** Leads das conversas esperando (inclusive fechados). Conversa sem lead aqui não entra. */
   waitingLeads: ReadonlyMap<string, Doc<"leads">>;
-  tasks: readonly SnapshotTask[];
+  tasks: readonly Doc<"tasks">[];
   /** Responsáveis cuja leitura de tarefas bateu no teto ("none" = tarefas sem responsável). */
   cappedTaskOwners: ReadonlySet<Id<"teamMembers"> | "none">;
   members: readonly SnapshotMember[];
   channelOwners: ChannelOwners;
   stages: ReadonlyMap<string, SnapshotStage>;
+  boards: ReadonlyMap<string, SnapshotBoard>;
   offBusinessContactIds: ReadonlySet<string>;
 };
 
@@ -113,11 +114,13 @@ type WaitEntry = {
   /** Fora da janela de 48 h: nunca entra em "esperando". */
   old: boolean;
 };
+/** `since` = o prazo vencido. */
+export type OverdueEntry = { key: SnapshotKey; id: Id<"tasks">; since: number; task: Doc<"tasks"> };
 export type ClassifiedTeam = {
   now: number;
   open: OpenEntry[];
   waits: WaitEntry[];
-  overdue: SnapshotKey[];
+  overdue: OverdueEntry[];
   cappedTaskKeys: Set<SnapshotKey>;
 };
 
@@ -126,21 +129,24 @@ function classifyOpenLead(lead: Doc<"leads">, input: SnapshotInput): OpenEntry |
   const stage = input.stages.get(lead.stageId);
   // Legado: etapa final sem o carimbo `closedAt`.
   if (stage && (stage.isClosedWon || stage.isClosedLost)) return null;
+  const board = input.boards.get(lead.boardId);
+  if (board && (board.archivedAt !== undefined || board.deletionStartedAt !== undefined)) return null;
   if (lead.contactId && input.offBusinessContactIds.has(lead.contactId)) return null;
 
-  const days = (stage && stageAttentionDays(stage)) ?? STALLED_LEAD_DAYS;
-  const cutoff = input.now - days * DAY_MS;
+  const stalledCutoff = input.now - STALLED_LEAD_DAYS * DAY_MS;
+  const contactDays = (stage && stageAttentionDays(stage)) ?? STALLED_LEAD_DAYS;
+  const contactCutoff = input.now - contactDays * DAY_MS;
   // Sem `stageEnteredAt` (legado): toda mudança de etapa mexe em `lastActivityAt`, então a entrada não é depois dela.
   const inStageSince = lead.stageEnteredAt ?? lead.lastActivityAt;
   const lastContact = lead.lastTeamContactAt ?? lead.lastCustomerMessageAt;
-  const noContact = lastContact !== undefined && lastContact < cutoff ? classifyNoContact(lead) : null;
+  const noContact = lastContact !== undefined && lastContact < contactCutoff ? classifyNoContact(lead) : null;
   const key = snapshotKey(lead, input);
   return {
     key,
     lead,
     withAi: isAi(lead.assignedTo, input.members),
     viaNumber: !isSpecialKey(key) && lead.assignedTo !== key,
-    stalledSince: inStageSince < cutoff ? inStageSince : null,
+    stalledSince: inStageSince < stalledCutoff ? inStageSince : null,
     noContactSince: noContact ? noContact.sinceAt : null,
     noFirstReply: hasPendingFirstReply(lead),
   };
@@ -169,9 +175,12 @@ export function classifyTeam(input: SnapshotInput): ClassifiedTeam {
     const type = owner && types.get(owner);
     return !owner || !type ? "none" : type === "ai" ? "ai" : owner;
   };
-  const overdue = input.tasks
-    .filter((t) => (t.status === "pending" || t.status === "in_progress") && t.dueDate !== undefined && t.dueDate < input.now)
-    .map((t) => taskKey(t.assignedTo));
+  const overdue: OverdueEntry[] = [];
+  for (const task of input.tasks) {
+    if (task.status !== "pending" && task.status !== "in_progress") continue;
+    if (task.dueDate === undefined || task.dueDate >= input.now) continue;
+    overdue.push({ key: taskKey(task.assignedTo), id: task._id, since: task.dueDate, task });
+  }
   const cappedTaskKeys = new Set([...input.cappedTaskOwners].map((o) => taskKey(o === "none" ? undefined : o)));
   return { now: input.now, open, waits, overdue, cappedTaskKeys };
 }
@@ -244,7 +253,7 @@ function countEntries(team: ClassifiedTeam, mine: (key: SnapshotKey) => boolean)
       longestSince: since[0] ?? null,
       olderThanWindow: waits.length - since.length,
     },
-    overdueTasks: team.overdue.filter(mine).length,
+    overdueTasks: team.overdue.filter((e) => mine(e.key)).length,
     overdueTasksTruncated: [...team.cappedTaskKeys].some(mine),
   };
 }
@@ -367,6 +376,8 @@ export const SNAPSHOT_BUCKETS = [
 export type SnapshotBucket = (typeof SNAPSHOT_BUCKETS)[number];
 
 export type BucketEntry = {
+  /** O da conversa nos baldes de espera; nos demais, o do lead. */
+  id: Id<"conversations"> | Id<"leads">;
   lead: Doc<"leads">;
   /** Só nos baldes de espera, que listam CONVERSAS (um lead pode ter duas). */
   conversationId: Id<"conversations"> | null;
@@ -385,7 +396,7 @@ export function bucketEntries(
     for (const e of team.waits) {
       if (!mine(e) || e.old !== (opts.bucket === "waiting_old")) continue;
       if (opts.bucket === "waiting_over_2h" && team.now - e.since < WAITING_LATE_MS) continue;
-      entries.push({ lead: e.lead, conversationId: e.conversationId, since: e.since });
+      entries.push({ id: e.conversationId, lead: e.lead, conversationId: e.conversationId, since: e.since });
     }
   } else {
     for (const e of team.open) {
@@ -395,31 +406,37 @@ export function bucketEntries(
       else if (opts.bucket === "no_contact") since = e.noContactSince;
       else if (opts.bucket === "no_first_reply" && !e.noFirstReply) since = null;
       else if (opts.bucket === "stage" && e.lead.stageId !== opts.stageId) since = null;
-      if (since !== null) entries.push({ lead: e.lead, conversationId: null, since });
+      if (since !== null) entries.push({ id: e.lead._id, lead: e.lead, conversationId: null, since });
     }
   }
   return entries.sort(compareEntries);
 }
 
-const entryId = (e: BucketEntry): string => e.conversationId ?? e.lead._id;
-function compareEntries(a: BucketEntry, b: BucketEntry): number {
-  return a.since - b.since || (entryId(a) < entryId(b) ? -1 : entryId(a) > entryId(b) ? 1 : 0);
+/** As tarefas por trás de `overdueTasks`, da mais atrasada para a mais recente. */
+export function overdueEntries(team: ClassifiedTeam, key: SnapshotKey | "all"): OverdueEntry[] {
+  return team.overdue.filter((e) => key === "all" || e.key === key).sort(compareEntries);
+}
+
+type Positioned = { since: number; id: string };
+function compareEntries(a: Positioned, b: Positioned): number {
+  return a.since - b.since || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
 /** Página por posição (instante + id), não por contagem: item que saiu do balde não desloca os seguintes. `null` = cursor inválido. */
-export function pageOfEntries(
-  entries: readonly BucketEntry[],
+export function pageOfEntries<E extends Positioned>(
+  entries: readonly E[],
   cursor: string | null,
   size: number,
-): { items: BucketEntry[]; nextCursor: string | null } | null {
+): { items: E[]; nextCursor: string | null } | null {
   let rest = entries;
   if (cursor !== null) {
-    const m = /^(\d+(?:\.\d+)?)\|(.+)$/.exec(cursor);
-    if (!m) return null;
-    const [at, id] = [Number(m[1]), m[2]];
-    rest = entries.filter((e) => e.since > at || (e.since === at && entryId(e) > id));
+    const m = /^([^|]+)\|(.+)$/.exec(cursor);
+    const at = m ? Number(m[1]) : NaN;
+    if (!m || !Number.isFinite(at)) return null;
+    const position = { since: at, id: m[2] };
+    rest = entries.filter((e) => compareEntries(e, position) > 0);
   }
   const items = rest.slice(0, size);
   const last = items[items.length - 1];
-  return { items, nextCursor: rest.length > size && last ? `${last.since}|${entryId(last)}` : null };
+  return { items, nextCursor: rest.length > size && last ? `${last.since}|${last.id}` : null };
 }

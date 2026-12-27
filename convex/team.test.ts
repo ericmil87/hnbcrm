@@ -2,13 +2,13 @@
 import { convexTest, type TestConvex } from "convex-test";
 import type { FunctionReturnType } from "convex/server";
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { api } from "./_generated/api";
+import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { SNAPSHOT_BUCKETS, type SnapshotBucket } from "./lib/teamSnapshot";
-import { TASKS_PER_STATUS_CAP, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
-import { MEMBER_LEADS_PAGE, memberLeadsReturns, memberSnapshotReturns, teamSnapshotReturns } from "./team";
+import { CONTACTS_BY_ID_CAP, MEMBERS_CAP, MEMBER_LEADS_CAP, OFF_BUSINESS_CAP, TASKS_PER_STATUS_CAP, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
+import { MEMBER_LEADS_PAGE, MEMBER_TASKS_PAGE, memberLeadsReturns, memberSnapshotReturns, memberTasksReturns, teamSnapshotReturns } from "./team";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 type T = TestConvex<typeof schema>;
@@ -20,6 +20,7 @@ const NOW = Date.UTC(2026, 11, 15, 15, 0);
 
 beforeEach(() => {
   vi.stubEnv("REPORTS_V2", "on");
+  vi.stubEnv("METRICS_ROLLUP", "on");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -153,6 +154,11 @@ const ficha = (t: T, who: Member, org: Org, target: Member, now = NOW) =>
   as(t, who).query(api.team.getMemberSnapshot, { organizationId: org.organizationId, memberId: target.memberId, now });
 const list = (t: T, who: Member, org: Org, memberKey: string, bucket: SnapshotBucket, stageId?: Id<"stages">, cursor: string | null = null) =>
   as(t, who).query(api.team.getMemberLeads, { organizationId: org.organizationId, memberKey, bucket, stageId, cursor, now: NOW });
+const tasks = (t: T, who: Member, org: Org, memberKey: string, cursor: string | null = null) =>
+  as(t, who).query(api.team.getMemberTasks, { organizationId: org.organizationId, memberKey, cursor, now: NOW });
+const addContact = (t: T, org: Org, relation?: Doc<"contacts">["relation"]) =>
+  t.run((ctx) => ctx.db.insert("contacts", { organizationId: org.organizationId, firstName: "Contato", tags: [], relation, createdAt: 0, updatedAt: 0 }));
+const NOT_CUT = { leads: false, contacts: false, people: false, waiting: false, waitingOld: false, tasks: false };
 type Team = FunctionReturnType<typeof api.team.getTeamSnapshot>;
 type Row = Team["rows"][number];
 type Counts = Team["totals"];
@@ -185,6 +191,8 @@ async function expectListsMatch(t: T, who: Member, org: Org, key: string, counts
   for (const s of counts.byStage) {
     expect(await listSize(t, who, org, key, "stage", s.stageId), `${key}/etapa`).toBe(s.count);
   }
+  const late = await tasks(t, who, org, key);
+  expect([late.total, late.items.length, late.nextCursor], `${key}/tarefas`).toEqual([counts.overdueTasks, counts.overdueTasks, null]);
 }
 
 describe("contas", () => {
@@ -193,23 +201,23 @@ describe("contas", () => {
     const o = await seedFull(t);
     const snap = await team(t, o.ana, o);
     expect(snap).toMatchObject({ access: "team", now: NOW, activePeople: 5 });
-    expect(snap.truncated).toEqual({ leads: false, waiting: false, waitingOld: false, tasks: false });
+    expect(snap.truncated).toEqual(NOT_CUT);
 
     const davi = rowOf(snap, o.davi.memberId);
     expect(davi).toMatchObject({
-      kind: "person", name: "Davi", role: "agent", open: 4, withAi: 1, viaNumber: 2, stalled: 2, noContact: 2, noFirstReply: 0, overdueTasks: 2,
+      kind: "person", name: "Davi", role: "agent", open: 4, withAi: 1, viaNumber: 2, stalled: 1, noContact: 2, noFirstReply: 0, overdueTasks: 2,
       openValue: [{ currency: "BRL", total: 110.5 }, { currency: "USD", total: 50 }],
       waiting: { count: 3, under5min: 1, under30min: 1, under2h: 0, over2h: 1, longestSince: NOW - 3 * HOUR, olderThanWindow: 1 },
     });
     expect(davi.waiting.since).toEqual([NOW - 3 * HOUR, NOW - 10 * MIN, NOW - 2 * MIN]);
-    // Etapa sem prazo próprio usa 7 dias: 3 dias não é parado. A espera do lead já ganho conta; o lead, não.
+    // Davi, "Proposta" há 3 dias com prazo de 2: sem contato, mas não parado. Eva: a espera do lead já ganho conta; o lead, não.
     expect(rowOf(snap, o.eva.memberId)).toMatchObject({ open: 1, viaNumber: 0, stalled: 0, overdueTasks: 1, waiting: { count: 2, under2h: 1, over2h: 1 } });
     expect(rowOf(snap, o.fabio.memberId)).toMatchObject({ kind: "removed", name: "Fabio", open: 1, waiting: { count: 1, under2h: 1 } });
     expect(rowOf(snap, "shared")).toMatchObject({ kind: "shared", memberId: null, name: null, open: 1, waiting: { under30min: 1 } });
     expect(rowOf(snap, "none")).toMatchObject({ open: 2, noContact: 1, stalled: 0, overdueTasks: 1, waiting: { over2h: 1 } });
     expect(rowOf(snap, "ai")).toMatchObject({ open: 1, withAi: 1, stalled: 1, overdueTasks: 1 });
 
-    expect(snap.needsYou).toEqual({ unassigned: 2, waitingOver2h: 3, noFirstReply: 0, stalled: 3, overdueTasks: 5 });
+    expect(snap.needsYou).toEqual({ unassigned: 2, waitingOver2h: 3, noFirstReply: 0, stalled: 2, overdueTasks: 5 });
     expect(snap.stages.map((s) => [s.name, s.boardName])).toEqual([["Novo", "Vendas"], ["Proposta", "Vendas"], ["Visita", "Vendas"]]);
   });
 
@@ -288,15 +296,13 @@ describe("contas", () => {
     const chefe = await addMember(t, org, "Chefe", "admin");
     const davi = await addMember(t, org, "Davi", "agent");
     const mine = { assignedTo: davi.memberId };
-    const contact = (relation?: Doc<"contacts">["relation"]) =>
-      t.run((ctx) => ctx.db.insert("contacts", { organizationId: org.organizationId, firstName: "Contato", tags: [], relation, createdAt: 0, updatedAt: 0 }));
-    const ok = await addLead(t, org, { ...mine, contactId: await contact("customer") });
-    await addLead(t, org, { ...mine, contactId: await contact() });
+    const ok = await addLead(t, org, { ...mine, contactId: await addContact(t, org, "customer") });
+    await addLead(t, org, { ...mine, contactId: await addContact(t, org) });
     const archived = await addLead(t, org, { ...mine, archivedAt: NOW - DAY });
     await addLead(t, org, { ...mine, closedAt: NOW - DAY, stageId: org.perdido });
     await addLead(t, org, { ...mine, stageId: org.ganho });
     for (const relation of ["personal", "team", "supplier", "partner", "automated"] as const) {
-      await addLead(t, org, { ...mine, contactId: await contact(relation) });
+      await addLead(t, org, { ...mine, contactId: await addContact(t, org, relation) });
     }
     await addWait(t, org, archived, HOUR);
     await addWait(t, org, ok, HOUR, { archivedAt: NOW });
@@ -309,15 +315,40 @@ describe("contas", () => {
     await expectListsMatch(t, chefe, org, davi.memberId, row);
   });
 
-  test("sem contato: a IA conta como contato e lead sem mensagem não entra; parado usa o prazo da etapa", async () => {
+  test("sem contato: a IA conta como contato e lead sem mensagem não entra; parado são 7 dias fixos", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
     const chefe = await addMember(t, org, "Chefe", "admin");
     await addLead(t, org, { lastHumanMessageAt: NOW - 30 * DAY, lastAiMessageAt: NOW - DAY, lastTeamContactAt: NOW - DAY });
     await addLead(t, org, { lastActivityAt: NOW - 30 * DAY, stageEnteredAt: undefined });
     await addLead(t, org, { stageEnteredAt: NOW - 7 * DAY });
-    await addLead(t, org, { stageId: org.curto, stageEnteredAt: NOW - 2 * DAY - 1 });
-    expect((await team(t, chefe, org)).totals).toMatchObject({ noContact: 0, stalled: 2 });
+    await addLead(t, org, { stageId: org.curto, stageEnteredAt: NOW - 3 * DAY });
+    expect((await team(t, chefe, org)).totals).toMatchObject({ noContact: 0, stalled: 1 });
+    // O prazo da etapa vale só para "sem contato".
+    await addLead(t, org, { stageId: org.curto, lastTeamContactAt: NOW - 3 * DAY });
+    await addLead(t, org, { stageId: org.novo, lastTeamContactAt: NOW - 3 * DAY });
+    expect((await team(t, chefe, org)).totals).toMatchObject({ noContact: 1, stalled: 1 });
+  });
+
+  test.each(["archivedAt", "deletionStartedAt"] as const)("lead de funil com %s não conta; a conversa esperando conta", async (field) => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    await t.run((ctx) => ctx.db.patch(o.boardId, { [field]: NOW - DAY }));
+    const snap = await team(t, o.ana, o);
+    expect(snap.totals).toMatchObject({ open: 0, stalled: 0, noContact: 0, byStage: [], openValue: [], waiting: { count: 8 } });
+    const row = rowOf(snap, o.davi.memberId);
+    expect((await ficha(t, o.ana, o, o.davi)).member).toEqual(row);
+    await expectListsMatch(t, o.ana, o, o.davi.memberId, row);
+  });
+
+  test("waitingMeasured acompanha METRICS_ROLLUP da conta", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const measured = async () =>
+      (await Promise.all([team(t, o.ana, o), ficha(t, o.ana, o, o.davi), list(t, o.ana, o, "all", "waiting")])).map((x) => x.waitingMeasured);
+    expect(await measured()).toEqual([true, true, true]);
+    vi.stubEnv("METRICS_ROLLUP", `except:${o.organizationId}`);
+    expect(await measured()).toEqual([false, false, false]);
   });
 
   test("faixas da régua: 5 min, 30 min, 2 h e 48 h exatos, e espera depois do minuto de referência", async () => {
@@ -355,6 +386,71 @@ describe("tetos", () => {
     expect((await list(t, chefe, org, "none", "open")).truncated).toBe(true);
   });
 
+  test("mais de 1.000 fechados no histórico não escondem os abertos antigos da ficha", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const number = await addNumber(t, org, [davi]);
+    for (const extra of [{ assignedTo: davi.memberId }, { channelConfigId: number }]) {
+      for (let i = 0; i < 2; i++) await addLead(t, org, { ...extra, stageEnteredAt: NOW - 90 * DAY, lastActivityAt: NOW - 90 * DAY });
+    }
+    await t.run(async (ctx) => {
+      for (let i = 0; i <= MEMBER_LEADS_CAP; i++) {
+        const gone = i % 2 === 0 ? { closedAt: NOW - DAY } : { archivedAt: NOW - DAY };
+        await ctx.db.insert("leads", leadDoc(org, { assignedTo: davi.memberId, ...gone }));
+        await ctx.db.insert("leads", leadDoc(org, { channelConfigId: number, closedAt: NOW - DAY }));
+      }
+    });
+    const snap = await team(t, chefe, org);
+    const row = rowOf(snap, davi.memberId);
+    expect(row).toMatchObject({ open: 4, viaNumber: 2, stalled: 4 });
+    const f = await ficha(t, chefe, org, davi);
+    expect(f.member).toEqual(row);
+    expect([snap.truncated, f.truncated]).toEqual([NOT_CUT, NOT_CUT]);
+    expect((await list(t, chefe, org, davi.memberId, "open")).truncated).toBe(false);
+    await expectListsMatch(t, chefe, org, davi.memberId, row);
+  });
+
+  test("muitos contatos fora do comercial: confere por id; acima do teto, truncated.contacts", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    // O mais antigo: fica além do que o índice por tipo devolve.
+    await addLead(t, org, { assignedTo: davi.memberId, contactId: await addContact(t, org, "personal") });
+    await addLead(t, org, { assignedTo: davi.memberId, contactId: await addContact(t, org) });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < OFF_BUSINESS_CAP; i++) {
+        await ctx.db.insert("contacts", { organizationId: org.organizationId, tags: [], relation: "personal", createdAt: 0, updatedAt: 0 });
+      }
+    });
+    let snap = await team(t, chefe, org);
+    expect(rowOf(snap, davi.memberId).open).toBe(1);
+    expect(snap.truncated).toEqual(NOT_CUT);
+    expect((await ficha(t, chefe, org, davi)).member).toEqual(rowOf(snap, davi.memberId));
+
+    await t.run(async (ctx) => {
+      for (let i = 0; i < CONTACTS_BY_ID_CAP; i++) {
+        const contactId = await ctx.db.insert("contacts", { organizationId: org.organizationId, tags: [], createdAt: 0, updatedAt: 0 });
+        await ctx.db.insert("leads", leadDoc(org, { contactId }));
+      }
+    });
+    snap = await team(t, chefe, org);
+    expect(snap.truncated).toEqual({ ...NOT_CUT, contacts: true });
+    expect((await list(t, chefe, org, "none", "open")).truncated).toBe(true);
+    expect((await list(t, chefe, org, "none", "waiting")).truncated).toBe(false);
+  });
+
+  test("mais de 200 membros: truncated.people, não leads", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    for (let i = 0; i < MEMBERS_CAP; i++) await addMember(t, org, `P${i}`, "agent");
+    expect((await team(t, chefe, org)).truncated).toMatchObject({ leads: false, people: true });
+    expect((await ficha(t, chefe, org, chefe)).truncated).toMatchObject({ leads: false, people: true });
+  });
+
   test("tarefas acima do teto por status: a linha e a ficha avisam", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
@@ -369,6 +465,17 @@ describe("tetos", () => {
     const f = await ficha(t, chefe, org, davi);
     expect(f.member).toEqual(row);
     expect(f.truncated.tasks).toBe(true);
+    for (const key of [davi.memberId, "all"]) {
+      const first = await tasks(t, chefe, org, key);
+      expect(first).toMatchObject({ total: TASKS_PER_STATUS_CAP, truncated: true, nextCursor: null });
+    }
+    // Segundo status: passa de uma página.
+    for (let i = 0; i < 3; i++) await addTask(t, org, chefe, davi.memberId, { status: "in_progress", dueDate: NOW - i - 1 });
+    const first = await tasks(t, davi, org, davi.memberId);
+    expect(first.items.length).toBe(MEMBER_TASKS_PAGE);
+    const second = await tasks(t, davi, org, davi.memberId, first.nextCursor);
+    expect(second.items.map((i) => i.dueDate)).toEqual([NOW - 3, NOW - 2, NOW - 1]);
+    expect(second.nextCursor).toBeNull();
   });
 
   test("lista paginada percorre tudo uma vez, inclusive com empates", async () => {
@@ -376,7 +483,9 @@ describe("tetos", () => {
     const org = await seedOrg(t);
     const davi = await addMember(t, org, "Davi", "agent");
     const size = MEMBER_LEADS_PAGE * 2 + 1;
-    for (let i = 0; i < size; i++) await addLead(t, org, { assignedTo: davi.memberId });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < size; i++) await ctx.db.insert("leads", leadDoc(org, { assignedTo: davi.memberId }));
+    });
     const seen = new Set<string>();
     const pages: number[] = [];
     let cursor: string | null = null;
@@ -387,7 +496,7 @@ describe("tetos", () => {
       page.items.forEach((i) => seen.add(i.leadId));
       cursor = page.nextCursor;
     } while (cursor);
-    expect(pages).toEqual([50, 50, 1]);
+    expect(pages).toEqual([200, 200, 1]);
     expect(seen.size).toBe(size);
     await expect(list(t, davi, org, davi.memberId, "open", undefined, "lixo")).rejects.toThrow(/Página inválida/);
   });
@@ -407,6 +516,7 @@ describe("acesso", () => {
       expect((await list(t, who, o, "none", "open")).total).toBe(2);
     }
     // Quem saiu da equipe continua com ficha; a IA não tem.
+    await expect(tasks(t, o.ana, o, o.robo.memberId)).rejects.toThrow(/só para pessoas/);
     expect((await ficha(t, o.ana, o, o.fabio)).member.kind).toBe("removed");
     await expect(ficha(t, o.ana, o, o.robo)).rejects.toThrow(/só para pessoas/);
     await expect(list(t, o.ana, o, o.robo.memberId, "open")).rejects.toThrow(/só para pessoas/);
@@ -426,7 +536,20 @@ describe("acesso", () => {
     await expect(ficha(t, o.davi, o, o.ana)).rejects.toThrow(OWN);
     for (const key of [o.eva.memberId, "all", "none", "shared", "ai"]) {
       await expect(list(t, o.davi, o, key, "open"), key).rejects.toThrow(OWN);
+      await expect(tasks(t, o.davi, o, key), key).rejects.toThrow(OWN);
     }
+  });
+
+  test("tarefa delegada: com a carteira ligada, lead e contato de colega saem null", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t, { memberScope: true });
+    const contactId = await addContact(t, o);
+    const leadOf = (m: Member) => addLead(t, o, { title: "Apartamento", assignedTo: m.memberId, contactId });
+    const theirs = await leadOf(o.eva);
+    const taskId = await addTask(t, o, o.ana, o.davi.memberId, { leadId: theirs, contactId });
+    const find = async (who: Member) => (await tasks(t, who, o, o.davi.memberId)).items.find((i) => i.taskId === taskId);
+    expect(await find(o.ana)).toMatchObject({ leadId: theirs, leadTitle: "Apartamento", contactId, contactName: "Contato", assigneeName: "Davi" });
+    expect(await find(o.davi)).toMatchObject({ title: "Tarefa", leadId: null, leadTitle: null, contactId: null, contactName: null });
   });
 
   test("gerente sem reports cai para a própria ficha", async () => {
@@ -438,7 +561,7 @@ describe("acesso", () => {
     await expect(list(t, gil, o, "all", "open")).rejects.toThrow(OWN);
   });
 
-  test("IA, removido e membro de outra conta: as três recusam", async () => {
+  test("IA, removido e membro de outra conta: todas recusam", async () => {
     const t = convexTest(schema, modules);
     const o = await seedFull(t);
     const other = await seedFull(t);
@@ -448,6 +571,8 @@ describe("acesso", () => {
       await expect(ficha(t, who, o, o.davi)).rejects.toThrow(error);
       await expect(list(t, who, o, o.davi.memberId, "open")).rejects.toThrow(error);
       await expect(list(t, who, o, "all", "open")).rejects.toThrow(error);
+      await expect(tasks(t, who, o, o.davi.memberId)).rejects.toThrow(error);
+      await expect(tasks(t, who, o, "all")).rejects.toThrow(error);
     }
   });
 
@@ -457,6 +582,7 @@ describe("acesso", () => {
     const other = await seedFull(t);
     await expect(ficha(t, o.ana, o, other.davi)).rejects.toThrow(/Pessoa não encontrada/);
     await expect(list(t, o.ana, o, other.davi.memberId, "open")).rejects.toThrow(/Pessoa não encontrada/);
+    await expect(tasks(t, o.ana, o, other.davi.memberId)).rejects.toThrow(/Pessoa não encontrada/);
     await expect(list(t, o.ana, o, "qualquer", "open")).rejects.toThrow(/Pessoa não encontrada/);
   });
 
@@ -468,6 +594,7 @@ describe("acesso", () => {
       client.query(api.team.getTeamSnapshot, { organizationId: o.organizationId, now: NOW }),
       client.query(api.team.getMemberSnapshot, { organizationId: o.organizationId, memberId: o.davi.memberId, now: NOW }),
       client.query(api.team.getMemberLeads, { organizationId: o.organizationId, memberKey: "all", bucket: "open", now: NOW }),
+      client.query(api.team.getMemberTasks, { organizationId: o.organizationId, memberKey: "all", now: NOW }),
     ];
     vi.stubEnv("REPORTS_V2", "");
     // Sem identidade: se algo fosse lido antes da env, o erro seria "Not authenticated".
@@ -530,7 +657,7 @@ function mismatch(validator: AnyValidator, value: unknown, at = "$"): string | n
   }
 }
 
-test("o retorno das três consultas cabe no validador, sem campo a mais", async () => {
+test("o retorno das consultas cabe no validador, sem campo a mais", async () => {
   const t = convexTest(schema, modules);
   const o = await seedFull(t);
   const check = (validator: unknown, value: unknown) => expect(mismatch(validator as AnyValidator, value)).toBeNull();
@@ -540,5 +667,28 @@ test("o retorno das três consultas cabe no validador, sem campo a mais", async 
   check(memberSnapshotReturns, await ficha(t, o.davi, o, o.davi));
   check(memberLeadsReturns, await list(t, o.ana, o, "all", "open"));
   check(memberLeadsReturns, await list(t, o.ana, o, "all", "waiting"));
+  check(memberTasksReturns, await tasks(t, o.ana, o, "all"));
   expect(mismatch(teamSnapshotReturns as unknown as AnyValidator, { ...snap, extra: 1 })).toMatch(/campo a mais/);
+});
+
+test("opsTeam:internalMeasureLeadSize mede só os abertos da conta e não devolve dado do lead", async () => {
+  const t = convexTest(schema, modules);
+  const org = await seedOrg(t);
+  const other = await seedOrg(t);
+  const measure = (args: { cursor?: string | null; sample?: number } = {}) =>
+    t.query(internal.opsTeam.internalMeasureLeadSize, { organizationId: org.organizationId, ...args });
+  expect(await measure()).toEqual({ count: 0, avgBytes: 0, p95Bytes: 0, isDone: true, nextCursor: null });
+  for (let i = 0; i < 3; i++) await addLead(t, org);
+  await addLead(t, org, { title: "x".repeat(10_000) });
+  await addLead(t, org, { closedAt: NOW });
+  await addLead(t, other);
+  const all = await measure();
+  expect(Object.keys(all).sort()).toEqual(["avgBytes", "count", "isDone", "nextCursor", "p95Bytes"]);
+  expect(all.count).toBe(4);
+  expect(all.p95Bytes).toBeGreaterThan(10_000);
+  expect(all.avgBytes).toBeLessThan(all.p95Bytes);
+  const first = await measure({ sample: 3 });
+  expect([first.count, first.isDone]).toEqual([3, false]);
+  expect((await measure({ sample: 3, cursor: first.nextCursor })).count).toBe(1);
+  await expect(measure({ sample: 501 })).rejects.toThrow(/sample/);
 });

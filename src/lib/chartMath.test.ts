@@ -8,6 +8,17 @@ describe("niceTicks", () => {
     expect(ticks[0]).toBe(0);
     expect(ticks[ticks.length - 1]).toBeGreaterThanOrEqual(47);
   });
+
+  it("não entra em laço com valor não finito", () => {
+    expect(niceTicks(Infinity)).toEqual([0, 1]);
+    expect(niceTicks(Number.NaN)).toEqual([0, 1]);
+  });
+
+  it("passo inteiro só quando pedido", () => {
+    expect(niceTicks(2)).toEqual([0, 0.5, 1, 1.5, 2]);
+    expect(niceTicks(2, 4, { integer: true })).toEqual([0, 1, 2]);
+    expect(niceTicks(10, 4, { integer: true }).every(Number.isInteger)).toBe(true);
+  });
 });
 
 describe("régua de espera", () => {
@@ -22,16 +33,23 @@ describe("régua de espera", () => {
     expect(positions[positions.length - 1]).toBe(98.5);
   });
 
-  it("afasta pontos iguais sem trocar de faixa", () => {
-    for (const minutes of [1, 30, 2000]) {
-      const { dots } = layoutWaits([minutes, minutes, minutes]);
-      const band = waitBand(minutes);
-      for (let i = 1; i < dots.length; i++) {
-        expect(dots[i].position - dots[i - 1].position).toBeGreaterThanOrEqual(WAIT_MIN_GAP - 1e-9);
-      }
-      for (const d of dots) {
-        expect(d.position).toBeGreaterThanOrEqual(band * 25);
-        expect(d.position).toBeLessThanOrEqual((band + 1) * 25);
+  it("afasta pontos iguais sem trocar de faixa nem sair da régua, até 8 por faixa", () => {
+    // Um caso perto do começo, do meio e do fim de cada faixa.
+    for (const minutes of [0, 1, 5, 6, 30, 31, 120, 121, 2000]) {
+      for (const n of [3, 8]) {
+        const { dots, pills } = layoutWaits(Array(n).fill(minutes));
+        const band = waitBand(minutes);
+        const gap = Math.min(WAIT_MIN_GAP, 22 / (n - 1));
+        expect(pills).toHaveLength(0);
+        expect(dots).toHaveLength(n);
+        for (let i = 1; i < dots.length; i++) {
+          expect(dots[i].position - dots[i - 1].position).toBeGreaterThanOrEqual(gap - 1e-9);
+        }
+        for (const d of dots) {
+          expect(d.position).toBeGreaterThanOrEqual(band * 25);
+          expect(d.position).toBeLessThanOrEqual((band + 1) * 25);
+          expect(d.position).toBeLessThanOrEqual(100);
+        }
       }
     }
   });

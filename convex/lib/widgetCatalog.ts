@@ -11,7 +11,7 @@
 
 export type CardSurface = "painel" | "relatorios" | "ficha";
 export type CardSize = "P" | "M" | "G";
-/** `team`: só gestor (compara pessoas). `self`: os próprios números. `both`: qualquer papel. */
+/** `team`: só gestor (dados da equipe). `self`: os próprios números. `both`: qualquer papel. */
 export type CardAudience = "team" | "self" | "both";
 /** A "pergunta" da galeria sob a qual o cartão aparece. */
 export type CardGroup = "today" | "summary" | "result" | "service" | "team" | "source" | "custom" | "units" | "person";
@@ -62,24 +62,27 @@ const MG = ["M", "G"] as const;
 
 const DEFS = {
   // ── Painel do gestor ──
-  day_summary: { group: "today", surfaces: PAINEL, sizes: ["M", "G"], defaultSize: "G", audience: "both" },
-  needs_you: { group: "today", surfaces: PAINEL, sizes: PM, defaultSize: "M", audience: "team" },
-  today_so_far: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "team" },
+  day_summary: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team" },
+  needs_you: { group: "today", surfaces: PAINEL, sizes: PM, defaultSize: "M", audience: "team", labelKeys: ["contact"] },
+  today_so_far: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "team", labelKeys: ["contact", "deal"] },
   team_now: { group: "team", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 }, labelKeys: ["member"] },
   team_response_time: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "team", requires: { minMembers: 2 } },
-  team_received_closed: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["contact"] },
+  team_received_closed: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["contact", "member"] },
   // ── Meu painel ──
+  my_day_summary: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "self" },
   my_waiting: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "self" },
-  my_also_pending: { group: "today", surfaces: PAINEL, sizes: PM, defaultSize: "M", audience: "self" },
+  my_also_pending: { group: "today", surfaces: PAINEL, sizes: PM, defaultSize: "M", audience: "self", labelKeys: ["contact"] },
   my_leads_by_stage: { group: "today", surfaces: PAINEL, sizes: M, defaultSize: "M", audience: "self", labelKeys: ["contact"] },
   my_month: { group: "today", surfaces: PAINEL, sizes: M, defaultSize: "M", audience: "self" },
   // ── Ficha da pessoa ──
-  member_in_service: { group: "person", surfaces: FICHA, sizes: MG, defaultSize: "M", audience: "both" },
-  member_pending: { group: "person", surfaces: FICHA, sizes: M, defaultSize: "M", audience: "both" },
-  member_response_time: { group: "person", surfaces: FICHA, sizes: G, defaultSize: "G", audience: "both" },
+  // `audience: "both"` porque cada um vê a própria ficha. Na ficha de OUTRA pessoa os `member_*`
+  // exigem acesso de equipe: quem garante é o servidor (`team.getMemberSnapshot`), não este catálogo.
+  member_in_service: { group: "person", surfaces: FICHA, sizes: MG, defaultSize: "M", audience: "both", labelKeys: ["contact", "deal"] },
+  member_pending: { group: "person", surfaces: FICHA, sizes: M, defaultSize: "M", audience: "both", labelKeys: ["contact"] },
+  member_response_time: { group: "person", surfaces: FICHA, sizes: G, defaultSize: "G", audience: "both", labelKeys: ["contact"] },
   member_received: { group: "person", surfaces: FICHA, sizes: M, defaultSize: "M", audience: "both", labelKeys: ["contact"] },
-  member_results: { group: "person", surfaces: FICHA, sizes: M, defaultSize: "M", audience: "both" },
-  member_custom_fields: { group: "person", surfaces: FICHA, sizes: MG, defaultSize: "G", audience: "both", requires: { customField: true } },
+  member_results: { group: "person", surfaces: FICHA, sizes: M, defaultSize: "M", audience: "both", labelKeys: ["contact", "deal"] },
+  member_custom_fields: { group: "person", surfaces: FICHA, sizes: MG, defaultSize: "G", audience: "both", requires: { customField: true }, labelKeys: ["contact"] },
   // ── Resumo e resultado ──
   what_changed: { group: "summary", surfaces: PERIOD, sizes: G, defaultSize: "G", audience: "both" },
   lead_outcome: { group: "result", surfaces: PERIOD, sizes: MG, defaultSize: "G", audience: "both", labelKeys: ["contact", "deal"] },
@@ -89,7 +92,7 @@ const DEFS = {
   avg_sale_value: { group: "result", surfaces: PERIOD, sizes: P, defaultSize: "P", audience: "both", requires: { needsValue: true }, labelKeys: ["deal"], goodDirection: "up" },
   daily_movement: { group: "result", surfaces: PERIOD, sizes: MG, defaultSize: "G", audience: "both", labelKeys: ["contact", "deal"] },
   daily_sales_value: { group: "result", surfaces: PERIOD, sizes: MG, defaultSize: "G", audience: "both", requires: { needsValue: true }, labelKeys: ["deal"] },
-  loss_reasons: { group: "result", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", labelKeys: ["deal"] },
+  loss_reasons: { group: "result", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", labelKeys: ["contact", "deal"] },
   funnel_now: { group: "result", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both", labelKeys: ["contact"] },
   monthly_goal: { group: "result", surfaces: PERIOD, sizes: PM, defaultSize: "M", audience: "both", requires: { goal: true }, labelKeys: ["deal"] },
   // ── Atendimento ──
@@ -108,19 +111,19 @@ const DEFS = {
   attendance: { group: "service", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", requires: { module: "scheduling" } },
   // ── Equipe no período ──
   sales_by_member: { group: "team", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["deal", "member"] },
-  lost_by_member: { group: "team", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["member"] },
-  service_by_member: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 }, labelKeys: ["member"] },
+  lost_by_member: { group: "team", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["contact", "member"] },
+  service_by_member: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 }, labelKeys: ["deal", "member"] },
   waiting_by_member: { group: "team", surfaces: PAINEL, sizes: M, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["member"] },
   // ── Origem e anúncios ──
   leads_by_source: { group: "source", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both", requires: { minSources: 2 }, labelKeys: ["contact"] },
-  source_performance: { group: "source", surfaces: PERIOD, sizes: G, defaultSize: "G", audience: "both", requires: { minSources: 2 } },
+  source_performance: { group: "source", surfaces: PERIOD, sizes: G, defaultSize: "G", audience: "both", requires: { minSources: 2 }, labelKeys: ["contact", "deal"] },
   ad_spend: { group: "source", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", requires: { module: "attribution", adSpend: true } },
   cost_per_sale: { group: "source", surfaces: PERIOD, sizes: PM, defaultSize: "P", audience: "both", requires: { module: "attribution", adSpend: true }, labelKeys: ["deal"], goodDirection: "down" },
-  ad_return: { group: "source", surfaces: PERIOD, sizes: PM, defaultSize: "P", audience: "both", requires: { module: "attribution", adSpend: true }, goodDirection: "up" },
+  ad_return: { group: "source", surfaces: PERIOD, sizes: PM, defaultSize: "P", audience: "both", requires: { module: "attribution", adSpend: true }, goodDirection: "up", labelKeys: ["deal"] },
   // ── Campos da conta e unidades ──
-  by_custom_field: { group: "custom", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", requires: { customField: true } },
+  by_custom_field: { group: "custom", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", requires: { customField: true }, labelKeys: ["contact"] },
   unit_sales: { group: "units", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both", requires: { module: "units" }, labelKeys: ["deal"] },
-  unit_performance: { group: "units", surfaces: REPORT, sizes: G, defaultSize: "G", audience: "both", requires: { module: "units" } },
+  unit_performance: { group: "units", surfaces: REPORT, sizes: G, defaultSize: "G", audience: "both", requires: { module: "units" }, labelKeys: ["contact", "deal"] },
   // ── Criado em 3 passos (a configuração vai no item do layout) ──
   custom_card: { group: "custom", surfaces: PERIOD, sizes: ["P", "M", "G"], defaultSize: "M", audience: "both" },
 } as const satisfies Record<string, WidgetDef>;
@@ -218,13 +221,26 @@ export function cardNeedsTeamAccess(config: Pick<CardConfig, "splitBy">): boolea
   return config.splitBy === "member";
 }
 
+/**
+ * O cartão só existe para quem vê a equipe: cartões de equipe e o criado pelo cliente com divisão
+ * por pessoa. Os `member_*` ficam de fora: a própria ficha é de qualquer um (ver a nota em `DEFS`).
+ */
+export function widgetNeedsTeamAccess(widgetId: WidgetId, config?: Pick<CardConfig, "splitBy">): boolean {
+  if (WIDGET_CATALOG[widgetId].audience === "team") return true;
+  return widgetId === CUSTOM_CARD_ID && config !== undefined && cardNeedsTeamAccess(config);
+}
+
+export const MAX_FIELD_KEY_LENGTH = 64;
+const CARD_CONFIG_KEYS: readonly string[] = ["metric", "splitBy", "period", "view", "fieldKey"];
+
 export function isValidCardConfig(value: unknown): value is CardConfig {
   if (typeof value !== "object" || value === null) return false;
+  if (!Object.keys(value).every((key) => CARD_CONFIG_KEYS.includes(key))) return false;
   const { metric, splitBy, period, view, fieldKey } = value as Record<string, unknown>;
   if (!includes(CARD_METRICS, metric) || !includes(CARD_SPLITS, splitBy)) return false;
   if (!includes(CARD_PERIODS, period) || !includes(CARD_VIEWS, view)) return false;
   if (splitBy === "custom_field") {
-    if (typeof fieldKey !== "string" || fieldKey === "") return false;
+    if (typeof fieldKey !== "string" || fieldKey.trim() === "" || fieldKey.length > MAX_FIELD_KEY_LENGTH) return false;
   } else if (fieldKey !== undefined) {
     return false;
   }
@@ -233,7 +249,7 @@ export function isValidCardConfig(value: unknown): value is CardConfig {
 
 // ── Modelos por ramo e papel ────────────────────────────────────────────────
 
-export const TEMPLATE_SEGMENTS = ["imobiliaria", "clinica", "hotelaria", "servicos", "loja"] as const;
+export const TEMPLATE_SEGMENTS = ["imobiliaria", "clinica", "hotelaria", "servicos", "loja", "educacao"] as const;
 export const TEMPLATE_ROLES = ["gestor", "atendente"] as const;
 export const REPORT_PAGE_KEYS = ["overview", "team", "service", "sources", "units"] as const;
 
@@ -253,7 +269,7 @@ export interface LayoutTemplate {
 
 /** Ramo do cadastro (`onboardingTemplates.SegmentKey`) para o modelo. Hotelaria ainda não é ramo do cadastro. */
 export function templateSegmentFor(segment: string | null | undefined): TemplateSegment {
-  if (segment === "imobiliaria" || segment === "hotelaria") return segment;
+  if (segment === "imobiliaria" || segment === "hotelaria" || segment === "educacao") return segment;
   if (segment === "saude" || segment === "clinica") return "clinica";
   if (segment === "ecommerce" || segment === "loja") return "loja";
   return "servicos";
@@ -294,6 +310,7 @@ const OVERVIEW: Record<TemplateSegment, TemplateItem[]> = {
   ),
   servicos: overview("by_custom_field", "sales_by_member", "waiting_time", "loss_reasons", "funnel_now"),
   loja: overview("leads_by_source", "peak_hours", "sales_by_member", "waiting_time", "loss_reasons"),
+  educacao: overview("by_custom_field", "leads_by_source", "sales_by_member", "waiting_time", "loss_reasons", "funnel_now"),
 };
 
 const TEAM_PAGE: TemplateItem[] = [
@@ -331,7 +348,7 @@ const MANAGER_PANEL: TemplateItem[] = [
   item("team_received_closed"),
 ];
 const SELF_PANEL: TemplateItem[] = [
-  item("day_summary"),
+  item("my_day_summary"),
   item("my_waiting"),
   item("my_also_pending"),
   item("my_leads_by_stage"),
