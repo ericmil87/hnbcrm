@@ -221,6 +221,7 @@ export function LeadOwnerStageBlock({ leadId, organizationId, lead }: LeadOwnerS
         <CloseReasonModal
           open
           onClose={() => setPendingClose(null)}
+          organizationId={organizationId}
           leadId={leadId}
           stageId={pendingClose.stageId}
           isWon={pendingClose.isWon}

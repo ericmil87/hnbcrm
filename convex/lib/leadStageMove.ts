@@ -22,10 +22,12 @@
  * original fica e nenhum `lead.won` é reemitido. Ganho → Perdido é um
  * fechamento novo (emite `lead.lost`). Mover para a MESMA etapa é no-op.
  */
+import { ConvexError } from "convex/values";
 import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
+import { isLostReasonKey } from "./lostReasons";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove, type MemberClosure } from "./metricsHooks";
 
@@ -156,7 +158,7 @@ export type MoveLeadToStageArgs = {
   actor: StageMoveActor;
   closedReason?: string;
   finalValue?: number;
-  /** T16 — gravados se vierem (só em perda), sem semântica ainda. */
+  /** Gravados se vierem, só em perda. A chave é do catálogo `lib/lostReasons` (fora dele = recusa). */
   lossReasonKey?: string;
   lostFromStageId?: Id<"stages">;
   /**
@@ -203,6 +205,9 @@ export async function moveLeadToStageCore(
   if (args.extraPatch && ("stageId" in args.extraPatch || "boardId" in args.extraPatch)) {
     throw new Error("extraPatch não pode trocar etapa/funil — use newStageId/targetBoardId");
   }
+  if (args.lossReasonKey !== undefined && !isLostReasonKey(args.lossReasonKey)) {
+    throw new ConvexError("Motivo de perda desconhecido");
+  }
 
   const boardChanged = targetBoardId !== lead.boardId;
   if (boardChanged) {
@@ -222,6 +227,7 @@ export async function moveLeadToStageCore(
       if (args.closedReason) inPlace.closedReason = args.closedReason;
       if (args.finalValue !== undefined) inPlace.value = args.finalValue;
     }
+    if (closedTypeOfStage(newStage) === "lost" && args.lossReasonKey) inPlace.lossReasonKey = args.lossReasonKey;
     if (Object.keys(inPlace).length > 0) {
       await ctx.db.patch(lead._id, { ...inPlace, updatedAt: now });
     }

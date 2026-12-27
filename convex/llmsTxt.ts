@@ -695,7 +695,7 @@ Delete a lead.
 #### POST /api/v1/leads/move-stage
 Move lead to a different pipeline stage (the stage must belong to the lead's board). Moving into a won/lost stage closes the lead (\`closedAt\`/\`closedType\`) and fires \`lead.won\`/\`lead.lost\` once; moving back to an open stage reopens it (close fields cleared). Recorded with actorType \`api\`.
 
-**Body:** leadId (required), stageId (required), closedReason (optional — recommended for lost; sanitized, max 200 chars), finalValue (optional number — overwrites the lead value when closing)
+**Body:** leadId (required), stageId (required), closedReason (optional — recommended for lost; sanitized, max 200 chars), finalValue (optional number — overwrites the lead value when closing), lossReasonKey (optional, stored only on lost stages; one of price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other — anything else = 400)
 
 **Response:** \`{ success: true }\`
 

@@ -286,7 +286,8 @@ const OPENAPI_BASE = `{
                   "leadId": { "type": "string", "description": "ID do lead" },
                   "stageId": { "type": "string", "description": "ID do estágio de destino" },
                   "closedReason": { "type": "string", "maxLength": 200, "description": "Motivo do fechamento (recomendado em perda). Saneado: URL, telefone e documentos são removidos." },
-                  "finalValue": { "type": "number", "minimum": 0, "description": "Valor final ao fechar (sobrescreve o valor do lead)" }
+                  "finalValue": { "type": "number", "minimum": 0, "description": "Valor final ao fechar (sobrescreve o valor do lead)" },
+                  "lossReasonKey": { "type": "string", "enum": ["price", "no_response", "chose_competitor", "timing", "not_qualified", "financing_denied", "no_matching_option", "insurance_not_accepted", "no_available_slot", "no_vacancy", "plans_changed", "shipping", "out_of_stock", "payment_method", "schedule_mismatch", "missing_feature", "out_of_area", "other"], "description": "Chave do motivo de perda (opcional; só grava em etapa de perda). Valor fora da lista = 400." }
                 }
               }
             }

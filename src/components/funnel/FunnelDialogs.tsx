@@ -305,6 +305,7 @@ export function FunnelDialogs({
         <CloseReasonModal
           open
           onClose={onClearPendingClose}
+          organizationId={organizationId}
           leadId={pendingClose.leadId}
           stageId={pendingClose.stageId}
           isWon={pendingClose.isWon}
