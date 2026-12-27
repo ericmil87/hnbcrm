@@ -75,17 +75,19 @@ const DUR =
   "0?[1-4][ \\t]*(?:h|hs|hrs)(?:[ \\t]*[0-5]\\d)?\\b(?![ \\t]*(?:da|de|a)[ \\t]+(?:tarde|manha|noite|madrugada)\\b)(?![ \\t]*(?:as|a|ate|-|–)[ \\t]*\\d)";
 const MIN_NUM = "(\\d{1,3})[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*";
 /** Entre o verbo de duração e o número: "dura EM MÉDIA 1h", "leva de 45 a 1h" ("até" fica fora: "dura até 1h" já é limite). */
-const DUR_FILLER = "(?:(?:de|em media|cerca de|aproximadamente|mais ou menos|uns|umas|entre)[ \\t]+){0,2}";
+const DUR_FILLER = "(?:(?:de|em media|cerca de|aproximadamente|mais ou menos|uns|umas)[ \\t]+){0,2}";
 const DURATION_RES: RegExp[] = [
   // "de 45 min a 1 h", "entre 45 min e 1h"
   new RegExp(`(?<=\\b\\d{1,3}[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*(?:a|ate)[ \\t]+)${DUR}`, "g"),
-  new RegExp(`(?<=\\bentre[ \\t]+\\d{1,3}[ \\t]*(?:min|mins|minutos?)?\\.?[ \\t]*e[ \\t]+)${DUR}`, "g"),
+  new RegExp(`(?<=\\bentre[ \\t]+\\d{1,3}[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*e[ \\t]+)${DUR}`, "g"),
+  // "dura entre 1h e 1h30" ("tenho vaga entre 2 e 4h" é horário)
+  new RegExp(`(?<=\\b(?:dura|duram|durar|leva|levam)[ \\t]+)entre[ \\t]+\\d{1,2}[ \\t]*(?:h|hs|hrs)?(?:[ \\t]*\\d{2})?[ \\t]+e[ \\t]+${DUR}`, "g"),
   // "dura 1h", "leva cerca de 1h30", "duração: 1h", "dura de 1 a 2h"
   new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*:?[ \\t]*${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|-|–)[ \\t]*)?${DUR}`, "g"),
   // "1h de duração", "12 h de antecedência" (aqui a palavra prova: qualquer número)
   /\b\d{1,2}[ \t]*(?:h|hs|hrs)(?:[ \t]*\d{2})?(?=[ \t]+de[ \t]+(?:duracao|antecedencia)\b)/g,
 ];
-/** "45 min–1 h", "60 min (1h)", "45 min ou 1h": sem preposição que prove, só vale duração parecida (do próprio número até menos do dobro). */
+/** "60 min (1h)", "45 min–1 h", "45 min ou 1h": sem preposição que prove, só o MESMO tempo ou 1h/1h30 depois de menos minutos ("90 min - 2h" é lista). */
 const DURATION_PAIR = new RegExp(`\\b${MIN_NUM}(?:ou[ \\t]+|[-–/(][ \\t]*)(${DUR})`, "g");
 /**
  * Frase INTEIRA que só descreve o serviço: "A sessão é de 1h.", "Sessão de 1h, R$ 150.", "Temos massagem de 1h por R$ 150". Molde fechado: qualquer
@@ -107,7 +109,7 @@ function maskDurations(n: string): string {
   out = out.replace(DURATION_PAIR, (m, min: string, dur: string) => {
     const [h, extra] = dur.split(/h(?:rs|s)?/);
     const total = Number(h) * 60 + (Number(extra) || 0);
-    return total >= Number(min) && total < Number(min) * 2 ? m.slice(0, m.length - dur.length) + blankOf(dur) : m;
+    return total === Number(min) || (Number(h) === 1 && total > Number(min) && total < Number(min) * 2) ? m.slice(0, m.length - dur.length) + blankOf(dur) : m;
   });
   // Mesmo comprimento sempre: as frases voltam ao lugar com os separadores originais (o ponto de "R$ 1.500" não termina frase).
   return out.replace(/(?:[^.!?;\n]|\.(?=\d))+/g, (sentence) => {
@@ -247,13 +249,10 @@ function pushDays(n: string, out: Tok[]): void {
   }
 }
 
-/** Fim de frase. O ponto de "Dra. Helena" (título) não termina frase. */
-const SENTENCE_END = /(?:(?<!\b(?:dr|dra|sr|sra|prof|profa))\.|[!?;\n])[.!?;\n]*/gi;
-
 /** Frases = trechos entre sequências de `.`, `!`, `?`, `;` e quebras de linha (mesma segmentação de `splitSentences`). */
 function breaks(n: string): number[] {
   const out: number[] = [];
-  for (const m of n.matchAll(SENTENCE_END)) out.push(m.index ?? 0);
+  for (const m of n.matchAll(/[.!?;\n]+/g)) out.push(m.index ?? 0);
   return out;
 }
 
@@ -261,7 +260,7 @@ function breaks(n: string): number[] {
 export function splitSentences(text: string): Array<{ raw: string; term: string }> {
   const out: Array<{ raw: string; term: string }> = [];
   let last = 0;
-  for (const m of text.matchAll(SENTENCE_END)) {
+  for (const m of text.matchAll(/[.!?;\n]+/g)) {
     out.push({ raw: text.slice(last, m.index ?? 0), term: m[0] });
     last = (m.index ?? 0) + m[0].length;
   }

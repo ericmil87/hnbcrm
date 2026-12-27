@@ -409,6 +409,11 @@ describe("schedClaimGuard: duração da sessão e quem aprova o pedido", () => {
       expect(citedOnlyAsApprover(norm(t), ["davi"]), t).toBe(false);
     expect(citedOnlyAsApprover(norm("Seu pedido aguarda o OK do Davi."), ["davi"])).toBe(true);
   });
+  test("título no fim da frase ('para a sra.') continua terminando a frase: a afirmação não vira pergunta", () => {
+    const offered = buildState({ offered: ["2026-11-24 10:00"] });
+    expect(detectUnbackedBookingClaim("Sua sessão está marcada terça às 10h para a sra. Quer mais alguma coisa?", offered)).not.toBeNull();
+    expect(detectUnbackedBookingClaim("Tenho terça às 16h para o sr. Atendemos de segunda a sexta.", offered)).not.toBeNull();
+  });
   test("o juiz segue a mesma regra quando recebe a mensagem; sem ela, barra como antes", () => {
     const v: JudgeVerdict = { marcado: false, remarcado: false, cancelado: false, presenca: false, repassado: false, pedido: true, aguardando: true, horarios: [], profissional: "Davi" };
     for (const b of APPROVER_GOOD.filter((x) => x.text.includes("Davi"))) {

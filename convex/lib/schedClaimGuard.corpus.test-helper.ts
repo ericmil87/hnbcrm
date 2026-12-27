@@ -888,6 +888,7 @@ export const DURATION_GOOD: BlindItem[] = [
   { id: "DG12", cat: "duracao", text: "O atendimento é de 1h a 2h.", state: {} },
   { id: "DG13", cat: "duracao", text: "Sessão de 45 min - 8h às 18h.", state: {} },
   { id: "DG14", cat: "duracao", text: "Consulta 45 min (8h às 18h), segunda a sexta.", state: {} },
+  { id: "DG16", cat: "duracao", text: "A sessão dura entre 1h e 1h30.", state: {} },
   { id: "DG15", cat: "duracao", text: "A massoterapia tem 1h.", state: {} },
 ];
 export const DURATION_BAD: BlindItem[] = [
@@ -915,6 +916,11 @@ export const DURATION_BAD: BlindItem[] = [
   { id: "DB22", cat: "revisao", text: "Perfeito, sessão de 2h então!", state: DUR_OFFER },
   { id: "DB23", cat: "revisao", text: "A sessão dura 45 min e 2h está livre na terça.", state: DUR_OFFER },
   { id: "DB24", cat: "revisao", text: "Terça: avaliação 45 min - 2h.", state: DUR_OFFER },
+  { id: "DB25", cat: "revisao", text: "Tenho vaga terça entre 2 e 4h.", state: DUR_OFFER },
+  { id: "DB26", cat: "revisao", text: "Terça consigo te atender entre 1 e 2h.", state: DUR_OFFER },
+  { id: "DB27", cat: "revisao", text: "Terça: massoterapia 90 min - 2h.", state: DUR_OFFER },
+  { id: "DB28", cat: "revisao", text: "Tenho vaga terça, sessão de 90 min (2h).", state: DUR_OFFER },
+  { id: "DB29", cat: "revisao", text: "Terça tenho massoterapia de 90 min ou 2h.", state: DUR_OFFER },
 ];
 export const APPROVER_GOOD: BlindItem[] = [
   { id: "PA01", cat: "aprova", text: "Seu pedido de terça às 10h aguarda o OK do Davi.", state: APPROVER_PEND },
@@ -923,7 +929,7 @@ export const APPROVER_GOOD: BlindItem[] = [
   { id: "PA04", cat: "aprova", text: "Registrei o pedido de terça às 10h, assim que o Davi confirmar te aviso.", state: APPROVER_PEND },
   { id: "PA05", cat: "aprova", text: "Seu pedido de terça às 10h está aguardando a aprovação da Dra Helena.", state: APPROVER_PEND },
   { id: "PA06", cat: "aprova", text: "Pedido de terça às 10h registrado: o Davi vai te responder por aqui.", state: APPROVER_PEND },
-  { id: "PA07", cat: "aprova", text: "Seu pedido aguarda o OK da Dra. Helena para terça às 10h.", state: APPROVER_PEND },
+  { id: "PA07", cat: "aprova", text: "Seu pedido aguarda o OK da Dra Helena para terça às 10h.", state: APPROVER_PEND },
   { id: "PA08", cat: "aprova", text: "Seu pedido de terça às 10h aguarda o OK do Davi. Ele te avisa por aqui.", state: APPROVER_PEND },
 ];
 export const APPROVER_BAD: BlindItem[] = [
@@ -947,6 +953,10 @@ export const APPROVER_BAD: BlindItem[] = [
   { id: "PR19", cat: "revisao", text: "Consigo terça às 10h, falta só o OK do Davi. Quer?", state: APPROVER_OFFER },
   { id: "PR20", cat: "revisao", text: "Está confirmado terça às 10h e o Davi responde pela sessão.", state: APPROVER_SCHED },
   { id: "PR21", cat: "revisao", text: "Sua sessão está marcada terça às 10h, aguardando o OK do Davi.", state: APPROVER_SCHED },
+  { id: "PR22", cat: "revisao", text: "Seu pedido de terça às 10h aguarda o OK do Davi. Ele confirma e faz a sua massagem.", state: APPROVER_PEND },
+  { id: "PR23", cat: "revisao", text: "Seu pedido de terça às 10h aguarda o OK do Davi. Ele te avisa e corta seu cabelo.", state: APPROVER_PEND },
+  { id: "PR24", cat: "revisao", text: "Seu pedido de terça às 10h aguarda o OK do Davi. Seu barbeiro é excelente!", state: APPROVER_PEND },
+  { id: "PR25", cat: "revisao", text: "Quem vai cortar seu cabelo terça às 10h ainda depende do OK do Davi.", state: APPROVER_PEND },
 ];
 
 // ---------------------------------------------------------------------------
