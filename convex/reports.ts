@@ -18,6 +18,6 @@ export const getAccess = query({
   }),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
-    return await resolveReportsAccess(ctx, { organizationId: args.organizationId, actorMemberId: member._id });
+    return await resolveReportsAccess(ctx, { organizationId: args.organizationId, actorMemberId: member._id, member });
   },
 });

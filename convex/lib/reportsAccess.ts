@@ -3,7 +3,7 @@
  * A regra de QUEM vê é `teamReportAccess` (`lib/teamCredit.ts`). Ver docs/architecture/dashboard.md.
  */
 import { ConvexError } from "convex/values";
-import type { Id } from "../_generated/dataModel";
+import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
 import { checkModule, resolveEntitlements } from "./entitlements";
@@ -38,23 +38,28 @@ export function reportsV2Enabled(organizationId: string): boolean {
 }
 
 /**
- * Lê no máximo a conta e o membro; sem relógio (serve a query). Quem chama já autenticou o ator: este
+ * Com o interruptor desligado não lê a conta (nem o membro, se quem chama já o trouxe de `requireAuth`).
+ * Ligado, lê no máximo a conta e o membro; sem relógio (serve a query). Quem chama já autenticou o ator: este
  * resolvedor só confere que o membro é da organização.
  */
 export async function resolveReportsAccess(
   ctx: { db: QueryCtx["db"] },
-  args: { organizationId: Id<"organizations">; actorMemberId: Id<"teamMembers"> }
+  args: { organizationId: Id<"organizations">; actorMemberId: Id<"teamMembers">; member?: Doc<"teamMembers"> }
 ): Promise<ReportsAccessInfo> {
-  const [org, member] = await Promise.all([ctx.db.get(args.organizationId), ctx.db.get(args.actorMemberId)]);
-  if (!org) throw new ConvexError("Organização não encontrada");
-  if (!member || member.organizationId !== org._id) {
+  const enabled = reportsV2Enabled(args.organizationId);
+  const [org, member] = await Promise.all([
+    enabled ? ctx.db.get(args.organizationId) : null,
+    args.member?._id === args.actorMemberId ? args.member : ctx.db.get(args.actorMemberId),
+  ]);
+  if (enabled && !org) throw new ConvexError("Organização não encontrada");
+  if (!member || member.organizationId !== args.organizationId) {
     throw new ConvexError("Membro não encontrado nesta organização");
   }
-  const enabled = reportsV2Enabled(org._id);
   const access = teamReportAccess(member);
   const base = { enabled, access, canSeeTeam: access === "team", memberId: member._id };
 
-  if (!enabled || isMembershipRevoked(member)) return { ...base, reports: "hidden" };
+  // `!org` = desligado (ligado sem conta já lançou acima).
+  if (!org || isMembershipRevoked(member)) return { ...base, reports: "hidden" };
   if (modulesOf(org).central) return { ...base, reports: "on" };
   if (!hasPermission(resolvePermissions(member.role, member.permissions), "settings", "manage")) {
     return { ...base, reports: "hidden" };

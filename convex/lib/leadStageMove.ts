@@ -90,7 +90,7 @@ function supersededLossReason(
   if (opts.lossReasonKey === undefined) {
     return opts.closedReason && opts.closedReason !== lead?.closedReason ? { lossReasonKey: undefined } : {};
   }
-  const replaced = !!lead?.lossReasonKey && lead.lossReasonKey !== opts.lossReasonKey;
+  const replaced = lead?.lossReasonKey !== opts.lossReasonKey;
   return replaced && !opts.closedReason ? { closedReason: undefined } : {};
 }
 

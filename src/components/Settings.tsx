@@ -11,6 +11,7 @@ import { SearchInput } from "@/components/ui/SearchInput";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SettingsNavView } from "@/components/settings/SettingsNavView";
 import { DEFAULT_SETTINGS_PANEL_ID, SETTINGS_PANELS, VOCABULARY_PANEL_ID } from "@/components/settings/registry";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePageTitle } from "@/hooks/usePageTitle";
@@ -85,7 +86,7 @@ export function Settings() {
   const catalogReleased = releases?.catalog === true;
 
   // Interruptor dos relatórios novos: só quem pode gerenciar pergunta (é quem veria "Palavras do seu negócio").
-  const reportsAccess = useQuery(api.reports.getAccess, organizationId && can("settings", "manage") ? { organizationId } : "skip");
+  const reportsAccess = useReportsAccess(can("settings", "manage") ? organizationId : null);
   const reportsEnabled = reportsAccess?.enabled === true;
 
   const ctx = useMemo(
