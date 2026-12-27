@@ -66,6 +66,20 @@ export async function setOrgModulesCore(
       );
     }
   }
+  // Relatórios (`central`): mesmo recorte do Agendamento (só desligado → ligado; desligar nunca recusa;
+  // legacy passa). O uso do módulo já ligado não reconfere o plano (`lib/reportsAccess.ts`).
+  if (modules.central === true && !before.central) {
+    const entitlements = resolveEntitlements(org, Date.now());
+    const check = checkModule(entitlements, "central");
+    if (!check.ok) {
+      // "Renove" só quando o plano da conta já inclui o módulo; nos demais casos o que falta é plano.
+      const stopped = (entitlements.status === "read_only" || entitlements.status === "canceled")
+        && entitlements.plan !== null && PLANS[entitlements.plan].modules.includes("central");
+      throw new ConvexError(
+        stopped ? `Sua conta está em modo leitura: renove o plano para ligar o ${MODULE_LABELS.central}.` : check.message,
+      );
+    }
+  }
   // Carteira por responsável: muda QUEM vê os dados dos clientes. Ligar exige conta com e-mail
   // e o mesmo gate de plano de Setores (só na transição desligado → ligado; desligar nunca recusa).
   // Quem liga ou desliga não pode ser alguém que a carteira restringe: um `agent` com
