@@ -1,0 +1,425 @@
+/**
+ * Foto da equipe: classificação e contas PURAS (sem `ctx`) da linha da equipe, da ficha e das listas.
+ *
+ * Regra que segura tudo: `classifyTeam` decide UMA vez de quem é cada lead/conversa/tarefa e em que baldes
+ * entra; `buildTeamSnapshot`/`buildMemberRow` contam essas entradas e `bucketEntries` as lista. Por isso o número
+ * do cartão é o tamanho da lista. Não recalcule nenhum balde fora daqui. Ver docs/architecture/dashboard.md.
+ *
+ * Definições ("aberto" = não arquivado, sem `closedAt`, fora de etapa final e de contato fora do comercial):
+ *  - prazo da etapa: `stages.attentionAfterDays`, com `STALLED_LEAD_DAYS` (7) de padrão;
+ *  - parado: na MESMA ETAPA há mais que o prazo (`METRIC_GLOSSARY.stalled`);
+ *  - sem contato: a regra do funil (`lib/noContactLeads.ts`) com o prazo da etapa. Contato é de pessoa ou IA;
+ *    lead sem mensagem nenhuma não entra;
+ *  - esperando: conversa 1 a 1 não arquivada com `awaitingReplySince` nas últimas 48 h, creditada à pessoa do
+ *    LEAD (mesmo já fechado; arquivado não). Mais antigas que 48 h ficam em `olderThanWindow`, à parte;
+ *  - tarefa atrasada: `pending`/`in_progress` com prazo vencido, pelo responsável principal (`assignedTo`).
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import { isMembershipRevoked } from "./auth";
+import { isOffBusiness } from "./contactRelation";
+import { currencyKey } from "./memberMetrics";
+import { STALLED_LEAD_DAYS, WAITING_REPLY_WINDOW_HOURS } from "./metricsCatalog";
+import { DAY_MS, HOUR_MS, NOW_MAX, NOW_MIN, classifyNoContact, stageAttentionDays } from "./noContactLeads";
+import { creditedMember, type ChannelOwners } from "./teamCredit";
+
+const MINUTE_MS = 60_000;
+const WAITING_WINDOW_MS = WAITING_REPLY_WINDOW_HOURS * HOUR_MS;
+/** "Esperando há mais de 2 h": início da última faixa da régua. */
+export const WAITING_LATE_MS = 2 * HOUR_MS;
+/** Abaixo disto a mediana permitiria deduzir o número de um colega. */
+export const MIN_PEOPLE_FOR_MEDIAN = 3;
+
+/** `now` das consultas: vem do cliente, inteiro, minuto cheio, em faixa plausível (a query não lê o relógio). */
+export const SNAPSHOT_NOW_INVALID = "Horário de referência inválido: envie o horário atual arredondado para o minuto.";
+export function isValidSnapshotNow(now: number): boolean {
+  return Number.isInteger(now) && now % MINUTE_MS === 0 && now > NOW_MIN && now < NOW_MAX;
+}
+export function waitingWindowStart(now: number): number {
+  return now - WAITING_WINDOW_MS;
+}
+
+/**
+ * Recebido sem a primeira mensagem da pessoa. ÚNICO lugar da decisão. Por ora sempre `false`: o item A2 cria
+ * `leads.pendingAssignmentId` e liga aqui (o balde já existe no retorno das consultas e nas listas).
+ */
+export function hasPendingFirstReply(_lead: Doc<"leads">): boolean {
+  return false;
+}
+
+// ── Entrada e chaves ────────────────────────────────────────────────────────
+
+/** Id da pessoa ou: "shared" (número compartilhado), "none" (sem responsável), "ai" (com a IA, sem pessoa). */
+export type SnapshotKey = Id<"teamMembers"> | "shared" | "none" | "ai";
+export const SPECIAL_KEYS = ["none", "shared", "ai"] as const;
+type SpecialKey = (typeof SPECIAL_KEYS)[number];
+const isSpecialKey = (key: string): key is SpecialKey => (SPECIAL_KEYS as readonly string[]).includes(key);
+
+export type SnapshotMember = Pick<Doc<"teamMembers">, "_id" | "name" | "role" | "type" | "status" | "removedAt">;
+export type SnapshotStage = Pick<
+  Doc<"stages">,
+  "_id" | "boardId" | "name" | "color" | "order" | "isClosedWon" | "isClosedLost" | "attentionAfterDays"
+>;
+type WaitingConversation = Pick<
+  Doc<"conversations">,
+  "_id" | "leadId" | "kind" | "archivedAt" | "contactRelation" | "awaitingReplySince"
+>;
+type SnapshotTask = Pick<Doc<"tasks">, "assignedTo" | "status" | "dueDate">;
+
+export type SnapshotInput = {
+  now: number;
+  /** Candidatos a "aberto"; o que não for aberto é descartado aqui. */
+  leads: readonly Doc<"leads">[];
+  conversations: readonly WaitingConversation[];
+  /** Leads das conversas esperando (inclusive fechados). Conversa sem lead aqui não entra. */
+  waitingLeads: ReadonlyMap<string, Doc<"leads">>;
+  tasks: readonly SnapshotTask[];
+  /** Responsáveis cuja leitura de tarefas bateu no teto ("none" = tarefas sem responsável). */
+  cappedTaskOwners: ReadonlySet<Id<"teamMembers"> | "none">;
+  members: readonly SnapshotMember[];
+  channelOwners: ChannelOwners;
+  stages: ReadonlyMap<string, SnapshotStage>;
+  offBusinessContactIds: ReadonlySet<string>;
+};
+
+/** A chave de crédito da foto: `creditedMember`, separando de "none" o lead que está com a IA. */
+export function snapshotKey(
+  lead: Pick<Doc<"leads">, "assignedTo" | "channelConfigId">,
+  input: Pick<SnapshotInput, "members" | "channelOwners">,
+): SnapshotKey {
+  const key = creditedMember(lead, input.channelOwners, input.members);
+  return key === "none" && isAi(lead.assignedTo, input.members) ? "ai" : key;
+}
+function isAi(id: Id<"teamMembers"> | undefined, members: readonly SnapshotMember[]): boolean {
+  return id !== undefined && members.find((m) => m._id === id)?.type === "ai";
+}
+
+// ── Classificação ───────────────────────────────────────────────────────────
+
+type OpenEntry = {
+  key: SnapshotKey;
+  lead: Doc<"leads">;
+  withAi: boolean;
+  viaNumber: boolean;
+  /** Desde quando está parado / sem contato; `null` = não está. */
+  stalledSince: number | null;
+  noContactSince: number | null;
+  noFirstReply: boolean;
+};
+type WaitEntry = {
+  key: SnapshotKey;
+  lead: Doc<"leads">;
+  conversationId: Id<"conversations">;
+  since: number;
+  /** Fora da janela de 48 h: nunca entra em "esperando". */
+  old: boolean;
+};
+export type ClassifiedTeam = {
+  now: number;
+  open: OpenEntry[];
+  waits: WaitEntry[];
+  overdue: SnapshotKey[];
+  cappedTaskKeys: Set<SnapshotKey>;
+};
+
+function classifyOpenLead(lead: Doc<"leads">, input: SnapshotInput): OpenEntry | null {
+  if (lead.archivedAt !== undefined || lead.closedAt !== undefined) return null;
+  const stage = input.stages.get(lead.stageId);
+  // Legado: etapa final sem o carimbo `closedAt`.
+  if (stage && (stage.isClosedWon || stage.isClosedLost)) return null;
+  if (lead.contactId && input.offBusinessContactIds.has(lead.contactId)) return null;
+
+  const days = (stage && stageAttentionDays(stage)) ?? STALLED_LEAD_DAYS;
+  const cutoff = input.now - days * DAY_MS;
+  // Sem `stageEnteredAt` (legado): toda mudança de etapa mexe em `lastActivityAt`, então a entrada não é depois dela.
+  const inStageSince = lead.stageEnteredAt ?? lead.lastActivityAt;
+  const lastContact = lead.lastTeamContactAt ?? lead.lastCustomerMessageAt;
+  const noContact = lastContact !== undefined && lastContact < cutoff ? classifyNoContact(lead) : null;
+  const key = snapshotKey(lead, input);
+  return {
+    key,
+    lead,
+    withAi: isAi(lead.assignedTo, input.members),
+    viaNumber: !isSpecialKey(key) && lead.assignedTo !== key,
+    stalledSince: inStageSince < cutoff ? inStageSince : null,
+    noContactSince: noContact ? noContact.sinceAt : null,
+    noFirstReply: hasPendingFirstReply(lead),
+  };
+}
+
+export function classifyTeam(input: SnapshotInput): ClassifiedTeam {
+  const open = input.leads.flatMap((lead) => classifyOpenLead(lead, input) ?? []);
+
+  const waits: WaitEntry[] = [];
+  for (const c of input.conversations) {
+    if (c.awaitingReplySince === undefined || c.archivedAt !== undefined || c.kind === "group") continue;
+    if (isOffBusiness(c.contactRelation)) continue;
+    const lead = c.leadId && input.waitingLeads.get(c.leadId);
+    if (!lead || lead.archivedAt !== undefined) continue;
+    waits.push({
+      key: snapshotKey(lead, input),
+      lead,
+      conversationId: c._id,
+      since: c.awaitingReplySince,
+      old: c.awaitingReplySince < waitingWindowStart(input.now),
+    });
+  }
+
+  const types = new Map(input.members.map((m) => [m._id, m.type]));
+  const taskKey = (owner: Id<"teamMembers"> | undefined): SnapshotKey => {
+    const type = owner && types.get(owner);
+    return !owner || !type ? "none" : type === "ai" ? "ai" : owner;
+  };
+  const overdue = input.tasks
+    .filter((t) => (t.status === "pending" || t.status === "in_progress") && t.dueDate !== undefined && t.dueDate < input.now)
+    .map((t) => taskKey(t.assignedTo));
+  const cappedTaskKeys = new Set([...input.cappedTaskOwners].map((o) => taskKey(o === "none" ? undefined : o)));
+  return { now: input.now, open, waits, overdue, cappedTaskKeys };
+}
+
+// ── Contas ──────────────────────────────────────────────────────────────────
+
+export type SnapshotCounts = {
+  /** Em atendimento (leads abertos). */
+  open: number;
+  /** Dos abertos: com a IA como responsável / creditados pelo dono do número, não por atribuição. */
+  withAi: number;
+  viaNumber: number;
+  /** Uma entrada por moeda; nunca some as entradas. */
+  openValue: { currency: string; total: number }[];
+  byStage: { stageId: Id<"stages">; count: number }[];
+  stalled: number;
+  noContact: number;
+  noFirstReply: number;
+  waiting: {
+    /** Só as das últimas 48 h; é a soma das quatro faixas e o tamanho de `since`. */
+    count: number;
+    under5min: number;
+    under30min: number;
+    under2h: number;
+    over2h: number;
+    /** Início de cada espera, da mais longa para a mais curta (pontos da régua). */
+    since: number[];
+    longestSince: number | null;
+    /** Esperas com mais de 48 h, fora de `count`. */
+    olderThanWindow: number;
+  };
+  overdueTasks: number;
+  /** A leitura de tarefas bateu no teto: mostre "N+". */
+  overdueTasksTruncated: boolean;
+};
+
+function countEntries(team: ClassifiedTeam, mine: (key: SnapshotKey) => boolean): SnapshotCounts {
+  const open = team.open.filter((e) => mine(e.key));
+  const value = new Map<string, number>();
+  const stages = new Map<Id<"stages">, number>();
+  for (const { lead } of open) {
+    stages.set(lead.stageId, (stages.get(lead.stageId) ?? 0) + 1);
+    if (!Number.isFinite(lead.value) || lead.value === 0) continue;
+    const currency = currencyKey(lead.currency);
+    value.set(currency, (value.get(currency) ?? 0) + lead.value);
+  }
+  const waits = team.waits.filter((e) => mine(e.key));
+  const since = waits.filter((e) => !e.old).map((e) => e.since).sort((a, b) => a - b);
+  const waitedBetween = (min: number, max: number) =>
+    since.filter((s) => team.now - s >= min && team.now - s < max).length;
+  return {
+    open: open.length,
+    withAi: open.filter((e) => e.withAi).length,
+    viaNumber: open.filter((e) => e.viaNumber).length,
+    openValue: [...value]
+      .map(([currency, total]) => ({ currency, total: Math.round(total * 100) / 100 }))
+      .sort((a, b) => b.total - a.total || (a.currency < b.currency ? -1 : 1)),
+    byStage: [...stages].map(([stageId, count]) => ({ stageId, count })).sort((a, b) => b.count - a.count || (a.stageId < b.stageId ? -1 : 1)),
+    stalled: open.filter((e) => e.stalledSince !== null).length,
+    noContact: open.filter((e) => e.noContactSince !== null).length,
+    noFirstReply: open.filter((e) => e.noFirstReply).length,
+    waiting: {
+      count: since.length,
+      // `now` é arredondado para baixo: uma espera de segundos atrás pode estar "no futuro".
+      under5min: waitedBetween(-Infinity, 5 * MINUTE_MS),
+      under30min: waitedBetween(5 * MINUTE_MS, 30 * MINUTE_MS),
+      under2h: waitedBetween(30 * MINUTE_MS, WAITING_LATE_MS),
+      over2h: waitedBetween(WAITING_LATE_MS, Infinity),
+      since,
+      longestSince: since[0] ?? null,
+      olderThanWindow: waits.length - since.length,
+    },
+    overdueTasks: team.overdue.filter(mine).length,
+    overdueTasksTruncated: [...team.cappedTaskKeys].some(mine),
+  };
+}
+
+export type SnapshotRow = SnapshotCounts & {
+  key: SnapshotKey;
+  /** "removed" = saiu da equipe: os leads precisam de novo responsável. */
+  kind: "person" | "removed" | SpecialKey;
+  memberId: Id<"teamMembers"> | null;
+  name: string | null;
+  role: SnapshotMember["role"] | null;
+};
+
+/** A linha de uma chave: a mesma conta na equipe e na ficha. */
+export function buildMemberRow(team: ClassifiedTeam, key: SnapshotKey, members: readonly SnapshotMember[]): SnapshotRow {
+  const counts = countEntries(team, (k) => k === key);
+  if (isSpecialKey(key)) return { key, kind: key, memberId: null, name: null, role: null, ...counts };
+  const member = members.find((m) => m._id === key);
+  return {
+    key,
+    kind: member && !isMembershipRevoked(member) ? "person" : "removed",
+    memberId: key,
+    name: member?.name ?? null,
+    role: member?.role ?? null,
+    ...counts,
+  };
+}
+
+export type SnapshotMedian = {
+  people: number;
+  open: number;
+  stalled: number;
+  noContact: number;
+  noFirstReply: number;
+  waiting: number;
+  overdueTasks: number;
+};
+function median(values: number[]): number {
+  const s = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
+}
+
+export type TeamSnapshot = {
+  rows: SnapshotRow[];
+  /** Soma das linhas = estes números. */
+  totals: SnapshotCounts;
+  /** "Precisa de você": só as filas que dependem destes dados. */
+  needsYou: { unassigned: number; waitingOver2h: number; noFirstReply: number; stalled: number; overdueTasks: number };
+  /** Entre as linhas "person"; `null` com menos de `MIN_PEOPLE_FOR_MEDIAN`. */
+  median: SnapshotMedian | null;
+  /** Pessoas ativas na conta: a seção "Equipe" só faz sentido com 2 ou mais. */
+  activePeople: number;
+};
+
+const KIND_ORDER: Record<SnapshotRow["kind"], number> = { person: 0, removed: 1, none: 2, shared: 3, ai: 4 };
+const hasAnything = (r: SnapshotCounts) =>
+  r.open + r.waiting.count + r.waiting.olderThanWindow + r.overdueTasks > 0 || r.overdueTasksTruncated;
+
+export function buildTeamSnapshot(input: SnapshotInput): TeamSnapshot {
+  const team = classifyTeam(input);
+  const ownsNumber = new Set([...input.channelOwners.values()].flat());
+  const activePeople = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m));
+  // Atendente aparece sempre; gestor, só se atende (tem número) ou tem algo em seu nome.
+  const always = new Set<string>(
+    activePeople.filter((m) => (m.role !== "admin" && m.role !== "manager") || ownsNumber.has(m._id)).map((m) => m._id),
+  );
+  const keys: SnapshotKey[] = [...input.members.filter((m) => m.type === "human").map((m) => m._id), ...SPECIAL_KEYS];
+  const rows = keys
+    .map((key) => buildMemberRow(team, key, input.members))
+    .filter((r) => always.has(r.key) || hasAnything(r))
+    .sort(
+      (a, b) =>
+        KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+        (a.waiting.longestSince ?? Infinity) - (b.waiting.longestSince ?? Infinity) ||
+        b.open - a.open ||
+        (a.name ?? "").localeCompare(b.name ?? ""),
+    );
+  const totals = countEntries(team, () => true);
+  const people = rows.filter((r) => r.kind === "person");
+  const mid = (pick: (r: SnapshotRow) => number) => median(people.map(pick));
+  return {
+    rows,
+    totals,
+    needsYou: {
+      unassigned: rows.find((r) => r.kind === "none")?.open ?? 0,
+      waitingOver2h: totals.waiting.over2h,
+      noFirstReply: totals.noFirstReply,
+      stalled: totals.stalled,
+      overdueTasks: totals.overdueTasks,
+    },
+    median:
+      people.length < MIN_PEOPLE_FOR_MEDIAN
+        ? null
+        : {
+            people: people.length,
+            open: mid((r) => r.open),
+            stalled: mid((r) => r.stalled),
+            noContact: mid((r) => r.noContact),
+            noFirstReply: mid((r) => r.noFirstReply),
+            waiting: mid((r) => r.waiting.count),
+            overdueTasks: mid((r) => r.overdueTasks),
+          },
+    activePeople: activePeople.length,
+  };
+}
+
+// ── Listas ──────────────────────────────────────────────────────────────────
+
+export const SNAPSHOT_BUCKETS = [
+  "open",
+  "stage",
+  "stalled",
+  "no_contact",
+  "no_first_reply",
+  "waiting",
+  "waiting_over_2h",
+  "waiting_old",
+] as const;
+export type SnapshotBucket = (typeof SNAPSHOT_BUCKETS)[number];
+
+export type BucketEntry = {
+  lead: Doc<"leads">;
+  /** Só nos baldes de espera, que listam CONVERSAS (um lead pode ter duas). */
+  conversationId: Id<"conversations"> | null;
+  /** Esperando / parado / sem contato desde; nos demais, última atividade do lead. */
+  since: number;
+};
+
+/** As entradas de um balde, da mais antiga para a mais nova. `key: "all"` = a conta inteira. */
+export function bucketEntries(
+  team: ClassifiedTeam,
+  opts: { key: SnapshotKey | "all"; bucket: SnapshotBucket; stageId?: Id<"stages"> },
+): BucketEntry[] {
+  const mine = (e: { key: SnapshotKey }) => opts.key === "all" || e.key === opts.key;
+  const entries: BucketEntry[] = [];
+  if (opts.bucket === "waiting" || opts.bucket === "waiting_over_2h" || opts.bucket === "waiting_old") {
+    for (const e of team.waits) {
+      if (!mine(e) || e.old !== (opts.bucket === "waiting_old")) continue;
+      if (opts.bucket === "waiting_over_2h" && team.now - e.since < WAITING_LATE_MS) continue;
+      entries.push({ lead: e.lead, conversationId: e.conversationId, since: e.since });
+    }
+  } else {
+    for (const e of team.open) {
+      if (!mine(e)) continue;
+      let since: number | null = e.lead.lastActivityAt;
+      if (opts.bucket === "stalled") since = e.stalledSince;
+      else if (opts.bucket === "no_contact") since = e.noContactSince;
+      else if (opts.bucket === "no_first_reply" && !e.noFirstReply) since = null;
+      else if (opts.bucket === "stage" && e.lead.stageId !== opts.stageId) since = null;
+      if (since !== null) entries.push({ lead: e.lead, conversationId: null, since });
+    }
+  }
+  return entries.sort(compareEntries);
+}
+
+const entryId = (e: BucketEntry): string => e.conversationId ?? e.lead._id;
+function compareEntries(a: BucketEntry, b: BucketEntry): number {
+  return a.since - b.since || (entryId(a) < entryId(b) ? -1 : entryId(a) > entryId(b) ? 1 : 0);
+}
+
+/** Página por posição (instante + id), não por contagem: item que saiu do balde não desloca os seguintes. `null` = cursor inválido. */
+export function pageOfEntries(
+  entries: readonly BucketEntry[],
+  cursor: string | null,
+  size: number,
+): { items: BucketEntry[]; nextCursor: string | null } | null {
+  let rest = entries;
+  if (cursor !== null) {
+    const m = /^(\d+(?:\.\d+)?)\|(.+)$/.exec(cursor);
+    if (!m) return null;
+    const [at, id] = [Number(m[1]), m[2]];
+    rest = entries.filter((e) => e.since > at || (e.since === at && entryId(e) > id));
+  }
+  const items = rest.slice(0, size);
+  const last = items[items.length - 1];
+  return { items, nextCursor: rest.length > size && last ? `${last.since}|${entryId(last)}` : null };
+}

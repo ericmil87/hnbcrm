@@ -31,7 +31,7 @@ export function memberRollupEnabled(organizationId: string): boolean {
 function clean(n: number): number {
   return Math.round(n * 1e6) / 1e6;
 }
-function currencyKey(raw: string): string {
+export function currencyKey(raw: string): string {
   const key = raw.trim().toUpperCase();
   return /^[A-Z][\x20-\x7e]{0,9}$/.test(key) ? key : UNKNOWN_CURRENCY;
 }
