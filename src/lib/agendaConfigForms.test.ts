@@ -132,3 +132,22 @@ describe("agendaConfigForms", () => {
     expect(generalToPatch({ ...off, holdMode: "on", holdHours: "" }, off)).toEqual({});
   });
 });
+
+describe("prazo do sinal no formulário geral", () => {
+  const base = { gridMinutes: 30, minNoticeMin: 0, maxAdvanceDays: 60 } as never as Parameters<typeof generalFromSettings>[0];
+  const saved = generalFromSettings(base);
+  const on = { ...saved, depositMode: "on" as const, depositHoldMin: "15", depositRemindMin: "10" };
+  it("desligado por padrão e sem patch; ligar, mudar e desligar mandam o grupo inteiro", () => {
+    expect(saved.depositMode).toBe("off");
+    expect(generalToPatch(saved, saved)).toEqual({});
+    expect(generalToPatch(on, saved)).toEqual({ deposit: { holdMin: 15, remindMin: 10, trustClientWord: false } });
+    expect(generalToPatch({ ...on, depositRemindMin: "" }, on)).toEqual({ deposit: { holdMin: 15, remindMin: null, trustClientWord: false } });
+    expect(generalToPatch({ ...on, depositMode: "off" }, on)).toEqual({ deposit: { holdMin: null, remindMin: null } });
+  });
+  it("faixa e lembrete antes do prazo", () => {
+    expect(generalErrors({ ...on, depositHoldMin: "4" }).depositHoldMin).toMatch(/5 a 720/);
+    expect(generalErrors({ ...on, depositRemindMin: "15" }).depositRemindMin).toMatch(/antes do fim/);
+    expect(generalErrors(on)).not.toHaveProperty("depositRemindMin");
+    expect(generalErrors({ ...on, depositMode: "off", depositHoldMin: "x" })).not.toHaveProperty("depositHoldMin");
+  });
+});

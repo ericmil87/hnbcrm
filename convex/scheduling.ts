@@ -584,6 +584,17 @@ const appointmentDetailAppValidator = v.union(
     ...appointmentDetailFields,
     /** Telefone do contato, formatado (`lib/phone.ts`); ausente sem contato, sem número ou sem permissão. */
     contactPhone: v.optional(v.string()),
+    /** Sinal do pedido (em grupo, o da pessoa principal, de qualquer membro aberto). `amount` = valor lido na imagem, só para mostrar. */
+    depositInfo: v.optional(
+      v.object({
+        newPeople: v.number(),
+        dueAt: v.number(),
+        receiptAt: v.optional(v.number()),
+        expiredAt: v.optional(v.number()),
+        lateReceiptAt: v.optional(v.number()),
+        amount: v.optional(v.string()),
+      })
+    ),
     ...partyDetailFields,
   })
 );
@@ -604,6 +615,22 @@ const firstNameOf = (name: string | undefined) => {
   const first = (name ?? "").trim().split(/\s+/)[0];
   return first ? first.slice(0, 40) : undefined;
 };
+
+/** O sinal para a tela; o valor lido na imagem só vai a quem vê a conversa (`conversationId` já filtrado). */
+async function depositInfoOf(ctx: QueryCtx, d: NonNullable<Doc<"schedAppointments">["deposit"]>, conversationId: Id<"conversations"> | undefined) {
+  const messageId = d.lateReceiptMessageId ?? d.receiptMessageId;
+  const m = messageId && conversationId ? await ctx.db.get(messageId) : null;
+  const vision = m && m.conversationId === conversationId ? (m.metadata?.vision as { tipo?: unknown; fields?: { valor?: unknown } } | undefined) : undefined;
+  const amount = vision?.tipo === "comprovante" && typeof vision.fields?.valor === "string" ? vision.fields.valor.trim().slice(0, 40) : "";
+  return {
+    newPeople: d.newPeople,
+    dueAt: d.dueAt,
+    ...(d.receiptAt !== undefined ? { receiptAt: d.receiptAt } : {}),
+    ...(d.expiredAt !== undefined ? { expiredAt: d.expiredAt } : {}),
+    ...(d.lateReceiptAt !== undefined ? { lateReceiptAt: d.lateReceiptAt } : {}),
+    ...(amount ? { amount } : {}),
+  };
+}
 
 /** Detalhe (sessão ou chave REST): `null` sem leitor ou quando o leitor não pode ver este agendamento. */
 export async function appointmentDetailFor(
@@ -634,6 +661,7 @@ export async function appointmentDetailFor(
     partyNeedsResolve = rows.some((x) => x.partyKey === appt.partyKey && x._id !== appt._id && x.resources.some((r) => !r.allocated) && x.needsAttention?.code !== "no_resource");
   }
   // Grupo (app e REST/MCP, `includePartyState`): tamanho e irmãos visíveis. Índice `by_organization_and_partyKey` (nunca com `undefined`), teto 50.
+  let depositOf: Doc<"schedAppointments"> | undefined = appt.deposit ? appt : undefined;
   let party: { size: number; siblings: Array<{ _id: Id<"schedAppointments">; shortName?: string; startTime: number; status: string; isTitular: boolean }> } | undefined;
   if (opts?.includePartyState === true && appt.partyKey) {
     const partyKey = appt.partyKey;
@@ -641,6 +669,7 @@ export async function appointmentDetailFor(
       .query("schedAppointments")
       .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", appt.organizationId).eq("partyKey", partyKey))
       .take(PARTY_DETAIL_SCAN);
+    depositOf ??= rows.find((r) => r.deposit !== undefined);
     const active = rows.filter((r) => PARTY_ACTIVE.has(r.status) && r.needsAttention?.code !== "proposal_expired").sort(compareParty);
     const sees = appointmentVisibility(ctx, reader, own);
     const others = active.filter((r) => r._id !== appt._id);
@@ -660,6 +689,9 @@ export async function appointmentDetailFor(
   return {
     appointment,
     ...(contactPhone !== undefined ? { contactPhone } : {}),
+    ...(opts?.includeContactPhone === true && depositOf?.deposit
+      ? { depositInfo: await depositInfoOf(ctx, depositOf.deposit, appointment.conversationId !== undefined || depositOf._id !== appt._id ? (await hideUnseenConversations(ctx, reader, [depositOf]))[0].conversationId : undefined) }
+      : {}),
     ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
     ...(party !== undefined ? { party } : {}),
     openConflicts: conflicts

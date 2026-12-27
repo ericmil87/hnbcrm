@@ -4037,6 +4037,10 @@ msgstr "A IA pediu ajuda"
 msgid "a IA pediu ajuda da equipe"
 msgstr "a IA pediu ajuda da equipe"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa. Desligado: só conta a marca no contato ou um atendimento concluído."
+msgstr "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa. Desligado: só conta a marca no contato ou um atendimento concluído."
+
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA pergunta se ele confirma e só então cancela, sem passar por você."
 msgstr "A IA pergunta se ele confirma e só então cancela, sem passar por você."
@@ -4851,6 +4855,10 @@ msgstr "Aceita um handoff pendente."
 #: src/components/landing/sections/S4Data.tsx
 msgid "Aceitar"
 msgstr "Aceitar"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Aceitar a palavra do cliente"
+msgstr "Aceitar a palavra do cliente"
 
 #: src/components/settings/billing/OverageCard.tsx
 msgid "Aceitar e salvar"
@@ -9813,6 +9821,11 @@ msgstr "Cliente chegou"
 msgid "Cliente confirmou"
 msgstr "Cliente confirmou"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Cliente da casa"
+msgstr "Cliente da casa"
+
 #: src/components/inbox/central/centralMeta.ts
 #: src/components/inbox/central/centralMeta.ts
 msgid "Cliente de retorno"
@@ -10570,6 +10583,18 @@ msgstr "Compromissos e tarefas do dia aparecem aqui."
 #: src/components/catalog/orders/CustomerOrdersBlock.tsx
 msgid "Comprou {bought}"
 msgstr "Comprou {bought}"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante chegou depois do prazo"
+msgstr "Comprovante chegou depois do prazo"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante não recebido"
+msgstr "Comprovante não recebido"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante recebido"
+msgstr "Comprovante recebido"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/lib/push/subscription.ts
@@ -13077,6 +13102,10 @@ msgstr "De"
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "De {holdMin} a {holdMax} horas. Sugestão: {holdSuggested}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar."
 msgstr "De {holdMin} a {holdMax} horas. Sugestão: {holdSuggested}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar."
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "De {sinalMin} a {sinalMax} minutos, contados do pedido. Pedidos feitos antes de ligar não vencem por isto."
+msgstr "De {sinalMin} a {sinalMax} minutos, contados do pedido. Pedidos feitos antes de ligar não vencem por isto."
 
 #: src/components/catalog/item/ItemScheduledPrices.tsx
 msgid "De {start} até {end}"
@@ -22094,6 +22123,10 @@ msgstr "Já existe um serviço com esse nome."
 msgid "Já existem e ficam como estão: {kept}"
 msgstr "Já existem e ficam como estão: {kept}"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Já foi atendido antes e não paga sinal. Quem tem atendimento concluído na Agenda já conta, mesmo sem esta marca."
+msgstr "Já foi atendido antes e não paga sinal. Quem tem atendimento concluído na Agenda já conta, mesmo sem esta marca."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liberarmos a qualquer cliente."
 msgstr "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liberarmos a qualquer cliente."
@@ -22566,6 +22599,10 @@ msgstr "Lembrar o cliente antes do horário"
 msgid "Lembrar o cliente automaticamente"
 msgstr "Lembrar o cliente automaticamente"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Lembrar o cliente depois de quantos minutos"
+msgstr "Lembrar o cliente depois de quantos minutos"
+
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
@@ -22607,6 +22644,10 @@ msgstr "Lembrete ao cliente ligado"
 #: src/components/agenda/detail/ReminderHistory.tsx
 msgid "lembrete da véspera"
 msgstr "lembrete da véspera"
+
+#: src/lib/customerNoticeUi.ts
+msgid "lembrete do comprovante do sinal"
+msgstr "lembrete do comprovante do sinal"
 
 #: src/components/settings/agenda/ReminderCard.tsx
 msgid "Lembrete na véspera"
@@ -22742,6 +22783,10 @@ msgstr "Liberar"
 #: src/lib/bridgeAiAck.ts
 msgid "Liberar a IA neste número"
 msgstr "Liberar a IA neste número"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Liberar a vaga sem o comprovante"
+msgstr "Liberar a vaga sem o comprovante"
 
 #: src/components/settings/ai/BridgeAiCard.tsx
 msgid "Liberar no WhatsApp por QR code"
@@ -23779,6 +23824,10 @@ msgstr "Marca"
 msgid "Marca a conversa como lida (o cliente vê a confirmação de leitura)"
 msgstr "Marca a conversa como lida (o cliente vê a confirmação de leitura)"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marca de cliente da casa retirada"
+msgstr "Marca de cliente da casa retirada"
+
 #: src/pages/DevelopersPage.tsx
 msgid "Marca o evento como cancelado"
 msgstr "Marca o evento como cancelado"
@@ -23839,6 +23888,10 @@ msgstr "Marcado como {marked}"
 msgid "Marcado como atendido"
 msgstr "Marcado como atendido"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado como cliente da casa"
+msgstr "Marcado como cliente da casa"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Marcado como faltou"
 msgstr "Marcado como faltou"
@@ -23859,9 +23912,17 @@ msgstr "Marcado para revisão."
 msgid "Marcado pela equipe"
 msgstr "Marcado pela equipe"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado pela equipe em {desde}. Não paga sinal."
+msgstr "Marcado pela equipe em {desde}. Não paga sinal."
+
 #: src/lib/vocab.ts
 msgid "Marcado pela IA"
 msgstr "Marcado pela IA"
+
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado pela IA em {desde}: o cliente disse que já foi atendido. Não paga sinal."
+msgstr "Marcado pela IA em {desde}: o cliente disse que já foi atendido. Não paga sinal."
 
 #: src/lib/vocab.ts
 msgid "Marcado pelo link público"
@@ -27201,6 +27262,7 @@ msgstr "Não foi possível salvar sua preferência de tema. Tente de novo."
 #: src/components/catalog/CatalogProductsTab.tsx
 #: src/components/catalog/item/ItemForm.tsx
 #: src/components/catalog/settings/CatalogSettingsSections.tsx
+#: src/components/contacts/detail/ContactHouseClientField.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
@@ -29660,6 +29722,14 @@ msgstr "O check-out precisa ser depois do check-in"
 msgid "O ciclo fecha às 21h do último dia (horário de Brasília)."
 msgstr "O ciclo fecha às 21h do último dia (horário de Brasília)."
 
+#: src/lib/agendaDeposit.ts
+msgid "O cliente enviou um arquivo (valor lido: {valor}). Confira o comprovante na conversa antes de aprovar."
+msgstr "O cliente enviou um arquivo (valor lido: {valor}). Confira o comprovante na conversa antes de aprovar."
+
+#: src/lib/agendaDeposit.ts
+msgid "O cliente enviou um arquivo. Confira o comprovante na conversa antes de aprovar."
+msgstr "O cliente enviou um arquivo. Confira o comprovante na conversa antes de aprovar."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O cliente escreve em outra língua, você lê em português e a resposta sai na língua dele."
 msgstr "O cliente escreve em outra língua, você lê em português e a resposta sai na língua dele."
@@ -29757,9 +29827,25 @@ msgstr "O código pode ter vencido. Gere outro."
 msgid "O código venceu. Peça um novo."
 msgstr "O código venceu. Peça um novo."
 
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante chegou depois de a vaga ser liberada. Responda ao cliente na conversa e marque de novo: ele não é avisado sozinho."
+msgstr "O comprovante chegou depois de a vaga ser liberada. Responda ao cliente na conversa e marque de novo: ele não é avisado sozinho."
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "O comprovante do Pix se perde no meio da conversa."
 msgstr "O comprovante do Pix se perde no meio da conversa."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. Aprovar mesmo assim?"
+msgstr "O comprovante do sinal ainda não chegou. Aprovar mesmo assim?"
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. Sem ele, a vaga é liberada no fim do prazo."
+msgstr "O comprovante do sinal ainda não chegou. Sem ele, a vaga é liberada no fim do prazo."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal não chegou no prazo e a vaga foi liberada. Se o cliente ainda quiser, marque de novo."
+msgstr "O comprovante do sinal não chegou no prazo e a vaga foi liberada. Se o cliente ainda quiser, marque de novo."
 
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "O contato {contactName} continua no CRM."
@@ -30105,6 +30191,10 @@ msgstr "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como convert
 msgid "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como perdido no painel."
 msgstr "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como perdido no painel."
 
+#: src/lib/agendaConfigForms.ts
+msgid "O lembrete precisa ser antes do fim do prazo."
+msgstr "O lembrete precisa ser antes do fim do prazo."
+
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."
 msgstr "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."
@@ -30323,6 +30413,10 @@ msgstr "O plano {nomePlano} comporta {needed} canais por R$ {preco}/mês, R$ {di
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até {parcelas} vezes."
 msgstr "O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até {parcelas} vezes."
+
+#: src/lib/agendaConfigForms.ts
+msgid "O prazo do sinal vai de {min} a {max} minutos."
+msgstr "O prazo do sinal vai de {min} a {max} minutos."
 
 #: src/lib/agendaConfigForms.ts
 msgid "O prazo é obrigatório (de 1 a 168 horas)."
@@ -37434,6 +37528,10 @@ msgstr "Se ninguém aprovar a tempo"
 msgid "Se o app estiver fora do ar, escreva para <0>{fallbackEmail}</0>"
 msgstr "Se o app estiver fora do ar, escreva para <0>{fallbackEmail}</0>"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Se o cliente não enviar uma imagem ou um arquivo na conversa dentro do prazo, a vaga volta a ficar livre. Quem confere o pagamento é a equipe, ao aprovar."
+msgstr "Se o cliente não enviar uma imagem ou um arquivo na conversa dentro do prazo, a vaga volta a ficar livre. Quem confere o pagamento é a equipe, ao aprovar."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
 msgstr "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
@@ -37547,6 +37645,10 @@ msgstr "Segundos Unix desta tentativa"
 #: src/components/landing/Footer.tsx
 msgid "Segurança"
 msgstr "Segurança"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Segurar a vaga por quantos minutos"
+msgstr "Segurar a vaga por quantos minutos"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "seguro ≤ {seguroDia}"
@@ -38786,6 +38888,10 @@ msgstr "Simulador — testar o Atendente IA"
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Simular dentro de um grupo"
 msgstr "Simular dentro de um grupo"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Sinal de quem vem pela primeira vez"
+msgstr "Sinal de quem vem pela primeira vez"
 
 #: src/pages/DevelopersPage.tsx
 msgid "Sinaliza um problema no item para o responsável"
@@ -42361,6 +42467,10 @@ msgstr "v1= + HMAC-SHA256 hex de {signedExpr}. Nas 24 h seguintes a um novo segr
 msgid "Vá em <0>Aparelhos conectados › Conectar um aparelho</0>."
 msgstr "Vá em <0>Aparelhos conectados › Conectar um aparelho</0>."
 
+#: src/lib/agendaDeposit.ts
+msgid "Vaga liberada sem comprovante"
+msgstr "Vaga liberada sem comprovante"
+
 #: src/lib/vocab.ts
 msgid "vagas"
 msgstr "vagas"
@@ -42440,6 +42550,10 @@ msgstr "Vale por {mesesPacote} meses, para quem tem meses de pico. Para contrata
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver desligada em Configurações → IA."
 msgstr "Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver desligada em Configurações → IA."
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Vale só para pedidos feitos pela IA. Cliente da casa e horários marcados pela equipe não entram."
+msgstr "Vale só para pedidos feitos pela IA. Cliente da casa e horários marcados pela equipe não entram."
 
 #: src/components/settings/LanguagePicker.tsx
 msgid "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
@@ -42668,6 +42782,10 @@ msgstr "variável"
 #: src/components/catalog/item/ItemForm.tsx
 msgid "Vazio = não controla"
 msgstr "Vazio = não controla"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Vazio = sem lembrete. Só é enviado se o aviso automático ao cliente estiver ligado em Automação."
+msgstr "Vazio = sem lembrete. Só é enviado se o aviso automático ao cliente estiver ligado em Automação."
 
 #: src/components/catalog/CatalogBulkBar.tsx
 msgid "Vazio apaga o campo"

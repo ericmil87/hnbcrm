@@ -169,7 +169,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
             customerNotices: {
               type: "array",
               description: "Avisos de mudança ao cliente (até 5, mais recentes primeiro)",
-              items: { type: "object", properties: { event: { type: "string", enum: ["rescheduled", "cancelled", "approved", "declined", "expired"] }, status: { type: "string", enum: ["pending", "sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" }, decidedAt: { type: "number" } } },
+              items: { type: "object", properties: { event: { type: "string", enum: ["rescheduled", "cancelled", "approved", "declined", "expired", "deposit_reminder"] }, status: { type: "string", enum: ["pending", "sent", "skipped"] }, delivery: { type: "string", enum: ["sent", "failed", "pending"] }, reason: { type: "string" }, reasonLabel: { type: "string" }, channel: { type: "string" }, createdAt: { type: "number" }, decidedAt: { type: "number" } } },
             },
             reminders: {
               type: "array",

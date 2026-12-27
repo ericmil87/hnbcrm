@@ -1360,6 +1360,13 @@ const applicationTables = {
     // `setContactRelationCore` (lib/contactRelationOps.ts).
     relation: v.optional(contactRelationValidator),
     relationMeta: v.optional(contactRelationMetaValidator),
+    // Cliente da casa (Agenda, `schedSettings.deposit`): já foi atendido antes, não paga sinal. `ai` = o cliente disse na conversa
+    // (`deposit.trustClientWord`); `staff` = a equipe marcou. Escrita só por `lib/houseClientOps.ts`. Ausente = não sabemos.
+    houseClient: v.optional(v.object({
+      source: v.union(v.literal("ai"), v.literal("staff")),
+      by: v.optional(v.id("teamMembers")),
+      at: v.number(),
+    })),
 
     // Tradução automática (F1): idioma preferido (BCP-47 curto, lib/languages.ts).
     preferredLanguage: v.optional(v.string()),
@@ -5690,6 +5697,12 @@ const applicationTables = {
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
       holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
     })),
+    deposit: v.optional(v.object({                // prazo do sinal: pedido da IA com pessoa nova solta a vaga sem comprovante
+      holdMin: v.optional(v.number()),            // minutos (5..720); ausente = desligado
+      remindMin: v.optional(v.number()),          // lembrar o cliente N minutos depois do pedido (< holdMin); ausente = sem lembrete
+      trustClientWord: v.optional(v.boolean()),   // true = "já vim aqui" dito pelo cliente vale (não paga e ganha a marca `ai`)
+      from: v.optional(v.number()),               // carimbo da transição desligado->ligado: pedido anterior nunca vence por isto
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -5819,6 +5832,18 @@ const applicationTables = {
       kind: v.union(v.literal("rescheduled"), v.literal("proposed"), v.literal("cancelled")),
       conversationId: v.id("conversations"),
       at: v.number(),
+    })),
+    // Sinal exigido na criação (pedido da IA com pessoa nova; em grupo, só na linha principal). Escrita só pela porta.
+    deposit: v.optional(v.object({
+      newPeople: v.number(),                      // quantas pessoas pagam
+      dueAt: v.number(),                          // sem comprovante até aqui, a vaga é solta (congelado na criação)
+      remindAt: v.optional(v.number()),
+      remindedAt: v.optional(v.number()),
+      receiptAt: v.optional(v.number()),          // chegou imagem/arquivo do cliente: "comprovante a conferir" (não prova pagamento)
+      receiptMessageId: v.optional(v.id("messages")),
+      expiredAt: v.optional(v.number()),          // vaga solta por falta de comprovante
+      lateReceiptAt: v.optional(v.number()),      // comprovante chegou depois de solta: a equipe responde e marca de novo
+      lateReceiptMessageId: v.optional(v.id("messages")),
     })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),

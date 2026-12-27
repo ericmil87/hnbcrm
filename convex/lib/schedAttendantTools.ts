@@ -337,7 +337,51 @@ export function parseFindArgs(argsJson: string): { ok: true; args: FindArgs } | 
 
 const OFFER_CODE_RE = /^h[1-9]\d{0,3}$/;
 
-export function parseBookArgs(argsJson: string): { ok: true; offer: string } | ({ ok: false } & ArgsProblem) {
+/** Sinal: quantas das pessoas nunca foram atendidas. Só existe na tool com o prazo do sinal ligado (`withDepositParam`). */
+export const NEW_PEOPLE_PARAM = "newPeople";
+
+/** A tool de reserva desta run: com o prazo do sinal ligado ela ganha `newPeople`; desligado, é a de sempre (byte a byte). */
+export function withDepositParam<T extends { name: string; parameters: Record<string, unknown> }>(tool: T, trustClientWord: boolean): T {
+  if (tool.name !== BOOK_TOOL || !trustClientWord) return tool;
+  const properties = (tool.parameters.properties ?? {}) as Record<string, unknown>;
+  return {
+    ...tool,
+    parameters: {
+      ...tool.parameters,
+      properties: {
+        ...properties,
+        [NEW_PEOPLE_PARAM]: {
+          type: "integer",
+          minimum: 0,
+          maximum: MAX_PEOPLE,
+          description: "Quantas das pessoas deste horário NUNCA foram atendidas aqui, como o CLIENTE disse (0 = todas já vieram). Sem a resposta dele, pergunte antes; nunca suponha.",
+        },
+      },
+    },
+  };
+}
+
+/**
+ * Quem paga sinal nesta reserva. Pessoa sozinha que já é da casa nunca paga. Sem aceitar a palavra do cliente, só a marca ou o histórico
+ * contam: o resto é novo. Aceitando, vale o que ele disse (`ask` = ainda não disse). `markHouse`: todos já vieram = o contato vira da casa.
+ */
+export function newPeopleOf(input: { people: number; said: number | undefined; house: boolean; trustClientWord: boolean }): { ask: true } | { ask: false; newPeople: number; markHouse: boolean } {
+  const { people, said, house } = input;
+  const most = people - (house ? 1 : 0);
+  if (most === 0) return { ask: false, newPeople: 0, markHouse: false };
+  if (!input.trustClientWord) return { ask: false, newPeople: most, markHouse: false };
+  if (said === undefined) return { ask: true };
+  return { ask: false, newPeople: Math.min(said, most), markHouse: said === 0 && !house };
+}
+
+export function askIfCameBefore(people: number): ToolText {
+  return toolError(
+    "falta_saber_se_ja_veio",
+    `Nada foi registrado ainda. ${people > 1 ? `Pergunte ao cliente quantas das ${people} pessoas nunca foram atendidas aqui` : "Pergunte ao cliente se ele já foi atendido aqui antes"} (se ele já disse, não pergunte de novo) e chame bookOfferedTime com o MESMO código e newPeople com o número de pessoas que nunca vieram (0 = todas já vieram).`
+  );
+}
+
+export function parseBookArgs(argsJson: string): { ok: true; offer: string; newPeople?: number } | ({ ok: false } & ArgsProblem) {
   const o = parseObject(argsJson);
   const raw = o && typeof o.offer === "string" ? o.offer.trim().toLowerCase() : "";
   if (!OFFER_CODE_RE.test(raw)) {
@@ -347,7 +391,9 @@ export function parseBookArgs(argsJson: string): { ok: true; offer: string } | (
       proximo_passo: "Use só o código de uma oferta devolvida por findAvailableTimes (ex.: h2). Se não tiver, consulte os horários de novo.",
     };
   }
-  return { ok: true, offer: raw };
+  const said = o?.[NEW_PEOPLE_PARAM];
+  const newPeople = typeof said === "number" ? said : typeof said === "string" && /^\d$/.test(said.trim()) ? Number(said) : undefined;
+  return { ok: true, offer: raw, ...(newPeople !== undefined && Number.isInteger(newPeople) && newPeople >= 0 && newPeople <= MAX_PEOPLE ? { newPeople } : {}) };
 }
 
 export type ServiceChoice = { id: string; name: string; durationMin: number };
@@ -522,7 +568,17 @@ const whoText = (extra: { people?: number; professional?: string; placement?: Pa
 
 export type BookedKind = "pending" | "scheduled";
 
-export function bookedResult(kind: BookedKind, slotText: string, duplicate: boolean, extra: { people?: number; professional?: string; placement?: PartyPlacement } = {}): ToolText {
+/** Sinal do pedido: minutos que a vaga ainda fica segura, ou o comprovante que já chegou. */
+export type DepositNote = { newPeople: number; minutes: number; receipt: boolean };
+
+/** Emendado na MESMA frase do "aguardando" (o filtro da IA lê frase a frase). */
+function depositTail(d: DepositNote | undefined): string {
+  if (!d) return "";
+  if (d.receipt) return ". Recebi o arquivo que você enviou e a equipe confere o comprovante";
+  return d.minutes > 0 ? `: a vaga fica segura por ${d.minutes} ${d.minutes === 1 ? "minuto" : "minutos"}, até você enviar aqui o comprovante do sinal (imagem ou arquivo)` : "";
+}
+
+export function bookedResult(kind: BookedKind, slotText: string, duplicate: boolean, extra: { people?: number; professional?: string; placement?: PartyPlacement; deposit?: DepositNote } = {}): ToolText {
   const who = whoText(extra);
   if (kind === "scheduled") {
     const phrase = `${duplicate ? "Já estava marcado" : "Marcado"} para ${slotText}${who}.`;
@@ -532,21 +588,29 @@ export function bookedResult(kind: BookedKind, slotText: string, duplicate: bool
       proximo_passo: `Responda ao cliente com esta frase, sem mudar dia nem hora: "${phrase}"`,
     };
   }
-  const phrase = `${duplicate ? "O pedido já estava registrado" : "Pedido registrado"} para ${slotText}${who}, aguardando confirmação da equipe.`;
+  const phrase = `${duplicate ? "O pedido já estava registrado" : "Pedido registrado"} para ${slotText}${who}, aguardando confirmação da equipe${depositTail(extra.deposit)}.`;
   return {
     status: "reservado_aguardando_equipe",
     resultado: phrase,
-    proximo_passo: `Responda ao cliente com esta frase, sem mudar dia nem hora: "${phrase}" NUNCA diga "confirmado", "marcado", "agendado" ou "garantido".`,
+    proximo_passo: `Responda ao cliente com esta frase, sem mudar dia nem hora: "${phrase}" NUNCA diga "confirmado", "marcado", "agendado" ou "garantido".${
+      extra.deposit && !extra.deposit.receipt
+        ? ` Na mesma mensagem, passe os dados do sinal que estão nas suas instruções (${extra.deposit.newPeople === 1 ? "1 pessoa nova" : `${extra.deposit.newPeople} pessoas novas`}); se não estiverem lá, diga que a equipe envia. Nunca invente valor nem chave.`
+        : ""
+    }`,
   };
 }
 
 /** Modo sugestão: nada foi gravado; a reserva só nasce quando o humano aprovar o rascunho. */
-export function proposedResult(slotText: string, extra: { people?: number; professional?: string; placement?: PartyPlacement } = {}): ToolText {
+export function proposedResult(slotText: string, extra: { people?: number; professional?: string; placement?: PartyPlacement; deposit?: DepositNote } = {}): ToolText {
   const who = whoText(extra);
   return {
     status: "proposto_para_aprovacao_humana",
     resultado: `Reserva de ${slotText}${who} proposta; só vale quando a equipe aprovar a sua resposta.`,
-    proximo_passo: `Diga ao cliente que vai registrar o pedido de ${slotText} e que a equipe confirma. NUNCA diga "registrado", "confirmado", "marcado", "agendado" ou "garantido".`,
+    proximo_passo: `Diga ao cliente que vai registrar o pedido de ${slotText} e que a equipe confirma. NUNCA diga "registrado", "confirmado", "marcado", "agendado" ou "garantido".${
+      extra.deposit && !extra.deposit.receipt
+        ? ` Diga também que a vaga fica segura por ${extra.deposit.minutes} minutos depois do registro, até ele enviar aqui o comprovante do sinal (imagem ou arquivo), e passe os dados do sinal que estão nas suas instruções.`
+        : ""
+    }`,
   };
 }
 
@@ -575,6 +639,8 @@ export type SchedUpcoming = {
    * Só com as tools de mudança ligadas (`changeBacking`); nunca vai ao prompt.
    */
   proposedFrom?: number;
+  /** Pedido com sinal: até quando a vaga fica segura (hora local) e se o comprovante já chegou. */
+  deposit?: { due: string; receipt: boolean };
   /** B3: o que o cliente pode fazer com este horário pela IA (escrito pelo servidor; só com as tools de mudança ligadas). */
   change?: ChangeAbility;
 };
@@ -588,6 +654,8 @@ export type SchedDecided = {
   kind: "declined" | "expired" | "cancelled";
   /** B3: cancelado A PEDIDO DO CLIENTE pela conversa (IA, `cancelledByClass` client/ai): "cancelei" é verdade. */
   byClient?: boolean;
+  /** Venceu porque o comprovante do sinal não chegou; `late` = chegou depois. */
+  noReceipt?: { late: boolean };
 };
 
 export const UPCOMING_STATUS_LABEL: Record<SchedUpcoming["status"], string> = {
@@ -604,7 +672,12 @@ export const DECIDED_LABEL: Record<SchedDecided["kind"], string> = {
 
 /** O que dizer ao cliente em cada estado (frase curta e fechada, escrita pelo servidor; vai no envelope ao lado da situação). */
 /** `whatToSay` com o que o servidor sabe de troca (pedido de troca pendente, troca recente feita pela IA). */
-export function whatToSayFor(u: Pick<SchedUpcoming, "status" | "label" | "rescheduleOf" | "pendingChangeTo">): string {
+export function whatToSayFor(u: Pick<SchedUpcoming, "status" | "label" | "rescheduleOf" | "pendingChangeTo" | "deposit">): string {
+  if (u.status === "pending_approval" && u.deposit) {
+    return u.deposit.receipt
+      ? "aguardando a equipe conferir o comprovante que chegou: diga que recebeu e que a equipe confere e confirma; não diga que está marcado nem que o pagamento foi confirmado"
+      : `aguardando a equipe: a vaga fica segura até as ${u.deposit.due} se o comprovante do sinal chegar aqui como imagem ou arquivo. Se o cliente só ESCREVER que pagou, peça o comprovante; se ele não conseguir enviar, chame requestHandoff. Não diga que está marcado nem que o pagamento foi confirmado`;
+  }
   if (u.status === "pending_approval" && u.rescheduleOf) {
     return `pedido de TROCA para ${u.label} aguardando a equipe: não diga que foi remarcado; diga que a equipe confirma e que, por enquanto, o horário de ${u.rescheduleOf} continua valendo`;
   }
@@ -628,6 +701,14 @@ export function whatToSay(status: SchedUpcoming["status"] | SchedDecided["kind"]
     case "cancelled":
       return "foi cancelado: não está mais marcado; se o cliente quiser, ofereça consultar outro horário";
   }
+}
+
+/** `whatToSay` das decisões recentes, com o pedido que caiu por falta do comprovante. */
+export function whatToSayDecided(d: Pick<SchedDecided, "kind" | "label" | "noReceipt">): string {
+  if (d.kind !== "expired" || !d.noReceipt) return whatToSay(d.kind, d.label);
+  return d.noReceipt.late
+    ? "a vaga foi liberada e o comprovante chegou depois: não está marcado; diga que recebeu e que a equipe confere e responde por aqui; não prometa este horário"
+    : "a vaga foi liberada porque o comprovante do sinal não chegou a tempo: não está marcado. Se o cliente disser que pagou, peça o comprovante e chame requestHandoff; se quiser outro horário, consulte de novo";
 }
 
 /**
@@ -672,6 +753,8 @@ export function buildSchedPromptBlock(input: {
   presenceConfirm?: boolean;
   /** Simulação de 11/12: a tool `askPresenceConfirmation` existe nesta run (troca a linha da resposta vaga). */
   presenceAsk?: boolean;
+  /** Prazo do sinal ligado. Ausente = prompt idêntico ao de antes. */
+  deposit?: { trust: boolean };
 }): string {
   const lines = [
     "MARCAÇÃO DE HORÁRIOS: você NÃO sabe a agenda de memória. Nunca cite, prometa nem invente um horário que não tenha vindo de findAvailableTimes, de ofertas_vigentes ou de horarios_do_cliente.",
@@ -690,6 +773,15 @@ export function buildSchedPromptBlock(input: {
       input.book === "auto"
         ? 'Depois de bookOfferedTime responda com a frase do resultado, sem mudar dia nem hora: só diga "marcado" quando o status for "marcado"; se for "reservado_aguardando_equipe", diga que o pedido foi registrado e a equipe confirma.'
         : 'Neste negócio a equipe aprova cada horário: depois de bookOfferedTime responda com a frase do resultado (pedido registrado, aguardando a confirmação da equipe), sem mudar dia nem hora. Logo depois de bookOfferedTime NUNCA diga "confirmado", "marcado", "agendado" ou "garantido" (a equipe ainda não decidiu); quando ela decidir, vale a situação de horarios_do_cliente (veja acima).'
+    );
+  }
+  if (input.tools.book && input.deposit) {
+    lines.push(
+      `SINAL: quem vem pela primeira vez só segura a vaga com o comprovante do sinal. ${
+        input.deposit.trust
+          ? 'Antes de bookOfferedTime é preciso saber se já vieram aqui: pergunte uma vez, curto (em grupo, quantas das pessoas nunca vieram), e passe newPeople com o que o cliente respondeu. Quem já veio não paga sinal. Se "cliente_da_casa" vier "sim" no bloco de dados, não pergunte sobre ele. '
+          : "O sistema sabe quem já é cliente; não discuta isso com ele. "
+      }Só fale de prazo do sinal com a frase do resultado de bookOfferedTime ou de horarios_do_cliente. Comprovante vale só como imagem ou arquivo enviado aqui: "paguei" escrito não segura a vaga. Nunca diga que o pagamento foi confirmado: quem confere é a equipe.`
     );
   }
   const change = input.tools.change;
@@ -759,7 +851,7 @@ export function upcomingForEnvelope(
       // B3: só com as tools de mudança ligadas (o servidor escreveu `change`); desligadas, o envelope é o de antes.
       ...(u.change ? { pode_remarcar: changeLine(u.change.reschedule), pode_cancelar: changeLine(u.change.cancel) } : {}),
     })),
-    ...decided.map((d) => ({ ref: d.ref, horario: d.label, servico: d.serviceName, situacao: DECIDED_LABEL[d.kind], o_que_dizer: whatToSay(d.kind, d.label) })),
+    ...decided.map((d) => ({ ref: d.ref, horario: d.label, servico: d.serviceName, situacao: d.noReceipt ? "vaga liberada sem o comprovante do sinal" : DECIDED_LABEL[d.kind], o_que_dizer: whatToSayDecided(d) })),
   ];
 }
 

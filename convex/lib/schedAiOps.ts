@@ -60,17 +60,23 @@ import {
   type SchedDecided,
   type SchedUpcoming,
   serviceListText,
+  askIfCameBefore,
+  type DepositNote,
+  formatTimeLabel,
+  newPeopleOf,
   type ToolText,
   toolError,
 } from "./schedAttendantTools";
 import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
-import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore } from "./schedBookingOps";
-import { MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
+import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore, isDepositOpen, isHouseClient } from "./schedBookingOps";
+import { findDepositReceipt } from "./schedDepositOps";
+import { setHouseClientCore } from "./houseClientOps";
+import { DEPOSIT_RECEIPT_LOOKBACK_MS, MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
 import { resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
-import { assertValidTimezone, dayBounds, localDateOf } from "./schedTime";
+import { assertValidTimezone, dayBounds, localDateOf, minutesOfDay } from "./schedTime";
 import type { Slot } from "./schedViews";
 
 type ReadCtx = { db: QueryCtx["db"] };
@@ -325,8 +331,11 @@ export type SchedRunContext = {
    * (`suggest`); o executor reconfere tudo no ato (`presenceAskTarget`). Ausente = a tool não existe e o prompt é o de antes.
    */
   presenceAsk?: boolean;
+  /** Prazo do sinal ligado: `trust` = a palavra do cliente vale (a tool pede `newPeople`); `house` = o contato já é da casa. Ausente = desligado. */
+  deposit?: { trust: boolean; house: boolean; minutes: number };
 };
 
+const MINUTE_MS = 60_000;
 const UPCOMING_STATUSES = ["pending_approval", "scheduled", "confirmed"] as const;
 /** Ativo que já começou (janela de 72 h para trás): ainda é "horário do cliente" para a regra da premissa falsa. */
 const ONGOING_STATUSES = ["pending_approval", "scheduled", "confirmed", "checked_in"] as const;
@@ -425,6 +434,7 @@ export async function loadContactAgenda(
       status: r.status as SchedUpcoming["status"],
       // Nomes do retrato do agendamento: só o `schedClaimGuard` os lê (ligar "com o Léo" ao horário que de fato é com ele).
       resourceNames: r.resources.map((x) => x.name),
+      ...(r.deposit && (r.deposit.receiptAt !== undefined || isDepositOpen(r)) ? { deposit: { due: formatTimeLabel(minutesOfDay(r.deposit.dueAt, args.tz)), receipt: r.deposit.receiptAt !== undefined } } : {}),
     };
     // B3: pedido de troca (proposta) ↔ o horário que ele substitui. O original quase sempre está na mesma lista; senão, 1 leitura.
     if (r.rescheduleOfId && r.status === "pending_approval") {
@@ -460,6 +470,7 @@ export async function loadContactAgenda(
       ...(d.kind === "cancelled" && args.changeBacking && d.row.aiChange?.kind === "cancelled" && d.row.aiChange.conversationId === args.changeBacking.conversationId
         ? { byClient: true }
         : {}),
+      ...(d.kind === "expired" && d.row.deposit?.expiredAt !== undefined ? { noReceipt: { late: d.row.deposit.lateReceiptAt !== undefined } } : {}),
     }));
   return { upcoming, decided: recent, noneOnFile: complete && upcoming.length === 0 && !ongoing, activeRows };
 }
@@ -680,6 +691,7 @@ export async function schedContextCore(
     ...(pendingCancel ? { pendingCancel } : {}),
     ...(access.settings.reminders.confirmByReply ? { presenceConfirm: true } : {}),
     ...(access.settings.reminders.confirmByReply && args.conversationId ? { presenceAsk: true } : {}),
+    ...(access.settings.deposit && access.canBook ? { deposit: { trust: access.settings.deposit.trustClientWord, minutes: access.settings.deposit.holdMin, house: await isHouseClient(ctx, contact) } } : {}),
   };
 }
 
@@ -1028,7 +1040,7 @@ export async function bookOfferedTimeCore(
   if (existing && existing.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(existing.status)) {
     const slotText = formatSlotText(existing.startTime, now, access.tz);
     const kind = existing.status === "pending_approval" ? "pending" : "scheduled";
-    return outcome(bookedResult(kind, slotText, true), { booked: kind, bookedStartTime: existing.startTime, offeredTimes: [existing.startTime] });
+    return outcome(bookedResult(kind, slotText, true, { deposit: depositNoteOf(existing, now) }), { booked: kind, bookedStartTime: existing.startTime, offeredTimes: [existing.startTime] });
   }
 
   const state = await loadConversationState(ctx, args.conversationId);
@@ -1043,7 +1055,7 @@ export async function bookOfferedTimeCore(
         .first();
       if (party && party.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(party.status)) {
         const kind = party.status === "pending_approval" ? "pending" : "scheduled";
-        return outcome(bookedResult(kind, formatSlotText(party.startTime, now, access.tz), true), { booked: kind, bookedStartTime: party.startTime, offeredTimes: [party.startTime] });
+        return outcome(bookedResult(kind, formatSlotText(party.startTime, now, access.tz), true, { deposit: depositNoteOf(party, now) }), { booked: kind, bookedStartTime: party.startTime, offeredTimes: [party.startTime] });
       }
     }
     return outcome(OFFER_ERROR_TEXT[resolved.error]);
@@ -1055,6 +1067,23 @@ export async function bookOfferedTimeCore(
   }
 
   const people = offer.people ?? 1;
+  // Prazo do sinal (`schedSettings.deposit`): só pessoa nova paga. O servidor decide quem é novo; a IA só repassa o que o cliente disse.
+  const sinal = access.settings.deposit;
+  let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;
+  if (sinal) {
+    const who = newPeopleOf({ people, said: parsed.newPeople, house: await isHouseClient(ctx, contact), trustClientWord: sinal.trustClientWord });
+    if (who.ask) return outcome(askIfCameBefore(people));
+    if (who.markHouse && args.mode === "commit") await setHouseClientCore(ctx, { contact, house: true, source: "ai", actor: access.agent, now });
+    if (who.newPeople > 0) {
+      const receipt = await findDepositReceipt(ctx, args.conversationId, now - DEPOSIT_RECEIPT_LOOKBACK_MS);
+      deposit = {
+        newPeople: who.newPeople,
+        holdMs: sinal.holdMin * MINUTE_MS,
+        ...(sinal.remindMin !== undefined ? { remindMs: sinal.remindMin * MINUTE_MS } : {}),
+        ...(receipt ? { receipt } : {}),
+      };
+    }
+  }
   const auditMetadata = {
     conversationId: args.conversationId,
     offer: code,
@@ -1077,13 +1106,14 @@ export async function bookOfferedTimeCore(
     auditMetadata,
     // Rascunho aprovado por uma pessoa (modo sugestão): não é "a IA marcou sozinha" (teto e aviso ficam de fora).
     humanApproved: args.approvedBy !== undefined,
+    ...(deposit ? { deposit } : {}),
     now,
   };
 
   // Grupo (2–4 pessoas): o tamanho vem da OFERTA (o servidor o guardou na busca; a IA não o informa na escrita). A porta de grupo
   // (`bookPartyCore`) aloca uma pessoa por vez, tudo ou nada, com a mesma checagem de capacidade; o grupo da IA SEMPRE fica
   // aguardando a equipe (nunca `scheduled`), e os acompanhantes entram com nome genérico (a IA não tem o nome de terceiros).
-  let result: BookResult | { ok: true; party: true; duplicate: boolean } | BookFailure;
+  let result: BookResult | { ok: true; party: true; duplicate: boolean; appointmentId: Id<"schedAppointments"> } | BookFailure;
   if (people > 1 && args.mode === "commit") {
     const party = await bookPartyCore(ctx, {
       ...book,
@@ -1091,7 +1121,7 @@ export async function bookOfferedTimeCore(
       requireTogether: offer.placement === "together",
       companions: Array.from({ length: people - 1 }, (_, i) => ({ guestName: `Acompanhante ${i + 1}` })),
     });
-    result = party.ok ? { ok: true, party: true, duplicate: party.duplicate } : party;
+    result = party.ok ? { ok: true, party: true, duplicate: party.duplicate, appointmentId: party.appointmentIds[0] } : party;
   } else {
     result = await bookAppointmentCore(ctx, {
       ...book,
@@ -1109,7 +1139,8 @@ export async function bookOfferedTimeCore(
     const professionalLabel = offer.professional;
     if ("preview" in result) {
       const slotText = formatSlotText(offer.startTime, now, access.tz);
-      return outcome(proposedResult(slotText, { people, professional: professionalLabel, placement: offer.placement }), { slotText, offeredTimes: [offer.startTime], ...namedOf([{ startTime: offer.startTime, professional: professionalLabel }]) });
+      const note = deposit && sinal ? { newPeople: deposit.newPeople, minutes: sinal.holdMin, receipt: deposit.receipt !== undefined } : undefined;
+      return outcome(proposedResult(slotText, { people, professional: professionalLabel, placement: offer.placement, deposit: note }), { slotText, offeredTimes: [offer.startTime], ...namedOf([{ startTime: offer.startTime, professional: professionalLabel }]) });
     }
     const slotText = formatSlotText(offer.startTime, now, access.tz);
     const kind = "party" in result || result.status === "pending_approval" ? "pending" : "scheduled";
@@ -1121,7 +1152,8 @@ export async function bookOfferedTimeCore(
       patch: { offers: consumeOffer(offers, code), slotTakenCount: 0 },
       now,
     });
-    return outcome(bookedResult(kind, slotText, result.duplicate, { people, professional: professionalLabel, placement: offer.placement }), {
+    const row = await ctx.db.get(result.appointmentId);
+    return outcome(bookedResult(kind, slotText, result.duplicate, { people, professional: professionalLabel, placement: offer.placement, deposit: row ? depositNoteOf(row, now) : undefined }), {
       booked: kind,
       bookedStartTime: offer.startTime,
       offeredTimes: [offer.startTime],
@@ -1156,6 +1188,12 @@ export async function bookOfferedTimeCore(
     toolError("precisa_de_pessoa", "Não foi possível registrar este horário: um repasse foi criado. Diga ao cliente que a equipe confirma."),
     { handoff }
   );
+}
+
+/** O sinal do agendamento REAL (o retry devolve os minutos que faltam, não o prazo inteiro). */
+function depositNoteOf(a: Doc<"schedAppointments">, now: number): DepositNote | undefined {
+  if (!a.deposit || a.status !== "pending_approval" || (a.deposit.receiptAt === undefined && !isDepositOpen(a))) return undefined;
+  return { newPeople: a.deposit.newPeople, minutes: Math.max(0, Math.ceil((a.deposit.dueAt - now) / MINUTE_MS)), receipt: a.deposit.receiptAt !== undefined };
 }
 
 /** `horario_tomado`: invalida as ofertas antigas, reemite até 2 das alternativas e conta (no 2º, repasse). */
@@ -1299,6 +1337,7 @@ export const schedContextValidator = v.union(
         pendingChangeTo: v.optional(v.string()),
         rescheduledFrom: v.optional(v.number()),
         proposedFrom: v.optional(v.number()),
+        deposit: v.optional(v.object({ due: v.string(), receipt: v.boolean() })),
         change: v.optional(v.object({ reschedule: changeVerdictValidator, cancel: changeVerdictValidator })),
       })
     ),
@@ -1310,6 +1349,7 @@ export const schedContextValidator = v.union(
         serviceName: v.string(),
         kind: v.union(v.literal("declined"), v.literal("expired"), v.literal("cancelled")),
         byClient: v.optional(v.boolean()),
+        noReceipt: v.optional(v.object({ late: v.boolean() })),
       })
     ),
     offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), placement: v.optional(v.union(v.literal("together"), v.literal("split"))), rescheduleOf: v.optional(v.string()) })),
@@ -1323,5 +1363,6 @@ export const schedContextValidator = v.union(
     pendingCancel: v.optional(v.object({ code: v.string(), label: v.string(), kind: v.union(v.literal("cancel"), v.literal("withdraw")) })),
     presenceConfirm: v.optional(v.boolean()),
     presenceAsk: v.optional(v.boolean()),
+    deposit: v.optional(v.object({ trust: v.boolean(), house: v.boolean(), minutes: v.number() })),
   })
 );

@@ -10,7 +10,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { APPROVAL_HOLD_HOURS_LIMITS, GRID_MINUTES_OPTIONS, MAX_BLOCK_MIN, OUTCOME_GRACE_MIN_LIMITS, DEFAULT_OUTCOME_GRACE_MIN, DEFAULT_OUTCOME_NOTICE_HOUR } from "../../convex/lib/schedConstants";
+import { APPROVAL_HOLD_HOURS_LIMITS, DEPOSIT_HOLD_MIN_LIMITS, GRID_MINUTES_OPTIONS, MAX_BLOCK_MIN, OUTCOME_GRACE_MIN_LIMITS, DEFAULT_OUTCOME_GRACE_MIN, DEFAULT_OUTCOME_NOTICE_HOUR } from "../../convex/lib/schedConstants";
 import type { SettingsView } from "../../convex/lib/schedViews";
 import { sameWeek, weekErrors, weekFromWeekly, weekWith, weeklyFromWeek, WEEK_GENERAL_ERROR, type WeekForm, type WeeklyItem } from "./agendaWeek";
 
@@ -109,11 +109,20 @@ export interface GeneralForm {
   holdHours: string;
   /** Modo próprio (apagar o número para digitar outro não desliga o prazo). */
   holdMode: "off" | "on";
+  /** Prazo do sinal: ligado, minutos até soltar a vaga, lembrete (minutos depois do pedido; vazio = sem) e a palavra do cliente. */
+  depositMode: "off" | "on";
+  depositHoldMin: string;
+  depositRemindMin: string;
+  depositTrust: boolean;
 }
+
+type GeneralErrorKey = "gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours" | "depositHoldMin" | "depositRemindMin";
+export type GeneralErrors = FormErrors<GeneralErrorKey>;
 
 export type GeneralPatch = {
   outcome?: { graceMin?: number; noticeHour?: number };
   approval?: { holdHours: number | null };
+  deposit?: { holdMin: number | null; remindMin: number | null; trustClientWord?: boolean };
   gridMinutes?: number;
   minNoticeMin?: number;
   maxAdvanceDays?: number;
@@ -138,10 +147,24 @@ export function generalFromSettings(s: SettingsView): GeneralForm {
     outcomeNoticeHour: String(s.outcome?.noticeHour ?? DEFAULT_OUTCOME_NOTICE_HOUR),
     holdHours: s.approval?.holdHours === undefined ? "" : String(s.approval.holdHours),
     holdMode: s.approval?.holdHours === undefined ? "off" : "on",
+    depositMode: s.deposit ? "on" : "off",
+    depositHoldMin: s.deposit ? String(s.deposit.holdMin) : "",
+    depositRemindMin: s.deposit?.remindMin === undefined ? "" : String(s.deposit.remindMin),
+    depositTrust: s.deposit?.trustClientWord ?? false,
   };
 }
 
-export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours"> {
+function depositErrors(f: GeneralForm): Pick<GeneralErrors, "depositHoldMin" | "depositRemindMin"> {
+  if (f.depositMode === "off") return {};
+  const { min, max } = DEPOSIT_HOLD_MIN_LIMITS;
+  const hold = parseIntField(f.depositHoldMin);
+  if (hold === undefined || hold < min || hold > max) return { depositHoldMin: tr`O prazo do sinal vai de ${min} a ${max} minutos.` };
+  if (f.depositRemindMin.trim() === "") return {};
+  const remind = parseIntField(f.depositRemindMin);
+  return remind === undefined || remind < 1 || remind >= hold ? { depositRemindMin: tr`O lembrete precisa ser antes do fim do prazo.` } : {};
+}
+
+export function generalErrors(f: GeneralForm): GeneralErrors {
   const grid = parseIntField(f.gridMinutes);
   const passos = GRID_MINUTES_OPTIONS.join(", ");
   return compact({
@@ -159,6 +182,7 @@ export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNo
     outcomeNoticeHour: checkInt(f.outcomeNoticeHour, "A hora do aviso", 0, 23, true),
     // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     holdHours: f.holdMode === "off" ? undefined : f.holdHours.trim() === "" ? tr`O prazo é obrigatório (de 1 a 168 horas).` : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
+    ...depositErrors(f),
   });
 }
 
@@ -183,6 +207,13 @@ export function generalToPatch(f: GeneralForm, saved: GeneralForm): GeneralPatch
   if (Object.keys(outcome).length > 0) patch.outcome = outcome;
   const holdOf = (x: GeneralForm) => (x.holdMode === "off" ? "" : x.holdHours.trim());
   if (holdOf(f) !== holdOf(saved)) patch.approval = { holdHours: holdOf(f) === "" ? null : Number(holdOf(f)) };
+  const depositOf = (x: GeneralForm) => (x.depositMode === "off" ? "" : [x.depositHoldMin.trim(), x.depositRemindMin.trim(), x.depositTrust].join("|"));
+  if (depositOf(f) !== depositOf(saved)) {
+    patch.deposit =
+      f.depositMode === "off"
+        ? { holdMin: null, remindMin: null }
+        : { holdMin: Number(f.depositHoldMin), remindMin: f.depositRemindMin.trim() === "" ? null : Number(f.depositRemindMin), trustClientWord: f.depositTrust };
+  }
   return patch;
 }
 
