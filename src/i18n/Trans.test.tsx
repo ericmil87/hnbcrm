@@ -53,5 +53,6 @@ describe("activateLocale", () => {
     expect(document.documentElement.lang).toBe("en");
     await activateLocale("pt-BR");
     expect(document.documentElement.lang).toBe("pt-BR");
-  });
+    // Carrega os três catálogos compilados (≈3 s sozinho, e cresce com eles); o padrão de 5 s estoura no CI sob carga.
+  }, 20_000);
 });

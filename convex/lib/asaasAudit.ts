@@ -79,8 +79,16 @@ export const AUDIT_CODES = [
   "period_end_missing",
   /** Org pagante com provedor Asaas, sem cancelamento e SEM assinatura vinculada (só leitura local). */
   "subscription_unlinked",
+  /** Org marcada como paga por fora (`manualPaid`) com a assinatura VIVA no Asaas: risco de cobrar duas vezes. */
+  "manual_paid_with_live_subscription",
+  /** Informativo: o "pago até" manual já passou. */
+  "manual_paid_expired",
 ] as const;
 export type AuditCode = (typeof AUDIT_CODES)[number];
+
+/** Achados que só informam: sozinhos não tornam a linha `divergent`. */
+const INFO_CODES: ReadonlySet<AuditCode> = new Set<AuditCode>(["manual_paid_expired"]);
+export const isDivergent = (findings: readonly AuditFinding[]): boolean => findings.some((f) => !INFO_CODES.has(f.code));
 
 /** Um lado da comparação: centavos, dia "AAAA-MM-DD", ciclo/forma normalizados ou ausente. */
 export type AuditSide = number | string | null;
@@ -103,6 +111,8 @@ export type AuditLocal = {
   pendingUpgrade?: boolean;
   /** Repreço do fim da trava em vigor (`repricedChargeCents`): o Asaas já cobra este valor, o espelho ainda não. */
   repricedChargeCents?: number;
+  /** "Pago até" manual (`lib/manualPaid.ts`): plano pago por fora da assinatura. `day` = "AAAA-MM-DD". */
+  manualPaid?: { day: string; expired: boolean };
 };
 
 export type AuditRemotePayment = { status?: string; dueDate?: string; value?: number; deleted?: boolean };
@@ -139,9 +149,19 @@ export function remoteSubscriptionGone(remote: AuditRemote): boolean {
   return s.deleted === true || (s.status !== undefined && s.status !== "ACTIVE");
 }
 
+/** Cobranças ainda não pagas que podem vencer (ou já venceram); apagada não conta. */
+export function openChargeCount(payments: readonly AuditRemotePayment[]): number {
+  return payments.filter((p) => p.deleted !== true && OPEN_FOR_DATE.has(p.status ?? "")).length;
+}
+
 /** Achados que só dependem do espelho local (valem também quando a leitura do Asaas falhou). */
 export function localOnlyFindings(local: AuditLocal): AuditFinding[] {
   const out: AuditFinding[] = [];
+  if (local.manualPaid) {
+    // Pago por fora: não há valor nem ciclo da assinatura para espelhar.
+    if (paying(local.status) && local.manualPaid.expired) out.push(finding("manual_paid_expired", local.manualPaid.day, null));
+    return out;
+  }
   if (paying(local.status) && local.chargeCents === undefined) out.push(finding("charge_cents_missing", null, null));
   if (paying(local.status) && local.currentPeriodEnd === undefined) out.push(finding("period_end_missing", null, null));
   return out;
@@ -199,7 +219,8 @@ export function auditSubscription(local: AuditLocal, remote: AuditRemote): Audit
 
   if (remote.kind === "not_found" || remoteSubscriptionGone(remote)) {
     // Sumiu no Asaas com a org pagando e sem cancelamento agendado: o espelho diz que cobra, o Asaas não cobra.
-    if (paying(local.status) && local.cancelAt === undefined) {
+    // Com `manualPaid` é o esperado: o plano foi pago por fora.
+    if (paying(local.status) && local.cancelAt === undefined && !local.manualPaid) {
       const remoteState =
         remote.kind === "not_found" ? "not_found" : remote.subscription.deleted ? "deleted" : (remote.subscription.status ?? null);
       out.push(finding("subscription_missing", local.status ?? null, remoteState));
@@ -208,6 +229,7 @@ export function auditSubscription(local: AuditLocal, remote: AuditRemote): Audit
   }
   const sub = remote.subscription;
   const payments = remote.payments.filter((p) => p.deleted !== true);
+  if (local.manualPaid) out.push(finding("manual_paid_with_live_subscription", local.manualPaid.day, sub.status ?? null));
 
   const accepted = acceptedSubscriptionValues(local);
   const remoteValue = cents(sub.value);

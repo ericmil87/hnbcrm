@@ -1,5 +1,5 @@
-import type { ReactNode } from "react";
-import { Link, NavLink } from "react-router";
+import { useEffect, useRef, type ReactNode } from "react";
+import { Link, NavLink, useLocation } from "react-router";
 import { ArrowLeft } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { cn } from "@/lib/utils";
@@ -35,6 +35,12 @@ export function AdminNavBadge({ count, label }: { count: number | undefined; lab
  * Presentational (no Convex), so it renders in tests without a provider.
  */
 export function AdminShell({ children, supportBadge }: AdminShellProps) {
+  const { pathname } = useLocation();
+  const stripRef = useRef<HTMLElement>(null);
+  // On phones the section strip scrolls sideways: keep the current section in view.
+  useEffect(() => {
+    stripRef.current?.querySelector('[aria-current="page"]')?.scrollIntoView?.({ inline: "nearest", block: "nearest" });
+  }, [pathname]);
   return (
     <div className="min-h-screen supports-[height:100dvh]:min-h-[100dvh] bg-surface-base">
       {/* Desktop side nav */}
@@ -95,7 +101,7 @@ export function AdminShell({ children, supportBadge }: AdminShellProps) {
             Voltar ao app
           </Link>
         </div>
-        <nav aria-label="Seções da administração" className="flex gap-1 overflow-x-auto px-2 pb-2">
+        <nav ref={stripRef} aria-label="Seções da administração" className="flex gap-1 overflow-x-auto px-2 pb-2">
           {ADMIN_NAV_ITEMS.map((item) => (
             <NavLink
               key={item.id}

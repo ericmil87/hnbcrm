@@ -163,11 +163,12 @@ export const catalogLabelsValidator = v.object({ singular: v.string(), plural: v
 
 /**
  * Tudo opcional; leia sempre por `catalogSettingsOf` (lib/catalogSettings.ts). `released` ausente = NÃO liberado, e
- * só função de plataforma/ops grava. Nenhum gate lê `released` ainda: organização que já tem `modules.catalog`
- * ligado sem este objeto existe, e a regra de transição é de quem criar o gate.
+ * só função de plataforma/ops grava, igual a `blocked` (que vence `released`). Os dois só decidem quem pode LIGAR o módulo
+ * (`lib/catalogRelease.ts`): organização com `modules.catalog` ligado e sem este objeto existe e continua ligada.
  */
 export const orgCatalogSettingsValidator = v.object({
   released: v.optional(v.boolean()),
+  blocked: v.optional(v.boolean()),
   labels: v.optional(catalogLabelsValidator),
   template: v.optional(catalogTemplateValidator),
   memberItems: v.optional(

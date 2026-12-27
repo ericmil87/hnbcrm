@@ -13,7 +13,7 @@
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
 import path from "node:path";
-import { CHECKOUT_SUBSCRIPTION_FIELDS, isCardGraceClear } from "./lib/entitlementsOps";
+import { CHECKOUT_SUBSCRIPTION_FIELDS, isCardGraceClear, isManualPaidStamp } from "./lib/entitlementsOps";
 
 const CONVEX_DIR = __dirname;
 const PORT_FILES = new Set(["lib/entitlementsOps.ts", "opsBilling.ts"]);
@@ -327,6 +327,27 @@ describe("convites e exportação nunca têm gate de plano", () => {
     const src = read("exports.ts");
     expect(importsEntitlements(src)).toBe(false);
     expect(src).not.toMatch(/resolveEntitlements|loadEntitlements/);
+  });
+});
+
+describe('"pago até" manual (manualPaid)', () => {
+  test("fora da allowlist do checkout; o cron só carimba notified", () => {
+    expect(CHECKOUT_SUBSCRIPTION_FIELDS.has("manualPaid")).toBe(false);
+    const mp = { until: 10, setAt: 1 };
+    expect(isManualPaidStamp(mp, { ...mp, notified: { mark: "d30", at: 5 } })).toBe(true);
+    expect(isManualPaidStamp(mp, { ...mp, until: 11 })).toBe(false);
+    expect(isManualPaidStamp(mp, undefined)).toBe(false);
+    expect(isManualPaidStamp(undefined, mp)).toBe(false);
+  });
+
+  test("só a op do dono e o carimbo do cron gravam o campo; nenhum módulo do cliente o cita", () => {
+    const citing = walk(CONVEX_DIR)
+      .filter((abs) => /\bmanualPaid\b/.test(readFileSync(abs, "utf8")))
+      .map(rel)
+      .sort();
+    expect(citing).toEqual(
+      ["billingCron.ts", "lib/asaasAudit.ts", "lib/entitlementsOps.ts", "lib/manualPaid.ts", "opsBilling.ts", "platformSentinel.ts", "schema.ts"].sort()
+    );
   });
 });
 
