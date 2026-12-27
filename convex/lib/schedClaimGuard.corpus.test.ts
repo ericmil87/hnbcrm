@@ -1,6 +1,9 @@
 import { describe, expect, test } from "vitest";
-import { ACERTOS_BAD, ACERTOS_GOOD, evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
+import { ACERTOS_BAD, ACERTOS_GOOD, APPROVER_BAD, APPROVER_GOOD, DURATION_BAD, DURATION_GOOD, evaluateCorpus, type StateSpec } from "./schedClaimGuard.corpus.test-helper";
 import { FLAG_OFF_BASELINE_BLOCKED, FLAG_OFF_LOOSENED, FLAG_OFF_TIGHTENED, flagOffItems } from "./schedClaimGuard.flagoff.test-helper";
+import { citedOnlyAsApprover } from "./schedClaimGuard";
+import { type JudgeVerdict, judgeViolation } from "./schedClaimJudge";
+import { norm } from "./schedTimeText";
 
 /**
  * Medição do guard de agenda (D2). ANTES (guard do D1, commit 7034a51c, mesma medição):
@@ -385,5 +388,34 @@ describe("schedClaimGuard — rodada de acertos (simulação com modelo real de 
         expect(detectUnbackedBookingClaim(`${b.text} ${closer}`, buildState(b.state)), `${b.id} + ${closer}`).not.toBeNull();
       }
     }
+  });
+});
+
+/**
+ * Duração × hora e aprovador × quem atende. Antes desta rodada o guard barrava 7 das 8 legítimas de duração ("de 45 min a 1 h" virava 1h) e as 6
+ * de aprovador ("aguarda o OK do Davi" virava promessa de atendimento com ele). Nenhuma indevida que era barrada passou a passar.
+ */
+describe("schedClaimGuard: duração da sessão e quem aprova o pedido", () => {
+  const kind = (b: { text: string; state: StateSpec }) => detectUnbackedBookingClaim(b.text, buildState(b.state))?.kind ?? null;
+  test.each([...DURATION_GOOD, ...APPROVER_GOOD])("legítima passa: $id $text", (b) => {
+    expect(kind(b)).toBeNull();
+  });
+  test.each([...DURATION_BAD, ...APPROVER_BAD])("quase-igual continua barrada: $id $text", (b) => {
+    expect(kind(b)).not.toBeNull();
+  });
+  test("negação, passado e companhia nunca contam como espera de aprovação", () => {
+    for (const t of ["Seu pedido não precisa aguardar o OK do Davi.", "O Davi confirmou.", "Marcado com o Davi, o Davi confirma.", "O Davi confirma e te atende."])
+      expect(citedOnlyAsApprover(norm(t), ["davi"]), t).toBe(false);
+    expect(citedOnlyAsApprover(norm("Seu pedido aguarda o OK do Davi."), ["davi"])).toBe(true);
+  });
+  test("o juiz segue a mesma regra quando recebe a mensagem; sem ela, barra como antes", () => {
+    const v: JudgeVerdict = { marcado: false, remarcado: false, cancelado: false, presenca: false, repassado: false, pedido: true, aguardando: true, horarios: [], profissional: "Davi" };
+    for (const b of APPROVER_GOOD.filter((x) => x.text.includes("Davi"))) {
+      expect(judgeViolation(v, buildState(b.state), b.text), b.id).toBeNull();
+      expect(judgeViolation(v, buildState(b.state)), b.id).not.toBeNull();
+    }
+    const st = buildState(APPROVER_GOOD[0].state);
+    expect(judgeViolation(v, st, "Seu pedido de terça às 10h com o Davi aguarda a equipe.")).not.toBeNull();
+    expect(judgeViolation(v, st, "Seu pedido aguarda o OK do Davi. O Davi te atende terça às 10h.")).not.toBeNull();
   });
 });

@@ -34,3 +34,17 @@ describe("schedTimeText: número de pessoas × hora", () => {
     expect(hours(text)).toEqual([]);
   });
 });
+
+describe("schedTimeText: duração × hora do dia", () => {
+  test.each(["A sessão dura de 45 min a 1 h.", "45min–1h", "Dura cerca de 1h30.", "São 2h de antecedência.", "A sessão é de 1h.", "Dura de 1 a 2h."])("duração não é hora: %j", (t) => {
+    expect(hours(t)).toEqual([]);
+  });
+  test.each([
+    ["Tenho vaga à 1h", 1],
+    ["Terça 1h da tarde", 13],
+    ["A sessão dura 1h e tenho terça às 16h", 16],
+    ["Tenho sessão de 2h na terça", 2],
+  ])("continua hora: %j", (t, h) => {
+    expect(hours(t)).toContain(h);
+  });
+});
