@@ -5697,6 +5697,7 @@ const applicationTables = {
     approval: v.optional(v.object({               // pedido aguardando aprovação (melhorias B2)
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
       holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
+      notifyMemberIds: v.optional(v.array(v.id("teamMembers"))), // quem recebe os pedidos para aprovar (≤ 25); ausente = todos com `agenda: edit`
     })),
     deposit: v.optional(v.object({                // prazo do sinal: pedido da IA com pessoa nova solta a vaga sem comprovante
       holdMin: v.optional(v.number()),            // minutos (5..720); ausente = desligado
@@ -5704,6 +5705,7 @@ const applicationTables = {
       trustClientWord: v.optional(v.boolean()),   // true = "já vim aqui" dito pelo cliente vale (não paga e ganha a marca `ai`)
       from: v.optional(v.number()),               // carimbo da transição desligado->ligado: pedido anterior nunca vence por isto
     })),
+    quickBooking: v.optional(v.boolean()),        // marcação rápida a partir do horário vazio da grade (nome sem contato, sinal pago); ausente = desligada
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -5846,6 +5848,8 @@ const applicationTables = {
       lateReceiptAt: v.optional(v.number()),      // comprovante chegou depois de solta: a equipe responde e marca de novo
       lateReceiptMessageId: v.optional(v.id("messages")),
     })),
+    // Sinal PAGO, registrado por uma pessoa da equipe (não confundir com `deposit`, o prazo do pedido da IA). Em grupo, só na linha principal.
+    depositPaid: v.optional(v.object({ cents: v.number(), at: v.number(), by: v.optional(v.id("teamMembers")) })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })

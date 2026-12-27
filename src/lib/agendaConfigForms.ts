@@ -114,6 +114,8 @@ export interface GeneralForm {
   depositHoldMin: string;
   depositRemindMin: string;
   depositTrust: boolean;
+  /** Marcação rápida a partir do horário vazio da grade. */
+  quickBooking: boolean;
 }
 
 type GeneralErrorKey = "gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours" | "depositHoldMin" | "depositRemindMin";
@@ -123,6 +125,7 @@ export type GeneralPatch = {
   outcome?: { graceMin?: number; noticeHour?: number };
   approval?: { holdHours: number | null };
   deposit?: { holdMin: number | null; remindMin: number | null; trustClientWord?: boolean };
+  quickBooking?: boolean;
   gridMinutes?: number;
   minNoticeMin?: number;
   maxAdvanceDays?: number;
@@ -151,6 +154,7 @@ export function generalFromSettings(s: SettingsView): GeneralForm {
     depositHoldMin: s.deposit ? String(s.deposit.holdMin) : "",
     depositRemindMin: s.deposit?.remindMin === undefined ? "" : String(s.deposit.remindMin),
     depositTrust: s.deposit?.trustClientWord ?? false,
+    quickBooking: s.quickBooking === true,
   };
 }
 
@@ -214,6 +218,7 @@ export function generalToPatch(f: GeneralForm, saved: GeneralForm): GeneralPatch
         ? { holdMin: null, remindMin: null }
         : { holdMin: Number(f.depositHoldMin), remindMin: f.depositRemindMin.trim() === "" ? null : Number(f.depositRemindMin), trustClientWord: f.depositTrust };
   }
+  if (f.quickBooking !== saved.quickBooking) patch.quickBooking = f.quickBooking;
   return patch;
 }
 

@@ -106,6 +106,8 @@ export interface SchedAppointmentView {
   resources: AppointmentResourceView[];
   notes?: string;
   needsAttention?: { code: string; at: number };
+  /** Sinal pago registrado pela equipe (centavos). */
+  depositPaid?: { cents: number; at: number };
   /** Calculado no servidor para quem chama; ausente = pode (o servidor é a barreira). */
   canEdit?: boolean;
 }

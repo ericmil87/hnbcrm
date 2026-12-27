@@ -150,7 +150,7 @@ export function PendingQueueView(p: PendingQueueViewProps) {
           .map((a) => {
           const expired = proposalExpired(a.status, a.startTime, p.now, a.needsAttention?.code);
           const busy = p.busyId === a._id;
-          const sinal = depositState(a.status, a.deposit);
+          const sinal = depositState(a.status, a.deposit, a.depositPaid);
           const groupSize = partyOf(a) ? (sizes.get(partyOf(a)!) ?? 1) : 1;
           return (
             <Row key={`approval:${a._id}`} appointment={a} tz={p.tz} expired={expired} onOpen={() => p.onOpen(a._id)} note={[groupSize > 1 ? tr`grupo de ${groupSize} pessoas` : "", sinal ? depositBadge(sinal) : ""].filter(Boolean).join(" · ") || undefined}>

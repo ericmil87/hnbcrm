@@ -126,9 +126,11 @@ export type ResolvedSchedSettings = {
    * Pedido sem resposta: `holdHours` `undefined` = sem prazo (só vence quando o horário passa). `holdFrom` = quando o prazo
    * foi LIGADO (transição desligado->ligado): o prazo conta de `max(pedido, holdFrom)`, nada vence em massa ao ligar.
    */
-  approval: { holdHours: number | undefined; holdFrom: number | undefined };
+  approval: { holdHours: number | undefined; holdFrom: number | undefined; /** Quem recebe os pedidos; `undefined` = todos com `agenda: edit`. */ notifyMemberIds: Id<"teamMembers">[] | undefined };
   /** Prazo do sinal (pedido da IA com pessoa nova). `undefined` = desligado. Pedido criado antes de `from` nunca vence por isto. */
   deposit: ResolvedDeposit | undefined;
+  /** Marcação rápida a partir do horário vazio da grade. */
+  quickBooking: boolean;
   templateKey: string | undefined;
 };
 
@@ -201,8 +203,9 @@ export function resolveSchedSettings(
       noticeHour: clampInt(doc?.outcome?.noticeHour, 0, 23, DEFAULT_OUTCOME_NOTICE_HOUR),
     },
     customerNotices: resolveCustomerNotices(doc?.customerNotices),
-    approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours), holdFrom: doc?.approval?.holdFrom },
+    approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours), holdFrom: doc?.approval?.holdFrom, notifyMemberIds: doc?.approval?.notifyMemberIds?.length ? doc.approval.notifyMemberIds : undefined },
     deposit: resolveDeposit(doc?.deposit),
+    quickBooking: doc?.quickBooking === true,
     templateKey: doc?.templateKey,
   };
 }

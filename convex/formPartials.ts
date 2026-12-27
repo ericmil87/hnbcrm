@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { cronsDisabled } from "./lib/cronGuard";
 import { query, internalMutation } from "./_generated/server";
 import { requireAuth } from "./lib/auth";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 
 // Save or update a partial submission (upsert by formId + sessionId)
@@ -175,7 +176,9 @@ export const getFormPartials = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    const me = await requireAuth(ctx, args.organizationId);
+    // Sem Inbox e sem Leads (perfil "Só agenda"): as respostas não aparecem.
+    if (seesNoCustomerWork(me)) return [];
 
     if (args.status) {
       return await ctx.db

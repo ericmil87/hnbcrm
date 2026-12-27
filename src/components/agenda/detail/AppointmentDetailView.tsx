@@ -1,4 +1,5 @@
 import { t as tr } from "@lingui/core/macro";
+import type { ReactNode } from "react";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
@@ -37,6 +38,8 @@ export interface DetailAppointment extends HistoryInput {
   resources: ReadonlyArray<{ name: string; allocated?: boolean }>;
   rescheduleOfId?: string;
   needsAttention?: { code: string };
+  /** Sinal pago registrado pela equipe. */
+  depositPaid?: { cents: number };
 }
 
 export interface AppointmentDetailViewProps {
@@ -69,6 +72,8 @@ export interface AppointmentDetailViewProps {
   party?: PartyView;
   /** `getAppointment.depositInfo`: sinal do pedido (comprovante recebido, faltando ou atrasado). Ausente = pedido sem sinal. */
   deposit?: DepositInfo;
+  /** Logo abaixo dos dados: sinal pago e ligação com o contato (`AppointmentExtras`). */
+  extras?: ReactNode;
   /** Abre o detalhe de um irmão (ausente = só texto). */
   onOpenSibling?: (appointmentId: string) => void;
 }
@@ -93,6 +98,7 @@ export function AppointmentDetailView({
   rescheduleLinks,
   party,
   deposit,
+  extras,
   onOpenSibling,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
@@ -109,7 +115,7 @@ export function AppointmentDetailView({
     futureDay: isFutureDay(zonedToday(appt.startTime, tz), zonedToday(now, tz)),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
-  const sinal = depositState(appt.status, deposit);
+  const sinal = depositState(appt.status, deposit, appt.depositPaid);
   const declineFirst = expired || proposalBroken;
   const who = appt.contactName ?? appt.guestName ?? "";
   const where = joinNames(appt.resources.map((r) => r.name));
@@ -183,6 +189,8 @@ export function AppointmentDetailView({
           </div>
         ))}
       </dl>
+
+      {extras}
 
       {partyHeading(party) && party && (
         <section aria-label={partyHeading(party)!} className="space-y-1">
