@@ -33,6 +33,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Quem acessa e quem é avisado.** O novo cartão **Acesso da equipe** mostra o que cada pessoa pode fazer na Agenda e deixa escolher quem recebe os pedidos para aprovar. Sem escolha, continuam todos.
 - **Perfil "Só agenda".** Ao convidar alguém, um botão dá acesso à Agenda e à consulta de contatos, sem conversas, leads, tarefas nem relatórios. Essa pessoa entra direto na Agenda e não vê o Painel. Para quem já usa o app nada muda.
 
+### Agenda: trazer os horários da agenda antiga
+
+- **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
+
 ## [0.100.0] - 2026-12-25
 
 ### Quem pode ligar o catálogo agora se decide no painel da plataforma
