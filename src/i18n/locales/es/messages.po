@@ -9538,6 +9538,10 @@ msgstr "Cartera por responsable desactivada"
 msgid "Carteira por responsável ligada"
 msgstr "Cartera por responsable activada"
 
+#: src/lib/auditUtils.ts
+msgid "Cartões"
+msgstr "Tarjetas"
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram."
 msgstr "Tarjetas cortas (200 caracteres), sin teléfono y sin el nombre completo del cliente; sin el botón 'Abrir en WhatsApp' y sin 'Ver todo'. Úsalo si la organización no quiere datos completos de clientes en Telegram."

@@ -7,11 +7,12 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { buildAuditDescription } from "./lib/auditDescription";
-import { isMembershipRevoked, requireAuth, requirePermission } from "./lib/auth";
+import { requireAuth, requirePermission } from "./lib/auth";
 import {
   LAYOUT_SCHEMA_VERSION,
   MAX_BASE_TEMPLATE,
   MAX_PAGE_TITLE,
+  MAX_PERSONAL_PAGES,
   isBuiltinPageKey,
   normalizePageKey,
   renderableItems,
@@ -36,7 +37,7 @@ import {
 
 /** Documentos de um escopo numa superfície: páginas fixas + próprias, com folga. */
 const SCOPE_DOCS = 30;
-/** Documentos de Relatórios da conta inteira (conta + pessoas), para contar e apagar páginas. */
+/** Documentos de Relatórios da conta inteira (conta + pessoas), só para apagar uma página da conta. */
 const SURFACE_DOCS = 3000;
 
 const surfaceValidator = v.union(v.literal("painel"), v.literal("relatorios"));
@@ -56,6 +57,7 @@ const itemValidator = v.object({
   })),
 });
 const itemsValidator = v.array(itemValidator);
+const roleValidator = v.union(v.literal("gestor"), v.literal("atendente"));
 
 const pageValidator = v.object({
   pageKey: v.optional(v.string()),
@@ -65,6 +67,7 @@ const pageValidator = v.object({
   items: itemsValidator,
   templateItems: itemsValidator,
   orgItems: v.optional(itemsValidator),
+  orgTemplateItems: v.optional(itemsValidator),
   updatedAt: v.optional(v.number()),
   orgUpdatedAt: v.optional(v.number()),
   baseTemplate: v.optional(v.string()),
@@ -78,6 +81,7 @@ type Page = {
   items: LayoutItem[];
   templateItems: LayoutItem[];
   orgItems?: LayoutItem[];
+  orgTemplateItems?: LayoutItem[];
   updatedAt?: number;
   orgUpdatedAt?: number;
   baseTemplate?: string;
@@ -138,6 +142,27 @@ async function scopeDocs(
 }
 
 const findPage = (docs: Layout[], pageKey: string | undefined) => docs.find((d) => d.pageKey === pageKey);
+
+/**
+ * Padrão da conta de uma página. No Painel há um por papel (documento antigo, sem `role`, é o do gestor);
+ * em Relatórios, um por página.
+ */
+function orgDefaults(docs: Layout[], surface: DashboardSurface, pageKey: string | undefined, role: TemplateRole) {
+  return docs.filter((d) => d.pageKey === pageKey && (surface !== "painel" || (d.role ?? "gestor") === role));
+}
+
+/** O que o papel do padrão pode ver: o do atendente nunca leva cartão de equipe. Relatórios não tem papel. */
+function accessForRole(actor: Actor, surface: DashboardSurface, role: TemplateRole): LayoutAccess {
+  if (surface !== "painel") return actor.access;
+  return { ...actor.access, canSeeTeam: actor.access.canSeeTeam && role === "gestor" };
+}
+
+/** `expected` ausente = bundle antigo, sem conferência; 0 = "não havia documento salvo". */
+function assertUnchanged(doc: Layout | undefined, expected: number | undefined): void {
+  if (expected !== undefined && expected !== (doc?.updatedAt ?? 0)) {
+    throw new ConvexError("Esta página mudou em outra aba. Atualize e tente de novo.");
+  }
+}
 /** Só a definição de uma página própria tem `title` (o ajuste pessoal de uma página da conta não tem). */
 const isPageDefinition = (doc: Layout) => doc.title !== undefined;
 
@@ -156,11 +181,11 @@ function cleanTitle(title: string): string {
 
 function checkedItems(
   items: LayoutItem[],
-  actor: Actor,
+  access: LayoutAccess,
   surface: DashboardSurface,
   existingItems: LayoutItem[]
 ): LayoutItem[] {
-  const result = validateLayoutItems(items, { ...actor.access, surface, existingItems });
+  const result = validateLayoutItems(items, { ...access, surface, existingItems });
   if (!result.ok) throw new ConvexError(result.error);
   return result.items;
 }
@@ -169,7 +194,7 @@ function checkedItems(
 async function writeLayout(
   ctx: MutationCtx,
   actor: Actor,
-  args: { surface: DashboardSurface; pageKey?: string; items: LayoutItem[]; baseTemplate?: string },
+  args: { surface: DashboardSurface; pageKey?: string; items: LayoutItem[]; baseTemplate?: string; role?: TemplateRole },
   scope: "org" | "member",
   doc: Layout | undefined,
   now: number
@@ -178,8 +203,10 @@ async function writeLayout(
   const values = {
     items: args.items,
     schemaVersion: LAYOUT_SCHEMA_VERSION,
-    updatedAt: now,
+    // Sempre cresce, mesmo com duas escritas no mesmo milissegundo: é o que `expectedUpdatedAt` compara.
+    updatedAt: Math.max(now, (doc?.updatedAt ?? 0) + 1),
     updatedBy: actor.member._id,
+    ...(args.role !== undefined ? { role: args.role } : {}),
     ...(baseTemplate !== undefined ? { baseTemplate } : {}),
   };
   if (doc) {
@@ -202,7 +229,7 @@ async function audit(
   entry: {
     layoutId: Id<"dashboardLayouts">;
     action: "create" | "update" | "delete";
-    metadata: { surface: DashboardSurface; pageKey?: string; title?: string; scope: "org" | "member" };
+    metadata: { surface: DashboardSurface; pageKey?: string; title?: string; scope: "org" | "member"; role?: TemplateRole };
     changes?: { before?: Record<string, unknown>; after?: Record<string, unknown> };
   },
   now: number
@@ -225,21 +252,26 @@ async function audit(
   });
 }
 
+const cardCount = (items: LayoutItem[]) => (items.length === 1 ? "1 cartão" : `${items.length} cartões`);
+
 /**
  * Layouts da pessoa e da conta numa superfície, já resolvidos e filtrados pelo que ela pode ver. Feita para
  * ser assinada: lê só os documentos de layout, a conta e o membro.
  */
 export const get = query({
-  args: { organizationId: v.id("organizations"), surface: surfaceValidator },
+  args: {
+    organizationId: v.id("organizations"),
+    surface: surfaceValidator,
+    /** Painel: de qual papel devolver o padrão da conta (`orgItems`). Só com `settings:manage`. */
+    role: v.optional(roleValidator),
+  },
   returns: v.object({
     surface: surfaceValidator,
     canSeeTeam: v.boolean(),
     canSaveOrgDefault: v.boolean(),
     reportsModuleOn: v.boolean(),
-    template: v.object({
-      segment: v.union(...TEMPLATE_SEGMENTS.map((s) => v.literal(s))),
-      role: v.union(v.literal("gestor"), v.literal("atendente")),
-    }),
+    template: v.object({ segment: v.union(...TEMPLATE_SEGMENTS.map((s) => v.literal(s))), role: roleValidator }),
+    orgRole: roleValidator,
     pages: v.array(pageValidator),
   }),
   handler: async (ctx, args) => {
@@ -247,12 +279,16 @@ export const get = query({
     const actor = await loadActor(ctx, args.organizationId, args.surface);
     const { access, role, member, org } = actor;
     const industry = org.onboardingMeta?.industry;
+    if (args.role !== undefined && !can(member, "settings", "manage")) throw new Error("Permissão insuficiente");
+    const orgRole = args.role ?? role;
+    const orgAccess = accessForRole(actor, args.surface, orgRole);
     const header = {
       surface: args.surface,
       canSeeTeam: access.canSeeTeam,
       canSaveOrgDefault: can(member, "settings", "manage"),
       reportsModuleOn: access.reportsModuleOn,
       template: { segment: templateSegmentFor(industry), role },
+      orgRole,
     };
     // Módulo desligado esconde as páginas de Relatórios, sem apagar nada.
     if (args.surface === "relatorios" && !access.reportsModuleOn) return { ...header, pages: [] as Page[] };
@@ -268,21 +304,33 @@ export const get = query({
           ];
 
     const pages = keys.map((pageKey): Page => {
-      const orgDoc = findPage(orgDocs, pageKey);
+      // A definição de uma página da conta vale para qualquer papel; o padrão a editar é o do papel pedido.
+      const definition = findPage(orgDocs, pageKey);
+      const own = orgDefaults(orgDocs, args.surface, pageKey, role)[0];
+      const target = orgDefaults(orgDocs, args.surface, pageKey, orgRole)[0];
       const personal = findPage(mine, pageKey);
-      const resolved = resolveLayout({ personal, org: orgDoc, industry, role, surface: args.surface, pageKey });
+      const resolved = resolveLayout({ personal, org: own, industry, role, surface: args.surface, pageKey, access });
       const builtin = isBuiltinPageKey(pageKey);
-      const title = orgDoc?.title ?? personal?.title;
-      const used = personal ?? orgDoc;
+      const title = definition?.title ?? personal?.title;
+      const used = personal ?? (resolved.source === "org" ? own : undefined);
       return {
         ...(pageKey !== undefined ? { pageKey } : {}),
-        kind: builtin ? "builtin" : orgDoc ? "org" : "member",
+        kind: builtin ? "builtin" : definition ? "org" : "member",
         ...(title !== undefined ? { title } : {}),
         source: resolved.source,
         items: renderableItems(resolved.items, access),
         templateItems: renderableItems(templateItems({ industry, role, surface: args.surface, pageKey }), access),
-        ...(orgDoc ? { orgItems: renderableItems(orgDoc.items, access), orgUpdatedAt: orgDoc.updatedAt } : {}),
-        ...(used ? { updatedAt: used.updatedAt } : {}),
+        ...(target ? { orgItems: renderableItems(target.items, orgAccess), orgUpdatedAt: target.updatedAt } : {}),
+        ...(args.role !== undefined
+          ? {
+              orgTemplateItems: renderableItems(
+                templateItems({ industry, role: orgRole, surface: args.surface, pageKey }),
+                orgAccess
+              ),
+            }
+          : {}),
+        // Cada `updatedAt` é o do documento que a respectiva escrita altera (`expectedUpdatedAt`).
+        ...(personal ? { updatedAt: personal.updatedAt } : {}),
         ...(used?.baseTemplate !== undefined ? { baseTemplate: used.baseTemplate } : {}),
       };
     });
@@ -296,6 +344,8 @@ const saveArgs = {
   pageKey: v.optional(v.string()),
   items: itemsValidator,
   baseTemplate: v.optional(v.string()),
+  /** O `updatedAt` (ou `orgUpdatedAt`) que a tela leu; 0 = não havia documento. */
+  expectedUpdatedAt: v.optional(v.number()),
 };
 
 /** Layout pessoal. Página própria que não existe (ou é de outra pessoa) é recusada. */
@@ -307,46 +357,99 @@ export const saveMine = mutation({
     const actor = await loadActor(ctx, args.organizationId, args.surface);
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
-    const orgDoc = findPage(await scopeDocs(ctx, args.organizationId, args.surface, undefined), pageKey);
+    const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
     const personal = findPage(await scopeDocs(ctx, args.organizationId, args.surface, actor.member._id), pageKey);
-    if (!isBuiltinPageKey(pageKey) && !orgDoc && !personal) throw new ConvexError("Página não encontrada");
-    // No primeiro salvar pessoal, o que se preserva vem do padrão da conta que a pessoa estava vendo.
-    const items = checkedItems(args.items, actor, args.surface, (personal ?? orgDoc)?.items ?? []);
-    await writeLayout(ctx, actor, { ...args, pageKey, items }, "member", personal, Date.now());
+    if (!isBuiltinPageKey(pageKey) && !findPage(orgDocs, pageKey) && !personal) {
+      throw new ConvexError("Página não encontrada");
+    }
+    assertUnchanged(personal, args.expectedUpdatedAt);
+    // No primeiro salvar pessoal, o que se preserva vem do padrão da conta do papel da pessoa.
+    const source = personal ?? orgDefaults(orgDocs, args.surface, pageKey, actor.role)[0];
+    const items = checkedItems(args.items, actor.access, args.surface, source?.items ?? []);
+    const { expectedUpdatedAt: _expected, ...values } = args;
+    await writeLayout(ctx, actor, { ...values, pageKey, items }, "member", personal, Date.now());
     return null;
   },
 });
 
 /** "Usar como padrão da equipe": vale para quem não personalizou. */
 export const saveOrgDefault = mutation({
-  args: saveArgs,
+  /** `role` só vale no Painel (ausente = o papel de quem salva); em Relatórios é ignorado. */
+  args: { ...saveArgs, role: v.optional(roleValidator) },
   returns: v.null(),
   handler: async (ctx, args) => {
     assertEnabled(args.organizationId);
     const actor = await loadActor(ctx, args.organizationId, args.surface, true);
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
-    const orgDoc = findPage(await scopeDocs(ctx, args.organizationId, args.surface, undefined), pageKey);
+    const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
+    const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
+    const orgDoc = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role)[0];
     if (!isBuiltinPageKey(pageKey) && !orgDoc) throw new ConvexError("Página não encontrada");
+    assertUnchanged(orgDoc, args.expectedUpdatedAt);
+    // Sem padrão ainda, preserva-se o do layout de quem salva, se for do mesmo papel.
     const source =
-      orgDoc ?? findPage(await scopeDocs(ctx, args.organizationId, args.surface, actor.member._id), pageKey);
-    const items = checkedItems(args.items, actor, args.surface, source?.items ?? []);
+      orgDoc ??
+      (role === undefined || role === actor.role
+        ? findPage(await scopeDocs(ctx, args.organizationId, args.surface, actor.member._id), pageKey)
+        : undefined);
+    const access = accessForRole(actor, args.surface, role ?? actor.role);
+    const items = checkedItems(args.items, access, args.surface, source?.items ?? []);
     const now = Date.now();
-    const layoutId = await writeLayout(ctx, actor, { ...args, pageKey, items }, "org", orgDoc, now);
+    const { expectedUpdatedAt: _expected, role: _role, ...values } = args;
+    const layoutId = await writeLayout(ctx, actor, { ...values, role, pageKey, items }, "org", orgDoc, now);
     await audit(
       ctx,
       actor,
       {
         layoutId,
         action: orgDoc ? "update" : "create",
-        metadata: { surface: args.surface, pageKey, title: orgDoc?.title, scope: "org" },
+        metadata: { surface: args.surface, pageKey, title: orgDoc?.title, scope: "org", role },
         changes: {
-          ...(orgDoc ? { before: { cards: orgDoc.items.map((i) => i.widgetId) } } : {}),
-          after: { cards: items.map((i) => i.widgetId) },
+          ...(orgDoc ? { before: { cards: cardCount(orgDoc.items) } } : {}),
+          after: { cards: cardCount(items) },
         },
       },
       now
     );
+    return null;
+  },
+});
+
+/** Apaga o padrão da conta: volta a valer o modelo do ramo para quem não personalizou. */
+export const resetOrgDefault = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    surface: surfaceValidator,
+    pageKey: v.optional(v.string()),
+    role: v.optional(roleValidator),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    assertEnabled(args.organizationId);
+    const actor = await loadActor(ctx, args.organizationId, args.surface, true);
+    if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
+    const pageKey = pageKeyArg(args.surface, args.pageKey);
+    const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
+    const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
+    const docs = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role);
+    if (docs.some(isPageDefinition)) {
+      throw new ConvexError("Esta é uma página criada pela conta: não há modelo para restaurar");
+    }
+    for (const doc of docs) await ctx.db.delete(doc._id);
+    if (docs.length > 0) {
+      await audit(
+        ctx,
+        actor,
+        {
+          layoutId: docs[0]._id,
+          action: "delete",
+          metadata: { surface: args.surface, pageKey, scope: "org", role },
+          changes: { before: { cards: cardCount(docs[0].items) } },
+        },
+        Date.now()
+      );
+    }
     return null;
   },
 });
@@ -368,28 +471,6 @@ export const resetMine = mutation({
   },
 });
 
-async function reportDocs(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<Layout[]> {
-  return await ctx.db
-    .query("dashboardLayouts")
-    .withIndex("by_organization_and_surface_and_member", (q) =>
-      q.eq("organizationId", organizationId).eq("surface", "relatorios")
-    )
-    .take(SURFACE_DOCS);
-}
-
-/** Páginas próprias que contam para o teto: as da conta e as pessoais de quem ainda está na equipe. */
-async function countPages(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<number> {
-  let count = 0;
-  for (const doc of (await reportDocs(ctx, organizationId)).filter(isPageDefinition)) {
-    if (doc.memberId) {
-      const owner = await ctx.db.get(doc.memberId);
-      if (!owner || isMembershipRevoked(owner)) continue;
-    }
-    count++;
-  }
-  return count;
-}
-
 export const createPage = mutation({
   args: {
     organizationId: v.id("organizations"),
@@ -405,10 +486,17 @@ export const createPage = mutation({
     const actor = await loadActor(ctx, args.organizationId, "relatorios", args.visibility === "org");
     await assertReportsModule(ctx, args.organizationId);
     const title = cleanTitle(args.title);
-    if ((await countPages(ctx, args.organizationId)) >= MAX_PAGES_PER_ORG) {
-      throw new ConvexError(`Cada conta pode ter até ${MAX_PAGES_PER_ORG} páginas próprias`);
+    // Duas cotas: a da conta e a de cada pessoa. Cada uma lê só os documentos do próprio escopo.
+    const mine = args.visibility === "member";
+    const scoped = await scopeDocs(ctx, args.organizationId, "relatorios", mine ? actor.member._id : undefined);
+    if (scoped.filter(isPageDefinition).length >= (mine ? MAX_PERSONAL_PAGES : MAX_PAGES_PER_ORG)) {
+      throw new ConvexError(
+        mine
+          ? `Cada pessoa pode ter até ${MAX_PERSONAL_PAGES} páginas próprias`
+          : `Cada conta pode ter até ${MAX_PAGES_PER_ORG} páginas compartilhadas`
+      );
     }
-    const items = checkedItems(args.items ?? [], actor, "relatorios", []);
+    const items = checkedItems(args.items ?? [], actor.access, "relatorios", []);
     const pageKey = `p_${Math.random().toString(36).slice(2, 12)}`;
     const now = Date.now();
     const layoutId = await ctx.db.insert("dashboardLayouts", {
@@ -433,6 +521,15 @@ export const createPage = mutation({
   },
 });
 
+async function reportDocs(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<Layout[]> {
+  return await ctx.db
+    .query("dashboardLayouts")
+    .withIndex("by_organization_and_surface_and_member", (q) =>
+      q.eq("organizationId", organizationId).eq("surface", "relatorios")
+    )
+    .take(SURFACE_DOCS);
+}
+
 /** A página própria que o ator pode alterar: a dele, ou a da conta com `settings:manage`. */
 async function loadOwnPage(ctx: MutationCtx, organizationId: Id<"organizations">, pageKey: string) {
   const actor = await loadActor(ctx, organizationId, "relatorios");
@@ -456,7 +553,8 @@ export const renamePage = mutation({
     const title = cleanTitle(args.title);
     if (title === page.title) return null;
     const now = Date.now();
-    await ctx.db.patch(page._id, { title, updatedAt: now, updatedBy: actor.member._id });
+    // Sem tocar em `updatedAt`: renomear não é "novo padrão da equipe" nem invalida a aba que edita cartões.
+    await ctx.db.patch(page._id, { title, updatedBy: actor.member._id });
     await audit(
       ctx,
       actor,

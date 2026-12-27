@@ -6131,6 +6131,8 @@ const applicationTables = {
     surface: v.union(v.literal("painel"), v.literal("relatorios")),
     scope: v.union(v.literal("org"), v.literal("member")),
     memberId: v.optional(v.id("teamMembers")),
+    // Só no padrão da conta do Painel (um por papel). Ausente nele = documento antigo, do gestor.
+    role: v.optional(v.union(v.literal("gestor"), v.literal("atendente"))),
     pageKey: v.optional(v.string()),
     title: v.optional(v.string()),
     schemaVersion: v.number(),
