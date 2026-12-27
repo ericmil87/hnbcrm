@@ -1475,6 +1475,8 @@ const applicationTables = {
     .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
     .index("by_organization_and_archived_and_closed", ["organizationId", "archivedAt", "closedAt"])
+    .index("by_organization_and_assigned_and_archived_and_closed", ["organizationId", "assignedTo", "archivedAt", "closedAt"])
+    .index("by_organization_and_channel_config_and_archived_and_closed", ["organizationId", "channelConfigId", "archivedAt", "closedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.

@@ -4,7 +4,7 @@
  *
  * Acesso (`teamReportAccess`, resolvido no servidor): "team" vê a equipe e qualquer ficha da mesma conta;
  * "self" vê só a própria, com ou sem carteira; pedir a de outro é ERRO, nunca vazio. Com a env `REPORTS_V2`
- * desligada para a conta, as três recusam antes de qualquer leitura. Não exigem o módulo `central`.
+ * desligada para a conta, todas recusam antes de qualquer leitura. Não exigem o módulo `central`.
  *
  * `now` vem do cliente, minuto cheio (query não lê o relógio). Não assine estas consultas: leem muito e
  * reexecutariam a cada mensagem da conta. Leia ao abrir e no botão Atualizar.
@@ -12,12 +12,18 @@
  * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB, 2.048 faixas). Tamanhos ASSUMIDOS,
  * não medidos: lead, conversa e número 2 KiB; contato, tarefa e membro 1 KiB; etapa e quadro 0,2 KiB.
  *  - equipe: leads abertos 2.501 (4,9 MiB) + esperas 502 (1,0) + leads das esperas fora dos abertos 200 (0,4)
- *    + tarefas 500 (0,5) + contatos fora do comercial 305 (0,3) + membros 201 (0,2) + números 201 (0,4)
- *    + etapas e quadros (0,1) = ~4.500 docs, ~7,8 MiB com todos os tetos batidos ao mesmo tempo.
- *    Faixas: ~402 de tarefas + 200 leads + etapas e quadros;
- *  - ficha: leads 1.001 (2,0) + contatos 1.000 (1,0) + esperas 502 (1,0) + leads delas 500 (1,0) + membros e
- *    números (0,6) + tarefas 102 (0,1) = ~3.400 docs, ~5,7 MiB;
- *  - lista: a carga da ficha (ou a da equipe, para "all", "none", "shared" e "ai") + 50 contatos.
+ *    + tarefas 500 (0,5) + contatos fora do comercial 301 (0,3) + membros 201 (0,2) + números 201 (0,4)
+ *    + etapas e funis (0,1) = ~4.500 docs, ~7,8 MiB com todos os tetos batidos ao mesmo tempo.
+ *    Faixas: ~402 de tarefas + 200 leads + etapas e funis. Mais de 300 contatos fora do comercial: até 1.000
+ *    contatos por id (+1,0 MiB e +1.000 faixas), só quando os leads abertos têm no máximo 1.000 contatos;
+ *  - ficha: leads abertos 1.000 a 1.100 (2,0) + contatos 1.000 (1,0) + esperas 502 (1,0) + leads delas 500 (1,0)
+ *    + membros e números (0,6) + tarefas 102 (0,1) = ~3.400 docs, ~5,7 MiB;
+ *  - lista de leads: a carga da ficha (ou a da equipe, para "all", "none", "shared" e "ai") sem as tarefas e,
+ *    nos baldes de lead, sem as esperas, mais até 200 contatos. Cada página refaz a carga: por isso são 200;
+ *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
+ * TAMANHO DO LEAD: o Convex interrompe a consulta com ERRO acima de 16 MiB, não corta. Com 2.500 leads isso
+ * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
+ * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso.
  * Todo corte aparece em `truncated`.
  */
 import { ConvexError, v, type Infer } from "convex/values";
@@ -26,7 +32,9 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { contactDisplayName } from "./lib/campaignAudience";
-import { loadMemberScope } from "./lib/memberScopeDb";
+import { canSeeContactDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
+import type { MemberScope } from "./lib/memberScope";
+import { metricsRollupEnabled } from "./lib/metricsRollup";
 import { reportsV2Enabled } from "./lib/reportsAccess";
 import { assertCanSeeMember, teamReportAccess, MEMBER_REPORT_FORBIDDEN, type TeamReportAccess } from "./lib/teamCredit";
 import {
@@ -37,19 +45,24 @@ import {
   buildTeamSnapshot,
   classifyTeam,
   isValidSnapshotNow,
+  overdueEntries,
   pageOfEntries,
+  type SnapshotBoard,
   type SnapshotCounts,
   type SnapshotKey,
   type SnapshotRow,
   type SnapshotStage,
 } from "./lib/teamSnapshot";
-import { loadMemberInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
+import { loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
 
 export const TEAM_DISABLED = "Os relatórios da equipe ainda não estão ligados nesta conta.";
 export const TEAM_FORBIDDEN = "Só a gestão pode ver a equipe.";
 export const TEAM_MEMBER_NOT_FOUND = "Pessoa não encontrada nesta organização.";
 export const TEAM_MEMBER_IS_AI = "A ficha existe só para pessoas, não para a IA.";
-export const MEMBER_LEADS_PAGE = 50;
+const INVALID_PAGE = "Página inválida: recarregue a lista.";
+export const MEMBER_LEADS_PAGE = 200;
+/** Menor que a de leads: para o membro restrito, conferir o contato de cada tarefa pode ler vários leads. */
+export const MEMBER_TASKS_PAGE = 50;
 
 // ── Retorno ─────────────────────────────────────────────────────────────────
 
@@ -57,6 +70,8 @@ const accessValidator = v.union(v.literal("team"), v.literal("self"));
 const keyValidator = v.union(v.id("teamMembers"), v.literal("none"), v.literal("shared"), v.literal("ai"));
 const truncatedValidator = v.object({
   leads: v.boolean(),
+  contacts: v.boolean(),
+  people: v.boolean(),
   waiting: v.boolean(),
   waitingOld: v.boolean(),
   tasks: v.boolean(),
@@ -123,6 +138,7 @@ export const teamSnapshotReturns = v.object({
   activePeople: v.number(),
   rows: v.array(rowValidator),
   totals: countsValidator,
+  waitingMeasured: v.boolean(),
   needsYou: v.object({
     unassigned: v.number(),
     waitingOver2h: v.number(),
@@ -139,6 +155,7 @@ export const memberSnapshotReturns = v.object({
   now: v.number(),
   isSelf: v.boolean(),
   member: rowValidator,
+  waitingMeasured: v.boolean(),
   stages: v.array(stageValidator),
   truncated: truncatedValidator,
 });
@@ -158,6 +175,25 @@ const leadItemValidator = v.object({
 export const memberLeadsReturns = v.object({
   access: accessValidator,
   items: v.array(leadItemValidator),
+  total: v.number(),
+  nextCursor: v.union(v.string(), v.null()),
+  truncated: v.boolean(),
+  waitingMeasured: v.boolean(),
+});
+const taskItemValidator = v.object({
+  taskId: v.id("tasks"),
+  title: v.string(),
+  dueDate: v.number(),
+  assignedTo: v.union(v.id("teamMembers"), v.null()),
+  assigneeName: v.union(v.string(), v.null()),
+  leadId: v.union(v.id("leads"), v.null()),
+  leadTitle: v.union(v.string(), v.null()),
+  contactId: v.union(v.id("contacts"), v.null()),
+  contactName: v.union(v.string(), v.null()),
+});
+export const memberTasksReturns = v.object({
+  access: accessValidator,
+  items: v.array(taskItemValidator),
   total: v.number(),
   nextCursor: v.union(v.string(), v.null()),
   truncated: v.boolean(),
@@ -191,17 +227,15 @@ function toRow(r: SnapshotRow): Infer<typeof rowValidator> {
   return { key: r.key, kind: r.kind, memberId: r.memberId, name: r.name, role: r.role, ...toCounts(r) };
 }
 function toTruncated(t: SnapshotTruncated): Infer<typeof truncatedValidator> {
-  return { leads: t.leads, waiting: t.waiting, waitingOld: t.waitingOld, tasks: t.tasks };
+  return { leads: t.leads, contacts: t.contacts, people: t.people, waiting: t.waiting, waitingOld: t.waitingOld, tasks: t.tasks };
 }
 
 /** Só as etapas que aparecem em `byStage`, na ordem do funil. */
-async function describeStages(
-  ctx: QueryCtx,
+function describeStages(
   counts: SnapshotCounts,
-  stages: ReadonlyMap<string, SnapshotStage>,
-): Promise<Infer<typeof stageValidator>[]> {
+  { stages, boards }: { stages: ReadonlyMap<string, SnapshotStage>; boards: ReadonlyMap<string, SnapshotBoard> },
+): Infer<typeof stageValidator>[] {
   const used = counts.byStage.flatMap((s) => stages.get(s.stageId) ?? []);
-  const boards: Map<string, Doc<"boards">> = await batchGet(ctx.db, used.map((s) => s.boardId));
   const boardOrder = (s: SnapshotStage) => boards.get(s.boardId)?.order ?? Infinity;
   return used
     .sort((a, b) => {
@@ -267,6 +301,7 @@ export const getTeamSnapshot = query({
       activePeople: snapshot.activePeople,
       rows: snapshot.rows.map(toRow),
       totals: toCounts(snapshot.totals),
+      waitingMeasured: metricsRollupEnabled(args.organizationId),
       needsYou: {
         unassigned: snapshot.needsYou.unassigned,
         waitingOver2h: snapshot.needsYou.waitingOver2h,
@@ -283,7 +318,7 @@ export const getTeamSnapshot = query({
         waiting: snapshot.median.waiting,
         overdueTasks: snapshot.median.overdueTasks,
       },
-      stages: await describeStages(ctx, snapshot.totals, input.stages),
+      stages: describeStages(snapshot.totals, input),
       truncated: toTruncated(truncated),
     };
   },
@@ -309,7 +344,8 @@ export const getMemberSnapshot = query({
       now: args.now,
       isSelf: member._id === viewer.me._id,
       member: toRow(row),
-      stages: await describeStages(ctx, row, input.stages),
+      waitingMeasured: metricsRollupEnabled(args.organizationId),
+      stages: describeStages(row, input),
       truncated: toTruncated(truncated),
     };
   },
@@ -317,6 +353,23 @@ export const getMemberSnapshot = query({
 
 const isAccountKey = (key: string): key is "all" | (typeof SPECIAL_KEYS)[number] =>
   key === "all" || (SPECIAL_KEYS as readonly string[]).includes(key);
+
+/** De quem é a lista: uma pessoa (com a permissão conferida) ou a conta/uma chave especial, só para a gestão. */
+async function resolveListKey(
+  ctx: QueryCtx,
+  viewer: { me: Doc<"teamMembers">; access: TeamReportAccess },
+  scope: MemberScope,
+  memberKey: string,
+): Promise<{ key: SnapshotKey | "all"; member: Doc<"teamMembers"> | null }> {
+  if (isAccountKey(memberKey)) {
+    if (viewer.access !== "team" || !scope.all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
+    return { key: memberKey, member: null };
+  }
+  const memberId = ctx.db.normalizeId("teamMembers", memberKey);
+  if (!memberId) throw new ConvexError(TEAM_MEMBER_NOT_FOUND);
+  const member = await loadTarget(ctx, viewer, memberId);
+  return { key: member._id, member };
+}
 
 /** Os leads (nos baldes de espera, as conversas) por trás de um número da foto. */
 export const getMemberLeads = query({
@@ -347,24 +400,16 @@ export const getMemberLeads = query({
     if (bucket === "stage" && !stageId) throw new ConvexError("Informe a etapa.");
     const scope = await loadMemberScope(ctx, viewer.me);
 
-    let key: SnapshotKey | "all";
-    let loaded: Awaited<ReturnType<typeof loadTeamInput>>;
-    if (isAccountKey(memberKey)) {
-      if (viewer.access !== "team" || !scope.all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
-      key = memberKey;
-      loaded = await loadTeamInput(ctx, { organizationId, now });
-    } else {
-      const memberId = ctx.db.normalizeId("teamMembers", memberKey);
-      if (!memberId) throw new ConvexError(TEAM_MEMBER_NOT_FOUND);
-      const member = await loadTarget(ctx, viewer, memberId);
-      key = member._id;
-      loaded = await loadMemberInput(ctx, { organizationId, member, now, scope });
-    }
+    const { key, member } = await resolveListKey(ctx, viewer, scope, memberKey);
 
-    const { input, truncated } = loaded;
+    const isWaiting = bucket === "waiting" || bucket === "waiting_over_2h" || bucket === "waiting_old";
+    const parts = { tasks: false, waiting: isWaiting };
+    const { input, truncated } = member
+      ? await loadMemberInput(ctx, { organizationId, member, now, scope }, parts)
+      : await loadTeamInput(ctx, { organizationId, now }, parts);
     const entries = bucketEntries(classifyTeam(input), { key, bucket, stageId });
     const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE);
-    if (!page) throw new ConvexError("Página inválida: recarregue a lista.");
+    if (!page) throw new ConvexError(INVALID_PAGE);
 
     const contacts: Map<string, Doc<"contacts">> = await batchGet(ctx.db, page.items.map((e) => e.lead.contactId));
     const names = new Map(input.members.map((m) => [m._id, m.name]));
@@ -389,7 +434,62 @@ export const getMemberLeads = query({
       total: entries.length,
       nextCursor: page.nextCursor,
       truncated:
-        bucket === "waiting_old" ? truncated.waitingOld : bucket.startsWith("waiting") ? truncated.waiting : truncated.leads,
+        truncated.people ||
+        (bucket === "waiting_old"
+          ? truncated.waitingOld
+          : isWaiting
+            ? truncated.waiting
+            : truncated.leads || truncated.contacts),
+      waitingMeasured: metricsRollupEnabled(organizationId),
     };
+  },
+});
+
+/** As tarefas por trás de `overdueTasks`. Lead e contato fora da carteira de quem lê saem `null`. */
+export const getMemberTasks = query({
+  args: {
+    organizationId: v.id("organizations"),
+    /** Como em `getMemberLeads`. */
+    memberKey: v.string(),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    now: v.number(),
+  },
+  returns: memberTasksReturns,
+  handler: async (ctx, args) => {
+    const { organizationId, now } = args;
+    const viewer = await enterTeam(ctx, args);
+    const scope = await loadMemberScope(ctx, viewer.me);
+    const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey);
+
+    const { input, truncated } = await loadTaskInput(ctx, { organizationId, member, now });
+    const entries = overdueEntries(classifyTeam(input), key);
+    const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_TASKS_PAGE);
+    if (!page) throw new ConvexError(INVALID_PAGE);
+
+    const names = new Map(input.members.map((m) => [m._id, m.name]));
+    const items = await Promise.all(
+      page.items.map(async ({ task, since }) => {
+        const [leadDoc, contactDoc] = await Promise.all([
+          task.leadId ? ctx.db.get(task.leadId) : null,
+          task.contactId ? ctx.db.get(task.contactId) : null,
+        ]);
+        const lead =
+          leadDoc?.organizationId === organizationId && (await canSeeLeadDoc(ctx, scope, leadDoc)) ? leadDoc : null;
+        const contact =
+          contactDoc?.organizationId === organizationId && (await canSeeContactDoc(ctx, scope, contactDoc)) ? contactDoc : null;
+        return {
+          taskId: task._id,
+          title: task.title,
+          dueDate: since,
+          assignedTo: task.assignedTo ?? null,
+          assigneeName: (task.assignedTo && names.get(task.assignedTo)) || null,
+          leadId: lead?._id ?? null,
+          leadTitle: lead?.title ?? null,
+          contactId: contact?._id ?? null,
+          contactName: (contact && contactDisplayName(contact)) || null,
+        };
+      }),
+    );
+    return { access: viewer.access, items, total: entries.length, nextCursor: page.nextCursor, truncated };
   },
 });
