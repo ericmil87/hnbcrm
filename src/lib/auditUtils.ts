@@ -122,6 +122,7 @@ export const ENTITY_LABELS_PTBR: Record<string, { article: string; label: string
   fieldDefinition: { article: "o", label: "campo personalizado" },
   apiKey: { article: "a", label: "chave de API" },
   savedView: { article: "a", label: "visualização salva" },
+  dashboardLayout: { article: "o", label: "layout de cartões" },
   supportTicket: { article: "o", label: "chamado de suporte" },
 };
 /* eslint-enable lingui/no-unlocalized-strings */

@@ -3,6 +3,7 @@ import { v } from "convex/values";
 import { authTables } from "@convex-dev/auth/server";
 import { uiThemeValidator } from "./lib/uiTheme";
 import { uiLocaleValidator } from "./lib/uiLocale";
+import { orgLabelsValidator } from "./lib/orgLabels";
 import { onboardingDraftValidator } from "./lib/onboardingDraft";
 import { onboardingBlockValidator } from "./lib/onboardingBlocks";
 import { contactRelationMetaValidator, contactRelationValidator } from "./lib/contactRelation";
@@ -1006,6 +1007,8 @@ const applicationTables = {
       privateContacts: v.optional(orgPrivateContactsSettingsValidator),
       // Catálogo modular: liberação, nome do item, regras da equipe e extensões (`catalogSettingsOf`).
       catalog: v.optional(orgCatalogSettingsValidator),
+      // Vocabulário da conta (`lib/orgLabels.ts`). Ausente = padrão do ramo ou geral.
+      labels: v.optional(orgLabelsValidator),
       // Org de demonstração: habilita `demoSim` e BLOQUEIA todo envio real
       // (o dispatch do WhatsApp marca `delivered` sem chamar rede).
       demoMode: v.optional(v.boolean()),
@@ -1471,6 +1474,7 @@ const applicationTables = {
     // Carteira por responsável: leads atribuídos ao membro, do mais ativo para o menos (lista de conversas).
     .index("by_organization_and_assigned_and_last_activity", ["organizationId", "assignedTo", "lastActivityAt"])
     .index("by_organization_and_archived", ["organizationId", "archivedAt"])
+    .index("by_organization_and_archived_and_closed", ["organizationId", "archivedAt", "closedAt"])
     .index("by_handoff_status", ["handoffState.status"])
     .index("by_last_activity", ["lastActivityAt"])
     // Contagem de leads ATIVOS por board (seletor do Kanban) sem ler arquivados.
@@ -6115,6 +6119,39 @@ const applicationTables = {
   })
     .index("by_organization_and_day_and_member", ["organizationId", "day", "memberKey"])
     .index("by_organization_and_member_and_day", ["organizationId", "memberKey", "day"]),
+
+  // Ordem e tamanho dos cartões do Painel e de Relatórios, e as páginas próprias (documento com `title`).
+  // `scope: "org"` sem `memberId` = padrão da conta; `"member"` = da pessoa. `pageKey` ausente = página
+  // padrão da superfície. `widgetId`/`config` são strings: o catálogo (`lib/widgetCatalog.ts`) cresce e a
+  // conferência mora em `lib/dashboardLayout.ts`. É configuração: entra no backup.
+  dashboardLayouts: defineTable({
+    organizationId: v.id("organizations"),
+    surface: v.union(v.literal("painel"), v.literal("relatorios")),
+    scope: v.union(v.literal("org"), v.literal("member")),
+    memberId: v.optional(v.id("teamMembers")),
+    pageKey: v.optional(v.string()),
+    title: v.optional(v.string()),
+    schemaVersion: v.number(),
+    baseTemplate: v.optional(v.string()),
+    items: v.array(v.object({
+      key: v.string(),
+      widgetId: v.string(),
+      size: v.union(v.literal("P"), v.literal("M"), v.literal("G")),
+      hidden: v.optional(v.boolean()),
+      config: v.optional(v.object({
+        metric: v.string(),
+        splitBy: v.optional(v.string()),
+        period: v.string(),
+        view: v.string(),
+        fieldKey: v.optional(v.string()),
+        title: v.optional(v.string()),
+      })),
+    })),
+    updatedAt: v.number(),
+    updatedBy: v.id("teamMembers"),
+  })
+    .index("by_organization", ["organizationId"]) // paginação do backup e purgas
+    .index("by_organization_and_surface_and_member", ["organizationId", "surface", "memberId"]),
 };
 
 export default defineSchema({

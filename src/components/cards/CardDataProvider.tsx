@@ -1,0 +1,175 @@
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useConvex } from "convex/react";
+import type { FunctionArgs, FunctionReference, FunctionReturnType } from "convex/server";
+import { queryKey } from "@/lib/queryKey";
+
+/**
+ * Leituras pontuais (sem assinatura) de uma página de cartões: a foto da equipe é lida ao abrir, no
+ * botão Atualizar e ao voltar para a aba depois de 15 min, nunca por intervalo. Cartões com a mesma
+ * consulta e os mesmos argumentos fazem uma leitura só.
+ */
+
+/** O pedaço do `ConvexReactClient` usado aqui (os testes passam um falso). */
+export interface CardQueryClient {
+  query<Query extends FunctionReference<"query">>(
+    query: Query,
+    args: FunctionArgs<Query>
+  ): Promise<FunctionReturnType<Query>>;
+}
+
+export const CARD_DATA_STALE_MS = 15 * 60_000;
+const MINUTE = 60_000;
+const roundedNow = () => Math.floor(Date.now() / MINUTE) * MINUTE;
+
+export interface CardData {
+  /** Instante da leitura, arredondado ao minuto: é o `now` das consultas (só muda em `refresh`). */
+  now: number;
+  /** Quando chegou a primeira resposta desde a última atualização ("Atualizado há X min"). */
+  updatedAt: number | null;
+  isRefreshing: boolean;
+  refresh: () => void;
+}
+
+interface CardDataContextValue extends CardData {
+  /** Muda quando há leitura a refazer. */
+  epoch: number;
+  read: (key: string, load: (client: CardQueryClient) => Promise<unknown>) => Promise<unknown>;
+  invalidate: (key: string) => void;
+}
+
+const CardDataContext = createContext<CardDataContextValue | null>(null);
+
+export interface CardDataProviderProps {
+  children: ReactNode;
+  /** Padrão: o cliente do `ConvexProvider`. */
+  client?: CardQueryClient;
+}
+
+export function CardDataProvider({ children, client }: CardDataProviderProps) {
+  const convex = useConvex() as CardQueryClient | undefined;
+  const reader = client ?? convex;
+  const cache = useRef(new Map<string, Promise<unknown>>());
+  const [now, setNow] = useState(roundedNow);
+  const [epoch, setEpoch] = useState(0);
+  const [pending, setPending] = useState(0);
+  const [updatedAt, setUpdatedAt] = useState<number | null>(null);
+  const readSince = useRef<number | null>(null);
+  if (readSince.current === null) readSince.current = Date.now();
+  const awaitingStamp = useRef(true);
+
+  const read = useCallback(
+    (key: string, load: (client: CardQueryClient) => Promise<unknown>) => {
+      const cached = cache.current.get(key);
+      if (cached) return cached;
+      if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
+      setPending((n) => n + 1);
+      const request = load(reader)
+        .then((data) => {
+          if (awaitingStamp.current) {
+            awaitingStamp.current = false;
+            setUpdatedAt(Date.now());
+          }
+          return data;
+        })
+        .finally(() => setPending((n) => n - 1));
+      cache.current.set(key, request);
+      return request;
+    },
+    [reader]
+  );
+
+  const invalidate = useCallback((key: string) => {
+    cache.current.delete(key);
+    setEpoch((e) => e + 1);
+  }, []);
+
+  const refresh = useCallback(() => {
+    cache.current.clear();
+    readSince.current = Date.now();
+    awaitingStamp.current = true;
+    setNow(roundedNow());
+    setEpoch((e) => e + 1);
+  }, []);
+
+  useEffect(() => {
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      if (Date.now() - (readSince.current ?? 0) >= CARD_DATA_STALE_MS) refresh();
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, [refresh]);
+
+  const value = useMemo<CardDataContextValue>(
+    () => ({ now, updatedAt, isRefreshing: pending > 0, refresh, epoch, read, invalidate }),
+    [now, updatedAt, pending, refresh, epoch, read, invalidate]
+  );
+  return <CardDataContext.Provider value={value}>{children}</CardDataContext.Provider>;
+}
+
+function useCardDataContext(): CardDataContextValue {
+  const context = useContext(CardDataContext);
+  if (!context) throw new Error("useCardData must be used inside CardDataProvider");
+  return context;
+}
+
+/** `now`, "atualizado há" e o botão Atualizar da página. */
+export function useCardData(): CardData {
+  const { now, updatedAt, isRefreshing, refresh } = useCardDataContext();
+  return { now, updatedAt, isRefreshing, refresh };
+}
+
+export interface CardQueryResult<T> {
+  /** Mantém o dado anterior enquanto só se atualiza; some quando os argumentos mudam. */
+  data: T | undefined;
+  status: "loading" | "ready" | "error";
+  error: Error | null;
+  /** Refaz esta leitura para todos os cartões que a usam. */
+  retry: () => void;
+}
+
+/** Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir. */
+export function useCardQuery<Query extends FunctionReference<"query">>(
+  query: Query,
+  args: FunctionArgs<Query> | "skip"
+): CardQueryResult<FunctionReturnType<Query>> {
+  const { read, invalidate, epoch } = useCardDataContext();
+  const key = args === "skip" ? null : queryKey(query, args);
+  // Sem o `now`: a mesma leitura em outro instante.
+  const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined });
+  const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; error: Error | null }>({
+    identity: null,
+    error: null,
+  });
+  // Os argumentos entram pela chave: o objeto muda a cada render.
+  const latest = useRef({ query, args });
+  latest.current = { query, args };
+
+  useEffect(() => {
+    const { query: ref, args: current } = latest.current;
+    if (key === null || current === "skip") return;
+    let active = true;
+    read(key, (client) => client.query(ref, current)).then(
+      (data) => {
+        if (active) setState({ identity, data: data as FunctionReturnType<Query>, error: null });
+      },
+      (error: unknown) => {
+        if (active) setState({ identity, error: error instanceof Error ? error : new Error(String(error)) });
+      }
+    );
+    return () => {
+      active = false;
+    };
+  }, [key, identity, epoch, read]);
+
+  const retry = useCallback(() => {
+    if (key === null) return;
+    setState({ identity: null, error: null });
+    invalidate(key);
+  }, [key, invalidate]);
+
+  const current = identity !== null && state.identity === identity;
+  const error = current ? state.error : null;
+  const data = current ? state.data : undefined;
+  return { data, error, retry, status: error ? "error" : data === undefined ? "loading" : "ready" };
+}

@@ -5,7 +5,12 @@ paths:
   - "convex/memberMetrics*.ts"
   - "convex/lib/memberMetrics.ts"
   - "convex/lib/teamCredit*.ts"
+  - "convex/team.ts"
+  - "convex/lib/teamSnapshot*.ts"
   - "convex/lib/metrics*.ts"
+  - "convex/dashboardLayouts.ts"
+  - "convex/lib/dashboardLayout.ts"
+  - "convex/lib/widgetCatalog.ts"
   - "convex/conversations.ts"
   - "convex/scheduledMessages.ts"
   - "convex/handoffs.ts"
@@ -31,4 +36,6 @@ Leia `docs/architecture/dashboard.md` antes de mexer.
 - **Por pessoa: escrita em `metricsMemberDaily` só em `convex/lib/memberMetrics.ts`** (env `METRICS_MEMBER_ROLLUP`; guard `memberMetricsPort.test.ts`). As portas não escrevem: `metricsOutboundPatch` recebe `author` (`outboundAuthor(member, args)`, `{via:"device",…}` ou `null`) e agenda no máximo UMA tarefa por mensagem; só `lib/metricsHooks.ts` agenda. Não leia fuso, donos do número nem membros na transação da mensagem. Um ato que grava várias mensagens credita uma (`creditMember: index === 0`); laço que fecha vários leads passa `memberClosures` a `moveLeadToStageCore` e chama `scheduleMemberClosures` uma vez no fim.
 - `metricsMemberDaily.day` é o dia LOCAL da conta; `metricsDaily.day` é UTC. Nunca some as duas fontes no mesmo número.
 - "De quem é o lead/número" vem só de `lib/teamCredit.ts` (`creditedMember`, `effectiveChannelOwner`); a pessoa do fechamento, só de `resolveClosingMember`.
+- Foto da equipe: número de cartão e lista saem da MESMA classificação (`classifyTeam`, `lib/teamSnapshot.ts`); balde novo entra ali, nunca num filtro à parte na consulta ou na tela.
 - Nunca mostre custo de IA nem limite de plano a partir destas métricas.
+- **Layouts (`dashboardLayouts`)**: o que entra no documento passa por `validateLayoutItems` (`lib/dashboardLayout.ts`), que recoloca o item que a pessoa não recebeu para desenhar; a tela que salva devolve TODOS os itens recebidos de `get`, inclusive `widgetId` que ela não sabe desenhar (o servidor novo o entrega, e omitir apaga).

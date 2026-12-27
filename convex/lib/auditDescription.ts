@@ -17,6 +17,7 @@ const ENTITY_LABELS: Record<string, { article: string; label: string }> = {
   fieldDefinition: { article: "o", label: "campo personalizado" },
   apiKey: { article: "a", label: "chave de API" },
   savedView: { article: "a", label: "visualização salva" },
+  dashboardLayout: { article: "o", label: "layout de cartões" },
   exportJob: { article: "a", label: "exportação" },
   importJob: { article: "a", label: "importação" },
   task: { article: "a", label: "tarefa" },
