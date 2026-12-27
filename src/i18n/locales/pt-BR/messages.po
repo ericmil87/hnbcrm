@@ -4483,6 +4483,10 @@ msgstr "A Página desta conexão não está mais acessível pela sua conta da Me
 msgid "A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois."
 msgstr "A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "A palavra que você escolhe aparece igual nos três idiomas. O padrão do ramo aparece traduzido."
+msgstr "A palavra que você escolhe aparece igual nos três idiomas. O padrão do ramo aparece traduzido."
+
 #: src/components/landing/pricing/PlanCards.tsx
 msgid "a partir de"
 msgstr "a partir de"
@@ -4526,6 +4530,10 @@ msgstr "A passagem entre a IA e as pessoas é a parte mais cuidada do produto."
 #: src/lib/privateContactsUi.ts
 msgid "A pessoa é reconhecida pela conta dela neste canal, não por telefone."
 msgstr "A pessoa é reconhecida pela conta dela neste canal, não por telefone."
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "A pessoa que chegou e ainda não fechou."
+msgstr "A pessoa que chegou e ainda não fechou."
 
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "A planilha cria e atualiza só o que está em seu nome: linhas de outra pessoa ou da empresa aparecem como erro."
@@ -6032,6 +6040,10 @@ msgstr "Alta prioridade"
 #: src/pages/DevelopersPage.tsx
 msgid "Altera só os campos enviados de um item"
 msgstr "Altera só os campos enviados de um item"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Alterações não salvas"
+msgstr "Alterações não salvas"
 
 #: src/components/settings/attendant/AttendantPanelFrame.tsx
 msgid "Alterações pendentes"
@@ -10550,6 +10562,10 @@ msgstr "Como a IA vai responder"
 msgid "Como a mensagem chega ao cliente"
 msgstr "Como a mensagem chega ao cliente"
 
+#: src/components/settings/registry.ts
+msgid "Como a sua equipe chama a venda, o contato e quem atende"
+msgstr "Como a sua equipe chama a venda, o contato e quem atende"
+
 #: src/components/cards/cardCopy.ts
 msgid "Como cada unidade se saiu?"
 msgstr "Como cada unidade se saiu?"
@@ -10668,6 +10684,10 @@ msgstr "Como usar"
 msgid "Como usar: veja \"Puxar eventos\" na página de desenvolvedores (/developers#puxar-eventos)."
 msgstr "Como usar: veja \"Puxar eventos\" na página de desenvolvedores (/developers#puxar-eventos)."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Como vai ficar"
+msgstr "Como vai ficar"
+
 #: src/lib/vocab.ts
 msgid "Como você atende?"
 msgstr "Como você atende?"
@@ -10675,6 +10695,11 @@ msgstr "Como você atende?"
 #: src/components/catalog/settings/LabelsSection.tsx
 msgid "Como você chama o que cadastra, por exemplo Imóvel e Imóveis. Em branco, vale o padrão: Item e Itens."
 msgstr "Como você chama o que cadastra, por exemplo Imóvel e Imóveis. Em branco, vale o padrão: Item e Itens."
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Como você fala?"
+msgstr "Como você fala?"
 
 #: src/lib/apiRegistry.ts
 msgid "compact | full (padrão)"
@@ -12620,6 +12645,10 @@ msgstr "corpo cru"
 msgid "Corpo do email"
 msgstr "Corpo do email"
 
+#: src/components/settings/registry.ts
+msgid "corretor"
+msgstr "corretor"
+
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Corretor"
@@ -12636,6 +12665,10 @@ msgstr "Corretor e imobiliária"
 #: src/components/catalog/item/ItemFlags.tsx
 msgid "Corrigi"
 msgstr "Corrigi"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Corrija os campos marcados."
+msgstr "Corrija os campos marcados."
 
 #: src/lib/billingPanel.ts
 msgid "Cortesia"
@@ -15078,6 +15111,10 @@ msgstr "é o nosso número"
 msgid "É o plano do teste grátis."
 msgstr "É o plano do teste grátis."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "É o que aparece quando um contato chega à etapa de ganho do funil."
+msgstr "É o que aparece quando um contato chega à etapa de ganho do funil."
+
 #: src/lib/vocab.ts
 msgid "É o que o cliente marca: sessão, consulta, corte."
 msgstr "É o que o cliente marca: sessão, consulta, corte."
@@ -16562,6 +16599,10 @@ msgstr "Escolha até {max} {many} por envio."
 #: src/lib/bridgeSpecialMessage.ts
 msgid "Escolha até {sel} opções"
 msgstr "Escolha até {sel} opções"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Escolha como a sua equipe fala. Relatórios e Painel passam a usar essas palavras."
+msgstr "Escolha como a sua equipe fala. Relatórios e Painel passam a usar essas palavras."
 
 #: src/components/settings/channels/ChannelConnectCard.tsx
 msgid "Escolha como este número será conectado."
@@ -21497,6 +21538,10 @@ msgstr "Idioma da conversa…"
 msgid "Idioma da equipe"
 msgstr "Idioma da equipe"
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Idioma da prévia"
+msgstr "Idioma da prévia"
+
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
 msgid "Idioma do contato (módulo de tradução): es, en, pt-BR… Código inválido responde 400; \"\" limpa na atualização"
@@ -24028,6 +24073,10 @@ msgstr "Mais de um fluxo"
 msgid "Mais de um serviço citado: escolha o serviço."
 msgstr "Mais de um serviço citado: escolha o serviço."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Mais de uma"
+msgstr "Mais de uma"
+
 #: src/components/settings/ImportWizard.tsx
 msgid "Mais de uma coluna aponta para {destinos}. Só a última será usada."
 msgstr "Mais de uma coluna aponta para {destinos}. Só a última será usada."
@@ -25655,6 +25704,10 @@ msgstr "Movimentos que a IA faria:"
 #: src/components/settings/channels/BridgeHistoryPanel.tsx
 msgid "Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})"
 msgstr "Msgs por conversa ({HISTORY_LIMIT_MIN}–{HISTORY_LIMIT_MAX})"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Muda"
+msgstr "Muda"
 
 #: src/pages/DevelopersPage.tsx
 msgid "Muda a disponibilidade, a quantidade ou a observação"
@@ -27571,6 +27624,10 @@ msgstr "Não foi possível salvar a resposta em áudio."
 msgid "Não foi possível salvar a unidade"
 msgstr "Não foi possível salvar a unidade"
 
+#: src/components/settings/vocabulary/VocabularyPanel.tsx
+msgid "Não foi possível salvar as palavras."
+msgstr "Não foi possível salvar as palavras."
+
 #: src/components/onboarding-chat/useDraftEditor.ts
 msgid "Não foi possível salvar o ajuste."
 msgstr "Não foi possível salvar o ajuste."
@@ -27911,6 +27968,10 @@ msgstr "Não mover"
 #: src/components/settings/attendant/FunnelRulesForm.tsx
 msgid "Não mover automaticamente"
 msgstr "Não mover automaticamente"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Não muda"
+msgstr "Não muda"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Não pode usar cartão? Pagar por Pix ou boleto"
@@ -29305,6 +29366,10 @@ msgstr "Nome, fuso horário, moeda e país padrão"
 msgid "Nome, interesse, orçamento: o que o cliente conta vai para o lugar certo."
 msgstr "Nome, interesse, orçamento: o que o cliente conta vai para o lugar certo."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Nomes das etapas do funil, tipos de acesso da equipe, integrações e o jeito de a IA conversar com o cliente."
+msgstr "Nomes das etapas do funil, tipos de acesso da equipe, integrações e o jeito de a IA conversar com o cliente."
+
 #: src/lib/apiRegistry.ts
 msgid "Nomes separados por vírgula (ex: lead.created,message.received)"
 msgstr "Nomes separados por vírgula (ex: lead.created,message.received)"
@@ -29431,6 +29496,10 @@ msgstr "Notificar ao receber submissão"
 #: src/lib/agendaViewParams.ts
 msgid "nov."
 msgstr "nov."
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "nova {shown}"
+msgstr "nova {shown}"
 
 #: src/lib/apiRegistry.ts
 msgid "Nova agenda"
@@ -29629,6 +29698,10 @@ msgstr "novo"
 #: src/lib/bookingCopy.ts
 msgid "Novo"
 msgstr "Novo"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "novo {shown}"
+msgstr "novo {shown}"
 
 #: src/components/catalog/settings/FieldDefModal.tsx
 #: src/components/catalog/settings/FieldsSection.tsx
@@ -32298,6 +32371,10 @@ msgstr "Outra cor"
 msgid "Outra organização"
 msgstr "Outra organização"
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Outra palavra"
+msgstr "Outra palavra"
+
 #: src/lib/agendaAutomation.ts
 msgid "Outra pessoa da equipe aceitou o aviso do \"marca sozinha\" em {quando}."
 msgstr "Outra pessoa da equipe aceitou o aviso do \"marca sozinha\" em {quando}."
@@ -32434,6 +32511,10 @@ msgstr "Ouvir áudios (transcrição)"
 #: src/components/settings/registry.ts
 msgid "Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa"
 msgstr "Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa"
+
+#: src/components/settings/registry.ts
+msgid "paciente"
+msgstr "paciente"
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Paciente"
@@ -32591,6 +32672,15 @@ msgstr "País (DDI): <0>+{ddi}</0>"
 msgid "País padrão dos telefones"
 msgstr "País padrão dos telefones"
 
+#: src/components/settings/registry.ts
+msgid "palavras"
+msgstr "palavras"
+
+#: src/components/settings/registry.ts
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Palavras do seu negócio"
+msgstr "Palavras do seu negócio"
+
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Palavras que avisam a equipe (opcional, separadas por vírgula)"
 msgstr "Palavras que avisam a equipe (opcional, separadas por vírgula)"
@@ -32610,6 +32700,10 @@ msgstr "Palavras que fazem a IA parar na hora e chamar alguém do time."
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Palavras que também chamam a IA (opcional, separadas por vírgula)"
 msgstr "Palavras que também chamam a IA (opcional, separadas por vírgula)"
+
+#: src/components/settings/vocabulary/VocabularyPanel.tsx
+msgid "Palavras salvas"
+msgstr "Palavras salvas"
 
 #: src/components/landing/kit/KitShowcase.tsx
 msgid "Palco de altura fixa (ChatFeed, FunnelRail, PhoneFrame, SceneSteps)"
@@ -34320,6 +34414,10 @@ msgstr "Preços do HNBCRM: a partir de {fromPrice}/mês, equipe ilimitada"
 msgid "Preços, serviços, horários, políticas, diferenciais..."
 msgstr "Preços, serviços, horários, políticas, diferenciais..."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Preencha este campo."
+msgstr "Preencha este campo."
+
 #: src/components/onboarding/v2/StepTeam.tsx
 msgid "Preencha o e-mail de quem você quer convidar, ou pule por enquanto."
 msgstr "Preencha o e-mail de quem você quer convidar, ou pule por enquanto."
@@ -35367,6 +35465,10 @@ msgstr "Quando chegarem conversas e leads, os números aparecem aqui."
 msgid "Quando chegarem conversas no WhatsApp, os relatórios se preenchem sozinhos."
 msgstr "Quando chegarem conversas no WhatsApp, os relatórios se preenchem sozinhos."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Quando dá certo, você chama de"
+msgstr "Quando dá certo, você chama de"
+
 #: src/lib/vocab.ts
 msgid "Quando esta sala está disponível. Dias sem turno ficam fechados."
 msgstr "Quando esta sala está disponível. Dias sem turno ficam fechados."
@@ -35773,6 +35875,10 @@ msgstr "Quem ainda não é contato vira contato + lead + conversa no momento do 
 msgid "Quem atende cria e edita o que está sob sua responsabilidade."
 msgstr "Quem atende cria e edita o que está sob sua responsabilidade."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Quem atende é"
+msgstr "Quem atende é"
+
 #: src/components/onboarding-chat/blocks/ProximosPassosBlock.tsx
 msgid "Quem atende junto com o atendente entra aqui."
 msgstr "Quem atende junto com o atendente entra aqui."
@@ -35833,6 +35939,10 @@ msgstr "Quem está com cliente esperando?"
 #: src/components/cards/cardCopy.ts
 msgid "Quem está com conversa parada agora?"
 msgstr "Quem está com conversa parada agora?"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Quem está em negociação é"
+msgstr "Quem está em negociação é"
 
 #: src/components/cards/cardCopy.ts
 msgid "Quem está esperando por mim?"
@@ -37017,6 +37127,10 @@ msgstr "Request Body (JSON)"
 msgid "Requisição"
 msgstr "Requisição"
 
+#: src/components/settings/registry.ts
+msgid "reserva"
+msgstr "reserva"
+
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/OutcomeModal.tsx
 msgid "Reserva confirmada"
@@ -38109,6 +38223,10 @@ msgstr "Salvar o novo teto?"
 #: src/components/ManageStagesModal.tsx
 msgid "Salvar ordem"
 msgstr "Salvar ordem"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Salvar palavras"
+msgstr "Salvar palavras"
 
 #: src/components/catalog/CatalogRowItem.tsx
 msgid "Salvar preço"
@@ -41686,6 +41804,10 @@ msgstr "Título do lead…"
 msgid "Título é obrigatório"
 msgstr "Título é obrigatório"
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Títulos e frases de Relatórios e Painel."
+msgstr "Títulos e frases de Relatórios e Painel."
+
 #: src/lib/agendaExceptionsCopy.ts
 #: src/lib/agendaExceptionsCopy.ts
 #: src/lib/agendaViewsCopy.ts
@@ -42825,6 +42947,10 @@ msgstr "Uma semana de ajustes"
 msgid "Uma semana de ajustes depois de ligar"
 msgstr "Uma semana de ajustes depois de ligar"
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Uma só"
+msgstr "Uma só"
+
 #: src/components/central/CentralPage.tsx
 #: src/components/central/UnitsTab.tsx
 #: src/components/funnel/FunnelFiltersSheet.tsx
@@ -43081,6 +43207,10 @@ msgstr "Use <0>{chaveCampo}</0> para inserir valores das respostas"
 msgid "Use ⋮ › Não é cliente… numa conversa para marcar o contato."
 msgstr "Use ⋮ › Não é cliente… numa conversa para marcar o contato."
 
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Use até {max} caracteres."
+msgstr "Use até {max} caracteres."
+
 #: src/lib/onboardingWizard.ts
 msgid "Use até 400 caracteres"
 msgstr "Use até 400 caracteres"
@@ -43268,6 +43398,10 @@ msgstr "Vale para os avisos no aparelho de todos: chegam sem o texto da mensagem
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 msgstr "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Vale para os relatórios. O tipo de acesso em Equipe não muda."
+msgstr "Vale para os relatórios. O tipo de acesso em Equipe não muda."
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
@@ -43665,6 +43799,10 @@ msgstr "Vencimento"
 msgid "Vencimento {vencimento}"
 msgstr "Vencimento {vencimento}"
 
+#: src/components/settings/registry.ts
+msgid "venda"
+msgstr "venda"
+
 #: src/components/catalog/orders/FinishOrderDialog.tsx
 msgid "Venda concluída"
 msgstr "Venda concluída"
@@ -43680,6 +43818,10 @@ msgstr "Vendas"
 #: src/components/catalog/orders/CatalogSalesShortcut.tsx
 msgid "Vendas pelo catálogo este mês"
 msgstr "Vendas pelo catálogo este mês"
+
+#: src/components/settings/registry.ts
+msgid "vendedor"
+msgstr "vendedor"
 
 #: src/lib/catalogOrders.ts
 msgid "Vendido"
@@ -44226,6 +44368,10 @@ msgstr "Visualizar versão desktop"
 #: src/components/forms/FormBuilderPage.tsx
 msgid "Visualizar versão mobile"
 msgstr "Visualizar versão mobile"
+
+#: src/components/settings/registry.ts
+msgid "vocabulário"
+msgstr "vocabulário"
 
 #: src/components/inbox/GroupMembersPanel.tsx
 msgid "você"
@@ -44784,6 +44930,10 @@ msgstr "Voltar ao modo seguro"
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Voltar ao padrão da plataforma"
 msgstr "Voltar ao padrão da plataforma"
+
+#: src/components/settings/vocabulary/VocabularyView.tsx
+msgid "Voltar ao padrão do ramo"
+msgstr "Voltar ao padrão do ramo"
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
 msgid "Voltar para {modoSugerir}"
