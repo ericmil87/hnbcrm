@@ -5,6 +5,7 @@ import {
   CARD_VIEWS,
   LAYOUT_TEMPLATES,
   MAX_CARDS_PER_PAGE,
+  MAX_FIELD_KEY_LENGTH,
   MAX_PAGES_PER_ORG,
   REPORT_PAGE_KEYS,
   TEMPLATE_ROLES,
@@ -18,6 +19,7 @@ import {
   isValidCardConfig,
   isWidgetId,
   templateSegmentFor,
+  widgetNeedsTeamAccess,
   type TemplateItem,
 } from "./widgetCatalog";
 
@@ -91,6 +93,11 @@ describe("modelos", () => {
     expect(templateSegmentFor("saude")).toBe("clinica");
     expect(templateSegmentFor("ecommerce")).toBe("loja");
     expect(templateSegmentFor("outro")).toBe("servicos");
+    expect(templateSegmentFor("saas")).toBe("servicos");
+    expect(templateSegmentFor("educacao")).toBe("educacao");
+    expect(LAYOUT_TEMPLATES.educacao.gestor.relatorios.overview.map((i) => i.widgetId).slice(7)).toEqual([
+      "by_custom_field", "leads_by_source", "sales_by_member", "waiting_time", "loss_reasons", "funnel_now",
+    ]);
     expect(templateSegmentFor(undefined)).toBe("servicos");
   });
 });
@@ -138,6 +145,25 @@ describe("cartão em 3 passos", () => {
       }
     }
     expect(cardNeedsTeamAccess({ splitBy: "member" })).toBe(true);
+  });
+
+  it("recusa chave a mais e campo vazio ou longo demais", () => {
+    const custom = { metric: "sales", splitBy: "custom_field", view: "bars", period: "page" };
+    expect(isValidCardConfig({ ...custom, fieldKey: "a".repeat(MAX_FIELD_KEY_LENGTH) })).toBe(true);
+    expect(isValidCardConfig({ ...custom, fieldKey: "a".repeat(MAX_FIELD_KEY_LENGTH + 1) })).toBe(false);
+    expect(isValidCardConfig({ ...custom, fieldKey: "   " })).toBe(false);
+    expect(isValidCardConfig({ ...custom, fieldKey: "tipo", extra: 1 })).toBe(false);
+    expect(isValidCardConfig({ metric: "sales", splitBy: "total", view: "number", period: "page", title: "x" })).toBe(false);
+  });
+
+  it("acesso de equipe: cartão de equipe e criado por pessoa", () => {
+    expect(widgetNeedsTeamAccess("team_now")).toBe(true);
+    expect(widgetNeedsTeamAccess("day_summary")).toBe(true);
+    expect(widgetNeedsTeamAccess("my_day_summary")).toBe(false);
+    expect(widgetNeedsTeamAccess("member_results")).toBe(false);
+    expect(widgetNeedsTeamAccess("custom_card", { splitBy: "member" })).toBe(true);
+    expect(widgetNeedsTeamAccess("custom_card", { splitBy: "source" })).toBe(false);
+    expect(widgetNeedsTeamAccess("custom_card")).toBe(false);
   });
 
   it("limites", () => {
