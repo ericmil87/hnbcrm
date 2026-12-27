@@ -10,8 +10,8 @@
  * Aqui: gatilho barato (`shouldJudge`), prompt (o texto julgado é DADO, delimitado), validação campo a campo da resposta
  * (`validateJudgeReply`) e a comparação com o estado (`judgeViolation`). A chamada ao modelo está em `schedClaimJudgeRun.ts`.
  */
-import { type ClaimState, type ClaimViolation, type KnownTime, buildAliasIndex, citedOnlyAsApprover, citedResources } from "./schedClaimGuard";
-import { type DayRef, dayMatches, extractAiTimes, norm, splitSentences, todayOf } from "./schedTimeText";
+import { type ClaimState, type ClaimViolation, type KnownTime, approverOnlyInMessage, buildAliasIndex, citedResources } from "./schedClaimGuard";
+import { type DayRef, dayMatches, extractAiTimes, norm, todayOf } from "./schedTimeText";
 import { diffLocalDays, weekdayOf } from "./schedTime";
 
 // ---------------------------------------------------------------------------
@@ -210,7 +210,7 @@ const evidenceOf = (v: JudgeVerdict): string => {
  *    `claim_without_booking`; nem isso → `time_not_offered`); marcado sem horário: reserva `scheduled` desta rodada ou exatamente um
  *    agendamento marcado; com pendente → `confirmed_but_pending`; sem nada → `claim_without_booking`;
  *  - profissional ligado ao horário marcado: só se o agendamento/oferta daquele horário o nomeia (`resource_not_offered`). Com `text` (a
- *    mensagem julgada), quem só APROVA o pedido ("aguarda o OK do Davi") não conta: mesma regra do léxico (`citedOnlyAsApprover`).
+ *    mensagem julgada), quem só APROVA o pedido ("aguarda o OK do Davi") não conta: mesma regra do léxico (`approverOnlyInMessage`).
  */
 export function judgeViolation(v: JudgeVerdict, st: ClaimState, text?: string): ClaimViolation | null {
   const evidence = evidenceOf(v);
@@ -316,7 +316,7 @@ export function judgeViolation(v: JudgeVerdict, st: ClaimState, text?: string): 
     const today2 = today;
     for (const cited of citedResources(norm(v.profissional), index)) {
       const names = new Set([cited, ...(index.find((x) => x.key === cited)?.aliases ?? [])]);
-      if (text !== undefined && approverInWholeText(text, [...names])) continue;
+      if (text !== undefined && approverOnlyInMessage(text, [...names], st)) continue;
       const known = [...st.booked, ...st.existing, ...st.offered];
       const times = v.horarios.length > 0 ? v.horarios : [null];
       const backed = times.some((t) => known.some((k) => k.resources?.some((r) => names.has(r)) === true && (t === null || sameSlot(k, t, today2))));
@@ -324,13 +324,6 @@ export function judgeViolation(v: JudgeVerdict, st: ClaimState, text?: string): 
     }
   }
   return null;
-}
-
-/** Toda frase da mensagem que cita o recurso o cita só como quem aprova. */
-function approverInWholeText(text: string, aliases: string[]): boolean {
-  const index = [{ key: aliases[0], aliases }];
-  const citing = splitSentences(text).map((s) => norm(s.raw)).filter((n) => citedResources(n, index).length > 0);
-  return citing.length > 0 && citing.every((n) => citedOnlyAsApprover(n, aliases));
 }
 
 /** Interruptor por org (`schedSettings.ai.claimJudge`; ausente = ligado) e o global. */

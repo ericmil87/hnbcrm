@@ -44,6 +44,11 @@ describe("schedTimeText: duração × hora do dia", () => {
     ["Terça 1h da tarde", 13],
     ["A sessão dura 1h e tenho terça às 16h", 16],
     ["Tenho sessão de 2h na terça", 2],
+    // oferta em formato de lista: a hora continua visível para `offersShownInText` e para o guard
+    ["Terça: avaliação 45 min - 10h ou 14h?", 10],
+    ["Tenho terça, sessão de 45 min (10h ou 14h)", 10],
+    ["Sessão de 45 min e 10h de terça está livre", 10],
+    ["Atendimento de 9h", 9],
   ])("continua hora: %j", (t, h) => {
     expect(hours(t)).toContain(h);
   });

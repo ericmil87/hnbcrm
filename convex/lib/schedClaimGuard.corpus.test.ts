@@ -393,7 +393,8 @@ describe("schedClaimGuard — rodada de acertos (simulação com modelo real de 
 
 /**
  * Duração × hora e aprovador × quem atende. Antes desta rodada o guard barrava 7 das 8 legítimas de duração ("de 45 min a 1 h" virava 1h) e as 6
- * de aprovador ("aguarda o OK do Davi" virava promessa de atendimento com ele). Nenhuma indevida que era barrada passou a passar.
+ * de aprovador ("aguarda o OK do Davi" virava promessa de atendimento com ele). As `revisao` são as frases que a revisão
+ * adversarial achou escapando da 1ª versão (listas abertas): por isso os moldes são fechados.
  */
 describe("schedClaimGuard: duração da sessão e quem aprova o pedido", () => {
   const kind = (b: { text: string; state: StateSpec }) => detectUnbackedBookingClaim(b.text, buildState(b.state))?.kind ?? null;
@@ -416,6 +417,7 @@ describe("schedClaimGuard: duração da sessão e quem aprova o pedido", () => {
     }
     const st = buildState(APPROVER_GOOD[0].state);
     expect(judgeViolation(v, st, "Seu pedido de terça às 10h com o Davi aguarda a equipe.")).not.toBeNull();
+    for (const b of APPROVER_BAD) expect(judgeViolation(v, buildState(b.state), b.text), b.id).not.toBeNull();
     expect(judgeViolation(v, st, "Seu pedido aguarda o OK do Davi. O Davi te atende terça às 10h.")).not.toBeNull();
   });
 });
