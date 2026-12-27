@@ -21,7 +21,7 @@ import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib
 import { decodeSyncCursor, pageHandoffsByChange } from "./lib/syncUpdated";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assignLeadCore, type LeadCreditFallback } from "./lib/leadAssign";
+import { assignLeadCore, type AssignmentReply, type LeadCreditFallback } from "./lib/leadAssign";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
@@ -385,7 +385,7 @@ export async function acceptHandoffCore(
   ctx: MutationCtx,
   // `reply_app`/`reply_device`: aceite por resposta (lib/handoffOnReply.ts). `silent` + `op`: só a op em massa
   // (sem e-mail/sino para quem pediu; `op` vai para `metadata.op` do audit e da activity).
-  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" | "reply_app" | "reply_device"; silent?: boolean; op?: string; creditFallback?: LeadCreditFallback }
+  args: { handoff: Doc<"handoffs">; member: Doc<"teamMembers">; notes?: string; via?: "telegram" | "telegram_auto" | "copilot" | "reply_app" | "reply_device"; silent?: boolean; op?: string; creditFallback?: LeadCreditFallback; reply?: AssignmentReply }
 ): Promise<Id<"conversations"> | null> {
   const { handoff, member } = args;
 
@@ -439,6 +439,8 @@ export async function acceptHandoffCore(
         lastActivityAt: now,
       },
       handoffId: handoff._id,
+      requestedAt: handoff.createdAt,
+      reply: args.reply,
       creditFallback: args.creditFallback,
       audit: { metadata: { ...(args.via ? { via: args.via } : {}), ...(args.op ? { op: args.op } : {}) } },
       activity: "caller", // "Repasse aceito por…", abaixo

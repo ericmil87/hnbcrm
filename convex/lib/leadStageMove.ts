@@ -28,6 +28,7 @@ import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove, type MemberClosure } from "./metricsHooks";
+import { leadClosurePatch } from "./leadAssign";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -244,6 +245,7 @@ export async function moveLeadToStageCore(
     lastActivityAt: now,
     updatedAt: now,
     ...plan.closePatch,
+    ...(await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, now })),
     ...(args.extraPatch ?? {}),
   });
   await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures });

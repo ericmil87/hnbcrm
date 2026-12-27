@@ -188,6 +188,8 @@ export async function acceptHandoffForReply(
   args: {
     handoff: Doc<"handoffs">;
     via: HandoffReplyVia;
+    /** Instante da mensagem que respondeu (registro de atribuição). */
+    at: number;
     senderMemberId?: Id<"teamMembers">;
     channelConfigId?: Id<"channelConfigs">;
     /** Op em massa: sem e-mail/sino de "repasse aceito" para quem pediu. */
@@ -206,6 +208,12 @@ export async function acceptHandoffForReply(
     handoff: args.handoff,
     member: chosen.member,
     via: args.via,
+    reply: {
+      at: args.at,
+      author: args.senderMemberId
+        ? { via: "app", memberId: args.senderMemberId }
+        : { via: "device", channelConfigId: args.channelConfigId },
+    },
     ...(chosen.creditFallback ? { creditFallback: chosen.creditFallback } : {}),
     ...(args.silent ? { silent: true } : {}),
     ...(args.op ? { op: args.op } : {}),
@@ -271,6 +279,7 @@ export async function maybeAcceptHandoffOnReply(
   return await acceptHandoffForReply(ctx, {
     handoff,
     via: args.via,
+    at: args.at,
     senderMemberId: args.senderMemberId,
     channelConfigId: args.channelConfigId ?? conversation.channelConfigId,
   });

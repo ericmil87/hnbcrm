@@ -354,6 +354,20 @@ export async function cascadeLeadChildren(
   }
   if (budget.left <= 0) return false;
 
+  // Registro de atribuição: é do lead, sai com ele.
+  while (budget.left > 0) {
+    const page = await ctx.db
+      .query("leadAssignments")
+      .withIndex("by_lead", (q) => q.eq("leadId", leadId))
+      .take(Math.min(budget.left, 100));
+    if (page.length === 0) break;
+    for (const row of page) {
+      await ctx.db.delete(row._id);
+      budget.left -= 1;
+    }
+  }
+  if (budget.left <= 0) return false;
+
   while (budget.left > 0) {
     const page = await ctx.db
       .query("activities")

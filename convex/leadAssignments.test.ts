@@ -1,0 +1,613 @@
+/// <reference types="vite/client" />
+/**
+ * Registro de atribuição (`leadAssignments`, porta `lib/leadAssign.ts`), atrás da env `LEAD_ASSIGNMENT_LEDGER`.
+ *
+ *  1. Env desligada: atribuir, enviar e fechar não leem nem escrevem a tabela, não gravam os campos novos e não
+ *     agendam nada a mais.
+ *  2. Env ligada: um teste por caso de borda da medição "tempo até a primeira resposta".
+ *  3. Fechamento (`closedOwnerId`), exclusão do lead, isolamento entre contas e backup.
+ * O Desfazer pelo Telegram de verdade está em `telegramF3.test.ts`; a guarda de fonte, em `leadAssignmentsPort.test.ts`.
+ */
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { convexTest, type TestConvex } from "convex-test";
+import { api, internal } from "./_generated/api";
+import type { Doc, Id } from "./_generated/dataModel";
+import type { MutationCtx } from "./_generated/server";
+import schema from "./schema";
+import { trackT } from "./lib/pendingJobs.test-helper";
+import { assignLeadCore, firstReplyPatch, type LeadAssignVia } from "./lib/leadAssign";
+import { insertImportedLead } from "./lib/importJobOps";
+import { moveLeadToStageCore } from "./lib/leadStageMove";
+import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
+import type { OutboundContact } from "./lib/leadContact";
+import { withMessageSearch } from "./lib/messageSearch";
+
+const modules = import.meta.glob("./**/!(*.*.*)*.*s");
+const T0 = Date.UTC(2026, 11, 14, 15);
+const MIN = 60_000;
+
+let t: TestConvex<typeof schema>;
+beforeEach(() => {
+  vi.useFakeTimers();
+  vi.setSystemTime(T0);
+  t = trackT(convexTest(schema, modules));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllEnvs();
+});
+
+const enable = (value = "on") => vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", value);
+const later = (minutes: number) => vi.setSystemTime(T0 + minutes * MIN);
+
+async function seed(slug = "conta") {
+  const s = await t.run(async (ctx) => {
+    const now = Date.now();
+    const stamp = { createdAt: now, updatedAt: now };
+    const organizationId = await ctx.db.insert("organizations", {
+      name: slug, slug, settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, ...stamp,
+    });
+    const member = async (name: string, role: "admin" | "agent" | "ai") => {
+      const userId = role === "ai" ? undefined : await ctx.db.insert("users", {});
+      const memberId = await ctx.db.insert("teamMembers", {
+        organizationId, ...(userId ? { userId } : {}), name, role, type: role === "ai" ? "ai" : "human", status: "active",
+        ...(role === "ai" ? { agentProfile: { kind: "attendant" as const, mode: "suggest" as const } } : {}), ...stamp,
+      });
+      return { userId, memberId };
+    };
+    const admin = await member("Admin", "admin");
+    const admin2 = await member("Outro admin", "admin");
+    const bia = await member("Bia", "agent");
+    const caio = await member("Caio", "agent");
+    const ai = await member("Atendente", "ai");
+    const configId = await ctx.db.insert("channelConfigs", {
+      organizationId, channel: "whatsapp", provider: "bridge", displayName: "Número", status: "active", ...stamp,
+    });
+    const boardId = await ctx.db.insert("boards", { organizationId, name: "Funil", color: "#000", isDefault: true, order: 0, ...stamp });
+    const stage = (name: string, order: number, isClosedWon = false, isClosedLost = false) =>
+      ctx.db.insert("stages", { organizationId, boardId, name, color: "#000", order, isClosedWon, isClosedLost, ...stamp });
+    const openStageId = await stage("Novo", 0);
+    const wonStageId = await stage("Ganho", 1, true);
+    const lostStageId = await stage("Perdido", 2, false, true);
+    const contactId = await ctx.db.insert("contacts", { organizationId, firstName: "Cliente", tags: [], ...stamp });
+    const leadId = await ctx.db.insert("leads", {
+      organizationId, title: "Lead", contactId, boardId, stageId: openStageId, value: 0, currency: "BRL", priority: "medium",
+      temperature: "cold", tags: [], customFields: {}, conversationStatus: "new", lastActivityAt: now, ...stamp,
+    });
+    const conversationId = await ctx.db.insert("conversations", {
+      organizationId, leadId, channel: "whatsapp", channelConfigId: configId, status: "active", messageCount: 0, ...stamp,
+    });
+    return { organizationId, admin, admin2, bia, caio, ai, configId, boardId, openStageId, wonStageId, lostStageId, contactId, leadId, conversationId };
+  });
+  return s;
+}
+type Seed = Awaited<ReturnType<typeof seed>>;
+type Member = { userId?: Id<"users">; memberId: Id<"teamMembers"> };
+
+const as = (m: Member) => t.withIdentity({ subject: `${m.userId}|s1` });
+const leadOf = async (s: Seed) => (await t.run((ctx) => ctx.db.get(s.leadId)))!;
+const rowsOf = (leadId: Id<"leads">) =>
+  t.run((ctx) => ctx.db.query("leadAssignments").withIndex("by_lead", (q) => q.eq("leadId", leadId)).collect());
+const assign = (s: Seed, to: Member | null, by: Member = s.admin) =>
+  as(by).mutation(api.leads.assignLead, { leadId: s.leadId, ...(to ? { assignedTo: to.memberId } : {}) });
+const send = (s: Seed, by: Member, extra: Record<string, unknown> = {}) =>
+  as(by).mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "Olá", ...extra });
+const sendRest = (s: Seed, by: Member, extra: Record<string, unknown> = {}) =>
+  t.mutation(internal.conversations.internalSendMessage, { conversationId: s.conversationId, content: "Olá", teamMemberId: by.memberId, ...extra });
+let ext = 0;
+const device = (s: Seed, extra: Record<string, unknown> = {}) =>
+  t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+    organizationId: s.organizationId, leadId: s.leadId, channelConfigId: s.configId, content: "Pode falar", externalId: `EXT-${++ext}`, ...extra,
+  });
+const viaPort = (s: Seed, by: Member, contact: OutboundContact) =>
+  t.run(async (ctx) => {
+    const now = Date.now();
+    const member = (await ctx.db.get(by.memberId))!;
+    const messageId = await ctx.db.insert("messages", withMessageSearch({
+      organizationId: s.organizationId, conversationId: s.conversationId, direction: "outbound" as const, senderId: by.memberId,
+      senderType: member.type, content: "x", contentType: "text" as const, isInternal: false, createdAt: now,
+    }));
+    await applyOutboundMessageSideEffects(ctx, { conversation: (await ctx.db.get(s.conversationId))!, member, messageId, now, contact });
+  });
+const setOwners = (s: Seed, owners: Member[]) => t.run((ctx) => ctx.db.patch(s.configId, { ownerMemberIds: owners.map((m) => m.memberId) }));
+const move = (s: Seed, stageId: Id<"stages">) => as(s.admin).mutation(api.leads.moveLeadToStage, { leadId: s.leadId, stageId });
+const handoff = (s: Seed, toMemberId?: Id<"teamMembers">) =>
+  t.run(async (ctx) => {
+    const now = Date.now();
+    const base = { fromMemberId: s.ai.memberId, ...(toMemberId ? { toMemberId } : {}), reason: "pediu desconto" };
+    await ctx.db.patch(s.leadId, { assignedTo: s.ai.memberId, handoffState: { ...base, status: "requested", requestedAt: now } });
+    return await ctx.db.insert("handoffs", {
+      ...base, organizationId: s.organizationId, leadId: s.leadId, conversationId: s.conversationId, suggestedActions: [], origin: "ai_tool", status: "pending", createdAt: now,
+    });
+  });
+const portAssign = (s: Seed, to: Member | null, via: LeadAssignVia, actor: Member = s.admin) =>
+  t.run(async (ctx) => {
+    await assignLeadCore(ctx, {
+      lead: (await ctx.db.get(s.leadId))!, toMemberId: to?.memberId, actor: (await ctx.db.get(actor.memberId))!, via, notify: "none",
+    });
+  });
+
+/** `ctx` que anota cada tabela/documento tocado, para contar leituras e escritas. */
+function spied(ctx: MutationCtx) {
+  const calls: string[] = [];
+  const db = new Proxy(ctx.db, {
+    get(target, prop) {
+      const value = (target as any)[prop];
+      if (typeof value !== "function") return value;
+      return (...args: unknown[]) => {
+        calls.push(`${String(prop)}:${String(args[0])}`);
+        return value.apply(target, args);
+      };
+    },
+  });
+  return { ctx: { ...ctx, db } as MutationCtx, calls };
+}
+
+describe("env desligada", () => {
+  test("atribuir, responder, fechar, criar e importar: tabela vazia, lead sem os campos novos, mesmos agendamentos", async () => {
+    const scheduled = async (slug: string) => {
+      const s = await seed(slug);
+      const jobs = () => t.run(async (ctx) => (await ctx.db.system.query("_scheduled_functions").collect()).length);
+      const before = await jobs();
+      await assign(s, s.bia);
+      await send(s, s.bia);
+      await device(s);
+      await move(s, s.wonStageId);
+      const created = await as(s.admin).mutation(api.leads.createLead, {
+        organizationId: s.organizationId, title: "Novo", contactId: s.contactId, boardId: s.boardId, stageId: s.openStageId, assignedTo: s.bia.memberId,
+      });
+      return { s, created, count: (await jobs()) - before };
+    };
+    const off = await scheduled("desligada");
+    for (const id of [off.s.leadId, off.created]) {
+      const lead = (await t.run((ctx) => ctx.db.get(id)))!;
+      for (const field of ["assignedAt", "pendingAssignmentId", "closedOwnerId"]) expect(lead).not.toHaveProperty(field);
+      expect(await rowsOf(id)).toEqual([]);
+    }
+    enable();
+    const on = await scheduled("ligada");
+    expect(on.count).toBe(off.count);
+    expect(await rowsOf(on.s.leadId)).toHaveLength(1);
+  });
+
+  test("atribuir e fechar não leem a tabela, nem membro a mais; o carimbo da resposta não toca no banco", async () => {
+    const s = await seed();
+    const run = () =>
+      t.run(async (ctx) => {
+        const spy = spied(ctx);
+        const actor = (await ctx.db.get(s.admin.memberId))!;
+        await assignLeadCore(spy.ctx, { lead: (await ctx.db.get(s.leadId))!, toMemberId: s.bia.memberId, actor, via: "app", notify: "none" });
+        const lead = (await ctx.db.get(s.leadId))!;
+        const before = spy.calls.length;
+        expect(await firstReplyPatch(spy.ctx, { lead: { ...lead, pendingAssignmentId: undefined }, at: Date.now(), author: { via: "app", memberId: s.bia.memberId } })).toEqual({});
+        expect(spy.calls).toHaveLength(before);
+        await moveLeadToStageCore(spy.ctx, { lead, newStageId: s.wonStageId, actor: { type: "human", memberId: s.admin.memberId } });
+        // Volta ao começo para a segunda rodada.
+        await ctx.db.patch(s.leadId, { assignedTo: undefined, stageId: s.openStageId, closedAt: undefined, closedType: undefined });
+        return spy.calls;
+      });
+    const off = await run();
+    expect(off.filter((c) => c.includes("leadAssignments"))).toEqual([]);
+    enable();
+    const on = await run();
+    // Controle: o mesmo roteiro ligado lê a tabela uma vez por ato, abre a linha e a encerra. Nada além disso.
+    expect(on.filter((c) => c.includes("leadAssignments"))).toEqual([
+      "query:leadAssignments", "insert:leadAssignments", "query:leadAssignments", expect.stringMatching(/^patch:.*leadAssignments$/),
+    ]);
+    expect(on.length - off.length).toBe(4);
+    // Um patch só no lead por ato.
+    expect(on.filter((c) => c === `patch:${s.leadId}`)).toHaveLength(2);
+  });
+
+  test("desligar depois de ligada: a próxima atribuição ou mensagem limpa a sobra no patch que já existe", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    enable("off");
+    await send(s, s.bia);
+    expect(await leadOf(s)).not.toHaveProperty("pendingAssignmentId");
+    await assign(s, s.caio);
+    expect(await leadOf(s)).not.toHaveProperty("assignedAt");
+    expect(await rowsOf(s.leadId)).toEqual([expect.not.objectContaining({ firstReplyAt: expect.anything() })]);
+    // Religada: a linha que ficou aberta é encerrada na próxima troca.
+    enable();
+    await assign(s, s.admin);
+    expect((await rowsOf(s.leadId)).filter((r) => r.endedAt === undefined).map((r) => r.memberId)).toEqual([s.admin.memberId]);
+  });
+});
+
+describe("atribuição e primeira resposta", () => {
+  test("atribuiu e respondeu: linha com a primeira resposta; a segunda mensagem não lê nem escreve a linha", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    const [opened] = await rowsOf(s.leadId);
+    expect(opened).toMatchObject({ organizationId: s.organizationId, memberId: s.bia.memberId, assignedAt: T0, assignedBy: s.admin.memberId, via: "app" });
+    expect(await leadOf(s)).toMatchObject({ assignedAt: T0, pendingAssignmentId: opened._id });
+
+    later(5);
+    await send(s, s.bia, { isInternal: true });
+    expect((await leadOf(s)).pendingAssignmentId).toBe(opened._id);
+    await send(s, s.bia);
+    const [answered] = await rowsOf(s.leadId);
+    expect(answered).toMatchObject({ firstReplyAt: T0 + 5 * MIN, firstReplyBy: s.bia.memberId, firstReplyVia: "app" });
+    expect(answered).not.toHaveProperty("endedAt");
+    const lead = await leadOf(s);
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+    expect(lead.assignedAt).toBe(T0);
+
+    later(9);
+    await send(s, s.bia);
+    expect(await rowsOf(s.leadId)).toEqual([answered]);
+    await t.run(async (ctx) => {
+      const spy = spied(ctx);
+      expect(await firstReplyPatch(spy.ctx, { lead, at: Date.now(), author: { via: "app", memberId: s.bia.memberId } })).toEqual({});
+      expect(spy.calls).toEqual([]);
+    });
+  });
+
+  test("mesmo responsável: nenhuma linha nova e o relógio não recomeça", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(3);
+    await assign(s, s.bia);
+    expect(await rowsOf(s.leadId)).toHaveLength(1);
+    expect((await leadOf(s)).assignedAt).toBe(T0);
+  });
+
+  test("trocou de responsável antes de responder: a primeira sai sem resposta, relógio novo para a segunda", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(10);
+    await assign(s, s.caio);
+    later(12);
+    await send(s, s.caio);
+    const [first, second] = await rowsOf(s.leadId);
+    expect(first).toMatchObject({ memberId: s.bia.memberId, endedAt: T0 + 10 * MIN, endReason: "reassigned" });
+    expect(first).not.toHaveProperty("firstReplyAt");
+    expect(second).toMatchObject({ memberId: s.caio.memberId, assignedAt: T0 + 10 * MIN, firstReplyAt: T0 + 12 * MIN, firstReplyBy: s.caio.memberId });
+  });
+
+  test("outra pessoa respondeu primeiro: firstReplyBy é quem respondeu", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(1);
+    await send(s, s.admin);
+    later(2);
+    await send(s, s.bia);
+    expect(await rowsOf(s.leadId)).toEqual([expect.objectContaining({ memberId: s.bia.memberId, firstReplyBy: s.admin.memberId, firstReplyAt: T0 + MIN })]);
+  });
+
+  test("lead já atendido pela IA: o relógio conta da atribuição, e a IA não responde por ninguém", async () => {
+    const s = await seed();
+    enable();
+    await portAssign(s, s.ai, "return_to_ai");
+    expect(await rowsOf(s.leadId)).toEqual([]);
+    await viaPort(s, s.ai, "ai");
+    later(20);
+    await assign(s, s.bia);
+    later(21);
+    await viaPort(s, s.ai, "ai");
+    later(25);
+    await send(s, s.bia);
+    expect(await rowsOf(s.leadId)).toEqual([expect.objectContaining({ assignedAt: T0 + 20 * MIN, firstReplyAt: T0 + 25 * MIN })]);
+  });
+
+  test("devolver à IA e tirar o responsável encerram a linha da pessoa e não abrem outra", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    await portAssign(s, s.ai, "return_to_ai", s.bia);
+    expect(await leadOf(s)).toMatchObject({ assignedTo: s.ai.memberId });
+    later(1);
+    await assign(s, s.caio);
+    later(2);
+    await assign(s, null);
+    const rows = await rowsOf(s.leadId);
+    expect(rows.map((r) => [r.memberId, r.endReason])).toEqual([[s.bia.memberId, "returned_to_ai"], [s.caio.memberId, "unassigned"]]);
+    const lead = await leadOf(s);
+    for (const field of ["assignedTo", "assignedAt", "pendingAssignmentId"]) expect(lead).not.toHaveProperty(field);
+  });
+
+  test("pessoa assumiu sozinha: o via fica gravado (iniciar conversa: startConversation.test.ts)", async () => {
+    const s = await seed();
+    enable();
+    await as(s.bia).mutation(api.conversations.assumeConversation, { conversationId: s.conversationId });
+    expect(await rowsOf(s.leadId)).toEqual([expect.objectContaining({ via: "assume", memberId: s.bia.memberId, assignedBy: s.bia.memberId })]);
+  });
+
+  test("lead que nasce atribuído pela tela ou por formulário; IA não ganha linha", async () => {
+    const s = await seed();
+    enable();
+    const base = { organizationId: s.organizationId, title: "Novo", contactId: s.contactId, boardId: s.boardId, stageId: s.openStageId };
+    const app = await as(s.admin).mutation(api.leads.createLead, { ...base, assignedTo: s.bia.memberId });
+    const form = await t.mutation(internal.leads.internalCreateLead, { ...base, assignedTo: s.caio.memberId, teamMemberId: s.admin.memberId, systemIngest: true, assignmentVia: "form" });
+    const ai = await as(s.admin).mutation(api.leads.createLead, { ...base, assignedTo: s.ai.memberId });
+    const [row] = await rowsOf(app);
+    expect(row).toMatchObject({ via: "create", memberId: s.bia.memberId, assignedBy: s.admin.memberId, assignedAt: T0 });
+    expect(await t.run((ctx) => ctx.db.get(app))).toMatchObject({ assignedAt: T0, pendingAssignmentId: row._id });
+    expect(await rowsOf(form)).toEqual([expect.objectContaining({ via: "form", memberId: s.caio.memberId })]);
+    expect(await rowsOf(ai)).toEqual([]);
+    expect(await t.run((ctx) => ctx.db.get(ai))).not.toHaveProperty("assignedAt");
+  });
+
+  test("lead importado: só assignedAt, sem linha nem espera", async () => {
+    const s = await seed();
+    enable();
+    const leadId = await t.run(async (ctx) =>
+      insertImportedLead(ctx, {
+        organizationId: s.organizationId, title: "Importado", board: (await ctx.db.get(s.boardId))!, stage: (await ctx.db.get(s.openStageId))!,
+        currency: "BRL", now: T0, assignedTo: s.bia.memberId,
+      })
+    );
+    const lead = (await t.run((ctx) => ctx.db.get(leadId)))!;
+    expect(lead.assignedAt).toBe(T0);
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+    expect(await rowsOf(leadId)).toEqual([]);
+  });
+});
+
+describe("o que é resposta", () => {
+  test("pessoa em cada porta: REST, efeitos comuns, agendada e modelo", async () => {
+    const s = await seed();
+    enable();
+    const scheduled = async () => {
+      const scheduledMessageId = await t.run((ctx) =>
+        ctx.db.insert("scheduledMessages", {
+          organizationId: s.organizationId, conversationId: s.conversationId, content: "Bom dia", scheduledAt: Date.now(),
+          status: "pending", createdBy: s.bia.memberId, createdAt: Date.now(),
+        } as any)
+      );
+      await t.mutation(internal.scheduledMessages.deliver, { scheduledMessageId });
+    };
+    const template = async () => {
+      await t.run((ctx) => ctx.db.patch(s.configId, { provider: "meta" }));
+      await t.mutation(internal.conversations.internalSendTemplate, {
+        conversationId: s.conversationId, teamMemberId: s.bia.memberId, templateName: "ola", languageCode: "pt_BR",
+      });
+    };
+    const ports = { rest: () => sendRest(s, s.bia), comuns: () => viaPort(s, s.bia, "human"), agendada: scheduled, modelo: template };
+    for (const [name, act] of Object.entries(ports)) {
+      await assign(s, null);
+      await assign(s, s.bia);
+      await act();
+      expect((await rowsOf(s.leadId)).at(-1), name).toMatchObject({ firstReplyBy: s.bia.memberId, firstReplyVia: "app" });
+      expect(await leadOf(s), name).not.toHaveProperty("pendingAssignmentId");
+    }
+  });
+
+  test("não é: nota interna, IA, agente pela API, Copiloto, entrada de sistema, automática, campanha, eco e histórico", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    const { internalSendMessageCore } = await import("./conversations");
+    const acts: Record<string, () => Promise<unknown>> = {
+      "nota interna": () => sendRest(s, s.bia, { isInternal: true }),
+      "membro IA": () => sendRest(s, s.ai),
+      "chave que age como agente": () => sendRest(s, s.bia, { apiKeyActsAs: "agent" }),
+      "entrada de sistema": () => sendRest(s, s.bia, { systemIngest: true }),
+      "Copiloto confirmado por pessoa": () =>
+        t.run((ctx) => internalSendMessageCore(ctx, { conversationId: s.conversationId, content: "x", teamMemberId: s.bia.memberId, via: "copilot", contactAs: "ai" })),
+      "rascunho da IA": () => viaPort(s, s.bia, "ai"),
+      "campanha/boas-vindas": () => viaPort(s, s.bia, "automated"),
+      "saudação do aparelho": () => device(s, { metadata: { autoReply: true } }),
+      "eco de outro app": () => device(s, { metadata: { viaApp: "other" } }),
+      "histórico importado": () => device(s, { metadata: { importedFromHistory: true } }),
+      "digitada antes da atribuição": () => device(s, { sentAt: T0 - MIN }),
+    };
+    const before = await rowsOf(s.leadId);
+    for (const [name, act] of Object.entries(acts)) {
+      await act();
+      expect(await rowsOf(s.leadId), name).toEqual(before);
+      expect((await leadOf(s)).pendingAssignmentId, name).toBe(before[0]._id);
+    }
+  });
+
+  test("aparelho com dono efetivo: resposta dele; número compartilhado ou sem dono: encerra a espera sem autor", async () => {
+    const s = await seed();
+    enable();
+    await setOwners(s, [s.admin, s.admin2, s.bia]);
+    await assign(s, s.bia);
+    later(4);
+    await device(s, { sentAt: T0 + 3 * MIN });
+    expect((await rowsOf(s.leadId))[0]).toMatchObject({ firstReplyAt: T0 + 3 * MIN, firstReplyBy: s.bia.memberId, firstReplyVia: "device" });
+
+    for (const owners of [[s.admin, s.admin2], []]) {
+      await setOwners(s, owners);
+      await assign(s, null);
+      await assign(s, s.bia);
+      later(8);
+      await device(s);
+      const row = (await rowsOf(s.leadId)).at(-1)!;
+      expect(row).toMatchObject({ firstReplyAt: T0 + 8 * MIN, firstReplyVia: "device" });
+      expect(row).not.toHaveProperty("firstReplyBy");
+      expect(await leadOf(s)).not.toHaveProperty("pendingAssignmentId");
+    }
+  });
+
+  test("falha ao ler a linha não derruba o envio", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      const broken = { db: { get: async () => { throw new Error("x"); } } } as unknown as MutationCtx;
+      expect(await firstReplyPatch(broken, { lead: await leadOf(s), at: T0, author: { via: "app", memberId: s.bia.memberId } })).toEqual({});
+      expect(log).toHaveBeenCalledWith("[leadAssign] first_reply: Error");
+    } finally {
+      log.mockRestore();
+    }
+  });
+});
+
+describe("repasse", () => {
+  test("aceito pelo botão: requestedAt do repasse, e a espera abre", async () => {
+    const s = await seed();
+    enable();
+    const handoffId = await handoff(s);
+    later(6);
+    await as(s.admin).mutation(api.handoffs.acceptHandoff, { handoffId });
+    const [row] = await rowsOf(s.leadId);
+    expect(row).toMatchObject({ via: "handoff", handoffId, requestedAt: T0, assignedAt: T0 + 6 * MIN, memberId: s.admin.memberId });
+    expect((await leadOf(s)).pendingAssignmentId).toBe(row._id);
+  });
+
+  test("aceito respondendo pelo app: a linha nasce com a resposta e sem espera", async () => {
+    const s = await seed();
+    enable();
+    vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
+    const handoffId = await handoff(s);
+    later(7);
+    await send(s, s.bia);
+    expect(await rowsOf(s.leadId)).toEqual([
+      expect.objectContaining({
+        via: "handoff_reply", handoffId, memberId: s.bia.memberId, requestedAt: T0, assignedAt: T0 + 7 * MIN,
+        firstReplyAt: T0 + 7 * MIN, firstReplyBy: s.bia.memberId, firstReplyVia: "app",
+      }),
+    ]);
+    expect(await leadOf(s)).not.toHaveProperty("pendingAssignmentId");
+  });
+
+  test("aceito pelo celular compartilhado: cai no admin, marcado para não creditar, sem autor", async () => {
+    const s = await seed();
+    enable();
+    vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
+    await setOwners(s, [s.admin, s.admin2]);
+    await handoff(s);
+    later(9);
+    await device(s, { sentAt: T0 + 8 * MIN });
+    const [row] = await rowsOf(s.leadId);
+    expect(row).toMatchObject({
+      via: "handoff_reply", memberId: s.admin.memberId, creditFallback: "admin", requestedAt: T0, firstReplyAt: T0 + 8 * MIN, firstReplyVia: "device",
+    });
+    expect(row).not.toHaveProperty("firstReplyBy");
+  });
+
+  test("destinatário do repasse com resposta por celular de outra pessoa: o autor é o dono do número", async () => {
+    const s = await seed();
+    enable();
+    vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
+    await setOwners(s, [s.caio]);
+    await handoff(s, s.bia.memberId);
+    later(2);
+    await device(s);
+    const [row] = await rowsOf(s.leadId);
+    expect(row).toMatchObject({ via: "handoff_reply", memberId: s.bia.memberId, firstReplyBy: s.caio.memberId, firstReplyVia: "device" });
+    expect(row).not.toHaveProperty("creditFallback");
+  });
+});
+
+describe("desfazer", () => {
+  test("marca a linha desfeita e reabre a anterior com o relógio original", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(5);
+    await portAssign(s, s.caio, "handoff");
+    later(6);
+    await portAssign(s, s.bia, "undo");
+    const [first, undone] = await rowsOf(s.leadId);
+    expect(undone).toMatchObject({ memberId: s.caio.memberId, endReason: "undone", endedAt: T0 + 6 * MIN });
+    expect(first).not.toHaveProperty("endedAt");
+    expect(first).not.toHaveProperty("endReason");
+    expect(await leadOf(s)).toMatchObject({ assignedTo: s.bia.memberId, assignedAt: T0, pendingAssignmentId: first._id });
+  });
+
+  test("anterior já respondida reabre sem espera; anterior IA ou sem linha não cria nada", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(1);
+    await send(s, s.bia);
+    later(2);
+    await portAssign(s, s.ai, "return_to_ai");
+    later(3);
+    await portAssign(s, s.bia, "undo");
+    expect(await rowsOf(s.leadId)).toEqual([expect.not.objectContaining({ endedAt: expect.anything() })]);
+    expect(await leadOf(s)).not.toHaveProperty("pendingAssignmentId");
+
+    const other = await seed("outra");
+    await t.run((ctx) => ctx.db.patch(other.leadId, { assignedTo: other.bia.memberId })); // antes do registro
+    await portAssign(other, other.caio, "handoff", other.admin);
+    await portAssign(other, other.bia, "undo", other.admin);
+    expect((await rowsOf(other.leadId)).map((r) => [r.memberId, r.endReason])).toEqual([[other.caio.memberId, "undone"]]);
+    expect(await leadOf(other)).not.toHaveProperty("assignedAt");
+  });
+});
+
+describe("fechamento", () => {
+  test("fechado sem resposta: lead_closed; reatribuir não muda closedOwnerId; reabrir tira e a linha não reabre", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    later(30);
+    await move(s, s.wonStageId);
+    const [row] = await rowsOf(s.leadId);
+    expect(row).toMatchObject({ endedAt: T0 + 30 * MIN, endReason: "lead_closed" });
+    expect(row).not.toHaveProperty("firstReplyAt");
+    let lead = await leadOf(s);
+    expect(lead.closedOwnerId).toBe(s.bia.memberId);
+    expect(lead).not.toHaveProperty("pendingAssignmentId");
+
+    await assign(s, s.caio);
+    expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
+    await move(s, s.openStageId);
+    lead = await leadOf(s);
+    expect(lead).not.toHaveProperty("closedOwnerId");
+    expect((await rowsOf(s.leadId))[0].endReason).toBe("lead_closed");
+    // Fechar de novo credita a pessoa do novo fechamento.
+    await move(s, s.lostStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe(s.caio.memberId);
+  });
+
+  test("lead com a IA: a pessoa do fechamento é o dono efetivo do número; compartilhado fica sem", async () => {
+    const s = await seed();
+    enable();
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: s.ai.memberId, channelConfigId: s.configId }));
+    await setOwners(s, [s.admin, s.bia]);
+    await move(s, s.wonStageId);
+    expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
+    await setOwners(s, [s.admin, s.admin2]);
+    await move(s, s.lostStageId); // ganho → perdido é fechamento novo
+    expect(await leadOf(s)).not.toHaveProperty("closedOwnerId");
+  });
+
+  test("responsável com linha aberta: fechar não lê o membro dele", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    const calls = await t.run(async (ctx) => {
+      const spy = spied(ctx);
+      await moveLeadToStageCore(spy.ctx, { lead: (await ctx.db.get(s.leadId))!, newStageId: s.wonStageId, actor: { type: "human", memberId: s.admin.memberId } });
+      return spy.calls;
+    });
+    expect(calls).not.toContain(`get:${s.bia.memberId}`);
+    expect(calls.filter((c) => c === `patch:${s.leadId}`)).toHaveLength(1);
+  });
+});
+
+describe("contas, exclusão e backup", () => {
+  test("`orgs:` liga só a conta listada, e a exclusão do lead apaga só as linhas dele", async () => {
+    const a = await seed("a");
+    const b = await seed("b");
+    enable(`orgs:${a.organizationId}`);
+    await assign(a, a.bia);
+    await assign(b, b.bia);
+    expect(await rowsOf(a.leadId)).toHaveLength(1);
+    expect(await rowsOf(b.leadId)).toEqual([]);
+    enable();
+    await assign(b, b.caio);
+    const page = async (s: Seed) =>
+      (await t.query(internal.exports.internalCollectPage, { organizationId: s.organizationId, table: "leadAssignments" })).docs as Doc<"leadAssignments">[];
+    expect((await page(a)).map((r) => r.memberId)).toEqual([a.bia.memberId]);
+    expect((await page(b)).map((r) => r.memberId)).toEqual([b.caio.memberId]);
+
+    await as(a.admin).mutation(api.leads.deleteLead, { leadId: a.leadId });
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    expect(await rowsOf(a.leadId)).toEqual([]);
+    expect(await rowsOf(b.leadId)).toHaveLength(1);
+  });
+});

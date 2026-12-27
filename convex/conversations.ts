@@ -125,7 +125,7 @@ import {
 } from "./lib/inboxLimits";
 import { unreadFields, inboxUnreadTimeIndexEnabled } from "./lib/unreadFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assignLeadCore } from "./lib/leadAssign";
+import { assignLeadCore, firstReplyPatch } from "./lib/leadAssign";
 import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -1926,6 +1926,7 @@ export const sendMessage = mutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact): nota interna não é contato.
         ...(args.isInternal ? {} : leadContactPatch(lead, { by: isAgentActor({ member: userMember }) ? "ai" : "human", at: now })),
+        ...(await firstReplyPatch(ctx, { lead, at: now, isInternal: args.isInternal, author: outboundAuthor(userMember) })),
       });
     }
 
@@ -2773,6 +2774,7 @@ export async function internalSendMessageCore(
       // Carimbo de contato (lib/leadContact): nota interna não é contato, nem a entrada de sistema
       // (`systemIngest`: o texto do formulário do próprio lead gravado como saída no webchat legado do `/inbound/lead`).
       ...(args.isInternal || args.systemIngest ? {} : leadContactPatch(lead, { by: contactBy, at: now })),
+      ...(await firstReplyPatch(ctx, { lead, at: now, isInternal: args.isInternal, author: outboundAuthor(teamMember, args) })),
     });
   }
 
@@ -3339,6 +3341,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       updatedAt: now,
       conversationStatus: "active",
       ...(deviceContact.by ? leadContactPatch(lead, { by: deviceContact.by, at: sentAt }) : {}),
+      ...(await firstReplyPatch(ctx, { lead, at: sentAt, metadata: deviceMetadata, author: { via: "device", channelConfigId: args.channelConfigId ?? conversation.channelConfigId } })),
     });
 
     await ctx.db.insert("activities", {
@@ -4110,6 +4113,7 @@ export const internalSendTemplate = internalMutation({
         conversationStatus: "active",
         // Carimbo de contato (lib/leadContact): agente = IA, pessoa = humano.
         ...leadContactPatch(lead, { by: agentActorOf(teamMember, args.apiKeyActsAs) ? "ai" : "human", at: now }),
+        ...(await firstReplyPatch(ctx, { lead, at: now, author: outboundAuthor(teamMember, args) })),
       });
     }
 

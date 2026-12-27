@@ -12,6 +12,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
+import { assignLeadCore } from "./lib/leadAssign";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
 import { runAttendantCopilotWriteTool } from "./lib/copilotAttendantTools";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
@@ -1294,6 +1295,22 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
     expect(r.undone).toEqual([{ leadId: s.leadId, oldAssignedTo: s.adminId, newAssignedTo: s.agentId, via: "undo" }]);
     expect(r.audits).toHaveLength(1);
     expect(r.activities).toHaveLength(1);
+  });
+
+  test("Desfazer do aceite no registro de atribuição: a linha de quem aceitou vira undone e a da pessoa anterior reabre", async () => {
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    const s = await seed();
+    const ana = await addHuman(s, "Ana");
+    const actor = (await t.run((ctx) => ctx.db.get(s.adminId)))!;
+    await t.run(async (ctx) =>
+      assignLeadCore(ctx, { lead: (await ctx.db.get(s.leadId))!, toMemberId: ana.memberId, actor, via: "app", notify: "none" }),
+    );
+    vi.advanceTimersByTime(60_000);
+    const { lead } = await acceptThenUndo(s, 816);
+    const rows = await t.run((ctx) => ctx.db.query("leadAssignments").withIndex("by_lead", (q) => q.eq("leadId", s.leadId)).collect());
+    expect(rows.map((r) => [r.memberId, r.via, r.endReason])).toEqual([[ana.memberId, "app", undefined], [s.adminId, "handoff", "undone"]]);
+    expect(rows[1].requestedAt).toBeTypeOf("number");
+    expect(lead).toMatchObject({ assignedTo: ana.memberId, assignedAt: rows[0].assignedAt, pendingAssignmentId: rows[0]._id });
   });
 
   test("Desfazer com o mesmo responsável restaura o handoffState sem evento nem auditoria", async () => {

@@ -1427,6 +1427,10 @@ const applicationTables = {
     closedAt: v.optional(v.number()),
     closedReason: v.optional(v.string()),
     closedType: v.optional(v.union(v.literal("won"), v.literal("lost"))),
+    // Registro de atribuição (env `LEAD_ASSIGNMENT_LEDGER`), escritos SÓ por `lib/leadAssign.ts`:
+    assignedAt: v.optional(v.number()), // com a pessoa desde; ausente = sem pessoa, ou atribuído antes do registro
+    pendingAssignmentId: v.optional(v.id("leadAssignments")), // existe só enquanto falta a 1ª resposta da equipe
+    closedOwnerId: v.optional(v.id("teamMembers")), // a pessoa do fechamento; sai ao reabrir
     // T03 (porta única de etapa): instante em que o lead ENTROU na etapa
     // atual — gravado na criação e em toda mudança por
     // lib/leadStageMove.moveLeadToStageCore. Ausente = legado (backfill em
@@ -6115,6 +6119,37 @@ const applicationTables = {
   })
     .index("by_organization_and_day_and_member", ["organizationId", "day", "memberKey"])
     .index("by_organization_and_member_and_day", ["organizationId", "memberKey", "day"]),
+  // Registro de atribuição: uma linha por atribuição do lead a uma PESSOA (IA não tem linha). Escrita SÓ por
+  // `lib/leadAssign.ts` (guard `leadAssignmentsPort.test.ts`) e só com a env `LEAD_ASSIGNMENT_LEDGER` ligada. Não é
+  // derivada: entra no backup. Como ler cada caso: docs/architecture/leads-pipeline.md.
+  leadAssignments: defineTable({
+    organizationId: v.id("organizations"),
+    leadId: v.id("leads"),
+    memberId: v.id("teamMembers"),
+    assignedAt: v.number(),
+    assignedBy: v.optional(v.id("teamMembers")), // ausente = sistema
+    // `LeadAssignVia` + `LeadInitialAssignVia` (lib/leadAssign.ts) + "backfill".
+    via: v.union(
+      v.literal("app"), v.literal("rest"), v.literal("bulk"), v.literal("copilot"), v.literal("assume"),
+      v.literal("handoff"), v.literal("handoff_reply"), v.literal("return_to_ai"), v.literal("undo"),
+      v.literal("create"), v.literal("form"), v.literal("start"), v.literal("inbound"), v.literal("backfill")
+    ),
+    handoffId: v.optional(v.id("handoffs")),
+    requestedAt: v.optional(v.number()), // criação do repasse
+    firstReplyAt: v.optional(v.number()),
+    firstReplyBy: v.optional(v.id("teamMembers")), // ausente com `firstReplyAt` = celular de número sem dono efetivo
+    firstReplyVia: v.optional(v.union(v.literal("app"), v.literal("device"))),
+    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não credita métrica à pessoa
+    endedAt: v.optional(v.number()),
+    endReason: v.optional(
+      v.union(v.literal("reassigned"), v.literal("unassigned"), v.literal("returned_to_ai"), v.literal("undone"), v.literal("lead_closed"))
+    ),
+    approx: v.optional(v.boolean()), // veio do backfill
+  })
+    .index("by_organization", ["organizationId"]) // paginação do backup (`exports.internalCollectPage`)
+    .index("by_organization_and_assigned_at", ["organizationId", "assignedAt"])
+    .index("by_organization_and_member_and_assigned_at", ["organizationId", "memberId", "assignedAt"])
+    .index("by_lead", ["leadId"]),
 };
 
 export default defineSchema({

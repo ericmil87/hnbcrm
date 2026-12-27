@@ -146,7 +146,7 @@ const PATHS: Path[] = [
     run: async (s) => {
       const id = await newHandoff(s);
       return await t.run(async (ctx) => {
-        await acceptHandoffForReply(ctx, { handoff: (await ctx.db.get(id))!, via: "reply_app", senderMemberId: s.admin.memberId });
+        await acceptHandoffForReply(ctx, { handoff: (await ctx.db.get(id))!, via: "reply_app", at: Date.now(), senderMemberId: s.admin.memberId });
       });
     } },
   { name: "devolver à IA", via: "return_to_ai", to: toAgent, activity: "Admin devolveu a conversa para a IA",
