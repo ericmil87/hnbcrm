@@ -244,6 +244,29 @@ describe("destino e avisos", () => {
     expect((await trail(s)).assigned).toEqual([]);
   });
 
+  test("Copiloto: membro removido pela tela de equipe não é encontrado e nada muda", async () => {
+    const s = await seed();
+    await setOwner(s, undefined);
+    await as(s.admin).mutation(api.teamMembers.removeTeamMember, { teamMemberId: s.bia.memberId });
+    expect(await t.run((ctx) => ctx.db.get(s.bia.memberId))).toMatchObject({ status: "inactive", removedAt: expect.any(Number) });
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "assignLead", argsJson: JSON.stringify({ leadId: s.leadId, memberName: "Bia" }), organizationId: s.organizationId, memberId: s.admin.memberId,
+    });
+    expect(result).toEqual({ error: 'Membro "Bia" não encontrado' });
+    expect((await leadOf(s)).assignedTo).toBeUndefined();
+    expect((await trail(s)).assigned).toEqual([]);
+  });
+
+  test("lote: vários leads, um evento por lead, todos para o destino validado uma vez", async () => {
+    const s = await seed();
+    const other = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...lead } = (await ctx.db.get(s.leadId))!;
+      return await ctx.db.insert("leads", { ...lead, title: "Outro" });
+    });
+    await as(s.admin).mutation(api.leads.bulkAssignLeads, { organizationId: s.organizationId, leadIds: [s.leadId, other], assignedTo: s.admin.memberId });
+    expect((await trail(s)).assigned.map((p) => [p.leadId, p.newAssignedTo])).toEqual([[s.leadId, s.admin.memberId], [other, s.admin.memberId]]);
+  });
+
   test("sino e e-mail: tela, REST e Copiloto avisam o novo responsável; lote não", async () => {
     const s = await seed();
     const reset = () => setOwner(s, undefined);

@@ -1875,7 +1875,7 @@ export const bulkAssignLeads = mutation({
 
     const now = Date.now();
     // Antes do laço: destino inválido é erro mesmo quando nenhum lead mudaria.
-    if (args.assignedTo) await assertAssignableMember(ctx, args.organizationId, args.assignedTo);
+    const assignee = args.assignedTo ? await assertAssignableMember(ctx, args.organizationId, args.assignedTo) : undefined;
     let updated = 0;
 
     for (const leadId of args.leadIds) {
@@ -1884,7 +1884,7 @@ export const bulkAssignLeads = mutation({
       if (!(await canSeeLeadDoc(ctx, scope, lead))) continue;
       if (lead.assignedTo === args.assignedTo) continue;
 
-      await assignLeadCore(ctx, { lead, toMemberId: args.assignedTo, actor: userMember, via: "bulk", notify: "none", now });
+      await assignLeadCore(ctx, { lead, toMemberId: args.assignedTo, assignee, actor: userMember, via: "bulk", notify: "none", now });
 
       updated += 1;
     }

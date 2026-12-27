@@ -5,10 +5,14 @@
  *
  * HEURÍSTICA (lê os fontes, sem AST, no molde de `leadStageMovePort.test.ts`): recorta toda chamada `db.patch(`,
  * `db.replace(` e `db.insert("leads"` por parênteses balanceados e procura a chave `assignedTo` no literal, numa
- * variável passada como último argumento ou num `...espalhado` declarado antes da chamada. `assignedTo` também existe em
+ * variável passada como último argumento ou num `...espalhado` declarado antes da chamada. Em arquivo que declara
+ * `assignedTo` num validador ou tipo, também reprova o patch OPACO, cujo conteúdo não se vê na chamada: rest de
+ * desestruturação, propriedade (`args.patch`) e patch recebido como parâmetro. `assignedTo` também existe em
  * tarefas, conversas, eventos e flags do catálogo: esses alvos estão em `OTHER_TABLES`, por arquivo E por documento, para
  * que um patch novo em lead no mesmo arquivo continue quebrando o teste.
- * Limite conhecido: objeto montado em outra função e passado pronto escapa.
+ * Limites conhecidos (não dá para acusar sem reprovar código legítimo): patch opaco em arquivo que não declara
+ * `assignedTo`; objeto devolvido por função (`...montaPatch()`) ou cópia intermediária (`const p = args.patch`);
+ * espalhado dentro de condição (`...(x ? args.patch : {})`); chave computada por variável (`[campo]: valor`).
  */
 import { describe, expect, test } from "vitest";
 import { readFileSync, readdirSync, statSync } from "node:fs";
@@ -30,8 +34,15 @@ const OTHER_TABLES: Record<string, Record<string, string>> = {
 /** Patch de `assignedTo` em LEAD fora da porta: arquivo → 1º argumento → motivo. */
 const LEAD_PATCH_EXCEPTIONS: Record<string, Record<string, string>> = {
   "demoSim.ts": {
-    "conversation.leadId": "simulador das contas de demonstração: datas retroativas, sem avisar ninguém nem emitir evento",
+    "conversation.leadId":
+      "simulador das contas de demonstração: os dois patches diretos (transferência, e assumir sem repasse) usam data retroativa e não emitem evento. Com repasse pendente o simulador chama `acceptHandoffCore`, que passa pela porta e emite `lead.assigned`",
   },
+};
+
+/** Patch opaco conferido à mão: arquivo → `alvo ← expressão` → o que a expressão contém. */
+const OPAQUE_EXCEPTIONS: Record<string, Record<string, string>> = {
+  "conversations.ts": { "conversation._id ← plan.patch": "listFieldsBackfillPatch: espelhos da lista de conversas, tabela conversations" },
+  "leads.ts": { "lead._id ← plan.patch": "backfillPatchForLead: só closedAt, closedType e stageEnteredAt" },
 };
 
 /** `insert("leads")` que grava `assignedTo`. `initial`: tem de chamar `recordInitialAssignment` logo depois. */
@@ -46,7 +57,9 @@ const LEAD_INSERTS: Record<string, { initial: boolean; reason: string }> = {
   "seed.ts": { initial: false, reason: "dados de exemplo" },
 };
 
-const KEY_RE = /(?<![.\w$])["']?assignedTo["']?\s*(?::|,|\})/;
+const KEY_RE = /(?<![.\w$])(?:["']?assignedTo["']?\s*(?::|,|\})|\[\s*["'`]assignedTo["'`]\s*\]\s*:)/;
+/** Arquivo que recebe `assignedTo` de fora (validador ou tipo): só nele o patch opaco é suspeito. */
+const DECLARES_KEY_RE = /\bassignedTo["']?\??\s*:\s*(?:v\.|Id<)/;
 
 function sliceBalanced(src: string, openIdx: number): string {
   let depth = 0;
@@ -71,7 +84,42 @@ function variableWritesKey(before: string, name: string): boolean {
   );
 }
 
-type Write = { file: string; line: number; op: string; target: string; end: number };
+/** Expressões gravadas inteiras: `...x` no 1º nível do objeto e o último argumento quando não é um literal. */
+function wholeExpressions(call: string): string[] {
+  const out: string[] = [];
+  let depth = 0;
+  let start = 1;
+  for (let i = 0; i < call.length; i++) {
+    const c = call[i];
+    if ("({[".includes(c)) {
+      depth++;
+      if (depth === 2 && c === "{") start = i + 1;
+    } else if ((c === "," && depth <= 2) || ")}]".includes(c)) {
+      const piece = call.slice(start, i).trim();
+      if (depth === 2 && piece.startsWith("...")) out.push(piece.slice(3));
+      if (depth === 1 && c === ")" && piece) out.push(piece);
+      if (c !== ",") depth--;
+      if (depth <= 2) start = i + 1;
+    }
+  }
+  return out.map((e) => e.replace(/\s+as\s[\s\S]*$/, "").replace(/^\((.*)\)$/s, "$1").trim());
+}
+
+/** Conteúdo invisível na chamada: propriedade, rest/desestruturação ou parâmetro da função. */
+function isOpaque(before: string, expr: string): boolean {
+  if (/^[A-Za-z_$][\w$]*(?:\??\.[\w$]+)+$/.test(expr)) return true;
+  if (!/^[A-Za-z_$][\w$]*$/.test(expr)) return false;
+  const fnStart = [...before.matchAll(/^(?:export|async|function|const)\b/gm)].at(-1)?.index ?? 0;
+  const decls = (src: string) =>
+    [...src.matchAll(new RegExp(`(?:const|let|var)\\s+(?:${expr}\\b|\\{([^{}=]*\\b${expr}\\b[^{}=]*)\\})`, "g"))].at(-1);
+  const decl = decls(before.slice(fnStart)) ?? decls(before);
+  if (!decl) return true; // sem declaração antes da chamada = parâmetro
+  if (decl[1] === undefined) return false; // `const p = …`: é o caso de `variableWritesKey`
+  // Rest que já separou `assignedTo` não o carrega mais.
+  return !(new RegExp(`\\.\\.\\.${expr}\\b`).test(decl[1]) && /\bassignedTo\b/.test(decl[1]));
+}
+
+type Write = { file: string; line: number; op: string; target: string; end: number; opaque?: string };
 
 function findAssignedToWrites(src: string, file = "<mem>"): Write[] {
   const out: Write[] = [];
@@ -84,8 +132,11 @@ function findAssignedToWrites(src: string, file = "<mem>"): Write[] {
     const names = [...call.matchAll(/\.\.\.([A-Za-z_$][\w$]*)\b(?!\s*[.(])/g)].map((x) => x[1]);
     const last = /,\s*([A-Za-z_$][\w$]*)\s*,?\s*\)$/.exec(call);
     if (last) names.push(last[1]);
-    if (KEY_RE.test(call) || names.some((n) => variableWritesKey(before, n))) {
-      out.push({ file, line: before.split("\n").length, op: m[1], target, end: openIdx + call.length });
+    const write = { file, line: before.split("\n").length, op: m[1], target, end: openIdx + call.length };
+    if (KEY_RE.test(call) || names.some((n) => variableWritesKey(before, n))) out.push(write);
+    else if (m[1] !== "insert" && DECLARES_KEY_RE.test(src)) {
+      const opaque = wholeExpressions(call).find((e) => isOpaque(before, e));
+      if (opaque) out.push({ ...write, opaque });
     }
   }
   return out;
@@ -95,7 +146,7 @@ function findAssignedToWrites(src: string, file = "<mem>"): Write[] {
 function violations(src: string, file: string): Write[] {
   if (file === PORT) return [];
   return findAssignedToWrites(src, file).filter((w) =>
-    w.op === "insert" ? !LEAD_INSERTS[file] : !OTHER_TABLES[file]?.[w.target] && !LEAD_PATCH_EXCEPTIONS[file]?.[w.target]
+    w.opaque ? !OPAQUE_EXCEPTIONS[file]?.[`${w.target} ← ${w.opaque}`] : w.op === "insert" ? !LEAD_INSERTS[file] : !OTHER_TABLES[file]?.[w.target] && !LEAD_PATCH_EXCEPTIONS[file]?.[w.target]
   );
 }
 
@@ -127,6 +178,7 @@ describe("heurística (auto-teste)", () => {
       `const p = {};\nObject.assign(p, { assignedTo: s });\nawait ctx.db.patch(id, p);`,
       `const own = all ? {} : { assignedTo: s };\nawait ctx.db.patch(id, { title, ...own });`,
       `ctx.db.insert("leads", { title, assignedTo: s })`,
+      `ctx.db.patch(id, { ["assignedTo"]: s })`,
     ]) {
       expect(findAssignedToWrites(bad), bad).toHaveLength(1);
     }
@@ -141,6 +193,33 @@ describe("heurística (auto-teste)", () => {
       `const p = { title };\nif (p.assignedTo === s) await ctx.db.patch(id, p);`,
     ]) {
       expect(findAssignedToWrites(ok), ok).toEqual([]);
+    }
+  });
+
+  test("patch opaco: reprova em arquivo que declara assignedTo, e só nele", () => {
+    const args = `args: { leadId: v.id("leads"), assignedTo: v.optional(v.id("teamMembers")) },\n`;
+    const opaque = [
+      `const { leadId, ...updates } = args;\nawait ctx.db.patch(leadId, updates);`,
+      `const { leadId, ...updates } = args;\nawait ctx.db.patch(leadId, { ...updates, updatedAt: now });`,
+      `const { leadId, patch } = args;\nawait ctx.db.patch(leadId, patch);`,
+      `await ctx.db.patch(args.leadId, { ...args.patch });`,
+      `await ctx.db.patch(args.leadId, { updatedAt: now, ...args.patch, title });`,
+      `await ctx.db.patch(args.leadId, args.patch);`,
+      `async function save(ctx: MutationCtx, id: Id<"leads">, patch: Partial<Doc<"leads">>) {\n  await ctx.db.patch(id, patch);\n}`,
+      `async function save(ctx: MutationCtx, id: Id<"leads">, patch: any) {\n  await ctx.db.patch(id, { ...patch, updatedAt: now });\n}`,
+    ];
+    for (const src of opaque) {
+      expect(findAssignedToWrites(args + src), src).toHaveLength(1);
+      expect(violations(args + src, "leads.ts"), src).toHaveLength(1);
+      expect(findAssignedToWrites(src), src).toEqual([]);
+    }
+    for (const ok of [
+      `const { leadId, assignedTo, ...rest } = args;\nawait ctx.db.patch(leadId, rest);`,
+      `const changes = { title };\nawait ctx.db.patch(id, { ...changes, updatedAt: now });`,
+      `await ctx.db.patch(id, { handoffState: { ...lead.handoffState, requestedAt: at } });`,
+      `await ctx.db.patch(id, { tags: [...lead.tags, tag], ...(args.isInternal ? {} : { title }) });`,
+    ]) {
+      expect(findAssignedToWrites(args + ok), ok).toEqual([]);
     }
   });
 
@@ -161,8 +240,8 @@ describe("porta única de atribuição", () => {
     ).toEqual([]);
   });
 
-  test("controle positivo: a porta é detectada, com um patch só", () => {
-    expect(findAssignedToWrites(srcOf(PORT)).map((w) => w.op)).toEqual(["patch"]);
+  test("controle positivo: a porta é detectada, com um patch de assignedTo e o do extraPatch (mesmo responsável)", () => {
+    expect(findAssignedToWrites(srcOf(PORT)).map((w) => w.opaque ?? "assignedTo")).toEqual(["args.extraPatch", "assignedTo"]);
   });
 
   test("lead que nasce atribuído chama recordInitialAssignment logo depois do insert", () => {
@@ -182,6 +261,10 @@ describe("porta única de atribuição", () => {
         const found = findAssignedToWrites(srcOf(file), file).map((w) => w.target);
         for (const target of Object.keys(targets)) expect(found, `${file} → ${target}`).toContain(target);
       }
+    }
+    for (const [file, keys] of Object.entries(OPAQUE_EXCEPTIONS)) {
+      const found = findAssignedToWrites(srcOf(file), file).map((w) => `${w.target} ← ${w.opaque}`);
+      for (const key of Object.keys(keys)) expect(found, `${file}: ${key}`).toContain(key);
     }
   });
 });

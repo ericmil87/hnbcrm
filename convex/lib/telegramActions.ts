@@ -1480,6 +1480,9 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
     }
     const handoffId = typeof before.handoffId === "string" ? ctx.db.normalizeId("handoffs", before.handoffId) : null;
     const handoff = handoffId ? await ctx.db.get(handoffId) : null;
+    // Instante do passo: gravado em `after.at`; passo antigo, sem ele, usa o do repasse (lido ANTES de reabri-lo).
+    const after = (step.after ?? {}) as Record<string, unknown>;
+    const since = typeof after.at === "number" ? after.at : handoff?.resolvedAt;
     if (handoff && handoff.organizationId === actor.org._id && handoff.status !== "pending") {
       await ctx.db.patch(handoff._id, {
         status: "pending",
@@ -1511,6 +1514,15 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
         activity: { metadata: { via: "telegram_auto", undo: true } },
         now,
       });
+      // A troca de dono tirou do sino dele os avisos desta conversa: voltam, só os resolvidos a partir do passo desfeito.
+      if (conversation && conversation.organizationId === actor.org._id && toMemberId && since !== undefined) {
+        await reopenEntityNotifications(ctx, {
+          organizationId: actor.org._id,
+          target: { conversationId: conversation._id },
+          reasons: ["lead_reassigned"],
+          where: (n) => n.memberId === toMemberId && typeof n.data?.resolvedAt === "number" && n.data.resolvedAt >= since,
+        });
+      }
     }
   };
 

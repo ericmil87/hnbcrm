@@ -58,6 +58,8 @@ export type AssignLeadArgs = {
   lead: Doc<"leads">;
   /** `undefined` = sem responsável. */
   toMemberId: Id<"teamMembers"> | undefined;
+  /** Destino já validado por `assertAssignableMember` NESTA transação (lote): a porta não relê o membro a cada lead. */
+  assignee?: Doc<"teamMembers">;
   /** Quem fez. `null` só quando o membro já não existe (job agendado): o rastro sai como "system". */
   actor: Doc<"teamMembers"> | null;
   via: LeadAssignVia;
@@ -87,7 +89,9 @@ export async function assignLeadCore(ctx: MutationCtx, args: AssignLeadArgs): Pr
     return { changed: false };
   }
 
-  const assignee = toMemberId ? await assertAssignableMember(ctx, lead.organizationId, toMemberId) : null;
+  const prechecked =
+    args.assignee?._id === toMemberId && args.assignee?.organizationId === lead.organizationId ? args.assignee : undefined;
+  const assignee = toMemberId ? (prechecked ?? (await assertAssignableMember(ctx, lead.organizationId, toMemberId))) : null;
 
   await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now, ...args.extraPatch, assignedTo: toMemberId });
 

@@ -1313,6 +1313,34 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
     expect(r.undone).toHaveLength(1);
   });
 
+  test.each(["acceptHandoff", "instructAttendant"])("Desfazer (%s) devolve ao dono anterior o aviso que o passo tirou, e só esse", async (tool) => {
+    const s = await seed();
+    const ana = await addHuman(s, "Ana");
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: ana.memberId }));
+    const notice = (extra: Record<string, unknown> = {}) =>
+      t.run((ctx) =>
+        ctx.db.insert("notifications", {
+          organizationId: s.organizationId, memberId: ana.memberId, type: "new_message", title: "Mensagem",
+          conversationId: s.conversationId, createdAt: Date.now(), ...extra,
+        } as any),
+      );
+    const old = await notice({ readAt: Date.now(), data: { resolvedAt: Date.now(), resolvedReason: "lead_reassigned" } });
+    const waiting = await notice();
+    vi.advanceTimersByTime(60_000);
+    await pendingHandoff(s);
+    const { steps } = await autoRun(s, tool, tool === "acceptHandoff" ? {} : { instruction: "ofereça 10%" });
+    await drain(); // turno instruído: é ele que entrega o lead à IA
+    expect((await t.run((ctx) => ctx.db.get(s.leadId)))!.assignedTo).toBe(tool === "acceptHandoff" ? s.adminId : s.agentId);
+    expect((await t.run((ctx) => ctx.db.get(waiting)))!.data?.resolvedReason).toBe("lead_reassigned");
+    await undoRecord(s, 816, steps);
+    await tap(816, `un:${s.conversationId}`);
+    const [lead, oldAfter, waitingAfter] = await t.run((ctx) => Promise.all([ctx.db.get(s.leadId), ctx.db.get(old), ctx.db.get(waiting)]));
+    expect(lead!.assignedTo).toBe(ana.memberId);
+    expect(waitingAfter!.readAt).toBeUndefined();
+    expect(waitingAfter!.data?.resolvedReason).toBeUndefined();
+    expect(oldAfter!.readAt).toBeDefined();
+  });
+
   test("tarefa concluída de novo na mão depois do passo: não reabre", async () => {
     const s = await seed();
     const taskId = await t.run((ctx) =>
