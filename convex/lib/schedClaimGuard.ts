@@ -563,13 +563,22 @@ const APPROVER_TAIL_WORDS = new Set(
     "aviso avisamos retorno retornamos segunda terca quarta quinta sexta sabado domingo feira dia h hs min manha tarde noite meio").split(" ")
 );
 const approverTail = (tail: string) => (tail.match(/[a-z]+|[^a-z0-9\s.,:/()-]/g) ?? []).every((w) => APPROVER_TAIL_WORDS.has(w));
-/** Em QUALQUER frase da mensagem: alguém atende, ou "ele/ela" que não seja quem responde ("Ele te avisa por aqui" pode). */
-const ATTENDS_ANYWHERE =
-  /\b(?:atende|atender|atendera|atendid[oa]|te (?:espera|aguarda|ve|recebe)|massagista|(?:masso)?terapeuta|fisioterapeuta|(?:com|por) (?:ele|ela)|del[ea]|(?:ele|ela)(?!\s+(?:vai\s+)?(?:te\s+)?(?:confirma|aprova|responde|retorna|avisa)r?\b))\b/;
+const ATTENDS =
+  /\b(?:atende|atender|atendera|atendid[oa]|te (?:espera|aguarda|ve|recebe)|quem (?:vai|te|faz)|profissional|massagista|(?:masso|fisio)?terapeuta|barbeir[oa]|cabeleireir[oa]|dentista|medic[oa]|del[ea])\b/;
+/** Em QUALQUER frase da mensagem: alguém atende, ou "ele/ela" que não seja só quem responde ("Ele te avisa por aqui" pode; "ele confirma e faz a sessão", não). */
+function attendsAnywhere(n: string): boolean {
+  if (ATTENDS.test(n)) return true;
+  for (const m of n.matchAll(/\b(?:ele|ela)\b/g)) {
+    const rest = n.slice((m.index ?? 0) + m[0].length).split(/[.!?;\n]/)[0];
+    const approves = APPROVES_AFTER.exec(rest);
+    if (/\b(?:com|por)\s+$/.test(n.slice(0, m.index)) || !approves || !approverTail(rest.slice(approves[0].length))) return true;
+  }
+  return false;
+}
 
 /** A frase cita o recurso SÓ como quem aprova o pedido ("aguarda o OK do X", "o X confirma por aqui")? `n` = frase normalizada; TODA citação tem de ser assim. */
 export function citedOnlyAsApprover(n: string, aliases: readonly string[]): boolean {
-  if (ATTENDS_ANYWHERE.test(n)) return false;
+  if (attendsAnywhere(n)) return false;
   // Do apelido mais longo para o mais curto, sem contar duas vezes o mesmo trecho ("dra helena" e "helena").
   const alt = [...aliases].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
   if (!alt) return false;
@@ -595,7 +604,7 @@ export function citedOnlyAsApprover(n: string, aliases: readonly string[]): bool
  * citam é de um pedido PENDENTE (sem hora citada, há um pendente). Oferta ("tenho terça às 10h, o X avisa") e horário já marcado não são isentos.
  */
 export function approverOnlyInMessage(text: string, aliases: readonly string[], st: ClaimState): boolean {
-  if (ATTENDS_ANYWHERE.test(norm(text))) return false;
+  if (attendsAnywhere(norm(text))) return false;
   const index = [{ key: aliases[0] ?? "", aliases: [...aliases] }];
   const today = todayOf(st.now, st.tz);
   const known = [...st.booked, ...st.existing];
