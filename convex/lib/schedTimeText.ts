@@ -9,7 +9,7 @@
  *
  * Horas aceitas: `08:00`, `8h`, `8hs`, `8h30`, "às 8", "pras 8", por extenso ("às oito", "às cinco da tarde",
  * "às oito e meia"), "meio-dia", "meio-dia e meia", "meia-noite". Faixas ("das 8 às 18h") e limites ("até as 18h",
- * "depois das 18h") NÃO são horário oferecido: somem do texto. Duração ("50 minutos", "1 hora") nunca é hora.
+ * "depois das 18h") NÃO são horário oferecido: somem do texto. Duração ("50 minutos", "1 hora", "de 45 min a 1 h", "dura 1h") nunca é hora.
  * Dias: dia da semana, data (`15/06`), "dia 15", hoje, amanhã, depois de amanhã.
  */
 import type { LocalDate } from "./schedTime";
@@ -66,6 +66,36 @@ type Tok = { at: number; end: number } & (
   | { kind: "day"; day: DayRef }
   | { kind: "break" }
 );
+
+/** Horas em formato de duração: "1h", "1 h", "2hs", "1h30". Seguida de período ("1h da tarde") é hora do dia. */
+const DUR = "\\d{1,2}[ \\t]*(?:h|hs|hrs)(?:[ \\t]*\\d{2})?\\b(?![ \\t]*(?:da|de|a)[ \\t]+(?:tarde|manha|noite|madrugada)\\b)";
+const MIN_UNIT = "\\d{1,3}[ \\t]*(?:min|mins|minutos?)\\b\\.?";
+/** Entre o verbo de duração e o número: "dura EM MÉDIA 1h", "leva de 45 a 1h" ("até" fica fora: "dura até 1h" já é limite). */
+const DUR_FILLER = "(?:(?:de|em media|cerca de|aproximadamente|mais ou menos|uns|umas|entre|e|e de)[ \\t]+){0,2}";
+const DURATION_RES: RegExp[] = [
+  // "45 min a 1 h", "45min–1h", "entre 45 min e 1h", "60 min (1h)": o minuto antes prova que é duração.
+  new RegExp(`(?<=\\b${MIN_UNIT}[ \\t]*(?:a|ate|ou|e|-|–|\\/|\\()[ \\t]*)${DUR}`, "g"),
+  // "dura 1h", "leva cerca de 1h30", "duração: 1h", "dura de 1 a 2h"
+  new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*:?[ \\t]*${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|e|-|–)[ \\t]*)?${DUR}`, "g"),
+  // "1h de duração", "1 h de antecedência"
+  new RegExp(`\\b${DUR}(?=[ \\t]+de[ \\t]+(?:duracao|antecedencia)\\b)`, "g"),
+];
+/** "sessão de 1h", "a sessão é de 1 h": também diz a duração, mas só numa frase que não oferece nem fecha nada e não cita dia. */
+const SESSION_OF = new RegExp(`(?<=\\b(?:sessao|sessoes|atendimento|atendimentos|consulta|consultas|massagem)[ \\t]+(?:(?:e|sao)[ \\t]+)?de[ \\t]+)${DUR}`, "g");
+const NOT_JUST_DURATION =
+  /\b(?:tenho|temos|tem|ha|vagas?|horarios?|livres?|disponive(?:l|is)|consigo|posso|podemos|prefere|que tal|pode ser|marc\w+|agend\w+|confirm\w+|reserv\w+|registr\w+|garant\w+|fech\w+|combinad\w*|remarc\w+|cancel\w+|esper\w+|aguard\w+|vemos|seu|sua|seus|suas|segunda|terca|quarta|quinta|sexta|sabado|domingo|hoje|amanha|dia)\b|\d\/\d/;
+
+/** Troca por espaços (preserva posições) as horas que são DURAÇÃO. "Tenho vaga à 1h" e "terça 1h" continuam sendo hora. */
+function maskDurations(n: string): string {
+  const blank = (m: string) => " ".repeat(m.length);
+  let out = n;
+  for (const re of DURATION_RES) out = out.replace(re, blank);
+  return out.replace(SESSION_OF, (m, at: number) => {
+    const from = Math.max(...[".", "!", "?", ";", "\n"].map((c) => out.lastIndexOf(c, at))) + 1;
+    const rest = out.slice(at).search(/[.!?;\n]/);
+    return NOT_JUST_DURATION.test(out.slice(from, rest < 0 ? out.length : at + rest)) ? m : blank(m);
+  });
+}
 
 /** Troca por espaços (preserva posições) o que NÃO é horário oferecido: faixas e limites. */
 function maskNonOffers(n: string, keepRangeStart: boolean): string {
@@ -215,7 +245,7 @@ export function splitSentences(text: string): Array<{ raw: string; term: string 
 }
 
 export function extractAiTimes(text: string, opts: { keepRangeStart?: boolean } = {}): TimeMention[] {
-  const n = maskNonOffers(norm(text), opts.keepRangeStart === true);
+  const n = maskNonOffers(maskDurations(norm(text)), opts.keepRangeStart === true);
   const toks: Tok[] = [];
   const raw = text.normalize("NFC");
   pushTimes(n, toks, raw.length === n.length ? raw : "");

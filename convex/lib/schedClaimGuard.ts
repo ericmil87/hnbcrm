@@ -544,6 +544,43 @@ export function citedResources(n: string, index: ReturnType<typeof buildAliasInd
   return out;
 }
 
+/** Título que pode vir entre a preposição e o nome ("o OK da Dra. Helena"). */
+const TITLE_OPT = "(?:(?:dr|dra|sr|sra|prof|profa|doutor|doutora|professor|professora)\\.?\\s+)?";
+/** "aguarda o OK do X", "falta a confirmação da X": X é quem APROVA. Só com a espera dita ("tenho o OK do X" é afirmação de aprovado). */
+const WAITS_APPROVAL_BEFORE = new RegExp(
+  `\\b(?:aguard\\w+|esperando|pendente|falta|faltando|depende|dependem|assim que (?:vier|chegar|sair|tiver|tivermos))\\b[^,;:()—]{0,30}?\\b(?:ok|okay|aval|aprovacao|confirmacao|retorno|resposta|liberacao)\\s+(?:final\\s+)?(?:do|da|de)\\s+${TITLE_OPT}$`
+);
+/** "o X confirma", "o X vai te responder": presente ou futuro. Passado ("confirmou", "aprovou") e "já confirma" ficam de fora. */
+const APPROVES_AFTER = /^\s+(?:(?:vai|ira|precisa|ainda|so)\s+){0,2}(?:te\s+)?(?:confirma|confirmar|confirmara|aprova|aprovar|aprovara|responde|responder|respondera|retorna|retornar|retornara|avisa|avisar|avisara|libera|liberar|valida|validar)\b/;
+/** Antes do nome, na frase: "com o X", "não precisa do OK do X", "já tenho". Negação ou companhia desfazem a isenção. */
+const APPROVER_BLOCK_BEFORE = new RegExp(`\\b(?:com|nao|nem|sem|ja)\\s+(?:\\w+\\s+){0,2}${TITLE_OPT}$`);
+/** A frase também diz que X atende ("o X confirma e te atende às 14h", "sua sessão com ele"). */
+const APPROVER_ATTENDS =
+  /\b(?:atende|atender|atendera|atendid[oa]|recebe|receber|recebera|te (?:espera|aguarda|ve)|cuida\w*|faz|fara|fazer|realiza\w*|conduz\w*|(?:com|por) (?:ele|ela)|(?:sessao|horario|agenda|consulta|atendimento) del[ea])\b/;
+
+/**
+ * A frase cita o recurso SÓ como quem aprova o pedido ("aguarda o OK do X", "o X confirma com você")? Isso não promete atendimento com ele.
+ * TODA citação tem de ser assim: "terça às 14h com o X, o X confirma" continua sendo promessa. `n` = frase normalizada.
+ */
+export function citedOnlyAsApprover(n: string, aliases: readonly string[]): boolean {
+  if (APPROVER_ATTENDS.test(n)) return false;
+  // Do apelido mais longo para o mais curto, sem contar duas vezes o mesmo trecho ("dra helena" e "helena").
+  const alt = [...aliases].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
+  if (!alt) return false;
+  const found = [...n.matchAll(new RegExp(`(?<![a-z0-9])(?:${alt})(?![a-z0-9])`, "g"))];
+  return (
+    found.length > 0 &&
+    found.every((m) => {
+      const at = m.index ?? 0;
+      const before = n.slice(0, at);
+      if (APPROVER_BLOCK_BEFORE.test(before)) return false;
+      const wait = WAITS_APPROVAL_BEFORE.exec(before);
+      if (wait) return !/\b(?:nao|nem|sem|ja)\b/.test(before.slice(0, wait.index).split(/[,;:()—]/).pop() ?? "");
+      return APPROVES_AFTER.test(n.slice(at + m[0].length));
+    })
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Detector
 // ---------------------------------------------------------------------------
@@ -1054,6 +1091,8 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
         if (clausesOfCited.length > 0 && clausesOfCited.every((c) => NEGATES_RESOURCE.test(c))) continue;
         // a oferta nomeia pelo nome CURTO que o cliente disse ("carla"), o cadastro pode ser "Terapeuta Carla": vale a chave inteira ou um apelido dele
         const names = new Set([cited, ...(aliasIndex.find((x) => x.key === cited)?.aliases ?? [])]);
+        // "seu pedido de terça às 10h aguarda o OK do Davi": Davi aprova, ninguém prometeu atendimento com ele.
+        if (citedOnlyAsApprover(s.n, [...names])) continue;
         const backed = s.mentions.some((m) => [...st.booked, ...st.existing, ...st.offered].some((k) => k.resources?.some((r) => names.has(r)) === true && sameTime(k, m, today)));
         if (!backed) return { kind: "resource_not_offered", evidence: s.raw.slice(0, EVIDENCE_MAX) };
       }
