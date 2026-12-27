@@ -1,0 +1,159 @@
+import { render, screen } from "@testing-library/react";
+import { describe, expect, it } from "vitest";
+import {
+  BarList,
+  ColumnBars,
+  Sparkline,
+  StackedBar,
+  StageBar,
+  StatNumber,
+  TimeBandHistogram,
+  TimeSeriesChart,
+  WaitRuler,
+} from ".";
+
+const count = (n: number) => String(n);
+const parts = (root: HTMLElement, part: string) => root.querySelectorAll(`[data-part="${part}"]`);
+
+describe("BarList", () => {
+  it("renderiza com rótulo acessível, um item e vazio", () => {
+    const { rerender } = render(<BarList items={[{ key: "a", label: "Casa", value: 3 }]} formatValue={count} ariaLabel="Por tipo" />);
+    expect(screen.getByRole("list", { name: "Por tipo" })).toHaveTextContent("Casa3");
+    rerender(<BarList items={[]} formatValue={count} ariaLabel="Por tipo" />);
+    expect(screen.getByText("Sem dados no período.")).toBeInTheDocument();
+  });
+});
+
+describe("ColumnBars", () => {
+  it("renderiza, resume em texto, aceita um ponto e vazio", () => {
+    const { container, rerender } = render(
+      <ColumnBars items={[{ key: "a", label: "14/dez", value: 7 }]} formatValue={count} ariaLabel="Por semana" />
+    );
+    expect(screen.getByRole("img", { name: "Por semana" })).toBeInTheDocument();
+    expect(screen.getByRole("listitem")).toHaveTextContent("14/dez: 7");
+    expect(parts(container, "column")).toHaveLength(1);
+    rerender(<ColumnBars items={[]} formatValue={count} ariaLabel="Por semana" />);
+    expect(screen.getByText("Sem dados no período.")).toBeInTheDocument();
+  });
+});
+
+describe("StackedBar", () => {
+  it("mostra partes com nome e número; parte zero não vira segmento", () => {
+    const { container, rerender } = render(
+      <StackedBar
+        ariaLabel="5 de 5 viraram venda"
+        segments={[
+          { key: "won", label: "Viraram venda", value: 5, tone: "primary" },
+          { key: "lost", label: "Perdidos", value: 0, tone: "muted" },
+        ]}
+      />
+    );
+    expect(screen.getByRole("img", { name: "5 de 5 viraram venda" })).toBeInTheDocument();
+    expect(parts(container, "segment")).toHaveLength(1);
+    expect(screen.getByText("Perdidos")).toBeInTheDocument();
+    rerender(<StackedBar ariaLabel="x" segments={[]} />);
+    expect(screen.getByText("Sem dados no período.")).toBeInTheDocument();
+  });
+});
+
+describe("Sparkline", () => {
+  it("renderiza, aceita um ponto e não desenha nada vazio", () => {
+    const { container, rerender } = render(<Sparkline values={[1, 3, 2]} ariaLabel="Tendência" />);
+    expect(screen.getByRole("img", { name: "Tendência" })).toBeInTheDocument();
+    rerender(<Sparkline values={[4]} ariaLabel="Tendência" />);
+    expect(container.querySelector("path")?.getAttribute("d")).toMatch(/h\.01$/);
+    rerender(<Sparkline values={[]} ariaLabel="Tendência" />);
+    expect(container.querySelector("svg")).toBeNull();
+  });
+});
+
+describe("StageBar", () => {
+  it("escreve os valores no rótulo, com um ponto e vazio", () => {
+    const { container, rerender } = render(
+      <StageBar label="Por etapa" stages={[{ key: "a", label: "Proposta", value: 2, color: "currentColor" }]} />
+    );
+    expect(screen.getByRole("img", { name: "Por etapa. Proposta: 2" })).toBeInTheDocument();
+    expect(parts(container, "stage")).toHaveLength(1);
+    rerender(<StageBar label="Por etapa" stages={[]} />);
+    expect(screen.getByRole("img", { name: "Por etapa. nenhum" })).toBeInTheDocument();
+  });
+});
+
+describe("WaitRuler", () => {
+  it("lista os tempos no rótulo e escreve a maior espera", () => {
+    const { container, rerender } = render(<WaitRuler waitsMs={[5 * 60_000, 190 * 60_000]} showLongest showScale />);
+    expect(screen.getByRole("img", { name: "2 esperando: 3 h 10 min, 5 min" })).toBeInTheDocument();
+    expect(screen.getByText("há 3 h 10 min")).toBeInTheDocument();
+    expect(parts(container, "dot")).toHaveLength(2);
+    rerender(<WaitRuler waitsMs={[60_000]} />);
+    expect(parts(container, "dot")).toHaveLength(1);
+    rerender(<WaitRuler waitsMs={[]} showLongest />);
+    expect(screen.getByRole("img", { name: "Ninguém esperando" })).toBeInTheDocument();
+    expect(parts(container, "dot")).toHaveLength(0);
+  });
+});
+
+describe("TimeBandHistogram", () => {
+  const bands = [1, 1, 8, 0, 0, 0, 0].map((value, i) => ({ key: `b${i}`, label: `faixa ${i}`, value }));
+
+  it("marca a mediana na faixa certa", () => {
+    render(<TimeBandHistogram bands={bands} ariaLabel="Tempo de resposta" />);
+    expect(screen.getByRole("list", { name: "Tempo de resposta" })).toBeInTheDocument();
+    expect(screen.getAllByRole("listitem")).toHaveLength(7);
+    expect(screen.getByText("mediana").closest("li")).toHaveTextContent("faixa 2");
+  });
+
+  it("um caso e vazio", () => {
+    const { rerender } = render(<TimeBandHistogram bands={[{ key: "a", label: "até 1 min", value: 1 }]} ariaLabel="x" />);
+    expect(screen.getByText("mediana")).toBeInTheDocument();
+    rerender(<TimeBandHistogram bands={[]} ariaLabel="x" />);
+    expect(screen.getByText("Sem dados no período.")).toBeInTheDocument();
+  });
+});
+
+describe("StatNumber", () => {
+  it("pinta a variação conforme o sentido bom e sempre escreve o texto", () => {
+    const { rerender } = render(<StatNumber value="11" delta={{ direction: "up", text: "2 a mais" }} goodDirection="down" />);
+    expect(screen.getByText("2 a mais")).toHaveClass("text-semantic-error");
+    rerender(<StatNumber value="—" />);
+    expect(screen.getByText("—")).toBeInTheDocument();
+  });
+});
+
+describe("TimeSeriesChart", () => {
+  // jsdom não mede layout: força uma largura para o SVG ser desenhado.
+  const withWidth = (run: () => void) => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 340 });
+    try {
+      run();
+    } finally {
+      // Volta a valer o `clientWidth` herdado de `Element`.
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    }
+  };
+  const series = [{ key: "leads", label: "Leads", color: "currentColor" }];
+
+  it("desenha comparação e área quando pedidas, um ponto e vazio", () => {
+    withWidth(() => {
+      const data = [
+        { date: "2026-12-01", leads: 2, before: 9 },
+        { date: "2026-12-02", leads: 4, before: 1 },
+      ];
+      const first = render(
+        <TimeSeriesChart data={data} series={series} formatValue={count} ariaLabel="Leads por dia" area previous={{ key: "before", label: "Anterior" }} />
+      );
+      expect(screen.getByRole("img", { name: "Leads por dia" })).toBeInTheDocument();
+      expect(parts(first.container, "area")).toHaveLength(1);
+      expect(parts(first.container, "previous")).toHaveLength(1);
+      first.unmount();
+
+      const one = render(<TimeSeriesChart data={data.slice(0, 1)} series={series} formatValue={count} ariaLabel="Um dia" />);
+      expect(one.container.querySelectorAll("circle")).toHaveLength(1);
+      expect(parts(one.container, "previous")).toHaveLength(0);
+      one.unmount();
+
+      render(<TimeSeriesChart data={[]} series={series} formatValue={count} ariaLabel="Vazio" />);
+      expect(screen.getByRole("img", { name: "Vazio" })).toBeInTheDocument();
+    });
+  });
+});

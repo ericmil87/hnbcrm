@@ -7,6 +7,8 @@ import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import { formatMoney } from "@/lib/format";
 
+export { formatDayMonth, formatDuration, formatFullDate } from "@/lib/format";
+
 const brl = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
 const brlCompact = new Intl.NumberFormat("pt-BR", {
   style: "currency",
@@ -43,33 +45,6 @@ export function formatPct(ratio: number | null | undefined): string {
 export function formatRoas(value: number | null | undefined): string {
   if (value === null || value === undefined || !Number.isFinite(value)) return EMPTY;
   return `${decFmt.format(value)}×`;
-}
-
-/** Segundos → "45 s", "3 min", "1 h 20 min". */
-export function formatDuration(seconds: number | null | undefined): string {
-  if (seconds === null || seconds === undefined || !Number.isFinite(seconds)) return EMPTY;
-  const s = Math.max(0, Math.round(seconds));
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-  if (s < 60) return `${s} s`;
-  const min = Math.round(s / 60);
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-  if (min < 60) return `${min} min`;
-  const h = Math.floor(min / 60);
-  const rest = min % 60;
-  // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (formatação)
-  return rest ? `${h} h ${rest} min` : `${h} h`;
-}
-
-/** "2026-09-28" → "28/09". */
-export function formatDayMonth(date: string): string {
-  const [, m, d] = date.split("-");
-  return `${d}/${m}`;
-}
-
-/** "2026-09-28" → "28/09/2026". */
-export function formatFullDate(date: string): string {
-  const [y, m, d] = date.split("-");
-  return `${d}/${m}/${y}`;
 }
 
 /** Data local AAAA-MM-DD (do navegador). */

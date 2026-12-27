@@ -766,6 +766,10 @@ msgstr "{count} conversation: {text}"
 msgid "{count} conversas: {text}"
 msgstr "{count} conversations: {text}"
 
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "{count} esperando: {times}"
+msgstr "{count} waiting: {times}"
+
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "{count} grupo(s) em Conversas"
 msgstr "{count} group(s) in Conversations"
@@ -3061,6 +3065,10 @@ msgstr "1 contact now has no type"
 msgid "1 de {mes}"
 msgstr "{mes} 1"
 
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "1 dia"
+msgstr "1 day"
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "1 dia antes"
 msgstr "1 day before"
@@ -3252,6 +3260,10 @@ msgstr "First reply"
 msgid "2 dias antes"
 msgstr "2 days before"
 
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "2 h"
+msgstr "2 h"
+
 #: src/pages/DevelopersPage.tsx
 msgid "2 h depois"
 msgstr "2 h later"
@@ -3315,6 +3327,10 @@ msgstr "30 days"
 msgid "30 dias de acompanhamento"
 msgstr "30 days of support"
 
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "30 min"
+msgstr "30 min"
+
 #: src/pages/DevelopersPage.tsx
 msgid "30 min depois"
 msgstr "30 min later"
@@ -3351,6 +3367,10 @@ msgstr "4. Plans, allowances and AI support"
 #: src/pages/DevelopersPage.tsx
 msgid "4ª"
 msgstr "4th"
+
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "5 min"
+msgstr "5 min"
 
 #: src/pages/DevelopersPage.tsx
 msgid "5 min depois"
@@ -4411,6 +4431,10 @@ msgstr "the next charge"
 msgid "a próxima renovação"
 msgstr "the next renewal"
 
+#: src/components/cards/cardCopy.ts
+msgid "A que horas mais escrevem?"
+msgstr "When do people write the most?"
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "A recepção atende telefone, balcão e WhatsApp ao mesmo tempo."
 msgstr "Reception handles phone, front desk and WhatsApp all at once."
@@ -4418,6 +4442,10 @@ msgstr "Reception handles phone, front desk and WhatsApp all at once."
 #: src/pages/TermsPage.tsx
 msgid "A responsabilidade por operar o gateway auto-hospedado, pela infraestrutura e pela conformidade legal do uso desse canal é exclusivamente da organização que o habilita."
 msgstr "Responsibility for operating the self-hosted gateway, for the infrastructure and for the legal compliance of using this channel lies exclusively with the organization that enables it."
+
+#: src/components/cards/cardCopy.ts
+msgid "A resposta do meio caiu nesta faixa: metade saiu mais rápido, metade mais devagar. O tempo é corrido, inclui noite e fim de semana."
+msgstr "The middle reply fell in this range: half went out faster, half slower. Time runs continuously, including nights and weekends."
 
 #: src/lib/voiceTest.ts
 msgid "A resposta em áudio está desligada: em produção esta resposta iria em texto."
@@ -4508,6 +4536,10 @@ msgstr "The unit can have up to {maxUnit} characters."
 msgid "A URL base é a do backend que este app usa (a mostrada acima é a da produção). Integrações antigas que apontavam para outra URL precisam ser atualizadas."
 msgstr "The base URL is the one for the backend this app uses (the one shown above is production). Older integrations that pointed to a different URL need to be updated."
 
+#: src/components/cards/cardCopy.ts
+msgid "A venda conta para quem era responsável quando fechou."
+msgstr "The sale counts for whoever was the owner when it closed."
+
 #: src/components/settings/MetaChannelCards.tsx
 msgid "A verificação encontrou um problema"
 msgstr "The check found a problem"
@@ -4540,6 +4572,7 @@ msgstr "Abandoned"
 msgid "Aberta"
 msgstr "Open"
 
+#: src/components/cards/cardCopy.ts
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
 #: src/components/central/ServiceTab.tsx
@@ -5552,6 +5585,7 @@ msgid "ago."
 msgstr "Aug"
 
 #: src/components/AuditLogs.tsx
+#: src/components/ui/charts/WaitRuler.tsx
 #: src/lib/auditUtils.ts
 #: src/lib/format.ts
 #: src/lib/groupDisplay.ts
@@ -6974,6 +7008,10 @@ msgstr "Until 8 am tomorrow"
 msgid "Até quantos dias à frente"
 msgstr "How many days ahead"
 
+#: src/components/cards/cardCopy.ts
+msgid "Até três frases sobre volume, resultado e o que pede ação, montadas pelos números do período."
+msgstr "Up to three sentences on volume, results and what needs action, built from the period's numbers."
+
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 msgid "Atenção: a rota \"{model}\" retém dados ({retencao}, residência {residencia}) e sai do padrão zero-retention. Confirmar mesmo assim?"
 msgstr "Warning: the \"{model}\" route retains data ({retencao}, residency {residencia}) and departs from the zero-retention default. Confirm anyway?"
@@ -7151,6 +7189,10 @@ msgstr "Support by department"
 #: src/components/inbox/ConversationHeader.tsx
 msgid "Atendimento por IA"
 msgstr "AI assistant"
+
+#: src/components/cards/cardCopy.ts
+msgid "Atendimento por pessoa"
+msgstr "Service by person"
 
 #: src/components/central/ServiceTab.tsx
 msgid "Atendimento por responsável"
@@ -9336,9 +9378,17 @@ msgstr "Card"
 msgid "Cartão {numero} de {totalCartoes}"
 msgstr "Card {numero} of {totalCartoes}"
 
+#: src/components/cards/cardCopy.ts
+msgid "Cartão criado por você"
+msgstr "Card you created"
+
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Cartão de crédito · renovação automática"
 msgstr "Credit card · auto-renews"
+
+#: src/components/cards/cardCopy.ts
+msgid "Cartão montado com o que medir, como dividir e como mostrar."
+msgstr "Card built from what to measure, how to split it and how to show it."
 
 #: src/lib/subscriptionManagement.ts
 msgid "Cartão, cobrança automática ({label})"
@@ -9858,6 +9908,10 @@ msgstr "Customer asks if you're open on Saturday"
 msgid "Clientes de outros idiomas"
 msgstr "Customers in other languages"
 
+#: src/components/cards/cardCopy.ts
+msgid "Clientes esperando resposta, leads recebidos sem primeira mensagem, parados, sem contato e tarefas atrasadas."
+msgstr "Customers waiting for a reply, received leads with no first message, stalled, not contacted and overdue tasks."
+
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/pricing/PricingCalculator.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
@@ -10239,6 +10293,10 @@ msgstr "With quantity 0, it becomes unavailable."
 msgid "Com quem e onde"
 msgstr "With whom and where"
 
+#: src/components/cards/cardCopy.ts
+msgid "Com quem ficaram as conversas?"
+msgstr "Who ended up with the conversations?"
+
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Com telefone"
 msgstr "With phone"
@@ -10352,6 +10410,10 @@ msgstr "How the AI will reply"
 msgid "Como a mensagem chega ao cliente"
 msgstr "How the message reaches the customer"
 
+#: src/components/cards/cardCopy.ts
+msgid "Como cada unidade se saiu?"
+msgstr "How did each unit do?"
+
 #: src/components/landing/sections/S5HowItStarts.tsx
 msgid "Como começa"
 msgstr "How it starts"
@@ -10360,9 +10422,41 @@ msgstr "How it starts"
 msgid "Como conectar o número"
 msgstr "How to connect the number"
 
+#: src/components/cards/cardCopy.ts
+msgid "Como está a equipe?"
+msgstr "How is the team doing?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está cada departamento?"
+msgstr "How is each department doing?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está cada unidade?"
+msgstr "How is each unit doing?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está esta pessoa?"
+msgstr "How is this person doing?"
+
 #: src/components/copilot/CopilotPanel.tsx
 msgid "Como está meu funil?"
 msgstr "How's my pipeline doing?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está o atendimento?"
+msgstr "How is customer service going?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está o dia?"
+msgstr "How is the day going?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como está o movimento de hoje?"
+msgstr "How busy is today?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Como estou neste mês?"
+msgstr "How am I doing this month?"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Como eu pago?"
@@ -10466,6 +10560,10 @@ msgstr "Comparison over the selected period"
 #: src/components/landing/pricing/CompareTable.tsx
 msgid "Compare os planos"
 msgstr "Compare plans"
+
+#: src/components/cards/cardCopy.ts
+msgid "Comparecimento"
+msgstr "Attendance"
 
 #: src/components/ViewSelector.tsx
 msgid "Compartilhado"
@@ -11906,6 +12004,7 @@ msgstr "Chat on WhatsApp"
 msgid "conversas"
 msgstr "conversations"
 
+#: src/components/cards/cardCopy.ts
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
 #: src/components/central/ServiceTab.tsx
@@ -11918,14 +12017,34 @@ msgstr "conversations"
 msgid "Conversas"
 msgstr "Conversations"
 
+#: src/components/cards/cardCopy.ts
+msgid "Conversas do dia divididas em só a IA, IA e equipe, e só a equipe."
+msgstr "Conversations of the day split into AI only, AI and team, and team only."
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas do dia em que nenhuma pessoa da equipe escreveu. Não quer dizer que o assunto foi resolvido."
+msgstr "Conversations of the day where nobody on the team wrote. It does not mean the matter was solved."
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas do período por tipo de contato."
+msgstr "Conversations in the period by contact type."
+
 #: src/components/central/ServiceTab.tsx
 msgid "Conversas e reservas de cada pessoa ou agente de IA"
 msgstr "Conversations and bookings for each person or AI agent"
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas e vendas de cada pessoa ou agente de IA, em ordem de nome."
+msgstr "Conversations and sales of each person or AI agent, sorted by name."
 
 #: src/components/central/OverviewTab.tsx
 #: src/components/central/ServiceTab.tsx
 msgid "conversas em andamento"
 msgstr "conversations in progress"
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas em andamento agora. Não muda com o período."
+msgstr "Conversations in progress now. It does not change with the period."
 
 #: src/lib/vocab.ts
 msgid "Conversas em que a IA pediu ajuda a alguém da equipe"
@@ -11934,6 +12053,10 @@ msgstr "Conversations where the AI asked someone on the team for help"
 #: src/components/landing/sections/S4Data.tsx
 msgid "Conversas hoje"
 msgstr "Conversations today"
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas iniciadas no período."
+msgstr "Conversations started in the period."
 
 #: src/components/settings/CentralSection.tsx
 msgid "Conversas novas, ainda sem departamento, aparecem para este departamento."
@@ -11946,6 +12069,18 @@ msgstr "Conversations by contact type"
 #: src/components/landing/sections/S4Data.tsx
 msgid "Conversas por unidade"
 msgstr "Conversations by location"
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas que pediram resposta, por tempo de espera."
+msgstr "Conversations that needed a reply, by waiting time."
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas sem resposta agora, por responsável."
+msgstr "Unanswered conversations right now, by owner."
+
+#: src/components/cards/cardCopy.ts
+msgid "Conversas, leads novos, respostas da IA e vendas de hoje, comparados com um dia normal."
+msgstr "Today's conversations, new leads, AI replies and sales, compared with a normal day."
 
 #: src/pages/DevelopersPage.tsx
 msgid "conversation.transferred (Central, v0.63)"
@@ -12893,6 +13028,10 @@ msgstr "Estimated cost"
 msgid "Custo medido: cerca de US$ 0,0003 por imagem"
 msgstr "Measured cost: about US$ 0.0003 per image"
 
+#: src/components/cards/cardCopy.ts
+msgid "Custo por venda"
+msgstr "Cost per sale"
+
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Custom (OpenAI-compatible)"
 msgstr "Custom (OpenAI-compatible)"
@@ -13094,6 +13233,18 @@ msgstr "From 2 to 12 hours. If the day-before reminder was already sent, this on
 msgid "De 30 a 720 minutos."
 msgstr "From 30 to 720 minutes."
 
+#: src/components/cards/cardCopy.ts
+msgid "De cada lead que entrou, o que aconteceu"
+msgstr "What happened to each lead that came in"
+
+#: src/components/cards/cardCopy.ts
+msgid "De cada lead recebido no período, o que aconteceu até agora."
+msgstr "What has happened so far to each lead received in the period."
+
+#: src/components/cards/cardCopy.ts
+msgid "De cada lead recebido no período, quantos fecharam até agora. Leads recentes ainda podem fechar."
+msgstr "Of the leads received in the period, how many have closed so far. Recent leads may still close."
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "De manhã: repasses pendentes, follow-ups da IA, suas tarefas, leads novos e conversas não lidas. No fim do dia: leads, ganhos e perdidos, tarefas, repasses sem dono e custo de IA. /hoje no bot manda o da manhã a qualquer hora."
 msgstr "Morning: pending handoffs, AI follow-ups, your tasks, new leads, and unread conversations. End of day: leads, won and lost, tasks, unowned handoffs, and AI cost. /hoje in the bot sends the morning one anytime."
@@ -13101,6 +13252,11 @@ msgstr "Morning: pending handoffs, AI follow-ups, your tasks, new leads, and unr
 #: src/components/landing/featuresCatalog.ts
 msgid "De onde veio o lead"
 msgstr "Where the lead came from"
+
+#: src/components/cards/cardCopy.ts
+#: src/components/cards/cardCopy.ts
+msgid "De onde vêm os leads?"
+msgstr "Where do leads come from?"
 
 #: src/components/settings/registry.ts
 msgid "De onde vêm seus leads"
@@ -13117,6 +13273,10 @@ msgstr "from another number"
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "De quanto em quanto tempo"
 msgstr "How often"
+
+#: src/components/cards/cardCopy.ts
+msgid "De quem entrou, quantos já compraram?"
+msgstr "Of those who came in, how many have bought?"
 
 #: src/lib/contactRelationUi.ts
 msgid "De quem você compra"
@@ -13694,6 +13854,10 @@ msgstr "Performance by hotel"
 #: src/components/central/MarketingTab.tsx
 msgid "Desempenho por origem e campanha"
 msgstr "Performance by source and campaign"
+
+#: src/components/cards/cardCopy.ts
+msgid "Desempenho por unidade"
+msgstr "Performance by unit"
 
 #: src/components/landing/sections/S7Services.tsx
 msgid "Desenho do Funil e das regras de pedido de ajuda"
@@ -14618,6 +14782,10 @@ msgstr "Documents"
 msgid "Dois jeitos de conectar"
 msgstr "Two ways to connect"
 
+#: src/components/cards/cardCopy.ts
+msgid "Dois tempos: de receber o lead até a primeira mensagem, e da mensagem do cliente até a resposta."
+msgstr "Two times: from receiving the lead to the first message, and from the customer's message to the reply."
+
 #: src/components/inbox/GroupMembersPanel.tsx
 msgid "Dono"
 msgstr "Owner"
@@ -15124,6 +15292,10 @@ msgstr "At some point there are already {by} more people than {name} can hold wi
 msgid "Em andamento"
 msgstr "In progress"
 
+#: src/components/cards/cardCopy.ts
+msgid "Em atendimento agora"
+msgstr "In progress now"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Em atendimento, não muda"
 msgstr "In service, stays the same"
@@ -15222,6 +15394,10 @@ msgstr "In which cases"
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Em quantos números de WhatsApp?"
 msgstr "How many WhatsApp numbers?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Em que dias o movimento sobe?"
+msgstr "On which days does activity go up?"
 
 #: src/pages/TermsPage.tsx
 msgid "Em relação aos dados dos seus contatos e leads, a sua organização é a controladora e o HNBCRM é operador, tratando os dados conforme as suas instruções. Para operar o serviço contamos com suboperadores: infraestrutura de backend (Convex), hospedagem do front (Vercel), envio de e-mails (Resend), provedores de IA configurados, Meta (canais oficiais) e meio de pagamento (Asaas). A lista completa e os demais detalhes estão na <0>Política de Privacidade</0>. O encarregado de dados atende em <1>{dpoEmail}</1>."
@@ -16103,6 +16279,10 @@ msgstr "Equipment"
 msgid "Equipe"
 msgstr "Team"
 
+#: src/components/cards/cardCopy.ts
+msgid "Equipe agora"
+msgstr "Team now"
+
 #: src/components/catalog/settings/MemberRulesSection.tsx
 msgid "Equipe atualiza a disponibilidade"
 msgstr "Team updates availability"
@@ -16564,6 +16744,14 @@ msgstr "Specific"
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Waiting for AI consent:"
+
+#: src/components/cards/cardCopy.ts
+msgid "Esperando resposta, por pessoa"
+msgstr "Waiting for a reply, by person"
+
+#: src/components/cards/cardCopy.ts
+msgid "Esperando sua resposta"
+msgstr "Waiting for your reply"
 
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "Esperar quantos minutos depois do fim"
@@ -18879,6 +19067,10 @@ msgstr "Service queues (Reservations, Finance, Purchasing…) with transfers bet
 msgid "Filas de atendimento e quem responde em cada uma."
 msgstr "Service queues and who replies in each one."
 
+#: src/components/cards/cardCopy.ts
+msgid "Filas em aberto da equipe: leads sem responsável, esperas longas, pedidos da IA, leads parados e tarefas atrasadas."
+msgstr "The team's open queues: leads with no owner, long waits, AI requests, stalled leads and overdue tasks."
+
 #: src/lib/inboxState.ts
 msgid "Filtrado"
 msgstr "Filtered"
@@ -19295,6 +19487,10 @@ msgstr "Not in CRM"
 msgid "Fora do expediente"
 msgstr "Outside business hours"
 
+#: src/components/cards/cardCopy.ts
+msgid "Fora do horário"
+msgstr "Outside business hours"
+
 #: src/lib/vocab.ts
 msgid "Fora do horário de '{recurso}'. Marcar mesmo assim?"
 msgstr "Outside the hours of '{recurso}'. Book anyway?"
@@ -19483,6 +19679,14 @@ msgstr "Photo {position}"
 msgid "Foto atualizada"
 msgstr "Photo updated"
 
+#: src/components/cards/cardCopy.ts
+msgid "Foto de agora de cada pessoa. Quem tem cliente esperando há mais tempo aparece primeiro."
+msgstr "A snapshot of each person right now. Whoever has the longest waiting customer comes first."
+
+#: src/components/cards/cardCopy.ts
+msgid "Foto de agora dos leads em aberto, por etapa. Não muda com o período."
+msgstr "A snapshot of open leads by stage. It does not change with the period."
+
 #: src/components/catalog/CatalogImagesField.tsx
 msgid "Foto não encontrada. Envie de novo."
 msgstr "Photo not found. Upload it again."
@@ -19568,6 +19772,10 @@ msgstr "pipeline"
 #: src/lib/vocab.ts
 msgid "Funil"
 msgstr "Pipeline"
+
+#: src/components/cards/cardCopy.ts
+msgid "Funil agora"
+msgstr "Funnel now"
 
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
@@ -19734,6 +19942,14 @@ msgstr "Monthly AI spend"
 #: src/components/central/charts.tsx
 msgid "Gasto e receita por campanha"
 msgstr "Spend and revenue by campaign"
+
+#: src/components/cards/cardCopy.ts
+msgid "Gasto em anúncios"
+msgstr "Ad spend"
+
+#: src/components/cards/cardCopy.ts
+msgid "Gasto em anúncios dividido pelas vendas vindas de campanhas pagas. Também chamado de CAC."
+msgstr "Ad spend divided by the sales from paid campaigns. Also called CAC."
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Gatilho"
@@ -20227,6 +20443,10 @@ msgstr "{days} days ago"
 msgid "há {hours}h"
 msgstr "{hours}h ago"
 
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "há {longestText}"
+msgstr "{longestText} ago"
+
 #: src/lib/format.ts
 #: src/lib/groupDisplay.ts
 msgid "há {minutes} min"
@@ -20255,6 +20475,10 @@ msgstr "More than one entry has this name and brand: fill in the Código column 
 #: src/lib/agendaToday.ts
 msgid "Há mais horários hoje"
 msgstr "More appointments today"
+
+#: src/components/cards/CardFrame.tsx
+msgid "Há mais registros do que o limite de leitura: os números contam só uma parte."
+msgstr "There are more records than the read limit: the numbers count only part of them."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Há muitos horários neste período e este dia não foi lido por inteiro. Abra o dia para ver."
@@ -20378,6 +20602,10 @@ msgstr "TODAY"
 msgid "hoje {time}"
 msgstr "today {time}"
 
+#: src/components/cards/cardCopy.ts
+msgid "Hoje até agora"
+msgstr "Today so far"
+
 #: src/lib/privateContactsUi.ts
 msgid "Hoje: {totalText} fora do CRM em {numbers} número."
 msgstr "Today: {totalText} outside the CRM on {numbers} number."
@@ -20460,6 +20688,10 @@ msgstr "Start time"
 msgid "Horário de outra pessoa"
 msgstr "Someone else's time slot"
 
+#: src/components/cards/cardCopy.ts
+msgid "Horário de pico"
+msgstr "Peak hours"
+
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Horário de silêncio"
 msgstr "Quiet hours"
@@ -20531,6 +20763,10 @@ msgstr "Times awaiting approval, conflicts and appointments with no outcome show
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Horários aproximados: a variação só é sorteada na hora, por publicação."
 msgstr "Approximate times: the variation is only picked at send time, for each post."
+
+#: src/components/cards/cardCopy.ts
+msgid "Horários da agenda no período, por comparecimento e falta."
+msgstr "Appointments in the period, by attendance and no-show."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Horários de '{data}'"
@@ -20741,6 +20977,10 @@ msgstr "AI off in this conversation"
 #: src/lib/aiStateReasons.ts
 msgid "IA desligada neste grupo"
 msgstr "AI turned off in this group"
+
+#: src/components/cards/cardCopy.ts
+msgid "IA e equipe"
+msgstr "AI and team"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "IA e equipe no mesmo time"
@@ -22460,13 +22700,29 @@ msgstr "Leads (possible booking)"
 msgid "Leads × reservas por dia"
 msgstr "Leads × bookings per day"
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads abertos, sem venda nem perda e não arquivados, em que a pessoa é responsável."
+msgstr "Open leads, neither sold nor lost and not archived, owned by the person."
+
 #: src/components/DashboardOverview.tsx
 msgid "Leads ativos"
 msgstr "Active leads"
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads criados no período, pela origem anotada."
+msgstr "Leads created in the period, by recorded source."
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads criados no período. Importação de planilha não entra."
+msgstr "Leads created in the period. Spreadsheet imports are not included."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Leads de anúncios e portais"
 msgstr "Leads from ads and portals"
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads do período pelas opções de um campo da conta. O que não foi preenchido aparece à parte."
+msgstr "Leads in the period by the options of an account field. Empty values are shown separately."
 
 #: src/components/central/OverviewTab.tsx
 msgid "Leads do período, pela etapa em que estão agora"
@@ -22476,6 +22732,14 @@ msgstr "Leads from the period, by their current stage"
 msgid "Leads e reservas por dia: {leadsText} leads e {convertedText} reservas no período"
 msgstr "Leads and bookings per day: {leadsText} leads and {convertedText} bookings in the period"
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads em atendimento agora, contados pelas opções dos campos da sua conta."
+msgstr "Leads in progress now, counted by the options of your account's fields."
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads novos"
+msgstr "New leads"
+
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Leads novos caem em: <0>{boardLabel}</0> → <1>{stageLabel}</1>"
 msgstr "New leads land in: <0>{boardLabel}</0> → <1>{stageLabel}</1>"
@@ -22484,13 +22748,29 @@ msgstr "New leads land in: <0>{boardLabel}</0> → <1>{stageLabel}</1>"
 msgid "Leads novos caem no funil padrão."
 msgstr "New leads land in the default pipeline."
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads novos e vendas de cada dia, cada um na própria escala."
+msgstr "New leads and sales per day, each on its own scale."
+
 #: src/components/campaigns/CampaignDetail.tsx
 msgid "Leads novos em"
 msgstr "New leads in"
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads perdidos no período por responsável e motivo."
+msgstr "Leads lost in the period by owner and reason."
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads por campo da conta"
+msgstr "Leads by account field"
+
 #: src/components/central/OverviewTab.tsx
 msgid "Leads por etapa do funil"
 msgstr "Leads by pipeline stage"
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads por origem"
+msgstr "Leads by source"
 
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Leads que já estão no CRM"
@@ -22500,9 +22780,25 @@ msgstr "Leads already in the CRM"
 msgid "Leads quentes"
 msgstr "Hot leads"
 
+#: src/components/cards/cardCopy.ts
+msgid "Leads recebidos"
+msgstr "Leads received"
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads recebidos e quantos fecharam"
+msgstr "Leads received and how many closed"
+
 #: src/components/HandoffQueue.tsx
 msgid "Leads sem contato da equipe há mais tempo que o aviso da etapa"
 msgstr "Leads with no team contact for longer than the stage alert"
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads, vendas, valor e gasto de cada origem."
+msgstr "Leads, sales, value and spend for each source."
+
+#: src/components/cards/cardCopy.ts
+msgid "Leads, vendas, valor e retorno de cada unidade."
+msgstr "Leads, sales, value and return for each unit."
 
 #: src/pages/DevelopersPage.tsx
 msgid "Legado: nome do evento"
@@ -24141,6 +24437,18 @@ msgstr "Medium"
 msgid "Média"
 msgstr "Medium"
 
+#: src/components/ui/charts/TimeBandHistogram.tsx
+msgid "mediana"
+msgstr "median"
+
+#: src/components/cards/cardCopy.ts
+msgid "Mediana por pessoa: metade levou menos que isso, metade levou mais. O tempo é corrido, inclui noite e fim de semana."
+msgstr "Median per person: half took less than this, half took more. Time runs continuously, including nights and weekends."
+
+#: src/components/cards/CardFrame.tsx
+msgid "Medido desde {since}"
+msgstr "Measured since {since}"
+
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Médio"
 msgstr "Medium"
@@ -24439,6 +24747,18 @@ msgstr "Messages per page (max 500)"
 msgid "Mensagens que chegam dentro desse intervalo de silêncio viram uma resposta só. Aumente (10 a 15 s) se seus clientes digitam fragmentado. Em branco = padrão ({DEFAULT_DEBOUNCE_SECONDS} s)."
 msgstr "Messages that arrive within this silence interval become a single reply. Increase it (10 to 15 s) if your customers type in fragments. Blank = default ({DEFAULT_DEBOUNCE_SECONDS} s)."
 
+#: src/components/cards/cardCopy.ts
+msgid "Mensagens recebidas em cada número conectado."
+msgstr "Messages received on each connected number."
+
+#: src/components/cards/cardCopy.ts
+msgid "Mensagens recebidas fora de segunda a sexta, das 8h às 18h, no fuso da conta."
+msgstr "Messages received outside Monday to Friday, 8 am to 6 pm, in the account's time zone."
+
+#: src/components/cards/cardCopy.ts
+msgid "Mensagens recebidas por dia da semana e hora, no fuso da conta."
+msgstr "Messages received by weekday and hour, in the account's time zone."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Mensagens, respostas a story e a post na mesma caixa, com o Atendente IA."
 msgstr "Messages, story replies and post replies in the same inbox, with the AI assistant."
@@ -24517,6 +24837,10 @@ msgstr "Messenger: image, audio, video and file in the CRM's formats, with the s
 msgid "Meta (Facebook/Instagram)"
 msgstr "Meta (Facebook/Instagram)"
 
+#: src/components/cards/cardCopy.ts
+msgid "Meta do mês"
+msgstr "Monthly goal"
+
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
 msgid "Metadados adicionais"
@@ -24533,6 +24857,10 @@ msgstr "Lead qualification method used in B2B sales. The more criteria met, the 
 #: src/components/central/UnitsTab.tsx
 msgid "Métrica do ranking"
 msgstr "Ranking metric"
+
+#: src/components/cards/cardCopy.ts
+msgid "Meu mês"
+msgstr "My month"
 
 #: src/components/support/SupportTicketList.tsx
 msgid "Meus"
@@ -24555,6 +24883,10 @@ msgstr "My events"
 #: src/components/ViewSelector.tsx
 msgid "Meus leads"
 msgstr "My leads"
+
+#: src/components/cards/cardCopy.ts
+msgid "Meus leads, por etapa"
+msgstr "My leads, by stage"
 
 #: src/lib/catalogImportPresets.ts
 msgid "Mexe apenas no preço, no preço original e na disponibilidade. Não cria cadastros nem muda mais nada."
@@ -25042,6 +25374,10 @@ msgstr "Handoff reason"
 msgid "Motivo é obrigatório para leads perdidos"
 msgstr "Reason is required for lost leads"
 
+#: src/components/cards/cardCopy.ts
+msgid "Motivo escolhido ao marcar o lead como perdido."
+msgstr "Reason chosen when marking the lead as lost."
+
 #: src/lib/bookingCopy.ts
 msgid "Motivo: '{motivo}'"
 msgstr "Reason: '{motivo}'"
@@ -25162,6 +25498,10 @@ msgstr "Moving a task to the done column marks it as completed. The WIP limit is
 #: src/components/funnel/FunnelPage.tsx
 msgid "Movido para {nomeEtapa}"
 msgstr "Moved to {nomeEtapa}"
+
+#: src/components/cards/cardCopy.ts
+msgid "Movimento por dia"
+msgstr "Daily activity"
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Movimentos que a IA faria:"
@@ -27543,6 +27883,10 @@ msgstr "Not all appointments for this day are shown."
 msgid "Nem todos os funis e etapas foram conferidos. Abra o funil para ver tudo."
 msgstr "Not all pipelines and stages were checked. Open the pipeline to see everything."
 
+#: src/components/ui/charts/StageBar.tsx
+msgid "nenhum"
+msgstr "none"
+
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/CalendarEventModal.tsx
@@ -28332,6 +28676,10 @@ msgstr "Nobody learns to do customer service with AI alone"
 #: src/components/campaigns/steps/GroupAudienceTabs.tsx
 msgid "Ninguém com esse nome ou número."
 msgstr "No one with that name or number."
+
+#: src/components/ui/charts/WaitRuler.tsx
+msgid "Ninguém esperando"
+msgstr "Nobody waiting"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Ninguém fica de fora do atendimento para economizar licença."
@@ -30382,13 +30730,25 @@ msgstr "What happens when the allowance runs out?"
 msgid "O que acontece quando a franquia de atendimentos IA acaba"
 msgstr "What happens when your AI conversation allowance runs out"
 
+#: src/components/cards/cardCopy.ts
+msgid "O que aconteceu com os leads recebidos?"
+msgstr "What happened to the leads received?"
+
 #: src/lib/privateContactsUi.ts
 msgid "O que administradores enxergam"
 msgstr "What admins can see"
 
+#: src/components/cards/cardCopy.ts
+msgid "O que cada origem trouxe"
+msgstr "What each source brought"
+
 #: src/components/catalog/settings/MemberRulesSection.tsx
 msgid "O que cada pessoa da equipe pode fazer. A permissão de cada uma, em Equipe, também vale."
 msgstr "What each team member can do. Their permission, under Team, also applies."
+
+#: src/components/cards/cardCopy.ts
+msgid "O que cada pessoa fez com o que recebeu?"
+msgstr "What did each person do with what they received?"
 
 #: src/components/settings/CentralSection.tsx
 msgid "O que chega para este departamento"
@@ -30402,6 +30762,10 @@ msgstr "What counts and what doesn't"
 #: src/lib/apiRegistry.ts
 msgid "O que decidir e por quê"
 msgstr "What to decide and why"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que depende de uma ação agora?"
+msgstr "What needs action right now?"
 
 #: src/components/landing/socialProof.ts
 msgid "O que dizem quem já usa"
@@ -30461,6 +30825,18 @@ msgstr "What is wrong"
 msgid "O que está esperando resposta sobe e aparece no menu."
 msgstr "Whatever is waiting for a reply moves up and shows in the menu."
 
+#: src/components/cards/cardCopy.ts
+msgid "O que está pendente"
+msgstr "What is pending"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que esta pessoa fechou?"
+msgstr "What did this person close?"
+
+#: src/components/cards/CardFrame.tsx
+msgid "O que este cartão conta"
+msgstr "What this card counts"
+
 #: src/components/settings/agenda/ServiceFormFields.tsx
 msgid "O que este serviço exige"
 msgstr "What this service requires"
@@ -30472,6 +30848,10 @@ msgstr "What to delete"
 #: src/components/catalog/CatalogExportModal.tsx
 msgid "O que exportar"
 msgstr "What to export"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que falta fazer?"
+msgstr "What is left to do?"
 
 #: src/lib/privateContactsUi.ts
 msgid "O que faz"
@@ -30518,9 +30898,17 @@ msgstr "What already exists: stays as it is."
 msgid "O que já foi enviado para fora do CRM (avisos no Telegram, e-mails, integrações) não volta."
 msgstr "What was already sent outside the CRM (Telegram alerts, emails, integrations) can't be undone."
 
+#: src/components/cards/cardCopy.ts
+msgid "O que já foi feito no mês em relação à meta cadastrada."
+msgstr "What has been done this month against the goal you set."
+
 #: src/lib/privateContactsUi.ts
 msgid "O que já saiu do CRM antes de o contato ser tirado não dá para recolher:"
 msgstr "What left the CRM before the contact was removed can't be recalled:"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que mais está comigo?"
+msgstr "What else is on my plate?"
 
 #: src/components/catalog/orders/CatalogOrdersTab.tsx
 msgid "O que mais vende"
@@ -30538,6 +30926,14 @@ msgstr "What the update changes"
 msgid "O que muda no seu dia"
 msgstr "What changes in your day"
 
+#: src/components/cards/cardCopy.ts
+msgid "O que mudou"
+msgstr "What changed"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que mudou desde o período anterior?"
+msgstr "What changed since the previous period?"
+
 #: src/components/landing/manifestoCopy.ts
 msgid "O que mudou em cada versão"
 msgstr "What changed in each version"
@@ -30545,6 +30941,10 @@ msgstr "What changed in each version"
 #: src/components/landing/featuresCatalog.ts
 msgid "O que mudou em cada versão, em linguagem de gente, dentro do site."
 msgstr "What changed in each version, in plain language, right on the site."
+
+#: src/components/cards/cardCopy.ts
+msgid "O que mudou?"
+msgstr "What changed?"
 
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "O que não cobramos"
@@ -30581,6 +30981,14 @@ msgstr "What to offer"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "O que organizar"
 msgstr "What to organize"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que os seus campos mostram?"
+msgstr "What do your fields show?"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que precisa de atenção agora?"
+msgstr "What needs attention now?"
 
 #: src/components/CreateTaskModal.tsx
 msgid "O que precisa ser feito?"
@@ -30652,6 +31060,10 @@ msgstr "What do you want to do?"
 #: src/components/settings/ImportWizard.tsx
 msgid "O que você quer importar?"
 msgstr "What do you want to import?"
+
+#: src/components/cards/cardCopy.ts
+msgid "O que você quer medir?"
+msgstr "What do you want to measure?"
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
@@ -31170,6 +31582,10 @@ msgstr "Hi, {firstName}. {orgName}"
 msgid "Olá! Eu sou o Copiloto do HNBCRM"
 msgstr "Hi! I'm the HNBCRM Copilot"
 
+#: src/components/cards/cardCopy.ts
+msgid "Olha só para quem entrou no período e vê onde cada um está hoje. Por isso nunca passa de 100%."
+msgstr "Looks only at who came in during the period and where each one is today. That is why it never exceeds 100%."
+
 #: src/pages/DevKitPage.tsx
 msgid "Onboarding (vitrine DEV)"
 msgstr "Onboarding (DEV showcase)"
@@ -31185,6 +31601,14 @@ msgstr "Where sales are slipping away and which conversations are going cold."
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Onde criar os leads de números novos"
 msgstr "Where to create leads for new numbers"
+
+#: src/components/cards/cardCopy.ts
+msgid "Onde estão os leads em aberto?"
+msgstr "Where are the open leads?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Onde estão os meus leads?"
+msgstr "Where are my leads?"
 
 #: src/components/settings/attendant/ConversationPanel.tsx
 msgid "Onde os leads novos caem e quando a IA pode movê-los de etapa."
@@ -32737,6 +33161,14 @@ msgstr "Requests from the AI and the link hold the time slot until the team deci
 msgid "Pedidos de ajuda"
 msgstr "Help requests"
 
+#: src/components/cards/cardCopy.ts
+msgid "Pedidos de ajuda criados no período."
+msgstr "Help requests created in the period."
+
+#: src/components/cards/cardCopy.ts
+msgid "Pedidos de ajuda da IA"
+msgstr "AI help requests"
+
 #: src/components/notifications/PushActivationCard.tsx
 msgid "Pedidos de ajuda e mensagens para você chegam como notificação, mesmo com o app fechado."
 msgstr "Help requests and messages for you arrive as notifications, even when the app is closed."
@@ -32879,6 +33311,10 @@ msgstr "by support"
 msgid "pelo Telegram"
 msgstr "via Telegram"
 
+#: src/components/cards/cardCopy.ts
+msgid "Pelos seus campos"
+msgstr "By your fields"
+
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/agendaViewsCopy.ts
@@ -32934,6 +33370,10 @@ msgstr "Percentage (use - to decrease)"
 #: src/components/pipeline/FunnelEditor.tsx
 msgid "Perdido"
 msgstr "Lost"
+
+#: src/components/cards/cardCopy.ts
+msgid "Perdidos por pessoa"
+msgstr "Lost by person"
 
 #: src/components/catalog/CatalogPage.tsx
 #: src/components/catalog/item/ItemProfile.tsx
@@ -33370,6 +33810,7 @@ msgstr "By a billing notice sent by email, with Pix, boleto or card. We issue a 
 msgid "Por conversa"
 msgstr "Per conversation"
 
+#: src/components/cards/cardCopy.ts
 #: src/components/central/ServiceTab.tsx
 msgid "Por departamento"
 msgstr "By department"
@@ -33423,6 +33864,10 @@ msgstr "That's why HNBCRM was built on a reactive database, Convex: whatever cha
 msgid "Por isso, aqui a IA é um membro do time. Tem nome, tem função, tem permissões e deixa registrado tudo o que faz, como qualquer colega. E a parte em que mais trabalhamos é a passagem: a IA chama uma pessoa com o resumo pronto, e a pessoa devolve a conversa com uma instrução. Ninguém começa do zero."
 msgstr "That's why, here, the AI is a team member. It has a name, a role, and permissions, and it logs everything it does, like any colleague. And the part we work on most is the handoff: the AI calls in a person with the summary ready, and the person hands the conversation back to the AI with an instruction. Nobody starts from zero."
 
+#: src/components/cards/cardCopy.ts
+msgid "Por número"
+msgstr "By number"
+
 #: src/components/central/MarketingTab.tsx
 msgid "Por origem e campanha"
 msgstr "By source and campaign"
@@ -33459,6 +33904,10 @@ msgstr "Why open source"
 msgid "Por que este trecho pode entrar?"
 msgstr "Why can this excerpt be included?"
 
+#: src/components/cards/cardCopy.ts
+msgid "Por que não fechou"
+msgstr "Why it did not close"
+
 #: src/components/landing/manifestoCopy.ts
 msgid "Por que o HNBCRM existe, por que é código aberto, por que junta pessoas e IA no mesmo atendimento e por que tudo acontece em tempo real."
 msgstr "Why HNBCRM exists, why it's open source, why it puts people and AI in the same customer service, and why everything happens in real time."
@@ -33466,6 +33915,10 @@ msgstr "Why HNBCRM exists, why it's open source, why it puts people and AI in th
 #: src/components/central/MarketingTab.tsx
 msgid "Por que o lead não reservou"
 msgstr "Why the lead didn't book"
+
+#: src/components/cards/cardCopy.ts
+msgid "Por que perdemos vendas?"
+msgstr "Why do we lose sales?"
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Por que tudo em tempo real"
@@ -33569,6 +34022,7 @@ msgstr "Need any of these?"
 msgid "Precisa de permissão para gerenciar campanhas"
 msgstr "You need permission to manage campaigns"
 
+#: src/components/cards/cardCopy.ts
 #: src/lib/followUp.ts
 #: src/lib/followUp.ts
 msgid "Precisa de você"
@@ -34518,9 +34972,21 @@ msgstr "What's your industry?"
 msgid "Qual motivo?"
 msgstr "What's the reason?"
 
+#: src/components/cards/cardCopy.ts
+msgid "Qual número recebe mais?"
+msgstr "Which number gets the most?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Qual origem vale a pena?"
+msgstr "Which source is worth it?"
+
 #: src/lib/bookingCopy.ts
 msgid "Qual serviço?"
 msgstr "Which service?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Qual unidade vende mais?"
+msgstr "Which unit sells the most?"
 
 #: src/components/campaigns/steps/StepMessage.tsx
 msgid "qualidade {nivelQualidade}"
@@ -34645,6 +35111,10 @@ msgstr "When the team reschedules"
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Quando a franquia acaba"
 msgstr "When your allowance runs out"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quando a IA chama alguém?"
+msgstr "When does the AI call for someone?"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando a IA deixa uma resposta para você revisar em um lead seu"
@@ -34884,6 +35354,14 @@ msgstr "When a task is assigned to you"
 msgid "Quando?"
 msgstr "When?"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quantas conversas começaram?"
+msgstr "How many conversations started?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantas conversas estão em andamento?"
+msgstr "How many conversations are in progress?"
+
 #: src/lib/vocab.ts
 msgid "Quantas pessoas ao mesmo tempo"
 msgstr "How many people at the same time"
@@ -34899,6 +35377,14 @@ msgstr "How many people?"
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Quantas unidades?"
 msgstr "How many locations?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantas vendas cada pessoa fechou?"
+msgstr "How many sales did each person close?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantas vendas fechamos?"
+msgstr "How many sales did we close?"
 
 #: src/lib/catalogImportRun.ts
 msgid "quantidade"
@@ -34925,9 +35411,17 @@ msgstr "Quantity: {before} → {after}"
 msgid "Quantidade: {counted}"
 msgstr "Quantity: {counted}"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quanto a IA segura sozinha?"
+msgstr "How much does the AI handle on its own?"
+
 #: src/components/settings/registry.ts
 msgid "Quanto a IA usou no mês e o teto de gastos"
 msgstr "How much the AI used this month and the spending cap"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto cada pessoa demora para responder?"
+msgstr "How long does each person take to reply?"
 
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 msgid "Quanto cada preferência pesa na escolha (0 a 1000). Maior = mais importante. Em geral não precisa mexer."
@@ -34937,6 +35431,10 @@ msgstr "How much each preference counts in the choice (0 to 1000). Higher = more
 msgid "Quanto custa a consulta com a dermatologista?"
 msgstr "How much is a consultation with the dermatologist?"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quanto custa cada venda?"
+msgstr "How much does each sale cost?"
+
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Quanto custa o WhatsApp?"
 msgstr "How much does WhatsApp cost?"
@@ -34945,17 +35443,65 @@ msgstr "How much does WhatsApp cost?"
 msgid "Quanto custou e quanto vendeu cada origem de anúncio."
 msgstr "What each ad source cost and how much it sold."
 
+#: src/components/cards/cardCopy.ts
+msgid "Quanto demora para atender?"
+msgstr "How long does it take to serve?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto demoramos para responder?"
+msgstr "How long do we take to reply?"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Quanto deve fechar no mês, pela chance de cada etapa."
 msgstr "How much should close this month, based on each stage's odds."
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto estamos vendendo?"
+msgstr "How much are we selling?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto foi gasto em anúncios?"
+msgstr "How much was spent on ads?"
 
 #: src/components/settings/CentralSection.tsx
 msgid "Quanto foi gasto por dia em cada campanha — base do CAC e do ROAS."
 msgstr "How much was spent per day on each campaign — the basis for CAC and ROAS."
 
+#: src/components/cards/cardCopy.ts
+msgid "Quanto tempo a equipe leva"
+msgstr "How long the team takes"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto tempo a pessoa espera"
+msgstr "How long people wait"
+
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "Quanto tempo antes {AI_AND_LINK_TEXT} {AI_AND_LINK_CAN} marcar. A equipe pode marcar a qualquer hora."
 msgstr "How far ahead {AI_AND_LINK_TEXT} {AI_AND_LINK_CAN} book. The team can book at any time."
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto tempo leva"
+msgstr "How long it takes"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto vale cada venda?"
+msgstr "How much is each sale worth?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto vendemos em cada dia?"
+msgstr "How much did we sell each day?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto vendemos?"
+msgstr "How much did we sell?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quanto volta de cada real?"
+msgstr "How much comes back from each real?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantos clientes esperam resposta, há quanto tempo e com quem, e o que ainda está sem responsável."
+msgstr "How many customers are waiting, for how long and with whom, and what still has no owner."
 
 #: src/lib/privateContactsUi.ts
 msgid "Quantos contatos cada número tirou e o final do telefone"
@@ -34964,6 +35510,18 @@ msgstr "How many contacts each number removed, and the last digits of the phone"
 #: src/components/central/OverviewTab.tsx
 msgid "Quantos contatos novos viraram reserva, dia a dia"
 msgstr "How many new contacts became bookings, day by day"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantos ficam esperando demais?"
+msgstr "How many wait too long?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantos leads chegaram?"
+msgstr "How many leads arrived?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quantos leads estão com esta pessoa?"
+msgstr "How many leads does this person have?"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Quantos quiser, em qualquer plano pago."
@@ -34997,6 +35555,10 @@ msgstr "Almost ready…"
 #: src/components/landing/featuresCatalog.ts
 msgid "Quatro temas"
 msgstr "Four themes"
+
+#: src/components/cards/cardCopy.ts
+msgid "Que tipo de lead procura a sua empresa?"
+msgstr "What kind of lead looks for your business?"
 
 #: src/components/handoffs/NoContactPanel.tsx
 msgid "Quem administra o funil pode ligar o aviso."
@@ -35059,6 +35621,22 @@ msgstr "Who the assistant is, the tone of voice and what it can state to the cus
 msgid "Quem está chamando no WhatsApp"
 msgstr "Who's messaging on WhatsApp"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quem está chamando?"
+msgstr "Who is reaching out?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quem está com cliente esperando?"
+msgstr "Who has a customer waiting?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quem está com conversa parada agora?"
+msgstr "Who has a stalled conversation now?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quem está esperando por mim?"
+msgstr "Who is waiting for me?"
+
 #: src/components/ai/AttendantSimulator.tsx
 msgid "Quem está falando"
 msgstr "Who is speaking"
@@ -35101,6 +35679,10 @@ msgstr "Whoever buys “{ruleName}”"
 msgid "Quem leva algo com"
 msgstr "When someone buys something with"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quem marcou, veio?"
+msgstr "Did those who booked show up?"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Quem mudou o quê e quando, pessoa ou IA."
 msgstr "Who changed what and when, person or AI."
@@ -35117,6 +35699,10 @@ msgstr "Anyone who asks to opt out is removed"
 msgid "Quem pediu preço hoje?"
 msgstr "Who asked for a price today?"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quem perdeu o quê, e por quê?"
+msgstr "Who lost what, and why?"
+
 #: src/components/admin/AdminModulesPage.tsx
 msgid "Quem pode ligar o módulo"
 msgstr "Who can turn the module on"
@@ -35129,6 +35715,14 @@ msgstr "Who can book"
 msgid "Quem pode tirar um contato do CRM"
 msgstr "Who can remove a contact from the CRM"
 
+#: src/components/cards/cardCopy.ts
+msgid "Quem responde à noite?"
+msgstr "Who replies at night?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quem respondeu as conversas?"
+msgstr "Who replied to the conversations?"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem respondeu virou conversa — trate no inbox, não em massa."
 msgstr "Anyone who replied is now a conversation — handle them in the inbox, not in bulk."
@@ -35136,6 +35730,10 @@ msgstr "Anyone who replied is now a conversation — handle them in the inbox, n
 #: src/lib/contactRelationList.ts
 msgid "Quem são esses {count} contatos?"
 msgstr "Who are these {count} contacts?"
+
+#: src/components/cards/cardCopy.ts
+msgid "Quem são os leads desta pessoa?"
+msgstr "Who are this person's leads?"
 
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "Quem são seus clientes"
@@ -36616,6 +37214,10 @@ msgstr "Restore suggestion"
 msgid "Resultado"
 msgstr "Result"
 
+#: src/components/cards/cardCopy.ts
+msgid "Resultado do período"
+msgstr "Results for the period"
+
 #: src/components/onboarding/WizardInviteResults.tsx
 msgid "Resultado dos convites"
 msgstr "Invite results"
@@ -36672,6 +37274,10 @@ msgstr "Daily summary, for whoever manages the calendar, of the previous day's a
 #: src/lib/apiRegistry.ts
 msgid "Resumo do contexto"
 msgstr "Context summary"
+
+#: src/components/cards/cardCopy.ts
+msgid "Resumo do dia"
+msgstr "Day summary"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Resumo do dia, pedidos de ajuda com botões e conversa por texto ou voz, direto no celular."
@@ -36847,6 +37453,10 @@ msgstr "Follow-up booked by AI · Rafael · Monday, 10 AM"
 #: src/components/landing/featuresCatalog.ts
 msgid "Retorno dos anúncios"
 msgstr "Ad returns"
+
+#: src/components/cards/cardCopy.ts
+msgid "Retorno por real gasto"
+msgstr "Return per real spent"
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Retrato de Eric Milfont"
@@ -37883,7 +38493,10 @@ msgstr "No extra cost"
 msgid "Sem dados de analítica ainda"
 msgstr "No analytics data yet"
 
-#: src/components/central/charts.tsx
+#: src/components/ui/charts/BarList.tsx
+#: src/components/ui/charts/ColumnBars.tsx
+#: src/components/ui/charts/StackedBar.tsx
+#: src/components/ui/charts/TimeBandHistogram.tsx
 msgid "Sem dados no período."
 msgstr "No data in this period."
 
@@ -38064,6 +38677,10 @@ msgstr "No reason"
 #: src/lib/vocab.ts
 msgid "Sem movimento neste período"
 msgstr "No activity in this period"
+
+#: src/components/cards/CardFrame.tsx
+msgid "Sem movimento neste período. Tente um período maior."
+msgstr "No activity in this period. Try a longer one."
 
 #: src/components/catalog/CatalogImportModal.tsx
 #: src/components/catalog/CatalogImportModal.tsx
@@ -38661,6 +39278,10 @@ msgstr "Your AI agents work inside the CRM under the same rules as your team."
 msgid "Seus clientes falam com você pelo WhatsApp; as conversas chegam aqui."
 msgstr "Your customers talk to you on WhatsApp; the conversations show up here."
 
+#: src/components/cards/cardCopy.ts
+msgid "Seus clientes que escreveram por último e ainda não tiveram resposta."
+msgstr "Your customers who wrote last and have not had a reply yet."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Seus dados"
 msgstr "Your data"
@@ -38673,6 +39294,18 @@ msgstr "Your data is safe and export is still available.{adminHint}"
 #: src/components/landing/socialProof.ts
 msgid "Seus dados são seus"
 msgstr "Your data is yours"
+
+#: src/components/cards/cardCopy.ts
+msgid "Seus leads em atendimento, contados pela etapa em que estão agora."
+msgstr "Your leads in progress, counted by the stage they are in now."
+
+#: src/components/cards/cardCopy.ts
+msgid "Seus números do mês, comparados com os seus do mês anterior."
+msgstr "Your numbers this month, compared with your own last month."
+
+#: src/components/cards/cardCopy.ts
+msgid "Seus pedidos da IA, tarefas, leads parados e leads sem contato."
+msgstr "Your AI requests, tasks, stalled leads and leads not contacted."
 
 #: src/lib/agendaSetupDraft.ts
 msgid "Seus serviços precisam de ao menos um equipamento. Adicione um."
@@ -38918,6 +39551,10 @@ msgstr "Only management and the owner can see it. The AI never uses it."
 #: src/components/settings/TranslationPanel.tsx
 msgid "Só a IA da organização"
 msgstr "Organization AI only"
+
+#: src/components/cards/cardCopy.ts
+msgid "Só a IA respondeu"
+msgstr "Only the AI replied"
 
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "Só a própria pessoa pode criar uma chave que age como ela."
@@ -39296,6 +39933,10 @@ msgstr "Alert sound off"
 msgid "Som de aviso ligado"
 msgstr "Alert sound on"
 
+#: src/components/cards/cardCopy.ts
+msgid "Soma do valor das vendas que fecharam no período. Moedas diferentes não são somadas."
+msgstr "Total value of the sales closed in the period. Different currencies are not added together."
+
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Soma um horário ao horário normal, também em um dia em que o recurso não atende."
 msgstr "Adds a time slot to the regular hours, even on a day the resource isn't available."
@@ -39649,6 +40290,10 @@ msgstr "Maximum length (optional)"
 #: src/components/notifications/TelegramCard.tsx
 msgid "Também aos fins de semana"
 msgstr "Also on weekends"
+
+#: src/components/cards/cardCopy.ts
+msgid "Também com você"
+msgstr "Also on your plate"
 
 #: src/components/landing/manifestoCopy.ts
 msgid "Também não tratamos você como criança. Quando uma escolha tem risco, nós explicamos o risco e deixamos a decisão com você. Somos uma ferramenta. O negócio é seu."
@@ -40087,6 +40732,10 @@ msgstr "Delay (seconds)"
 #: src/components/onboarding-chat/attachments/VoiceSheet.tsx
 msgid "Tempo de gravação"
 msgstr "Recording time"
+
+#: src/components/cards/cardCopy.ts
+msgid "Tempo de resposta"
+msgstr "Response time"
 
 #: src/components/settings/agenda/ServiceFormFields.tsx
 msgid "Tempo livre ao redor do atendimento (arrumar a sala, anotar) e de quanto em quanto tempo os horários aparecem."
@@ -40601,6 +41250,7 @@ msgstr "CRM activity type"
 msgid "Tipo de cadastro"
 msgstr "Record type"
 
+#: src/components/cards/cardCopy.ts
 #: src/components/central/OverviewTab.tsx
 #: src/components/contacts/ContactRelationSheet.tsx
 #: src/components/contacts/detail/ContactRelationField.tsx
@@ -42486,6 +43136,14 @@ msgstr "Booking amount"
 msgid "Valor das reservas fechadas em cada dia"
 msgstr "Value of bookings closed each day"
 
+#: src/components/cards/cardCopy.ts
+msgid "Valor das vendas de campanhas pagas dividido pelo gasto nelas. Também chamado de ROAS."
+msgstr "Value of sales from paid campaigns divided by the spend on them. Also called ROAS."
+
+#: src/components/cards/cardCopy.ts
+msgid "Valor das vendas que fecharam em cada dia."
+msgstr "Value of the sales closed each day."
+
 #: src/components/developers/RequestBuilder.tsx
 msgid "Valor deve ser numérico"
 msgstr "Value must be numeric"
@@ -42501,6 +43159,14 @@ msgstr "Lead value"
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "valor do pacote"
 msgstr "package price"
+
+#: src/components/cards/cardCopy.ts
+msgid "Valor em vendas"
+msgstr "Sales value"
+
+#: src/components/cards/cardCopy.ts
+msgid "Valor em vendas dividido pelo número de vendas com valor."
+msgstr "Sales value divided by the number of sales with a value."
 
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Valor enviado de forma oculta"
@@ -42531,6 +43197,10 @@ msgstr "Invalid amount \"{amountRaw}\""
 msgid "Valor máximo"
 msgstr "Maximum value"
 
+#: src/components/cards/cardCopy.ts
+msgid "Valor médio por venda"
+msgstr "Average sale value"
+
 #: src/components/CreateViewModal.tsx
 msgid "Valor mínimo"
 msgstr "Minimum value"
@@ -42543,9 +43213,21 @@ msgstr "Default value"
 msgid "Valor pré-preenchido"
 msgstr "Prefilled value"
 
+#: src/components/cards/cardCopy.ts
+msgid "Valor registrado por você em origem e investimento."
+msgstr "Amount you recorded under source and investment."
+
+#: src/components/cards/cardCopy.ts
+msgid "Valor vendido por dia"
+msgstr "Value sold per day"
+
 #: src/components/catalog/profile/TraitModal.tsx
 msgid "Valores"
 msgstr "Values"
+
+#: src/components/cards/cardCopy.ts
+msgid "Vamos bater a meta?"
+msgstr "Will we hit the goal?"
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vamos criar"
@@ -42765,9 +43447,33 @@ msgstr "Sale completed and lead marked as won"
 msgid "Vendas"
 msgstr "Sales"
 
+#: src/components/cards/cardCopy.ts
+msgid "Vendas no período"
+msgstr "Sales in the period"
+
 #: src/components/catalog/orders/CatalogSalesShortcut.tsx
 msgid "Vendas pelo catálogo este mês"
 msgstr "Catalog sales this month"
+
+#: src/components/cards/cardCopy.ts
+msgid "Vendas por pessoa"
+msgstr "Sales by person"
+
+#: src/components/cards/cardCopy.ts
+msgid "Vendas por unidade"
+msgstr "Sales by unit"
+
+#: src/components/cards/cardCopy.ts
+msgid "Vendas que fecharam nestas datas, mesmo que o contato seja mais antigo."
+msgstr "Sales closed on these dates, even if the contact is older."
+
+#: src/components/cards/cardCopy.ts
+msgid "Vendas que fecharam no período em cada unidade."
+msgstr "Sales closed in the period at each unit."
+
+#: src/components/cards/cardCopy.ts
+msgid "Vendas, valor, perdas e motivos das datas escolhidas, inclusive de leads recebidos antes."
+msgstr "Sales, value, losses and reasons for the chosen dates, including leads received earlier."
 
 #: src/lib/catalogOrders.ts
 msgid "Vendido"
@@ -42937,6 +43643,10 @@ msgstr "View archived leads"
 #: src/lib/funnelHeader.ts
 msgid "Ver leads ativos"
 msgstr "View active leads"
+
+#: src/components/cards/CardFrame.tsx
+msgid "Ver lista"
+msgstr "View list"
 
 #: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/VoiceTranscription.tsx
@@ -43562,6 +44272,10 @@ msgstr "You don't have permission to view campaigns. Ask an admin."
 msgid "Você não tem permissão para ver esta configuração."
 msgstr "You don't have permission to view this setting."
 
+#: src/components/cards/CardFrame.tsx
+msgid "Você não tem permissão para ver este número."
+msgstr "You do not have permission to see this number."
+
 #: src/components/AuditLogs.tsx
 msgid "Você não tem permissão para ver o histórico de alterações."
 msgstr "You don't have permission to view the change history."
@@ -43938,6 +44652,10 @@ msgstr "Back to Suggest replies"
 #: src/components/central/ServiceTab.tsx
 msgid "Volume, fila atual e velocidade de cada departamento"
 msgstr "Volume, current queue, and speed of each department"
+
+#: src/components/cards/cardCopy.ts
+msgid "Volume, fila atual e velocidade de cada departamento."
+msgstr "Volume, current queue and speed of each department."
 
 #: src/components/landing/sections/S4Data.tsx
 msgid "Vou chegar só às 23h. Tem problema?"
