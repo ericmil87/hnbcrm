@@ -4038,8 +4038,8 @@ msgid "a IA pediu ajuda da equipe"
 msgstr "the AI asked the team for help"
 
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
-msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa. Desligado: só conta a marca no contato ou um atendimento concluído."
-msgstr "The AI asks whether the person has been here before. Anyone who says yes pays no deposit and is marked as a returning customer. Off: only the mark on the contact or a completed appointment counts."
+msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa, mas a primeira visita continua passando pela sua aprovação se essa trava estiver ligada. Desligado: só conta a marca no contato ou um atendimento concluído."
+msgstr "The AI asks whether the person has been here before. Anyone who says yes pays no deposit and is marked as a regular client, but the first visit still goes through your approval if that safeguard is on. Off: only the mark on the contact or a completed appointment counts."
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA pergunta se ele confirma e só então cancela, sem passar por você."
@@ -29834,6 +29834,10 @@ msgstr "The receipt arrived after the slot was released. Reply to the customer i
 #: src/components/landing/sections/S4Data.tsx
 msgid "O comprovante do Pix se perde no meio da conversa."
 msgstr "The Pix receipt gets lost in the conversation."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. A vaga não é mais liberada pelo prazo: aprove ou recuse."
+msgstr "The deposit receipt has not arrived yet. The slot is no longer released by the deadline: approve or decline."
 
 #: src/lib/agendaDeposit.ts
 msgid "O comprovante do sinal ainda não chegou. Aprovar mesmo assim?"

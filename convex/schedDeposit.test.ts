@@ -16,6 +16,7 @@ import { setHouseClientCore } from "./lib/houseClientOps";
 import { undoAppointmentStatusCore } from "./lib/schedBookingOps";
 import { detectUnbackedBookingClaim, knownTime } from "./lib/schedClaimGuard";
 import { bookedResult, proposedResult, whatToSayDecided, whatToSayFor } from "./lib/schedAttendantTools";
+import { isReceiptMedia } from "./lib/schedDepositOps";
 import * as ai from "./schedulingAi";
 import * as config from "./schedulingConfig";
 import * as scheduling from "./scheduling";
@@ -443,5 +444,154 @@ describe("configuração e contexto", () => {
       assertMatchesReturns(d, scheduling.getAppointment);
       expect(d!.depositInfo).toMatchObject({ newPeople: 2, amount: "R$ 100,00" });
     }
+  });
+});
+
+describe("achados da revisão", () => {
+  const job = (s: AiSeed) => t.mutation(internal.schedulingJobs.internalOutcomePendingOrg, { organizationId: s.organizationId, now: Date.now() });
+  const decline = async (s: AiSeed, id: Id<"schedAppointments">, byClass: "staff" | "client" = "staff") => {
+    const who = await actor(s);
+    await t.run(async (ctx) => {
+      await cancelAppointmentCore(ctx, { appointment: (await ctx.db.get(id))!, actor: who, byClass, reason: "x", now: Date.now() });
+    });
+  };
+  const undo = async (s: AiSeed, id: Id<"schedAppointments">) => {
+    const who = await actor(s);
+    return await t.run(async (ctx) => await undoAppointmentStatusCore(ctx, { appointment: (await ctx.db.get(id))!, actor: who, now: Date.now() }));
+  };
+
+  test("prazo geral ligado: não solta pedido com comprovante nem dentro do prazo do sinal, também em grupo", async () => {
+    const s = await seed({ holdMin: 120, from: AI_NOW - 1 });
+    await patchSettings(s, { approval: { holdHours: 1 } });
+    await request(s, s.ana, {}, { service: "Massagem casal", people: 2 });
+    await advance(61 * MIN);
+    await job(s);
+    expect((await rows()).some((a) => a.needsAttention)).toBe(false);
+    await receive(s, s.ana, "image");
+    await advance(3 * 60 * MIN);
+    await job(s);
+    expect((await rows()).some((a) => a.needsAttention)).toBe(false);
+    expect(await allocations()).not.toHaveLength(0);
+  });
+
+  test("vencido por outro motivo sem comprovante: o que chega depois ainda chama a equipe", async () => {
+    const s = await seed();
+    const { a } = await request(s);
+    await advance(MIN);
+    await decline(s, a._id);
+    await advance(MIN);
+    expect(await undo(s, a._id)).toMatchObject({ ok: true });
+    await patchSettings(s, { approval: { holdHours: 1 } });
+    await advance(61 * MIN);
+    await job(s);
+    expect((await get(a._id)).deposit?.expiredAt).toBeDefined();
+    await receive(s, s.ana, "image");
+    expect(await notifications("deposit_receipt_late")).toHaveLength(1);
+  });
+
+  test("API oficial e Instagram/Messenger: figurinha, vídeo e curtida não seguram; imagem e documento seguram", () => {
+    for (const metadata of [{ whatsappType: "sticker" }, { whatsappType: "video" }, { metaType: "video" }, { metaType: "ig_reel" }, { metaType: "like_heart" }, { metaType: "sticker" }]) {
+      expect(isReceiptMedia({ contentType: "image", metadata }), JSON.stringify(metadata)).toBe(false);
+      expect(isReceiptMedia({ contentType: "file", metadata })).toBe(false);
+    }
+    for (const metadata of [{ whatsappType: "image" }, { whatsappType: "document" }, { metaType: "image" }, { bridgeType: "document" }, undefined]) expect(isReceiptMedia({ contentType: "image", metadata })).toBe(true);
+  });
+
+  test("vencido, recusado e desfeito: volta como pedido vivo, e o comprovante atrasado vira o dele", async () => {
+    const s = await seed();
+    const { a } = await request(s);
+    await advance(31 * MIN);
+    await receive(s, s.ana, "image");
+    expect((await get(a._id)).deposit?.lateReceiptAt).toBeDefined();
+    await decline(s, a._id);
+    await advance(MIN);
+    await undo(s, a._id);
+    const back = await get(a._id);
+    expect(back.needsAttention).toBeUndefined();
+    expect(back.deposit?.expiredAt).toBeUndefined();
+    expect(back.deposit?.lateReceiptAt).toBeUndefined();
+    expect(back.deposit?.receiptAt).toBeDefined();
+  });
+
+  test("recusado e desfeito no prazo: não vence, a tela sabe disso, e o comprovante seguinte é registrado", async () => {
+    const s = await seed();
+    const { a } = await request(s);
+    const as = t.withIdentity({ subject: `${s.adminUserId}|sess` });
+    const info = async () => {
+      const d = await as.query(api.scheduling.getAppointment, { appointmentId: a._id });
+      assertMatchesReturns(d, scheduling.getAppointment);
+      return d!.depositInfo!;
+    };
+    expect((await info()).noDeadline).toBeUndefined();
+    await advance(MIN);
+    await decline(s, a._id);
+    await advance(MIN);
+    await undo(s, a._id);
+    expect((await info()).noDeadline).toBe(true);
+    await receive(s, s.ana, "image");
+    expect((await get(a._id)).deposit?.receiptAt).toBeDefined();
+    expect(await notifications("deposit_receipt")).toHaveLength(1);
+  });
+
+  test("'já vim aqui' não fura 'primeira visita com aprovação'; a marca da equipe sim", async () => {
+    const s = await seed({ holdMin: 30, trustClientWord: true, from: AI_NOW - 1 });
+    await t.run(async (ctx) => {
+      const doc = (await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).first())!;
+      await ctx.db.patch(doc._id, { ai: { ...doc.ai, book: "auto", autoAck: { by: s.adminId, at: AI_NOW }, firstVisitNeedsApproval: true } });
+      await setHouseClientCore(ctx, { contact: (await ctx.db.get(s.bia.contactId))!, house: true, source: "staff", actor: (await ctx.db.get(s.adminId))!, now: Date.now() });
+    });
+    const { a } = await request(s, s.ana, { newPeople: 0 });
+    expect(a).toMatchObject({ status: "pending_approval" });
+    expect(a.deposit).toBeUndefined();
+    expect((await request(s, s.bia)).a.status).toBe("scheduled");
+  });
+
+  test("opção desligada no meio: a IA não promete mais prazo", async () => {
+    const s = await seed();
+    await request(s);
+    await patchSettings(s, { deposit: { holdMin: null, remindMin: null } });
+    const b = await t.query(internal.schedulingAi.internalContextBlock, { ...run(s, s.ana), now: Date.now() });
+    expect(b!.upcoming[0].deposit).toBeUndefined();
+  });
+
+  test("mesmo código depois de vencer: não diz que o pedido segue registrado", async () => {
+    const s = await seed();
+    const code = await offer(s, s.ana);
+    await bookCode(s, s.ana, code);
+    await advance(31 * MIN);
+    const again = await bookCode(s, s.ana, code);
+    expect(again.result.status).toBe("erro");
+    expect(again.control.booked).toBeUndefined();
+  });
+
+  test("desistiu e pediu outro horário: o comprovante já enviado vale para o novo", async () => {
+    const s = await seed();
+    const { a } = await request(s);
+    await receive(s, s.ana, "image");
+    await advance(20 * MIN);
+    await decline(s, a._id, "client");
+    const next = await request(s);
+    expect(next.a._id).not.toBe(a._id);
+    expect(next.a.deposit?.receiptAt).toBe((await get(a._id)).deposit?.receiptAt);
+  });
+
+  test("pedido antigo vencido e outro novo: a imagem é só do novo", async () => {
+    const s = await seed();
+    const { a } = await request(s);
+    await advance(31 * MIN);
+    const next = await request(s);
+    await receive(s, s.ana, "image");
+    expect((await get(next.a._id)).deposit?.receiptAt).toBeDefined();
+    expect((await get(a._id)).deposit?.lateReceiptAt).toBeUndefined();
+    expect(await notifications("deposit_receipt_late")).toHaveLength(0);
+  });
+
+  test("marca tirada pela equipe não volta pela palavra do cliente", async () => {
+    const s = await seed({ holdMin: 30, trustClientWord: true, from: AI_NOW - 1 });
+    const as = t.withIdentity({ subject: `${s.adminUserId}|sess` });
+    await as.mutation(api.contacts.setHouseClient, { contactId: s.ana.contactId, house: true });
+    await as.mutation(api.contacts.setHouseClient, { contactId: s.ana.contactId, house: false });
+    expect((await request(s, s.ana, { newPeople: 0 })).a.deposit?.newPeople).toBe(1);
+    expect((await t.run((ctx) => ctx.db.get(s.ana.contactId)))!.houseClient).toBeUndefined();
   });
 });

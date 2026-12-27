@@ -131,7 +131,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
             </FormField>
             <SwitchRow
               title={t`Aceitar a palavra do cliente`}
-              description={t`A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa. Desligado: só conta a marca no contato ou um atendimento concluído.`}
+              description={t`A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa, mas a primeira visita continua passando pela sua aprovação se essa trava estiver ligada. Desligado: só conta a marca no contato ou um atendimento concluído.`}
               checked={value.depositTrust}
               disabled={disabled}
               onChange={(depositTrust) => set({ depositTrust })}

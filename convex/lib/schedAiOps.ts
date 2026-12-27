@@ -68,14 +68,14 @@ import {
   toolError,
 } from "./schedAttendantTools";
 import { loadConversationState, offersStateOf, pendingCancelOf, saveConversationState } from "./schedAiState";
-import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore, isDepositOpen, isHouseClient } from "./schedBookingOps";
-import { findDepositReceipt } from "./schedDepositOps";
+import { type Alternative, type BookFailure, type BookResult, bookAppointmentCore, bookPartyCore, isDepositOpen, isExpiredProposalRow, isHouseClient } from "./schedBookingOps";
+import { depositApplies, findDepositReceipt, receiptFromWithdrawn } from "./schedDepositOps";
 import { setHouseClientCore } from "./houseClientOps";
 import { DEPOSIT_RECEIPT_LOOKBACK_MS, MAX_RESOURCES_PER_ORG, MAX_SERVICES_PER_ORG } from "./schedConstants";
 import { consumeOffer, currentOffers, invalidateOffers, issueOffers, type OfferPick, type OfferRecord, resolveOffer } from "./schedOffers";
 import { resolveDateRef } from "./schedRelativeDates";
 import { type SearchSlotsResult, searchSlots } from "./schedSearch";
-import { resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
+import { type ResolvedDeposit, resolveSchedSettings, type ResolvedSchedSettings } from "./schedSettingsDefaults";
 import { assertValidTimezone, dayBounds, localDateOf, minutesOfDay } from "./schedTime";
 import type { Slot } from "./schedViews";
 
@@ -383,6 +383,8 @@ export async function loadContactAgenda(
      * lastro do guard (`decided[].byClient`, `upcoming[].rescheduledFrom`). Ausente = nenhum lastro (desligado = guard de antes).
      */
     changeBacking?: { conversationId: Id<"conversations"> };
+    /** Prazo do sinal vigente: sem ele (opção desligada no meio) a vaga não cai, e a IA não promete prazo nenhum. */
+    deposit?: ResolvedDeposit;
   }
 ): Promise<{ upcoming: SchedUpcoming[]; decided: SchedDecided[]; noneOnFile: boolean; activeRows: Doc<"schedAppointments">[] }> {
   const limit = args.limit ?? UPCOMING_SHOWN;
@@ -434,7 +436,7 @@ export async function loadContactAgenda(
       status: r.status as SchedUpcoming["status"],
       // Nomes do retrato do agendamento: só o `schedClaimGuard` os lê (ligar "com o Léo" ao horário que de fato é com ele).
       resourceNames: r.resources.map((x) => x.name),
-      ...(r.deposit && (r.deposit.receiptAt !== undefined || isDepositOpen(r)) ? { deposit: { due: formatTimeLabel(minutesOfDay(r.deposit.dueAt, args.tz)), receipt: r.deposit.receiptAt !== undefined } } : {}),
+      ...(r.deposit && (r.deposit.receiptAt !== undefined || (isDepositOpen(r) && depositApplies(r, args.deposit))) ? { deposit: { due: formatTimeLabel(minutesOfDay(r.deposit.dueAt, args.tz)), receipt: r.deposit.receiptAt !== undefined } } : {}),
     };
     // B3: pedido de troca (proposta) ↔ o horário que ele substitui. O original quase sempre está na mesma lista; senão, 1 leitura.
     if (r.rescheduleOfId && r.status === "pending_approval") {
@@ -614,7 +616,7 @@ export async function schedContextCore(
   }
   const changeBacking = access.ok && access.changePolicy && args.conversationId ? { conversationId: args.conversationId } : undefined;
   const { upcoming, decided, noneOnFile, activeRows } = contact
-    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz, ...(changeBacking ? { changeBacking } : {}) })
+    ? await loadContactAgenda(ctx, { organizationId: org._id, contactId: contact._id, now: args.now, tz, ...(changeBacking ? { changeBacking } : {}), ...(access.ok ? { deposit: access.settings.deposit } : {}) })
     : { upcoming: [] as SchedUpcoming[], decided: [] as SchedDecided[], noneOnFile: false, activeRows: [] as Doc<"schedAppointments">[] };
   const handoffPending = args.conversationId
     ? (await ctx.db.query("handoffs").withIndex("by_conversation_and_status", (q) => q.eq("conversationId", args.conversationId).eq("status", "pending")).first()) !== null
@@ -1037,10 +1039,10 @@ export async function bookOfferedTimeCore(
     .query("schedAppointments")
     .withIndex("by_organization_and_idempotency", (q) => q.eq("organizationId", args.organizationId).eq("idempotencyKey", key))
     .first();
-  if (existing && existing.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(existing.status)) {
+  if (existing && existing.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(existing.status) && !isExpiredProposalRow(existing)) {
     const slotText = formatSlotText(existing.startTime, now, access.tz);
     const kind = existing.status === "pending_approval" ? "pending" : "scheduled";
-    return outcome(bookedResult(kind, slotText, true, { deposit: depositNoteOf(existing, now) }), { booked: kind, bookedStartTime: existing.startTime, offeredTimes: [existing.startTime] });
+    return outcome(bookedResult(kind, slotText, true, { deposit: access.settings.deposit ? depositNoteOf(existing, now) : undefined }), { booked: kind, bookedStartTime: existing.startTime, offeredTimes: [existing.startTime] });
   }
 
   const state = await loadConversationState(ctx, args.conversationId);
@@ -1053,9 +1055,9 @@ export async function bookOfferedTimeCore(
         .query("schedAppointments")
         .withIndex("by_organization_and_idempotency", (q) => q.eq("organizationId", args.organizationId).eq("idempotencyKey", `${key}#0`))
         .first();
-      if (party && party.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(party.status)) {
+      if (party && party.conversationId === args.conversationId && (ACTIVE_BOOKED as readonly string[]).includes(party.status) && !isExpiredProposalRow(party)) {
         const kind = party.status === "pending_approval" ? "pending" : "scheduled";
-        return outcome(bookedResult(kind, formatSlotText(party.startTime, now, access.tz), true, { deposit: depositNoteOf(party, now) }), { booked: kind, bookedStartTime: party.startTime, offeredTimes: [party.startTime] });
+        return outcome(bookedResult(kind, formatSlotText(party.startTime, now, access.tz), true, { deposit: access.settings.deposit ? depositNoteOf(party, now) : undefined }), { booked: kind, bookedStartTime: party.startTime, offeredTimes: [party.startTime] });
       }
     }
     return outcome(OFFER_ERROR_TEXT[resolved.error]);
@@ -1071,11 +1073,11 @@ export async function bookOfferedTimeCore(
   const sinal = access.settings.deposit;
   let deposit: NonNullable<Parameters<typeof bookAppointmentCore>[1]["deposit"]> | undefined;
   if (sinal) {
-    const who = newPeopleOf({ people, said: parsed.newPeople, house: await isHouseClient(ctx, contact), trustClientWord: sinal.trustClientWord });
+    const who = newPeopleOf({ people, said: parsed.newPeople, house: await isHouseClient(ctx, contact), trustClientWord: sinal.trustClientWord && contact.houseClientDeniedAt === undefined });
     if (who.ask) return outcome(askIfCameBefore(people));
     if (who.markHouse && args.mode === "commit") await setHouseClientCore(ctx, { contact, house: true, source: "ai", actor: access.agent, now });
     if (who.newPeople > 0) {
-      const receipt = await findDepositReceipt(ctx, args.conversationId, now - DEPOSIT_RECEIPT_LOOKBACK_MS);
+      const receipt = await findDepositReceipt(ctx, args.conversationId, now - DEPOSIT_RECEIPT_LOOKBACK_MS) ?? (await receiptFromWithdrawn(ctx, args.organizationId, contact._id, now));
       deposit = {
         newPeople: who.newPeople,
         holdMs: sinal.holdMin * MINUTE_MS,

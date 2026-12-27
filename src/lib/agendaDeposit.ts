@@ -10,6 +10,8 @@ export interface DepositInfo {
   receiptAt?: number;
   expiredAt?: number;
   lateReceiptAt?: number;
+  /** Sem comprovante, mas a vaga não cai mais pelo prazo. */
+  noDeadline?: boolean;
   /** Valor lido na imagem pela IA de visão (só para mostrar; nunca confirma pagamento). */
   amount?: string;
 }
@@ -44,6 +46,7 @@ export function depositNotice(state: DepositState, d: DepositInfo): string {
     case "received":
       return valor ? t`O cliente enviou um arquivo (valor lido: ${valor}). Confira o comprovante na conversa antes de aprovar.` : t`O cliente enviou um arquivo. Confira o comprovante na conversa antes de aprovar.`;
     case "missing":
+      if (d.noDeadline) return t`O comprovante do sinal ainda não chegou. A vaga não é mais liberada pelo prazo: aprove ou recuse.`;
       return t`O comprovante do sinal ainda não chegou. Sem ele, a vaga é liberada no fim do prazo.`;
     case "expired":
       return t`O comprovante do sinal não chegou no prazo e a vaga foi liberada. Se o cliente ainda quiser, marque de novo.`;

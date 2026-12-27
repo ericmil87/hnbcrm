@@ -224,6 +224,7 @@ export const ENRICH_BLOCKED_FIELDS: readonly string[] = [
   "relation",
   "relationMeta",
   "houseClient",
+  "houseClientDeniedAt",
   "relationSuggestion",
   "relationSuggestionDismissedAt",
   "createdAt",

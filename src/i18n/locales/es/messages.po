@@ -4038,8 +4038,8 @@ msgid "a IA pediu ajuda da equipe"
 msgstr "la IA pidió ayuda al equipo"
 
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
-msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa. Desligado: só conta a marca no contato ou um atendimento concluído."
-msgstr "La IA pregunta si la persona ya fue atendida. Quien diga que sí no paga seña y queda marcado como cliente de la casa. Desactivado: solo cuenta la marca en el contacto o una atención finalizada."
+msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa, mas a primeira visita continua passando pela sua aprovação se essa trava estiver ligada. Desligado: só conta a marca no contato ou um atendimento concluído."
+msgstr "La IA pregunta si la persona ya fue atendida. Quien diga que sí no paga seña y queda marcado como cliente de la casa, pero la primera visita sigue pasando por tu aprobación si esa opción está activada. Desactivado: solo cuenta la marca en el contacto o una cita finalizada."
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA pergunta se ele confirma e só então cancela, sem passar por você."
@@ -29834,6 +29834,10 @@ msgstr "El comprobante llegó después de que se liberara el horario. Responde a
 #: src/components/landing/sections/S4Data.tsx
 msgid "O comprovante do Pix se perde no meio da conversa."
 msgstr "El comprobante de Pix se pierde en medio de la conversación."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. A vaga não é mais liberada pelo prazo: aprove ou recuse."
+msgstr "El comprobante de la seña aún no ha llegado. El lugar ya no se libera por el plazo: aprueba o rechaza."
 
 #: src/lib/agendaDeposit.ts
 msgid "O comprovante do sinal ainda não chegou. Aprovar mesmo assim?"

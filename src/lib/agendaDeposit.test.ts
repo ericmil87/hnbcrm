@@ -20,6 +20,8 @@ describe("sinal do pedido na tela", () => {
     expect(depositNotice("received", { ...base, amount: "R$ 50,00" })).toContain("R$ 50,00");
     expect(depositNotice("received", base)).not.toContain("valor");
     expect(depositNotice("late", base)).toMatch(/Responda ao cliente.*marque de novo/);
+    expect(depositNotice("missing", base)).toMatch(/liberada no fim do prazo/);
+    expect(depositNotice("missing", { ...base, noDeadline: true })).toMatch(/não é mais liberada pelo prazo/);
     expect(depositBadge("missing")).toBe("Comprovante não recebido");
   });
 });

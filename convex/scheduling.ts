@@ -26,7 +26,10 @@ import {
   resolveAgendaReader,
   withMemberScope,
 } from "./lib/schedRead";
+import { acceptsDepositReceipt, isDepositOpen } from "./lib/schedBookingOps";
+import { depositApplies } from "./lib/schedDepositOps";
 import { searchSlots } from "./lib/schedSearch";
+import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { ACTIVE_STATUSES } from "./lib/schedStatus";
 import { addLocalDays, assertValidTimezone, dayBounds, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf } from "./lib/schedTime";
 import {
@@ -592,6 +595,8 @@ const appointmentDetailAppValidator = v.union(
         receiptAt: v.optional(v.number()),
         expiredAt: v.optional(v.number()),
         lateReceiptAt: v.optional(v.number()),
+        /** Sem comprovante, mas a vaga NÃO cai mais pelo prazo (a equipe já mexeu no pedido, ou a opção foi desligada). */
+        noDeadline: v.optional(v.boolean()),
         amount: v.optional(v.string()),
       })
     ),
@@ -616,8 +621,15 @@ const firstNameOf = (name: string | undefined) => {
   return first ? first.slice(0, 40) : undefined;
 };
 
+async function depositSettingsOf(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const doc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)).first();
+  return resolveSchedSettings(doc).deposit;
+}
+
 /** O sinal para a tela; o valor lido na imagem só vai a quem vê a conversa (`conversationId` já filtrado). */
-async function depositInfoOf(ctx: QueryCtx, d: NonNullable<Doc<"schedAppointments">["deposit"]>, conversationId: Id<"conversations"> | undefined) {
+async function depositInfoOf(ctx: QueryCtx, row: Doc<"schedAppointments">, conversationId: Id<"conversations"> | undefined) {
+  const d = row.deposit!;
+  const noDeadline = acceptsDepositReceipt(row) && !(isDepositOpen(row) && depositApplies(row, await depositSettingsOf(ctx, row.organizationId)));
   const messageId = d.lateReceiptMessageId ?? d.receiptMessageId;
   const m = messageId && conversationId ? await ctx.db.get(messageId) : null;
   const vision = m && m.conversationId === conversationId ? (m.metadata?.vision as { tipo?: unknown; fields?: { valor?: unknown } } | undefined) : undefined;
@@ -628,6 +640,7 @@ async function depositInfoOf(ctx: QueryCtx, d: NonNullable<Doc<"schedAppointment
     ...(d.receiptAt !== undefined ? { receiptAt: d.receiptAt } : {}),
     ...(d.expiredAt !== undefined ? { expiredAt: d.expiredAt } : {}),
     ...(d.lateReceiptAt !== undefined ? { lateReceiptAt: d.lateReceiptAt } : {}),
+    ...(noDeadline ? { noDeadline } : {}),
     ...(amount ? { amount } : {}),
   };
 }
@@ -690,7 +703,7 @@ export async function appointmentDetailFor(
     appointment,
     ...(contactPhone !== undefined ? { contactPhone } : {}),
     ...(opts?.includeContactPhone === true && depositOf?.deposit
-      ? { depositInfo: await depositInfoOf(ctx, depositOf.deposit, appointment.conversationId !== undefined || depositOf._id !== appt._id ? (await hideUnseenConversations(ctx, reader, [depositOf]))[0].conversationId : undefined) }
+      ? { depositInfo: await depositInfoOf(ctx, depositOf, appointment.conversationId !== undefined || depositOf._id !== appt._id ? (await hideUnseenConversations(ctx, reader, [depositOf]))[0].conversationId : undefined) }
       : {}),
     ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
     ...(party !== undefined ? { party } : {}),

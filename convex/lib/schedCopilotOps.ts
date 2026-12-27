@@ -23,6 +23,7 @@ import { computeGaps, type Gap, type GapInterval, type GapResource } from "./sch
 import { searchSlots } from "./schedSearch";
 import { ACTIVE_STATUSES, checkTransition, type SchedStatus } from "./schedStatus";
 import {
+  acceptsDepositReceipt,
   type BookFailure,
   type BookResult,
   bookAppointmentCore,
@@ -1120,6 +1121,12 @@ async function previewCancel(ctx: MutationCtx, args: Record<string, unknown>, en
   return await savePending(ctx, env.sc, env.now, mode === "reject" ? "rejectAppointment" : "cancelAppointment", { kind: "cancel", ...snapshotArgs(a), ...(reason ? { reason } : {}), mode, ...notice.pendingArgs }, preview);
 }
 
+/** Prazo do sinal: aprovar sem comprovante é decisão da pessoa, mas ela precisa saber (em grupo, o sinal está na linha principal). */
+async function missingReceiptLine(ctx: MutationCtx, a: Doc<"schedAppointments">): Promise<string> {
+  const rows = a.deposit || !a.partyKey ? [a] : await ctx.db.query("schedAppointments").withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", a.organizationId).eq("partyKey", a.partyKey)).take(10);
+  return rows.some(acceptsDepositReceipt) ? " ATENÇÃO: o comprovante do sinal ainda não chegou." : "";
+}
+
 async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, env: WriteEnv): Promise<SchedToolResult> {
   const found = await resolveAppointmentRef(ctx, env, args.ref);
   if (!found.ok) return found.result;
@@ -1132,7 +1139,7 @@ async function previewApprove(ctx: MutationCtx, args: Record<string, unknown>, e
     return toolErr("Esse agendamento está sem sala/profissional (conflito).", "Resolva o conflito antes de aprovar (resolveAgendaConflict).");
   }
   const notice = await customerNoticeLine(ctx, a, "approve", args, env.now, " O cliente NÃO é avisado por aqui.");
-  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${notice.text}`;
+  const preview = `Aprovar ${describeAppointment(a, env.tz, env.now)}: passa a ficar marcado${a.rescheduleOfId ? " e substitui o agendamento anterior do cliente" : ""}.${await missingReceiptLine(ctx, a)}${notice.text}`;
   return await savePending(ctx, env.sc, env.now, "approveAppointment", { kind: "status", ...snapshotArgs(a), to: "scheduled", ...notice.pendingArgs }, preview);
 }
 

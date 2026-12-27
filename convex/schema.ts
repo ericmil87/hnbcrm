@@ -1367,6 +1367,7 @@ const applicationTables = {
       by: v.optional(v.id("teamMembers")),
       at: v.number(),
     })),
+    houseClientDeniedAt: v.optional(v.number()), // a equipe TIROU a marca: a palavra do cliente não a devolve (só a equipe)
 
     // Tradução automática (F1): idioma preferido (BCP-47 curto, lib/languages.ts).
     preferredLanguage: v.optional(v.string()),

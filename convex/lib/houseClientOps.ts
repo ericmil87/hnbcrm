@@ -14,7 +14,8 @@ export async function setHouseClientCore(
 ): Promise<boolean> {
   const { contact, house, actor, now } = args;
   if ((contact.houseClient !== undefined) === house) return false;
-  await ctx.db.patch(contact._id, { houseClient: house ? { source: args.source, by: actor._id, at: now } : undefined, updatedAt: now });
+  if (house && args.source === "ai" && contact.houseClientDeniedAt !== undefined) return false;
+  await ctx.db.patch(contact._id, { houseClient: house ? { source: args.source, by: actor._id, at: now } : undefined, houseClientDeniedAt: house ? undefined : now, updatedAt: now });
   await ctx.db.insert("auditLogs", {
     organizationId: contact.organizationId,
     entityType: "contact",

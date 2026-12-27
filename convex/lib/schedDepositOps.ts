@@ -14,7 +14,7 @@ import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { modulesOf } from "./orgModules";
 import { notifyDepositReceipt, notifyProposalsExpired, professionalMemberIds } from "./schedApprovalNotify";
 import { recordAppointmentAudit } from "./schedBookingEffects";
-import { type AppointmentDoc, type AppointmentId, expireProposalCore, isDepositOpen, isDepositOverdue, patchDepositCore } from "./schedBookingOps";
+import { type AppointmentDoc, type AppointmentId, acceptsDepositReceipt, expireProposalCore, isDepositOpen, isDepositOverdue, isExpiredProposalRow, patchDepositCore } from "./schedBookingOps";
 import { DEPOSIT_RECEIPT_LOOKBACK_MS } from "./schedConstants";
 import { enqueueAgendaCustomerMessage } from "./schedCustomerNoticeQueue";
 import { readContactAppointmentsFrom } from "./schedRead";
@@ -26,11 +26,14 @@ const RECEIPT_SCAN = 200;
 /** Comprovante atrasado: até isto depois de a vaga ser solta a equipe ainda é avisada. */
 const LATE_RECEIPT_MS = 24 * 60 * 60_000;
 
+const NOT_A_RECEIPT = new Set(["sticker", "video", "audio", "voice", "like_heart", "ig_reel", "reel", "ig_post", "share", "story_mention"]);
+
 /** Imagem ou arquivo que pode ser um comprovante (figurinha, áudio, vídeo e mensagem importada do histórico não são). */
 export function isReceiptMedia(m: { contentType: string; metadata?: Record<string, unknown> }): boolean {
   if (m.contentType !== "image" && m.contentType !== "file") return false;
-  const kind = m.metadata?.bridgeType;
-  return kind !== "sticker" && kind !== "video" && kind !== "audio" && m.metadata?.importedFromHistory !== true;
+  // Cada transporte grava o tipo original na própria chave (conector QR, API oficial, Instagram/Messenger).
+  const kinds = [m.metadata?.bridgeType, m.metadata?.whatsappType, m.metadata?.metaType];
+  return !kinds.some((k) => typeof k === "string" && NOT_A_RECEIPT.has(k)) && m.metadata?.importedFromHistory !== true;
 }
 
 /** A mídia mais recente do cliente nesta conversa desde `since`. */
@@ -43,6 +46,18 @@ export async function findDepositReceipt(ctx: ReadCtx, conversationId: Id<"conve
     .take(RECEIPT_SCAN);
   const hit = rows.find((m) => m.direction === "inbound" && !m.isInternal && isReceiptMedia(m));
   return hit ? { at: hit.createdAt, messageId: hit._id } : null;
+}
+
+/**
+ * O cliente já tinha mandado o comprovante de um pedido que ELE desistiu há pouco (trocar de horário = desistir e pedir outro): vale para o
+ * novo. Pedido recusado pela equipe não conta.
+ */
+export async function receiptFromWithdrawn(ctx: ReadCtx, organizationId: Id<"organizations">, contactId: Id<"contacts">, now: number): Promise<{ at: number; messageId: Id<"messages"> } | null> {
+  const rows = await readContactAppointmentsFrom(ctx, organizationId, contactId, now, ["cancelled"], 50);
+  const hit = rows
+    .filter((a) => a.cancelledByClass === "client" && a.cancelledFromStatus === "pending_approval" && a.deposit?.receiptAt !== undefined && a.deposit.receiptMessageId !== undefined && now - (a.cancelledAt ?? 0) <= LATE_RECEIPT_MS)
+    .sort((x, y) => (y.cancelledAt ?? 0) - (x.cancelledAt ?? 0))[0];
+  return hit ? { at: hit.deposit!.receiptAt!, messageId: hit.deposit!.receiptMessageId! } : null;
 }
 
 /** O prazo do sinal vale para este pedido agora? (ligado, e o pedido nasceu depois de ligar) */
@@ -117,7 +132,7 @@ export async function depositReceiptCore(ctx: MutationCtx, args: { appointmentId
   if (!loaded || !m || m.organizationId !== loaded.a.organizationId) return "noop";
   const { a, org } = loaded;
   const receipt = { at: m.createdAt, messageId: m._id };
-  if (isDepositOpen(a)) {
+  if (acceptsDepositReceipt(a)) {
     await recordReceipt(ctx, a, org, receipt, false, args.now);
     return "arrived";
   }
@@ -144,9 +159,11 @@ export async function maybeRecordDepositReceipt(
   try {
     const org = await ctx.db.get(args.organizationId);
     if (!org || !modulesOf(org).scheduling) return;
-    const rows = await readContactAppointmentsFrom(ctx, args.organizationId, args.contactId, args.now - LATE_RECEIPT_MS, ["pending_approval", "cancelled"], 50);
+    const rows = await readContactAppointmentsFrom(ctx, args.organizationId, args.contactId, args.now - LATE_RECEIPT_MS, ["pending_approval", "cancelled", "scheduled", "confirmed", "checked_in"], 50);
+    // Pedido ou horário vivo feito DEPOIS do que foi solto: a imagem é dele; não mandar a equipe "marcar de novo" o antigo.
+    const lastAlive = Math.max(0, ...rows.filter((a) => a.status !== "cancelled" && !isExpiredProposalRow(a)).map((a) => a.createdAt));
     for (const a of rows) {
-      if (!a.deposit || !(isDepositOpen(a) || isLateCandidate(a, args.now))) continue;
+      if (!a.deposit || !(acceptsDepositReceipt(a) || (isLateCandidate(a, args.now) && a.createdAt > lastAlive))) continue;
       await ctx.scheduler.runAfter(0, internal.schedulingDeposit.internalReceipt, { appointmentId: a._id, messageId: args.messageId });
     }
   } catch (e) {
