@@ -4,7 +4,7 @@
  *
  * PURO e sem import de servidor: o front pode importar direto (como `widgetCatalog.ts`).
  *
- * Regra que sustenta o resto: item que quem salva NÃO recebeu para desenhar (cartão desconhecido, cartão
+ * Regra que sustenta o resto: item JÁ SALVO que quem salva NÃO recebeu para desenhar (cartão desconhecido, cartão
  * de equipe para quem não vê a equipe, cartão criado com o módulo Relatórios desligado) nunca é apagado
  * pela ausência no envio; `validateLayoutItems` o recoloca. Ver docs/architecture/dashboard.md.
  */
@@ -12,15 +12,16 @@ import {
   CUSTOM_CARD_ID,
   LAYOUT_TEMPLATES,
   MAX_CARDS_PER_PAGE,
+  MAX_FIELD_KEY_LENGTH,
   REPORT_PAGE_KEYS,
   WIDGET_CATALOG,
-  cardNeedsTeamAccess,
   isAllowedSize,
   isValidCardConfig,
   isWidgetId,
   templateSegmentFor,
+  widgetNeedsTeamAccess,
+  type CardConfig,
   type CardSize,
-  type CardSplit,
   type ReportPageKey,
   type TemplateRole,
 } from "./widgetCatalog";
@@ -52,13 +53,14 @@ export interface LayoutAccess {
 }
 
 export const LAYOUT_SCHEMA_VERSION = 1;
-/** Teto do documento: os enviados (`MAX_CARDS_PER_PAGE`) mais os preservados. */
+/** Teto do documento: visíveis (até `MAX_CARDS_PER_PAGE`), ocultos e preservados. */
 export const MAX_STORED_ITEMS = MAX_CARDS_PER_PAGE * 2;
 export const MAX_PAGE_TITLE = 30;
 export const MAX_CARD_TITLE = 60;
-export const MAX_FIELD_KEY = 100;
 export const MAX_ITEM_ID = 64;
 export const MAX_BASE_TEMPLATE = 60;
+/** Páginas "só eu" por pessoa. Não gastam a cota da conta (`MAX_PAGES_PER_ORG`). */
+export const MAX_PERSONAL_PAGES = 5;
 
 /** A página padrão de Relatórios é a "Visão geral": no documento ela é `pageKey` ausente. */
 export function normalizePageKey(pageKey: string | undefined): string | undefined {
@@ -84,7 +86,11 @@ export function templateItems(args: {
   return items.map(({ widgetId, size }) => ({ key: widgetId, widgetId, size }));
 }
 
-/** Pessoa, senão conta, senão modelo do ramo (ramo desconhecido cai no modelo padrão). */
+/**
+ * Pessoa, senão conta, senão modelo do ramo (ramo desconhecido cai no modelo padrão). No Painel, `org` é o
+ * padrão do PAPEL da pessoa. Com `access`, um padrão que tem itens mas nenhum que a pessoa possa ver cede
+ * ao modelo (tela vazia não é padrão).
+ */
 export function resolveLayout(args: {
   personal?: { items: LayoutItem[] } | null;
   org?: { items: LayoutItem[] } | null;
@@ -92,10 +98,17 @@ export function resolveLayout(args: {
   role: TemplateRole;
   surface: DashboardSurface;
   pageKey?: string;
+  access?: LayoutAccess;
 }): { items: LayoutItem[]; source: LayoutSource } {
   if (args.personal) return { items: args.personal.items, source: "member" };
-  if (args.org) return { items: args.org.items, source: "org" };
-  return { items: templateItems(args), source: "template" };
+  const template = templateItems(args);
+  const { org, access } = args;
+  if (org) {
+    const blank =
+      access !== undefined && org.items.length > 0 && !org.items.some((item) => isRenderableItem(item, access));
+    if (!blank || template.length === 0) return { items: org.items, source: "org" };
+  }
+  return { items: template, source: "template" };
 }
 
 /** `splitBy` é opcional no documento; a validação e a tela trabalham com ele preenchido. */
@@ -117,16 +130,19 @@ function sameConfig(a: LayoutItemConfig, b: LayoutItemConfig): boolean {
   return (["metric", "splitBy", "period", "view", "fieldKey", "title"] as const).every((k) => x[k] === y[k]);
 }
 
-const splitsByMember = (config: LayoutItemConfig) => cardNeedsTeamAccess({ splitBy: config.splitBy as CardSplit });
+/** O título é do item, não da combinação: o catálogo recusa chave que não seja da regra. */
+function isAllowedCombination(config: LayoutItemConfig): boolean {
+  const { title: _title, ...rule } = config;
+  return isValidCardConfig(rule);
+}
 
 /** Este item pode ser entregue para desenhar a quem tem este acesso? */
 export function isRenderableItem(item: LayoutItem, access: LayoutAccess): boolean {
   if (!isWidgetId(item.widgetId)) return false;
-  if (WIDGET_CATALOG[item.widgetId].audience === "team" && !access.canSeeTeam) return false;
+  const config = item.config ? normalizeConfig(item.config) : undefined;
+  if (!access.canSeeTeam && widgetNeedsTeamAccess(item.widgetId, config as CardConfig | undefined)) return false;
   if (item.widgetId !== CUSTOM_CARD_ID) return true;
-  if (!access.reportsModuleOn || !item.config) return false;
-  const config = normalizeConfig(item.config);
-  return isValidCardConfig(config) && (access.canSeeTeam || !splitsByMember(config));
+  return access.reportsModuleOn && config !== undefined && isAllowedCombination(config);
 }
 
 /** Itens para a tela: só o que o acesso permite, com tamanho que o catálogo ainda aceita. */
@@ -150,8 +166,9 @@ const fail = (error: string): LayoutValidation => ({ ok: false, error });
  *
  * - Item igual ao já salvo (mesma `key` e `widgetId`): o desconhecido fica como estava (só posição, tamanho
  *   e `hidden` vêm do envio); o cartão criado com a mesma configuração mantém a salva, sem exigir o módulo.
- * - Desconhecido NOVO: guardado só com `key`, `widgetId`, `size` e `hidden`. A `config` é descartada, porque
- *   o servidor não sabe validar e nada do cliente pode ser executado sem validação.
+ * - Desconhecido NOVO é recusado: o servidor não sabe validar, e aceitá-lo encheria o documento de itens
+ *   que ninguém consegue ver nem remover.
+ * - Os `MAX_CARDS_PER_PAGE` contam só os visíveis; o documento inteiro vai até `MAX_STORED_ITEMS`.
  * - Item salvo que quem envia não recebeu para desenhar volta para a posição que tinha.
  */
 export function validateLayoutItems(
@@ -159,7 +176,11 @@ export function validateLayoutItems(
   options: LayoutAccess & { surface: DashboardSurface; existingItems: LayoutItem[] }
 ): LayoutValidation {
   const { surface, existingItems, canSeeTeam, reportsModuleOn } = options;
-  if (items.length > MAX_CARDS_PER_PAGE) return fail(`Cada página aceita até ${MAX_CARDS_PER_PAGE} cartões`);
+  if (items.filter((item) => !item.hidden).length > MAX_CARDS_PER_PAGE) {
+    return fail(`Cada página aceita até ${MAX_CARDS_PER_PAGE} cartões visíveis`);
+  }
+  const full = `Cada página guarda até ${MAX_STORED_ITEMS} cartões, contando os ocultos`;
+  if (items.length > MAX_STORED_ITEMS) return fail(full);
 
   const existing = new Map(existingItems.map((item) => [item.key, item]));
   const used = new Set<string>();
@@ -178,34 +199,36 @@ export function validateLayoutItems(
     const base: LayoutItem = { key, widgetId, size, ...(input.hidden ? { hidden: true } : {}) };
 
     if (!isWidgetId(widgetId)) {
-      out.push(stored?.config ? { ...base, config: stored.config } : base);
+      if (!stored) return fail("Cartão desconhecido. Atualize a página e tente de novo.");
+      out.push(stored.config ? { ...base, config: stored.config } : base);
       continue;
     }
 
     const def = WIDGET_CATALOG[widgetId];
     if (!stored && !def.surfaces.includes(surface)) return fail("Cartão não disponível nesta tela");
     if (!isAllowedSize(widgetId, size)) return fail("Tamanho não permitido para este cartão");
-    if (def.audience === "team" && !canSeeTeam) return fail("Este cartão é só para quem vê a equipe");
+    const config = input.config ? normalizeConfig(input.config) : undefined;
+    if (!canSeeTeam && widgetNeedsTeamAccess(widgetId, config as CardConfig | undefined)) {
+      return fail("Este cartão é só para quem vê a equipe");
+    }
 
     if (widgetId !== CUSTOM_CARD_ID) {
-      if (input.config) return fail("Este cartão não aceita configuração");
+      if (config) return fail("Este cartão não aceita configuração");
       out.push(base);
       continue;
     }
 
-    if (!input.config) return fail("O cartão criado precisa de configuração");
-    const config = normalizeConfig(input.config);
-    if (splitsByMember(config) && !canSeeTeam) return fail("Este cartão é só para quem vê a equipe");
+    if (!config) return fail("O cartão criado precisa de configuração");
     if (stored?.config && sameConfig(stored.config, config)) {
       out.push({ ...base, config: stored.config });
       continue;
     }
     if (!reportsModuleOn) return fail("Cartão criado exige o módulo Relatórios ligado");
-    if ((config.fieldKey?.length ?? 0) > MAX_FIELD_KEY) return fail("Campo personalizado inválido");
+    if ((config.fieldKey?.length ?? 0) > MAX_FIELD_KEY_LENGTH) return fail("Campo personalizado inválido");
     if ((config.title?.length ?? 0) > MAX_CARD_TITLE) {
       return fail(`O título do cartão aceita até ${MAX_CARD_TITLE} caracteres`);
     }
-    if (!isValidCardConfig(config)) return fail("Combinação de cartão não permitida");
+    if (!isAllowedCombination(config)) return fail("Combinação de cartão não permitida");
     out.push({ ...base, config });
   }
 
@@ -219,6 +242,6 @@ export function validateLayoutItems(
     out.splice(Math.min(index, out.length), 0, { ...item, key });
   });
 
-  if (out.length > MAX_STORED_ITEMS) return fail(`Cada página aceita até ${MAX_CARDS_PER_PAGE} cartões`);
+  if (out.length > MAX_STORED_ITEMS) return fail(full);
   return { ok: true, items: out };
 }

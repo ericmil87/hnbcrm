@@ -10,12 +10,15 @@ import { BACKUP_TABLES } from "./exports";
 import { EXCLUDED_BACKUP_TABLES } from "./lib/exportSanitize";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import {
+  MAX_PERSONAL_PAGES,
+  MAX_STORED_ITEMS,
+  renderableItems,
   resolveLayout,
   validateLayoutItems,
   type LayoutItem,
   type LayoutItemConfig,
 } from "./lib/dashboardLayout";
-import { LAYOUT_TEMPLATES, MAX_PAGES_PER_ORG } from "./lib/widgetCatalog";
+import { LAYOUT_TEMPLATES, MAX_FIELD_KEY_LENGTH, MAX_PAGES_PER_ORG } from "./lib/widgetCatalog";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -23,7 +26,8 @@ beforeEach(() => vi.stubEnv("REPORTS_V2", "on"));
 afterEach(() => vi.unstubAllEnvs());
 
 const card = (key: string, widgetId = "new_leads", size: LayoutItem["size"] = "P"): LayoutItem => ({ key, widgetId, size });
-const many = (n: number) => Array.from({ length: n }, (_, i) => card(`k${i}`));
+const many = (n: number, prefix = "k") => Array.from({ length: n }, (_, i) => card(`${prefix}${i}`));
+const hidden = (items: LayoutItem[]) => items.map((i) => ({ ...i, hidden: true }));
 const config = (extra: Partial<LayoutItemConfig> = {}): LayoutItemConfig => ({
   metric: "sales", splitBy: "total", period: "page", view: "number", ...extra,
 });
@@ -33,16 +37,32 @@ const custom = (key: string, extra: Partial<LayoutItemConfig> = {}, size: Layout
 const manager = { canSeeTeam: true, reportsModuleOn: true, surface: "painel" as const, existingItems: [] as LayoutItem[] };
 
 describe("validateLayoutItems", () => {
-  test("30 cartões aceitos, 31 recusados", () => {
+  test("30 cartões visíveis aceitos, 31 recusados", () => {
     expect(validateLayoutItems(many(30), manager).ok).toBe(true);
-    expect(validateLayoutItems(many(31), manager)).toEqual({ ok: false, error: "Cada página aceita até 30 cartões" });
+    expect(validateLayoutItems(many(31), manager)).toEqual({
+      ok: false,
+      error: "Cada página aceita até 30 cartões visíveis",
+    });
+  });
+
+  test("ocultos não contam nos 30; o documento vai até MAX_STORED_ITEMS", () => {
+    expect(MAX_STORED_ITEMS).toBe(60);
+    const full = [...many(30), ...hidden(many(30, "h"))];
+    expect(validateLayoutItems(full, manager).ok).toBe(true);
+    expect(validateLayoutItems([...full, ...hidden([card("x")])], manager).ok).toBe(false);
+  });
+
+  test("30 ids inventados são recusados", () => {
+    const invented = Array.from({ length: 30 }, (_, i) => card(`u${i}`, `inventado_${i}`));
+    for (const item of invented) expect(validateLayoutItems([item], manager).ok).toBe(false);
+    expect(validateLayoutItems(invented, manager).ok).toBe(false);
   });
 
   test.each<[string, LayoutItem]>([
     ["combinação fora do registro", custom("a", { metric: "response_time", splitBy: "member", view: "bars" })],
     ["forma que não serve à divisão", custom("a", { view: "line" })],
     ["campo personalizado sem fieldKey", custom("a", { splitBy: "custom_field", view: "bars" })],
-    ["fieldKey grande demais", custom("a", { splitBy: "custom_field", view: "bars", fieldKey: "x".repeat(101) })],
+    ["fieldKey grande demais", custom("a", { splitBy: "custom_field", view: "bars", fieldKey: "x".repeat(MAX_FIELD_KEY_LENGTH + 1) })],
     ["cartão criado sem config", card("a", "custom_card", "M")],
     ["config em cartão pronto", { ...card("a"), config: config() }],
     ["tamanho não permitido", card("a", "new_leads", "G")],
@@ -60,15 +80,19 @@ describe("validateLayoutItems", () => {
     expect(result.ok && result.items[0].config).toMatchObject({ splitBy: "total", title: "Meu" });
   });
 
-  test("desconhecido novo entra sem config; o salvo mantém a dele", () => {
+  test("desconhecido já salvo mantém a config; do envio vêm posição, tamanho e hidden", () => {
     const future: LayoutItem = { key: "f", widgetId: "do_futuro", size: "M", config: config({ metric: "outra" }) };
-    const fresh = validateLayoutItems([future], manager);
-    expect(fresh.ok && fresh.items).toEqual([{ key: "f", widgetId: "do_futuro", size: "M" }]);
     const kept = validateLayoutItems([{ ...future, size: "G", hidden: true, config: config() }], {
       ...manager,
       existingItems: [future],
     });
     expect(kept.ok && kept.items).toEqual([{ ...future, size: "G", hidden: true }]);
+  });
+
+  test("cartão criado com título vale para desenhar", () => {
+    const titled = custom("c", { title: "Meu cartão" });
+    expect(validateLayoutItems([titled], manager).ok).toBe(true);
+    expect(renderableItems([titled], manager)).toEqual([titled]);
   });
 
   test("módulo desligado: o cartão criado já salvo é preservado, um novo ou alterado não entra", () => {
@@ -103,6 +127,14 @@ describe("resolveLayout", () => {
     expect(boss.source).toBe("template");
     expect(ids(boss.items)).toEqual(ids(LAYOUT_TEMPLATES.imobiliaria.gestor.painel as LayoutItem[]));
     expect(ids(resolveLayout({ ...base, role: "atendente" }).items)).toContain("my_waiting");
+  });
+
+  test("padrão sem nada visível cede ao modelo do papel", () => {
+    const org = { items: [card("t", "team_now", "M")] };
+    const access = { canSeeTeam: false, reportsModuleOn: false };
+    expect(resolveLayout({ ...base, role: "atendente", org, access }).source).toBe("template");
+    expect(resolveLayout({ ...base, role: "gestor", org, access: { ...access, canSeeTeam: true } }).source).toBe("org");
+    expect(resolveLayout({ ...base, role: "atendente", org: { items: [] }, access }).source).toBe("org");
   });
 
   test("sem ramo cai no modelo padrão; página própria não tem modelo", () => {
@@ -178,7 +210,7 @@ describe("dashboardLayouts", () => {
     const s = await seed(t);
     await t.run(async (ctx) => {
       await ctx.db.insert("dashboardLayouts", {
-        organizationId: s.organizationId, surface: "painel", scope: "org", schemaVersion: 1,
+        organizationId: s.organizationId, surface: "painel", scope: "org", role: "atendente", schemaVersion: 1,
         updatedAt: 0, updatedBy: s.admin.memberId, items: [card("a"), card("f", "do_futuro")],
       });
     });
@@ -189,37 +221,122 @@ describe("dashboardLayouts", () => {
     expect(mine.items.map((i) => i.widgetId)).toEqual(["new_leads", "do_futuro"]);
   });
 
-  test("resolução: modelo do ramo, padrão da conta, pessoal e restaurar", async () => {
+  test("resolução: modelo do ramo, padrão da conta por papel, pessoal e restaurar", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { industry: "saude" });
-    const get = (p: Person) =>
-      as(t, p).query(api.dashboardLayouts.get, { organizationId: s.organizationId, surface: "painel" });
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    const get = (p: Person, role?: "gestor" | "atendente") =>
+      as(t, p).query(api.dashboardLayouts.get, { ...base, ...(role ? { role } : {}) });
+    const keys = (items?: LayoutItem[]) => items?.map((i) => i.key);
+    const admin = as(t, s.admin);
 
     const first = await get(s.agent);
     expect(first).toMatchObject({ canSeeTeam: false, canSaveOrgDefault: false, template: { segment: "clinica", role: "atendente" } });
     expect(first.pages[0].source).toBe("template");
     expect((await get(s.admin)).template.role).toBe("gestor");
 
-    const base = { organizationId: s.organizationId, surface: "painel" as const };
-    await as(t, s.admin).mutation(api.dashboardLayouts.saveOrgDefault, {
-      ...base, items: [card("t", "team_now", "M"), card("o")],
-    });
-    const fromOrg = await get(s.agent);
-    expect(fromOrg.pages[0].source).toBe("org");
-    // Cartão de equipe do padrão da conta não chega a quem não vê a equipe.
-    expect(fromOrg.pages[0].items.map((i) => i.key)).toEqual(["o"]);
+    // O padrão do gestor não mexe no Painel do atendente.
+    await admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("t", "team_now", "M"), card("g")] });
+    expect((await get(s.admin)).pages[0].source).toBe("org");
+    const untouched = await get(s.agent);
+    expect(untouched.pages[0]).toMatchObject({ source: "template", items: untouched.pages[0].templateItems });
+    expect(untouched.pages[0].orgItems).toBeUndefined();
+
+    const editing = await get(s.admin, "atendente");
+    expect(editing.orgRole).toBe("atendente");
+    expect(editing.pages[0].orgItems).toBeUndefined();
+    expect(keys(editing.pages[0].orgTemplateItems)).toEqual(keys(first.pages[0].items));
+    await expect(get(s.agent, "gestor")).rejects.toThrow(/Permissão/);
+    await expect(
+      admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, role: "atendente", items: [card("t", "team_now", "M")] })
+    ).rejects.toThrow(/equipe/);
+
+    await admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, role: "atendente", items: [card("o")] });
+    expect((await get(s.agent)).pages[0]).toMatchObject({ source: "org", items: [card("o")] });
+    expect(keys((await get(s.admin, "atendente")).pages[0].orgItems)).toEqual(["o"]);
+    expect(keys((await get(s.admin)).pages[0].items)).toEqual(["t", "g"]);
 
     await as(t, s.agent).mutation(api.dashboardLayouts.saveMine, { ...base, items: [card("m")], baseTemplate: "clinica" });
     const mine = await get(s.agent);
     expect(mine.pages[0]).toMatchObject({ source: "member", baseTemplate: "clinica" });
-    expect(mine.pages[0].orgItems?.map((i) => i.key)).toEqual(["o"]);
+    expect(keys(mine.pages[0].orgItems)).toEqual(["o"]);
     expect((await get(s.other)).pages[0].source).toBe("org");
 
     await as(t, s.agent).mutation(api.dashboardLayouts.resetMine, base);
     expect((await get(s.agent)).pages[0].source).toBe("org");
 
+    await expect(
+      as(t, s.agent).mutation(api.dashboardLayouts.resetOrgDefault, { ...base, role: "atendente" })
+    ).rejects.toThrow(/Permissão/);
+    await admin.mutation(api.dashboardLayouts.resetOrgDefault, { ...base, role: "atendente" });
+    expect((await get(s.agent)).pages[0].source).toBe("template");
+    expect((await get(s.admin)).pages[0].source).toBe("org");
+    await admin.mutation(api.dashboardLayouts.resetOrgDefault, base);
+    expect((await get(s.admin)).pages[0].source).toBe("template");
+    expect(await rows(t)).toEqual([]);
+
     const audit = await t.run(async (ctx) => await ctx.db.query("auditLogs").collect());
-    expect(audit.map((a) => [a.entityType, a.action])).toEqual([["dashboardLayout", "create"]]);
+    expect(audit.map((a) => [a.entityType, a.action, a.changes?.after?.cards ?? a.changes?.before?.cards])).toEqual([
+      ["dashboardLayout", "create", "2 cartões"],
+      ["dashboardLayout", "create", "1 cartão"],
+      ["dashboardLayout", "delete", "1 cartão"],
+      ["dashboardLayout", "delete", "2 cartões"],
+    ]);
+  });
+
+  test("documento de padrão sem papel é o do gestor", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("dashboardLayouts", {
+        organizationId: s.organizationId, surface: "painel", scope: "org", schemaVersion: 1,
+        updatedAt: 1, updatedBy: s.admin.memberId, items: [card("a")],
+      });
+    });
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    expect((await as(t, s.admin).query(api.dashboardLayouts.get, base)).pages[0].source).toBe("org");
+    expect((await as(t, s.agent).query(api.dashboardLayouts.get, base)).pages[0].source).toBe("template");
+    await as(t, s.admin).mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("b")] });
+    expect((await rows(t)).map((d) => [d.role, d.items[0].key])).toEqual([["gestor", "b"]]);
+  });
+
+  test("cartão criado com título é salvo e volta no get", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    const titled = custom("c", { title: "Minhas vendas" });
+    await as(t, s.admin).mutation(api.dashboardLayouts.saveMine, { ...base, items: [titled] });
+    const view = await as(t, s.admin).query(api.dashboardLayouts.get, base);
+    expect(view.pages[0].items).toEqual([titled]);
+  });
+
+  test("duas abas: escrita com updatedAt velho é recusada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const admin = as(t, s.admin);
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    const page = async () => (await admin.query(api.dashboardLayouts.get, base)).pages[0];
+    const stale = /mudou em outra aba/;
+
+    for (const [mutation, field] of [
+      [api.dashboardLayouts.saveMine, "updatedAt"],
+      [api.dashboardLayouts.saveOrgDefault, "orgUpdatedAt"],
+    ] as const) {
+      const save = (key: string, expectedUpdatedAt?: number) =>
+        admin.mutation(mutation, { ...base, items: [card(key)], expectedUpdatedAt });
+      await save("a", 0);
+      await expect(save("b", 0)).rejects.toThrow(stale);
+      const seen = (await page())[field]!;
+      await save("b", seen);
+      await expect(save("c", seen)).rejects.toThrow(stale);
+      await save("d"); // bundle antigo, sem o argumento
+      await save("e", (await page())[field]);
+    }
+
+    // Sem layout pessoal, `updatedAt` não vem: não é o do padrão da conta.
+    await admin.mutation(api.dashboardLayouts.resetMine, base);
+    expect((await page()).updatedAt).toBeUndefined();
+    expect((await page()).orgUpdatedAt).toBeDefined();
   });
 
   test("atendente não salva padrão da conta nem cartão de equipe ou por pessoa", async () => {
@@ -239,19 +356,33 @@ describe("dashboardLayouts", () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { central: true });
     const b = await seed(t, { central: true, slug: "org-b" });
-    for (const person of [b.admin, s.ai, s.removed]) {
+    const { pageKey } = await as(t, s.admin).mutation(api.dashboardLayouts.createPage, {
+      organizationId: s.organizationId, title: "Real", visibility: "org",
+    });
+    const before = await rows(t);
+    for (const [person, message] of [
+      [b.admin, /Not authorized/],
+      // Sem `settings:manage`, a IA para na permissão antes de chegar ao "só para pessoas".
+      [s.ai, /só para pessoas|Permissão/],
+      [s.removed, /Not authorized/],
+    ] as const) {
       const who = as(t, person);
       const base = { organizationId: s.organizationId, surface: "painel" as const };
       const org = { organizationId: s.organizationId };
-      await expect(who.query(api.dashboardLayouts.get, base)).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.saveMine, { ...base, items: [] })).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [] })).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.resetMine, base)).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.createPage, { ...org, title: "x", visibility: "member" })).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.renamePage, { ...org, pageKey: "p_x", title: "y" })).rejects.toThrow();
-      await expect(who.mutation(api.dashboardLayouts.deletePage, { ...org, pageKey: "p_x" })).rejects.toThrow();
+      for (const call of [
+        () => who.query(api.dashboardLayouts.get, base),
+        () => who.mutation(api.dashboardLayouts.saveMine, { ...base, items: [] }),
+        () => who.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [] }),
+        () => who.mutation(api.dashboardLayouts.resetMine, base),
+        () => who.mutation(api.dashboardLayouts.resetOrgDefault, base),
+        () => who.mutation(api.dashboardLayouts.createPage, { ...org, title: "x", visibility: "member" }),
+        () => who.mutation(api.dashboardLayouts.renamePage, { ...org, pageKey, title: "y" }),
+        () => who.mutation(api.dashboardLayouts.deletePage, { ...org, pageKey }),
+      ]) {
+        await expect(call()).rejects.toThrow(message);
+      }
     }
-    expect(await rows(t)).toEqual([]);
+    expect(await rows(t)).toEqual(before);
   });
 
   test("uma conta nunca vê o layout nem a página da outra", async () => {
@@ -286,6 +417,67 @@ describe("dashboardLayouts", () => {
     ).rejects.toThrow(/Módulo não habilitado/);
     const view = await admin.query(api.dashboardLayouts.get, { ...base, surface: "relatorios" });
     expect(view).toMatchObject({ reportsModuleOn: false, pages: [] });
+  });
+
+  test("módulo desligado depois: get esconde o cartão criado e as páginas não mudam", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const admin = as(t, s.admin);
+    const org = { organizationId: s.organizationId };
+    const painel = { ...org, surface: "painel" as const };
+    await admin.mutation(api.dashboardLayouts.saveMine, { ...painel, items: [card("a"), custom("c")] });
+    const { pageKey } = await admin.mutation(api.dashboardLayouts.createPage, { ...org, title: "P", visibility: "org" });
+    await admin.mutation(api.dashboardLayouts.saveMine, { ...org, surface: "relatorios", pageKey, items: [] });
+    await t.run(async (ctx) =>
+      await ctx.db.patch(s.organizationId, {
+        settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { central: false } },
+      })
+    );
+    const before = await rows(t);
+    const view = await admin.query(api.dashboardLayouts.get, painel);
+    expect(view.pages[0].items.map((i) => i.key)).toEqual(["a"]);
+    for (const call of [
+      () => admin.mutation(api.dashboardLayouts.renamePage, { ...org, pageKey, title: "y" }),
+      () => admin.mutation(api.dashboardLayouts.deletePage, { ...org, pageKey }),
+      () => admin.mutation(api.dashboardLayouts.resetMine, { ...org, surface: "relatorios", pageKey }),
+      () => admin.mutation(api.dashboardLayouts.resetOrgDefault, { ...org, surface: "relatorios" }),
+    ]) {
+      await expect(call()).rejects.toThrow(/Módulo não habilitado/);
+    }
+    expect(await rows(t)).toEqual(before);
+  });
+
+  test("cartão por pessoa do padrão da conta não chega ao atendente", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const byMember = custom("v", { splitBy: "member", view: "bars" });
+    const org = { organizationId: s.organizationId };
+    await t.run(async (ctx) => {
+      // Gravado direto: o caminho normal já recusa este cartão no padrão do atendente.
+      for (const [surface, role] of [["painel", "atendente"], ["relatorios", undefined]] as const) {
+        await ctx.db.insert("dashboardLayouts", {
+          organizationId: s.organizationId, surface, scope: "org", ...(role ? { role } : {}), schemaVersion: 1,
+          updatedAt: 1, updatedBy: s.admin.memberId, items: [card("a"), byMember],
+        });
+      }
+    });
+    for (const surface of ["painel", "relatorios"] as const) {
+      const page = (await as(t, s.agent).query(api.dashboardLayouts.get, { ...org, surface })).pages[0];
+      expect(page.items.map((i) => i.key)).toEqual(["a"]);
+      expect(page.orgItems?.map((i) => i.key)).toEqual(["a"]);
+    }
+  });
+
+  test("renomear não muda o updatedAt da página", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const admin = as(t, s.admin);
+    const org = { organizationId: s.organizationId };
+    const { pageKey } = await admin.mutation(api.dashboardLayouts.createPage, { ...org, title: "A", visibility: "org" });
+    const [before] = await rows(t);
+    await admin.mutation(api.dashboardLayouts.renamePage, { ...org, pageKey, title: "B" });
+    const [after] = await rows(t);
+    expect([after.title, after.updatedAt]).toEqual(["B", before.updatedAt]);
   });
 
   test("com o módulo: páginas próprias e cartão criado", async () => {
@@ -337,18 +529,17 @@ describe("dashboardLayouts", () => {
     expect((await rows(t)).filter((d) => d.surface === "relatorios")).toEqual([]);
   });
 
-  test("a 11ª página da conta é recusada", async () => {
+  test("cotas separadas: 10 páginas da conta e 5 por pessoa", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { central: true });
     const create = (p: Person, n: number, visibility: "org" | "member") =>
       as(t, p).mutation(api.dashboardLayouts.createPage, { organizationId: s.organizationId, title: `P${n}`, visibility });
-    for (let n = 1; n < MAX_PAGES_PER_ORG; n++) await create(s.admin, n, "org");
-    await create(s.agent, MAX_PAGES_PER_ORG, "member");
+    for (let n = 1; n <= MAX_PERSONAL_PAGES; n++) await create(s.agent, n, "member");
+    await expect(create(s.agent, 6, "member")).rejects.toThrow(/até 5/);
+    await create(s.other, 1, "member");
+    for (let n = 1; n <= MAX_PAGES_PER_ORG; n++) await create(s.admin, n, "org");
     await expect(create(s.admin, 11, "org")).rejects.toThrow(/até 10/);
-    await expect(create(s.other, 11, "member")).rejects.toThrow(/até 10/);
-    // Página pessoal de quem saiu não ocupa vaga.
-    await t.run(async (ctx) => await ctx.db.patch(s.agent.memberId, { removedAt: Date.now() }));
-    await create(s.admin, 11, "org");
+    await create(s.admin, 1, "member");
   });
 
   test("atendente sem reports:view não entra em Relatórios, mas usa o Painel", async () => {
@@ -376,6 +567,7 @@ describe("dashboardLayouts", () => {
       () => who.mutation(api.dashboardLayouts.saveMine, { ...base, items: [] }),
       () => who.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [] }),
       () => who.mutation(api.dashboardLayouts.resetMine, base),
+      () => who.mutation(api.dashboardLayouts.resetOrgDefault, base),
       () => who.mutation(api.dashboardLayouts.createPage, { ...org, title: "x", visibility: "org" }),
       () => who.mutation(api.dashboardLayouts.renamePage, { ...org, pageKey: "p_x", title: "y" }),
       () => who.mutation(api.dashboardLayouts.deletePage, { ...org, pageKey: "p_x" }),

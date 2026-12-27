@@ -9538,6 +9538,10 @@ msgstr "Portfolio by owner is off"
 msgid "Carteira por responsável ligada"
 msgstr "Portfolio by owner is on"
 
+#: src/lib/auditUtils.ts
+msgid "Cartões"
+msgstr "Cards"
+
 #: src/components/notifications/TelegramCard.tsx
 msgid "Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram."
 msgstr "Short cards (200 characters), without phone number or the customer's full name; no 'Open in WhatsApp' button and no 'See all'. Use if the organization doesn't want full customer data on Telegram."
