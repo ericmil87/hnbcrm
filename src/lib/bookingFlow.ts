@@ -214,7 +214,8 @@ function resetSearch(state: BookingState): BookingState {
 }
 
 function withoutPlacement(slot: PickedSlot | null): PickedSlot | null {
-  return slot?.partyPlacement ? { ...slot, partyPlacement: undefined } : slot;
+  // Os nomes de um horário dividido são de todo o grupo; os primeiros são os da pessoa principal, os únicos que `resourceIds` marca.
+  return slot?.partyPlacement ? { ...slot, partyPlacement: undefined, resourceNames: slot.resourceNames.slice(0, slot.resourceIds.length) } : slot;
 }
 
 export function bookingReducer(state: BookingState, action: BookingAction): BookingState {

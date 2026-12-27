@@ -57,6 +57,8 @@ export type Candidate = {
   plan: Array<{ role: string; resourceId: SchedId; units: number }>;
   /** Só quando o grupo NÃO cabe junto (serviço com `splitParty`): recursos de cada pessoa, na ordem dos requisitos. `plan` é o da 1ª. */
   splitMembers?: SchedId[][];
+  /** O grupo fica em SALAS diferentes (com `splitMembers`; só o equipamento diferente não conta). */
+  separateRooms?: boolean;
 };
 
 const MINUTE_MS = 60_000;
@@ -220,7 +222,7 @@ export function generateCandidates(input: {
     return plans;
   };
 
-  const splitPlan = (c: CandidateTiming): Pick<Candidate, "plan" | "splitMembers"> | null => {
+  const splitPlan = (c: CandidateTiming): Pick<Candidate, "plan" | "splitMembers" | "separateRooms"> | null => {
     const byReq: SchedId[][] = service.requirements.map(() => []);
     const taken = new Set<SchedId>();
     const staffReqs: Array<{ index: number; pool: SchedId[] }> = [];
@@ -243,6 +245,8 @@ export function generateCandidates(input: {
     return {
       plan: service.requirements.map((req, i) => ({ role: req.role, resourceId: splitMembers[0][i], units: unitsFor(req, day.get(splitMembers[0][i])!.resource) })),
       splitMembers,
+      // Só a SALA conta como "separados": duas macas na mesma sala = juntos.
+      ...(service.requirements.some((req, i) => req.kind === "room" && new Set(byReq[i]).size > 1) ? { separateRooms: true } : {}),
     };
   };
 

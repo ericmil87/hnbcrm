@@ -186,7 +186,7 @@ export function ServiceFormFields({ value, onChange, errors = {}, disabled, reso
             ))}
           </div>
         )}
-        {value.requirements.some((r) => r.kind !== "person") && (
+        {value.requirements.some((r) => r.kind === "room") && (
           <SwitchRow
             title={t`Grupo pode ficar em salas diferentes`}
             description={t`Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos.`}

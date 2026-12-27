@@ -242,6 +242,78 @@ describe("grupo que pode ficar em salas diferentes", () => {
   });
 });
 
+describe("o que a busca mostrou é o que fica marcado", () => {
+  const patchService = (s: Seed, patch: Partial<Doc<"schedServices">>) => t.run((ctx) => ctx.db.patch(s.serviceId, patch));
+  const addRoom = (s: Seed, label: string, extra: Partial<Doc<"schedResources">> = {}) =>
+    t.run((ctx) => ctx.db.insert("schedResources", { organizationId: s.orgId, kind: "room", name: label, capacity: 1, weekly: DAYS, sortOrder: 5, active: true, createdAt: NOW, updatedAt: NOW, ...extra }));
+
+  test("prometeu juntos com a sala fixada e ela perdeu uma vaga: recusa, mesmo com outra sala dupla livre", async () => {
+    const s = await seed({ shared: false });
+    await addRoom(s, "Sala Quatro", { capacity: 2, sortOrder: 20 });
+    const slot = (await at10(s, 2))!;
+    expect(slot.partyPlacement).toBe("together");
+    const pin = { resourceIds: slot.resourceIds, allowResourceFallback: false };
+    await book(s, at(10), 1, { resourceIds: slot.resourceIds, allowResourceFallback: false });
+    await expect(book(s, at(10), 2, { ...pin, requireTogether: true })).rejects.toThrow();
+    expect(await allocations()).toHaveLength(1);
+  });
+
+  test("prometeu juntos e a divisão foi desligada no meio: recusa em vez de separar", async () => {
+    const s = await seed();
+    await book(s, at(10), 1, { resourceIds: [s.um], allowResourceFallback: false });
+    await patchService(s, { splitParty: undefined });
+    await expect(book(s, at(10), 2, { requireTogether: true })).rejects.toThrow();
+    expect(await allocations()).toHaveLength(1);
+  });
+
+  test("macas diferentes na mesma sala é junto; sem sala no serviço, a busca não fala de sala", async () => {
+    const s = await seed();
+    await addRoom(s, "Maca A", { kind: "equipment" });
+    await addRoom(s, "Maca B", { kind: "equipment" });
+    await patchService(s, { requirements: [{ role: "Sala", kind: "room" }, { role: "Maca", kind: "equipment" }] });
+    const slot = (await at10(s, 2))!;
+    expect(slot.partyPlacement).toBe("together");
+    const ids = await book(s, at(10), 2, { requireTogether: true });
+    const rows = await t.run((ctx) => Promise.all(ids.map((id) => ctx.db.get(id))));
+    expect(new Set(rows.map((r) => r!.resources.find((x) => x.role === "Sala")!.resourceId))).toEqual(new Set([s.um]));
+    await patchService(s, { requirements: [{ role: "Maca", kind: "equipment" }] });
+    const only = (await find(s, 2)).slots.find((x) => x.startTime === at(14))!;
+    expect(only).toBeDefined();
+    expect("partyPlacement" in only).toBe(false);
+  });
+
+  test("com muitas salas, o horário dividido da busca é marcável", async () => {
+    const s = await seed();
+    const extra: Id<"schedResources">[] = [];
+    for (let i = 0; i < 12; i++) extra.push(await addRoom(s, `Sala X${i}`, { sortOrder: 30 + i }));
+    // enche tudo menos as duas últimas
+    for (const id of [s.um, s.dois, s.tres, ...extra.slice(0, 10)]) await book(s, at(10), 1, { resourceIds: [id], allowResourceFallback: false });
+    const slot = (await at10(s, 2))!;
+    expect(slot.partyPlacement).toBe("split");
+    const ids = await book(s, at(10), 2, { resourceIds: slot.resourceIds, allowResourceFallback: false });
+    const rows = await t.run((ctx) => Promise.all(ids.map((id) => ctx.db.get(id))));
+    expect(rows.map((r) => r!.resources[0].resourceId)).toEqual(extra.slice(10));
+  });
+
+  test("folga do serviço: fica nas salas que a busca ofereceu, sem aviso", async () => {
+    const s = await seed();
+    await patchService(s, { bufferAfterMin: 15 });
+    await t.run((ctx) => ctx.db.patch(s.um, { sortOrder: 0 }));
+    await book(s, at(9), 1, { resourceIds: [s.um], allowResourceFallback: false });
+    const slot = (await at10(s, 2))!;
+    expect(slot.partyPlacement).toBe("split");
+    expect(await roomsOf(s, await book(s, at(10), 2, { resourceIds: slot.resourceIds, allowResourceFallback: false }))).toEqual(["dois", "tres"]);
+  });
+
+  test("repetir o pedido com o profissional fixado devolve o mesmo grupo", async () => {
+    const s = await seed({ staff: 3 });
+    const extra = { resourceIds: [s.people[2]], allowResourceFallback: false, idempotencyKey: "pedido-2", contactId: await contact(s, "Ana"), guests: ["Davi"] };
+    const ids = await book(s, at(10), 2, extra);
+    expect((await book(s, at(10), 2, extra)).sort()).toEqual([...ids].sort());
+    await expect(book(s, at(10), 2, { ...extra, resourceIds: [s.people[0]] })).rejects.toThrow();
+  });
+});
+
 /** Cinco dias de agenda cheia: hora → tamanho de cada grupo. */
 const BUSY_DAYS: Array<Record<number, number[]>> = [
   { 10: [1, 1], 11: [1], 15: [1, 2], 16: [2], 17: [1, 1, 1] },
@@ -290,8 +362,11 @@ describe("configuração", () => {
     expect(await res()).toMatchObject({ name: "Sala Grande", sharedOnlyWithinParty: true, capacity: 2 });
     await setRes(s.um, { sharedOnlyWithinParty: null });
     expect("sharedOnlyWithinParty" in (await res())!).toBe(false);
-    await setRes(s.dois, { sharedOnlyWithinParty: true });
-    expect("sharedOnlyWithinParty" in (await t.run((ctx) => ctx.db.get(s.dois)))!).toBe(false);
+    // reduzir a 1 e voltar a 2 não perde a opção (senão a sala voltaria a juntar estranhos sem aviso)
+    await setRes(s.um, { sharedOnlyWithinParty: true });
+    await setRes(s.um, { capacity: 1 });
+    await setRes(s.um, { capacity: 2 });
+    expect(await res()).toMatchObject({ capacity: 2, sharedOnlyWithinParty: true });
     await setSvc({ splitParty: true });
     await setSvc({ durationMin: 50 });
     expect(await svc()).toMatchObject({ splitParty: true, durationMin: 50 });

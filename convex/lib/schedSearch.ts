@@ -305,7 +305,7 @@ export async function searchSlots(ctx: ReadCtx, args: SearchSlotsArgs): Promise<
   const resourceNames = new Map<string, string>(data.resources.map((r) => [r._id, r.name]));
   const reveal = args.audience === "staff" || args.reveal === true;
   const asSlot = (c: ScoredCandidate): FoundSlot =>
-    toSlot(c, { now: args.now, tz: data.tz, resourceNames, reveal, party: (args.partySize ?? 1) > 1 && service.splitParty === true });
+    toSlot(c, { now: args.now, tz: data.tz, resourceNames, reveal, party: (args.partySize ?? 1) > 1 && service.splitParty === true && service.requirements.some((r) => r.kind === "room") });
 
   const first = scoreDays(data, usable, datesBetween(args.fromLocalDate, to), common);
   let unverifiable = first.dropped > 0 || first.skippedDays > 0 || usable.length < data.resources.length;

@@ -34,7 +34,7 @@ describe("agendaConfigForms", () => {
     expect(resourceCreateArgs(on)).toMatchObject({ sharedOnlyWithinParty: true });
     expect(resourcePatchArgs(on, f)).toEqual({ sharedOnlyWithinParty: true });
     expect(resourcePatchArgs(f, on)).toEqual({ sharedOnlyWithinParty: null });
-    expect(resourcePatchArgs({ ...on, capacity: "1" }, on)).toEqual({ capacity: 1, sharedOnlyWithinParty: null });
+    expect(resourcePatchArgs({ ...on, capacity: "1" }, on)).toEqual({ capacity: 1 });
     expect(resourceCreateArgs({ ...on, kind: "person", capacity: "1" })).not.toHaveProperty("sharedOnlyWithinParty");
   });
   it("grupo em salas diferentes: desligado não vai na criação; liga com true e desliga com null", () => {

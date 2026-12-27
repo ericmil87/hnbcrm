@@ -225,7 +225,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
       "schedulingBook",
       {
         parameters: [IDEMPOTENCY_HEADER],
-        requestBody: body(["serviceId"], { ...BOOK_PROPS, requestId: str("Chave de idempotência (alternativa ao cabeçalho)"), companions: { type: "array", minItems: 1, maxItems: 3, items: { type: "object", required: ["guestName"], properties: { guestName: str("Nome do acompanhante (até 80 caracteres)"), resourceIds: BOOK_PROPS.resourceIds } }, description: "Marcar em grupo (casal etc.): pessoa principal + acompanhantes, tudo ou nada" } }),
+        requestBody: body(["serviceId"], { ...BOOK_PROPS, requestId: str("Chave de idempotência (alternativa ao cabeçalho)"), companions: { type: "array", minItems: 1, maxItems: 3, items: { type: "object", required: ["guestName"], properties: { guestName: str("Nome do acompanhante (até 80 caracteres)"), resourceIds: BOOK_PROPS.resourceIds } }, description: "Marcar em grupo (casal etc.): pessoa principal + acompanhantes, tudo ou nada" }, requireTogether: { type: "boolean", description: "Só em grupo: recusa (409) em vez de separar as pessoas em salas diferentes" } }),
         responses: {
           "201": ok("Agendamento criado", ref("SchedBooked")),
           "200": ok("Repetição idempotente: o agendamento já existia", ref("SchedBooked")),

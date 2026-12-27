@@ -300,7 +300,7 @@ export interface ResourceCreateArgs {
 export function canShareWithinParty(f: Pick<ResourceForm, "kind" | "capacity">): boolean {
   return f.kind !== "person" && (parseIntField(f.capacity) ?? 1) > 1;
 }
-const sharedOnly = (f: ResourceForm) => canShareWithinParty(f) && f.sharedOnlyWithinParty;
+const sharedOnly = (f: ResourceForm) => f.kind !== "person" && f.sharedOnlyWithinParty;
 
 /** Só chame depois de `resourceErrors` vazio. */
 export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {

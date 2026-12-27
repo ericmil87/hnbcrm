@@ -571,8 +571,8 @@ export function normalizeResourceInput(input: ResourceInput) {
     tags = cleaned;
   }
   const sortOrder = optInt("A ordem", input.sortOrder, 0, 100_000);
-  // Só faz sentido onde cabe mais de uma pessoa; com capacidade 1 (e em profissional) a marca não muda nada e não é guardada.
-  const sharedOnlyWithinParty = input.sharedOnlyWithinParty === true && capacity > 1 ? true : undefined;
+  // Com capacidade 1 a marca não muda nada, mas fica guardada: reduzir a sala e voltar a 2 não pode juntar estranhos sem ninguém perceber.
+  const sharedOnlyWithinParty = input.sharedOnlyWithinParty === true && input.kind !== "person" ? true : undefined;
   return { kind: input.kind, name, capacity, weekly, tags, sortOrder, teamMemberId: input.teamMemberId, sharedOnlyWithinParty };
 }
 

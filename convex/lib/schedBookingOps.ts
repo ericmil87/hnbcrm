@@ -922,7 +922,7 @@ type DayView = {
 };
 
 /**
- * Dia dos recursos candidatos (≤ 12) para plano alternativo e horários alternativos. Lê pelo MESMO
+ * Dia dos recursos candidatos (≤ 12; grupo = todos) para plano alternativo e horários alternativos. Lê pelo MESMO
  * `loadWindow` da busca (mesmos tetos, `exclusive` normalizado, compromissos internos por membro e
  * fail-closed): só caminho de falha, e o resultado é dica, quem decide é `assertCapacityAndAllocate`.
  */
@@ -931,13 +931,20 @@ async function loadDayView(
   rb: ResourceBook,
   bc: BookingContext,
   reads: WindowReads,
-  p: { startTime: number; preferred: Id<"schedResources">[]; partyKey: string | undefined; ignoreAppointmentId?: Id<"schedAppointments"> }
+  p: {
+    startTime: number;
+    preferred: Id<"schedResources">[];
+    partyKey: string | undefined;
+    ignoreAppointmentId?: Id<"schedAppointments">;
+    /** Plano de GRUPO: lê todos os recursos, como a busca (com o corte, a sala do acompanhante oferecida podia ficar de fora). */
+    all?: boolean;
+  }
 ): Promise<DayView> {
   const preferred = new Set<string>(p.preferred);
   const eligible = (await loadPool(ctx, rb))
     .filter((r) => r.active && bc.service.requirements.some((req) => requirementMatches(r, req)))
     .sort((a, b) => (preferred.has(a._id) ? 0 : 1) - (preferred.has(b._id) ? 0 : 1) || bySortOrder(a, b))
-    .slice(0, MAX_ALT_RESOURCES);
+    .slice(0, p.all ? undefined : MAX_ALT_RESOURCES);
   const date = localDateOf(p.startTime, bc.tz);
   const data = await loadWindow(ctx, {
     organizationId: bc.org._id,
@@ -1406,6 +1413,12 @@ async function isValidRescheduleTarget(
   return bc.leadId === undefined || old.leadId === undefined || old.leadId === bc.leadId;
 }
 
+/** Repetição com só PARTE dos recursos fixada (`allowResourceFallback: false`; o servidor completou o resto): vale se os fixados estão lá. */
+function keepsPinned(have: Doc<"schedAppointments">["resources"], args: Pick<BookArgs, "allowResourceFallback" | "resourceIds">): boolean {
+  const keep = fallbackKeep(args, have.length);
+  return keep !== null && keep.length > 0 && keep.every((id) => have.some((r) => r.resourceId === id));
+}
+
 /** Passos 1–4 do §2.7: ator/origem, org e módulo, idempotência, contexto, duplicata, duração e plano pedido. */
 async function prepareAttempt(
   ctx: MutationCtx,
@@ -1432,7 +1445,7 @@ async function prepareAttempt(
         (args.leadId === undefined || hit.leadId === args.leadId) &&
         (args.conversationId === undefined || hit.conversationId === args.conversationId) &&
         hit.variantKey === args.variantKey &&
-        sameResourceSet(hit.resources, args.resourceIds);
+        (sameResourceSet(hit.resources, args.resourceIds) || keepsPinned(hit.resources, args));
       // `notes` diferente NÃO vira 409 (texto interno; a repetição devolve o agendamento já criado).
       if (!sameData) fail(IDEMPOTENCY_REUSED);
       return { done: { kind: "existing", appointment: hit, duplicate: false } };
@@ -1689,17 +1702,21 @@ async function planCompanion(
     aiBookingsToday: 0,
     internalEvents: internalEventsReader(ctx, orgId, blockStart, blockEnd),
   };
-  const view = await loadDayView(ctx, rb, bc, reads, { startTime: p.startTime, preferred: p.shared, partyKey: p.partyKey });
+  const view = await loadDayView(ctx, rb, bc, reads, { startTime: p.startTime, preferred: p.shared, partyKey: p.partyKey, all: true });
   const kindOf = new Map(view.pool.map((r) => [r._id as string, r.kind]));
-  const cands = candidatesOf(bc, view, {
-    startTime: p.startTime,
-    earliest: Number.NEGATIVE_INFINITY,
-    latest: Number.POSITIVE_INFINITY,
-    basis: originClass(p.origin) === "staff" ? "core" : "block",
-    maxPerStart: 40,
-    variantKey: p.variantKey,
-    preferred: p.shared,
-  }).filter((c) => c.startTime === p.startTime && c.plan.every((x) => kindOf.get(x.resourceId) !== "person" || !p.usedPersons.has(x.resourceId)));
+  // Respeitando a folga primeiro, como a busca; a equipe ainda pode aceitar o aviso de folga (`core`). No empate vale a ordem.
+  const bases = originClass(p.origin) === "staff" ? (["block", "core"] as const) : (["block"] as const);
+  const cands = bases.flatMap((basis) =>
+    candidatesOf(bc, view, {
+      startTime: p.startTime,
+      earliest: Number.NEGATIVE_INFINITY,
+      latest: Number.POSITIVE_INFINITY,
+      basis,
+      maxPerStart: 40,
+      variantKey: p.variantKey,
+      preferred: p.shared,
+    })
+  ).filter((c) => c.startTime === p.startTime && c.plan.every((x) => kindOf.get(x.resourceId) !== "person" || !p.usedPersons.has(x.resourceId)));
   let best: Candidate | null = null;
   let bestScore = -1;
   for (const c of cands) {
@@ -1756,24 +1773,26 @@ async function planWholeParty(
   };
   const preferred = args.resourceIds ?? [];
   // Grupo novo: ninguém dele ocupa nada ainda.
-  const view = await loadDayView(ctx, newResourceBook(bc.org._id), bc, reads, { startTime: args.startTime, preferred, partyKey: undefined });
+  const view = await loadDayView(ctx, newResourceBook(bc.org._id), bc, reads, { startTime: args.startTime, preferred, partyKey: undefined, all: true });
   const staff = originClass(args.origin) === "staff";
-  const find = (v: DayView) =>
+  const find = (v: DayView, basis: "core" | "block") =>
     candidatesOf(bc, v, {
       startTime: args.startTime,
       earliest: Number.NEGATIVE_INFINITY,
       latest: Number.POSITIVE_INFINITY,
-      basis: staff ? "core" : "block",
+      basis,
       maxPerStart: 1,
       variantKey: args.variantKey,
       preferred,
       partySize,
       onlyStart: args.startTime,
     })[0];
-  const found = find(view) ?? (staff ? find({ ...view, day: occupancyOnly(view.day) }) : undefined);
+  // Primeiro o MESMO critério da busca (com a folga): o lugar marcado é o oferecido. Só a equipe aceita aviso de folga ou de expediente.
+  const anytime = { ...view, day: occupancyOnly(view.day) };
+  const found = find(view, "block") ?? (staff ? (find(view, "core") ?? find(anytime, "block") ?? find(anytime, "core")) : undefined);
   if (!found) return null;
   return {
-    split: found.splitMembers !== undefined,
+    split: found.separateRooms === true,
     members: (found.splitMembers as Id<"schedResources">[][] | undefined) ?? null,
     main: found.plan.map((x) => x.resourceId as Id<"schedResources">),
   };
@@ -1794,6 +1813,11 @@ export async function bookPartyCore(
   if (args.mode === "preview") fail("A prévia de marcação em grupo ainda não existe; use a prévia de cada pessoa.");
   const now = args.now ?? Date.now();
   const { companions, requireTogether, ...base } = args;
+  const separated = (): BookFailure => ({
+    ok: false,
+    violations: [blockOrAlways("CAPACITY_EXCEEDED", args.origin, "Não há mais sala para o grupo ficar junto nesse horário.")],
+    alternatives: [],
+  });
   // Sem chave, contato nem lead (só nomes), cada pedido é um grupo NOVO: chave única. Com um valor fixo, dois grupos no mesmo horário virariam um
   // só (dividiriam a sala, seriam aprovados e venceriam juntos).
   const partyKey = args.idempotencyKey
@@ -1803,9 +1827,7 @@ export async function bookPartyCore(
   const perGuest = companions.some((c) => c.resourceIds !== undefined);
   const repeated = args.idempotencyKey ? await partyAlreadyBooked(ctx, args.organizationId, partyKey) : false;
   const planned = perGuest || repeated ? null : await planWholeParty(ctx, args, companions.length + 1);
-  if (planned?.split && requireTogether) {
-    return { ok: false, violations: [blockOrAlways("CAPACITY_EXCEEDED", args.origin, "Não há mais sala para o grupo ficar junto nesse horário.")], alternatives: [] };
-  }
+  if (planned?.split && requireTogether) return separated();
   // Recurso FIXADO por quem marca (`allowResourceFallback: false`): o plano do grupo só vale se a pessoa principal ficar com ele.
   const pinned = args.allowResourceFallback === false ? (args.resourceIds ?? []) : [];
   const whole = planned && pinned.every((id) => planned.main.includes(id)) ? planned : null;
@@ -1862,6 +1884,17 @@ export async function bookPartyCore(
       for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
       return placed.kind === "failed" ? placed.failure : { ok: false, violations: [], alternatives: [] };
     }
+  }
+  // Confere o RESULTADO, não o plano: sem plano (opção desligada no meio) ou com recurso fixado, o caminho de sempre ainda separaria.
+  const roomsOf = (x: Extract<Placed, { kind: "placed" }>) =>
+    x.appointment.resources
+      .filter((r) => x.bc.service.requirements.some((q) => q.role === r.role && q.kind === "room"))
+      .map((r) => `${r.role}:${r.resourceId}`)
+      .sort()
+      .join("|");
+  if (requireTogether && placedList.some((x) => roomsOf(x) !== roomsOf(placedList[0]))) {
+    for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
+    return separated();
   }
   for (const [i, placed] of placedList.entries()) {
     // O aviso de pendência do grupo sai UMA vez, pela pessoa principal (a primeira), com o tamanho do grupo.

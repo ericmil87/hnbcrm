@@ -131,7 +131,7 @@ export type Slot = Infer<typeof slotValidator>;
  * `resourceIds` ficam (opacos; a oferta precisa deles).
  */
 export function toSlot(
-  c: { startTime: number; endTime: number; plan: ReadonlyArray<{ resourceId: string }>; score?: number; reasons?: string[]; reasonCodes?: readonly string[]; splitMembers?: ReadonlyArray<readonly string[]> },
+  c: { startTime: number; endTime: number; plan: ReadonlyArray<{ resourceId: string }>; score?: number; reasons?: string[]; reasonCodes?: readonly string[]; splitMembers?: ReadonlyArray<readonly string[]>; separateRooms?: boolean },
   o: { now: number; tz: string; resourceNames: ReadonlyMap<string, string>; reveal: boolean; party?: boolean }
 ): Slot {
   return {
@@ -144,7 +144,7 @@ export function toSlot(
     score: o.reveal ? (c.score ?? 0) : 0,
     reasons: o.reveal ? [...(c.reasons ?? [])] : [],
     reasonCodes: o.reveal ? [...(c.reasonCodes ?? [])] : [],
-    ...(o.party ? { partyPlacement: c.splitMembers ? ("split" as const) : ("together" as const) } : {}),
+    ...(o.party ? { partyPlacement: c.separateRooms ? ("split" as const) : ("together" as const) } : {}),
   };
 }
 

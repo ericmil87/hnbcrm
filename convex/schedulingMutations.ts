@@ -671,7 +671,7 @@ export const internalReassignResources = internalMutation({
  * com ator explícito e origem `api`. Idempotência por grupo (`idempotencyKey` vira `…#0`, `…#1`, … na porta).
  */
 export const internalBookParty = internalMutation({
-  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV), fromAppointmentId: fromAppointmentArg },
+  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV), requireTogether: v.optional(v.boolean()), fromAppointmentId: fromAppointmentArg },
   returns: v.object({
     ok: v.boolean(),
     appointmentIds: v.array(v.id("schedAppointments")),
@@ -680,7 +680,7 @@ export const internalBookParty = internalMutation({
     alternatives: v.array(alternativeV),
   }),
   handler: async (ctx, args) => {
-    const { actor: actorArg, companions, fromAppointmentId, ...rest } = args;
+    const { actor: actorArg, companions, requireTogether, fromAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
     await assertEntitiesInOrg(ctx, args.organizationId, {
       ...rest,
@@ -688,7 +688,7 @@ export const internalBookParty = internalMutation({
     });
     if (actor.type !== "system") await assertEntitiesInScope(ctx, actor.member, rest);
     const inherited = await inheritedConversationForActor(ctx, actor, { ...rest, fromAppointmentId });
-    const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, actor, now });
+    const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, requireTogether, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };
   },
