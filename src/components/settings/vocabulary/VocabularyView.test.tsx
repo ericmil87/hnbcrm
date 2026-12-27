@@ -1,6 +1,9 @@
-import { describe, expect, it, vi } from "vitest";
-import { render, screen, within } from "@testing-library/react";
+import { beforeAll, describe, expect, it, vi } from "vitest";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { cardCopy } from "@/components/cards/cardCopy";
+import { loadCatalogMessages } from "@/i18n";
+import { resolveLabels } from "../../../../convex/lib/orgLabels";
 import { VocabularyView, type VocabularyViewProps } from "./VocabularyView";
 
 function setup(props: Partial<VocabularyViewProps> = {}) {
@@ -22,6 +25,11 @@ async function typeInto(user: ReturnType<typeof userEvent.setup>, label: string,
 }
 
 describe("VocabularyView", () => {
+  // A primeira carga de um catálogo compila o .po inteiro: fora do prazo dos `waitFor`.
+  beforeAll(async () => {
+    await Promise.all([loadCatalogMessages("es"), loadCatalogMessages("en")]);
+  }, 60_000);
+
   it("começa no padrão do ramo, sem nada para salvar", () => {
     setup();
     expect(deal().getByRole("radio", { name: "Venda" })).toBeChecked();
@@ -98,6 +106,8 @@ describe("VocabularyView", () => {
     await user.click(deal().getByRole("radio", { name: "Outra palavra" }));
     await typeInto(user, "Uma só", "locação");
     await user.click(screen.getByRole("radio", { name: "Español" }));
+    // Os títulos de cartão chegam com o catálogo do idioma.
+    await waitFor(() => expect(preview()).toContain("Pacientes nuevos: 186"));
     expect(preview()).toContain("5 de 186 pacientes ya terminaron en locação");
     expect(preview()).toContain("Se cerraron 11 locações, 2 más que antes");
     expect(preview()).toContain("por terapeuta");
@@ -105,6 +115,24 @@ describe("VocabularyView", () => {
     expect(preview()).toContain("ya terminaron en tratamiento");
     await user.click(screen.getByRole("radio", { name: "English" }));
     expect(preview()).toContain("5 of 186 patients turned into treatments");
+  });
+
+  it("os títulos de cartão da prévia são os do próprio cartão, nos três idiomas", async () => {
+    const { user } = setup();
+    const titles = () => [cardCopy("new_leads", resolveLabels({ industry: "imobiliaria" })).title, "Vendas por corretor"];
+    for (const title of titles()) expect(preview()).toContain(title);
+    await user.click(screen.getByRole("radio", { name: "Español" }));
+    await waitFor(() => expect(preview()).toContain("Ventas por agente"));
+    await user.click(screen.getByRole("radio", { name: "English" }));
+    await waitFor(() => expect(preview()).toContain("Sales by agent"));
+    expect(preview()).toContain("New leads: 186");
+    // A tela volta ao idioma dela: o cartão em português continua em português.
+    expect(titles()[0]).toBe("Leads novos");
+  });
+
+  it("sem palavra própria nem ramo, o título fala em pessoa, como o cartão", () => {
+    setup({ industry: undefined });
+    expect(preview()).toContain("Vendas por pessoa");
   });
 
   it("mantém a edição quando o servidor recusa", async () => {

@@ -6,6 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { cardCopy } from "@/components/cards/cardCopy";
+import { loadCatalogMessages, readInLocale } from "@/i18n";
 import { LOCALE_LABEL } from "@/i18n/locale";
 import {
   dirtyKeys,
@@ -21,7 +23,7 @@ import {
   type LabelEdits,
   type WordFieldError,
 } from "@/lib/orgLabelsForm";
-import { previewSentences, type PreviewSentence } from "@/lib/orgLabelsPreview";
+import { previewSentences, previewWords, type PreviewSentence } from "@/lib/orgLabelsPreview";
 import { cn } from "@/lib/utils";
 import {
   LABEL_KEYS,
@@ -169,6 +171,31 @@ function Sentence({ sentence }: { sentence: PreviewSentence }) {
   );
 }
 
+/** Titles of two real cards in the language of the preview; `undefined` while its catalog loads. */
+function useCardTitles(preview: UiLocale, screen: UiLocale, labels: ResolvedLabels) {
+  const [catalogs, setCatalogs] = useState<Partial<Record<UiLocale, Record<string, string>>>>(() => ({}));
+  const ready = preview === screen || catalogs[preview] !== undefined;
+
+  useEffect(() => {
+    if (ready) return;
+    let alive = true;
+    // A download that fails only leaves the two card lines out of the preview.
+    loadCatalogMessages(preview).then(
+      (messages) => alive && setCatalogs((c) => ({ ...c, [preview]: messages })),
+      () => {},
+    );
+    return () => {
+      alive = false;
+    };
+  }, [preview, ready]);
+
+  if (!ready) return undefined;
+  return readInLocale(preview, catalogs[preview] ?? {}, () => ({
+    newLeads: cardCopy("new_leads", labels).title,
+    salesByMember: cardCopy("sales_by_member", labels).title,
+  }));
+}
+
 export interface VocabularyViewProps {
   /** What the account has stored (`settings.labels`). */
   saved: OrgLabels;
@@ -194,12 +221,13 @@ export function VocabularyView({ saved, industry, locale, saving, onSave, onDirt
   useEffect(() => onDirtyChange?.(dirty), [dirty, onDirtyChange]);
 
   const previewDefaults = resolveLabels({ industry, locale: previewLocale });
-  const previewLabels: ResolvedLabels = {
+  const previewLabels = previewWords({
     deal: draftOf("deal", edits, saved) ?? previewDefaults.deal,
     member: draftOf("member", edits, saved) ?? previewDefaults.member,
     contact: draftOf("contact", edits, saved) ?? previewDefaults.contact,
-  };
-  const sentences = previewSentences(previewLocale, previewLabels);
+  });
+  const cardTitles = useCardTitles(previewLocale, locale, previewLabels);
+  const sentences = previewSentences(previewLocale, previewLabels, cardTitles);
 
   const setDraft = (key: LabelKey, draft: DraftWord, own: boolean) => {
     setEdits((e) => ({ ...e, [key]: draft }));
