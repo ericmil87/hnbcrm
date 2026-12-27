@@ -1,7 +1,7 @@
 import { v } from "convex/values";
 import { cronsDisabled } from "./lib/cronGuard";
 import { query, internalMutation } from "./_generated/server";
-import { requireAuth } from "./lib/auth";
+import { canReadSubmissions } from "./lib/formAccess";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 
 // Save or update a partial submission (upsert by formId + sessionId)
@@ -175,7 +175,7 @@ export const getFormPartials = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) return [];
 
     if (args.status) {
       return await ctx.db
@@ -203,7 +203,9 @@ export const getPartialStats = query({
   },
   returns: v.any(),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    if (!(await canReadSubmissions(ctx, args))) {
+      return { total: 0, abandoned: 0, converted: 0, conversionRate: 0, avgCompletionPercent: 0 };
+    }
 
     const partials = await ctx.db
       .query("formPartials")
