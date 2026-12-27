@@ -1,17 +1,28 @@
-import { fireEvent, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { makeFunctionReference } from "convex/server";
 import { renderWithRouter } from "@/test/render";
 import type { Id } from "../../../convex/_generated/dataModel";
-import { WIDGET_IDS } from "../../../convex/lib/widgetCatalog";
-import { CARD_COPY } from "./cardCopy";
+import { resolveLabels } from "../../../convex/lib/orgLabels";
+import { WIDGET_CATALOG, WIDGET_IDS, type CardGroup } from "../../../convex/lib/widgetCatalog";
+import { cardCopy, cardGroupCopy } from "./cardCopy";
+import { CardDataProvider, CARD_DATA_STALE_MS, useCardData, useCardQuery, type CardQueryClient } from "./CardDataProvider";
 import { CardFrame } from "./CardFrame";
-import { CardGrid } from "./CardGrid";
-import type { CardProps } from "./registry";
+import { CardGrid, type CardGridProps } from "./CardGrid";
+import { loneMediumIndex } from "./layout";
+import { lazyCard, type CardProps } from "./registry";
+
+const page = {
+  organizationId: "org" as Id<"organizations">,
+  period: { from: "2026-12-01", to: "2026-12-07" },
+  filters: {},
+  canSeeTeam: true,
+} satisfies Partial<CardGridProps>;
 
 describe("CardFrame", () => {
   it("mostra conteúdo, avisos e o link da lista", () => {
     renderWithRouter(
-      <CardFrame title="Leads novos" definition="Leads criados no período." truncated measuredSince={Date.UTC(2026, 10, 13, 12)} listHref="/app/funil">
+      <CardFrame title="Leads novos" definition="Leads criados no período." truncated measuredSince="2026-11-13" listHref="/app/funil">
         186
       </CardFrame>
     );
@@ -28,33 +39,48 @@ describe("CardFrame", () => {
     expect(screen.getByText("Leads criados no período.")).toBeInTheDocument();
   });
 
-  it.each([
-    ["empty", "Sem movimento neste período. Tente um período maior."],
-    ["forbidden", "Você não tem permissão para ver este número."],
-  ] as const)("estado %s esconde o conteúdo", (status, text) => {
+  it("no vazio mantém os avisos, sem o link", () => {
     renderWithRouter(
-      <CardFrame title="Vendas" definition="x" status={status}>
+      <CardFrame title="Vendas" definition="x" status="empty" truncated measuredSince="2026-11-13" listHref="/app/funil">
         11
       </CardFrame>
     );
-    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText("Sem movimento neste período. Tente um período maior.")).toBeInTheDocument();
+    expect(screen.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
+    expect(screen.getByText(/limite de leitura/)).toBeInTheDocument();
+    expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByText("11")).not.toBeInTheDocument();
   });
 
-  it("carregando marca a moldura como ocupada", () => {
-    renderWithRouter(<CardFrame title="Vendas" definition="x" status="loading" />);
-    expect(screen.getByRole("region", { name: "Vendas" })).toHaveAttribute("aria-busy", "true");
+  it("sem permissão esconde o conteúdo; erro oferece tentar de novo; carregando marca ocupado", () => {
+    const onRetry = vi.fn();
+    renderWithRouter(
+      <>
+        <CardFrame title="A" definition="x" status="forbidden">11</CardFrame>
+        <CardFrame title="B" definition="x" status="error" onRetry={onRetry} />
+        <CardFrame title="C" definition="x" status="loading" />
+      </>
+    );
+    expect(screen.getByText("Você não tem permissão para ver este número.")).toBeInTheDocument();
+    expect(screen.queryByText("11")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Tentar de novo" }));
+    expect(onRetry).toHaveBeenCalledOnce();
+    expect(screen.getByRole("region", { name: "C" })).toHaveAttribute("aria-busy", "true");
   });
 });
 
 describe("CardGrid", () => {
+  const Ok = ({ widgetId, size }: CardProps) => (
+    <p>
+      {widgetId} {size}
+    </p>
+  );
+
   it("pula cartão sem componente ou desconhecido e corrige tamanho não permitido", () => {
     const { container } = renderWithRouter(
       <CardGrid
-        organizationId={"org" as Id<"organizations">}
-        period={{ from: "2026-12-01", to: "2026-12-07" }}
-        filters={{}}
-        components={{ response_time: ({ size }: CardProps) => <p>cartão {size}</p> }}
+        {...page}
+        components={{ response_time: Ok }}
         items={[
           { widgetId: "response_time", size: "G" },
           { widgetId: "new_leads", size: "P" },
@@ -62,16 +88,181 @@ describe("CardGrid", () => {
         ]}
       />
     );
-    expect(screen.getByText("cartão P")).toBeInTheDocument();
+    expect(screen.getByText("response_time P")).toBeInTheDocument();
     expect(container.querySelectorAll("[data-size]")).toHaveLength(1);
+  });
+
+  it("sem acesso de equipe nem monta o cartão de equipe ou dividido por pessoa", () => {
+    const mounted = vi.fn(Ok);
+    renderWithRouter(
+      <CardGrid
+        {...page}
+        canSeeTeam={false}
+        components={{ team_now: mounted, custom_card: mounted, new_leads: mounted }}
+        items={[
+          { widgetId: "team_now", size: "G" },
+          { widgetId: "custom_card", size: "M", config: { metric: "sales", splitBy: "member", view: "bars", period: "page" } },
+          { widgetId: "new_leads", size: "P" },
+        ]}
+      />
+    );
+    expect(screen.getByText("new_leads P")).toBeInTheDocument();
+    expect(screen.queryByText(/team_now|custom_card/)).not.toBeInTheDocument();
+    expect(mounted.mock.calls.every(([props]) => props.widgetId === "new_leads")).toBe(true);
+  });
+
+  it("um cartão que quebra (render ou lazy) não derruba os outros e pode tentar de novo", async () => {
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    let broken = true;
+    const Flaky = () => {
+      if (broken) throw new Error("boom");
+      return <p>voltou</p>;
+    };
+    const load = vi
+      .fn<() => Promise<{ default: typeof Ok }>>()
+      .mockRejectedValueOnce(new Error("chunk"))
+      .mockResolvedValue({ default: Ok });
+    renderWithRouter(
+      <CardGrid
+        {...page}
+        components={{ sales: Flaky, new_leads: Ok, funnel_now: lazyCard(load) }}
+        items={[
+          { widgetId: "sales", size: "P" },
+          { widgetId: "new_leads", size: "P" },
+          { widgetId: "funnel_now", size: "M" },
+        ]}
+      />
+    );
+    await waitFor(() => expect(screen.getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(2));
+    expect(screen.getByText("new_leads P")).toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Vendas no período" })).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(1);
+    broken = false;
+    screen.getAllByRole("button", { name: "Tentar de novo" }).forEach((button) => fireEvent.click(button));
+    expect(await screen.findByText("voltou")).toBeInTheDocument();
+    expect(await screen.findByText("funnel_now M")).toBeInTheDocument();
+    expect(load).toHaveBeenCalledTimes(2);
+    silence.mockRestore();
+  });
+
+  it("2 colunas no celular; o M sozinho na última linha ocupa a linha", () => {
+    expect(loneMediumIndex(["G", "P", "P", "M", "M"])).toBe(4);
+    expect(loneMediumIndex(["P", "P", "M"])).toBeNull();
+    expect(loneMediumIndex(["M", "P"])).toBeNull();
+    expect(loneMediumIndex([])).toBeNull();
+    const { container } = renderWithRouter(
+      <CardGrid {...page} components={{ funnel_now: Ok, new_leads: Ok }} items={[{ widgetId: "new_leads", size: "P" }, { widgetId: "funnel_now", size: "M" }, { widgetId: "funnel_now", size: "M" }]} />
+    );
+    const cells = container.querySelectorAll("[data-size]");
+    expect(cells[0].parentElement).toHaveClass("grid-cols-2");
+    expect(cells[2]).toHaveClass("col-span-2", "lg:col-span-4");
+    expect(cells[1]).not.toHaveClass("lg:col-span-4");
+  });
+});
+
+describe("leitura compartilhada", () => {
+  const ref = makeFunctionReference<"query", { organizationId: string; now: number }, number>("team:getTeamSnapshot");
+
+  function Reader({ name }: { name: string }) {
+    const { now } = useCardData();
+    const result = useCardQuery(ref, { organizationId: "org", now });
+    return (
+      <div>
+        <p>
+          {name}: {result.status} {result.data ?? ""}
+        </p>
+        {result.status === "error" && <button onClick={result.retry}>retry {name}</button>}
+      </div>
+    );
+  }
+  function Toolbar() {
+    const { refresh, updatedAt } = useCardData();
+    return <button onClick={refresh}>{updatedAt === null ? "sem leitura" : "atualizar"}</button>;
+  }
+  const setup = (query: ReturnType<typeof vi.fn>) =>
+    renderWithRouter(
+      <CardDataProvider client={{ query } as unknown as CardQueryClient}>
+        <Toolbar />
+        <Reader name="a" />
+        <Reader name="b" />
+      </CardDataProvider>
+    );
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("dois cartões, uma leitura; refresh relê uma vez", async () => {
+    const query = vi.fn().mockResolvedValueOnce(1).mockResolvedValue(2);
+    setup(query);
+    expect(await screen.findByText("a: ready 1")).toBeInTheDocument();
+    expect(screen.getByText("b: ready 1")).toBeInTheDocument();
+    expect(query).toHaveBeenCalledTimes(1);
+    expect(query.mock.calls[0][1].now % 60_000).toBe(0);
+    fireEvent.click(screen.getByRole("button", { name: "atualizar" }));
+    expect(await screen.findByText("b: ready 2")).toBeInTheDocument();
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("erro vira status error e tentar de novo relê para os dois", async () => {
+    const query = vi.fn().mockRejectedValueOnce(new Error("x")).mockResolvedValue(3);
+    setup(query);
+    expect(await screen.findByText("a: error")).toBeInTheDocument();
+    expect(screen.getByText("b: error")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "retry a" }));
+    expect(await screen.findByText("a: ready 3")).toBeInTheDocument();
+    expect(await screen.findByText("b: ready 3")).toBeInTheDocument();
+    expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("relê ao voltar para a aba só depois de 15 min", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    const query = vi.fn().mockResolvedValue(1);
+    setup(query);
+    await screen.findByText("a: ready 1");
+    const comeBack = () => act(async () => void document.dispatchEvent(new Event("visibilitychange")));
+    vi.setSystemTime(Date.now() + CARD_DATA_STALE_MS - 1000);
+    await comeBack();
+    expect(query).toHaveBeenCalledTimes(1);
+    vi.setSystemTime(Date.now() + 2000);
+    await comeBack();
+    expect(query).toHaveBeenCalledTimes(2);
   });
 });
 
 describe("textos dos cartões", () => {
-  it("todo cartão do catálogo tem título, pergunta e definição", () => {
-    for (const id of WIDGET_IDS) {
-      const copy = CARD_COPY[id];
-      expect(copy.title && copy.question && copy.definition, id).toBeTruthy();
+  const general = resolveLabels({});
+  const clinic = resolveLabels({ industry: "saude" });
+  const realEstate = resolveLabels({ industry: "imobiliaria" });
+  const all = (labels: typeof general) =>
+    WIDGET_IDS.map((id) => ({ id, text: Object.values(cardCopy(id, labels)).join(" | ") }));
+
+  it("todo cartão tem título, pergunta e definição, sem sobra de variável", () => {
+    for (const { id, text } of all(general)) {
+      expect(text, id).not.toMatch(/undefined|\{|\$/);
+      expect(text.split(" | ").every(Boolean), id).toBe(true);
     }
+  });
+
+  it("sem ramo nem rótulo, o texto geral", () => {
+    expect(cardCopy("new_leads", general).title).toBe("Leads novos");
+    expect(cardCopy("sales", general).question).toBe("Quantas vendas fechamos?");
+    expect(cardCopy("sales_by_member", general).title).toBe("Vendas por pessoa");
+  });
+
+  it("dois ramos falam as próprias palavras", () => {
+    expect(cardCopy("new_leads", clinic).title).toBe("Pacientes novos");
+    expect(cardCopy("sales", clinic).question).toBe("Quantos tratamentos fechamos?");
+    expect(cardCopy("sales_by_member", clinic).title).toBe("Tratamentos por terapeuta");
+    expect(cardCopy("sales_by_member", realEstate).title).toBe("Vendas por corretor");
+    for (const { id, text } of all(clinic)) expect(text, id).not.toMatch(/\bleads?\b|\bvendas?\b/i);
+    const groups: CardGroup[] = WIDGET_IDS.map((id) => WIDGET_CATALOG[id].group);
+    for (const group of groups) expect(cardGroupCopy(group, clinic)).not.toMatch(/\bleads?\b/i);
+  });
+
+  it("palavra feminina da conta concorda", () => {
+    const own = resolveLabels({ labels: { contact: { one: "aluna", many: "alunas", gender: "f" } } });
+    expect(cardCopy("new_leads", own).title).toBe("Alunas novas");
+    expect(cardCopy("loss_reasons", own).definition).toBe("Motivo escolhido ao marcar a aluna como perdida.");
   });
 });

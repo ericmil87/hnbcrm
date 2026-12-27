@@ -1,3 +1,4 @@
+import { t } from "@lingui/core/macro";
 import { ArrowDown, ArrowUp, Minus } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -22,6 +23,8 @@ export interface StatNumberProps {
 /** Número grande com variação rotulada. */
 export function StatNumber({ value, label, delta, goodDirection, comparison }: StatNumberProps) {
   const Icon = delta?.direction === "up" ? ArrowUp : delta?.direction === "down" ? ArrowDown : Minus;
+  // A seta é desenho: quem ouve a tela precisa da palavra.
+  const spoken = delta?.direction === "up" ? t`subiu` : delta?.direction === "down" ? t`caiu` : t`igual`;
   const tone =
     !delta || !goodDirection || delta.direction === "flat"
       ? "text-text-secondary"
@@ -37,6 +40,7 @@ export function StatNumber({ value, label, delta, goodDirection, comparison }: S
           {delta && (
             <span className={cn("inline-flex items-center gap-0.5 font-semibold", tone)}>
               <Icon size={12} aria-hidden="true" />
+              <span className="sr-only">{spoken}</span>
               {delta.text}
             </span>
           )}
