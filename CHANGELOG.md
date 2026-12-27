@@ -4,6 +4,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Segurança
+
+- **Respostas parciais de formulário só para a empresa dona.** O servidor passa a conferir se o formulário é da empresa de quem está consultando antes de mostrar respostas parciais e a taxa de conversão. Antes, um usuário de outra empresa que tivesse o identificador interno do formulário conseguia lê-las. Com a carteira por responsável ligada, o corretor restrito também deixa de ver as respostas parciais, como já acontecia com as completas.
+
 ### Cobrança
 
 - **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
