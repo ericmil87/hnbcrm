@@ -451,6 +451,7 @@ export const internalProcessSubmission = internalMutation({
       teamMemberId: form.createdBy,
       // Formulário público é entrada de sistema: a carteira de quem criou o formulário não barra o lead.
       systemIngest: true,
+      assignmentVia: "form",
     });
 
     // T07: UTM/click ids capturados → leads.attribution (primeiro toque).

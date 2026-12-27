@@ -222,6 +222,7 @@ import {
 } from "./lib/aiSpend";
 import { lastMessagePatchForId } from "./lib/conversationListFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assignLeadCore } from "./lib/leadAssign";
 import { maybeScheduleAiReplyRelay, maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { scheduleMessageTranslation } from "./lib/translationOps";
 import { editedDraftNeedsTranslation } from "./lib/translationGate";
@@ -7353,11 +7354,20 @@ export async function returnToAiCore(
 
   // Lead volta para o atendente (condição nº 6 da elegibilidade).
   // handoffState limpo encerra o episódio.
-  await ctx.db.patch(lead._id, {
-    assignedTo: agent._id,
-    handoffState: undefined,
-    lastActivityAt: now,
-    updatedAt: now,
+  const returnAudit = {
+    description: `Devolveu a conversa e o lead '${lead.title}' para a IA`,
+    metadata: { returnedToAi: true, hasInstruction: !!instruction, ...(args.via ? { via: args.via } : {}) },
+  };
+  const { changed } = await assignLeadCore(ctx, {
+    lead,
+    toMemberId: agent._id,
+    actor: member,
+    via: "return_to_ai",
+    notify: "none",
+    extraPatch: { handoffState: undefined, lastActivityAt: now },
+    audit: returnAudit,
+    activity: "caller", // "devolveu a conversa para a IA", abaixo
+    now,
   });
 
   // Repasse pendente do lead → cancelado (o humano decidiu devolver à IA).
@@ -7392,27 +7402,21 @@ export async function returnToAiCore(
     await maybeScheduleHandoffCardsUpdate(ctx, pendingHandoff._id, args.via === "telegram" ? member._id : undefined);
   }
 
-  await ctx.db.insert("auditLogs", {
-    organizationId: conversation.organizationId,
-    entityType: "lead",
-    entityId: lead._id,
-    action: "assign",
-    actorId: member._id,
-    actorType: "human",
-    changes: {
-      before: { assignedTo: lead.assignedTo },
-      after: { assignedTo: agent?._id },
-    },
-    metadata: {
-      title: lead.title,
-      returnedToAi: true,
-      hasInstruction: !!instruction,
-      ...(args.via ? { via: args.via } : {}),
-    },
-    description: `Devolveu a conversa e o lead '${lead.title}' para a IA`,
-    severity: "medium",
-    createdAt: now,
-  });
+  // Lead que já era do atendente (só estava pausado): não houve atribuição, mas a devolução continua auditada.
+  if (!changed) {
+    await ctx.db.insert("auditLogs", {
+      organizationId: conversation.organizationId,
+      entityType: "lead",
+      entityId: lead._id,
+      action: "update",
+      actorId: member._id,
+      actorType: "human",
+      metadata: { title: lead.title, ...returnAudit.metadata },
+      description: returnAudit.description,
+      severity: "medium",
+      createdAt: now,
+    });
+  }
   await ctx.db.insert("activities", {
     organizationId: conversation.organizationId,
     leadId: lead._id,
@@ -7498,11 +7502,23 @@ export const internalQueueInstructedTurn = internalMutation({
       aiResumedAt: now,
       updatedAt: now,
     });
-    await ctx.db.patch(lead._id, {
-      assignedTo: agent._id,
-      handoffState: undefined,
-      lastActivityAt: now,
-      updatedAt: now,
+    const actor = await ctx.db.get(args.instructedBy);
+    await assignLeadCore(ctx, {
+      lead,
+      toMemberId: agent._id,
+      actor,
+      via: "return_to_ai",
+      notify: "none",
+      extraPatch: { handoffState: undefined, lastActivityAt: now },
+      audit: {
+        description: `Devolveu a conversa e o lead '${lead.title}' para a IA`,
+        metadata: { returnedToAi: true, hasInstruction: true, ...(args.requestedVia ? { via: args.requestedVia } : {}) },
+      },
+      activity: {
+        content: `${actor?.name ?? "A equipe"} devolveu a conversa para a IA com instrução`,
+        metadata: { conversationId: conversation._id },
+      },
+      now,
     });
     await queueInstructedAiTurn(ctx, {
       conversation,

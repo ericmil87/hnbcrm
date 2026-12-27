@@ -19,7 +19,7 @@ import { acceptHandoffCore, rejectHandoffWithInstructionCore } from "../handoffs
 import { acceptAiDraftCore, discardAiDraftCore, requestAiDraftCore, returnToAiCore } from "../attendant";
 import { assumeConversationCore, internalSendMessageCore } from "../conversations";
 import { applyTaskCompletion, reopenTaskCore, snoozeTaskCore } from "./taskOps";
-import { requireAccountWithEmail } from "./auth";
+import { isMembershipRevoked, requireAccountWithEmail } from "./auth";
 import { canStartReconnect } from "./channelReconnectCore";
 import { safeTimezone } from "./promptDateTime";
 import { discardDraftFile, discardPromptDraft, type DraftAttachment, type PendingPrompt } from "./telegramDrafts";
@@ -33,6 +33,7 @@ import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./telegramM
 import { COPY } from "./telegramCore";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPendingActions";
 import { moveLeadToStageCore } from "./leadStageMove";
+import { assignLeadCore } from "./leadAssign";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
 import { ownsChannel, type MemberScope } from "./memberScope";
@@ -1491,10 +1492,24 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
     const leadId = typeof before.leadId === "string" ? ctx.db.normalizeId("leads", before.leadId) : null;
     const lead = leadId ? await ctx.db.get(leadId) : null;
     if (lead && lead.organizationId === actor.org._id) {
-      await ctx.db.patch(lead._id, {
-        assignedTo: (typeof before.leadAssignedTo === "string" ? before.leadAssignedTo : undefined) as Id<"teamMembers"> | undefined,
-        handoffState: (before.leadHandoffState ?? undefined) as Doc<"leads">["handoffState"],
-        updatedAt: now,
+      // Quem era o responsável pode ter saído da equipe desde então: não recebe atribuição nova, o lead volta sem dono.
+      const previousId = typeof before.leadAssignedTo === "string" ? ctx.db.normalizeId("teamMembers", before.leadAssignedTo) : null;
+      const previous = previousId ? await ctx.db.get(previousId) : null;
+      const toMemberId =
+        previous && (previous._id === lead.assignedTo || !isMembershipRevoked(previous)) ? previous._id : undefined;
+      await assignLeadCore(ctx, {
+        lead,
+        toMemberId,
+        actor: actor.member,
+        via: "undo",
+        notify: "none",
+        extraPatch: {
+          handoffState: (before.leadHandoffState ?? undefined) as Doc<"leads">["handoffState"],
+          lastActivityAt: lead.lastActivityAt, // desfazer não é atividade nova do lead
+        },
+        audit: { metadata: { via: "telegram_auto", undo: true } },
+        activity: { metadata: { via: "telegram_auto", undo: true } },
+        now,
       });
     }
   };

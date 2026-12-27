@@ -1257,6 +1257,62 @@ describe("Desfazer não pisa em mudança posterior (review #6)", () => {
     expect(audit).toBeDefined();
   });
 
+  // Porta única de atribuição (`lib/leadAssign.ts`): o Desfazer devolve o lead com evento e rastro.
+  async function acceptThenUndo(s: Seed, messageId: number, between?: () => Promise<unknown>) {
+    await t.run((ctx) =>
+      ctx.db.insert("webhooks", {
+        organizationId: s.organizationId, name: "Atribuição", url: "https://example.test/hook", events: ["lead.assigned"],
+        secret: "segredo", isActive: true, createdAt: Date.now(),
+      }),
+    );
+    await pendingHandoff(s);
+    const { steps } = await autoRun(s, "acceptHandoff", {});
+    expect(steps.map((st) => st.kind)).toEqual(["accept_handoff"]);
+    await between?.();
+    const stamp = (await t.run((ctx) => ctx.db.get(s.leadId)))!.lastActivityAt;
+    await undoRecord(s, messageId, steps);
+    await tap(messageId, `un:${s.conversationId}`);
+    return await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(s.leadId))!;
+      expect(lead.lastActivityAt).toBe(stamp); // desfazer não é atividade nova
+      return {
+        lead,
+        undone: (await ctx.db.system.query("_scheduled_functions").collect())
+          .filter((j) => j.name.includes("internalEnqueueEvent"))
+          .map((j) => (j.args[0] as any).payload)
+          .filter((p) => p.via === "undo"),
+        audits: (await ctx.db.query("auditLogs").collect()).filter((x) => x.action === "assign" && (x.metadata as any)?.undo === true),
+        activities: (await ctx.db.query("activities").collect()).filter((x) => (x.metadata as any)?.undo === true),
+      };
+    });
+  }
+
+  test("Desfazer do aceite devolve o lead ao dono anterior: um lead.assigned (undo) e uma auditoria", async () => {
+    const s = await seed();
+    const r = await acceptThenUndo(s, 813);
+    expect(r.lead.assignedTo).toBe(s.agentId);
+    expect(r.undone).toEqual([{ leadId: s.leadId, oldAssignedTo: s.adminId, newAssignedTo: s.agentId, via: "undo" }]);
+    expect(r.audits).toHaveLength(1);
+    expect(r.activities).toHaveLength(1);
+  });
+
+  test("Desfazer com o mesmo responsável restaura o handoffState sem evento nem auditoria", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: s.adminId }));
+    const r = await acceptThenUndo(s, 814);
+    expect(r.lead.assignedTo).toBe(s.adminId);
+    expect(r.lead.handoffState).toBeUndefined();
+    expect(r.undone).toEqual([]);
+    expect(r.audits).toEqual([]);
+  });
+
+  test("Desfazer quando o dono anterior saiu da equipe: o lead volta sem responsável, sem travar o resto", async () => {
+    const s = await seed();
+    const r = await acceptThenUndo(s, 815, () => t.run((ctx) => ctx.db.patch(s.agentId, { removedAt: Date.now() })));
+    expect(r.lead.assignedTo).toBeUndefined();
+    expect(r.undone).toHaveLength(1);
+  });
+
   test("tarefa concluída de novo na mão depois do passo: não reabre", async () => {
     const s = await seed();
     const taskId = await t.run((ctx) =>

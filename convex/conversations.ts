@@ -125,6 +125,7 @@ import {
 } from "./lib/inboxLimits";
 import { unreadFields, inboxUnreadTimeIndexEnabled } from "./lib/unreadFields";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assignLeadCore } from "./lib/leadAssign";
 import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
 import { normalizeCampaignPhone } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
@@ -4715,27 +4716,16 @@ export async function assumeConversationCore(
   );
 
   const lead = await getLeadRef(ctx.db, conversation.leadId);
-  if (lead && lead.assignedTo !== member._id) {
-    await ctx.db.patch(lead._id, {
-      assignedTo: member._id,
-      lastActivityAt: now,
-      updatedAt: now,
-    });
-    await ctx.db.insert("auditLogs", {
-      organizationId: conversation.organizationId,
-      entityType: "lead",
-      entityId: lead._id,
-      action: "assign",
-      actorId: member._id,
-      actorType: "human",
-      changes: {
-        before: { assignedTo: lead.assignedTo },
-        after: { assignedTo: member._id },
-      },
-      metadata: { title: lead.title, assumedConversation: true },
-      description: `Assumiu a conversa e o lead '${lead.title}'`,
-      severity: "medium",
-      createdAt: now,
+  if (lead) {
+    await assignLeadCore(ctx, {
+      lead,
+      toMemberId: member._id,
+      actor: member,
+      via: "assume",
+      notify: "none",
+      audit: { description: `Assumiu a conversa e o lead '${lead.title}'`, metadata: { assumedConversation: true } },
+      activity: "caller", // logo abaixo: "assumiu a conversa" sai mesmo quando o lead já era dele
+      now,
     });
   }
 

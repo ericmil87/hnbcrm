@@ -21,6 +21,7 @@ import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib
 import { decodeSyncCursor, pageHandoffsByChange } from "./lib/syncUpdated";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assignLeadCore } from "./lib/leadAssign";
 import { maybeScheduleHandoffCardsUpdate } from "./lib/telegramRelay";
 import { assertAiAllowedForLead } from "./lib/contactRelationGuard";
 import { bumpHandoffCreated } from "./lib/metricsHooks";
@@ -418,20 +419,29 @@ export async function acceptHandoffCore(
 
   const lead = await getLeadRef(ctx.db, handoff.leadId);
   if (lead) {
-    await ctx.db.patch(lead._id, {
-      assignedTo: member._id,
-      handoffState: {
-        status: "completed",
-        fromMemberId: handoff.fromMemberId,
-        toMemberId: member._id,
-        reason: handoff.reason,
-        summary: handoff.summary,
-        suggestedActions: handoff.suggestedActions,
-        requestedAt: handoff.createdAt,
-        completedAt: now,
+    await assignLeadCore(ctx, {
+      lead,
+      toMemberId: member._id,
+      actor: member,
+      via: args.via === "reply_app" || args.via === "reply_device" ? "handoff_reply" : "handoff",
+      notify: "none",
+      extraPatch: {
+        handoffState: {
+          status: "completed",
+          fromMemberId: handoff.fromMemberId,
+          toMemberId: member._id,
+          reason: handoff.reason,
+          summary: handoff.summary,
+          suggestedActions: handoff.suggestedActions,
+          requestedAt: handoff.createdAt,
+          completedAt: now,
+        },
+        lastActivityAt: now,
       },
-      lastActivityAt: now,
-      updatedAt: now,
+      handoffId: handoff._id,
+      audit: { metadata: { ...(args.via ? { via: args.via } : {}), ...(args.op ? { op: args.op } : {}) } },
+      activity: "caller", // "Repasse aceito por…", abaixo
+      now,
     });
   }
 

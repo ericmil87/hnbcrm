@@ -65,6 +65,7 @@ import { formatPhoneForDisplay } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { leadCreationStagePatch } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
+import { recordInitialAssignment } from "./lib/leadAssign";
 import { decryptSecret } from "./lib/secretCrypto";
 import { assertPairNotIgnored } from "./lib/ignoredChatsGate";
 import {
@@ -1303,6 +1304,7 @@ async function startConversationCore(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId, at: now });
+      await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo: member._id, actorMemberId: member._id, via: "start", now });
       lead = (await ctx.db.get(leadId))!;
       createdLead = true;
       await ctx.db.insert("auditLogs", {
