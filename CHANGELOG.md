@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Não lançado]
+## [Unreleased]
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
@@ -23,6 +23,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Aprovar sem comprovante pede confirmação.** A fila de pendências e o painel do horário mostram se o comprovante foi recebido, não foi recebido ou chegou depois do prazo. Neste último caso nada é remarcado sozinho: a tela pede para responder ao cliente e marcar de novo.
 - **Cliente da casa.** Quem já foi atendido não paga sinal: conta um atendimento concluído ou a marca **Cliente da casa** na ficha do contato. Se você ligar **Aceitar a palavra do cliente**, a IA pergunta se a pessoa já veio e marca sozinha quem disser que sim.
 - **Lembrete opcional ao cliente** antes do fim do prazo, para quem já ligou o aviso automático ao cliente.
+
+### Cobrança
+
+- **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
 
 ## [0.100.0] - 2026-12-25
 
