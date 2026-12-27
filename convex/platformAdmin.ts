@@ -54,7 +54,8 @@ import {
   PROVIDER_CANCEL_ORG_REASON,
 } from "./lib/vipAccount";
 import { maskDigitRuns } from "./lib/telegramFormat";
-import { platformSnapshotValidator } from "./schemaPlatform";
+import { catalogReleaseOf } from "./lib/catalogRelease";
+import { moduleReleaseModeValidator, moduleReleaseStateValidator, platformSnapshotValidator } from "./schemaPlatform";
 import { FEATURES } from "./lib/platformFeatureCatalog";
 
 /** Teto de itens por página das listas (cada linha faz leituras extras por índice). */
@@ -518,6 +519,13 @@ export const getOrganization = query({
         wizardVersion: v.union(v.null(), v.number()),
         industry: v.union(v.null(), v.string()),
       }),
+      /** Liberação do catálogo: exceção da org, modo global e se ela pode LIGAR o módulo (`lib/catalogRelease.ts`). */
+      catalogRelease: v.object({
+        state: moduleReleaseStateValidator,
+        moduleEnabled: v.boolean(),
+        canEnable: v.boolean(),
+        mode: moduleReleaseModeValidator,
+      }),
     }),
   ),
   handler: async (ctx, args) => {
@@ -646,6 +654,7 @@ export const getOrganization = query({
         wizardVersion: org.onboardingMeta?.wizardVersion ?? null,
         industry: org.onboardingMeta?.industry ?? null,
       },
+      catalogRelease: await catalogReleaseOf(ctx, org),
     };
   },
 });

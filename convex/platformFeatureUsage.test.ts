@@ -129,7 +129,7 @@ function baseFacts(over: Partial<OrgFeatureFacts> = {}): OrgFeatureFacts {
   const none = counted(0, LIGHT_CAP);
   return {
     aiActive: false, attendantActive: false, visionOn: false, voiceReplyOn: false, groupAgentOn: false,
-    modules: { scheduling: false, translation: false, memberScope: false, units: false, departments: false, attribution: false, central: false },
+    modules: { scheduling: false, translation: false, memberScope: false, units: false, departments: false, attribution: false, central: false, catalog: false },
     whatsappConnected: none, whatsappBridgeConnected: none, whatsappMetaConnected: none, instagramConnected: none, messengerConnected: none,
     attendants: { total: 0, autopilot: 0, suggest: 0, classify: 0 },
     humans: counted(1, LIGHT_CAP),
@@ -182,7 +182,7 @@ describe("regras de 'em uso' (avaliador puro)", () => {
     expect(inUse(baseFacts({ monitoredGroups: YES, activeGroupPosts: YES }))).toEqual(new Set(["whatsapp_groups", "group_posts"]));
   });
   test("agenda: módulo, agendamentos, IA marcando (config) e IA marcou (dado)", () => {
-    const m = { scheduling: true, translation: false, memberScope: false, units: false, departments: false, attribution: false, central: false };
+    const m = { scheduling: true, translation: false, memberScope: false, units: false, departments: false, attribution: false, central: false, catalog: false };
     expect(inUse(baseFacts({ modules: m }))).toEqual(new Set(["agenda_module"]));
     const att = { total: 1, autopilot: 0, suggest: 1, classify: 0 };
     expect(inUse(baseFacts({ modules: m, attendantActive: true }))).toEqual(new Set(["agenda_module"])); // IA aceita, mas sem atendente
@@ -203,8 +203,8 @@ describe("regras de 'em uso' (avaliador puro)", () => {
     expect(inUse(baseFacts({ apiKeysActive: one }))).toEqual(new Set(["api_keys"])); // chave nunca usada
   });
   test("módulos e equipe (mais de 1 pessoa)", () => {
-    const m = { scheduling: false, translation: true, memberScope: true, units: true, departments: true, attribution: true, central: true };
-    expect(inUse(baseFacts({ modules: m }))).toEqual(new Set(["translation", "member_scope", "units", "departments", "attribution", "central"]));
+    const m = { scheduling: false, translation: true, memberScope: true, units: true, departments: true, attribution: true, central: true, catalog: true };
+    expect(inUse(baseFacts({ modules: m }))).toEqual(new Set(["translation", "member_scope", "units", "departments", "attribution", "central", "catalog_module"]));
     expect(inUse(baseFacts({ humans: counted(1, LIGHT_CAP) })).has("team_multi")).toBe(false);
     expect(inUse(baseFacts({ humans: counted(2, LIGHT_CAP) })).has("team_multi")).toBe(true);
   });

@@ -310,6 +310,7 @@ const detail = (over: Partial<AdminOrgDetail["billing"]> = {}): AdminOrgDetail =
   usage: [],
   channelCount: 0,
   onboarding: { wizardCompletedAt: null, wizardVersion: null, industry: null },
+  catalogRelease: { state: "default", moduleEnabled: false, canEnable: false, mode: "selected" },
 });
 const activity = { rows: [], status: "Exhausted" as const, onLoadMore: noop };
 

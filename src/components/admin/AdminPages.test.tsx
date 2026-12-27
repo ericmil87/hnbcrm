@@ -303,6 +303,7 @@ const detail: AdminOrgDetail = {
   ],
   channelCount: 2,
   onboarding: { wizardCompletedAt: Date.UTC(2026, 10, 2, 12), wizardVersion: 2, industry: "Clínica" },
+  catalogRelease: { state: "default", moduleEnabled: false, canEnable: false, mode: "selected" },
 };
 
 describe("AdminOrganizationDetailView: estender teste", () => {

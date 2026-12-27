@@ -1,19 +1,64 @@
-import { describe, expect, it, vi } from "vitest";
+import { useSyncExternalStore } from "react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { getFunctionName } from "convex/server";
 import { createMemoryRouter, Outlet, RouterProvider } from "react-router";
 
-const state = vi.hoisted(() => ({ canView: false }));
-vi.mock("convex/react", () => ({ useQuery: () => [] }));
+const state = vi.hoisted(() => ({
+  canView: false,
+  canManage: false,
+  catalogOn: false,
+  /** `getModuleReleases`; `undefined` = loading. */
+  released: false as boolean | undefined,
+  listeners: new Set<() => void>(),
+}));
+vi.mock("convex/react", () => ({
+  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    if (args === "skip") return undefined;
+    const name = getFunctionName(ref);
+    if (name === "orgModules:getModuleReleases") return state.released === undefined ? undefined : { catalog: state.released };
+    if (name === "catalogSettings:getSettings") return {};
+    return [];
+  },
+  // Like the real client: the subscribers render the new value before the mutation resolves.
+  useMutation: () => async () => {
+    state.catalogOn = false;
+    state.listeners.forEach((notify) => notify());
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  },
+}));
 vi.mock("@/hooks/usePermissions", () => ({
-  usePermissions: () => ({ can: (c: string, l: string) => state.canView && c === "settings" && l === "view", role: "agent" }),
+  usePermissions: () => ({
+    can: (c: string, l: string) => c === "settings" && ((state.canView && l === "view") || (state.canManage && l === "manage")),
+    role: "agent",
+  }),
 }));
 vi.mock("@/hooks/useOrgModules", async (orig) => ({
   ...(await orig<typeof import("@/hooks/useOrgModules")>()),
-  useOrgModules: () => ({
-    modules: { privateContacts: true, units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false },
-    isLoading: false,
-    anyEnabled: false,
-  }),
+  useOrgModules: () => {
+    const catalog = useSyncExternalStore(
+      (notify) => {
+        state.listeners.add(notify);
+        return () => state.listeners.delete(notify);
+      },
+      () => state.catalogOn
+    );
+    return {
+      modules: { catalog, privateContacts: true, units: false, departments: false, attribution: false, central: false, demoMode: false, metaMessaging: false, telegram: false, translation: false, scheduling: false, memberScope: false },
+      isLoading: false,
+      anyEnabled: false,
+    };
+  },
+}));
+vi.mock("@/components/settings/DataSection", () => ({
+  DataSection: () => <p>Painel de dados</p>,
+}));
+vi.mock("@/components/settings/OrgProfilePanel", () => ({
+  OrgProfilePanel: () => <p>Painel inicial</p>,
+}));
+vi.mock("@/components/catalog/settings/CatalogSettingsSections", () => ({
+  CatalogSettingsSections: () => null,
 }));
 vi.mock("@/components/settings/PrivateContactsPanel", () => ({
   PrivateContactsPanel: () => <p>Painel pessoal</p>,
@@ -26,7 +71,7 @@ function renderAt(route: string) {
     [{ path: "/", element: <Outlet context={{ organizationId: "org1" }} />, children: [{ path: "app/configuracoes", element: <Settings /> }] }],
     { initialEntries: [route] }
   );
-  return render(<RouterProvider router={router} />);
+  return { router, ...render(<RouterProvider router={router} />) };
 }
 
 describe("Settings sem settings:view", () => {
@@ -50,5 +95,49 @@ describe("Settings sem settings:view", () => {
     state.canView = false;
     renderAt("/app/configuracoes");
     expect(screen.getByText(/Você não tem permissão/)).toBeInTheDocument();
+  });
+});
+
+describe("Settings: catálogo indisponível", () => {
+  const UNAVAILABLE = /O catálogo ainda não está disponível para esta organização\./;
+  const DENIED = /Você não tem permissão para abrir «Produtos e serviços»\./;
+
+  beforeEach(() => {
+    Object.assign(state, { canView: true, canManage: true, catalogOn: false, released: false });
+  });
+
+  it("link direto sem liberação: diz que não está disponível, não que falta permissão", async () => {
+    renderAt("/app/configuracoes?secao=catalog");
+    expect(await screen.findByText("Painel de dados")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(UNAVAILABLE);
+    expect(screen.queryByText(/não tem permissão/)).not.toBeInTheDocument();
+  });
+
+  it("enquanto a liberação carrega, não acusa falta de permissão", () => {
+    state.released = undefined;
+    renderAt("/app/configuracoes?secao=catalog");
+    expect(screen.queryByText(/não tem permissão/)).not.toBeInTheDocument();
+    expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+    expect(screen.queryByText("Painel de dados")).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])("quem não administra continua vendo o aviso de permissão (liberado: %s)", async (released) => {
+    Object.assign(state, { canManage: false, released });
+    renderAt("/app/configuracoes?secao=catalog");
+    expect(await screen.findByText("Painel de dados")).toBeInTheDocument();
+    expect(screen.getByRole("status")).toHaveTextContent(DENIED);
+    expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
+  });
+
+  it("desligar sem volta, depois de confirmar, leva ao início das Configurações sem aviso", async () => {
+    state.catalogOn = true;
+    const { router } = renderAt("/app/configuracoes?secao=catalog");
+    const user = userEvent.setup();
+    await user.click(await screen.findByRole("switch", { name: "Usar o catálogo nesta organização" }));
+    await user.click(screen.getByRole("button", { name: "Desligar" }));
+    expect(await screen.findByText("Painel inicial")).toBeInTheDocument();
+    expect(router.state.location.search).toBe("");
+    expect(screen.queryByText(/não tem permissão/)).not.toBeInTheDocument();
+    expect(screen.queryByText(UNAVAILABLE)).not.toBeInTheDocument();
   });
 });

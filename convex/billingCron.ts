@@ -15,6 +15,9 @@
  *    leitura da assinatura do ciclo de vida; legacy e `quiet` nem leem a assinatura.
  *  - Fora isso NUNCA toca `active`, `past_due`, `legacy` nem `canceled`: o resto só age em `trial`.
  *
+ * `internalManualPaidCheck` (agendada pelo carimbo diário da sentinela, não por este cron): avisa o DONO por
+ * e-mail de plataforma que um "pago até" manual está chegando ou venceu. Não muda nada na conta.
+ *
  * Paginado por cursor (cada execução ~50 orgs); a página seguinte se agenda sozinha.
  */
 import { RECONCILE_ADJUSTMENT_DELAYS_MS } from "./lib/prorata";
@@ -31,6 +34,18 @@ import { formatBrl } from "./lib/aiSpend";
 import { lockAfterPlanChange } from "./lib/planChange";
 import { PLANS } from "./lib/plans";
 import { formatDueDay } from "./lib/billingPeriod";
+import { platformAlert } from "./lib/platformAlert";
+import { billingWatchExcluded } from "./lib/platformSentinel";
+import {
+  MANUAL_PAID_FIRST_NOTICE_DAYS,
+  MANUAL_RENEWAL_ALERT_KIND,
+  MANUAL_RENEWAL_ALERT_THROTTLE_MS,
+  manualPaidBackOnAsaas,
+  manualPaidMarkDue,
+  manualRenewalAlertText,
+} from "./lib/manualPaid";
+import { cronsDisabled } from "./lib/cronGuard";
+import { platformAlertsEnabled } from "./platformSentinel";
 import { RECONCILE_DELAYS_MS } from "./lib/checkoutLink";
 import { READ_ONLY_STALE_MS, expireScheduled } from "./scheduledMessages";
 
@@ -399,5 +414,69 @@ export const internalBillingTick = internalMutation({
       await ctx.scheduler.runAfter(0, internal.billingCron.internalBillingTick, { cursor: page.continueCursor });
     }
     return { scanned: page.page.length, expired, noticesSent, campaignsPaused, repricing, lifecycle, isDone: page.isDone };
+  },
+});
+
+/**
+ * "Pago até" manual (`orgSubscriptions.manualPaid`): e-mail ao DONO (`billing_manual_renewal_due`) a 30 dias, a
+ * 7 dias, no dia e, vencido, 1x por semana. Só leitura local (sem Asaas). Um e-mail por marco por org: o carimbo
+ * `notified` só é gravado depois de o e-mail entrar na fila de envio (não prova entrega; sem destinatário ou envio recusado, tenta no dia
+ * seguinte). Nunca muda status, acesso ou aviso ao cliente. VIP e org que não paga mais ficam fora.
+ */
+export const internalManualPaidCheck = internalMutation({
+  args: { cursor: v.optional(v.union(v.string(), v.null())) },
+  returns: v.object({ skipped: v.boolean(), sent: v.number(), failed: v.number() }),
+  handler: async (ctx, args) => {
+    if (cronsDisabled() || !platformAlertsEnabled()) return { skipped: true, sent: 0, failed: 0 };
+    const now = Date.now();
+    const page = await ctx.db
+      .query("orgSubscriptions")
+      .withIndex("by_manual_paid_until", (q) =>
+        q.gt("manualPaid.until", 0).lte("manualPaid.until", now + (MANUAL_PAID_FIRST_NOTICE_DAYS + 1) * DAY_MS)
+      )
+      .paginate({ numItems: PAGE, cursor: args.cursor ?? null });
+    let sent = 0;
+    let failed = 0;
+    for (const sub of page.page) {
+      const manualPaid = sub.manualPaid;
+      const mark = manualPaid ? manualPaidMarkDue(manualPaid, now) : null;
+      if (!manualPaid || !mark) continue;
+      const org = await ctx.db.get(sub.organizationId);
+      const status = org?.billing?.status;
+      if (!org || billingWatchExcluded(org.billing) || (status !== "active" && status !== "past_due")) continue;
+      try {
+        const result = await platformAlert(ctx, {
+          kind: MANUAL_RENEWAL_ALERT_KIND,
+          severity: "warning",
+          throttleMs: MANUAL_RENEWAL_ALERT_THROTTLE_MS,
+          ...manualRenewalAlertText({
+            orgName: org.name,
+            organizationId: org._id,
+            until: manualPaid.until,
+            amountCents: manualPaid.amountCents,
+            backOnAsaas: manualPaidBackOnAsaas(sub),
+            now,
+          }),
+        });
+        if (!result.sent) {
+          failed++;
+          continue;
+        }
+        await applySubscriptionChange(ctx, {
+          organizationId: org._id,
+          patch: { subscription: { manualPaid: { ...manualPaid, notified: { mark, at: now } } } },
+          source: "cron",
+          reason: "Aviso de renovação manual",
+          audit: "none",
+        });
+        sent++;
+      } catch (e) {
+        // Uma org com problema não cala o aviso das outras.
+        failed++;
+        console.error(`[billingCron] alerta ${MANUAL_RENEWAL_ALERT_KIND} falhou: ${e instanceof Error ? e.name : "erro"}`);
+      }
+    }
+    if (!page.isDone) await ctx.scheduler.runAfter(0, internal.billingCron.internalManualPaidCheck, { cursor: page.continueCursor });
+    return { skipped: false, sent, failed };
   },
 });

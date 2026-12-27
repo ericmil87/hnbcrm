@@ -14,6 +14,8 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { deletePushSubscription } from "./lib/pushStore";
+import { normalizeEmail } from "./lib/emailAddress";
+import { parsePlatformAdminEmails } from "./lib/platformAdmin";
 
 const BATCH = 250;
 
@@ -406,6 +408,53 @@ export const internalPurgeOrphanUsers = internalMutation({
       await ctx.scheduler.runAfter(0, internal.opsPurge.internalPurgeOrphanUsers, { confirmDeployment: args.confirmDeployment, dryRun: false });
     }
     return { dryRun, usersTotal: users.length, orphans: orphans.length, deleted, rescheduled };
+  },
+});
+
+/**
+ * Apaga UMA conta de usuário nomeada que ficou sem nenhuma empresa (ex.: quem criou uma org
+ * duplicada já purgada). `internalPurgeOrphanUsers` apaga TODOS os órfãos; esta só o alvo.
+ * Travas: deployment, e-mail digitado igual ao da conta, nenhum `teamMembers` (nem removido)
+ * e conta fora da lista de super-admin. Registros de aceite de termos e de teste concedido ficam
+ * (prova e antiabuso), como na purga em massa. Sem auditLog: a conta não tem org onde gravá-lo.
+ */
+export const internalPurgeOneUser = internalMutation({
+  args: {
+    userId: v.id("users"),
+    confirmEmail: v.string(),
+    confirmDeployment: v.string(),
+    dryRun: v.optional(v.boolean()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    userId: v.id("users"),
+    sessions: v.number(),
+    accounts: v.number(),
+    devices: v.number(),
+    deleted: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    assertDeployment(args.confirmDeployment);
+    const dryRun = args.dryRun ?? true;
+    const user = await ctx.db.get(args.userId);
+    if (!user) throw new Error("usuário não existe (já apagado?)");
+    const email = normalizeEmail(user.email);
+    if (!email || email !== normalizeEmail(args.confirmEmail)) {
+      throw new Error("recusado: confirmEmail não casa com o e-mail da conta");
+    }
+    if (parsePlatformAdminEmails(process.env.PLATFORM_ADMIN_EMAILS).includes(email)) {
+      throw new Error("recusado: conta está na lista de super-admin da plataforma");
+    }
+    const member = await ctx.db.query("teamMembers").withIndex("by_user", (q) => q.eq("userId", user._id)).first();
+    if (member) throw new Error("recusado: a conta ainda pertence a uma empresa (membro ativo ou removido)");
+    const sessions = await ctx.db.query("authSessions").withIndex("userId", (q) => q.eq("userId", user._id)).take(100);
+    const accounts = await ctx.db.query("authAccounts").withIndex("userIdAndProvider", (q) => q.eq("userId", user._id)).take(20);
+    const devices = await ctx.db.query("pushSubscriptions").withIndex("by_user", (q) => q.eq("userId", user._id)).take(50);
+    const base = { dryRun, userId: user._id, sessions: sessions.length, accounts: accounts.length, devices: devices.length };
+    if (dryRun) return { ...base, deleted: false };
+    await deleteUserAuthData(ctx, user._id);
+    console.log(JSON.stringify({ op: "purgeOneUser", event: "done", userId: user._id, sessions: sessions.length, accounts: accounts.length }));
+    return { ...base, deleted: true };
   },
 });
 
