@@ -10,13 +10,13 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SettingsNavView } from "@/components/settings/SettingsNavView";
-import { DEFAULT_SETTINGS_PANEL_ID, SETTINGS_PANELS } from "@/components/settings/registry";
+import { DEFAULT_SETTINGS_PANEL_ID, SETTINGS_PANELS, VOCABULARY_PANEL_ID } from "@/components/settings/registry";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { schedulingLockedNotice } from "@/lib/agendaAccess";
-import { groupOf, groupSettingsPanels, resolveSettingsPanelState, visibleSettingsPanels } from "@/lib/settingsNav";
+import { groupOf, groupSettingsPanels, knownSettingsPanels, resolveSettingsPanelState, visibleSettingsPanels } from "@/lib/settingsNav";
 import { searchSettingsPanels } from "@/lib/settingsSearch";
 import { PRIVATE_CONTACTS_COPY, PRIVATE_CONTACTS_PANEL_ID, settingsAccess } from "@/lib/privateContactsUi";
 import { TAB_ROUTES } from "@/lib/routes";
@@ -84,12 +84,17 @@ export function Settings() {
   );
   const catalogReleased = releases?.catalog === true;
 
-  const visible = useMemo(
-    () => visibleSettingsPanels({ can, modules, billingMode, hasPrivateContacts, catalogReleased }),
-    [can, modules, billingMode, hasPrivateContacts, catalogReleased]
+  // Interruptor dos relatórios novos: só quem pode gerenciar pergunta (é quem veria "Palavras do seu negócio").
+  const reportsAccess = useQuery(api.reports.getAccess, organizationId && can("settings", "manage") ? { organizationId } : "skip");
+  const reportsEnabled = reportsAccess?.enabled === true;
+
+  const ctx = useMemo(
+    () => ({ can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled }),
+    [can, modules, billingMode, hasPrivateContacts, catalogReleased, reportsEnabled]
   );
+  const visible = useMemo(() => visibleSettingsPanels(ctx), [ctx]);
   // Param desconhecido: lista (celular) ou `general` (desktop), sem erro.
-  const { panel: resolved, denied, requested } = resolveSettingsPanelState(searchParams.get("secao"), visible);
+  const { panel: resolved, denied, requested } = resolveSettingsPanelState(searchParams.get("secao"), visible, knownSettingsPanels(ctx));
   const active =
     resolved ?? (isMobile ? null : (visible.find((p) => p.id === DEFAULT_SETTINGS_PANEL_ID) ?? visible.find((p) => p.Component) ?? null));
 
@@ -153,7 +158,9 @@ export function Settings() {
   // Módulos ainda carregando: `central` pareceria invisível e cairia noutro painel por um instante.
   // O mesmo vale para o catálogo aberto por link: sem saber da liberação, o aviso de permissão piscaria.
   const catalogOff = secao === "catalog" && !modules.catalog && can("settings", "manage");
-  if (modulesLoading || entitlementsLoading || (catalogOff && releases === undefined)) {
+  // Link direto para as palavras: esperar o interruptor, para não abrir outro painel por um instante.
+  const vocabularyPending = secao === VOCABULARY_PANEL_ID && can("settings", "manage") && reportsAccess === undefined;
+  if (modulesLoading || entitlementsLoading || vocabularyPending || (catalogOff && releases === undefined)) {
     return (
       <div className="space-y-4">
         <PageHeader title={VOCAB.settings.title} />
