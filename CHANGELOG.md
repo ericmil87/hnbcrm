@@ -2,7 +2,7 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
-## [Não lançado]
+## [Unreleased]
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
@@ -36,6 +36,10 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Agenda: trazer os horários da agenda antiga
 
 - **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
+
+### Cobrança
+
+- **Plano pago por fora da assinatura.** A equipe do HNBCRM passa a registrar até quando está pago o plano de uma conta que pagou por cobrança avulsa e recebe um lembrete 30 dias antes, 7 dias antes e no dia da renovação. Quando a data passa, nada é cortado e o cliente não recebe aviso automático.
 
 ## [0.100.0] - 2026-12-25
 
