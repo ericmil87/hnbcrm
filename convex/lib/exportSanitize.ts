@@ -91,6 +91,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "orgStorageUsage",
   // Painel v2: contadores do painel, derivados (reconstruíveis por `opsMetrics:internalBackfillMetrics`).
   "metricsDaily",
+  // Equipe, Relatórios e Painel: contadores por pessoa, derivados de mensagens e fechamentos.
+  "metricsMemberDaily",
   "agentEvals",
   "copilotThreads",
   "copilotMessages",

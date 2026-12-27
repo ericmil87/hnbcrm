@@ -17,7 +17,7 @@ import { firstResponsePatch } from "./conversationTiming";
 import { lastMessagePatchForId } from "./conversationListFields";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { maybeAcceptHandoffOnReply } from "./handoffOnReply";
-import { metricsOutboundPatch } from "./metricsHooks";
+import { metricsOutboundPatch, outboundAuthor } from "./metricsHooks";
 import { leadContactPatch, outboundContactStamp, type OutboundContact } from "./leadContact";
 
 export async function applyOutboundMessageSideEffects(
@@ -52,7 +52,7 @@ export async function applyOutboundMessageSideEffects(
     ...firstResponsePatch(conversation, actorType, now),
     // Prévia da lista (fase 4c) — a mensagem já foi inserida pelo chamador.
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-    ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, messageId })),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, messageId, author: args.contact === "human" && !args.continuation ? outboundAuthor(member) : null })),
   });
 
   // Conversa de GRUPO não tem lead (v0.57): o bump de atividade e a activity

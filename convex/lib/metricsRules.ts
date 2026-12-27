@@ -33,7 +33,7 @@ export function utcDaySpan(fromDay: string, toDay: string): number {
 }
 
 /**
- * Env `METRICS_ROLLUP`: ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas
+ * Env `METRICS_ROLLUP` (e `METRICS_MEMBER_ROLLUP`, mesmo formato): ausente, `off` ou valor desconhecido = desligado; `on` = todas as contas
  * (as novas inclusive); `orgs:<id>,<id>` = só essas; `except:<id>,<id>` = todas MENOS essas (o
  * jeito de desligar uma conta com o padrão ligado). `except:` falha fechado: só vale com pelo menos
  * um id e todos com forma de id de documento (`EXCEPT_ID_RE`); lista vazia ou com QUALQUER entrada

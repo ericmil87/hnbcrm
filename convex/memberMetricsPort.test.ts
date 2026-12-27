@@ -1,0 +1,136 @@
+// @vitest-environment node
+/**
+ * Teste de BUILD da porta única do rollup por pessoa: só `lib/memberMetrics.ts` insere, altera ou apaga
+ * `metricsMemberDaily`. Escrita fora dela fura o interruptor `METRICS_MEMBER_ROLLUP` e a regra "nada disso roda na
+ * transação da mensagem". Molde: `metricsRollupPort.test.ts`.
+ *
+ * HEURÍSTICA (lê os fontes, sem AST; comentários ignorados; crases contam como aspas):
+ *  1. `insert("metricsMemberDaily"` em qualquer arquivo fora da porta;
+ *  2. a string `"metricsMemberDaily"` junto de uma escrita qualquer no mesmo arquivo, fora da lista com motivo;
+ *  3. `patch(`/`replace(` com uma chave que só existe nesta tabela (`msgsApp`, `msgsDevice`, `replyBuckets`…).
+ * E a tarefa agendada só é citada por `lib/metricsHooks.ts`: um segundo agendador contaria em dobro.
+ * LIMITE: nome de tabela montado em runtime ou patch por variável escapam; a revisão cobre.
+ */
+import { describe, expect, test } from "vitest";
+import { readFileSync, readdirSync, statSync } from "node:fs";
+import path from "node:path";
+
+const CONVEX_DIR = __dirname;
+const PORT = "lib/memberMetrics.ts";
+const SCHEDULER = "lib/metricsHooks.ts";
+
+/** Regra 2: quem pode citar a tabela e ter escrita no mesmo arquivo. */
+const WRITE_ALLOWED: Record<string, string> = {
+  [PORT]: "a porta única",
+  "opsPurge.ts": "purga da org apaga as linhas pelo índice por org (delete puro)",
+  "opsMemberPurge.ts": "só lê: linha da pessoa é rastro que impede a purga; as escritas são de outras tabelas",
+  "lib/exportSanitize.ts": "lista EXCLUDED_BACKUP_TABLES (só o nome); os .replace do arquivo são de string",
+};
+
+const INSERT_RE = /\.insert\(\s*["'`]metricsMemberDaily["'`]/;
+const NAME_RE = /["'`]metricsMemberDaily["'`]/;
+const WRITE_CALL_RE = /\.(?:insert|patch|replace|delete)\s*\(/;
+const PATCH_OR_REPLACE_RE = /\.(?:patch|replace)\s*\(/g;
+const OWN_KEY_RE = /[{,]\s*(?:msgsApp|msgsDevice|replyBuckets|replySumMs|replyCount)\s*[:,}]/;
+
+type Violation = { file: string; rule: 1 | 2 | 3 };
+
+function stripComments(src: string): string {
+  return src.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/(^|\s)\/\/[^\n]*/g, "$1");
+}
+function callArguments(src: string): string[] {
+  return [...src.matchAll(PATCH_OR_REPLACE_RE)].map((m) => {
+    const start = m.index! + m[0].length;
+    let depth = 1;
+    let j = start;
+    for (; j < src.length && depth > 0; j++) {
+      if (src[j] === "(") depth++;
+      else if (src[j] === ")") depth--;
+    }
+    return src.slice(start, j);
+  });
+}
+function findPortViolations(rawSrc: string, file: string): Violation[] {
+  if (file === PORT) return [];
+  const src = stripComments(rawSrc);
+  const out: Violation[] = [];
+  if (INSERT_RE.test(src)) out.push({ file, rule: 1 });
+  if (NAME_RE.test(src) && !(file in WRITE_ALLOWED) && WRITE_CALL_RE.test(src)) out.push({ file, rule: 2 });
+  if (callArguments(src).some((args) => OWN_KEY_RE.test(args))) out.push({ file, rule: 3 });
+  return out;
+}
+function walk(dir: string, acc: string[] = []): string[] {
+  for (const entry of readdirSync(dir)) {
+    if (entry === "_generated" || entry === "__fixtures__" || entry === "node_modules") continue;
+    const p = path.join(dir, entry);
+    if (statSync(p).isDirectory()) walk(p, acc);
+    else if (p.endsWith(".ts") && !p.endsWith(".test.ts") && !p.endsWith(".d.ts")) acc.push(p);
+  }
+  return acc;
+}
+const rel = (abs: string) => path.relative(CONVEX_DIR, abs).split(path.sep).join("/");
+const read = (file: string) => readFileSync(path.join(CONVEX_DIR, file), "utf8");
+
+describe("heurística (auto-teste em memória)", () => {
+  const rules = (src: string, file = "x.ts") => findPortViolations(src, file).map((v) => v.rule);
+  test("pega insert, escrita em arquivo que cita a tabela e patch no formato da linha", () => {
+    expect(rules(`await ctx.db.insert(\n  'metricsMemberDaily',\n  row)`)).toContain(1);
+    expect(rules("ctx.db.insert(`metricsMemberDaily`, row)")).toContain(1);
+    expect(rules(`const r = ctx.db.query("metricsMemberDaily"); await ctx.db.delete(r._id);`)).toEqual([2]);
+    expect(rules(`await ctx.db.patch(id, { msgsApp: row.msgsApp + 1 });`)).toEqual([3]);
+    // Estar na lista não libera insert nem patch da linha.
+    expect(rules(`await ctx.db.insert("metricsMemberDaily", row)`, "opsMemberPurge.ts")).toEqual([1]);
+  });
+  test("não acusa leitura, tipo, comentário nem a própria porta", () => {
+    expect(rules(`const rows = await ctx.db.query("metricsMemberDaily").take(5);`)).toEqual([]);
+    expect(rules(`type Row = Doc<"metricsMemberDaily">;`)).toEqual([]);
+    expect(rules(`// ctx.db.insert("metricsMemberDaily", row)\nconst a = 1;`)).toEqual([]);
+    expect(rules(`await ctx.db.insert("metricsMemberDaily", row)`, PORT)).toEqual([]);
+  });
+});
+
+describe("porta única de metricsMemberDaily", () => {
+  const files = walk(CONVEX_DIR);
+
+  test("nenhum arquivo fora da porta escreve na tabela", () => {
+    expect(
+      files.flatMap((abs) => findPortViolations(readFileSync(abs, "utf8"), rel(abs))),
+      "Escrita em metricsMemberDaily fora da porta. Use convex/lib/memberMetrics.ts (é ela que respeita a env " +
+        "METRICS_MEMBER_ROLLUP). Se o arquivo só cita a tabela e escreve em OUTRA, liste em WRITE_ALLOWED com o motivo."
+    ).toEqual([]);
+  });
+
+  test("a porta checa a env antes de ler e de escrever", () => {
+    const src = stripComments(read(PORT));
+    expect(src).toContain("process.env.METRICS_MEMBER_ROLLUP");
+    const body = src.slice(src.indexOf("export async function bumpMemberDaily"));
+    const check = body.indexOf("memberRollupEnabled(");
+    expect(check).toBeGreaterThan(-1);
+    expect(check).toBeLessThan(body.search(/ctx\.db/));
+    // Toda função que escreve está em `bumpMemberDaily`: função nova que escreva precisa da mesma checagem aqui.
+    const writers = src.split(/\nexport (?:async )?function /).filter((fn) => WRITE_CALL_RE.test(fn)).map((fn) => fn.slice(0, fn.indexOf("(")));
+    expect(writers).toEqual(["bumpMemberDaily"]);
+  });
+
+  test("só lib/metricsHooks.ts agenda a tarefa", () => {
+    const callers = files.filter((abs) => /memberMetrics\.internalBumpMemberDaily/.test(stripComments(readFileSync(abs, "utf8")))).map(rel);
+    expect(callers).toEqual([SCHEDULER]);
+  });
+
+  test("exceções sem entrada velha", () => {
+    const known = new Set(files.map(rel));
+    for (const file of Object.keys(WRITE_ALLOWED)) {
+      expect(known.has(file), `${file} não existe mais: tire da lista`).toBe(true);
+      expect(NAME_RE.test(stripComments(read(file))), `${file} não cita mais a tabela`).toBe(true);
+    }
+  });
+
+  test("registros: purga da conta, fora do backup e rastro na purga de membro", () => {
+    expect(stripComments(read("opsPurge.ts"))).toContain('{ table: "metricsMemberDaily", index: "by_organization_and_day_and_member" }');
+    expect(NAME_RE.test(stripComments(read("lib/exportSanitize.ts")))).toBe(true);
+    expect(NAME_RE.test(stripComments(read("exports.ts")))).toBe(false);
+    expect(stripComments(read("opsMemberPurge.ts"))).toMatch(
+      /\["metricsMemberDaily", [\s\S]{0,200}by_organization_and_member_and_day[\s\S]{0,120}"memberKey", args\.teamMemberId/
+    );
+  });
+});

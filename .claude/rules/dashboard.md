@@ -2,6 +2,9 @@
 paths:
   - "convex/metrics*.ts"
   - "convex/opsMetrics.ts"
+  - "convex/memberMetrics*.ts"
+  - "convex/lib/memberMetrics.ts"
+  - "convex/lib/teamCredit*.ts"
   - "convex/lib/metrics*.ts"
   - "convex/conversations.ts"
   - "convex/scheduledMessages.ts"
@@ -25,4 +28,7 @@ Leia `docs/architecture/dashboard.md` antes de mexer.
 - Métrica nova = chave em `lib/metricsCatalog.ts` (rótulo e definição em PT-BR) + gancho + família em `metricsSource.ts` se tiver origem recontável. O catálogo e `lib/metricsRead.ts` são importados pelo front: sem import de servidor.
 - Linhas em horas UTC; fuso só na leitura (`regroupHoursToLocal`). Não leia o doc da conta no caminho da mensagem para descobrir o fuso.
 - Consultas (`convex/metrics.ts`): `reports:view`, `null` para membro restrito pela carteira, sem `Date.now()`, tetos de dias/métricas/linhas. O retorno é montado campo a campo de `METRIC_ROW_FIELDS` (o `convex-test` não valida `returns`).
+- **Por pessoa: escrita em `metricsMemberDaily` só em `convex/lib/memberMetrics.ts`** (env `METRICS_MEMBER_ROLLUP`; guard `memberMetricsPort.test.ts`). As portas não escrevem: `metricsOutboundPatch` recebe `author` (`outboundAuthor(member, args)`, `{via:"device",…}` ou `null`) e agenda no máximo UMA tarefa por mensagem; só `lib/metricsHooks.ts` agenda. Não leia fuso, donos do número nem membros na transação da mensagem.
+- `metricsMemberDaily.day` é o dia LOCAL da conta; `metricsDaily.day` é UTC. Nunca some as duas fontes no mesmo número.
+- "De quem é o lead/número" vem só de `lib/teamCredit.ts` (`creditedMember`, `effectiveChannelOwner`); a pessoa do fechamento, só de `resolveClosingMember`.
 - Nunca mostre custo de IA nem limite de plano a partir destas métricas.

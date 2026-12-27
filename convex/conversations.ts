@@ -48,7 +48,7 @@ import {
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
-import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
+import { metricsInboundPatch, metricsOutboundPatch, outboundAuthor } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
 import { scheduleAudioTranscription, schedulePdfRead } from "./lib/mediaEnrichment";
@@ -1913,7 +1913,7 @@ export const sendMessage = mutation({
         ? {}
         : firstResponsePatch(conversation, userMember.type === "ai" ? "ai" : "human", now)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: userMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(userMember) })),
     });
 
     // Update lead activity
@@ -2758,7 +2758,7 @@ export async function internalSendMessageCore(
       ? {}
       : firstResponsePatch(conversation, teamMember.type === "ai" ? "ai" : "human", now)),
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-    ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal })),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, isInternal: args.isInternal, author: outboundAuthor(teamMember, args) })),
   });
 
   // Update lead activity
@@ -3326,7 +3326,7 @@ export const internalReceiveDeviceMessage = internalMutation({
       ...(autoReply.autoReply ? {} : firstResponsePatch(conversation, "human", sentAt)),
       ...(await channelConfigPatchFor(ctx, conversation, args.channelConfigId)),
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: deviceMetadata, author: { via: "device", channelConfigId: args.channelConfigId ?? conversation.channelConfigId } })),
     });
 
     // Carimbo de contato (lib/leadContact) pela MESMA regra do backfill: digitado no celular = humano; saudação/
@@ -3818,7 +3818,7 @@ export const internalReceiveGroupDeviceMessage = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: args.metadata })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: "human", at: sentAt, metadata: args.metadata, author: null })),
     });
     // Mesma granularidade de 1 min do ingest inbound (perf Convex I/O, fase 3):
     // "ativo há X" não precisa de mais, e cada patch reexecuta quem leu a sala.
@@ -4098,7 +4098,7 @@ export const internalSendTemplate = internalMutation({
       messageCount: conversation.messageCount + 1,
       updatedAt: now,
       ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-      ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now })),
+      ...(await metricsOutboundPatch(ctx, { conversation, senderType: teamMember.type === "ai" ? "ai" : "human", at: now, author: outboundAuthor(teamMember, args) })),
     });
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);

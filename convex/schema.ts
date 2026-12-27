@@ -6092,6 +6092,29 @@ const applicationTables = {
     // Reservado para fragmentar a linha sob contenção sem migração (ausente = linha única).
     shard: v.optional(v.number()),
   }).index("by_organization_and_metric_and_day_and_dim", ["organizationId", "metric", "day", "dim"]),
+
+  // ── Equipe, Relatórios e Painel ──
+  // Contadores por (conta, dia LOCAL da conta, pessoa). O dia segue o fuso da conta na hora da escrita, ao
+  // contrário de `metricsDaily` (UTC): não some as duas. Escrita SÓ por `lib/memberMetrics.ts` (guard
+  // `memberMetricsPort.test.ts`), numa tarefa agendada e só com a env `METRICS_MEMBER_ROLLUP` ligada.
+  // Derivada. Ver docs/architecture/dashboard.md.
+  metricsMemberDaily: defineTable({
+    organizationId: v.id("organizations"),
+    day: v.string(), // AAAA-MM-DD no fuso da conta
+    memberKey: v.string(), // id do membro | "device" (celular de número sem dono efetivo) | "shared" | "none"
+    msgsApp: v.number(),
+    msgsDevice: v.number(),
+    replyCount: v.number(),
+    replySumMs: v.number(),
+    replyBuckets: v.array(v.number()), // 7 faixas, na ordem de `REPLY_TIME_BUCKETS`
+    won: v.number(),
+    lost: v.number(),
+    wonValue: v.optional(v.record(v.string(), v.number())), // por moeda
+    approx: v.optional(v.boolean()), // refeita pelo backfill
+    updatedAt: v.number(),
+  })
+    .index("by_organization_and_day_and_member", ["organizationId", "day", "memberKey"])
+    .index("by_organization_and_member_and_day", ["organizationId", "memberKey", "day"]),
 };
 
 export default defineSchema({
