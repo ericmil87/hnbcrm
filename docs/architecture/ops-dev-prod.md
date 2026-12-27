@@ -89,3 +89,11 @@ Antes, toda falha de infraestrutura avisava, no máximo, os admins da org afetad
 | `NOTIFICATION_UNSUB_SECRET_PREV` | segredo anterior, só na VERIFICAÇÃO durante a rotação (links já enviados continuam valendo) | só o segredo atual vale; remover depois que os links antigos deixarem de importar |
 
 Também precisa de `CONVEX_SITE_URL` (o Convex define em todo deployment). Superfície pública e rate limit: `security.md`.
+
+## Apagar uma conta de usuário sem empresa (27/12/2026)
+
+`opsPurge:internalPurgeOneUser({userId, confirmEmail, confirmDeployment, dryRun})` apaga UMA conta nomeada (sessões, tokens, contas de login, aparelhos e o `users`). Serve para a conta que sobra depois de `internalPurgeOneOrganization`. Recusa: e-mail digitado diferente do da conta, conta com qualquer `teamMembers` (ativo ou removido) e conta da lista de super-admin. `internalPurgeOrphanUsers` continua apagando TODOS os órfãos e é só para o deployment-cópia: no PROD um órfão pode ser alguém que se cadastrou e ainda não criou a empresa. Aceites de termos e registros de teste concedido ficam.
+
+```bash
+npx convex run --prod opsPurge:internalPurgeOneUser '{"userId":"<id>","confirmEmail":"<e-mail da conta>","confirmDeployment":"careful-anaconda-127"}'   # simulação; real com "dryRun":false
+```
