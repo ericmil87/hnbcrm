@@ -547,6 +547,7 @@ import type * as lib_whatsappDispatch from "../lib/whatsappDispatch.js";
 import type * as lib_whatsappParse from "../lib/whatsappParse.js";
 import type * as lib_whatsappPricing from "../lib/whatsappPricing.js";
 import type * as lib_whatsappText from "../lib/whatsappText.js";
+import type * as lib_widgetCatalog from "../lib/widgetCatalog.js";
 import type * as lib_wizardDeferral from "../lib/wizardDeferral.js";
 import type * as lib_wordForms from "../lib/wordForms.js";
 import type * as llmsTxt from "../llmsTxt.js";
@@ -1220,6 +1221,7 @@ declare const fullApi: ApiFromModules<{
   "lib/whatsappParse": typeof lib_whatsappParse;
   "lib/whatsappPricing": typeof lib_whatsappPricing;
   "lib/whatsappText": typeof lib_whatsappText;
+  "lib/widgetCatalog": typeof lib_widgetCatalog;
   "lib/wizardDeferral": typeof lib_wizardDeferral;
   "lib/wordForms": typeof lib_wordForms;
   llmsTxt: typeof llmsTxt;
