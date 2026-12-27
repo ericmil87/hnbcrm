@@ -3,6 +3,7 @@ import { useMutation, useQuery } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
 import { toast } from "sonner";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { trackAfter } from "@/lib/analytics/after";
 import { closeReasonOptions } from "@/lib/closeReasonFormat";
 import { CloseReasonModalView, type CloseReasonValues } from "./CloseReasonModalView";
@@ -17,14 +18,6 @@ interface CloseReasonModalProps {
   currentValue: number;
 }
 
-/**
- * `reports.getAccess` para o modal. Quem pode abri-lo também chama este hook com o modal fechado: a
- * resposta já está em mãos na abertura e a lista de motivos não entra depois do formulário.
- */
-export function useCloseReasonAccess(organizationId: Id<"organizations">, skip = false) {
-  return useQuery(api.reports.getAccess, skip ? "skip" : { organizationId });
-}
-
 export function CloseReasonModal({
   open,
   onClose,
@@ -37,7 +30,9 @@ export function CloseReasonModal({
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage);
 
   // Lista curta de motivos: só em perda e com REPORTS_V2 ligado na conta.
-  const access = useCloseReasonAccess(organizationId, isWon);
+  // Quem pode abrir o modal também assina `useReportsAccess` com ele fechado: a resposta já está em
+  // mãos na abertura e a lista não entra depois do formulário.
+  const access = useReportsAccess(isWon ? null : organizationId);
   const orgs = useQuery(api.organizations.getUserOrganizations, access?.enabled ? {} : "skip");
 
   const handleSubmit = async (values: CloseReasonValues) => {

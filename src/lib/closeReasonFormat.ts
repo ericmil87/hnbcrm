@@ -12,7 +12,8 @@ interface OrgSegment {
 export function closeReasonOptions(input: {
   isWon: boolean;
   organizationId: string;
-  access: { enabled: boolean } | undefined;
+  /** `null` = a consulta falhou (desligado). */
+  access: { enabled: boolean } | null | undefined;
   orgs: ReadonlyArray<OrgSegment | null> | undefined;
 }): readonly LostReasonKey[] | null {
   const { isWon, organizationId, access, orgs } = input;

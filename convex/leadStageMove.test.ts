@@ -354,6 +354,15 @@ describe("motivo de perda em lista (lossReasonKey)", () => {
     expect((await lead()).closedReason).toBeUndefined();
   });
 
+  test("sem chave → chave: o texto antigo não sobra ao lado do motivo novo", async () => {
+    const s = await seed();
+    await move(s, s.lostStageId, { closedReason: "achou caro" });
+    await move(s, s.lostStageId, { lossReasonKey: "no_response" });
+    const { lead } = await moveTrail(s.a.leadId);
+    expect(lead.lossReasonKey).toBe("no_response");
+    expect(lead.closedReason).toBeUndefined();
+  });
+
   test("a chave vai na atividade do histórico", async () => {
     const s = await seed();
     await move(s, s.lostStageId, { lossReasonKey: "price", closedReason: "caro" });
@@ -404,6 +413,9 @@ describe("motivo de perda em lista (lossReasonKey)", () => {
       });
     expect((await post("xyz")).status).toBe(400);
     expect((await post("")).status).toBe(400);
+    for (const invalid of [7, 0, false, { key: "price" }, ["price"]]) {
+      expect((await post(invalid)).status, JSON.stringify(invalid)).toBe(400);
+    }
     expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
     expect((await post("no_response")).status).toBe(200);
     expect((await moveTrail(s.a.leadId)).lead.lossReasonKey).toBe("no_response");

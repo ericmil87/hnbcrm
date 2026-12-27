@@ -1,11 +1,33 @@
-// Modal de fechamento (view): sem lista é o de sempre; com ela, um motivo tocado ou um texto.
+// Modal de fechamento: sem lista é o de sempre; com ela, um motivo tocado ou um texto.
+// A view é testada por props; o contêiner, com `convex/react` simulado (o que vai para a mutation).
 import { useState } from "react";
-import { describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { getFunctionName } from "convex/server";
+import type { Id } from "../../convex/_generated/dataModel";
 import { renderWithRouter } from "@/test/render";
 import { LOST_REASONS_BY_SEGMENT } from "../../convex/lib/lostReasons";
+import { CloseReasonModal } from "./CloseReasonModal";
 import { CloseReasonModalView } from "./CloseReasonModalView";
+
+const convex = vi.hoisted(() => ({
+  access: undefined as { enabled: boolean } | Error | undefined,
+  move: vi.fn(),
+}));
+vi.mock("sonner", () => ({
+  toast: { error: vi.fn(), promise: (p: Promise<unknown>) => ({ unwrap: () => p }) },
+}));
+vi.mock("@/lib/analytics/after", () => ({ trackAfter: vi.fn() }));
+vi.mock("convex/react", () => ({
+  useQueries: (queries: Record<string, unknown>) => ("access" in queries ? { access: convex.access } : {}),
+  useQuery: (ref: Parameters<typeof getFunctionName>[0], args: unknown) => {
+    if (args === "skip") return undefined;
+    if (getFunctionName(ref) !== "organizations:getUserOrganizations") throw new Error("consulta que pode lançar");
+    return [{ _id: "org1", onboardingMeta: { industry: "imobiliaria" } }];
+  },
+  useMutation: () => convex.move,
+}));
 
 /** `null` = desligado OU acesso ainda carregando: a view não distingue. */
 const OFF = null;
@@ -80,5 +102,48 @@ describe("CloseReasonModalView", () => {
     act(() => answer());
     expect(screen.getByRole("textbox", { name: "Detalhes (opcional)" })).toHaveValue("achou caro");
     expect(screen.getByRole("button", { name: "Preço" })).toBeInTheDocument();
+  });
+});
+
+describe("CloseReasonModal (contêiner)", () => {
+  beforeEach(() => {
+    convex.move = vi.fn().mockResolvedValue(null);
+  });
+
+  function openContainer(access: typeof convex.access) {
+    convex.access = access;
+    renderWithRouter(
+      <CloseReasonModal
+        open
+        onClose={() => {}}
+        organizationId={"org1" as Id<"organizations">}
+        leadId={"lead1" as Id<"leads">}
+        stageId={"stage1" as Id<"stages">}
+        isWon={false}
+        currentValue={100}
+      />
+    );
+  }
+
+  it("ligado: a mutation recebe lead, etapa e chave", async () => {
+    openContainer({ enabled: true });
+    await userEvent.click(screen.getByRole("button", { name: "Preço" }));
+    await userEvent.click(confirmButton());
+    expect(convex.move).toHaveBeenCalledWith({
+      leadId: "lead1", stageId: "stage1", finalValue: 100, closedReason: undefined, lossReasonKey: "price",
+    });
+  });
+
+  it.each([
+    ["desligado", { enabled: false }],
+    ["carregando", undefined],
+    ["consulta com erro", new Error("Could not find public function")],
+  ])("%s: formulário de sempre e mutation sem chave", async (_, access) => {
+    openContainer(access);
+    expect(screen.queryByText("Por que não fechou")).toBeNull();
+    await userEvent.type(screen.getByPlaceholderText("Motivo da perda (obrigatório)"), "achou caro");
+    await userEvent.click(confirmButton());
+    expect(convex.move).toHaveBeenCalledWith({ leadId: "lead1", stageId: "stage1", finalValue: 100, closedReason: "achou caro" });
+    expect(convex.move.mock.calls[0][0]).not.toHaveProperty("lossReasonKey");
   });
 });
