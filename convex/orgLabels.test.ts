@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { api } from "./_generated/api";
 import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
-import { GENERAL_LABELS, labelForCount, phraseByGender, resolveLabels, SEGMENT_LABELS } from "./lib/orgLabels";
+import { cleanLabelText, GENERAL_LABELS, labelForCount, phraseByGender, resolveLabels, SEGMENT_LABELS } from "./lib/orgLabels";
 
 const modules = import.meta.glob("./**/*.ts");
 const setup = () => convexTest(schema, modules);
@@ -168,6 +168,22 @@ describe("organizations.setOrgLabels", () => {
     expect(org.settings.labels).toBeUndefined();
     expect(audit).toHaveLength(0);
     await save(`  ${"a".repeat(30)}  `, "b".repeat(30));
+  });
+
+  test("caractere invisível não vira palavra e não fica dentro dela", async () => {
+    const t = setup();
+    const s = await seed(t, "acme");
+    const save = (one: string, many: string) =>
+      as(t, s.userId).mutation(api.organizations.setOrgLabels, {
+        organizationId: s.organizationId,
+        labels: { deal: { one, many, gender: "f" } },
+      });
+    await expect(save("reserva", "\u200B")).rejects.toThrow(/singular e no plural/);
+    await save("\u200Bre\u2060ser\uFEFFva", "\u202Ereservas\u200D");
+    expect((await snapshot(t, s.organizationId)).org.settings.labels).toEqual({ deal: booking });
+    await save("\u200B", "\u200B \u200F");
+    expect((await snapshot(t, s.organizationId)).org.settings).not.toHaveProperty("labels");
+    expect(cleanLabelText("  Matrícula\nanual ")).toBe("Matrícula anual");
   });
 
   test("atendente sem settings:manage, outra org e anônimo são recusados", async () => {

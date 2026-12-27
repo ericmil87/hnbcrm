@@ -190,7 +190,13 @@ export function capitalizeLabel(text: string): string {
   return text.charAt(0).toLocaleUpperCase() + text.slice(1);
 }
 
-/** Espaços das pontas e repetidos (inclusive quebra de linha) viram um só. */
+// Formato invisível: largura zero (U+200B a U+200D), U+2060, U+FEFF e controles de direção.
+const INVISIBLE_CHARS = /[\u061C\u200B-\u200F\u202A-\u202E\u2060\u2066-\u2069\uFEFF]/g;
+
+/**
+ * Tira os caracteres invisíveis (palavra só deles é vazia); espaços das pontas e repetidos
+ * (inclusive quebra de linha) viram um só.
+ */
 export function cleanLabelText(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+  return text.replace(INVISIBLE_CHARS, "").replace(/\s+/g, " ").trim();
 }
