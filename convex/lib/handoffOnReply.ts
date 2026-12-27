@@ -20,8 +20,11 @@
  * aceitar vêm as leituras de quem assume e as do próprio aceite.
  *
  * Quem assume: pelo app, o remetente. Pelo aparelho (sem remetente):
- * `handoff.toMemberId` → responsável pelo número (`channelConfigs.ownerMemberIds`,
- * na ordem gravada) → admin humano mais antigo da conta. Cada candidato passa por
+ * `handoff.toMemberId` → dono efetivo do número (`effectiveChannelOwner`, a mesma
+ * regra de crédito dos relatórios) → admin humano mais antigo da conta, também quando
+ * o número é compartilhado: o repasse precisa ser aceito, mas ninguém sabe quem
+ * respondeu, e o aceite sai marcado (`creditFallback: "admin"`) para não contar como
+ * resposta dessa pessoa. Cada candidato passa por
  * `assertAssignableMember` e precisa ser humano; candidato removido/IA cai para o
  * próximo degrau. Nenhum atribuível = o repasse fica pendente (como hoje).
  *
@@ -33,6 +36,8 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { acceptHandoffCore } from "../handoffs";
 import { assertAssignableMember } from "./auth";
+import { effectiveChannelOwner } from "./teamCredit";
+import type { LeadCreditFallback } from "./leadAssign";
 import { isOtherAppEcho, isTeamClassifyTrigger } from "./attendantClassify";
 import { isDeviceAutoReply } from "./deviceAutoReply";
 
@@ -129,7 +134,7 @@ export async function resolveReplyAcceptor(
     senderMemberId?: Id<"teamMembers">;
     channelConfigId?: Id<"channelConfigs">;
   },
-): Promise<{ member: Doc<"teamMembers">; acceptor: HandoffReplyAcceptor } | null> {
+): Promise<{ member: Doc<"teamMembers">; acceptor: HandoffReplyAcceptor; creditFallback?: LeadCreditFallback } | null> {
   const organizationId = args.handoff.organizationId;
   if (args.senderMemberId) {
     const sender = await assignableHuman(ctx, organizationId, args.senderMemberId);
@@ -142,10 +147,12 @@ export async function resolveReplyAcceptor(
   if (args.channelConfigId) {
     const config = await ctx.db.get(args.channelConfigId);
     if (config && config.organizationId === organizationId) {
-      for (const ownerId of config.ownerMemberIds ?? []) {
-        const owner = await assignableHuman(ctx, organizationId, ownerId);
-        if (owner) return { member: owner, acceptor: "channel_owner" };
-      }
+      const docs = await Promise.all((config.ownerMemberIds ?? []).map((id) => ctx.db.get(id)));
+      const owners = docs.filter((m): m is Doc<"teamMembers"> => m !== null && m.organizationId === organizationId);
+      const ownerId = effectiveChannelOwner(config.ownerMemberIds, owners);
+      // "shared" (não dá para saber quem respondeu) e "none" caem no degrau do admin.
+      const owner = owners.find((m) => m._id === ownerId);
+      if (owner) return { member: owner, acceptor: "channel_owner" };
     }
   }
 
@@ -157,7 +164,7 @@ export async function resolveReplyAcceptor(
   for (const m of humans) {
     if (m.role !== "admin") continue;
     const admin = await assignableHuman(ctx, organizationId, m._id);
-    if (admin) return { member: admin, acceptor: "oldest_admin" };
+    if (admin) return { member: admin, acceptor: "oldest_admin", creditFallback: "admin" };
   }
   return null;
 }
@@ -165,7 +172,7 @@ export async function resolveReplyAcceptor(
 // ── Aceite ───────────────────────────────────────────────────────────────────
 
 export type HandoffReplyResult =
-  | { accepted: true; handoffId: Id<"handoffs">; memberId: Id<"teamMembers">; acceptor: HandoffReplyAcceptor }
+  | { accepted: true; handoffId: Id<"handoffs">; memberId: Id<"teamMembers">; acceptor: HandoffReplyAcceptor; creditFallback?: LeadCreditFallback }
   | {
       accepted: false;
       reason: "flag_off" | "not_one_to_one" | "no_pending" | "after_message" | "no_acceptor";
@@ -199,10 +206,17 @@ export async function acceptHandoffForReply(
     handoff: args.handoff,
     member: chosen.member,
     via: args.via,
+    ...(chosen.creditFallback ? { creditFallback: chosen.creditFallback } : {}),
     ...(args.silent ? { silent: true } : {}),
     ...(args.op ? { op: args.op } : {}),
   });
-  return { accepted: true, handoffId: args.handoff._id, memberId: chosen.member._id, acceptor: chosen.acceptor };
+  return {
+    accepted: true,
+    handoffId: args.handoff._id,
+    memberId: chosen.member._id,
+    acceptor: chosen.acceptor,
+    ...(chosen.creditFallback ? { creditFallback: chosen.creditFallback } : {}),
+  };
 }
 
 /**

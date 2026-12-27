@@ -261,6 +261,55 @@ describe("resposta aceita o repasse", () => {
     expect((await getHandoff(handoffId)).acceptedBy).toBe(s.ownerId);
   });
 
+  /** Donos do número, na ordem dada; devolve quem aceitou e a auditoria `assign` do lead. */
+  async function acceptedByOwners(s: Seed, ownerMemberIds: Id<"teamMembers">[]) {
+    await t.run(async (ctx) => ctx.db.patch(s.configId, { ownerMemberIds }));
+    const handoffId = await requestHandoff(s);
+    await fromPhone(s, "oi, tudo bem?");
+    const [audit] = await t.run(async (ctx) =>
+      (await ctx.db.query("auditLogs").collect()).filter((a) => a.action === "assign" && a.entityId === s.leadId)
+    );
+    return { acceptedBy: (await getHandoff(handoffId)).acceptedBy, audit };
+  }
+  const addMember = (s: Seed, name: string, role: "admin" | "manager") =>
+    t.run((ctx) =>
+      ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name, role, type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+
+  test("pelo celular: número de dois admins e um atendente = o atendente, mesmo sendo o último da lista", async () => {
+    const s = await seedOrg();
+    const r = await acceptedByOwners(s, [s.adminId, await addMember(s, "Sócia", "admin"), s.sellerId]);
+    expect(r.acceptedBy).toBe(s.sellerId);
+    expect(r.audit.metadata).toMatchObject({ via: "reply_device" });
+    expect(r.audit.metadata?.creditFallback).toBeUndefined();
+  });
+
+  test("pelo celular: número compartilhado por cinco admins = admin mais antigo, marcado como sem crédito", async () => {
+    const s = await seedOrg();
+    const owners = [];
+    for (const n of ["A", "B", "C", "D", "E"]) owners.push(await addMember(s, n, "admin"));
+    const r = await acceptedByOwners(s, owners);
+    expect(r.acceptedBy).toBe(s.adminId);
+    expect(r.audit.metadata).toMatchObject({ via: "reply_device", creditFallback: "admin" });
+  });
+
+  test("pelo celular: dois atendentes no mesmo número também é compartilhado", async () => {
+    const s = await seedOrg();
+    const r = await acceptedByOwners(s, [s.sellerId, s.ownerId]);
+    expect(r.acceptedBy).toBe(s.adminId);
+    expect(r.audit.metadata?.creditFallback).toBe("admin");
+  });
+
+  test("pelo celular: número com um dono só é dele, mesmo gerente", async () => {
+    const s = await seedOrg();
+    const managerId = await addMember(s, "Gerente", "manager");
+    const r = await acceptedByOwners(s, [managerId]);
+    expect(r.acceptedBy).toBe(managerId);
+    expect(r.audit.metadata?.creditFallback).toBeUndefined();
+  });
+
   test("pelo celular: sem destinatário nem responsável, o admin humano mais antigo", async () => {
     const s = await seedOrg();
     const handoffId = await requestHandoff(s);

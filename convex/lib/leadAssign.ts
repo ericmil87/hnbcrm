@@ -50,6 +50,12 @@ export type LeadInitialAssignVia =
  */
 export type LeadAssignNotify = "full" | "copilot" | "none";
 
+/**
+ * O responsável foi escolhido por falta de opção, não por ter agido: repasse respondido pelo celular sem dono certo do
+ * número cai no admin mais antigo. O registro de atribuição (A2) não conta esse caso como resposta da pessoa.
+ */
+export type LeadCreditFallback = "admin";
+
 type LeadExtraPatch = Partial<
   Omit<Doc<"leads">, "_id" | "_creationTime" | "organizationId" | "assignedTo" | "stageId">
 >;
@@ -71,6 +77,8 @@ export type AssignLeadArgs = {
   extraPatch?: LeadExtraPatch;
   /** Repasse que originou a atribuição (vai para a auditoria). */
   handoffId?: Id<"handoffs">;
+  /** Atribuição sem crédito para a pessoa (vai para a auditoria). Ausente = o normal. */
+  creditFallback?: LeadCreditFallback;
   /** Texto/metadados próprios da auditoria (somados a título e nome do responsável). */
   audit?: { description?: string; metadata?: Record<string, unknown> };
   /** Texto/metadados próprios da atividade; `"caller"` = o chamador já escreve a dele (nunca duas na linha do tempo). */
@@ -96,7 +104,7 @@ export async function assignLeadCore(ctx: MutationCtx, args: AssignLeadArgs): Pr
   await ctx.db.patch(lead._id, { lastActivityAt: now, updatedAt: now, ...args.extraPatch, assignedTo: toMemberId });
 
   // >>> A2 (registro de atribuição): encerrar a linha anterior e abrir a nova AQUI, e só aqui. `via`, `handoffId`,
-  // >>> `actor` e `now` já chegam de todos os caminhos.
+  // >>> `creditFallback`, `actor` e `now` já chegam de todos os caminhos.
 
   const actorType = actor === null ? ("system" as const) : actor.type === "ai" ? ("ai" as const) : ("human" as const);
   const changes = { before: { assignedTo: oldAssignedTo }, after: { assignedTo: toMemberId } };
@@ -104,6 +112,7 @@ export async function assignLeadCore(ctx: MutationCtx, args: AssignLeadArgs): Pr
     title: lead.title,
     assigneeName: assignee?.name,
     ...(args.handoffId ? { handoffId: args.handoffId } : {}),
+    ...(args.creditFallback ? { creditFallback: args.creditFallback } : {}),
     ...args.audit?.metadata,
   };
   await ctx.db.insert("auditLogs", {
