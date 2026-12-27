@@ -174,6 +174,7 @@ export const internalAcceptAnsweredHandoffs = internalMutation({
       const replyArgs = {
         handoff,
         via: reply.senderId ? ("reply_app" as const) : ("reply_device" as const),
+        at: reply.createdAt,
         senderMemberId: reply.senderId,
         channelConfigId: conversation.channelConfigId,
       };

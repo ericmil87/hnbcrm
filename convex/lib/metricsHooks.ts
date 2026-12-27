@@ -38,6 +38,7 @@ import { isOffBusiness } from "./contactRelation";
 import { agentActorOf, type ApiKeyActsAs } from "./agentActor";
 import { classifyMessageContact } from "./leadContact";
 import { memberRollupEnabled } from "./memberMetrics";
+import type { TeamCredit } from "./teamCredit";
 
 type ConversationMetricsPatch = Partial<Pick<Doc<"conversations">, "awaitingReplySince" | "dayStamp">>;
 type MetricsConversation = Pick<
@@ -241,6 +242,8 @@ export type MemberClosure = {
   channelConfigId?: Id<"channelConfigs">;
   value: number;
   currency: string;
+  /** De quem é, já resolvido pelo registro de atribuição (`leads.closedOwnerId`). Ausente = a tarefa resolve. */
+  creditOverride?: TeamCredit;
 };
 /** Fechamentos por tarefa. Um lote maior vira várias tarefas, espaçadas para não disputarem a mesma linha. */
 export const CLOSURES_PER_TASK = 200;
@@ -284,6 +287,8 @@ export async function bumpStageMove(
     at: number;
     /** Lote: acumula o fechamento aqui em vez de agendar; quem chama agenda no fim (`scheduleMemberClosures`). */
     memberClosures?: MemberClosure[];
+    /** `closedOwnerId` deste fechamento, com `LEAD_ASSIGNMENT_LEDGER` ligada: os dois nunca discordam. */
+    creditOverride?: TeamCredit;
   }
 ): Promise<void> {
   const { lead, at } = args;
@@ -296,6 +301,7 @@ export async function bumpStageMove(
       ...(lead.channelConfigId ? { channelConfigId: lead.channelConfigId } : {}),
       value: args.value,
       currency: lead.currency,
+      ...(args.creditOverride ? { creditOverride: args.creditOverride } : {}),
     };
     if (args.memberClosures) args.memberClosures.push(closure);
     else await scheduleMemberClosures(ctx, { organizationId, closures: [closure], at });

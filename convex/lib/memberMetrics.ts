@@ -7,7 +7,8 @@
  *
  * Quem chama é a tarefa agendada `memberMetrics:internalBumpMemberDaily`, FORA da transação da mensagem (os
  * ganchos de `lib/metricsHooks.ts` só agendam). Os `resolve*` daqui leem número e membros; não os chame numa
- * porta de mensagem. Ver docs/architecture/dashboard.md.
+ * porta de mensagem. Exceção: a 1ª resposta pelo aparelho depois de uma atribuição (`lib/leadAssign.firstReplyPatch`)
+ * chama `resolveDeviceMemberKey` na transação, por id e uma vez por espera aberta. Ver docs/architecture/dashboard.md.
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -117,7 +118,8 @@ export async function resolveDeviceMemberKey(
 
 /**
  * A pessoa do FECHAMENTO (ganho/perda): `creditedMember` com o responsável e o número do lead no momento em que
- * ele fechou. Única: `leads.closedOwnerId`, quando existir, grava o valor daqui. Responsável humano resolve sem
+ * ele fechou. Única: `leads.closedOwnerId` grava o valor daqui, menos quando o responsável é um admin escolhido por falta
+ * de opção ("shared", `lib/leadAssign.leadClosurePatch`), e o rollup recebe o mesmo valor. Responsável humano resolve sem
  * ler o número.
  */
 export async function resolveClosingMember(

@@ -13,6 +13,7 @@ import { buildSearchText } from "./searchText";
 import { insertContact } from "./contactEvents";
 import { leadCreationStagePatch } from "./leadStageMove";
 import { bumpLeadCreated } from "./metricsHooks";
+import { recordInitialAssignment } from "./leadAssign";
 import { orgAiActive } from "./agentSecurity";
 import { configTransport } from "./channelTransport";
 
@@ -343,6 +344,7 @@ export async function ensureLeadForContact(
     updatedAt: now,
   });
   await bumpLeadCreated(ctx, { organizationId: args.organizationId, at: now });
+  await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo, via: "inbound", stage: firstStage, now });
 
   await ctx.db.insert("activities", {
     organizationId: args.organizationId,

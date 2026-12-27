@@ -30,6 +30,7 @@ import { sanitizeFollowUpNote } from "./followUpNote";
 import { isLostReasonKey } from "./lostReasons";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove, type MemberClosure } from "./metricsHooks";
+import { leadClosurePatch } from "./leadAssign";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -262,6 +263,7 @@ export async function moveLeadToStageCore(
     lostFromStageId: args.lostFromStageId,
   });
 
+  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, now });
   await ctx.db.patch(lead._id, {
     stageId: newStage._id,
     ...(boardChanged ? { boardId: targetBoardId } : {}),
@@ -269,9 +271,10 @@ export async function moveLeadToStageCore(
     lastActivityAt: now,
     updatedAt: now,
     ...plan.closePatch,
+    ...ledger,
     ...(args.extraPatch ?? {}),
   });
-  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures });
+  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures, creditOverride: ledger.closedOwnerId });
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {

@@ -36,6 +36,8 @@ export const internalBumpMemberDaily = internalMutation({
             channelConfigId: v.optional(v.id("channelConfigs")),
             value: v.number(),
             currency: v.string(),
+            /** Já resolvido na transação do fechamento (`leads.closedOwnerId`): vale sem resolver de novo. */
+            creditOverride: v.optional(v.union(v.id("teamMembers"), v.literal("shared"), v.literal("none"))),
           })
         ),
       })
@@ -53,10 +55,11 @@ export const internalBumpMemberDaily = internalMutation({
       // Uma resolução por par (responsável, número) e uma escrita por pessoa, com qualquer tamanho de lote.
       const keyByLead = new Map<string, MemberKey>();
       const eventsByKey = new Map<MemberKey, MemberDailyEvent[]>();
-      for (const { closedType, value, currency, assignedTo, channelConfigId } of event.items) {
+      for (const { closedType, value, currency, assignedTo, channelConfigId, creditOverride } of event.items) {
         const pair = `${assignedTo ?? ""}|${channelConfigId ?? ""}`;
-        const memberKey = keyByLead.get(pair) ?? (await resolveClosingMember(ctx, { organizationId, lead: { assignedTo, channelConfigId } }));
-        keyByLead.set(pair, memberKey);
+        const memberKey =
+          creditOverride ?? keyByLead.get(pair) ?? (await resolveClosingMember(ctx, { organizationId, lead: { assignedTo, channelConfigId } }));
+        if (creditOverride === undefined) keyByLead.set(pair, memberKey);
         const events = eventsByKey.get(memberKey) ?? [];
         events.push({ kind: "closure", closedType, value, currency });
         eventsByKey.set(memberKey, events);

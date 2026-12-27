@@ -86,6 +86,8 @@ export const BACKUP_TABLES: readonly string[] = [
   "tasks",
   "taskComments",
   "handoffs",
+  // Registro de atribuição (só ids e datas): não dá para refazer a partir de outra tabela.
+  "leadAssignments",
   "calendarEvents",
   // Agenda v2 (módulo `scheduling`): configuração e agendamentos. As alocações, os conflitos, o
   // estado por conversa e as interpretações são derivados/efêmeros (EXCLUDED_BACKUP_TABLES).
