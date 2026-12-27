@@ -142,6 +142,10 @@ Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam c
 
 Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.
 
+## Layouts e páginas (`dashboardLayouts`)
+
+Um documento por (conta, superfície, escopo, página): `scope: "org"` é o padrão da conta, `"member"` o da pessoa; `pageKey` ausente é a página padrão (em Relatórios, "Visão geral"); página própria é o documento com `title` (`visibility` "org" ou "member", no máximo 10 por conta somando as duas, sem contar as de quem saiu). Resolução: pessoa, conta, modelo do ramo e papel (`LAYOUT_TEMPLATES`; ramo desconhecido cai em `servicos`). Regra pura em `lib/dashboardLayout.ts`, funções em `dashboardLayouts.ts`. `get` é a única consulta desta frente feita para ser assinada: lê só layouts, conta e membro, e entrega já filtrado pelo acesso (cartão de equipe ou por pessoa só para quem vê a equipe; cartão criado só com o módulo Relatórios). O que foi filtrado ou é desconhecido do servidor é preservado ao salvar (até 30 enviados mais os preservados, 60 no documento); desconhecido novo é guardado sem `config`. Sem o módulo, mostrar, ocultar, reordenar e mudar tamanho no Painel continuam livres; páginas próprias, cartão criado e qualquer escrita em Relatórios pedem o módulo, e desligá-lo esconde sem apagar. Tudo recusa com `REPORTS_V2` desligado para a conta. O filtro por `requires` do catálogo (módulo, IA, dado) é da tela. A tabela entra no backup e na purga da conta; a purga de membro apaga os layouts pessoais, e um padrão ou página da conta salvo por ele conta como rastro.
+
 ## Detalhe movido das regras (convex/CLAUDE.md)
 
 Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).

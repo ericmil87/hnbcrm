@@ -94,6 +94,8 @@ export const BACKUP_TABLES: readonly string[] = [
   "schedExceptions",
   "schedAppointments",
   "savedViews",
+  // Layouts e páginas do Painel e de Relatórios: configuração da conta, não derivada.
+  "dashboardLayouts",
   // Catálogo (módulo `catalog`): as definições dos campos do ramo antes dos itens que guardam os valores.
   "catalogFieldDefs",
   "catalogItems",
