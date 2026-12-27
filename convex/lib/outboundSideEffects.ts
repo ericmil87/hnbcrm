@@ -40,6 +40,11 @@ export async function applyOutboundMessageSideEffects(
     replyParts?: number;
     /** Balão 2 em diante da MESMA resposta: vai ao canal, sem atividade nem `message.sent` próprios (a métrica sai por `countsForMetrics`). */
     continuation?: boolean;
+    /**
+     * Só o crédito por pessoa (`metricsMemberDaily`): `false` nas mensagens 2 em diante de UM ato de envio (produtos
+     * do catálogo). Atividade, `message.sent` e `metricsDaily` seguem por mensagem.
+     */
+    creditMember?: boolean;
   }
 ): Promise<void> {
   const { conversation, member, messageId, now } = args;
@@ -52,7 +57,7 @@ export async function applyOutboundMessageSideEffects(
     ...firstResponsePatch(conversation, actorType, now),
     // Prévia da lista (fase 4c) — a mensagem já foi inserida pelo chamador.
     ...(await lastMessagePatchForId(ctx, conversation, messageId)),
-    ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, messageId, author: args.contact === "human" && !args.continuation ? outboundAuthor(member) : null })),
+    ...(await metricsOutboundPatch(ctx, { conversation, senderType: actorType, at: now, messageId, author: args.contact === "human" && !args.continuation && args.creditMember !== false ? outboundAuthor(member) : null })),
   });
 
   // Conversa de GRUPO não tem lead (v0.57): o bump de atividade e a activity

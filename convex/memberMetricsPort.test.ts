@@ -7,7 +7,7 @@
  * HEURÍSTICA (lê os fontes, sem AST; comentários ignorados; crases contam como aspas):
  *  1. `insert("metricsMemberDaily"` em qualquer arquivo fora da porta;
  *  2. a string `"metricsMemberDaily"` junto de uma escrita qualquer no mesmo arquivo, fora da lista com motivo;
- *  3. `patch(`/`replace(` com uma chave que só existe nesta tabela (`msgsApp`, `msgsDevice`, `replyBuckets`…).
+ *  3. `patch(`/`replace(` com uma chave que só existe nesta tabela (`msgsApp`, `replyBuckets`, `wonValue`…).
  * E a tarefa agendada só é citada por `lib/metricsHooks.ts`: um segundo agendador contaria em dobro.
  * LIMITE: nome de tabela montado em runtime ou patch por variável escapam; a revisão cobre.
  */
@@ -23,15 +23,22 @@ const SCHEDULER = "lib/metricsHooks.ts";
 const WRITE_ALLOWED: Record<string, string> = {
   [PORT]: "a porta única",
   "opsPurge.ts": "purga da org apaga as linhas pelo índice por org (delete puro)",
-  "opsMemberPurge.ts": "só lê: linha da pessoa é rastro que impede a purga; as escritas são de outras tabelas",
   "lib/exportSanitize.ts": "lista EXCLUDED_BACKUP_TABLES (só o nome); os .replace do arquivo são de string",
 };
+
+/**
+ * Regra 2, exceção estreita: `opsMemberPurge.ts` escreve em outras tabelas, e desta só pode fazer UMA leitura,
+ * exatamente nesta forma (a linha da pessoa é rastro que impede a purga). Qualquer outra citação volta a reprovar.
+ */
+const MEMBER_PURGE = "opsMemberPurge.ts";
+const MEMBER_PURGE_READ_RE =
+  /\["metricsMemberDaily", \(\) => ctx\.db\.query\("metricsMemberDaily"\)\.withIndex\("by_organization_and_member_and_day", \(q\) => q\.eq\("organizationId", args\.organizationId\)\.eq\("memberKey", args\.teamMemberId\)\)\.take\(1\)\],/;
 
 const INSERT_RE = /\.insert\(\s*["'`]metricsMemberDaily["'`]/;
 const NAME_RE = /["'`]metricsMemberDaily["'`]/;
 const WRITE_CALL_RE = /\.(?:insert|patch|replace|delete)\s*\(/;
 const PATCH_OR_REPLACE_RE = /\.(?:patch|replace)\s*\(/g;
-const OWN_KEY_RE = /[{,]\s*(?:msgsApp|msgsDevice|replyBuckets|replySumMs|replyCount)\s*[:,}]/;
+const OWN_KEY_RE = /[{,]\s*(?:msgsApp|msgsDevice|replyBuckets|replySumMs|replyCount|wonValue)\s*[:,}]/;
 
 type Violation = { file: string; rule: 1 | 2 | 3 };
 
@@ -55,7 +62,9 @@ function findPortViolations(rawSrc: string, file: string): Violation[] {
   const src = stripComments(rawSrc);
   const out: Violation[] = [];
   if (INSERT_RE.test(src)) out.push({ file, rule: 1 });
-  if (NAME_RE.test(src) && !(file in WRITE_ALLOWED) && WRITE_CALL_RE.test(src)) out.push({ file, rule: 2 });
+  // `replace` sem /g tira só a PRIMEIRA leitura permitida: uma segunda citação sobra e reprova.
+  const named = file === MEMBER_PURGE ? src.replace(MEMBER_PURGE_READ_RE, "") : src;
+  if (NAME_RE.test(named) && !(file in WRITE_ALLOWED) && WRITE_CALL_RE.test(src)) out.push({ file, rule: 2 });
   if (callArguments(src).some((args) => OWN_KEY_RE.test(args))) out.push({ file, rule: 3 });
   return out;
 }
@@ -78,14 +87,39 @@ describe("heurística (auto-teste em memória)", () => {
     expect(rules("ctx.db.insert(`metricsMemberDaily`, row)")).toContain(1);
     expect(rules(`const r = ctx.db.query("metricsMemberDaily"); await ctx.db.delete(r._id);`)).toEqual([2]);
     expect(rules(`await ctx.db.patch(id, { msgsApp: row.msgsApp + 1 });`)).toEqual([3]);
-    // Estar na lista não libera insert nem patch da linha.
-    expect(rules(`await ctx.db.insert("metricsMemberDaily", row)`, "opsMemberPurge.ts")).toEqual([1]);
+    expect(rules(`await ctx.db.patch(id, { wonValue: { BRL: 1 } });`)).toEqual([3]);
+    expect(rules(`await ctx.db.replace(id, { ...row, wonValue });`)).toEqual([3]);
+    // Estar na lista não libera insert da linha.
+    expect(rules(`await ctx.db.insert("metricsMemberDaily", row)`, "opsPurge.ts")).toEqual([1]);
   });
   test("não acusa leitura, tipo, comentário nem a própria porta", () => {
     expect(rules(`const rows = await ctx.db.query("metricsMemberDaily").take(5);`)).toEqual([]);
     expect(rules(`type Row = Doc<"metricsMemberDaily">;`)).toEqual([]);
     expect(rules(`// ctx.db.insert("metricsMemberDaily", row)\nconst a = 1;`)).toEqual([]);
     expect(rules(`await ctx.db.insert("metricsMemberDaily", row)`, PORT)).toEqual([]);
+  });
+});
+
+describe("exceção de opsMemberPurge.ts", () => {
+  const src = read(MEMBER_PURGE);
+  const rules = (code: string) => findPortViolations(code, MEMBER_PURGE).map((v) => v.rule);
+  const entry = MEMBER_PURGE_READ_RE.exec(src)?.[0] ?? "";
+
+  test("aceita só a leitura de uma linha; delete, segunda leitura e mais linhas reprovam", () => {
+    expect(entry).not.toBe("");
+    expect(rules(src)).toEqual([]);
+    expect(rules(`${src}\nfor (const r of await ctx.db.query("metricsMemberDaily").collect()) await ctx.db.delete(r._id);`)).toEqual([2]);
+    expect(rules(`${src}\n${entry}`)).toEqual([2]);
+    expect(rules(src.replace(entry, entry.replace(".take(1)", ".collect()")))).toEqual([2]);
+    expect(rules(`${src}\nawait ctx.db.insert("metricsMemberDaily", row);`)).toEqual([1, 2]);
+  });
+
+  test("o laço que consome essa leitura só conta, não escreve", () => {
+    const start = src.indexOf("for (const [table, read] of exact)");
+    const end = src.indexOf("const org = await", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    expect(WRITE_CALL_RE.test(stripComments(src.slice(start, end)))).toBe(false);
   });
 });
 
@@ -129,8 +163,6 @@ describe("porta única de metricsMemberDaily", () => {
     expect(stripComments(read("opsPurge.ts"))).toContain('{ table: "metricsMemberDaily", index: "by_organization_and_day_and_member" }');
     expect(NAME_RE.test(stripComments(read("lib/exportSanitize.ts")))).toBe(true);
     expect(NAME_RE.test(stripComments(read("exports.ts")))).toBe(false);
-    expect(stripComments(read("opsMemberPurge.ts"))).toMatch(
-      /\["metricsMemberDaily", [\s\S]{0,200}by_organization_and_member_and_day[\s\S]{0,120}"memberKey", args\.teamMemberId/
-    );
+    expect(MEMBER_PURGE_READ_RE.test(stripComments(read(MEMBER_PURGE)))).toBe(true);
   });
 });

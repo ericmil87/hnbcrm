@@ -10,12 +10,14 @@
  */
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { convexTest, TestConvex } from "convex-test";
+import { getFunctionName } from "convex/server";
 import { api, internal } from "./_generated/api";
 import schema from "./schema";
 import type { Doc, Id } from "./_generated/dataModel";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import type { OutboundContact } from "./lib/leadContact";
 import { bumpMemberDaily } from "./lib/memberMetrics";
+import { CLOSURES_PER_TASK, scheduleMemberClosures, type MemberClosure } from "./lib/metricsHooks";
 import { withMessageSearch } from "./lib/messageSearch";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -194,7 +196,7 @@ describe("interruptor", () => {
   test("a porta e a tarefa recusam com a env desligada", async () => {
     const s = await seed();
     await t.run((ctx) =>
-      bumpMemberDaily(ctx, { organizationId: s.organizationId, day: DAY, memberKey: s.agent.memberId, event: { kind: "message", via: "app" } })
+      bumpMemberDaily(ctx, { organizationId: s.organizationId, day: DAY, memberKey: s.agent.memberId, events: [{ kind: "message", via: "app" }] })
     );
     await t.mutation(internal.memberMetrics.internalBumpMemberDaily, {
       organizationId: s.organizationId, at: Date.now(), event: { kind: "app_message", memberId: s.agent.memberId },
@@ -290,6 +292,70 @@ describe("quem agenda", () => {
     expect((await scheduledBy(() => viaPort(s, s.agent.memberId, "human"))).member).toBe(0);
     await t.run((ctx) => ctx.db.patch(conversationId, { contactRelation: undefined, kind: "group" }));
     expect((await scheduledBy(() => viaPort(s, s.agent.memberId, "human"))).member).toBe(0);
+  });
+});
+
+describe("outras portas", () => {
+  test("encaminhar mensagem agenda uma vez para quem encaminhou", async () => {
+    const s = await seed();
+    enable();
+    const messageId = (await receive(s))!;
+    const targetConversationId = (await conversationOf(s))._id;
+    expect((await scheduledBy(() => s.asAgent.mutation(api.conversations.forwardMessage, { messageId, targetConversationId }))).member).toBe(1);
+    await runMemberJobs();
+    expect(await row(s, s.agent.memberId)).toMatchObject({ msgsApp: 1 });
+  });
+
+  test("sala de grupo pela tela e pelo aparelho: a mensagem sai e nada é agendado", async () => {
+    const s = await seed();
+    enable();
+    const groupChatId = await t.run(async (ctx) => {
+      await ctx.db.patch(s.configId, { bridgeGroupsEnabled: true });
+      return await ctx.db.insert("groupChats", {
+        organizationId: s.organizationId, channelConfigId: s.configId, jid: "120363000000000077@g.us", subject: "Sala",
+        participants: [], participantsCount: 0, monitored: false, createdAt: Date.now(), updatedAt: Date.now(),
+      } as any);
+    });
+    await s.asAdmin.mutation(api.groupChats.setMonitored, { groupChatId, monitored: true });
+    const conversationId = (await t.run((ctx) => ctx.db.get(groupChatId)))!.conversationId!;
+    const app = await scheduledBy(() => s.asAdmin.mutation(api.conversations.sendMessage, { conversationId, content: "bom dia" }));
+    const phone = await scheduledBy(() =>
+      t.mutation(internal.conversations.internalReceiveGroupDeviceMessage, {
+        organizationId: s.organizationId, groupChatId, channelConfigId: s.configId, externalId: nextExt(), content: "do celular",
+      })
+    );
+    expect([app.member, phone.member]).toEqual([0, 0]);
+    expect((await t.run((ctx) => ctx.db.get(conversationId)))!.messageCount).toBe(2);
+  });
+
+  test("falha ao agendar o crédito não derruba a mensagem", async () => {
+    const s = await seed();
+    enable();
+    await receive(s);
+    const conversationId = (await conversationOf(s))._id;
+    const { internalSendMessageCore } = await import("./conversations");
+    const log = vi.spyOn(console, "error").mockImplementation(() => {});
+    try {
+      let refused = 0;
+      const messageId = await t.run((ctx) => {
+        const runAfter = ((delay: number, fn: any, ...rest: any[]) => {
+          if (getFunctionName(fn) === "memberMetrics:internalBumpMemberDaily") {
+            refused++;
+            throw new Error("agendador fora do ar");
+          }
+          return (ctx.scheduler.runAfter as any)(delay, fn, ...rest);
+        }) as typeof ctx.scheduler.runAfter;
+        const scheduler = { runAfter, runAt: ctx.scheduler.runAt, cancel: ctx.scheduler.cancel };
+        return internalSendMessageCore({ ...ctx, scheduler } as typeof ctx, { conversationId, content: "sai assim mesmo", teamMemberId: s.agent.memberId });
+      });
+      expect(refused).toBe(1);
+      expect(await t.run((ctx) => ctx.db.get(messageId))).toMatchObject({ content: "sai assim mesmo", direction: "outbound" });
+      // O resto do gancho seguiu: a espera foi fechada no patch da conversa.
+      expect(await conversationOf(s)).not.toHaveProperty("awaitingReplySince");
+      expect(log).toHaveBeenCalledWith("[metrics] member_message: Error");
+    } finally {
+      log.mockRestore();
+    }
   });
 });
 
@@ -415,12 +481,50 @@ describe("ganhos e perdidos", () => {
   });
 });
 
+describe("fechamento em lote", () => {
+  test("bulkMoveLeads: uma tarefa para o lote inteiro e uma linha por pessoa, com os totais certos", async () => {
+    const s = await seed();
+    enable();
+    const leadIds = await t.run(async (ctx) => {
+      const { _id, _creationTime, ...base } = (await ctx.db.get(s.leadId))!;
+      const ids: Id<"leads">[] = [];
+      for (let i = 0; i < 12; i++) {
+        ids.push(await ctx.db.insert("leads", { ...base, value: 10, ...(i < 7 ? { assignedTo: s.agent.memberId } : i < 11 ? { assignedTo: s.admin.memberId } : {}) }));
+      }
+      return ids;
+    });
+    const bulk = (stageId: Id<"stages">) => s.asAdmin.mutation(api.leads.bulkMoveLeads, { organizationId: s.organizationId, leadIds, stageId });
+    expect((await scheduledBy(() => bulk(s.wonStageId))).member).toBe(1);
+    await runMemberJobs();
+    expect(await rows(s)).toHaveLength(3);
+    expect(await row(s, s.agent.memberId)).toMatchObject({ won: 7, wonValue: { BRL: 70 } });
+    expect(await row(s, s.admin.memberId)).toMatchObject({ won: 4, wonValue: { BRL: 40 } });
+    expect(await row(s, "none")).toMatchObject({ won: 1, wonValue: { BRL: 10 } });
+    // Reabrir em lote não agenda; com a env desligada, fechar também não.
+    expect((await scheduledBy(() => bulk(s.openStageId))).member).toBe(0);
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "off");
+    expect((await scheduledBy(() => bulk(s.lostStageId))).member).toBe(0);
+  });
+
+  test("lote maior que o teto vira tarefas espaçadas, sem perder fechamento", async () => {
+    const s = await seed();
+    enable();
+    const total = 2 * CLOSURES_PER_TASK + 1;
+    const closures: MemberClosure[] = Array.from({ length: total }, () => ({ closedType: "lost", assignedTo: s.agent.memberId, value: 0, currency: "BRL" }));
+    await t.run((ctx) => scheduleMemberClosures(ctx, { organizationId: s.organizationId, closures, at: Date.now() }));
+    const times = (await pendingJobs()).filter(isMemberJob).map((j) => j.scheduledTime).sort((a, b) => a - b);
+    expect(times.map((time) => time - times[0])).toEqual([0, 250, 500]);
+    await runMemberJobs();
+    expect(await row(s, s.agent.memberId)).toMatchObject({ lost: total });
+  });
+});
+
 test("purga de membro: linha com o id da pessoa é rastro e impede a purga", async () => {
   const s = await seed();
   enable();
   await t.run(async (ctx) => {
     await ctx.db.patch(s.agent.memberId, { removedAt: Date.now() });
-    await bumpMemberDaily(ctx, { organizationId: s.organizationId, day: DAY, memberKey: s.agent.memberId, event: { kind: "message", via: "device" } });
+    await bumpMemberDaily(ctx, { organizationId: s.organizationId, day: DAY, memberKey: s.agent.memberId, events: [{ kind: "message", via: "device" }] });
   });
   const result = await t.mutation(internal.opsMemberPurge.internalPurgeMistakenMember, { organizationId: s.organizationId, teamMemberId: s.agent.memberId });
   expect(result).toMatchObject({ ok: false, reason: "has_footprint", blocking: [{ table: "metricsMemberDaily", count: 1 }] });

@@ -1,5 +1,5 @@
 /**
- * Equipe, Relatórios e Painel: tarefa agendada que soma um evento em `metricsMemberDaily`.
+ * Equipe, Relatórios e Painel: tarefa agendada que soma eventos em `metricsMemberDaily`.
  *
  * Roda FORA da transação que gerou o evento (mensagem enviada, lead fechado): é aqui, e não na porta da
  * mensagem, que o fuso da conta, os donos do número e os membros são lidos. Agendada só por
@@ -7,7 +7,14 @@
  */
 import { v } from "convex/values";
 import { internalMutation } from "./_generated/server";
-import { bumpMemberDaily, memberRollupEnabled, resolveClosingMember, resolveDeviceMemberKey, type MemberKey } from "./lib/memberMetrics";
+import {
+  bumpMemberDaily,
+  memberRollupEnabled,
+  resolveClosingMember,
+  resolveDeviceMemberKey,
+  type MemberDailyEvent,
+  type MemberKey,
+} from "./lib/memberMetrics";
 import { localDayHour, safeMetricsTimezone } from "./lib/metricsRead";
 
 export const internalBumpMemberDaily = internalMutation({
@@ -19,13 +26,18 @@ export const internalBumpMemberDaily = internalMutation({
       v.object({ kind: v.literal("app_message"), memberId: v.id("teamMembers"), replyMs: v.optional(v.number()) }),
       v.object({ kind: v.literal("device_message"), channelConfigId: v.optional(v.id("channelConfigs")), replyMs: v.optional(v.number()) }),
       v.object({
-        kind: v.literal("closure"),
-        closedType: v.union(v.literal("won"), v.literal("lost")),
-        /** Responsável e número do lead no momento do fechamento. */
-        assignedTo: v.optional(v.id("teamMembers")),
-        channelConfigId: v.optional(v.id("channelConfigs")),
-        value: v.number(),
-        currency: v.string(),
+        /** Um fechamento, ou os de um lote (até `CLOSURES_PER_TASK` em `lib/metricsHooks.ts`), todos no instante `at`. */
+        kind: v.literal("closures"),
+        items: v.array(
+          v.object({
+            closedType: v.union(v.literal("won"), v.literal("lost")),
+            /** Responsável e número do lead no momento do fechamento. */
+            assignedTo: v.optional(v.id("teamMembers")),
+            channelConfigId: v.optional(v.id("channelConfigs")),
+            value: v.number(),
+            currency: v.string(),
+          })
+        ),
       })
     ),
   },
@@ -37,10 +49,19 @@ export const internalBumpMemberDaily = internalMutation({
     if (!org) return null; // conta apagada entre o agendamento e a execução
     const { day } = localDayHour(args.at, safeMetricsTimezone(org.settings.timezone));
 
-    if (event.kind === "closure") {
-      const memberKey = await resolveClosingMember(ctx, { organizationId, lead: event });
-      const { closedType, value, currency } = event;
-      await bumpMemberDaily(ctx, { organizationId, day, memberKey, event: { kind: "closure", closedType, value, currency } });
+    if (event.kind === "closures") {
+      // Uma resolução por par (responsável, número) e uma escrita por pessoa, com qualquer tamanho de lote.
+      const keyByLead = new Map<string, MemberKey>();
+      const eventsByKey = new Map<MemberKey, MemberDailyEvent[]>();
+      for (const { closedType, value, currency, assignedTo, channelConfigId } of event.items) {
+        const pair = `${assignedTo ?? ""}|${channelConfigId ?? ""}`;
+        const memberKey = keyByLead.get(pair) ?? (await resolveClosingMember(ctx, { organizationId, lead: { assignedTo, channelConfigId } }));
+        keyByLead.set(pair, memberKey);
+        const events = eventsByKey.get(memberKey) ?? [];
+        events.push({ kind: "closure", closedType, value, currency });
+        eventsByKey.set(memberKey, events);
+      }
+      for (const [memberKey, events] of eventsByKey) await bumpMemberDaily(ctx, { organizationId, day, memberKey, events });
       return null;
     }
     const memberKey: MemberKey =
@@ -51,7 +72,7 @@ export const internalBumpMemberDaily = internalMutation({
       organizationId,
       day,
       memberKey,
-      event: { kind: "message", via: event.kind === "app_message" ? "app" : "device", replyMs: event.replyMs },
+      events: [{ kind: "message", via: event.kind === "app_message" ? "app" : "device", replyMs: event.replyMs }],
     });
     return null;
   },

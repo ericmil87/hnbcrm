@@ -34,7 +34,7 @@ import {
   leadCreationStagePatch,
   backfillPatchForLead,
 } from "./lib/leadStageMove";
-import { bumpLeadCreated } from "./lib/metricsHooks";
+import { bumpLeadCreated, scheduleMemberClosures, type MemberClosure } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
@@ -1985,6 +1985,7 @@ export const bulkMoveLeads = mutation({
 
     const now = Date.now();
     let moved = 0;
+    const memberClosures: MemberClosure[] = [];
     const scope = await loadMemberScope(ctx, userMember);
 
     for (const leadId of args.leadIds) {
@@ -2005,11 +2006,13 @@ export const bulkMoveLeads = mutation({
         actor: actorFromMember(userMember),
         metadata: { bulk: true },
         now,
+        memberClosures,
       });
       if (!result.moved) continue;
 
       moved += 1;
     }
+    await scheduleMemberClosures(ctx, { organizationId: args.organizationId, closures: memberClosures, at: now });
 
     return { moved };
   },

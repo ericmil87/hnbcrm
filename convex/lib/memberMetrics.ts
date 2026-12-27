@@ -40,14 +40,13 @@ export type MemberDailyEvent =
   | { kind: "message"; via: "app" | "device"; /** ms desde a espera do cliente, quando a mensagem fecha uma. */ replyMs?: number }
   | { kind: "closure"; closedType: "won" | "lost"; value: number; currency: string };
 
-/** Soma UM evento na linha (conta, dia, pessoa). No-op com a env desligada. */
+/** Soma os eventos na linha (conta, dia, pessoa), com UMA leitura e UMA escrita. No-op com a env desligada. */
 export async function bumpMemberDaily(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; day: string; memberKey: MemberKey; event: MemberDailyEvent }
+  args: { organizationId: Id<"organizations">; day: string; memberKey: MemberKey; events: readonly MemberDailyEvent[] }
 ): Promise<void> {
   if (!memberRollupEnabled(args.organizationId)) return;
-  if (!DAY_RE.test(args.day)) return;
-  const { event } = args;
+  if (!DAY_RE.test(args.day) || args.events.length === 0) return;
   const row = await ctx.db
     .query("metricsMemberDaily")
     .withIndex("by_organization_and_day_and_member", (q) =>
@@ -67,25 +66,27 @@ export async function bumpMemberDaily(
     updatedAt: Date.now(),
   } satisfies Partial<Doc<"metricsMemberDaily">>;
 
-  if (event.kind === "message") {
-    if (event.via === "app") next.msgsApp += 1;
-    else next.msgsDevice += 1;
-    const replyMs = event.replyMs;
-    if (replyMs !== undefined && Number.isFinite(replyMs) && replyMs >= 0) {
-      const bucket = replyTimeBucket(replyMs);
-      next.replyCount += 1;
-      next.replySumMs += replyMs;
-      next.replyBuckets[REPLY_TIME_BUCKETS.findIndex((b) => b.key === bucket)] += 1;
+  for (const event of args.events) {
+    if (event.kind === "message") {
+      if (event.via === "app") next.msgsApp += 1;
+      else next.msgsDevice += 1;
+      const replyMs = event.replyMs;
+      if (replyMs !== undefined && Number.isFinite(replyMs) && replyMs >= 0) {
+        const bucket = replyTimeBucket(replyMs);
+        next.replyCount += 1;
+        next.replySumMs += replyMs;
+        next.replyBuckets[REPLY_TIME_BUCKETS.findIndex((b) => b.key === bucket)] += 1;
+      }
+    } else if (event.closedType === "won") {
+      next.won += 1;
+      if (Number.isFinite(event.value) && event.value > 0) {
+        const currency = currencyKey(event.currency);
+        const wonValue: Record<string, number> = next.wonValue ?? {};
+        next.wonValue = { ...wonValue, [currency]: clean((wonValue[currency] ?? 0) + event.value) };
+      }
+    } else {
+      next.lost += 1;
     }
-  } else if (event.closedType === "won") {
-    next.won += 1;
-    if (Number.isFinite(event.value) && event.value > 0) {
-      const currency = currencyKey(event.currency);
-      const wonValue: Record<string, number> = next.wonValue ?? {};
-      next.wonValue = { ...wonValue, [currency]: clean((wonValue[currency] ?? 0) + event.value) };
-    }
-  } else {
-    next.lost += 1;
   }
 
   if (row) await ctx.db.patch(row._id, next);

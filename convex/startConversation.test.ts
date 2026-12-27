@@ -235,6 +235,31 @@ describe("startConversation — número conferido no WhatsApp (bridge)", () => {
     });
   });
 
+  test("a 1ª mensagem agenda um crédito por pessoa para quem iniciou; sem mensagem, nenhum", async () => {
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const asAgent = t.withIdentity({ subject: `${s.agent.userId}|s1` });
+    const memberJobs = async () =>
+      (await t.run((ctx) => ctx.db.system.query("_scheduled_functions").collect())).filter((j) => j.name.includes("internalBumpMemberDaily"));
+    const start = (phone: string, content?: string) =>
+      asAgent.action(api.startConversation.startConversation, {
+        organizationId: s.organizationId, channelConfigId: s.bridgeId, phone, ...(content ? { content } : {}),
+      });
+    await start("85999994444");
+    expect(await memberJobs()).toHaveLength(0);
+    await start("85988887777", "Oi");
+    const jobs = await memberJobs();
+    expect(jobs).toHaveLength(1);
+    expect(jobs[0].args[0]).toMatchObject({ event: { kind: "app_message", memberId: s.agent.memberId } });
+    await t.run(async (ctx) => {
+      for (const job of await ctx.db.system.query("_scheduled_functions").collect()) {
+        if (job.state.kind === "pending") await ctx.scheduler.cancel(job._id);
+      }
+    });
+    await t.finishInProgressScheduledFunctions();
+  });
+
   test("contato já gravado como o WhatsApp o conhece é reaproveitado (sem duplicar)", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

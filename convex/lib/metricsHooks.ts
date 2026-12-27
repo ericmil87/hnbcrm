@@ -234,34 +234,37 @@ export async function bumpLeadCreated(
   }
 }
 
+/** Um fechamento a creditar: o responsável e o número do lead no momento em que ele fechou. */
+export type MemberClosure = {
+  closedType: "won" | "lost";
+  assignedTo?: Id<"teamMembers">;
+  channelConfigId?: Id<"channelConfigs">;
+  value: number;
+  currency: string;
+};
+/** Fechamentos por tarefa. Um lote maior vira várias tarefas, espaçadas para não disputarem a mesma linha. */
+export const CLOSURES_PER_TASK = 200;
+const CLOSURE_TASK_SPACING_MS = 250;
+
 /**
- * Agenda o ganho/perda da pessoa. Conta o EVENTO, como `metricsDaily`: reabrir não desconta, e fechar de novo conta
- * outra vez, para a pessoa do novo fechamento. Lead arquivado não entra (regra das métricas por pessoa).
+ * Agenda o ganho/perda por pessoa. Conta o EVENTO, como `metricsDaily`: reabrir não desconta, e fechar de novo conta
+ * outra vez, para a pessoa do novo fechamento. Quem move vários leads na mesma mutation passa `memberClosures` a
+ * `moveLeadToStageCore` e chama isto UMA vez, no fim: uma tarefa por lead disputaria a mesma linha do dia.
  */
-async function scheduleMemberClosure(
+export async function scheduleMemberClosures(
   ctx: MutationCtx,
-  args: {
-    lead: Pick<Doc<"leads">, "organizationId" | "currency" | "assignedTo" | "channelConfigId" | "archivedAt">;
-    closedType: "won" | "lost";
-    value: number;
-    at: number;
-  }
+  args: { organizationId: Id<"organizations">; closures: readonly MemberClosure[]; at: number }
 ): Promise<void> {
-  const { lead, closedType, value, at } = args;
-  if (!memberRollupEnabled(lead.organizationId) || lead.archivedAt !== undefined) return;
+  const { organizationId, closures, at } = args;
+  if (closures.length === 0 || !memberRollupEnabled(organizationId)) return;
   try {
-    await ctx.scheduler.runAfter(0, internal.memberMetrics.internalBumpMemberDaily, {
-      organizationId: lead.organizationId,
-      at,
-      event: {
-        kind: "closure",
-        closedType,
-        ...(lead.assignedTo ? { assignedTo: lead.assignedTo } : {}),
-        ...(lead.channelConfigId ? { channelConfigId: lead.channelConfigId } : {}),
-        value,
-        currency: lead.currency,
-      },
-    });
+    for (let i = 0; i * CLOSURES_PER_TASK < closures.length; i++) {
+      await ctx.scheduler.runAfter(i * CLOSURE_TASK_SPACING_MS, internal.memberMetrics.internalBumpMemberDaily, {
+        organizationId,
+        at,
+        event: { kind: "closures", items: closures.slice(i * CLOSURES_PER_TASK, (i + 1) * CLOSURES_PER_TASK) },
+      });
+    }
   } catch (error) {
     logFailure("member_closure", error);
   }
@@ -279,11 +282,24 @@ export async function bumpStageMove(
     closureEvent: "won" | "lost" | null;
     value: number;
     at: number;
+    /** Lote: acumula o fechamento aqui em vez de agendar; quem chama agenda no fim (`scheduleMemberClosures`). */
+    memberClosures?: MemberClosure[];
   }
 ): Promise<void> {
   const { lead, at } = args;
   const organizationId = lead.organizationId;
-  if (args.closureEvent) await scheduleMemberClosure(ctx, { lead, closedType: args.closureEvent, value: args.value, at });
+  // Lead arquivado não entra (regra das métricas por pessoa).
+  if (args.closureEvent && lead.archivedAt === undefined && memberRollupEnabled(organizationId)) {
+    const closure: MemberClosure = {
+      closedType: args.closureEvent,
+      ...(lead.assignedTo ? { assignedTo: lead.assignedTo } : {}),
+      ...(lead.channelConfigId ? { channelConfigId: lead.channelConfigId } : {}),
+      value: args.value,
+      currency: lead.currency,
+    };
+    if (args.memberClosures) args.memberClosures.push(closure);
+    else await scheduleMemberClosures(ctx, { organizationId, closures: [closure], at });
+  }
   if (!metricsRollupEnabled(organizationId)) return;
   try {
     await bumpMetric(ctx, { organizationId, metric: "stage_moves", dim: stageMoveDim(lead.stageId, args.newStageId), at });
