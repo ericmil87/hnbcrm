@@ -31,9 +31,9 @@ export const WAIT_MAX_DOTS_PER_BAND = 8;
 const BAND_WIDTH = 100 / WAIT_BAND_COUNT;
 const EDGE = 1.5;
 
-/** Faixa (0 a 3) de uma espera; o limite pertence à faixa de baixo ("até 5 min"). */
+/** Faixa (0 a 3) de uma espera; o limite exato já é da faixa de cima, como no servidor (`teamSnapshot`). */
 export function waitBand(minutes: number): number {
-  for (let i = 0; i < WAIT_BAND_COUNT - 1; i++) if (minutes <= WAIT_BAND_EDGES_MIN[i + 1]) return i;
+  for (let i = 0; i < WAIT_BAND_COUNT - 1; i++) if (minutes < WAIT_BAND_EDGES_MIN[i + 1]) return i;
   return WAIT_BAND_COUNT - 1;
 }
 
@@ -87,7 +87,7 @@ export function layoutWaits(waitsMin: readonly number[]): { dots: WaitDot[]; pil
       positions[i] = Math.min(positions[i], limit);
       limit = positions[i] - gap;
     }
-    inBand.forEach((m, i) => dots.push({ position: positions[i], minutes: m, late: m > WAIT_LATE_MIN }));
+    inBand.forEach((m, i) => dots.push({ position: positions[i], minutes: m, late: m >= WAIT_LATE_MIN }));
   }
   return { dots, pills };
 }
