@@ -17,7 +17,7 @@ import {
   weekReceived,
   type MemberPeriodResult,
   type PeriodCounts,
-  type PeriodMedian,
+  type ComparisonMedian,
   type PeriodSource,
 } from "@/lib/teamPeriodView";
 import { bucketTitle, overdueText } from "./copy";
@@ -147,7 +147,7 @@ export function memberPeriodRows({
   labels,
 }: {
   result: MemberPeriodResult;
-  median: PeriodMedian | null;
+  median: ComparisonMedian | null;
   medianTruncated?: boolean;
   labels: ResolvedLabels;
 }): CsvCell[][] {

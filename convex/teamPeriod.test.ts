@@ -28,6 +28,8 @@ const FREE_RANGE = { fromDay: "2026-11-20", toDay: "2026-12-10", now: NOW };
 
 beforeEach(() => {
   vi.stubEnv("REPORTS_V2", "on");
+  vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+  vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
 });
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -362,6 +364,19 @@ describe("contas do período", () => {
     expect((await list(t, ana, empty, "all", "received")).measuredSince).toEqual({ assignments: null, metrics: null, assignmentsLive: null });
   });
 
+  test("coleta desligada = não medido, por fonte, mesmo com linhas antigas", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const since = async () => (await team(t, o.ana, o)).measuredSince;
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "");
+    expect(await since()).toEqual({ assignments: "2026-10-16", metrics: null, assignmentsLive: "2026-10-16" });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
+    expect(await since()).toEqual({ assignments: null, metrics: "2026-12-10", assignmentsLive: null });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "orgs:outra");
+    expect(await since()).toEqual({ assignments: null, metrics: null, assignmentsLive: null });
+  });
+
   test("desde quando se registra ao vivo: as linhas refeitas do passado não contam", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
@@ -526,6 +541,13 @@ describe("mediana da equipe", () => {
     const none = { enough: false, median: null, truncated: false };
     expect((await team(t, chefe, org)).current.median).toEqual(median);
     expect(await mine(t, chefe, org)).toEqual({ enough: true, median, truncated: false });
+    // Fonte desligada: `null` só nos campos dela.
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "");
+    expect((await mine(t, chefe, org)).median).toEqual({ ...median, messages: null, won: null, replyBucket: null });
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
+    expect((await mine(t, chefe, org)).median).toEqual({ ...median, received: null, firstReplyMs: null });
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
     expect(await mine(t, um, org)).toEqual(none);
     await people(t, org, [7]);
     expect((await mine(t, chefe, org)).enough).toBe(true);

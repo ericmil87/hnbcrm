@@ -17,6 +17,7 @@ import {
   cohortText,
   conversionRatio,
   conversionText,
+  medianCountText,
   messagesTotal,
   MIN_CASES_FOR_TIME,
   rangeText,
@@ -28,7 +29,7 @@ import {
   type MemberPeriodResult,
   type PeriodBucket,
   type PeriodCounts,
-  type PeriodMedian,
+  type ComparisonMedian,
   type PeriodComparison,
   type SourceState,
 } from "@/lib/teamPeriodView";
@@ -61,7 +62,7 @@ export interface MemberPeriodSectionProps extends PeriodState {
   /** Frase do servidor quando ele recusou o período: tentar de novo não adianta. */
   refusal: string | null;
   /** Mediana da equipe, arredondada pelo servidor; `null` = pouca gente ou período curto. */
-  median: PeriodMedian | null;
+  median: ComparisonMedian | null;
   /** A leitura da equipe foi cortada: a mediana não veio e a tela diz por quê. */
   medianTruncated?: boolean;
   compare: boolean;
@@ -123,7 +124,7 @@ export function MemberPeriodSection(props: MemberPeriodSectionProps) {
 
 interface Blocks extends PeriodComparison {
   now: PeriodCounts;
-  median: PeriodMedian | null;
+  median: ComparisonMedian | null;
   labels: ResolvedLabels;
   result: MemberPeriodResult;
   hrefOf: (bucket: PeriodBucket) => string;
@@ -390,7 +391,7 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
           >
             {received}
           </BigNumber>
-          <Context before={old && formatCount(old.received)} team={median && formatCount(median.received)} />
+          <Context before={old && formatCount(old.received)} team={medianCountText(median?.received)} />
           {now.received > 0 && !truncated.cohort && cohort.total > 0 && (
             <div className="mt-3">
               <StackedBar
@@ -497,7 +498,7 @@ function ResultsCard({ now, before, source, wholeDays, median, labels, result, h
           measured={measured}
           approx={approx.metrics}
           before={old && formatCount(old.won)}
-          team={median && formatCount(median.won)}
+          team={medianCountText(median?.won)}
           listCut={truncated.closures}
           href={hrefOf("won")}
         />
@@ -609,7 +610,7 @@ function MessagesCard({ now, before, source, wholeDays, median, result }: Blocks
       ) : (
         <>
           <BigNumber unit={approx.metrics ? <ApproxBadge /> : undefined}>{formatCount(total)}</BigNumber>
-          <Context before={before.metrics && formatCount(messagesTotal(before.metrics))} team={median && formatCount(median.messages)} />
+          <Context before={before.metrics && formatCount(messagesTotal(before.metrics))} team={medianCountText(median?.messages)} />
           {total > 0 && (
             <div className="mt-3">
               <StackedBar segments={[...parts]} ariaLabel={parts.map((p) => `${p.label}: ${formatCount(p.value)}`).join(", ")} />
