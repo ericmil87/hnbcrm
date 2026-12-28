@@ -940,13 +940,6 @@ export const getInboxUnreadCount = query({
   },
 });
 
-/**
- * Uma conversa pelo id, no MESMO formato de um item de `getConversations`.
- *
- * Existe para o deep-link `/app/entrada?conversation=<id>` alcançar conversas
- * fora do take(200) da lista e conversas arquivadas. Retorna null se não existe;
- * quem não é da org leva o erro do requireAuth (isolamento multi-tenant).
- */
 async function humanHoldAuthor(
   ctx: QueryCtx,
   conversation: Doc<"conversations">
@@ -957,6 +950,13 @@ async function humanHoldAuthor(
   return member && member.organizationId === conversation.organizationId ? { aiPauseByName: member.name } : {};
 }
 
+/**
+ * Uma conversa pelo id, no MESMO formato de um item de `getConversations`.
+ *
+ * Existe para o deep-link `/app/entrada?conversation=<id>` alcançar conversas
+ * fora do take(200) da lista e conversas arquivadas. Retorna null se não existe;
+ * quem não é da org leva o erro do requireAuth (isolamento multi-tenant).
+ */
 export const getConversationById = query({
   args: { conversationId: v.id("conversations") },
   returns: v.any(),

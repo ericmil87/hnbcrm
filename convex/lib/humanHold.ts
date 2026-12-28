@@ -340,16 +340,16 @@ export async function scheduleHumanHoldWake(
 }
 
 /**
- * O inbound do cliente foi pulado por pausa: se a pausa é uma espera por resposta humana COM PRAZO, arma o despertar.
- * "Até devolver" e pausa de agente por baixo não armam (no vencimento a IA seguiria pausada). Opção ausente = sai
- * antes de qualquer leitura.
+ * O turno do cliente foi pulado por pausa: se a pausa é uma espera por resposta humana COM PRAZO, arma o despertar.
+ * "Até devolver" e pausa de agente por baixo não armam (no vencimento a IA seguiria pausada). NÃO consulta a opção da
+ * conta: desligá-la não apaga esperas vivas, e quem escreve durante elas também precisa de retomada. Sem espera viva
+ * (conta que nunca ligou a opção) sai antes de qualquer leitura.
  */
 export async function armHumanHoldWake(
   ctx: MutationCtx,
-  args: { org: Pick<Doc<"organizations">, "settings"> | null; conversation: Doc<"conversations">; now: number }
+  args: { conversation: Doc<"conversations">; now: number }
 ): Promise<void> {
   const { conversation, now } = args;
-  if (!isHumanHoldOn(args.org)) return;
   if (!isHumanReplyHeld(conversation, now) || !isPauseOwnedByReply(conversation)) return;
   const until = conversation.aiPausedUntil!;
   if (until >= Number.MAX_SAFE_INTEGER) return;

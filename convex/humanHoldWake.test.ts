@@ -180,17 +180,34 @@ describe("armar o despertar", () => {
     expect((await runtimeOf(s))?.humanHoldWakeAt).toBeUndefined();
   });
 
-  test("opção ausente: nada é agendado nem escrito, mesmo com pausa e marca antigas", async () => {
+  test("opção ausente e sem espera viva: nada é agendado nem escrito, mesmo com marca antiga", async () => {
     const s = await seed();
     await t.run(async (ctx) =>
       ctx.db.patch(s.conversationId, {
-        aiPausedUntil: NOW + 30 * MIN,
-        aiPauseInfo: { source: "human_reply", via: "app", at: NOW },
+        aiPausedUntil: NOW - MIN,
+        aiPauseInfo: { source: "human_reply", via: "app", at: NOW - HOUR },
       })
     );
     await fromClient(s);
+    // Pausa viva SEM a marca (pausar pela tela) também não arma.
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: NOW + HOUR, aiPauseInfo: undefined }));
+    await fromClient(s, "E aí?");
     expect(await wakes()).toEqual([]);
     expect(await runtimeOf(s)).toBeNull();
+  });
+
+  test("opção desligada com espera viva: quem escreve depois continua sendo retomado", async () => {
+    const s = await seed({ hold: 30 });
+    await fromPhone(s);
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, aiConfig: { ...org.settings.aiConfig!, humanHold: undefined } } });
+    });
+    vi.setSystemTime(NOW + MIN);
+    const messageId = await fromClient(s);
+    expect(await wakes()).toHaveLength(1);
+    await wake(s, NOW + 30 * MIN);
+    expect(await requeued()).toEqual([messageId]);
   });
 
   test("pausa de Assumir não arma", async () => {
@@ -362,12 +379,213 @@ describe("no despertar", () => {
   });
 });
 
+/** Item pendente vira `processing` pelo claim real; devolve o contexto do turno. */
+async function claim(s: Seed) {
+  const item = (await queue()).find((i) => i.status === "pending")!;
+  vi.setSystemTime(item.nextAttemptAt);
+  const result: any = await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: item._id, runId: "r1" });
+  expect(result.kind).toBe("run");
+  return { item, context: result.context };
+}
+
+async function commit(s: Seed, turn: Awaited<ReturnType<typeof claim>>, mode: "autopilot" | "suggest") {
+  const base = {
+    queueItemId: turn.item._id, conversationId: s.conversationId, agentMemberId: s.agentId, runId: "r1",
+    agentRunId: turn.context.agentRunId, text: "Custa 100 reais.", needsDisclosure: false, disclosure: "",
+  };
+  const result: any =
+    mode === "suggest"
+      ? await t.mutation(internal.attendant.internalCommitAiSuggestion, { ...base, proposedActions: [] })
+      : await t.mutation(internal.attendant.internalCommitAiReply, {
+          ...base, runStartedAt: turn.context.runStartedAt, allowPendingHandoff: false,
+        });
+  expect(result).toEqual({ committed: false, reason: "ia_pausada" });
+  await t.mutation(internal.attendant.internalMarkItemSkipped, {
+    queueItemId: turn.item._id, conversationId: s.conversationId, runId: "r1", reason: result.reason,
+  });
+}
+
+/** O que o despertar pediu para reenfileirar (sem os jobs que já estavam na fila). */
+async function requeuedByWake(s: Seed, at: number) {
+  const before = (await requeued()).length;
+  await wake(s, at);
+  return (await requeued()).slice(before);
+}
+
+describe("rajada e itens mais novos", () => {
+  test("M2 e M3 com turno em voo abortado: o item de M2, recriado depois, não esconde M3", async () => {
+    const s = await seed({ hold: 30 });
+    await fromClient(s, "M1");
+    const turn = await claim(s);
+    vi.setSystemTime(Date.now() + 1_000);
+    await fromPhone(s);
+    vi.setSystemTime(Date.now() + 5_000);
+    const m2 = await fromClient(s, "M2");
+    vi.setSystemTime(Date.now() + 1_000);
+    const m3 = await fromClient(s, "M3");
+    await t.mutation(internal.attendant.internalMarkItemSkipped, {
+      queueItemId: turn.item._id, conversationId: s.conversationId, runId: "r1", reason: "ia_pausada",
+    });
+    // O pós-turno reenfileira a PRIMEIRA mensagem perdida.
+    vi.setSystemTime(Date.now() + 1_000);
+    await t.mutation(internal.attendant.internalCheckMissedInbound, {
+      conversationId: s.conversationId, sinceTs: turn.context.runStartedAt,
+    });
+    expect(await requeued()).toContain(m2);
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId: m2 });
+    expect(await requeuedByWake(s, (await runtimeOf(s))!.humanHoldWakeAt!)).toEqual([m3]);
+  });
+
+  test("item de coach mais novo, mesmo falho, não impede a retomada", async () => {
+    const { s, messageId, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, triggerMessageId: messageId,
+        agentMemberId: s.agentId, status: "failed", origin: "coach", attempts: 4, nextAttemptAt: NOW,
+        createdAt: NOW + 2 * MIN, updatedAt: NOW + 2 * MIN,
+      });
+    });
+    expect(await requeuedByWake(s, until)).toEqual([messageId]);
+  });
+
+  test.each(["pending", "processing", "done"] as const)("item %s da mesma mensagem: não reenfileira", async (status) => {
+    const { s, messageId, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => {
+      await ctx.db.insert("aiReplyQueue", {
+        organizationId: s.organizationId, conversationId: s.conversationId, triggerMessageId: messageId,
+        agentMemberId: s.agentId, status, attempts: 0, nextAttemptAt: NOW, createdAt: NOW, updatedAt: NOW,
+      });
+    });
+    expect(await requeuedByWake(s, until)).toEqual([]);
+  });
+});
+
+describe("resposta do celular gravada fora de ordem", () => {
+  /** A pergunta é gravada e, `savedAfter` depois, chega a resposta do celular carimbada `before` antes dela. */
+  async function lateSave(before: number) {
+    const s = await seed({ hold: 30 });
+    const messageId = await fromClient(s);
+    const [item] = await queue();
+    const askedAt = Date.now();
+    vi.setSystemTime(askedAt + 1_000);
+    await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+      organizationId: s.organizationId, leadId: s.leadId, channelConfigId: s.configId,
+      content: "Custa 100 reais.", externalId: `dev-late-${++ext}`, sentAt: askedAt - before,
+    });
+    vi.setSystemTime(item.nextAttemptAt);
+    await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: item._id, runId: "r1" });
+    return { s, messageId };
+  }
+
+  test("10:01:04 respondida, 10:01:06 pergunta gravada, 10:01:07 resposta gravada: não repete", async () => {
+    const { s } = await lateSave(2_000);
+    expect(await requeuedByWake(s, (await runtimeOf(s))!.humanHoldWakeAt!)).toEqual([]);
+  });
+
+  test("resposta gravada antes da pergunta, carimbo até 2 s anterior: não repete", async () => {
+    const s = await seed({ hold: 30 });
+    await fromPhone(s);
+    vi.setSystemTime(NOW + 1_500);
+    await fromClient(s);
+    expect(await requeuedByWake(s, NOW + 30 * MIN)).toEqual([]);
+  });
+
+  test("resposta gravada antes da pergunta e mais de 2 s anterior: a pergunta está sem resposta", async () => {
+    const s = await seed({ hold: 30 });
+    await fromPhone(s);
+    vi.setSystemTime(NOW + 3_000);
+    const messageId = await fromClient(s);
+    expect(await requeuedByWake(s, NOW + 30 * MIN)).toEqual([messageId]);
+  });
+});
+
+describe("turno abortado no commit", () => {
+  /** A equipe responde pelo app durante a geração e o envio falha antes de sair: a pergunta segue sem resposta. */
+  async function failedReplyDuringTurn(s: Seed) {
+    vi.setSystemTime(Date.now() + 1_000);
+    const replyId = await asUser(s).mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "Já vejo" });
+    await t.run(async (ctx) => ctx.db.patch(replyId, { deliveryStatus: "failed", metadata: { deliveryPreSend: true } }));
+  }
+
+  test.each(["autopilot", "suggest"] as const)("%s: arma o despertar e a pergunta é retomada", async (mode) => {
+    const s = await seed({ hold: 30, mode });
+    const messageId = await fromClient(s);
+    const turn = await claim(s);
+    await failedReplyDuringTurn(s);
+    expect(await wakes()).toEqual([]);
+    await commit(s, turn, mode);
+    expect(await wakes()).toHaveLength(1);
+    expect(await requeuedByWake(s, (await runtimeOf(s))!.humanHoldWakeAt!)).toEqual([messageId]);
+  });
+
+  // Limite: o inbound não guarda o carimbo do WhatsApp, então este caso é igual ao da resposta gravada depois.
+  test("mensagem do celular digitada antes da pergunta e entregue durante a geração: arma, e conta como resposta", async () => {
+    const s = await seed({ hold: 30 });
+    await fromClient(s);
+    const turn = await claim(s);
+    await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+      organizationId: s.organizationId, leadId: s.leadId, channelConfigId: s.configId,
+      content: "Bom dia!", externalId: `dev-old-${++ext}`, sentAt: NOW - MIN,
+    });
+    await commit(s, turn, "autopilot");
+    expect(await wakes()).toHaveLength(1);
+    expect(await requeuedByWake(s, (await runtimeOf(s))!.humanHoldWakeAt!)).toEqual([]);
+  });
+});
+
+describe("no despertar, quem a IA não atende", () => {
+  async function wakeAndRun(s: Seed, until: number) {
+    await wake(s, until);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const items = await queue();
+    expect(items.filter((i) => i.status === "pending" || i.status === "processing")).toEqual([]);
+    const messages = await t.run(async (ctx) => await ctx.db.query("messages").collect());
+    expect(messages.filter((m) => m.senderType === "ai")).toEqual([]);
+    return items.map((i) => i.error);
+  }
+
+  test("lead de pessoa", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: s.humanId }));
+    expect(await wakeAndRun(s, until)).toContain("lead_de_humano");
+  });
+
+  test("repasse pendente", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) =>
+      ctx.db.patch(s.leadId, { handoffState: { status: "requested", fromMemberId: s.agentId, reason: "ajuda", requestedAt: Date.now() } })
+    );
+    expect(await wakeAndRun(s, until)).toContain("handoff_pendente");
+  });
+
+  test("opt-out", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => ctx.db.patch(s.contactId, { aiOptOut: true }));
+    expect(await wakeAndRun(s, until)).toContain("opt_out");
+  });
+
+  test("não é cliente", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => ctx.db.patch(s.contactId, { relation: "personal" }));
+    expect(await wakeAndRun(s, until)).toEqual(["ia_pausada"]);
+  });
+
+  test.each(["arquivada", "grupo"])("%s: encerra sem reenfileirar", async (kind) => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) =>
+      ctx.db.patch(s.conversationId, kind === "grupo" ? { kind: "group" } : { archivedAt: Date.now() })
+    );
+    expect(await requeuedByWake(s, until)).toEqual([]);
+    expect((await runtimeOf(s))!.humanHoldWakeAt).toBeUndefined();
+  });
+});
+
 describe("Voltar agora", () => {
   test("resumeAiNow reenfileira o inbound pendente", async () => {
     const { s, messageId, until } = await heldWithWaitingClient();
     vi.setSystemTime(NOW + 2 * MIN);
     const result = await asUser(s).mutation(api.humanHold.resumeAiNow, { conversationId: s.conversationId });
-    expect(result).toEqual({ pending: "queued", leadHeldByPerson: false });
+    expect(result).toEqual({ pending: "queued", leadHeldByPerson: false, willReply: true });
     const conversation = await conversationOf(s.conversationId);
     expect(conversation.aiPausedUntil).toBeUndefined();
     expect(conversation.aiPauseInfo).toBeUndefined();
@@ -437,6 +655,81 @@ describe("Voltar agora", () => {
     await expect(asUser(s).mutation(api.humanHold.resumeAiNow, { conversationId: s.conversationId })).rejects.toThrow(
       "Permissão"
     );
+  });
+
+  const resume = (s: Seed) => asUser(s).mutation(api.humanHold.resumeAiNow, { conversationId: s.conversationId });
+
+  test.each([
+    ["opt_out", async (s: Seed) => t.run(async (ctx) => ctx.db.patch(s.contactId, { aiOptOut: true }))],
+    [
+      "handoff_pendente",
+      async (s: Seed) =>
+        t.run(async (ctx) =>
+          ctx.db.patch(s.leadId, { handoffState: { status: "requested", fromMemberId: s.agentId, reason: "ajuda", requestedAt: NOW } })
+        ),
+    ],
+    ["lead_de_humano", async (s: Seed) => t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: s.humanId }))],
+    ["janela_24h", async (s: Seed) => t.run(async (ctx) => ctx.db.patch(s.conversationId, { lastInboundAt: NOW - 25 * HOUR }))],
+  ] as const)("não promete resposta: %s", async (reason, block) => {
+    const { s } = await heldWithWaitingClient();
+    await block(s);
+    expect(await resume(s)).toMatchObject({ pending: "none", willReply: false, blockedReason: reason });
+    expect(await requeued()).toEqual([]);
+    // A espera sai mesmo assim.
+    expect((await conversationOf(s.conversationId)).aiPausedUntil).toBeUndefined();
+  });
+
+  test("mensagem com mais de 12 h: too_old", async () => {
+    const s = await seed({ hold: "until_returned" });
+    await fromPhone(s);
+    vi.setSystemTime(NOW + MIN);
+    await fromClient(s);
+    vi.setSystemTime(NOW + MIN + HOLD_RESUME_MAX_AGE_MS + 1);
+    expect(await resume(s)).toMatchObject({ pending: "none", willReply: false, blockedReason: "too_old" });
+    expect(await requeued()).toEqual([]);
+  });
+
+  test("fora do horário com opt-out: não promete a abertura", async () => {
+    const schedule = { timezone: "America/Sao_Paulo", startHour: 14, endHour: 18 };
+    const { s } = await heldWithWaitingClient({ hold: 30, schedule });
+    await t.run(async (ctx) => ctx.db.patch(s.contactId, { aiOptOut: true }));
+    expect(await resume(s)).toMatchObject({ pending: "none", willReply: false, blockedReason: "opt_out" });
+    expect((await runtimeOf(s))!.humanHoldWakeAt).toBeUndefined();
+  });
+
+  test("sem ninguém esperando não há motivo", async () => {
+    const s = await seed({ hold: 30 });
+    await fromPhone(s);
+    expect(await resume(s)).toEqual({ pending: "none", leadHeldByPerson: false, willReply: false });
+  });
+
+  test("carteira restrita: conversa de outra pessoa é recusada e nada muda", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { memberScope: true } } });
+      await ctx.db.patch(s.humanId, { role: "agent" });
+    });
+    await expect(resume(s)).rejects.toThrow("Conversa não encontrada");
+    expect((await conversationOf(s.conversationId)).aiPausedUntil).toBe(until);
+  });
+
+  test("conversa de outra organização é recusada e nada muda", async () => {
+    const { s, until } = await heldWithWaitingClient();
+    await t.run(async (ctx) => {
+      const userId = await ctx.db.insert("users", { email: "outra@exemplo.test" });
+      const organizationId = await ctx.db.insert("organizations", {
+        name: "Outra", slug: "outra-conta", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: NOW, updatedAt: NOW,
+      });
+      await ctx.db.insert("teamMembers", {
+        organizationId, userId, name: "Outra Pessoa", role: "admin", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+      });
+    });
+    const other = await t.run(async (ctx) => (await ctx.db.query("users").collect()).find((u) => u._id !== s.userId)!._id);
+    await expect(
+      t.withIdentity({ subject: `${other}|s2` }).mutation(api.humanHold.resumeAiNow, { conversationId: s.conversationId })
+    ).rejects.toThrow();
+    expect((await conversationOf(s.conversationId)).aiPausedUntil).toBe(until);
   });
 
   test("a conversa expõe o nome de quem respondeu pelo app", async () => {
