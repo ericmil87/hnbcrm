@@ -137,6 +137,19 @@ describe("resolveLayout", () => {
     expect(resolveLayout({ ...base, role: "atendente", org: { items: [] }, access }).source).toBe("org");
   });
 
+  test("layout pessoal sem nada visível cede à conta e, na falta, ao modelo", () => {
+    const personal = { items: [card("t", "team_now", "M")] };
+    const access = { canSeeTeam: false, reportsModuleOn: false };
+    const args = { ...base, role: "atendente" as const, personal, access };
+    expect(resolveLayout({ ...args, org: { items: [card("o")] } })).toMatchObject({ source: "org" });
+    expect(resolveLayout({ ...args, org: personal }).source).toBe("template");
+    expect(resolveLayout(args).source).toBe("template");
+    expect(resolveLayout({ ...args, access: { ...access, canSeeTeam: true } }).source).toBe("member");
+    expect(resolveLayout({ ...args, personal: { items: [] } }).source).toBe("member");
+    // Página própria: sem modelo nem padrão para onde ceder.
+    expect(resolveLayout({ ...args, surface: "relatorios", pageKey: "p_x" }).source).toBe("member");
+  });
+
   test("sem ramo cai no modelo padrão; página própria não tem modelo", () => {
     const fallback = resolveLayout({ industry: undefined, surface: "relatorios", role: "gestor" });
     expect(ids(fallback.items)).toEqual(ids(LAYOUT_TEMPLATES.servicos.gestor.relatorios.overview as LayoutItem[]));
@@ -298,6 +311,62 @@ describe("dashboardLayouts", () => {
     expect((await as(t, s.agent).query(api.dashboardLayouts.get, base)).pages[0].source).toBe("template");
     await as(t, s.admin).mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("b")] });
     expect((await rows(t)).map((d) => [d.role, d.items[0].key])).toEqual([["gestor", "b"]]);
+  });
+
+  test("gestor que vira atendente não fica com o Painel vazio; ao voltar, recupera o layout", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const who = as(t, s.admin);
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    const get = () => who.query(api.dashboardLayouts.get, base);
+    const keys = (items: LayoutItem[]) => items.map((i) => i.key);
+    const mine = [card("x", "team_now", "M"), card("y", "needs_you", "M")];
+    await who.mutation(api.dashboardLayouts.saveMine, { ...base, items: mine });
+
+    await t.run(async (ctx) => await ctx.db.patch(s.admin.memberId, { role: "agent" }));
+    const demoted = (await get()).pages[0];
+    expect(demoted.source).toBe("template");
+    expect(demoted.items.length).toBeGreaterThan(0);
+    expect(demoted.items).toEqual(demoted.templateItems);
+
+    // Salvar como atendente preserva o que ele não vê.
+    await who.mutation(api.dashboardLayouts.saveMine, {
+      ...base, items: demoted.items, expectedUpdatedAt: demoted.updatedAt,
+    });
+    expect((await get()).pages[0].source).toBe("member");
+
+    await t.run(async (ctx) => await ctx.db.patch(s.admin.memberId, { role: "admin" }));
+    const back = (await get()).pages[0];
+    expect(back.source).toBe("member");
+    expect(keys(back.items)).toEqual(expect.arrayContaining(["x", "y"]));
+  });
+
+  test("quem não vê a equipe não mexe no padrão dos gestores", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) =>
+      await ctx.db.patch(s.agent.memberId, { permissions: { ...DEFAULT_PERMISSIONS.agent, settings: "manage" } })
+    );
+    const who = as(t, s.agent);
+    const base = { organizationId: s.organizationId, surface: "painel" as const };
+    const refused = /Só quem vê a equipe/;
+    const view = await who.query(api.dashboardLayouts.get, base);
+    expect(view).toMatchObject({ canSaveOrgDefault: true, canSaveOrgDefaultByRole: { gestor: false, atendente: true } });
+    expect((await as(t, s.admin).query(api.dashboardLayouts.get, base)).canSaveOrgDefaultByRole)
+      .toEqual({ gestor: true, atendente: true });
+
+    const save = () =>
+      who.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, role: "gestor", items: [card("a")] });
+    await expect(save()).rejects.toThrow(refused);
+    expect(await rows(t)).toEqual([]);
+    await as(t, s.admin).mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("t", "team_now", "M")] });
+    const before = await rows(t);
+    await expect(save()).rejects.toThrow(refused);
+    await expect(who.mutation(api.dashboardLayouts.resetOrgDefault, { ...base, role: "gestor" })).rejects.toThrow(refused);
+    expect(await rows(t)).toEqual(before);
+    // Sem `role`, vale o papel de quem salva.
+    await who.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("a")] });
+    expect((await rows(t)).map((d) => d.role).sort()).toEqual(["atendente", "gestor"]);
   });
 
   test("cartão criado com título é salvo e volta no get", async () => {
