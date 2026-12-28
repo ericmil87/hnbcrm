@@ -1,4 +1,4 @@
-import { CARD_COMPONENTS } from "@/components/cards/registry";
+import { CARD_COMPONENTS, type LazyCardComponent } from "@/components/cards/registry";
 
 /**
  * Os cartões são carregados por `lazyCard` (um arquivo por família). Num teste de página inteira, o primeiro
@@ -7,5 +7,5 @@ import { CARD_COMPONENTS } from "@/components/cards/registry";
  * seguinte, como no navegador com os arquivos já baixados.
  */
 export async function preloadCards(): Promise<void> {
-  await Promise.all(Object.values(CARD_COMPONENTS).map((Card) => (Card && "preload" in Card ? Card.preload() : undefined)));
+  await Promise.all(Object.values(CARD_COMPONENTS).map((Card) => (Card && "preload" in Card ? (Card as LazyCardComponent).preload() : undefined)));
 }

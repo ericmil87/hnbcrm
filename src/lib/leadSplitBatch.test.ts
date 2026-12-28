@@ -98,7 +98,7 @@ describe("loadLeadSplit", () => {
 
   it("pedidos de instantes diferentes saem em lotes diferentes", async () => {
     const { client, calls } = fakeClient();
-    const first = Promise.all([loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day" })), loadLeadSplit(client, split({ metric: "sales", splitBy: "day" }))]);
+    const first = Promise.all([loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day" })), loadLeadSplit(client, split({ metric: "sales_conversion", splitBy: "day" }))]);
     await first;
     await Promise.all([loadLeadSplit(client, split({ metric: "lost_leads", splitBy: "day" })), loadLeadSplit(client, split({ metric: "sales_value", splitBy: "day" }))]);
     expect(calls.map((c) => (c.args.requests as unknown[]).length)).toEqual([2, 2]);
@@ -123,7 +123,7 @@ describe("loadLeadSplit", () => {
     const refused = fakeClient(() => new ConvexError("Você não tem acesso aos relatórios."));
     const both = await Promise.allSettled([
       loadLeadSplit(refused.client, split({ metric: "new_leads", splitBy: "day" })),
-      loadLeadSplit(refused.client, split({ metric: "sales", splitBy: "day" })),
+      loadLeadSplit(refused.client, split({ metric: "new_leads", splitBy: "member" })),
     ]);
     expect(both.map((r) => r.status)).toEqual(["rejected", "rejected"]);
     expect(refused.calls).toHaveLength(1);
@@ -131,16 +131,16 @@ describe("loadLeadSplit", () => {
     const old = fakeClient(() => new Error("[CONVEX Q(reports:getLeadSplits)] Could not find public function for 'reports:getLeadSplits'."));
     const results = await Promise.all([
       loadLeadSplit(old.client, split({ metric: "new_leads", splitBy: "day" })),
-      loadLeadSplit(old.client, split({ metric: "sales", splitBy: "day" })),
+      loadLeadSplit(old.client, split({ metric: "sales_conversion", splitBy: "day" })),
     ]);
-    expect(results).toEqual([{ echo: "new_leads/day/2026-12-09/-" }, { echo: "sales/day/2026-12-09/-" }]);
+    expect(results).toEqual([{ echo: "new_leads/day/2026-12-09/-" }, { echo: "sales_conversion/day/2026-12-09/-" }]);
     expect(old.calls.map((c) => c.name)).toEqual(["reports:getLeadSplits", "reports:getLeadSplit", "reports:getLeadSplit"]);
   });
 
   it("mais recortes que o teto do servidor: mais de um lote", async () => {
     const { client, calls } = fakeClient();
-    const days = Array.from({ length: SPLIT_BATCH_MAX + 3 }, (_, i) => `2026-11-${String(i + 1).padStart(2, "0")}`);
-    const results = await Promise.all(days.map((toDay) => loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day", fromDay: "2026-11-01", toDay }))));
+    const points = Array.from({ length: SPLIT_BATCH_MAX + 3 }, (_, i) => 100 + i);
+    const results = await Promise.all(points.map((asOf) => loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day", asOf }))));
     expect(results).toHaveLength(SPLIT_BATCH_MAX + 3);
     expect(calls.map((c) => (c.args.requests as unknown[]).length)).toEqual([SPLIT_BATCH_MAX, 3]);
   });
