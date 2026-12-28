@@ -94,7 +94,7 @@ describe("entrar e sair", () => {
     const before = { reads: reads.length, watching: watching() };
     click("Personalizar");
     await editor();
-    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "team_now", "team_response_time", "team_received_closed"]);
+    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "tasks_mine", "team_now", "tasks_team", "team_response_time", "team_received_closed", "tasks_period"]);
     await screen.findByRole("region", { name: "Precisa de você" });
     click("Descer Precisa de você");
     expect(reads).toHaveLength(before.reads);
@@ -156,10 +156,10 @@ describe("mudar e salvar", () => {
     await key("Space");
     await key("ArrowDown");
     await key("ArrowDown");
-    expect(screen.getByText("Resumo do dia: posição 3 de 6.")).toBeInTheDocument();
+    expect(screen.getByText("Resumo do dia: posição 3 de 9.")).toBeInTheDocument();
     await key("Space");
     expect(order().slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);
-    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 6.")).toBeInTheDocument();
+    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 9.")).toBeInTheDocument();
     click("Salvar");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0].args.items as { key: string }[]).map((i) => i.key).slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);

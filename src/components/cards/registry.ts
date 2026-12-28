@@ -107,6 +107,10 @@ export const CARD_COMPONENTS: CardComponents = {
   my_leads_by_stage: lazyCard(() => import("@/components/dashboard/v2/cards/MyLeadsByStageCard").then((m) => ({ default: m.MyLeadsByStageCard }))),
   my_month: lazyCard(() => import("@/components/dashboard/v2/cards/MyMonthCard").then((m) => ({ default: m.MyMonthCard }))),
   team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
+  // Tarefas
+  tasks_mine: lazyCard(() => import("./tasks/MyTasksCard").then((m) => ({ default: m.MyTasksCard }))),
+  tasks_team: lazyCard(() => import("./tasks/TeamTasksCard").then((m) => ({ default: m.TeamTasksCard }))),
+  tasks_period: lazyCard(() => import("./tasks/TasksPeriodCard").then((m) => ({ default: m.TasksPeriodCard }))),
   // Relatórios
   what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),
   lead_outcome: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LeadOutcomeCard }))),
