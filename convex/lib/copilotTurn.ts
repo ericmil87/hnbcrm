@@ -39,7 +39,8 @@ import {
   AgentToolSpec,
 } from "./agentTools";
 import { ENVELOPE_SYSTEM_NOTICE, wrapUntrustedJson } from "./promptEnvelope";
-import { buildCurrentDateTimeBlock } from "./promptDateTime";
+import { buildCurrentDateTimeBlock, safeTimezone } from "./promptDateTime";
+import { dateTimeLabel, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
 import { addUsage, finishRunCostFields, newUsageTotals } from "./aiSpend";
 import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./schedCopilotTools";
 
@@ -67,6 +68,7 @@ type StoredMessage = {
   content: string;
   toolCalls?: { id: string; name: string; arguments: string }[];
   toolCallId?: string;
+  createdAt: number;
 };
 
 // ── Prompt ──────────────────────────────────────────────────────────────────
@@ -140,6 +142,8 @@ export function buildSystemPrompt(
     "{{nome}} para personalizar e nunca proponha subir limites acima do modo seguro.",
     ...(schedPromptBlock(session.scheduling) ? [schedPromptBlock(session.scheduling)] : []),
     format,
+    // Sem isto o modelo copia o carimbo de `toChatHistory` nas respostas.
+    "HISTÓRICO: o [dd/mm/aaaa hh:mm] no início de uma mensagem anterior é o sistema dizendo quando ela foi escrita; nunca escreva esse carimbo nas suas respostas.",
     ENVELOPE_SYSTEM_NOTICE,
     `Contexto da organização: nome "${session.org.name}", moeda ${session.org.currency},`,
     `fuso ${session.org.timezone}${session.org.industry ? `, setor ${session.org.industry}` : ""}.`,
@@ -151,15 +155,30 @@ export function buildSystemPrompt(
   ].join(" ");
 }
 
-function toChatHistory(stored: StoredMessage[]): ChatMessage[] {
+/**
+ * Histórico gravado → mensagens do modelo. Duas coisas mudam só aqui, nunca no
+ * que está gravado: a criação de uma proposta vira o estado atual dela
+ * (`proposals`, por `pendingActionId`), e cada mensagem anterior da pessoa ganha
+ * a data em que foi escrita. A última fica sem data: ela é o "agora" do prompt.
+ */
+export function toChatHistory(
+  stored: StoredMessage[],
+  opts: { proposals: ReadonlyMap<string, ProposalState>; now: number; timezone: string }
+): ChatMessage[] {
+  const timezone = safeTimezone(opts.timezone);
   // Cap do histórico cortado em fronteira de mensagem `user` para nunca separar
   // um assistant(tool_calls) das suas respostas role:"tool".
   let start = Math.max(0, stored.length - HISTORY_MESSAGE_CAP);
   while (start > 0 && stored[start].role !== "user") start++;
   if (start >= stored.length) start = Math.max(0, stored.length - HISTORY_MESSAGE_CAP);
 
-  return stored.slice(start).map((m): ChatMessage => {
+  const current = stored.map((m) => m.role).lastIndexOf("user");
+  // Provedores repetem o id da chamada entre turnos ("call_1"): vale a última antes do resultado.
+  const toolNames = new Map<string, string>();
+
+  return stored.slice(start).map((m, i): ChatMessage => {
     if (m.role === "assistant") {
+      for (const tc of m.toolCalls ?? []) toolNames.set(tc.id, tc.name);
       return {
         role: "assistant",
         content: m.content || null,
@@ -177,9 +196,18 @@ function toChatHistory(stored: StoredMessage[]): ChatMessage[] {
       };
     }
     if (m.role === "tool") {
-      return { role: "tool", content: m.content, tool_call_id: m.toolCallId };
+      const proposalId = proposalIdOf(m.content);
+      if (proposalId === null) return { role: "tool", content: m.content, tool_call_id: m.toolCallId };
+      const state = opts.proposals.get(proposalId);
+      const name = toolNames.get(m.toolCallId ?? "");
+      return {
+        role: "tool",
+        content: wrapUntrustedJson(`resultado de ${name ?? "ferramenta"}`, proposalResult(state, name, opts.now, timezone)),
+        tool_call_id: m.toolCallId,
+      };
     }
-    return { role: "user", content: m.content };
+    const stamp = start + i === current ? "" : `[${dateTimeLabel(m.createdAt, timezone)}] `;
+    return { role: "user", content: stamp + m.content };
   });
 }
 
@@ -306,13 +334,16 @@ export async function runCopilotTurn(
       content: string;
       toolCalls?: { id: string; name: string; arguments: string }[];
       toolCallId?: string;
+      createdAt: number;
     }) => ({
       role: m.role,
       content: m.content,
       toolCalls: m.toolCalls,
       toolCallId: m.toolCallId,
+      createdAt: m.createdAt,
     })
   );
+  const proposals = new Map<string, ProposalState>(loaded?.proposals ?? []);
   // Título lazy da thread a partir da 1ª mensagem do usuário.
   if (!loaded?.thread?.title) {
     await ctx.runMutation(internal.copilot.internalSetThreadTitle, {
@@ -347,7 +378,7 @@ export async function runCopilotTurn(
   try {
     const messages: ChatMessage[] = [{ role: "system", content: systemPrompt }];
     if (opts.contextBlock) messages.push({ role: "system", content: opts.contextBlock });
-    messages.push(...toChatHistory(stored));
+    messages.push(...toChatHistory(stored, { proposals, now: startedAt, timezone: session.org.timezone }));
 
     let turnDone = false;
     while (!turnDone) {

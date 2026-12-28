@@ -187,7 +187,7 @@ describe("caso 17: estado atual da proposta no histórico", { timeout: 30_000 },
   test("id de outra organização, de outro membro, de outra conversa ou inválido: igual a inexistente", async () => {
     const s = await seed();
     const other = await seed("America/Sao_Paulo", "outro-estudio");
-    const { threadId, pendingId } = await proposeOnDec3(s);
+    const { threadId } = await proposeOnDec3(s);
     const { foreign, own } = await t.run(async (ctx) => {
       const thread = (await ctx.db.get(threadId))!;
       const otherThread = await ctx.db.insert("copilotThreads", {
@@ -213,7 +213,6 @@ describe("caso 17: estado atual da proposta no histórico", { timeout: 30_000 },
         const row = (await ctx.db.query("copilotMessages").collect()).find((m) => m.role === "tool")!;
         await ctx.db.patch(row._id, { content: row.content.replace(/"pendingActionId": "[^"]*"/, `"pendingActionId": "${id}"`) });
       });
-    expect(pendingId).toBeTruthy();
     const seen = new Set<string>();
     for (const id of foreign) {
       await forge(id);
@@ -245,7 +244,7 @@ describe("data dos pedidos anteriores", { timeout: 30_000 }, () => {
 
     const stored = await t.run((ctx) => ctx.db.query("copilotMessages").collect());
     const shown = (await as(s).query(api.copilot.getThreadMessages, { threadId }))!;
-    for (const rows of [stored, shown]) {
+    for (const rows of [stored, shown].map((list) => list.map((m) => ({ role: m.role, content: m.content })))) {
       expect(rows.filter((m) => m.role === "user").map((m) => m.content)).toEqual(["apaga esse lead", "Vou fechar dia 25/12"]);
       // O resultado gravado também continua o original: a troca é só na montagem.
       expect(rows.find((m) => m.role === "tool")!.content).toContain("confirmacao_necessaria");

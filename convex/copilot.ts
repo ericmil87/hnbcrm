@@ -39,6 +39,8 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
+import { clockLabel, proposalIdOf, type ProposalState } from "./lib/copilotProposalState";
+import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
@@ -107,6 +109,29 @@ async function recentThreadMessages(
     .order("desc")
     .take(HISTORY_LIMIT);
   return newestFirst.reverse();
+}
+
+/**
+ * Estado atual das propostas citadas no histórico que o turno usa, por
+ * `pendingActionId`. O id vem de texto gravado: só entra proposta da mesma
+ * organização, da mesma pessoa e desta conversa.
+ */
+async function proposalStates(
+  ctx: QueryCtx,
+  thread: Doc<"copilotThreads">,
+  messages: Doc<"copilotMessages">[]
+): Promise<[string, ProposalState][]> {
+  const ids = messages
+    .slice(-HISTORY_MESSAGE_CAP)
+    .map((m) => (m.role === "tool" ? proposalIdOf(m.content) : null))
+    .map((id) => (id === null ? null : ctx.db.normalizeId("pendingActions", id)));
+  const states: [string, ProposalState][] = [];
+  for (const [id, p] of (await batchGet(ctx.db, ids)) as Map<string, Doc<"pendingActions">>) {
+    if (p.organizationId !== thread.organizationId || p.requestedBy !== thread.memberId) continue;
+    if (p.threadId !== undefined && p.threadId !== thread._id) continue;
+    states.push([id, { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt }]);
+  }
+  return states;
 }
 
 // ── Threads (dono = o membro humano; ninguém mais lê) ──
@@ -356,7 +381,7 @@ export const internalGetThreadForRun = internalQuery({
     const thread = await ctx.db.get(args.threadId);
     if (!thread || thread.memberId !== args.memberId) return null;
     const messages = await recentThreadMessages(ctx, args.threadId);
-    return { thread, messages };
+    return { thread, messages, proposals: await proposalStates(ctx, thread, messages) };
   },
 });
 
@@ -1449,7 +1474,12 @@ export const internalRunCopilotWriteTool = internalMutation({
       assistantMode: args.assistantMode,
     });
     if ("error" in raw) return raw;
-    return projectToolResult(spec, raw);
+    const result = projectToolResult(spec, raw);
+    if (typeof result.pendingActionId !== "string") return result;
+    // Toda proposta passa por aqui: a validade entra num ponto só, para o modelo poder avisar a pessoa.
+    const pending = await ctx.db.get(result.pendingActionId as Id<"pendingActions">);
+    const org = await ctx.db.get(args.organizationId);
+    return pending ? { ...result, validoAte: clockLabel(pending.expiresAt, safeTimezone(org?.settings.timezone)) } : result;
   },
 });
 

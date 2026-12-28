@@ -256,6 +256,7 @@ import type * as lib_copilotConfigPreview from "../lib/copilotConfigPreview.js";
 import type * as lib_copilotConfigTools from "../lib/copilotConfigTools.js";
 import type * as lib_copilotDates from "../lib/copilotDates.js";
 import type * as lib_copilotPendingActions from "../lib/copilotPendingActions.js";
+import type * as lib_copilotProposalState from "../lib/copilotProposalState.js";
 import type * as lib_copilotRefusals from "../lib/copilotRefusals.js";
 import type * as lib_copilotTurn from "../lib/copilotTurn.js";
 import type * as lib_cronGuard from "../lib/cronGuard.js";
@@ -933,6 +934,7 @@ declare const fullApi: ApiFromModules<{
   "lib/copilotConfigTools": typeof lib_copilotConfigTools;
   "lib/copilotDates": typeof lib_copilotDates;
   "lib/copilotPendingActions": typeof lib_copilotPendingActions;
+  "lib/copilotProposalState": typeof lib_copilotProposalState;
   "lib/copilotRefusals": typeof lib_copilotRefusals;
   "lib/copilotTurn": typeof lib_copilotTurn;
   "lib/cronGuard": typeof lib_cronGuard;
