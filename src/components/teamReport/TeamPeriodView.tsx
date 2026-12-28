@@ -7,6 +7,7 @@ import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLab
 import { CardFrame } from "@/components/cards/CardFrame";
 import { Avatar } from "@/components/ui/Avatar";
 import { useElementWidth } from "@/components/ui/charts/useElementWidth";
+import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { formatCount, formatMoneyShort } from "@/lib/format";
 import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
@@ -17,7 +18,6 @@ import {
   DEFAULT_SORT,
   firstDirection,
   groupPeriodRows,
-  messagesTotal,
   rangeText,
   shownMedianMs,
   sourceState,
@@ -156,7 +156,7 @@ function buildCells(result: TeamPeriodResult, labels: ResolvedLabels): Cell[] {
     },
     {
       key: "firstReply",
-      title: t`1ª resposta em`,
+      title: t`1ª mensagem em`,
       sortable: replies,
       median: replies && median ? (median.firstReplyMs === null ? few : durationText(median.firstReplyMs)) : undefined,
       render: (row) => {
@@ -165,13 +165,6 @@ function buildCells(result: TeamPeriodResult, labels: ResolvedLabels): Cell[] {
         if (ms !== null) return <span className="tabular-nums">{durationText(ms)}</span>;
         return row.received === 0 ? <Muted>—</Muted> : few;
       },
-    },
-    {
-      key: "messages",
-      title: t`Mensagens`,
-      sortable: metrics,
-      median: metrics && median ? formatCount(median.messages) : undefined,
-      render: (row) => (metrics ? <NumberCell value={formatCount(messagesTotal(row))} label="" /> : unmeasured),
     },
     closed("won", deals),
     closed("lost", lostTitle(labels)),
@@ -307,7 +300,7 @@ function RowName({ row, labels, href }: { row: PeriodRow; labels: ResolvedLabels
     </>
   );
   const box = "flex min-h-11 items-center gap-2.5";
-  return href ? <Link to={href} className={cn(box, FOCUS, "hover:underline")}>{content}</Link> : <div className={box}>{content}</div>;
+  return href ? <Link to={href} className={cn(box, FOCUS, "hover:underline")}>{content}</Link> : <span className={box}>{content}</span>;
 }
 
 function PeriodTable({ cells, groups, labels, sort, onSort, sheetOf, hrefOf, totals, hasMedian }: RowsProps) {
@@ -389,6 +382,12 @@ function PeriodTable({ cells, groups, labels, sort, onSort, sheetOf, hrefOf, tot
 
 function PeriodList({ cells, groups, labels, sort, onSort, sheetOf, hrefOf, totals, hasMedian }: RowsProps) {
   const total = t`Total da conta`;
+  // No cartão da pessoa cabem três números; o que ordena a lista é sempre um deles. O resto está na ficha.
+  const main: PeriodSortKey[] = ["received", "firstReply", "won"];
+  if (sort.key !== "name" && !main.includes(sort.key)) main[2] = sort.key;
+  const summaryCells = main.flatMap((key) => cells.find((c) => c.key === key) ?? []);
+  const ascending = sort.dir === "asc";
+  const DirectionIcon = ascending ? ArrowUp : ArrowDown;
   const options = [
     { value: "name", label: t`Nome` },
     ...cells.filter((c) => c.sortable).map((c) => ({ value: c.key, label: c.title })),
@@ -408,28 +407,60 @@ function PeriodList({ cells, groups, labels, sort, onSort, sheetOf, hrefOf, tota
   );
   return (
     <>
-      <Select
-        aria-label={t`Ordenar por`}
-        className="mb-2 w-full"
-        value={sort.key}
-        options={options}
-        onValueChange={(value) => onSort({ key: value as PeriodSortKey, dir: firstDirection(value as PeriodSortKey) })}
-      />
+      <div className="mb-2 flex gap-2">
+        <Select
+          aria-label={t`Ordenar por`}
+          className="w-full min-w-0 flex-1"
+          value={sort.key}
+          options={options}
+          onValueChange={(value) => onSort({ key: value as PeriodSortKey, dir: firstDirection(value as PeriodSortKey) })}
+        />
+        <Button
+          variant="secondary"
+          iconOnly
+          className="min-h-11 min-w-11 shrink-0"
+          aria-label={ascending ? t`Ordem crescente. Inverter a ordem` : t`Ordem decrescente. Inverter a ordem`}
+          onClick={() => onSort({ key: sort.key, dir: ascending ? "desc" : "asc" })}
+        >
+          <DirectionIcon size={18} aria-hidden="true" />
+        </Button>
+      </div>
       {groups.map((group) => (
         <div key={group.key}>
           {group.title && <h3 className="mt-4 text-xs text-text-muted">{group.title}</h3>}
           <ul className="space-y-3 pt-1">
             {group.rows.map((row) => {
               const href = sheetOf(row);
-              return (
-                <li key={row.key} className="rounded-card border border-border-subtle p-3">
-                  <div className="mb-2 flex items-center gap-2">
-                    <div className="min-w-0 flex-1">
-                      <RowName row={row} labels={labels} href={href} />
+              const name = periodRowName(row, labels);
+              // Sem ficha (sem dono, número compartilhado, aparelho) o cartão é o único lugar dos números e das listas.
+              if (!href) {
+                return (
+                  <li key={row.key} className="rounded-card border border-border-subtle p-3">
+                    <div className="mb-2">
+                      <RowName row={row} labels={labels} href={null} />
                     </div>
-                    {href && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-text-muted" />}
-                  </div>
-                  {numbers(row, hrefOf(row), periodRowName(row, labels))}
+                    {numbers(row, hrefOf(row), name)}
+                  </li>
+                );
+              }
+              return (
+                <li key={row.key}>
+                  <Link to={href} className={cn(FOCUS, "block rounded-card border border-border-subtle p-3 hover:bg-surface-overlay")}>
+                    <span className="mb-2 flex items-center gap-2">
+                      <span className="min-w-0 flex-1">
+                        <RowName row={row} labels={labels} href={null} />
+                      </span>
+                      <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-text-muted" />
+                    </span>
+                    <span className="grid grid-cols-3 gap-x-3">
+                      {summaryCells.map((c) => (
+                        <span key={c.key} className="min-w-0">
+                          <span className="block text-xs text-text-muted">{c.title}</span>
+                          <span className="block text-sm text-text-primary">{c.render(row, null, name)}</span>
+                        </span>
+                      ))}
+                    </span>
+                  </Link>
                 </li>
               );
             })}

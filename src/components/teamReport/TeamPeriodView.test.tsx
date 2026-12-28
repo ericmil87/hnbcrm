@@ -39,7 +39,8 @@ describe("Equipe no período", () => {
       list(ana.key, "cohort_won"),
     ]);
     expect(cells.getByText("19 min")).toBeInTheDocument();
-    expect(cells.getByText("340")).toBeInTheDocument();
+    expect(screen.queryByText(/Mensagens/)).not.toBeInTheDocument();
+    expect(cells.queryByText("340")).not.toBeInTheDocument();
     expect(cells.getByText("25%")).toBeInTheDocument();
     expect(cells.getByText("6 de 24")).toBeInTheDocument();
   });
@@ -52,8 +53,9 @@ describe("Equipe no período", () => {
     expect(cells.queryByRole("link", { name: /Vendas/ })).not.toBeInTheDocument();
   });
 
-  it("ordena pela coluna tocada e inverte no segundo toque", () => {
+  it("começa em ordem alfabética, sem ranking; ordena pela coluna tocada e inverte no segundo toque", () => {
     show(team());
+    expect(screen.getByRole("columnheader", { name: "Responsável" })).toHaveAttribute("aria-sort", "ascending");
     expect(people()).toEqual(["Ana Lima", "Bia Souza", "Caio Reis"].map((n) => expect.stringContaining(n)));
     const won = screen.getByRole("button", { name: "Vendas" });
     fireEvent.click(won);
@@ -115,11 +117,26 @@ describe("Equipe no período", () => {
     expect(screen.getByText("Respostas medidas desde 02/01/2027")).toBeInTheDocument();
   });
 
-  it("no celular vira cartões, com a mesma ordem escolhida numa lista e alvos de 44 px", () => {
+  it("no celular cada pessoa é um cartão com 3 números, e a linha inteira abre a ficha", () => {
     show(team(), { layout: "list" });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();
-    expect(screen.getByRole("combobox", { name: "Ordenar por" })).toBeInTheDocument();
-    for (const link of screen.getAllByRole("link")) expect(link).toHaveClass("min-h-11");
+    const card = screen.getByRole("link", { name: /Ana Lima/ });
+    expect(card).toHaveAttribute("href", `/app/equipe/${ana.key}?periodo=mes&em=${NOW}`);
+    for (const text of ["Recebidos", "1ª mensagem em", "Vendas", "24", "19 min", "3"]) expect(within(card).getByText(text)).toBeInTheDocument();
+    expect(within(card).queryByText("Conversão")).not.toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Total da conta" })).toBeInTheDocument();
+  });
+
+  it("no celular o número que ordena entra no cartão e um botão inverte a direção", () => {
+    show(team(), { layout: "list" });
+    const names = () => screen.getAllByRole("link", { name: /Lima|Souza|Reis/ }).map((a) => a.textContent ?? "");
+    expect(names()[0]).toContain("Ana Lima");
+    fireEvent.click(screen.getByRole("button", { name: "Ordem crescente. Inverter a ordem" }));
+    expect(names()[0]).toContain("Caio Reis");
+    fireEvent.change(screen.getByRole("combobox", { name: "Ordenar por" }), { target: { value: "lost" } });
+    expect(names()[0]).toContain("Ana Lima");
+    expect(within(screen.getByRole("link", { name: /Ana Lima/ })).getByText("Perdidos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Ordem decrescente. Inverter a ordem" }));
+    expect(names()[2]).toContain("Ana Lima");
   });
 });

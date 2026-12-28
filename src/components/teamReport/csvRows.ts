@@ -8,7 +8,6 @@ import {
   cohortText,
   conversionText,
   conversionRatio,
-  messagesTotal,
   periodComparison,
   rangeText,
   shownMeanMs,
@@ -210,9 +209,6 @@ export function memberPeriodRows({
             ...(median ? [null] : []),
           ],
         ]),
-    line("metrics", t`Mensagens enviadas`, messagesTotal, median?.messages),
-    line("metrics", t`Mensagens pelo HNBCRM`, (c) => c.messages.app),
-    line("metrics", t`Mensagens pelo aparelho`, (c) => c.messages.device),
     line("metrics", capitalizeLabel(labels.deal.many), (c) => c.won, median?.won),
     line("metrics", lostTitle(labels), (c) => c.lost),
     ...currencies.map((currency) =>

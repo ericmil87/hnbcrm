@@ -127,7 +127,7 @@ describe("regras de número", () => {
   it("aproximado só nos blocos da fonte refeita, com a explicação no i", () => {
     show(memberPeriodResult(ana, { approx: { assignments: true, metrics: false } }));
     expect(card("Leads recebidos").getByText("aproximado")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("aproximado")).not.toBeInTheDocument();
+    expect(card("Resultado do período").queryByText("aproximado")).not.toBeInTheDocument();
     fireEvent.click(card("Leads recebidos").getByRole("button", { name: "O que este cartão conta" }));
     expect(screen.getByText(/refeita a partir do histórico/)).toBeInTheDocument();
   });
@@ -135,7 +135,7 @@ describe("regras de número", () => {
     show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: null, metrics: null } }));
     expect(screen.getAllByText(/não medido/i).length).toBeGreaterThanOrEqual(5);
     expect(card("Leads recebidos").queryByText("0")).not.toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("0")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mensagens enviadas")).not.toBeInTheDocument();
   });
 });
 
@@ -144,7 +144,6 @@ describe("período antes da medição", () => {
     show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: "2027-01-02", metrics: "2027-01-02" } }));
     expect(card("Leads recebidos").getByText("Não medido nestas datas.")).toBeInTheDocument();
     expect(card("Leads recebidos").getByText("Medido desde 02/01/2027")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("0")).not.toBeInTheDocument();
     expect(card("Resultado do período").getAllByText("não medido")).toHaveLength(2);
   });
 });
@@ -211,12 +210,10 @@ describe("comparação", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old) }), { compare: true });
     expect(card("Quanto tempo leva").getByText("antes: 22 min")).toBeInTheDocument();
     expect(card("Leads recebidos").getByText("antes: 18")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").getByText("antes: 100")).toBeInTheDocument();
     expect(screen.queryByText(/dias inteiros/)).not.toBeInTheDocument();
   });
   it("período anterior com dias inteiros avisa nos blocos de contador", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old, { wholeDays: true }) }), { compare: true });
-    expect(card("Mensagens enviadas").getByText(/conta os dias inteiros/)).toBeInTheDocument();
     expect(card("Resultado do período").getByText(/conta os dias inteiros/)).toBeInTheDocument();
     expect(card("Leads recebidos").queryByText(/conta os dias inteiros/)).not.toBeInTheDocument();
   });
@@ -225,12 +222,12 @@ describe("comparação", () => {
       memberPeriodResult(ana, {}, { previous: previousPeriod(old), measuredSince: { ...MEASURED, metrics: "2026-11-13" } }),
       { compare: true }
     );
-    const messages = card("Mensagens enviadas");
-    expect(messages.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
-    expect(messages.queryByText(/antes:/)).not.toBeInTheDocument();
+    const results = card("Resultado do período");
+    expect(results.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
+    expect(results.queryByText(/antes:/)).not.toBeInTheDocument();
     expect(card("Leads recebidos").getByText("antes: 18")).toBeInTheDocument();
   });
-  it.each([["assignments", "Leads recebidos", "Mensagens enviadas"], ["metrics", "Mensagens enviadas", "Leads recebidos"]] as const)(
+  it.each([["assignments", "Leads recebidos", "Resultado do período"], ["metrics", "Resultado do período", "Leads recebidos"]] as const)(
     "período anterior cortado em %s: sem o antes daquela fonte, com aviso",
     (cut, without, withBefore) => {
       const previous = previousPeriod(old, { truncated: { ...NO_PERIOD_CUT, [cut]: true } });
@@ -312,7 +309,6 @@ describe("planilha do período", () => {
         '"Até a primeira resposta, mediana (min)";19;22;8',
         "Recebidos;24;18;14",
         "Conversão;9% (2 de 23);9% (2 de 23);",
-        "Mensagens enviadas;340;100;210",
         "Valor fechado (BRL);1400000;1400000;",
         "Valor fechado (USD);2000;2000;",
         "01/12/2026 a 06/12/2026;9",
@@ -328,7 +324,7 @@ describe("planilha do período", () => {
       memberPeriodResult({ ...ana, firstReply: times(2, MIN) }, { truncated: { ...NO_PERIOD_CUT, cohort: true } }, { measuredSince: { ...MEASURED, metrics: null } })
     );
     expect(lines).toContain('"Até a primeira resposta, mediana (min)";poucos casos');
-    expect(lines).toContain("Mensagens enviadas;não medido");
+    expect(lines.join()).not.toContain("Mensagens");
     expect(lines.join()).not.toContain("Conversão;");
     expect(lines.join()).toContain("não mostramos quantos fecharam");
   });
@@ -345,7 +341,7 @@ describe("planilha do período", () => {
     expect(cut("cohort")).toContain("Recebidos;24;18");
     expect(cut("assignments")).toContain("Recebidos;24;");
     expect(cut("assignments").join()).toContain("O período anterior tem mais registros do que dá para contar de uma vez");
-    expect(cut("metrics")).toContain("Mensagens enviadas;340;");
+    expect(cut("metrics")).toContain("Vendas;3;");
   });
 
   it("moeda só do período anterior: linha apenas quando ele é comparado", () => {

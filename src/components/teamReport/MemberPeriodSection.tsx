@@ -17,7 +17,6 @@ import {
   cohortText,
   conversionRatio,
   conversionText,
-  messagesTotal,
   MIN_CASES_FOR_TIME,
   rangeText,
   periodComparison,
@@ -149,10 +148,6 @@ function PeriodCards({ memberKey, labels, result, median, medianTruncated = fals
         </div>
         <ReceivedCard {...blocks} />
         <ResultsCard {...blocks} />
-        {/* No papel, Mensagens sobe para a folha dos tempos: no fim ficaria sozinha numa folha. */}
-        <div className="min-w-0 lg:col-span-2 print:-order-1 print:col-span-2">
-          <MessagesCard {...blocks} />
-        </div>
       </div>
       {/* O corte da coorte é dito no próprio cartão, no lugar da conversão. */}
       <SnapshotNotes className="space-y-1 text-xs text-text-muted" notes={memberPeriodNotes({ ...current.truncated, cohort: false }, { beforeCut: comparison.beforeCut, medianTruncated })} />
@@ -585,39 +580,5 @@ function ResultNumber(props: {
         </Link>
       )}
     </div>
-  );
-}
-
-// ── Mensagens ───────────────────────────────────────────────────────────────
-
-function MessagesCard({ now, before, source, wholeDays, median, result }: Blocks) {
-  const { approx } = result.current;
-  const total = messagesTotal(now);
-  const parts = [
-    { key: "app", label: t`Pelo HNBCRM`, value: now.messages.app, tone: "primary" },
-    { key: "device", label: t`Pelo aparelho`, value: now.messages.device, tone: "soft" },
-  ] as const;
-  return (
-    <CardFrame
-      title={t`Mensagens enviadas`}
-      definition={withApprox(t`Mensagens da pessoa para clientes: pelo HNBCRM e direto no celular do número dela. As da IA não entram.`, approx.metrics)}
-      measuredSince={source.metrics.since ?? undefined}
-      className="print:break-inside-avoid"
-    >
-      {!source.metrics.measured ? (
-        <NotMeasured state={source.metrics} />
-      ) : (
-        <>
-          <BigNumber unit={approx.metrics ? <ApproxBadge /> : undefined}>{formatCount(total)}</BigNumber>
-          <Context before={before.metrics && formatCount(messagesTotal(before.metrics))} team={median && formatCount(median.messages)} />
-          {total > 0 && (
-            <div className="mt-3">
-              <StackedBar segments={[...parts]} ariaLabel={parts.map((p) => `${p.label}: ${formatCount(p.value)}`).join(", ")} />
-            </div>
-          )}
-          {wholeDays && <WholeDaysNote />}
-        </>
-      )}
-    </CardFrame>
   );
 }
