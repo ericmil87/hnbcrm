@@ -200,6 +200,7 @@ export function teamSnapshot(account: FakeAccount, now: number, patch: Partial<T
     rows,
     totals,
     waitingMeasured: true,
+    noFirstReplyMeasured: true,
     needsYou: {
       unassigned: unassigned.open,
       waitingOver2h: totals.waiting.over2h,
@@ -221,6 +222,10 @@ export function memberSnapshot(account: FakeAccount, i: number, now: number, pat
     isSelf: true,
     member: personRow(account, i, now),
     waitingMeasured: true,
+    noFirstReplyMeasured: true,
+    median:
+      account.people.length >= 5 ? { open: 23, stalled: 3, noContact: 2, noFirstReply: 0, waiting: 1, overdueTasks: 0 } : null,
+    medianTruncated: false,
     stages: stagesOf(account, account.people[i].stages),
     truncated: NO_CUT,
     ...patch,
@@ -410,7 +415,9 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
         return memberPeriod(account, self ?? 0, from, to, now);
       case "team:getMyComparison": {
         const { median } = teamPeriod(account, from, to, now).current;
-        return { enough: median !== null && account.people.length >= 3, median, truncated: false };
+        const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
+        const enough = median !== null && account.people.length >= 5 && days >= 7;
+        return { enough, median: enough ? median : null, truncated: false };
       }
       case "metrics:getToday":
         return { rows: metricRows(account, args.metrics as string[], args.days as string[], Date.now()) };
@@ -419,6 +426,8 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
         for (let day = from; day <= to; day = addLocalDays(day, 1)) days.push(day);
         return { rows: metricRows(account, args.metrics as string[], days, Date.now()), truncated: false };
       }
+      case "aiSettings:getAiStatus":
+        return { active: true };
       case "handoffs:getPendingHandoffCount":
         return account.requests;
       default:

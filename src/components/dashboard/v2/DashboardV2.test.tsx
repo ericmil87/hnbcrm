@@ -26,12 +26,12 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
-function open(viewer: FakeViewer, { over = {}, route = "/app/painel" }: { over?: Record<string, unknown>; route?: string } = {}) {
+function open(viewer: FakeViewer, { over = {}, route = "/app/painel", reportsOn = false }: { over?: Record<string, unknown>; route?: string; reportsOn?: boolean } = {}) {
   const fake = fakeConvexClient(dashboardAnswers(viewer, over));
   const { self } = viewer;
   const view = renderWithRouter(
     <ConvexProvider client={fake.client}>
-      <DashboardV2 organizationId={ORG} memberId={(self === undefined ? "m50" : `m${self}`) as Id<"teamMembers">} canSeeTeam={self === undefined} />
+      <DashboardV2 organizationId={ORG} memberId={(self === undefined ? "m50" : `m${self}`) as Id<"teamMembers">} canSeeTeam={self === undefined} reportsOn={reportsOn} />
     </ConvexProvider>,
     { route },
   );
@@ -81,7 +81,7 @@ describe("cartões por papel", () => {
     const { reads } = open({ account: REAL_ESTATE_12 });
     const row = await within(await region("Precisa de você")).findByRole("link", { name: /Leads sem corretor/ }, { timeout: 5000 });
     const now = reads.find((r) => r.name === "team:getTeamSnapshot")?.args.now;
-    expect(row).toHaveAttribute("href", `/app/equipe/none/lista?balde=open&now=${now}`);
+    expect(row).toHaveAttribute("href", `/app/equipe/none/lista?balde=open&em=${now}`);
   });
 });
 
@@ -168,6 +168,39 @@ describe("estados da tela", () => {
     const needs = await region("Precisa de você");
     expect(within(needs).getByText(/não tem permissão/)).toBeInTheDocument();
     expect(within(needs).queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("avisos de conta no topo: IA desligada, só para quem configura", async () => {
+    const over = { "aiSettings:getAiStatus": { active: false } };
+    const boss = open({ account: REAL_ESTATE_12 }, { over });
+    expect(await screen.findByRole("button", { name: /Ative o atendente IA/ })).toBeInTheDocument();
+    expect(boss.watching()).toContain("onboarding:getOnboardingChecklist");
+    boss.unmount();
+    const agent = open({ account: REAL_ESTATE_12, self: 0 }, { over });
+    await region("Meu mês");
+    expect(screen.queryByRole("button", { name: /Ative o atendente IA/ })).not.toBeInTheDocument();
+    expect(agent.watching()).not.toContain("aiSettings:getAiStatus");
+    expect(agent.watching()).not.toContain("onboarding:getOnboardingChecklist");
+  });
+
+  it("Mês: do dia 1 até hoje; para o atendente, só com Relatórios ligado", async () => {
+    const boss = open({ account: REAL_ESTATE_12 });
+    await region("Quanto tempo a equipe leva");
+    fireEvent.click(screen.getByRole("radio", { name: "Mês" }));
+    await waitFor(() => expect(boss.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args.fromDay).toMatch(/-01$/));
+    boss.unmount();
+
+    const agent = open({ account: REAL_ESTATE_12, self: 0 }, { route: "/app/painel?periodo=mes" });
+    await region("Meu mês");
+    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
+    const args = agent.reads.find((r) => r.name === "team:getMemberPeriod")?.args;
+    expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(29);
+    agent.unmount();
+
+    open({ account: REAL_ESTATE_12, self: 0 }, { reportsOn: true });
+    await region("Meu mês");
+    expect(screen.getByRole("radio", { name: "Mês" })).toBeInTheDocument();
   });
 
   it("o período escolhido vai para a URL e para a leitura", async () => {

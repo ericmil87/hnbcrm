@@ -71,21 +71,35 @@ export function layerRuns<T extends LayoutItemLike>(items: readonly T[]): LayerR
 
 // ── Período ─────────────────────────────────────────────────────────────────
 
-export const DASHBOARD_PERIODS = ["7d", "30d"] as const;
+/**
+ * "Hoje" fica de fora: num dia quase ninguém chega a 5 respostas, o que entrou hoje mal teve tempo de fechar
+ * e a mediana exige 7 dias. O dia já tem o cartão "Hoje até agora".
+ */
+export const DASHBOARD_PERIODS = ["7d", "30d", "mes"] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
 export const PERIOD_PARAM = enumParam<DashboardPeriod>(DASHBOARD_PERIODS, "30d");
-const PERIOD_DAYS: Record<DashboardPeriod, number> = { "7d": 7, "30d": 30 };
+const ROLLING_DAYS = { "7d": 7, "30d": 30 } as const;
 
-/** Últimos 7 ou 30 dias, hoje incluído, no fuso da conta (a janela livre em qualquer plano). */
+/** Sem o módulo Relatórios a ficha própria só lê 7 ou 30 dias (`isFreeWindow` no servidor); a leitura da equipe não tem essa trava. */
+export function periodChoices({ canSeeTeam, reportsOn }: { canSeeTeam: boolean; reportsOn: boolean }): readonly DashboardPeriod[] {
+  return canSeeTeam || reportsOn ? DASHBOARD_PERIODS : ["7d", "30d"];
+}
+
+/** Últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
 export function periodRange(period: DashboardPeriod, now: number, timeZone: string): { from: string; to: string } {
   const to = localDayHour(now, timeZone).day;
-  return { from: addLocalDays(to, 1 - PERIOD_DAYS[period]), to };
+  return { from: period === "mes" ? `${to.slice(0, 7)}-01` : addLocalDays(to, 1 - ROLLING_DAYS[period]), to };
 }
 
 /** O período de um cartão, para abrir a ficha na mesma janela. */
 export function periodKeyOf({ from, to }: { from: string; to: string }): DashboardPeriod | undefined {
-  return DASHBOARD_PERIODS.find((key) => addLocalDays(to, 1 - PERIOD_DAYS[key]) === from);
+  if (addLocalDays(to, 1 - ROLLING_DAYS["7d"]) === from) return "7d";
+  if (addLocalDays(to, 1 - ROLLING_DAYS["30d"]) === from) return "30d";
+  return isMonthToDate({ from, to }) ? "mes" : undefined;
 }
+
+export const isMonthToDate = ({ from, to }: { from: string; to: string }): boolean => from === `${to.slice(0, 7)}-01`;
+export const periodDays = ({ from, to }: { from: string; to: string }): number => (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
 
 export type Measurement =
   /** A coleta nunca registrou nada: não é zero, é "não medido". */

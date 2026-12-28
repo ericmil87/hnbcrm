@@ -102,7 +102,7 @@ export function TodaySoFarView({ status, measured, numbers, normal, clock, label
       onRetry={onRetry}
     >
       {numbers && window && (
-        <div className="space-y-4">
+        <div className="flex h-full flex-col gap-4">
           <div className="grid grid-cols-2 gap-x-3 gap-y-4 sm:grid-cols-4">
             <StatNumber label={t`Conversas`} value={count} />
             <StatNumber
@@ -117,7 +117,7 @@ export function TodaySoFarView({ status, measured, numbers, normal, clock, label
               <Trans>As conversas de hoje aparecem aqui assim que um cliente escrever.</Trans>
             </p>
           ) : (
-            <div>
+            <div className="flex flex-1 flex-col">
               <p className="mb-2 text-xs text-text-secondary tabular-nums">{sentence}</p>
               <DayProgressChart
                 today={cumulative(numbers.hours)}

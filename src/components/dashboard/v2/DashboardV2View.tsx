@@ -11,7 +11,6 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { TabPanel, Tabs } from "@/components/ui/Tabs";
 import { formatLocale } from "@/i18n/formatLocale";
 import {
-  DASHBOARD_PERIODS,
   dayPart,
   layerOf,
   layerRuns,
@@ -42,6 +41,8 @@ export interface DashboardV2ViewProps extends Pick<CardProps, "organizationId" |
   layers: readonly DashboardLayer[];
   layer: DashboardLayer;
   onLayerChange: (layer: DashboardLayer) => void;
+  /** Opções do seletor. */
+  periods: readonly DashboardPeriod[];
   periodKey: DashboardPeriod;
   period: CardPeriodRange;
   onPeriodChange: (period: DashboardPeriod) => void;
@@ -108,7 +109,12 @@ function layerLabel(layer: DashboardLayer): string {
   return layer === "today" ? t`Hoje` : t`Tendências`;
 }
 
-function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
+function periodLabel(period: DashboardPeriod): string {
+  if (period === "mes") return t`Mês`;
+  return period === "7d" ? t`7 dias` : t`30 dias`;
+}
+
+function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
   const runs = layerRuns(items);
   const firstPeriod = runs.findIndex((r) => r.period);
   const from = formatDayMonth(period.from);
@@ -130,11 +136,8 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, per
               <SegmentedControl
                 ariaLabel={t`Período`}
                 value={periodKey}
-                onValueChange={(v) => onPeriodChange(DASHBOARD_PERIODS.find((p) => p === v) ?? periodKey)}
-                options={[
-                  { value: "7d", label: t`7 dias` },
-                  { value: "30d", label: t`30 dias` },
-                ]}
+                onValueChange={(v) => onPeriodChange(periods.find((p) => p === v) ?? periodKey)}
+                options={periods.map((value) => ({ value, label: periodLabel(value) }))}
               />
             </div>
           )}

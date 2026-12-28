@@ -6,11 +6,12 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { usePermissions } from "@/hooks/usePermissions";
 import { formatCappedCount } from "@/lib/dashboardOverview";
-import { teamListPath, type TeamListBucket } from "@/lib/teamLinks";
+import { formatCount } from "@/lib/format";
+import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { snapshotCut, statusOf, type MemberSnapshot } from "../data";
-import { QueueRows, type QueueRow } from "../parts";
+import { NoComparison, QueueRows, type QueueRow } from "../parts";
 import { requestsRow } from "./NeedsYouCard";
 
 export function MyAlsoPendingCard({ organizationId, memberId, labels }: CardProps) {
@@ -35,29 +36,36 @@ export function MyAlsoPendingView({ status, data, requests, labels, onRetry }: M
   const rows: QueueRow[] = [];
   if (data) {
     const { member, truncated, now } = data;
+    // Só o valor do meio, e só com gente suficiente; ausente = servidor que ainda não a manda.
+    const withMedian = (value: number | undefined, hint?: string) => {
+      if (value === undefined) return hint;
+      const team = formatCount(value);
+      const text = t`mediana da equipe: ${team}`;
+      return hint ? `${hint}, ${text}` : text;
+    };
     const row = (bucket: TeamListBucket, count: number, capped: boolean, label: string, hint?: string): QueueRow => ({
       key: bucket,
       value: formatCappedCount(count, capped),
       zero: count === 0,
       label,
       hint,
-      href: teamListPath({ memberKey: member.key, bucket, now }),
+      href: memberListPath(member.key, { bucket, now }),
     });
     if (requests !== undefined) rows.push(requestsRow(requests));
     if (member.waiting.olderThanWindow > 0) {
       rows.push(row("waiting_old", member.waiting.olderThanWindow, truncated.waitingOld, t`Esperando há mais de 2 dias`, t`fora da fila de cima`));
     }
-    rows.push(row("overdue_tasks", member.overdueTasks, member.overdueTasksTruncated, t`Tarefas atrasadas`));
+    rows.push(row("tasks", member.overdueTasks, member.overdueTasksTruncated, t`Tarefas atrasadas`, withMedian(data.median?.overdueTasks)));
     rows.push(
       row(
         "stalled",
         member.stalled,
         truncated.leads,
         phraseByGender(labels.contact, { m: t`Parados na etapa`, f: t`Paradas na etapa` }),
-        t`há mais de 7 dias`,
+        withMedian(data.median?.stalled, t`há mais de 7 dias`),
       ),
     );
-    rows.push(row("no_contact", member.noContact, truncated.leads, t`Sem contato`, t`além do prazo de cada etapa`));
+    rows.push(row("no_contact", member.noContact, truncated.leads, t`Sem contato`, withMedian(data.median?.noContact, t`além do prazo de cada etapa`)));
   }
   const notice = data && snapshotCut(data.truncated, labels, ["leads", "waitingOld", "tasks", "contacts"]);
   return (
@@ -71,6 +79,7 @@ export function MyAlsoPendingView({ status, data, requests, labels, onRetry }: M
       onRetry={onRetry}
     >
       <QueueRows rows={rows} />
+      {data && !data.median && data.medianTruncated && <NoComparison />}
     </CardFrame>
   );
 }

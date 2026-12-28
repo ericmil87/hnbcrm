@@ -4,7 +4,7 @@ import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { formatCappedCount } from "@/lib/dashboardOverview";
-import { teamListPath } from "@/lib/teamLinks";
+import { memberListPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitInSentence } from "../data";
@@ -55,7 +55,7 @@ function Sentence({ data, first, labels }: { data: MemberSnapshot; first?: Membe
       f: t`Nada em atendimento com você agora. Quando alguém passar uma ${contact} para você ou um cliente escrever no seu número, aparece aqui.`,
     });
   }
-  const list = (bucket: "waiting" | "stalled" | "no_first_reply") => teamListPath({ memberKey: member.key, bucket, now });
+  const list = (bucket: "waiting" | "stalled" | "no_first_reply") => memberListPath(member.key, { bucket, now });
   const count = formatCappedCount(waiting.count, truncated.waiting);
   const wait = waiting.longestSince === null ? "" : waitInSentence(now - waiting.longestSince);
   const firstName = first ? (first.contactName ?? first.title) : null;

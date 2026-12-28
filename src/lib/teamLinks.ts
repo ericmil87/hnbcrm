@@ -1,6 +1,6 @@
 import { TAB_ROUTES } from "./routes";
 
-/** Baldes de lista da foto da equipe (`team.getMemberLeads`) e o das tarefas atrasadas (`team.getMemberTasks`). */
+/** Baldes da lista: os de `team.getMemberLeads` e as tarefas atrasadas (`team.getMemberTasks`). */
 export type TeamListBucket =
   | "open"
   | "stage"
@@ -10,28 +10,33 @@ export type TeamListBucket =
   | "waiting"
   | "waiting_over_2h"
   | "waiting_old"
-  | "overdue_tasks";
+  | "tasks";
 
-/** Ficha da pessoa; `period` abre no mesmo período da tela de onde se veio. */
-export function memberPath(memberId: string, period?: string): string {
-  const base = `${TAB_ROUTES.team}/${encodeURIComponent(memberId)}`;
-  return period ? `${base}?periodo=${period}` : base;
+function withQuery(path: string, params: Record<string, string | number | undefined>): string {
+  const query = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) if (value !== undefined) query.set(key, String(value));
+  const text = query.toString();
+  return text ? `${path}?${text}` : path;
 }
 
-export interface TeamListLink {
-  /** Id da pessoa, ou "all", "none", "shared", "ai", como em `team.getMemberLeads`. */
-  memberKey: string;
+/** Ficha da pessoa. `now` = instante da foto de onde se veio; `period` = o período escolhido na tela. */
+export function memberSheetPath(memberId: string, { now, period }: { now?: number; period?: string } = {}): string {
+  return withQuery(`${TAB_ROUTES.team}/${encodeURIComponent(memberId)}`, { em: now, periodo: period });
+}
+
+export interface MemberListOptions {
   bucket: TeamListBucket;
-  /** O `now` da leitura que deu o número: com outro instante a lista não bateria. */
-  now: number;
   /** Obrigatório em `bucket: "stage"`. */
   stageId?: string;
+  /** O `now` da leitura que deu o número: com outro instante a lista não bateria. */
+  now?: number;
+  period?: string;
 }
 
-/** Lista por trás de um número. Só para os números da tabela de `docs/architecture/dashboard.md`. */
-export function teamListPath({ memberKey, bucket, now, stageId }: TeamListLink): string {
-  const params = new URLSearchParams({ balde: bucket });
-  if (stageId) params.set("etapa", stageId);
-  params.set("now", String(now));
-  return `${TAB_ROUTES.team}/${encodeURIComponent(memberKey)}/lista?${params.toString()}`;
+/**
+ * Lista por trás de um número. `memberKey` = id da pessoa, ou "all", "none", "shared", "ai". Só para os
+ * números da tabela de `docs/architecture/dashboard.md`.
+ */
+export function memberListPath(memberKey: string, { bucket, stageId, now, period }: MemberListOptions): string {
+  return withQuery(`${TAB_ROUTES.team}/${encodeURIComponent(memberKey)}/lista`, { balde: bucket, etapa: stageId, em: now, periodo: period });
 }

@@ -1,6 +1,6 @@
 import { Trans } from "@lingui/react/macro";
 import { CHART_COLORS } from "./colors";
-import { useElementWidth } from "./useElementWidth";
+import { useElementSize } from "./useElementWidth";
 
 export interface DayProgressChartProps {
   /** Acumulado de hoje, por hora de relógio (24 casas); só até `nowHour` é desenhado. */
@@ -12,7 +12,8 @@ export interface DayProgressChartProps {
   nowHour: number;
   nowMinute: number;
   ariaLabel: string;
-  height?: number;
+  /** Altura mínima: num pai flex em coluna, o gráfico ocupa a que sobrar. */
+  minHeight?: number;
 }
 
 const PAD_X = 4;
@@ -20,8 +21,9 @@ const PAD_TOP = 8;
 const AXIS = 20;
 
 /** O dia até agora, acumulado, sobre a faixa de um dia normal. A curva começa em zero no início da primeira hora. */
-export function DayProgressChart({ today, band, from, to, nowHour, nowMinute, ariaLabel, height = 120 }: DayProgressChartProps) {
-  const [ref, width] = useElementWidth<HTMLDivElement>();
+export function DayProgressChart({ today, band, from, to, nowHour, nowMinute, ariaLabel, minHeight = 120 }: DayProgressChartProps) {
+  const [ref, width, measured] = useElementSize<HTMLDivElement>();
+  const height = Math.max(minHeight, measured);
   const innerW = Math.max(0, width - PAD_X * 2);
   const innerH = height - PAD_TOP - AXIS;
   const span = Math.max(1, to + 1 - from);
@@ -38,10 +40,10 @@ export function DayProgressChart({ today, band, from, to, nowHour, nowMinute, ar
   const step = Math.max(1, Math.ceil(span / Math.max(2, Math.floor(innerW / 90))));
 
   return (
-    <div>
-      <div ref={ref} className="w-full" style={{ height }}>
+    <div className="flex flex-1 flex-col">
+      <div ref={ref} className="relative w-full flex-1" style={{ minHeight }}>
         {width > 0 && (
-          <svg width={width} height={height} role="img" aria-label={ariaLabel} className="block">
+          <svg width={width} height={height} role="img" aria-label={ariaLabel} className="absolute inset-0 block">
             {band && (
               <polygon
                 data-part="band"

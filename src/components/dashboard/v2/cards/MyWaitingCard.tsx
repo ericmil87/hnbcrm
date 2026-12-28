@@ -12,7 +12,7 @@ import { WaitRuler } from "@/components/ui/charts";
 import { usePermissions } from "@/hooks/usePermissions";
 import { WAIT_LATE_MIN } from "@/lib/chartMath";
 import { TAB_ROUTES } from "@/lib/routes";
-import { teamListPath, type TeamListBucket } from "@/lib/teamLinks";
+import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
@@ -168,7 +168,7 @@ function PeopleList({ items, total, bucket, data, stageName, action, timed = fal
         })}
       </ul>
       {total > SHOWN && (
-        <Link to={teamListPath({ memberKey: data.member.key, bucket, now: data.now })} className={buttonClassName("ghost", "md", "mt-1 min-h-11 w-full")}>
+        <Link to={memberListPath(data.member.key, { bucket, now: data.now })} className={buttonClassName("ghost", "md", "mt-1 min-h-11 w-full")}>
           <Trans>Ver todos</Trans>
         </Link>
       )}

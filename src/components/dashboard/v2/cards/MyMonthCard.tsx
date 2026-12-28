@@ -7,12 +7,13 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
-import { measurementOf, MIN_TIME_CASES, periodKeyOf, type Measurement } from "@/lib/dashboardV2";
+import { isMonthToDate, measurementOf, MIN_TIME_CASES, periodDays, periodKeyOf, type Measurement } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
-import { memberPath } from "@/lib/teamLinks";
+import { memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, periodCut, statusOf, type MemberPeriod, type MyComparison } from "../data";
+import { NoComparison } from "../parts";
 import { REPLY_BUCKET_LABELS } from "../replyBuckets";
 
 export function MyMonthCard({ organizationId, memberId, period, labels }: CardProps) {
@@ -45,7 +46,8 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
   const { title, definition } = cardCopy("my_month", labels);
   const contact = labels.contact.one;
   const contacts = labels.contact.many;
-  const week = periodKeyOf(period) === "7d";
+  const days = periodDays(period);
+  const week = days === 7 && !isMonthToDate(period);
   const current = data?.current.member;
   const previous = data?.previous;
   const median = comparison?.enough && !comparison.truncated ? comparison.median : null;
@@ -118,13 +120,7 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
       definition={definition}
       subtitle={
         status === "ready" && !empty
-          ? !tiles.some((x) => x.before !== null)
-            ? week
-              ? t`Últimos 7 dias.`
-              : t`Últimos 30 dias.`
-            : week
-              ? t`Últimos 7 dias, comparados com os 7 anteriores.`
-              : t`Últimos 30 dias, comparados com os 30 anteriores.`
+          ? periodText(period, tiles.some((x) => x.before !== null))
           : undefined
       }
       status={status === "ready" && empty ? "empty" : status}
@@ -145,13 +141,25 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
               <Trans>Em mensagens e resultados, o período anterior vai até o fim do dia.</Trans>
             </p>
           )}
-          <Link to={memberPath(current.key, periodKeyOf(period))} className={buttonClassName("secondary", "md", "min-h-11")}>
+          {comparison?.truncated && <NoComparison />}
+          <Link to={memberSheetPath(current.key, { period: periodKeyOf(period) })} className={buttonClassName("secondary", "md", "min-h-11")}>
             <Trans>Ver minha ficha completa</Trans>
           </Link>
         </div>
       )}
     </CardFrame>
   );
+}
+
+/** Sem número anterior à vista, não diz que comparou. */
+function periodText(period: CardPeriodRange, compared: boolean): string | undefined {
+  const days = periodDays(period);
+  if (isMonthToDate(period)) {
+    if (!compared) return undefined;
+    return days === 1 ? t`Comparado com o dia anterior.` : t`Comparado com os ${days} dias anteriores.`;
+  }
+  if (days === 7) return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
+  return compared ? t`Últimos 30 dias, comparados com os 30 anteriores.` : t`Últimos 30 dias.`;
 }
 
 interface TileProps {

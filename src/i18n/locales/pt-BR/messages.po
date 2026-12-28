@@ -6028,6 +6028,7 @@ msgstr "Ainda não iniciado"
 
 #: src/components/dashboard/v2/cards/MyMonthCard.tsx
 #: src/components/dashboard/v2/cards/NeedsYouCard.tsx
+#: src/components/dashboard/v2/cards/NeedsYouCard.tsx
 msgid "ainda não medido nesta conta"
 msgstr "ainda não medido nesta conta"
 
@@ -7689,7 +7690,7 @@ msgstr "Ative a IA em grupos em Configurações → IA para usar o resumo"
 msgid "Ative a IA para testar o atendente"
 msgstr "Ative a IA para testar o atendente"
 
-#: src/components/DashboardOverview.tsx
+#: src/components/onboarding/AiActivationBanner.tsx
 msgid "Ative o atendente IA — responda clientes no WhatsApp com revisão humana"
 msgstr "Ative o atendente IA — responda clientes no WhatsApp com revisão humana"
 
@@ -10952,6 +10953,14 @@ msgstr "Comparação dos planos"
 #: src/components/central/UnitsTab.tsx
 msgid "Comparação no período selecionado"
 msgstr "Comparação no período selecionado"
+
+#: src/components/dashboard/v2/cards/MyMonthCard.tsx
+msgid "Comparado com o dia anterior."
+msgstr "Comparado com o dia anterior."
+
+#: src/components/dashboard/v2/cards/MyMonthCard.tsx
+msgid "Comparado com os {days} dias anteriores."
+msgstr "Comparado com os {days} dias anteriores."
 
 #: src/components/landing/pricing/CompareTable.tsx
 msgid "Compare os planos"
@@ -25025,6 +25034,7 @@ msgstr "Média: {meanText}, puxada pelos casos mais demorados."
 msgid "mediana"
 msgstr "mediana"
 
+#: src/components/dashboard/v2/cards/MyAlsoPendingCard.tsx
 #: src/components/dashboard/v2/cards/MyMonthCard.tsx
 msgid "mediana da equipe: {team}"
 msgstr "mediana da equipe: {team}"
@@ -25382,6 +25392,7 @@ msgid "Menu principal"
 msgstr "Menu principal"
 
 #: src/components/calendar/CalendarHeader.tsx
+#: src/components/dashboard/v2/DashboardV2View.tsx
 #: src/components/settings/billing/BillingCards.tsx
 #: src/lib/agendaViewsCopy.ts
 #: src/lib/vocab.ts
@@ -27068,6 +27079,10 @@ msgstr "Não foi possível carregar."
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Não foi possível classificar o contato."
 msgstr "Não foi possível classificar o contato."
+
+#: src/components/dashboard/v2/parts.tsx
+msgid "Não foi possível comparar com a equipe agora."
+msgstr "Não foi possível comparar com a equipe agora."
 
 #: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Não foi possível concluir a ação"

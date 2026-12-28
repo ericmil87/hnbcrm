@@ -128,3 +128,12 @@ export function LegendItem({ className, children }: { className: string; childre
     </li>
   );
 }
+
+/** A mediana da equipe existe, mas a conta não coube na leitura: diferente de "poucas pessoas", que não diz nada. */
+export function NoComparison() {
+  return (
+    <p className="mt-2 text-xs text-text-muted">
+      <Trans>Não foi possível comparar com a equipe agora.</Trans>
+    </p>
+  );
+}

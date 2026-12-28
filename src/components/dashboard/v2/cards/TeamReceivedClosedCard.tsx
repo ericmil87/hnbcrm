@@ -5,7 +5,7 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { measurementOf, percentOf, periodKeyOf } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
-import { memberPath } from "@/lib/teamLinks";
+import { memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { periodCut, statusOf, type TeamPeriod } from "../data";
@@ -73,7 +73,7 @@ export function TeamReceivedClosedView({ status, data, period, labels, onRetry }
     return {
       key: row.key,
       name: row.kind === "removed" ? t`${name} (saiu)` : name,
-      href: memberPath(row.key, periodKey),
+      href: memberSheetPath(row.key, { period: periodKey }),
       value: showClosed ? t`${part} de ${base}` : base,
       spoken: "",
       bar: (

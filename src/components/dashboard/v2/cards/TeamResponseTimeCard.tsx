@@ -8,7 +8,7 @@ import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { bucketOrder, fourBands, measurementOf, MIN_TIME_CASES, periodKeyOf } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
-import { memberPath } from "@/lib/teamLinks";
+import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
@@ -150,7 +150,7 @@ function Rows({ data, clock, period, labels, never }: RowsProps) {
     return {
       key: row.key,
       name: row.name ?? t`Sem nome`,
-      href: memberPath(row.key, periodKey),
+      href: memberSheetPath(row.key, { period: periodKey }),
       value: enough ? median : clock === "first" ? t`só ${cases} ${caseWord}` : t`só ${cases}`,
       weak: !enough,
       spoken: bands.map((n, i) => `${FOUR_BAND_LABELS[i]}: ${formatCount(n)}`).join(", "),

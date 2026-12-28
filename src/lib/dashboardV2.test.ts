@@ -12,6 +12,8 @@ import {
   measurementOf,
   normalDay,
   percentOf,
+  periodChoices,
+  periodDays,
   periodKeyOf,
   periodRange,
   shownItems,
@@ -56,6 +58,15 @@ describe("período e medição", () => {
     expect(periodRange("30d", now, TZ)).toEqual({ from: "2026-01-04", to: "2026-02-02" });
     expect(periodKeyOf(periodRange("30d", now, TZ))).toBe("30d");
     expect(periodKeyOf({ from: "2026-01-01", to: "2026-02-02" })).toBeUndefined();
+    const month = periodRange("mes", now, TZ);
+    expect(month).toEqual({ from: "2026-02-01", to: "2026-02-02" });
+    expect([periodKeyOf(month), periodDays(month)]).toEqual(["mes", 2]);
+  });
+
+  it("Mês pede a visão da equipe ou o módulo Relatórios", () => {
+    expect(periodChoices({ canSeeTeam: true, reportsOn: false })).toContain("mes");
+    expect(periodChoices({ canSeeTeam: false, reportsOn: true })).toContain("mes");
+    expect(periodChoices({ canSeeTeam: false, reportsOn: false })).toEqual(["7d", "30d"]);
   });
 
   it("nunca medido, medido no meio e medido desde antes", () => {

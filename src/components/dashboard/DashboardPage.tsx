@@ -17,7 +17,7 @@ export function DashboardPage() {
   if (!access?.enabled || access.access === "none") return <DashboardOverview />;
   return (
     <Suspense fallback={<Skeleton variant="card" className="h-48" />}>
-      <DashboardV2 key={organizationId} organizationId={organizationId} memberId={access.memberId} canSeeTeam={access.canSeeTeam} />
+      <DashboardV2 key={organizationId} organizationId={organizationId} memberId={access.memberId} canSeeTeam={access.canSeeTeam} reportsOn={access.reports === "on"} />
     </Suspense>
   );
 }

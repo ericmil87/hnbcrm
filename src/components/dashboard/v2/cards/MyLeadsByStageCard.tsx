@@ -6,7 +6,7 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, formatMoneyShort } from "@/lib/format";
-import { teamListPath } from "@/lib/teamLinks";
+import { memberListPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import type { ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { snapshotCut, statusOf, type MemberSnapshot } from "../data";
@@ -53,7 +53,7 @@ export function MyLeadsByStageView({ status, data, labels, onRetry }: MyLeadsByS
             return (
               <li key={stage.stageId}>
                 <Link
-                  to={teamListPath({ memberKey: data.member.key, bucket: "stage", stageId: stage.stageId, now: data.now })}
+                  to={memberListPath(data.member.key, { bucket: "stage", stageId: stage.stageId, now: data.now })}
                   className="-mx-2 grid min-h-11 grid-cols-[minmax(0,1fr)_minmax(0,1fr)_2.5rem] items-center sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)_2.5rem] gap-3 rounded-field px-2 hover:bg-surface-overlay focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   <span className="flex min-w-0 items-center gap-2">

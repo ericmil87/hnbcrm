@@ -8,7 +8,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, EMPTY } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
-import { teamListPath } from "@/lib/teamLinks";
+import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, snapshotCut, statusOf, type TeamSnapshot } from "../data";
@@ -49,7 +49,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
   const contacts = labels.contact.many;
   const member = labels.member.one;
   const rows: QueueRow[] = [];
-  const list = (memberKey: string, bucket: Parameters<typeof teamListPath>[0]["bucket"]) => teamListPath({ memberKey, bucket, now });
+  const list = (memberKey: string, bucket: TeamListBucket) => memberListPath(memberKey, { bucket, now });
   const longest = (since: number | null) => {
     if (since === null || !waitingMeasured) return undefined;
     const wait = formatWait(now - since);
@@ -92,14 +92,19 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
       href: list("all", "waiting_old"),
     });
   }
-  rows.push({
-    key: "no_first_reply",
-    value: formatCappedCount(needsYou.noFirstReply, truncated.leads),
-    zero: needsYou.noFirstReply === 0,
-    label: phraseByGender(labels.contact, { m: t`Recebidos sem primeira mensagem`, f: t`Recebidas sem primeira mensagem` }),
-    hint: team ? t`ninguém da equipe chamou ainda` : undefined,
-    href: list("all", "no_first_reply"),
-  });
+  const noFirstReplyLabel = phraseByGender(labels.contact, { m: t`Recebidos sem primeira mensagem`, f: t`Recebidas sem primeira mensagem` });
+  rows.push(
+    data.noFirstReplyMeasured === false
+      ? { key: "no_first_reply", value: EMPTY, zero: true, label: noFirstReplyLabel, hint: t`ainda não medido nesta conta` }
+      : {
+          key: "no_first_reply",
+          value: formatCappedCount(needsYou.noFirstReply, truncated.leads),
+          zero: needsYou.noFirstReply === 0,
+          label: noFirstReplyLabel,
+          hint: team ? t`ninguém da equipe chamou ainda` : undefined,
+          href: list("all", "no_first_reply"),
+        },
+  );
   if (requests !== undefined) rows.push(requestsRow(requests));
   rows.push({
     key: "stalled",
@@ -114,7 +119,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
     value: formatCappedCount(needsYou.overdueTasks, truncated.tasks),
     zero: needsYou.overdueTasks === 0,
     label: t`Tarefas atrasadas`,
-    href: list("all", "overdue_tasks"),
+    href: list("all", "tasks"),
   });
   return rows;
 }
@@ -123,7 +128,7 @@ export function NeedsYouView({ status, data, requests, labels, onRetry }: NeedsY
   const { title, definition } = cardCopy("needs_you", labels);
   const rows = data ? needsYouRows(data, requests, labels) : [];
   // "Não medido" não é zero: com ele a lista continua à vista.
-  const nothing = data?.waitingMeasured === true && rows.every((r) => r.zero);
+  const nothing = data?.waitingMeasured === true && data.noFirstReplyMeasured !== false && rows.every((r) => r.zero);
   const notice = data && snapshotCut(data.truncated, labels, ["leads", "waiting", "waitingOld", "tasks", "contacts", "people"]);
   return (
     <CardFrame

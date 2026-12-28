@@ -71,6 +71,25 @@ describe("fotos de agora", () => {
     expect(text()).not.toContain("Esperando há mais de 2 h");
   });
 
+  it("registro de atribuição desligado: não medido em vez de 0, sem link", () => {
+    renderWithRouter(<NeedsYouView status="ready" data={teamSnapshot(EMPTY_ACCOUNT, NOW, { noFirstReplyMeasured: false })} requests={0} labels={labels} />);
+    expect(screen.getByText("ainda não medido nesta conta")).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /sem primeira mensagem/ })).not.toBeInTheDocument();
+  });
+
+  it("pendências × mediana: com gente suficiente, sem gente e sem leitura", () => {
+    const show = (patch: Parameters<typeof memberSnapshot>[3]) =>
+      renderWithRouter(<MyAlsoPendingView status="ready" data={memberSnapshot(REAL_ESTATE_12, 0, NOW, patch)} labels={labels} />);
+    const enough = show({});
+    expect(text()).toContain("há mais de 7 dias, mediana da equipe: 3");
+    enough.unmount();
+    const few = show({ median: null, medianTruncated: false });
+    expect(text()).not.toMatch(/mediana|comparar/);
+    few.unmount();
+    show({ median: null, medianTruncated: true });
+    expect(screen.getByText("Não foi possível comparar com a equipe agora.")).toBeInTheDocument();
+  });
+
   it("tudo em zero vira um texto só; corte avisa e marca o número", () => {
     const zero = renderWithRouter(<NeedsYouView status="ready" data={teamSnapshot(EMPTY_ACCOUNT, NOW)} requests={0} labels={labels} />);
     expect(screen.getByText("Nada pendente agora.")).toBeInTheDocument();
@@ -192,6 +211,12 @@ describe("números do período", () => {
     enough.unmount();
     renderWithRouter(<MyMonthView {...props} comparison={{ enough: false, median: null, truncated: false } as never} />);
     expect(screen.queryByText(/mediana da equipe/)).not.toBeInTheDocument();
+  });
+
+  it("mês: compara com os mesmos dias de antes", () => {
+    const month = { from: "2026-06-01", to: "2026-06-02" };
+    renderWithRouter(<MyMonthView status="ready" data={mine()} period={month} labels={labels} />);
+    expect(screen.getByText("Comparado com os 2 dias anteriores.")).toBeInTheDocument();
   });
 
   it("com menos de 5 casos não dá tempo de pessoa", () => {

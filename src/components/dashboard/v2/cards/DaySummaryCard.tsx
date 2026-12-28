@@ -5,7 +5,7 @@ import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount } from "@/lib/format";
-import { memberPath, teamListPath } from "@/lib/teamLinks";
+import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { snapshotCut, statusOf, type TeamSnapshot, waitInSentence } from "../data";
@@ -61,7 +61,7 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
   const freeText = formatCount(free);
   const count = formatCappedCount(waiting.count, truncated.waiting);
   const unassigned = formatCappedCount(needsYou.unassigned, truncated.leads);
-  const waitingHref = teamListPath({ memberKey: "all", bucket: "waiting", now });
+  const waitingHref = memberListPath("all", { bucket: "waiting", now });
 
   return (
     <>
@@ -75,12 +75,12 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
       {data.waitingMeasured && waiting.count > 0 && ". "}
       {data.waitingMeasured && longest !== null && ownerName !== null && owner && (
         <Trans>
-          A espera mais longa, de {longest}, está com <SummaryLink to={memberPath(owner.key)}>{ownerName}</SummaryLink>.
+          A espera mais longa, de {longest}, está com <SummaryLink to={memberSheetPath(owner.key, { now })}>{ownerName}</SummaryLink>.
         </Trans>
       )}
       {data.waitingMeasured && longest !== null && ownerName === null && <Trans>A espera mais longa é de {longest}.</Trans>}{" "}
       {team && needsYou.unassigned > 0 && (
-        <SummaryLink to={teamListPath({ memberKey: "none", bucket: "open", now })}>
+        <SummaryLink to={memberListPath("none", { bucket: "open", now })}>
           {needsYou.unassigned === 1 ? (
             <Trans>
               {unassigned} {contact} ainda está sem {member}
