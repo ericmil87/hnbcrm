@@ -42,13 +42,31 @@ type AiMember = Pick<Doc<"teamMembers">, "_id" | "status" | "agentProfile">;
  * Campos de pausa da IA, sempre gravados JUNTOS: toda escrita de `aiPausedUntil` passa por aqui. `byAgentId` só na
  * pausa feita por agente pela REST (`setAiPausedCore`); qualquer outra escrita (pessoa pausou, assumiu, repasse,
  * devolver à IA, desfazer) limpa a marca, então o agente nunca retoma uma pausa que não é dele
- * (`lib/restAgentOwnership.assertAgentMayResumeAi`).
+ * (`lib/restAgentOwnership.assertAgentMayResumeAi`). `info` só na pausa por resposta humana (`lib/humanHold.ts`):
+ * qualquer outra escrita limpa `aiPauseInfo`.
  */
 export function aiPauseFields(
   until: number | undefined,
-  byAgentId?: Id<"teamMembers">
-): { aiPausedUntil: number | undefined; aiPausedByAgentId: Id<"teamMembers"> | undefined } {
-  return { aiPausedUntil: until, aiPausedByAgentId: until !== undefined ? byAgentId : undefined };
+  byAgentId?: Id<"teamMembers">,
+  info?: Doc<"conversations">["aiPauseInfo"]
+): {
+  aiPausedUntil: number | undefined;
+  aiPausedByAgentId: Id<"teamMembers"> | undefined;
+  aiPauseInfo: Doc<"conversations">["aiPauseInfo"];
+} {
+  return {
+    aiPausedUntil: until,
+    aiPausedByAgentId: until !== undefined ? byAgentId : undefined,
+    aiPauseInfo: until !== undefined ? info : undefined,
+  };
+}
+
+/** Espera VIVA por resposta humana (pausa de `lib/humanHold.ts` ainda não vencida). */
+export function isHumanReplyHeld(
+  conversation: Pick<Doc<"conversations">, "aiPausedUntil" | "aiPauseInfo">,
+  now: number
+): boolean {
+  return conversation.aiPauseInfo?.source === "human_reply" && isAiPaused(conversation.aiPausedUntil, now);
 }
 
 export function isAiPaused(aiPausedUntil: number | undefined, now?: number): boolean {

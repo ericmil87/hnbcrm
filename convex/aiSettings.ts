@@ -47,6 +47,7 @@ import {
   computeAcceptanceMetrics,
   mergeBotGuard,
   setFeatureTogglesCore,
+  setHumanHoldCore,
   updateAgentProfileCore,
 } from "./lib/attendantConfigOps";
 // Custo de IA + teto em R$ (v0.69, T04).
@@ -80,6 +81,14 @@ export const getAiStatus = query({
     // Leitura de imagens (visão): custa por imagem, então default FALSE —
     // ao contrário dos dois acima, onde undefined significa ligado.
     visionEnabled: v.boolean(),
+    // "A IA espera quando a equipe responde" (`lib/humanHold.ts`); null = não espera.
+    humanHold: v.union(
+      v.object({
+        replyHoldMinutes: v.optional(v.union(v.number(), v.literal("until_returned"))),
+        assumeIdleMinutes: v.optional(v.number()),
+      }),
+      v.null()
+    ),
     // IA DENTRO de grupos de WhatsApp (F4). Como a visão, `undefined` = OFF:
     // responder num grupo alcança gente que nunca falou com a empresa.
     groupAgentEnabled: v.boolean(),
@@ -150,6 +159,7 @@ export const getAiStatus = query({
       copilotEnabled: aiConfig?.copilotEnabled !== false,
       attendantEnabled: aiConfig?.attendantEnabled !== false,
       visionEnabled: aiConfig?.visionEnabled === true,
+      humanHold: aiConfig?.humanHold ?? null,
       groupAgentEnabled: aiConfig?.groupAgentEnabled === true,
       groupAutopilotAckDone: aiConfig?.groupAutopilotAck !== undefined,
       bridgeAiAckDone: aiConfig?.bridgeAiAck !== undefined,
@@ -222,6 +232,23 @@ export const setFeatureToggles = mutation({
     if (!org?.settings.aiConfig) throw new Error("Ative a IA primeiro");
     const { organizationId: _org, ...toggles } = args;
     return await setFeatureTogglesCore(ctx, { org, member, toggles, via: "settings" });
+  },
+});
+
+// ── A IA espera quando a equipe responde (`lib/humanHold.ts`) ──
+export const setHumanHold = mutation({
+  args: {
+    organizationId: v.id("organizations"),
+    // 15 | 30 | 60 | 120 | "until_returned"; null = não esperar.
+    replyHoldMinutes: v.union(v.number(), v.literal("until_returned"), v.null()),
+  },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const member = await requirePermission(ctx, args.organizationId, "settings", "manage");
+    await requireAccountWithEmail(ctx);
+    const org = await ctx.db.get(args.organizationId);
+    if (!org) throw new Error("Organização não encontrada");
+    return await setHumanHoldCore(ctx, { org, member, replyHoldMinutes: args.replyHoldMinutes, via: "settings" });
   },
 });
 

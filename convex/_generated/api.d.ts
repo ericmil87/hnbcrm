@@ -305,6 +305,7 @@ import type * as lib_handoffOnReply from "../lib/handoffOnReply.js";
 import type * as lib_historyStamp from "../lib/historyStamp.js";
 import type * as lib_hnbcrmLeads from "../lib/hnbcrmLeads.js";
 import type * as lib_htmlExtract from "../lib/htmlExtract.js";
+import type * as lib_humanHold from "../lib/humanHold.js";
 import type * as lib_ignoredChats from "../lib/ignoredChats.js";
 import type * as lib_ignoredChatsDb from "../lib/ignoredChatsDb.js";
 import type * as lib_ignoredChatsGate from "../lib/ignoredChatsGate.js";
@@ -979,6 +980,7 @@ declare const fullApi: ApiFromModules<{
   "lib/historyStamp": typeof lib_historyStamp;
   "lib/hnbcrmLeads": typeof lib_hnbcrmLeads;
   "lib/htmlExtract": typeof lib_htmlExtract;
+  "lib/humanHold": typeof lib_humanHold;
   "lib/ignoredChats": typeof lib_ignoredChats;
   "lib/ignoredChatsDb": typeof lib_ignoredChatsDb;
   "lib/ignoredChatsGate": typeof lib_ignoredChatsGate;

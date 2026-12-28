@@ -48,6 +48,7 @@ import {
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
+import { noteHumanReply } from "./lib/humanHold";
 import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
@@ -1994,6 +1995,8 @@ export const sendMessage = mutation({
     }
     // Painel v2 (PR-3): responder é assumir o repasse pendente (env HANDOFF_ACCEPT_ON_REPLY; regra em lib/handoffOnReply).
     if (userMember.type === "human") await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
+    // Resposta humana: a IA espera (opção da conta; regra em lib/humanHold). Depois do aceite: pausa dele não encurta.
+    if (userMember.type === "human") await noteHumanReply(ctx, { conversation, via: "app", at: now, senderMemberId: userMember._id, isInternal: args.isInternal, lead });
 
     // Agenda v2 (C1): confirmação de horário escrita por um HUMANO (gancho; custo zero sem pré-filtro positivo).
     await maybeScheduleConfirmationInterpretation(ctx, { organizationId: conversation.organizationId, conversationId: args.conversationId, messageId, content: args.content, contentType: args.contentType, sentAt: now, now, isInternal: args.isInternal, senderIsAi: userMember.type === "ai", isGroup: conversation.kind === "group", contactRelation: conversation.contactRelation, previous: { direction: conversation.lastMessageDirection, preview: conversation.lastMessagePreview, at: conversation.lastMessagePreviewAt ?? conversation.lastMessageAt } });
@@ -3375,6 +3378,8 @@ export const internalReceiveDeviceMessage = internalMutation({
     }
     // Painel v2 (PR-3): resposta pelo celular assume o repasse (histórico, eco de outro app e automática ficam de fora na lib).
     await maybeAcceptHandoffOnReply(ctx, { conversation, via: "reply_device", at: sentAt, channelConfigId: args.channelConfigId, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
+    // Resposta pelo celular: a IA espera (na MESMA transação, para o commit de um turno em voo enxergar a pausa).
+    await noteHumanReply(ctx, { conversation, via: "device", at: sentAt, channelConfigId: args.channelConfigId, content: args.content, contentType: args.contentType, metadata: { ...(args.metadata ?? {}), ...autoReply }, lead });
 
     // Áudio gravado no celular: transcrito (histórico importado não — ver lib).
     await scheduleAudioTranscription(ctx, {

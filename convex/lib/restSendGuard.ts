@@ -13,6 +13,8 @@
  *   - contato "não é cliente" (`isOffBusiness`) → 409 `non_customer` (agente);
  *   - conversa assumida por humano / repasse aceito (pausa indefinida + lead de um humano) → 409
  *     `human_owns_conversation` com `ownerMemberId` (agente);
+ *   - a equipe respondeu e a IA está esperando (`lib/humanHold.ts`), nesta ou em outra conversa 1 a 1 do lead → o mesmo
+ *     409, com `humanReplied: true`, `heldUntil` (null = até alguém devolver) e `retryAfterSeconds` (agente);
  *   - repasse PENDENTE à espera de uma pessoa (ninguém aceitou ainda) → o mesmo 409 `human_owns_conversation`, com
  *     `handoffPending: true` e `ownerMemberId` do destinatário ou null (agente);
  *   - Atendente IA nativo respondendo sozinho na conversa (modo `auto`) → 409 `native_ai_active` (agente que NÃO é o
@@ -27,14 +29,14 @@
 import { ConvexError } from "convex/values";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc } from "../_generated/dataModel";
-import { AGENT_NEXT_STEP } from "./agentNextStep";
+import { AGENT_NEXT_STEP, HUMAN_REPLY_HOLD_NEXT_STEP } from "./agentNextStep";
 import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { isMembershipRevoked } from "./auth";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
 import { effectiveRelation, isOffBusiness } from "./contactRelation";
-import { conversationAiMode, isAiPaused, pickAttendantFor } from "./conversationAiMode";
+import { conversationAiMode, isAiPaused, isHumanReplyHeld, pickAttendantFor } from "./conversationAiMode";
 import { getLeadRef } from "./leadRef";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { configProvider } from "../channelConfigs";
@@ -245,14 +247,64 @@ async function assertLeadNotHeldByPerson(
 ): Promise<void> {
   const owner = await personOwningLead(ctx, lead, member);
   if (!lead || !owner) return;
-  if (isAiPaused(conversation.aiPausedUntil)) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
+  // Pausa por RESPOSTA não é "assumiu": quem fala dela é `assertNoHumanReplyHold` (com prazo e `humanReplied`).
+  const assumed = (c: Doc<"conversations">) => c.aiPauseInfo === undefined && isAiPaused(c.aiPausedUntil);
+  if (assumed(conversation)) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
   const conversations = await ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
     .take(50);
-  if (conversations.some((c) => c.kind !== "group" && c.archivedAt === undefined && isAiPaused(c.aiPausedUntil))) {
+  if (conversations.some((c) => c.kind !== "group" && c.archivedAt === undefined && assumed(c))) {
     throw heldByPersonError(owner, "assumiu uma conversa deste cliente. A mensagem NÃO foi enviada");
   }
+}
+
+/**
+ * A equipe respondeu o cliente e a IA está esperando (`lib/humanHold.ts`): o agente de fora espera também, senão a
+ * pausa com prazo desligaria a guarda `native_ai_active` e abriria a porta a ele. Com `acrossLead`, vale a espera de
+ * qualquer conversa 1 a 1 não arquivada do mesmo lead. Sem a opção na conta não há marca, logo nada é recusado.
+ */
+export async function assertNoHumanReplyHold(
+  ctx: MutationCtx,
+  args: {
+    conversation: Doc<"conversations">;
+    lead: Doc<"leads"> | null;
+    member: Doc<"teamMembers">;
+    now: number;
+    acrossLead?: boolean;
+    outcome?: string;
+  }
+): Promise<void> {
+  const { conversation, lead, member, now } = args;
+  if (conversation.kind === "group") return;
+  const held = isHumanReplyHeld(conversation, now) ? [conversation] : [];
+  if (args.acrossLead && lead) {
+    const siblings = await ctx.db
+      .query("conversations")
+      .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+      .take(50);
+    held.push(
+      ...siblings.filter(
+        (c) => c._id !== conversation._id && c.kind !== "group" && c.archivedAt === undefined && isHumanReplyHeld(c, now)
+      )
+    );
+  }
+  if (held.length === 0) return;
+  // A espera mais longa manda: é quando o agente volta a poder escrever.
+  const longest = held.reduce((a, b) => ((b.aiPausedUntil ?? 0) > (a.aiPausedUntil ?? 0) ? b : a));
+  const until = longest.aiPausedUntil!;
+  const timed = until < Number.MAX_SAFE_INTEGER;
+  const owner = await personOwningLead(ctx, lead, member);
+  throw sendGuardError({
+    status: 409,
+    code: "human_owns_conversation",
+    humanReplied: true,
+    heldUntil: timed ? until : null,
+    ...(timed ? { retryAfterSeconds: Math.max(1, Math.ceil((until - now) / 1000)) } : {}),
+    ownerMemberId: owner?._id ?? longest.aiPauseInfo?.byMemberId ?? null,
+    error: `A equipe respondeu este cliente e a IA está esperando${timed ? "" : " até alguém devolver a conversa"}. ${args.outcome ?? "A mensagem NÃO foi enviada"}: deixe uma nota interna (isInternal: true).`,
+    nextStep: timed ? HUMAN_REPLY_HOLD_NEXT_STEP.timed : HUMAN_REPLY_HOLD_NEXT_STEP.untilReturned,
+  });
 }
 
 /** Agente não arquiva a conversa que uma pessoa assumiu: ela sairia da fila da pessoa, e a guarda por lead cairia. */
@@ -260,7 +312,18 @@ export async function assertAgentMayArchive(
   ctx: MutationCtx,
   args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
 ): Promise<void> {
-  if (!agentActorOf(args.member, args.apiKeyActsAs) || !isAiPaused(args.conversation.aiPausedUntil)) return;
+  if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
+  // Arquivar tiraria a conversa em espera da varredura por lead.
+  if (isHumanReplyHeld(args.conversation, Date.now())) {
+    await assertNoHumanReplyHold(ctx, {
+      conversation: args.conversation,
+      lead: await getLeadRef(ctx.db, args.conversation.leadId),
+      member: args.member,
+      now: Date.now(),
+      outcome: "A conversa NÃO foi arquivada",
+    });
+  }
+  if (!isAiPaused(args.conversation.aiPausedUntil)) return;
   const owner = await personOwningLead(ctx, await getLeadRef(ctx.db, args.conversation.leadId), args.member);
   if (owner) throw heldByPersonError(owner, "assumiu esta conversa. Ela NÃO foi arquivada");
 }
@@ -273,6 +336,7 @@ export async function assertAgentMayReopen(
   if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
   const lead = await getLeadRef(ctx.db, args.conversation.leadId);
   const outcome = "NÃO foi desarquivada nem trocou de número";
+  await assertNoHumanReplyHold(ctx, { conversation: args.conversation, lead, member: args.member, now: Date.now(), outcome: `A conversa ${outcome}` });
   const owner = isAiPaused(args.conversation.aiPausedUntil) ? await personOwningLead(ctx, lead, args.member) : null;
   if (owner) throw heldByPersonError(owner, `assumiu esta conversa. Ela ${outcome}`);
   await assertNoHandoffWaitingForPerson(ctx, lead, `A conversa ${outcome}`);
@@ -291,6 +355,7 @@ export async function assertAgentContactGuard(
   const lead = await getLeadRef(ctx.db, args.conversation.leadId);
   await assertLeadNotHeldByPerson(ctx, args.conversation, lead, args.member);
   await assertNoHandoffWaitingForPerson(ctx, lead);
+  await assertNoHumanReplyHold(ctx, { conversation: args.conversation, lead, member: args.member, now: Date.now(), acrossLead: true });
 }
 
 /**
@@ -314,6 +379,9 @@ export async function assertAgentConversationGuards(
   await assertLeadNotHeldByPerson(ctx, conversation, lead, member);
 
   await assertNoHandoffWaitingForPerson(ctx, lead);
+
+  // A equipe respondeu e a IA está esperando. Antes da guarda do nativo: a pausa com prazo a desligaria.
+  await assertNoHumanReplyHold(ctx, { conversation, lead, member, now, acrossLead: true });
 
   // Atendente IA nativo respondendo sozinho aqui (modo automático): dois robôs na mesma conversa. Lead atribuído ao
   // agente da chave já dá `off` em `conversationAiMode`; a chave do PRÓPRIO atendente não é "outro robô".

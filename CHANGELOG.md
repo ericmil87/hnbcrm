@@ -2,6 +2,15 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### A IA espera quando a equipe responde (primeira parte, ainda sem tela)
+
+- **Preparação no servidor.** A conta passa a poder escolher quanto a IA espera depois que alguém da equipe responde um cliente, pelo app ou pelo WhatsApp do celular: não esperar (padrão), 15 minutos, 30 minutos, 1 hora, 2 horas ou até alguém devolver. A opção **ainda não aparece na tela** e nenhuma conta muda de comportamento com esta atualização.
+- **Quando ligada,** a espera vale só para aquela conversa e recomeça a cada resposta da equipe. Saudação e mensagem de ausência automáticas, histórico importado, nota interna, grupo e contato que não é cliente não contam. A pausa de quem assumiu a conversa nunca é encurtada.
+- **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil`, e não consegue pausar, retomar ou arquivar a conversa nesse intervalo. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
+- **Ainda não está pronto:** se o cliente escrever durante a espera, a IA não volta para essa mensagem quando o prazo vence; ela responde a partir da mensagem seguinte.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

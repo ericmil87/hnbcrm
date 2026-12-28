@@ -53,6 +53,8 @@ export const EXCLUDED_BACKUP_TABLES: readonly string[] = [
   "eventFeed",
   "eventFeedSettings",
   "eventFeedMaintenance",
+  // Textos automáticos do aparelho já reconhecidos (só hash): aprendido de novo pelo uso.
+  "deviceAutoTexts",
   // Contadores do teto de envio de agente pela REST (janelas de 1 min/1 h): estado técnico, sem valor num restore.
   "agentSendCounters",
   "apiKeys",

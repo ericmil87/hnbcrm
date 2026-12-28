@@ -28,6 +28,7 @@ Rules that change how code must be written. Generic Convex: `convex-official.md`
 | New lead insert | `leadCreationStagePatch` on every `insert("leads")` | — |
 | Handoff create | `createHandoffCore` (`handoffs.ts`); `origin` `bot_suspect`/`ai_budget` refused by public validator | — |
 | Handoff accept | `acceptHandoffCore`; reply hooks via `maybeAcceptHandoffOnReply` (`lib/handoffOnReply.ts`); automation never passes `humanReply` | `handoffOnReply.test.ts` |
+| Human reply holds the AI | `noteHumanReply` (`lib/humanHold.ts`), beside every `maybeAcceptHandoffOnReply`; agent side `assertNoHumanReplyHold` (`lib/restSendGuard.ts`) | `humanHoldPort.test.ts` |
 | Outbound dispatch (any channel) | `scheduleOutboundDispatch` (`lib/outboundDispatch.ts`); never `scheduleWhatsappDispatch(` / `internal.whatsapp.internalDispatchMessage` outside it. It does NOT filter internal notes: every caller checks `!isInternal` (and its own business guards) before calling it | `outboundDispatchPort.test.ts` |
 | Outbound translation | `maybeDivertOutboundForTranslation` (`lib/translationOps.ts`) FIRST in `scheduleOutboundDispatch` and `internalApplyOutbound`; only `translationOps` schedules `internal.translation.*`; providers only via `runTranslation` | `translationPort.test.ts` |
 | Channel transport | `configTransport(config)` (`lib/channelTransport.ts`) decides by `channel` BEFORE `provider`; `configProvider()` is WhatsApp-only | `channelTransport.test.ts` |

@@ -1,5 +1,6 @@
 import { ConvexError, v } from "convex/values";
 import { aiPauseFields, isAiPaused } from "./lib/conversationAiMode";
+import { assertNoHumanReplyHold } from "./lib/restSendGuard";
 import { resolveEntityNotifications } from "./lib/notificationResolve";
 import { query, mutation, internalQuery, internalMutation } from "./_generated/server";
 import type { MutationCtx, QueryCtx } from "./_generated/server";
@@ -1359,6 +1360,14 @@ export const internalAcceptHandoff = internalMutation({
       handoff.personRequest !== undefined && handoff.personRequest.leadAssignedTo === lead?.assignedTo;
     if (lead && lead.assignedTo !== handoff.fromMemberId && !personHandedItOver) {
       await assertAgentMayReassignLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
+    }
+    // A equipe respondeu e a IA está esperando: o aceite pausaria sem a marca, atribuiria o lead ao agente e a espera
+    // sumiria. Só passa quando foi uma PESSOA que pediu o repasse (ela está entregando a conversa).
+    if (handoff.conversationId && handoff.personRequest === undefined && isRestAgent(teamMember, args.apiKeyActsAs)) {
+      const conversation = await ctx.db.get(handoff.conversationId);
+      if (conversation && conversation.organizationId === handoff.organizationId) {
+        await assertNoHumanReplyHold(ctx, { conversation, lead, member: teamMember, now: Date.now(), outcome: "O repasse NÃO foi aceito" });
+      }
     }
     await acceptHandoffCore(ctx, { handoff, member: teamMember, notes: args.notes });
 
