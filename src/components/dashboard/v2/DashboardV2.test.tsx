@@ -281,17 +281,21 @@ describe("minhas tarefas", () => {
     expect(before[0]).toBe(1);
     await waitFor(() => expect(reads()).toBe(2));
     // "Também com você" (tarefas atrasadas) relê; as outras leituras da ficha, não.
-    await waitFor(() => expect(snapshots(true)).toBe(2));
+    await waitFor(() => expect(snapshots(true)).toBe(2), { timeout: 4000 });
     await waitFor(() => expect(within(card).queryByText("Ligar para a Marina")).not.toBeInTheDocument());
     expect(within(card).getByText("Enviar a proposta")).toBeInTheDocument();
     expect(await within(card).findByRole("link", { name: /1\s*Atrasadas/ })).toHaveAttribute("href", "/app/tarefas?smart=overdue&assignee=m0");
     expect(snapshots(false)).toBe(before[1]);
   });
 
-  it("no Painel do gestor, concluir relê também Precisa de você e Tarefas da equipe, sem recarregar o resto", async () => {
+  const managerPanel = async (items: { taskId: string; title: string; bucket: "overdue" | "today" }[]) => {
     const NOW = Date.now();
-    const item = { taskId: "t1", title: "Ligar para a Marina", dueDate: NOW - 3_600_000, priority: "medium", status: "pending", bucket: "overdue" };
-    const mine = { view: "mine", access: "team", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0", counts: { open: 1, overdue: 1, dueToday: 0, noDueDate: 0 }, items: [item], truncated: false };
+    const mine = {
+      view: "mine", access: "team", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0",
+      counts: { open: items.length, overdue: items.filter((i) => i.bucket === "overdue").length, dueToday: 0, noDueDate: 0 },
+      items: items.map((i) => ({ ...i, dueDate: i.bucket === "overdue" ? NOW - 3_600_000 : NOW + 3_600_000, priority: "medium", status: "pending" })),
+      truncated: false,
+    };
     const fake = fakeConvexClient(
       (name, args) => (name === "taskReports:getMine" ? mine : dashboardAnswers({ account: REAL_ESTATE_12 })(name, args)),
       () => null,
@@ -306,14 +310,34 @@ describe("minhas tarefas", () => {
     await region("Precisa de você");
     await region("Tarefas da equipe");
     const count = (name: string) => fake.reads.filter((r) => r.name === name).length;
-    fireEvent.click(await within(card).findByRole("button", { name: "Concluir: Ligar para a Marina" }, { timeout: 5000 }));
-    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam"), total: fake.reads.length };
-    await waitFor(() => expect(count("team:getTeamSnapshot")).toBe(before.snapshot + 1));
-    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1));
-    await waitFor(() => expect(count("taskReports:getMine")).toBe(2));
-    // Só essas três leituras foram refeitas.
-    expect(fake.reads.length).toBe(before.total + 3);
-  });
+    const complete = async (title: string) => fireEvent.click(await within(card).findByRole("button", { name: `Concluir: ${title}` }, { timeout: 5000 }));
+    const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+    return { fake, count, complete, pause };
+  };
+
+  it("gestor conclui 3 atrasadas seguidas: uma releitura só de Precisa de você e de Tarefas da equipe", async () => {
+    const titles = ["Ligar para a Marina", "Enviar a proposta", "Confirmar a visita"];
+    const { fake, count, complete, pause } = await managerPanel(titles.map((title, i) => ({ taskId: `t${i}`, title, bucket: "overdue" as const })));
+    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam") };
+    for (const title of titles) await complete(title);
+    await waitFor(() => expect(fake.writes).toHaveLength(3));
+    // Antes da espera, nada dos vizinhos foi relido.
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot);
+    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1), { timeout: 4000 });
+    await pause(400);
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot + 1);
+    expect(count("taskReports:getTeam")).toBe(before.team + 1);
+  }, 15_000);
+
+  it("tarefa que não estava atrasada: relê Tarefas da equipe, não a foto da equipe", async () => {
+    const { fake, count, complete, pause } = await managerPanel([{ taskId: "t1", title: "Enviar a proposta", bucket: "today" }]);
+    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam") };
+    await complete("Enviar a proposta");
+    await waitFor(() => expect(fake.writes).toHaveLength(1));
+    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1), { timeout: 4000 });
+    await pause(400);
+    expect(count("team:getTeamSnapshot")).toBe(before.snapshot);
+  }, 15_000);
 });
 
 describe("estados da tela", () => {

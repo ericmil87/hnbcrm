@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router";
 import { useMutation } from "convex/react";
 import { t } from "@lingui/core/macro";
@@ -23,6 +23,9 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import type { ResolvedLabels } from "../../../../convex/lib/orgLabels";
 import { taskStatusOf, type MyTasks } from "./taskData";
 
+/** Espera depois da última conclusão antes de reler os vizinhos: várias seguidas viram uma releitura só. */
+export const NEIGHBORS_REREAD_MS = 1500;
+
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
 export function MyTasksCard({ organizationId, labels }: CardProps) {
@@ -38,7 +41,37 @@ export function MyTasksCard({ organizationId, labels }: CardProps) {
   const [busy, setBusy] = useState<ReadonlySet<string>>(() => new Set());
   const data = result.data ?? (result.status === "loading" ? kept.current : undefined);
 
+  // Vizinhos que contam a mesma tarefa, relidos em segundo plano e só se a página já os leu. "Tarefas da equipe"
+  // sempre; a foto da equipe ("Precisa de você") e a ficha ("Também com você") só contam tarefa ATRASADA e são
+  // leituras caras, então só quando alguma das concluídas estava atrasada.
+  const neighbors = useRef<{ timer: ReturnType<typeof setTimeout> | null; overdue: boolean }>({ timer: null, overdue: false });
+  const latest = useRef({ organizationId, now, reread });
+  latest.current = { organizationId, now, reread };
+  useEffect(() => {
+    const pending = neighbors.current;
+    return () => {
+      if (pending.timer) clearTimeout(pending.timer);
+    };
+  }, []);
+  const rereadNeighbors = (wasOverdue: boolean) => {
+    const pending = neighbors.current;
+    pending.overdue = pending.overdue || wasOverdue;
+    if (pending.timer) clearTimeout(pending.timer);
+    pending.timer = setTimeout(() => {
+      const { organizationId: org, now: at, reread: run } = latest.current;
+      const overdue = pending.overdue;
+      pending.timer = null;
+      pending.overdue = false;
+      run(api.taskReports.getTeam, { organizationId: org, now: at });
+      if (!overdue) return;
+      run(api.team.getTeamSnapshot, { organizationId: org, now: at });
+      const me = kept.current?.memberId;
+      if (me) run(api.team.getMemberSnapshot, { organizationId: org, memberId: me, now: at, withMedian: true });
+    }, NEIGHBORS_REREAD_MS);
+  };
+
   const complete = async (taskId: Id<"tasks">) => {
+    const wasOverdue = kept.current?.items.find((item) => item.taskId === taskId)?.bucket === "overdue";
     setBusy((ids) => new Set(ids).add(taskId));
     try {
       await completeTask({ taskId });
@@ -46,12 +79,7 @@ export function MyTasksCard({ organizationId, labels }: CardProps) {
       toast.success(t`Tarefa concluída`);
       setDone((ids) => new Set(ids).add(taskId));
       result.retry();
-      // Os vizinhos que contam a mesma tarefa: "Precisa de você" e a foto da equipe (tarefas atrasadas), "Tarefas da
-      // equipe" e, no Painel de quem só vê o próprio, "Também com você". Só relê o que a página já leu.
-      reread(api.team.getTeamSnapshot, { organizationId, now });
-      reread(api.taskReports.getTeam, { organizationId, now });
-      const me = kept.current?.memberId;
-      if (me) reread(api.team.getMemberSnapshot, { organizationId, memberId: me, now, withMedian: true });
+      rereadNeighbors(wasOverdue);
     } catch (error) {
       toast.error(mutationErrorMessage(error, t`Não foi possível concluir a tarefa.`));
     } finally {
