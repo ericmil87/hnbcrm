@@ -33,12 +33,16 @@ import { DEFAULT_HANDOFF_KEYWORDS, normalizeHandoffText } from "./handoffKeyword
 import { renderPersonaSeed, segmentTemplate } from "./onboardingTemplates";
 import { safeTimezone } from "./promptDateTime";
 import { buildStatusDetail } from "../onboarding";
+import { cutUtf16 } from "./messageSearch";
 import {
   buildConfigPreview,
   formatSchedule,
   hashBefore,
+  summarizeConfigPreview,
   type ConfigSnapshot,
 } from "./copilotConfigPreview";
+import { dateCheckLocale, reviewDatedText } from "./copilotDateReview";
+import { createPendingAction } from "./pendingActionCreate";
 
 const READ_TOOLS = ["getAttendantConfig", "getAttendantSetupGuide"] as const;
 const WRITE_TOOLS = [
@@ -60,7 +64,10 @@ export const TELEGRAM_AUTO_REFUSAL = "Mudanças de configuração só com sua co
 export const CONFIG_CHANGED_MESSAGE = "A configuração mudou desde a proposta; peça de novo ao Copiloto";
 
 const TEXT_LIMIT = 20_000;
-const READ_TEXT_LIMIT = 6_000;
+/** Começo do marcador de corte da leitura; a escrita recusa texto que o contenha. */
+const CUT_MARKER_START = "[... TEXTO CORTADO:";
+const CUT_MARKER_REFUSAL =
+  "O texto enviado tem o aviso de texto cortado da leitura, que não faz parte do conteúdo. Leia a configuração do atendente de novo e envie só o texto real.";
 const AI_SETTINGS_URL = "/app/configuracoes?secao=ai";
 const CHANNELS_URL = "/app/configuracoes?secao=channels";
 const MIN_REVIEWED = 10;
@@ -77,6 +84,8 @@ export type ConfigWriteScope = {
   via?: "copilot" | "telegram_auto";
   /** "Agora" simulado (teste/prova); ausente = relógio real. */
   now?: number;
+  /** Início do turno: com o `threadId`, limita a devolução de datas a uma por turno. */
+  turnStartedAt?: number;
 };
 
 const norm = (s: string) =>
@@ -160,10 +169,28 @@ async function autopilotGate(ctx: { db: Db }, agent: Doc<"teamMembers">) {
 // Leitura
 // ---------------------------------------------------------------------------
 
+/**
+ * Até `TEXT_LIMIT` o texto vai INTEIRO: o acréscimo entra no fim, e cortar o fim
+ * fazia o Copiloto negar o que ele mesmo gravou. Acima disso, começo E fim.
+ */
 function truncate(text: string): { text: string; cut: boolean } {
-  return text.length > READ_TEXT_LIMIT
-    ? { text: text.slice(0, READ_TEXT_LIMIT), cut: true }
-    : { text, cut: false };
+  if (text.length <= TEXT_LIMIT) return { text, cut: false };
+  const half = TEXT_LIMIT / 2;
+  // Nenhuma das bordas pode partir um emoji: meio par substituto é UTF-16 inválido.
+  const head = cutUtf16(text, half);
+  const tail = text.slice(-half).replace(/^[\udc00-\udfff]/, "");
+  const marker = `${CUT_MARKER_START} ${text.length - head.length - tail.length} caracteres do meio não aparecem aqui (total: ${text.length}) ...]`;
+  return { text: `${head}\n\n${marker}\n\n${tail}`, cut: true };
+}
+
+/** Trocar por inteiro um texto que a leitura não devolve inteiro apaga o que o modelo nunca viu. */
+function replaceRefusal(label: string, current: string): { error: string } | null {
+  if (current.length <= TEXT_LIMIT) return null;
+  return {
+    error:
+      `O texto atual ${label} tem ${current.length} caracteres e é grande demais para o Copiloto trocar por inteiro ` +
+      `(limite: ${TEXT_LIMIT}). Faça essa troca na tela de configurações da IA.`,
+  };
 }
 
 export async function runConfigCopilotReadTool(
@@ -216,8 +243,8 @@ export async function runConfigCopilotReadTool(
   const gate = await autopilotGate(ctx, agent);
   const aiConfig = org.settings.aiConfig;
   const warnings: string[] = [];
-  if (persona.cut) warnings.push(`A persona tem ${(texts.systemPrompt ?? "").length} caracteres; mostrei só os primeiros ${READ_TEXT_LIMIT}.`);
-  if (knowledge.cut) warnings.push(`O conhecimento tem ${(texts.knowledge ?? "").length} caracteres; mostrei só os primeiros ${READ_TEXT_LIMIT}.`);
+  if (persona.cut) warnings.push(`A persona está cortada: tem ${(texts.systemPrompt ?? "").length} caracteres no total e você só viu o começo e o fim.`);
+  if (knowledge.cut) warnings.push(`O conhecimento está cortado: tem ${(texts.knowledge ?? "").length} caracteres no total e você só viu o começo e o fim.`);
   return {
     name: agent.name,
     mode: profile.mode,
@@ -435,6 +462,9 @@ export async function runConfigCopilotWriteTool(
       }
       if (typeof args.persona === "string") {
         if (!args.persona.trim() || args.persona.length > TEXT_LIMIT) return { error: `A persona deve ter de 1 a ${TEXT_LIMIT} caracteres` };
+        if (args.persona.includes(CUT_MARKER_START)) return { error: CUT_MARKER_REFUSAL };
+        const refused = replaceRefusal("da persona", (await readAgentTexts(ctx, agent!)).systemPrompt ?? "");
+        if (refused) return refused;
         patch.systemPrompt = args.persona;
       }
       if (typeof args.language === "string") {
@@ -451,12 +481,16 @@ export async function runConfigCopilotWriteTool(
       const text = typeof args.text === "string" ? args.text : "";
       if (!text.trim() || text.length > TEXT_LIMIT) return { error: `O texto deve ter de 1 a ${TEXT_LIMIT} caracteres` };
       if (args.mode !== "append" && args.mode !== "replace") return { error: 'mode deve ser "append" ou "replace"' };
+      if (text.includes(CUT_MARKER_START)) return { error: CUT_MARKER_REFUSAL };
       let finalText = text;
-      if (args.mode === "append") {
-        const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
+      const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
+      if (args.mode === "replace") {
+        const refused = replaceRefusal("do conhecimento", current);
+        if (refused) return refused;
+      } else {
         finalText = current.trim() ? `${current}\n\n${text}` : text;
         if (finalText.length > TEXT_LIMIT) {
-          return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}). Resuma e use mode "replace".` };
+          return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}), então o acréscimo não cabe. O texto pode ser encurtado na tela de configurações da IA.` };
         }
       }
       patch.knowledge = finalText;
@@ -612,25 +646,54 @@ export async function runConfigCopilotWriteTool(
   // Recalcula com o plano podado (só o que de fato muda entra na prévia e no hash).
   const beforeFinal = await currentSnapshot(ctx, org, agent, pruned);
   const afterFinal = afterSnapshot(pruned, agent?.name, channelLabels);
-  const preview = buildConfigPreview(name, beforeFinal, afterFinal);
+  const body = buildConfigPreview(name, beforeFinal, afterFinal);
 
   const now = scope.now ?? Date.now();
-  const pendingActionId = await ctx.db.insert("pendingActions", {
+  // Texto lido em outros dias: confere as datas só do que é novo (no `append`, só o trecho).
+  let dateSection = "";
+  const newText =
+    pruned.profilePatch?.knowledge !== undefined
+      ? {
+          tool: "updateAttendantKnowledge" as const,
+          text: String(args.text),
+          replaced: args.mode === "replace" ? String(beforeFinal.knowledge) : undefined,
+        }
+      : pruned.profilePatch?.systemPrompt !== undefined
+        ? {
+            tool: "updateAttendantPersona" as const,
+            text: pruned.profilePatch.systemPrompt,
+            replaced: String(beforeFinal.systemPrompt),
+          }
+        : null;
+  if (newText) {
+    const review = await reviewDatedText(ctx, {
+      ...newText,
+      timezone: safeTimezone(org.settings.timezone),
+      locale: dateCheckLocale(pruned.profilePatch?.language ?? profile?.language),
+      now,
+      threadId: scope.threadId,
+      turnStartedAt: scope.turnStartedAt,
+    });
+    if (review.bounce) return review.bounce;
+    dateSection = review.section;
+  }
+  const preview = body + dateSection;
+  const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
     threadId: scope.threadId,
     tool: name,
     args: clean({ ...pruned, beforeHash: hashBefore(beforeFinal) }) as Record<string, unknown>,
     preview,
-    status: "pending",
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
   });
   return {
     status: "confirmacao_necessaria",
     pendingActionId,
-    preview,
-    message: 'Confira o "Antes/Depois" e confirme no cartão para aplicar.',
+    // Só o texto longo sai do resultado: nas demais (palavras de repasse), o que entra e sai é calculado aqui e o modelo não teria.
+    preview: (name === "updateAttendantPersona" || name === "updateAttendantKnowledge" ? summarizeConfigPreview(body) : body) + dateSection,
+    message: "O usuário confere e confirma no cartão para aplicar.",
     ...(warnings.length ? { warnings } : {}),
   };
 }
@@ -697,6 +760,11 @@ export async function executeConfigPendingAction(
 
   const current = await currentSnapshot(ctx, org, agent, plan);
   if (hashBefore(current) !== beforeHash) return fail(CONFIG_CHANGED_MESSAGE);
+  // Cartão anterior à recusa. Acima do limite só existe troca total: o acréscimo nunca coube.
+  const refused =
+    (plan.profilePatch?.systemPrompt !== undefined && replaceRefusal("da persona", String(current.systemPrompt))) ||
+    (plan.profilePatch?.knowledge !== undefined && replaceRefusal("do conhecimento", String(current.knowledge)));
+  if (refused) return fail(refused.error);
 
   if (agent && (plan.profilePatch || plan.rename !== undefined)) {
     await updateAgentProfileCore(ctx, {

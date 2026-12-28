@@ -26006,6 +26006,10 @@ msgstr "No se pudieron buscar los horarios."
 msgid "Não foi possível calcular o que muda."
 msgstr "No se pudo calcular qué cambia."
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Não foi possível cancelar a ação."
+msgstr "No se pudo cancelar la acción."
+
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível cancelar a assinatura."
 msgstr "No se pudo cancelar la suscripción."
@@ -40464,6 +40468,10 @@ msgstr "Texto CSV con encabezado"
 msgid "Texto da aba"
 msgstr "Texto de la pestaña"
 
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Texto da confirmação"
+msgstr "Texto de la confirmación"
+
 #: src/lib/apiRegistry.ts
 msgid "Texto da mensagem (ou envie attachments)"
 msgstr "Texto del mensaje (o envía attachments)"
@@ -42975,6 +42983,7 @@ msgstr "Ver miembros"
 msgid "Ver membros do grupo"
 msgstr "Ver miembros del grupo"
 
+#: src/components/copilot/ConfigPreview.tsx
 #: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Ver menos"
@@ -43129,6 +43138,14 @@ msgstr "Ver traducción automática"
 #: src/components/RecentActivityWidget.tsx
 msgid "Ver tudo"
 msgstr "Ver todo"
+
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Ver tudo (mais {hidden} linha)"
+msgstr "Ver todo ({hidden} línea más)"
+
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Ver tudo (mais {hidden} linhas)"
+msgstr "Ver todo ({hidden} líneas más)"
 
 #: src/lib/billingBanner.ts
 #: src/lib/billingBanner.ts

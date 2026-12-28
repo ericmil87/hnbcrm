@@ -2,6 +2,31 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### O Copiloto confere as datas
+
+- **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema e corrige antes de gravar, no máximo uma vez por pedido. Se o erro continuar: no conhecimento e na persona, o cartão sai com o aviso e você decide; resposta rápida e tarefa são gravadas direto e o Copiloto avisa (no modo automático do Telegram, o aviso da tarefa aparece no cartão "Resolvi sozinha").
+- **Cartão mostra cada data.** Nas mudanças de conhecimento e persona, o cartão lista as datas do texto com o dia da semana e a distância ("31/12/2026 · quinta-feira · daqui a 4 dias").
+- **O Copiloto recebe os próximos dias com o ano**, o que evita data gravada com o ano errado na virada do ano.
+
+### Corrigido
+
+- **O Copiloto sabe o que aconteceu com cada pedido de confirmação.** Depois de você confirmar, cancelar ou deixar vencer um cartão, ele continuava dizendo que estava pendente. Agora ele sabe se foi aplicado e quando, se venceu ou se foi cancelado, e até que horas vale um cartão ainda aberto. Também passa a ver a data de cada mensagem sua, para não tratar um pedido antigo como se fosse de hoje. Vale no app e no Telegram.
+- **O cartão de confirmação do Copiloto mostra o texto inteiro.** Antes de você confirmar, o cartão cortava o que ia ser gravado no Atendente IA (120 caracteres por linha, 12 linhas), publicado no grupo (160 caracteres) ou enviado ao cliente (500 caracteres, tudo em um parágrafo só). Agora aparece tudo, com as quebras de linha, no app e no Telegram, onde um texto longo chega em mais de uma mensagem com os botões na última. Nas mudanças do Atendente IA, o cartão diz se só acrescenta um trecho ou se troca o texto inteiro, no lugar da contagem de caracteres, e mostra cada linha nova ou removida no lugar em que ela fica.
+- **Cartão comprido começa recolhido.** Um texto longo aparece pelo começo, com o botão "Ver tudo" informando quantas linhas faltam; aberto, ele rola dentro do cartão e os botões Confirmar e Cancelar continuam por perto. Numa mensagem ao cliente ou ao grupo, o que será enviado fica num bloco separado, e uma lista com traços não aparece mais pintada como texto removido.
+- **Sugestão no Telegram mostra o que vai ser feito.** O cartão "Sugiro" trazia só um resumo da IA. Agora mostra também a instrução ou o motivo completo que será usado quando você aplicar, e avisa quando o Atendente IA está respondendo sozinho.
+- **Nome de contato não se passa por texto do cartão.** Um lead, uma campanha ou um grupo com quebra de linha no nome não cria mais uma linha falsa no cartão de confirmação.
+- **Copiloto em conversas longas.** Depois de 200 mensagens na mesma conversa, o Copiloto parava de enxergar o que você escrevia e a tela deixava de mostrar as mensagens novas. Agora ele lê sempre as mais recentes, no app e na conversa "Assistente" do Telegram. Na tela aparecem as mais recentes; as mais antigas continuam guardadas.
+- **Confirmações do Copiloto que venceram saem da tela.** Um pedido de confirmação que ninguém respondeu ficava no painel para sempre. Agora ele some sozinho quando vence (15 minutos no Copiloto, 30 nas sugestões do Telegram), e quem tocar em Confirmar depois disso lê "Essa confirmação venceu; peça de novo ao Copiloto", no app e no Telegram.
+- **Recusa do Copiloto em português.** Quando uma ação não pode mais ser confirmada (a configuração mudou, o grupo não existe mais, você perdeu a permissão), o painel mostra o motivo em vez de um erro técnico do servidor. Uma falha ao cancelar também passa a aparecer.
+- **Resposta cortada avisa que foi cortada.** Quando a resposta do Copiloto para no meio por ser longa demais, ela termina com um aviso para você pedir a continuação. Se o corte acontece no meio de uma ação, a ação não é feita e o aviso diz isso. As respostas também deixam de começar com espaços em branco.
+
+### O Copiloto lê o conhecimento inteiro
+
+- **O Copiloto enxerga o fim dos textos do Atendente IA.** Ele lia só os primeiros 6.000 caracteres da persona e do conhecimento. Como os acréscimos entram no fim, podia responder que um aviso ainda não tinha sido aplicado quando já estava lá. Agora lê o texto inteiro até 20.000 caracteres e, acima disso, o começo e o fim, sabendo que não viu tudo.
+- **Texto grande demais não é mais trocado por inteiro pelo Copiloto.** Acima de 20.000 caracteres ele recusa substituir a persona ou o conhecimento, para não apagar a parte que não leu. A troca continua possível na tela de configurações da IA.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

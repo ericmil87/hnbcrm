@@ -812,6 +812,33 @@ describe("revisão de segurança (F0, 2º lote)", () => {
     expect(sent().map((c) => c.body.text)).toEqual(["um", "dois", "dois", "três"]);
   });
 
+  test("cartão de confirmação que não chega inteiro termina com aviso, nunca em silêncio", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async (url: string | URL, init?: RequestInit) => {
+        const body = JSON.parse(String(init?.body ?? "{}"));
+        if (body.text === "dois") {
+          return new Response(
+            JSON.stringify({ ok: false, error_code: 429, description: "Too Many Requests", parameters: { retry_after: 2 } }),
+            { status: 429 },
+          );
+        }
+        calls.push({ method: String(url).split("/").pop() ?? "", url: String(url), body });
+        return new Response(JSON.stringify({ ok: true, result: { message_id: 1 } }), { status: 200 });
+      }),
+    );
+    const keyboard = [[{ text: "✅ Confirmar", callback_data: "pa:abc" }]];
+    await t.action(internal.telegram.internalDeliverReply, { reply: { chatId: CHAT_A, chunks: ["um", "dois"], keyboard }, attempt: 1 });
+    await drain();
+    expect(sent().map((c) => c.body.text)).toEqual(["um", "⚠️ Não consegui mostrar tudo aqui; confirme pelo app."]);
+    expect(sent().some((c) => c.body.reply_markup)).toBe(false);
+    // Mensagem comum que falha continua sem aviso.
+    calls.length = 0;
+    await t.action(internal.telegram.internalDeliverReply, { reply: { chatId: CHAT_A, chunks: ["um", "dois"] }, attempt: 1 });
+    await drain();
+    expect(sent().map((c) => c.body.text)).toEqual(["um"]);
+  });
+
   test("erro do processamento grava só o nome, nunca a mensagem (que ecoa argumentos)", async () => {
     const s = await seed();
     const code = await newCode(s.userId, s.organizationId);

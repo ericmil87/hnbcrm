@@ -5,12 +5,9 @@
  * grava o resultado em `pendingActions.preview`; o hash do `before` vai em
  * `args.beforeHash` e é recalculado na confirmação.
  */
+import { oneLine } from "./pendingPreview";
 
 export type ConfigSnapshot = Record<string, unknown>;
-
-/** Máximo de linhas de diff mostradas em textos longos (persona, conhecimento). */
-export const PREVIEW_MAX_DIFF_LINES = 12;
-const MAX_LINE_CHARS = 120;
 
 /** Frase fixa de risco do autopilot (também usada pelo executor). */
 export const AUTOPILOT_RISK_LINE = "A IA vai responder sozinha aos clientes, sem aprovação";
@@ -27,38 +24,103 @@ const DAY_LABELS: Record<number, string> = {
 /** Ordem da semana para exibição: segunda primeiro, domingo por último. */
 const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
-export type DiffLine = { type: "-" | "+"; line: string };
+/** Toda quebra que uma tela pode desenhar: um `\r` solto não pode criar linha sem prefixo. */
+const LINE_BREAK = /\r\n|[\n\r\u0085\u2028\u2029]/;
+
+/** Linha com texto; `blanks` = linhas em branco logo antes dela. */
+type TextLine = { raw: string; key: string; blanks: number };
+
+function textLines(text: string): { lines: TextLine[]; blanks: number } {
+  const lines: TextLine[] = [];
+  let blanks = 0;
+  let pending = 0;
+  for (const raw of text.split(LINE_BREAK)) {
+    if (raw.trim()) {
+      lines.push({ raw, key: raw.trim(), blanks: pending });
+      pending = 0;
+    } else {
+      blanks++;
+      pending++;
+    }
+  }
+  return { lines, blanks };
+}
+
+/** Quais linhas de `lines` têm par em `other` (multiconjunto; a primeira ocorrência casa primeiro). */
+function pairedWith(lines: TextLine[], other: TextLine[]): boolean[] {
+  const left = new Map<string, number>();
+  for (const l of other) left.set(l.key, (left.get(l.key) ?? 0) + 1);
+  return lines.map((l) => {
+    const n = left.get(l.key) ?? 0;
+    if (n > 0) left.set(l.key, n - 1);
+    return n > 0;
+  });
+}
+
+type DiffOp = { type: "-" | "+" | "="; line: string };
 
 /**
- * Diff de linhas simples (multiconjunto): linhas só do `before` saem como "-",
- * linhas só do `after` como "+". Linhas vazias são ignoradas. Sem dependência.
+ * Diff de linhas em tempo linear, na ORDEM REAL do texto (comparação sem espaços
+ * nas pontas, linhas em branco fora). O começo e o fim iguais saem primeiro; no
+ * miolo, se as linhas em comum trocaram de ordem entre si, não há posição a
+ * mostrar: sai tudo e entra tudo. `spacing` = algo que não mudou de texto mudou
+ * de recuo ou de linhas em branco.
  */
-export function diffLines(before: string, after: string): DiffLine[] {
-  const split = (s: string) =>
-    s
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-  const a = split(before);
-  const b = split(after);
-  const counts = new Map<string, number>();
-  for (const l of b) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const removed: DiffLine[] = [];
-  const left = new Map(counts);
-  for (const l of a) {
-    const n = left.get(l) ?? 0;
-    if (n > 0) left.set(l, n - 1);
-    else removed.push({ type: "-", line: l });
+function diffText(before: string, after: string): { ops: DiffOp[]; spacing: boolean } {
+  const { lines: a, blanks: blanksBefore } = textLines(before);
+  const { lines: b, blanks: blanksAfter } = textLines(after);
+  const max = Math.min(a.length, b.length);
+  let start = 0;
+  while (start < max && a[start]!.key === b[start]!.key) start++;
+  let end = 0;
+  while (end < max - start && a[a.length - 1 - end]!.key === b[b.length - 1 - end]!.key) end++;
+
+  const midA = a.slice(start, a.length - end);
+  const midB = b.slice(start, b.length - end);
+  let keptA = pairedWith(midA, midB);
+  let keptB = pairedWith(midB, midA);
+  const commonB = midB.filter((_, i) => keptB[i]);
+  if (midA.filter((_, i) => keptA[i]).some((l, i) => l.key !== commonB[i]!.key)) {
+    keptA = midA.map(() => false);
+    keptB = midB.map(() => false);
   }
-  const seen = new Map<string, number>();
-  for (const l of a) seen.set(l, (seen.get(l) ?? 0) + 1);
-  const added: DiffLine[] = [];
-  for (const l of b) {
-    const n = seen.get(l) ?? 0;
-    if (n > 0) seen.set(l, n - 1);
-    else added.push({ type: "+", line: l });
+
+  const ops: DiffOp[] = [];
+  let spacing = blanksBefore !== blanksAfter;
+  const same = (x: TextLine, y: TextLine) => {
+    if (x.raw !== y.raw || x.blanks !== y.blanks) spacing = true;
+    ops.push({ type: "=", line: y.raw.trimEnd() });
+  };
+  for (let i = 0; i < start; i++) same(a[i]!, b[i]!);
+  let i = 0;
+  let j = 0;
+  while (i < midA.length || j < midB.length) {
+    if (i < midA.length && !keptA[i]) ops.push({ type: "-", line: midA[i++]!.raw.trimEnd() });
+    else if (j < midB.length && !keptB[j]) ops.push({ type: "+", line: midB[j++]!.raw.trimEnd() });
+    else same(midA[i++]!, midB[j++]!);
   }
-  return [...removed, ...added];
+  for (let k = end; k > 0; k--) same(a[a.length - k]!, b[b.length - k]!);
+  return { ops, spacing };
+}
+
+const equalLines = (n: number) => (n === 1 ? "(1 linha igual)" : `(${n} linhas iguais)`);
+
+/** `- `/`+ ` no lugar; de cada trecho igual ficam a contagem e a última linha antes da mudança, recuada. */
+function renderDiff(ops: DiffOp[]): string[] {
+  const out: string[] = [];
+  let run: string[] = [];
+  for (const op of ops) {
+    if (op.type === "=") {
+      run.push(op.line);
+      continue;
+    }
+    if (run.length > 1) out.push(equalLines(run.length - 1));
+    if (run.length > 0) out.push(`  ${run[run.length - 1]}`);
+    run = [];
+    out.push(`${op.type} ${op.line}`);
+  }
+  if (run.length > 0) out.push(equalLines(run.length));
+  return out;
 }
 
 function canonical(value: unknown): unknown {
@@ -117,49 +179,51 @@ export function formatSchedule(schedule: Schedule): string {
   return `${formatDays(schedule.days)}, ${schedule.startHour}h às ${schedule.endHour}h (${schedule.timezone})`;
 }
 
-function chars(n: number): string {
-  return `${n} caractere${n === 1 ? "" : "s"}`;
+/** O trecho novo, quando `after` é o `before` intacto seguido de linhas novas; senão `null`. */
+function appendedText(before: string, after: string): string | null {
+  if (!after.startsWith(before)) return null;
+  const rest = after.slice(before.length);
+  if (!rest.trim() || !(before.endsWith("\n") || /^\r?\n/.test(rest))) return null;
+  return rest.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd();
 }
 
-function textStats(text: string): string {
-  if (!text.trim()) return "vazio";
-  const lines = text.split(/\r?\n/).filter((l) => l.trim()).length;
-  return `${chars(text.length)}, ${lines} linha${lines === 1 ? "" : "s"}`;
-}
-
-function cutLine(line: string): string {
-  return line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line;
-}
-
+/**
+ * Texto longo: uma frase com o efeito e TODAS as linhas que saem e entram, no
+ * lugar e sem corte (recolher é da tela). Só o que não muda aparece resumido.
+ */
 function longTextBlock(label: string | null, before: unknown, after: unknown): string[] {
   const b = typeof before === "string" ? before : "";
   const a = typeof after === "string" ? after : "";
-  const out: string[] = [];
-  if (label) out.push(label);
-  out.push(`Antes: ${textStats(b)}`, `Depois: ${textStats(a)}`);
-  const diff = diffLines(b, a);
-  const removed = diff.filter((d) => d.type === "-");
-  const added = diff.filter((d) => d.type === "+");
-  // Metade das linhas é reservada aos "+": o "Depois" nunca some, mesmo quando
-  // o texto antigo foi todo removido. Com mais de 6 novas, mostra as 5 primeiras
-  // e a ÚLTIMA (o fim do texto novo também é lido por quem confirma).
-  const addBudget = Math.min(added.length, PREVIEW_MAX_DIFF_LINES / 2);
-  const remShown = Math.min(removed.length, PREVIEW_MAX_DIFF_LINES - addBudget);
-  const addCap = Math.min(added.length, PREVIEW_MAX_DIFF_LINES - remShown);
-  for (const d of removed.slice(0, remShown)) out.push(`- ${cutLine(d.line)}`);
-  if (removed.length > remShown) out.push(`(+${removed.length - remShown} linhas removidas)`);
-  if (added.length <= addCap) {
-    for (const d of added) out.push(`+ ${cutLine(d.line)}`);
-  } else {
-    for (const d of added.slice(0, addCap - 1)) out.push(`+ ${cutLine(d.line)}`);
-    out.push(`(+${added.length - addCap} linhas adicionadas)`);
-    out.push(`+ ${cutLine(added[added.length - 1]!.line)}`);
+  const out: string[] = label ? [label] : [];
+  const added = b.trim() ? appendedText(b, a) : a.trimEnd();
+  if (added !== null) {
+    out.push(b.trim() ? "Só acrescenta este trecho. O resto continua igual." : "Hoje está vazio. Entra este texto.");
+    for (const l of added.split(LINE_BREAK)) out.push(`+ ${l}`);
+    return out;
+  }
+  out.push("Troca o texto inteiro.");
+  const { ops, spacing } = diffText(b, a);
+  if (ops.every((op) => op.type === "=")) out.push("(só mudam espaços ou linhas em branco)");
+  else {
+    out.push(...renderDiff(ops));
+    if (spacing) out.push("(também mudam espaços ou linhas em branco)");
   }
   return out;
 }
 
+/**
+ * Cartão de persona/conhecimento devolvido ao MODELO: sem o diff (linhas "- ",
+ * "+ ", contexto e contagem), que ele já tem nos argumentos da própria chamada.
+ * Cabeçalho, efeito e avisos ficam.
+ */
+export function summarizeConfigPreview(preview: string): string {
+  const lines = preview.split("\n");
+  const kept = lines.filter((l) => !/^(?:[-+] | {2}|\(\d+ linhas? igua)/.test(l));
+  return kept.length === lines.length ? preview : [...kept, "(texto completo no cartão)"].join("\n");
+}
+
 function scalarBlock(label: string | null, before: string, after: string): string[] {
-  return [...(label ? [label] : []), `Antes: ${before}`, `Depois: ${after}`];
+  return [...(label ? [label] : []), `Antes: ${oneLine(before, Infinity)}`, `Depois: ${oneLine(after, Infinity)}`];
 }
 
 const MODE_LABEL: Record<string, string> = {
@@ -199,19 +263,20 @@ function listDiff(before: string[], after: string[]): string[] {
   const added = after.filter((k) => !before.includes(k));
   const removed = before.filter((k) => !after.includes(k));
   const out: string[] = [];
-  if (added.length) out.push(`+ ${added.map(cutLine).join("; ")}`);
-  if (removed.length) out.push(`- ${removed.map(cutLine).join("; ")}`);
+  if (added.length) out.push(`+ ${added.map((k) => oneLine(k, Infinity)).join("; ")}`);
+  if (removed.length) out.push(`- ${removed.map((k) => oneLine(k, Infinity)).join("; ")}`);
   return out;
 }
 
 /**
- * Prévia PT-BR "Antes → Depois", sem markdown pesado (cabe no Telegram).
+ * Prévia PT-BR "Antes → Depois", sem markdown pesado. Pode passar de uma
+ * mensagem do Telegram: quem envia divide em partes.
  * `before`/`after` são snapshots dos campos que a tool toca; `attendant` (nome
  * do atendente) pode vir em qualquer um dos dois.
  */
 export function buildConfigPreview(tool: string, before: ConfigSnapshot, after: ConfigSnapshot): string {
   const who = (after.attendant ?? before.attendant) as string | undefined;
-  const head = (what: string) => (who ? `Atendente "${who}": ${what}` : what);
+  const head = (what: string) => (who ? `Atendente "${oneLine(who) || "sem nome"}": ${what}` : what);
   const lines: string[] = [];
   switch (tool) {
     case "updateAttendantPersona": {
@@ -268,7 +333,7 @@ export function buildConfigPreview(tool: string, before: ConfigSnapshot, after: 
       const tb = (before.transcription ?? {}) as Record<string, unknown>;
       const ta = (after.transcription ?? {}) as Record<string, unknown>;
       for (const label of Object.keys(ta)) {
-        lines.push(...scalarBlock(`Transcrição de áudio — ${label}`, yesNo(tb[label]), yesNo(ta[label])));
+        lines.push(...scalarBlock(`Transcrição de áudio — ${oneLine(label)}`, yesNo(tb[label]), yesNo(ta[label])));
       }
       break;
     }

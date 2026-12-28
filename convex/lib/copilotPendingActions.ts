@@ -22,36 +22,97 @@ import { confirmGroupPendingAction, isGroupPendingTool } from "./groupCopilotToo
 import { executeConfigPendingAction, isConfigPendingTool } from "./copilotConfigTools";
 import { executeAttendantPendingAction, isAttendantPendingTool } from "./copilotAttendantTools";
 import { executeSchedPendingAction, isSchedPendingTool } from "./schedCopilotOps";
-import { ownsChannel } from "./memberScope";
+import { ownsChannel, type MemberScope } from "./memberScope";
 import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
+import {
+  AGENT_CAN_REFUSALS,
+  GENERIC_FAILURE_MESSAGE,
+  NO_LONGER_ALLOWED_MESSAGE,
+  PENDING_EXPIRED_MESSAGE,
+  refusalTextOf,
+} from "./copilotRefusals";
 
-export type PendingActionOutcome = { ok: true; message: string };
+/**
+ * `ok: false` só existe para a proposta vencida: é resultado, não erro, para a
+ * gravação de `expired` valer (lançar desfaz a transação). Toda outra recusa é
+ * `ConvexError` com texto em PT-BR.
+ */
+export type PendingActionOutcome = { ok: true; message: string } | { ok: false; expired: true; message: string };
+
+/** `assertAgentCan` fala com o modelo ("…para o agente"); aqui quem lê é a pessoa que tocou em Confirmar. */
+async function assertMemberStillCan(...args: Parameters<typeof assertAgentCan>): Promise<void> {
+  try {
+    await assertAgentCan(...args);
+  } catch (e) {
+    if (e instanceof Error && AGENT_CAN_REFUSALS.has(e.message)) throw new ConvexError(NO_LONGER_ALLOWED_MESSAGE);
+    throw e;
+  }
+}
+
+/**
+ * Fronteira dos erros da confirmação: em produção o Convex só entrega ao cliente
+ * o texto de `ConvexError`. As portas chamadas aqui (grupo, `groupGuard`,
+ * repasse, rascunho, envio, configuração, agenda) ainda recusam com `Error`
+ * comum em português. `refusalTextOf` deixa passar essas e barra as técnicas: a
+ * pessoa lê um texto genérico, e o log leva só a ferramenta, porque a mensagem da
+ * plataforma pode citar o conteúdo do documento. Erro de programação
+ * (`TypeError` etc.) segue como veio.
+ */
+function asRefusal(e: unknown, tool: string): unknown {
+  if (e instanceof ConvexError || !(e instanceof Error) || e.name !== "Error") return e;
+  const text = refusalTextOf(e.message);
+  if (text === null) console.error(`[copilot] erro técnico na confirmação (${tool})`);
+  return new ConvexError(text ?? GENERIC_FAILURE_MESSAGE);
+}
 
 /**
  * Executa uma ação pendente em nome de `member`. Lança `ConvexError` (PT-BR)
- * quando a ação não pode ser confirmada; marca `expired` quando o TTL venceu.
+ * quando a ação não pode ser confirmada; vencida grava `expired` e DEVOLVE
+ * `{ ok: false, expired: true }`.
  */
 export async function confirmPendingActionCore(
   ctx: MutationCtx,
   opts: { pending: Doc<"pendingActions">; member: Doc<"teamMembers">; now: number; via?: "copilot" | "telegram" }
 ): Promise<PendingActionOutcome> {
   const { pending, member, now } = opts;
-  const via = opts.via ?? "copilot";
   // Só o humano que comandou o copiloto confirma a própria proposta.
   if (pending.requestedBy !== member._id) {
     throw new ConvexError("Apenas quem solicitou pode confirmar esta ação");
   }
-  if (pending.status !== "pending") throw new ConvexError("Ação já resolvida");
-  if (pending.expiresAt < now) {
-    await ctx.db.patch(pending._id, { status: "expired" });
-    throw new ConvexError("Confirmação expirou — peça ao copiloto novamente");
+  const overdue = pending.status === "pending" && pending.expiresAt < now;
+  if (overdue) await ctx.db.patch(pending._id, { status: "expired" });
+  if (overdue || pending.status === "expired") {
+    return { ok: false, expired: true, message: PENDING_EXPIRED_MESSAGE };
   }
+  if (pending.status !== "pending") throw new ConvexError("Ação já resolvida");
 
   // Carteira por responsável: o escopo é re-checado AGORA (o número pode ter trocado de responsável
   // entre a proposta e o clique). Quem vê tudo: sem leitura.
   const scope = await loadMemberScope(ctx, member);
+  let message: string;
+  try {
+    message = await executePendingTool(ctx, { pending, member, scope, now, via: opts.via ?? "copilot" });
+  } catch (e) {
+    throw asRefusal(e, pending.tool);
+  }
+  await ctx.db.patch(pending._id, { status: "executed", executedAt: now });
+  return { ok: true, message };
+}
+
+/** Roteia para o executor da ferramenta e devolve o texto de sucesso. */
+async function executePendingTool(
+  ctx: MutationCtx,
+  opts: {
+    pending: Doc<"pendingActions">;
+    member: Doc<"teamMembers">;
+    scope: MemberScope;
+    now: number;
+    via: "copilot" | "telegram";
+  }
+): Promise<string> {
+  const { pending, member, scope, now, via } = opts;
   let message = "Ação executada";
   switch (pending.tool) {
     case "deleteLead": {
@@ -61,7 +122,7 @@ export async function confirmPendingActionCore(
         throw new ConvexError("Lead não existe mais");
       }
       // Re-checa a permissão NO MOMENTO da confirmação (pode ter mudado).
-      await assertAgentCan(ctx, member._id, "leads", "full", lead);
+      await assertMemberStillCan(ctx, member._id, "leads", "full", lead);
 
       await hardDeleteLead(ctx, {
         lead,
@@ -85,7 +146,7 @@ export async function confirmPendingActionCore(
         throw new ConvexError("Campanha não existe mais");
       }
       // Re-checa a permissão NO MOMENTO da confirmação (campaigns:full).
-      await assertAgentCan(ctx, member._id, "campaigns", "full", campaign);
+      await assertMemberStillCan(ctx, member._id, "campaigns", "full", campaign);
       await cancelCampaignHandler(ctx, { campaignId, actorMemberId: member._id, via: "copilot" });
       message = "Campanha cancelada";
       break;
@@ -98,9 +159,9 @@ export async function confirmPendingActionCore(
         // Executores de grupo ainda sem carteira: o restrito não confirma (a proposta também é recusada).
         if (!scope.all) throw new ConvexError(SCOPE_ADMIN_ONLY_TOOL);
         if (pending.tool === "sendGroupMessage") {
-          await assertAgentCan(ctx, member._id, "inbox", "reply");
+          await assertMemberStillCan(ctx, member._id, "inbox", "reply");
         } else {
-          await assertAgentCan(ctx, member._id, "campaigns", "full");
+          await assertMemberStillCan(ctx, member._id, "campaigns", "full");
         }
         await confirmGroupPendingAction(ctx, pending, member);
         break;
@@ -135,8 +196,7 @@ export async function confirmPendingActionCore(
     }
   }
 
-  await ctx.db.patch(pending._id, { status: "executed", executedAt: now });
-  return { ok: true, message };
+  return message;
 }
 
 export async function cancelPendingActionCore(

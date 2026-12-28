@@ -39,7 +39,8 @@ import {
   AgentToolSpec,
 } from "./agentTools";
 import { ENVELOPE_SYSTEM_NOTICE, wrapUntrustedJson } from "./promptEnvelope";
-import { buildCurrentDateTimeBlock } from "./promptDateTime";
+import { buildCurrentDateTimeBlock, safeTimezone } from "./promptDateTime";
+import { dateTimeLabel, PROPOSAL_LABELS, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
 import { addUsage, finishRunCostFields, newUsageTotals } from "./aiSpend";
 import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./schedCopilotTools";
 
@@ -47,6 +48,9 @@ export const MAX_TOOL_CALLS_PER_TURN = 12;
 export const WALL_CLOCK_BUDGET_MS = 8 * 60 * 1000; // aborta antes do teto de 10 min da action
 export const HISTORY_MESSAGE_CAP = 60;
 const STREAM_ATTEMPTS_PER_ROUTE = 3;
+/** `finish_reason: "length"`: a pessoa (e o modelo, no próximo turno) precisa saber que o texto parou no meio. */
+const CUT_NOTICE = "(A resposta foi cortada por tamanho. Peça para continuar.)";
+const CUT_ACTION_NOTICE = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça para continuar.)";
 
 export type CopilotSession = {
   member: { _id: Id<"teamMembers">; name: string; role: string };
@@ -64,6 +68,7 @@ type StoredMessage = {
   content: string;
   toolCalls?: { id: string; name: string; arguments: string }[];
   toolCallId?: string;
+  createdAt: number;
 };
 
 // ── Prompt ──────────────────────────────────────────────────────────────────
@@ -126,7 +131,7 @@ export function buildSystemPrompt(
     "ATENDENTE IA: você pode ler a configuração (getAttendantConfig, getAttendantSetupGuide)",
     "e PROPOR mudanças de persona, conhecimento, horário, repasse, follow-up e recursos",
     "(áudio/imagem). Toda mudança gera um cartão de confirmação; diga ao usuário para",
-    'conferir "Antes/Depois". Você NUNCA liga a IA, nunca aceita termos (LGPD, risco do',
+    "conferir o cartão antes de confirmar. Você NUNCA liga a IA, nunca aceita termos (LGPD, risco do",
     "WhatsApp não oficial, autopilot antecipado) e nunca mexe em modelos ou custos:",
     "explique o que a pessoa precisa marcar e onde. Uma mudança por vez.",
     "CAMPANHAS (disparo em massa de WhatsApp): você pode listar, ver relatório,",
@@ -137,6 +142,8 @@ export function buildSystemPrompt(
     "{{nome}} para personalizar e nunca proponha subir limites acima do modo seguro.",
     ...(schedPromptBlock(session.scheduling) ? [schedPromptBlock(session.scheduling)] : []),
     format,
+    // Sem isto o modelo copia o carimbo de `toChatHistory` nas respostas.
+    "HISTÓRICO: o [dd/mm/aaaa hh:mm] no início de uma mensagem anterior é o sistema dizendo quando ela foi escrita; nunca escreva esse carimbo nas suas respostas.",
     ENVELOPE_SYSTEM_NOTICE,
     `Contexto da organização: nome "${session.org.name}", moeda ${session.org.currency},`,
     `fuso ${session.org.timezone}${session.org.industry ? `, setor ${session.org.industry}` : ""}.`,
@@ -144,19 +151,34 @@ export function buildSystemPrompt(
     // preserva o prefixo estável que o provider cacheia. Aqui não há
     // agentProfile (quem fala é o usuário logado), então é sempre ligado —
     // "tarefas de hoje" e "vencidas" dependem de saber a data.
-    `\n${buildCurrentDateTimeBlock(now, session.org.timezone)}`,
+    `\n${buildCurrentDateTimeBlock(now, session.org.timezone, { withYear: true })}`,
   ].join(" ");
 }
 
-function toChatHistory(stored: StoredMessage[]): ChatMessage[] {
+/**
+ * Histórico gravado → mensagens do modelo. Duas coisas mudam só aqui, nunca no
+ * que está gravado: a criação de uma proposta vira o estado atual dela
+ * (`proposals`, por `pendingActionId`), e cada mensagem anterior da pessoa ganha
+ * a data em que foi escrita. A última fica sem data: ela é o "agora" do prompt.
+ */
+export function toChatHistory(
+  stored: StoredMessage[],
+  opts: { proposals: ReadonlyMap<string, ProposalState>; now: number; timezone: string }
+): ChatMessage[] {
+  const timezone = safeTimezone(opts.timezone);
   // Cap do histórico cortado em fronteira de mensagem `user` para nunca separar
   // um assistant(tool_calls) das suas respostas role:"tool".
   let start = Math.max(0, stored.length - HISTORY_MESSAGE_CAP);
   while (start > 0 && stored[start].role !== "user") start++;
   if (start >= stored.length) start = Math.max(0, stored.length - HISTORY_MESSAGE_CAP);
 
-  return stored.slice(start).map((m): ChatMessage => {
+  const current = stored.map((m) => m.role).lastIndexOf("user");
+  // Provedores repetem o id da chamada entre turnos ("call_1"): vale a última antes do resultado.
+  const toolNames = new Map<string, string>();
+
+  return stored.slice(start).map((m, i): ChatMessage => {
     if (m.role === "assistant") {
+      for (const tc of m.toolCalls ?? []) toolNames.set(tc.id, tc.name);
       return {
         role: "assistant",
         content: m.content || null,
@@ -174,9 +196,19 @@ function toChatHistory(stored: StoredMessage[]): ChatMessage[] {
       };
     }
     if (m.role === "tool") {
-      return { role: "tool", content: m.content, tool_call_id: m.toolCallId };
+      const name = toolNames.get(m.toolCallId ?? "");
+      // Ferramenta que não gera proposta nunca é trocada, mesmo com um resultado parecido.
+      const proposalId = name === undefined || PROPOSAL_LABELS.has(name) ? proposalIdOf(m.content) : null;
+      if (proposalId === null) return { role: "tool", content: m.content, tool_call_id: m.toolCallId };
+      const state = opts.proposals.get(proposalId);
+      return {
+        role: "tool",
+        content: wrapUntrustedJson(`resultado de ${name ?? "ferramenta"}`, proposalResult(state, name, opts.now, timezone)),
+        tool_call_id: m.toolCallId,
+      };
     }
-    return { role: "user", content: m.content };
+    const stamp = start + i === current ? "" : `[${dateTimeLabel(m.createdAt, timezone)}] `;
+    return { role: "user", content: stamp + m.content };
   });
 }
 
@@ -309,13 +341,16 @@ export async function runCopilotTurn(
       content: string;
       toolCalls?: { id: string; name: string; arguments: string }[];
       toolCallId?: string;
+      createdAt: number;
     }) => ({
       role: m.role,
       content: m.content,
       toolCalls: m.toolCalls,
       toolCallId: m.toolCallId,
+      createdAt: m.createdAt,
     })
   );
+  const proposals = new Map<string, ProposalState>(loaded?.proposals ?? []);
   // Título lazy da thread a partir da 1ª mensagem do usuário.
   if (!loaded?.thread?.title) {
     await ctx.runMutation(internal.copilot.internalSetThreadTitle, {
@@ -350,7 +385,7 @@ export async function runCopilotTurn(
   try {
     const messages: ChatMessage[] = [{ role: "system", content: systemPrompt }];
     if (opts.contextBlock) messages.push({ role: "system", content: opts.contextBlock });
-    messages.push(...toChatHistory(stored));
+    messages.push(...toChatHistory(stored, { proposals, now: startedAt, timezone: session.org.timezone }));
 
     let turnDone = false;
     while (!turnDone) {
@@ -370,10 +405,9 @@ export async function runCopilotTurn(
       let finish: string | undefined;
       let assistantMessageId: Id<"copilotMessages"> | null = null;
 
-      const persistPartial = async (force: boolean) => {
-        if (!contentBuffer) return;
+      const persistPartial = async () => {
+        if (!contentBuffer.trim()) return;
         const boundary =
-          force ||
           /[.!?\n]\s*$/.test(contentBuffer) ||
           contentBuffer.length - lastPersistedLength > 400;
         if (!boundary || contentBuffer.length === lastPersistedLength) return;
@@ -422,7 +456,7 @@ export async function runCopilotTurn(
               if (delta.contentDelta) {
                 contentBuffer += delta.contentDelta;
                 await opts.onDelta?.(delta.contentDelta);
-                await persistPartial(false);
+                await persistPartial();
                 await checkCancel();
               }
               if (delta.toolCallDeltas) rawToolDeltas.push(...delta.toolCallDeltas);
@@ -457,31 +491,43 @@ export async function runCopilotTurn(
       }
       if (!streamed && lastRouteError) throw tagPlatformLlmFailure(lastRouteError, routeFailures);
 
-      const toolCalls = accumulateToolCallDeltas(rawToolDeltas);
+      let toolCalls = accumulateToolCallDeltas(rawToolDeltas);
 
       if (finish === "content_filter") {
         throw new Error("A resposta foi bloqueada pelo filtro de conteúdo do provider");
       }
 
+      // Só o texto final perde os espaços das pontas; os pedaços do streaming seguem como vieram.
+      let text = contentBuffer.trim();
+      if (finish === "length") {
+        // Cortada no meio de uma ferramenta: nenhuma chamada da rodada é executada. Os argumentos podem estar
+        // incompletos, e vazios virariam `{}` no executor.
+        const notice = rawToolDeltas.length > 0 ? CUT_ACTION_NOTICE : CUT_NOTICE;
+        toolCalls = [];
+        const suffix = text ? `\n\n${notice}` : notice;
+        text += suffix;
+        await opts.onDelta?.(suffix);
+      }
+
       if (toolCalls.length === 0) {
         // Turno terminou em texto puro.
-        await persistPartial(true);
         if (assistantMessageId !== null) {
           await ctx.runMutation(internal.copilot.internalPatchMessage, {
             messageId: assistantMessageId,
+            content: text,
             status: "done",
           });
-        } else if (contentBuffer) {
+        } else if (text) {
           await ctx.runMutation(internal.copilot.internalAppendMessage, {
             threadId,
             organizationId,
             role: "assistant",
-            content: contentBuffer,
+            content: text,
             status: "done",
             agentRunId: runId,
           });
         }
-        finalText = contentBuffer;
+        finalText = text;
         turnDone = true;
         break;
       }
@@ -497,7 +543,7 @@ export async function runCopilotTurn(
           threadId,
           organizationId,
           role: "assistant",
-          content: contentBuffer,
+          content: text,
           toolCalls: storedToolCalls,
           status: "done",
           agentRunId: runId,
@@ -505,14 +551,14 @@ export async function runCopilotTurn(
       } else {
         await ctx.runMutation(internal.copilot.internalPatchMessage, {
           messageId: assistantMessageId,
-          content: contentBuffer,
+          content: text,
           status: "done",
           toolCalls: storedToolCalls,
         });
       }
       messages.push({
         role: "assistant",
-        content: contentBuffer || null,
+        content: text || null,
         tool_calls: toolCalls,
       });
 

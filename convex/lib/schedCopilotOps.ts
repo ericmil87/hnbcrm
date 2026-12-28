@@ -67,6 +67,7 @@ import {
   type SchedSessionInfo,
   statusPt,
 } from "./schedCopilotTools";
+import { createPendingAction } from "./pendingActionCreate";
 
 type ReadCtx = { db: QueryCtx["db"] };
 const MINUTE_MS = 60_000;
@@ -602,14 +603,13 @@ async function savePending(
   warnings: ReadonlyArray<{ message: string }> = [],
   attention?: string
 ): Promise<SchedToolResult> {
-  const pendingActionId = await ctx.db.insert("pendingActions", {
+  const pendingActionId = await createPendingAction(ctx, {
     organizationId: sc.organizationId,
     requestedBy: sc.member._id,
     threadId: sc.threadId,
     tool,
     args,
     preview,
-    status: "pending",
     expiresAt: now + sc.pendingActionTtlMs,
     createdAt: now,
   });

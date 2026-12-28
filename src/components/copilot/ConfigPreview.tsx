@@ -1,11 +1,25 @@
+import { t } from "@lingui/core/macro";
+import { useId, useLayoutEffect, useRef, useState } from "react";
+import { ChevronDown, ChevronUp } from "lucide-react";
+import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
+import {
+  COLLAPSED_LINES,
+  DATE_SECTION_HEADINGS,
+  estimateVisualLines,
+  previewKindOf,
+  splitDateSection,
+  splitMessagePreview,
+} from "@/lib/copilotPreview";
 
-type LineKind = "label" | "remove" | "add" | "plain";
+type LineKind = "label" | "remove" | "add" | "context" | "plain";
 
 function classify(line: string): LineKind {
   if (/^(Antes|Depois):/.test(line)) return "label";
   if (line.startsWith("- ")) return "remove";
   if (line.startsWith("+ ")) return "add";
+  // Unchanged lines around a change (indented) and the count of the ones left out.
+  if (line.startsWith("  ") || /^\(\d+ linhas? igua(l|is)\)$/.test(line)) return "context";
   return "plain";
 }
 
@@ -13,25 +27,189 @@ const KIND_CLASS: Record<LineKind, string> = {
   label: "font-semibold text-text-primary",
   remove: "text-semantic-error",
   add: "text-semantic-success",
+  context: "text-text-secondary/85",
   plain: "text-text-secondary",
 };
 
+/** `leading-5`, in px: turns the hidden height into a line count. */
+const LINE_HEIGHT_PX = 20;
+
 /**
- * Prévia "Antes → Depois" de uma confirmação do Copiloto. Texto puro (nunca
- * HTML), quebras de linha preservadas; só cor e prefixo distinguem o diff.
+ * Text of a Copilot confirmation card. Plain text (never HTML), line breaks
+ * preserved. Only configuration cards are read as a diff; a message is shown
+ * literally, apart from its header, because it is exactly what will be sent.
  */
-export function ConfigPreview({ preview, className }: { preview: string; className?: string }) {
-  const lines = preview.split("\n");
+export function ConfigPreview({
+  tool,
+  preview,
+  className,
+}: {
+  tool: string;
+  preview: string;
+  className?: string;
+}) {
+  const kind = previewKindOf(tool);
+  const { header, body } =
+    kind === "message" ? splitMessagePreview(preview) : { header: preview, body: null };
+  const { main, dates } =
+    kind === "config" ? splitDateSection(preview) : { main: preview, dates: null };
+
   return (
-    <div className={cn("text-sm whitespace-pre-wrap break-words", className)}>
-      {lines.map((line, i) => {
-        const kind = classify(line);
-        return (
-          <div key={i} data-kind={kind} className={KIND_CLASS[kind]}>
-            {line === "" ? " " : line}
-          </div>
-        );
-      })}
+    <div className={cn("text-sm leading-5 whitespace-pre-wrap break-words", className)}>
+      {kind === "config" ? (
+        <>
+          <Collapsible text={main}>
+            {main.split("\n").map((line, i) => {
+              const lineKind = classify(line);
+              return (
+                <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
+                  {line === "" ? " " : line}
+                </div>
+              );
+            })}
+          </Collapsible>
+          {dates !== null && (
+            // Outside the fold: a date warning must be read before confirming.
+            <div
+              data-testid="preview-dates"
+              className="mt-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-text-primary"
+            >
+              {dates.split("\n").map((line, i) => (
+                <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
+                  {line}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
+      ) : kind === "plain" ? (
+        <Collapsible text={preview}>
+          <div className="text-text-secondary">{preview}</div>
+        </Collapsible>
+      ) : body === null ? (
+        <Collapsible text={header}>
+          <div className="font-semibold text-text-primary">{header}</div>
+        </Collapsible>
+      ) : (
+        <>
+          <div className="font-semibold text-text-primary">{header}</div>
+          <Collapsible
+            text={body}
+            frame={(content) => (
+              <div
+                data-testid="preview-body"
+                className="mt-2 rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-text-primary"
+              >
+                {content}
+              </div>
+            )}
+          >
+            <div className="whitespace-pre-wrap">{body}</div>
+          </Collapsible>
+        </>
+      )}
     </div>
+  );
+}
+
+/**
+ * Visual-only folding: the whole text stays in the DOM. The line estimate
+ * decides until the browser can measure the real overflow (wide panels wrap
+ * less than the estimate assumes).
+ */
+function Collapsible({
+  text,
+  children,
+  frame = (content) => content,
+}: {
+  text: string;
+  children: React.ReactNode;
+  /** Box around the text only: the button stays outside it. */
+  frame?: (content: React.ReactNode) => React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [measured, setMeasured] = useState<number | null>(null);
+  const regionRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const justCollapsed = useRef(false);
+  const regionId = useId();
+  const estimated = estimateVisualLines(text);
+  const long = estimated > COLLAPSED_LINES;
+
+  useLayoutEffect(() => {
+    const el = regionRef.current;
+    if (!el || !long || expanded) return;
+    const measure = () => {
+      // No layout (hidden panel, jsdom): keep the estimate.
+      if (el.clientHeight === 0) return;
+      setMeasured(Math.ceil((el.scrollHeight - el.clientHeight) / LINE_HEIGHT_PX));
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, [long, expanded, text]);
+
+  // After "Ver menos": back to the start of the text, with the card still on screen.
+  useLayoutEffect(() => {
+    const el = regionRef.current;
+    if (expanded || !justCollapsed.current || !el) return;
+    justCollapsed.current = false;
+    el.scrollTop = 0;
+    el.closest("[data-copilot-card]")?.scrollIntoView?.({ block: "nearest" });
+    // A card taller than the panel may still leave the button out.
+    toggleRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [expanded]);
+
+  if (!long) return <>{frame(children)}</>;
+
+  const hidden = measured ?? estimated - COLLAPSED_LINES;
+  const collapsible = hidden > 0;
+
+  return (
+    <>
+      {frame(
+        <div
+          ref={regionRef}
+          id={regionId}
+          role={collapsible ? "region" : undefined}
+          aria-label={collapsible ? t`Texto da confirmação` : undefined}
+          // Expanded text scrolls inside, so the card buttons stay within reach.
+          tabIndex={expanded ? 0 : undefined}
+          className={cn(
+            expanded
+              ? "max-h-[60dvh] overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              : "max-h-[18.75rem] overflow-hidden"
+          )}
+        >
+          {children}
+        </div>
+      )}
+      {collapsible && (
+        <Button
+          ref={toggleRef}
+          variant="ghost"
+          size="sm"
+          className="mt-1 w-full min-h-11 whitespace-normal"
+          aria-expanded={expanded}
+          aria-controls={regionId}
+          onClick={() => {
+            justCollapsed.current = expanded;
+            setExpanded(!expanded);
+          }}
+        >
+          {expanded ? (
+            <ChevronUp size={16} aria-hidden="true" />
+          ) : (
+            <ChevronDown size={16} aria-hidden="true" />
+          )}
+          {expanded
+            ? t`Ver menos`
+            : hidden === 1
+              ? t`Ver tudo (mais ${hidden} linha)`
+              : t`Ver tudo (mais ${hidden} linhas)`}
+        </Button>
+      )}
+    </>
   );
 }

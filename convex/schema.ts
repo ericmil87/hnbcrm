@@ -5094,7 +5094,9 @@ const applicationTables = {
     expiresAt: v.number(), // TTL
     createdAt: v.number(),
     executedAt: v.optional(v.number()),
-  }).index("by_organization_and_status", ["organizationId", "status"]),
+  })
+    .index("by_organization_and_status", ["organizationId", "status"])
+    .index("by_organization_and_status_and_requestedBy", ["organizationId", "status", "requestedBy"]),
 
   // Threads do copiloto (chat in-app por membro humano).
   copilotThreads: defineTable({

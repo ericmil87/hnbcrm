@@ -26006,6 +26006,10 @@ msgstr "Couldn't load times."
 msgid "Não foi possível calcular o que muda."
 msgstr "Couldn't calculate what changes."
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Não foi possível cancelar a ação."
+msgstr "Couldn't cancel the action."
+
 #: src/components/settings/billing/SubscriptionManagement.tsx
 msgid "Não foi possível cancelar a assinatura."
 msgstr "Couldn't cancel the subscription."
@@ -40464,6 +40468,10 @@ msgstr "CSV text with header"
 msgid "Texto da aba"
 msgstr "Tab text"
 
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Texto da confirmação"
+msgstr "Confirmation text"
+
 #: src/lib/apiRegistry.ts
 msgid "Texto da mensagem (ou envie attachments)"
 msgstr "Message text (or send attachments)"
@@ -42975,6 +42983,7 @@ msgstr "View members"
 msgid "Ver membros do grupo"
 msgstr "View group members"
 
+#: src/components/copilot/ConfigPreview.tsx
 #: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/VoiceTranscription.tsx
 msgid "Ver menos"
@@ -43129,6 +43138,14 @@ msgstr "See automatic translation"
 #: src/components/RecentActivityWidget.tsx
 msgid "Ver tudo"
 msgstr "See all"
+
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Ver tudo (mais {hidden} linha)"
+msgstr "See all ({hidden} more line)"
+
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Ver tudo (mais {hidden} linhas)"
+msgstr "See all ({hidden} more lines)"
 
 #: src/lib/billingBanner.ts
 #: src/lib/billingBanner.ts

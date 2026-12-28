@@ -27,7 +27,8 @@ describe("buildSystemPrompt (copiloto)", () => {
     const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
     expect(prompt).toContain("ATENDENTE IA:");
     expect(prompt).toContain("getAttendantConfig");
-    expect(prompt).toContain('conferir "Antes/Depois"');
+    expect(prompt).toContain("conferir o cartão antes de confirmar");
+    expect(prompt).not.toContain("Antes/Depois");
     expect(prompt).toContain("NUNCA liga a IA, nunca aceita termos");
     expect(prompt).toContain("nunca mexe em modelos ou custos");
   });
@@ -37,7 +38,7 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(prompt).toContain(
       "DATA E HORA ATUAIS: sexta-feira, 18/09/2026, 14:32 (fuso America/Sao_Paulo)."
     );
-    expect(prompt).toContain("Próximos dias: sáb 19/09,");
+    expect(prompt).toContain("Próximos dias: sáb 19/09/2026,");
     expect(prompt.trimEnd().endsWith("Nunca chute a data nem invente o dia da semana.")).toBe(true);
     // O resto do prompt continua inteiro, e ANTES do trecho volátil.
     expect(prompt.indexOf("Você é o Copiloto")).toBeLessThan(
