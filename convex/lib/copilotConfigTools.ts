@@ -443,10 +443,13 @@ async function openAppendsNotice(
   );
   if (open.length === 0) return "";
   const count = open.length === 1 ? "1 outra proposta de acréscimo" : `${open.length} outras propostas de acréscimo`;
-  const canWithdraw = scope.threadId !== undefined && open.some((p) => p.threadId === scope.threadId);
+  const here = (p: Doc<"pendingActions">) => scope.threadId !== undefined && p.threadId === scope.threadId;
+  // `previous` só serve se a única aberta desta ferramenta na conversa for um destes acréscimos.
+  const single = pending.filter((p) => here(p) && p.expiresAt > now && p.tool === "updateAttendantKnowledge").length === 1;
+  const how = single ? "which: previous" : "which: all e contains com uma frase que só a errada tem";
   return (
     ` Já há ${count} ao conhecimento deste Atendente aguardando confirmação: os trechos confirmados serão somados, um não substitui o outro.` +
-    (canWithdraw ? " Se esta corrige uma anterior, retire a anterior com withdrawProposal (which: previous)." : "")
+    (open.some(here) ? ` Se esta corrige uma anterior, retire só a errada com withdrawProposal (${how}).` : "")
   );
 }
 
@@ -532,7 +535,7 @@ export async function runConfigCopilotWriteTool(
         const refused = replaceRefusal("do conhecimento", current);
         if (refused) return refused;
       } else {
-        if (containsSnippet(current, text)) return { status: "sem_mudanca", message: SNIPPET_ALREADY_THERE };
+        if (containsSnippet(current, text)) return { status: "sem_mudanca", message: `${SNIPPET_ALREADY_THERE}. Se for para outro contexto (outra unidade, outro serviço), inclua o contexto no trecho.` };
         const appended = appendKnowledge(current, text);
         if ("error" in appended) return appended;
         finalText = appended.text;

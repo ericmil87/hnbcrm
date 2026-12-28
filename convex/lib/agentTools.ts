@@ -1420,9 +1420,9 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
         which: {
           type: "string",
           enum: ["latest", "previous", "all"],
-          description: "latest = só a mais recente; previous = todas menos a mais recente (você já propôs a correção); all = todas",
+          description: "latest = só a mais recente; previous = a anterior à mais recente, quando você já propôs a correção (só funciona se houver uma única anterior, do mesmo Atendente e tipo); all = todas as que casam com contains, ou todas da ferramenta se contains for omitido",
         },
-        contains: { type: "string", description: "Opcional: frase curta que aparece no cartão, para escolher entre várias (filtra antes de aplicar which)" },
+        contains: { type: "string", description: "Opcional: frase curta que só o cartão errado tem. Com várias abertas, use com which all" },
       },
       ["tool", "which"]
     ),
@@ -1431,7 +1431,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "none" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "error", "retiradas", "abertas"],
+    resultFields: ["status", "message", "error", "retiradas", "abertas_naquele_momento"],
   },
   ...SCHED_COPILOT_WRITE_TOOLS,
 ];

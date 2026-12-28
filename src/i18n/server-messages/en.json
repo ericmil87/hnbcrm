@@ -183,6 +183,7 @@
   "Escolha um template aprovado e o idioma": "Choose an approved template and the language",
   "Escopo inválido": "Invalid scope",
   "Essa confirmação venceu; peça de novo ao Copiloto": "This confirmation has expired; ask the Copilot again",
+  "Essa proposta foi cancelada; nada foi alterado": "This proposal was canceled; nothing was changed",
   "Esse agendamento não é deste cliente.": "This booking doesn't belong to this customer.",
   "Esse aviso é obrigatório": "This notification is required",
   "Esse conflito já foi resolvido.": "That conflict has already been resolved.",
@@ -668,5 +669,19 @@
   "Área inválida.": "Invalid area.",
   "A extensão Loja está desligada nesta organização.": "The Shop extension is turned off for this organization.",
   "Ative a IA da empresa em Configurações → IA (com o aceite LGPD) para gerar o perfil.": "Turn on the company's AI in Settings → AI (with LGPD consent) to generate the profile.",
-  "Crie as características na aba Perfil antes de gerar o perfil.": "Create the traits in the Profile tab before generating the profile."
+  "Crie as características na aba Perfil antes de gerar o perfil.": "Create the traits in the Profile tab before generating the profile.",
+  "Ação executada": "Action completed",
+  "Esse trecho já está no texto; nada foi alterado": "That passage is already in the text; nothing was changed",
+  "Campanha cancelada": "Campaign canceled",
+  "Mensagem enviada.": "Message sent.",
+  "Instrução enviada ao Atendente de IA.": "Instruction sent to the AI assistant.",
+  "Repasse aceito: a conversa é sua.": "Handoff accepted: the conversation is yours.",
+  "Pedi uma nova versão ao Atendente.": "I asked the assistant for a new version.",
+  "Recursos de IA atualizados": "AI features updated",
+  "Esse horário já estava marcado para o contato.": "That time was already booked for the contact.",
+  "Proposta recusada.": "Proposal declined.",
+  "Agendamento cancelado.": "Appointment canceled.",
+  "Proposta aprovada: o horário está marcado.": "Proposal approved: the time is booked.",
+  "Desfeito.": "Undone.",
+  "Conflito resolvido.": "Conflict resolved."
 }
