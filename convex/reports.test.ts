@@ -116,6 +116,20 @@ describe("reports.getAccess", () => {
     });
   });
 
+  test("env desligada com o membro em mãos: mesma resposta, sem ler conta nem membro", async () => {
+    vi.stubEnv("REPORTS_V2", "");
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    const member = (await t.run((ctx) => ctx.db.get(s.admin.memberId)))!;
+    const get = vi.fn();
+    const result = await resolveReportsAccess(
+      { db: { get } as unknown as Parameters<typeof resolveReportsAccess>[0]["db"] },
+      { organizationId: s.organizationId, actorMemberId: member._id, member }
+    );
+    expect(get).not.toHaveBeenCalled();
+    expect(result).toEqual(await as(t, s.admin).query(api.reports.getAccess, { organizationId: s.organizationId }));
+  });
+
   test("orgs:<id> liga só a conta listada", async () => {
     const t = convexTest(schema, modules);
     const a = await seed(t);

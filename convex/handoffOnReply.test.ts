@@ -302,6 +302,45 @@ describe("resposta aceita o repasse", () => {
     expect(r.audit.metadata?.creditFallback).toBe("admin");
   });
 
+  /** Lead de `leadOwner`, número de `ownerMemberIds`; responde pelo celular com o registro de atribuição ligado. */
+  async function answeredWithAssignee(s: Seed, leadOwner: Id<"teamMembers">, ownerMemberIds: Id<"teamMembers">[]) {
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    await t.run((ctx) => ctx.db.patch(s.leadId, { assignedTo: leadOwner }));
+    const r = await acceptedByOwners(s, ownerMemberIds);
+    return await t.run(async (ctx) => ({
+      ...r, lead: (await ctx.db.get(s.leadId))!, rows: await ctx.db.query("leadAssignments").collect(),
+    }));
+  }
+
+  test("pelo celular: número compartilhado e lead que já tem responsável = fica com ele, sem atribuição nova", async () => {
+    const s = await seedOrg();
+    const r = await answeredWithAssignee(s, s.sellerId, [s.ownerId, s.sellerId]);
+    expect(r.acceptedBy).toBe(s.sellerId);
+    expect(r.lead.assignedTo).toBe(s.sellerId);
+    expect(r.lead.handoffState?.status).toBe("completed");
+    expect(r.rows).toEqual([]);
+    expect(r.audit).toBeUndefined();
+  });
+
+  test("pelo celular: responsável fora do número compartilhado também fica; removido cai no admin marcado", async () => {
+    const s = await seedOrg();
+    const manager = await addMember(s, "Gerente", "manager");
+    const shared = [s.adminId, manager];
+    const kept = await answeredWithAssignee(s, s.sellerId, shared);
+    expect([kept.acceptedBy, kept.rows]).toEqual([s.sellerId, []]);
+    const other = await seedOrg("Outra");
+    const removed = await answeredWithAssignee(other, other.removedId, [other.sellerId, other.ownerId]);
+    expect(removed.acceptedBy).toBe(other.adminId);
+    expect(removed.audit.metadata?.creditFallback).toBe("admin");
+  });
+
+  test("pelo celular: responsável que é um dos donos vem antes do dono efetivo; de fora do número, depois", async () => {
+    const s = await seedOrg();
+    expect((await answeredWithAssignee(s, s.adminId, [s.adminId, s.sellerId])).acceptedBy).toBe(s.adminId);
+    const other = await seedOrg("Outra");
+    expect((await answeredWithAssignee(other, other.ownerId, [other.adminId, other.sellerId])).acceptedBy).toBe(other.sellerId);
+  });
+
   test("pelo celular: número com um dono só é dele, mesmo gerente", async () => {
     const s = await seedOrg();
     const managerId = await addMember(s, "Gerente", "manager");

@@ -133,6 +133,7 @@ export async function insertImportedLead(
     // Lead importado direto numa etapa fechada já nasce fechado (closedAt/closedType).
     ...leadCreationStagePatch(args.stage, now),
     lastActivityAt: now,
+    importedAt: now,
     createdAt: now,
     updatedAt: now,
   });

@@ -2,12 +2,15 @@
  * Equipe: medição antes de ligar `REPORTS_V2` numa conta. Só leitura (por isso sem `dryRun`); a saída não traz
  * dado de lead nenhum.
  *
- * `internalMeasureLeadSize`: tamanho aproximado dos leads ABERTOS, os que `team.getTeamSnapshot` lê. Bytes =
+ * `internalMeasureLeadSize`: tamanho aproximado dos leads, do mais novo para o mais antigo. `scope`: "open" (padrão), os
+ * que `team.getTeamSnapshot` lê; "closed", os das consultas de período (`LEADS_BUDGET`, `lib/teamPeriodDb.ts`); "all",
+ * os de `reports.getLeadSplit` e `getLeadOutcome` (`SPLIT_LEADS_CAP`, `reports.ts`). Bytes =
  * tamanho do JSON do documento em UTF-8 (o Convex conta parecido, não igual). Com média acima de ~5 KiB e 2.500
  * abertos a consulta passa de 16 MiB e falha: baixe `TEAM_LEADS_CAP` (`lib/teamSnapshotDb.ts`). Repita com
- * `nextCursor` para outra amostra.
+ * `nextCursor` para outra amostra, com o MESMO `scope` (cada um usa um índice).
  *
  *   npx convex run opsTeam:internalMeasureLeadSize '{"organizationId":"…"}'
+ *   npx convex run opsTeam:internalMeasureLeadSize '{"organizationId":"…","scope":"closed"}'
  */
 import type { PaginationOptions } from "convex/server";
 import { ConvexError, v } from "convex/values";
@@ -18,6 +21,7 @@ const MAX_SAMPLE = 500;
 export const internalMeasureLeadSize = internalQuery({
   args: {
     organizationId: v.id("organizations"),
+    scope: v.optional(v.union(v.literal("open"), v.literal("closed"), v.literal("all"))),
     cursor: v.optional(v.union(v.string(), v.null())),
     /** Leads por execução, de 1 a 500 (padrão 500). */
     sample: v.optional(v.number()),
@@ -40,11 +44,16 @@ export const internalMeasureLeadSize = internalQuery({
       cursor: args.cursor ?? null,
       maximumBytesRead: 8 * 1024 * 1024,
     };
-    const page = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_archived_and_closed", (q) =>
-        q.eq("organizationId", args.organizationId).eq("archivedAt", undefined).eq("closedAt", undefined),
-      )
+    const { organizationId, scope } = args;
+    const leads = ctx.db.query("leads");
+    const page = await (scope === "closed"
+      ? leads.withIndex("by_organization_and_closed", (q) => q.eq("organizationId", organizationId).gte("closedAt", 0))
+      : scope === "all"
+        ? leads.withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+        : leads.withIndex("by_organization_and_archived_and_closed", (q) =>
+            q.eq("organizationId", organizationId).eq("archivedAt", undefined).eq("closedAt", undefined),
+          )
+    )
       .order("desc")
       .paginate(paging);
     const encoder = new TextEncoder();

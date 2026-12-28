@@ -292,7 +292,7 @@ export type SnapshotMedian = {
   waiting: number;
   overdueTasks: number;
 };
-function median(values: number[]): number {
+export function median(values: readonly number[]): number {
   const s = [...values].sort((a, b) => a - b);
   const mid = Math.floor(s.length / 2);
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
@@ -419,7 +419,7 @@ export function overdueEntries(team: ClassifiedTeam, key: SnapshotKey | "all"): 
 }
 
 type Positioned = { since: number; id: string };
-function compareEntries(a: Positioned, b: Positioned): number {
+export function compareEntries(a: Positioned, b: Positioned): number {
   return a.since - b.since || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
