@@ -74,6 +74,10 @@ mcp-publisher publish           # run from mcp-server/
 
 Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
+## Release 0.10.1 (126 tools)
+
+Needs the backend v0.101.0 (live on hnbcrm.com since 2026-12-27). Text only, no new tools and no change in arguments: the refusal hints and the tool descriptions now cover the guards for agents connected by API key. An agent cannot write to the customer, take the lead or archive the conversation when a person has taken it over, cannot write while a handoff is waiting for a person (`409 human_owns_conversation`, with `handoffPending`), and cannot accept or reject a handoff nobody addressed to it (`403 human_ack_required`). Tell the customer before requesting the handoff; internal notes keep working.
+
 ## Release 0.10.0 (126 tools)
 
 Published on 2026-12-24. Needs the backend with the `/api/v1/catalog/*` routes (live on hnbcrm.com since 2026-12-23). Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.

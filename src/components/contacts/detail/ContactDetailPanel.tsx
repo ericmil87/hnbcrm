@@ -25,6 +25,7 @@ import { ContactLeadsTab } from "./ContactLeadsTab";
 import { ContactGroupsTab } from "./ContactGroupsTab";
 import { ContactOptOutControl } from "./ContactOptOutControl";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { ContactHouseClientField } from "./ContactHouseClientField";
 import { ContactRelationField } from "./ContactRelationField";
 import { ContactRelationSheet } from "@/components/contacts/ContactRelationSheet";
 import { useContactRelationChange } from "@/components/contacts/useContactRelationChange";
@@ -236,6 +237,9 @@ export function ContactDetailPanel({ contactId, onClose, onNavigateAway }: Conta
                     onChangeType={() => setRelationSheetOpen(true)}
                     onTurnLead={() => void relationChange.turnLead({ contactId }, displayName, relation)}
                   />
+                  {modules.scheduling && !relation && (
+                    <ContactHouseClientField organizationId={organizationId} contactId={contactId} houseClient={contactData?.houseClient} canEdit={canEditContact} />
+                  )}
                   {!editing ? (
                     <div className="mb-4 flex flex-col sm:flex-row gap-2">
                       <Button variant="primary" size="md" onClick={() => setEditing(true)} className="w-full sm:flex-1">

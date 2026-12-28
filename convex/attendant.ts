@@ -108,7 +108,10 @@ import {
 // Agenda v2 (D1): tools de horário do atendente (consulta e proposta) e a regra do output guard.
 import { bookOfferedTimeCore, type SchedRunContext } from "./lib/schedAiOps";
 import {
+  askIfCameBefore,
   BOOK_TOOL,
+  newPeopleOf,
+  withDepositParam,
   CONFIRM_CANCEL_TOOL,
   FIND_RESCHEDULE_TOOL,
   isChangeTool,
@@ -4722,6 +4725,8 @@ function attendantToolsFor(
     if (context.schedToolsOff) return false;
     return schedToolOffered(t.name, context.sched ?? null);
   });
+  // Prazo do sinal com a palavra do cliente valendo: a reserva ganha `newPeople`. Desligado, a definição é a de sempre.
+  if (context.sched?.deposit?.trust) base = base.map((t) => withDepositParam(t, true));
   // Sem follow-up do turno e sem pendentes na conversa, `resolveFollowUp` não
   // tem alvo possível: oferecê-la só convida o modelo a inventar um índice.
   const hasFollowUpTarget = context.followUp !== null || context.pendingFollowUps.length > 0;
@@ -4900,6 +4905,7 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
           book: context.sched.book,
           ...(context.sched.presenceConfirm === true ? { presenceConfirm: true } : {}),
           ...(context.sched.presenceAsk === true ? { presenceAsk: true } : {}),
+          ...(context.sched.deposit ? { deposit: { trust: context.sched.deposit.trust } } : {}),
         })
       : "",
     // ÚLTIMO de propósito: é a única parte do prompt que muda a cada minuto, e
@@ -5293,6 +5299,8 @@ export const internalProcessQueueItem = internalAction({
             context.sched?.tools.find && !context.schedToolsOff && context.sched.noBookingOnFile === true
             ? noBookingForEnvelope()
             : {}),
+        // Prazo do sinal: contato que já é da casa não paga nem é perguntado.
+        ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.deposit?.house ? { cliente_da_casa: "sim" } : {}),
         // Ofertas VIGENTES: as que o cliente já VIU (mensagem enviada) e não venceram. Só estes códigos valem.
         ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.offers.length > 0
           ? { ofertas_vigentes: offersForEnvelope(context.sched.offers) }
@@ -5554,7 +5562,7 @@ export const internalProcessQueueItem = internalAction({
           if (fresh) console.warn(JSON.stringify({ event: "attendantClaimJudge", outcome: "failed", reason: res.reason }));
           return null;
         }
-        const violation = judgeViolation(res.verdict, state);
+        const violation = judgeViolation(res.verdict, state, text);
         if (fresh) {
           console.log(
             JSON.stringify({
@@ -8167,7 +8175,7 @@ export const simulateAttendant = action({
                   const f = found.found;
                   const issued = issueOffers(
                     simOffers,
-                    f.startTimes.map((startTime) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.named ? { professional: f.named } : {}) })),
+                    f.startTimes.map((startTime, i) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.placements ? { placement: f.placements[i] } : {}), ...(f.named ? { professional: f.named } : {}) })),
                     simulatedNow
                   );
                   simOffers = issued.state;
@@ -8180,9 +8188,10 @@ export const simulateAttendant = action({
                       echo: f.echo,
                       period,
                       people: f.people,
-                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional)),
+                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional, o.placement)),
                       hasMore: f.hasMore,
                       total: f.total,
+                      placement: f.placements !== undefined,
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
@@ -8215,9 +8224,19 @@ export const simulateAttendant = action({
                     };
                   } else {
                     const slotText = formatSlotText(resolved.offer.startTime, simulatedNow, simTz);
-                    simSched.offered.push(resolved.offer.startTime);
-                    simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText));
-                    actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
+                    const people = resolved.offer.people ?? 1;
+                    // Prazo do sinal: a mesma decisão da produção, sem contato (ninguém é da casa no simulador).
+                    const sinal = context.sched?.deposit;
+                    const who = sinal ? newPeopleOf({ people, said: parsedBook.newPeople, house: false, trustClientWord: sinal.trust }) : null;
+                    if (who?.ask) {
+                      simResult = projectToolResult(toolSpecByName(name)!, askIfCameBefore(people));
+                      actions.push("Perguntou se o cliente já foi atendido (prazo do sinal)");
+                    } else {
+                      simSched.offered.push(resolved.offer.startTime);
+                      const note = sinal && who && !who.ask && who.newPeople > 0 ? { newPeople: who.newPeople, minutes: sinal.minutes, receipt: false } : undefined;
+                      simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText, note ? { deposit: note } : {}));
+                      actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
+                    }
                   }
                 }
               }
