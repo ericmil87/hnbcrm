@@ -2273,6 +2273,7 @@ http.route({
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
+        now: Date.now(),
       });
       if (!state) return errorResponse("Conversation not found", 404);
       return jsonResponse(state);

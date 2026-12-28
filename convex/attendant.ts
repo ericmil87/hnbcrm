@@ -87,6 +87,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { armHumanHoldWake } from "./lib/humanHold";
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
@@ -522,7 +523,7 @@ async function resolveCaptureFields(
 
 // Conta respostas do atendente: outbound + senderType:"ai", excluindo internas
 // (rascunhos/notas nunca inflam o contador).
-async function countAiReplies(
+export async function countAiReplies(
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
   now: number
@@ -984,6 +985,8 @@ export const internalEnqueueFromInbound = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      // Pulado por espera de resposta humana: a IA volta a olhar no vencimento (`lib/humanHold`).
+      if (eligibility.reason === "ia_pausada") await armHumanHoldWake(ctx, { conversation, now });
       return null;
     }
 
@@ -1770,6 +1773,10 @@ export const internalClaimForProcessing = internalMutation({
         await ctx.db.patch(item._id, { status: "skipped", error: effectiveReason, updatedAt: now });
         // Saída terminal da fila: o follow-up NUNCA fica órfão em `queued`.
         await releaseFollowUpFromQueue(ctx, item, effectiveReason);
+        // Item do cliente ainda no debounce quando a equipe respondeu: mesmo despertar do enqueue.
+        if (effectiveReason === "ia_pausada" && item.origin === undefined) {
+          await armHumanHoldWake(ctx, { conversation, now });
+        }
         return { kind: "skip" as const, reason: effectiveReason };
       }
     }
@@ -4130,6 +4137,7 @@ export const internalCommitAiSuggestion = internalMutation({
       await ctx.db.patch(args.queueItemId, { status: "skipped", error: "ia_pausada", updatedAt: now });
       await clearOwnedAiTurnLock(ctx, conversation._id);
       await releaseFollowUpFromQueue(ctx, await ctx.db.get(args.queueItemId), "ia_pausada");
+      if (claimedItem?.origin === undefined) await armHumanHoldWake(ctx, { conversation, now });
       return { committed: false as const, reason: "ia_pausada" };
     }
 
@@ -6530,6 +6538,11 @@ export const internalMarkItemSkipped = internalMutation({
       });
       // Saída terminal da fila: devolve o follow-up a `scheduled` ou escala.
       await releaseFollowUpFromQueue(ctx, item, args.reason);
+      // Turno do cliente abortado no commit porque a equipe respondeu durante a geração: mesmo despertar.
+      if (args.reason === "ia_pausada" && item.origin === undefined) {
+        const conversation = await ctx.db.get(args.conversationId);
+        if (conversation) await armHumanHoldWake(ctx, { conversation, now: Date.now() });
+      }
     }
     await releaseAiTurnLock(ctx, args.conversationId, args.runId);
     return null;

@@ -1192,6 +1192,14 @@ const OPENAPI_BASE = `{
                       "type": "string",
                       "nullable": true
                     },
+                    "pauseSource": {
+                      "type": "string",
+                      "enum": [
+                        "human_reply"
+                      ],
+                      "nullable": true,
+                      "description": "human_reply = a equipe respondeu e a IA está esperando; aiPausedUntil diz até quando, exceto quando há pausa de agente por baixo (fica indefinido e o prazo é o heldUntil do 409)"
+                    },
                     "handoffStatus": {
                       "type": "string",
                       "nullable": true
@@ -1229,7 +1237,7 @@ const OPENAPI_BASE = `{
           "Conversas"
         ],
         "summary": "Pausar ou retomar a IA na conversa",
-        "description": "paused (padrão true) pausa o Atendente nesta conversa; false retoma. Agente só retoma a pausa feita por agente: lead ou conversa com uma pessoa, ou pausa feita por pessoa = 409 human_owns_conversation (mesmo corpo da guarda de envio). Registra auditoria (medium quando é agente). Requer permissão inbox: reply na chave de API.",
+        "description": "paused (padrão true) pausa o Atendente nesta conversa; false retoma. Agente só retoma a pausa feita por agente: lead ou conversa com uma pessoa, ou pausa feita por pessoa = 409 human_owns_conversation (mesmo corpo da guarda de envio). Enquanto a IA espera por uma resposta da equipe, chave agente não pausa nem retoma, mesmo que a pausa anterior seja dela (409 com humanReplied true e heldUntil); chave de pessoa retoma, ou pausa sem prazo. Registra auditoria (medium quando é agente). Requer permissão inbox: reply na chave de API.",
         "operationId": "pauseConversationAi",
         "requestBody": {
           "required": true,
@@ -1846,7 +1854,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, nextStep, ... } e nada gravado (nextStep diz ao agente o que fazer agora): destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, nela e em qualquer outra conversa 1 a 1 do mesmo lead enquanto a da pessoa não estiver arquivada, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, nextStep, ... } e nada gravado (nextStep diz ao agente o que fazer agora): destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, nela e em qualquer outra conversa 1 a 1 do mesmo lead enquanto a da pessoa não estiver arquivada, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); a equipe respondeu o cliente e a IA está esperando (opção da conta; conta resposta digitada no app, encaminhamento, catálogo e celular; não conta template, 1ª mensagem de Nova conversa, envio de pessoa por REST, Telegram ou Copiloto, mensagem agendada nem rascunho aprovado), nesta ou em outra conversa 1 a 1 do lead = só para chave agente, 409 human_owns_conversation com humanReplied true, heldUntil (milissegundos; null = até alguém devolver), retryAfterSeconds (só com prazo), ownerMemberId (ou null) e nextStep; teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
         "operationId": "sendMessage",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
@@ -1935,6 +1943,9 @@ const OPENAPI_BASE = `{
                     "relation": { "type": "string" },
                     "ownerMemberId": { "type": "string", "nullable": true },
                     "handoffPending": { "type": "boolean", "const": true },
+                    "humanReplied": { "type": "boolean", "const": true, "description": "A equipe respondeu o cliente e a IA está esperando" },
+                    "heldUntil": { "type": "integer", "nullable": true, "description": "Fim da espera (ms); null = até alguém devolver. Só com humanReplied" },
+                    "retryAfterSeconds": { "type": "integer", "description": "Só com humanReplied e prazo" },
                     "nextStep": { "type": "string" },
                     "windowClosedAt": { "type": "integer", "nullable": true }
                   }

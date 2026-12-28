@@ -1462,7 +1462,11 @@ async function revertStep(ctx: MutationCtx, actor: TelegramActor, step: UndoStep
       const keep = typeof before.notesCount === "number" ? before.notesCount : notes.length;
       await ctx.db.patch(conversation._id, {
         // Pausa restaurada por uma PESSOA (desfazer): nunca volta marcada como de agente.
-        ...aiPauseFields(typeof before.aiPausedUntil === "number" ? before.aiPausedUntil : undefined),
+        ...aiPauseFields(
+          typeof before.aiPausedUntil === "number" ? before.aiPausedUntil : undefined,
+          undefined,
+          (before.aiPauseInfo ?? undefined) as Doc<"conversations">["aiPauseInfo"]
+        ),
         aiTeamNotes: notes.slice(0, keep),
         updatedAt: now,
       });

@@ -20,7 +20,7 @@ import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { isMembershipRevoked } from "./auth";
 import { agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
-import { SEND_GUARD_PREFIX } from "./restSendGuard";
+import { assertNoHumanReplyHold, SEND_GUARD_PREFIX } from "./restSendGuard";
 import { isAiPaused } from "./conversationAiMode";
 import { getLeadRef } from "./leadRef";
 
@@ -61,6 +61,26 @@ async function humanMember(
   if (!memberId || memberId === actorId) return null;
   const m = await ctx.db.get(memberId);
   return m && m.organizationId === organizationId && !isAgentActor({ member: m }) ? m : null;
+}
+
+/**
+ * Agente não mexe na pausa enquanto a IA espera por uma resposta da equipe, nos DOIS sentidos: pausar por cima
+ * trocaria a marca pela dele, e retomar em seguida desfaria a espera.
+ */
+export async function assertAgentMayChangeAiPause(
+  ctx: MutationCtx,
+  actor: Doc<"teamMembers">,
+  conversation: Doc<"conversations">,
+  agent: boolean
+): Promise<void> {
+  if (!agent) return;
+  await assertNoHumanReplyHold(ctx, {
+    conversation,
+    lead: await getLeadRef(ctx.db, conversation.leadId),
+    member: actor,
+    now: Date.now(),
+    outcome: "A pausa da IA NÃO foi alterada",
+  });
 }
 
 /** Agente retomando a IA: só a pausa que um agente fez, e nunca com o lead ou a conversa de uma pessoa. */
