@@ -78,6 +78,9 @@ describe("cartões por papel", () => {
     await region("Meu mês");
     await settled();
     expect(names().filter((n) => n.startsWith("team:getTeam"))).toEqual([]);
+    expect(names()).toContain("taskReports:getMine");
+    expect(names()).not.toContain("taskReports:getTeam");
+    expect(screen.getByRole("region", { name: "Minhas tarefas" })).toBeInTheDocument();
     expect(screen.queryByText("Otávio Brandão")).not.toBeInTheDocument();
     expect(screen.queryByRole("region", { name: "Precisa de você" })).not.toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Responder: Jonas Freitas" })).toHaveAttribute("href", expect.stringContaining("conversation=c-0"));
@@ -149,7 +152,10 @@ describe("cartões que vieram do Painel antigo", () => {
 
   it("período Hoje: só com o módulo Relatórios, e lê um dia", async () => {
     const { reads } = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
-    fireEvent.click(await screen.findByRole("radio", { name: "Hoje" }, { timeout: 5000 }));
+    // O seletor muda de trecho quando chegam os cartões de equipe: antes disso o clique cairia no que já saiu.
+    await region("Quanto tempo a equipe leva");
+    await settled();
+    fireEvent.click(screen.getByRole("radio", { name: "Hoje" }));
     expect(await screen.findByText(/^Só hoje, /)).toBeInTheDocument();
     await waitFor(() => expect(reads.some((r) => r.name === "team:getTeamPeriod" && r.args.fromDay === r.args.toDay)).toBe(true));
   });
@@ -168,18 +174,22 @@ describe("aba escondida não lê", () => {
     const { names } = open({ account: REAL_ESTATE_12 });
     await region("Precisa de você");
     await settled();
-    expect(new Set(names())).toEqual(new Set(["team:getTeamSnapshot"]));
+    // "Minhas tarefas" é da primeira aba; a equipe e o período de tarefas, das outras duas.
+    expect(new Set(names())).toEqual(new Set(["team:getTeamSnapshot", "taskReports:getMine"]));
 
     fireEvent.click(screen.getByRole("tab", { name: "Tendências" }));
     await region("Quanto tempo a equipe leva");
     await settled();
     expect(names()).toContain("team:getTeamPeriod");
+    expect(names()).toContain("taskReports:getPeriod");
+    expect(names()).not.toContain("taskReports:getTeam");
     expect(names()).not.toContain("metrics:getToday");
     expect(screen.queryByRole("region", { name: "Precisa de você" })).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("tab", { name: "Hoje" }));
     await region("Hoje até agora");
     await waitFor(() => expect(names()).toContain("metrics:getToday"));
+    await waitFor(() => expect(names()).toContain("taskReports:getTeam"));
   });
 
   it("a aba escondida também não relê no Atualizar; na volta, lê", async () => {
@@ -210,6 +220,42 @@ describe("aba escondida não lê", () => {
   });
 });
 
+describe("minhas tarefas", () => {
+  it("concluir pela linha chama a porta de sempre, tira a linha e relê só o cartão", async () => {
+    const NOW = Date.now();
+    const item = (id: string, title: string) => ({ taskId: id, title, dueDate: NOW - 3_600_000, priority: "medium", status: "pending", bucket: "overdue" });
+    let left = [item("t1", "Ligar para a Marina"), item("t2", "Enviar a proposta")];
+    const mine = () => ({
+      view: "mine", access: "self", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0",
+      counts: { open: left.length, overdue: left.length, dueToday: 0, noDueDate: 0 }, items: left, truncated: false,
+    });
+    const fake = fakeConvexClient(
+      (name, args) => (name === "taskReports:getMine" ? mine() : dashboardAnswers({ account: REAL_ESTATE_12, self: 0 })(name, args)),
+      (name, args) => {
+        if (name === "tasks:completeTask") left = left.filter((i) => i.taskId !== args.taskId);
+        return null;
+      },
+    );
+    renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m0" as Id<"teamMembers">} canSeeTeam={false} reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const card = await region("Minhas tarefas");
+    const reads = () => fake.reads.filter((r) => r.name === "taskReports:getMine").length;
+    const snapshots = () => fake.reads.filter((r) => r.name === "team:getMemberSnapshot").length;
+    fireEvent.click(await within(card).findByRole("button", { name: "Concluir: Ligar para a Marina" }, { timeout: 5000 }));
+    await waitFor(() => expect(fake.writes).toEqual([{ name: "tasks:completeTask", args: { taskId: "t1" } }]));
+    const before = snapshots();
+    await waitFor(() => expect(reads()).toBe(2));
+    await waitFor(() => expect(within(card).queryByText("Ligar para a Marina")).not.toBeInTheDocument());
+    expect(within(card).getByText("Enviar a proposta")).toBeInTheDocument();
+    expect(await within(card).findByRole("link", { name: /1\s*Atrasadas/ })).toHaveAttribute("href", "/app/tarefas?smart=overdue&assignee=m0");
+    expect(snapshots()).toBe(before);
+  });
+});
+
 describe("estados da tela", () => {
   it("uma pessoa: sem equipe e sem nada de período", async () => {
     const { names } = open({ account: SOLO });
@@ -219,6 +265,10 @@ describe("estados da tela", () => {
     expect(screen.queryByText("Equipe no período")).not.toBeInTheDocument();
     expect(names()).not.toContain("team:getTeamPeriod");
     expect(screen.queryByText(/da equipe/)).not.toBeInTheDocument();
+    // Tarefas: a pessoa vê as suas e o período, sem o cartão por pessoa.
+    expect(names()).toContain("taskReports:getMine");
+    expect(names()).not.toContain("taskReports:getTeam");
+    expect(screen.getByText("No período")).toBeInTheDocument();
   });
 
   it("conta nova: atendente vê por onde começar, gestão vê textos que orientam", async () => {

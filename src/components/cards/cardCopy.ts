@@ -326,6 +326,21 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como cada unidade se saiu?`,
     definition: capitalizeLabel(t`${contacts}, ${deals}, valor e retorno de cada unidade.`),
   }),
+  tasks_mine: () => ({
+    title: t`Minhas tarefas`,
+    question: t`O que eu tenho para fazer?`,
+    definition: t`Tarefas abertas em que você é responsável: as atrasadas, as de hoje e as próximas. "Para hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado.`,
+  }),
+  tasks_team: () => ({
+    title: t`Tarefas da equipe`,
+    question: t`Como está a carga de tarefas de cada um?`,
+    definition: t`Tarefas abertas de cada pessoa e de cada agente de IA, e as que estão sem responsável. A tarefa com dois responsáveis conta para os dois e uma vez no total. "Hoje" conta as que têm prazo hoje, mesmo que a hora já tenha passado. A ordem é alfabética.`,
+  }),
+  tasks_period: () => ({
+    title: t`Tarefas no período`,
+    question: t`A equipe está dando conta das tarefas?`,
+    definition: t`Tarefas criadas e concluídas em cada dia, quantas foram concluídas até o prazo e quanto tempo costumam levar da criação à conclusão. O prazo é o que a tarefa tem hoje. Tarefa excluída não entra na conta.`,
+  }),
   custom_card: () => ({
     title: t`Cartão criado por você`,
     question: t`O que você quer medir?`,
@@ -347,6 +362,7 @@ const GROUPS: Record<CardGroup, (w: Words) => string> = {
   custom: () => t`O que os seus campos mostram?`,
   units: () => t`Como está cada unidade?`,
   person: () => t`Como está esta pessoa?`,
+  tasks: () => t`Como andam as tarefas?`,
 };
 
 /** Pergunta de cada categoria da galeria. */

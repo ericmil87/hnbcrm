@@ -10,6 +10,7 @@ export const GROUP_LABELS: Record<GalleryGroupId, string> = defineCopy(() => ({
   result: t`Resultado`,
   service: t`Atendimento`,
   team: t`Equipe`,
+  tasks: t`Tarefas`,
   source: t`Origem`,
   custom: t`Seus campos`,
   units: t`Unidades`,

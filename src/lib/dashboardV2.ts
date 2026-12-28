@@ -16,7 +16,7 @@ export type DashboardLayer = (typeof DASHBOARD_LAYERS)[number];
 /** `?camada=` (só o celular tem abas); a primeira não aparece na URL. */
 export const LAYER_PARAM = enumParam<DashboardLayer>(DASHBOARD_LAYERS, "needs");
 
-const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending"]);
+const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending", "tasks_mine"]);
 /** O dia de hoje e as fotos de agora: nada aqui obedece ao período. */
 const TODAY: ReadonlySet<string> = new Set([
   "today_so_far",
@@ -29,6 +29,7 @@ const TODAY: ReadonlySet<string> = new Set([
   "waiting_by_member",
   "funnel_now",
   "open_conversations",
+  "tasks_team",
 ]);
 
 /** Cartão que não está nas duas primeiras camadas é de período. */
@@ -41,8 +42,8 @@ export interface LayoutItemLike {
   widgetId: string;
 }
 
-/** Também estão em Relatórios, mas leem `convex/team.ts` (a foto e o período da equipe), livre em qualquer plano. */
-const FREE_IN_PANEL: ReadonlySet<string> = new Set(["team_response_time", "team_received_closed", "funnel_now"]);
+/** Também estão em Relatórios, mas leem `convex/team.ts` (a foto e o período da equipe) ou `taskReports.getPeriod`, livres em qualquer plano. */
+const FREE_IN_PANEL: ReadonlySet<string> = new Set(["team_response_time", "team_received_closed", "tasks_period", "funnel_now"]);
 
 /** Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. */
 export function needsReportsModule(widgetId: string): boolean {

@@ -116,6 +116,10 @@ export const CARD_COMPONENTS: CardComponents = {
   // Só com o módulo do catálogo: `requires` no registro. O arquivo é do módulo e baixa sob demanda.
   catalog_sales: lazyCard(() => import("@/components/catalog/orders/CatalogSalesCard").then((m) => ({ default: m.CatalogSalesCard }))),
   team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
+  // Tarefas
+  tasks_mine: lazyCard(() => import("./tasks/MyTasksCard").then((m) => ({ default: m.MyTasksCard }))),
+  tasks_team: lazyCard(() => import("./tasks/TeamTasksCard").then((m) => ({ default: m.TeamTasksCard }))),
+  tasks_period: lazyCard(() => import("./tasks/TasksPeriodCard").then((m) => ({ default: m.TasksPeriodCard }))),
   // Relatórios
   what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),
   lead_outcome: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LeadOutcomeCard }))),

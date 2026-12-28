@@ -14,7 +14,7 @@ export type CardSize = "P" | "M" | "G";
 /** `team`: só gestor (dados da equipe). `self`: os próprios números. `both`: qualquer papel. */
 export type CardAudience = "team" | "self" | "both";
 /** A "pergunta" da galeria sob a qual o cartão aparece. */
-export type CardGroup = "today" | "summary" | "result" | "service" | "team" | "source" | "custom" | "units" | "person";
+export type CardGroup = "today" | "summary" | "result" | "service" | "team" | "source" | "custom" | "units" | "person" | "tasks";
 export type CardModule = "units" | "departments" | "attribution" | "scheduling" | "catalog";
 /** Permissão de quem olha, como `categoria:nível` (`lib/permissions.ts`). */
 export type CardPermission = "agenda:view_own" | "auditLogs:view" | "reports:view";
@@ -135,6 +135,11 @@ const DEFS = {
   by_custom_field: { group: "custom", surfaces: PERIOD, sizes: M, defaultSize: "M", audience: "both", requires: { customField: true }, labelKeys: ["contact"] },
   unit_sales: { group: "units", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both", requires: { module: "units" }, labelKeys: ["deal"] },
   unit_performance: { group: "units", surfaces: REPORT, sizes: G, defaultSize: "G", audience: "both", requires: { module: "units" }, labelKeys: ["contact", "deal"] },
+  // ── Tarefas ──
+  // `tasks_mine` é de qualquer papel: o gestor também tem as dele, e numa conta de uma pessoa é o único dos dois.
+  tasks_mine: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "both" },
+  tasks_team: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 } },
+  tasks_period: { group: "tasks", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both" },
   // ── Criado em 3 passos (a configuração vai no item do layout) ──
   custom_card: { group: "custom", surfaces: PERIOD, sizes: ["P", "M", "G"], defaultSize: "M", audience: "both" },
 } as const satisfies Record<string, WidgetDef>;
@@ -339,6 +344,7 @@ const SERVICE_PAGE: TemplateItem[] = [
   item("off_hours"),
   item("by_number"),
   item("by_department"),
+  item("tasks_period"),
 ];
 const SOURCES_PAGE: TemplateItem[] = [
   item("leads_by_source", "G"),
@@ -355,18 +361,23 @@ const MANAGER_PANEL: TemplateItem[] = [
   item("today_so_far"),
   item("needs_you"),
   item("agenda_today"),
-  item("funnel_now"),
+  item("tasks_mine"),
   item("agenda_upcoming"),
+  // Linha inteira: os M acima fecham pares, com ou sem Agenda e catálogo.
+  item("funnel_now", "G"),
   item("catalog_sales"),
   item("team_now"),
+  item("tasks_team"),
   item("team_response_time"),
   item("team_received_closed"),
+  item("tasks_period"),
 ];
 const SELF_PANEL: TemplateItem[] = [
   item("my_day_summary"),
   item("my_waiting"),
   item("agenda_today"),
   item("my_also_pending"),
+  item("tasks_mine"),
   item("agenda_upcoming"),
   item("my_leads_by_stage"),
   item("my_month"),

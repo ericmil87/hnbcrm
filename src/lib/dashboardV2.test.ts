@@ -41,6 +41,14 @@ describe("camadas", () => {
     expect(needsReportsModule("new_leads")).toBe(true);
   });
 
+  it("tarefas: as minhas pedem ação, a equipe é a foto de agora e o período é tendência, livre do módulo Relatórios", () => {
+    expect(layerOf("tasks_mine")).toBe("needs");
+    expect(layerOf("tasks_team")).toBe("today");
+    expect(layerOf("tasks_period")).toBe("trends");
+    expect(needsReportsModule("tasks_period")).toBe(false);
+    expect(needsReportsModule("daily_movement")).toBe(true);
+  });
+
   it("os trechos juntam vizinhos sem mudar a ordem", () => {
     const list = items("team_response_time", "needs_you", "today_so_far", "my_month");
     const runs = layerRuns(list);

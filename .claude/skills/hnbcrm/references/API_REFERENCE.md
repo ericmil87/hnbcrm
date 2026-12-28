@@ -712,7 +712,9 @@ Get pipeline analytics and summary statistics.
 
 Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem (exceção: motivo de perda escrito à mão, até 120 caracteres, para a gestão com leitura de leads). Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave que age como agente (membro de IA, ou de pessoa com `actsAs: agent`) só vê a equipe ou outra pessoa com `reports: full` na chave. `notMeasured` lista os campos sem medição: diga "não medido", nunca 0; antes de `measuredSince` (ou com ele `null`) vale o mesmo.
 
-**MCP Parameters:** `view` (`now` padrão | `period`), `from`/`to` (AAAA-MM-DD, obrigatórios em `period`, até 92 dias), `memberId` (opcional)
+**MCP Parameters:** `view` (`now` padrão | `period` | `tasks` | `tasks_period`), `from`/`to` (AAAA-MM-DD, obrigatórios em `period` e `tasks_period`, até 92 dias), `memberId` (opcional; não vale nas visões de tarefas)
+
+**Tarefas:** `view=tasks` traz abertas, atrasadas e com prazo hoje por pessoa e por agente de IA, mais as sem responsável (quem só vê o próprio recebe as suas); `view=tasks_period` traz criadas e concluídas por dia, no prazo e com atraso e o tempo mediano até concluir. As duas também exigem `tasks: view_own` na chave. Para a lista das atrasadas, `crm_list_overdue_tasks`.
 
 **REST:** `GET /api/v1/reports/team`
 
