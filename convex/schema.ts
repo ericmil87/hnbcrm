@@ -2036,6 +2036,9 @@ const applicationTables = {
     // Fonte de "novidade" do claim e marca que o pós-turno relê (fala que chegou durante a run).
     lastTeamMessageAt: v.optional(v.number()),
     lastTeamMessageId: v.optional(v.id("messages")),
+    // Instante do despertar armado para o cliente que escreveu durante a espera por resposta humana
+    // (`lib/humanHold.armHumanHoldWake`). O job só age se o valor ainda for o dele. Ausente = nenhum.
+    humanHoldWakeAt: v.optional(v.number()),
     updatedAt: v.number(),
   })
     .index("by_conversation", ["conversationId"])

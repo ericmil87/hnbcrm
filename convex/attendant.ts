@@ -86,6 +86,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { armHumanHoldWake } from "./lib/humanHold";
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
@@ -983,6 +984,8 @@ export const internalEnqueueFromInbound = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      // Pulado por espera de resposta humana: a IA volta a olhar no vencimento (`lib/humanHold`).
+      if (eligibility.reason === "ia_pausada") await armHumanHoldWake(ctx, { org, conversation, now });
       return null;
     }
 
@@ -1769,6 +1772,10 @@ export const internalClaimForProcessing = internalMutation({
         await ctx.db.patch(item._id, { status: "skipped", error: effectiveReason, updatedAt: now });
         // Saída terminal da fila: o follow-up NUNCA fica órfão em `queued`.
         await releaseFollowUpFromQueue(ctx, item, effectiveReason);
+        // Item do cliente ainda no debounce quando a equipe respondeu: mesmo despertar do enqueue.
+        if (effectiveReason === "ia_pausada" && item.origin === undefined) {
+          await armHumanHoldWake(ctx, { org, conversation, now });
+        }
         return { kind: "skip" as const, reason: effectiveReason };
       }
     }

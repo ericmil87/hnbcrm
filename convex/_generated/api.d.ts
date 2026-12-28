@@ -99,6 +99,7 @@ import type * as groupsInternal from "../groupsInternal.js";
 import type * as handoffs from "../handoffs.js";
 import type * as hnbcrmLeads from "../hnbcrmLeads.js";
 import type * as http from "../http.js";
+import type * as humanHold from "../humanHold.js";
 import type * as ignoredChats from "../ignoredChats.js";
 import type * as ignoredChatsGate from "../ignoredChatsGate.js";
 import type * as importRun from "../importRun.js";
@@ -777,6 +778,7 @@ declare const fullApi: ApiFromModules<{
   handoffs: typeof handoffs;
   hnbcrmLeads: typeof hnbcrmLeads;
   http: typeof http;
+  humanHold: typeof humanHold;
   ignoredChats: typeof ignoredChats;
   ignoredChatsGate: typeof ignoredChatsGate;
   importRun: typeof importRun;

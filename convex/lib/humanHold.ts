@@ -21,7 +21,11 @@
  * fica como está e a resposta humana grava prazo PRÓPRIO (`aiPauseInfo.heldUntil`),
  * durante o qual o agente não escreve nem retoma. Trocar a marca dele pela nossa
  * transformaria "30 min" em "até alguém devolver" sem ninguém ter pedido.
+ *
+ * Retomada (`convex/humanHold.ts`): o cliente que escreve durante uma espera COM PRAZO arma um despertar para o
+ * vencimento (`armHumanHoldWake`), no máximo um vivo por conversa. Sem cron.
  */
+import { internal } from "../_generated/api";
 import type { MutationCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { isOtherAppEcho } from "./attendantClassify";
@@ -29,6 +33,7 @@ import { sha256Hex } from "./auditText";
 import { effectiveRelation, isOffBusiness } from "./contactRelation";
 import { aiPauseFields, humanReplyHeldUntil, isHumanReplyHeld, isPauseOwnedByReply } from "./conversationAiMode";
 import { isDeviceAutoReply } from "./deviceAutoReply";
+import { getRuntime, upsertRuntime, type ConversationRuntime } from "./conversationRuntime";
 import { getLeadRef } from "./leadRef";
 
 /** Valores de "espera ao responder" além de "até alguém devolver" (minutos). */
@@ -41,6 +46,8 @@ export const ECHO_SUSPECT_WINDOW_MS = 2 * 60_000;
 const ECHO_SCAN = 20;
 /** "Até devolver" não nasce de mensagem mais velha que isto (fila do bridge que reconectou). */
 export const UNTIL_RETURNED_MAX_MESSAGE_AGE_MS = 2 * 60 * 60_000;
+/** Mensagem do cliente mais velha que isto não é mais respondida na retomada: fica como pendência da equipe. */
+export const HOLD_RESUME_MAX_AGE_MS = 12 * 60 * 60_000;
 /** Frequência máxima de reescrita do `lastSeenAt` de um texto automático já confiável. */
 const AUTO_TEXT_TOUCH_MS = 24 * 60 * 60_000;
 /**
@@ -113,6 +120,17 @@ async function learnAutoText(
   await ctx.db.patch(known._id, { lastSeenAt: now, occurrences: Math.min(occurrences, AUTO_TEXT_MIN_OCCURRENCES) });
 }
 
+/** Mensagem do aparelho com texto que o número já mandou sozinho (saudação/ausência aprendida e vigente). */
+export async function isKnownAutoText(
+  ctx: MutationCtx,
+  channelConfigId: Id<"channelConfigs">,
+  message: { content?: string; contentType?: string },
+  now: number
+): Promise<boolean> {
+  const hash = await autoTextHash(message.content, message.contentType);
+  return hash !== null && (await isTrustedAutoText(ctx, channelConfigId, hash, now));
+}
+
 async function isTrustedAutoText(
   ctx: MutationCtx,
   channelConfigId: Id<"channelConfigs">,
@@ -143,7 +161,7 @@ function couldBeEchoOf(sent: Doc<"messages">, incoming: { content?: string; cont
 }
 
 /** Falha que aconteceu antes de qualquer envio: o cliente não recebeu, então não há eco. */
-function neverLeft(sent: Doc<"messages">): boolean {
+export function neverLeft(sent: Doc<"messages">): boolean {
   if (sent.deliveryStatus !== "failed") return false;
   const translation = sent.metadata?.translation as { status?: string } | undefined;
   return sent.metadata?.deliveryPreSend === true || translation?.status === "failed";
@@ -233,8 +251,7 @@ export async function noteHumanReply(
 
   if (args.via === "device") {
     // 4. Texto automático já conhecido deste número.
-    const hash = await autoTextHash(args.content, args.contentType);
-    if (hash && channelConfigId && (await isTrustedAutoText(ctx, channelConfigId, hash, now))) {
+    if (channelConfigId && (await isKnownAutoText(ctx, channelConfigId, args, now))) {
       return { held: false, reason: "known_auto_text" };
     }
     // 5. Suspeita de eco do próprio CRM.
@@ -294,4 +311,51 @@ export async function noteHumanReply(
     });
   }
   return { held: true, until };
+}
+
+// ── Retomada no vencimento (o job é `humanHold.internalWake`) ──
+
+/** Grava o instante no runtime e agenda o job. O job anterior, se houver, vira no-op (o instante não bate mais). */
+export async function scheduleHumanHoldWake(
+  ctx: MutationCtx,
+  conversation: Pick<Doc<"conversations">, "_id" | "organizationId">,
+  at: number,
+  opts?: {
+    /** "Voltar agora" fora do horário: o job confere que ninguém mexeu na conversa desde então. */
+    resumedAt?: number;
+    runtime?: ConversationRuntime | null;
+  }
+): Promise<void> {
+  await upsertRuntime(
+    ctx,
+    { organizationId: conversation.organizationId, conversationId: conversation._id },
+    { humanHoldWakeAt: at },
+    opts?.runtime
+  );
+  await ctx.scheduler.runAfter(Math.max(0, at - Date.now()), internal.humanHold.internalWake, {
+    conversationId: conversation._id,
+    wakeAt: at,
+    ...(opts?.resumedAt !== undefined ? { resumedAt: opts.resumedAt } : {}),
+  });
+}
+
+/**
+ * O inbound do cliente foi pulado por pausa: se a pausa é uma espera por resposta humana COM PRAZO, arma o despertar.
+ * "Até devolver" e pausa de agente por baixo não armam (no vencimento a IA seguiria pausada). Opção ausente = sai
+ * antes de qualquer leitura.
+ */
+export async function armHumanHoldWake(
+  ctx: MutationCtx,
+  args: { org: Pick<Doc<"organizations">, "settings"> | null; conversation: Doc<"conversations">; now: number }
+): Promise<void> {
+  const { conversation, now } = args;
+  if (!isHumanHoldOn(args.org)) return;
+  if (!isHumanReplyHeld(conversation, now) || !isPauseOwnedByReply(conversation)) return;
+  const until = conversation.aiPausedUntil!;
+  if (until >= Number.MAX_SAFE_INTEGER) return;
+  const runtime = await getRuntime(ctx, conversation._id);
+  const armed = runtime?.humanHoldWakeAt;
+  // Já há um que dispara até o vencimento (ele rearma se precisar). Um mais TARDIO (abertura do expediente) é trocado.
+  if (armed !== undefined && armed > now && armed <= until) return;
+  await scheduleHumanHoldWake(ctx, conversation, until, { runtime });
 }

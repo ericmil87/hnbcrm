@@ -947,6 +947,16 @@ export const getInboxUnreadCount = query({
  * fora do take(200) da lista e conversas arquivadas. Retorna null se não existe;
  * quem não é da org leva o erro do requireAuth (isolamento multi-tenant).
  */
+async function humanHoldAuthor(
+  ctx: QueryCtx,
+  conversation: Doc<"conversations">
+): Promise<{ aiPauseByName?: string }> {
+  const memberId = conversation.aiPauseInfo?.byMemberId;
+  if (!memberId) return {};
+  const member = await ctx.db.get(memberId);
+  return member && member.organizationId === conversation.organizationId ? { aiPauseByName: member.name } : {};
+}
+
 export const getConversationById = query({
   args: { conversationId: v.id("conversations") },
   returns: v.any(),
@@ -979,6 +989,8 @@ export const getConversationById = query({
       assignee,
       aiMode,
       aiAttending: aiMode === null ? null : aiMode !== "off",
+      // Nome de quem respondeu, para o selo da espera (`lib/humanHold`); só existe quando a resposta veio do app.
+      ...(await humanHoldAuthor(ctx, conversation)),
       ...extrasMap.get(conversation._id)!,
     };
   },

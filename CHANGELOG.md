@@ -12,7 +12,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Mensagem do celular que parece a do próprio sistema não pausa:** se há um envio do CRM de até 2 minutos ainda sem confirmação com o mesmo texto (ou, em anexo, o mesmo tipo), ela é tratada como eco.
 - **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil` e não consegue escrever, pausar, retomar ou arquivar a conversa nesse intervalo. Vale também quando o próprio agente tinha pausado a IA antes: passado o prazo da pessoa, a pausa dele volta a ser como era. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
 - **Retomar a IA por `ai-pause` ou pelo botão de retomar,** com a espera ligada, passa a registrar a retomada: mensagem do celular anterior a ela, entregue depois, não pausa de novo.
-- **Ainda não está pronto:** se o cliente escrever durante a espera, a IA não volta para essa mensagem quando o prazo vence; ela responde a partir da mensagem seguinte.
+- **A IA volta quando o prazo vence.** Se o cliente escreveu durante a espera e ninguém respondeu, a IA retoma aquela mensagem no vencimento, pelo caminho de sempre (rascunho no modo sugestão, tetos, anti-robô, opt-out). Fora do horário de atendimento, ela espera a abertura. Mensagem com mais de 12 horas não é respondida e fica para a equipe. Com "até alguém devolver" nada é retomado sozinho.
+- **"Voltar agora"** (ainda sem botão na tela) encerra a espera de uma conversa e devolve à IA o cliente que estava sem resposta. Não desfaz "Assumir", repasse nem pausa feita por outra pessoa ou agente.
+- **Follow-up da IA que cairia durante uma espera com prazo** é adiado para o vencimento, em vez de virar tarefa da equipe.
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
