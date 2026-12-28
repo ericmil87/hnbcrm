@@ -50,7 +50,7 @@ As novidades deste bloco e dos três seguintes são liberadas conta por conta. E
 - **Ligar Relatórios confere o plano.** O módulo faz parte do plano Empresa. Quem já o usa continua usando, e as contas de antes dos planos não têm essa conferência.
 - **A exportação de leads ganhou uma coluna no fim.** `lossReasonKey` traz o motivo de perda padronizado. As colunas de antes não mudaram de lugar.
 - **A API aceita o motivo de perda padronizado.** Ao mover um lead para uma etapa de perda, dá para mandar `lossReasonKey`. Um valor fora da lista é recusado com 400; quem não manda o campo não muda nada.
-- **O motivo da perda também ao mover vários leads.** Mover vários leads de uma vez para uma etapa de perda agora pergunta o motivo, que vale para todos os selecionados. O atendente IA, o Copiloto e o MCP registram o motivo pela mesma lista da tela.
+- **O motivo da perda também ao mover vários leads.** Mover vários leads de uma vez para uma etapa de perda agora pergunta o motivo, que vale para todos os selecionados. O MCP registra o motivo pela mesma lista da tela; o atendente IA e o Copiloto passam a fazer o mesmo quando as telas novas chegarem à conta.
 - **Leads criados já como ganhos ou perdidos** entram nos números de quem é responsável.
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
