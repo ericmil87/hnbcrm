@@ -92,8 +92,9 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
   );
 }
 
-/** Vazio até as telas chegarem. */
-export const CARD_COMPONENTS: CardComponents = {};
+export const CARD_COMPONENTS: CardComponents = {
+  team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
+};
 
 export function getCardComponent(widgetId: string, components: CardComponents = CARD_COMPONENTS): CardComponent | null {
   return isWidgetId(widgetId) ? (components[widgetId] ?? null) : null;

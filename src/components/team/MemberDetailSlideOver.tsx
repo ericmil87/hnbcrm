@@ -12,6 +12,7 @@ import { Badge } from "@/components/ui/Badge";
 import { Avatar } from "@/components/ui/Avatar";
 import { AvatarUpload } from "@/components/ui/AvatarUpload";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { MemberReportLink } from "./MemberReportLink";
 import { PermissionsEditor } from "./PermissionsEditor";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import {
@@ -126,6 +127,8 @@ export function MemberDetailSlideOver({
       ? { organizationId, teamMemberId: member._id }
       : "skip"
   );
+
+  const reportsAccess = useQuery(api.reports.getAccess, open && member ? { organizationId } : "skip");
 
   if (!member) return null;
 
@@ -368,6 +371,8 @@ export function MemberDetailSlideOver({
               {STATUS_LABELS[displayStatus] || displayStatus}
             </Badge>
           </div>
+
+          <MemberReportLink access={reportsAccess} member={member} />
 
           {/* Role selector (edit mode, human only) */}
           {isEditing && member.type === "human" && (
