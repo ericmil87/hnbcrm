@@ -59,8 +59,8 @@ describe("formatRelative", () => {
   it("minutos, horas e dias", () => {
     expect(formatRelative(ago(5 * 60_000), now)).toBe("há 5 min");
     expect(formatRelative(ago(59 * 60_000), now)).toBe("há 59 min");
-    expect(formatRelative(ago(60 * 60_000), now)).toBe("há 1h");
-    expect(formatRelative(ago(23 * 3_600_000), now)).toBe("há 23h");
+    expect(formatRelative(ago(60 * 60_000), now)).toBe("há 1 h");
+    expect(formatRelative(ago(23 * 3_600_000), now)).toBe("há 23 h");
     expect(formatRelative(ago(24 * 3_600_000), now)).toBe("há 1 dia");
     expect(formatRelative(ago(6 * 86_400_000), now)).toBe("há 6 dias");
   });
