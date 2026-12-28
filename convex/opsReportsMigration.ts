@@ -13,7 +13,9 @@
  *      `internalVerifyMemberDaily` e `opsImportedLeads:internalBackfillImportedLeads` (cabeçalhos de lá).
  *   5. npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":true,"pageSize":50}'
  *      npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":false}'
- *   6. ligar a env `REPORTS_V2`.
+ *   6. repetir o passo 1 e conferir `changed_by_org_not_hotel` (o plano envelhece); só então ligar a env `REPORTS_V2`.
+ * PRÉ-REQUISITO do passo 4: `LEAD_ASSIGNMENT_LEDGER` e `METRICS_MEMBER_ROLLUP` ligadas para a conta. Sem elas o backfill
+ * real recusa com erro, sem corromper nada.
  * QUANDO:
  *  - o passo 2 vem antes de QUALQUER `REPORTS_V2`, inclusive piloto com `orgs:<id>`, e logo depois do deploy: sem a
  *    marca, quem usava a Central perde os textos de hotel quando a env liga;
@@ -21,18 +23,19 @@
  *    conhece `hospitalityInbox`/`hotelReports` e mostraria hotelaria a quem a op ligar;
  *  - os passos 5 e 6 na mesma janela.
  *
- * TEXTOS DE HOTEL (`lib/hospitalityInbox.ts`). É de hotel = módulo `units` OU ramo da conta = hotelaria OU a conta usava
+ * TEXTOS DE HOTEL (`lib/hospitalityInbox.ts`). É de hotel (vale para a conversa) = módulo `units` OU ramo da conta = hotelaria OU a conta usava
  * a Central antes da migração (`reportsCohortNoteFrom` definido) OU (a op NÃO ligou o módulo
  * (`reportsEnabledByMigrationAt` indefinido) E a conta não está em REPORTS_V2). A última parte preserva o comportamento
  * de hoje até a estreia.
- *  - Tela Central (menu, atalho do Painel, `/app/central` com `REPORTS_V2` desligada): central ligado E é de hotel. As
- *    demais veem "Os relatórios ainda não estão disponíveis nesta conta." na rota e nada no menu.
+ *  - Tela Central (menu, atalho do Painel, `/app/central` com `REPORTS_V2` desligada): central ligado E a conta já a
+ *    tinha (a op não ligou o módulo, ou alguém da conta o ligou ou desligou depois). Conta ligada pela op, mesmo com
+ *    `units` ou ramo hotelaria, vê "Os relatórios ainda não estão disponíveis nesta conta." na rota e nada no menu.
  *  - Conversa (tipo "Lead de reserva", "Convertido / Não convertido" com check-in, check-out e hóspedes, estadia):
  *    central ligado E (é de hotel OU `departments` OU `attribution`): ligar `central` nunca esconde o que outro módulo já
  *    mostrava.
  *  - `changed_by_org_not_hotel` no plano: conta com `central` ligado em que alguém ligou ou desligou depois deste código,
- *    sem unidades nem ramo hotelaria e sem marca. O passo 2 não a marca; quando a `REPORTS_V2` ligar ela perde a tela
- *    Central (a nova assume) e, sem setores nem atribuição, os botões da conversa. Se for um hotel que desligou e religou,
+ *    sem unidades nem ramo hotelaria e sem marca. O passo 2 não a marca; quando a `REPORTS_V2` ligar, sem setores nem
+ *    atribuição, ela perde os botões da conversa. Se for um hotel que desligou e religou,
  *    ligue o módulo `units` ou grave o ramo antes da estreia.
  *
  * O DONO PRECISA SABER ANTES:

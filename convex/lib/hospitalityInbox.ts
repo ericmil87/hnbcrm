@@ -5,10 +5,11 @@
  *  - `hospitalityInbox`: a conversa (tipo de contato "Lead de reserva", "Convertido / Não convertido" com check-in,
  *    check-out e hóspedes, e a estadia no painel do lead).
  *
- * É de hotel = módulo `units` OU ramo hotelaria OU usava a Central antes da migração OU, preservando o que já acontecia
- * até a estreia, a migração não ligou o módulo e a conta não está em `REPORTS_V2`.
- * Central = central ligado E é de hotel. Conversa = o mesmo, OU `departments`, OU `attribution`: ligar `central` nunca
- * esconde o que outro módulo já mostrava na conversa.
+ * Tela Central (só decide com `REPORTS_V2` desligada) = central ligado E a conta JÁ a tinha: a migração não ligou o
+ * módulo, ou alguém da conta o ligou ou desligou depois. Ter unidades ou ser hotel não dá a tela a quem nunca a teve.
+ * Conversa = central ligado E (`departments` OU `attribution` OU é de hotel): ligar `central` nunca esconde o que outro
+ * módulo já mostrava. É de hotel = módulo `units` OU ramo hotelaria OU usava a Central antes da migração OU, até a
+ * estreia, a migração não ligou o módulo e a conta não está em `REPORTS_V2`.
  *
  * PURO e sem import de servidor.
  */
@@ -19,12 +20,17 @@ export type HospitalityInboxOrg = {
   onboardingMeta?: { industry?: string };
   reportsCohortNoteFrom?: number;
   reportsEnabledByMigrationAt?: number;
+  reportsModuleChangedByOrgAt?: number;
 };
 
-export function showsHotelReports(org: HospitalityInboxOrg, reportsV2: boolean): boolean {
+export function showsHotelReports(org: HospitalityInboxOrg): boolean {
   if (org.settings.modules?.central !== true) return false;
+  return org.reportsEnabledByMigrationAt === undefined || org.reportsModuleChangedByOrgAt !== undefined;
+}
+
+function isHospitalityAccount(org: HospitalityInboxOrg, reportsV2: boolean): boolean {
   return (
-    org.settings.modules.units === true ||
+    org.settings.modules?.units === true ||
     (org.onboardingMeta?.industry ?? "").trim().toLowerCase() === HOSPITALITY_SEGMENT ||
     org.reportsCohortNoteFrom !== undefined ||
     (org.reportsEnabledByMigrationAt === undefined && !reportsV2)
@@ -36,6 +42,6 @@ export function showsHospitalityInbox(org: HospitalityInboxOrg, reportsV2: boole
   return (
     org.settings.modules.departments === true ||
     org.settings.modules.attribution === true ||
-    showsHotelReports(org, reportsV2)
+    isHospitalityAccount(org, reportsV2)
   );
 }

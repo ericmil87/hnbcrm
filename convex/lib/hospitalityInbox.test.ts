@@ -22,7 +22,7 @@ describe("showsHospitalityInbox", () => {
   test.each(["departments", "attribution"] as const)("%s: a conversa mostra, a tela Central não", (key) => {
     const org = { ...byOp, settings: { modules: { central: true, [key]: true } } };
     expect(showsHospitalityInbox(org, true)).toBe(true);
-    expect(showsHotelReports(org, true)).toBe(false);
+    expect(showsHotelReports(org)).toBe(false);
   });
 
   // Antes do passo de ligar, a barra aparecia com qualquer um dos quatro módulos.
@@ -37,5 +37,20 @@ describe("showsHospitalityInbox", () => {
       ...(before.central ? { reportsCohortNoteFrom: 1 } : { reportsEnabledByMigrationAt: 1 }),
     };
     for (const reportsV2 of [false, true]) expect(showsHospitalityInbox(after, reportsV2)).toBe(true);
+  });
+});
+
+describe("showsHotelReports: a tela Central é de quem já a tinha", () => {
+  const units = { central: true, units: true };
+  test.each<[string, HospitalityInboxOrg, boolean]>([
+    ["clínica com unidades ligada pela op", { settings: { modules: units }, onboardingMeta: { industry: "saude" }, reportsEnabledByMigrationAt: 1 }, false],
+    ["ramo hotelaria sem a Central antes, ligada pela op", { ...byOp, onboardingMeta: { industry: "hotelaria" } }, false],
+    ["quem já tinha a Central", { settings: { modules: units }, reportsCohortNoteFrom: 1 }, true],
+    ["quem já tinha, sem marca e sem unidades", { settings: { modules: { central: true } } }, true],
+    ["a op ligou e alguém desligou e religou à mão", { ...byOp, reportsModuleChangedByOrgAt: 2 }, true],
+    ["depois do desfazer (módulo desligado)", { settings: { modules: { central: false, units: true } } }, false],
+    ["ligada à mão depois do desfazer", { settings: { modules: units }, reportsModuleChangedByOrgAt: 2 }, true],
+  ])("%s", (_, org, expected) => {
+    expect(showsHotelReports(org)).toBe(expected);
   });
 });
