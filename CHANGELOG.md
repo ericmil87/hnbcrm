@@ -37,6 +37,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Confirmações do Copiloto que venceram saem da tela.** Um pedido de confirmação que ninguém respondeu ficava no painel para sempre. Agora ele some sozinho quando vence (15 minutos no Copiloto, 30 nas sugestões do Telegram), e quem tocar em Confirmar depois disso lê "Essa confirmação venceu; peça de novo ao Copiloto", no app e no Telegram.
 - **Recusa do Copiloto em português.** Quando uma ação não pode mais ser confirmada (a configuração mudou, o grupo não existe mais, você perdeu a permissão), o painel mostra o motivo em vez de um erro técnico do servidor. Uma falha ao cancelar também passa a aparecer.
 - **Resposta cortada avisa que foi cortada.** Quando a resposta do Copiloto para no meio por ser longa demais, ela termina com um aviso para você pedir a continuação. Se o corte acontece no meio de uma ação, a ação não é feita e o aviso diz isso. As respostas também deixam de começar com espaços em branco.
+- **Copiloto não publica em grupo que não aceita mais envio.** Se o número saiu do grupo, ou se os grupos foram desligados nele, depois de o Copiloto propor a mensagem, a confirmação agora é recusada. Antes, a mensagem aparecia como enviada.
+- **Copiloto respeita "só os próprios leads".** Quando um gerente ou administrador está configurado para editar só os próprios leads, o Copiloto também recusa alterar ou mover o lead de um colega, como a tela já fazia. Para atendentes nada muda.
+- **Botões de tarefa do Telegram seguem a mesma permissão da tela.** "Concluir" e "Adiar" agora são recusados para quem não pode editar tarefas e para gerente ou administrador configurado para editar só as próprias, quando a tarefa é de um colega ou está sem responsável. Antes, o botão de um cartão antigo ainda funcionava.
 
 ### O Copiloto lê o conhecimento inteiro
 

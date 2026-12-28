@@ -48,6 +48,8 @@ import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
+import { memberPermissions } from "./lib/apiKeyModel";
+import { isLeadOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./lib/recordAccess";
 import {
   listCampaignsHandler,
   getCampaignReportHandler,
@@ -1579,6 +1581,19 @@ async function runWriteTool(
   const tooMany = await directLeadWriteLimit(ctx, scope, name);
   if (tooMany) return tooMany;
 
+  // "Próprio × de outros": a mesma regra de `leads.updateLead`/`moveLeadToStage` (assertCanEditRecord),
+  // sem lançar — a recusa volta ao modelo como texto e o turno continua.
+  const leadEditDenied = (lead: Doc<"leads">): string | null => {
+    const verdict = recordEditVerdict({
+      member,
+      permissions: memberPermissions(member),
+      category: "leads",
+      isOwn: isLeadOfMember(lead, member._id),
+    });
+    if (verdict.ok) return null;
+    return verdict.reason === "others" ? OTHERS_RECORD_DENIED : RECORD_EDIT_DENIED;
+  };
+
   switch (name) {
     case "createLead": {
       const title = typeof toolArgs.title === "string" ? toolArgs.title.trim() : "";
@@ -1674,6 +1689,8 @@ async function runWriteTool(
     case "updateLead": {
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
+      const denied = leadEditDenied(lead);
+      if (denied) return { error: denied };
 
       const changes: Record<string, unknown> = {};
       const before: Record<string, unknown> = {};
@@ -1720,6 +1737,8 @@ async function runWriteTool(
     case "moveLead": {
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
+      const denied = leadEditDenied(lead);
+      if (denied) return { error: denied };
       const stageName = typeof toolArgs.stageName === "string" ? toolArgs.stageName : "";
       const stages = await ctx.db
         .query("stages")

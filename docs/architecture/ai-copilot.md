@@ -149,6 +149,14 @@ Escritas de agenda (todas `pendingActions`, nunca `autoWriteTools`): marcar, rem
 
 As ferramentas do Copiloto recebem a carteira de quem conversa (`loadMemberScope` em `copilot.ts`). Ferramentas de grupo são recusadas ao membro restrito (`SCOPE_ADMIN_ONLY_TOOL`) até terem corte próprio; as de agenda, quando o nível de agenda dele é `view_all` ou maior. A ação pendente é reconferida ao confirmar (`lib/copilotPendingActions.ts`). Regras completas: `security.md`.
 
+## Permissões iguais às da tela (12/2026)
+
+- **Publicar em grupo:** `confirmGroupPendingAction` (`lib/groupCopilotTools.ts`) chama `assertGroupConversationSendable` antes de inserir a mensagem. A proposta pode ser velha: conferir só `monitored` deixava gravar mensagem em sala de onde o número saiu ou com os grupos desligados no número. A recusa desfaz a transação e a proposta continua `pending`. `activateGroupPost` já conferia o mesmo para cada destino.
+- **Lead de colega:** `updateLead` e `moveLead` (`copilot.ts`) aplicam a regra "próprio × de outros" de `lib/recordAccess.ts` por `recordEditVerdict`, que não lança: a recusa volta ao modelo como `{ error }`, com o mesmo texto da tela. Só afeta gerente ou admin rebaixado para `leads: edit_own`; `agent` e `ai` seguem liberados pela própria regra. `assignLead` já exige `leads: edit_all`.
+- **Tarefa de colega:** `completeTask` e `snoozeTask` não precisam da checagem: resolvem o número em `myOpenTasks`, que só lista tarefas atribuídas a quem pede. Se um dia aceitarem o id da tarefa, a checagem passa a ser obrigatória. Os botões de tarefa dos cartões do Telegram recebem o id e por isso checam (`telegram.md`, D6/D8).
+
+Teste: `convex/copilotPermissions.test.ts`.
+
 ## Detalhe movido das regras (ai-pipeline.md)
 
 Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).

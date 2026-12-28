@@ -27,6 +27,7 @@ import { computeNextRun, pausePostCore, scheduleGroupPostTick, scheduleOf, wakeA
 import { createLeadFromGroupMemberCore } from "./groupMemberLead";
 import { assertAgentCan } from "./agentSecurity";
 import { applyOutboundMessageSideEffects } from "./outboundSideEffects";
+import { assertGroupConversationSendable } from "./groupGuard";
 import { activeMemberCountOf, participantsOf } from "./groupParticipantsStore";
 import { withMessageSearch } from "./messageSearch";
 import { createPendingAction } from "./pendingActionCreate";
@@ -549,6 +550,9 @@ export async function confirmGroupPendingAction(
     }
     const conversation = await ctx.db.get(group.conversationId);
     if (!conversation) throw new Error("Conversa do grupo não encontrada");
+    // Porta única de envio a grupo: entre a proposta e o clique o número pode ter saído da sala
+    // ou alguém pode ter desligado os grupos no número.
+    await assertGroupConversationSendable(ctx, conversation);
     const text = String(pending.args.text ?? "").trim();
     if (!text) throw new Error("Mensagem vazia");
 
