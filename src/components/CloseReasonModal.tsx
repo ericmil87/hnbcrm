@@ -8,25 +8,31 @@ import { trackAfter } from "@/lib/analytics/after";
 import { closeReasonOptions } from "@/lib/closeReasonFormat";
 import { CloseReasonModalView, type CloseReasonValues } from "./CloseReasonModalView";
 
-interface CloseReasonModalProps {
+type CloseReasonModalProps = {
   open: boolean;
   onClose: () => void;
   organizationId: Id<"organizations">;
-  leadId: Id<"leads">;
-  stageId: Id<"stages">;
-  isWon: boolean;
-  currentValue: number;
-}
+} & (
+  | {
+      leadId: Id<"leads">;
+      stageId: Id<"stages">;
+      isWon: boolean;
+      currentValue: number;
+      bulk?: undefined;
+    }
+  | {
+      /** Lote rumo a uma etapa de perda: um motivo para todos, sem valor final. Quem chama grava. */
+      isWon: false;
+      bulk: {
+        count: number;
+        /** `false` = não gravou: o modal fica aberto com o que foi escrito. */
+        submit: (reason: Omit<CloseReasonValues, "finalValue">) => Promise<boolean>;
+      };
+    }
+);
 
-export function CloseReasonModal({
-  open,
-  onClose,
-  organizationId,
-  leadId,
-  stageId,
-  isWon,
-  currentValue,
-}: CloseReasonModalProps) {
+export function CloseReasonModal(props: CloseReasonModalProps) {
+  const { open, onClose, organizationId, isWon } = props;
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage);
 
   // Lista curta de motivos: só em perda e com REPORTS_V2 ligado na conta.
@@ -36,8 +42,13 @@ export function CloseReasonModal({
   const orgs = useQuery(api.organizations.getUserOrganizations, access?.enabled ? {} : "skip");
 
   const handleSubmit = async (values: CloseReasonValues) => {
+    if (props.bulk) {
+      const { finalValue: _, ...reason } = values;
+      if (await props.bulk.submit(reason)) onClose();
+      return;
+    }
     try {
-      const moved = moveLeadToStage({ leadId, stageId, ...values });
+      const moved = moveLeadToStage({ leadId: props.leadId, stageId: props.stageId, ...values });
       trackAfter(moved, "lead_stage_moved", { via: "close_dialog" });
       await toast.promise(moved, {
         loading: isWon ? t`Fechando como ganho…` : t`Fechando como perdido…`,
@@ -55,7 +66,8 @@ export function CloseReasonModal({
     <CloseReasonModalView
       open={open}
       isWon={isWon}
-      currentValue={currentValue}
+      currentValue={props.bulk ? 0 : props.currentValue}
+      bulkCount={props.bulk?.count}
       reasonOptions={closeReasonOptions({ isWon, organizationId, access, orgs })}
       onCancel={onClose}
       onSubmit={handleSubmit}

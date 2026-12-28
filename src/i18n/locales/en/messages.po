@@ -33090,6 +33090,10 @@ msgstr "The month is counted in UTC."
 msgid "O mesmo cliente falando 20 vezes no mês conta 1."
 msgstr "The same customer messaging 20 times in a month counts as 1."
 
+#: src/components/CloseReasonModalView.tsx
+msgid "O mesmo motivo vale para os {bulkCount} leads selecionados."
+msgstr "The same reason applies to all {bulkCount} selected leads."
+
 #: src/lib/voiceRecordingFormat.ts
 msgid "O microfone está em uso por outro app. Feche o outro app e tente de novo."
 msgstr "The microphone is in use by another app. Close the other app and try again."
@@ -33153,6 +33157,10 @@ msgstr "The reason can be up to {RELEASE_REASON_MAX} characters."
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "O motivo que você escreve nunca vai ao cliente."
 msgstr "The reason you write is never sent to the customer."
+
+#: src/components/CloseReasonModalView.tsx
+msgid "O motivo vale para {bulkCount} lead selecionado."
+msgstr "The reason applies to {bulkCount} selected lead."
 
 #: src/components/dashboard/v2/cards/TodaySoFarCard.tsx
 msgid "O movimento do dia ainda não é medido nesta conta."
