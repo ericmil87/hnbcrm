@@ -49,8 +49,8 @@ export interface CardProps {
   filters: CardFilters;
   /** Palavras da conta: título e definição vêm de `cardCopy(widgetId, labels)`. */
   labels: ResolvedLabels;
-  /** Só no cartão criado em 3 passos. */
-  config?: CardConfig;
+  /** Só no cartão criado em 3 passos; o `title` é o nome que a pessoa deu. */
+  config?: CardConfig & { title?: string };
   /** Ficha: de quem são os números. */
   memberId?: Id<"teamMembers">;
 }
@@ -94,6 +94,41 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
 
 export const CARD_COMPONENTS: CardComponents = {
   team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
+  // Relatórios
+  what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),
+  lead_outcome: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LeadOutcomeCard }))),
+  new_leads: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.NewLeadsCard }))),
+  sales: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.SalesCard }))),
+  sales_value: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.SalesValueCard }))),
+  avg_sale_value: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.AvgSaleValueCard }))),
+  response_time: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.ResponseTimeCard }))),
+  daily_movement: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.DailyMovementCard }))),
+  daily_sales_value: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.DailySalesValueCard }))),
+  loss_reasons: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LossReasonsCard }))),
+  funnel_now: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.FunnelNowCard }))),
+  conversations: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.ConversationsCard }))),
+  open_conversations: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.OpenConversationsCard }))),
+  contact_kinds: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.ContactKindsCard }))),
+  waiting_time: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.WaitingTimeCard }))),
+  ai_only: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.AiOnlyCard }))),
+  ai_team_split: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.AiTeamSplitCard }))),
+  ai_help_requests: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.AiHelpRequestsCard }))),
+  peak_hours: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.PeakHoursCard }))),
+  off_hours: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.OffHoursCard }))),
+  by_department: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.ByDepartmentCard }))),
+  attendance: lazyCard(() => import("@/components/reports/cards/ServiceCards").then((m) => ({ default: m.AttendanceCard }))),
+  sales_by_member: lazyCard(() => import("@/components/reports/cards/TeamCards").then((m) => ({ default: m.SalesByMemberCard }))),
+  lost_by_member: lazyCard(() => import("@/components/reports/cards/TeamCards").then((m) => ({ default: m.LostByMemberCard }))),
+  service_by_member: lazyCard(() => import("@/components/reports/cards/TeamCards").then((m) => ({ default: m.ServiceByMemberCard }))),
+  leads_by_source: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.LeadsBySourceCard }))),
+  source_performance: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.SourcePerformanceCard }))),
+  ad_spend: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.AdSpendCard }))),
+  cost_per_sale: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.CostPerSaleCard }))),
+  ad_return: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.AdReturnCard }))),
+  by_custom_field: lazyCard(() => import("@/components/reports/cards/SourceCards").then((m) => ({ default: m.ByCustomFieldCard }))),
+  unit_sales: lazyCard(() => import("@/components/reports/cards/UnitCards").then((m) => ({ default: m.UnitSalesCard }))),
+  unit_performance: lazyCard(() => import("@/components/reports/cards/UnitCards").then((m) => ({ default: m.UnitPerformanceCard }))),
+  custom_card: lazyCard(() => import("@/components/reports/cards/CustomCard").then((m) => ({ default: m.CustomCard }))),
 };
 
 export function getCardComponent(widgetId: string, components: CardComponents = CARD_COMPONENTS): CardComponent | null {
