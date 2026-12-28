@@ -1,11 +1,13 @@
 import { screen, waitFor } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
+import { preloadCards } from "@/test/preloadCards";
 import { renderWithRouter } from "@/test/render";
 import { factsOf, fakeClient, fieldsOf, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { ReportsBody, type ReportsBodyProps } from "./ReportsPage";
 
+beforeAll(preloadCards, 120_000);
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   const data = new Map<string, string>();

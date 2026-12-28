@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { cardCopy } from "@/components/cards/cardCopy";
+import { preloadCards } from "@/test/preloadCards";
 import { renderWithRouter } from "@/test/render";
 import { answers, CLINIC, factsOf, fieldsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -14,6 +15,12 @@ function fakeStorage() {
   const data = new Map<string, string>();
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
 }
+
+// Os arquivos dos cartões (`lazyCard`) e o do modo Personalizar carregados antes: a espera de 1 s de cada teste fica
+// para a tela, não para o Vite transformar módulos com a máquina ocupada.
+beforeAll(async () => {
+  await Promise.all([preloadCards(), import("@/components/customize/PageCustomizer")]);
+}, 120_000);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
@@ -151,7 +158,7 @@ describe("Relatórios", () => {
   it("intervalo: as datas começam do período da tela e as que não servem explicam", async () => {
     const { router } = show(REAL_ESTATE);
     fireEvent.change(await screen.findByLabelText("Período"), { target: { value: "custom" } });
-    const start = await screen.findByLabelText("Início");
+    const start = await screen.findByLabelText("De");
     expect(start).toHaveValue("2026-11-28");
     fireEvent.change(start, { target: { value: "2026-08-01" } });
     fireEvent.blur(start);
@@ -164,20 +171,20 @@ describe("Relatórios", () => {
 
   it("data digitada em partes: o campo continua o mesmo e só a data inteira vale", async () => {
     const { router, client } = show(REAL_ESTATE, { route: "/app/central?periodo=intervalo&de=2026-11-28&ate=2026-12-27" });
-    const start = await screen.findByLabelText("Início");
+    const start = await screen.findByLabelText("De");
     await settled();
     start.focus();
     const before = client.calls.length;
     // "2026-12-15" passa por 01/12 e por um ano pela metade.
     for (const value of ["2026-12-28", "0002-12-15", "2026-12-01", "2026-12-15"]) fireEvent.change(start, { target: { value } });
-    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(screen.getByLabelText("De")).toBe(start);
     expect(start).toHaveFocus();
     expect(start).toHaveValue("2026-12-15");
     expect(router.state.location.search).toContain("de=2026-11-28");
     expect(client.calls).toHaveLength(before);
     // Sem sair do campo (calendário aberto), vale depois de uma pausa.
     await waitFor(() => expect(router.state.location.search).toContain("de=2026-12-15"), { timeout: 3000 });
-    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(screen.getByLabelText("De")).toBe(start);
     expect(start).toHaveFocus();
   });
 
@@ -255,12 +262,40 @@ describe("Relatórios", () => {
     return content;
   }
 
+  it("o link copiado de \"30 dias\" leva as datas, e quem abrir depois vê o mesmo intervalo", async () => {
+    const writeText = vi.fn<(link: string) => Promise<void>>(() => Promise.resolve());
+    vi.stubGlobal("navigator", Object.assign(navigator, { clipboard: { writeText } }));
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/app/central?funil=b1&comparar=0");
+    const first = show(REAL_ESTATE, { route: "/app/central?funil=b1&comparar=0" });
+    fireEvent.click(await screen.findByRole("button", { name: "Copiar link deste período" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const link = new URL(writeText.mock.calls[0][0]);
+    window.history.replaceState(null, "", before);
+    expect(link.pathname).toBe("/app/central");
+    expect(link.search).toBe("?funil=b1&comparar=0&periodo=intervalo&de=2026-11-28&ate=2026-12-27");
+    first.unmount();
+
+    // Três dias depois, "30 dias" já seria outro período.
+    vi.setSystemTime(NOW + 3 * 86_400_000);
+    const { client } = show(REAL_ESTATE, { route: `${link.pathname}${link.search}` });
+    expect(await screen.findByLabelText("De")).toHaveValue("2026-11-28");
+    expect(screen.getByLabelText("Até")).toHaveValue("2026-12-27");
+    await waitFor(() =>
+      expect(client.calls.some((c) => c.name === "reports:getLeadSplit" && c.args.fromDay === "2026-11-28" && c.args.toDay === "2026-12-27")).toBe(true)
+    );
+  });
+
   it("a planilha só abre com todos os cartões assentados", async () => {
     let release = () => {};
     const held = new Promise<null>((resolve) => (release = () => resolve(null)));
     show(REAL_ESTATE, { over: { "dashboard:getPipelineOverview": () => held } });
     await waitFor(() => expect(document.querySelectorAll('section[aria-busy="true"]')).toHaveLength(1), { timeout: 5000 });
     expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
+    // Desligado, o botão diz por quê.
+    expect(screen.getByRole("button", { name: "Baixar planilha" })).toHaveAccessibleDescription(
+      "A planilha fica disponível quando os números terminarem de carregar."
+    );
     release();
     await waitFor(() => expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeEnabled());
   });
