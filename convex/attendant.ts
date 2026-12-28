@@ -5553,7 +5553,7 @@ export const internalProcessQueueItem = internalAction({
           if (fresh) console.warn(JSON.stringify({ event: "attendantClaimJudge", outcome: "failed", reason: res.reason }));
           return null;
         }
-        const violation = judgeViolation(res.verdict, state);
+        const violation = judgeViolation(res.verdict, state, text);
         if (fresh) {
           console.log(
             JSON.stringify({

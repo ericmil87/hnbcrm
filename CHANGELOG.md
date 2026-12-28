@@ -2,6 +2,13 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Atendente IA: duração da sessão e quem confirma o pedido
+
+- **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.
+- **Dizer quem confirma o pedido também não.** "Seu pedido de terça às 10h aguarda o OK do Davi" era tratado como promessa de atendimento com aquela pessoa. Agora passa. Prometer atendimento com um profissional que não foi oferecido continua barrado.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança
