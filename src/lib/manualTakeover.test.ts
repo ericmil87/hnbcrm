@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { manualTakeoverState, type ManualTakeoverInput } from "./manualTakeover";
+import {
+  heldInOtherConversation,
+  manualTakeoverState,
+  releaseSuccessMessage,
+  type ManualTakeoverInput,
+} from "./manualTakeover";
 
 const ana = { _id: "m1", name: "Ana Souza", type: "human", status: "active" };
 const base: ManualTakeoverInput = {
@@ -10,10 +15,12 @@ const base: ManualTakeoverInput = {
   relation: undefined,
   canReply: true,
   handoffPending: false,
-  paused: false,
+  aiPausedUntil: undefined,
   assignee: null,
   currentMemberId: "m1",
+  heldElsewhere: false,
 };
+const held = Number.MAX_SAFE_INTEGER;
 
 describe("manualTakeoverState", () => {
   it("IA nativa desligada: oferece assumir", () => {
@@ -22,7 +29,7 @@ describe("manualTakeoverState", () => {
 
   it("com os controles nativos na tela (ou carregando) não muda nada", () => {
     expect(manualTakeoverState({ ...base, nativeControls: true })).toBeNull();
-    expect(manualTakeoverState({ ...base, nativeControls: true, paused: true, assignee: ana })).toBeNull();
+    expect(manualTakeoverState({ ...base, nativeControls: true, aiPausedUntil: held, assignee: ana })).toBeNull();
     expect(manualTakeoverState({ ...base, aiStatusLoaded: false })).toBeNull();
   });
 
@@ -36,12 +43,13 @@ describe("manualTakeoverState", () => {
   });
 
   it("pausada com o lead de uma pessoa: assumida, minha ou de colega", () => {
-    expect(manualTakeoverState({ ...base, paused: true, assignee: ana })).toEqual({
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: ana })).toEqual({
       kind: "taken",
       mine: true,
       ownerName: "Ana Souza",
+      heldElsewhere: false,
     });
-    expect(manualTakeoverState({ ...base, paused: true, assignee: ana, currentMemberId: "m2" })).toMatchObject({
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: ana, currentMemberId: "m2" })).toMatchObject({
       mine: false,
     });
   });
@@ -49,9 +57,52 @@ describe("manualTakeoverState", () => {
   it("sem a pausa ou sem uma pessoa ativa no lead, o agente de fora não é barrado: segue oferecendo assumir", () => {
     const assume = { kind: "assume" };
     expect(manualTakeoverState({ ...base, assignee: ana })).toEqual(assume);
-    expect(manualTakeoverState({ ...base, paused: true })).toEqual(assume);
-    expect(manualTakeoverState({ ...base, paused: true, assignee: { ...ana, type: "ai" } })).toEqual(assume);
-    expect(manualTakeoverState({ ...base, paused: true, assignee: { ...ana, status: "inactive" } })).toEqual(assume);
-    expect(manualTakeoverState({ ...base, paused: true, assignee: { ...ana, removedAt: 1 } })).toEqual(assume);
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held })).toEqual(assume);
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: { ...ana, type: "ai" } })).toEqual(assume);
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: { ...ana, status: "inactive" } })).toEqual(assume);
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: { ...ana, removedAt: 1 } })).toEqual(assume);
+  });
+
+  it("pausa com prazo não barra o agente: não aparece como assumida", () => {
+    const soon = Date.now() + 60_000;
+    expect(manualTakeoverState({ ...base, aiPausedUntil: soon, assignee: ana })).toEqual({ kind: "assume" });
+  });
+
+  it("assumida em outra conversa: não oferece só 'assumir', nem promete liberação", () => {
+    expect(manualTakeoverState({ ...base, assignee: ana, heldElsewhere: true })).toEqual({
+      kind: "heldElsewhere",
+      mine: true,
+      ownerName: "Ana Souza",
+    });
+    expect(manualTakeoverState({ ...base, aiPausedUntil: held, assignee: ana, heldElsewhere: true })).toMatchObject({
+      kind: "taken",
+      heldElsewhere: true,
+    });
+    expect(releaseSuccessMessage(true)).toBe("Outra conversa deste cliente continua assumida");
+    expect(releaseSuccessMessage(false)).toBe("Conversa liberada para a IA");
+  });
+
+  it("sem pessoa no lead a outra conversa não importa; com pessoa, espera a resposta", () => {
+    expect(manualTakeoverState({ ...base, heldElsewhere: undefined })).toEqual({ kind: "assume" });
+    expect(manualTakeoverState({ ...base, assignee: ana, heldElsewhere: undefined })).toBeNull();
+  });
+});
+
+describe("heldInOtherConversation", () => {
+  const held = Number.MAX_SAFE_INTEGER;
+  it("só conta outra 1 a 1, não arquivada, com pausa sem prazo", () => {
+    expect(heldInOtherConversation([{ _id: "a", aiPausedUntil: held }], "a")).toBe(false);
+    expect(
+      heldInOtherConversation(
+        [
+          { _id: "b", kind: "group", aiPausedUntil: held },
+          { _id: "c", archivedAt: 1, aiPausedUntil: held },
+          { _id: "d", aiPausedUntil: Date.now() + 60_000 },
+          { _id: "e" },
+        ],
+        "a"
+      )
+    ).toBe(false);
+    expect(heldInOtherConversation([{ _id: "b", kind: "direct", aiPausedUntil: held }], "a")).toBe(true);
   });
 });

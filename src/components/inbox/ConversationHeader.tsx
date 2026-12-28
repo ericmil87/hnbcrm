@@ -10,7 +10,13 @@ import { Id } from "../../../convex/_generated/dataModel";
 import { AiControlMenu, aiMenuItemMeta } from "@/components/inbox/AiControlMenu";
 import { useConversationAiControls } from "@/components/inbox/useConversationAiControls";
 import { ManualTakeoverControl } from "@/components/inbox/ManualTakeoverControl";
-import { manualTakeoverState } from "@/lib/manualTakeover";
+import {
+  heldInOtherConversation,
+  isActivePerson,
+  manualTakeoverState,
+  releaseSuccessMessage,
+  type ManualTakeoverInput,
+} from "@/lib/manualTakeover";
 import { ContactRelationBadge } from "@/components/contacts/ContactRelationSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -356,7 +362,7 @@ export function ConversationHeader({
 
   // Sem os controles da IA nativa: um agente de fora (chave de API) ainda pode estar escrevendo aqui.
   const setAiPaused = useMutation(api.conversations.setAiPaused);
-  const takeover = manualTakeoverState({
+  const takeoverInput: Omit<ManualTakeoverInput, "heldElsewhere"> = {
     aiStatusLoaded,
     nativeControls: showAiControls,
     isGroup,
@@ -364,14 +370,28 @@ export function ConversationHeader({
     relation: contactRelation,
     canReply,
     handoffPending,
-    paused: typeof conversation.aiPausedUntil === "number" && conversation.aiPausedUntil > Date.now(),
+    aiPausedUntil: conversation.aiPausedUntil as number | undefined,
     assignee: conversation.assignee,
     currentMemberId: currentMember?._id,
+  };
+  // As outras conversas do lead só importam onde o controle aparece e há uma pessoa no lead.
+  const needsSiblings =
+    !!openLeadId &&
+    isActivePerson(takeoverInput.assignee) &&
+    manualTakeoverState({ ...takeoverInput, heldElsewhere: false }) !== null;
+  const leadConversations = useQuery(
+    api.conversations.getConversations,
+    needsSiblings ? { organizationId, leadId: openLeadId, limit: 50 } : "skip"
+  ) as Parameters<typeof heldInOtherConversation>[0] | undefined;
+  const takeover = manualTakeoverState({
+    ...takeoverInput,
+    heldElsewhere: leadConversations && heldInOtherConversation(leadConversations, conversationId),
   });
   const handleResume = () => {
+    const heldElsewhere = takeover?.kind === "taken" && takeover.heldElsewhere;
     toast.promise(setAiPaused({ conversationId, paused: false }), {
       loading: t`Liberando…`,
-      success: t`Conversa liberada para a IA`,
+      success: releaseSuccessMessage(heldElsewhere),
       error: (e) => mutationErrorMessage(e, t`Não foi possível liberar a conversa. Tente de novo.`),
     });
   };

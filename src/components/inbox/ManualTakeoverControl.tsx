@@ -1,5 +1,6 @@
 import { useRef, useState } from "react";
-import { Undo2, UserRoundCheck } from "lucide-react";
+import { Undo2, UserRoundCheck, Users } from "lucide-react";
+import { toast } from "sonner";
 import { Popover } from "@/components/ui/Popover";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import type { ManualTakeoverState } from "@/lib/manualTakeover";
@@ -14,7 +15,12 @@ interface ManualTakeoverControlProps {
 }
 
 const triggerClass =
-  "inline-flex h-11 shrink-0 items-center justify-center gap-1.5 rounded-full px-2 text-xs font-medium transition-colors hover:bg-surface-overlay md:h-9 md:px-3 md:bg-surface-overlay/60 coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+  "inline-flex h-11 w-11 shrink-0 items-center justify-center gap-1.5 rounded-full text-xs font-medium transition-colors hover:bg-surface-overlay md:h-9 md:w-auto md:px-3 md:bg-surface-overlay/60 coarse:h-11 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+
+/** Below `md` the control is icon only: this disc is what tells the states apart. */
+const discClass = "inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-full md:h-auto md:w-auto md:bg-transparent";
+
+const iconClass = "h-5 w-5 md:h-3.5 md:w-3.5";
 
 /** Header control for taking over a conversation when the native AI menu is absent. */
 export function ManualTakeoverControl({ state, onAssume, onResume }: ManualTakeoverControlProps) {
@@ -30,10 +36,7 @@ export function ManualTakeoverControl({ state, onAssume, onResume }: ManualTakeo
         aria-label={t`Assumir conversa`}
         className={cn(triggerClass, "text-brand-500")}
       >
-        <UserRoundCheck size={14} aria-hidden className="shrink-0" />
-        <span className="whitespace-nowrap md:hidden">
-          <Trans>Assumir</Trans>
-        </span>
+        <UserRoundCheck aria-hidden className={cn("shrink-0", iconClass)} />
         <span className="hidden whitespace-nowrap md:inline">
           <Trans>Assumir conversa</Trans>
         </span>
@@ -41,21 +44,44 @@ export function ManualTakeoverControl({ state, onAssume, onResume }: ManualTakeo
     );
   }
 
+  const taken = state.kind === "taken";
   const firstName = state.ownerName.trim().split(/\s+/)[0];
-  const label = state.mine ? t`Você assumiu` : t`${firstName} assumiu`;
+  const label = !taken ? t`Em outra conversa` : state.mine ? t`Você assumiu` : t`${firstName} assumiu`;
+  const ariaLabel = !taken
+    ? t`Em outra conversa: o cliente já está com uma pessoa`
+    : state.mine
+      ? t`Você assumiu esta conversa`
+      : t`${firstName} assumiu esta conversa`;
+  const Icon = taken ? UserRoundCheck : Users;
+  const run = (action: () => void) => {
+    setOpen(false);
+    action();
+  };
 
   return (
     <>
       <button
         ref={anchor}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          // A toast at the bottom would cover the sheet's action.
+          if (!open && isMobile) toast.dismiss();
+          setOpen(!open);
+        }}
+        aria-label={ariaLabel}
         aria-haspopup="dialog"
         aria-expanded={open}
         className={cn(triggerClass, "text-text-secondary", open && "bg-surface-overlay")}
       >
-        <UserRoundCheck size={14} aria-hidden className="shrink-0" />
-        <span className="max-w-[7rem] truncate">{label}</span>
+        <span
+          className={cn(
+            discClass,
+            taken ? "bg-brand-600 text-white md:text-text-secondary" : "bg-semantic-warning/15 text-semantic-warning"
+          )}
+        >
+          <Icon aria-hidden className={iconClass} />
+        </span>
+        <span className="hidden max-w-[7rem] truncate md:inline">{label}</span>
       </button>
       <Popover
         open={open}
@@ -68,19 +94,35 @@ export function ManualTakeoverControl({ state, onAssume, onResume }: ManualTakeo
         className={cn("py-2", !isMobile && "w-72")}
       >
         <div className="flex flex-col">
-          <p className="px-4 pb-2 pt-1 text-sm text-text-secondary">
-            <Trans>Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente.</Trans>
-          </p>
+          <div className="space-y-2 px-4 pb-2 pt-1 text-sm text-text-secondary">
+            <p className="font-medium text-text-primary">
+              {taken ? (
+                label
+              ) : state.mine ? (
+                <Trans>Este cliente já está com você em outra conversa.</Trans>
+              ) : (
+                <Trans>Este cliente já está com {firstName} em outra conversa.</Trans>
+              )}
+            </p>
+            <p>
+              {!taken ? (
+                <Trans>Agentes de IA não enviam mensagens a este cliente, nem por aqui.</Trans>
+              ) : state.heldElsewhere ? (
+                <Trans>
+                  Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA.
+                </Trans>
+              ) : (
+                <Trans>Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente.</Trans>
+              )}
+            </p>
+          </div>
           <button
             type="button"
-            onClick={() => {
-              setOpen(false);
-              onResume();
-            }}
+            onClick={() => run(taken ? onResume : onAssume)}
             className="flex min-h-11 w-full items-center gap-2.5 border-t border-border px-4 py-2.5 text-left text-sm text-text-primary transition-colors hover:bg-surface-raised focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-brand-500"
           >
-            <Undo2 size={16} aria-hidden />
-            <Trans>Liberar para a IA</Trans>
+            {taken ? <Undo2 size={16} aria-hidden /> : <UserRoundCheck size={16} aria-hidden />}
+            {taken ? <Trans>Liberar para a IA</Trans> : <Trans>Assumir conversa</Trans>}
           </button>
         </div>
       </Popover>

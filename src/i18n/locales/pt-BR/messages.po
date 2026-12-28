@@ -1078,6 +1078,10 @@ msgstr "{first} e {last}"
 msgid "{firstName} assumiu"
 msgstr "{firstName} assumiu"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu esta conversa"
+msgstr "{firstName} assumiu esta conversa"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -5547,6 +5551,10 @@ msgstr "Agente de IA criado. Gere a chave de integração em Configurações qua
 msgid "Agentes de IA"
 msgstr "Agentes de IA"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Agentes de IA não enviam mensagens a este cliente, nem por aqui."
+msgstr "Agentes de IA não enviam mensagens a este cliente, nem por aqui."
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Agentes de IA operam via <0>chave de integração</0> para automações e integrações. Após criar, use a chave no header <1>X-API-Key</1> das requisições."
 msgstr "Agentes de IA operam via <0>chave de integração</0> para automações e integrações. Após criar, use a chave no header <1>X-API-Key</1> das requisições."
@@ -6875,7 +6883,6 @@ msgid "Assumindo…"
 msgstr "Assumindo…"
 
 #: src/components/handoffs/AssumeFromPushDialog.tsx
-#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
@@ -6885,6 +6892,7 @@ msgstr "Assumir"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/components/inbox/ManualTakeoverControl.tsx
 #: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
@@ -11860,7 +11868,7 @@ msgstr "Conversa indisponível"
 msgid "Conversa iniciada"
 msgstr "Conversa iniciada"
 
-#: src/components/inbox/ConversationHeader.tsx
+#: src/lib/manualTakeover.ts
 msgid "Conversa liberada para a IA"
 msgstr "Conversa liberada para a IA"
 
@@ -15218,6 +15226,14 @@ msgstr "em mídia no período"
 msgid "Em montagem"
 msgstr "Em montagem"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa"
+msgstr "Em outra conversa"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa: o cliente já está com uma pessoa"
+msgstr "Em outra conversa: o cliente já está com uma pessoa"
+
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
 msgstr "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
@@ -16886,6 +16902,14 @@ msgstr "Este canal tem 1 conversa. Ela continua visível em Conversas, mas não 
 #: src/components/support/SupportTicketDetail.tsx
 msgid "Este chamado foi encerrado e não recebe mais mensagens."
 msgstr "Este chamado foi encerrado e não recebe mais mensagens."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com {firstName} em outra conversa."
+msgstr "Este cliente já está com {firstName} em outra conversa."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com você em outra conversa."
+msgstr "Este cliente já está com você em outra conversa."
 
 #: src/lib/contactRelationUi.ts
 #: src/lib/contactRelationUi.ts
@@ -31735,6 +31759,14 @@ msgstr "out."
 msgid "Outra"
 msgstr "Outra"
 
+#: src/lib/manualTakeover.ts
+msgid "Outra conversa deste cliente continua assumida"
+msgstr "Outra conversa deste cliente continua assumida"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA."
+msgstr "Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA."
+
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Outra cor"
@@ -43394,6 +43426,10 @@ msgstr "Você assumiu"
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."
 msgstr "Você assumiu a conversa. A IA pausou."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu esta conversa"
+msgstr "Você assumiu esta conversa"
 
 #: src/lib/billingBanner.ts
 msgid "Você chegou a 100% da franquia do mês"
