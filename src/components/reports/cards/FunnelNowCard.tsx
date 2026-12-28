@@ -19,7 +19,7 @@ import { moneyTotalsText } from "@/lib/reportNumbers";
 import { memberListPath } from "@/lib/teamLinks";
 import { api } from "../../../../convex/_generated/api";
 import { labelForCount, phraseByGender } from "../../../../convex/lib/orgLabels";
-import { useCentral } from "./data";
+import { centralBlocked, useCentral } from "./data";
 import { cutText, ReportCard } from "./parts";
 
 /** Quem vê a equipe lê a conta; os outros, a própria ficha. É a leitura dos cartões vizinhos: o provedor faz uma só. */
@@ -48,7 +48,8 @@ export function FunnelNowCard(props: CardProps) {
   const onlyBoard = !!(filters.memberId || filters.sourceId || filters.channelConfigId || filters.unitId);
   const { read, data, counts, listKey, forbidden } = useFunnelSnapshot(props, !onlyBoard);
   const central = useCentral(props, { when: entered });
-  const enteredBlocked = !!filters.boardId;
+  // Leitura que o filtro impede nunca sai de "carregando": bloqueado, o cartão não espera por ela (nem a planilha).
+  const block = (entered ? centralBlocked(filters) : onlyBoard) ? ("filter" as const) : undefined;
 
   const funnel = data && counts && funnelOf(counts, data.stages, filters.boardId);
   const boards = funnel?.boards ?? [];
@@ -68,9 +69,7 @@ export function FunnelNowCard(props: CardProps) {
   const totalText = formatCount(total);
   const contacts = labelForCount(labels.contact, total);
   // Na troca de modo os botões continuam na tela: o estado da leitura vale só para a lista.
-  const reads = entered ? (enteredBlocked ? [] : [central]) : onlyBoard ? [] : [read];
-  // Com filtro de unidade a foto de agora não existe, mas a de quem entrou sim.
-  const block = (entered ? enteredBlocked || !!(filters.memberId || filters.sourceId) : onlyBoard) ? ("filter" as const) : undefined;
+  const reads = block ? [] : entered ? [central] : [read];
   const cut = data && snapshotCut(data.truncated, labels, ["leads", "contacts"]);
   return (
     <ReportCard
