@@ -240,6 +240,8 @@ export const memberLeadsReturns = v.object({
   nextCursor: v.union(v.string(), v.null()),
   truncated: v.boolean(),
   waitingMeasured: v.boolean(),
+  /** Como em `getTeamSnapshot`: `false` no balde `no_first_reply` = "não medido", não 0. */
+  noFirstReplyMeasured: v.optional(v.boolean()),
 });
 const taskItemValidator = v.object({
   taskId: v.id("tasks"),
@@ -506,6 +508,7 @@ export const getMemberLeads = query({
             ? truncated.waiting
             : truncated.leads || truncated.contacts),
       waitingMeasured: metricsRollupEnabled(organizationId),
+      noFirstReplyMeasured: assignmentLedgerEnabled(organizationId),
     };
   },
 });
@@ -704,16 +707,19 @@ export const getPeriodLeads = query({
     const scope = await loadMemberScope(ctx, viewer.me);
     if (args.from === "team" && (viewer.access !== "team" || !scope.all)) throw new ConvexError(TEAM_FORBIDDEN);
     const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey, PERIOD_ACCOUNT_KEYS);
-    const { range } = await enterPeriod(ctx, args);
+    const { range, timeZone } = await enterPeriod(ctx, args);
 
     const closures = bucket === "won" || bucket === "lost";
     const cohort = bucket === "cohort_won" || bucket === "cohort_lost" || bucket === "cohort_open";
     const waiting = bucket === "still_waiting";
-    const { current } = await loadPeriods(
-      ctx,
-      { organizationId, range, member: args.from === "team" ? undefined : (member ?? undefined) },
-      { metrics: false, assignments: !closures, leads: closures ? "closures" : cohort || waiting ? "all" : "none" },
-    );
+    const [{ current }, measuredSince] = await Promise.all([
+      loadPeriods(
+        ctx,
+        { organizationId, range, member: args.from === "team" ? undefined : (member ?? undefined) },
+        { metrics: false, assignments: !closures, leads: closures ? "closures" : cohort || waiting ? "all" : "none" },
+      ),
+      loadMeasuredSince(ctx, organizationId, timeZone),
+    ]);
     const entries = periodEntries(classifyPeriod(current.input), key)[bucket];
     // O cursor comum traz o id do último item, que para o restrito pode ser um lead oculto: o dele é só a posição.
     const page = scope.all ? pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE) : pageByOffset(entries, args.cursor ?? null);
@@ -757,6 +763,7 @@ export const getPeriodLeads = query({
       hidden: page.items.filter((e) => !visible.has(e.leadId)).length,
       nextCursor: page.nextCursor,
       truncated: cut.some((k) => current.truncated[k]),
+      measuredSince,
     };
   },
 });
