@@ -1367,6 +1367,26 @@ describe("números de tarefa congelados no turno (review #7)", () => {
   });
 });
 
+describe("estado das propostas no Telegram", () => {
+  test("proposta já aplicada: o turno seguinte lê o estado atual e a data do pedido", async () => {
+    const s = await seed();
+    llmQueue.push(toolFrames("deleteLead", JSON.stringify({ leadId: s.leadId })), textFrames("Confira o cartão."));
+    await say("apaga esse lead");
+    await step(12);
+    const pending = (await t.run((ctx) => ctx.db.query("pendingActions").collect()))[0];
+    await t.run((ctx) => ctx.db.patch(pending._id, { status: "executed", executedAt: Date.now() }));
+    llmCalls = [];
+    await say("e aí?");
+    await drain();
+    const sent = llmCalls[0].body.messages as { role: string; content: string }[];
+    const toolText = sent.find((m) => m.role === "tool")!.content;
+    expect(toolText).toMatch(/"situacao": "aplicada em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}"/);
+    expect(toolText).not.toContain("confirmacao_necessaria");
+    expect(sent.find((m) => m.role === "user")!.content).toMatch(/^\[\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\] apaga esse lead$/);
+    expect(sent.at(-1)).toMatchObject({ role: "user", content: "e aí?" });
+  });
+});
+
 describe("thread própria do assistente (review #8)", () => {
   test("evento automático não grava nada na thread de texto livre do membro", async () => {
     const s = await seed();
