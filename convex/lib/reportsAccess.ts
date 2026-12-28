@@ -2,6 +2,7 @@
  * Relatórios: o interruptor `REPORTS_V2` e o retrato de acesso que tela, REST e Copiloto consultam.
  * A regra de QUEM vê é `teamReportAccess` (`lib/teamCredit.ts`). Ver docs/architecture/dashboard.md.
  */
+import { lostReasonsForSegment, type LostReasonKey } from "./lostReasons";
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -37,6 +38,11 @@ export type ReportsAccessInfo = {
 /** Env `REPORTS_V2`, mesmo formato de `METRICS_ROLLUP` (`on`, `orgs:<ids>`, `except:<ids>`). */
 export function reportsV2Enabled(organizationId: string): boolean {
   return parseMetricsRollupFlag(process.env.REPORTS_V2, organizationId);
+}
+
+/** Motivos de perda (os do ramo) que as tools da IA oferecem; `undefined` = env desligada, tools de sempre. Não lê nada. */
+export function lossReasonsOffered(org: Pick<Doc<"organizations">, "_id" | "onboardingMeta">): readonly LostReasonKey[] | undefined {
+  return reportsV2Enabled(org._id) ? lostReasonsForSegment(org.onboardingMeta?.industry) : undefined;
 }
 
 /**

@@ -21,6 +21,7 @@ import {
   sanitizeCloseReason,
   backfillPatchForLead,
   moveThisLeadProposalError,
+  readModelLossReason,
 } from "./lib/leadStageMove";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -226,7 +227,8 @@ describe("núcleo puro", () => {
     expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Novo" }), stages)).toBeNull();
     expect(moveThisLeadProposalError("{lixo", stages)).toBeNull();
     expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", lossReasonKey: "price" }), stages)).toBeNull();
-    expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", reason: "caro", lossReasonKey: "caro" }), stages)).toMatch(/no_response/);
+    expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", reason: "caro", lossReasonKey: "caro" }), stages)).toBeNull();
+    expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", lossReasonKey: "null" }), stages)).toMatch(/reason/);
   });
 
   test("backfillPatchForLead", () => {
@@ -519,11 +521,28 @@ describe("atendente IA", () => {
     expect(lost[0].payload).toMatchObject({ actorType: "ai", reason: "comprou com outro" });
   });
 
-  test("moveThisLead grava a chave do motivo; sozinha basta; desconhecida é recusada com a lista; em ganho é ignorada", async () => {
+  test("readModelLossReason: chave, rótulo, vazio, desconhecida", () => {
+    expect(readModelLossReason({ reason: "achou caro", lossReasonKey: "caro" })).toEqual({ reason: "achou caro" });
+    for (const empty of ["", "  ", "null", "N/A", "None", "-", null, undefined, 3]) {
+      expect(readModelLossReason({ reason: "sumiu", lossReasonKey: empty })).toEqual({ reason: "sumiu" });
+      expect(readModelLossReason({ lossReasonKey: empty })).toEqual({ reason: "" });
+    }
+    for (const label of ["price", " PRICE ", "Preço", "preco", "Precio"]) expect(readModelLossReason({ lossReasonKey: label }).key).toBe("price");
+    // Só o campo novo, com texto livre: o texto é o motivo.
+    expect(readModelLossReason({ lossReasonKey: "achou caro" })).toEqual({ reason: "achou caro" });
+  });
+
+  test("moveThisLead: chave desconhecida não impede a perda, que fica com o motivo escrito", async () => {
     const s = await seed();
-    const bad = (await attendantTool(s, s.a, "moveThisLead", { stageName: "Perdido", reason: "caro", lossReasonKey: "caro" })) as { error?: string };
-    expect(bad.error).toMatch(/price, no_response/);
-    expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
+    const result = await attendantTool(s, s.a, "moveThisLead", { stageName: "Perdido", reason: "achou caro", lossReasonKey: "caro" });
+    expect(result).toMatchObject({ status: "movido" });
+    const { lead } = await moveTrail(s.a.leadId);
+    expect(lead).toMatchObject({ closedType: "lost", closedReason: "achou caro" });
+    expect(lead.lossReasonKey).toBeUndefined();
+  });
+
+  test("moveThisLead grava a chave do motivo; sozinha basta; em ganho é ignorada", async () => {
+    const s = await seed();
     await attendantTool(s, s.a, "moveThisLead", { stageName: "Ganho", lossReasonKey: "price" });
     expect((await moveTrail(s.a.leadId)).lead.lossReasonKey).toBeUndefined();
     expect(await attendantTool(s, s.a, "moveThisLead", { stageName: "Perdido", lossReasonKey: "price" })).toMatchObject({ status: "movido" });
@@ -566,14 +585,26 @@ describe("copiloto (moveLead)", () => {
     expect(((await run({ leadId: s.a.leadId, stageName: "Perdido" })) as { error?: string }).error).toMatch(/reason/);
     expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
 
-    const bad = (await run({ leadId: s.a.leadId, stageName: "Perdido", lossReasonKey: "sumiu" })) as { error?: string };
-    expect(bad.error).toMatch(/no_response/);
     await run({ leadId: s.a.leadId, stageName: "Perdido", reason: "sumiu", lossReasonKey: "no_response" });
     const { lead, audits } = await moveTrail(s.a.leadId);
     expect(lead).toMatchObject({ closedType: "lost", closedReason: "sumiu", lossReasonKey: "no_response", closedAt: NOW });
     expect(audits[0].actorType).toBe("human");
     expect(audits[0].metadata?.via).toBe("copilot");
     expect(await eventsOf("lead.lost", s.a.leadId)).toHaveLength(1);
+  });
+});
+
+describe("copiloto (moveLead): chave inventada", () => {
+  test("não impede a perda", async () => {
+    const s = await seed();
+    const result = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "moveLead",
+      argsJson: JSON.stringify({ leadId: s.a.leadId, stageName: "Perdido", reason: "sumiu", lossReasonKey: "N/A" }),
+      organizationId: s.organizationId,
+      memberId: s.humanId,
+    });
+    expect(result).toMatchObject({ status: "movido" });
+    expect((await moveTrail(s.a.leadId)).lead).toMatchObject({ closedType: "lost", closedReason: "sumiu" });
   });
 });
 

@@ -38,7 +38,7 @@ import { buildSearchText } from "./lib/searchText";
 import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
-import { leadCreationStagePatch, moveLeadToStageCore, readLossReasonKey, sanitizeCloseReason } from "./lib/leadStageMove";
+import { leadCreationStagePatch, moveLeadToStageCore, readModelLossReason, sanitizeCloseReason } from "./lib/leadStageMove";
 import { lostReasonLine } from "./lib/lostReasonText";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -53,7 +53,7 @@ import {
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
 import { readTaskReport } from "./taskReports";
 import { readTeamReport, TEAM_DISABLED, TEAM_FORBIDDEN, TEAM_MEMBER_NOT_FOUND } from "./team";
-import { reportsV2Enabled } from "./lib/reportsAccess";
+import { lossReasonsOffered, reportsV2Enabled } from "./lib/reportsAccess";
 import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
 import {
   compactTaskReport,
@@ -255,6 +255,7 @@ export const internalResolveSession = internalQuery({
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
       teamReport: teamReportOffered(org._id, member),
+      lossReasons: lossReasonsOffered(org),
     };
   },
 });
@@ -297,6 +298,7 @@ export const internalResolveSessionForMember = internalQuery({
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
       teamReport: teamReportOffered(org._id, member),
+      lossReasons: lossReasonsOffered(org),
     };
   },
 });
@@ -1755,12 +1757,12 @@ async function runWriteTool(
         return { status: "ja_estava", leadId: lead._id, stageName: target.name };
       }
 
-      const reason = sanitizeCloseReason(toolArgs.reason);
-      const loss = target.isClosedLost ? readLossReasonKey(toolArgs.lossReasonKey) : {};
-      if (loss.error) return { error: loss.error };
-      if (target.isClosedLost && !reason && !loss.key) {
+      const { reason, key: lossReasonKey }: ReturnType<typeof readModelLossReason> = target.isClosedLost
+        ? readModelLossReason(toolArgs)
+        : { reason: sanitizeCloseReason(toolArgs.reason) };
+      if (target.isClosedLost && !reason && !lossReasonKey) {
         return {
-          error: `Para mover para "${target.name}" (estágio de perda) informe o motivo: reason (texto curto), lossReasonKey ou os dois. Pergunte ao usuário se ele não disse.`,
+          error: `Para mover para "${target.name}" (estágio de perda) informe reason — o motivo curto da perda. Pergunte ao usuário se ele não disse.`,
         };
       }
       const oldStage = stages.find((s) => s._id === lead.stageId);
@@ -1771,7 +1773,7 @@ async function runWriteTool(
         newStageId: target._id,
         actor: { type: "human", memberId: member._id },
         closedReason: reason || undefined,
-        lossReasonKey: loss.key,
+        lossReasonKey,
         metadata: { via: scope.via ?? "copilot" },
         auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (via Copiloto)`,
         activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" via Copiloto`,

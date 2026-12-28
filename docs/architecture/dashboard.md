@@ -332,7 +332,7 @@ Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da 
 
 ### A estreia (v0.102.0, 28/12/2026)
 
-As telas saem com `REPORTS_V2` desligada e chegam por conta. O Painel de antes (`DashboardOverview`) e a Central de antes ficam no código até a versão seguinte, porque são o que a env vazia devolve. O Painel novo não tem, de propósito nesta versão, os blocos de valor do funil, agenda, tarefas, atividade recente e atalhos do antigo.
+As telas saem com `REPORTS_V2` desligada e chegam por conta. O Painel de antes (`DashboardOverview`) e a Central de antes ficam no código até a versão seguinte, porque são o que a env vazia devolve.
 
 ## Detalhe movido das regras (convex/CLAUDE.md)
 
