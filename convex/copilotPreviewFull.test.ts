@@ -156,8 +156,8 @@ describe("cartão de mensagem", () => {
 
   test("caso 14: resposta de 900 caracteres mantém quebras, lista e linhas em branco", async () => {
     const s = await seed();
-    const text = `Oi, Bia!\n\nPara a aula você precisa de:\n- roupa leve\n+ garrafa de água\n${longText(820)}`;
-    expect(text.length).toBeGreaterThan(890);
+    const text = `Oi, Bia!\n\nPara a aula você precisa de:\n- roupa leve\n+ garrafa de água\n${longText(830)}`;
+    expect(text).toHaveLength(900);
     const { preview, args } = await propose(s, "sendCustomerReply", { text });
     expect(args.text).toBe(text);
     expect(splitCard(preview)).toEqual({ header: "Enviar para Bia (whatsapp)", body: text });
@@ -191,7 +191,7 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     await t.run(async (ctx) => {
       await ctx.db.patch(s.luzId, { name: evil });
       await ctx.db.patch(s.leadId, { assignedTo: s.luzId });
-      await ctx.db.patch(s.conversationId, { assignedTo: s.luzId });
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Date.now() + 3_600_000 });
     });
     const instruct = await propose(s, "instructAttendant", { instruction: "Seja breve" });
     expect(lines(instruct.preview)).toHaveLength(4);
@@ -212,6 +212,16 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
 
     const group = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text: "Oi!" });
     expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}» (0 membros)`, "", "Oi!"]);
+
+    const post = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "createGroupPostDraft",
+      argsJson: JSON.stringify({ name: "Bom dia", groupChatIds: [s.groupChatId], times: ["12:00"], messages: ["Bom dia!"] }),
+      organizationId: s.organizationId, memberId: s.martaId,
+    });
+    await t.run((ctx) => ctx.db.patch(post.groupPostId as Id<"groupPosts">, { name: evil }));
+    const activate = await propose(s, "activateGroupPost", { groupPostId: post.groupPostId });
+    expect(lines(activate.preview)).toHaveLength(1);
+    expect(activate.preview).toContain(`«${clean}»`);
   });
 
   test("nome do atendente na configuração", async () => {

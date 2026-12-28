@@ -5,12 +5,9 @@
  * grava o resultado em `pendingActions.preview`; o hash do `before` vai em
  * `args.beforeHash` e é recalculado na confirmação.
  */
+import { oneLine } from "./pendingPreview";
 
 export type ConfigSnapshot = Record<string, unknown>;
-
-/** Máximo de linhas de diff mostradas em textos longos (persona, conhecimento). */
-export const PREVIEW_MAX_DIFF_LINES = 12;
-const MAX_LINE_CHARS = 120;
 
 /** Frase fixa de risco do autopilot (também usada pelo executor). */
 export const AUTOPILOT_RISK_LINE = "A IA vai responder sozinha aos clientes, sem aprovação";
@@ -29,36 +26,40 @@ const WEEK_ORDER = [1, 2, 3, 4, 5, 6, 0];
 
 export type DiffLine = { type: "-" | "+"; line: string };
 
+const textLines = (s: string): string[] => s.split(/\r?\n/).filter((l) => l.trim().length > 0);
+
+/** Separa o que sobra de `lines` depois de descontar, uma a uma, as linhas de `other`. */
+function subtractLines(lines: string[], other: string[]): { only: string[]; kept: string[] } {
+  const left = new Map<string, number>();
+  for (const l of other) left.set(l.trim(), (left.get(l.trim()) ?? 0) + 1);
+  const only: string[] = [];
+  const kept: string[] = [];
+  for (const l of lines) {
+    const n = left.get(l.trim()) ?? 0;
+    if (n > 0) {
+      left.set(l.trim(), n - 1);
+      kept.push(l.trim());
+    } else only.push(l.trimEnd());
+  }
+  return { only, kept };
+}
+
 /**
- * Diff de linhas simples (multiconjunto): linhas só do `before` saem como "-",
- * linhas só do `after` como "+". Linhas vazias são ignoradas. Sem dependência.
+ * Diff de linhas simples (multiconjunto, comparação sem espaços nas pontas):
+ * linhas só do `before` saem como "-", linhas só do `after` como "+". Linhas
+ * vazias são ignoradas. Se as linhas em comum mudaram de ORDEM, o diff não teria
+ * como mostrar isso: sai tudo como "-" e entra tudo como "+".
  */
 export function diffLines(before: string, after: string): DiffLine[] {
-  const split = (s: string) =>
-    s
-      .split(/\r?\n/)
-      .map((l) => l.trim())
-      .filter((l) => l.length > 0);
-  const a = split(before);
-  const b = split(after);
-  const counts = new Map<string, number>();
-  for (const l of b) counts.set(l, (counts.get(l) ?? 0) + 1);
-  const removed: DiffLine[] = [];
-  const left = new Map(counts);
-  for (const l of a) {
-    const n = left.get(l) ?? 0;
-    if (n > 0) left.set(l, n - 1);
-    else removed.push({ type: "-", line: l });
-  }
-  const seen = new Map<string, number>();
-  for (const l of a) seen.set(l, (seen.get(l) ?? 0) + 1);
-  const added: DiffLine[] = [];
-  for (const l of b) {
-    const n = seen.get(l) ?? 0;
-    if (n > 0) seen.set(l, n - 1);
-    else added.push({ type: "+", line: l });
-  }
-  return [...removed, ...added];
+  const a = textLines(before);
+  const b = textLines(after);
+  const removed = subtractLines(a, b);
+  const added = subtractLines(b, a);
+  const reordered = removed.kept.some((l, i) => l !== added.kept[i]);
+  return [
+    ...(reordered ? a.map((l) => l.trimEnd()) : removed.only).map((line): DiffLine => ({ type: "-", line })),
+    ...(reordered ? b.map((l) => l.trimEnd()) : added.only).map((line): DiffLine => ({ type: "+", line })),
+  ];
 }
 
 function canonical(value: unknown): unknown {
@@ -117,49 +118,51 @@ export function formatSchedule(schedule: Schedule): string {
   return `${formatDays(schedule.days)}, ${schedule.startHour}h às ${schedule.endHour}h (${schedule.timezone})`;
 }
 
-function chars(n: number): string {
-  return `${n} caractere${n === 1 ? "" : "s"}`;
+/** O trecho novo, quando `after` é o `before` intacto seguido de linhas novas; senão `null`. */
+function appendedText(before: string, after: string): string | null {
+  if (!after.startsWith(before)) return null;
+  const rest = after.slice(before.length);
+  if (!rest.trim() || !(before.endsWith("\n") || /^\r?\n/.test(rest))) return null;
+  return rest.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd();
 }
 
-function textStats(text: string): string {
-  if (!text.trim()) return "vazio";
-  const lines = text.split(/\r?\n/).filter((l) => l.trim()).length;
-  return `${chars(text.length)}, ${lines} linha${lines === 1 ? "" : "s"}`;
-}
-
-function cutLine(line: string): string {
-  return line.length > MAX_LINE_CHARS ? `${line.slice(0, MAX_LINE_CHARS - 1)}…` : line;
-}
-
+/**
+ * Texto longo: uma frase com o efeito e TODAS as linhas que saem e entram, sem
+ * corte (recolher é da tela). Só as linhas que não mudam aparecem resumidas.
+ */
 function longTextBlock(label: string | null, before: unknown, after: unknown): string[] {
   const b = typeof before === "string" ? before : "";
   const a = typeof after === "string" ? after : "";
-  const out: string[] = [];
-  if (label) out.push(label);
-  out.push(`Antes: ${textStats(b)}`, `Depois: ${textStats(a)}`);
+  const out: string[] = label ? [label] : [];
+  const added = b.trim() ? appendedText(b, a) : a.trimEnd();
+  if (added !== null) {
+    out.push(b.trim() ? "Só acrescenta este trecho. O resto continua igual." : "Hoje está vazio. Entra este texto.");
+    for (const l of added.split(/\r?\n/)) out.push(`+ ${l}`);
+    return out;
+  }
+  out.push("Troca o texto inteiro.");
   const diff = diffLines(b, a);
-  const removed = diff.filter((d) => d.type === "-");
-  const added = diff.filter((d) => d.type === "+");
-  // Metade das linhas é reservada aos "+": o "Depois" nunca some, mesmo quando
-  // o texto antigo foi todo removido. Com mais de 6 novas, mostra as 5 primeiras
-  // e a ÚLTIMA (o fim do texto novo também é lido por quem confirma).
-  const addBudget = Math.min(added.length, PREVIEW_MAX_DIFF_LINES / 2);
-  const remShown = Math.min(removed.length, PREVIEW_MAX_DIFF_LINES - addBudget);
-  const addCap = Math.min(added.length, PREVIEW_MAX_DIFF_LINES - remShown);
-  for (const d of removed.slice(0, remShown)) out.push(`- ${cutLine(d.line)}`);
-  if (removed.length > remShown) out.push(`(+${removed.length - remShown} linhas removidas)`);
-  if (added.length <= addCap) {
-    for (const d of added) out.push(`+ ${cutLine(d.line)}`);
-  } else {
-    for (const d of added.slice(0, addCap - 1)) out.push(`+ ${cutLine(d.line)}`);
-    out.push(`(+${added.length - addCap} linhas adicionadas)`);
-    out.push(`+ ${cutLine(added[added.length - 1]!.line)}`);
+  for (const d of diff) out.push(`${d.type} ${d.line}`);
+  if (diff.length === 0) out.push("(só mudam espaços ou linhas em branco)");
+  else {
+    const same = textLines(b).length - diff.filter((d) => d.type === "-").length;
+    if (same > 0) out.push(same === 1 ? "(1 linha continua igual)" : `(${same} linhas continuam iguais)`);
   }
   return out;
 }
 
+/**
+ * Versão do cartão devolvida ao MODELO: sem as linhas do texto ("- "/"+ "), que
+ * ele já tem nos argumentos da própria chamada. Cabeçalho, efeito e avisos ficam.
+ */
+export function summarizeConfigPreview(preview: string): string {
+  const lines = preview.split("\n");
+  const kept = lines.filter((l) => !/^[-+] /.test(l));
+  return kept.length === lines.length ? preview : [...kept, "(texto completo no cartão)"].join("\n");
+}
+
 function scalarBlock(label: string | null, before: string, after: string): string[] {
-  return [...(label ? [label] : []), `Antes: ${before}`, `Depois: ${after}`];
+  return [...(label ? [label] : []), `Antes: ${oneLine(before, Infinity)}`, `Depois: ${oneLine(after, Infinity)}`];
 }
 
 const MODE_LABEL: Record<string, string> = {
@@ -199,19 +202,20 @@ function listDiff(before: string[], after: string[]): string[] {
   const added = after.filter((k) => !before.includes(k));
   const removed = before.filter((k) => !after.includes(k));
   const out: string[] = [];
-  if (added.length) out.push(`+ ${added.map(cutLine).join("; ")}`);
-  if (removed.length) out.push(`- ${removed.map(cutLine).join("; ")}`);
+  if (added.length) out.push(`+ ${added.map((k) => oneLine(k, Infinity)).join("; ")}`);
+  if (removed.length) out.push(`- ${removed.map((k) => oneLine(k, Infinity)).join("; ")}`);
   return out;
 }
 
 /**
- * Prévia PT-BR "Antes → Depois", sem markdown pesado (cabe no Telegram).
+ * Prévia PT-BR "Antes → Depois", sem markdown pesado. Pode passar de uma
+ * mensagem do Telegram: quem envia divide em partes.
  * `before`/`after` são snapshots dos campos que a tool toca; `attendant` (nome
  * do atendente) pode vir em qualquer um dos dois.
  */
 export function buildConfigPreview(tool: string, before: ConfigSnapshot, after: ConfigSnapshot): string {
   const who = (after.attendant ?? before.attendant) as string | undefined;
-  const head = (what: string) => (who ? `Atendente "${who}": ${what}` : what);
+  const head = (what: string) => (who ? `Atendente "${oneLine(who)}": ${what}` : what);
   const lines: string[] = [];
   switch (tool) {
     case "updateAttendantPersona": {
@@ -268,7 +272,7 @@ export function buildConfigPreview(tool: string, before: ConfigSnapshot, after: 
       const tb = (before.transcription ?? {}) as Record<string, unknown>;
       const ta = (after.transcription ?? {}) as Record<string, unknown>;
       for (const label of Object.keys(ta)) {
-        lines.push(...scalarBlock(`Transcrição de áudio — ${label}`, yesNo(tb[label]), yesNo(ta[label])));
+        lines.push(...scalarBlock(`Transcrição de áudio — ${oneLine(label)}`, yesNo(tb[label]), yesNo(ta[label])));
       }
       break;
     }

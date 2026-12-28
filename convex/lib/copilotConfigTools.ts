@@ -38,6 +38,7 @@ import {
   buildConfigPreview,
   formatSchedule,
   hashBefore,
+  summarizeConfigPreview,
   type ConfigSnapshot,
 } from "./copilotConfigPreview";
 import { createPendingAction } from "./pendingActionCreate";
@@ -656,8 +657,8 @@ export async function runConfigCopilotWriteTool(
   return {
     status: "confirmacao_necessaria",
     pendingActionId,
-    preview,
-    message: 'Confira o "Antes/Depois" e confirme no cartão para aplicar.',
+    preview: summarizeConfigPreview(preview),
+    message: "O usuário confere e confirma no cartão para aplicar.",
     ...(warnings.length ? { warnings } : {}),
   };
 }

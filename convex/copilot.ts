@@ -39,6 +39,7 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
+import { oneLine } from "./lib/pendingPreview";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -2146,7 +2147,7 @@ async function runWriteTool(
       if (!["running", "paused", "scheduled"].includes(campaign.status)) {
         return { error: `A campanha está em "${campaign.status}" e não pode ser cancelada` };
       }
-      const preview = `Cancelar a campanha «${campaign.name}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
+      const preview = `Cancelar a campanha «${oneLine(campaign.name)}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -2165,7 +2166,7 @@ async function runWriteTool(
       // real é confirmPendingAction, disparada por clique humano.
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
-      const preview = `Excluir permanentemente o lead "${lead.title}" (esta ação não pode ser desfeita)`;
+      const preview = `Excluir permanentemente o lead "${oneLine(lead.title)}" (esta ação não pode ser desfeita)`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,

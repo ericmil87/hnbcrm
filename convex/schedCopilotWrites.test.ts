@@ -273,6 +273,13 @@ describe("marcar (bookAppointment): duas fases", () => {
     const r = await write(s.admin, "bookAppointment", { contactId: evil, serviceName: "Sessão", startLocal: `${MON}T10:00` });
     expect(r.preview).not.toMatch(/[\n`<>]/);
   });
+
+  test("resultado ao modelo tem teto: observação de 4.000 caracteres não o faz crescer", async () => {
+    const { maria } = await base();
+    const r = await write(s.admin, "bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${MON}T10:00`, notes: "trazer exames ".repeat(286) });
+    expect(r.status).toBe("confirmacao_necessaria");
+    expect(JSON.stringify(r).length).toBeLessThan(900);
+  });
 });
 
 describe("remarcar, cancelar, aprovar, situação e desfazer", () => {

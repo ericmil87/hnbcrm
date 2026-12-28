@@ -208,9 +208,9 @@ describe("copilotConfigTools: proposta e confirmação", () => {
     expect(result.status).toBe("confirmacao_necessaria");
     expect(result.preview).toContain("Antes:");
     expect(result.preview).toContain("Depois:");
-    expect(result.preview).toContain("+ Você é a Sofia.");
     const list = await pendings(t);
     expect(list).toHaveLength(1);
+    expect(list[0]!.preview).toContain("+ Você é a Sofia.");
     expect(list[0]!.tool).toBe("updateAttendantPersona");
     expect(list[0]!.args.agentMemberId).toBe(s.attendantId);
     expect(typeof list[0]!.args.beforeHash).toBe("string");

@@ -408,6 +408,7 @@ import type * as lib_pdfEmbeddedJpeg from "../lib/pdfEmbeddedJpeg.js";
 import type * as lib_pdfExtract from "../lib/pdfExtract.js";
 import type * as lib_pdfRead from "../lib/pdfRead.js";
 import type * as lib_pendingActionCreate from "../lib/pendingActionCreate.js";
+import type * as lib_pendingPreview from "../lib/pendingPreview.js";
 import type * as lib_permissions from "../lib/permissions.js";
 import type * as lib_phone from "../lib/phone.js";
 import type * as lib_planChange from "../lib/planChange.js";
@@ -1083,6 +1084,7 @@ declare const fullApi: ApiFromModules<{
   "lib/pdfExtract": typeof lib_pdfExtract;
   "lib/pdfRead": typeof lib_pdfRead;
   "lib/pendingActionCreate": typeof lib_pendingActionCreate;
+  "lib/pendingPreview": typeof lib_pendingPreview;
   "lib/permissions": typeof lib_permissions;
   "lib/phone": typeof lib_phone;
   "lib/planChange": typeof lib_planChange;

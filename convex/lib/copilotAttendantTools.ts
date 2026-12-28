@@ -24,6 +24,7 @@ import { applyTaskCompletion, snoozeTaskCore } from "./taskOps";
 import { syncFollowUpForTask } from "./followUpOps";
 import { getLeadRef } from "./leadRef";
 import { otherHumanHolder } from "./conversationHolder";
+import { messageCard, oneLine } from "./pendingPreview";
 import { formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { safeTimezone } from "./promptDateTime";
@@ -377,7 +378,7 @@ async function proposal(
   scope: AttendantToolScope,
   tool: string,
   args: Record<string, unknown>,
-  preview: string,
+  card: ReturnType<typeof messageCard>,
 ): Promise<Record<string, unknown>> {
   const now = Date.now();
   const pendingActionId = await createPendingAction(ctx, {
@@ -387,14 +388,14 @@ async function proposal(
     tool,
     // `via` travels with the proposal so the confirmation audits the same origin.
     args: { ...args, ...(scope.via === "telegram_auto" ? { via: "telegram_auto" } : {}) },
-    preview,
+    preview: card.preview,
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
   });
-  return { status: "confirmacao_necessaria", pendingActionId, preview };
+  return { status: "confirmacao_necessaria", pendingActionId, preview: card.summary };
 }
 
-const leadLabel = (lead: Doc<"leads"> | null) => lead?.title ?? "o contato";
+const leadLabel = (lead: Doc<"leads"> | null) => oneLine(lead?.title ?? "") || "o contato";
 
 export async function runAttendantCopilotWriteTool(
   ctx: MutationCtx,
@@ -463,7 +464,7 @@ export async function runAttendantCopilotWriteTool(
       scope,
       "sendCustomerReply",
       { conversationId: conversation._id, text },
-      `Enviar para ${leadLabel(lead)} (${conversation.channel}): "${cut(text, 500)}"`,
+      messageCard([`Enviar para ${leadLabel(lead)} (${conversation.channel})`], text),
     );
   }
 
@@ -485,7 +486,13 @@ export async function runAttendantCopilotWriteTool(
       scope,
       "instructAttendant",
       { conversationId: conversation._id, instruction, ackHolderId: holder.member._id },
-      `Instruir a IA na conversa com ${leadLabel(lead)}: "${cut(instruction, 500)}" (${await holderNotice(ctx, scope.organizationId, holder)} Instruir devolve a conversa à IA.)`,
+      messageCard(
+        [
+          `Instruir a IA na conversa com ${leadLabel(lead)}`,
+          `${await holderNotice(ctx, scope.organizationId, holder)} Instruir devolve a conversa à IA.`,
+        ],
+        instruction,
+      ),
     );
   }
   // P8 amended (0.77.2): an attendant in autopilot sends the instructed reply straight to the
@@ -498,7 +505,13 @@ export async function runAttendantCopilotWriteTool(
       scope,
       "instructAttendant",
       { conversationId: conversation._id, instruction },
-      `Instruir a IA na conversa com ${leadLabel(lead)}: "${cut(instruction, 500)}" (o Atendente está em autopilot: a resposta sai direto ao cliente)`,
+      messageCard(
+        [
+          `Instruir a IA na conversa com ${leadLabel(lead)}`,
+          "O Atendente está em autopilot: a resposta sai direto ao cliente.",
+        ],
+        instruction,
+      ),
     );
   }
   const before = await conversationBefore(ctx, conversation, lead);
@@ -520,7 +533,7 @@ export async function runAttendantCopilotWriteTool(
 async function holderNotice(ctx: { db: Db }, organizationId: Id<"organizations">, holder: { member: Doc<"teamMembers">; at?: number }) {
   const org = await ctx.db.get(organizationId);
   const tz = safeTimezone(org?.settings.timezone);
-  return `${holder.member.name} assumiu esta conversa${holder.at ? ` às ${formatTime(holder.at, tz)}` : ""}.`;
+  return `${oneLine(holder.member.name)} assumiu esta conversa${holder.at ? ` às ${formatTime(holder.at, tz)}` : ""}.`;
 }
 
 /** Pending handoff → reject with instruction (back to the AI); otherwise `returnToAiCore`. */
