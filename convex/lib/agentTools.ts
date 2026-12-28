@@ -1133,12 +1133,12 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "activateGroupPost",
     description:
-      "PROPÕE ativar uma publicação programada. Não ativa agora: gera uma confirmação que o usuário precisa aprovar (a partir da ativação o CRM escreve sozinho no grupo).",
+      "PROPÕE ativar uma publicação programada. Não ativa agora: gera uma confirmação que o usuário precisa aprovar (a partir da ativação o CRM escreve sozinho no grupo). Uma ativação ou publicação em grupo por pedido.",
     parameters: schema({ groupPostId: { type: "string" } }, ["groupPostId"]),
     permission: { category: "campaigns", level: "full" },
     audience: "copilot",
     effect: "destructive",
-    resultFields: ["status", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "pendingActionId", "preview"],
   },
   {
     name: "sendGroupMessage",

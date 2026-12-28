@@ -6,10 +6,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Para muita gente, o Copiloto usa campanha
 
-- **Até 3 clientes por pedido.** Em cada pedido, o Copiloto prepara mensagem ou aciona o Atendente IA para no máximo 3 clientes diferentes, e publica em um grupo só. Para mais gente, ele monta um rascunho de campanha com os contatos e indica a tela de Campanhas, onde você revisa e lança com as proteções de sempre.
-- **Aviso de quem pediu para não receber.** Antes de propor mensagem a um contato que pediu para não receber, e que não voltou a escrever, o Copiloto avisa e pergunta. Se você quiser enviar mesmo assim, o cartão repete o aviso e o envio fica registrado na auditoria.
-- **O cartão diz quem vai ler.** Na mensagem para grupo, "184 pessoas vão ler". Na publicação programada, os grupos, os horários e o texto inteiro que será publicado; se a publicação mudar depois do cartão, é preciso pedir de novo.
+- **Até 3 clientes por pedido.** Em cada pedido, o Copiloto prepara mensagem ou aciona o Atendente IA para no máximo 3 clientes diferentes, e propõe uma única publicação em grupo ou ativação de publicação programada. Para mais gente, ele monta um rascunho de campanha com os contatos e indica a tela de Campanhas, onde você revisa e lança com as proteções de sempre.
+- **Aviso de quem pediu para não receber.** Antes de propor mensagem a um contato que pediu para não receber, e que não voltou a escrever, o Copiloto avisa e pergunta. Se você quiser enviar mesmo assim, o cartão repete o aviso e o envio fica registrado na auditoria. Vale também quando ele aciona o Atendente IA: sem cartão para você confirmar, a ação é recusada.
+- **O cartão diz o alcance.** Na mensagem para grupo, "184 pessoas no grupo". Na publicação programada, os grupos, os horários, o período e o texto inteiro que será publicado, com aviso quando ele tem variáveis; se a publicação mudar depois do cartão, é preciso pedir de novo.
 - **Modo automático do Telegram só fala com o cliente do evento.** Ele nunca cria campanha, publica em grupo nem escreve a outro cliente por conta própria.
+- **Resposta a cliente não vai mais para um grupo.** Com um grupo em foco no Telegram, "responda ao cliente" podia virar uma mensagem para o grupo inteiro. Agora o Copiloto recusa e usa a publicação em grupo.
 
 ### O Copiloto confere as datas
 

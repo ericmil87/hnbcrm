@@ -32,6 +32,8 @@ import { withMessageSearch } from "./messageSearch";
 import { createPendingAction } from "./pendingActionCreate";
 import { messageCard, oneLine } from "./pendingPreview";
 import { groupReachLimit, readersLabel } from "./copilotReach";
+import { dateTimeLabel } from "./copilotProposalState";
+import { safeTimezone } from "./promptDateTime";
 
 const GROUP_LIST_CAP = 50;
 const MEMBERS_IN_TOOL = 50;
@@ -389,6 +391,8 @@ export async function runGroupWriteTool(
       if (!post) return { error: "Publicação não encontrada" };
       if (post.status === "active") return { error: "A publicação já está ativa" };
       if (post.status === "ended") return { error: "Publicação encerrada — duplique para reativar" };
+      const limit = await groupReachLimit(ctx, scope, "activateGroupPost");
+      if (limit) return limit;
       const card = await activationCard(ctx, post);
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
@@ -414,7 +418,7 @@ export async function runGroupWriteTool(
       const text = typeof toolArgs.text === "string" ? toolArgs.text.trim() : "";
       if (!text) return { error: "text é obrigatório" };
       if (text.length > 4000) return { error: "Mensagem longa demais (máx. 4000 caracteres)" };
-      const limit = await groupReachLimit(ctx, scope);
+      const limit = await groupReachLimit(ctx, scope, "sendGroupMessage");
       if (limit) return limit;
       const card = messageCard(
         [`Publicar no grupo «${oneLine(group.subject) || "sem nome"}»: ${readersLabel(activeMemberCountOf(group))}`],
@@ -470,6 +474,16 @@ export async function runGroupWriteTool(
   }
 }
 
+/** Texto com variável (`{{grupo}}`) ou variação (`{a|b}`): o que sai no grupo não é o texto literal (`campaignRender.ts`). */
+const TEMPLATE_RE = /\{\{[^{}]+\}\}|\{[^{}]*\|[^{}]*\}/;
+
+function periodLine({ startAt, endAt, timezone }: Doc<"groupPosts">["schedule"]): string[] {
+  const label = (at: number) => dateTimeLabel(at, safeTimezone(timezone));
+  if (startAt !== undefined && endAt !== undefined) return [`De ${label(startAt)} até ${label(endAt)}.`];
+  if (startAt !== undefined) return [`A partir de ${label(startAt)}.`];
+  return endAt !== undefined ? [`Até ${label(endAt)}.`] : [];
+}
+
 /** Cartão da ativação: agenda, grupos com o alcance de cada um e o texto inteiro que será publicado. */
 async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
   const groups: string[] = [];
@@ -481,6 +495,7 @@ async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
   }
   const header = [
     `Ativar a publicação «${oneLine(post.name) || "sem nome"}»: ${describeSchedule(scheduleOf(post))}`,
+    ...periodLine(post.schedule),
     `Grupos: ${groups.join(", ")}`,
     "A partir daí o CRM publica sozinho nesses horários.",
   ];
@@ -494,10 +509,13 @@ async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
   const texts = (library?.items ?? []).map((item) =>
     [item.text, ...(item.attachmentFileIds?.length ? ["(com anexo)"] : [])].filter(Boolean).join("\n")
   );
+  if (texts.some((text) => TEMPLATE_RE.test(text))) header.push("O texto abaixo é o modelo: cada grupo recebe uma versão.");
   if (texts.length === 1) return messageCard(header, texts[0]!);
   header.push(
     `São ${texts.length} mensagens, uma por horário, ${library?.order === "random" ? "em ordem sorteada" : "na ordem abaixo"}.`
   );
+  const next = library?.order === "sequential" ? (library.cursor ?? 0) % texts.length : 0;
+  if (next > 0) header.push(`Continua da mensagem ${next + 1}.`);
   return messageCard(header, texts.map((text, i) => `Mensagem ${i + 1} de ${texts.length}:\n${text}`).join("\n\n"));
 }
 

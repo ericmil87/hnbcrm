@@ -17,6 +17,8 @@ import { getLeadRef } from "./leadRef";
 
 export const MAX_CUSTOMERS_PER_TURN = 3;
 export const REACH_LIMIT_STATUS = "limite_por_pedido";
+const CAMPAIGN_FALLBACK =
+  "Se a pessoa não tiver permissão de campanhas ou o cliente não tiver WhatsApp, diga isso a ela em vez de tentar.";
 
 /** Fazem a equipe ou a IA escrever a um cliente: somam no mesmo teto. */
 const CUSTOMER_TOOLS = ["sendCustomerReply", "instructAttendant", "regenerateAiReply"] as const;
@@ -88,19 +90,27 @@ export async function customerReachLimit(ctx: MutationCtx, scope: TurnScope, con
     message:
       `Nada foi criado para este cliente: um pedido fala com até ${MAX_CUSTOMERS_PER_TURN} clientes diferentes, e o que já foi proposto ou feito neste pedido continua valendo. ` +
       "Para vários destinatários, crie um rascunho de campanha (createCampaignDraft, público manual com os telefones dos leads ou segment), sem repetir quem já foi atendido neste pedido, " +
-      "e diga à pessoa para revisar e lançar na tela de Campanhas. Não é uma falha: explique o caminho em uma frase.",
+      `e diga à pessoa para revisar e lançar na tela de Campanhas. ${CAMPAIGN_FALLBACK} Não é uma falha: explique o caminho em uma frase.`,
   };
 }
 
-/** Uma publicação em grupo por pedido, seja qual for o grupo. */
-export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope) {
-  if ((await proposalsThisTurn(ctx, scope, ["sendGroupMessage"])).length === 0) return null;
+/** Uma publicação OU uma ativação de publicação programada por pedido, seja qual for o grupo. */
+export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope, tool: "sendGroupMessage" | "activateGroupPost") {
+  if ((await proposalsThisTurn(ctx, scope, ["sendGroupMessage", "activateGroupPost"])).length === 0) return null;
+  if (tool === "activateGroupPost") {
+    return {
+      status: REACH_LIMIT_STATUS,
+      message:
+        "Esta publicação não foi proposta para ativação: cada pedido aceita uma ativação ou uma publicação em grupo, e a que já foi proposta continua valendo. " +
+        "As outras a pessoa ativa na tela de Grupos ou pede em seguida, em outra mensagem. Não é uma falha: explique em uma frase.",
+    };
+  }
   return {
     status: REACH_LIMIT_STATUS,
     message:
-      "Nada foi criado para este grupo: cada pedido aceita uma publicação em grupo, e a que já foi proposta continua valendo. " +
+      "Nada foi criado para este grupo: cada pedido aceita uma publicação ou ativação em grupo, e a que já foi proposta continua valendo. " +
       "Para vários grupos, crie um rascunho de campanha (createCampaignDraft, público groups com groupNames), sem repetir o grupo já proposto, " +
-      "e diga à pessoa para revisar e lançar na tela de Campanhas. Não é uma falha: explique o caminho em uma frase.",
+      `e diga à pessoa para revisar e lançar na tela de Campanhas. ${CAMPAIGN_FALLBACK} Não é uma falha: explique o caminho em uma frase.`,
   };
 }
 
@@ -119,8 +129,8 @@ export async function outsideAutoEvent(
   };
 }
 
-/** "184 pessoas vão ler". Sala ainda sem a lista de participantes conta 0: não afirmar que ninguém vai ler. */
+/** "184 pessoas no grupo" (o contador pode incluir o nosso número). Sala ainda sem a lista de participantes conta 0. */
 export function readersLabel(members: number): string {
-  if (members <= 0) return "não sei quantas pessoas vão ler";
-  return members === 1 ? "1 pessoa vai ler" : `${members} pessoas vão ler`;
+  if (members <= 0) return "total de pessoas desconhecido";
+  return members === 1 ? "1 pessoa no grupo" : `${members} pessoas no grupo`;
 }

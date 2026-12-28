@@ -43,6 +43,7 @@ import { buildSystemPrompt, resolveCopilotRoutes, runCopilotTurn, type CopilotSe
 import type { CardKeyboard } from "./lib/telegramNotifications";
 import type { AgentToolSpec } from "./lib/agentTools";
 import { orgAiActive } from "./lib/agentSecurity";
+import { replyBlockedByOptOut } from "./lib/restSendGuard";
 import { MAX_IMAGE_BYTES } from "./vision";
 import { wrapUntrusted, wrapUntrustedJson } from "./lib/promptEnvelope";
 import { safeTimezone } from "./lib/promptDateTime";
@@ -63,7 +64,7 @@ import {
 } from "./lib/telegramAssistant";
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { messageCard, oneLine } from "./lib/pendingPreview";
-import { attendantModeFor } from "./lib/copilotAttendantTools";
+import { attendantModeFor, OPT_OUT_WARNING } from "./lib/copilotAttendantTools";
 import { getLeadRef } from "./lib/leadRef";
 
 /** ≥ 1 s between `sendMessageDraft` calls (D10; editing faster gets 429). */
@@ -996,8 +997,13 @@ const SUGGESTION_EFFECT: Record<Suggestion["tool"], string> = {
 async function suggestionPreview(
   ctx: MutationCtx,
   s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; tool: Suggestion["tool"]; args: Record<string, string>; preview: string },
+  optedOut: boolean,
 ): Promise<string> {
-  const header = [oneLine(s.preview, 300) || "Sugestão da assistente", SUGGESTION_EFFECT[s.tool]];
+  const header = [
+    oneLine(s.preview, 300) || "Sugestão da assistente",
+    SUGGESTION_EFFECT[s.tool],
+    ...(optedOut ? [OPT_OUT_WARNING] : []),
+  ];
   const text = s.tool === "instructAttendant" ? s.args.instruction : s.tool === "regenerateAiReply" ? s.args.reason : undefined;
   if (s.tool === "instructAttendant") {
     const conversation = await ctx.db.get(s.conversationId);
@@ -1027,13 +1033,16 @@ export const internalCreateSuggestion = internalMutation({
   returns: v.id("pendingActions"),
   handler: async (ctx, args) => {
     const now = Date.now();
+    // Opt-out: the card carries the warning, so the tap is the person's ack (re-checked on confirm).
+    const conversation = args.tool === "acceptHandoff" ? null : await ctx.db.get(args.conversationId);
+    const optedOut = conversation !== null && (await replyBlockedByOptOut(ctx, conversation));
     return await createPendingAction(ctx, {
       organizationId: args.organizationId,
       requestedBy: args.memberId,
       ...(args.threadId ? { threadId: args.threadId } : {}),
       tool: args.tool,
-      args: { ...args.args, conversationId: args.conversationId },
-      preview: await suggestionPreview(ctx, args),
+      args: { ...args.args, conversationId: args.conversationId, ...(optedOut ? { optOutAck: true } : {}) },
+      preview: await suggestionPreview(ctx, args, optedOut),
       expiresAt: now + SUGGESTION_TTL_MS,
       createdAt: now,
     });
