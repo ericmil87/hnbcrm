@@ -15,7 +15,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_archive_conversation",
-    "Archive a conversation (it leaves the active inbox; a new customer message brings it back) or unarchive it with archived=false. Nothing is sent to the customer. Returns { success, archived, changed }. Requires inbox:reply.",
+    "Archive a conversation (it leaves the active inbox; a new customer message brings it back) or unarchive it with archived=false. Nothing is sent to the customer. An agent key cannot archive or unarchive a conversation a person took over, nor unarchive one while a handoff waits for a person: HTTP 409 code human_owns_conversation (follow nextStep). Returns { success, archived, changed }. Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID"),
       archived: z.boolean().optional().describe("true (default) = archive; false = unarchive"),
@@ -26,7 +26,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_assume_conversation",
-    "Take a conversation. With a HUMAN member's key it is the app's \"Assume\": the built-in AI attendant is paused on it and the lead is assigned to that person (mode \"assumed\"). With an agent key (AI member, or a person's key created to act as an agent) it makes the agent the conversation's assignee (mode \"assigned\", needs the departments module) WITHOUT pausing the built-in attendant — to stop it from answering too, call crm_pause_conversation_ai; to hand the customer to a person use crm_request_handoff. An agent key NEVER takes a conversation from a person: HTTP 409 code human_owns_conversation (with ownerMemberId and nextStep) when another person is the conversation's assignee, or the lead is with a person and the AI is paused — leave an internal note or ask for a handoff instead. Requires inbox:reply.",
+    "Take a conversation. With a HUMAN member's key it is the app's \"Assume\": the built-in AI attendant is paused on it and the lead is assigned to that person (mode \"assumed\"). With an agent key (AI member, or a person's key created to act as an agent) it makes the agent the conversation's assignee (mode \"assigned\", needs the departments module) WITHOUT pausing the built-in attendant — to stop it from answering too, call crm_pause_conversation_ai; to hand the customer to a person use crm_request_handoff (tell the customer BEFORE it: while the handoff waits for a person, your messages to the customer are refused; internal notes still work). An agent key NEVER takes a conversation from a person: HTTP 409 code human_owns_conversation (with ownerMemberId and nextStep) when another person is the conversation's assignee, or the lead is with a person and the AI is paused — leave an internal note or ask for a handoff instead. Requires inbox:reply.",
     { conversationId: z.string().describe("Conversation ID") },
     { title: "Take over conversation", readOnlyHint: false, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.post("/api/v1/conversations/assume", args))

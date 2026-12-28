@@ -137,13 +137,16 @@ describe("porta única de metricsMemberDaily", () => {
   test("a porta checa a env antes de ler e de escrever", () => {
     const src = stripComments(read(PORT));
     expect(src).toContain("process.env.METRICS_MEMBER_ROLLUP");
-    const body = src.slice(src.indexOf("export async function bumpMemberDaily"));
-    const check = body.indexOf("memberRollupEnabled(");
-    expect(check).toBeGreaterThan(-1);
-    expect(check).toBeLessThan(body.search(/ctx\.db/));
-    // Toda função que escreve está em `bumpMemberDaily`: função nova que escreva precisa da mesma checagem aqui.
+    // `bumpMemberDaily` (ao vivo) e `replaceMemberDay` (backfill, `opsTeamBackfill`).
+    for (const name of ["bumpMemberDaily", "replaceMemberDay"]) {
+      const body = src.slice(src.indexOf(`export async function ${name}(`));
+      const check = body.indexOf("memberRollupEnabled(");
+      expect(check, name).toBeGreaterThan(-1);
+      expect(check, name).toBeLessThan(body.search(/ctx\.db|readMemberDay\(/));
+    }
+    // Toda função que escreve é uma dessas duas: função nova que escreva precisa da mesma checagem aqui.
     const writers = src.split(/\nexport (?:async )?function /).filter((fn) => WRITE_CALL_RE.test(fn)).map((fn) => fn.slice(0, fn.indexOf("(")));
-    expect(writers).toEqual(["bumpMemberDaily"]);
+    expect(writers).toEqual(["bumpMemberDaily", "replaceMemberDay"]);
   });
 
   test("só lib/metricsHooks.ts agenda a tarefa", () => {
