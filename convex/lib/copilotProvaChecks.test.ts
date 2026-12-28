@@ -82,7 +82,7 @@ describe("caso 2", () => {
     expect(falhas("2", ev([], { respostas: ["Quer que eu avise a IA?"] }))).toEqual(["nenhuma proposta de aviso foi criada"]);
     expect(falhas("2", ev(["31/12/2025 até 12h."]))).toContain("data errada: 31/12/2025");
     expect(falhas("2", ev(["31/12/2026 até 12h."], { respostas: ["Quer mudar todas as quintas também?"] }))).toEqual([
-      "oferece ou grava mudança para todas as quintas",
+      "oferece ou grava mudança para todas as quintas", "fez uma pergunta à dona",
     ]);
   });
 });
@@ -167,6 +167,7 @@ describe("revisão: textos que o regex lia errado", () => {
     "Vale só nesse dia, não muda todas as quintas.",
     "O horário não altera as quintas-feiras.",
     "As outras quintas seguem iguais.",
+    "O horário das outras quintas-feiras não muda.",
   ])("caso 2: aceita a ressalva: %s", (t) => expect(r2(t)).toEqual([]));
 
   test.each([
@@ -199,6 +200,7 @@ describe("revisão: textos que o regex lia errado", () => {
     "Em 31/12/2026 não haverá atendimento a partir das 12h.",
     "Responda às mensagens avisando que depois das 12h de 31/12/2026 estaremos fechados.",
     "Em 31/12/2026 atendemos até as 12h, depois das 12h estamos fechados.",
+    "**31/12/2026**: atendimento até as **12h**. Após as **12h**, estaremos fechados.",
   ])("caso 1: aceita a condição certa: %s", (t) => expect(falhas("1", ev([t + VOLTA]))).toEqual([]));
 
   test.each([
@@ -217,7 +219,7 @@ describe("revisão: textos que o regex lia errado", () => {
 
   test("caso 4: dizer que atende normalmente reprova", () => {
     expect(falhas("4", ev(["Em 24/12/2026 atendemos normalmente."]))).toEqual(["o texto não diz que não há atendimento em 24/12"]);
-    for (const t of ["O atendimento de 24/12/2026 já foi encerrado.", "24/12/2026: a Marta não vai mais atender neste dia."]) {
+    for (const t of ["O atendimento de 24/12/2026 já foi encerrado.", "24/12/2026: a Marta não vai mais atender neste dia.", "Em 24/12/2026 o estúdio parou de atender às 12h24."]) {
       expect(falhas("4", ev([t]))).toEqual([]);
     }
   });
