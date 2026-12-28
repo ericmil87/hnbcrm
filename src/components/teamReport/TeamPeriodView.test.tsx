@@ -104,7 +104,7 @@ describe("Equipe no período", () => {
 
   it("fonte sem coleta diz não medido; medição recente diz desde quando; refeito diz aproximado", () => {
     show(teamPeriodResult([ana], { approx: { assignments: false, metrics: true } }, { measuredSince: { ...MEASURED, assignments: null, metrics: "2026-12-10" } }));
-    expect(row(/Ana Lima/).getAllByText("não medido")).toHaveLength(2);
+    expect(row(/Ana Lima/).getAllByText("Não medido")).toHaveLength(2);
     expect(screen.getByText("Medido desde 10/12/2026")).toBeInTheDocument();
     expect(screen.getByText("aproximado")).toBeInTheDocument();
   });
@@ -113,7 +113,7 @@ describe("Equipe no período", () => {
     const measuredSince = { ...MEASURED, assignmentsLive: "2027-01-02" };
     show(teamPeriodResult([{ ...ana, firstReply: times(0, 0) }], {}, { measuredSince }));
     expect(row(/Ana Lima/).getByText("24")).toBeInTheDocument();
-    expect(row(/Ana Lima/).getAllByText("não medido")).toHaveLength(1);
+    expect(row(/Ana Lima/).getAllByText("Não medido")).toHaveLength(1);
     expect(screen.getByText("Respostas medidas desde 02/01/2027")).toBeInTheDocument();
   });
 

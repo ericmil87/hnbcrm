@@ -142,9 +142,9 @@ describe("regras de número", () => {
 describe("período antes da medição", () => {
   it("não medido em todos os blocos da fonte, nunca zero", () => {
     show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: "2027-01-02", metrics: "2027-01-02" } }));
-    expect(card("Leads recebidos").getByText("Não medido nestas datas.")).toBeInTheDocument();
+    expect(card("Leads recebidos").getByText("Não medido nestas datas")).toBeInTheDocument();
     expect(card("Leads recebidos").getByText("Medido desde 02/01/2027")).toBeInTheDocument();
-    expect(card("Resultado do período").getAllByText("não medido")).toHaveLength(2);
+    expect(card("Resultado do período").getAllByText("Não medido")).toHaveLength(2);
   });
 });
 
@@ -159,10 +159,10 @@ describe("histórico refeito: recebidos sim, respostas não", () => {
     expect(received.getByText("24")).toBeInTheDocument();
     for (const title of REPLY_ROWS) {
       const item = received.getByText(title).closest("li")!;
-      expect(item).toHaveTextContent("não medido");
+      expect(item).toHaveTextContent("Não medido");
       expect(item).not.toHaveTextContent("0");
     }
-    expect(card("Quanto tempo leva").getByText(live ? "Não medido nestas datas." : "Ainda não medido nesta conta.")).toBeInTheDocument();
+    expect(card("Quanto tempo leva").getByText(live ? "Não medido nestas datas" : "Não medido")).toBeInTheDocument();
     expect(received.queryAllByText("Respostas medidas desde 02/01/2027")).toHaveLength(live ? 1 : 0);
   });
 
@@ -177,7 +177,7 @@ describe("histórico refeito: recebidos sim, respostas não", () => {
 
   it("a planilha segue a mesma regra", () => {
     const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(silent, {}, since("2027-01-02")), median: null, labels }), "pt-BR").split("\r\n");
-    for (const title of [...REPLY_ROWS, '"Até a primeira resposta, mediana (min)"', '"Até a primeira resposta, média (min)"']) expect(lines).toContain(`${title};não medido`);
+    for (const title of [...REPLY_ROWS, '"Até a primeira resposta, mediana (min)"', '"Até a primeira resposta, média (min)"']) expect(lines).toContain(`${title};Não medido`);
     expect(lines).toContain("Recebidos;24");
     expect(lines).toContain("Respostas medidas desde 02/01/2027");
   });
@@ -191,10 +191,10 @@ describe("semana inteira antes da medição", () => {
   );
   it("não medido na tela e na planilha", () => {
     show(result);
-    expect(screen.getByText("01/12: não medido")).toBeInTheDocument();
+    expect(screen.getByText("01/12: Não medido")).toBeInTheDocument();
     expect(screen.getByText("07/12: 15")).toBeInTheDocument();
     const lines = toCsv(memberPeriodRows({ result, median: null, labels }), "pt-BR").split("\r\n");
-    expect(lines).toContain("01/12/2026 a 06/12/2026;não medido");
+    expect(lines).toContain("01/12/2026 a 06/12/2026;Não medido");
     expect(lines).toContain("07/12/2026 a 13/12/2026;15");
   });
 });
@@ -354,5 +354,17 @@ describe("planilha do período", () => {
   it("mediana cortada tem o aviso no arquivo", () => {
     const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(ana), median: null, medianTruncated: true, labels }), "pt-BR");
     expect(lines).toContain("Não foi possível comparar com a equipe agora.");
+  });
+});
+
+describe("módulo Relatórios desligado", () => {
+  const note = "Este mês e datas à escolha fazem parte do módulo Relatórios.";
+  it("só quem pode ligar vê onde se liga", () => {
+    const { unmount } = show(memberPeriodResult(ana), { freeOnly: true });
+    expect(screen.getByText(note, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ligar o módulo em Configurações" })).not.toBeInTheDocument();
+    unmount();
+    show(memberPeriodResult(ana), { freeOnly: true, enableReportsHref: "/app/configuracoes?secao=central" });
+    expect(screen.getByRole("link", { name: "Ligar o módulo em Configurações" })).toHaveAttribute("href", "/app/configuracoes?secao=central");
   });
 });

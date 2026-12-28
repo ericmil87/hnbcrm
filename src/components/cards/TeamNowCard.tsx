@@ -1,5 +1,5 @@
 import { Fragment, useState, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, useLocation } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { ChevronRight, History, Smartphone, Sparkles, UserX, type LucideIcon } from "lucide-react";
@@ -13,12 +13,13 @@ import { WaitedText } from "@/components/teamReport/WaitedText";
 import { SnapshotStamp } from "@/components/teamReport/SnapshotStamp";
 import { isForbidden, isRefusal } from "@/components/teamReport/useSnapshotNow";
 import { Avatar } from "@/components/ui/Avatar";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClassName } from "@/components/ui/Button";
 import { StageBar, WaitRuler } from "@/components/ui/charts";
 import { useElementWidth } from "@/components/ui/charts/useElementWidth";
 import { usePermissions } from "@/hooks/usePermissions";
 import { convexErrorOr } from "@/lib/errors";
 import { formatCount, formatMoneyShort } from "@/lib/format";
+import { notMeasured } from "@/lib/notMeasured";
 import { TAB_ROUTES } from "@/lib/routes";
 import {
   firstFilledBucket,
@@ -26,12 +27,13 @@ import {
   groupTeamRows,
   listLinkState,
   rowMatchesList,
+  TEAM_VIEW_PARAM,
   type ListBucket,
   type SnapshotRow,
   type TeamMedian,
   type TeamSnapshot,
 } from "@/lib/teamSnapshotView";
-import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
+import { memberListPath, memberSheetPath, teamNumbersPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { cardCopy } from "./cardCopy";
 import { useCardData, useCardQuery } from "./CardDataProvider";
@@ -48,6 +50,7 @@ export function TeamNowCard({ organizationId, size, labels }: CardProps) {
   const { now, isRefreshing, refresh } = useCardData();
   const { data, status, error, retry } = useCardQuery(api.team.getTeamSnapshot, { organizationId, now });
   const { can } = usePermissions(organizationId);
+  const { pathname } = useLocation();
   // Com uma pessoa só não há equipe para mostrar.
   if (data && data.activePeople < 2) return null;
   return (
@@ -61,6 +64,8 @@ export function TeamNowCard({ organizationId, size, labels }: CardProps) {
       onRefresh={refresh}
       onRetry={retry}
       numbersHref={can("settings", "view") ? `${TAB_ROUTES.settings}?secao=channels` : undefined}
+      // Na própria tela dos números a aba "No período" já está à vista.
+      periodHref={pathname === teamNumbersPath ? undefined : `${teamNumbersPath}?${TEAM_VIEW_PARAM}=periodo`}
     />
   );
 }
@@ -77,12 +82,14 @@ export interface TeamNowViewProps {
   onRetry: () => void;
   /** Onde se definem os donos dos números; ausente = quem olha não pode abrir. */
   numbersHref?: string;
+  /** A tabela da equipe no período; ausente = já se está lá. */
+  periodHref?: string;
   /** Fixa o formato (testes); ausente = pela largura. */
   layout?: "table" | "list";
 }
 
 export function TeamNowView(props: TeamNowViewProps) {
-  const { snapshot, status, labels, size, isRefreshing, onRefresh, onRetry, numbersHref } = props;
+  const { snapshot, status, labels, size, isRefreshing, onRefresh, onRetry, numbersHref, periodHref } = props;
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [showAll, setShowAll] = useState(false);
   const layout = props.layout ?? (size === "G" && width >= TABLE_MIN_WIDTH ? "table" : "list");
@@ -108,6 +115,7 @@ export function TeamNowView(props: TeamNowViewProps) {
             showAll={showAll}
             onToggleAll={() => setShowAll((all) => !all)}
             numbersHref={numbersHref}
+            periodHref={periodHref}
             stamp={<SnapshotStamp takenAt={snapshot.now} isRefreshing={isRefreshing} onRefresh={onRefresh} />}
           />
         )}
@@ -123,10 +131,11 @@ interface BodyProps {
   showAll: boolean;
   onToggleAll: () => void;
   numbersHref?: string;
+  periodHref?: string;
   stamp: ReactNode;
 }
 
-function TeamNowBody({ snapshot, labels, layout, showAll, onToggleAll, numbersHref, stamp }: BodyProps) {
+function TeamNowBody({ snapshot, labels, layout, showAll, onToggleAll, numbersHref, periodHref, stamp }: BodyProps) {
   const { people, unowned, ai } = groupTeamRows(snapshot.rows);
   const shown = showAll ? people : people.slice(0, VISIBLE_PEOPLE);
   const groups: RowGroup[] = [
@@ -135,7 +144,6 @@ function TeamNowBody({ snapshot, labels, layout, showAll, onToggleAll, numbersHr
     { key: "ai", title: null, rows: ai },
   ].filter((g) => g.rows.length > 0);
   const total = formatCount(people.length);
-  const members = labels.member.many;
   const notes = [
     ...(snapshot.waitingMeasured ? [t`O tempo de espera é corrido: conta noite e fim de semana.`] : []),
     ...truncationNotes(snapshot.truncated, labels, snapshot.totals.open),
@@ -152,13 +160,15 @@ function TeamNowBody({ snapshot, labels, layout, showAll, onToggleAll, numbersHr
       {people.length > VISIBLE_PEOPLE && (
         <div className="mt-2 flex justify-center">
           <Button variant="ghost" className="min-h-11" aria-expanded={showAll} onClick={onToggleAll}>
-            {showAll
-              ? t`Mostrar menos`
-              : phraseByGender(labels.member, {
-                  m: t`Mostrar todos os ${total} ${members}`,
-                  f: t`Mostrar todas as ${total} ${members}`,
-                })}
+            {showAll ? t`Mostrar menos` : t`Ver a equipe toda (${total})`}
           </Button>
+        </div>
+      )}
+      {periodHref && (
+        <div className="mt-2 flex justify-center">
+          <Link to={periodHref} className={buttonClassName("secondary", "md", "min-h-11")}>
+            <Trans>Ver no período</Trans>
+          </Link>
         </div>
       )}
       <div className="mt-3 space-y-1 text-xs text-text-muted">
@@ -250,7 +260,7 @@ function RulerLink({ row, name, snapshot }: { row: SnapshotRow; name: string; sn
       </span>
       <WaitRuler className="flex-1" waitsMs={since.map((s) => now - s)} />
       {/* Largura fixa: as réguas ficam alinhadas entre as linhas. */}
-      <WaitedText since={row.waiting.longestSince} now={now} className="w-24 shrink-0" />
+      <WaitedText since={row.waiting.longestSince} now={now} className="w-28 shrink-0 whitespace-nowrap" />
     </>
   );
   const box = "flex min-h-11 items-center gap-2 text-sm text-text-primary";
@@ -268,7 +278,7 @@ function RulerLink({ row, name, snapshot }: { row: SnapshotRow; name: string; sn
 function NotMeasured() {
   return (
     <span className="text-xs text-text-muted">
-      <Trans>não medido</Trans>
+      {notMeasured()}
     </span>
   );
 }
@@ -539,7 +549,7 @@ function RulerScale({ wide = false }: { wide?: boolean }) {
         <span className="absolute left-1/2 -translate-x-1/2 whitespace-nowrap">{t`30 min`}</span>
         <span className="absolute left-3/4 -translate-x-1/2 whitespace-nowrap">{t`2 h`}</span>
       </span>
-      <span className="w-24 shrink-0" />
+      <span className="w-28 shrink-0" />
     </span>
   );
 }

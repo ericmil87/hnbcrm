@@ -41,6 +41,7 @@ import {
   type SpecialListKey,
   type TaskItem,
 } from "@/lib/teamSnapshotView";
+import { notMeasuredInDates } from "@/lib/notMeasured";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { bucketDefinition, bucketTitle, hiddenText, listCutText, memberBucketTitle, snapshotSinceText, specialKeyLabel } from "./copy";
 import { leadListRows, taskListRows } from "./csvRows";
@@ -180,7 +181,7 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
     if (range) {
       if (!measurement || measurement.measured) return null;
       return {
-        title: t`Não medido nestas datas`,
+        title: notMeasuredInDates(),
         description:
           source === "replies"
             ? t`A conta ainda não registrava as respostas a quem chegava.`

@@ -10,6 +10,7 @@ import { useElementWidth } from "@/components/ui/charts/useElementWidth";
 import { Button } from "@/components/ui/Button";
 import { Select } from "@/components/ui/Select";
 import { formatCount, formatMoneyShort } from "@/lib/format";
+import { notMeasured } from "@/lib/notMeasured";
 import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
 import {
   cohortText,
@@ -125,7 +126,7 @@ function buildCells(result: TeamPeriodResult, labels: ResolvedLabels): Cell[] {
   const assignments = sourceState(measuredSince, "assignments", current, null).measured;
   const metrics = sourceState(measuredSince, "metrics", current, null).measured;
   const replies = sourceState(measuredSince, "replies", current, null).measured;
-  const unmeasured = <Muted>{t`não medido`}</Muted>;
+  const unmeasured = <Muted>{notMeasured()}</Muted>;
   const few = <Muted>{t`poucos casos`}</Muted>;
   const deals = capitalizeLabel(labels.deal.many);
   const closed = (key: "won" | "lost", title: string): Cell => ({
