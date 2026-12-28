@@ -27,6 +27,7 @@ import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
 import { capitalizeLabel } from "../../../../convex/lib/orgLabels";
+import { QuickLinks } from "./QuickLinks";
 import type { DashboardItem } from "./useDashboardLayout";
 
 export interface DashboardV2ViewProps extends Pick<CardProps, "organizationId" | "labels"> {
@@ -67,7 +68,7 @@ const TAB_PREFIX = "painel";
  * Painel em três camadas. A camada fora da aba escolhida não é montada: nenhum cartão dela lê nada.
  */
 export function DashboardV2View(props: DashboardV2ViewProps) {
-  const { timeZone, firstName = "", clock, updatedAt, isRefreshing, onRefresh, items, pending, tabs, layers, layer, onLayerChange, onCustomize, focusCustomize, top } = props;
+  const { organizationId, timeZone, firstName = "", clock, updatedAt, isRefreshing, onRefresh, items, pending, tabs, layers, layer, onLayerChange, onCustomize, focusCustomize, top } = props;
   const part = dayPart(localDayHour(clock, timeZone).hour);
   const greeting = !firstName
     ? null
@@ -88,6 +89,7 @@ export function DashboardV2View(props: DashboardV2ViewProps) {
       <div className="flex items-start justify-between gap-2">
         <PageHeader title={greeting ?? date} subtitle={[greeting && date, updated && t`atualizado ${updated}`].filter(Boolean).join(", ")} />
         <div className="flex shrink-0 items-center gap-1">
+          <QuickLinks organizationId={organizationId} />
           <Button variant="ghost" iconOnly className="min-h-11 min-w-11 shrink-0" aria-label={t`Atualizar o Painel`} onClick={onRefresh} disabled={isRefreshing}>
             <RefreshCw size={18} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
           </Button>
@@ -131,6 +133,7 @@ export function layerLabel(layer: DashboardLayer): string {
 }
 
 function periodLabel(period: DashboardPeriod): string {
+  if (period === "today") return t`Hoje`;
   if (period === "month") return t`Mês`;
   return period === "7" ? t`7 dias` : t`30 dias`;
 }
@@ -155,9 +158,13 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, p
                 <div>
                   <h2 className="text-lg font-semibold text-text-primary">{canSeeTeam ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
                   <p className="text-xs text-text-muted tabular-nums">
-                    <Trans>
-                      De {from} a {to}, hoje incluído
-                    </Trans>
+                    {period.from === period.to ? (
+                      <Trans>Só hoje, {to}, até agora</Trans>
+                    ) : (
+                      <Trans>
+                        De {from} a {to}, hoje incluído
+                      </Trans>
+                    )}
                   </p>
                 </div>
                 <SegmentedControl

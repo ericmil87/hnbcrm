@@ -96,6 +96,72 @@ describe("cartões por papel", () => {
   });
 });
 
+describe("cartões que vieram do Painel antigo", () => {
+  const modules = (on: object) => ({ units: false, departments: false, attribution: false, scheduling: false, catalog: false, ...on });
+
+  it("gestão: funil com valor na mesma leitura da foto, sem o módulo Relatórios", async () => {
+    const { names } = open({ account: REAL_ESTATE_12 });
+    const card = await region("Funil agora");
+    expect(await within(card).findByRole("link", { name: /leads ativos/ })).toHaveAttribute("href", expect.stringContaining("/app/equipe/all/lista?balde=open"));
+    expect(card).toHaveTextContent(/R\$.+em aberto/);
+    expect(within(card).queryByRole("radio")).not.toBeInTheDocument();
+    await settled();
+    expect(names().filter((n) => n === "team:getTeamSnapshot")).toHaveLength(1);
+    expect(names()).not.toContain("dashboard:getPipelineOverview");
+  });
+
+  it("atendente que põe o funil no Painel vê só a própria carteira", async () => {
+    const items = [{ key: "funnel_now", widgetId: "funnel_now", size: "M" }];
+    const { names } = open({ account: REAL_ESTATE_12, self: 0 }, { over: { "dashboardLayouts:get": { surface: "painel", canSeeTeam: false, pages: [{ kind: "builtin", items }] } } });
+    const card = await region("Funil agora");
+    expect(await within(card).findByRole("link", { name: /leads ativos/ })).toHaveAttribute("href", expect.stringContaining("/app/equipe/m0/lista?balde=open"));
+    expect(names()).not.toContain("team:getTeamSnapshot");
+  });
+
+  it("agenda de hoje só com o módulo, nos dois papéis; sem ele nada é lido", async () => {
+    for (const viewer of [{ account: CLINIC }, { account: CLINIC, self: 0 }]) {
+      const on = open(viewer, { over: { "orgModules:getOrgModules": modules({ scheduling: true }) } });
+      expect(await within(await region("Agenda de hoje")).findByText("Nenhum horário marcado para hoje")).toBeInTheDocument();
+      expect(await region("Próximos compromissos")).toBeInTheDocument();
+      on.unmount();
+      const off = open(viewer);
+      await region("Próximos compromissos");
+      await settled();
+      expect(screen.queryByRole("region", { name: "Agenda de hoje" })).not.toBeInTheDocument();
+      expect(off.names().filter((n) => n.startsWith("scheduling:"))).toEqual([]);
+      off.unmount();
+    }
+  });
+
+  it("vendas do catálogo: só com o módulo, e a clínica lê as palavras dela", async () => {
+    const summary = { currency: "BRL", soldCents: 50_000, soldCount: 2, partial: false };
+    const on = open({ account: CLINIC }, { over: { "orgModules:getOrgModules": modules({ catalog: true }), "catalogOrders:getSalesSummary": summary } });
+    const card = await region(/pelo catálogo$/);
+    expect(await within(card).findByText("2 pedidos fechados")).toBeInTheDocument();
+    expect(card.textContent).not.toMatch(/venda/i);
+    on.unmount();
+    const off = open({ account: CLINIC });
+    await region("Precisa de você");
+    await settled();
+    expect(screen.queryByRole("region", { name: /pelo catálogo$/ })).not.toBeInTheDocument();
+    expect(off.names()).not.toContain("catalogOrders:getSalesSummary");
+  });
+
+  it("período Hoje: só com o módulo Relatórios, e lê um dia", async () => {
+    const { reads } = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
+    fireEvent.click(await screen.findByRole("radio", { name: "Hoje" }, { timeout: 5000 }));
+    expect(await screen.findByText(/^Só hoje, /)).toBeInTheDocument();
+    await waitFor(() => expect(reads.some((r) => r.name === "team:getTeamPeriod" && r.args.fromDay === r.args.toDay)).toBe(true));
+  });
+
+  it("ações rápidas são links do cabeçalho", async () => {
+    open({ account: REAL_ESTATE_12 });
+    await region("Precisa de você");
+    const links = within(await screen.findByRole("navigation", { name: "Ações rápidas", hidden: true })).getAllByRole("link", { hidden: true });
+    expect(links.map((l) => l.getAttribute("href"))).toEqual(["/app/pipeline", "/app/entrada", "/app/repasses", "/app/equipe"]);
+  });
+});
+
 describe("aba escondida não lê", () => {
   it("gestão no celular: cada aba lê só o que é dela, e só ao abrir", async () => {
     onPhone();
@@ -348,7 +414,7 @@ describe("cartões por pessoa no Painel", () => {
     expect(links[0].getAttribute("href")).toMatch(/^\/app\/equipe\/m0\?/);
     const text = screen.getByRole("region").textContent;
     for (const name of metric ? ["Olga Prado", "Número compartilhado", "Sem corretor"] : ["Robô Lia", "Sem corretor"]) expect(text).toContain(name);
-    const ids = screen.getAllByRole("link").map((l) => /^\/app\/equipe\/([^?]+)/.exec(l.getAttribute("href") ?? "")?.[1]);
+    const ids = within(screen.getByRole("region")).getAllByRole("link").map((l) => /^\/app\/equipe\/([^?]+)/.exec(l.getAttribute("href") ?? "")?.[1]);
     expect(ids.length).toBeGreaterThan(1);
     for (const id of ids) expect(id).toMatch(/^m\d$/);
   });

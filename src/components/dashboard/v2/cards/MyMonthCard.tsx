@@ -64,6 +64,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
   const contacts = labels.contact.many;
   const days = periodDays(period);
   const week = days === 7 && !isMonthToDate(period);
+  const oneDay = days === 1 && !isMonthToDate(period);
   const current = data?.current.member;
   const previous = data?.previous;
   const median = comparison?.enough && !comparison.truncated ? comparison.median : null;
@@ -123,7 +124,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
 
   return (
     <CardFrame
-      title={week ? t`Minha semana` : title}
+      title={week ? t`Minha semana` : oneDay ? t`Meu dia até agora` : title}
       definition={definition}
       subtitle={
         status === "ready" && !empty
@@ -167,6 +168,7 @@ function periodText(period: CardPeriodRange, compared: boolean): string | undefi
     if (!compared) return undefined;
     return days === 1 ? t`Comparado com o dia anterior.` : t`Comparado com os ${days} dias anteriores.`;
   }
+  if (days === 1) return compared ? t`Hoje até agora, comparado com ontem.` : t`Hoje até agora.`;
   if (days === 7) return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
   return compared ? t`Últimos 30 dias, comparados com os 30 anteriores.` : t`Últimos 30 dias.`;
 }
