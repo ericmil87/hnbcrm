@@ -1074,6 +1074,10 @@ msgstr "{first} a {last}"
 msgid "{first} e {last}"
 msgstr "{first} y {last}"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu"
+msgstr "{firstName} la asumió"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -6871,6 +6875,7 @@ msgid "Assumindo…"
 msgstr "Tomando…"
 
 #: src/components/handoffs/AssumeFromPushDialog.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
@@ -6880,6 +6885,8 @@ msgstr "Tomar"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
 msgid "Assumir conversa"
 msgstr "Tomar la conversación"
@@ -7135,6 +7142,10 @@ msgstr "Atención"
 #: src/lib/bookingCopy.ts
 msgid "Atendimento concluído por '{nome}'"
 msgstr "Atención concluida por '{nome}'"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Atendimento da conversa"
+msgstr "Atención de la conversación"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -11849,6 +11860,10 @@ msgstr "Conversación no disponible"
 msgid "Conversa iniciada"
 msgstr "Conversación iniciada"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Conversa liberada para a IA"
+msgstr "Conversación liberada para la IA"
+
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Conversa movida para {nomeDepto}"
 msgstr "Conversación movida a {nomeDepto}"
@@ -15423,6 +15438,10 @@ msgstr "Endpoint (https) que devuelve las próximas fechas, valores y cupos. Act
 #: src/pages/DevelopersPage.tsx
 msgid "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
 msgstr "endpoints documentados en el playground (113 en total; referencia completa en /llms-full.txt)."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
+msgstr "Mientras la conversación esté asumida, los agentes de IA no envían mensajes al cliente."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Enquanto estiver pausado, {escopo}"
@@ -22727,6 +22746,10 @@ msgstr "Habilitada"
 msgid "Liberado por você"
 msgstr "Liberado por ti"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Liberando…"
+msgstr "Liberando…"
+
 #: src/lib/adminModules.ts
 msgid "Liberar"
 msgstr "Habilitar"
@@ -22742,6 +22765,10 @@ msgstr "Habilitar en WhatsApp por código QR"
 #: src/lib/adminModules.ts
 msgid "Liberar o catálogo"
 msgstr "Habilitar el catálogo"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Liberar para a IA"
+msgstr "Liberar para la IA"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -26719,6 +26746,10 @@ msgstr "No se pudo leer el CSV."
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Não foi possível ler o limite na Meta"
 msgstr "No se pudo leer el límite en Meta"
+
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Não foi possível liberar a conversa. Tente de novo."
+msgstr "No se pudo liberar la conversación. Inténtalo de nuevo."
 
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
@@ -43355,6 +43386,10 @@ msgstr "Aprobaste · enviada"
 #: src/pages/TermsPage.tsx
 msgid "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
 msgstr "Asumes íntegramente el riesgo de bloqueo, pérdida de acceso, pérdida de datos de conversaciones y cualquier perjuicio derivado del uso de este canal;"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu"
+msgstr "Tú la asumiste"
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."

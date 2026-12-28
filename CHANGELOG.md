@@ -2,6 +2,12 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Caixa de entrada
+
+- **Assumir conversa sem a IA nativa.** Com a IA do HNBCRM desligada (ou sem atendente no canal), a conversa de cliente passa a ter o botão "Assumir conversa" no cabeçalho. É o que impede um agente de IA de fora, ligado por chave de API, de escrever ao cliente enquanto você atende. Depois de assumida, o cabeçalho mostra quem assumiu e oferece "Liberar para a IA".
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

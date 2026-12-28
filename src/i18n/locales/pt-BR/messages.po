@@ -1074,6 +1074,10 @@ msgstr "{first} a {last}"
 msgid "{first} e {last}"
 msgstr "{first} e {last}"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu"
+msgstr "{firstName} assumiu"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -6871,6 +6875,7 @@ msgid "Assumindo…"
 msgstr "Assumindo…"
 
 #: src/components/handoffs/AssumeFromPushDialog.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
@@ -6880,6 +6885,8 @@ msgstr "Assumir"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
 msgid "Assumir conversa"
 msgstr "Assumir conversa"
@@ -7135,6 +7142,10 @@ msgstr "Atendimento"
 #: src/lib/bookingCopy.ts
 msgid "Atendimento concluído por '{nome}'"
 msgstr "Atendimento concluído por '{nome}'"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Atendimento da conversa"
+msgstr "Atendimento da conversa"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -11849,6 +11860,10 @@ msgstr "Conversa indisponível"
 msgid "Conversa iniciada"
 msgstr "Conversa iniciada"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Conversa liberada para a IA"
+msgstr "Conversa liberada para a IA"
+
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Conversa movida para {nomeDepto}"
 msgstr "Conversa movida para {nomeDepto}"
@@ -15423,6 +15438,10 @@ msgstr "Endpoint (https) que devolve as próximas datas, valores e vagas. Ligada
 #: src/pages/DevelopersPage.tsx
 msgid "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
 msgstr "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
+msgstr "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Enquanto estiver pausado, {escopo}"
@@ -22727,6 +22746,10 @@ msgstr "Liberada"
 msgid "Liberado por você"
 msgstr "Liberado por você"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Liberando…"
+msgstr "Liberando…"
+
 #: src/lib/adminModules.ts
 msgid "Liberar"
 msgstr "Liberar"
@@ -22742,6 +22765,10 @@ msgstr "Liberar no WhatsApp por QR code"
 #: src/lib/adminModules.ts
 msgid "Liberar o catálogo"
 msgstr "Liberar o catálogo"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Liberar para a IA"
+msgstr "Liberar para a IA"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -26719,6 +26746,10 @@ msgstr "Não foi possível ler o CSV."
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Não foi possível ler o limite na Meta"
 msgstr "Não foi possível ler o limite na Meta"
+
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Não foi possível liberar a conversa. Tente de novo."
+msgstr "Não foi possível liberar a conversa. Tente de novo."
 
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
@@ -43355,6 +43386,10 @@ msgstr "Você aprovou · enviada"
 #: src/pages/TermsPage.tsx
 msgid "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
 msgstr "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu"
+msgstr "Você assumiu"
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."

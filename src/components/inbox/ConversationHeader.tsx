@@ -9,6 +9,8 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { AiControlMenu, aiMenuItemMeta } from "@/components/inbox/AiControlMenu";
 import { useConversationAiControls } from "@/components/inbox/useConversationAiControls";
+import { ManualTakeoverControl } from "@/components/inbox/ManualTakeoverControl";
+import { manualTakeoverState } from "@/lib/manualTakeover";
 import { ContactRelationBadge } from "@/components/contacts/ContactRelationSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -84,6 +86,8 @@ interface ConversationHeaderProps {
   groupMenu?: Omit<GroupMenuActions, "groupAiPaused">;
   channelAccounts: readonly InboxChannelAccount[];
   accountById: ReadonlyMap<string, InboxChannelAccount>;
+  /** `getAiStatus` já respondeu (sem isso o "Assumir" sem IA nativa piscaria). */
+  aiStatusLoaded: boolean;
   /** IA ativa na org: liga a consulta do estado do atendente nesta conversa. */
   aiActive: boolean;
   /** Mostra pausar/retomar, chip de estado e follow-up (IA ativa, canal com atendente, 1 a 1). */
@@ -123,6 +127,7 @@ export function ConversationHeader({
   groupMenu,
   channelAccounts,
   accountById,
+  aiStatusLoaded,
   aiActive,
   showAiControls,
   hasPendingDraft,
@@ -167,7 +172,7 @@ export function ConversationHeader({
   const openContactId = conversation.contact?._id as Id<"contacts"> | undefined;
 
   // Tipo do contato (Lead, Pessoal, Equipe…): selo, botão da IA e menus.
-  const { can } = usePermissions(organizationId);
+  const { can, member: currentMember } = usePermissions(organizationId);
   const contactRelation = isGroup ? undefined : conversationContactRelation(conversation);
   const canEditContact = !isGroup && !!openContactId && can("contacts", "edit");
   // "Tirar do CRM": módulo ligado + WhatsApp 1 a 1 + inbox:reply. Sem chamar a prévia só para decidir;
@@ -347,6 +352,28 @@ export function ConversationHeader({
     } finally {
       setReturningFromBot(false);
     }
+  };
+
+  // Sem os controles da IA nativa: um agente de fora (chave de API) ainda pode estar escrevendo aqui.
+  const setAiPaused = useMutation(api.conversations.setAiPaused);
+  const takeover = manualTakeoverState({
+    aiStatusLoaded,
+    nativeControls: showAiControls,
+    isGroup,
+    hasLead: !!conversation.lead,
+    relation: contactRelation,
+    canReply,
+    handoffPending,
+    paused: typeof conversation.aiPausedUntil === "number" && conversation.aiPausedUntil > Date.now(),
+    assignee: conversation.assignee,
+    currentMemberId: currentMember?._id,
+  });
+  const handleResume = () => {
+    toast.promise(setAiPaused({ conversationId, paused: false }), {
+      loading: t`Liberando…`,
+      success: t`Conversa liberada para a IA`,
+      error: (e) => mutationErrorMessage(e, t`Não foi possível liberar a conversa. Tente de novo.`),
+    });
   };
 
   // Menu ⋮ (1 a 1): "Atendimento por IA" com as mesmas ações do botão da IA e "Contato › Tipo de contato…".
@@ -641,6 +668,9 @@ export function ConversationHeader({
                 relation={contactRelation}
                 controls={aiControls}
               />
+            )}
+            {takeover && (
+              <ManualTakeoverControl state={takeover} onAssume={aiControls.assume} onResume={handleResume} />
             )}
             {(hasStripItems || !!children) && (
             <button

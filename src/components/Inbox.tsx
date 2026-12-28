@@ -294,6 +294,7 @@ export function Inbox() {
                 }
                 channelAccounts={filters.channelAccounts}
                 accountById={filters.accountById}
+                aiStatusLoaded={aiStatus !== undefined}
                 aiActive={Boolean(aiStatus?.active)}
                 showAiControls={showAiControls}
                 hasPendingDraft={headerState.hasPendingDraft}
