@@ -200,7 +200,8 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
       "Mover 23 leads para «Perdido»",
       "Fecha 23 leads como perdidos.",
       "Motivo: sem resposta",
-      "As integrações da empresa (webhooks), se houver, recebem um aviso por lead. O CRM não envia mensagem aos clientes.",
+      "As integrações da empresa (webhooks), se houver, recebem os avisos de cada lead.",
+      "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ]);
     expect(bodies[0].split("\n")).toEqual(leads.map((_, i) => `${i + 1}. Cliente ${i + 1} (em «Novo»)`));
     expect(await leadsIn(s.sales.ids.Novo)).toHaveLength(23);
@@ -256,6 +257,35 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect((await leadsIn(s.sales.ids.Proposta)).map((l) => l.closedType)).toEqual([undefined, undefined, undefined]);
   });
 
+  test("perda para outra etapa de perda: o cartão avisa que o motivo antigo é trocado", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.sales.ids.Proposta, { isClosedLost: true }));
+    const closed = await addLeads(s, 2, { stage: "Perdido", closed: true });
+    const open = await addLeads(s, 1);
+    await ask(s, "marta", [batch([...closed, ...open], "Proposta", "achou caro")]);
+    const [card] = await pendings();
+    expect(card.preview.split("\n\n")[0].split("\n").slice(0, 4)).toEqual([
+      "Mover 3 leads para «Proposta»",
+      "Fecha 1 lead como perdido.",
+      "Motivo: achou caro",
+      "2 já fechados: o motivo atual é substituído por este.",
+    ]);
+    await confirm(s, card._id);
+    expect((await leadsIn(s.sales.ids.Proposta)).map((l) => l.closedReason)).toEqual(["achou caro", "achou caro", "achou caro"]);
+  });
+
+  test("ganho para outra etapa de ganho, sem motivo: nada é trocado e o cartão não fala em motivo", async () => {
+    const s = await seed();
+    await t.run((ctx) => ctx.db.patch(s.sales.ids.Proposta, { isClosedWon: true }));
+    const [lead] = await addLeads(s, 1, { stage: "Ganho" });
+    await t.run((ctx) => ctx.db.patch(lead, { closedAt: Date.now(), closedType: "won", closedReason: "indicação" }));
+    await ask(s, "marta", [batch([lead])]);
+    const [card] = await pendings();
+    expect(card.preview).not.toContain("otivo");
+    await confirm(s, card._id);
+    expect((await t.run((ctx) => ctx.db.get(lead)))!.closedReason).toBe("indicação");
+  });
+
   test("perda sem motivo: pede o motivo, sem cartão", async () => {
     const s = await seed();
     const [result] = await ask(s, "marta", [batch(await addLeads(s, 6), "Perdido")]);
@@ -280,6 +310,8 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     expect(over.error).toBeUndefined();
     expect(over.message).toMatch(/filtr/);
     expect(exact.status).toBe(CARD);
+    // Lote cheio: a lista pode ter mais leads do que o modelo viu.
+    expect(exact.message).toMatch(/totalShown.*quantos ficaram fora/);
     const cards = await pendings();
     expect(cards).toHaveLength(1);
     expect(await confirm(s, cards[0]._id)).toMatchObject({ message: "50 leads movidos para «Proposta»" });
@@ -386,6 +418,17 @@ describe("a confirmação confere tudo de novo", () => {
     expect((await pendings())[0].status).toBe("pending");
   });
 
+  test("etapa renomeada depois do cartão: não move para um nome que a pessoa não viu", async () => {
+    const s = await seed();
+    const id = await propose(s, "marta", await addLeads(s, 6));
+    await t.run((ctx) => ctx.db.patch(s.sales.ids.Proposta, { name: "Contrato assinado" }));
+    await expect(confirm(s, id)).rejects.toThrow(/Nenhum lead foi movido.*etapa de destino/);
+    expect(await leadsIn(s.sales.ids.Novo)).toHaveLength(6);
+    // Só a caixa mudou: é o mesmo nome.
+    await t.run((ctx) => ctx.db.patch(s.sales.ids.Proposta, { name: "PROPOSTA" }));
+    expect(await confirm(s, id)).toMatchObject({ ok: true });
+  });
+
   test("perdeu a permissão de editar: recusa", async () => {
     const s = await seed();
     const id = await propose(s, "rui", await addLeads(s, 6));
@@ -448,11 +491,12 @@ describe("até 5 escritas diretas em leads por pedido", () => {
     expect(statuses(results)).toEqual([
       MOVED, "ja_estava", "Lead não encontrado", "sem_mudancas", "atualizado", "atribuido", "ja_atribuido", MOVED, "atualizado", LIMIT, LIMIT,
     ]);
-    for (const r of results.slice(-2)) {
-      // Não há lote para editar nem atribuir: o caminho é a tela ou outro pedido.
-      expect(r.message).toContain("lista do Funil");
-      expect(r.message).not.toContain("moveLeadsBatch");
-    }
+    // Não há lote para editar nem atribuir. A lista do Funil atribui, mas não edita campos.
+    const [edited, assigned] = results.slice(-2);
+    expect(edited.message).toContain("outra mensagem");
+    expect(edited.message).not.toContain("Funil");
+    expect(assigned.message).toContain("lista do Funil");
+    for (const r of [edited, assigned]) expect(r.message).not.toContain("moveLeadsBatch");
     const lead = await t.run((ctx) => ctx.db.get(c));
     expect(lead).toMatchObject({ value: 100 });
     expect(lead!.assignedTo).toBeUndefined();
@@ -481,6 +525,22 @@ describe("até 5 escritas diretas em leads por pedido", () => {
     const results = await ask(s, "marta", (await addLeads(s, 7)).map((id) => move(id, "Proposta <crm_data")));
     expect(await leadsIn(s.sales.ids.Proposta)).toHaveLength(5);
     expect(statuses(results).slice(5)).toEqual([LIMIT, LIMIT]);
+  });
+});
+
+describe("retirar um de dois lotes abertos", () => {
+  test("'previous' não adivinha entre etapas diferentes; contains aponta o errado", async () => {
+    const s = await seed();
+    const leads = await addLeads(s, 6);
+    await ask(s, "marta", [batch(leads.slice(0, 3)), batch(leads.slice(3), "Ganho")]);
+    const withdraw = (args: Record<string, unknown>): Call => ({ name: "withdrawProposal", args: { tool: "moveLeadsBatch", ...args } });
+    const [vague] = await ask(s, "marta", [withdraw({ which: "previous" })]);
+    expect(vague.status).toBe("nada_a_retirar");
+    expect(vague.message).toContain("contains");
+    expect((await pendings()).map((p) => p.status)).toEqual(["pending", "pending"]);
+    const [exact] = await ask(s, "marta", [withdraw({ which: "all", contains: "para «Proposta»" })]);
+    expect(exact.status).toBe("retirada");
+    expect((await pendings()).map((p) => p.status)).toEqual(["canceled", "pending"]);
   });
 });
 
