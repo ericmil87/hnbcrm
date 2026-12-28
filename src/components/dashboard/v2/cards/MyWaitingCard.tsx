@@ -21,27 +21,30 @@ import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../.
 import { formatWait, nobodyWaits, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitingUncut } from "../data";
 import { conversationPath, isStarting } from "../self";
 
-/** Até 5 pessoas; o resto está na lista. */
+/** Até 5 pessoas (o que a ficha traz, `MEMBER_PREVIEW_ITEMS`); o resto está na lista. */
 const SHOWN = 5;
+const preview = (items: MemberLeads["items"] | undefined) => items && { items };
 
 export function MyWaitingCard({ organizationId, memberId, labels }: CardProps) {
   const { now } = useCardData();
   const { can } = usePermissions(organizationId);
   const result = useCardQuery(api.team.getMemberSnapshot, memberId ? { organizationId, memberId, now } : "skip");
   const member = result.data?.member;
+  // A ficha já traz os primeiros das duas filas. Só o servidor de antes (sem esses campos) ainda pede as listas.
+  const legacy = result.data !== undefined && result.data.waitingItems === undefined;
   const list = (bucket: "waiting" | "no_first_reply", count: number | undefined) =>
-    memberId && count ? { organizationId, memberKey: memberId, bucket, now } : ("skip" as const);
+    legacy && memberId && count ? { organizationId, memberKey: memberId, bucket, now } : ("skip" as const);
   const waiting = useCardQuery(api.team.getMemberLeads, list("waiting", member?.waiting.count));
   const fresh = useCardQuery(api.team.getMemberLeads, list("no_first_reply", member?.noFirstReply));
   // Quem espera é o principal: a falha só na lista dos novos fica no bloco dela.
   const failed = [result, waiting].filter((r) => r.status === "error");
-  const waitingFor = (waiting.data === undefined && !!member?.waiting.count) || (fresh.status === "loading" && !!member?.noFirstReply);
+  const waitingFor = legacy && ((waiting.data === undefined && !!member?.waiting.count) || (fresh.status === "loading" && !!member?.noFirstReply));
   return (
     <MyWaitingView
       status={failed.length > 0 ? statusOf(failed[0]) : result.data && waitingFor ? "loading" : statusOf(result)}
       data={result.data}
-      waiting={waiting.data}
-      fresh={fresh.data}
+      waiting={preview(result.data?.waitingItems) ?? waiting.data}
+      fresh={preview(result.data?.noFirstReplyItems) ?? fresh.data}
       onRetryFresh={fresh.status === "error" ? fresh.retry : undefined}
       canConnect={can("settings", "manage")}
       labels={labels}
@@ -53,9 +56,10 @@ export function MyWaitingCard({ organizationId, memberId, labels }: CardProps) {
 export interface MyWaitingViewProps {
   status: CardStatus;
   data?: MemberSnapshot;
-  waiting?: MemberLeads;
-  /** Recebidos sem a primeira mensagem. */
-  fresh?: MemberLeads;
+  /** Os primeiros que esperam resposta (o total está na ficha). */
+  waiting?: Pick<MemberLeads, "items">;
+  /** Os primeiros recebidos sem a primeira mensagem. */
+  fresh?: Pick<MemberLeads, "items">;
   /** Presente = a lista dos novos falhou. */
   onRetryFresh?: () => void;
   canConnect: boolean;
