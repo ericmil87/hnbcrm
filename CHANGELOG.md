@@ -11,6 +11,26 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil`, e não consegue pausar, retomar ou arquivar a conversa nesse intervalo. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
 - **Ainda não está pronto:** se o cliente escrever durante a espera, a IA não volta para essa mensagem quando o prazo vence; ela responde a partir da mensagem seguinte.
 
+### Atendente IA: duração da sessão e quem confirma o pedido
+
+- **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.
+- **Dizer quem confirma o pedido também não.** "Seu pedido de terça às 10h aguarda o OK do Davi" era tratado como promessa de atendimento com aquela pessoa. Agora passa. Prometer atendimento com um profissional que não foi oferecido continua barrado.
+
+### Agenda: sala dividida só pelo mesmo grupo e grupo em salas diferentes
+
+- **Sala só para o mesmo grupo.** Em Configurações → Agenda, uma sala para duas ou mais pessoas ganhou a opção "Só pessoas do mesmo grupo dividem". Um casal usa junto; dois clientes que não se conhecem nunca são marcados juntos ali, nem pela equipe.
+- **Grupo que não cabe junto.** No serviço, a opção "Grupo pode ficar em salas diferentes" faz a busca e a IA oferecerem também os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos, e cada horário diz qual é o caso.
+- **A IA conta antes.** A oferta para um grupo informa se todos ficam na mesma sala. Se a sala lotar antes da resposta do cliente, o pedido não separa o grupo sem avisar.
+- **Nada muda sozinho.** As duas opções vêm desligadas e os horários já marcados ficam como estão.
+
+### Agenda: cliente da casa e prazo do sinal
+
+- **A vaga não fica presa por quem não paga o sinal.** Em **Configurações › Agenda › Geral** você pode definir por quantos minutos um pedido feito pela IA segura a vaga (de 5 a 720). Se o cliente não enviar uma imagem ou um arquivo na conversa até lá, a vaga volta a ficar livre e a equipe é avisada. Vale só para pessoa nova: horário marcado pela equipe não entra. Vem **desligado**.
+- **Comprovante que chega segura a vaga e avisa a equipe na hora.** Vale também o que foi enviado até 15 minutos antes do pedido. Quem confere se é mesmo um pagamento continua sendo a equipe: escrever "paguei" não segura a vaga.
+- **Aprovar sem comprovante pede confirmação.** A fila de pendências e o painel do horário mostram se o comprovante foi recebido, não foi recebido ou chegou depois do prazo. Neste último caso nada é remarcado sozinho: a tela pede para responder ao cliente e marcar de novo.
+- **Cliente da casa.** Quem já foi atendido não paga sinal: conta um atendimento concluído ou a marca **Cliente da casa** na ficha do contato. Se você ligar **Aceitar a palavra do cliente**, a IA pergunta se a pessoa já veio e marca sozinha quem disser que sim.
+- **Lembrete opcional ao cliente** antes do fim do prazo, para quem já ligou o aviso automático ao cliente.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

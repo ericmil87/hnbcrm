@@ -27,6 +27,22 @@ describe("agendaConfigForms", () => {
     expect(resourceErrors({ ...f, capacity: "51" }, []).capacity).toBeDefined();
     expect(resourceErrors({ ...newResourceForm("person"), name: "Ana", capacity: "2" }, []).capacity).toBeDefined();
   });
+  it("sala só do mesmo grupo: vai ligada, desliga com null e some quando a capacidade volta a 1", () => {
+    const f = { ...newResourceForm("room"), name: "Sala dupla", capacity: "2" };
+    expect(resourceCreateArgs(f)).not.toHaveProperty("sharedOnlyWithinParty");
+    const on = { ...f, sharedOnlyWithinParty: true };
+    expect(resourceCreateArgs(on)).toMatchObject({ sharedOnlyWithinParty: true });
+    expect(resourcePatchArgs(on, f)).toEqual({ sharedOnlyWithinParty: true });
+    expect(resourcePatchArgs(f, on)).toEqual({ sharedOnlyWithinParty: null });
+    expect(resourcePatchArgs({ ...on, capacity: "1" }, on)).toEqual({ capacity: 1 });
+    expect(resourceCreateArgs({ ...on, kind: "person", capacity: "1" })).not.toHaveProperty("sharedOnlyWithinParty");
+  });
+  it("grupo em salas diferentes: desligado não vai na criação; liga com true e desliga com null", () => {
+    const f = { ...newServiceForm(), name: "Sessão" };
+    expect(serviceCreateArgs(f)).not.toHaveProperty("splitParty");
+    expect(serviceCreateArgs({ ...f, splitParty: true })).toMatchObject({ splitParty: true });
+    expect(servicePatchArgs(f, { ...f, splitParty: true })).toEqual({ splitParty: null });
+  });
   it("nome único e horário inválido", () => {
     const f = { ...newResourceForm("room"), name: "sala 1" };
     expect(resourceErrors(f, [{ _id: "a", name: "Sala 1" }]).name).toMatch(/Já existe/);
@@ -114,5 +130,24 @@ describe("agendaConfigForms", () => {
     expect(generalErrors({ ...on, holdHours: "" }).holdHours).toMatch(/obrigatório/);
     expect(generalToPatch({ ...on, holdMode: "off" }, on)).toEqual({ approval: { holdHours: null } });
     expect(generalToPatch({ ...off, holdMode: "on", holdHours: "" }, off)).toEqual({});
+  });
+});
+
+describe("prazo do sinal no formulário geral", () => {
+  const base = { gridMinutes: 30, minNoticeMin: 0, maxAdvanceDays: 60 } as never as Parameters<typeof generalFromSettings>[0];
+  const saved = generalFromSettings(base);
+  const on = { ...saved, depositMode: "on" as const, depositHoldMin: "15", depositRemindMin: "10" };
+  it("desligado por padrão e sem patch; ligar, mudar e desligar mandam o grupo inteiro", () => {
+    expect(saved.depositMode).toBe("off");
+    expect(generalToPatch(saved, saved)).toEqual({});
+    expect(generalToPatch(on, saved)).toEqual({ deposit: { holdMin: 15, remindMin: 10, trustClientWord: false } });
+    expect(generalToPatch({ ...on, depositRemindMin: "" }, on)).toEqual({ deposit: { holdMin: 15, remindMin: null, trustClientWord: false } });
+    expect(generalToPatch({ ...on, depositMode: "off" }, on)).toEqual({ deposit: { holdMin: null, remindMin: null } });
+  });
+  it("faixa e lembrete antes do prazo", () => {
+    expect(generalErrors({ ...on, depositHoldMin: "4" }).depositHoldMin).toMatch(/5 a 720/);
+    expect(generalErrors({ ...on, depositRemindMin: "15" }).depositRemindMin).toMatch(/antes do fim/);
+    expect(generalErrors(on)).not.toHaveProperty("depositRemindMin");
+    expect(generalErrors({ ...on, depositMode: "off", depositHoldMin: "x" })).not.toHaveProperty("depositHoldMin");
   });
 });

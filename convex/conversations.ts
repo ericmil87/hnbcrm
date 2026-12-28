@@ -100,6 +100,7 @@ import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
 import { maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
+import { maybeRecordDepositReceipt } from "./lib/schedDepositOps";
 import { maybeSchedulePresenceConfirm } from "./lib/schedReminderOps";
 import {
   groupChatFromConversation,
@@ -3192,6 +3193,12 @@ export const internalReceiveMessage = internalMutation({
     // figurinha nunca é descrita — tudo isso é decidido DENTRO de autoDescribe.
     if (args.contentType === "image" && args.attachments && args.attachments.length > 0) {
       await ctx.scheduler.runAfter(0, internal.vision.autoDescribe, { messageId });
+    }
+
+    // Agenda: imagem ou arquivo do cliente pode ser o comprovante do sinal de um pedido dele (só com pedido esperando; nunca lança).
+    // Entrada REST de chave agente não vale como comprovante do cliente.
+    if (!apiAgent) {
+      await maybeRecordDepositReceipt(ctx, { organizationId: args.organizationId, contactId: lead.contactId, messageId, contentType: args.contentType ?? "text", metadata, now });
     }
 
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero

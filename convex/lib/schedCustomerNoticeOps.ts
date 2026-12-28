@@ -21,7 +21,7 @@
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
-import type { AppointmentDoc } from "./schedBookingOps";
+import { type AppointmentDoc, isDepositOpen } from "./schedBookingOps";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { channelDisplayName, configTransport, type ChannelTransport } from "./channelTransport";
 import { isSessionLostState } from "./channelHealthSignals";
@@ -201,7 +201,7 @@ const statusesFor = (event: CustomerNoticeEvent): readonly string[] =>
     ? ["cancelled"]
     : event === "approved"
       ? ["scheduled", "confirmed"]
-      : event === "expired"
+      : event === "expired" || event === "deposit_reminder"
         ? ["pending_approval"]
         : ACTIVE;
 
@@ -248,7 +248,7 @@ export async function planCustomerNotice(
 }
 
 /** Proposta (e linha antiga sem `chainKey`): o agendamento ainda está como o ato o deixou? */
-function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previous: AppointmentDoc | null): boolean {
+function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previous: AppointmentDoc | null, now: number): boolean {
   if (a.startTime !== row.startTime) return false;
   switch (row.event) {
     case "rescheduled":
@@ -261,6 +261,9 @@ function stillValid(row: Doc<"schedCustomerNotices">, a: AppointmentDoc, previou
     case "expired":
       // Recusado logo depois de vencer (antes da entrega) continua verdade: "não foi confirmado a tempo e a vaga foi liberada".
       return isExpiredRequest(a);
+    case "deposit_reminder":
+      // Comprovante chegou, equipe decidiu ou o prazo acabou enquanto a mensagem esperava: nada a lembrar.
+      return isDepositOpen(a) && a.deposit!.dueAt > now;
   }
 }
 
@@ -339,13 +342,13 @@ type DeliveryPlan =
   | { ok: false; reason: CustomerNoticeSkipReason; event?: CustomerNoticeEvent; appointmentId?: AppointmentDoc["_id"]; told?: NoticeState };
 
 /** Proposta e linha antiga: conferência do ato (o estado ainda é o que o ato deixou?). */
-async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">): Promise<DeliveryPlan> {
+async function planByAct(ctx: MutationCtx, row: Doc<"schedCustomerNotices">, now: number): Promise<DeliveryPlan> {
   const appointment = await ctx.db.get(row.appointmentId);
   if (!appointment || appointment.organizationId !== row.organizationId) return { ok: false, reason: "superseded" };
   const previousDoc = row.previousAppointmentId ? await ctx.db.get(row.previousAppointmentId) : null;
   const previous = previousDoc && previousDoc.organizationId === row.organizationId ? previousDoc : null;
   // Remarcação direta: o antigo tem de ter virado `rescheduled`; proposta: o original é só referência do texto.
-  if (!stillValid(row, appointment, row.event === "rescheduled" ? previous : null)) return { ok: false, reason: "superseded" };
+  if (!stillValid(row, appointment, row.event === "rescheduled" ? previous : null, now)) return { ok: false, reason: "superseded" };
   const previousStartTime = row.previousStartTime ?? previous?.startTime;
   const previousState: "scheduled" | "pending" | "gone" | undefined =
     (row.event === "declined" || row.event === "expired") && row.proposal
@@ -564,7 +567,7 @@ export async function deliverCustomerNoticeCore(
     }
     // "not_told": a resposta da IA não saiu (descartada no commit, erro, robô): segue como ato da equipe que avisa.
   }
-  const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row, cn.events.expired) : await planByAct(ctx, row);
+  const plan = reconcile ? await planByReconciliation(ctx, row) : byProposal ? await planByProposal(ctx, row, cn.events.expired) : await planByAct(ctx, row, now);
   // A linha passa a apontar para o agendamento vivo e o evento decidido (painel, auditoria, prévia do desfazer).
   const target = plan.ok ? { appointmentId: plan.appointment._id, event: plan.event } : { ...(plan.appointmentId ? { appointmentId: plan.appointmentId } : {}), ...(plan.event ? { event: plan.event } : {}) };
   if ((reconcile || byProposal) && (target.appointmentId !== undefined || target.event !== undefined)) {
@@ -604,6 +607,7 @@ export async function deliverCustomerNoticeCore(
     fromPending: plan.fromPending,
     ...(plan.previousState ? { previousState: plan.previousState } : {}),
     partySize: size,
+    ...(appointment.deposit ? { deposit: { dueAt: appointment.deposit.dueAt, expired: appointment.deposit.expiredAt !== undefined } } : {}),
     now,
     tz,
   });
@@ -749,6 +753,9 @@ function noticeMatchesUndoTarget(event: CustomerNoticeEvent, target: string): bo
     case "expired":
       // O cliente ouviu "não foi confirmado a tempo e a vaga foi liberada": só continua verdade se o pedido segue fora.
       return target === "cancelled";
+    case "deposit_reminder":
+      // Só lembra do comprovante: não afirma situação nenhuma.
+      return true;
   }
 }
 

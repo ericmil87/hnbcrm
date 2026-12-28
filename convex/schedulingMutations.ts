@@ -331,11 +331,11 @@ async function inheritedConversationForActor(
 
 async function bookAsStaff(
   ctx: MutationCtx,
-  args: BookInput & { companions?: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>; fromAppointmentId?: Id<"schedAppointments"> },
+  args: BookInput & { companions?: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>; requireTogether?: boolean; fromAppointmentId?: Id<"schedAppointments"> },
   mode: "commit" | "preview"
 ): Promise<BookResult | Awaited<ReturnType<typeof bookPartyCore>>> {
   const { actor, now } = await enter(ctx, args.organizationId);
-  const { companions, fromAppointmentId, ...rest } = args;
+  const { companions, requireTogether, fromAppointmentId, ...rest } = args;
   await assertEntitiesInOrg(ctx, args.organizationId, {
     ...rest,
     resourceIds: [...(args.resourceIds ?? []), ...(companions ?? []).flatMap((c) => c.resourceIds ?? [])],
@@ -344,7 +344,7 @@ async function bookAsStaff(
   // Herdada da origem DEPOIS das checagens de escopo: quem marca vê o agendamento de origem, não precisa ver a conversa.
   const inherited = await inheritedConversation(ctx, humanMember(actor), { ...rest, fromAppointmentId });
   const base = { ...rest, ...(inherited ? { conversationId: inherited } : {}), actor, origin: "staff" as const, mode, now };
-  if (companions && companions.length > 0) return bookPartyCore(ctx, { ...base, companions });
+  if (companions && companions.length > 0) return bookPartyCore(ctx, { ...base, companions, requireTogether });
   return bookAppointmentCore(ctx, base);
 }
 
@@ -392,7 +392,7 @@ export const previewBooking = mutation({
 });
 
 export const bookAppointment = mutation({
-  args: { ...bookFields, companions: v.optional(v.array(companionV)), fromAppointmentId: fromAppointmentArg },
+  args: { ...bookFields, companions: v.optional(v.array(companionV)), /** O horário escolhido dizia "todos na mesma sala": recusa em vez de separar. */ requireTogether: v.optional(v.boolean()), fromAppointmentId: fromAppointmentArg },
   returns: bookReturnValidator,
   handler: async (ctx, args) => {
     const result = await bookAsStaff(ctx, args, "commit");
@@ -671,7 +671,7 @@ export const internalReassignResources = internalMutation({
  * com ator explícito e origem `api`. Idempotência por grupo (`idempotencyKey` vira `…#0`, `…#1`, … na porta).
  */
 export const internalBookParty = internalMutation({
-  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV), fromAppointmentId: fromAppointmentArg },
+  args: { ...bookFields, actor: actorArgV, origin: originV, companions: v.array(companionV), requireTogether: v.optional(v.boolean()), fromAppointmentId: fromAppointmentArg },
   returns: v.object({
     ok: v.boolean(),
     appointmentIds: v.array(v.id("schedAppointments")),
@@ -680,7 +680,7 @@ export const internalBookParty = internalMutation({
     alternatives: v.array(alternativeV),
   }),
   handler: async (ctx, args) => {
-    const { actor: actorArg, companions, fromAppointmentId, ...rest } = args;
+    const { actor: actorArg, companions, requireTogether, fromAppointmentId, ...rest } = args;
     const { actor, now } = await enterInternal(ctx, args.organizationId, actorArg);
     await assertEntitiesInOrg(ctx, args.organizationId, {
       ...rest,
@@ -688,7 +688,7 @@ export const internalBookParty = internalMutation({
     });
     if (actor.type !== "system") await assertEntitiesInScope(ctx, actor.member, rest);
     const inherited = await inheritedConversationForActor(ctx, actor, { ...rest, fromAppointmentId });
-    const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, actor, now });
+    const result = await bookPartyCore(ctx, { ...rest, ...(inherited ? { conversationId: inherited } : {}), companions, requireTogether, actor, now });
     if (!result.ok) return { ok: false, appointmentIds: [], duplicate: false, violations: result.violations, alternatives: result.alternatives };
     return { ok: true, appointmentIds: result.appointmentIds, duplicate: result.duplicate, violations: [], alternatives: [] };
   },

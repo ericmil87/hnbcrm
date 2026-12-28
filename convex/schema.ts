@@ -1371,6 +1371,14 @@ const applicationTables = {
     // `setContactRelationCore` (lib/contactRelationOps.ts).
     relation: v.optional(contactRelationValidator),
     relationMeta: v.optional(contactRelationMetaValidator),
+    // Cliente da casa (Agenda, `schedSettings.deposit`): já foi atendido antes, não paga sinal. `ai` = o cliente disse na conversa
+    // (`deposit.trustClientWord`); `staff` = a equipe marcou. Escrita só por `lib/houseClientOps.ts`. Ausente = não sabemos.
+    houseClient: v.optional(v.object({
+      source: v.union(v.literal("ai"), v.literal("staff")),
+      by: v.optional(v.id("teamMembers")),
+      at: v.number(),
+    })),
+    houseClientDeniedAt: v.optional(v.number()), // a equipe TIROU a marca: a palavra do cliente não a devolve (só a equipe)
 
     // Tradução automática (F1): idioma preferido (BCP-47 curto, lib/languages.ts).
     preferredLanguage: v.optional(v.string()),
@@ -5743,6 +5751,12 @@ const applicationTables = {
       holdHours: v.optional(v.number()),          // horas até vencer e soltar a vaga (1..168); ausente = só vence quando o horário passa
       holdFrom: v.optional(v.number()),           // carimbo da transição desligado->ligado do prazo: o prazo conta de max(pedido, holdFrom), nada retroativo
     })),
+    deposit: v.optional(v.object({                // prazo do sinal: pedido da IA com pessoa nova solta a vaga sem comprovante
+      holdMin: v.optional(v.number()),            // minutos (5..720); ausente = desligado
+      remindMin: v.optional(v.number()),          // lembrar o cliente N minutos depois do pedido (< holdMin); ausente = sem lembrete
+      trustClientWord: v.optional(v.boolean()),   // true = "já vim aqui" dito pelo cliente vale (não paga e ganha a marca `ai`)
+      from: v.optional(v.number()),               // carimbo da transição desligado->ligado: pedido anterior nunca vence por isto
+    })),
     updatedBy: v.optional(v.id("teamMembers")),
     updatedAt: v.number(),
   }).index("by_organization", ["organizationId"]),
@@ -5752,6 +5766,7 @@ const applicationTables = {
     kind: v.union(v.literal("person"), v.literal("room"), v.literal("equipment")),
     name: v.string(),                             // ≤ 60
     capacity: v.number(),                         // inteiro 1..50; pessoa = 1
+    sharedOnlyWithinParty: v.optional(v.boolean()), // true = só pessoas do MESMO grupo (`partyKey`) dividem; ausente = qualquer um
     teamMemberId: v.optional(v.id("teamMembers")),// pessoa ligada a membro (assertAssignableMember)
     weekly: v.array(v.object({ weekday: v.number(), startMin: v.number(), endMin: v.number() })), // ≤ 28 itens; 0 = domingo
     tags: v.optional(v.array(v.string())),        // ≤ 10; filtro de requisito
@@ -5786,6 +5801,7 @@ const applicationTables = {
     clientCanReschedule: v.optional(v.boolean()), // ausente = true
     minRescheduleNoticeMin: v.optional(v.number()), // ausente = 0
     lateCancelWindowMin: v.optional(v.number()),  // só marca lateCancel; nunca impede
+    splitParty: v.optional(v.boolean()),          // true = grupo que não cabe junto pode ir para salas diferentes; ausente = não
     smartMode: v.optional(smartMode),             // override da org
     aiBookable: v.optional(v.boolean()),          // ausente = true
     publicBookable: v.optional(v.boolean()),      // ausente = false (fase H)
@@ -5871,6 +5887,18 @@ const applicationTables = {
       conversationId: v.id("conversations"),
       at: v.number(),
     })),
+    // Sinal exigido na criação (pedido da IA com pessoa nova; em grupo, só na linha principal). Escrita só pela porta.
+    deposit: v.optional(v.object({
+      newPeople: v.number(),                      // quantas pessoas pagam
+      dueAt: v.number(),                          // sem comprovante até aqui, a vaga é solta (congelado na criação)
+      remindAt: v.optional(v.number()),
+      remindedAt: v.optional(v.number()),
+      receiptAt: v.optional(v.number()),          // chegou imagem/arquivo do cliente: "comprovante a conferir" (não prova pagamento)
+      receiptMessageId: v.optional(v.id("messages")),
+      expiredAt: v.optional(v.number()),          // vaga solta por falta de comprovante
+      lateReceiptAt: v.optional(v.number()),      // comprovante chegou depois de solta: a equipe responde e marca de novo
+      lateReceiptMessageId: v.optional(v.id("messages")),
+    })),
     statusChangedAt: v.number(),
     createdAt: v.number(), updatedAt: v.number(),
   })
@@ -5897,6 +5925,7 @@ const applicationTables = {
     coreStart: v.number(), coreEnd: v.number(),   // sem folgas (capacidade dura)
     units: v.number(),
     exclusive: v.optional(v.boolean()),           // true = ocupa o recurso inteiro mesmo se a capacidade subir depois
+    partyKey: v.optional(v.string()),             // grupo do agendamento (cópia); recurso `sharedOnlyWithinParty`: outro grupo ocupa tudo
     // A3e: gravada só pela porta quando a capacidade do recurso foi REDUZIDA com esta linha já em andamento (núcleo começou
     // antes da mudança) e ela não foi solta: o excesso de quem já começou é tolerado até acabar (o verificador a isenta).
     capacityGrandfatheredAt: v.optional(v.number()),
@@ -6057,6 +6086,7 @@ const applicationTables = {
       rescheduleOfId: v.optional(v.id("schedAppointments")),
       issuedAt: v.number(), expiresAt: v.number(),
       people: v.optional(v.number()),             // D1: busca para 2–4 pessoas; a reserva carrega o tamanho do grupo da OFERTA (D2: bookPartyCore, sempre aguardando a equipe)
+      placement: v.optional(v.union(v.literal("together"), v.literal("split"))), // grupo em serviço com `splitParty`: o que a oferta disse ao cliente
       professional: v.optional(v.string()),       // D2: nome do profissional/sala que o CLIENTE pediu e a busca honrou (filtro + reserva sem troca); ausente = a oferta não nomeia ninguém
       shownAt: v.optional(v.number()),            // D1: instante em que a mensagem com este horário FOI ENVIADA (sem isso a oferta não vale)
     })),

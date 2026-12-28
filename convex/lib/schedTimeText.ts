@@ -9,7 +9,7 @@
  *
  * Horas aceitas: `08:00`, `8h`, `8hs`, `8h30`, "às 8", "pras 8", por extenso ("às oito", "às cinco da tarde",
  * "às oito e meia"), "meio-dia", "meio-dia e meia", "meia-noite". Faixas ("das 8 às 18h") e limites ("até as 18h",
- * "depois das 18h") NÃO são horário oferecido: somem do texto. Duração ("50 minutos", "1 hora") nunca é hora.
+ * "depois das 18h") NÃO são horário oferecido: somem do texto. Duração ("50 minutos", "1 hora", "de 45 min a 1 h", "dura 1h") nunca é hora.
  * Dias: dia da semana, data (`15/06`), "dia 15", hoje, amanhã, depois de amanhã.
  */
 import type { LocalDate } from "./schedTime";
@@ -66,6 +66,60 @@ type Tok = { at: number; end: number } & (
   | { kind: "day"; day: DayRef }
   | { kind: "break" }
 );
+
+/**
+ * Duração em horas: "1h", "1 h", "2hs", "1h30", de 1 a 4 h (acima disso é hora do dia: "45 min - 16h" é horário). Seguida de período ("1h da
+ * tarde") é hora do dia; seguida de outra hora ("1h a 1h30", "2h às 4h") é o começo de uma faixa, que `maskNonOffers` apaga inteira.
+ */
+const DUR =
+  "0?[1-4][ \\t]*(?:h|hs|hrs)(?:[ \\t]*[0-5]\\d)?\\b(?![ \\t]*(?:da|de|a)[ \\t]+(?:tarde|manha|noite|madrugada)\\b)(?![ \\t]*(?:as|a|ate|-|–)[ \\t]*\\d)";
+const MIN_NUM = "(\\d{1,3})[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*";
+/** Entre o verbo de duração e o número: "dura EM MÉDIA 1h", "leva de 45 a 1h" ("até" fica fora: "dura até 1h" já é limite). */
+const DUR_FILLER = "(?:(?:de|em media|cerca de|aproximadamente|mais ou menos|uns|umas)[ \\t]+){0,2}";
+const DURATION_RES: RegExp[] = [
+  // "de 45 min a 1 h", "entre 45 min e 1h"
+  new RegExp(`(?<=\\b\\d{1,3}[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*(?:a|ate)[ \\t]+)${DUR}`, "g"),
+  new RegExp(`(?<=\\bentre[ \\t]+\\d{1,3}[ \\t]*(?:min|mins|minutos?)\\b\\.?[ \\t]*e[ \\t]+)${DUR}`, "g"),
+  // "dura entre 1h e 1h30" ("tenho vaga entre 2 e 4h" é horário)
+  new RegExp(`(?<=\\b(?:dura|duram|durar|leva|levam)[ \\t]+)entre[ \\t]+\\d{1,2}[ \\t]*(?:h|hs|hrs)?(?:[ \\t]*\\d{2})?[ \\t]+e[ \\t]+${DUR}`, "g"),
+  // "dura 1h", "leva cerca de 1h30", "duração: 1h", "dura de 1 a 2h"
+  new RegExp(`(?<=\\b(?:dura|duram|durar|duracao|leva|levam)[ \\t]*:?[ \\t]*${DUR_FILLER})(?:\\d{1,2}[ \\t]*(?:h|hs|hrs)?[ \\t]*(?:a|ou|-|–)[ \\t]*)?${DUR}`, "g"),
+  // "1h de duração", "12 h de antecedência" (aqui a palavra prova: qualquer número)
+  /\b\d{1,2}[ \t]*(?:h|hs|hrs)(?:[ \t]*\d{2})?(?=[ \t]+de[ \t]+(?:duracao|antecedencia)\b)/g,
+];
+/** "60 min (1h)", "45 min–1 h", "45 min ou 1h": sem preposição que prove, só o MESMO tempo ou 1h/1h30 depois de menos minutos ("90 min - 2h" é lista). */
+const DURATION_PAIR = new RegExp(`\\b${MIN_NUM}(?:ou[ \\t]+|[-–/(][ \\t]*)(${DUR})`, "g");
+/**
+ * Frase INTEIRA que só descreve o serviço: "A sessão é de 1h.", "Sessão de 1h, R$ 150.", "Temos massagem de 1h por R$ 150". Molde fechado: qualquer
+ * palavra fora dele ("sessão de 2h ENTÃO", "fica a sessão de 2h") deixa a hora como hora. Sem verbo de duração, só com o preço junto.
+ */
+const DESC_NOUN = "(?:(?:a|as|o|os|cada|temos|nossa|nosso|sua|seu)[ \\t]+){0,2}(?:sessao|sessoes|atendimentos?|consultas?|massagem|massagens|massoterapia|aulas?|procedimentos?)";
+const DESC_PRICE = "[ \\t]*(?:,|-|–|\\(|e|por)?[ \\t]*(?:(?:custa|sai por|por|no valor de|valor)[ \\t]+)?r\\$[ \\t]*\\d[\\d.,]*\\)?";
+const DESCRIPTION_RES: RegExp[] = [
+  new RegExp(`^([ \\t]*${DESC_NOUN}[ \\t]+(?:(?:e|sao)[ \\t]+de|tem)[ \\t]+)(${DUR})(?:${DESC_PRICE})?[ \\t]*$`),
+  new RegExp(`^([ \\t]*${DESC_NOUN}[ \\t]+de[ \\t]+)(${DUR})${DESC_PRICE}[ \\t]*$`),
+];
+
+const blankOf = (m: string) => " ".repeat(m.length);
+
+/** Troca por espaços (preserva posições) as horas que são DURAÇÃO. "Tenho vaga à 1h" e "terça 1h" continuam sendo hora. */
+function maskDurations(n: string): string {
+  let out = n;
+  for (const re of DURATION_RES) out = out.replace(re, blankOf);
+  out = out.replace(DURATION_PAIR, (m, min: string, dur: string) => {
+    const [h, extra] = dur.split(/h(?:rs|s)?/);
+    const total = Number(h) * 60 + (Number(extra) || 0);
+    return total === Number(min) || (Number(h) === 1 && total > Number(min) && total < Number(min) * 2) ? m.slice(0, m.length - dur.length) + blankOf(dur) : m;
+  });
+  // Mesmo comprimento sempre: as frases voltam ao lugar com os separadores originais (o ponto de "R$ 1.500" não termina frase).
+  return out.replace(/(?:[^.!?;\n]|\.(?=\d))+/g, (sentence) => {
+    for (const re of DESCRIPTION_RES) {
+      const m = re.exec(sentence);
+      if (m) return m[1] + blankOf(m[2]) + sentence.slice(m[1].length + m[2].length);
+    }
+    return sentence;
+  });
+}
 
 /** Troca por espaços (preserva posições) o que NÃO é horário oferecido: faixas e limites. */
 function maskNonOffers(n: string, keepRangeStart: boolean): string {
@@ -215,7 +269,7 @@ export function splitSentences(text: string): Array<{ raw: string; term: string 
 }
 
 export function extractAiTimes(text: string, opts: { keepRangeStart?: boolean } = {}): TimeMention[] {
-  const n = maskNonOffers(norm(text), opts.keepRangeStart === true);
+  const n = maskNonOffers(maskDurations(norm(text)), opts.keepRangeStart === true);
   const toks: Tok[] = [];
   const raw = text.normalize("NFC");
   pushTimes(n, toks, raw.length === n.length ? raw : "");
