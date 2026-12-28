@@ -146,8 +146,6 @@ export function TeamTasksView({ status, data, labels, onRetry }: TeamTasksViewPr
   );
 }
 
-/** A mediana de um número par de pessoas pode cair no meio ("2,5"). */
-
 function cutText(cut: TeamTasks["truncated"]): string | undefined {
   const parts = [
     cut.due && t`Há mais tarefas vencidas do que dá para contar de uma vez: entram as mais recentes.`,

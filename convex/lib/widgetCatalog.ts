@@ -17,7 +17,7 @@ export type CardAudience = "team" | "self" | "both";
 export type CardGroup = "today" | "summary" | "result" | "service" | "team" | "source" | "custom" | "units" | "person" | "tasks";
 export type CardModule = "units" | "departments" | "attribution" | "scheduling" | "catalog";
 /** Permissão de quem olha, como `categoria:nível` (`lib/permissions.ts`). */
-export type CardPermission = "agenda:view_own" | "auditLogs:view" | "reports:view";
+export type CardPermission = "agenda:view_own" | "auditLogs:view" | "reports:view" | "tasks:view_own";
 export type VocabKey = "deal" | "contact" | "member";
 
 export interface CardRequirements {
@@ -137,9 +137,10 @@ const DEFS = {
   unit_performance: { group: "units", surfaces: REPORT, sizes: G, defaultSize: "G", audience: "both", requires: { module: "units" }, labelKeys: ["contact", "deal"] },
   // ── Tarefas ──
   // `tasks_mine` é de qualquer papel: o gestor também tem as dele, e numa conta de uma pessoa é o único dos dois.
-  tasks_mine: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "both" },
-  tasks_team: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 } },
-  tasks_period: { group: "tasks", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both" },
+  // Os três pedem ler tarefas (`tasks: view_own`), a mesma régua de `taskReports.ts`: sem ela o cartão só diria "sem permissão".
+  tasks_mine: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "both", requires: { permission: "tasks:view_own" } },
+  tasks_team: { group: "tasks", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team", requires: { permission: "tasks:view_own", minMembers: 2 } },
+  tasks_period: { group: "tasks", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "both", requires: { permission: "tasks:view_own" } },
   // ── Criado em 3 passos (a configuração vai no item do layout) ──
   custom_card: { group: "custom", surfaces: PERIOD, sizes: ["P", "M", "G"], defaultSize: "M", audience: "both" },
 } as const satisfies Record<string, WidgetDef>;

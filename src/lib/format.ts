@@ -105,15 +105,15 @@ export function formatRelative(ts: Timestamp, now: number, opts: TimeZoneOption 
 
 /**
  * Prazo por dia de calendário (tarefas): "3d atrás", "Ontem", "Hoje",
- * "Amanhã", "4d" (até 7 dias) e depois "09 de mar.". Usa o fuso do navegador.
+ * "Amanhã", "4d" (até 7 dias) e depois "09 de mar.". Dia de calendário no fuso informado (padrão: o do navegador).
  */
-export function formatDueRelative(dueDate: number, now: number): string {
-  const today = new Date(now);
-  today.setHours(0, 0, 0, 0);
-  const dueDay = new Date(dueDate);
-  dueDay.setHours(0, 0, 0, 0);
-
-  const diffDays = Math.round((dueDay.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+export function formatDueRelative(dueDate: number, now: number, { timeZone }: TimeZoneOption = {}): string {
+  // O dia de calendário como número de dias (UTC do próprio dia): a diferença não sente horário de verão.
+  const dayIndex = (value: number) => {
+    const [y, m, d] = new Date(value).toLocaleDateString("en-CA", { year: "numeric", month: "2-digit", day: "2-digit", timeZone }).split("-").map(Number);
+    return Date.UTC(y, m - 1, d) / (1000 * 60 * 60 * 24);
+  };
+  const diffDays = dayIndex(dueDate) - dayIndex(now);
 
   const daysAgo = Math.abs(diffDays);
   if (diffDays < -1) return t`${daysAgo}d atrás`;
@@ -121,7 +121,7 @@ export function formatDueRelative(dueDate: number, now: number): string {
   if (diffDays === 0) return t`Hoje`;
   if (diffDays === 1) return t`Amanhã`;
   if (diffDays <= 7) return t`${diffDays}d`;
-  return new Date(dueDate).toLocaleDateString(formatLocale(), { day: "2-digit", month: "short" });
+  return new Date(dueDate).toLocaleDateString(formatLocale(), { day: "2-digit", month: "short", timeZone });
 }
 
 interface MoneyOptions {

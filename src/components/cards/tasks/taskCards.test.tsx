@@ -35,6 +35,31 @@ const mine = (patch: Partial<MyTasks> = {}): MyTasks => ({
   ...patch,
 });
 
+describe("Minhas tarefas: hora e dia no fuso da conta", () => {
+  it("navegador em Tóquio, conta em Pago Pago: a linha fala o dia e a hora da conta, como a seção", () => {
+    const browser = process.env.TZ;
+    process.env.TZ = "Asia/Tokyo";
+    try {
+      // Agora são 04:00 de 15/12 na conta (UTC-11) e 00:00 de 16/12 no navegador.
+      const data = mine({
+        timeZone: "Pacific/Pago_Pago",
+        items: [
+          // 18:00 de 15/12 na conta; 14:00 de 16/12 no navegador.
+          { taskId: taskId("t2"), title: "Enviar a proposta", dueDate: Date.parse("2026-12-16T05:00:00Z"), priority: "medium", status: "pending", bucket: "today" },
+          // 16:00 de 16/12 na conta (amanhã); 12:00 de 17/12 no navegador.
+          { taskId: taskId("t3"), title: "Confirmar a visita", dueDate: Date.parse("2026-12-17T03:00:00Z"), priority: "medium", status: "pending", bucket: "upcoming" },
+        ],
+      });
+      renderWithRouter(<MyTasksView status="ready" data={data} labels={labels} />);
+      expect(screen.getByRole("link", { name: /Enviar a proposta/ })).toHaveTextContent("às 18:00");
+      expect(screen.getByRole("link", { name: /Confirmar a visita/ })).toHaveTextContent("Amanhã, 16:00");
+    } finally {
+      if (browser === undefined) delete process.env.TZ;
+      else process.env.TZ = browser;
+    }
+  });
+});
+
 const counts = (open: number, overdue = 0, dueToday = 0, noDueDate = 0) => ({ open, overdue, dueToday, noDueDate });
 const team = (patch: Partial<TeamTasks> = {}): TeamTasks => ({
   view: "team",

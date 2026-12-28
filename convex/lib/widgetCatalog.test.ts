@@ -102,8 +102,10 @@ describe("modelos", () => {
     expect(widgetNeedsTeamAccess("tasks_mine")).toBe(false);
     expect(widgetNeedsTeamAccess("tasks_period")).toBe(false);
     // Conta de uma pessoa: sem a tabela por pessoa, com as próprias.
-    expect(WIDGET_CATALOG.tasks_team.requires).toEqual({ minMembers: 2 });
-    expect(WIDGET_CATALOG.tasks_mine.requires).toBeUndefined();
+    // Sem ler tarefas, nenhum dos três entra (a tela esconde pelo `requires.permission`).
+    expect(WIDGET_CATALOG.tasks_team.requires).toEqual({ permission: "tasks:view_own", minMembers: 2 });
+    expect(WIDGET_CATALOG.tasks_mine.requires).toEqual({ permission: "tasks:view_own" });
+    expect(WIDGET_CATALOG.tasks_period.requires).toEqual({ permission: "tasks:view_own" });
   });
 
   it("ramo do cadastro vira modelo, com serviços como padrão", () => {

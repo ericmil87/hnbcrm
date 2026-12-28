@@ -221,7 +221,7 @@ describe("aba escondida não lê", () => {
 });
 
 describe("minhas tarefas", () => {
-  it("concluir pela linha chama a porta de sempre, tira a linha e relê só o cartão", async () => {
+  it("concluir pela linha chama a porta de sempre, tira a linha e relê o cartão e o vizinho que conta tarefas atrasadas", async () => {
     const NOW = Date.now();
     const item = (id: string, title: string) => ({ taskId: id, title, dueDate: NOW - 3_600_000, priority: "medium", status: "pending", bucket: "overdue" });
     let left = [item("t1", "Ligar para a Marina"), item("t2", "Enviar a proposta")];
@@ -244,15 +244,47 @@ describe("minhas tarefas", () => {
     );
     const card = await region("Minhas tarefas");
     const reads = () => fake.reads.filter((r) => r.name === "taskReports:getMine").length;
-    const snapshots = () => fake.reads.filter((r) => r.name === "team:getMemberSnapshot").length;
+    const snapshots = (withMedian: boolean) =>
+      fake.reads.filter((r) => r.name === "team:getMemberSnapshot" && (r.args.withMedian === true) === withMedian).length;
+    await region("Também com você");
     fireEvent.click(await within(card).findByRole("button", { name: "Concluir: Ligar para a Marina" }, { timeout: 5000 }));
     await waitFor(() => expect(fake.writes).toEqual([{ name: "tasks:completeTask", args: { taskId: "t1" } }]));
-    const before = snapshots();
+    const before = [snapshots(true), snapshots(false)];
+    expect(before[0]).toBe(1);
     await waitFor(() => expect(reads()).toBe(2));
+    // "Também com você" (tarefas atrasadas) relê; as outras leituras da ficha, não.
+    await waitFor(() => expect(snapshots(true)).toBe(2));
     await waitFor(() => expect(within(card).queryByText("Ligar para a Marina")).not.toBeInTheDocument());
     expect(within(card).getByText("Enviar a proposta")).toBeInTheDocument();
     expect(await within(card).findByRole("link", { name: /1\s*Atrasadas/ })).toHaveAttribute("href", "/app/tarefas?smart=overdue&assignee=m0");
-    expect(snapshots()).toBe(before);
+    expect(snapshots(false)).toBe(before[1]);
+  });
+
+  it("no Painel do gestor, concluir relê também Precisa de você e Tarefas da equipe, sem recarregar o resto", async () => {
+    const NOW = Date.now();
+    const item = { taskId: "t1", title: "Ligar para a Marina", dueDate: NOW - 3_600_000, priority: "medium", status: "pending", bucket: "overdue" };
+    const mine = { view: "mine", access: "team", now: Math.floor(NOW / 60_000) * 60_000, today: "2026-06-02", memberId: "m0", counts: { open: 1, overdue: 1, dueToday: 0, noDueDate: 0 }, items: [item], truncated: false };
+    const fake = fakeConvexClient(
+      (name, args) => (name === "taskReports:getMine" ? mine : dashboardAnswers({ account: REAL_ESTATE_12 })(name, args)),
+      () => null,
+    );
+    renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m0" as Id<"teamMembers">} canSeeTeam reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const card = await region("Minhas tarefas");
+    await region("Precisa de você");
+    await region("Tarefas da equipe");
+    const count = (name: string) => fake.reads.filter((r) => r.name === name).length;
+    fireEvent.click(await within(card).findByRole("button", { name: "Concluir: Ligar para a Marina" }, { timeout: 5000 }));
+    const before = { snapshot: count("team:getTeamSnapshot"), team: count("taskReports:getTeam"), total: fake.reads.length };
+    await waitFor(() => expect(count("team:getTeamSnapshot")).toBe(before.snapshot + 1));
+    await waitFor(() => expect(count("taskReports:getTeam")).toBe(before.team + 1));
+    await waitFor(() => expect(count("taskReports:getMine")).toBe(2));
+    // Só essas três leituras foram refeitas.
+    expect(fake.reads.length).toBe(before.total + 3);
   });
 });
 

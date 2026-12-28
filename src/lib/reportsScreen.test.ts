@@ -113,6 +113,18 @@ describe("cartões que cabem na conta", () => {
     expect(missingRequirement("agenda_today", { ...simple, can })).toBe("scheduling");
   });
 
+  it("tarefas: sem ler tarefas (tasks: none) os três cartões não entram, com o motivo de acesso", () => {
+    const team = { ...simple, members: 3 };
+    const noTasks = (category: string) => category !== "tasks";
+    for (const id of ["tasks_mine", "tasks_team", "tasks_period"] as const) {
+      expect(meetsRequirements(id, { ...team, can: () => true }), id).toBe(true);
+      expect(meetsRequirements(id, { ...team, can: noTasks }), id).toBe(false);
+      expect(missingRequirement(id, { ...team, can: noTasks }), id).toBe("own_permission");
+    }
+    // Com a permissão e uma pessoa só, o motivo da equipe continua o das pessoas.
+    expect(missingRequirement("tasks_team", { ...simple, members: 1, can: () => true })).toBe("members");
+  });
+
   it("vendas do catálogo: módulo, extensão Loja e permissão de relatórios", () => {
     const on = { ...simple, modules: { ...simple.modules, catalog: true }, shop: true, can: () => true };
     expect(meetsRequirements("catalog_sales", on)).toBe(true);

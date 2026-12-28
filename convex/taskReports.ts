@@ -93,6 +93,8 @@ export const myTasksReturns = v.object({
   now: v.number(),
   /** O dia local da conta em que `now` cai. */
   today: v.string(),
+  /** Fuso da conta: a tela escreve a hora e o dia do prazo nele, o mesmo que separa "hoje" de "próximas". */
+  timeZone: v.optional(v.string()),
   memberId: v.id("teamMembers"),
   counts: countsValidator,
   /** Até 5 atrasadas, 5 de hoje e 5 próximas; o resto está na tela de Tarefas. */
@@ -200,11 +202,11 @@ async function loadTimeZone(ctx: QueryCtx, organizationId: OrgId): Promise<strin
   return safeMetricsTimezone(org?.settings.timezone);
 }
 
-async function loadWindow(ctx: QueryCtx, organizationId: OrgId, now: number): Promise<DayWindow & { today: string }> {
+async function loadWindow(ctx: QueryCtx, organizationId: OrgId, now: number): Promise<DayWindow & { today: string; timeZone: string }> {
   const timeZone = await loadTimeZone(ctx, organizationId);
   const today = localDayHour(now, timeZone).day;
   const { start, end } = dayBounds(today, timeZone);
-  return { now, today, dayStart: start, dayEnd: end };
+  return { now, today, timeZone, dayStart: start, dayEnd: end };
 }
 
 async function loadMembers(ctx: QueryCtx, organizationId: OrgId, budget: ReadBudget): Promise<{ members: ReportMember[]; truncated: boolean }> {
@@ -294,6 +296,7 @@ async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, scope: MemberSc
     access,
     now,
     today: w.today,
+    timeZone: w.timeZone,
     memberId: me._id,
     counts: toCounts(countTasks(mine, w)),
     items: myTaskItems(mine, w),

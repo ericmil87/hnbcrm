@@ -36,6 +36,8 @@ interface CardDataContextValue extends CardData {
   read: (key: string, load: (client: CardQueryClient) => Promise<unknown>) => Promise<unknown>;
   /** `quiet`: releitura de fundo, sem girar o botão Atualizar; se falhar, vale a leitura anterior. */
   invalidate: (key: string, quiet?: boolean) => void;
+  /** Alguém já leu esta chave desde o último Atualizar. */
+  has: (key: string) => boolean;
 }
 
 const CardDataContext = createContext<CardDataContextValue | null>(null);
@@ -101,6 +103,8 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
     setEpoch((e) => e + 1);
   }, []);
 
+  const has = useCallback((key: string) => cache.current.has(key), []);
+
   const refresh = useCallback(() => {
     cache.current.clear();
     quietKeys.current.clear();
@@ -121,8 +125,8 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
   }, [refresh]);
 
   const value = useMemo<CardDataContextValue>(
-    () => ({ now, updatedAt, isRefreshing: pending > 0, refresh, epoch, read, invalidate }),
-    [now, updatedAt, pending, refresh, epoch, read, invalidate]
+    () => ({ now, updatedAt, isRefreshing: pending > 0, refresh, epoch, read, invalidate, has }),
+    [now, updatedAt, pending, refresh, epoch, read, invalidate, has]
   );
   return <CardDataContext.Provider value={value}>{children}</CardDataContext.Provider>;
 }
@@ -137,6 +141,22 @@ function useCardDataContext(): CardDataContextValue {
 export function useCardData(): CardData {
   const { now, updatedAt, isRefreshing, refresh } = useCardDataContext();
   return { now, updatedAt, isRefreshing, refresh };
+}
+
+/**
+ * Relê em segundo plano uma leitura que OUTROS cartões da página usam, depois de uma ação que muda o número deles
+ * (concluir uma tarefa, por exemplo). Só refaz o que alguém já leu; o cartão mantém o número anterior até o novo
+ * chegar, o botão Atualizar não gira e, se a releitura falhar, vale a anterior.
+ */
+export function useCardReread(): <Query extends FunctionReference<"query">>(query: Query, args: FunctionArgs<Query>) => void {
+  const { invalidate, has } = useCardDataContext();
+  return useCallback(
+    (query, args) => {
+      const key = queryKey(query, args);
+      if (has(key)) invalidate(key, true);
+    },
+    [invalidate, has]
+  );
 }
 
 export interface CardQueryResult<T> {

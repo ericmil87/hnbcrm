@@ -200,6 +200,8 @@ describe("taskReports.getMine", () => {
     expect(data.access).toBe("self");
     expect(data.memberId).toBe(bruno.memberId);
     expect(data.counts).toEqual({ open: 6, overdue: 2, dueToday: 2, noDueDate: 1 });
+    // O fuso que separou "hoje" de "próximas" vai junto: a tela escreve a hora nele.
+    expect(data).toMatchObject({ today: "2026-12-15", timeZone: "America/Sao_Paulo" });
     expect(data.items.map((i) => [i.taskId, i.bucket])).toEqual([
       [ontem, "overdue"],
       [antiga, "overdue"],

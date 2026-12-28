@@ -6,7 +6,7 @@ import { Trans } from "@lingui/react/macro";
 import { Check, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
 import { cardCopy } from "@/components/cards/cardCopy";
-import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
+import { useCardData, useCardQuery, useCardReread } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { Badge } from "@/components/ui/Badge";
@@ -30,6 +30,7 @@ export function MyTasksCard({ organizationId, labels }: CardProps) {
   const { can } = usePermissions(organizationId);
   const result = useCardQuery(api.taskReports.getMine, { organizationId, now });
   const completeTask = useMutation(api.tasks.completeTask);
+  const reread = useCardReread();
   // Depois de concluir, a leitura é refeita: até ela chegar, vale a anterior sem as linhas concluídas.
   const kept = useRef<MyTasks | undefined>(undefined);
   if (result.data) kept.current = result.data;
@@ -45,6 +46,12 @@ export function MyTasksCard({ organizationId, labels }: CardProps) {
       toast.success(t`Tarefa concluída`);
       setDone((ids) => new Set(ids).add(taskId));
       result.retry();
+      // Os vizinhos que contam a mesma tarefa: "Precisa de você" e a foto da equipe (tarefas atrasadas), "Tarefas da
+      // equipe" e, no Painel de quem só vê o próprio, "Também com você". Só relê o que a página já leu.
+      reread(api.team.getTeamSnapshot, { organizationId, now });
+      reread(api.taskReports.getTeam, { organizationId, now });
+      const me = kept.current?.memberId;
+      if (me) reread(api.team.getMemberSnapshot, { organizationId, memberId: me, now, withMedian: true });
     } catch (error) {
       toast.error(mutationErrorMessage(error, t`Não foi possível concluir a tarefa.`));
     } finally {
@@ -121,7 +128,7 @@ export function MyTasksView({ status, data, hidden, busy, onComplete, labels, on
                   <h3 className={cn("text-xs font-semibold", s.key === "overdue" ? "text-semantic-error" : "text-text-muted")}>{s.label}</h3>
                   <ul className="divide-y divide-border">
                     {s.items.map((item) => (
-                      <TaskRow key={item.taskId} item={item} now={data.now} busy={busy?.has(item.taskId) ?? false} onComplete={onComplete} />
+                      <TaskRow key={item.taskId} item={item} now={data.now} timeZone={data.timeZone} busy={busy?.has(item.taskId) ?? false} onComplete={onComplete} />
                     ))}
                   </ul>
                 </div>
@@ -156,13 +163,22 @@ function Shortcut({ to, value, label, alert = false }: { to: string; value: stri
   );
 }
 
-function dueText({ dueDate, bucket }: Item, now: number): string {
-  const time = formatTime(dueDate);
+/** Hora e dia no fuso DA CONTA, o mesmo que o servidor usou para pôr a tarefa em "Ainda hoje" ou "Próximas". */
+function dueText({ dueDate, bucket }: Item, now: number, timeZone: string | undefined): string {
+  const time = formatTime(dueDate, { timeZone });
   if (bucket === "today") return t`às ${time}`;
-  return `${formatDueRelative(dueDate, now)}, ${time}`;
+  return `${formatDueRelative(dueDate, now, { timeZone })}, ${time}`;
 }
 
-function TaskRow({ item, now, busy, onComplete }: { item: Item; now: number; busy: boolean; onComplete?: (taskId: Id<"tasks">) => void }) {
+interface TaskRowProps {
+  item: Item;
+  now: number;
+  timeZone: string | undefined;
+  busy: boolean;
+  onComplete?: (taskId: Id<"tasks">) => void;
+}
+
+function TaskRow({ item, now, timeZone, busy, onComplete }: TaskRowProps) {
   const taskTitle = item.title;
   return (
     <li className="flex min-h-[52px] items-center gap-1 py-1">
@@ -181,7 +197,7 @@ function TaskRow({ item, now, busy, onComplete }: { item: Item; now: number; bus
       )}
       <Link to={taskPath(item.taskId)} className={cn("-my-1 flex min-h-11 min-w-0 flex-1 flex-col justify-center rounded-field py-1 hover:underline", focusRing)}>
         <span className="truncate text-sm text-text-primary">{taskTitle}</span>
-        <span className={cn("text-xs tabular-nums", item.bucket === "overdue" ? "font-medium text-semantic-error" : "text-text-muted")}>{dueText(item, now)}</span>
+        <span className={cn("text-xs tabular-nums", item.bucket === "overdue" ? "font-medium text-semantic-error" : "text-text-muted")}>{dueText(item, now, timeZone)}</span>
       </Link>
       {(item.priority === "urgent" || item.priority === "high") && (
         <Badge variant={item.priority === "urgent" ? "error" : "warning"} className="shrink-0">
