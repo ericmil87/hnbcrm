@@ -4,9 +4,13 @@
  */
 import path from "node:path";
 import { DEFAULT_MODELS, MODEL_EQUIVALENCE, isRetiredModel, modelPrice } from "../../convex/lib/llm/registry.ts";
-import { CASOS, casosProntos, type Caso } from "./casos.ts";
+import { agruparConversas, CASOS, casosProntos, type Caso } from "./casos.ts";
 
 export const VAR_CHAVE = "OPENROUTER_API_KEY";
+/** O pid do CLI: se ele morrer, o worker para de chamar o modelo. */
+export const VAR_PID = "COPILOT_PROVA_PID";
+/** Teto acima disto pede `--confirmo-teto-alto` (erro de digitação, ex.: 500 em vez de 5.00). */
+export const TETO_SEM_CONFIRMACAO_USD = 50;
 /** O CLI passa a configuração ao vitest por aqui. Nunca leva a chave. */
 export const VAR_CONFIG = "COPILOT_PROVA_CONFIG";
 
@@ -58,9 +62,11 @@ function positivo(nome: string, bruto: string): number {
 export function lerArgumentos(argv: string[], raiz: string, carimbo: string): ConfigProva {
   const v = new Map<string, string>();
   let dryRun = false;
+  let tetoAlto = false;
   for (let i = 0; i < argv.length; i++) {
     const [nome, colado] = argv[i].split(/=(.*)/s);
     if (nome === "--dry-run") { dryRun = true; continue; }
+    if (nome === "--confirmo-teto-alto") { tetoAlto = true; continue; }
     if (!FLAGS_COM_VALOR.includes(nome)) throw new ErroDeUso(`Parâmetro desconhecido: ${nome}`);
     const valor = colado ?? argv[++i];
     if (valor === undefined || valor.startsWith("--")) throw new ErroDeUso(`${nome} precisa de um valor.`);
@@ -68,6 +74,10 @@ export function lerArgumentos(argv: string[], raiz: string, carimbo: string): Co
   }
   const maxBruto = v.get("--max-usd");
   if (maxBruto === undefined) throw new ErroDeUso("Informe o teto de gasto: --max-usd <dólares>. Não há valor padrão.");
+  const maxUsd = positivo("--max-usd", maxBruto);
+  if (maxUsd > TETO_SEM_CONFIRMACAO_USD && !tetoAlto) {
+    throw new ErroDeUso(`--max-usd ${maxUsd} passa de US$ ${TETO_SEM_CONFIRMACAO_USD}. Se é isso mesmo, acrescente --confirmo-teto-alto.`);
+  }
   const runs = positivo("--runs", v.get("--runs") ?? "5");
   if (!Number.isInteger(runs) || runs > 50) throw new ErroDeUso("--runs precisa ser um inteiro de 1 a 50.");
 
@@ -92,8 +102,7 @@ export function lerArgumentos(argv: string[], raiz: string, carimbo: string): Co
   }
   const custo = v.get("--custo-turno-usd");
   return {
-    casos, alvos, runs, dryRun, saida,
-    maxUsd: positivo("--max-usd", maxBruto),
+    casos, alvos, runs, dryRun, saida, maxUsd,
     ...(custo !== undefined ? { custoTurnoUsd: positivo("--custo-turno-usd", custo) } : {}),
     ...(servidorFalso !== undefined ? { servidorFalso } : {}),
   };
@@ -118,7 +127,7 @@ export function custoMedioPorTurno(cfg: Pick<ConfigProva, "custoTurnoUsd">, mode
 export const casoPorId = (id: string): Caso => CASOS.find((c) => c.id === id)!;
 
 export function estimar(cfg: ConfigProva) {
-  const turnosPorAlvo = cfg.casos.reduce((n, id) => n + casoPorId(id).mensagens!.length, 0) * cfg.runs;
+  const turnosPorAlvo = agruparConversas(cfg.casos).reduce((n, g) => n + g.mensagens.length, 0) * cfg.runs;
   const porAlvo = cfg.alvos.map((a) => ({ rotulo: a.rotulo, turnos: turnosPorAlvo, usd: turnosPorAlvo * custoMedioPorTurno(cfg, a.modelo) }));
   return { porAlvo, turnos: turnosPorAlvo * cfg.alvos.length, usd: porAlvo.reduce((s, x) => s + x.usd, 0) };
 }

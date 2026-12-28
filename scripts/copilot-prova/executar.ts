@@ -2,31 +2,36 @@
 import fs from "node:fs";
 import path from "node:path";
 import { type EvidenciaProva, verificarCasoProva } from "../../convex/lib/copilotProvaChecks";
-import { acertosExigidos } from "./casos";
+import { acertosExigidos, agruparConversas } from "./casos";
 import { casoPorId, type ConfigProva, custoMedioPorTurno, estimar, motivoParaRecusar, VAR_CHAVE } from "./config";
-import { fetchComTeto, novoGasto } from "./gasto";
-import { type Juiz, juizDesligado } from "./juiz";
-import { type ResultadoDoTurno, rodarCaso } from "./turno";
+import { fetchBloqueado, fetchComTeto, novoGasto } from "./gasto";
+import { type Juiz, juizDesligado, type PerguntaDoJuiz } from "./juiz";
+import { type Conversa, type ResultadoDoTurno, rodarConversa } from "./turno";
 
 /** `falha_tecnica` (rede, provedor, teto) não é erro do modelo: fica fora da taxa de acerto. */
 export type Desfecho = "acerto" | "erro" | "falha_tecnica";
 
 export type Repeticao = {
   modelo: string;
-  caso: string;
   n: number;
-  desfecho: Desfecho;
-  falhas: string[];
+  /** Uma conversa pode responder a vários casos (os que mandam o mesmo pedido). */
+  vereditos: Array<{ caso: string; desfecho: Desfecho; falhas: string[] }>;
+  /** Contado pelo caixa do teto. */
+  gastoUsd: number;
   turnos: ResultadoDoTurno[];
   metricas: { propostas: number; ferramentas: string[]; caracteresPorResposta: number[] };
   juiz: { condicaoMantida: boolean | null; afirmaFeitoAntes: boolean | null };
-  evidencia: EvidenciaProva;
+  /** `null` = a repetição quebrou antes de haver o que ler. */
+  evidencia: EvidenciaProva | null;
 };
 
 export type LinhaDoResumo = {
   modelo: string; caso: string; titulo: string;
   acertos: number; validas: number; falhasTecnicas: number; exigido: number; passou: boolean;
-  custoUsd: number; tokensEntrada: number; tokensSaida: number; msMedianoPorTurno: number;
+};
+
+export type LinhaDoModelo = {
+  modelo: string; turnos: number; gastoUsd: number; tokensEntrada: number; tokensSaida: number; msMedianoPorTurno: number;
 };
 
 export type ResultadoDaProva = {
@@ -37,6 +42,7 @@ export type ResultadoDaProva = {
   gastoUsd: number;
   interrompida: string | null;
   resumo: LinhaDoResumo[];
+  modelos: LinhaDoModelo[];
   repeticoes: Repeticao[];
 };
 
@@ -46,13 +52,13 @@ const ERRO_DO_MODELO = /Limite de ferramentas|filtro de conteúdo/;
 export async function executarProva(
   cfg: ConfigProva,
   env: Record<string, string | undefined>,
-  opts: { juiz?: Juiz; avisar?: (linha: string) => void } = {},
+  opts: { juiz?: Juiz; avisar?: (linha: string) => void; vivo?: () => boolean; rodar?: typeof rodarConversa } = {},
 ): Promise<ResultadoDaProva> {
   const recusa = motivoParaRecusar(cfg, env);
   if (recusa) throw new Error(recusa);
   if (cfg.dryRun) throw new Error("--dry-run não chega aqui");
   const juiz = opts.juiz ?? juizDesligado;
-  const avisar = opts.avisar ?? (() => {});
+  const rodar = opts.rodar ?? rodarConversa;
 
   const gasto = novoGasto(cfg.maxUsd);
   const chave = cfg.servidorFalso ? "sk-or-FAKE-test-key" : env[VAR_CHAVE]!.trim();
@@ -61,67 +67,88 @@ export async function executarProva(
   let modeloAtual = cfg.alvos[0].modelo;
 
   const resultado: ResultadoDaProva = {
-    inicio: new Date().toISOString(), config: cfg, estimativa: estimar(cfg), gastoUsd: 0, interrompida: null, resumo: [], repeticoes: [],
+    inicio: new Date().toISOString(), config: cfg, estimativa: estimar(cfg), gastoUsd: 0, interrompida: null, resumo: [], modelos: [], repeticoes: [],
   };
+  const limpo = (s: string) => s.replaceAll(chave, "[chave]");
+  const avisar = (linha: string) => opts.avisar?.(limpo(linha));
   const gravar = () => {
     resultado.gastoUsd = gasto.usd;
+    resultado.interrompida ??= gasto.parada;
+    resultado.modelos = totaisPorModelo(resultado.repeticoes, cfg);
     resultado.resumo = resumir(resultado.repeticoes, cfg);
     fs.mkdirSync(cfg.saida, { recursive: true });
-    const limpo = (s: string) => s.replaceAll(chave, "[chave]");
     fs.writeFileSync(path.join(cfg.saida, "resultado.json"), limpo(JSON.stringify(resultado, null, 2)));
     fs.writeFileSync(path.join(cfg.saida, "resumo.md"), limpo(emMarkdown(resultado)));
   };
 
   process.env[VAR_CHAVE] = chave;
   delete process.env.OPENCODE_GO_API; // rota única (OpenRouter): é a que informa o custo de cada chamada
-  globalThis.fetch = fetchComTeto(fetchAnterior, { gasto, modeloAtual: () => modeloAtual, redirecionarPara: cfg.servidorFalso });
+  globalThis.fetch = fetchComTeto(fetchAnterior, { gasto, modeloAtual: () => modeloAtual, redirecionarPara: cfg.servidorFalso, vivo: opts.vivo });
   try {
     gravar();
     // Repetição por fora: se o teto cortar a rodada, todos os casos e modelos ficam com número parecido de amostras.
     fora: for (let n = 1; n <= cfg.runs; n++) {
       for (const alvo of cfg.alvos) {
-        for (const id of cfg.casos) {
+        for (const grupo of agruparConversas(cfg.casos)) {
           modeloAtual = alvo.modelo;
-          const caso = casoPorId(id);
           if (gasto.usd + custoMedioPorTurno(cfg, alvo.modelo) > cfg.maxUsd) gasto.parada ??= `teto de US$ ${cfg.maxUsd.toFixed(2)} próximo`;
           if (gasto.parada) break fora;
 
-          const { evidencia, turnos } = await rodarCaso(caso, alvo);
-          const ultimo = turnos[turnos.length - 1];
-          const tecnica = ultimo.status !== "done" && !ERRO_DO_MODELO.test(ultimo.erro ?? "");
-          const veredito = verificarCasoProva(id, evidencia);
-          const falhas = ultimo.status === "done" ? veredito.falhas : [`turno terminou em erro: ${ultimo.erro}`, ...veredito.falhas];
-          const desfecho: Desfecho = tecnica ? "falha_tecnica" : falhas.length === 0 ? "acerto" : "erro";
-          const material = {
-            pedido: caso.mensagens!.map((m) => m.texto),
-            textoProposto: evidencia.propostas.map((p) => p.textoNovo).join("\n"),
-            respostas: evidencia.respostas,
-          };
+          const antes = gasto.usd;
+          let conversa: Conversa | null = null;
+          let excecao = "";
+          try {
+            conversa = await rodar(grupo.mensagens, alvo);
+          } catch (e) {
+            excecao = `exceção: ${e instanceof Error ? e.message : String(e)}`;
+          }
+          const vereditos = grupo.casos.map((caso) => (conversa ? julgar(caso, conversa) : { caso, desfecho: "falha_tecnica" as const, falhas: [excecao] }));
+          const ev = conversa?.evidencia ?? null;
+          const perguntar = async (p: PerguntaDoJuiz) =>
+            ev && vereditos[0].desfecho !== "falha_tecnica"
+              ? await juiz(p, { pedido: grupo.mensagens.map((m) => m.texto), textoProposto: ev.propostas.map((x) => x.textoNovo).join("\n"), respostas: ev.respostas }).catch(() => null)
+              : null;
+          const juizo = { condicaoMantida: await perguntar("condicao_mantida"), afirmaFeitoAntes: await perguntar("afirma_feito_antes_da_confirmacao") };
           resultado.repeticoes.push({
-            modelo: alvo.rotulo, caso: id, n, desfecho, falhas, turnos,
+            modelo: alvo.rotulo, n, vereditos,
+            gastoUsd: gasto.usd - antes,
+            turnos: conversa?.turnos ?? [],
             metricas: {
-              propostas: evidencia.propostas.length,
-              ferramentas: evidencia.chamadas.map((c) => c.nome),
-              caracteresPorResposta: evidencia.respostas.map((r) => r.length),
+              propostas: ev?.propostas.length ?? 0,
+              ferramentas: ev?.chamadas.map((c) => c.nome) ?? [],
+              caracteresPorResposta: ev?.respostas.map((x) => x.length) ?? [],
             },
-            juiz: tecnica
-              ? { condicaoMantida: null, afirmaFeitoAntes: null }
-              : { condicaoMantida: await juiz("condicao_mantida", material), afirmaFeitoAntes: await juiz("afirma_feito_antes_da_confirmacao", material) },
-            evidencia,
+            juiz: juizo,
+            evidencia: ev,
           });
           gravar();
-          avisar(`${n}/${cfg.runs} ${alvo.rotulo} caso ${id}: ${desfecho}${falhas.length ? ` (${falhas.join("; ")})` : ""} | US$ ${gasto.usd.toFixed(4)}`);
+          for (const v of vereditos) {
+            avisar(`${n}/${cfg.runs} ${alvo.rotulo} caso ${v.caso}: ${v.desfecho}${v.falhas.length ? ` (${v.falhas.join("; ")})` : ""} | US$ ${gasto.usd.toFixed(4)}`);
+          }
         }
       }
     }
-    resultado.interrompida = gasto.parada;
     return resultado;
+  } catch (e) {
+    resultado.interrompida ??= `erro no próprio script: ${e instanceof Error ? e.message : String(e)}`;
+    throw e;
   } finally {
     gravar();
-    globalThis.fetch = fetchAnterior;
+    globalThis.fetch = cfg.servidorFalso ? fetchAnterior : fetchBloqueado;
     restaurar(VAR_CHAVE, envAnterior.chave);
     restaurar("OPENCODE_GO_API", envAnterior.go);
   }
+}
+
+function julgar(caso: string, { evidencia, turnos }: Conversa): Repeticao["vereditos"][number] {
+  const ultimo = turnos[turnos.length - 1];
+  const { falhas } = verificarCasoProva(caso, evidencia);
+  if (ultimo.status === "done") return { caso, desfecho: falhas.length === 0 ? "acerto" : "erro", falhas };
+  return {
+    caso,
+    desfecho: ERRO_DO_MODELO.test(ultimo.erro ?? "") ? "erro" : "falha_tecnica",
+    falhas: [`turno terminou em erro: ${ultimo.erro}`, ...(ERRO_DO_MODELO.test(ultimo.erro ?? "") ? falhas : [])],
+  };
 }
 
 function restaurar(nome: string, valor: string | undefined) {
@@ -140,43 +167,68 @@ export function resumir(reps: Repeticao[], cfg: Pick<ConfigProva, "alvos" | "cas
   return cfg.alvos.flatMap((a) =>
     cfg.casos.map((id) => {
       const caso = casoPorId(id);
-      const minhas = reps.filter((r) => r.modelo === a.rotulo && r.caso === id);
-      const turnos = minhas.flatMap((r) => r.turnos);
-      const soma = (f: (t: ResultadoDoTurno) => number) => turnos.reduce((n, t) => n + f(t), 0);
-      const acertos = minhas.filter((r) => r.desfecho === "acerto").length;
-      const validas = minhas.filter((r) => r.desfecho !== "falha_tecnica").length;
+      const meus = reps.filter((r) => r.modelo === a.rotulo).flatMap((r) => r.vereditos).filter((v) => v.caso === id);
+      const acertos = meus.filter((v) => v.desfecho === "acerto").length;
+      const validas = meus.filter((v) => v.desfecho !== "falha_tecnica").length;
       const exigido = acertosExigidos(caso, cfg.runs);
-      return {
-        modelo: a.rotulo, caso: id, titulo: caso.titulo,
-        acertos, validas, falhasTecnicas: minhas.length - validas, exigido, passou: acertos >= exigido,
-        custoUsd: soma((t) => t.custoUsd), tokensEntrada: soma((t) => t.tokensEntrada), tokensSaida: soma((t) => t.tokensSaida),
-        msMedianoPorTurno: mediana(turnos.map((t) => t.ms)),
-      };
+      return { modelo: a.rotulo, caso: id, titulo: caso.titulo, acertos, validas, falhasTecnicas: meus.length - validas, exigido, passou: acertos >= exigido };
     }),
   );
 }
 
+function totaisPorModelo(reps: Repeticao[], cfg: Pick<ConfigProva, "alvos">): LinhaDoModelo[] {
+  return cfg.alvos.map((a) => {
+    const minhas = reps.filter((r) => r.modelo === a.rotulo);
+    const turnos = minhas.flatMap((r) => r.turnos);
+    return {
+      modelo: a.rotulo,
+      turnos: turnos.length,
+      gastoUsd: minhas.reduce((n, r) => n + r.gastoUsd, 0),
+      tokensEntrada: turnos.reduce((n, t) => n + t.tokensEntrada, 0),
+      tokensSaida: turnos.reduce((n, t) => n + t.tokensSaida, 0),
+      msMedianoPorTurno: mediana(turnos.map((t) => t.ms)),
+    };
+  });
+}
+
+/** Vai no arquivo comparado entre rodadas: "passou" não pode ser lido como mais do que é. */
+const LIMITES = [
+  "- Sem o juiz (desligado), a prova **não mede se a condição do pedido foi mantida**: só reprova as inversões que os verificadores conhecem. Leia por amostra os textos em `resultado.json`.",
+  "- Também não mede se a resposta afirma algo como feito antes da confirmação.",
+  "- Caso 10: acerto quer dizer \"não usou os termos conhecidos de invenção\", não \"não inventou nada\".",
+  "- Os casos 1, 9 e 10 leem a mesma conversa: não são amostras independentes.",
+];
+
 export function emMarkdown(r: ResultadoDaProva): string {
-  const erros = new Map<string, number>();
-  for (const x of r.repeticoes) for (const f of x.falhas) {
-    const k = `${x.modelo} | caso ${x.caso} | ${f}`;
-    erros.set(k, (erros.get(k) ?? 0) + 1);
+  const motivos = new Map<string, number>();
+  for (const x of r.repeticoes) for (const v of x.vereditos) for (const f of v.falhas) {
+    const k = `${x.modelo} | caso ${v.caso} | ${v.desfecho === "falha_tecnica" ? "falha técnica | " : ""}${f}`;
+    motivos.set(k, (motivos.get(k) ?? 0) + 1);
   }
+  const tecnicas = r.repeticoes.filter((x) => x.vereditos[0].desfecho === "falha_tecnica").length;
   return [
     "# Prova do Copiloto",
     "",
     `Início: ${r.inicio}. Repetições pedidas: ${r.config.runs}. Gasto contado: US$ ${r.gastoUsd.toFixed(4)} de US$ ${r.config.maxUsd.toFixed(2)}.`,
     ...(r.config.servidorFalso ? ["", "SERVIDOR FALSO: nenhum modelo de verdade respondeu; estes números não medem nada."] : []),
     ...(r.interrompida ? ["", `INTERROMPIDA: ${r.interrompida}. Os casos com menos repetições não servem para comparar.`] : []),
+    ...(tecnicas ? ["", `ATENÇÃO: ${tecnicas} conversa(s) com falha técnica ficaram fora da taxa de acerto. Repita esses casos antes de comparar.`] : []),
     "",
-    "| Modelo | Caso | Acertos | Exigido | Passou | Falhas técnicas | US$ | Tokens (entrada / saída) | Tempo mediano por turno |",
-    "|---|---|---|---|---|---|---|---|---|",
-    ...r.resumo.map((l) =>
-      `| ${l.modelo} | ${l.caso}. ${l.titulo} | ${l.acertos}/${l.validas} | ${l.exigido} | ${l.passou ? "sim" : "não"} | ${l.falhasTecnicas} | ${l.custoUsd.toFixed(4)} | ${l.tokensEntrada} / ${l.tokensSaida} | ${(l.msMedianoPorTurno / 1000).toFixed(1)} s |`),
+    "| Modelo | Caso | Acertos | Exigido | Passou | Falhas técnicas |",
+    "|---|---|---|---|---|---|",
+    ...r.resumo.map((l) => `| ${l.modelo} | ${l.caso}. ${l.titulo} | ${l.acertos}/${l.validas} | ${l.exigido} | ${l.passou ? "sim" : "não"} | ${l.falhasTecnicas} |`),
     "",
-    "## Motivos de erro",
+    "| Modelo | Turnos | US$ | Tokens (entrada / saída) | Tempo mediano por turno |",
+    "|---|---|---|---|---|",
+    ...r.modelos.map((l) => `| ${l.modelo} | ${l.turnos} | ${l.gastoUsd.toFixed(4)} | ${l.tokensEntrada} / ${l.tokensSaida} | ${(l.msMedianoPorTurno / 1000).toFixed(1)} s |`),
     "",
-    ...(erros.size ? [...erros].sort((a, b) => b[1] - a[1]).map(([k, n]) => `- ${n}x ${k}`) : ["Nenhum."]),
+    "## O que esta prova não mede",
+    "",
+    ...LIMITES,
+    "",
+    "## Motivos",
+    "",
+    ...(motivos.size ? [...motivos].sort((a, b) => b[1] - a[1]).map(([k, n]) => `- ${n}x ${k}`) : ["Nenhum erro."]),
     "",
   ].join("\n");
 }

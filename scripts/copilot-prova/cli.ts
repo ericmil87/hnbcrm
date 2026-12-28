@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { CASOS } from "./casos.ts";
-import { type ConfigProva, ErroDeUso, estimar, lerArgumentos, motivoParaRecusar, VAR_CONFIG } from "./config.ts";
+import { type ConfigProva, ErroDeUso, estimar, lerArgumentos, motivoParaRecusar, VAR_CONFIG, VAR_PID } from "./config.ts";
 
 const raiz = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
 
@@ -39,7 +39,12 @@ console.log(`Resultado em ${cfg.saida}`);
 const filho = spawn(
   process.execPath,
   [path.join(raiz, "node_modules/vitest/vitest.mjs"), "run", "-c", "scripts/copilot-prova/vitest.config.mts", "scripts/copilot-prova/prova.run.ts"],
-  { cwd: raiz, stdio: "inherit", env: { ...process.env, [VAR_CONFIG]: JSON.stringify(cfg) } },
+  {
+    cwd: raiz,
+    detached: true, // grupo próprio: matar o grupo leva junto os workers do vitest
+    stdio: ["ignore", "inherit", "inherit"],
+    env: { ...process.env, [VAR_CONFIG]: JSON.stringify(cfg), [VAR_PID]: String(process.pid) },
+  },
 );
 
 // Acompanha o progresso gravado pela rodada.
@@ -52,7 +57,23 @@ const mostrar = () => {
   process.stdout.write(novo);
 };
 const relogio = setInterval(mostrar, 1_000);
-for (const sinal of ["SIGINT", "SIGTERM"] as const) process.on(sinal, () => filho.kill(sinal));
+
+// Um worker órfão seguiria pagando chamadas até o teto. Se o CLI morrer sem poder avisar (kill -9), o próprio worker
+// percebe pelo pid antes da próxima chamada (`prova.run.ts`).
+const matarGrupo = (sinal: NodeJS.Signals) => {
+  try {
+    if (filho.pid) process.kill(-filho.pid, sinal);
+  } catch {
+    // grupo já encerrado
+  }
+};
+for (const sinal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) {
+  process.on(sinal, () => {
+    matarGrupo("SIGTERM");
+    setTimeout(() => matarGrupo("SIGKILL"), 2_000);
+  });
+}
+process.on("exit", () => matarGrupo("SIGKILL"));
 filho.on("close", (codigo) => {
   clearInterval(relogio);
   mostrar();

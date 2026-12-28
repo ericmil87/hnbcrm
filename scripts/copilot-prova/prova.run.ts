@@ -2,8 +2,19 @@
 import fs from "node:fs";
 import path from "node:path";
 import { test } from "vitest";
-import { type ConfigProva, VAR_CONFIG } from "./config";
+import { type ConfigProva, VAR_CONFIG, VAR_PID } from "./config";
 import { executarProva } from "./executar";
+
+/** Sinal 0 só pergunta se o processo existe. Sem pid válido, trata como morto. */
+function estaVivo(pid: number): boolean {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 test("prova do Copiloto com modelo real", async () => {
   const bruto = process.env[VAR_CONFIG];
@@ -13,5 +24,9 @@ test("prova do Copiloto com modelo real", async () => {
   const progresso = path.join(cfg.saida, "progresso.log");
   fs.mkdirSync(cfg.saida, { recursive: true });
   fs.writeFileSync(progresso, "");
-  await executarProva(cfg, process.env, { avisar: (l) => fs.appendFileSync(progresso, `${l}\n`) });
+  const pid = Number(process.env[VAR_PID]);
+  await executarProva(cfg, process.env, {
+    avisar: (l) => fs.appendFileSync(progresso, `${l}\n`),
+    vivo: () => estaVivo(pid),
+  });
 });

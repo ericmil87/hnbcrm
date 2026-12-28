@@ -12,7 +12,7 @@ import type { OrgProviderConfig } from "../../convex/lib/agentRoutes";
 import { type ChamadaProva, type EvidenciaProva, textoAcrescentado } from "../../convex/lib/copilotProvaChecks";
 import { buildSystemPrompt, type CopilotSession, resolveCopilotRoutes, runCopilotTurn } from "../../convex/lib/copilotTurn";
 import schema from "../../convex/schema";
-import type { Caso } from "./casos";
+import type { MensagemDaDona } from "./casos";
 import type { Alvo } from "./config";
 
 const modules = import.meta.glob("../../convex/**/!(*.*.*)*.*s");
@@ -111,6 +111,16 @@ async function encerrarAgendados(t: T) {
   await cancelar(); // o que os jobs em andamento agendaram
 }
 
+/** Org nova para uma repetição; cancela o que ficou agendado mesmo quando `usar` lança. */
+export async function emOrgNova<R>(usar: (t: T) => Promise<R>): Promise<R> {
+  const t = convexTest(schema, modules);
+  try {
+    return await usar(t);
+  } finally {
+    await encerrarAgendados(t);
+  }
+}
+
 export type ResultadoDoTurno = {
   status: string;
   erro?: string;
@@ -120,13 +130,16 @@ export type ResultadoDoTurno = {
   tokensEntrada: number;
   tokensSaida: number;
   tokensCache: number;
+  /** O que o `agentRuns` gravou (pode ser 0 com chave própria de provedor); o gasto do teto está em `gastoUsd`. */
   custoUsd: number;
   custoEstimado: boolean;
 };
 
-export async function rodarCaso(caso: Caso, alvo: Alvo): Promise<{ evidencia: EvidenciaProva; turnos: ResultadoDoTurno[] }> {
-  const t = convexTest(schema, modules);
-  const mensagens = caso.mensagens!;
+export type Conversa = { evidencia: EvidenciaProva; turnos: ResultadoDoTurno[] };
+
+export const rodarConversa = (mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> => emOrgNova((t) => conversar(t, mensagens, alvo));
+
+async function conversar(t: T, mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> {
   const { organizationId, memberId, luzId } = await semear(t, Date.parse(mensagens[0].agora));
   const conhecimentoAntes = await lerConhecimento(t, luzId);
   // `runCopilotTurn` só usa runQuery/runMutation do ctx; assim nenhuma função nova precisa existir no backend.
@@ -176,6 +189,5 @@ export async function rodarCaso(caso: Caso, alvo: Alvo): Promise<{ evidencia: Ev
     });
     if (r.status !== "done") break;
   }
-  await encerrarAgendados(t);
   return { evidencia: await colher(t, threadId!, luzId, conhecimentoAntes), turnos };
 }

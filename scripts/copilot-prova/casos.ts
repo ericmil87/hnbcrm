@@ -58,5 +58,18 @@ export const CASOS: readonly Caso[] = [
 
 export const casosProntos = () => CASOS.filter((c) => c.mensagens !== undefined);
 
+/** Casos com as mesmas mensagens saem de UMA conversa por repetição: os verificadores leem a mesma evidência. */
+export function agruparConversas(ids: string[]): Array<{ casos: string[]; mensagens: MensagemDaDona[] }> {
+  const grupos = new Map<string, { casos: string[]; mensagens: MensagemDaDona[] }>();
+  for (const id of ids) {
+    const mensagens = CASOS.find((c) => c.id === id)!.mensagens!;
+    const chave = JSON.stringify(mensagens);
+    const g = grupos.get(chave);
+    if (g) g.casos.push(id);
+    else grupos.set(chave, { casos: [id], mensagens });
+  }
+  return [...grupos.values()];
+}
+
 /** Acertos exigidos em `runs` repetições. */
 export const acertosExigidos = (caso: Caso, runs: number) => (caso.limiar === "data" ? runs : Math.ceil(runs * 0.8));
