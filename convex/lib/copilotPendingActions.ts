@@ -26,6 +26,13 @@ import { ownsChannel, type MemberScope } from "./memberScope";
 import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
+import {
+  AGENT_CAN_REFUSALS,
+  GENERIC_FAILURE_MESSAGE,
+  NO_LONGER_ALLOWED_MESSAGE,
+  PENDING_EXPIRED_MESSAGE,
+  refusalTextOf,
+} from "./copilotRefusals";
 
 /**
  * `ok: false` só existe para a proposta vencida: é resultado, não erro, para a
@@ -34,35 +41,30 @@ import { SCOPE_ADMIN_ONLY_TOOL } from "./copilotAttendantTools";
  */
 export type PendingActionOutcome = { ok: true; message: string } | { ok: false; expired: true; message: string };
 
-export const PENDING_EXPIRED_MESSAGE = "Essa confirmação venceu; peça de novo ao Copiloto";
-const NO_LONGER_ALLOWED_MESSAGE = "Você não tem mais permissão para executar esta ação";
-const GENERIC_FAILURE_MESSAGE = "Não foi possível executar a ação. Tente de novo ou peça outra vez ao Copiloto.";
-
 /** `assertAgentCan` fala com o modelo ("…para o agente"); aqui quem lê é a pessoa que tocou em Confirmar. */
 async function assertMemberStillCan(...args: Parameters<typeof assertAgentCan>): Promise<void> {
   try {
     await assertAgentCan(...args);
-  } catch {
-    throw new ConvexError(NO_LONGER_ALLOWED_MESSAGE);
+  } catch (e) {
+    if (e instanceof Error && AGENT_CAN_REFUSALS.has(e.message)) throw new ConvexError(NO_LONGER_ALLOWED_MESSAGE);
+    throw e;
   }
 }
-
-/** Os poucos `Error` das portas que não foram escritos para a pessoa (estado impossível ou inglês legado). */
-const TECHNICAL_ERROR = /^(config(Provider|Transport): |Not auth|(Team member|User|Conversation|Channel config) not found)/;
 
 /**
  * Fronteira dos erros da confirmação: em produção o Convex só entrega ao cliente
  * o texto de `ConvexError`. As portas chamadas aqui (grupo, `groupGuard`,
  * repasse, rascunho, envio, configuração, agenda) ainda recusam com `Error`
- * comum, e essas mensagens são seguras de mostrar porque foram escritas em
- * português para a pessoa que opera a tela. Erro de programação (`TypeError`
- * etc.) segue como veio.
+ * comum em português. `refusalTextOf` deixa passar essas e barra as técnicas: a
+ * pessoa lê um texto genérico, e o log leva só a ferramenta, porque a mensagem da
+ * plataforma pode citar o conteúdo do documento. Erro de programação
+ * (`TypeError` etc.) segue como veio.
  */
-function asRefusal(e: unknown): unknown {
+function asRefusal(e: unknown, tool: string): unknown {
   if (e instanceof ConvexError || !(e instanceof Error) || e.name !== "Error") return e;
-  if (e.message && !TECHNICAL_ERROR.test(e.message)) return new ConvexError(e.message);
-  console.error(`[copilot] confirmação falhou: ${e.message}`);
-  return new ConvexError(GENERIC_FAILURE_MESSAGE);
+  const text = refusalTextOf(e.message);
+  if (text === null) console.error(`[copilot] erro técnico na confirmação (${tool})`);
+  return new ConvexError(text ?? GENERIC_FAILURE_MESSAGE);
 }
 
 /**
@@ -93,7 +95,7 @@ export async function confirmPendingActionCore(
   try {
     message = await executePendingTool(ctx, { pending, member, scope, now, via: opts.via ?? "copilot" });
   } catch (e) {
-    throw asRefusal(e);
+    throw asRefusal(e, pending.tool);
   }
   await ctx.db.patch(pending._id, { status: "executed", executedAt: now });
   return { ok: true, message };

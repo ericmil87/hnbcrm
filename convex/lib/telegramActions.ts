@@ -32,6 +32,7 @@ import { loadCardContext, loadHistory, pendingDraftOf } from "./telegramContext"
 import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./telegramMedia";
 import { COPY } from "./telegramCore";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./copilotPendingActions";
+import { PENDING_EXPIRED_MESSAGE } from "./copilotRefusals";
 import { moveLeadToStageCore } from "./leadStageMove";
 import { setContactRelationCore } from "./contactRelationOps";
 import { getLeadRef } from "./leadRef";
@@ -1269,8 +1270,8 @@ async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResul
   let message: string;
   try {
     const outcome = await confirmPendingActionCore(ctx, { pending, member: actor.member, now: tap.now, via: "telegram" });
-    // Vencida: responde sem lançar, para a gravação de `expired` valer.
-    if (!outcome.ok) return say(tap.chatId, `⚠️ ${escapeHtml(outcome.message)}`);
+    // Vencida: sem lançar, para a gravação de `expired` valer; é estado final, o cartão perde os botões.
+    if (!outcome.ok) return resultFor(tap, `⚠️ ${escapeHtml(outcome.message)}`);
     message = outcome.message;
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
@@ -1290,6 +1291,7 @@ async function onCancelPending(ctx: MutationCtx, tap: Tap): Promise<ActionResult
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
   }
+  if (pending.status === "expired") return resultFor(tap, `⚠️ ${PENDING_EXPIRED_MESSAGE}`);
   return resultFor(tap, "✖ Cancelado.");
 }
 

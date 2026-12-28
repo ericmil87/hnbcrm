@@ -39,6 +39,7 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
+import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -2274,7 +2275,12 @@ export const listPendingActions = query({
 });
 
 export const confirmPendingAction = mutation({
-  args: { pendingActionId: v.id("pendingActions") },
+  args: {
+    pendingActionId: v.id("pendingActions"),
+    // O painel que trata `ok: false` manda `true`. Ausente = painel aberto antes do deploy, que ignora o
+    // retorno e diria "Ação executada": para ele a vencida ainda é erro (o job e a op gravam `expired`).
+    acceptsExpired: v.optional(v.boolean()),
+  },
   // Vencida = resultado (`ok: false`), não erro: lançar desfaria a gravação de `expired`.
   // As demais recusas são `ConvexError` em PT-BR (um `Error` comum chega como "Server Error" em produção).
   returns: confirmOutcomeValidator,
@@ -2282,7 +2288,9 @@ export const confirmPendingAction = mutation({
     const pending = await ctx.db.get(args.pendingActionId);
     if (!pending) throw new ConvexError("Ação não encontrada");
     const member = await requireAuth(ctx, pending.organizationId);
-    return await confirmPendingActionCore(ctx, { pending, member, now: Date.now() });
+    const outcome = await confirmPendingActionCore(ctx, { pending, member, now: Date.now() });
+    if (!outcome.ok && args.acceptsExpired !== true) throw new ConvexError(PENDING_EXPIRED_MESSAGE);
+    return outcome;
   },
 });
 
