@@ -326,6 +326,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
         onRefresh={refresh}
         onPrint={() => window.print()}
         onDownload={canDownload ? download : undefined}
+        downloadBlocked={canDownload ? undefined : sorted.every((s) => s && !s.loading) ? "empty" : "loading"}
         showConversionNote={cohortNote && noteOpen && hasOutcome}
         onDismissNote={() => {
           dismissConversionNote(memberId);

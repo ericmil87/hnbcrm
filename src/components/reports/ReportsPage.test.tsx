@@ -151,7 +151,7 @@ describe("Relatórios", () => {
   it("intervalo: as datas começam do período da tela e as que não servem explicam", async () => {
     const { router } = show(REAL_ESTATE);
     fireEvent.change(await screen.findByLabelText("Período"), { target: { value: "custom" } });
-    const start = await screen.findByLabelText("Início");
+    const start = await screen.findByLabelText("De");
     expect(start).toHaveValue("2026-11-28");
     fireEvent.change(start, { target: { value: "2026-08-01" } });
     fireEvent.blur(start);
@@ -164,20 +164,20 @@ describe("Relatórios", () => {
 
   it("data digitada em partes: o campo continua o mesmo e só a data inteira vale", async () => {
     const { router, client } = show(REAL_ESTATE, { route: "/app/central?periodo=intervalo&de=2026-11-28&ate=2026-12-27" });
-    const start = await screen.findByLabelText("Início");
+    const start = await screen.findByLabelText("De");
     await settled();
     start.focus();
     const before = client.calls.length;
     // "2026-12-15" passa por 01/12 e por um ano pela metade.
     for (const value of ["2026-12-28", "0002-12-15", "2026-12-01", "2026-12-15"]) fireEvent.change(start, { target: { value } });
-    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(screen.getByLabelText("De")).toBe(start);
     expect(start).toHaveFocus();
     expect(start).toHaveValue("2026-12-15");
     expect(router.state.location.search).toContain("de=2026-11-28");
     expect(client.calls).toHaveLength(before);
     // Sem sair do campo (calendário aberto), vale depois de uma pausa.
     await waitFor(() => expect(router.state.location.search).toContain("de=2026-12-15"), { timeout: 3000 });
-    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(screen.getByLabelText("De")).toBe(start);
     expect(start).toHaveFocus();
   });
 
@@ -255,12 +255,24 @@ describe("Relatórios", () => {
     return content;
   }
 
+  it("copia o link deste período, com o que está no endereço", async () => {
+    const writeText = vi.fn(() => Promise.resolve());
+    vi.stubGlobal("navigator", Object.assign(navigator, { clipboard: { writeText } }));
+    show(REAL_ESTATE);
+    fireEvent.click(await screen.findByRole("button", { name: "Copiar link deste período" }));
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(window.location.href));
+  });
+
   it("a planilha só abre com todos os cartões assentados", async () => {
     let release = () => {};
     const held = new Promise<null>((resolve) => (release = () => resolve(null)));
     show(REAL_ESTATE, { over: { "dashboard:getPipelineOverview": () => held } });
     await waitFor(() => expect(document.querySelectorAll('section[aria-busy="true"]')).toHaveLength(1), { timeout: 5000 });
     expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
+    // Desligado, o botão diz por quê.
+    expect(screen.getByRole("button", { name: "Baixar planilha" })).toHaveAccessibleDescription(
+      "A planilha fica disponível quando os números terminarem de carregar."
+    );
     release();
     await waitFor(() => expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeEnabled());
   });

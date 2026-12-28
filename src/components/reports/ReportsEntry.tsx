@@ -112,7 +112,7 @@ export function ReportsGate({
       );
     case "forbidden":
       return (
-        <EmptyState headingLevel="h2" icon={ShieldAlert} title={t`Você não tem permissão para ver relatórios.`} description={t`Peça a um administrador da conta.`} />
+        <EmptyState headingLevel="h2" icon={ShieldAlert} title={t`Você não tem permissão para ver relatórios`} description={t`Peça a um administrador da conta.`} />
       );
     case "restricted":
       return (
@@ -139,7 +139,7 @@ export function ReportsGate({
         <EmptyState
           headingLevel="h2"
           icon={BarChart3}
-          title={t`Os relatórios ainda não estão disponíveis nesta conta.`}
+          title={t`Os relatórios ainda não estão disponíveis nesta conta`}
           action={{ label: t`Abrir o Painel`, href: TAB_ROUTES.dashboard }}
         />
       );
