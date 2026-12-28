@@ -36,8 +36,7 @@ import {
 } from "./metricsCatalog";
 import { isOffBusiness } from "./contactRelation";
 import { agentActorOf, type ApiKeyActsAs } from "./agentActor";
-import { classifyMessageContact } from "./leadContact";
-import { memberRollupEnabled } from "./memberMetrics";
+import { countsAsMemberMessage, memberRollupEnabled } from "./memberMetrics";
 import type { TeamCredit } from "./teamCredit";
 
 type ConversationMetricsPatch = Partial<Pick<Doc<"conversations">, "awaitingReplySince" | "dayStamp">>;
@@ -133,9 +132,9 @@ async function scheduleMemberMessage(
   const organizationId = conversation.organizationId;
   if (!memberRollupEnabled(organizationId)) return;
   try {
-    if (isOffBusiness(conversation.contactRelation) || !countsForMetrics({ metadata })) return;
     const senderId = author.via === "app" ? author.memberId : undefined;
-    if (classifyMessageContact({ direction: "outbound", senderType: "human", senderId, metadata }).by !== "human") return;
+    const message = { contactRelation: conversation.contactRelation, senderId, metadata };
+    if (!countsAsMemberMessage(message)) return;
     const replyMs = waitedMs(conversation, at);
     const reply = replyMs !== undefined ? { replyMs } : {};
     await ctx.scheduler.runAfter(0, internal.memberMetrics.internalBumpMemberDaily, {

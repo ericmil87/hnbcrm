@@ -12,8 +12,10 @@
  */
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
+import { isOffBusiness } from "./contactRelation";
+import { classifyMessageContact } from "./leadContact";
 import { REPLY_TIME_BUCKETS, replyTimeBucket } from "./metricsCatalog";
-import { DAY_RE, parseMetricsRollupFlag } from "./metricsRules";
+import { countsForMetrics, DAY_RE, parseMetricsRollupFlag } from "./metricsRules";
 import { creditedMember, effectiveChannelOwner, type CreditLead, type TeamCredit } from "./teamCredit";
 
 /** Resposta pelo celular num número sem dono efetivo (linha "Pelo aparelho"). */
@@ -41,21 +43,37 @@ export type MemberDailyEvent =
   | { kind: "message"; via: "app" | "device"; /** ms desde a espera do cliente, quando a mensagem fecha uma. */ replyMs?: number }
   | { kind: "closure"; closedType: "won" | "lost"; value: number; currency: string };
 
-/** Soma os eventos na linha (conta, dia, pessoa), com UMA leitura e UMA escrita. No-op com a env desligada. */
-export async function bumpMemberDaily(
-  ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; day: string; memberKey: MemberKey; events: readonly MemberDailyEvent[] }
-): Promise<void> {
-  if (!memberRollupEnabled(args.organizationId)) return;
-  if (!DAY_RE.test(args.day) || args.events.length === 0) return;
-  const row = await ctx.db
-    .query("metricsMemberDaily")
-    .withIndex("by_organization_and_day_and_member", (q) =>
-      q.eq("organizationId", args.organizationId).eq("day", args.day).eq("memberKey", args.memberKey)
-    )
-    .first();
+/**
+ * Uma saída conta como mensagem DA PESSOA? Critério ÚNICO do gancho ao vivo (`lib/metricsHooks.scheduleMemberMessage`)
+ * e do backfill (`opsTeamBackfill`): sem ele a conferência acusaria divergência. QUEM é a pessoa (ou o aparelho) é do
+ * chamador: ao vivo, `outboundAuthor`; no backfill, o que ficou gravado na mensagem.
+ * De UM ato de envio de produtos do catálogo só a primeira mensagem conta (ao vivo quem filtra é `creditMember`).
+ */
+export function countsAsMemberMessage(message: {
+  isInternal?: boolean;
+  conversationKind?: string;
+  contactRelation?: Doc<"conversations">["contactRelation"];
+  /** Ausente = digitada no celular do número. */
+  senderId?: Id<"teamMembers">;
+  metadata?: Record<string, unknown>;
+}): boolean {
+  const { isInternal, conversationKind, contactRelation, senderId, metadata } = message;
+  if (isInternal === true || conversationKind === "group") return false;
+  if (isOffBusiness(contactRelation) || !countsForMetrics({ metadata })) return false;
+  const productSend = metadata?.productSend as { index?: number } | undefined;
+  if (productSend?.index !== undefined && productSend.index > 0) return false;
+  return classifyMessageContact({ direction: "outbound", senderType: "human", senderId, metadata }).by === "human";
+}
 
-  const next = {
+/** Contagens de uma linha, sem as chaves de identificação. */
+export type MemberDailyTotals = Pick<
+  Doc<"metricsMemberDaily">,
+  "msgsApp" | "msgsDevice" | "replyCount" | "replySumMs" | "replyBuckets" | "won" | "lost" | "wonValue"
+>;
+
+/** Os eventos somados sobre `row` (ou sobre zero). Pura. */
+export function applyMemberEvents(row: MemberDailyTotals | null | undefined, events: readonly MemberDailyEvent[]): MemberDailyTotals {
+  const next: MemberDailyTotals = {
     msgsApp: row?.msgsApp ?? 0,
     msgsDevice: row?.msgsDevice ?? 0,
     replyCount: row?.replyCount ?? 0,
@@ -64,10 +82,8 @@ export async function bumpMemberDaily(
     won: row?.won ?? 0,
     lost: row?.lost ?? 0,
     ...(row?.wonValue ? { wonValue: { ...row.wonValue } } : {}),
-    updatedAt: Date.now(),
-  } satisfies Partial<Doc<"metricsMemberDaily">>;
-
-  for (const event of args.events) {
+  };
+  for (const event of events) {
     if (event.kind === "message") {
       if (event.via === "app") next.msgsApp += 1;
       else next.msgsDevice += 1;
@@ -89,12 +105,95 @@ export async function bumpMemberDaily(
       next.lost += 1;
     }
   }
+  return next;
+}
+
+/** Soma os eventos na linha (conta, dia, pessoa), com UMA leitura e UMA escrita. No-op com a env desligada. */
+export async function bumpMemberDaily(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; day: string; memberKey: MemberKey; events: readonly MemberDailyEvent[] }
+): Promise<void> {
+  if (!memberRollupEnabled(args.organizationId)) return;
+  if (!DAY_RE.test(args.day) || args.events.length === 0) return;
+  const row = await ctx.db
+    .query("metricsMemberDaily")
+    .withIndex("by_organization_and_day_and_member", (q) =>
+      q.eq("organizationId", args.organizationId).eq("day", args.day).eq("memberKey", args.memberKey)
+    )
+    .first();
+
+  const next = { ...applyMemberEvents(row, args.events), updatedAt: Date.now() };
 
   if (row) await ctx.db.patch(row._id, next);
   else await ctx.db.insert("metricsMemberDaily", { organizationId: args.organizationId, day: args.day, memberKey: args.memberKey, ...next });
 }
 
 type ReadCtx = { db: QueryCtx["db"] };
+
+/** Teto de linhas de um dia (uma por pessoa, mais "device"/"shared"/"none"). */
+const ROWS_PER_DAY = 1000;
+
+export async function readMemberDay(
+  ctx: ReadCtx,
+  args: { organizationId: Id<"organizations">; day: string }
+): Promise<Doc<"metricsMemberDaily">[]> {
+  return await ctx.db
+    .query("metricsMemberDaily")
+    .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", args.organizationId).eq("day", args.day))
+    .take(ROWS_PER_DAY);
+}
+
+function sameTotals(row: MemberDailyTotals, next: MemberDailyTotals): boolean {
+  const flat = (t: MemberDailyTotals) =>
+    JSON.stringify([
+      t.msgsApp, t.msgsDevice, t.replyCount, t.replySumMs, t.replyBuckets, t.won, t.lost,
+      Object.entries(t.wonValue ?? {}).sort(([a], [b]) => a.localeCompare(b)),
+    ]);
+  return flat(row) === flat(next);
+}
+
+/**
+ * Backfill (`opsTeamBackfill`): SUBSTITUI o dia pela recontagem da origem, só nas linhas do próprio backfill
+ * (`approx: true`), então rodar duas vezes dá o mesmo. Linha ao vivo (sem `approx`) nunca é tocada: a pessoa dela
+ * é contada em `keptLive`. Linha igual não é regravada. No-op com a env desligada.
+ */
+export async function replaceMemberDay(
+  ctx: MutationCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    day: string;
+    entries: readonly { memberKey: string; events: readonly MemberDailyEvent[] }[];
+  }
+): Promise<{ written: number; deleted: number; keptLive: number }> {
+  const result = { written: 0, deleted: 0, keptLive: 0 };
+  if (!memberRollupEnabled(args.organizationId) || !DAY_RE.test(args.day)) return result;
+  const { organizationId, day } = args;
+  const existing = await readMemberDay(ctx, { organizationId, day });
+  const live = new Set(existing.filter((r) => r.approx !== true).map((r) => r.memberKey));
+  result.keptLive = live.size;
+  const pending = new Map(args.entries.filter((e) => !live.has(e.memberKey)).map((e) => [e.memberKey, e.events]));
+  for (const row of existing) {
+    if (row.approx !== true) continue;
+    const events = pending.get(row.memberKey);
+    pending.delete(row.memberKey);
+    if (!events || live.has(row.memberKey)) {
+      await ctx.db.delete(row._id);
+      result.deleted += 1;
+      continue;
+    }
+    const next = applyMemberEvents(null, events);
+    if (sameTotals(row, next)) continue;
+    await ctx.db.patch(row._id, { ...next, wonValue: next.wonValue, updatedAt: Date.now() });
+    result.written += 1;
+  }
+  for (const [memberKey, events] of pending) {
+    await ctx.db.insert("metricsMemberDaily", {
+      organizationId, day, memberKey, ...applyMemberEvents(null, events), approx: true, updatedAt: Date.now(),
+    });
+    result.written += 1;
+  }
+  return result;
+}
 
 async function loadMembers(ctx: ReadCtx, organizationId: Id<"organizations">, ids: readonly Id<"teamMembers">[]) {
   const docs = await Promise.all([...new Set(ids)].map((id) => ctx.db.get(id)));
