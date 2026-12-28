@@ -1,3 +1,4 @@
+import { notMeasured } from "@/lib/notMeasured";
 import { t } from "@lingui/core/macro";
 import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import type { CsvCell } from "@/lib/csv";
@@ -73,10 +74,10 @@ export function memberSheetRows(args: {
     ...member.openValue.map(({ currency, total }): CsvCell[] => [t`Valor em aberto (${currency})`, total]),
     ...(measured
       ? [line("waiting", member.waiting.count, median?.waiting), line("waiting_old", member.waiting.olderThanWindow, undefined)]
-      : [[bucketTitle("waiting", labels), t`não medido`]]),
+      : [[bucketTitle("waiting", labels), notMeasured()]]),
     firstReplyMeasured(snapshot)
       ? line("no_first_reply", member.noFirstReply, median?.noFirstReply)
-      : [bucketTitle("no_first_reply", labels), t`não medido`],
+      : [bucketTitle("no_first_reply", labels), notMeasured()],
     line("stalled", member.stalled, median?.stalled),
     line("no_contact", member.noContact, median?.noContact),
     line("tasks", member.overdueTasksTruncated ? overdueText(member) : member.overdueTasks, median?.overdueTasks),
@@ -162,7 +163,7 @@ export function memberPeriodRows({
     const old = before[source];
     return [
       title,
-      state[source].measured ? read(member) : t`não medido`,
+      state[source].measured ? read(member) : notMeasured(),
       ...(previous ? [old && read(old)] : []),
       ...(median ? [state[source].measured ? (team ?? null) : null] : []),
     ];
@@ -204,7 +205,7 @@ export function memberPeriodRows({
       : [
           [
             t`Conversão`,
-            received.measured ? conversion(member.cohort) : t`não medido`,
+            received.measured ? conversion(member.cohort) : notMeasured(),
             ...(previous ? [cohortBefore && conversion(cohortBefore)] : []),
             ...(median ? [null] : []),
           ],
@@ -215,7 +216,7 @@ export function memberPeriodRows({
       line("metrics", t`Valor fechado (${currency})`, (c) => c.wonValue.find((v) => v.currency === currency)?.total ?? 0)
     ),
     ...(received.measured && weeks.length > 1
-      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), weekReceived(w, result.measuredSince) ?? t`não medido`])]
+      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), weekReceived(w, result.measuredSince) ?? notMeasured()])]
       : []),
     ...(loss.reasons.length + loss.others + loss.noReason > 0
       ? [

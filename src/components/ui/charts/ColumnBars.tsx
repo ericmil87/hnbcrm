@@ -1,3 +1,4 @@
+import { notMeasured } from "@/lib/notMeasured";
 import { t } from "@lingui/core/macro";
 import { EMPTY } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -60,7 +61,7 @@ export function ColumnBars({ items, formatValue, ariaLabel, height = 96, emptyTe
       <ul className="sr-only">
         {items.map((item) => (
           <li key={item.key}>
-            {item.label}: {item.value === null ? t`não medido` : formatValue(item.value)}
+            {item.label}: {item.value === null ? notMeasured() : formatValue(item.value)}
           </li>
         ))}
       </ul>

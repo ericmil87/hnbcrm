@@ -46,9 +46,6 @@ export function useTeamPeriod({ organizationId, period, filters }: Pick<CardProp
 
 export const filterText = () => t`Este número ainda não está disponível com este filtro.`;
 
-/** Nunca medido, ou medido só depois destas datas. */
-export const notMeasuredText = (since: string | null) => (since === null ? t`Ainda não medido nesta conta.` : t`Ainda não havia medição neste período.`);
-
 /** O que o cartão põe na planilha de Relatórios: com ele fora do ar ou sem valer com o filtro, só o aviso. */
 export function sheetContent<T>(
   { status, data, blocked }: { status: CardStatus; data: T | undefined; blocked: boolean },

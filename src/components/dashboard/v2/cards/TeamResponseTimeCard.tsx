@@ -14,7 +14,8 @@ import { shownMedianMs, shownReplyBucket, sourceState } from "@/lib/teamPeriodVi
 import { cn } from "@/lib/utils";
 import { REPLY_TIME_BUCKETS } from "../../../../../convex/lib/metricsCatalog";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { filterText, formatWait, notMeasuredText, periodCut, sheetContent, type TeamPeriod, useTeamPeriod } from "../data";
+import { filterText, formatWait, periodCut, sheetContent, type TeamPeriod, useTeamPeriod } from "../data";
+import { notMeasured, notMeasuredText } from "@/lib/notMeasured";
 import { LegendItem } from "../parts";
 import { PersonRows, type PersonRow } from "../PersonRows";
 import { FOUR_BAND_CLASS, FOUR_BAND_LABELS, REPLY_BUCKET_LABELS } from "../replyBuckets";
@@ -72,7 +73,7 @@ function responseTimeSheet(data: TeamPeriod, labels: ResolvedLabels): { rows: Cs
   const reply = stateOf("reply", data);
   const minutes = (ms: number): number => Math.round(ms / 6000) / 10;
   const people = [...new Set([...measuredPeople("first", data), ...measuredPeople("reply", data)].map((p) => p.row))];
-  const pair = (measured: boolean, count: number, value: CsvCell): CsvCell[] => (measured ? [count, value ?? (count > 0 ? t`poucos casos` : null)] : [null, t`não medido`]);
+  const pair = (measured: boolean, count: number, value: CsvCell): CsvCell[] => (measured ? [count, value ?? (count > 0 ? t`poucos casos` : null)] : [null, notMeasured()]);
   const medians = (name: string, firstMs: number | null | undefined, bucket: keyof typeof REPLY_BUCKET_LABELS | null | undefined): CsvCell[][] =>
     firstMs || bucket ? [[name, null, firstMs ? minutes(firstMs) : null, null, bucket ? REPLY_BUCKET_LABELS[bucket] : null]] : [];
   const oldFirst = medianBefore("first", data)?.firstReplyMs;

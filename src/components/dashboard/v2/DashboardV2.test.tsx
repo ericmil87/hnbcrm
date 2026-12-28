@@ -162,7 +162,7 @@ describe("estados da tela", () => {
     mine.unmount();
     open({ account: EMPTY_ACCOUNT });
     expect(await screen.findByText(/Nada em atendimento agora/, {}, { timeout: 5000 })).toBeInTheDocument();
-    expect((await screen.findAllByText("Ainda não medido nesta conta.")).length).toBe(2);
+    expect((await screen.findAllByText("Não medido")).length).toBe(2);
   });
 
   it("erro num cartão: tentar de novo relê; recusa do servidor não é erro", async () => {

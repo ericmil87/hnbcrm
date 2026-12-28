@@ -8,6 +8,7 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps } from "@/components/cards/registry";
 import { Sparkline, StatNumber, type StatNumberProps } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
+import { notMeasured, notMeasuredInDates } from "@/lib/notMeasured";
 import { formatCount, formatFullDate } from "@/lib/format";
 import { beforeText, type ComparePoint } from "@/lib/reportCompare";
 import { countOfText, describeDelta, percentText } from "@/lib/reportNumbers";
@@ -27,9 +28,9 @@ function blockText(block: Block): string {
     case "other_currency":
       return t`As vendas foram em outra moeda e o gasto está na moeda da conta: não dá para calcular o retorno.`;
     case "not_measured":
-      return t`Não medido: a contagem de mensagens está desligada nesta conta.`;
+      return notMeasured();
     case "not_yet":
-      return t`Ainda não havia medição neste período.`;
+      return notMeasuredInDates();
   }
 }
 

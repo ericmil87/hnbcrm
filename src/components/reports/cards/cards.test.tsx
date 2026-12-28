@@ -499,7 +499,7 @@ describe("medição parcial", () => {
   it("nunca medido não é zero", async () => {
     show("waiting_time", since(null));
     const text = await cardText();
-    expect(text).toContain("Ainda não havia medição neste período.");
+    expect(text).toContain("Não medido nestas datas");
     expect(text).not.toContain("0");
   });
 
