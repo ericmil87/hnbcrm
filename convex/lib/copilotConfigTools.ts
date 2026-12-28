@@ -33,6 +33,7 @@ import { DEFAULT_HANDOFF_KEYWORDS, normalizeHandoffText } from "./handoffKeyword
 import { renderPersonaSeed, segmentTemplate } from "./onboardingTemplates";
 import { safeTimezone } from "./promptDateTime";
 import { buildStatusDetail } from "../onboarding";
+import { cutUtf16 } from "./messageSearch";
 import {
   buildConfigPreview,
   formatSchedule,
@@ -60,6 +61,10 @@ export const TELEGRAM_AUTO_REFUSAL = "Mudanças de configuração só com sua co
 export const CONFIG_CHANGED_MESSAGE = "A configuração mudou desde a proposta; peça de novo ao Copiloto";
 
 const TEXT_LIMIT = 20_000;
+/** Começo do marcador de corte da leitura; a escrita recusa texto que o contenha. */
+const CUT_MARKER_START = "[... TEXTO CORTADO:";
+const CUT_MARKER_REFUSAL =
+  "O texto enviado tem o aviso de texto cortado da leitura, que não faz parte do conteúdo. Leia a configuração do atendente de novo e envie só o texto real.";
 const AI_SETTINGS_URL = "/app/configuracoes?secao=ai";
 const CHANNELS_URL = "/app/configuracoes?secao=channels";
 const MIN_REVIEWED = 10;
@@ -164,8 +169,11 @@ async function autopilotGate(ctx: { db: Db }, agent: Doc<"teamMembers">) {
 function truncate(text: string): { text: string; cut: boolean } {
   if (text.length <= TEXT_LIMIT) return { text, cut: false };
   const half = TEXT_LIMIT / 2;
-  const marker = `[... TEXTO CORTADO: ${text.length - TEXT_LIMIT} caracteres do meio não aparecem aqui (total: ${text.length}) ...]`;
-  return { text: `${text.slice(0, half)}\n\n${marker}\n\n${text.slice(-half)}`, cut: true };
+  // Nenhuma das bordas pode partir um emoji: meio par substituto é UTF-16 inválido.
+  const head = cutUtf16(text, half);
+  const tail = text.slice(-half).replace(/^[\udc00-\udfff]/, "");
+  const marker = `${CUT_MARKER_START} ${text.length - head.length - tail.length} caracteres do meio não aparecem aqui (total: ${text.length}) ...]`;
+  return { text: `${head}\n\n${marker}\n\n${tail}`, cut: true };
 }
 
 /** Trocar por inteiro um texto que a leitura não devolve inteiro apaga o que o modelo nunca viu. */
@@ -447,6 +455,7 @@ export async function runConfigCopilotWriteTool(
       }
       if (typeof args.persona === "string") {
         if (!args.persona.trim() || args.persona.length > TEXT_LIMIT) return { error: `A persona deve ter de 1 a ${TEXT_LIMIT} caracteres` };
+        if (args.persona.includes(CUT_MARKER_START)) return { error: CUT_MARKER_REFUSAL };
         const refused = replaceRefusal("da persona", (await readAgentTexts(ctx, agent!)).systemPrompt ?? "");
         if (refused) return refused;
         patch.systemPrompt = args.persona;
@@ -465,6 +474,7 @@ export async function runConfigCopilotWriteTool(
       const text = typeof args.text === "string" ? args.text : "";
       if (!text.trim() || text.length > TEXT_LIMIT) return { error: `O texto deve ter de 1 a ${TEXT_LIMIT} caracteres` };
       if (args.mode !== "append" && args.mode !== "replace") return { error: 'mode deve ser "append" ou "replace"' };
+      if (text.includes(CUT_MARKER_START)) return { error: CUT_MARKER_REFUSAL };
       let finalText = text;
       const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
       if (args.mode === "replace") {
@@ -714,6 +724,11 @@ export async function executeConfigPendingAction(
 
   const current = await currentSnapshot(ctx, org, agent, plan);
   if (hashBefore(current) !== beforeHash) return fail(CONFIG_CHANGED_MESSAGE);
+  // Cartão anterior à recusa. Acima do limite só existe troca total: o acréscimo nunca coube.
+  const refused =
+    (plan.profilePatch?.systemPrompt !== undefined && replaceRefusal("da persona", String(current.systemPrompt))) ||
+    (plan.profilePatch?.knowledge !== undefined && replaceRefusal("do conhecimento", String(current.knowledge)));
+  if (refused) return fail(refused.error);
 
   if (agent && (plan.profilePatch || plan.rename !== undefined)) {
     await updateAgentProfileCore(ctx, {
