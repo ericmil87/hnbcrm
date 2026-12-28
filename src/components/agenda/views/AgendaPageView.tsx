@@ -40,7 +40,7 @@ import { closedResourcesByDay, mergeClosedDays, syntheticRange } from "@/lib/age
 import { UNDO_TARGETS, type SchedStatus } from "../../../../convex/lib/schedStatus";
 import { buildMonthGrid, buildMonthLines, monthGridDates } from "@/lib/agendaMonthLines";
 import { pendingBadgeLabel, pendingTotal } from "@/lib/agendaPending";
-import { DENSITY_HOUR_PX, effectiveDensity, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
+import { ALL_COLUMNS, canShowAllColumns, DENSITY_HOUR_PX, effectiveDensity, readPrefs, writePrefs, type AgendaPrefs, type Density } from "@/lib/agendaPrefs";
 import type { ColorScheme, ToneContext } from "@/lib/agendaColors";
 import { buildWeekModel, LANES_DESKTOP, LANES_MOBILE, movedEventStart, type WeekResource } from "@/lib/agendaWeekGrid";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
@@ -80,6 +80,7 @@ import { shortcutBlocked } from "@/lib/agendaShortcuts";
 import { isManualNoPlace, noPlaceTarget } from "@/lib/agendaConflict";
 import { bookingContextParts, bookingSheetExtraProps, rebookTarget, rescheduleWho } from "@/lib/agendaBooking";
 import type { PickedClient } from "./ClientPickerSheet";
+import { t as tr } from "@lingui/core/macro";
 
 const t = VIEWS_COPY;
 
@@ -89,6 +90,7 @@ const AgendaWeekView = lazy(() => import("./AgendaWeekView").then((m) => ({ defa
 const AgendaMonthView = lazy(() => import("./AgendaMonthView").then((m) => ({ default: m.AgendaMonthView })));
 const PendingQueuePanel = lazy(() => import("./PendingQueuePanel").then((m) => ({ default: m.PendingQueuePanel })));
 const ClientPickerSheet = lazy(() => import("./ClientPickerSheet").then((m) => ({ default: m.ClientPickerSheet })));
+const QuickBookSheet = lazy(() => import("./QuickBookSheet").then((m) => ({ default: m.QuickBookSheet })));
 const ResourceDaySheet = lazy(() => import("./ResourceDaySheet").then((m) => ({ default: m.ResourceDaySheet })));
 const ConflictResolverSheet = lazy(() => import("./ConflictResolverSheet").then((m) => ({ default: m.ConflictResolverSheet })));
 const AgendaSetupWizard = lazy(() =>
@@ -106,6 +108,7 @@ const AppointmentDetailPanel = lazy(() =>
 const DAY_MS = 86_400_000;
 
 type Booking =
+  | { stage: "quick"; date: LocalDate; minute: number; resource?: DayResource }
   | { stage: "pick"; date: LocalDate; minute?: number; resource?: DayResource }
   | { stage: "sheet"; date: LocalDate; minute?: number; resource?: DayResource; who: PickedClient };
 
@@ -427,9 +430,15 @@ export function AgendaPageView() {
     );
   };
 
+  // Marcação rápida (opção da org): o horário vazio da grade abre a folha curta, inclusive num horário que já passou (quem chegou na porta).
+  const quickOn = config?.settings.quickBooking === true;
   const bookingDate = isPast ? today : date;
   const startBooking = (opts: { minute?: number; resource?: DayResource; date?: LocalDate } = {}) => {
     const { date: on, ...rest } = opts;
+    if (quickOn && rest.minute !== undefined) {
+      setBooking({ stage: "quick", date: on ?? date, minute: rest.minute, ...(rest.resource ? { resource: rest.resource } : {}) });
+      return;
+    }
     const target = on ?? bookingDate;
     setBooking({ stage: "pick", date: target < today ? today : target, ...rest });
   };
@@ -491,9 +500,11 @@ export function AgendaPageView() {
   const noServices = config != null && config.enabled && activeServices.length === 0;
   const setupIncomplete = noResources || noServices;
   const canBookDay = access.canEdit && !isPast && !setupIncomplete;
+  const canBookSlot = access.canEdit && (!isPast || quickOn) && !setupIncomplete;
 
   // Coluna do celular: a escolhida, ou a primeira.
   const columnKeys = grid?.columns.map((c) => c.key) ?? [];
+  const allColumns = canShowAllColumns(columnKeys.length) && prefs.allColumns === true;
   const activeColumn = mobileColumn && columnKeys.includes(mobileColumn) ? mobileColumn : (columnKeys[0] ?? null);
 
   const bookingContext = (b: Booking) => bookingContextParts(shortDateLabel(b.date), b.resource?.name, b.minute);
@@ -567,8 +578,14 @@ export function AgendaPageView() {
         {isMobile && grid.columns.length > 1 && (
           <FilterChips
             ariaLabel={t.groupLabel}
-            chips={grid.columns.map((c) => ({ id: c.key, label: c.label, pressed: c.key === activeColumn }))}
-            onToggle={setMobileColumn}
+            chips={[
+              ...(canShowAllColumns(grid.columns.length) ? [{ id: ALL_COLUMNS, label: tr`Todas`, pressed: allColumns }] : []),
+              ...grid.columns.map((c) => ({ id: c.key, label: c.label, pressed: !allColumns && c.key === activeColumn })),
+            ]}
+            onToggle={(id) => {
+              savePref({ allColumns: id === ALL_COLUMNS ? true : null });
+              if (id !== ALL_COLUMNS) setMobileColumn(id);
+            }}
           />
         )}
         {(grid.allDay.length > 0 || grid.noPlace.length > 0) && (
@@ -612,10 +629,11 @@ export function AgendaPageView() {
             model={grid}
             tz={dayInput.timezone}
             groupLabel={t.groups[group].toLowerCase()}
-            canBook={canBookDay}
+            canBook={canBookSlot}
+            slotOnly={isPast}
             canClose={access.canEdit}
             isToday={isToday}
-            visibleKeys={isMobile && activeColumn ? [activeColumn] : undefined}
+            visibleKeys={!isMobile ? undefined : allColumns ? columnKeys : activeColumn ? [activeColumn] : undefined}
             hourPx={hourPx}
             tone={tone}
             quick={quick}
@@ -666,6 +684,30 @@ export function AgendaPageView() {
   // Folhas e painéis comuns a todas as visões.
   const overlays = (
     <>
+      {booking?.stage === "quick" && (
+        <Suspense fallback={null}>
+          <QuickBookSheet
+            organizationId={organizationId}
+            dateLabel={shortDateLabel}
+            date={booking.date}
+            minute={booking.minute}
+            resource={booking.resource}
+            resources={activeResources}
+            services={activeServices}
+            preferredServiceId={config?.settings.humanConfirm?.defaultServiceId}
+            tz={tz}
+            onClose={() => setBooking(null)}
+            onMore={() => {
+              const past = booking.date < today;
+              setBooking({ stage: "pick", date: past ? today : booking.date, minute: past ? undefined : booking.minute, resource: booking.resource });
+            }}
+            onOpenAppointment={(id) => {
+              setBooking(null);
+              openAppointment(id);
+            }}
+          />
+        </Suspense>
+      )}
       {booking?.stage === "pick" && (
         <Suspense fallback={null}>
           <ClientPickerSheet
@@ -703,6 +745,7 @@ export function AgendaPageView() {
             open
             onClose={() => pendingState.set(false, { history: "replace", preventScrollReset: true })}
             data={pendingData}
+            showUnlinked={quickOn}
             tz={tz}
             now={now}
             canEdit={access.canEdit}
@@ -903,7 +946,7 @@ export function AgendaPageView() {
                 tz={tz}
                 hourPx={hourPx}
                 tone={tone}
-                canBookOn={(d) => access.canEdit && !setupIncomplete && d >= today && !closedByDay[d]?.all}
+                canBookOn={(d) => access.canEdit && !setupIncomplete && (quickOn || d >= today) && !closedByDay[d]?.all}
                 quick={quick}
                 dayStatus={closedByDay}
                 compact={isMobile}

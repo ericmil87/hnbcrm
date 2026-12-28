@@ -151,3 +151,12 @@ describe("prazo do sinal no formulário geral", () => {
     expect(generalErrors({ ...on, depositMode: "off", depositHoldMin: "x" })).not.toHaveProperty("depositHoldMin");
   });
 });
+describe("marcação rápida", () => {
+  it("nasce desligada e só vai no patch quando muda", () => {
+    const base = generalFromSettings({ gridMinutes: 30, minNoticeMin: 0, maxAdvanceDays: 60 } as never);
+    expect(base.quickBooking).toBe(false);
+    expect(generalToPatch(base, base)).toEqual({});
+    expect(generalToPatch({ ...base, quickBooking: true }, base)).toEqual({ quickBooking: true });
+  });
+});
+

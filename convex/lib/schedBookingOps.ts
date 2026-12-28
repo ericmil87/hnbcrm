@@ -87,7 +87,7 @@ import {
 import { notifyAiBooked, notifyPendingApproval } from "./schedApprovalNotify";
 import { notifyProfessionalsOfAct, notifyProfessionalsOfBooking } from "./schedProfessionalNotify";
 import { claimAiCapNoticeDay } from "./schedOutcomeNotice";
-import { AI_DAILY_CAP_SCAN_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_REASON, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
+import { AI_DAILY_CAP_SCAN_MAX, DEPOSIT_PAID_CENTS_MAX, MAX_RESOURCES_PER_ORG, UNDO_BOOKING_REASON, UNDO_BOOKING_WINDOW_MIN, UNDO_HUMAN_CONFIRM_WINDOW_MIN } from "./schedConstants";
 import { MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, sharedResourceIds } from "./schedParty";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import {
@@ -211,6 +211,8 @@ export type BookArgs = {
   leadId?: Id<"leads">;
   conversationId?: Id<"conversations">;
   guestName?: string;
+  /** Sinal pago registrado por quem marca (só a equipe e a importação). Em grupo, fica na linha principal. */
+  depositPaid?: { cents: number; at: number; by?: Id<"teamMembers"> };
   partyKey?: string;
   resourceIds?: Id<"schedResources">[];
   /**
@@ -1362,6 +1364,7 @@ function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_app
             receiptMessageId: args.deposit.receipt?.messageId,
           })
         : undefined,
+      depositPaid: args.depositPaid,
       statusChangedAt: att.now,
       createdAt: att.now,
       updatedAt: att.now,
@@ -1824,7 +1827,7 @@ async function planWholeParty(
 /** Duas ou mais pessoas ao mesmo tempo (casal na sala dupla): TUDO OU NADA. */
 export async function bookPartyCore(
   ctx: MutationCtx,
-  args: Omit<BookArgs, "guestName" | "partyKey" | "conflictToQueue" | "rescheduleOfId"> & {
+  args: Omit<BookArgs, "partyKey" | "conflictToQueue" | "rescheduleOfId"> & {
     companions: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>;
     /** Quem marca prometeu o grupo JUNTO (oferta da IA): se agora só cabe dividido, recusa como horário tomado em vez de separar em silêncio. */
     requireTogether?: boolean;
@@ -1862,6 +1865,7 @@ export async function bookPartyCore(
       leadId: undefined,
       conversationId: undefined,
       deposit: undefined,
+      depositPaid: undefined,
       guestName: c.guestName,
       resourceIds: whole?.members?.[i + 1] ?? c.resourceIds,
       partyKey,
@@ -2006,6 +2010,7 @@ export async function rescheduleAppointmentCore(
       // Marcado pela equipe (sem conversa) e trocado pela IA na conversa: o novo fica ligado à conversa onde a troca aconteceu.
       conversationId: old.conversationId ?? (args.actor.type === "ai" ? args.actor.conversationId : undefined),
       guestName: old.guestName,
+      depositPaid: old.depositPaid,
       partyKey: old.partyKey,
       resourceIds: args.resourceIds ?? old.resources.map((r) => r.resourceId),
       ...(args.allowResourceFallback !== undefined ? { allowResourceFallback: args.allowResourceFallback } : {}),
@@ -2461,6 +2466,7 @@ export async function undoBookingCore(
   const restoredIds: Id<"schedAppointments">[] = [];
   const restoredDocs: Doc<"schedAppointments">[] = [];
   for (const [newId, { doc: old, before }] of olds) {
+    const undone = docs.find((d) => d._id === newId)!;
     const restored = await recreateAllocations(ctx, old, actor, now, undefined, "refuse");
     if (!restored.ok) {
       const code = restored.violations[0]?.code;
@@ -2478,6 +2484,9 @@ export async function undoBookingCore(
       resources: old.resources.map((r) => ({ ...r, allocated: true })),
       needsAttention: undefined,
       outcomePendingSince: before.outcomePendingSince,
+      // O que a equipe registrou no horário novo antes de desfazer volta com o cliente: o sinal pago e a ligação com o contato.
+      depositPaid: undone.depositPaid,
+      ...(undone.contactId !== old.contactId ? { contactId: undone.contactId, contactName: undone.contactName } : {}),
       statusChangedAt: now,
       updatedAt: now,
     });
@@ -2676,7 +2685,7 @@ async function endSupersededAppointment(
   await ctx.db.patch(old._id, { status: "rescheduled", rescheduledToId: proposal._id, outcomePendingSince: undefined, statusChangedAt: now, updatedAt: now });
   await releaseAllocations(ctx, old._id);
   await closeConflictsIfResolved(ctx, old._id, now, { actor, resolution: "rescheduled" });
-  await ctx.db.patch(proposal._id, { rescheduledFromId: old._id, icalUid: old.icalUid ?? `${old._id}@hnbcrm`, icalSequence: (old.icalSequence ?? 0) + 1 });
+  await ctx.db.patch(proposal._id, { ...(old.depositPaid && !proposal.depositPaid ? { depositPaid: old.depositPaid } : {}), rescheduledFromId: old._id, icalUid: old.icalUid ?? `${old._id}@hnbcrm`, icalSequence: (old.icalSequence ?? 0) + 1 });
   await recordAppointmentAudit(ctx, {
     appointment: { ...old, status: "rescheduled" },
     action: "update",
@@ -2823,24 +2832,24 @@ export type ProposalExpiredReason = "start_passed" | "hold_expired" | "no_receip
  * O prazo do sinal deste pedido esgotou sem comprovante? Só enquanto ninguém da equipe decidiu nada: recusar e desfazer devolve o pedido a
  * `pending_approval` (muda `statusChangedAt`) e daí em diante ele é da equipe, não do prazo.
  */
-export function isDepositOverdue(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "createdAt" | "statusChangedAt" | "needsAttention">, now: number): boolean {
+export function isDepositOverdue(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "depositPaid" | "createdAt" | "statusChangedAt" | "needsAttention">, now: number): boolean {
   return isDepositOpen(a) && a.deposit!.dueAt <= now;
 }
 
 /** Ainda aceita comprovante: pedido vivo sem nenhum. Mais largo que `isDepositOpen`: vale também depois de recusar e desfazer (a equipe é avisada). */
-export function acceptsDepositReceipt(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "needsAttention">): boolean {
-  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
+export function acceptsDepositReceipt(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "depositPaid" | "needsAttention">): boolean {
+  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.depositPaid === undefined && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
 }
 
 /** O prazo GERAL (`approval.holdHours`) não solta pedido com comprovante a conferir nem dentro do prazo do sinal (em grupo, o da pessoa principal). */
 async function depositKeepsHold(ctx: MutationCtx, a: Doc<"schedAppointments">, now: number): Promise<boolean> {
   const rows = a.deposit ? [a] : (await pendingPartySiblings(ctx, a)).filter((x) => x.deposit);
-  return rows.some((x) => x.deposit!.receiptAt !== undefined || (isDepositOpen(x) && x.deposit!.dueAt > now));
+  return rows.some((x) => x.deposit!.receiptAt !== undefined || x.depositPaid !== undefined || (isDepositOpen(x) && x.deposit!.dueAt > now));
 }
 
 /** Pedido vivo que ainda espera o comprovante do sinal. */
-export function isDepositOpen(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "createdAt" | "statusChangedAt" | "needsAttention">): boolean {
-  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.statusChangedAt <= a.createdAt && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
+export function isDepositOpen(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "depositPaid" | "createdAt" | "statusChangedAt" | "needsAttention">): boolean {
+  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.depositPaid === undefined && a.statusChangedAt <= a.createdAt && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
 }
 
 /** Carimbos do sinal (lembrete enviado, comprovante recebido): a única escrita deles fora da criação e do vencimento. */
@@ -2852,6 +2861,96 @@ export async function patchDepositCore(
 ): Promise<void> {
   if (!a.deposit) return;
   await ctx.db.patch(a._id, { deposit: { ...a.deposit, ...fields }, updatedAt: now });
+}
+
+/** Valida o valor do sinal pago; `undefined`/`null` = sem sinal. */
+export function depositPaidOf(cents: number | null | undefined, by: Id<"teamMembers"> | undefined, now: number): NonNullable<Doc<"schedAppointments">["depositPaid"]> | undefined {
+  if (cents === undefined || cents === null) return undefined;
+  if (!Number.isInteger(cents) || cents < 1 || cents > DEPOSIT_PAID_CENTS_MAX) fail("O valor do sinal precisa ser maior que zero e de até R$ 100.000,00.");
+  return compact({ cents, at: now, by });
+}
+
+/**
+ * Pessoa PRINCIPAL do grupo a partir das linhas do `partyKey` em ordem de criação (a do índice): a primeira criada, seguindo as remarcações dela.
+ * É só nela que o contato e o sinal moram: quem lê o grupo trata "tem contato" como titular (avisos, exclusão do contato).
+ */
+export function partyPrincipal(rows: readonly Doc<"schedAppointments">[]): Doc<"schedAppointments"> | undefined {
+  let main: Doc<"schedAppointments"> | undefined = rows[0];
+  for (let i = 0; main?.status === "rescheduled" && i < rows.length; i++) {
+    const nextId: Id<"schedAppointments"> | undefined = main.rescheduledToId;
+    const next: Doc<"schedAppointments"> | undefined = rows.find((r) => r._id === nextId);
+    if (!next) break;
+    main = next;
+  }
+  return main;
+}
+
+/** Linha do grupo que guarda o sinal pago: a do pedido com prazo, senão a principal (se ainda vale), senão a própria. */
+export function depositRowOf(a: Doc<"schedAppointments">, rows: readonly Doc<"schedAppointments">[]): Doc<"schedAppointments"> {
+  const live = (r: Doc<"schedAppointments"> | undefined) => r !== undefined && r.status !== "rescheduled" && r.status !== "cancelled";
+  const main = partyPrincipal(rows);
+  return rows.find((r) => r.deposit !== undefined && live(r)) ?? (main && live(main) ? main : a);
+}
+
+/** Linhas do grupo em ordem de criação; `[a]` sem grupo. */
+export async function readPartyRows(ctx: { db: QueryCtx["db"] }, a: Doc<"schedAppointments">): Promise<Doc<"schedAppointments">[]> {
+  const partyKey = a.partyKey;
+  if (partyKey === undefined) return [a];
+  return await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", a.organizationId).eq("partyKey", partyKey))
+    .take(PARTY_SCAN_MAX);
+}
+
+/** A equipe registra, corrige ou tira (`null`) o sinal pago (em grupo, um só, na linha de `depositRowOf`). Não muda status, vaga nem avisa ninguém. */
+export async function setDepositPaidCore(ctx: MutationCtx, args: { appointment: Doc<"schedAppointments">; actor: SchedActor; cents: number | null; now: number }): Promise<void> {
+  const { actor, now } = args;
+  const a = depositRowOf(args.appointment, await readPartyRows(ctx, args.appointment));
+  if (a.status === "rescheduled") fail("Esse horário foi remarcado: registre o sinal no horário novo.");
+  const next = depositPaidOf(args.cents, actorMemberId(actor), now);
+  if ((a.depositPaid?.cents ?? null) === (next?.cents ?? null)) return;
+  await ctx.db.patch(a._id, { depositPaid: next, updatedAt: now });
+  await recordAppointmentAudit(ctx, {
+    appointment: a, action: "update", actor, severity: "medium",
+    description: next ? "Registrou o sinal pago do agendamento" : "Tirou o sinal pago do agendamento",
+    before: { depositPaidCents: a.depositPaid?.cents }, after: { depositPaidCents: next?.cents },
+    metadata: { statusChange: false }, now,
+  });
+}
+
+/**
+ * Liga ao contato um horário marcado só pelo nome (ou desliga: `contact: null`, só o que foi ligado assim: `guestName` guarda o nome digitado).
+ * Não muda status nem vaga e não avisa ninguém. Devolve se o contato já tinha outro horário que se cruza com este.
+ */
+export async function linkAppointmentContactCore(
+  ctx: MutationCtx,
+  args: { appointment: Doc<"schedAppointments">; contact: Doc<"contacts"> | null; actor: SchedActor; now: number }
+): Promise<{ overlaps: boolean }> {
+  const { appointment: a, contact, actor, now } = args;
+  if (a.status === "rescheduled" || a.status === "cancelled") fail("Esse horário não vale mais.");
+  if (contact === null) {
+    if (a.contactId === undefined) return { overlaps: false };
+    if (a.guestName === undefined || a.leadId !== undefined || a.conversationId !== undefined) fail("Esse horário foi marcado para o contato; não dá para desligar.");
+    await ctx.db.patch(a._id, { contactId: undefined, contactName: undefined, updatedAt: now });
+  } else {
+    if (contact.organizationId !== a.organizationId) fail("Contato não encontrado");
+    if (a.contactId === contact._id) return { overlaps: false };
+    if (a.contactId !== undefined || a.leadId !== undefined) fail("Esse horário já está ligado a um contato.");
+    if (a.partyKey !== undefined && partyPrincipal(await readPartyRows(ctx, a))?._id !== a._id) fail("Em grupo, só a pessoa principal pode ser ligada a um contato.");
+    await ctx.db.patch(a._id, { contactId: contact._id, contactName: contactDisplayName(contact) ?? a.guestName, updatedAt: now });
+  }
+  await recordAppointmentAudit(ctx, {
+    appointment: a, action: "update", actor, severity: "medium",
+    description: contact ? "Ligou o agendamento ao contato" : "Desligou o agendamento do contato",
+    before: { contactId: a.contactId }, after: { contactId: contact?._id },
+    metadata: { statusChange: false }, now,
+  });
+  if (!contact) return { overlaps: false };
+  const near = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_contact_and_start", (q) => q.eq("contactId", contact._id).gt("startTime", a.startTime - MAX_BLOCK_MIN * MINUTE_MS).lt("startTime", a.endTime))
+    .take(50);
+  return { overlaps: near.some((x) => x._id !== a._id && x.endTime > a.startTime && isActiveStatus(x.status) && !isExpiredProposalRow(x)) };
 }
 
 /**

@@ -473,6 +473,7 @@ import type * as lib_schedConfigOps from "../lib/schedConfigOps.js";
 import type * as lib_schedConfirmParser from "../lib/schedConfirmParser.js";
 import type * as lib_schedConflictNotify from "../lib/schedConflictNotify.js";
 import type * as lib_schedConstants from "../lib/schedConstants.js";
+import type * as lib_schedContactLink from "../lib/schedContactLink.js";
 import type * as lib_schedCopilotOps from "../lib/schedCopilotOps.js";
 import type * as lib_schedCopilotTools from "../lib/schedCopilotTools.js";
 import type * as lib_schedCustomerNotice from "../lib/schedCustomerNotice.js";
@@ -481,6 +482,7 @@ import type * as lib_schedCustomerNoticeQueue from "../lib/schedCustomerNoticeQu
 import type * as lib_schedDepositOps from "../lib/schedDepositOps.js";
 import type * as lib_schedExceptionOps from "../lib/schedExceptionOps.js";
 import type * as lib_schedGaps from "../lib/schedGaps.js";
+import type * as lib_schedImportOps from "../lib/schedImportOps.js";
 import type * as lib_schedIntent from "../lib/schedIntent.js";
 import type * as lib_schedInterpretOps from "../lib/schedInterpretOps.js";
 import type * as lib_schedInterpretPure from "../lib/schedInterpretPure.js";
@@ -622,6 +624,7 @@ import type * as opsPromptReplay from "../opsPromptReplay.js";
 import type * as opsPurge from "../opsPurge.js";
 import type * as opsReportsMigration from "../opsReportsMigration.js";
 import type * as opsSchedChangeTools from "../opsSchedChangeTools.js";
+import type * as opsSchedImport from "../opsSchedImport.js";
 import type * as opsSchedPresenceConfirm from "../opsSchedPresenceConfirm.js";
 import type * as opsSearchFold from "../opsSearchFold.js";
 import type * as opsTasks from "../opsTasks.js";
@@ -1179,6 +1182,7 @@ declare const fullApi: ApiFromModules<{
   "lib/schedConfirmParser": typeof lib_schedConfirmParser;
   "lib/schedConflictNotify": typeof lib_schedConflictNotify;
   "lib/schedConstants": typeof lib_schedConstants;
+  "lib/schedContactLink": typeof lib_schedContactLink;
   "lib/schedCopilotOps": typeof lib_schedCopilotOps;
   "lib/schedCopilotTools": typeof lib_schedCopilotTools;
   "lib/schedCustomerNotice": typeof lib_schedCustomerNotice;
@@ -1187,6 +1191,7 @@ declare const fullApi: ApiFromModules<{
   "lib/schedDepositOps": typeof lib_schedDepositOps;
   "lib/schedExceptionOps": typeof lib_schedExceptionOps;
   "lib/schedGaps": typeof lib_schedGaps;
+  "lib/schedImportOps": typeof lib_schedImportOps;
   "lib/schedIntent": typeof lib_schedIntent;
   "lib/schedInterpretOps": typeof lib_schedInterpretOps;
   "lib/schedInterpretPure": typeof lib_schedInterpretPure;
@@ -1328,6 +1333,7 @@ declare const fullApi: ApiFromModules<{
   opsPurge: typeof opsPurge;
   opsReportsMigration: typeof opsReportsMigration;
   opsSchedChangeTools: typeof opsSchedChangeTools;
+  opsSchedImport: typeof opsSchedImport;
   opsSchedPresenceConfirm: typeof opsSchedPresenceConfirm;
   opsSearchFold: typeof opsSearchFold;
   opsTasks: typeof opsTasks;

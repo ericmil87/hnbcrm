@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { CSSProperties, ReactNode, SyntheticEvent } from "react";
-import { AlertTriangle, Bot, CalendarCheck, CalendarDays, CalendarX, CheckCheck, CheckSquare, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
+import { AlertTriangle, Bot, CalendarCheck, CalendarDays, CalendarX, CheckCheck, CheckSquare, HandCoins, Hourglass, UserCheck, UserX, type LucideIcon } from "lucide-react";
 import { Button } from "@/components/ui/Button";
 import { Popover } from "@/components/ui/Popover";
 import { AppointmentStatusChip } from "@/components/agenda/AppointmentStatusChip";
@@ -13,6 +13,8 @@ import { originLabel } from "@/lib/agendaStatus";
 import { VIEWS_COPY } from "@/lib/agendaViewsCopy";
 import { zonedTimeLabel } from "@/lib/agendaZone";
 import { cn } from "@/lib/utils";
+import { depositPaidLabel, depositPaidShort } from "@/lib/agendaPaid";
+import { Trans } from "@lingui/react/macro";
 import { VOCAB } from "@/lib/vocab";
 
 const q = VIEWS_COPY.dense.quick;
@@ -48,6 +50,16 @@ function Flags({ flags, className }: { flags: readonly StatusFlag[]; className?:
         return <Icon key={f} size={12} className={c} aria-hidden="true" />;
       })}
       <span className="sr-only">{flags.map((f) => FLAG_ICON[f].label).join(", ")}</span>
+    </span>
+  );
+}
+
+/** Sinal pago no bloco ("R$ 60"); o texto por extenso está no rótulo do bloco. */
+function PaidMark({ cents, className }: { cents: number; className?: string }) {
+  return (
+    <span aria-hidden="true" data-paid className={cn("inline-flex shrink-0 items-center gap-0.5 whitespace-nowrap tabular-nums text-semantic-success", className)}>
+      <HandCoins size={12} />
+      {depositPaidShort(cents)}
     </span>
   );
 }
@@ -136,6 +148,7 @@ export function AppointmentBlock({ appointment: a, expired, conflict, over, tz, 
   const short = name?.text ?? firstName(title);
   const tip = appointmentTooltip(a, tz, expired, VOCAB.scheduling.proposalExpired) + (conflict ? ` · ${g.conflictMark}` : "") + (over ? ` · ${g.overCapacity}` : "");
   const place = placeText(a, exceptResourceId);
+  const paid = a.depositPaid?.cents;
   const { rest: toneBorder, fill: toneFill } = splitTone(tone.block);
   return (
     <>
@@ -167,6 +180,7 @@ export function AppointmentBlock({ appointment: a, expired, conflict, over, tz, 
               <span className="font-semibold">{wc === "narrow" ? short : title}</span>
               {wc === "wide" && <span className="text-text-secondary">{a.serviceName ? ` · ${a.serviceName}` : ""}</span>}
             </span>
+            {wc === "wide" && paid !== undefined && <PaidMark cents={paid} className="ml-auto" />}
           </span>
         ) : wc === "narrow" ? (
           <>
@@ -176,7 +190,8 @@ export function AppointmentBlock({ appointment: a, expired, conflict, over, tz, 
         ) : wc === "medium" ? (
           <>
             {/* Até 2 linhas, quebrando só em espaço; a hora só aparece inteira. */}
-            <span className={cn("block font-semibold [overflow-wrap:normal]", plan.rows.length > 2 ? "line-clamp-2" : "truncate")}>{title}</span>
+            <span className={cn("block font-semibold [overflow-wrap:normal]", plan.rows.length > (paid === undefined ? 2 : 3) ? "line-clamp-2" : "truncate")}>{title}</span>
+            {paid !== undefined && <PaidMark cents={paid} className="flex" />}
             {plan.rows.length > 3 && (
               <span className="flex items-center gap-1 tabular-nums text-text-secondary">
                 {zonedTimeLabel(a.startTime, tz)}
@@ -190,7 +205,12 @@ export function AppointmentBlock({ appointment: a, expired, conflict, over, tz, 
               <span className="truncate font-semibold">{title}</span>
               <Flags flags={flags} className="ml-auto" />
             </span>
-            {plan.rows.includes("time") && <span className="block truncate tabular-nums text-text-secondary">{timeRangeLabel(a.startTime, a.endTime, tz)}</span>}
+            {plan.rows.includes("time") && (
+              <span className="flex items-center gap-1.5 tabular-nums text-text-secondary">
+                <span className="truncate">{timeRangeLabel(a.startTime, a.endTime, tz)}</span>
+                {paid !== undefined && <PaidMark cents={paid} />}
+              </span>
+            )}
             {plan.rows.includes("service") && <span className="block truncate">{a.serviceName}</span>}
             {plan.rows.includes("place") && place && <span className="block truncate text-text-muted">{place}</span>}
           </>
@@ -215,6 +235,15 @@ export function AppointmentBlock({ appointment: a, expired, conflict, over, tz, 
         </Popover>
       )}
     </>
+  );
+}
+
+function PaidLine({ cents }: { cents: number }) {
+  const valor = depositPaidLabel(cents);
+  return (
+    <div>
+      <dd className="tabular-nums"><Trans>Sinal pago: {valor}</Trans></dd>
+    </div>
   );
 }
 
@@ -257,6 +286,7 @@ export function AppointmentHoverCard({
             <dd>{place}</dd>
           </div>
         )}
+        {a.depositPaid && <PaidLine cents={a.depositPaid.cents} />}
         <div>
           <dt className="sr-only">{card.origin}</dt>
           <dd className="text-caption text-text-muted">{originLabel(a.origin)}</dd>

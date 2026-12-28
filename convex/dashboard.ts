@@ -2,6 +2,7 @@ import { v } from "convex/values";
 import { query, internalQuery, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth } from "./lib/auth";
+import { canSeeDashboard, hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { loadMemberScope, listScopedLeads } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
@@ -218,12 +219,20 @@ async function scopedDashboardStats(
   };
 }
 
+/** Membro da org que pode ver o Painel (`canSeeDashboard`: Relatórios ou Leads). */
+async function requireDashboard(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const member = await requireAuth(ctx, organizationId);
+  const permissions = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
+  if (!canSeeDashboard((category, level) => hasPermission(permissions, category, level))) throw new Error("Permissão insuficiente");
+  return member;
+}
+
 // Get dashboard stats for organization (kept for backward compatibility)
 export const getDashboardStats = query({
   args: { organizationId: v.id("organizations") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
 
     const org = await ctx.db.get(args.organizationId);
     const scope = await loadMemberScope(ctx, me, org);
@@ -388,7 +397,7 @@ export const getPipelineStats = query({
   args: { organizationId: v.id("organizations") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     if (!scope.all) return await scopedPipelineStats(ctx, scope, args.organizationId);
 
@@ -459,7 +468,7 @@ export const getLeadsBySource = query({
   args: { organizationId: v.id("organizations") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     if (!scope.all) {
       return await leadsBySourceFrom(ctx, args.organizationId, await scopedActiveLeads(ctx, scope, args.organizationId));
@@ -494,7 +503,7 @@ export const getTeamPerformance = query({
   args: { organizationId: v.id("organizations") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     if (!scope.all) {
       return await scopedTeamPerformance(ctx, scope, await scopedActiveLeads(ctx, scope, args.organizationId));
@@ -540,7 +549,7 @@ export const getDashboardSummary = query({
   args: { organizationId: v.id("organizations") },
   returns: v.any(),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     if (!scope.all) {
       const leads = await scopedActiveLeads(ctx, scope, args.organizationId);
@@ -763,7 +772,7 @@ export const getOverviewHeader = query({
   args: { organizationId: v.id("organizations") },
   returns: v.object({ organizationName: v.string(), teamMemberCount: v.number() }),
   handler: async (ctx, args) => {
-    await requireAuth(ctx, args.organizationId);
+    await requireDashboard(ctx, args.organizationId);
     const org = await ctx.db.get(args.organizationId);
     const members = await ctx.db
       .query("teamMembers")
@@ -808,7 +817,7 @@ export const getPipelineOverview = query({
     })
   ),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     const boards = (await activeBoards(ctx, args.organizationId)).sort((a, b) => a.order - b.order);
     return await Promise.all(
@@ -885,7 +894,7 @@ export const getTasksOverview = query({
     ),
   }),
   handler: async (ctx, args) => {
-    const me = await requireAuth(ctx, args.organizationId);
+    const me = await requireDashboard(ctx, args.organizationId);
     const scope = await loadMemberScope(ctx, me);
     const now = Number.isFinite(args.now) ? args.now : 0;
     const { dayStart, dayEnd } = sanitizeDayBounds(now, args.dayStart, args.dayEnd);

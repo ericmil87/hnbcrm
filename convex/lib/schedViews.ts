@@ -211,7 +211,9 @@ export const settingsViewValidator = v.object({
       expired: v.boolean(),
     })
   ),
-  approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
+  approval: v.optional(v.object({ holdHours: v.optional(v.number()), notifyMemberIds: v.optional(v.array(v.id("teamMembers"))) })),
+  /** Marcação rápida na grade: `true` só quando ligada (vai a todo leitor da agenda). */
+  quickBooking: v.optional(v.boolean()),
   /** Prazo do sinal; ausente = desligado. */
   deposit: v.optional(v.object({ holdMin: v.number(), remindMin: v.optional(v.number()), trustClientWord: v.boolean() })),
   reminders: v.optional(
@@ -250,6 +252,7 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
       minUsefulGapMin: s.smart.minUsefulGapMin,
       minOffer: s.smart.minOffer,
     }),
+    quickBooking: s.quickBooking ? true : undefined,
     templateKey: s.templateKey,
   };
   if (!includeAutomation) return compact(base);
@@ -268,7 +271,7 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
       declined: s.customerNotices.events.declined,
       expired: s.customerNotices.events.expired,
     }),
-    approval: compact({ holdHours: s.approval.holdHours }),
+    approval: compact({ holdHours: s.approval.holdHours, notifyMemberIds: s.approval.notifyMemberIds }),
     deposit: s.deposit ? compact({ holdMin: s.deposit.holdMin, remindMin: s.deposit.remindMin, trustClientWord: s.deposit.trustClientWord }) : undefined,
     reminders: compact({ ...s.reminders, ack: s.reminders.ack ? { by: s.reminders.ack.by as Id<"teamMembers">, at: s.reminders.ack.at } : undefined }),
   });
