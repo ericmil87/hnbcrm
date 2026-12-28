@@ -235,7 +235,7 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
     await ask(s, "marta", [batch([a, b, c], "perdido", "sumiu")]);
     const [card] = await pendings();
     expect(card.preview).toContain("Mover 2 leads para «Perdido»\n");
-    expect(card.preview).toContain("Ficaram de fora: 1 em funil sem a etapa «perdido».");
+    expect(card.preview).toContain("Ficaram de fora: 1 em funil sem a etapa «Perdido».");
     expect(card.preview.split("\n\n")[1]).toBe("1. Bia (em «Novo», funil «Vendas»)\n2. Caio (em «Entrada», funil «Pós-venda»)");
     await confirm(s, card._id);
     expect(await leadsIn(s.sales.ids.Perdido)).toHaveLength(1);

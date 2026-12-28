@@ -844,12 +844,12 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId"],
+    resultFields: ["status", "leadId", "message"],
   },
   {
     name: "moveLead",
     description:
-      "Move um lead para outro estágio. Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
+      "Move um lead para outro estágio (mais de 5 leads: moveLeadsBatch). Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
     parameters: schema(
       {
         leadId: { type: "string" },
@@ -861,7 +861,24 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId", "stageName"],
+    resultFields: ["status", "leadId", "stageName", "message"],
+  },
+  {
+    name: "moveLeadsBatch",
+    description:
+      "PROPÕE mover vários leads (até 50) para um estágio, num cartão único com a lista. NÃO move agora: gera uma confirmação que o usuário precisa aprovar. Passe os ids que você viu em listLeads (use limit 50). Para um estágio de PERDA, reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
+    parameters: schema(
+      {
+        leadIds: { type: "array", items: { type: "string" }, description: "Todos os leads a mover, numa chamada só" },
+        stageName: { type: "string" },
+        reason: { type: "string", description: "Motivo curto do ganho/perda, o mesmo para todos (obrigatório em estágio de perda)" },
+      },
+      ["leadIds", "stageName"]
+    ),
+    permission: { category: "leads", level: "edit_own" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: ["status", "pendingActionId", "preview", "message"],
   },
   {
     name: "assignLead",
@@ -873,7 +890,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "leads", level: "edit_all" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "leadId", "memberName"],
+    resultFields: ["status", "leadId", "memberName", "message"],
   },
   {
     name: "createContact",

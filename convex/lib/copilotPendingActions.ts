@@ -20,6 +20,7 @@ import { hardDeleteLead, scheduleLeadCascade } from "./leadCascade";
 import { cancelCampaignHandler } from "../campaigns";
 import { confirmGroupPendingAction, isGroupPendingTool } from "./groupCopilotTools";
 import { executeConfigPendingAction, isConfigPendingTool } from "./copilotConfigTools";
+import { executeLeadBatch } from "./copilotLeadBatch";
 import { executeAttendantPendingAction, isAttendantPendingTool } from "./copilotAttendantTools";
 import { executeSchedPendingAction, isSchedPendingTool } from "./schedCopilotOps";
 import { PROPOSAL_LABELS, proposalLabel } from "./copilotProposalState";
@@ -141,6 +142,12 @@ async function executePendingTool(
         contactIds: [],
       });
       message = `Lead "${lead.title}" excluído`;
+      break;
+    }
+    case "moveLeadsBatch": {
+      // Por lead, `executeLeadBatch` re-checa org, carteira, "próprio × de outros" e etapa AGORA.
+      await assertMemberStillCan(ctx, member._id, "leads", "edit_own");
+      message = await executeLeadBatch(ctx, { pending, member, scope, now, via });
       break;
     }
     case "cancelCampaign": {

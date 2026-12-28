@@ -34153,6 +34153,10 @@ msgid "propondo ajuste no conhecimento do atendente"
 msgstr "proponiendo ajuste en el conocimiento del asistente"
 
 #: src/hooks/useCopilotStream.ts
+msgid "propondo mover vários leads"
+msgstr "proponiendo mover varios leads"
+
+#: src/hooks/useCopilotStream.ts
 msgid "propondo o horário do atendente"
 msgstr "proponiendo el horario del asistente"
 

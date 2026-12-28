@@ -39,6 +39,7 @@ import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
+import { directLeadWriteLimit, proposeLeadBatch } from "./lib/copilotLeadBatch";
 import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
@@ -1574,6 +1575,10 @@ async function runWriteTool(
       ? { avisosDeData: warnings, message: "Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData." }
       : {};
 
+  // Mudar muitos leads é um cartão só (`lib/copilotLeadBatch.ts`): a 6ª escrita direta do pedido não grava.
+  const tooMany = await directLeadWriteLimit(ctx, scope, name);
+  if (tooMany) return tooMany;
+
   switch (name) {
     case "createLead": {
       const title = typeof toolArgs.title === "string" ? toolArgs.title.trim() : "";
@@ -1749,6 +1754,16 @@ async function runWriteTool(
       await recordAutoStep(ctx, scope, "move_stage", lead._id, { stageId: lead.stageId }, { stageId: target._id });
       return { status: "movido", leadId: lead._id, stageName: target.name };
     }
+
+    case "moveLeadsBatch":
+      return await proposeLeadBatch(ctx, toolArgs, {
+        organizationId,
+        member,
+        memberScope,
+        threadId: scope.threadId,
+        pendingActionTtlMs: PENDING_ACTION_TTL_MS,
+        now,
+      });
 
     case "assignLead": {
       const lead = await getLeadInOrg(toolArgs.leadId);

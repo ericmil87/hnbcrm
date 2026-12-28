@@ -28,6 +28,7 @@ export const MESSAGE_CARD_TOOLS: ReadonlySet<string> = new Set([
   "activateGroupPost",
   "instructAttendant",
   "regenerateAiReply",
+  "moveLeadsBatch",
 ]);
 
 /** Cabeçalho e corpo, separados na primeira linha em branco; sem ela, tudo é cabeçalho. */

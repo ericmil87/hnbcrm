@@ -19,6 +19,7 @@ export type ProposalState = Pick<Doc<"pendingActions">, "tool" | "status" | "exp
  */
 export const PROPOSAL_LABELS: ReadonlyMap<string, string> = new Map([
   ["deleteLead", "exclusão de lead"],
+  ["moveLeadsBatch", "mudança de etapa de vários leads"],
   ["cancelCampaign", "cancelamento de campanha"],
   ["sendGroupMessage", "mensagem para grupo"],
   ["activateGroupPost", "ativação de publicação em grupo"],
@@ -63,6 +64,7 @@ const APPLIED_NOTES: ReadonlyMap<string, string> = new Map([
   ["instructAttendant", "a instrução foi passada ao Atendente; a resposta dele não é conferida aqui"],
   ["regenerateAiReply", "o pedido foi feito ao Atendente; o rascunho novo não é conferido aqui"],
   ["activateGroupPost", "a publicação ficou ativa e programada; isso não quer dizer que já saiu no grupo"],
+  ["moveLeadsBatch", "leads que mudaram depois do cartão ficaram de fora; quantos foram movidos não é conferido aqui"],
   // Atos da equipe que enfileiram (ou, no desfazer, reabrem) o aviso ao cliente.
   ["rescheduleAppointment", NOTICE_NOTE],
   ["cancelAppointment", NOTICE_NOTE],

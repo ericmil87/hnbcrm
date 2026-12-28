@@ -23,6 +23,7 @@ export const MESSAGE_TOOLS: ReadonlySet<string> = new Set([
   "activateGroupPost",
   "instructAttendant",
   "regenerateAiReply",
+  "moveLeadsBatch",
 ]);
 
 export function previewKindOf(tool: string): PreviewKind {

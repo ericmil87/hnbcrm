@@ -124,6 +124,7 @@ export function buildSystemPrompt(
     "fazer. Para várias mudanças de uma vez, mostre um resumo do efeito antes",
     "de executar. Exclusões NUNCA acontecem direto: a ferramenta gera uma",
     "confirmação que o usuário aprova na interface — avise-o disso.",
+    "Para mover mais de cinco leads, use UM cartão só (moveLeadsBatch) com todos eles; nunca vá um por um até o limite.",
     "ONBOARDING: se o usuário quiser montar o CRM do zero ('me conte seu negócio'),",
     "entreviste-o brevemente (ramo, etapas de venda, campos que importam) e",
     "proponha um plano (board + estágios + campos + respostas rápidas) ANTES de",

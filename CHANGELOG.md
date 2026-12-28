@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Mover muitos leads pelo Copiloto é um cartão só
+
+- **Um cartão com a lista inteira.** Peça "mova todos os leads parados para Perdido" e o Copiloto mostra um único cartão com cada lead, a etapa em que ele está, quantos vão ser fechados ou reabertos e quem ficou de fora. Nada muda antes de você confirmar. São até 50 leads por cartão; acima disso, ele pede um filtro.
+- **A confirmação confere de novo.** Lead que foi apagado, arquivado ou mudou de etapa depois do cartão é pulado, e o resultado diz quantos foram movidos e quantos não.
+- **Até 5 mudanças diretas por pedido.** Mover, editar ou atribuir leads sem cartão vale para até 5 mudanças em cada pedido. Antes, o Copiloto podia mudar vários, um por um, e parar no meio.
+
 ### Para muita gente, o Copiloto usa campanha
 
 - **Até 3 clientes por pedido.** Em cada pedido, o Copiloto prepara mensagem ou aciona o Atendente IA para no máximo 3 clientes diferentes, e propõe uma única publicação em grupo ou ativação de publicação programada. Para mais gente, ele monta um rascunho de campanha com os contatos e indica a tela de Campanhas, onde você revisa e lança com as proteções de sempre.
