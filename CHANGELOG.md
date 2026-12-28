@@ -2,6 +2,12 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Documentação
+
+- **Guia de autohospedagem em servidor próprio.** `docs/SELF-HOSTING.pt-BR.md` (e `docs/SELF-HOSTING.md`, em inglês) mostra como rodar o HNBCRM fora do Convex Cloud e da Vercel: backend open source do Convex em Docker, frontend estático e Caddy com TLS, com os arquivos em `docker/selfhost/`. O caminho foi executado de ponta a ponta em uma máquina local (subir, publicar as funções, construir o frontend, criar conta e organização, backup e restauração); ainda não foi executado em uma VPS com domínio e TLS, e e-mail, WhatsApp e IA não foram testados nesse formato. O guia traz a lista do que foi e do que não foi testado e as lacunas do código para esse uso.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

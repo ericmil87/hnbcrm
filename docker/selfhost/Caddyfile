@@ -1,0 +1,65 @@
+# HNBCRM self-hosting: three sites. Addresses come from the env file
+# (docker/selfhost/.env.selfhost). With real domain names Caddy gets and renews
+# the TLS certificates by itself (ports 80 and 443 must be reachable).
+
+# 1) Convex API (WebSocket sync, queries/mutations, file storage, CLI deploys).
+{$API_ADDRESS} {
+	# The frontend builds the HTTP-actions host by replacing ".convex.cloud" with
+	# ".convex.site" in VITE_CONVEX_URL. Outside Convex Cloud that replacement does
+	# nothing, so the browser calls these paths on the API host. Send them to the
+	# HTTP-actions port. Keep this list narrow: the Convex backend has its own
+	# routes under /api/.
+	@httpActions path /api/v1/forms/* /api/v1/public/* /api/v1/embed.js /api/copilot/* /api/onboarding/*
+	handle @httpActions {
+		reverse_proxy backend:3211
+	}
+	handle {
+		reverse_proxy backend:3210
+	}
+}
+
+# 2) Convex HTTP actions: REST API (/api/v1), webhooks (/webhooks/*), auth
+#    discovery (/.well-known/*), llms.txt. This is CONVEX_SITE_URL.
+{$SITE_ADDRESS} {
+	reverse_proxy backend:3211
+}
+
+# 3) Frontend (static build).
+{$APP_ADDRESS} {
+	root * /srv/app
+	encode zstd gzip
+
+	# Same documents hnbcrm.com serves from the backend.
+	handle /llms.txt {
+		reverse_proxy backend:3211
+	}
+	handle /llms-full.txt {
+		reverse_proxy backend:3211
+	}
+	handle /openapi.json {
+		rewrite * /api/v1/openapi.json
+		reverse_proxy backend:3211
+	}
+
+	# Build files: a missing one must be a 404, never the SPA shell (a stale
+	# chunk request answered with HTML breaks the update detection).
+	@build path /assets/* /fonts/* /sw.js /registerSW.js /manifest.webmanifest /workbox-*
+	handle @build {
+		header /sw.js Cache-Control no-cache
+		header /manifest.webmanifest Cache-Control no-cache
+		header /assets/* Cache-Control "public, max-age=31536000, immutable"
+		header /fonts/* Cache-Control "public, max-age=31536000, immutable"
+		file_server
+	}
+
+	handle {
+		header {
+			X-Content-Type-Options nosniff
+			Referrer-Policy strict-origin-when-cross-origin
+			X-Frame-Options DENY
+		}
+		# Prerendered public pages first (/, /precos/, ...), then the SPA shell.
+		try_files {path} {path}/index.html /spa-fallback.html
+		file_server
+	}
+}

@@ -18,7 +18,7 @@ O HNBCRM (Humans & Bots CRM) é um CRM multi-organização, de código aberto, p
 
 Um agente de IA (o Atendente IA, que já vem no sistema, ou um que você traz pela API REST ou pelo servidor MCP) entra pela mesma porta que um membro do time: nome, função, permissões próprias e histórico de alterações. Atos que só uma pessoa pode confirmar, como retomar uma campanha ou liberar um número que pediu para não ser contatado, são recusados a chaves de agente.
 
-**Para testar:** [hnbcrm.com](https://hnbcrm.com) (30 dias de teste; os planos estão em [hnbcrm.com/precos](https://hnbcrm.com/precos)), ou rode você mesmo a partir deste repositório (ainda não há um guia testado de auto-hospedagem).
+**Para testar:** [hnbcrm.com](https://hnbcrm.com) (30 dias de teste; os planos estão em [hnbcrm.com/precos](https://hnbcrm.com/precos)), ou rode você mesmo a partir deste repositório: [guia de autohospedagem](docs/SELF-HOSTING.pt-BR.md) (prova de conceito executada localmente; leia a seção "Testado × não testado").
 
 **Para quem é:** quem constrói e implanta agentes de atendimento e vendas (agências, freelancers, implantadores) e os pequenos negócios que eles atendem.
 
@@ -44,7 +44,7 @@ npm ci
 npm ci --prefix mcp-server
 ```
 
-Checagem de tipos e testes de um arquivo não precisam de conta Convex: `npx tsc -p convex` e `npx vitest run <arquivo>`. Para rodar o app inteiro (`npm run dev`) você precisa de um deployment de desenvolvimento no Convex, com as chaves do Convex Auth configuradas para o login funcionar (veja o [README em inglês](README.md#quick-start-development)). Ainda não há um passo a passo testado dessa parte, **nem um guia de auto-hospedagem em VPS**.
+Checagem de tipos e testes de um arquivo não precisam de conta Convex: `npx tsc -p convex` e `npx vitest run <arquivo>`. Para rodar o app inteiro (`npm run dev`) você precisa de um deployment de desenvolvimento no Convex, com as chaves do Convex Auth configuradas para o login funcionar (veja o [README em inglês](README.md#quick-start-development)). Ainda não há um passo a passo testado dessa parte. Para rodar em servidor próprio, veja o [guia de autohospedagem](docs/SELF-HOSTING.pt-BR.md).
 
 ## Para quem constrói agentes
 
