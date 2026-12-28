@@ -25,7 +25,7 @@ const KIND_CLASS: Record<LineKind, string> = {
   label: "font-semibold text-text-primary",
   remove: "text-semantic-error",
   add: "text-semantic-success",
-  context: "text-text-muted",
+  context: "text-text-secondary/85",
   plain: "text-text-secondary",
 };
 
@@ -74,14 +74,19 @@ export function ConfigPreview({
       ) : (
         <>
           <div className="font-semibold text-text-primary">{header}</div>
-          <div
-            data-testid="preview-body"
-            className="mt-2 rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-text-primary"
+          <Collapsible
+            text={body}
+            frame={(content) => (
+              <div
+                data-testid="preview-body"
+                className="mt-2 rounded-field border border-border-strong bg-surface-sunken px-3 py-2 text-text-primary"
+              >
+                {content}
+              </div>
+            )}
           >
-            <Collapsible text={body}>
-              <div className="whitespace-pre-wrap">{body}</div>
-            </Collapsible>
-          </div>
+            <div className="whitespace-pre-wrap">{body}</div>
+          </Collapsible>
         </>
       )}
     </div>
@@ -93,7 +98,16 @@ export function ConfigPreview({
  * decides until the browser can measure the real overflow (wide panels wrap
  * less than the estimate assumes).
  */
-function Collapsible({ text, children }: { text: string; children: React.ReactNode }) {
+function Collapsible({
+  text,
+  children,
+  frame = (content) => content,
+}: {
+  text: string;
+  children: React.ReactNode;
+  /** Box around the text only: the button stays outside it. */
+  frame?: (content: React.ReactNode) => React.ReactNode;
+}) {
   const [expanded, setExpanded] = useState(false);
   const [measured, setMeasured] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
@@ -128,28 +142,30 @@ function Collapsible({ text, children }: { text: string; children: React.ReactNo
     toggleRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [expanded]);
 
-  if (!long) return <>{children}</>;
+  if (!long) return <>{frame(children)}</>;
 
   const hidden = measured ?? estimated - COLLAPSED_LINES;
   const collapsible = hidden > 0;
 
   return (
     <>
-      <div
-        ref={regionRef}
-        id={regionId}
-        role={collapsible ? "region" : undefined}
-        aria-label={collapsible ? t`Texto da confirmação` : undefined}
-        // Expanded text scrolls inside, so the card buttons stay within reach.
-        tabIndex={expanded ? 0 : undefined}
-        className={cn(
-          expanded
-            ? "max-h-[60dvh] overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-            : "max-h-[18.75rem] overflow-hidden"
-        )}
-      >
-        {children}
-      </div>
+      {frame(
+        <div
+          ref={regionRef}
+          id={regionId}
+          role={collapsible ? "region" : undefined}
+          aria-label={collapsible ? t`Texto da confirmação` : undefined}
+          // Expanded text scrolls inside, so the card buttons stay within reach.
+          tabIndex={expanded ? 0 : undefined}
+          className={cn(
+            expanded
+              ? "max-h-[60dvh] overflow-y-auto focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+              : "max-h-[18.75rem] overflow-hidden"
+          )}
+        >
+          {children}
+        </div>
+      )}
       {collapsible && (
         <Button
           ref={toggleRef}
