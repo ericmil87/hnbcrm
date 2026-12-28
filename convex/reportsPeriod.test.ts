@@ -8,7 +8,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
 import { CARD_METRICS, CARD_SPLITS, cardSplits } from "./lib/widgetCatalog";
-import { OUTCOME_COMPARE_LEADS_CAP, OUTCOME_LEADS_CAP, SOURCES_CAP, SPLIT_LEADS_CAP, leadOutcomeReturns, leadSplitReturns } from "./reports";
+import { OFF_BUSINESS_CONTACTS_CAP, OUTCOME_COMPARE_LEADS_CAP, OUTCOME_LEADS_CAP, SOURCES_CAP, SPLIT_LEADS_CAP, leadOutcomeReturns, leadSplitReturns } from "./reports";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -165,6 +165,114 @@ describe("getLeadSplit", () => {
     expect((await total("sales_value")).values).toEqual([{ currency: "BRL", total: 57 }]);
     expect((await total("lost_leads")).count).toBe(0);
     expect((await outcome(t, o.ana, o))!.current).toMatchObject({ total: 2, won: 1, lost: 0, open: 1 });
+  });
+
+  test("só contato comercial conta, como na Central: hóspede, fornecedor e agência não", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const contact = (relation?: Doc<"contacts">["relation"]) =>
+      t.run((ctx) => ctx.db.insert("contacts", { organizationId: o.organizationId, tags: [], ...(relation ? { relation } : {}), createdAt: 0, updatedAt: 0 }));
+    const partner = await contact("partner");
+    const states = [{}, closed("won", HOUR, { value: 10 }), closed("lost")];
+    for (const extra of states) {
+      await addLead(t, o, extra);
+      await addLead(t, o, { ...extra, contactKind: "lead", contactId: await contact("customer") });
+      for (const contactKind of ["guest", "supplier", "agency", "other"] as const) await addLead(t, o, { ...extra, contactKind });
+      await addLead(t, o, { ...extra, contactId: partner });
+    }
+    const total = async (metric: SplitArgs["metric"]) => (await split(t, o.ana, o, { metric, splitBy: "total" })).total;
+    const outcomeNow = (await outcome(t, o.ana, o))!.current;
+    expect(outcomeNow).toMatchObject({ total: 6, won: 2, lost: 2, open: 2, truncated: false });
+    expect(await total("new_leads")).toMatchObject({ count: 6 });
+    expect(await total("sales_conversion")).toMatchObject({ count: 2, base: 6 });
+    expect(await total("sales_value")).toMatchObject({ count: 2, values: [{ currency: "BRL", total: 20 }] });
+    expect(await total("lost_leads")).toMatchObject({ count: 2 });
+    const central = await as(t, o.ana).query(api.centralAnalytics.getCentralDashboard, {
+      organizationId: o.organizationId, fromDate: LAST7.fromDay, toDate: LAST7.toDay,
+    });
+    expect(central!.totals).toMatchObject({ leads: 6, converted: 2, lost: 2, revenue: 20 });
+  });
+
+  test("contatos fora do comercial acima do teto: avisa", { timeout: 60_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const add = (n: number) =>
+      t.run(async (ctx) => {
+        for (let i = 0; i < n; i++) await ctx.db.insert("contacts", { organizationId: o.organizationId, tags: [], relation: "supplier", createdAt: 0, updatedAt: 0 });
+      });
+    const cuts = async () => [(await split(t, o.ana, o, { metric: "sales", splitBy: "total" })).truncated, (await outcome(t, o.ana, o))!.current.truncated];
+    await add(OFF_BUSINESS_CONTACTS_CAP - 1);
+    expect(await cuts()).toEqual([false, false]);
+    await add(2);
+    expect(await cuts()).toEqual([true, true]);
+  });
+
+  test("asOf: só o que entrou e fechou até ali, e o mesmo resultado do desfecho anterior", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const asOf = NOW - 7 * DAY;
+    const before = { createdAt: NOW - 10 * DAY };
+    await addLead(t, o, { ...before, ...closed("won", 7 * DAY, { value: 10 }) });
+    await addLead(t, o, { ...before, ...closed("won", 7 * DAY - 1, { value: 90 }) });
+    await addLead(t, o, { ...before, ...closed("lost", 8 * DAY) });
+    await addLead(t, o, { createdAt: asOf });
+    await addLead(t, o, { createdAt: asOf + 1 });
+    await addLead(t, o, { ...before, archivedAt: asOf + 1 });
+    await addLead(t, o, { ...before, archivedAt: asOf });
+    const period = { fromDay: "2026-12-02", toDay: "2026-12-08" };
+    const at = async (metric: SplitArgs["metric"], extra: Partial<SplitArgs> = { asOf }) => {
+      const res = await split(t, o.ana, o, { metric, splitBy: "total", ...period, ...extra });
+      expect(returnsMismatch(leadSplitReturns, res)).toBeNull();
+      // Medida de lead é cortada no instante e não depende de coleta.
+      expect("wholeDays" in res || "measuredSince" in res).toBe(false);
+      return res.total;
+    };
+    expect(await at("new_leads")).toMatchObject({ count: 5 });
+    expect(await at("sales_conversion")).toMatchObject({ count: 1, base: 5 });
+    expect(await at("sales")).toMatchObject({ count: 1 });
+    expect(await at("sales_value")).toMatchObject({ values: [{ currency: "BRL", total: 10 }] });
+    expect(await at("lost_leads")).toMatchObject({ count: 1 });
+    expect((await outcome(t, o.ana, o, { compare: true }))!.previous).toMatchObject({ total: 5, won: 1, lost: 1, open: 3, asOf });
+
+    expect(await at("new_leads", {})).toMatchObject({ count: 5 }); // entra o de asOf + 1, sai o arquivado depois
+    expect(await at("sales", {})).toMatchObject({ count: 2 });
+    expect(await at("new_leads", { asOf: 0 })).toMatchObject({ count: 0 });
+    const days = await split(t, o.ana, o, { metric: "sales", splitBy: "day", ...period, asOf: NOW - 12 * DAY });
+    expect(days.groups.map((g) => g.count)).toEqual([0, 0, 0, 0, 0, 0, 0]);
+    await expect(at("sales", { asOf: Infinity })).rejects.toThrow(/Instante de comparação/);
+  });
+
+  test("medidas de coleta: desde quando a conta mede, e dias inteiros com asOf", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const read = async (metric: SplitArgs["metric"], extra: Partial<SplitArgs> = {}) => {
+      const res = await split(t, o.ana, o, { metric, splitBy: "total", ...extra });
+      expect(returnsMismatch(leadSplitReturns, res)).toBeNull();
+      return res;
+    };
+    const row = (metric: string, dim: string, day: string, hour: number, organizationId = o.organizationId) =>
+      t.run((ctx) => ctx.db.insert("metricsDaily", { organizationId, metric, dim, day, hours: Array.from({ length: 24 }, (_, h) => (h === hour ? 1 : 0)), total: 1, updatedAt: 0 }));
+    await row("messages_in", "whatsapp", "2026-11-01", 12, (await seed(t)).organizationId);
+    expect(await read("inbound_messages")).toMatchObject({ measured: true, measuredSince: null });
+
+    // 10/12, 2h em UTC = 09/12, 23h em São Paulo.
+    await row("messages_in", "whatsapp", "2026-12-10", 2);
+    await row("messages_in", "whatsapp", "2026-12-12", 12);
+    // Mesma origem, sem linha própria antes: medida desde o mesmo dia. Pedido de ajuda é outra origem.
+    await row("reply_time", "ai:lt1m", "2026-12-11", 12);
+    expect((await read("inbound_messages")).measuredSince).toBe("2026-12-09");
+    expect((await read("response_time")).measuredSince).toBe("2026-12-09");
+    expect((await read("ai_help_requests")).measuredSince).toBeNull();
+    // Métrica só ao vivo prova que a coleta já corria para todas, com zero.
+    await row("stage_moves", "a>b", "2026-12-08", 12);
+    for (const metric of ["ai_help_requests", "inbound_messages"] as const) expect((await read(metric)).measuredSince).toBe("2026-12-08");
+
+    const end = Date.UTC(2026, 11, 16, 3); // fim de 15/12 em São Paulo
+    expect(await read("inbound_messages", { asOf: NOW })).toMatchObject({ wholeDays: true, total: { count: 2 } });
+    expect((await read("inbound_messages", { asOf: end - 1 })).wholeDays).toBe(false);
+    expect("wholeDays" in (await read("inbound_messages"))).toBe(false);
+    vi.stubEnv("METRICS_ROLLUP", "");
+    expect(await read("inbound_messages")).toMatchObject({ measured: false, measuredSince: null });
   });
 
   test("mais origens que o teto: avisa", async () => {

@@ -24,7 +24,8 @@ import {
   METRIC_KEYS,
   type MetricKey,
 } from "./lib/metricsCatalog";
-import { readMetricRows } from "./lib/metricsRollup";
+import { safeMetricsTimezone } from "./lib/metricsRead";
+import { readMeasuredSince, readMetricRows } from "./lib/metricsRollup";
 import { utcDaySpan, utcDayStart } from "./lib/metricsRules";
 
 /** Fonte única das chaves devolvidas (o `convex-test` não valida `returns`; o runtime recusa campo a mais). */
@@ -36,6 +37,16 @@ export const METRIC_ROW_FIELDS = {
   total: v.number(),
 };
 const rowValidator = v.object(METRIC_ROW_FIELDS);
+/** Exportado para o teste de paridade. */
+export const seriesReturns = v.union(
+  v.null(),
+  v.object({
+    rows: v.array(rowValidator),
+    truncated: v.boolean(),
+    /** Dia LOCAL desde o qual TODAS as métricas pedidas são medidas na conta; `null` = coleta desligada ou sem dado ainda. */
+    measuredSince: v.optional(v.union(v.string(), v.null())),
+  }),
+);
 
 function toRow(doc: Doc<"metricsDaily">) {
   return { day: doc.day, metric: doc.metric, dim: doc.dim, hours: doc.hours, total: doc.total };
@@ -90,7 +101,7 @@ export const getSeries = query({
     toDay: v.string(),
   },
   // null = membro restrito pela carteira. `truncated`: a faixa passou do teto de linhas; peça menos.
-  returns: v.union(v.null(), v.object({ rows: v.array(rowValidator), truncated: v.boolean() })),
+  returns: seriesReturns,
   handler: async (ctx, args) => {
     const me = await requirePermission(ctx, args.organizationId, "reports", "view");
     if (!(await loadMemberScope(ctx, me)).all) return null;
@@ -119,6 +130,9 @@ export const getSeries = query({
       if (page.length > remaining) truncated = true;
       for (const doc of page.slice(0, remaining)) rows.push(toRow(doc));
     }
-    return { rows, truncated };
+    const org = await ctx.db.get(args.organizationId);
+    const timeZone = safeMetricsTimezone(org?.settings.timezone);
+    const measuredSince = await readMeasuredSince(ctx, { organizationId: args.organizationId, metrics, timeZone });
+    return { rows, truncated, measuredSince };
   },
 });
