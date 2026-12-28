@@ -394,6 +394,22 @@ describe("histórico incompleto ou ambíguo", () => {
     expect(await rowsOf(s, purged)).toMatchObject([{ memberId: s.bia.memberId, endReason: "reassigned" }]);
   });
 
+  test("ato a partir do arquivamento não vira linha; o anterior segue como antes", async () => {
+    const s = await seed();
+    enableLedger();
+    const archived = await addLead(s, { assignedTo: s.caio.memberId, archivedAt: at("2026-12-03T12:00:00Z") });
+    await audit(s, archived, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    await audit(s, archived, "assign", "2026-12-04T12:00:00Z", { from: s.bia.memberId, to: s.caio.memberId });
+    const bornArchived = await addLead(s, { assignedTo: s.bia.memberId, archivedAt: Date.now() });
+    await audit(s, bornArchived, "create", "2026-12-01T12:00:00Z");
+    goTo(NOW);
+    expect(await assignments(s, { dryRun: false })).toMatchObject({ inserted: 1, skippedArchived: 2, stampedAssignedAt: 0 });
+    expect(await rowsOf(s, archived)).toMatchObject([
+      { memberId: s.bia.memberId, endedAt: at("2026-12-04T12:00:00Z"), endReason: "reassigned" },
+    ]);
+    expect(await rowsOf(s, bornArchived)).toEqual([]);
+  });
+
   test("histórico ou registro grande demais pula o lead inteiro", async () => {
     const s = await seed();
     enableLedger();
