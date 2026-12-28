@@ -485,6 +485,8 @@ export async function scheduleLateCredits(
  * Decide o crédito dos fechamentos adiados, pela mesma regra e só com o que existia ao fechar. Cada execução tem verba
  * própria e agenda o que sobrar; anda pelo menos um lead por vez (o que sozinho não cabe na verba fica "shared"). O lead só é
  * corrigido se ainda está NAQUELE fechamento; o rollup conta o evento de qualquer jeito, como em todo fechamento.
+ * Lead excluído antes desta execução: a cascata já apagou a linha de atribuição, e o fechamento conta em "shared". Aceito:
+ * a janela é de segundos e não sobra de onde tirar a pessoa.
  */
 export async function settleLateCredits(
   ctx: MutationCtx,

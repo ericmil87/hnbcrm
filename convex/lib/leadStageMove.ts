@@ -425,8 +425,9 @@ export function backfillPatchForLead(
 const LOSS_KEY_BY_TEXT = new Map(
   LOST_REASON_KEYS.flatMap((key) => [key, ...Object.values(LOST_REASON_TEXT).map((texts) => texts[key])].map((text) => [foldForSearch(text), key] as const))
 );
-/** O que um modelo escreve quando não tem valor para o campo. */
-const NO_VALUE_RE = /^(null|undefined|none|nenhum[ao]?|n\/?a|nao informad[ao]|[-.?]*)$/;
+/** O que um modelo escreve quando não tem valor para o campo (pt, es, en; já sem acento nem caixa). */
+const NO_VALUE_RE =
+  /^(null|undefined|none|nenhum[ao]?|ningun[ao]?|n\/?[ad]|unknown|desconhecid[ao]|desconocid[ao]|(sem|sin) motivo|no reason|unspecified|not (informed|provided|specified|given|known)|(nao|no) (informad|especificad)[ao]|[-.?]*)$/;
 
 /**
  * Motivo de perda que veio de um MODELO (atendente, Copiloto e a proposta do modo sugestão). O campo `lossReasonKey` nunca

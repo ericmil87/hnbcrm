@@ -27,7 +27,7 @@ import { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_LOST_REASONS } from "./lib/lostReasons";
 import { FOLLOW_UP_REASON_CODES, describeFollowUpReason, resolveFollowUpOutcome } from "./lib/followUpOps";
-import { SIM_FOLLOW_UP_TEAM_ACTION } from "./attendant";
+import { describeAttendantAction, SIM_FOLLOW_UP_TEAM_ACTION } from "./attendant";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 
@@ -2279,6 +2279,14 @@ describe("data do evento alvo (v0.64)", () => {
 // humano aprovaria e receberia um erro escrito para o modelo); com motivo, o
 // rótulo do card mostra o motivo.
 describe("modo sugestão: moveThisLead para etapa de perda", () => {
+  test("o cartão só mostra a chave do motivo quando o destino é de perda", () => {
+    const stages = [{ name: "Ganho", isClosedLost: false }, { name: "Perdido", isClosedLost: true }];
+    const label = (args: object) => describeAttendantAction("moveThisLead", JSON.stringify(args), undefined, stages);
+    expect(label({ stageName: "Ganho", lossReasonKey: "price" })).toBe('Mover o lead para "Ganho"');
+    expect(label({ stageName: "Ganho", lossReasonKey: "price", reason: "fechou hoje" })).toBe('Mover o lead para "Ganho" — motivo: fechou hoje');
+    expect(label({ stageName: "perdido ", lossReasonKey: "price" })).toBe('Mover o lead para "perdido " — motivo: Preço');
+  });
+
   async function runSuggestTurn(t: TestConvex<typeof schema>, responses: StubResponse[]) {
     const seed = await seedFollowUpOrg(t, { followUps: { mode: "draft" } });
     await t.run(async (ctx) =>
