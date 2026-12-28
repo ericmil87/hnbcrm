@@ -29,6 +29,8 @@ import { assertAgentCan } from "./agentSecurity";
 import { applyOutboundMessageSideEffects } from "./outboundSideEffects";
 import { activeMemberCountOf, participantsOf } from "./groupParticipantsStore";
 import { withMessageSearch } from "./messageSearch";
+import { createPendingAction } from "./pendingActionCreate";
+import { messageCard, oneLine } from "./pendingPreview";
 
 const GROUP_LIST_CAP = 50;
 const MEMBERS_IN_TOOL = 50;
@@ -385,15 +387,14 @@ export async function runGroupWriteTool(
       if (!post) return { error: "Publicação não encontrada" };
       if (post.status === "active") return { error: "A publicação já está ativa" };
       if (post.status === "ended") return { error: "Publicação encerrada — duplique para reativar" };
-      const preview = `Ativar a publicação «${post.name}» — ${describeSchedule(scheduleOf(post))}, em ${post.targets.length} grupo(s). A partir daí o CRM publica sozinho.`;
-      const pendingActionId = await ctx.db.insert("pendingActions", {
+      const preview = `Ativar a publicação «${oneLine(post.name)}» — ${describeSchedule(scheduleOf(post))}, em ${post.targets.length} grupo(s). A partir daí o CRM publica sozinho.`;
+      const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
         threadId: scope.threadId,
         tool: "activateGroupPost",
         args: { groupPostId: post._id },
         preview,
-        status: "pending",
         expiresAt: now + scope.pendingActionTtlMs,
         createdAt: now,
       });
@@ -412,19 +413,18 @@ export async function runGroupWriteTool(
       if (!text) return { error: "text é obrigatório" };
       if (text.length > 4000) return { error: "Mensagem longa demais (máx. 4000 caracteres)" };
       const members = activeMemberCountOf(group);
-      const preview = `Publicar no grupo «${group.subject}» (${members} membros): "${text.slice(0, 160)}${text.length > 160 ? "…" : ""}"`;
-      const pendingActionId = await ctx.db.insert("pendingActions", {
+      const card = messageCard([`Publicar no grupo «${oneLine(group.subject)}» (${members} membros)`], text);
+      const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
         threadId: scope.threadId,
         tool: "sendGroupMessage",
         args: { groupChatId: group._id, text },
-        preview,
-        status: "pending",
+        preview: card.preview,
         expiresAt: now + scope.pendingActionTtlMs,
         createdAt: now,
       });
-      return { status: "confirmacao_necessaria", pendingActionId, preview };
+      return { status: "confirmacao_necessaria", pendingActionId, preview: card.summary };
     }
 
     case "createLeadFromGroupMember": {

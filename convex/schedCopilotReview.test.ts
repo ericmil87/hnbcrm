@@ -63,7 +63,7 @@ const read = (who: Person, name: string, args: Record<string, unknown>, th = thr
 const write = (who: Person, name: string, args: Record<string, unknown>, th: Id<"copilotThreads"> | null = thread): Promise<any> =>
   t.mutation(internal.copilot.internalRunCopilotWriteTool, { name, argsJson: JSON.stringify(args), organizationId: s.orgId, memberId: who.memberId, ...(th ? { threadId: th } : {}) });
 /** Painel: confirmação com sessão (via copiloto). */
-const confirm = (who: Person, id: Id<"pendingActions">): Promise<null> => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+const confirm = (who: Person, id: Id<"pendingActions">) => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
 /** Telegram: botão do cartão, sem sessão (`internalConfirmPendingAction`, via telegram). */
 const confirmTg = (who: Person, id: Id<"pendingActions">) => t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: who.memberId });
 const counts = () =>

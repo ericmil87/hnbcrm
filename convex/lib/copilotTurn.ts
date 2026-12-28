@@ -47,6 +47,9 @@ export const MAX_TOOL_CALLS_PER_TURN = 12;
 export const WALL_CLOCK_BUDGET_MS = 8 * 60 * 1000; // aborta antes do teto de 10 min da action
 export const HISTORY_MESSAGE_CAP = 60;
 const STREAM_ATTEMPTS_PER_ROUTE = 3;
+/** `finish_reason: "length"`: a pessoa (e o modelo, no próximo turno) precisa saber que o texto parou no meio. */
+const CUT_NOTICE = "(A resposta foi cortada por tamanho. Peça para continuar.)";
+const CUT_ACTION_NOTICE = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça para continuar.)";
 
 export type CopilotSession = {
   member: { _id: Id<"teamMembers">; name: string; role: string };
@@ -364,10 +367,9 @@ export async function runCopilotTurn(
       let finish: string | undefined;
       let assistantMessageId: Id<"copilotMessages"> | null = null;
 
-      const persistPartial = async (force: boolean) => {
-        if (!contentBuffer) return;
+      const persistPartial = async () => {
+        if (!contentBuffer.trim()) return;
         const boundary =
-          force ||
           /[.!?\n]\s*$/.test(contentBuffer) ||
           contentBuffer.length - lastPersistedLength > 400;
         if (!boundary || contentBuffer.length === lastPersistedLength) return;
@@ -416,7 +418,7 @@ export async function runCopilotTurn(
               if (delta.contentDelta) {
                 contentBuffer += delta.contentDelta;
                 await opts.onDelta?.(delta.contentDelta);
-                await persistPartial(false);
+                await persistPartial();
                 await checkCancel();
               }
               if (delta.toolCallDeltas) rawToolDeltas.push(...delta.toolCallDeltas);
@@ -451,31 +453,43 @@ export async function runCopilotTurn(
       }
       if (!streamed && lastRouteError) throw tagPlatformLlmFailure(lastRouteError, routeFailures);
 
-      const toolCalls = accumulateToolCallDeltas(rawToolDeltas);
+      let toolCalls = accumulateToolCallDeltas(rawToolDeltas);
 
       if (finish === "content_filter") {
         throw new Error("A resposta foi bloqueada pelo filtro de conteúdo do provider");
       }
 
+      // Só o texto final perde os espaços das pontas; os pedaços do streaming seguem como vieram.
+      let text = contentBuffer.trim();
+      if (finish === "length") {
+        // Cortada no meio de uma ferramenta: nenhuma chamada da rodada é executada. Os argumentos podem estar
+        // incompletos, e vazios virariam `{}` no executor.
+        const notice = rawToolDeltas.length > 0 ? CUT_ACTION_NOTICE : CUT_NOTICE;
+        toolCalls = [];
+        const suffix = text ? `\n\n${notice}` : notice;
+        text += suffix;
+        await opts.onDelta?.(suffix);
+      }
+
       if (toolCalls.length === 0) {
         // Turno terminou em texto puro.
-        await persistPartial(true);
         if (assistantMessageId !== null) {
           await ctx.runMutation(internal.copilot.internalPatchMessage, {
             messageId: assistantMessageId,
+            content: text,
             status: "done",
           });
-        } else if (contentBuffer) {
+        } else if (text) {
           await ctx.runMutation(internal.copilot.internalAppendMessage, {
             threadId,
             organizationId,
             role: "assistant",
-            content: contentBuffer,
+            content: text,
             status: "done",
             agentRunId: runId,
           });
         }
-        finalText = contentBuffer;
+        finalText = text;
         turnDone = true;
         break;
       }
@@ -491,7 +505,7 @@ export async function runCopilotTurn(
           threadId,
           organizationId,
           role: "assistant",
-          content: contentBuffer,
+          content: text,
           toolCalls: storedToolCalls,
           status: "done",
           agentRunId: runId,
@@ -499,14 +513,14 @@ export async function runCopilotTurn(
       } else {
         await ctx.runMutation(internal.copilot.internalPatchMessage, {
           messageId: assistantMessageId,
-          content: contentBuffer,
+          content: text,
           status: "done",
           toolCalls: storedToolCalls,
         });
       }
       messages.push({
         role: "assistant",
-        content: contentBuffer || null,
+        content: text || null,
         tool_calls: toolCalls,
       });
 

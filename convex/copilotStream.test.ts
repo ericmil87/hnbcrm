@@ -321,6 +321,82 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(runs[0].status).toBe("error");
   });
 
+  /** Um turno pela rota SSE; devolve os eventos e o que ficou na thread. */
+  async function turn(responses: Parameters<typeof stubLlm>[0], message = "oi") {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const calls = stubLlm(responses);
+    const res = await t.withIdentity({ subject: `${s.userId}|s1` }).fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, message }),
+    });
+    const events = await readEvents(res);
+    const db = await t.run(async (ctx) => ({
+      messages: await ctx.db.query("copilotMessages").collect(),
+      tasks: await ctx.db.query("tasks").collect(),
+      runs: await ctx.db.query("agentRuns").collect(),
+    }));
+    return { events, calls, ...db };
+  }
+  const CUT = "(A resposta foi cortada por tamanho. Peça para continuar.)";
+  const CUT_ACTION = "(A resposta foi cortada por tamanho e a última ação não foi feita. Peça para continuar.)";
+  const lengthFrames = (deltas: Record<string, unknown>[]) => [
+    ...deltas.map((delta) => ({ choices: [{ delta, finish_reason: null }] })),
+    { choices: [{ delta: {}, finish_reason: "length" }] },
+    "[DONE]" as const,
+  ];
+
+  test("caso 47: resposta cortada por tamanho é gravada e mostrada como cortada", async () => {
+    const r = await turn([lengthFrames([{ content: "Os leads de hoje são. " }, { content: "Marta, Bia e" }])]);
+    expect(r.messages.at(-1)).toMatchObject({
+      role: "assistant", status: "done", content: `Os leads de hoje são. Marta, Bia e\n\n${CUT}`,
+    });
+    const shown = r.events.filter((e) => e.type === "delta").map((e) => e.text).join("");
+    expect(shown).toBe(r.messages.at(-1)!.content);
+    expect(r.events.at(-1)!.type).toBe("done");
+  });
+
+  test("caso 47: cortada antes de qualquer texto ainda avisa a pessoa", async () => {
+    const r = await turn([lengthFrames([])]);
+    expect(r.messages.at(-1)).toMatchObject({ role: "assistant", content: CUT });
+  });
+
+  test.each([
+    ["argumentos pela metade", '{"title":"Ligar para a Ma'],
+    ["argumentos vazios (virariam {})", ""],
+    ["JSON completo, mas a rodada foi cortada", '{"title":"Ligar para a Marta"}'],
+  ])("caso 47: corte em chamada de ferramenta não executa nada: %s", async (_name, args) => {
+    const r = await turn([
+      lengthFrames([
+        { content: "Vou criar a tarefa." },
+        { tool_calls: [{ index: 0, id: "call_1", function: { name: "createTask", arguments: args } }] },
+      ]),
+    ]);
+    expect(r.calls).toHaveLength(1);
+    expect(r.tasks).toEqual([]);
+    expect(r.events.map((e) => e.type)).not.toContain("tool");
+    expect(r.messages.map((m) => m.role)).toEqual(["user", "assistant"]);
+    // Sem `toolCalls` gravado: um tool_call sem resposta quebraria o próximo turno.
+    expect(r.messages[1].toolCalls).toBeUndefined();
+    expect(r.messages[1].content).toBe(`Vou criar a tarefa.\n\n${CUT_ACTION}`);
+  });
+
+  test("espaços e quebras no início e no fim não são gravados", async () => {
+    const r = await turn([textFrames("   \n  Olá, Marta! \n")]);
+    expect(r.messages.at(-1)).toMatchObject({ content: "Olá, Marta!", status: "done" });
+  });
+
+  test("texto antes de uma ferramenta também é gravado e reenviado sem espaços", async () => {
+    const [first, ...rest] = toolFrames("getDashboardStats", "{}");
+    const r = await turn([
+      [{ choices: [{ delta: { content: "\n\n  Vou consultar. " }, finish_reason: null }] }, first, ...rest],
+      textFrames("Pronto."),
+    ]);
+    expect(r.messages[1]).toMatchObject({ role: "assistant", content: "Vou consultar." });
+    const second = r.calls[1].body as { messages: Array<{ role: string; content: string }> };
+    expect(second.messages.at(-2)).toMatchObject({ role: "assistant", content: "Vou consultar." });
+  });
+
   test("histórico cortado em 60 mensagens, em fronteira de mensagem do usuário", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
@@ -358,6 +434,49 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(history.length).toBeLessThanOrEqual(60);
     expect(history[0].role).toBe("user");
     expect(history[history.length - 1]).toMatchObject({ role: "user", content: "nova" });
+  });
+
+  test("conversa longa (230 mensagens): o modelo e a tela recebem as MAIS RECENTES, não as 200 primeiras", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const threadId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId,
+        memberId: s.memberId,
+        title: "longa",
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (let i = 0; i < 230; i++) {
+        await ctx.db.insert("copilotMessages", {
+          threadId,
+          organizationId: s.organizationId,
+          role: i % 2 === 0 ? "user" : "assistant",
+          content: `m${i}`,
+          status: i % 2 === 0 ? undefined : "done",
+          createdAt: now - 10_000 + i,
+        });
+      }
+      return threadId;
+    });
+    const calls = stubLlm([textFrames("Anotado.")]);
+    const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
+    const res = await asUser.fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, threadId, message: "nova" }),
+    });
+    await readEvents(res);
+
+    const sent = calls[0].body as { messages: Array<{ role: string; content: string }> };
+    expect(sent.messages[sent.messages.length - 1]).toMatchObject({ role: "user", content: "nova" });
+    expect(sent.messages[sent.messages.length - 2]).toMatchObject({ role: "assistant", content: "m229" });
+
+    const shown = (await asUser.query(api.copilot.getThreadMessages, { threadId }))!;
+    expect(shown).toHaveLength(200);
+    // 232 gravadas (230 + pergunta + resposta): a tela traz as 200 últimas, em ordem cronológica.
+    expect(shown[0].content).toBe("m32");
+    expect(shown.slice(-3).map((m) => m.content)).toEqual(["m229", "nova", "Anotado."]);
   });
 
   test("sem sessão → 401; copiloto desligado → 403; sem rota → 503", async () => {

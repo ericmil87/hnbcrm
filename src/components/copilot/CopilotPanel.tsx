@@ -15,6 +15,8 @@ import { Button } from "@/components/ui/Button";
 import { ConfigPreview } from "./ConfigPreview";
 import { Sparkles, Plus, Send, AlertTriangle } from "lucide-react";
 import { track } from "@/lib/analytics";
+import { mutationErrorMessage } from "@/lib/errors";
+import { ConvexError } from "convex/values";
 
 // Sent to the copilot as the user's own question, so it goes in the user's language.
 const suggestions = () => [
@@ -214,6 +216,23 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
 
   if (!pending || pending.length === 0) return null;
 
+  const handleConfirm = (pendingActionId: Id<"pendingActions">) =>
+    toast.promise(
+      confirm({ pendingActionId, acceptsExpired: true }).then((outcome) => {
+        // Vencida volta como resultado (a gravação no servidor precisa valer); para a pessoa é uma recusa.
+        if (!outcome.ok) throw new ConvexError(outcome.message);
+      }),
+      {
+        loading: t`Executando...`,
+        success: t`Ação executada`,
+        error: (e) => mutationErrorMessage(e, t`Não foi possível executar a ação.`),
+      }
+    );
+  const handleCancel = (pendingActionId: Id<"pendingActions">) =>
+    cancel({ pendingActionId }).catch((e: unknown) =>
+      toast.error(mutationErrorMessage(e, t`Não foi possível cancelar a ação.`))
+    );
+
   return (
     <div className="space-y-2">
       {pending.map((action) => (
@@ -228,21 +247,14 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
           <div className="flex gap-2">
             <Button
               variant="danger"
-              onClick={() =>
-                toast.promise(confirm({ pendingActionId: action._id }), {
-                  loading: t`Executando...`,
-                  success: t`Ação executada`,
-                  error: (e) =>
-                    e instanceof Error ? e.message : t`Não foi possível executar a ação.`,
-                })
-              }
+              onClick={() => handleConfirm(action._id)}
               className="flex-1"
             >
               <Trans>Confirmar</Trans>
             </Button>
             <Button
               variant="secondary"
-              onClick={() => void cancel({ pendingActionId: action._id })}
+              onClick={() => void handleCancel(action._id)}
               className="flex-1"
             >
               <Trans>Cancelar</Trans>
