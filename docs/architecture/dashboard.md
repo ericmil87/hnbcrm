@@ -1,12 +1,76 @@
-# Painel v2: base de dados (rollup `metricsDaily`)
+# Painel, Equipe e Relatórios
 
-> Nasce no PR-4 (F1, dezembro/2026) e cresce a cada PR do Painel v2. Este arquivo cobre só o backend de dados; as telas entram nos PRs seguintes.
+> Tudo da frente: a coleta dos números, as consultas, as telas (Painel novo, Equipe agora, ficha da pessoa, Relatórios), os layouts e a estreia. Leia "Estreia e migração" antes de ligar qualquer env.
 
-## Estado atual
+## Mapa
 
-O painel novo não lê `leads`, `conversations` nem `messages` para desenhar gráfico. Ele lê contadores prontos de uma tabela pequena, `metricsDaily`, incrementada nas mesmas mutations que já gravam o evento (mensagem, lead, etapa, repasse).
+Duas fontes alimentam as telas. O que é passado sai de contadores prontos (`metricsDaily`, da conta, e `metricsMemberDaily`, por pessoa) e do registro de atribuição (`leadAssignments`, em `leads-pipeline.md`), gravados nas mutations do evento ou numa tarefa agendada por elas. O que é AGORA (foto da equipe) e o que divide leads (`reports.getLeadSplit`, `getLeadOutcome`) lê `leads` e `conversations` por índice, com teto, ao abrir a tela e no botão Atualizar, nunca por assinatura.
 
-Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma linha é escrita, nenhuma leitura extra acontece e as conversas não ganham os campos novos: comportamento e escritas idênticos aos de antes do PR.
+| Assunto | Servidor | Tela |
+|---|---|---|
+| Contadores da conta | `metrics.ts`, `lib/metrics*.ts`, `opsMetrics.ts` | cartões "Hoje até agora" e de coleta |
+| Contadores por pessoa | `lib/memberMetrics.ts`, `memberMetrics.ts`, `opsTeamBackfill.ts` | tabela do período, ficha |
+| Foto e período da equipe | `team.ts`, `lib/teamSnapshot*.ts`, `lib/teamPeriod*.ts`, `lib/teamCredit.ts` | `src/components/teamReport/` |
+| Relatórios e acesso | `reports.ts`, `lib/reportsAccess.ts`, `lib/leadSplit.ts` | `src/components/reports/` |
+| Cartões e layouts | `lib/widgetCatalog.ts`, `lib/dashboardLayout.ts`, `dashboardLayouts.ts` | `src/components/cards/`, `customize/`, `dashboard/v2/` |
+| Migração | `opsReportsMigration.ts`, `opsImportedLeads.ts`, `opsTeam.ts` | nenhuma |
+
+### As quatro envs
+
+Todas com o mesmo formato (`on`, `orgs:<ids>`, `except:<ids>`; ausente ou malformada = desligada; detalhe em "Env `METRICS_ROLLUP`") e todas por conta.
+
+| Env | O que liga | Desligada |
+|---|---|---|
+| `METRICS_ROLLUP` | `metricsDaily`, `awaitingReplySince` e `dayStamp` | esperas e tempos de resposta ficam "não medido" |
+| `METRICS_MEMBER_ROLLUP` | `metricsMemberDaily` | sem mensagens, tempos nem fechamentos por pessoa |
+| `LEAD_ASSIGNMENT_LEDGER` | `leadAssignments`, `pendingAssignmentId`, `closedOwnerId` | sem recebidos, primeira resposta nem conversão por pessoa |
+| `REPORTS_V2` | as telas novas e as consultas delas | Painel e Central de antes, sem leitura nova |
+
+As três primeiras só coletam: ninguém vê diferença na tela. `REPORTS_V2` só mostra; não depende das outras para abrir, mas sem elas a tela diz "não medido".
+
+## Estreia e migração (`convex/opsReportsMigration.ts`)
+
+Na estreia as contas que já existem passam a ter Relatórios sem ninguém ligar nada. Comandos exatos, contagens e contas puladas estão no cabeçalho do arquivo; as ops que escrevem têm `dryRun` por padrão. Em PROD, cada passo pede o dry run lido antes.
+
+### Ordem
+
+No dia do deploy, 1 a 4; os demais, quando a coleta tiver 14 dias completos (a condição de estreia).
+
+1. **Planejar.** `internalPlanReportsMigration` nunca escreve.
+2. **Marcar quem usava a Central.** `internalMarkCentralUsers`, antes de QUALQUER `REPORTS_V2`, piloto inclusive: sem a marca, quem usava a Central perde os textos de hotel quando a env liga.
+3. **Aplicar padrões.** `internalApplyReportsDefaults`.
+4. **Coletar.** Depois do recarimbo da resposta automática (`opsConversations:internalRestampFirstResponse`), ligar `METRICS_ROLLUP`, `METRICS_MEMBER_ROLLUP` e `LEAD_ASSIGNMENT_LEDGER`, primeiro numa conta (`orgs:<id>`), e anotar o dia e o instante: são o `beforeDay` e o `beforeTime` dos backfills.
+5. **Preencher o passado, por conta.** `opsTeamBackfill:internalBackfillAssignments`, `internalBackfillMemberDaily`, `internalVerifyMemberDaily` e `opsImportedLeads:internalBackfillImportedLeads`.
+6. **Medir.** `opsTeam:internalMeasureLeadSize` na conta, com `scope` `open`, `closed` e `all`: lead grande demais derruba a consulta em vez de cortá-la.
+7. **Ligar o módulo.** `internalEnableReportsModule`, só com o front das telas novas publicado há tempo de os PWAs atualizarem, e na mesma janela do passo 8. Liga o módulo `central` pela mesma porta e regra de plano da tela (`setOrgModulesCore` com `{ systemOp }`; auditoria `system`, sem aviso, e-mail nem cobrança); conta sem o módulo no plano fica como está.
+8. **Mostrar.** `REPORTS_V2`, por conta e depois `on`.
+
+### Desfazer
+
+- **Telas:** esvaziar `REPORTS_V2`. Voltam o Painel e a Central de antes; layouts salvos ficam guardados.
+- **Módulo:** `internalDisableReportsModuleFromMigration`, só nas contas que a op ligou e em que ninguém mexeu depois. O padrão de página e a marca de quem usava a Central ficam.
+- **Coleta:** esvaziar a env dela. O que foi gravado fica, e o tempo desligado vira buraco nos números.
+- **Sem interruptor:** a porta única de atribuição (`assignLeadCore`) e o `lead.assigned` em toda troca valem desde o deploy; só saem com revert.
+
+### O que a migração grava
+
+A marca de `internalMarkCentralUsers` é `reportsCohortNoteFrom`, que `reports.getAccess` devolve como `cohortNote` para a nota de que a conversão passou a ser por coorte (como ela aparece: "Tela de Relatórios"). Vocabulário e modelos de página NÃO são gravados: a leitura já os resolve. A exceção é a conta que usava a Central e não tem ramo, que recebe o modelo `hotelaria` como padrão da "Visão geral" (hotelaria não é ramo do cadastro) e o carimbo `reportsDefaultsAppliedAt`, para "restaurar padrão" valer numa reexecução. Só o passo de ligar pula conta parada; os três que gravam pulam a conta sem ninguém ativo. "Usava a Central" = módulo ligado sem a op e sem ninguém da conta ter mexido nele depois deste código (quem desligou e religou entre o deploy e a op perde a marca). `reportsEnabledByMigrationAt` marca o que a op ligou e `reportsModuleChangedByOrgAt`, gravado só quando alguém da conta liga ou desliga Relatórios, impede a op de religar por cima e o desfazer de desligar. Quem desligou antes é religado e aparece em `explicitly_off` (depois de um desfazer, a contagem inclui o que a op tinha ligado).
+
+Efeitos que o dono precisa saber antes: cada conta ligada ganha no Histórico "Alterou os módulos da organização (Relatórios: ligado)" com ator de sistema; o uso de "Central" no `/admin` passa a contar todas as migradas; `internalSetOrgPlan` passa a listar `central` em `outOfPlanModules` para legacy que mudar para um plano sem o módulo (informativo); quem tem o app antigo aberto ignora os campos abaixo.
+
+### Textos de hotel
+
+Regra em `lib/hospitalityInbox.ts` (campos `hotelReports` e `hospitalityInbox` de `getUserOrganizations`, hooks em `useHospitalityInbox.ts`; campo ausente no front = como antes). É de hotel = módulo `units` OU ramo da conta = hotelaria OU a conta usava a Central antes da migração (`reportsCohortNoteFrom` definido) OU (a op NÃO ligou o módulo (`reportsEnabledByMigrationAt` indefinido) E a conta não está em REPORTS_V2). A última parte preserva o comportamento de hoje até a estreia.
+
+- Tela Central (menu via `useNavModules`, atalho do Painel, `/app/central` via `ReportsEntry`; só decide com `REPORTS_V2` desligada): central ligado E a conta já a tinha, ou seja, a op não ligou o módulo ou alguém da conta o ligou ou desligou depois; unidades ou ramo hotelaria não bastam. Quem não a tinha vê "Os relatórios ainda não estão disponíveis nesta conta." na rota e nada no menu. Em Configurações, para quem não administra, `central` sozinho só abre a seção de módulos nas contas que já a tinham.
+- Conversa (tipo "Lead de reserva", "Convertido / Não convertido" com check-in, check-out e hóspedes, estadia): central ligado E (é de hotel OU `departments` OU `attribution`). Ligar `central` nunca esconde o que outro módulo já mostrava.
+- Perde os textos na estreia: conta com `central` em que alguém ligou ou desligou depois do deploy, sem unidades nem ramo hotelaria (não recebe a marca). O plano as lista em `changed_by_org_not_hotel`.
+
+## Base de dados (`metricsDaily`)
+
+Contadores por hora, incrementados nas mesmas mutations que já gravam o evento (mensagem, lead, etapa, repasse).
+
+Tudo fica atrás da env `METRICS_ROLLUP`. Com ela desligada (o padrão), nenhuma linha é escrita, nenhuma leitura extra acontece e as conversas não ganham `awaitingReplySince` nem `dayStamp`.
 
 | Peça | Arquivo | Papel |
 |---|---|---|
@@ -39,30 +103,30 @@ Desligar depois de ligada: a tabela para de crescer e a primeira mensagem de cad
 | `group_messages_out` | as mesmas portas de saída, quando a conversa é de grupo, mais `internalReceiveGroupDeviceMessage` | `metricsOutboundPatch` |
 | `handoffs` (origem) | `createHandoffCore` | `bumpHandoffCreated` |
 
-O plano citava só `applyOutboundMessageSideEffects` e `internalReceiveDeviceMessage` para a saída. Na prática o envio pelo app (`sendMessage`), pela REST/Telegram/Copiloto (`internalSendMessageCore`), o template e a mensagem agendada fazem o próprio patch de conversa e não passam por `applyOutboundMessageSideEffects`; sem gancho neles a resposta humana pelo app não seria contada.
+O envio pelo app (`sendMessage`), pela REST/Telegram/Copiloto (`internalSendMessageCore`), o template e a mensagem agendada fazem o próprio patch de conversa e não passam por `applyOutboundMessageSideEffects`; sem gancho neles a resposta humana pelo app não seria contada.
 
-Ficaram de fora (F6, decidir depois): `ai_cost`, `campaign_sent`, `group_posts`, `followups`. Avisos e lembretes da agenda (`metadata.schedNotice`) não passam por gancho e não entram em nenhuma métrica.
+Ficaram de fora (decidir depois): `ai_cost`, `campaign_sent`, `group_posts`, `followups`. Avisos e lembretes da agenda (`metadata.schedNotice`) não passam por gancho e não entram em nenhuma métrica.
 
 ### O que conta (regras em `lib/metricsRules.ts`)
 
 - Não contam: nota interna, histórico importado do aparelho (`metadata.importedFromHistory`), aviso da agenda (`metadata.schedNotice`).
-- Quem falou numa saída (`outboundDim`): `auto` = resposta automática do aparelho (`metadata.autoReply === true`; ver "Dependência" abaixo), eco de outro app (`metadata.viaApp`) e boas-vindas automática (`metadata.inboundWelcome`); `campaign` = disparo de campanha; senão `ai` ou `human` pelo `senderType`. Mensagem enviada pelo celular conta como `human`.
+- Quem falou numa saída (`outboundDim`): `auto` = resposta automática do aparelho (`metadata.autoReply === true`; ver "Resposta automática do aparelho" abaixo), eco de outro app (`metadata.viaApp`) e boas-vindas automática (`metadata.inboundWelcome`); `campaign` = disparo de campanha; senão `ai` ou `human` pelo `senderType`. Mensagem enviada pelo celular conta como `human`.
 - Só `ai` e `human` são RESPOSTA: fecham a espera do cliente, entram no tempo de resposta e em "quem respondeu". `auto` e `campaign` contam em `messages_out` na própria dimensão e mais nada.
 - Mensagem agendada por uma pessoa (`scheduledMessages.ts`) é resposta humana: fecha a espera e conta em `conv_human`. Decisão: quem agendou escolheu responder; o que não é resposta é só o que nenhuma pessoa ou IA escreveu para aquele cliente (automática, campanha, aviso da agenda).
-- **Dependência**: a marca `metadata.autoReply` é gravada por outro PR (auto-resposta do aparelho) no ingest, e nas mensagens antigas pela op `opsConversations:internalRestampFirstResponse` dele. Este PR só LÊ a marca. Sem aquele PR em PROD ela não existe e a saudação automática do WhatsApp Business conta como resposta humana em 0 s. Por isso `METRICS_ROLLUP` só é ligada depois dele, e o backfill de mensagens só depois da op.
+- **Resposta automática do aparelho**: `resolveDeviceAutoReply` grava `metadata.autoReply` no ingest; as mensagens antigas só têm a marca depois da op `opsConversations:internalRestampFirstResponse`. Sem ela, a saudação automática do WhatsApp Business conta como resposta humana em 0 s: rode a op antes de ligar `METRICS_ROLLUP` e antes do backfill de mensagens.
 - Conversa de contato marcado como "não é cliente": as mensagens contam, mas a conversa não entra em `conv_*` nem abre espera.
 - Grupo conta em `group_messages_in`/`group_messages_out`; nunca em `messages_*`, `conv_*` ou `reply_time`.
 
-### Dois campos novos em `conversations`
+### Dois campos em `conversations`
 
 Gravados no patch de conversa que cada porta já faz, só com a env ligada.
 
-- `awaitingReplySince`: instante da primeira mensagem do cliente ainda sem resposta. Mensagens seguidas do cliente não mexem nele. Toda resposta (`ai`/`human`) o apaga; `reply_time` conta na faixa de `hora da resposta − awaitingReplySince` só quando essa diferença não é negativa. A espera abre com a hora do servidor e a resposta do aparelho traz a hora do WhatsApp: com o conector fora do ar a resposta pode "valer" antes da espera. Nesse caso a espera fecha (a conversa não fica presa em "Esperando resposta") e o tempo não é contado. Conversa iniciada pela equipe não tem o campo, então não gera tempo de resposta. Índice `by_organization_and_awaiting_reply_since` (serve a fila "Esperando resposta" do PR-5, da mais antiga para a mais nova).
+- `awaitingReplySince`: instante da primeira mensagem do cliente ainda sem resposta. Mensagens seguidas do cliente não mexem nele. Toda resposta (`ai`/`human`) o apaga; `reply_time` conta na faixa de `hora da resposta − awaitingReplySince` só quando essa diferença não é negativa. A espera abre com a hora do servidor e a resposta do aparelho traz a hora do WhatsApp: com o conector fora do ar a resposta pode "valer" antes da espera. Nesse caso a espera fecha (a conversa não fica presa em "Esperando resposta") e o tempo não é contado. Conversa iniciada pela equipe não tem o campo, então não gera tempo de resposta. Índice `by_organization_and_awaiting_reply_since` (serve as esperas da foto da equipe, da mais antiga para a mais nova).
 - `dayStamp: { day, flags }`: dia UTC da última atividade e quais papéis já falaram nele (`c` cliente, `a` IA, `h` pessoa). Cada papel é marcado uma vez por conversa e dia. `conv_ai`, `conv_human` e `conv_both` só contam em conversa ATIVA no dia (o cliente falou): a resposta que saiu antes do cliente fica pendente na flag e é contada quando ele fala, então a ordem das mensagens no dia não muda o resultado. Follow-up da IA sem retorno do cliente não entra em `conv_ai` (senão "só a IA respondeu" passaria do total de conversas ativas). "Só a IA respondeu" = `conv_ai − conv_both`, sempre ≤ `conv_active`.
 
 ### Consultas (`convex/metrics.ts`)
 
-- `getToday({organizationId, days, metrics?})`: linhas dos dias UTC pedidos (até 3). É a trilha "pulso": reexecuta a cada evento da conta, por isso só lê linhas pequenas.
+- `getToday({organizationId, days, metrics?})`: linhas dos dias UTC pedidos (até 3). A tela a relê a cada 2 min com a aba visível (`everyMs`), sem assinar; assinada, reexecutaria a cada evento da conta.
 - `getSeries({organizationId, metrics, fromDay, toDay})`: faixa de dias (até 400), até 12 métricas, até 6000 linhas (`truncated`). `measuredSince` (opcional) = dia local desde o qual TODAS as métricas pedidas são medidas na conta; `null` = coleta desligada ou sem dado ainda; ausente, e sem nenhuma leitura a mais, com `REPORTS_V2` desligada para a conta. A origem é a família (o backfill refaz a família inteira) e a primeira linha de `stage_moves`/`stage_days`, que só existem ao vivo, vale para todas: métrica sem ocorrência no começo não parece "não medida". `getToday` não tem o campo.
 - Permissão `reports:view`. Membro restrito pela carteira recebe `null` (a contagem da conta inteira revelaria o volume dos colegas; mesma regra da Central). Sem `Date.now()`: os dias vêm do cliente.
 - As linhas saem em horas UTC. O front reagrupa com `regroupHoursToLocal(rows, fuso)` e descobre quais dias UTC pedir com `utcDaysForLocalRange`.
@@ -82,28 +146,11 @@ Uma linha larga por (conta, dia, `memberKey`): mensagens pelo app e pelo aparelh
 
 O que é aproximado: o dono do número e o "contato fora do comercial" são os de HOJE; agente pela API usando um membro humano (e rascunho da IA sem marca na mensagem) não se distingue da pessoa, e o texto do formulário gravado como saída pelo webchat legado também não; o fechamento é o estado atual do lead (reaberto ou apagado some; arquivado não entra); mensagem do aparelho gravada mais de 6 h depois do fim do dia não é achada; o tempo de resposta existe mesmo onde `METRICS_ROLLUP` estava desligada. Uma linha ao vivo criada num dia anterior ao corte (mensagem do celular que chegou atrasada, depois de a env ser ligada) fica como está, só com o que chegou ao vivo, e a conferência a acusa.
 
+## Equipe no servidor
+
 ### Acesso aos relatórios (`reports.getAccess`)
 
 Quem vê o quê é `teamReportAccess` (`convex/lib/teamCredit.ts`): admin ou gerente com `reports:view` veem a equipe e qualquer ficha (`team`); qualquer outra pessoa ativa vê só a própria (`self`), com ou sem carteira e mesmo sem `reports:view` (o nível sozinho não abre a equipe: atendente e IA o têm por padrão); membro IA não vê nada salvo `reports:full` gravado nele; removido, nada. Pedir ficha alheia passa por `assertCanSeeMember`, que lança (e não confere a conta do alvo: quem chama confere). O retrato para tela, REST e Copiloto é `resolveReportsAccess` (`convex/lib/reportsAccess.ts`), exposto em `reports.getAccess`. `enabled` vem da env `REPORTS_V2` (mesmo formato de `METRICS_ROLLUP`): desligada, `reports` é `hidden`; `access` continua sendo a regra de permissão, porque o interruptor esconde telas e não protege função. `reports` é o estado do módulo `central`: `on`; `can_enable` ou `needs_plan` (só com plano sem o módulo) para quem tem `settings:manage`; `hidden` para os demais e para conta parada cujo plano já o inclui. Consultas de Relatórios e escrita de páginas exigem o módulo ligado (`assertReportsModule`), sem reconferir o plano.
-### Migração das contas existentes (`convex/opsReportsMigration.ts`)
-
-Na estreia as contas que já existem passam a ter Relatórios sem ninguém ligar nada. Ordem: 1 planejar (nunca escreve), 2 marcar quem usava a Central, 3 aplicar padrões, 4 backfills do passado por conta, 5 ligar o módulo, 6 `REPORTS_V2`; as ops têm `dryRun` por padrão. O passo 2 vem antes de qualquer `REPORTS_V2` (piloto inclusive); o 5 só com o front das telas novas publicado há tempo de os PWAs atualizarem, na mesma janela do 6. O passo 5 liga o módulo `central` (mesma porta e mesma regra de plano da tela, `setOrgModulesCore` com `{ systemOp }`; auditoria `system`, sem aviso, e-mail nem cobrança; conta sem o módulo no plano fica como está). A marca do passo 2 é `reportsCohortNoteFrom`, que `reports.getAccess` devolve como `cohortNote` para a nota de que a conversão passou a ser por coorte (a tela nova de Relatórios a mostra). Vocabulário e modelos de página NÃO são gravados: a leitura já os resolve. A exceção é a conta que usava a Central e não tem ramo, que recebe o modelo `hotelaria` como padrão da "Visão geral" (hotelaria não é ramo do cadastro) e o carimbo `reportsDefaultsAppliedAt`, para "restaurar padrão" valer numa reexecução. Só o passo de ligar pula conta parada. "Usava a Central" = módulo ligado sem a op e sem ninguém da conta ter mexido nele depois deste código (quem desligou e religou entre o deploy e a op perde a marca). `reportsEnabledByMigrationAt` marca o que a op ligou e `reportsModuleChangedByOrgAt`, gravado só quando alguém da conta liga ou desliga Relatórios, impede a op de religar por cima e o desfazer de desligar. Quem desligou antes é religado e aparece em `explicitly_off` (depois de um desfazer, a contagem inclui o que a op tinha ligado).
-
-Efeitos que o dono precisa saber antes: cada conta ligada ganha no Histórico "Alterou os módulos da organização (Relatórios: ligado)" com ator de sistema; o uso de "Central" no `/admin` passa a contar todas as migradas; `internalSetOrgPlan` passa a listar `central` em `outOfPlanModules` para legacy que mudar para um plano sem o módulo (informativo); quem tem o app antigo aberto ignora os campos abaixo. Comandos e desfazer no cabeçalho do arquivo.
-
-**Textos de hotel** (`lib/hospitalityInbox.ts`; campos `hotelReports` e `hospitalityInbox` de `getUserOrganizations`, hooks em `useHospitalityInbox.ts`; campo ausente no front = como antes). É de hotel = módulo `units` OU ramo da conta = hotelaria OU a conta usava a Central antes da migração (`reportsCohortNoteFrom` definido) OU (a op NÃO ligou o módulo (`reportsEnabledByMigrationAt` indefinido) E a conta não está em REPORTS_V2). A última parte preserva o comportamento de hoje até a estreia.
-
-- Tela Central (menu via `useNavModules`, atalho do Painel, `/app/central` via `ReportsEntry`; só decide com `REPORTS_V2` desligada): central ligado E a conta já a tinha, ou seja, a op não ligou o módulo ou alguém da conta o ligou ou desligou depois; unidades ou ramo hotelaria não bastam. Quem não a tinha vê "Os relatórios ainda não estão disponíveis nesta conta." na rota e nada no menu.
-- Conversa (tipo "Lead de reserva", "Convertido / Não convertido" com check-in, check-out e hóspedes, estadia): central ligado E (é de hotel OU `departments` OU `attribution`). Ligar `central` nunca esconde o que outro módulo já mostrava.
-- Perde os textos na estreia: conta com `central` em que alguém ligou ou desligou depois do deploy, sem unidades nem ramo hotelaria (não recebe a marca). O plano as lista em `changed_by_org_not_hotel`.
-
-## Cartões e gráficos
-
-As listas fechadas moram em `convex/lib/widgetCatalog.ts` (puro, como `metricsCatalog.ts`): cartões prontos (id, superfícies, tamanhos P/M/G, público, requisitos, grupo da galeria), medidas, divisões, formas de mostrar e períodos do cartão criado em 3 passos com a matriz válida (`isValidCardConfig`), os limites (30 cartões por página, 10 páginas por conta) e os modelos por ramo e papel. Ids são gravados em layouts: não renomeie. No front, `src/components/cards/` tem os textos (`cardCopy.ts`), o registro `widgetId` → componente (`registry.ts`; id sem linha ali é pulado; use `lazyCard`), a moldura `CardFrame` e a grade `CardGrid`, que pula o que não tem componente e o que exige acesso de equipe (`widgetNeedsTeamAccess`) e isola o erro de cada cartão. `CardDataProvider` + `useCardQuery` fazem as leituras sem assinatura da página (uma por consulta e argumentos; releitura no Atualizar e ao voltar para a aba depois de 15 min; a foto da equipe nunca é lida por intervalo, e só "Hoje até agora" usa `everyMs`, 2 min com a aba do navegador visível). Título e definição falam as palavras da conta (`cardCopy(id, orgLabels(org))`). Os gráficos são os primitivos de `src/components/ui/charts/` (SVG/HTML próprio, cores por token; geometria em `src/lib/chartMath.ts`); `central/charts.tsx` reexporta os genéricos, e os do `/admin` seguem em `components/admin/charts/`.
-
-### Painel em três camadas (`src/components/dashboard/`)
-
-`DashboardPage` monta o Painel novo só com `useReportsAccess(...).enabled`; desligado, carregando, com erro ou sem acesso, é o `DashboardOverview` de sempre, sem leitura nova. Os cartões vêm na ordem de `dashboardLayouts.get` (se a consulta falhar, vale o modelo `servicos` do papel) e se dividem em três camadas (`layerOf`, em `src/lib/dashboardV2.ts`): "Precisa de você" e "Hoje ao vivo" mostram o agora; "Tendências" obedece ao período de 7 dias, 30 dias ou mês corrente ("Mês" só com Relatórios ligado, inclusive para a gestão: sem o módulo, a ficha e `getMemberPeriod` só abrem 7 e 30 dias; "Hoje" fica de fora, porque um dia não dá tempo nem mediana). No celular cada camada é uma aba (`?camada=`; o período vai em `?periodo=`); no computador a página é uma só. **Aba escondida não lê**: a camada fora da vista não é montada, então seus cartões não assinam nem consultam; ao voltar, leem (ou reaproveitam a leitura já feita desde o último Atualizar). Não troque por esconder com CSS nem suba a leitura de um cartão para o contêiner: ele só pede a foto (`activePeople`, começo do atendente), e nunca em "Tendências". De onde vem cada número: frase do dia, filas e etapas, de `getTeamSnapshot` ou `getMemberSnapshot` (com `getMemberLeads` para os nomes); "Hoje até agora", de `metrics.getToday` e `getSeries` (dia normal = mesmo dia da semana nas últimas 4); período, de `getTeamPeriod`, `getMemberPeriod` e `getMyComparison`; "Pedidos de ajuda", de `getPendingHandoffCount`. Assinaturas, só as que o app já tinha e o layout. `?periodo=` usa os valores da ficha (`7`, `30`, `mes`). Os links saem de `src/lib/teamLinks.ts`, com o mesmo `now` da leitura (`?em=`); o da pessoa vem de `personHref` (`reportsContext.ts`), que cada página monta com o seu período, e some quando a leitura do período veio cortada. Atalho de período só vai no link quando o período termina hoje (`periodChoiceOf`); a conta de atalho é uma só, `presetRange` em `src/lib/reportPeriod.ts`. Tempo até a primeira mensagem segue `measuredSince.assignmentsLive` (`sourceState`, como na ficha). "Ninguém está esperando" exige também `olderThanWindow === 0` e a leitura das esperas sem corte. "Hoje até agora" espera a foto dizer se a conta mede; com a foto em erro, vale o `measuredSince` de `getSeries`. O que o cartão exige da conta (`requires`) passa pela mesma `shownItems` de Relatórios, e só se assina o que algum cartão do layout pede (`useAccountFacts.ts`). Cartão que também aparece em Relatórios chama `useCardSheet`: sem isso "Baixar planilha" nunca habilita. Com a foto da EQUIPE cortada (`truncated.leads`, `contacts` ou `waiting`), número por pessoa tirado dela não ganha link: a lista da pessoa lê outra carga e daria outro total. As listas da conta (`all`, `none`) leem a mesma carga da foto e a ficha lê a mesma da lista da pessoa: nesses casos o link fica. `noFirstReplyMeasured: false` e `waitingMeasured: false` viram "não medido". No topo ficam os avisos de conta (`AiActivationBanner`, `OnboardingChecklist`), que não são cartões.
 
 ### Foto da equipe (`convex/team.ts`)
 
@@ -145,66 +192,19 @@ Corte intencional nesta versão: o desenho do cartão em 3 passos também previa
 
 A tool é só para a pessoa conversando: fica fora dos turnos que o Telegram dispara por evento (automático, em `AUTO_BLOCKED_READ_TOOLS`, e sugestão), porque trazem texto de cliente. Na equipe, o modelo recebe até 30 linhas na ordem da tela, sem as contagens por faixa (ficam nos totais). Nome: `matchMembersByName` (sem acento e caixa; palavras inteiras; prefixo só para a gestão). O motivo de perda escrito à mão só sai por extenso pela REST se a chave também lê leads (`keyReadsLeads`). Recusa não é de graça: com a env ligada, custa o documento da conta e, com a carteira ligada e um leitor restrito, até 200 números (`loadMemberScope` vem antes da recusa nas quatro consultas e em `readTeamReport`).
 
+## Cartões e gráficos
+
+As listas fechadas moram em `convex/lib/widgetCatalog.ts` (puro, como `metricsCatalog.ts`): cartões prontos (id, superfícies, tamanhos P/M/G, público, requisitos, grupo da galeria), medidas, divisões, formas de mostrar e períodos do cartão criado em 3 passos com a matriz válida (`isValidCardConfig`), os limites (30 cartões por página, 10 páginas por conta) e os modelos por ramo e papel. Ids são gravados em layouts: não renomeie. No front, `src/components/cards/` tem os textos (`cardCopy.ts`), o registro `widgetId` → componente (`registry.ts`; id sem linha ali é pulado; use `lazyCard`), a moldura `CardFrame` e a grade `CardGrid`, que pula o que não tem componente e o que exige acesso de equipe (`widgetNeedsTeamAccess`) e isola o erro de cada cartão. `CardDataProvider` + `useCardQuery` fazem as leituras sem assinatura da página (uma por consulta e argumentos; releitura no Atualizar e ao voltar para a aba depois de 15 min; a foto da equipe nunca é lida por intervalo, e só "Hoje até agora" usa `everyMs`, 2 min com a aba do navegador visível). Título e definição falam as palavras da conta (`cardCopy(id, orgLabels(org))`). Os gráficos são os primitivos de `src/components/ui/charts/` (SVG/HTML próprio, cores por token; geometria em `src/lib/chartMath.ts`); `central/charts.tsx` reexporta os genéricos, e os do `/admin` seguem em `components/admin/charts/`.
+
+### Painel em três camadas (`src/components/dashboard/`)
+
+`DashboardPage` monta o Painel novo só com `useReportsAccess(...).enabled`; desligado, carregando, com erro ou sem acesso, é o `DashboardOverview` de sempre, sem leitura nova. Os cartões vêm na ordem de `dashboardLayouts.get` (se a consulta falhar, vale o modelo `servicos` do papel) e se dividem em três camadas (`layerOf`, em `src/lib/dashboardV2.ts`): "Precisa de você" e "Hoje ao vivo" mostram o agora; "Tendências" obedece ao período de 7 dias, 30 dias ou mês corrente ("Mês" só com Relatórios ligado, inclusive para a gestão: sem o módulo, a ficha e `getMemberPeriod` só abrem 7 e 30 dias; "Hoje" fica de fora, porque um dia não dá tempo nem mediana). No celular cada camada é uma aba (`?camada=`; o período vai em `?periodo=`); no computador a página é uma só. **Aba escondida não lê**: a camada fora da vista não é montada, então seus cartões não assinam nem consultam; ao voltar, leem (ou reaproveitam a leitura já feita desde o último Atualizar). Não troque por esconder com CSS nem suba a leitura de um cartão para o contêiner: ele só pede a foto (`activePeople`, começo do atendente), e nunca em "Tendências". De onde vem cada número: frase do dia, filas e etapas, de `getTeamSnapshot` ou `getMemberSnapshot` (com `getMemberLeads` para os nomes); "Hoje até agora", de `metrics.getToday` e `getSeries` (dia normal = mesmo dia da semana nas últimas 4); período, de `getTeamPeriod`, `getMemberPeriod` e `getMyComparison`; "Pedidos de ajuda", de `getPendingHandoffCount`. Assinaturas, só as que o app já tinha e o layout. `?periodo=` usa os valores da ficha (`7`, `30`, `mes`). Os links saem de `src/lib/teamLinks.ts`, com o mesmo `now` da leitura (`?em=`); o da pessoa vem de `personHref` (`reportsContext.ts`), que cada página monta com o seu período, e some quando a leitura do período veio cortada. Atalho de período só vai no link quando o período termina hoje (`periodChoiceOf`); a conta de atalho é uma só, `presetRange` em `src/lib/reportPeriod.ts`. Tempo até a primeira mensagem segue `measuredSince.assignmentsLive` (`sourceState`, como na ficha). "Ninguém está esperando" exige também `olderThanWindow === 0` e a leitura das esperas sem corte. "Hoje até agora" espera a foto dizer se a conta mede; com a foto em erro, vale o `measuredSince` de `getSeries`. O que o cartão exige da conta (`requires`) passa pela mesma `shownItems` de Relatórios, e só se assina o que algum cartão do layout pede (`useAccountFacts.ts`). Cartão que também aparece em Relatórios chama `useCardSheet`: sem isso "Baixar planilha" nunca habilita. Com a foto da EQUIPE cortada (`truncated.leads`, `contacts` ou `waiting`), número por pessoa tirado dela não ganha link: a lista da pessoa lê outra carga e daria outro total. As listas da conta (`all`, `none`) leem a mesma carga da foto e a ficha lê a mesma da lista da pessoa: nesses casos o link fica. `noFirstReplyMeasured: false` e `waitingMeasured: false` viram "não medido". No topo ficam os avisos de conta (`AiActivationBanner`, `OnboardingChecklist`), que não são cartões.
+
 ### Telas de equipe (`src/components/teamReport/`)
 
-Três rotas em `/app/equipe`, todas atrás de `TeamReportRoute` (`hooks/useReportsAccess.ts`, a única leitura de `reports.getAccess` no front: `undefined` carregando, `null` falhou e vale como desligado; com `REPORTS_V2` desligada voltam ao Painel sem ler nada): `agora` (duas abas: "Agora", só o cartão `team_now` = `components/cards/TeamNowCard.tsx`, e "No período", `?visao=periodo`, a tabela de `getTeamPeriod` em `TeamPeriodView.tsx`, que não é cartão do catálogo), `:memberId` (a ficha, `getMemberSnapshot`) e `:memberKey/lista?balde=&etapa=` (`getMemberLeads`/`getMemberTasks`; `memberKey` é uma pessoa ou `none`, `shared`, `ai`, `all`; com `de=&ate=` a lista é do período, `getPeriodLeads`, que aceita `device` e não `ai`, e `origem=equipe` manda `from: "team"`). A regra: **número abre a lista com o mesmo `now`**. O instante da foto viaja em `?em=` (minuto cheio, aceito por até 12 h), toda página do cursor o repete, e o total do título é o do servidor; por isso nenhum número aponta para o Funil filtrado, que conta outra coisa. O `now` igual fixa os cortes de tempo, não o banco: lead que muda entre as duas leituras muda a lista. Com a foto da equipe cortada (`truncated`), o número da linha de uma PESSOA perde o link naquela fonte (`rowMatchesList`): a lista dela é lida por outro caminho e teria outro tamanho. Todo endereço de ficha ou lista sai de `src/lib/teamLinks.ts` (`memberSheetPath`, `memberListPath`); não monte esses caminhos à mão. Ordem das linhas e comparação com a mediana ficam em `src/lib/teamSnapshotView.ts`, e as regras do período em `src/lib/teamPeriodView.ts`; os números nunca são recalculados na tela. A mediana da ficha é a de `getMemberSnapshot` (`null` com `medianTruncated: false` = menos de 3 pessoas, sem comparação; com `true`, "não foi possível comparar").
+Três rotas em `/app/equipe` (a entrada é "Ver números da equipe", `TeamNumbersLink` no topo da página Equipe, e os cartões do Painel e de Relatórios), todas atrás de `TeamReportRoute` (`hooks/useReportsAccess.ts`, a única leitura de `reports.getAccess` no front: `undefined` carregando, `null` falhou e vale como desligado; com `REPORTS_V2` desligada voltam ao Painel sem ler nada): `agora` (duas abas: "Agora", só o cartão `team_now` = `components/cards/TeamNowCard.tsx`, e "No período", `?visao=periodo`, a tabela de `getTeamPeriod` em `TeamPeriodView.tsx`, que não é cartão do catálogo), `:memberId` (a ficha, `getMemberSnapshot`) e `:memberKey/lista?balde=&etapa=` (`getMemberLeads`/`getMemberTasks`; `memberKey` é uma pessoa ou `none`, `shared`, `ai`, `all`; com `de=&ate=` a lista é do período, `getPeriodLeads`, que aceita `device` e não `ai`, e `origem=equipe` manda `from: "team"`). A regra: **número abre a lista com o mesmo `now`**. O instante da foto viaja em `?em=` (minuto cheio, aceito por até 12 h), toda página do cursor o repete, e o total do título é o do servidor; por isso nenhum número aponta para o Funil filtrado, que conta outra coisa. O `now` igual fixa os cortes de tempo, não o banco: lead que muda entre as duas leituras muda a lista. Com a foto da equipe cortada (`truncated`), o número da linha de uma PESSOA perde o link naquela fonte (`rowMatchesList`): a lista dela é lida por outro caminho e teria outro tamanho. Todo endereço de ficha ou lista sai de `src/lib/teamLinks.ts` (`memberSheetPath`, `memberListPath`); não monte esses caminhos à mão. Ordem das linhas e comparação com a mediana ficam em `src/lib/teamSnapshotView.ts`, e as regras do período em `src/lib/teamPeriodView.ts`; os números nunca são recalculados na tela. A mediana da ficha é a de `getMemberSnapshot` (`null` com `medianTruncated: false` = menos de 3 pessoas, ou de 5 para quem vê só a própria ficha: sem comparação; com `true`, "não foi possível comparar").
 
 O período da ficha (`MemberPeriodSection.tsx`) e da tabela mora em `?periodo=7|30|mes|datas` (mais `de=&ate=` em `datas`; padrão 30 dias) e a comparação em `?comparar=1|0` (já ligada só na própria ficha do atendente). Sem o módulo Relatórios, a ficha só oferece 7 e 30 dias, as janelas livres do servidor. Regras dos números: percentual só com base de 20 ou mais, abaixo disso "2 de 18"; `truncated.cohort` tira a conversão e avisa; um aviso por tipo de corte; `measuredSince` dentro do período troca a comparação por "medido desde"; tempos de resposta, "sem resposta" e "ainda esperando" seguem `measuredSince.assignmentsLive` quando ele vem (a linha refeita do histórico não tem resposta), e "recebidos" segue `assignments`; `previous.wholeDays` avisa; `approx` vira "aproximado"; mediana ausente é "poucos casos"; moedas nunca se somam. Vendas e perdidos abrem a lista no próprio número só quando ele é igual ao `wonListed`/`lostListed`; senão a ficha põe a lista num link à parte. A planilha (`src/lib/csv.ts`) sai do que a tela já leu, pelas mesmas funções de regra (`periodComparison`, `shownMedianMs`, `shownMeanMs`), no fuso da conta e com os avisos de corte no fim, e a impressão usa `data-print-page` em `index.css`.
-
-## Decisões, pegadinhas medidas e histórico
-
-### Por que horas em UTC
-
-O fuso é aplicado na leitura. O caminho da mensagem não precisa do doc da conta, a linha sobrevive a uma troca de fuso e o mapa de calor sai de graça. É exato para fusos de hora cheia (todos os do Brasil); em fuso de meia hora a casa UTC cai na hora local em que ela começa.
-
-### `dayStamp` usa o dia UTC, não o dia local
-
-Conferido porta a porta: nenhuma porta de mensagem (`internalReceiveMessage`, `internalReceiveDeviceMessage`, `applyOutboundMessageSideEffects`, `sendMessage`, `internalSendMessageCore`, ingest de grupo) tem o doc da organização em mãos no ponto do patch (algumas o leem por dentro de helpers, e só em certos ramos). Ler o doc só para o fuso custaria uma leitura por mensagem, então o carimbo usa o dia UTC e a conversão fica para a leitura.
-
-Limitação conhecida: uma conversa ativa de manhã e de novo entre 21h e 24h (horário de Brasília) cai em dois dias UTC e conta duas vezes em `conv_*` no mesmo dia local; a que só fala à noite e volta na manhã seguinte conta uma vez, no dia local da noite. Mensagens (`messages_*`, `media_in`, `reply_time`) não têm essa distorção: são por hora.
-
-### Uma linha por métrica e dimensão
-
-O tráfego de mensagens não invalida os cartões de leads. Cada incremento é uma leitura por índice e uma escrita de ~300 B, na mesma mutation do evento.
-
-### Concorrência
-
-Todas as mensagens 1 a 1 recebidas por uma conta num dia gravam a MESMA linha (`messages_in` do canal); as enviadas, a linha da dimensão; as de grupo, outra linha. Duas mutations simultâneas na mesma linha entram em conflito de concorrência (OCC). Isso não é exceção: o runtime do Convex refaz a mutation inteira, e "o gancho nunca lança" não cobre esse caso (nem precisa). O custo é a reexecução. Com ~350 mensagens por dia na maior conta é irrelevante; numa rajada (muitas mensagens no mesmo segundo) aparece como retentativa. Por isso: ligar por conta com `orgs:<id>` e observar antes de `on`. O campo `shard` está reservado no schema para fragmentar a linha sem migração (como `pushDeliveryStats`); hoje ninguém o grava.
-
-### Custo por mensagem (env ligada)
-
-| Caminho | Leituras a mais | Escritas a mais |
-|---|---|---|
-| Mensagem recebida 1 a 1 | 1 (`messages_in`); +1 se áudio/imagem; +1 na primeira do cliente no dia | as mesmas, em `metricsDaily`; nenhuma na conversa |
-| Mensagem enviada pelo app, REST, template ou agendada | 1 (`messages_out`); +1 quando fecha uma espera (`reply_time`); +1 na primeira fala do papel no dia; +1 raro (`conv_both`) | as mesmas |
-| Mensagem enviada por `applyOutboundMessageSideEffects` | o de cima, mais 1 leitura por id da mensagem recém-inserida | o de cima |
-| Mensagem enviada pelo aparelho | igual à do app (o `metadata` do insert vai direto ao gancho) | o de cima |
-| Qualquer um, env desligada | 0 | 0 |
-
-A leitura por id existe porque `applyOutboundMessageSideEffects` não recebe o `metadata` da mensagem, e é nele que está a marca de campanha e de boas-vindas. Sem ela, campanha contaria como resposta humana. No ingest do aparelho o objeto de `metadata` é montado uma vez (`deviceMetadata`) e vai ao insert e ao gancho: qualquer marca nova (como `autoReply`) tem de entrar nesse objeto.
-
-### O rollup conta EVENTOS; a origem guarda o ESTADO
-
-Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam contados no rollup (o evento aconteceu), mas somem da recontagem. `internalVerifyMetrics` acusa isso como divergência; é esperado e não é bug. Outras fontes esperadas de divergência:
-
-- o dia em que a env foi ligada (parte do dia não foi contada ao vivo) e a primeira resposta de cada conversa depois disso (a espera anterior não existia);
-- mensagem do aparelho gravada mais de 6 h depois de enviada (a recontagem procura até 6 h depois do fim do dia);
-- mensagem do aparelho com data anterior ao carimbo do dia da conversa (o incremento ao vivo não conta papel em dia passado);
-- contato que mudou de tipo ("não é cliente") depois das mensagens: a recontagem usa o tipo de hoje;
-- lead criado já em etapa de ganho/perda (importação, API, formulário): a origem tem `closedAt`, mas o incremento ao vivo só conta MUDANÇA de etapa, então `leads_won`/`leads_lost`/`won_value` não sobem ao vivo para esse lead;
-- dados de exemplo do onboarding (`onboardingSeed.ts`), `seed.ts` e as mensagens/leads que o `demoSim` insere direto: não passam por gancho e não contam ao vivo, mas a origem os conta;
-- resposta do aparelho com hora de envio anterior à da espera: a recontagem processa as mensagens na ordem de chegada, como o incremento ao vivo, mas a espera herdada do dia anterior só olha 20 mensagens;
-- importação antiga: o lead anterior a `importedAt` não guarda que veio de importação (a recontagem não usa o campo), então o backfill o conta na origem do lead (ou `none`), não em `import`. Por isso a conferência de `leads_created` compara a soma de todas as dimensões (dim `*`).
-
-### O que o backfill não reconstrói
-
-`stage_moves` e `stage_days` não têm origem barata (seria varrer `activities`): começam no dia em que a env é ligada. O tempo de resposta e "quem respondeu" do passado são uma aproximação: a espera herdada do dia anterior é procurada nas últimas 20 mensagens da conversa, e a marca de resposta automática do aparelho só existe nas mensagens em que o PR de auto-resposta a gravou (no ingest ou pela op de recarimbo). Por isso o backfill de mensagens roda depois daquela op.
-
-### Tabela derivada
-
-`metricsDaily` está em `EXCLUDED_BACKUP_TABLES` (`convex/lib/exportSanitize.ts`): não entra no backup nem na restauração, porque é reconstruível. Está em `ORG_TABLES` de `convex/opsPurge.ts` (apagada com a conta). Não tem cascata por lead ou contato: as linhas não guardam nome, telefone, e-mail nem texto, só contagens por dia e ids de origem/etapa na dimensão.
-
-Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.
 
 ## Layouts e páginas (`dashboardLayouts`)
 
@@ -263,6 +263,65 @@ Nas seis linhas de lead (Leads, Reservas, Receita, Ticket médio e as duas por d
 O modelo de hotelaria só vem de `get` quando a conta tem `onboardingMeta.industry === "hotelaria"`; conta de hotel sem esse campo recebe o modelo geral, a menos que a migração grave o de hotelaria como padrão da "Visão geral" dela.
 
 A Central de antes divide com esta tela `SortableTable`, `BarList` e `TimeSeriesChart`: o que é só da tela nova entra por propriedade opcional (`fit`, `href`, `keepLabelsInside`, `maxBarWidth`), e sem ela o desenho na tela não muda.
+
+## Decisões, pegadinhas medidas e histórico
+
+### Por que horas em UTC
+
+O fuso é aplicado na leitura. O caminho da mensagem não precisa do doc da conta, a linha sobrevive a uma troca de fuso e o mapa de calor sai de graça. É exato para fusos de hora cheia (todos os do Brasil); em fuso de meia hora a casa UTC cai na hora local em que ela começa.
+
+### `dayStamp` usa o dia UTC, não o dia local
+
+Conferido porta a porta: nenhuma porta de mensagem (`internalReceiveMessage`, `internalReceiveDeviceMessage`, `applyOutboundMessageSideEffects`, `sendMessage`, `internalSendMessageCore`, ingest de grupo) tem o doc da organização em mãos no ponto do patch (algumas o leem por dentro de helpers, e só em certos ramos). Ler o doc só para o fuso custaria uma leitura por mensagem, então o carimbo usa o dia UTC e a conversão fica para a leitura.
+
+Limitação conhecida: uma conversa ativa de manhã e de novo entre 21h e 24h (horário de Brasília) cai em dois dias UTC e conta duas vezes em `conv_*` no mesmo dia local; a que só fala à noite e volta na manhã seguinte conta uma vez, no dia local da noite. Mensagens (`messages_*`, `media_in`, `reply_time`) não têm essa distorção: são por hora.
+
+### Uma linha por métrica e dimensão
+
+O tráfego de mensagens não invalida os cartões de leads. Cada incremento é uma leitura por índice e uma escrita de ~300 B, na mesma mutation do evento.
+
+### Concorrência
+
+Todas as mensagens 1 a 1 recebidas por uma conta num dia gravam a MESMA linha (`messages_in` do canal); as enviadas, a linha da dimensão; as de grupo, outra linha. Duas mutations simultâneas na mesma linha entram em conflito de concorrência (OCC). Isso não é exceção: o runtime do Convex refaz a mutation inteira, e "o gancho nunca lança" não cobre esse caso (nem precisa). O custo é a reexecução. Com ~350 mensagens por dia na maior conta é irrelevante; numa rajada (muitas mensagens no mesmo segundo) aparece como retentativa. Por isso: ligar por conta com `orgs:<id>` e observar antes de `on`. O campo `shard` está reservado no schema para fragmentar a linha sem migração (como `pushDeliveryStats`); hoje ninguém o grava.
+
+### Custo por mensagem (env ligada)
+
+| Caminho | Leituras a mais | Escritas a mais |
+|---|---|---|
+| Mensagem recebida 1 a 1 | 1 (`messages_in`); +1 se áudio/imagem; +1 na primeira do cliente no dia | as mesmas, em `metricsDaily`; nenhuma na conversa |
+| Mensagem enviada pelo app, REST, template ou agendada | 1 (`messages_out`); +1 quando fecha uma espera (`reply_time`); +1 na primeira fala do papel no dia; +1 raro (`conv_both`) | as mesmas |
+| Mensagem enviada por `applyOutboundMessageSideEffects` | o de cima, mais 1 leitura por id da mensagem recém-inserida | o de cima |
+| Mensagem enviada pelo aparelho | igual à do app (o `metadata` do insert vai direto ao gancho) | o de cima |
+| Qualquer um, env desligada | 0 | 0 |
+
+A leitura por id existe porque `applyOutboundMessageSideEffects` não recebe o `metadata` da mensagem, e é nele que está a marca de campanha e de boas-vindas. Sem ela, campanha contaria como resposta humana. No ingest do aparelho o objeto de `metadata` é montado uma vez (`deviceMetadata`) e vai ao insert e ao gancho: qualquer marca nova (como `autoReply`) tem de entrar nesse objeto.
+
+### O rollup conta EVENTOS; a origem guarda o ESTADO
+
+Lead apagado, importação desfeita ou lead reaberto depois de ganho continuam contados no rollup (o evento aconteceu), mas somem da recontagem. `internalVerifyMetrics` acusa isso como divergência; é esperado e não é bug. Outras fontes esperadas de divergência:
+
+- o dia em que a env foi ligada (parte do dia não foi contada ao vivo) e a primeira resposta de cada conversa depois disso (a espera anterior não existia);
+- mensagem do aparelho gravada mais de 6 h depois de enviada (a recontagem procura até 6 h depois do fim do dia);
+- mensagem do aparelho com data anterior ao carimbo do dia da conversa (o incremento ao vivo não conta papel em dia passado);
+- contato que mudou de tipo ("não é cliente") depois das mensagens: a recontagem usa o tipo de hoje;
+- lead criado já em etapa de ganho/perda (importação, API, formulário): a origem tem `closedAt`, mas o incremento ao vivo só conta MUDANÇA de etapa, então `leads_won`/`leads_lost`/`won_value` não sobem ao vivo para esse lead;
+- dados de exemplo do onboarding (`onboardingSeed.ts`), `seed.ts` e as mensagens/leads que o `demoSim` insere direto: não passam por gancho e não contam ao vivo, mas a origem os conta;
+- resposta do aparelho com hora de envio anterior à da espera: a recontagem processa as mensagens na ordem de chegada, como o incremento ao vivo, mas a espera herdada do dia anterior só olha 20 mensagens;
+- importação antiga: o lead anterior a `importedAt` não guarda que veio de importação (a recontagem não usa o campo), então o backfill o conta na origem do lead (ou `none`), não em `import`. Por isso a conferência de `leads_created` compara a soma de todas as dimensões (dim `*`).
+
+### O que o backfill não reconstrói
+
+`stage_moves` e `stage_days` não têm origem barata (seria varrer `activities`): começam no dia em que a env é ligada. O tempo de resposta e "quem respondeu" do passado são uma aproximação: a espera herdada do dia anterior é procurada nas últimas 20 mensagens da conversa, e a marca de resposta automática do aparelho só existe nas mensagens que a receberam no ingest ou pela op de recarimbo. Por isso o backfill de mensagens roda depois daquela op.
+
+### Tabela derivada
+
+`metricsDaily` está em `EXCLUDED_BACKUP_TABLES` (`convex/lib/exportSanitize.ts`): não entra no backup nem na restauração, porque é reconstruível. Está em `ORG_TABLES` de `convex/opsPurge.ts` (apagada com a conta). Não tem cascata por lead ou contato: as linhas não guardam nome, telefone, e-mail nem texto, só contagens por dia e ids de origem/etapa na dimensão.
+
+Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da IA" do `/admin` (`opsPlatformAdmin:internalBackfillFirstAiAttendance`, dry run primeiro: `npx convex run opsPlatformAdmin:internalBackfillFirstAiAttendance '{}'`, depois `npx convex run --prod opsPlatformAdmin:internalBackfillFirstAiAttendance '{"dryRun":false}'`) estão em `platform-admin.md`.
+
+### A estreia (v0.102.0, 28/12/2026)
+
+As telas saem com `REPORTS_V2` desligada e chegam por conta. O Painel de antes (`DashboardOverview`) e a Central de antes ficam no código até a versão seguinte, porque são o que a env vazia devolve. O Painel novo não tem, de propósito nesta versão, os blocos de valor do funil, agenda, tarefas, atividade recente e atalhos do antigo.
 
 ## Detalhe movido das regras (convex/CLAUDE.md)
 

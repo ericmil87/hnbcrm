@@ -254,7 +254,7 @@ A message thread on a lead, scoped by channel.
 | translation | object? | Translation module (v0.80): \`{ lang?, source?: "auto"|"manual"|"contact", mode?: "auto"|"manual"|"off", detectedAt?, divergentStreak?, candidateLang? }\`. \`lang\` = the customer's language for this conversation; \`mode: "off"\` disables translation here; detection is sticky (a manual \`lang\` is never overwritten) |
 
 ### Central de atendimento (v0.63, opcional por organização)
-Quatro módulos opcionais em \`organizations.settings.modules\`: \`units\` (unidades), \`departments\` (setores), \`attribution\` (origem de anúncio, investimento, ROAS/CAC) e \`central\` (painel /app/central). Todos ausentes = DESLIGADOS: a organização vê o comportamento anterior (queries devolvem vazio, mutations recusam com "Módulo não habilitado").
+Quatro módulos opcionais em \`organizations.settings.modules\`: \`units\` (unidades), \`departments\` (setores), \`attribution\` (origem de anúncio, investimento, ROAS/CAC) e \`central\` (Relatórios, em /app/central). Todos ausentes = DESLIGADOS: a organização vê o comportamento anterior (queries devolvem vazio, mutations recusam com "Módulo não habilitado").
 
 | Table | Description |
 |-------|-------------|

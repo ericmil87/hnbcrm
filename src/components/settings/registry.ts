@@ -404,9 +404,9 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     id: "central",
     group: "avancado",
     label: VOCAB.unitsAndDepartments,
-    description: t`Módulos opcionais, unidades, departamentos e anúncios`,
+    description: t`Módulos opcionais: relatórios, unidades, departamentos e anúncios`,
     icon: Network,
-    keywords: ["módulos", "unidade", "departamento", "investimento", "anúncios", "central"],
+    keywords: ["módulos", "relatórios", "unidade", "departamento", "investimento", "anúncios", "central"],
     permission: view,
     visible: ({ can, modules, hotelReports }) =>
       can("settings", "manage") || computeAnyEnabled({ ...modules, central: modules.central && hotelReports !== false }),

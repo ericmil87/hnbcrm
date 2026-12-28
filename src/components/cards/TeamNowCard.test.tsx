@@ -93,7 +93,7 @@ describe("Equipe agora", () => {
     ["contacts", /não é cliente/],
     ["people", /divisão por pessoa pode estar incompleta/],
     ["waiting", /as esperas aqui são só uma parte/],
-    ["waitingOld", /mais de 48 h passaram do limite/],
+    ["waitingOld", /mais de 48 h do que dá para contar/],
     ["tasks", /tarefas atrasadas demais/],
   ] as const)("corte de leitura em %s tem um aviso, e só o dele", (cut, text) => {
     show(teamSnapshot([ana, caio], { truncated: { ...NOTHING_CUT, [cut]: true } }));

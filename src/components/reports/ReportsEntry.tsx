@@ -135,7 +135,14 @@ export function ReportsGate({
         />
       );
     case "not_yet":
-      return <EmptyState headingLevel="h2" icon={BarChart3} title={t`Os relatórios ainda não estão disponíveis nesta conta.`} />;
+      return (
+        <EmptyState
+          headingLevel="h2"
+          icon={BarChart3}
+          title={t`Os relatórios ainda não estão disponíveis nesta conta.`}
+          action={{ label: t`Abrir o Painel`, href: TAB_ROUTES.dashboard }}
+        />
+      );
     case "unavailable":
       return (
         <EmptyState headingLevel="h2" icon={BarChart3} title={t`Relatórios desligados`} description={t`Um administrador da conta pode ligar os relatórios.`} />

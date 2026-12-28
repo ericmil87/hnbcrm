@@ -29,7 +29,7 @@ it("um aviso por tipo de corte, só do que o cartão usa", () => {
   const labels = resolveLabels({ industry: "imobiliaria" });
   const cut = { leads: true, contacts: false, people: false, waiting: true, waitingOld: true, tasks: true };
   const notice = snapshotCut(cut, labels, ["leads", "waiting", "waitingOld"]) ?? "";
-  expect(notice.match(/limite de leitura/g)).toHaveLength(2);
+  expect(notice.match(/dá para contar de uma vez/g)).toHaveLength(2);
   expect(notice).not.toContain("tarefas");
   expect(snapshotCut(cut, labels, ["people"])).toBeUndefined();
 });

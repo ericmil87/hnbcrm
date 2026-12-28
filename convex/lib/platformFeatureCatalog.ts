@@ -71,7 +71,7 @@ export const FEATURES: readonly FeatureSpec[] = [
   f("units", "workspace", "módulo Unidades ligado", null),
   f("departments", "workspace", "módulo Setores ligado", null),
   f("attribution", "workspace", "módulo Atribuição (origem de anúncio/ROAS) ligado", null),
-  f("central", "workspace", "módulo Central ligado", null),
+  f("central", "workspace", "módulo Relatórios (`central`) ligado", null),
   f("team_multi", "workspace", "mais de uma pessoa ativa na equipe; volume = pessoas (com teto)", "items"),
   f("catalog_module", "workspace", "módulo Catálogo ligado", null),
 ];

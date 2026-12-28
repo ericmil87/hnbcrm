@@ -539,7 +539,7 @@ describe("leitura cortada", () => {
     async (id) => {
       show(id, previousCut);
       const text = await cardText();
-      expect(text).toContain("O período anterior passou do limite de leitura: não dá para comparar.");
+      expect(text).toContain("O período anterior tem mais registros do que dá para contar de uma vez: não dá para comparar.");
       // O número de agora está inteiro.
       expect(text).not.toMatch(/mais recentes|parciais|incompleta|antes, |anterior completo|a mais que|subiu|caiu/);
     }
@@ -548,7 +548,7 @@ describe("leitura cortada", () => {
   it("cartão criado: idem", async () => {
     show("custom_card", previousCut, { config: { metric: "new_leads", splitBy: "total", view: "number", period: "page" } });
     const text = await cardText();
-    expect(text).toContain("O período anterior passou do limite de leitura");
+    expect(text).toContain("O período anterior tem mais registros do que dá para contar de uma vez");
     expect(text).not.toContain("antes");
   });
 
