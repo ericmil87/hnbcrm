@@ -300,6 +300,48 @@ describe("leitura compartilhada", () => {
   });
 });
 
+describe("releitura de fundo que falha", () => {
+  const ref = makeFunctionReference<"query", { organizationId: string }, number>("metrics:getToday");
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it("mantém o número anterior e volta a ler depois; o erro da primeira leitura continua erro", async () => {
+    vi.useFakeTimers();
+    const query = vi.fn().mockResolvedValueOnce(1).mockRejectedValueOnce(new Error("x")).mockRejectedValueOnce(new Error("x")).mockResolvedValue(4);
+    function Live() {
+      const { status, data } = useCardQuery(ref, { organizationId: "org" }, { everyMs: 60_000 });
+      return (
+        <p>
+          {status} {data}
+        </p>
+      );
+    }
+    const show = () =>
+      renderWithRouter(
+        <CardDataProvider client={{ query } as unknown as CardQueryClient}>
+          <Live />
+        </CardDataProvider>
+      );
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    const view = show();
+    await pass(0);
+    expect(screen.getByText("ready 1")).toBeInTheDocument();
+    for (const calls of [2, 3]) {
+      await pass(60_000);
+      expect(query).toHaveBeenCalledTimes(calls);
+      expect(screen.getByText("ready 1")).toBeInTheDocument();
+    }
+    await pass(60_000);
+    expect(screen.getByText("ready 4")).toBeInTheDocument();
+    view.unmount();
+    query.mockReset().mockRejectedValue(new Error("x"));
+    show();
+    await pass(60_000);
+    expect(screen.getByText("error")).toBeInTheDocument();
+  });
+});
+
 describe("textos dos cartões", () => {
   const general = resolveLabels({});
   const clinic = resolveLabels({ industry: "saude" });

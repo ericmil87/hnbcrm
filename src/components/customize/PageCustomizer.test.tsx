@@ -172,7 +172,7 @@ describe("mudar e salvar", () => {
       { over: { "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt: 77, items: saved, templateItems: saved }] } } }
     );
     expect(order()).toEqual(["needs_you", "team_now", "today_so_far"]);
-    expect(screen.getByRole("button", { name: "Salvar" })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Salvar" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(screen.getByRole("switch", { name: "Mostrar Equipe agora" }));
     click(/Precisa de você.*Tamanho:.*Médio/);
     fireEvent.click(screen.getByRole("radio", { name: "Pequeno" }));
@@ -199,6 +199,27 @@ describe("mudar e salvar", () => {
     expect(await screen.findByRole("button", { name: "Personalizar" })).toBeInTheDocument();
   });
 
+  it("Painel: cartão de módulo desligado não aparece na edição e continua no layout ao salvar", async () => {
+    const off = [{ key: "by_department", widgetId: "by_department", size: "M" }, { key: "attendance", widgetId: "attendance", size: "M", hidden: true }];
+    const saved = [items("needs_you")[0], ...off, items("today_so_far")[0]];
+    const { writes } = await editPanel(
+      { account: REAL_ESTATE_12 },
+      {
+        reportsOn: true,
+        over: {
+          "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt: 1, items: saved, templateItems: saved }] },
+          "orgModules:getOrgModules": { units: false, departments: false, attribution: false, central: true, scheduling: false, memberScope: false },
+        },
+      }
+    );
+    expect(order()).toEqual(["needs_you", "today_so_far"]);
+    click("Descer Precisa de você");
+    click("Salvar");
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0].args.items as unknown[])).toHaveLength(4);
+    expect(writes[0].args.items).toEqual(expect.arrayContaining(off));
+  });
+
   it("recusa do servidor aparece como veio e o rascunho fica", async () => {
     let refuse = true;
     const { writes } = await editPanel(
@@ -206,8 +227,13 @@ describe("mudar e salvar", () => {
       { onWrite: () => (refuse ? new ConvexError("Cada página aceita até 30 cartões visíveis") : null) }
     );
     click("Descer Resumo do dia");
+    screen.getByRole("button", { name: "Salvar" }).focus();
     click("Salvar");
+    // Enquanto grava, a grade não aceita mudança que se perderia.
+    expect(screen.getByRole("list", { name: "Cartões da página" }).closest("[inert]")).not.toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent("Cada página aceita até 30 cartões visíveis");
+    expect(screen.getByRole("button", { name: "Salvar" })).toHaveFocus();
+    expect(screen.getByRole("list", { name: "Cartões da página" }).closest("[inert]")).toBeNull();
     expect(order()[1]).toBe("day_summary");
     refuse = false;
     click("Salvar");
@@ -242,14 +268,138 @@ describe("padrão da conta", () => {
 
   it("Relatórios: o que está na tela vira o padrão, sem papel", async () => {
     const { writes } = await editReports({ canSaveOrgDefault: true });
-    click("Descer O que mudou");
     fireEvent.click(screen.getByRole("radio", { name: "Padrão da equipe" }));
+    click("Descer O que mudou");
     expect(order()[1]).toBe("what_changed");
     click("Salvar");
-    fireEvent.click(within(await dialog("Salvar como padrão da equipe?")).getByRole("button", { name: "Salvar padrão" }));
+    const ask = await dialog("Salvar como padrão da equipe?");
+    expect(ask).not.toHaveTextContent("Substitui o padrão atual");
+    fireEvent.click(within(ask).getByRole("button", { name: "Salvar padrão" }));
     await waitFor(() => expect(writes[0].name).toBe("dashboardLayouts:saveOrgDefault"));
     expect(writes[0].args).not.toHaveProperty("role");
     expect(writes[0].args).not.toHaveProperty("pageKey");
+  });
+});
+
+const custom = { key: "c1", widgetId: "custom_card", size: "M", config: { metric: "sales", splitBy: "day", period: "page", view: "columns", title: "Vendas por dia" } };
+const future = { key: "z", widgetId: "from_the_future", size: "M" };
+/** A conta tem um padrão com cartões que só existem nele, e quem edita tem a própria página. */
+const both = [{ kind: "builtin", source: "member", updatedAt: 5, items: items("sales", "loss_reasons"), templateItems: items("sales"), orgItems: [...items("new_leads"), custom, future], orgUpdatedAt: 9 }];
+const choose = (name: string) => fireEvent.click(screen.getByRole("radio", { name }));
+
+describe("cada destino parte do que está salvo nele", () => {
+  it("mostra o padrão da equipe; com mudança, pergunta antes de trocar", async () => {
+    const { writes } = await editReports({ pages: both, canSaveOrgDefault: true });
+    expect(order()).toEqual(["sales", "loss_reasons"]);
+    click(/^Descer Vendas/);
+    choose("Padrão da equipe");
+    const ask = await dialog("Descartar as mudanças desta página?");
+    expect(order()).toEqual(["loss_reasons", "sales"]);
+    fireEvent.click(within(ask).getByRole("button", { name: "Descartar" }));
+    expect(order()[0]).toBe("new_leads");
+    expect(order()).not.toContain("sales");
+    fireEvent.click(screen.getByRole("switch", { name: "Mostrar Leads novos" }));
+    click("Salvar");
+    const confirm = await dialog("Salvar como padrão da equipe?");
+    expect(confirm).toHaveTextContent("Substitui o padrão atual");
+    fireEvent.click(within(confirm).getByRole("button", { name: "Salvar padrão" }));
+    await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveOrgDefault", args: { expectedUpdatedAt: 9 } }));
+    expect(writes[0].args.items).toEqual([{ ...items("new_leads")[0], hidden: true }, custom, future]);
+  });
+
+  it("copiar da minha página não apaga o cartão criado nem o desconhecido do padrão", async () => {
+    const { writes } = await editReports({ pages: both, canSaveOrgDefault: true });
+    choose("Padrão da equipe");
+    click("Copiar da minha página");
+    expect(order().slice(0, 2)).toEqual(["sales", "loss_reasons"]);
+    click("Salvar");
+    fireEvent.click(within(await dialog("Salvar como padrão da equipe?")).getByRole("button", { name: "Salvar padrão" }));
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect(writes[0].args.items).toEqual([...items("sales", "loss_reasons"), { ...custom, hidden: true }, { ...future, hidden: true }]);
+  });
+
+  it("restaurar o padrão da equipe apaga o da conta", async () => {
+    const { writes } = await editReports({ pages: both, canSaveOrgDefault: true });
+    choose("Padrão da equipe");
+    click("Restaurar padrão");
+    const ask = await dialog("Restaurar o padrão?");
+    expect(ask).toHaveTextContent("O padrão salvo pela conta é apagado");
+    fireEvent.click(within(ask).getByRole("button", { name: "Restaurar" }));
+    await waitFor(() => expect(writes).toEqual([{ name: "dashboardLayouts:resetOrgDefault", args: { organizationId: ORG, surface: "relatorios" } }]));
+  });
+
+  it("quem só pode salvar o dos atendentes não vê a opção da gestão, e os cartões deles vêm só com o nome", async () => {
+    onDesktop();
+    const base = dashboardAnswers({ account: REAL_ESTATE_12 })("dashboardLayouts:get", { role: "atendente" }) as object;
+    await editPanel({ account: REAL_ESTATE_12 }, { over: { "dashboardLayouts:get": { ...base, canSaveOrgDefaultByRole: { gestor: false, atendente: true } } } });
+    expect(screen.getAllByRole("radio").map((r) => r.textContent)).toEqual(expect.arrayContaining(["Só para mim", "Atendentes"]));
+    expect(screen.queryByRole("radio", { name: "Gestão" })).not.toBeInTheDocument();
+    choose("Atendentes");
+    await waitFor(() => expect(order()[0]).toBe("my_day_summary"));
+    expect(screen.getAllByText("Os números aparecem para quem usa este padrão.")).toHaveLength(order().length);
+  });
+
+  it.each([[false, true], [true, false]])("Carteira %s: cartão de Relatórios no padrão dos atendentes = %s", async (memberScope, offered) => {
+    const modules = { units: false, departments: false, attribution: false, central: true, scheduling: false, memberScope };
+    await editPanel({ account: REAL_ESTATE_12 }, { reportsOn: true, over: { "orgModules:getOrgModules": modules } });
+    const has = async (present: string) => {
+      click("Adicionar cartão");
+      const gallery = await dialog("Adicionar cartão");
+      await within(gallery).findByRole("button", { name: present });
+      const found = within(gallery).queryByRole("button", { name: "Adicionar Leads novos" }) !== null;
+      fireEvent.click(within(gallery).getByRole("button", { name: "Voltar" }));
+      return found;
+    };
+    // Para si, quem é da gestão vê tudo com ou sem Carteira.
+    expect(await has("Equipe agora: já na página")).toBe(true);
+    choose("Atendentes");
+    await waitFor(() => expect(order()[0]).toBe("my_day_summary"));
+    expect(await has("Meu mês: já na página")).toBe(offered);
+  });
+});
+
+describe("enquanto se edita", () => {
+  const page = (updatedAt: number, ...ids: string[]) => ({
+    surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt, items: items(...ids), templateItems: items("needs_you") }],
+  });
+  const start = () => editPanel({ account: REAL_ESTATE_12 }, { over: { "dashboardLayouts:get": page(1, "needs_you", "team_now", "today_so_far") } });
+
+  it("mudou em outra aba: ver a versão nova troca o rascunho", async () => {
+    const { push } = await start();
+    click("Descer Precisa de você");
+    act(() => push("dashboardLayouts:get", page(2, "today_so_far", "needs_you")));
+    expect(screen.getByText("Esta página mudou em outra aba.")).toBeInTheDocument();
+    expect(order()).toEqual(["team_now", "needs_you", "today_so_far"]);
+    click("Ver a versão nova");
+    expect(order()).toEqual(["today_so_far", "needs_you"]);
+    expect(screen.queryByText("Esta página mudou em outra aba.")).not.toBeInTheDocument();
+  });
+
+  it("mudou em outra aba: manter a minha salva por cima da versão nova", async () => {
+    const { push, writes } = await start();
+    click("Descer Precisa de você");
+    act(() => push("dashboardLayouts:get", page(2, "today_so_far", "needs_you")));
+    click("Manter a minha");
+    expect(order()).toEqual(["team_now", "needs_you", "today_so_far"]);
+    click("Salvar");
+    await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveMine", args: { expectedUpdatedAt: 2, items: items("team_now", "needs_you", "today_so_far") } }));
+  });
+
+  it("falha passageira da leitura não desmonta a edição", async () => {
+    const { push } = await start();
+    click("Descer Precisa de você");
+    act(() => push("dashboardLayouts:get", new Error("caiu")));
+    expect(order()).toEqual(["team_now", "needs_you", "today_so_far"]);
+  });
+
+  it("Descartar ao navegar para a própria rota sai da edição", async () => {
+    const { router, writes } = await start();
+    click("Descer Precisa de você");
+    await act(() => router.navigate("/app/painel"));
+    fireEvent.click(within(await dialog("Descartar as mudanças desta página?")).getByRole("button", { name: "Descartar" }));
+    expect(await screen.findByRole("button", { name: "Personalizar" })).toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Personalizar" })).not.toBeInTheDocument();
+    expect(writes).toEqual([]);
   });
 });
 

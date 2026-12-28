@@ -18,6 +18,7 @@ import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { Spinner } from "@/components/ui/Spinner";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { choiceOf, type BuilderAccount, type CardChoice } from "@/lib/cardBuilder";
 import { mutationErrorMessage } from "@/lib/errors";
@@ -25,7 +26,9 @@ import {
   addCard,
   applyTemplate,
   cardIdentity,
+  copyLayout,
   galleryGroups,
+  keepIrreplaceable,
   moveStep,
   moveTo,
   newCardKey,
@@ -37,6 +40,7 @@ import {
   setSize,
   templateChoices,
   type CreatedCard,
+  templateInUse,
   type DashboardSurface,
   type GalleryCard,
   type LayoutItem,
@@ -45,7 +49,7 @@ import {
 } from "@/lib/layoutDraft";
 import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
-import { CUSTOM_CARD_ID, isValidCardConfig, isWidgetId, MAX_CARDS_PER_PAGE, type CardConfig, type TemplateRole, type WidgetId } from "../../../convex/lib/widgetCatalog";
+import { CUSTOM_CARD_ID, isValidCardConfig, isWidgetId, MAX_CARDS_PER_PAGE, type CardConfig, type TemplateRole, type TemplateSegment, type WidgetId } from "../../../convex/lib/widgetCatalog";
 import { CardBuilder, type BuilderPage } from "./CardBuilder";
 import { CardGallery } from "./CardGallery";
 import { EditGrid } from "./EditGrid";
@@ -79,10 +83,13 @@ export interface PageCustomizerProps {
   live: ReadonlySet<string>;
   /** O cartão se aplica à conta e a quem vê (ou não) a equipe? Os outros ficam no rascunho sem aparecer. */
   applies: (item: LayoutItem, canSeeTeam: boolean) => boolean;
-  /** Pode entrar pela galeria? `undefined` = ainda conferindo o que a conta tem. */
-  offers: ((widgetId: WidgetId, canSeeTeam: boolean) => boolean) | undefined;
+  /** Pode entrar pela galeria? `forAccount` = no padrão de outras pessoas, e não na página de quem edita. `undefined` = ainda conferindo o que a conta tem. */
+  offers: ((widgetId: WidgetId, canSeeTeam: boolean, forAccount: boolean) => boolean) | undefined;
+  /** O ramo da conta, para dizer qual modelo está em uso. */
+  segment?: TemplateSegment;
   captionOf?: (item: LayoutItem) => string;
-  onGalleryOpen?: () => void;
+  /** A galeria ou o padrão de outro papel vai aparecer: hora de ler o que a conta tem. */
+  onAccountNeeded?: () => void;
   create?: CreateCardOptions;
   /** Cartão criado a partir de outra página: já entra no rascunho. */
   incoming?: CreatedCard;
@@ -93,25 +100,39 @@ export interface PageCustomizerProps {
   onExit: () => void;
 }
 
+const NONE: ReadonlySet<string> = new Set();
+/** Os cartões salvos num destino ou, sem nada salvo, os do modelo que vale para ele. */
+const savedItems = (page: LayoutPage, target: CustomizeTarget): LayoutItem[] =>
+  target === "mine" ? page.items : (page.orgItems ?? page.orgTemplateItems ?? page.templateItems);
+
 /**
- * O padrão do outro papel é outra lista de cartões, lida só quando a pessoa o escolhe. Trocar entre "só para
- * mim" e o padrão do próprio papel mantém o rascunho: o que está na tela é o que será salvo.
+ * Cada destino parte do que está salvo nele: quem escolhe "Padrão da equipe" vê e edita o padrão da equipe, não a
+ * própria página. O padrão do outro papel é lido só quando a pessoa o escolhe.
  */
 export function PageCustomizer(props: PageCustomizerProps) {
   const { surface, page, canSeeTeam, targets, card } = props;
   const [target, setTarget] = useState<CustomizeTarget>(props.initialTarget ?? "mine");
   const [live] = useState(props.live);
   const ownRole: TemplateRole = canSeeTeam ? "gestor" : "atendente";
+  const choose = (next: CustomizeTarget) => {
+    if ((next === "gestor" || next === "atendente") && next !== ownRole) props.onAccountNeeded?.();
+    setTarget(next);
+  };
   const otherRole = (target === "gestor" || target === "atendente") && target !== ownRole ? target : null;
   const other = useLayoutQuery(card.organizationId, surface, otherRole);
 
-  if (!otherRole) return <Editor key="own" {...props} live={live} role={ownRole} ownRole={ownRole} target={target} onTargetChange={setTarget} />;
-  const found = other instanceof Error ? null : other?.pages[0];
+  const read = other instanceof Error ? null : other?.pages[0];
+  // Uma falha passageira da leitura não desmonta a edição em curso.
+  const [kept, setKept] = useState<{ role: TemplateRole; page: LayoutPage } | null>(null);
+  if (otherRole && read && kept?.page !== read) setKept({ role: otherRole, page: read });
+
+  if (!otherRole) return <Editor key="own" {...props} live={live} role={ownRole} ownRole={ownRole} target={target} onTargetChange={choose} />;
+  const found = read ?? (kept?.role === otherRole ? kept.page : read);
   if (!found) {
     return (
       <div className="max-w-7xl space-y-4">
         <PageHeader title={t`Personalizar`} subtitle={props.pageTitle} />
-        <TargetPicker targets={targets} value={target} onChange={setTarget} />
+        <TargetPicker targets={targets} value={target} onChange={choose} />
         {found === null ? (
           <p role="alert" className="text-sm text-text-muted">
             <Trans>Não foi possível carregar este padrão.</Trans>
@@ -122,9 +143,9 @@ export function PageCustomizer(props: PageCustomizerProps) {
       </div>
     );
   }
-  const items = found.orgItems ?? found.orgTemplateItems ?? [];
+  const items = savedItems(found, otherRole);
   return (
-    <Editor key={otherRole} {...props} live={live} page={{ ...found, items }} canSeeTeam={otherRole === "gestor"} role={otherRole} ownRole={ownRole} target={target} onTargetChange={setTarget} />
+    <Editor key={otherRole} {...props} live={NONE} page={{ ...found, items }} canSeeTeam={otherRole === "gestor"} role={otherRole} ownRole={ownRole} target={target} onTargetChange={choose} />
   );
 }
 
@@ -165,10 +186,15 @@ const UNDO_TOAST = "page-card-undo";
 
 type Question = { kind: "discard"; go: () => void } | { kind: "save" } | { kind: "restore" };
 
-function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, captionOf, onGalleryOpen, create, incoming, startInGallery, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
+function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, segment, captionOf, onAccountNeeded, create, incoming, startInGallery, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
   // A versão de que o rascunho partiu: `page` segue mudando se outra aba salvar.
   const [opened, setOpened] = useState(page);
-  const [draft, setDraft] = useState<LayoutItem[]>(() => (incoming ? putCreatedCard(page.items, incoming) : page.items));
+  const [draft, setDraft] = useState<LayoutItem[]>(() => {
+    const saved = savedItems(page, target);
+    return incoming ? putCreatedCard(saved, incoming) : saved;
+  });
+  // Cartões criados que a pessoa excluiu: ao salvar, `keepIrreplaceable` não pode trazê-los de volta.
+  const [dropped, setDropped] = useState<readonly string[]>([]);
   const [question, setQuestion] = useState<Question | null>(null);
   const [panel, setPanel] = useState<"gallery" | "templates" | null>(startInGallery ? "gallery" : null);
   const [builder, setBuilder] = useState<{ item?: LayoutItem; choice?: CardChoice } | null>(null);
@@ -187,9 +213,8 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
 
   const mine = target === "mine";
   const stampOf = (p: LayoutPage) => (mine ? p.updatedAt : p.orgUpdatedAt);
-  const base = mine ? opened.items : (opened.orgItems ?? opened.orgTemplateItems ?? opened.templateItems);
-  const edited = !sameLayout(draft, opened.items);
-  const canSave = !sameLayout(draft, base);
+  const base = savedItems(opened, target);
+  const edited = !sameLayout(draft, base);
   const outdated = busy === null && stampOf(page) !== stampOf(opened);
   const { labels, organizationId } = card;
 
@@ -242,12 +267,19 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     }
     return isWidgetId(item.widgetId) ? cardCopy(item.widgetId, labels).title : item.widgetId;
   };
-  const shown = draft.filter((item) => getCardComponent(item.widgetId) !== null && applies(item, canSeeTeam));
+  const visible = (item: LayoutItem) => getCardComponent(item.widgetId) !== null && applies(item, canSeeTeam);
+  const shown = draft.filter(visible);
 
   const change = (next: LayoutItem[], said: string) => {
     setDraft(next);
     setStatus(said);
     setError(null);
+  };
+  /** Troca a página inteira: o "Desfazer" do último cartão adicionado já não diz respeito a ela. */
+  const replaceAll = (next: LayoutItem[], stillDropped: readonly string[] = []) => {
+    toast.dismiss(UNDO_TOAST);
+    setDropped(stillDropped);
+    change(next, t`Os cartões da página mudaram.`);
   };
   const nameOf = (key: string) => {
     const item = draft.find((i) => i.key === key);
@@ -302,6 +334,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     if (!item) return;
     const name = titleOf(item);
     change(removeCard(draft, key), "");
+    setDropped((keys) => [...keys, key]);
     rootRef.current?.focus({ preventScroll: true });
     toast.success(t`"${name}" saiu da página`, {
       id: UNDO_TOAST,
@@ -332,10 +365,10 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     else toast.success(t`"${name}" entrou no fim da página`, { id: UNDO_TOAST, action: { label: t`Desfazer`, onClick: () => setDraft((d) => removeCard(d, created.key)) } });
   };
 
-  const choices = templateChoices({ surface, pageKey: page.pageKey, role });
-  const inUse = choices.find((c) => sameLayout(applyTemplate(draft, c.items), draft))?.segment ?? null;
+  const choices = templateChoices({ surface, pageKey: page.pageKey, role }, { own: segment, applies: visible });
+  const inUse = templateInUse(choices, draft, visible);
   const pickTemplate = (choice: TemplateChoice) => {
-    change(applyTemplate(draft, choice.items), t`Os cartões da página mudaram.`);
+    replaceAll(applyTemplate(draft, choice.items), dropped);
     setPanel(null);
   };
 
@@ -355,7 +388,8 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   const where = { organizationId, surface, ...(page.pageKey !== undefined ? { pageKey: page.pageKey } : {}) };
   const orgWhere = { ...where, ...(target === "gestor" || target === "atendente" ? { role: target } : {}) };
   const save = () => {
-    const body = { items: draft, expectedUpdatedAt: stampOf(opened) ?? 0 };
+    // `base` pode ter ganho cartões em outra aba depois que o rascunho começou ("Manter a minha").
+    const body = { items: keepIrreplaceable(draft, base.filter((i) => !dropped.includes(i.key))), expectedUpdatedAt: stampOf(opened) ?? 0 };
     void run(
       "save",
       () => (mine ? saveMine({ ...where, ...body }) : saveOrgDefault({ ...orgWhere, ...body })),
@@ -364,12 +398,13 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   };
   const restore = () => {
     // Nada gravado: o padrão é a versão de que o rascunho partiu.
-    if (!stored) return change(base, t`Os cartões da página mudaram.`);
+    if (!stored) return replaceAll(base);
     void run("restore", () => (mine ? resetMine(where) : resetOrgDefault(orgWhere)), t`Padrão restaurado`);
   };
 
   const openGallery = () => {
-    onGalleryOpen?.();
+    if (busy !== null) return;
+    onAccountNeeded?.();
     setPanel("gallery");
   };
   const renderCard = (item: LayoutItem): ReactNode => {
@@ -384,12 +419,15 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     return (
       <div className="flex min-h-28 flex-col justify-center p-4 md:p-5">
         <p className="break-words text-base font-semibold text-text-primary">{titleOf(item)}</p>
-        <p className="mt-0.5 text-sm text-text-muted">{item.hidden ? t`Escondido` : t`Os números aparecem depois de salvar.`}</p>
+        <p className="mt-0.5 text-sm text-text-muted">{item.hidden ? t`Escondido` : mine ? t`Os números aparecem depois de salvar.` : t`Os números aparecem para quem usa este padrão.`}</p>
       </div>
     );
   };
 
-  const restorable = hasDefault && (stored || canSave);
+  // O caminho para o que a pessoa montou para si virar o padrão.
+  const fromMine = copyLayout(opened.items, base);
+  const copyable = !mine && role === ownRole && opened.source === "member" && !sameLayout(fromMine, draft);
+  const restorable = hasDefault && (stored || edited);
   // Os diálogos valem também com "Criar cartão" aberto: sair com mudança pergunta do mesmo jeito.
   const dialogs = (
     <>
@@ -404,6 +442,8 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
           if (blocker.state === "blocked") {
             leaving.current = true;
             blocker.proceed();
+            // A navegação pode ser para esta mesma rota: sem isto a edição continuaria aberta.
+            onExit();
           } else if (question?.kind === "discard") question.go();
         }}
         title={t`Descartar as mudanças desta página?`}
@@ -420,6 +460,11 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
         description={reachText(target)}
         confirmLabel={t`Salvar padrão`}
       >
+        {opened.orgUpdatedAt !== undefined && (
+          <p className="text-sm text-text-secondary">
+            <Trans>Substitui o padrão atual.</Trans>
+          </p>
+        )}
         {opened.source === "member" && role === ownRole && (
           <p className="text-sm text-text-secondary">
             <Trans>Você já personalizou a sua página: ela continua como está.</Trans>
@@ -468,10 +513,10 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
               variant="ghost"
               className={cn("min-h-11 min-w-11 px-2 md:px-4", !restorable && "opacity-50")}
               aria-disabled={!restorable || undefined}
-              loading={busy === "restore"}
+              aria-busy={busy === "restore" || undefined}
               onClick={() => restorable && busy === null && setQuestion({ kind: "restore" })}
             >
-              <RotateCcw size={18} aria-hidden="true" />
+              {busy === "restore" ? <Spinner size="sm" /> : <RotateCcw size={18} aria-hidden="true" />}
               <span className="sr-only md:not-sr-only">
                 <Trans>Restaurar padrão</Trans>
               </span>
@@ -487,7 +532,14 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
             <Button variant="secondary" className="min-h-11" disabled={busy !== null} onClick={() => leave(onExit)}>
               <Trans>Cancelar</Trans>
             </Button>
-            <Button className="min-h-11" loading={busy === "save"} disabled={!canSave || busy !== null} onClick={() => (mine ? save() : setQuestion({ kind: "save" }))}>
+            {/* `aria-disabled`: se o servidor recusar, o foco continua aqui para tentar de novo. */}
+            <Button
+              className={cn("min-h-11", (!edited || busy !== null) && "opacity-50")}
+              aria-disabled={!edited || busy !== null || undefined}
+              aria-busy={busy === "save" || undefined}
+              onClick={() => edited && busy === null && (mine ? save() : setQuestion({ kind: "save" }))}
+            >
+              {busy === "save" && <Spinner size="sm" className="border-current border-t-transparent" />}
               <Trans>Salvar</Trans>
             </Button>
           </div>
@@ -505,7 +557,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
               className="min-h-11"
               onClick={() => {
                 setOpened(page);
-                change(mine ? page.items : (page.orgItems ?? page.orgTemplateItems ?? page.templateItems), t`Os cartões da página mudaram.`);
+                replaceAll(savedItems(page, target));
               }}
             >
               <Trans>Ver a versão nova</Trans>
@@ -529,14 +581,23 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
           targets={targets}
           value={target}
           onChange={(next) => {
-            setError(null);
-            // O padrão do outro papel tem outros cartões: aí o rascunho não vai junto.
+            if (busy !== null || next === target) return;
             const audience = next === "gestor" || next === "atendente" ? next : ownRole;
-            if (audience === role) onTargetChange(next);
-            else leave(() => onTargetChange(next));
+            leave(() => {
+              if (audience === role) {
+                setOpened(page);
+                replaceAll(savedItems(page, next));
+              }
+              onTargetChange(next);
+            });
           }}
         />
         <p className="max-w-2xl text-sm text-text-muted">{reachText(target)}</p>
+        {copyable && (
+          <Button variant="ghost" className="min-h-11" onClick={() => busy === null && leave(() => replaceAll(fromMine))}>
+            <Trans>Copiar da minha página</Trans>
+          </Button>
+        )}
       </div>
 
       {shown.length === 0 && (
@@ -544,31 +605,33 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
           <Trans>Esta página ainda não tem cartões.</Trans>
         </p>
       )}
-      <EditGrid
-        items={shown}
-        list={list}
-        titleOf={titleOf}
-        captionOf={list ? captionOf : undefined}
-        renderCard={renderCard}
-        onMove={(key, over) => change(moveTo(draft, key, over), "")}
-        onStep={step}
-        onHide={hide}
-        onResize={(key, size) => change(setSize(draft, key, size), "")}
-        onEditCard={create ? editCard : undefined}
-        onRemoveCard={dropCard}
-        addTile={
-          <button
-            type="button"
-            onClick={openGallery}
-            className="flex h-full min-h-28 w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-border-strong text-sm font-semibold text-brand-500 hover:bg-brand-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-          >
-            <Plus size={18} aria-hidden="true" />
-            <Trans>Adicionar cartão</Trans>
-          </button>
-        }
-      />
+      <div inert={busy !== null}>
+        <EditGrid
+          items={shown}
+          list={list}
+          titleOf={titleOf}
+          captionOf={list ? captionOf : undefined}
+          renderCard={renderCard}
+          onMove={(key, over) => change(moveTo(draft, key, over), "")}
+          onStep={step}
+          onHide={hide}
+          onResize={(key, size) => change(setSize(draft, key, size), "")}
+          onEditCard={create ? editCard : undefined}
+          onRemoveCard={dropCard}
+          addTile={
+            <button
+              type="button"
+              onClick={openGallery}
+              className="flex h-full min-h-28 w-full items-center justify-center gap-2 rounded-card border-2 border-dashed border-border-strong text-sm font-semibold text-brand-500 hover:bg-brand-500/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <Plus size={18} aria-hidden="true" />
+              <Trans>Adicionar cartão</Trans>
+            </button>
+          }
+        />
+      </div>
       {choices.length > 0 && (
-        <Button variant="secondary" className="min-h-11 w-full md:w-auto" onClick={() => setPanel("templates")}>
+        <Button variant="secondary" className="min-h-11 w-full md:w-auto" disabled={busy !== null} onClick={() => setPanel("templates")}>
           <LayoutTemplate size={18} aria-hidden="true" />
           <Trans>Usar outro modelo</Trans>
         </Button>
@@ -588,7 +651,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
       <CardGallery
         open={panel === "gallery"}
         onClose={() => setPanel(null)}
-        groups={offers && galleryGroups(draft, surface, (id) => getCardComponent(id) !== null && offers(id, canSeeTeam))}
+        groups={offers && galleryGroups(draft, surface, (id) => getCardComponent(id) !== null && offers(id, canSeeTeam, !mine))}
         labels={labels}
         onAdd={add}
         onCreateCard={

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { LEAD_DIM_IMPORT } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
-import { LAYOUT_TEMPLATES, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
+import { LAYOUT_TEMPLATES } from "../../convex/lib/widgetCatalog";
 import {
   chartHours,
   cumulative,
@@ -9,18 +9,16 @@ import {
   fourBands,
   layerOf,
   layerRuns,
-  measurementOf,
   normalDay,
-  percentOf,
   PERIOD_PARAM,
   periodChoices,
-  periodDays,
   periodChoiceOf,
   periodRange,
-  shownItems,
   todayNumbers,
   type MetricRow,
 } from "./dashboardV2";
+import { presetRange, resolveChoice } from "./reportPeriod";
+import { choiceRange } from "./teamPeriodView";
 
 const ids = (list: { widgetId: string }[]) => list.map((i) => i.widgetId);
 const items = (...list: string[]) => list.map((widgetId) => ({ widgetId }));
@@ -40,28 +38,35 @@ describe("camadas", () => {
     expect(runs.map((r) => r.period)).toEqual([true, false, true]);
     expect(runs.flatMap((r) => ids(r.items))).toEqual(ids(list));
   });
-
-  it("tira oculto, desconhecido, de equipe para quem não vê a equipe, e de equipe na conta de uma pessoa", () => {
-    const team = Object.keys(WIDGET_CATALOG).filter((id) => WIDGET_CATALOG[id as keyof typeof WIDGET_CATALOG].audience === "team");
-    expect(team).toContain("needs_you");
-    const list = [...items("needs_you", "team_response_time", "nao_existe"), { widgetId: "today_so_far", hidden: true }];
-    expect(ids(shownItems(list, { canSeeTeam: true, people: 5 }))).toEqual(["needs_you", "team_response_time"]);
-    expect(ids(shownItems(list, { canSeeTeam: true, people: 1 }))).toEqual(["needs_you"]);
-    expect(ids(shownItems(list, { canSeeTeam: true, people: null }))).toEqual(["needs_you"]);
-    expect(shownItems(list, { canSeeTeam: false, people: 5 })).toEqual([]);
-  });
 });
 
-describe("período e medição", () => {
+describe("período", () => {
   it("7 e 30 dias, hoje incluído, no fuso da conta", () => {
     const now = Date.parse("2026-02-03T01:00:00Z"); // ainda dia 2 em São Paulo
     expect(periodRange("7", now, TZ)).toEqual({ from: "2026-01-27", to: "2026-02-02" });
     expect(periodRange("30", now, TZ)).toEqual({ from: "2026-01-04", to: "2026-02-02" });
-    expect(periodChoiceOf(periodRange("30", now, TZ))).toEqual({ preset: "30" });
-    expect(periodChoiceOf({ from: "2026-01-01", to: "2026-02-02" })).toEqual({ preset: "custom", fromDay: "2026-01-01", toDay: "2026-02-02" });
-    const month = periodRange("month", now, TZ);
-    expect(month).toEqual({ from: "2026-02-01", to: "2026-02-02" });
-    expect([periodChoiceOf(month), periodDays(month)]).toEqual([{ preset: "month" }, 2]);
+    expect(periodRange("month", now, TZ)).toEqual({ from: "2026-02-01", to: "2026-02-02" });
+  });
+
+  it("atalho na ficha só para período que termina hoje; no passado, as datas", () => {
+    const today = "2026-12-27";
+    for (const preset of ["7", "30", "month"] as const) expect(periodChoiceOf(presetRange(preset, today), today)).toEqual({ preset });
+    const past = [
+      { from: "2026-11-01", to: "2026-11-30" }, // 30 dias, e o mês inteiro
+      { from: "2026-12-14", to: "2026-12-20" }, // 7 dias
+      { from: "2026-10-01", to: "2026-10-18" }, // dia 1 ao dia N de outro mês
+      { from: "2026-10-01", to: today },
+    ];
+    for (const range of past) expect(periodChoiceOf(range, today)).toEqual({ preset: "custom", fromDay: range.from, toDay: range.to });
+  });
+
+  it("Painel, ficha e Relatórios dão os mesmos dias ao mesmo atalho", () => {
+    const now = Date.parse("2026-03-01T15:00:00Z");
+    for (const preset of ["7", "30", "month"] as const) {
+      const range = periodRange(preset, now, TZ);
+      expect(resolveChoice({ preset }, "2026-03-01")).toEqual(range);
+      expect(choiceRange({ preset }, "2026-03-01")).toEqual({ fromDay: range.from, toDay: range.to });
+    }
   });
 
   it("a URL usa os valores da ficha", () => {
@@ -69,21 +74,9 @@ describe("período e medição", () => {
     expect((["7", "30", "month"] as const).map(PERIOD_PARAM.serialize)).toEqual(["7", null, "mes"]);
   });
 
-  it("Mês pede a visão da equipe ou o módulo Relatórios", () => {
-    expect(periodChoices({ canSeeTeam: true, reportsOn: false })).toContain("month");
-    expect(periodChoices({ canSeeTeam: false, reportsOn: true })).toContain("month");
-    expect(periodChoices({ canSeeTeam: false, reportsOn: false })).toEqual(["7", "30"]);
-  });
-
-  it("nunca medido, medido no meio e medido desde antes", () => {
-    expect(measurementOf(null, "2026-01-01")).toEqual({ kind: "never" });
-    expect(measurementOf("2026-01-02", "2026-01-01")).toEqual({ kind: "since", day: "2026-01-02" });
-    expect(measurementOf("2026-01-01", "2026-01-01")).toEqual({ kind: "full" });
-  });
-
-  it("porcentagem só com base de 20", () => {
-    expect(percentOf(4, 19)).toBeNull();
-    expect(percentOf(4, 20)).toBe(20);
+  it("Mês só com o módulo Relatórios, inclusive para a gestão", () => {
+    expect(periodChoices(true)).toEqual(["7", "30", "month"]);
+    expect(periodChoices(false)).toEqual(["7", "30"]);
   });
 
   it("as 7 faixas viram 4 sem perder ninguém", () => {

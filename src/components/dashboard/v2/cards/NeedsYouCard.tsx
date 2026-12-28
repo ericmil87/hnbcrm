@@ -12,7 +12,7 @@ import { memberListPath } from "@/lib/teamLinks";
 import type { ListBucket } from "@/lib/teamSnapshotView";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { formatWait, snapshotCut, statusOf, type TeamSnapshot } from "../data";
+import { formatWait, longestIsOverall, snapshotCut, statusOf, type TeamSnapshot } from "../data";
 import { QueueRows, type QueueRow } from "../parts";
 
 export function NeedsYouCard({ organizationId, labels }: CardProps) {
@@ -51,9 +51,10 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
   const member = labels.member.one;
   const rows: QueueRow[] = [];
   const list = (memberKey: string, bucket: ListBucket) => memberListPath(memberKey, { bucket, now });
-  const longest = (since: number | null) => {
-    if (since === null || !waitingMeasured) return undefined;
-    const wait = formatWait(now - since);
+  const longest = (row: TeamSnapshot["totals"]["waiting"] | undefined) => {
+    if (!row || row.longestSince === null || !waitingMeasured) return undefined;
+    const wait = formatWait(now - row.longestSince);
+    if (!longestIsOverall(row, truncated)) return t`nas últimas 48 h, a espera mais longa é de ${wait}`;
     return t`a espera mais longa é de ${wait}`;
   };
   const team = data.activePeople >= 2;
@@ -64,7 +65,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
       value: formatCappedCount(needsYou.unassigned, truncated.leads),
       zero: needsYou.unassigned === 0,
       label: capitalizeLabel(t`${contacts} sem ${member}`),
-      hint: longest(data.rows.find((r) => r.kind === "none")?.waiting.longestSince ?? null),
+      hint: longest(data.rows.find((r) => r.kind === "none")?.waiting),
       href: list("none", "open"),
     });
   }
@@ -81,7 +82,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
       href: list("all", "waiting_over_2h"),
     });
   } else {
-    rows.push({ key: "waiting", value: waitingTotal, zero: waiting.count === 0, label: t`Esperando resposta`, hint: longest(waiting.longestSince), href: list("all", "waiting") });
+    rows.push({ key: "waiting", value: waitingTotal, zero: waiting.count === 0, label: t`Esperando resposta`, hint: longest(waiting), href: list("all", "waiting") });
   }
   if (waitingMeasured && waiting.olderThanWindow > 0) {
     rows.push({

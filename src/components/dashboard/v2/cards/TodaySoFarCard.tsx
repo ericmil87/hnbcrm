@@ -29,10 +29,11 @@ export function TodaySoFarCard({ organizationId, labels }: CardProps) {
   const { now } = useCardData();
   const { day, hour } = localDayHour(clock, timeZone ?? "UTC");
   const minute = Math.floor((clock / 60_000) % 60);
-  // A foto da equipe já lida pelo Painel diz se a conta tem a coleta ligada (sem ela, zero seria falso).
+  // A foto da equipe já lida pelo Painel diz se a conta tem a coleta ligada (sem ela, zero seria falso). Enquanto
+  // ela não chega, espera; se falhar, quem diz é a série dos dias normais.
   const snapshot = useCardQuery(api.team.getTeamSnapshot, { organizationId, now });
-  const measured = snapshot.data?.waitingMeasured;
-  const ready = timeZone !== undefined && measured !== false;
+  const photoFailed = snapshot.status === "error" || snapshot.data === null;
+  const ready = timeZone !== undefined && (photoFailed || snapshot.data?.waitingMeasured === true);
   const today = useCardQuery(
     api.metrics.getToday,
     ready ? { organizationId, days: utcDaysForLocalRange(day, day, timeZone), metrics: TODAY_METRICS } : "skip",
@@ -50,21 +51,27 @@ export function TodaySoFarCard({ organizationId, labels }: CardProps) {
     () => (today.data && timeZone ? todayNumbers(today.data.rows, day, timeZone) : undefined),
     [today.data, day, timeZone],
   );
+  // `null` = não medido; ausente = servidor que ainda não diz: vale o número.
+  const measured = photoFailed ? past.data && past.data.measuredSince !== null : snapshot.data?.waitingMeasured;
+  const status = measured === undefined || measured === null ? statusOf(photoFailed ? past : snapshot) : measured ? statusOf(today) : "ready";
   // A comparação é extra: sem ela (erro, poucos dias) o dia aparece sozinho.
   const normal =
     past.data && timeZone && !past.data.truncated ? normalDay(past.data.rows, { today: day, hour, minute, timeZone }) : null;
   return (
     <TodaySoFarView
-      status={measured === false ? "ready" : statusOf(today)}
+      status={status}
       measured={measured !== false}
       numbers={numbers}
       normal={normal}
+      gap={past.status === "error" ? "failed" : past.status === "loading" ? "loading" : past.data?.truncated ? "cut" : "few_days"}
       clock={{ day, hour, minute }}
       labels={labels}
-      onRetry={today.retry}
+      onRetry={() => [today, past, snapshot].filter((r) => r.status === "error").forEach((r) => r.retry())}
     />
   );
 }
+
+export type NormalGap = "few_days" | "loading" | "failed" | "cut";
 
 export interface TodaySoFarViewProps {
   status: CardStatus;
@@ -72,17 +79,32 @@ export interface TodaySoFarViewProps {
   measured: boolean;
   numbers?: TodayNumbers;
   normal: NormalDay | null;
+  /** Por que não há `normal`. */
+  gap?: NormalGap;
   /** Dia (`AAAA-MM-DD`), hora e minuto no fuso da conta. */
   clock: { day: string; hour: number; minute: number };
   labels: ResolvedLabels;
   onRetry?: () => void;
 }
 
+function gapText(gap: NormalGap): string | null {
+  switch (gap) {
+    case "few_days":
+      return t`A comparação com um dia normal aparece depois de algumas semanas de medição.`;
+    case "failed":
+      return t`Não foi possível comparar com um dia normal agora.`;
+    case "cut":
+      return t`Há mais registros do que o limite de leitura: não dá para comparar com um dia normal.`;
+    case "loading":
+      return null;
+  }
+}
+
 /** "terça-feira" no idioma da tela. Meio-dia UTC: nenhum fuso muda o dia. */
 const weekdayName = (day: string) =>
   new Intl.DateTimeFormat(formatLocale(), { weekday: "long", timeZone: "UTC" }).format(new Date(`${day}T12:00:00Z`));
 
-export function TodaySoFarView({ status, measured, numbers, normal, clock, labels, onRetry }: TodaySoFarViewProps) {
+export function TodaySoFarView({ status, measured, numbers, normal, gap = "few_days", clock, labels, onRetry }: TodaySoFarViewProps) {
   const { title, definition } = cardCopy("today_so_far", labels);
   const contacts = labels.contact.many;
   const count = numbers ? formatCount(numbers.conversations) : "";
@@ -130,11 +152,7 @@ export function TodaySoFarView({ status, measured, numbers, normal, clock, label
                 nowMinute={clock.minute}
                 ariaLabel={sentence}
               />
-              {!normal && (
-                <p className="mt-1 text-xs text-text-muted">
-                  <Trans>A comparação com um dia normal aparece depois de algumas semanas de medição.</Trans>
-                </p>
-              )}
+              {!normal && gapText(gap) && <p className="mt-1 text-xs text-text-muted">{gapText(gap)}</p>}
             </div>
           )}
         </div>

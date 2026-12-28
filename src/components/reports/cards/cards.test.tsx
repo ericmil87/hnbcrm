@@ -5,7 +5,7 @@ import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { CardGrid } from "@/components/cards/CardGrid";
 import type { CardFilters, CardProps } from "@/components/cards/registry";
 import { renderWithRouter } from "@/test/render";
-import { CLINIC, HOTEL, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, NOW, ORG, type FakeAccount } from "@/test/reportsFixture";
+import { CLINIC, HOTEL, NOW, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
@@ -14,9 +14,14 @@ import { ReportsPageProvider } from "../reportsContext";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
 
-// A conta de mentira termina em `TODAY`: com o relógio de verdade o período deixaria de correr no dia seguinte.
-beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
-afterEach(() => void vi.useRealTimers());
+// A fixture tem dia fixo: sem congelar o relógio, "o período termina hoje" deixa de valer no dia seguinte.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 interface Options {
   filters?: CardFilters;

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useQuery } from "convex/react";
 import { t } from "@lingui/core/macro";
 import { getCardComponent } from "@/components/cards/registry";
@@ -7,22 +7,23 @@ import type { LayoutPage, LayoutResult } from "@/components/customize/useLayoutQ
 import { selectFields } from "@/components/reports/cards/data";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
-import { layerOf, needsReportsModule, shownItems } from "@/lib/dashboardV2";
+import { layerOf, needsReportsModule } from "@/lib/dashboardV2";
 import { cardIdentity, type LayoutItem } from "@/lib/layoutDraft";
 import { seesWholeOrgRole } from "@/lib/memberScopeUi";
-import { meetsRequirements, type AccountFacts } from "@/lib/reportsScreen";
+import { shownItems, type AccountFacts } from "@/lib/reportsScreen";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import type { WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { layerLabel } from "./DashboardV2View";
+import { useAccountFacts } from "./useAccountFacts";
 import type { DashboardItem } from "./useDashboardLayout";
 
 /**
- * O que a conta tem (IA, origens, campos), para a galeria não oferecer cartão que nasceria vazio. Cadastro, não
- * número; lido só depois que a galeria abre.
+ * Tudo que a conta tem (IA, origens, campos), para a galeria não oferecer cartão que nasceria vazio e o padrão de
+ * outro papel seguir a mesma regra. Cadastro, não número; lido só quando um dos dois é aberto.
  */
-function useAccountFacts(organizationId: Id<"organizations">, on: boolean, people: number): { facts?: AccountFacts; scoped: boolean } {
+function useAllAccountFacts(organizationId: Id<"organizations">, on: boolean, people: number): { facts?: AccountFacts; scoped: boolean } {
   const args = on ? { organizationId } : "skip";
   const { modules, isLoading } = useOrgModules(on ? organizationId : null);
   const ai = useQuery(api.aiSettings.getAiStatus, args);
@@ -49,13 +50,21 @@ export interface DashboardCustomizerProps {
 
 /** O modo Personalizar com as regras do Painel: pessoas na equipe, módulo Relatórios e carteira. */
 export function DashboardCustomizer({ layout, page, card, shown, people, reportsOn, onExit }: DashboardCustomizerProps) {
-  const [galleryUsed, setGalleryUsed] = useState(false);
+  const [accountNeeded, setAccountNeeded] = useState(false);
   const { can, role } = usePermissions(card.organizationId);
-  const { facts, scoped } = useAccountFacts(card.organizationId, galleryUsed, people);
-  // As consultas de Relatórios recusam quem não vê relatórios e quem só vê a própria carteira.
-  const readsReports = reportsOn && can("reports", "view") && !(scoped && !seesWholeOrgRole(role));
+  const { facts, scoped } = useAllAccountFacts(card.organizationId, accountNeeded, people);
+  // Os escondidos também: mostrar de novo um cartão que a página não desenha não adiantaria.
+  const { items, orgItems, orgTemplateItems } = page;
+  const saved = useMemo(() => [items, orgItems, orgTemplateItems].flatMap((list) => list ?? []).map(({ widgetId }) => ({ widgetId })), [items, orgItems, orgTemplateItems]);
+  const savedFacts = useAccountFacts(card.organizationId, saved);
+  // As consultas de Relatórios recusam quem não vê relatórios e quem só vê a própria carteira. No padrão de quem
+  // atende vale o que ELE pode ler: com a Carteira por responsável ligada, nada disso, seja quem for que edita.
+  const readsReports = (canSeeTeam: boolean, forAccount: boolean) =>
+    reportsOn && (forAccount && !canSeeTeam ? !scoped : can("reports", "view") && !(scoped && !seesWholeOrgRole(role)));
 
-  const applies = (item: LayoutItem, canSeeTeam: boolean) => shownItems([{ ...item, hidden: false }], { canSeeTeam, people, reportsOn }).length > 0;
+  // A regra da página: o cartão que a conta não atende fica fora da edição, e no rascunho, que o devolve ao salvar.
+  const applies = (item: LayoutItem, canSeeTeam: boolean) =>
+    shownItems([{ ...item, hidden: false }], facts ?? { ...savedFacts, members: people }, { canSeeTeam, has: (id) => reportsOn || !needsReportsModule(id) }).length > 0;
   const savable = layout.canSaveOrgDefaultByRole;
   const targets: CustomizeTarget[] = ["mine", ...(savable?.gestor ? (["gestor"] as const) : []), ...(savable?.atendente ? (["atendente"] as const) : [])];
 
@@ -71,17 +80,16 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
       applies={applies}
       offers={
         facts &&
-        ((id: WidgetId, canSeeTeam: boolean) =>
+        ((id: WidgetId, canSeeTeam: boolean, forAccount: boolean) =>
           getCardComponent(id) !== null &&
           applies({ key: id, widgetId: id, size: "M" }, canSeeTeam) &&
-          meetsRequirements(id, facts) &&
-          (readsReports || !needsReportsModule(id)))
+          (readsReports(canSeeTeam, forAccount) || !needsReportsModule(id)))
       }
       captionOf={(item) => {
         const tab = layerLabel(layerOf(item.widgetId));
         return t`Aba ${tab}`;
       }}
-      onGalleryOpen={() => setGalleryUsed(true)}
+      onAccountNeeded={() => setAccountNeeded(true)}
       onExit={onExit}
     />
   );

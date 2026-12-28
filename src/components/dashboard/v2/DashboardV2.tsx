@@ -11,13 +11,15 @@ import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodChoices, periodRange, shownItems } from "@/lib/dashboardV2";
+import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, needsReportsModule, PERIOD_PARAM, periodChoices, periodRange } from "@/lib/dashboardV2";
+import { shownItems } from "@/lib/reportsScreen";
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DashboardV2View, NO_FILTERS } from "./DashboardV2View";
 import { isStarting } from "./self";
+import { useAccountFacts } from "./useAccountFacts";
 import { useDashboardLayout } from "./useDashboardLayout";
 
 /** Sob demanda: traz o `dnd-kit`, que só o modo Personalizar usa. */
@@ -27,7 +29,7 @@ export interface DashboardV2Props {
   organizationId: Id<"organizations">;
   memberId: Id<"teamMembers">;
   canSeeTeam: boolean;
-  /** Módulo Relatórios ligado: libera "Mês" para quem só vê a própria ficha. */
+  /** Módulo Relatórios ligado: libera "Mês". */
   reportsOn: boolean;
 }
 
@@ -44,6 +46,7 @@ export function DashboardV2(props: DashboardV2Props) {
 function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV2Props) {
   const account = useOrgLabels(organizationId);
   const layout = useDashboardLayout(organizationId, canSeeTeam);
+  const facts = useAccountFacts(organizationId, layout?.items);
   const { member, can } = usePermissions(organizationId);
   const { now, updatedAt, isRefreshing, refresh } = useCardData();
   const clock = useNow();
@@ -51,12 +54,16 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const layer = useSearchParamState(LAYER_PARAM_KEY, LAYER_PARAM, { preventScrollReset: true });
   const period = useSearchParamState(PERIOD_PARAM_KEY, PERIOD_PARAM, { preventScrollReset: true });
 
-  const periods = periodChoices({ canSeeTeam, reportsOn });
+  const periods = periodChoices(reportsOn);
   const periodKey = periods.includes(period.value) ? period.value : "30";
   const canConfigure = can("settings", "manage");
   const showAiActivation = useShowAiActivation(organizationId, canConfigure);
   const navigate = useNavigate();
   const [mode, setMode] = useState<"view" | "edit" | "left">("view");
+
+  // Uma falha passageira da leitura do layout não desmonta a edição em curso.
+  const [lastSaved, setLastSaved] = useState(layout?.saved ?? null);
+  if (layout?.saved && layout.saved !== lastSaved) setLastSaved(layout.saved);
 
   // As mesmas leituras dos cartões à vista (o provedor faz uma só). Com a aba "Tendências" aberta nada é
   // lido aqui: a foto não é dela.
@@ -78,20 +85,22 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   // Sem a foto (erro, ou link direto para "Tendências") os cartões de equipe aparecem: só somem com a certeza de 1 pessoa.
   const waitingPeople = canSeeTeam && snapshotInView && (people ?? known.people) === null && team.status !== "error";
   const count = people ?? known.people ?? (waitingPeople ? null : Infinity);
-  const items = shownItems(layout.items, { canSeeTeam, people: count, reportsOn }).filter(
-    (item) => getCardComponent(item.widgetId, CARD_COMPONENTS) !== null && !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
+  const has = (widgetId: string) => getCardComponent(widgetId, CARD_COMPONENTS) !== null && (reportsOn || !needsReportsModule(widgetId));
+  const items = shownItems(layout.items, { ...facts, members: count ?? 0 }, { canSeeTeam, has }).filter(
+    (item) => !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
   );
   const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
 
   const range = periodRange(periodKey, now, account.timeZone);
   const page = layout.saved?.pages[0];
 
-  if (mode === "edit" && layout.saved && page) {
+  const editing = layout.saved ?? lastSaved;
+  if (mode === "edit" && editing?.pages[0]) {
     return (
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardCustomizer
-          layout={layout.saved}
-          page={page}
+          layout={editing}
+          page={editing.pages[0]}
           card={{ organizationId, memberId, labels: account.labels, period: range, filters: NO_FILTERS }}
           shown={items}
           people={count ?? Infinity}

@@ -8,12 +8,17 @@
 import { getFunctionName, type FunctionReference } from "convex/server";
 import type { CardQueryClient } from "@/components/cards/CardDataProvider";
 import type { CentralData, LeadSplit, SplitGroup } from "@/components/reports/cards/data";
-import { daysOfRange } from "@/lib/reportPeriod";
+import { daysOfRange, previousRange } from "@/lib/reportPeriod";
 import type { FieldDef } from "@/lib/cardBuilder";
 import type { AccountFacts } from "@/lib/reportsScreen";
+import type { TeamPeriodResult } from "@/lib/teamPeriodView";
+import type { Id } from "../../convex/_generated/dataModel";
 import { resolveLabels, type ResolvedLabels } from "../../convex/lib/orgLabels";
 import { REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { LAYOUT_TEMPLATES, REPORT_PAGE_KEYS, type TemplateSegment } from "../../convex/lib/widgetCatalog";
+
+import { periodCounts } from "./dashboardFixtures";
+import { NO_PERIOD_CUT } from "./teamFixture";
 
 export const ORG = "org1";
 export const TODAY = "2026-12-27";
@@ -355,6 +360,33 @@ function series(a: FakeAccount, args: Args & { metrics?: string[] }, isPrevious:
   };
 }
 
+/** `team.getTeamPeriod`: as mesmas pessoas da divisão. */
+export function teamPeriodOf(a: FakeAccount, args: Args): TeamPeriodResult {
+  const since = a.measured ? (a.measuredSince ?? null) : null;
+  const side = (fromDay: string, toDay: string, less: number): TeamPeriodResult["current"] => {
+    const people = a.people.map(([name, won, lost], i) => ({ name, i, first: [2, 4, 6, 5, 3, 1, 0], reply: [9, 20, 24, 12 - i, 6, 1, 0], won: Math.max(0, won - less), lost }));
+    const add = (pick: (x: (typeof people)[number]) => number[]) => REPLY_TIME_BUCKETS.map((_, i) => people.reduce((n, x) => n + pick(x)[i], 0));
+    return {
+      fromDay,
+      toDay,
+      approx: { assignments: false, metrics: false },
+      truncated: NO_PERIOD_CUT,
+      rows: people.map((x) => ({ key: `m${x.i}` as Id<"teamMembers">, kind: "person", memberId: `m${x.i}` as Id<"teamMembers">, name: x.name, role: "agent", ...periodCounts(x) })),
+      totals: periodCounts({ first: add((x) => x.first), reply: add((x) => x.reply), won: people.reduce((n, x) => n + x.won, 0), lost: 0 }),
+      median: { received: 21, messages: 180, won: 4, firstReplyMs: (8 + less) * 60_000, replyBucket: "lt15m" },
+    };
+  };
+  const [fromDay, toDay] = [String(args.fromDay), String(args.toDay)];
+  const before = previousRange({ from: fromDay, to: toDay });
+  return {
+    access: "team",
+    now: NOW,
+    current: side(fromDay, toDay, 0),
+    previous: args.compare ? { ...side(before.from, before.to, 1), asOf: NOW, wholeDays: true } : null,
+    measuredSince: { assignments: since, metrics: since },
+  };
+}
+
 /** O que cada consulta responde. Troque uma resposta (ou lance) por nome em `over`. */
 export function answers(a: FakeAccount, over: Record<string, (args: Args) => unknown> = {}): (name: string, args: Args) => unknown {
   // O período de agora é o que termina hoje (ou, no contador em UTC, no dia seguinte).
@@ -376,6 +408,7 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
       const before = { ...side(a.previousLeads, a.previousOutcome), truncated: a.truncated || a.previousTruncated, asOf: NOW };
       return { current: side(a.leads, a.outcome), previous: args.compare ? before : null };
     },
+    "team:getTeamPeriod": (args) => teamPeriodOf(a, args),
     "centralAnalytics:getCentralDashboard": (args) => central(a, args, isPrevious(args.toDate)),
     "metrics:getSeries": (args) => series(a, args as Args & { metrics?: string[] }, isPrevious(args.toDay)),
     "dashboard:getPipelineOverview": () => [

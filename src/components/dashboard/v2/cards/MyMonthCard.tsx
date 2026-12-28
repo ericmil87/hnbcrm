@@ -7,9 +7,11 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
-import { isMonthToDate, measurementOf, MIN_TIME_CASES, periodDays, periodChoiceOf, type Measurement } from "@/lib/dashboardV2";
+import { useReportsPage } from "@/components/reports/reportsContext";
+import { isMonthToDate } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
-import { memberSheetPath } from "@/lib/teamLinks";
+import { periodDays } from "@/lib/reportPeriod";
+import { periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, periodCut, statusOf, type MemberPeriod, type MyComparison } from "../data";
@@ -18,12 +20,21 @@ import { REPLY_BUCKET_LABELS } from "../replyBuckets";
 
 export function MyMonthCard({ organizationId, memberId, period, labels }: CardProps) {
   const { now } = useCardData();
+  const { personHref } = useReportsPage();
   const range = { organizationId, fromDay: period.from, toDay: period.to, now };
   const result = useCardQuery(api.team.getMemberPeriod, memberId ? { ...range, memberId, compare: true } : "skip");
   // Extra: sem a mediana (erro, pouca gente) a pessoa se compara só com ela mesma.
   const comparison = useCardQuery(api.team.getMyComparison, range);
   return (
-    <MyMonthView status={statusOf(result)} data={result.data} comparison={comparison.data} period={period} labels={labels} onRetry={result.retry} />
+    <MyMonthView
+      status={statusOf(result)}
+      data={result.data}
+      comparison={comparison.data}
+      period={period}
+      labels={labels}
+      sheetHref={memberId && personHref(memberId, result.data?.now)}
+      onRetry={result.retry}
+    />
   );
 }
 
@@ -33,16 +44,21 @@ export interface MyMonthViewProps {
   comparison?: MyComparison;
   period: CardPeriodRange;
   labels: ResolvedLabels;
+  /** A ficha da pessoa, no mesmo período. */
+  sheetHref?: string;
   onRetry?: () => void;
 }
 
-type Counts = MemberPeriod["current"]["member"];
+function firstReplyText(c: PeriodCounts): string | null {
+  const ms = shownMedianMs(c.firstReply);
+  return ms === null ? null : formatWait(ms);
+}
+function replyText(c: PeriodCounts): string | null {
+  const key = shownReplyBucket(c.reply);
+  return key === null ? null : REPLY_BUCKET_LABELS[key];
+}
 
-const firstReplyText = (c: Counts) =>
-  c.firstReply.count >= MIN_TIME_CASES && c.firstReply.medianMs !== null ? formatWait(c.firstReply.medianMs) : null;
-const replyText = (c: Counts) => (c.reply.count >= MIN_TIME_CASES && c.reply.medianBucket ? REPLY_BUCKET_LABELS[c.reply.medianBucket] : null);
-
-export function MyMonthView({ status, data, comparison, period, labels, onRetry }: MyMonthViewProps) {
+export function MyMonthView({ status, data, comparison, period, labels, sheetHref, onRetry }: MyMonthViewProps) {
   const { title, definition } = cardCopy("my_month", labels);
   const contact = labels.contact.one;
   const contacts = labels.contact.many;
@@ -51,68 +67,59 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
   const current = data?.current.member;
   const previous = data?.previous;
   const median = comparison?.enough && !comparison.truncated ? comparison.median : null;
-  const from = previous?.fromDay ?? period.from;
-  const assignments = data ? measurementOf(data.measuredSince.assignments, from) : null;
-  const metrics = data ? measurementOf(data.measuredSince.metrics, from) : null;
+  const read = data && periodComparison(data);
   const empty =
     current !== undefined &&
     current.received + current.won + current.lost + current.reply.count + current.messages.app + current.messages.device === 0 &&
     (previous?.member.received ?? 0) + (previous?.member.won ?? 0) + (previous?.member.reply.count ?? 0) === 0;
   const notice = data && periodCut(data.current.truncated, labels, ["assignments", "metrics", "people"]);
 
-  const tile = (
-    label: string,
-    source: { measured: Measurement | null; cut: boolean | undefined },
-    value: string | null,
-    before: string | null | undefined,
-    team: string | null,
-    isTime = false,
-  ): TileProps => ({
-    label,
-    value: source.measured?.kind === "never" ? null : value,
-    fallback: source.measured?.kind === "never" ? t`ainda não medido nesta conta` : isTime ? t`O tempo aparece a partir de 5 respostas.` : undefined,
-    since: source.measured?.kind === "since" ? source.measured.day : undefined,
-    before: source.measured?.kind === "full" && !source.cut ? (before ?? null) : null,
-    team,
-  });
-  const fromAssignments = { measured: assignments, cut: previous?.truncated.assignments };
-  const fromMetrics = { measured: metrics, cut: previous?.truncated.metrics };
-  const before = previous?.member;
-  const tiles: TileProps[] = current
-    ? [
-        tile(
-          phraseByGender(labels.contact, { m: t`Para atender um ${contact}`, f: t`Para atender uma ${contact}` }),
-          fromAssignments,
-          firstReplyText(current),
-          before && firstReplyText(before),
-          median && median.firstReplyMs !== null ? formatWait(median.firstReplyMs) : null,
-          true,
-        ),
-        tile(
-          t`Para responder uma mensagem`,
-          fromMetrics,
-          replyText(current),
-          before && replyText(before),
-          median?.replyBucket ? REPLY_BUCKET_LABELS[median.replyBucket] : null,
-          true,
-        ),
-        tile(
-          capitalizeLabel(phraseByGender(labels.contact, { m: t`${contacts} recebidos`, f: t`${contacts} recebidas` })),
-          fromAssignments,
-          formatCount(current.received),
-          before && formatCount(before.received),
-          median ? formatCount(median.received) : null,
-        ),
-        tile(
-          capitalizeLabel(labels.deal.many),
-          fromMetrics,
-          formatCount(current.won),
-          before && formatCount(before.won),
-          median ? formatCount(median.won) : null,
-        ),
-      ]
-    : [];
-  const wholeDays = previous?.wholeDays === true && metrics?.kind === "full";
+  const tile = (source: PeriodSource, label: string, text: (c: PeriodCounts) => string | null, team: string | null, isTime = false): TileProps[] => {
+    if (!read || !current) return [];
+    const { measured, since } = read.source[source];
+    const old = read.before[source];
+    const value = measured ? text(current) : null;
+    return [
+      {
+        label,
+        value,
+        fallback: !measured
+          ? since === null
+            ? t`ainda não medido nesta conta`
+            : t`Ainda não havia medição neste período.`
+          : isTime
+            ? t`O tempo aparece a partir de 5 respostas.`
+            : undefined,
+        since: since ?? undefined,
+        before: old && value !== null ? text(old) : null,
+        team,
+      },
+    ];
+  };
+  const counters = [
+    ...tile("metrics", t`Para responder uma mensagem`, replyText, median?.replyBucket ? REPLY_BUCKET_LABELS[median.replyBucket] : null, true),
+    ...tile("metrics", capitalizeLabel(labels.deal.many), (c) => formatCount(c.won), median ? formatCount(median.won) : null),
+  ];
+  const [messages, deals] = counters;
+  const tiles = [
+    ...tile(
+      "replies",
+      phraseByGender(labels.contact, { m: t`Para atender um ${contact}`, f: t`Para atender uma ${contact}` }),
+      firstReplyText,
+      median && median.firstReplyMs !== null ? formatWait(median.firstReplyMs) : null,
+      true,
+    ),
+    messages,
+    ...tile(
+      "assignments",
+      capitalizeLabel(phraseByGender(labels.contact, { m: t`${contacts} recebidos`, f: t`${contacts} recebidas` })),
+      (c) => formatCount(c.received),
+      median ? formatCount(median.received) : null,
+    ),
+    deals,
+  ].filter((x) => x !== undefined);
+  // Só há o que avisar quando um contador do período anterior está à vista.
+  const wholeDays = read?.wholeDays === true && counters.some((x) => x.before !== null);
 
   return (
     <CardFrame
@@ -142,9 +149,11 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
             </p>
           )}
           {comparison?.truncated && <NoComparison />}
-          <Link to={memberSheetPath(current.key, { now: data?.now, period: periodChoiceOf(period) })} className={buttonClassName("secondary", "md", "min-h-11")}>
-            <Trans>Ver minha ficha completa</Trans>
-          </Link>
+          {sheetHref && (
+            <Link to={sheetHref} className={buttonClassName("secondary", "md", "min-h-11")}>
+              <Trans>Ver minha ficha completa</Trans>
+            </Link>
+          )}
         </div>
       )}
     </CardFrame>

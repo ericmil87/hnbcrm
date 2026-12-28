@@ -382,7 +382,8 @@ export function DailyMovementCard(props: CardProps) {
       block={leads.block}
       empty={(leads.current?.count ?? 0) + (sales.current?.count ?? 0) === 0}
       truncated={leads.truncated || sales.truncated}
-      previousCut={leads.previousCut || sales.previousCut}
+      // Só os leads têm a média do anterior; das vendas o cartão não compara nada.
+      previousCut={leads.previousCut}
       {...sourceProps(leads, props)}
       rows={[
         [t`Dia`, leadsTitle, salesTitle],

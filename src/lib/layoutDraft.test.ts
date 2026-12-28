@@ -4,7 +4,9 @@ import { MAX_CARDS_PER_PAGE, TEMPLATE_ROLES, REPORT_PAGE_KEYS, WIDGET_CATALOG, w
 import {
   addCard,
   applyTemplate,
+  copyLayout,
   galleryGroups,
+  keepIrreplaceable,
   moveStep,
   moveTo,
   pageFull,
@@ -13,6 +15,7 @@ import {
   setSize,
   templateChoices,
   templateHighlights,
+  templateInUse,
   type LayoutItem,
 } from "./layoutDraft";
 
@@ -103,6 +106,50 @@ describe("modelos", () => {
     expect(templateChoices({ surface: "painel", role: "gestor" })).toEqual([]);
     expect(templateHighlights(overview[1], overview)).toContain("attendance");
     expect(templateHighlights(overview[1], overview)).not.toContain("new_leads");
+  });
+});
+
+describe("modelos para quem olha", () => {
+  const overview = { surface: "relatorios", role: "atendente" } as const;
+
+  it("sem os cartões de equipe, ramos iguais viram um, com o nome do ramo da conta", () => {
+    const names = (own: "imobiliaria" | "servicos") => templateChoices(overview, { own }).map((c) => c.segment);
+    expect(names("servicos")).toContain("servicos");
+    expect(names("servicos")).not.toContain("imobiliaria");
+    expect(names("imobiliaria")).toContain("imobiliaria");
+    expect(names("imobiliaria")).not.toContain("servicos");
+    const draft = templateItems({ ...overview, industry: "servicos" });
+    expect(templateInUse(templateChoices(overview, { own: "servicos" }), draft, () => true)).toBe("servicos");
+  });
+
+  it("não descreve o modelo por cartão que não se aplica, nem dois com a mesma linha", () => {
+    const applies = (i: LayoutItem) => i.widgetId !== "attendance";
+    const choices = templateChoices({ surface: "relatorios", role: "gestor" }, { own: "clinica", applies });
+    expect(choices.map((c) => c.segment)).not.toContain("imobiliaria");
+    const lines = choices.map((c) => templateHighlights(c, choices).join());
+    expect(lines.join()).not.toContain("attendance");
+    expect(new Set(lines).size).toBe(choices.length);
+    const all = templateChoices({ surface: "relatorios", role: "gestor" });
+    expect(new Set(all.map((c) => templateHighlights(c, all).slice(0, 4).join())).size).toBe(all.length);
+  });
+});
+
+describe("substituir uma página salva", () => {
+  const future = card("from_the_future", { size: "M" });
+
+  it("devolve escondido só o que se perderia de vez", () => {
+    expect(keepIrreplaceable([card("sales")], [card("new_leads"), custom, future])).toEqual([card("sales"), { ...custom, hidden: true }, { ...future, hidden: true }]);
+    expect(keepIrreplaceable([custom, future], [custom, future])).toEqual([custom, future]);
+  });
+
+  it("copiar a minha página não perde o criado do padrão e é aceito pelo servidor", () => {
+    const mine = { ...custom, config: { ...custom.config!, title: "O meu" } };
+    const saved = [custom, future];
+    const next = copyLayout([mine, card("sales"), card("so_na_minha")], saved);
+    expect(keys(next)).toEqual(["c1~2", "sales", "c1", "from_the_future"]);
+    expect(next[2].config?.title).toBe("Vendas por dia");
+    expect(valid(next, saved).ok).toBe(true);
+    expect(copyLayout([custom], saved)).toEqual([custom, { ...future, hidden: true }]);
   });
 });
 

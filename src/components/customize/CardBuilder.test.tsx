@@ -178,7 +178,7 @@ describe("criar cartão em 3 passos", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?pagina=p2"));
     expect(await screen.findByText("Resumo do mês")).toBeInTheDocument();
     expect(writes).toEqual([]);
-    await waitFor(() => expect(button("Salvar")).toBeEnabled());
+    await waitFor(() => expect(button("Salvar")).not.toHaveAttribute("aria-disabled"));
     click("Salvar");
     await waitFor(() => expect(writes[0]?.args).toMatchObject({ pageKey: "p2", expectedUpdatedAt: 4, items: [{ widgetId: "custom_card" }] }));
   });
@@ -251,6 +251,58 @@ describe("cartão criado que já existe", () => {
     const ask = await screen.findByRole("dialog", { name: "Descartar as mudanças desta página?" });
     fireEvent.click(within(ask).getByRole("button", { name: "Continuar editando" }));
     expect(router.state.location.pathname).toBe("/app/central");
+  });
+});
+
+describe("cartão criado no padrão da equipe", () => {
+  const theirs = { ...saved, key: "c9", config: { ...saved.config, title: "Do padrão" } };
+  const future = { key: "z", widgetId: "from_the_future", size: "M" };
+  const page = own({ kind: "org", source: "member", title: "Equipe toda", items: [saved], orgItems: [theirs, future], orgUpdatedAt: 3 });
+  const toTeam = async () => {
+    const view = open({ manages: true, pages: [page] });
+    fireEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    fireEvent.click(await screen.findByRole("radio", { name: "Padrão da equipe" }));
+    return view;
+  };
+  const saveDefault = async () => {
+    click("Salvar");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Salvar como padrão da equipe?" })).getByRole("button", { name: "Salvar padrão" }));
+  };
+
+  it("entra no rascunho do padrão, com o que já estava nele", async () => {
+    const { writes } = await toTeam();
+    fireEvent.click(screen.getAllByRole("button", { name: "Adicionar cartão" })[0]);
+    click("Não achou? Crie um cartão");
+    click(/^Vendas\s*O que fechou/);
+    click("Só o total");
+    click("Adicionar à página");
+    expect(screen.getByRole("radio", { name: "Padrão da equipe", checked: true })).toBeInTheDocument();
+    await saveDefault();
+    await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveOrgDefault", args: { expectedUpdatedAt: 3 } }));
+    expect(writes[0].args.items).toEqual([theirs, future, expect.objectContaining({ key: expect.stringMatching(/^c_/), widgetId: "custom_card" })]);
+  });
+
+  it("o excluído não volta escondido ao salvar", async () => {
+    const { writes } = await toTeam();
+    click("Excluir Do padrão");
+    await saveDefault();
+    await waitFor(() => expect(writes[0]?.args.items).toEqual([future]));
+  });
+
+  it("excluir e depois copiar da minha página guarda de novo o do padrão", async () => {
+    const { writes } = await toTeam();
+    click("Excluir Do padrão");
+    click("Copiar da minha página");
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Descartar as mudanças desta página?" })).getByRole("button", { name: "Descartar" }));
+    await saveDefault();
+    await waitFor(() => expect(writes[0]?.args.items).toEqual([saved, { ...theirs, hidden: true }, { ...future, hidden: true }]));
+  });
+
+  it("página da conta aberta já no padrão parte dos cartões do padrão", async () => {
+    open({ manages: true, pages: [{ ...page, source: "org", items: [theirs] }] });
+    fireEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    expect(await screen.findByRole("radio", { name: "Padrão da equipe", checked: true })).toBeInTheDocument();
+    expect(button("Salvar")).toHaveAttribute("aria-disabled", "true");
   });
 });
 
