@@ -25,7 +25,6 @@ import { wizardGate } from "@/lib/onboardingGate";
 import { ONBOARDING_ROUTE } from "@/lib/routes";
 import { toast } from "sonner";
 import { useOrgNews } from "@/hooks/useOrgNews";
-import { useOrgSwitch } from "@/hooks/useOrgSwitch";
 import { useUiTheme } from "@/hooks/useUiTheme";
 import { useUiLocaleSync } from "@/hooks/useUiLocale";
 import { clearStoredTheme } from "@/lib/themeDom";
@@ -170,8 +169,27 @@ function AuthLayoutContent() {
   // Orgs que a própria pessoa criou nesta sessão não disparam "você foi adicionado".
   const createdOrgIdsRef = useRef<Set<string>>(new Set());
 
-  // A org só troca quando a navegação passa: tela com mudança por salvar pergunta antes.
-  const selectOrg = useOrgSwitch(activeOrgId, setSelectedOrgId);
+  /**
+   * Troca de org escolhida pela pessoa. Saindo de uma org ativa, descarta os
+   * deep-links de entidade da URL (senão a conversa/tarefa da org anterior
+   * seguiria aberta dentro da nova). Da tela de boas-vindas o link é mantido —
+   * pode ser justamente o link do e-mail para aquela org.
+   */
+  // Troca MANUAL vence o deep-link: guarda a URL de antes da troca para os
+  // efeitos de deep-link ignorarem o param antigo até a limpeza da URL
+  // aplicar. Sem isso, no mesmo tick do `selectOrg` o efeito via o POP + o
+  // `?lead=` da org anterior e trocava de volta para ela.
+  const manualSwitchSearchRef = useRef<string | null>(null);
+  const selectOrg = useCallback(
+    (orgId: Id<"organizations">, opts?: { keepUrl?: boolean }) => {
+      if (activeOrgId && orgId !== activeOrgId && !opts?.keepUrl) {
+        manualSwitchSearchRef.current = location.search;
+        navigate(pathAfterOrgSwitch(location.pathname, location.search), { replace: true });
+      }
+      setSelectedOrgId(orgId);
+    },
+    [activeOrgId, location.pathname, location.search, navigate, setSelectedOrgId]
+  );
 
   useEffect(() => {
     if (organizations === undefined) return;
@@ -250,7 +268,11 @@ function AuthLayoutContent() {
   // vira "não encontrado").
   const navigationType = useNavigationType();
   const [entityOrgs, setEntityOrgs] = useState<Readonly<Record<string, string | null>>>({});
-  const deepLink = entityDeepLink(location.search);
+  if (manualSwitchSearchRef.current !== null && manualSwitchSearchRef.current !== location.search) {
+    manualSwitchSearchRef.current = null; // a URL já foi limpa
+  }
+  const staleAfterManualSwitch = manualSwitchSearchRef.current === location.search;
+  const deepLink = staleAfterManualSwitch ? null : entityDeepLink(location.search);
   const deepLinkKey = deepLink ? `${deepLink.kind}:${deepLink.id}` : null;
   const knownEntityOrg = deepLinkKey ? entityOrgs[deepLinkKey] : undefined;
   const needsEntityResolve =
