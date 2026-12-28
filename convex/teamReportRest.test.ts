@@ -10,7 +10,18 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
 import { memberPeriodReturns, teamPeriodReturns } from "./lib/teamPeriodReturns";
-import { teamSnapshotReturns } from "./team";
+import { MODULE_DISABLED_PREFIX } from "./lib/orgModules";
+import { DEFAULT_PERMISSIONS } from "./lib/permissions";
+import { compactTeamReport, matchMembersByName, TEAM_REPORT_MAX_ROWS, TEAM_REPORT_SCOPE_NOTE } from "./lib/teamCopilotTool";
+import { PERIOD_INVALID, PERIOD_REVERSED, PERIOD_TOO_LONG } from "./lib/teamPeriod";
+import {
+  TEAM_DISABLED,
+  TEAM_FORBIDDEN,
+  TEAM_MEMBER_IS_AI,
+  TEAM_MEMBER_NOT_FOUND,
+  teamReportErrorStatus,
+  teamSnapshotReturns,
+} from "./team";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 type T = TestConvex<typeof schema>;
@@ -129,7 +140,7 @@ describe("GET /api/v1/reports/team", () => {
   test("atendente: só o próprio dado", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
-    for (const query of ["", PERIOD, `?memberId=${s.eva.memberId}`, `?memberId=${s.fora.memberId}`, "?memberId=xyz", `${PERIOD}&memberId=${s.eva.memberId}`]) {
+    for (const query of ["", PERIOD, `?memberId=${s.robo.memberId}`, `?memberId=${s.eva.memberId}`, `?memberId=${s.fora.memberId}`, "?memberId=xyz", `${PERIOD}&memberId=${s.eva.memberId}`]) {
       const res = await get(t, s.davi.key, query);
       expect(res.status, query).toBe(403);
       expect(res.body.error, query).toMatch(/Só a gestão|sua própria ficha/);
@@ -147,6 +158,43 @@ describe("GET /api/v1/reports/team", () => {
     const junk = await get(t, s.ana.key, "?memberId=xyz");
     expect(other.status).toBe(404);
     expect(junk).toEqual(other);
+    for (const query of ["", PERIOD]) {
+      const ai = await get(t, s.ana.key, `${query}${query ? "&" : "?"}memberId=${s.robo.memberId}`);
+      expect(ai.status, query).toBe(404);
+      expect(ai.body.error).toContain("não para a IA");
+    }
+  });
+
+  test("status da recusa sai das constantes de onde a mensagem nasce", () => {
+    for (const [message, status] of [
+      [TEAM_MEMBER_IS_AI, 404], [TEAM_MEMBER_NOT_FOUND, 404], [TEAM_DISABLED, 403], [TEAM_FORBIDDEN, 403],
+      [`${MODULE_DISABLED_PREFIX}: Relatórios`, 403], [PERIOD_INVALID, 400], [PERIOD_REVERSED, 400], [PERIOD_TOO_LONG, 400], ["boom", 500],
+    ] as const) {
+      expect(teamReportErrorStatus(`Uncaught ConvexError: ${message}`), message).toBe(status);
+    }
+  });
+
+  test("motivo de perda escrito à mão: por extenso só com leitura de leads", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Lead perdido", boardId: s.boardId, stageId: s.stageId, value: 0, currency: "BRL",
+        priority: "medium", temperature: "warm", tags: [], customFields: {}, conversationStatus: "closed", assignedTo: s.davi.memberId,
+        closedType: "lost", closedAt: NOW - HOUR, closedReason: "achou caro", stageEnteredAt: NOW - HOUR, lastActivityAt: NOW - HOUR,
+        createdAt: NOW - HOUR, updatedAt: NOW - HOUR,
+      });
+    });
+    const query = `${PERIOD}&memberId=${s.davi.memberId}`;
+    expect((await get(t, s.ana.key, query)).body.current.loss).toMatchObject({ reasons: [{ text: "achou caro", count: 1 }], others: 0 });
+    await t.run(async (ctx) => {
+      const member = (await ctx.db.get(s.ana.memberId))!;
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.teamMemberId === member._id)!;
+      await ctx.db.patch(key._id, { permissions: { ...DEFAULT_PERMISSIONS.admin, leads: "none" } });
+    });
+    const cut = await get(t, s.ana.key, query);
+    expect(cut.body.current.loss).toMatchObject({ reasons: [], others: 1 });
+    expect(JSON.stringify(cut.body)).not.toContain("achou caro");
   });
 
   test("IA: só com reports:full", async () => {
@@ -226,7 +274,76 @@ describe("Copiloto: getTeamReport", () => {
     expect((await run(t, s, s.davi, { memberName: "Eva" })).error).toContain("própria ficha");
 
     vi.stubEnv("REPORTS_V2", "");
-    expect((await run(t, s, s.ana, {})).error).toContain("não estão ligados");
+    // Com a env desligada nem o nome é procurado.
+    expect((await run(t, s, s.ana, { memberName: "Ninguém" })).error).toContain("não estão ligados");
+  });
+
+  test("datas sem view viram período; view=now com datas é erro", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const res = await run(t, s, s.ana, { from: "2026-12-09", to: "2026-12-15" });
+    expect(res.report.current).toMatchObject({ fromDay: "2026-12-09", toDay: "2026-12-15" });
+    expect((await run(t, s, s.ana, { from: "2026-12-09" })).error).toContain("Período inválido");
+    expect((await run(t, s, s.ana, { view: "now", to: "2026-12-15" })).error).toContain("view=period");
+  });
+
+  test("aviso de quem é restrito fala dos próprios números e da mediana da equipe", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { memberScope: true } } });
+    });
+    expect((await run(t, s, s.davi, {})).escopo).toBe(TEAM_REPORT_SCOPE_NOTE);
+    expect(await run(t, s, s.ana, {})).not.toHaveProperty("escopo");
+  });
+
+  test("nome: acento, caixa, palavras inteiras, empate e quem saiu", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const add = (name: string, extra: Partial<Doc<"teamMembers">> = {}) =>
+      t.run((ctx) =>
+        ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name, role: "agent", type: "human", status: "active", createdAt: 0, updatedAt: 0, ...extra,
+        }),
+      );
+    const joao = await add("João");
+    await add("Mariana Souza");
+    await add("Bruno Lima");
+    await add("Bruno Reis", { status: "inactive" });
+    await add("Carla Dias");
+    await add("Carla Melo", { role: "manager" });
+    await add("Otávio", { removedAt: 1 });
+    const name = async (memberName: string, extra: object = {}) => {
+      const res = await run(t, s, s.ana, { memberName, ...extra });
+      return res.error ?? res.report.member.name;
+    };
+    expect(await name("JOAO silva")).toBe("João");
+    expect(await name("mari")).toBe("Mariana Souza");
+    expect(await name("Ana")).toBe("Ana"); // nunca a Mariana
+    expect(await name("bruno")).toBe("Bruno Lima");
+    expect(await name("Carla")).toContain("Carla Dias (atendente, ativo); Carla Melo (gestor, ativo)");
+    expect(await name("Otavio")).toContain("não encontrada");
+    expect(await name("Otavio", { includeRemoved: true })).toBe("Otávio");
+
+    // Quem só vê o próprio dado: nome igual ou palavras inteiras.
+    const own = async (memberName: string) => (await run(t, s, { memberId: joao }, { memberName })).error ?? "ok";
+    expect(await own("joao")).toBe("ok");
+    expect(await own("João Silva")).toBe("ok");
+    expect(await own("Jo")).toContain("própria ficha");
+    expect(matchMembersByName([{ name: "Mariana", status: "active" as const }], "Ana", { prefixes: false })).toEqual([]);
+  });
+
+  test("equipe grande: 30 linhas na ordem da tela, sem faixas por pessoa, com o total", () => {
+    const reply = { count: 1, buckets: [1, 0, 0, 0, 0, 0, 0] };
+    const rows = Array.from({ length: 40 }, (_, i) => ({ kind: "person", name: `P${i}`, received: i, reply }));
+    rows.push({ kind: "none", name: "sem", received: 999, reply });
+    const out = compactTeamReport({ current: { rows }, totals: { reply } }, NOW) as any;
+    expect(out.current.rows).toHaveLength(TEAM_REPORT_MAX_ROWS);
+    expect(out.current.rows[0]).toEqual({ kind: "person", name: "P39", received: 39, reply: { count: 1 } });
+    expect(out.current.rowsTotal).toBe(41);
+    expect(out.current.rowsNote).toContain("30 de 41");
+    expect(out.totals.reply.buckets).toHaveLength(7);
   });
 
   test.each([["on", true], ["", false]])("oferta ao modelo com REPORTS_V2=%j", async (flag, offered) => {

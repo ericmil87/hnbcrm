@@ -74,7 +74,7 @@ export function registerPipelineTools(
 
   server.tool(
     "crm_get_team_report",
-    "Team numbers as on the app's Team screens: open leads, stalled, waiting replies, overdue tasks (view=now), or received leads, reply times, won and lost in a period (view=period, up to 92 days). Use memberId for one person. Managers see the whole team; anyone else only their own numbers (pass your own memberId, see crm_whoami), and an AI member key needs reports: full. Times are in milliseconds; 'Measured: false' means not measured, not zero. Returns no phone, e-mail or message content.",
+    "Team numbers as on the app's Team screens: open leads, stalled, waiting replies, overdue tasks (view=now), or received leads, reply times, won and lost in a period (view=period, up to 92 days). Use memberId for one person. Managers see the whole team; anyone else only their own numbers (pass your own memberId, see crm_whoami), and an AI member key needs reports: full. Times are in milliseconds; 'Measured: false' means not measured, not zero. Returns no phone, e-mail or message content, with one exception: a hand-written loss reason (loss.reasons[].text, up to 120 characters) comes in full to managers whose key also reads leads, and may contain whatever the team typed.",
     {
       view: z.enum(["now", "period"]).optional().describe("now (default): this moment; period: between from and to"),
       from: z.string().optional().describe("First day, YYYY-MM-DD in the organization's timezone (required with view=period)"),
@@ -96,7 +96,7 @@ export function registerPipelineTools(
           status === 403
             ? "Do not retry. If you asked for the team or for someone else, ask again with your own memberId (crm_whoami). Otherwise these numbers are not available to this key or organization (or a person's period other than the last 7 or 30 days needs the Reports module): ask a manager to check in the app."
             : status === 404
-              ? "That memberId is not a person of this organization: take it from crm_list_team."
+              ? "That memberId is not a person of this organization (AI agents have no sheet): take a human member from crm_list_team."
               : undefined;
         return errorResult(error, nextStep ? { nextStep } : undefined);
       }

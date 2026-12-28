@@ -37,16 +37,20 @@ export const MAX_PERIOD_DAYS = 92;
 /** Janelas da ficha livres em qualquer plano, terminando hoje. */
 export const FREE_WINDOW_DAYS: readonly number[] = [7, 30];
 
+export const PERIOD_INVALID = "Período inválido (use AAAA-MM-DD).";
+export const PERIOD_REVERSED = "Início do período depois do fim.";
+export const PERIOD_TOO_LONG = `Período máximo de ${MAX_PERIOD_DAYS} dias.`;
+
 /** Dias locais da conta (inclusive) e os instantes `[start, end)` deles. */
 export type PeriodRange = { fromDay: string; toDay: string; days: number; start: number; end: number };
 
 export function resolvePeriod(fromDay: string, toDay: string, timeZone: string): PeriodRange {
   if (!isValidLocalDate(fromDay) || !isValidLocalDate(toDay) || fromDay < "2000" || toDay >= "2200") {
-    throw new ConvexError("Período inválido (use AAAA-MM-DD).");
+    throw new ConvexError(PERIOD_INVALID);
   }
-  if (fromDay > toDay) throw new ConvexError("Início do período depois do fim.");
+  if (fromDay > toDay) throw new ConvexError(PERIOD_REVERSED);
   const days = diffLocalDays(fromDay, toDay) + 1;
-  if (days > MAX_PERIOD_DAYS) throw new ConvexError(`Período máximo de ${MAX_PERIOD_DAYS} dias.`);
+  if (days > MAX_PERIOD_DAYS) throw new ConvexError(PERIOD_TOO_LONG);
   return { fromDay, toDay, days, start: atLocalMinutes(fromDay, 0, timeZone), end: atLocalMinutes(toDay, 1440, timeZone) };
 }
 

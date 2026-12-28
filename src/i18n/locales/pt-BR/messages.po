@@ -12292,6 +12292,10 @@ msgid "consultando o guia do atendente"
 msgstr "consultando o guia do atendente"
 
 #: src/hooks/useCopilotStream.ts
+msgid "consultando os números da equipe"
+msgstr "consultando os números da equipe"
+
+#: src/hooks/useCopilotStream.ts
 msgid "consultando pipelines"
 msgstr "consultando pipelines"
 
@@ -31684,8 +31688,8 @@ msgid "Números conectados"
 msgstr "Números conectados"
 
 #: src/pages/DevelopersPage.tsx
-msgid "Números da equipe, agora ou num período, com o mesmo acesso das telas"
-msgstr "Números da equipe, agora ou num período, com o mesmo acesso das telas"
+msgid "Números da equipe, agora ou num período, com o mesmo acesso das telas. Chega na próxima versão publicada do pacote"
+msgstr "Números da equipe, agora ou num período, com o mesmo acesso das telas. Chega na próxima versão publicada do pacote"
 
 #: src/components/teamReport/csvRows.ts
 msgid "Números de"
