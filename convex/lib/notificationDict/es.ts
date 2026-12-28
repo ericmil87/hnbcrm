@@ -251,6 +251,10 @@ export const es: NotificationDictionary = {
   appointment_pending_approval: {
     expiredBody: "El espacio se liberó en la Agenda. Revisa la cola de pendientes: rechaza la solicitud o vuelve a reservar el horario para el cliente.",
     expiredOwnTitle: "Tus solicitudes de horario vencieron sin respuesta",
+    receiptTitle: (firstName) => (firstName ? `${firstName} envió un comprobante para revisar` : "Llegó un comprobante para revisar"),
+    receiptBody: (label) => `${label ? `${label}. ` : ""}El lugar no se liberará por el plazo. Revisa el archivo en la conversación y aprueba o rechaza la solicitud.`,
+    receiptLateTitle: (firstName) => (firstName ? `${firstName} envió el comprobante después del plazo` : "El comprobante llegó después del plazo"),
+    receiptLateBody: (label) => `${label ? `${label}. ` : ""}El lugar ya se había liberado. Responde al cliente y vuelve a reservar el horario.`,
     expiredOne: "1 solicitud de horario venció sin respuesta",
     expiredMany: (n) => `${n} solicitudes de horario vencieron sin respuesta`,
     dailyCapTitle: (n) => `La IA alcanzó el tope de ${n} ${n === 1 ? "reserva" : "reservas"} de hoy`,

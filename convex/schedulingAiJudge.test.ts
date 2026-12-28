@@ -340,7 +340,7 @@ describe("D3: juiz de afirmação (segunda camada), com o LLM simulado", () => {
     const src = readFileSync(new URL("./attendant.ts", import.meta.url), "utf8");
     expect(src).toMatch(/const judgeCache = new Map<string, JudgeCallResult>\(\)/);
     expect(src).toMatch(/const key = text\.trim\(\);/);
-    expect(src).toMatch(/const violation = judgeViolation\(res\.verdict, state\);/);
+    expect(src).toMatch(/const violation = judgeViolation\(res\.verdict, state, text\);/);
   });
 
   test("o juiz recebe a resposta da PRÓPRIA IA delimitada (não a mensagem do cliente) e nenhum dado pessoal", async () => {

@@ -31,6 +31,7 @@ import {
   reviewSubmitLabel,
   splitSuggestions,
   SUGGESTED_COUNT,
+  serverPlacesParty,
   supportsGroup,
   timeInputValue,
   violationText,
@@ -552,7 +553,12 @@ function ReviewStep({
   }, [hasWarnings, slot?.startTime]);
   if (!slot) return null;
   const names = slot.resourceNames.length > 0 ? slot.resourceNames : slot.resourceIds.map((id) => resourceNames.get(id) ?? "");
-  const where = joinNames(names) ?? t.review.anyWhere;
+  // O horário foi escolhido para uma pessoa e entrou acompanhante: o servidor acha a sala do grupo, então não promete a sala de antes.
+  const auto = !reschedule && serverPlacesParty(state, service?.splitParty);
+  const placement = state.companions.length > 0 ? slot.partyPlacement : undefined;
+  const where = auto
+    ? t.review.partyAuto
+    : [joinNames(names) ?? t.review.anyWhere, placement === "together" ? t.review.partyTogether : placement === "split" ? t.review.partySplit : ""].filter(Boolean).join(" · ");
   const variant = service?.variants?.find((v) => v.key === state.variantKey);
   const duration = chosenDurationMin(service, state.variantKey);
   const end = slot.endTime ?? (duration ? slot.startTime + duration * 60_000 : null);

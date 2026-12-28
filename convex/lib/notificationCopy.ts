@@ -107,7 +107,7 @@ export type CopyInput =
   | { type: "plan_canceled" }
   | { type: "plan_refunded"; amountBrl?: string; duplicate?: boolean }
   | { type: "appointment_no_outcome"; count: number; capped?: boolean }
-  | { type: "appointment_pending_approval"; label?: string; /** Primeiro nome do cliente: SÓ para quem pode ver esse cliente (carteira); ausente = texto sem nome. */ firstName?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean }
+  | { type: "appointment_pending_approval"; label?: string; /** Primeiro nome do cliente: SÓ para quem pode ver esse cliente (carteira); ausente = texto sem nome. */ firstName?: string; /** Primeiro pedido do dia que virou pendente pelo teto diário da IA na org (`ai.maxAiBookingsPerOrgPerDay`). */ dailyCap?: number; /** Pedidos que venceram sem resposta (job da agenda): UM aviso por org por passada, com a contagem. */ expiredCount?: number; /** Aviso ao profissional (sem a contagem da org): pedidos DELE venceram. */ expiredOwn?: boolean; /** Sinal: chegou imagem/arquivo do cliente (no prazo ou depois de a vaga ser solta). */ receipt?: "arrived" | "late" }
   // Agenda v2: a IA marcou sozinha (`ai.book: "auto"`). `label` = horário + serviço (sem nome de cliente).
   | {
       type: "appointment_ai_booked";
@@ -593,6 +593,8 @@ export function notificationCopy(input: CopyInput, opts: CopyOptions = {}): Noti
     }
     case "appointment_pending_approval": {
       const T = L.appointment_pending_approval;
+      if (input.receipt === "late") return { title: T.receiptLateTitle(input.firstName), body: T.receiptLateBody(input.label) };
+      if (input.receipt === "arrived") return { title: T.receiptTitle(input.firstName), body: T.receiptBody(input.label) };
       if (input.expiredOwn) return { title: T.expiredOwnTitle, body: T.expiredBody };
       if (input.expiredCount !== undefined) {
         const n = Math.max(1, Math.floor(input.expiredCount));

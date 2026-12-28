@@ -9,6 +9,7 @@ import {
   DEFAULT_MAX_ADVANCE_DAYS,
   DEFAULT_MIN_NOTICE_MIN,
   APPROVAL_HOLD_HOURS_LIMITS,
+  DEPOSIT_HOLD_MIN_LIMITS,
   DEFAULT_OUTCOME_GRACE_MIN,
   DEFAULT_OUTCOME_NOTICE_HOUR,
   OUTCOME_GRACE_MIN_LIMITS,
@@ -56,6 +57,8 @@ export const DEFAULT_REMINDER_DAY_BEFORE_AT_MIN = 600; // 10:00 locais
 export const REMINDER_HOURS_BEFORE_LIMITS = { min: 2, max: 12 } as const;
 /** Hora da véspera: 08:00..20:00 (horário de silêncio fora de 08:00-21:00). */
 export const REMINDER_DAY_BEFORE_AT_LIMITS = { min: 480, max: 1200 } as const;
+
+export type ResolvedDeposit = { holdMin: number; remindMin: number | undefined; trustClientWord: boolean; from: number };
 
 export type ResolvedSchedSettings = {
   gridMinutes: number;
@@ -124,6 +127,8 @@ export type ResolvedSchedSettings = {
    * foi LIGADO (transição desligado->ligado): o prazo conta de `max(pedido, holdFrom)`, nada vence em massa ao ligar.
    */
   approval: { holdHours: number | undefined; holdFrom: number | undefined };
+  /** Prazo do sinal (pedido da IA com pessoa nova). `undefined` = desligado. Pedido criado antes de `from` nunca vence por isto. */
+  deposit: ResolvedDeposit | undefined;
   templateKey: string | undefined;
 };
 
@@ -197,6 +202,7 @@ export function resolveSchedSettings(
     },
     customerNotices: resolveCustomerNotices(doc?.customerNotices),
     approval: { holdHours: resolveHoldHours(doc?.approval?.holdHours), holdFrom: doc?.approval?.holdFrom },
+    deposit: resolveDeposit(doc?.deposit),
     templateKey: doc?.templateKey,
   };
 }
@@ -205,4 +211,17 @@ export function resolveSchedSettings(
 export function resolveHoldHours(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value) || value < APPROVAL_HOLD_HOURS_LIMITS.min) return undefined;
   return clampInt(value, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, APPROVAL_HOLD_HOURS_LIMITS.min);
+}
+
+/** Prazo do sinal efetivo; valor ausente ou fora da faixa = desligado. Lembrete que não cabe antes do prazo = sem lembrete. */
+export function resolveDeposit(doc: { holdMin?: number; remindMin?: number; trustClientWord?: boolean; from?: number } | undefined): ResolvedDeposit | undefined {
+  const holdMin = doc?.holdMin;
+  if (holdMin === undefined || !Number.isInteger(holdMin) || holdMin < DEPOSIT_HOLD_MIN_LIMITS.min || holdMin > DEPOSIT_HOLD_MIN_LIMITS.max) return undefined;
+  const remind = doc?.remindMin;
+  return {
+    holdMin,
+    remindMin: remind !== undefined && Number.isInteger(remind) && remind >= 1 && remind < holdMin ? remind : undefined,
+    trustClientWord: doc?.trustClientWord === true,
+    from: doc?.from ?? 0,
+  };
 }

@@ -5,6 +5,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { mutationErrorMessage } from "@/lib/errors";
+import { approveWarning } from "@/lib/agendaDeposit";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { appointmentSummary } from "@/lib/appointmentActions";
 import { OUTCOME_TARGETS } from "@/lib/agendaPending";
@@ -99,6 +100,10 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
     const a = data?.approvals.find((x) => x._id === appointmentId);
     return a ? appointmentSummary(a, tz) : undefined;
   };
+  const warningOf = (appointmentId: string) => {
+    const a = data?.approvals.find((x) => x._id === appointmentId);
+    return a ? approveWarning(a.status, a.deposit) : undefined;
+  };
   return (
     <SlideOver open={open} onClose={onClose} title={t.title} bodyClassName="flex-1 overflow-y-auto p-4 md:p-6">
       <PendingQueueView
@@ -120,6 +125,7 @@ export function PendingQueuePanel({ organizationId, open, onClose, data, tz, now
             title: t.approveTitle,
             description: describe(a),
             confirmLabel: t.approve,
+            warning: warningOf(a),
             perform: (extra) => run(a, () => setStatus({ organizationId, appointmentId: id(a), to: "scheduled", ...extra }), t.toast.approved, false),
           })
         }

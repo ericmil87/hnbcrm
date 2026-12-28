@@ -40,6 +40,8 @@ export type ResourceLite = {
   sortOrder: number;
   active: boolean;
   teamMemberId?: SchedId;
+  /** Só pessoas do MESMO grupo dividem este recurso (ver `rowsForParty`). */
+  sharedOnlyWithinParty?: boolean;
 };
 export type AllocationLite = {
   appointmentId: SchedId;
@@ -49,7 +51,22 @@ export type AllocationLite = {
   coreStart: number;
   coreEnd: number;
   units: number;
+  /** Grupo do agendamento (`schedAllocations.partyKey`). */
+  partyKey?: string;
 };
+/**
+ * ÚNICA regra de "sala só do mesmo grupo": num recurso `sharedOnlyWithinParty`, a linha de OUTRO grupo ocupa a capacidade inteira. Linha sem
+ * grupo (ou quem marca sem grupo) conta como outro. Sem a opção, devolve as linhas como estão. Passa por aqui toda leitura que decide vaga
+ * (`computeDayAvailability` e `readCapacityRows` da porta); idempotente.
+ */
+export function rowsForParty<T extends AllocationLite>(
+  rows: T[],
+  resource: Pick<ResourceLite, "capacity" | "sharedOnlyWithinParty">,
+  partyKey: string | undefined
+): T[] {
+  if (resource.sharedOnlyWithinParty !== true) return rows;
+  return rows.map((r) => (partyKey !== undefined && r.partyKey === partyKey ? r : { ...r, units: Math.max(r.units, resource.capacity) }));
+}
 export type ExceptionLite = {
   resourceId?: SchedId;
   resourceKind?: ResourceKind;
@@ -292,6 +309,8 @@ export function computeDayAvailability(input: {
   allocations: AllocationLite[]; // já filtradas pela janela do dia (com lookback L)
   internalEvents: Array<{ teamMemberId: SchedId; start: number; end: number }>;
   ignoreAppointmentId?: SchedId; // remarcação
+  /** Grupo de quem procura vaga: só ele divide recurso `sharedOnlyWithinParty` (`rowsForParty`). */
+  partyKey?: string;
 }): Map<SchedId, ResourceDay> {
   const { date, tz } = input;
   const bounds = dayBounds(date, tz);
@@ -310,12 +329,15 @@ export function computeDayAvailability(input: {
       }
     }
     blocks.sort((a, b) => a.start - b.start || a.end - b.end);
-    const allocations = input.allocations
-      .filter(
+    const allocations = rowsForParty(
+      input.allocations.filter(
         (a) =>
           a.resourceId === resource._id &&
           (input.ignoreAppointmentId === undefined || a.appointmentId !== input.ignoreAppointmentId)
-      )
+      ),
+      resource,
+      input.partyKey
+    )
       .sort((a, b) => a.blockStart - b.blockStart || a.blockEnd - b.blockEnd);
     out.set(resource._id, { resource, open, blocks, allocations, closed, bounds });
   }

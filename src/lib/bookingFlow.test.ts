@@ -798,6 +798,37 @@ describe("busca com acompanhantes (partySize)", () => {
   });
 });
 
+describe("grupo que pode ficar em salas diferentes (splitParty)", () => {
+  const raw = (partyPlacement: string, resourceNames: string[]) => ({ startTime: at(14), endTime: at(15), localDate: "2026-11-26", resourceIds: ["dois"], resourceNames, partyPlacement });
+  const read = (r: unknown) => normalizeOffered(r, { tz: "America/Sao_Paulo" })!;
+  const stateWith = (slot: BookingState["slot"], companions = ["Davi"]) => ({ ...base({ serviceId: "svc1" }), slot, companions });
+  const args = (state: BookingState, splitParty?: boolean) => buildBookArgs({ organizationId: "org", state, who: { contactId: "c1" }, splitParty })!;
+
+  it("o horário traz as salas de todos e leva a promessa de ficar junto", () => {
+    expect(read(raw("split", ["Dois", "Tres"])).resourceNames).toEqual(["Dois", "Tres"]);
+    expect(args(stateWith(pickedFromOffered(read(raw("split", ["Dois", "Tres"])))), true)).toMatchObject({ resourceIds: ["dois"], allowResourceFallback: false });
+    const together = args(stateWith(pickedFromOffered(read(raw("together", ["Um"])))), true);
+    expect(together.requireTogether).toBe(true);
+  });
+  it("acompanhante somado depois: não fixa a sala escolhida para uma pessoa; o que a pessoa fixou fica", () => {
+    const st = stateWith(picked());
+    expect(args(st, true)).not.toHaveProperty("resourceIds");
+    expect(args({ ...st, pinned: { person: "p1" } }, true)).toMatchObject({ resourceIds: ["p1"], allowResourceFallback: false });
+    expect(args(st, false)).toMatchObject({ resourceIds: ["room1", "pers1"] });
+    expect(args({ ...st, companions: [] }, true)).toMatchObject({ resourceIds: ["room1", "pers1"] });
+    const s0 = stateWith(pickedFromOffered(read(raw("together", ["Um"]))));
+    expect(bookingReducer(s0, { type: "addCompanion" }).slot!.partyPlacement).toBeUndefined();
+    expect(bookingReducer(s0, { type: "setCompanion", index: 0, name: "Lia" }).slot!.partyPlacement).toBe("together");
+  });
+  it("duas salas de uma pessoa já permitem grupo; sem a opção, não", () => {
+    const rooms = ["a", "b"].map((_id) => ({ _id, name: _id, kind: "room", capacity: 1 }));
+    const svc = (splitParty?: boolean): ServiceLike => ({ _id: "x", name: "S", durationMin: 60, requirements: [{ kind: "room" }], splitParty });
+    expect(supportsGroup(svc(true), rooms)).toBe(true);
+    expect(supportsGroup(svc(true), rooms.slice(0, 1))).toBe(false);
+    expect(supportsGroup(svc(), rooms)).toBe(false);
+  });
+});
+
 describe("hora pedida pela Agenda", () => {
   const tz = "America/Sao_Paulo";
   const at = (date: string, h: number, m = 0) => atLocalMinutes(date, h * 60 + m, tz);

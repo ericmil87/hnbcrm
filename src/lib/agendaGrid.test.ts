@@ -308,6 +308,11 @@ describe("vagas livres", () => {
     const gaps = freeGaps(model(day({ appointments: two })).columns[1], DATE, TZ);
     expect(gaps).toEqual([{ startMin: 480, endMin: 540 }, { startMin: 600, endMin: 1080 }]);
   });
+  it("sala dupla que só o mesmo grupo divide: com 1 ocupante não oferece a outra vaga", () => {
+    const c = model(day({ appointments: [appt({ rooms: ["sala2"], startTime: at(9), endTime: at(10) })] })).columns[1];
+    const shared = { ...c, resource: { ...c.resource!, sharedOnlyWithinParty: true } };
+    expect(freeGaps(shared, DATE, TZ)).toEqual([{ startMin: 480, endMin: 540 }, { startMin: 600, endMin: 1080 }]);
+  });
   it("a partir de agora e sem trechos curtos; fechada = nenhum", () => {
     const c = model(day()).columns[0];
     expect(freeGaps(c, DATE, TZ, { fromMin: 17 * 60 + 45 })).toEqual([]);
