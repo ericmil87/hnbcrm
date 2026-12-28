@@ -130,7 +130,6 @@ describe("nada disto é data", () => {
     "Loja na 25 de Março",
     "Crianças de 10/12 anos",
     "Prazo de 10/12 dias úteis",
-    "Fechado em 05/01 do ano que vem",
     "Veja https://exemplo.com/agenda?dia=31/12/2025",
     "Telefone 11 99999-0000, CEP 01310-100",
     "Recesso 2026/2027",
@@ -427,4 +426,221 @@ describe("texto grande", () => {
     check(text);
     expect(performance.now() - start).toBeLessThan(1000);
   });
+});
+
+// ── Tabelas da revisão do PR 8a ─────────────────────────────────────────────
+
+/** Obedece à devolução ao pé da letra: troca cada trecho pela sugestão. */
+const obey = (text: string, now = DOM_27_12) =>
+  check(text, now).findings.reduce((t, f) => (f.suggestion ? t.replace(f.excerpt, f.suggestion.label) : t), text);
+const returned = (text: string, now = DOM_27_12, locale?: DateCheckLocale) =>
+  check(text, now, locale).findings.filter((f) => f.severity === "devolver");
+
+describe("B1: intervalo em curso ou na virada do ano", () => {
+  it.each([
+    ["Recesso de 24/12 a 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso de 24/12 a 02/01", noon(2026, 12, 25), "24/12/2026", "02/01/2027"],
+    ["Recesso de 24/12 a 02/01", noon(2027, 1, 1), "24/12/2026", "02/01/2027"],
+    ["Recesso de 24/12 até 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso 24/12 - 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso do dia 24/12 ao dia 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso entre 24/12 e 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso de quinta, 24/12 a sábado, 02/01", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso de 24/12 (quinta) a 02/01 (sábado)", DOM_27_12, "24/12/2026", "02/01/2027"],
+    ["Recesso de 20 de dezembro a 5 de janeiro", DOM_27_12, "20/12/2026", "05/01/2027"],
+    ["Recesso de 24/12/2025 a 02/01/2026", DOM_27_12, "24/12/2026", "02/01/2027"],
+  ])("%s", (text, now, from, to) => {
+    const { findings } = check(text, now);
+    expect(findings.map((f) => f.suggestion?.label)).toEqual([from, to]);
+    if (!text.includes("2025")) {
+      expect(check(text, now).lines.map((l) => l.label.slice(0, 10))).toEqual([from, to]);
+      expect(findings.map((f) => f.message).join()).not.toContain("a próxima é");
+    }
+  });
+
+  it.each([
+    ["Recesso de 24/12/2027 a 02/01/2027", "24/12/2027", "24/12/2026"],
+    ["Recesso de 24/12/2026 a 02/01/2026", "02/01/2026", "02/01/2027"],
+  ])("fim antes do início: %s", (text, excerpt, suggestion) => {
+    expect(returned(text).map(brief)).toEqual([`inverted_range:devolver:${excerpt}>${suggestion}`]);
+  });
+
+  it("lista com vírgula ou 'e' não é intervalo", () => {
+    expect(check("Fechado dias 24/12 e 02/01").findings.map((f) => f.suggestion?.label)).toEqual(["24/12/2027", "02/01/2027"]);
+    expect(check("Fechado dias 24/12, 02/01").findings.map((f) => f.suggestion?.label)).toEqual(["24/12/2027", "02/01/2027"]);
+    expect(returned("Fechado:\n- 02/01/2027\n- 31/12/2026")).toEqual([]);
+  });
+
+  it.each([
+    "Recesso de 24/12 a 02/01",
+    "Recesso de 20 de dezembro a 5 de janeiro",
+    "Recesso de 24/12/2025 a 02/01/2026",
+    "Recesso de 24/12/2027 a 02/01/2027",
+    "Recesso de 24/12/2026 a 02/01/2026",
+    "Recesso de 20/12/2026 a 22/12/2025",
+    "Fechado de 28/12 a 02/01, volto dia 04/01 segunda",
+    "Volto sábado, 02/01/2026",
+    "Fechado depois das 12h do dia 31/12 e volto dia 02/01 sábado",
+    "Volto dia 02/01 do ano que vem",
+  ])("CICLO, obedecer deixa o texto limpo e em ordem: %s", (text) => {
+    for (const now of [noon(2026, 12, 25), DOM_27_12, noon(2027, 1, 1)]) {
+      const fixed = obey(text, now);
+      expect(returned(fixed, now), fixed).toEqual([]);
+      const order = dates(fixed, now);
+      expect([...order].sort(), fixed).toEqual(order);
+    }
+  });
+});
+
+describe("B2: a devolução não estraga texto correto", () => {
+  it.each([
+    "Mudamos de endereço em 10/11/2026",
+    "O prédio foi entregue em 10/11/2026",
+    "Loja aberta em 05/12/2026",
+    "Preços reajustados em 01/12/2026",
+    "Valores vigentes de 01/12/2026 em diante",
+    "Tabela em vigor: 01/12/2026",
+    "Quem fechou pacote antes de 01/12/2026 paga R$ 140",
+    "Compras feitas até 24/12/2026 podem ser trocadas até 24/01/2027",
+    "A promoção terminou em 24/12/2026, não vale mais",
+    "Curso lançado em 01/12/2026",
+  ])("fato passado só avisa: %s", (text) => {
+    const { findings } = check(text);
+    expect(findings).toHaveLength(1);
+    expect(findings[0]).toMatchObject({ type: "past_date", severity: "avisar", suggestion: null });
+  });
+
+  it("a pista de fato não atravessa outra data", () => {
+    expect(returned("Aberto até 31/12/2026 às 12h, volto dia 02/01/2026").map(brief)).toEqual([
+      "past_date:devolver:02/01/2026>02/01/2027",
+    ]);
+  });
+
+  it.each([
+    "Não abrimos em 25 de dezembro e 1º de janeiro",
+    "1º de maio é feriado, não abrimos",
+    "Feriados nacionais: 21/04, 01/05, 07/09, 12/10, 02/11, 15/11 e 25/12",
+  ])("feriado permanente: %s", (text) => expect(check(text)).toEqual({ findings: [], lines: [] }));
+
+  it("feriado que não é nacional só avisa; evento único continua voltando", () => {
+    expect(briefs("Fechamos no feriado de 25/01")).toEqual(["missing_year:avisar:25/01>-"]);
+    expect(returned("Não abrimos em 31/12")).toHaveLength(1);
+    expect(returned("Não abrimos em 25/12, volto dia 26/12")).toHaveLength(2);
+  });
+
+  it.each([
+    "Se pedirem para hoje ou amanhã, diga que está lotado até 04/01/2027",
+    "Quando perguntarem se abrimos hoje, responda que em 31/12/2026 fechamos às 12h",
+    "Caso queiram para amanhã, ofereça 04/01/2027",
+    "Quem pedir para hoje deve esperar até 04/01/2027",
+  ])("regra sobre o pedido do cliente só avisa: %s", (text) => {
+    const { findings } = check(text);
+    expect(findings.length).toBeGreaterThan(0);
+    for (const f of findings) expect(f).toMatchObject({ type: "relative_word", severity: "avisar", suggestion: null });
+  });
+
+  it("a instrução dá a saída de manter o texto", () => {
+    expect(buildDateReviewMessage(check("Fechado em 20/12/2026").findings)).toContain("se é um fato que já aconteceu, mantenha como está");
+    expect(buildDateReviewMessage(check("Fechado em 31/12").findings)).toContain('se vale todo ano, escreva "todo ano"');
+    expect(buildDateReviewMessage(check("Hoje fechado, volto 04/01/2027").findings)).toContain('se "Hoje" é o dia em que o cliente fala, mantenha');
+  });
+});
+
+describe("B3 e M11: faixa de horário ou quantidade não é data", () => {
+  it.each([
+    "Seg a sex 9/12 e 14/18, sáb 9/12",
+    "Segunda 8/12 e 14/18",
+    "Segunda 7/12 e 14/18",
+    "Horário: sáb. 8/12",
+    "sábado 10/12 vagas",
+    "Vagas para 10/12 alunos por dia",
+  ])("%s", (text) => expect(check(text)).toEqual({ findings: [], lines: [] }));
+
+  it("mas dia da semana com data de verdade continua valendo", () => {
+    expect(briefs("Volto sábado 02/01")).toEqual(["missing_year:devolver:02/01>02/01/2027"]);
+    expect(briefs("Fechado sexta 1/1")).toEqual(["missing_year:devolver:1/1>01/01/2027"]);
+    expect(returned("Fechado sexta, dia 31/12")[0].type).toBe("weekday_mismatch");
+    expect(returned("Fechado sexta, dia 9/12")[0].type).toBe("weekday_mismatch");
+  });
+});
+
+describe("M4 e M10: nome de lugar × data", () => {
+  it.each([
+    ["A escola volta em 2 de janeiro de 2026", "past_date:devolver:2 de janeiro de 2026>02/01/2027"],
+    ["Hospital fechado em 2 de janeiro de 2026", "past_date:devolver:2 de janeiro de 2026>02/01/2027"],
+    ["Hospital fechado 2 de janeiro de 2026", "past_date:devolver:2 de janeiro de 2026>02/01/2027"],
+    ["Escola fecha dia 31 de dezembro", "missing_year:devolver:31 de dezembro>31/12/2026"],
+    ["Escola fecha 31 de dezembro", "missing_year:devolver:31 de dezembro>31/12/2026"],
+    ["A loja do shopping fecha em 31 de dezembro", "missing_year:devolver:31 de dezembro>31/12/2026"],
+  ])("é data: %s", (text, expected) => expect(briefs(text)).toEqual([expected]));
+
+  it.each([
+    "Unidade 9 de Julho",
+    "Endereço: 7 de Setembro, 1500",
+    "Atendemos na Galeria 24 de Maio",
+    "Clínica 1º de Maio",
+    "Loja 25 de Março fechada domingo",
+    "esquina da 7 de Setembro com a 15 de Novembro",
+    "Rua 7 de Setembro, 15",
+    "Av. 9 de Julho",
+    "Praça 15 de Novembro",
+  ])("é lugar: %s", (text) => expect(check(text)).toEqual({ findings: [], lines: [] }));
+});
+
+describe("M5 a M15", () => {
+  it.each([
+    ["Estarei até dia 02/01 de férias", "missing_year:devolver:02/01>02/01/2027"],
+    ["Estamos até 02/01 de recesso", "missing_year:devolver:02/01>02/01/2027"],
+    ["Volto dia 02/01 do ano que vem", "missing_year:devolver:02/01 do ano que vem>02/01/2027"],
+    ["Fechado em 31/12 do ano que vem", "missing_year:devolver:31/12 do ano que vem>31/12/2027"],
+    ["Fechado em 05/01 do próximo ano", "missing_year:devolver:05/01 do próximo ano>05/01/2027"],
+    ["A clínica está sempre lotada, então fechamos a agenda do dia 31/12", "missing_year:devolver:31/12>31/12/2026"],
+    ["Volto sábado, 02/01/2025", "weekday_mismatch:devolver:sábado, 02/01/2025>02/01/2027"],
+    ["2a feira, 02/01/2027", "weekday_mismatch:devolver:2a feira, 02/01/2027>-"],
+    ["2ª-feira, 02/01/2027", "weekday_mismatch:devolver:2ª-feira, 02/01/2027>-"],
+    ["sábado, 02/jan/2026", "weekday_mismatch:devolver:sábado, 02/jan/2026>02/01/2027"],
+    ["sábado, 2 de jan de 2026", "weekday_mismatch:devolver:sábado, 2 de jan de 2026>02/01/2027"],
+    ["02/01/2026: sábado", "weekday_mismatch:devolver:02/01/2026: sábado>02/01/2027"],
+    ["02/01/2026, sábado de manhã", "weekday_mismatch:devolver:02/01/2026, sábado>02/01/2027"],
+    ["Reabrimos 02/01", "missing_year:devolver:02/01>02/01/2027"],
+    ["Reabertura: 02/01", "missing_year:devolver:02/01>02/01/2027"],
+    ["Não atendo 31/12", "missing_year:devolver:31/12>31/12/2026"],
+    ["Sem atendimento 31/12", "missing_year:devolver:31/12>31/12/2026"],
+    ["Viajo 31/12", "missing_year:devolver:31/12>31/12/2026"],
+    ["Fechado desde anteontem, volto 04/01/2027", "relative_word:devolver:anteontem>25/12/2026"],
+  ])("%s", (text, expected) => expect(briefs(text)).toEqual([expected]));
+
+  it("fato antigo com dia da semana errado não ganha ano novo", () => {
+    expect(briefs("Inaugurada no sábado, 02/01/2026")).toEqual(["weekday_mismatch:devolver:sábado, 02/01/2026>-"]);
+  });
+
+  it("M7: markdown entre o dia e a data", () => {
+    for (const text of ["**Sexta**, 31/12/2026", "_Sexta_, **31/12/2026**", "**31/12/2026** (**sexta**)"]) {
+      expect(returned(text).map((f) => [f.type, f.actualWeekday]), text).toEqual([["weekday_mismatch", 4]]);
+    }
+  });
+
+  it("M9: a pista do título vale para a lista", () => {
+    expect(dates("Dias fechados:\n- 24/12\n- 31/12")).toEqual(["2027-12-24", "2026-12-31"]);
+    expect(dates("Dias fechados:\n- 30/12: o dia todo\n- 31/12: depois das 12h")).toEqual(["2026-12-30", "2026-12-31"]);
+    expect(dates("Porções:\n- 10/12\n- 11/12")).toEqual([]);
+  });
+
+  it("M12: recorrência com ano não volta ao modelo", () => {
+    expect(returned("Todo 25/12/2026 fechamos")).toEqual([]);
+  });
+
+  it("M13: espanhol, 'a partir del'", () => {
+    expect(briefs("A partir del 01/12/2026 cuesta R$ 160", DOM_27_12, "es")).toEqual(["past_date:avisar:01/12/2026>-"]);
+  });
+
+  it.each([
+    "Atendimento das 8/9h",
+    "CNPJ 12.345.678/0001-90",
+    "Turma 01/2027",
+    "Vencimento dia 5",
+    "Pagamento todo dia 10",
+    "De segunda a sexta",
+    "Hoje em dia tudo é online",
+  ])("segue em silêncio: %s", (text) => expect(check(text)).toEqual({ findings: [], lines: [] }));
 });
