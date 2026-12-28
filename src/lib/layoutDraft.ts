@@ -85,6 +85,35 @@ export function applyTemplate(items: Items, template: Items): LayoutItem[] {
   return [...template, ...kept];
 }
 
+/** Cartão que se perderia de vez fora do layout: o criado (leva a configuração) e o que esta versão não conhece. */
+const irreplaceable = (item: LayoutItem) => item.widgetId === CUSTOM_CARD_ID || !isWidgetId(item.widgetId);
+const sameCard = (a: LayoutItem) => (b: LayoutItem) => a.key === b.key && a.widgetId === b.widgetId;
+
+/** O rascunho com o que ele não tem de `saved` e se perderia ao substituí-lo, escondido, no fim. */
+export function keepIrreplaceable(items: Items, saved: Items): LayoutItem[] {
+  const missing = saved.filter((item) => irreplaceable(item) && !items.some(sameCard(item)));
+  return [...items, ...missing.map((item) => ({ ...item, hidden: true }))];
+}
+
+/**
+ * Os cartões de uma página (`from`) no lugar dos de outra já salva (`saved`), sem perder os que só ela tem. O
+ * desconhecido só vai para onde já existia: o servidor recusa o que ele não reconhece como gravado ali.
+ */
+export function copyLayout(from: Items, saved: Items): LayoutItem[] {
+  const taken = new Set([...from, ...saved].map((i) => i.key));
+  const copied = from.flatMap((item): LayoutItem[] => {
+    if (!isWidgetId(item.widgetId)) return saved.some(sameCard(item)) ? [item] : [];
+    // Mesma chave e outro cartão criado: os dois ficam, e o copiado ganha chave própria.
+    const clash = saved.find((s) => s.key === item.key && irreplaceable(s));
+    if (!clash || (sameCard(item)(clash) && stableStringify(item.config ?? null) === stableStringify(clash.config ?? null))) return [item];
+    let key = item.key;
+    for (let n = 2; taken.has(key); n++) key = `${item.key}~${n}`;
+    taken.add(key);
+    return [{ ...item, key }];
+  });
+  return keepIrreplaceable(copied, saved);
+}
+
 const signature = (items: Items) =>
   stableStringify(items.map((i) => ({ key: i.key, widgetId: i.widgetId, size: i.size, hidden: !!i.hidden, config: i.config ?? null })));
 
@@ -95,26 +124,43 @@ export const sameLayout = (a: Items, b: Items): boolean => signature(a) === sign
 export interface TemplateChoice {
   segment: TemplateSegment;
   items: LayoutItem[];
+  /** Os que se aplicam a esta conta e pessoa: só eles servem para descrever e comparar o modelo. */
+  shown: LayoutItem[];
 }
 
-/** Os modelos que mudam esta página. Vazio quando todos os ramos têm os mesmos cartões nela: não há o que escolher. */
-export function templateChoices(page: { surface: DashboardSurface; pageKey?: string; role: TemplateRole }): TemplateChoice[] {
-  const seen = new Set<string>();
-  const choices = TEMPLATE_SEGMENTS.flatMap((segment) => {
+/**
+ * Os modelos que mudam esta página. Vazio quando todos os ramos têm os mesmos cartões nela: não há o que escolher.
+ * Modelos que para esta pessoa mostram o mesmo viram um só, com o nome do ramo da conta (`own`) quando ele está entre eles.
+ */
+export function templateChoices(
+  page: { surface: DashboardSurface; pageKey?: string; role: TemplateRole },
+  { own, applies = () => true }: { own?: TemplateSegment; applies?: (item: LayoutItem) => boolean } = {}
+): TemplateChoice[] {
+  const bySignature = new Map<string, TemplateChoice>();
+  for (const segment of TEMPLATE_SEGMENTS) {
     const items = templateItems({ ...page, industry: segment });
-    const key = signature(items);
-    if (seen.has(key)) return [];
-    seen.add(key);
-    return [{ segment, items }];
-  });
+    const shown = items.filter(applies);
+    const key = signature(shown);
+    if (!bySignature.has(key) || segment === own) bySignature.set(key, { segment, items, shown });
+  }
+  const choices = [...bySignature.values()];
   return choices.length > 1 ? choices : [];
 }
 
-/** O que distingue o modelo: os cartões que não estão em todos os outros. */
+/** O modelo que está no rascunho, sem ajustes, comparando só o que a pessoa vê. */
+export function templateInUse(choices: readonly TemplateChoice[], draft: Items, applies: (item: LayoutItem) => boolean): TemplateSegment | null {
+  const now = draft.filter(applies);
+  return choices.find((c) => sameLayout(applyTemplate(draft, c.items).filter(applies), now))?.segment ?? null;
+}
+
+const idsOf = (choice: TemplateChoice): WidgetId[] => choice.shown.flatMap(({ widgetId }) => (isWidgetId(widgetId) ? [widgetId] : []));
+
+/** O que distingue o modelo: os cartões que não estão em todos os outros ou, se só a ordem muda, os do ponto em que ela muda. */
 export function templateHighlights(choice: TemplateChoice, all: readonly TemplateChoice[]): WidgetId[] {
-  return choice.items.flatMap(({ widgetId }) =>
-    isWidgetId(widgetId) && !all.every((c) => c.items.some((i) => i.widgetId === widgetId)) ? [widgetId] : []
-  );
+  const ids = idsOf(choice);
+  const twin = all.map(idsOf).find((other, i) => all[i] !== choice && other.length === ids.length && ids.every((id) => other.includes(id)));
+  if (twin) return ids.slice(ids.findIndex((id, i) => id !== twin[i]));
+  return ids.filter((id) => !all.every((c) => idsOf(c).includes(id)));
 }
 
 // ── Galeria ─────────────────────────────────────────────────────────────────

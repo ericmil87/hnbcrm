@@ -52,8 +52,10 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
   const [galleryUsed, setGalleryUsed] = useState(false);
   const { can, role } = usePermissions(card.organizationId);
   const { facts, scoped } = useAccountFacts(card.organizationId, galleryUsed, people);
-  // As consultas de Relatórios recusam quem não vê relatórios e quem só vê a própria carteira.
-  const readsReports = reportsOn && can("reports", "view") && !(scoped && !seesWholeOrgRole(role));
+  // As consultas de Relatórios recusam quem não vê relatórios e quem só vê a própria carteira. No padrão de quem
+  // atende vale o que ELE pode ler: com a Carteira por responsável ligada, nada disso, seja quem for que edita.
+  const readsReports = (canSeeTeam: boolean, forAccount: boolean) =>
+    reportsOn && (forAccount && !canSeeTeam ? !scoped : can("reports", "view") && !(scoped && !seesWholeOrgRole(role)));
 
   const applies = (item: LayoutItem, canSeeTeam: boolean) => shownItems([{ ...item, hidden: false }], { canSeeTeam, people, reportsOn }).length > 0;
   const savable = layout.canSaveOrgDefaultByRole;
@@ -71,11 +73,11 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
       applies={applies}
       offers={
         facts &&
-        ((id: WidgetId, canSeeTeam: boolean) =>
+        ((id: WidgetId, canSeeTeam: boolean, forAccount: boolean) =>
           getCardComponent(id) !== null &&
           applies({ key: id, widgetId: id, size: "M" }, canSeeTeam) &&
           meetsRequirements(id, facts) &&
-          (readsReports || !needsReportsModule(id)))
+          (readsReports(canSeeTeam, forAccount) || !needsReportsModule(id)))
       }
       captionOf={(item) => {
         const tab = layerLabel(layerOf(item.widgetId));
