@@ -43,10 +43,10 @@ export function ReplyHoldCardView({ value, canManage, saving, onChange }: ReplyH
           </Trans>
         </p>
         {saving && (
-          <p className="flex items-center gap-2 text-xs text-text-muted">
+          <div className="flex items-center gap-2 text-xs text-text-muted">
             <Spinner size="sm" />
             <Trans>Salvando…</Trans>
-          </p>
+          </div>
         )}
       </div>
     </SectionCard>
