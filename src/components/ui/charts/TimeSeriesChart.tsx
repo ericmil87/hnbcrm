@@ -38,6 +38,8 @@ interface TimeSeriesChartProps {
   reference?: number;
   /** Largura máxima da coluna: com um dia só, ela não vira um bloco do tamanho do cartão. */
   maxBarWidth?: number;
+  /** Em tela estreita a última coluna fica rente à borda: o rótulo da data recua para não ser cortado. */
+  keepLabelsInside?: boolean;
 }
 
 export function TimeSeriesChart({
@@ -54,6 +56,7 @@ export function TimeSeriesChart({
   integerTicks = false,
   reference,
   maxBarWidth = Infinity,
+  keepLabelsInside = false,
 }: TimeSeriesChartProps) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
@@ -133,7 +136,7 @@ export function TimeSeriesChart({
           viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label={ariaLabel}
-          className="block max-w-full touch-pan-y print:h-auto print:overflow-visible"
+          className="block touch-pan-y print:h-auto print:max-w-full print:overflow-visible"
           onPointerMove={onPointer}
           onPointerDown={onPointer}
           onPointerLeave={() => setHover(null)}
@@ -166,8 +169,7 @@ export function TimeSeriesChart({
           {xLabels.map(({ i, date }) => (
             <text
               key={date}
-              // Em telas estreitas a última coluna fica rente à borda: o rótulo recua para não ser cortado.
-              x={kind === "column" ? Math.min(xCenter(i), width - 17) : xCenter(i)}
+              x={keepLabelsInside && kind === "column" ? Math.min(xCenter(i), width - 17) : xCenter(i)}
               y={height - 6}
               textAnchor={i === 0 && kind === "line" ? "start" : i === n - 1 && kind === "line" ? "end" : "middle"}
               fontSize={11}
@@ -180,11 +182,13 @@ export function TimeSeriesChart({
 
           {kind === "column" &&
             series.map((s, si) => {
-              const barW = Math.min(maxBarWidth, Math.max(1, (step * 0.72) / series.length));
+              const natural = Math.max(1, (step * 0.72) / series.length);
+              const barW = Math.min(maxBarWidth, natural);
               return data.map((_, i) => {
                 const v = values(i, s.key);
                 if (v <= 0) return null;
-                const x = xCenter(i) - (barW * series.length) / 2 + barW * si;
+                const x =
+                  barW < natural ? xCenter(i) - (barW * series.length) / 2 + barW * si : padLeft + step * i + step * 0.14 + barW * si;
                 return (
                   <rect
                     key={`${s.key}-${i}`}

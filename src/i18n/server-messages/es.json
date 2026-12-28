@@ -647,6 +647,8 @@
   "Esta é uma página criada pela conta: não há modelo para restaurar": "Esta página fue creada por la cuenta: no hay plantilla que restaurar",
   "Esta página é só sua: não há padrão para restaurar": "Esta página es solo tuya: no hay valor predeterminado que restaurar",
   "Só quem vê a equipe pode mudar o padrão dos gestores": "Solo quien ve al equipo puede cambiar el predeterminado de los gerentes",
+  "Só quem vê a equipe pode mudar o padrão desta página": "Solo quien ve el equipo puede cambiar el predeterminado de esta página",
+  "Este padrão tem cartões que você não vê. Só quem vê todos eles pode restaurar.": "Este predeterminado tiene tarjetas que no ves. Solo quien las ve todas puede restaurarlo.",
   "Cada pessoa pode ter até 5 páginas próprias": "Cada persona puede tener hasta 5 páginas propias",
   "Cada conta pode ter até 10 páginas compartilhadas": "Cada cuenta puede tener hasta 10 páginas compartidas",
   "Cada página aceita até 30 cartões visíveis": "Cada página admite hasta 30 tarjetas visibles",
@@ -662,5 +664,17 @@
   "Cartão criado exige o módulo Relatórios ligado": "Las tarjetas creadas requieren el módulo Informes activado",
   "Campo personalizado inválido": "Campo personalizado no válido",
   "O título do cartão aceita até 60 caracteres": "El título de la tarjeta admite hasta 60 caracteres",
-  "Combinação de cartão não permitida": "Combinación de tarjeta no permitida"
+  "Combinação de cartão não permitida": "Combinación de tarjeta no permitida",
+  "Os relatórios da equipe ainda não estão ligados nesta conta.": "Los informes del equipo aún no están activados en esta cuenta.",
+  "Só a gestão pode ver a equipe.": "Solo la gestión puede ver el equipo.",
+  "Pessoa não encontrada nesta organização.": "Persona no encontrada en esta organización.",
+  "A ficha existe só para pessoas, não para a IA.": "La ficha existe solo para personas, no para la IA.",
+  "Você só pode ver a sua própria ficha.": "Solo puedes ver tu propia ficha.",
+  "Horário de referência inválido: envie o horário atual arredondado para o minuto.": "Hora de referencia inválida: envía la hora actual redondeada al minuto.",
+  "Página inválida: recarregue a lista.": "Página inválida: vuelve a cargar la lista.",
+  "Informe a etapa.": "Indica la etapa.",
+  "Módulo não habilitado: Relatórios": "Módulo no habilitado: Informes",
+  "Período inválido (use AAAA-MM-DD).": "Período no válido (usa AAAA-MM-DD).",
+  "Início do período depois do fim.": "El inicio del período es posterior al fin.",
+  "Período máximo de 92 dias.": "Período máximo de 92 días."
 }

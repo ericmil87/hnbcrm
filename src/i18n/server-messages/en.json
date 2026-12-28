@@ -647,6 +647,8 @@
   "Esta é uma página criada pela conta: não há modelo para restaurar": "This page was created by the account: there's no template to restore",
   "Esta página é só sua: não há padrão para restaurar": "This page is only yours: there's no default to restore",
   "Só quem vê a equipe pode mudar o padrão dos gestores": "Only people who can see the team can change the managers' default",
+  "Só quem vê a equipe pode mudar o padrão desta página": "Only people who can see the team can change this page's default",
+  "Este padrão tem cartões que você não vê. Só quem vê todos eles pode restaurar.": "This default has cards you can't see. Only someone who can see all of them can restore it.",
   "Cada pessoa pode ter até 5 páginas próprias": "Each person can have up to 5 pages of their own",
   "Cada conta pode ter até 10 páginas compartilhadas": "Each account can have up to 10 shared pages",
   "Cada página aceita até 30 cartões visíveis": "Each page takes up to 30 visible cards",
@@ -662,5 +664,17 @@
   "Cartão criado exige o módulo Relatórios ligado": "Custom cards require the Reports module to be on",
   "Campo personalizado inválido": "Invalid custom field",
   "O título do cartão aceita até 60 caracteres": "The card title can have up to 60 characters",
-  "Combinação de cartão não permitida": "This card combination isn't allowed"
+  "Combinação de cartão não permitida": "This card combination isn't allowed",
+  "Os relatórios da equipe ainda não estão ligados nesta conta.": "Team reports are not turned on in this account yet.",
+  "Só a gestão pode ver a equipe.": "Only managers can see the team.",
+  "Pessoa não encontrada nesta organização.": "Person not found in this organization.",
+  "A ficha existe só para pessoas, não para a IA.": "Profiles exist only for people, not for the AI.",
+  "Você só pode ver a sua própria ficha.": "You can only see your own profile.",
+  "Horário de referência inválido: envie o horário atual arredondado para o minuto.": "Invalid reference time: send the current time rounded to the minute.",
+  "Página inválida: recarregue a lista.": "Invalid page: reload the list.",
+  "Informe a etapa.": "Provide the stage.",
+  "Módulo não habilitado: Relatórios": "Module not enabled: Reports",
+  "Período inválido (use AAAA-MM-DD).": "Invalid period (use YYYY-MM-DD).",
+  "Início do período depois do fim.": "The period starts after it ends.",
+  "Período máximo de 92 dias.": "Maximum period of 92 days."
 }

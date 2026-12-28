@@ -2,6 +2,7 @@ import { Suspense, useState } from "react";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { orgLabels } from "@/lib/orgLabels";
+import { stableStringify } from "@/lib/queryKey";
 import { cn } from "@/lib/utils";
 import {
   isAllowedSize,
@@ -78,7 +79,7 @@ function CardSlot({ Card, ...props }: CardProps & { Card: CardComponent }) {
   };
   return (
     <ErrorBoundary
-      resetKey={`${attempt}:${props.period.from}:${props.period.to}`}
+      resetKey={`${attempt}:${stableStringify([props.period, props.filters, props.memberId])}`}
       fallback={
         <CardFrame title={copy.title} definition={copy.definition} status="error" onRetry={retry} />
       }

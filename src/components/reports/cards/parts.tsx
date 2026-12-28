@@ -1,5 +1,6 @@
 /** Peças comuns dos cartões de Relatórios: moldura com estados, número com variação, listas e tabela. */
 import type { ReactNode } from "react";
+import { Link } from "react-router";
 import { t } from "@lingui/core/macro";
 import { SortableTable, type Column } from "@/components/central/SortableTable";
 import { cardCopy } from "@/components/cards/cardCopy";
@@ -153,6 +154,7 @@ export interface RatioItem {
   count: number;
   base: number;
   muted?: boolean;
+  href?: string;
 }
 
 /** Conversão por grupo: "31 de 142 (22%)". Sem base suficiente não há barra nem porcentagem. */
@@ -164,7 +166,9 @@ export function RatioBars({ items, ariaLabel }: { items: RatioItem[]; ariaLabel:
         return (
           <li key={item.key}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
-              <span className="min-w-0 break-words text-text-secondary">{item.label}</span>
+              <span className="min-w-0 break-words text-text-secondary">
+                <PersonName name={item.label} href={item.href} className="inline-flex min-h-11 items-center md:min-h-6" />
+              </span>
               <span className="shrink-0 text-text-secondary tabular-nums">
                 {countOfText(item.count, item.base)}
                 {percent && <span className="ml-1.5 font-semibold text-text-primary">{percent}</span>}
@@ -202,7 +206,7 @@ export interface ReportTableProps<T> {
   rows: T[];
   rowKey: (row: T) => string;
   /** A primeira coluna: o nome da linha. */
-  name: { header: string; text: (row: T) => string; color?: (row: T) => string | undefined; note?: (row: T) => string | undefined };
+  name: { header: string; text: (row: T) => string; color?: (row: T) => string | undefined; note?: (row: T) => string | undefined; href?: (row: T) => string | undefined };
   columns: TableColumn<T>[];
   initialSort?: { key: string; dir: "asc" | "desc" };
   total?: { label: string; texts: string[] };
@@ -215,6 +219,18 @@ export function tableSheet<T>({ rows, name, columns }: Pick<ReportTableProps<T>,
     ...rows.map((row) => [name.text(row), ...columns.map((c) => (c.cell ? c.cell(row) : c.text(row)))]),
   ];
 }
+
+const LINK = "rounded-sm underline decoration-border-strong underline-offset-4 hover:decoration-current focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
+
+/** Nome da linha; vira link quando a pessoa tem ficha. */
+const PersonName = ({ name, href, className }: { name: string; href?: string; className?: string }) =>
+  href ? (
+    <Link to={href} className={cn(LINK, className)}>
+      {name}
+    </Link>
+  ) : (
+    <>{name}</>
+  );
 
 const Dot = ({ color }: { color: string | undefined }) =>
   color ? <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ background: color }} aria-hidden="true" /> : null;
@@ -230,7 +246,7 @@ export function ReportTable<T>({ caption, rows, rowKey, name, columns, initialSo
         <span className="flex items-center gap-2">
           <Dot color={name.color?.(row)} />
           <span className="max-w-[260px] truncate font-medium text-text-primary" title={name.text(row)}>
-            {name.text(row)}
+            <PersonName name={name.text(row)} href={name.href?.(row)} />
           </span>
           {name.note?.(row) && <span className="text-xs text-text-muted">{name.note(row)}</span>}
         </span>
@@ -267,7 +283,7 @@ export function ReportTable<T>({ caption, rows, rowKey, name, columns, initialSo
       <ul className="divide-y divide-border-subtle sm:hidden print:hidden" aria-label={caption}>
         {rows.map((row) => (
           <li key={rowKey(row)} className="py-3 first:pt-0 last:pb-0">
-            <Block name={name.text(row)} color={name.color?.(row)} note={name.note?.(row)} pairs={columns.map((c) => [c.header, c.text(row)])} />
+            <Block name={name.text(row)} color={name.color?.(row)} note={name.note?.(row)} href={name.href?.(row)} pairs={columns.map((c) => [c.header, c.text(row)])} />
           </li>
         ))}
         {total && (
@@ -280,12 +296,14 @@ export function ReportTable<T>({ caption, rows, rowKey, name, columns, initialSo
   );
 }
 
-function Block({ name, color, note, pairs }: { name: string; color?: string; note?: string; pairs: Array<[string, string]> }) {
+function Block({ name, color, note, href, pairs }: { name: string; color?: string; note?: string; href?: string; pairs: Array<[string, string]> }) {
   return (
     <>
       <p className="flex items-center gap-2 break-words font-medium text-text-primary">
         <Dot color={color} />
-        <span className="min-w-0">{name}</span>
+        <span className="min-w-0">
+          <PersonName name={name} href={href} className="inline-flex min-h-11 items-center" />
+        </span>
         {note && <span className="text-xs font-normal text-text-muted">{note}</span>}
       </p>
       <dl className="mt-1 space-y-1 text-sm">

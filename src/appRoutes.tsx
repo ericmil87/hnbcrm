@@ -112,6 +112,10 @@ export const ROUTES: RouteObject[] = [
           { path: "calendario", ...appPage(() => import("./components/agenda/AgendaEntry").then(m => ({ default: m.AgendaEntry }))) },
           { path: "repasses", ...appPage(() => import("./components/HandoffQueue").then(m => ({ default: m.HandoffQueue }))) },
           { path: "equipe", ...appPage(() => import("./components/TeamPage").then(m => ({ default: m.TeamPage }))) },
+          // Equipe e ficha (env REPORTS_V2): com ela desligada, as três voltam ao Painel (TeamReportRoute).
+          { path: "equipe/agora", ...appPage(() => import("./components/teamReport/TeamNowPage").then(m => ({ default: m.TeamNowPage }))) },
+          { path: "equipe/:memberId", ...appPage(() => import("./components/teamReport/MemberSheetPage").then(m => ({ default: m.MemberSheetPage }))) },
+          { path: "equipe/:memberKey/lista", ...appPage(() => import("./components/teamReport/MemberListPage").then(m => ({ default: m.MemberListPage }))) },
           { path: "auditoria", ...appPage(() => import("./components/AuditLogs").then(m => ({ default: m.AuditLogs }))) },
           { path: "formularios", ...appPage(() => import("./components/forms/FormListPage").then(m => ({ default: m.FormListPage }))) },
           { path: "formularios/:formId", ...appPage(() => import("./components/forms/FormBuilderPage").then(m => ({ default: m.FormBuilderPage }))) },

@@ -6,6 +6,7 @@ import { renderWithRouter } from "@/test/render";
 import { CLINIC, factsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { WidgetId } from "../../../convex/lib/widgetCatalog";
+import { wantsCohortNote } from "@/lib/reportsPrefs";
 import { ReportsBody, type ReportsBodyProps } from "./ReportsPage";
 
 /** O ambiente do projeto não tem `localStorage`. */
@@ -23,7 +24,7 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(account: FakeAccount, { route = "/app/central", role = "gestor" as "gestor" | "atendente", pages }: { route?: string; role?: "gestor" | "atendente"; pages?: unknown } = {}) {
+function show(account: FakeAccount, { route = "/app/central", role = "gestor" as "gestor" | "atendente", pages, cohortNote = false }: { cohortNote?: boolean; route?: string; role?: "gestor" | "atendente"; pages?: unknown } = {}) {
   const client = fakeClient(account);
   const layout = { pages: pages ?? pagesOf(account, role) } as ReportsBodyProps["layout"];
   const view = renderWithRouter(
@@ -31,6 +32,7 @@ function show(account: FakeAccount, { route = "/app/central", role = "gestor" as
       <ReportsBody
         organizationId={ORG as Id<"organizations">}
         memberId="m1"
+        cohortNote={cohortNote}
         canSeeTeam={role === "gestor"}
         labels={labelsOf(account)}
         orgName={account.name}
@@ -149,14 +151,29 @@ describe("Relatórios", () => {
   });
 
   it("a nota da conversão some para sempre depois de dispensada", async () => {
-    const first = show(CLINIC);
+    const first = show(CLINIC, { cohortNote: true });
     const note = await screen.findByRole("complementary", { name: "O que mudou na conversão" });
     fireEvent.click(within(note).getByRole("button", { name: "Entendi, não mostrar de novo" }));
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
     first.unmount();
+    show(CLINIC, { cohortNote: true });
+    await screen.findByRole("region", { name: "O que mudou" });
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("a nota só aparece quando o servidor diz que a conta vinha da Central", async () => {
+    expect([{}, { cohortNote: false }, { cohortNote: "sim" }, { cohortNote: true }].map(wantsCohortNote)).toEqual([false, false, false, true]);
     show(CLINIC);
     await screen.findByRole("region", { name: "O que mudou" });
     expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("o nome da pessoa abre a ficha com os dias da página", async () => {
+    show(REAL_ESTATE, { route: "/app/central?pagina=team" });
+    const card = await screen.findByRole("region", { name: "Vendas por corretor" });
+    const link = await within(card).findByRole("link", { name: "Ana Lima" });
+    expect(link.getAttribute("href")).toMatch(/^\/app\/equipe\/m0\?periodo=datas&de=2026-11-28&ate=2026-12-27&/);
+    expect(within(card).queryByRole("link", { name: /Sem corretor/ })).not.toBeInTheDocument();
   });
 
   it("página própria sem cartão orienta, e continua na lista", async () => {

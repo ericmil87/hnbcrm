@@ -265,3 +265,16 @@ export function dailyValue(daily: readonly MeasurePoint[], currency: string): Ar
   return daily.map((d) => ({ date: d.day, value: totalIn(d.values, currency) }));
 }
 
+// ── Campo da conta ──────────────────────────────────────────────────────────
+
+export interface FieldDef {
+  key: string;
+  name: string;
+  type: string;
+  entityType?: string;
+  order?: number;
+}
+
+/** O servidor só divide por campo de seleção do lead. */
+export const selectFields = (defs: readonly FieldDef[]) =>
+  defs.filter((f) => f.type === "select" && f.entityType !== "contact").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));

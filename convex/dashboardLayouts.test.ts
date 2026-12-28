@@ -369,6 +369,34 @@ describe("dashboardLayouts", () => {
     expect((await rows(t)).map((d) => d.role).sort()).toEqual(["atendente", "gestor"]);
   });
 
+  test("quem não vê a equipe não mexe no padrão da página Equipe nem restaura o que tem cartão que não vê", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    await t.run(async (ctx) =>
+      await ctx.db.patch(s.agent.memberId, { permissions: { ...DEFAULT_PERMISSIONS.agent, settings: "manage" } })
+    );
+    const [who, admin] = [as(t, s.agent), as(t, s.admin)];
+    const base = { organizationId: s.organizationId, surface: "relatorios" as const };
+    const teamPage = { ...base, pageKey: "team" };
+    await admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...teamPage, items: [card("a")] });
+    await admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("a"), card("t", "sales_by_member", "M")] });
+    const before = await rows(t);
+    await expect(who.mutation(api.dashboardLayouts.saveOrgDefault, { ...teamPage, items: [card("b")] })).rejects.toThrow(/padrão desta página/);
+    await expect(who.mutation(api.dashboardLayouts.resetOrgDefault, teamPage)).rejects.toThrow(/padrão desta página/);
+    await expect(who.mutation(api.dashboardLayouts.resetOrgDefault, base)).rejects.toThrow(/cartões que você não vê/);
+    expect(await rows(t)).toEqual(before);
+    for (const page of [teamPage, base]) await admin.mutation(api.dashboardLayouts.resetOrgDefault, page);
+    expect(await rows(t)).toEqual([]);
+    // Sem nada escondido, segue podendo; cartão que ninguém desenha não trava.
+    await admin.mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: [card("a")] });
+    await t.run(async (ctx) => {
+      const [doc] = await ctx.db.query("dashboardLayouts").collect();
+      await ctx.db.patch(doc._id, { items: [...doc.items, card("f", "do_futuro")] });
+    });
+    await who.mutation(api.dashboardLayouts.resetOrgDefault, base);
+    expect(await rows(t)).toEqual([]);
+  });
+
   test("primeiro padrão de Relatórios salvo por quem não vê a equipe mantém os cartões de equipe", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { central: true });

@@ -231,7 +231,12 @@ function Filters({
         </div>
       ))}
       <div className={cn("flex min-h-11 items-center", !stacked && "ml-1")}>
-        <Switch checked={compare} onCheckedChange={onCompareChange} label={t`Comparar com o período anterior`} />
+        <Switch
+          checked={compare}
+          onCheckedChange={onCompareChange}
+          label={t`Comparar com o período anterior`}
+          className="items-center [&_label]:flex [&_label]:min-h-11 [&_label]:items-center"
+        />
       </div>
     </>
   );

@@ -279,6 +279,58 @@ describe("contas", () => {
     expect(snap.activePeople).toBe(3);
   });
 
+  test("mediana na ficha: a da equipe para a gestão; para a própria pessoa, com 5 pessoas, inteira e sem quantas são", async () => {
+    for (const memberScope of [false, true]) {
+      const t = convexTest(schema, modules);
+      const o = await seedFull(t, { memberScope });
+      // 4 pessoas (Ana, Bia, Davi, Eva): o gestor vê, a própria pessoa não.
+      expect((await ficha(t, o.ana, o, o.davi)).median).toMatchObject({ people: 4 });
+      expect(await ficha(t, o.davi, o, o.davi)).toMatchObject({ median: null, medianTruncated: false });
+      const gil = await addMember(t, o, "Gil", "agent");
+      for (let i = 0; i < 2; i++) await addLead(t, o, { assignedTo: gil.memberId });
+      const { median } = await team(t, o.ana, o);
+      expect(median).toMatchObject({ people: 5, open: 1, waiting: 0, overdueTasks: 0 });
+      for (const target of [o.davi, o.eva, o.fabio]) {
+        expect(await ficha(t, o.ana, o, target)).toMatchObject({ median, medianTruncated: false });
+      }
+      const own = await ficha(t, o.davi, o, o.davi);
+      expect(own.median).toEqual({ open: 1, stalled: 0, noContact: 0, noFirstReply: 0, waiting: 0, overdueTasks: 0 });
+      expect(own.medianTruncated).toBe(false);
+    }
+    const t = convexTest(schema, modules);
+    const small = await seedOrg(t);
+    const um = await addMember(t, small, "Um", "agent");
+    await addMember(t, small, "Dois", "agent");
+    const chefe = await addMember(t, small, "Chefe", "manager");
+    expect(await ficha(t, chefe, small, um)).toMatchObject({ median: null, medianTruncated: false });
+    await addMember(t, small, "Três", "agent");
+    expect((await ficha(t, chefe, small, um)).median).toMatchObject({ people: 3 });
+    expect(await ficha(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
+    // 5 pessoas ativas, mas só 4 aparecem na equipe (o gestor não atende): ainda não.
+    await addMember(t, small, "Quatro", "agent");
+    expect(await ficha(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
+  });
+
+  test("mediana na ficha: conta que não cabe na leitura devolve null com aviso", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < TEAM_LEADS_CAP; i++) await ctx.db.insert("leads", leadDoc(o));
+    });
+    const seen = await ficha(t, o.ana, o, o.davi);
+    expect([seen.median, seen.medianTruncated, seen.truncated]).toEqual([null, true, NOT_CUT]);
+  });
+
+  test("sem primeira mensagem: medido só com o registro de atribuição ligado para a conta", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const measured = async () => [(await team(t, o.ana, o)).noFirstReplyMeasured, (await ficha(t, o.davi, o, o.davi)).noFirstReplyMeasured];
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
+    expect(await measured()).toEqual([false, false]);
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", `orgs:${o.organizationId}`);
+    expect(await measured()).toEqual([true, true]);
+  });
+
   test("número de 5 admins é compartilhado; admin com lead aparece", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
@@ -719,6 +771,7 @@ test("o retorno das consultas cabe no validador, sem campo a mais", async () => 
   expect(snap.median).not.toBeNull();
   check(teamSnapshotReturns, snap);
   check(memberSnapshotReturns, await ficha(t, o.davi, o, o.davi));
+  check(memberSnapshotReturns, await ficha(t, o.ana, o, o.davi));
   check(memberLeadsReturns, await list(t, o.ana, o, "all", "open"));
   check(memberLeadsReturns, await list(t, o.ana, o, "all", "waiting"));
   check(memberTasksReturns, await tasks(t, o.ana, o, "all"));

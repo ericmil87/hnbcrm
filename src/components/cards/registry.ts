@@ -93,6 +93,7 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
 }
 
 export const CARD_COMPONENTS: CardComponents = {
+  team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
   // Relatórios
   what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),
   lead_outcome: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.LeadOutcomeCard }))),

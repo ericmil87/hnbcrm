@@ -86,7 +86,7 @@ export function WaitRuler({ waitsMs, showLongest = false, showScale = false, cla
           <span
             className={cn(
               "shrink-0 text-xs leading-6 tabular-nums",
-              longest > WAIT_LATE_MIN ? "font-semibold text-semantic-error" : "text-text-secondary"
+              longest >= WAIT_LATE_MIN ? "font-semibold text-semantic-error" : "text-text-secondary"
             )}
           >
             <Trans>há {longestText}</Trans>

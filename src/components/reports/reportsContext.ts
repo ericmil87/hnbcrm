@@ -14,13 +14,15 @@ export interface ReportsPageValue {
   compare: boolean;
   /** Guarda (ou tira, com `null`) as linhas do cartão. */
   putSheet: (id: string, sheet: CardSheet | null) => void;
+  /** Ficha da pessoa, com os dias da página; ausente = sem link (não vê a equipe, quem saiu, IA). */
+  personHref: (memberId: string) => string | undefined;
 }
 
 /**
  * Fora da página de Relatórios (o mesmo cartão pode ir para o Painel) vale o padrão: compara, e não há
  * planilha para montar.
  */
-const ReportsPageContext = createContext<ReportsPageValue>({ compare: true, putSheet: () => {} });
+const ReportsPageContext = createContext<ReportsPageValue>({ compare: true, putSheet: () => {}, personHref: () => undefined });
 export const ReportsPageProvider = ReportsPageContext.Provider;
 export const useReportsPage = () => useContext(ReportsPageContext);
 

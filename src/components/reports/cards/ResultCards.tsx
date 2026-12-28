@@ -339,6 +339,7 @@ export function DailyMovementCard(props: CardProps) {
       </p>
       <TimeSeriesChart
         maxBarWidth={64}
+        keepLabelsInside
         kind="column"
         data={measure.daily.map((d) => ({ date: d.day, count: d.count }))}
         series={[{ key: "count", label: title, color }]}
@@ -394,6 +395,7 @@ export function DailySalesValueCard(props: CardProps) {
     >
       <TimeSeriesChart
         maxBarWidth={64}
+        keepLabelsInside
         kind="column"
         data={data}
         series={[{ key: "value", label: title, color: CHART_COLORS.primary }]}

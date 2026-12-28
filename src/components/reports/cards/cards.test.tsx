@@ -19,13 +19,14 @@ interface Options {
   period?: typeof PERIOD;
   compare?: boolean;
   size?: CardSize;
+  personHref?: (id: string) => string | undefined;
 }
 
 /** O cartão de verdade (registro, moldura, leitura compartilhada), com o servidor de mentira. */
-function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size }: Options = {}) {
+function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined }: Options = {}) {
   const client = fakeClient(account, over);
   renderWithRouter(
-    <ReportsPageProvider value={{ compare, putSheet: () => {} }}>
+    <ReportsPageProvider value={{ compare, putSheet: () => {}, personHref }}>
       <CardDataProvider client={client}>
         <CardGrid
           organizationId={ORG as Id<"organizations">}
@@ -231,6 +232,15 @@ describe("demais cartões", () => {
     expect(names[0]).toContain("Ana Lima");
     expect(names[3]).toContain("Diego Alves");
     expect(names[4]).toContain("Sem corretor");
+  });
+
+  it.each(["sales_by_member", "lost_by_member", "service_by_member"] as const)("em %s o nome abre a ficha, e quem não tem ficha fica sem link", async (id) => {
+    show(id, REAL_ESTATE, { personHref: (m) => (m === "m0" ? "/app/equipe/m0" : undefined) });
+    await cardText();
+    const links = screen.getAllByRole("link");
+    // A tabela e a lista do celular convivem no DOM.
+    expect(new Set(links.map((l) => l.textContent))).toEqual(new Set(["Ana Lima"]));
+    expect(links[0]).toHaveAttribute("href", "/app/equipe/m0");
   });
 
   it("origem sem atribuição usa a origem do lead e mostra x de y", async () => {

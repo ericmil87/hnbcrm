@@ -16,9 +16,8 @@ import { mainCurrency, moneyTotalsText, ratioText, totalIn, type MoneyTotal } fr
 import { previousRange } from "@/lib/reportPeriod";
 import { useReportsPage } from "../reportsContext";
 import { rollupBlocked, splitBlocked, useAccount, useLeadSplit, wanted, type Block, type LeadSplit, type SplitGroup } from "./data";
-import { bandLabel, groupLabel, hasOwnMemberWord, isLeftover } from "./labels";
+import { bandLabel, byCount, groupLabel, hasOwnMemberWord, isLeftover } from "./labels";
 import { comparisonProps, cutText, RatioBars, ReportCard, ReportTable, type Comparison, type TableColumn } from "./parts";
-import { byCount } from "./SourceCards";
 
 const LEAD_METRICS: readonly CardMetric[] = ["new_leads", "sales", "sales_value", "sales_conversion", "lost_leads"];
 
@@ -170,6 +169,8 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
   const amount = (g: SplitGroup) => (isMoney ? totalIn(g.values, main) : g.count);
   const format = (n: number) => (isMoney ? formatMoneyShort(n, main) : formatCount(n));
   const label = (g: SplitGroup) => groupLabel(g, splitBy, labels);
+  const { personHref } = useReportsPage();
+  const href = (g: SplitGroup) => (splitBy === "member" ? personHref(g.key) : undefined);
   // Dia, faixa, opção e pessoa têm ordem própria (calendário, tempo, cadastro, nome); origem vai pelo tamanho.
   const groups = splitBy === "source" ? [...data.groups].sort(byCount) : data.groups;
 
@@ -212,6 +213,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
       return (
         <TimeSeriesChart
           maxBarWidth={64}
+          keepLabelsInside
           kind={view === "line" ? "line" : "column"}
           data={groups.map((g) => ({ date: g.key, value: amount(g) }))}
           series={[{ key: "value", label: view === "line" ? "" : valueHeader, color: CHART_COLORS.primary }]}
@@ -233,7 +235,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
           />
         );
       }
-      return <GroupBars groups={groups} amount={amount} label={label} format={format} name={name} />;
+      return <GroupBars groups={groups} amount={amount} label={label} format={format} href={href} name={name} />;
     }
     case "bars":
       if (splitBy === "total") return <TimeBandHistogram ariaLabel={name} bands={groups.map((g) => ({ key: g.key, label: label(g), value: g.count }))} />;
@@ -241,11 +243,11 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
         return (
           <RatioBars
             ariaLabel={name}
-            items={groups.map((g) => ({ key: g.key, label: label(g), count: g.count, base: g.base ?? 0, muted: isLeftover(g) }))}
+            items={groups.map((g) => ({ key: g.key, label: label(g), count: g.count, base: g.base ?? 0, muted: isLeftover(g), href: href(g) }))}
           />
         );
       }
-      return <GroupBars groups={groups} amount={amount} label={label} format={format} name={name} />;
+      return <GroupBars groups={groups} amount={amount} label={label} format={format} href={href} name={name} />;
     case "table": {
       const columns: TableColumn<SplitGroup>[] = [
         {
@@ -255,7 +257,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
           sortValue: amount,
         },
       ];
-      return <ReportTable caption={name} rows={groups} rowKey={(g) => g.key} name={{ header: splitHeader, text: label }} columns={columns} />;
+      return <ReportTable caption={name} rows={groups} rowKey={(g) => g.key} name={{ header: splitHeader, text: label, href }} columns={columns} />;
     }
   }
 }
@@ -265,19 +267,21 @@ function GroupBars({
   amount,
   label,
   format,
+  href,
   name,
 }: {
   groups: SplitGroup[];
   amount: (g: SplitGroup) => number;
   label: (g: SplitGroup) => string;
   format: (n: number) => string;
+  href: (g: SplitGroup) => string | undefined;
   name: string;
 }) {
   return (
     <BarList
       ariaLabel={name}
       formatValue={format}
-      items={groups.map((g) => ({ key: g.key, label: label(g), value: amount(g), barColor: isLeftover(g) ? CHART_COLORS.context : undefined }))}
+      items={groups.map((g) => ({ key: g.key, label: label(g), value: amount(g), href: href(g), barColor: isLeftover(g) ? CHART_COLORS.context : undefined }))}
     />
   );
 }

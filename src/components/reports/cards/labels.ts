@@ -58,3 +58,6 @@ export function groupLabel(group: Pick<SplitGroup, "key" | "kind" | "label">, sp
 /** Grupo sem identidade (sem responsável, não preenchido): fica à parte, em cinza. */
 export const isLeftover = (group: Pick<SplitGroup, "kind">) =>
   group.kind === "none" || group.kind === "empty" || group.kind === "other" || group.kind === "shared";
+
+/** A maior primeiro; o que não tem origem ou não foi preenchido, no fim. */
+export const byCount = (a: SplitGroup, b: SplitGroup) => Number(isLeftover(a)) - Number(isLeftover(b)) || b.count - a.count;

@@ -15,7 +15,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import type { MutationCtx } from "./_generated/server";
 import schema from "./schema";
 import { trackT } from "./lib/pendingJobs.test-helper";
-import { assignLeadCore, firstReplyPatch, type LeadAssignVia } from "./lib/leadAssign";
+import { assignLeadCore, firstReplyPatch, recordInitialAssignment, type LeadAssignVia } from "./lib/leadAssign";
 import { insertImportedLead } from "./lib/importJobOps";
 import { moveLeadToStageCore } from "./lib/leadStageMove";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
@@ -549,6 +549,71 @@ describe("desfazer", () => {
     await portAssign(other, other.bia, "undo", other.admin);
     expect((await rowsOf(other.leadId)).map((r) => [r.memberId, r.endReason])).toEqual([[other.caio.memberId, "undone"]]);
     expect(await leadOf(other)).not.toHaveProperty("assignedAt");
+  });
+});
+
+describe("lead arquivado", () => {
+  const archive = (s: Seed) => t.run((ctx) => ctx.db.patch(s.leadId, { archivedAt: Date.now() }));
+  const openRows = async (s: Seed) => (await rowsOf(s.leadId)).filter((r) => r.endedAt === undefined);
+
+  test("atribuir, assumir e atribuir em lote: sem linha nem espera, só `assignedAt`, e a anterior encerra", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    await archive(s);
+
+    later(10);
+    await assign(s, s.caio);
+    expect(await openRows(s)).toEqual([]);
+    expect(await rowsOf(s.leadId)).toMatchObject([{ memberId: s.bia.memberId, endReason: "reassigned", endedAt: T0 + 10 * MIN }]);
+    expect(await leadOf(s)).toMatchObject({ assignedTo: s.caio.memberId, assignedAt: T0 + 10 * MIN });
+    expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
+
+    later(20);
+    await as(s.bia).mutation(api.conversations.assumeConversation, { conversationId: s.conversationId });
+    await send(s, s.bia);
+    expect(await leadOf(s)).toMatchObject({ assignedTo: s.bia.memberId, assignedAt: T0 + 20 * MIN });
+
+    later(30);
+    await as(s.admin).mutation(api.leads.bulkAssignLeads, { organizationId: s.organizationId, leadIds: [s.leadId], assignedTo: s.caio.memberId });
+    expect(await leadOf(s)).toMatchObject({ assignedTo: s.caio.memberId, assignedAt: T0 + 30 * MIN });
+    expect(await rowsOf(s.leadId)).toHaveLength(1);
+    expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
+  });
+
+  test("desfazer não reabre a espera; o que nasce arquivado não tem linha", async () => {
+    const s = await seed();
+    enable();
+    await assign(s, s.bia);
+    await portAssign(s, s.caio, "app");
+    await archive(s);
+    await portAssign(s, s.bia, "undo");
+    expect(await openRows(s)).toEqual([]);
+    expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
+
+    await t.run((ctx) =>
+      recordInitialAssignment(ctx, {
+        organizationId: s.organizationId, leadId: s.leadId, assignedTo: s.caio.memberId, via: "inbound",
+        stage: { isClosedWon: false, isClosedLost: false }, now: T0 + 5 * MIN,
+      })
+    );
+    expect(await rowsOf(s.leadId)).toHaveLength(2);
+    expect(await leadOf(s)).toMatchObject({ assignedAt: T0 + 5 * MIN });
+    expect((await leadOf(s)).pendingAssignmentId).toBeUndefined();
+  });
+
+  test("desarquivar não cria linha; a troca seguinte cria, como num lead que nunca foi arquivado", async () => {
+    const s = await seed();
+    enable();
+    await archive(s);
+    await assign(s, s.bia);
+    await t.run((ctx) => ctx.db.patch(s.leadId, { archivedAt: undefined }));
+    expect(await rowsOf(s.leadId)).toEqual([]);
+    later(10);
+    await assign(s, s.caio);
+    const [row] = await rowsOf(s.leadId);
+    expect(row).toMatchObject({ memberId: s.caio.memberId, via: "app" });
+    expect(await leadOf(s)).toMatchObject({ pendingAssignmentId: row._id, assignedAt: T0 + 10 * MIN });
   });
 });
 

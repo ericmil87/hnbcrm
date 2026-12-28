@@ -22,11 +22,12 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { downloadCsv, fileSlug, toCsv, type CsvCell } from "@/lib/csv";
 import { periodWrites, readPeriod, resolveChoice, type PeriodChoice } from "@/lib/reportPeriod";
-import { dismissConversionNote, isConversionNoteDismissed } from "@/lib/reportsPrefs";
+import { memberSheetPath } from "@/lib/teamLinks";
+import { dismissConversionNote, isConversionNoteDismissed, wantsCohortNote } from "@/lib/reportsPrefs";
 import { pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
 import { writeParams } from "@/lib/searchParamState";
 import { VOCAB } from "@/lib/vocab";
-import { selectFields } from "./cards/SourceCards";
+import { selectFields } from "./cards/data";
 import { hasOwnMemberWord } from "./cards/labels";
 import { ReportsPageProvider, type CardSheet, type ReportsPageValue } from "./reportsContext";
 import { ReportsView, type FilterKey, type PageFilter } from "./ReportsView";
@@ -78,6 +79,7 @@ export function ReportsPage({ access }: { access: ReportsAccessResult }) {
       <ReportsBody
         organizationId={organizationId}
         memberId={access.memberId}
+        cohortNote={wantsCohortNote(access)}
         canSeeTeam={canSeeTeam}
         labels={labels}
         orgName={orgName}
@@ -102,6 +104,8 @@ export interface ReportsBodyProps {
   organizationId: Id<"organizations">;
   /** Quem está olhando: a nota da conversão é dispensada por pessoa e conta. */
   memberId: string;
+  /** A conta usava a Central antes: explica por que a conversão mudou. */
+  cohortNote: boolean;
   canSeeTeam: boolean;
   labels: ResolvedLabels;
   orgName: string;
@@ -114,7 +118,7 @@ export interface ReportsBodyProps {
 const hasCard = (widgetId: string) => getCardComponent(widgetId) !== null;
 
 /** Tudo que depende da URL e da leitura compartilhada. Fica dentro do `CardDataProvider`. */
-export function ReportsBody({ organizationId, memberId, canSeeTeam, labels, orgName, timeZone, layout, facts, lists }: ReportsBodyProps) {
+export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, labels, orgName, timeZone, layout, facts, lists }: ReportsBodyProps) {
   const [params, setParams] = useSearchParams();
   const { now: readAt, updatedAt, isRefreshing, refresh } = useCardData();
   const now = useNow();
@@ -164,7 +168,18 @@ export function ReportsBody({ organizationId, memberId, canSeeTeam, labels, orgN
       return next;
     });
   }, []);
-  const pageContext = useMemo<ReportsPageValue>(() => ({ compare, putSheet }), [compare, putSheet]);
+  const pageContext = useMemo<ReportsPageValue>(
+    () => ({
+      compare,
+      putSheet,
+      // Só quem está na equipe hoje: quem saiu e agente de IA ficam sem link.
+      personHref: (id) =>
+        canSeeTeam && lists.members.some((m) => m._id === id)
+          ? memberSheetPath(id, { now: readAt, period: { preset: "custom", fromDay: from, toDay: to } })
+          : undefined,
+    }),
+    [compare, putSheet, canSeeTeam, lists.members, readAt, from, to]
+  );
 
   const memberWord = labels.member.one;
   const memberWords = labels.member.many;
@@ -230,7 +245,7 @@ export function ReportsBody({ organizationId, memberId, canSeeTeam, labels, orgN
         onRefresh={refresh}
         onPrint={() => window.print()}
         onDownload={sheets.size > 0 ? download : undefined}
-        showConversionNote={noteOpen && hasOutcome}
+        showConversionNote={cohortNote && noteOpen && hasOutcome}
         onDismissNote={() => {
           dismissConversionNote(memberId);
           setNoteOpen(false);

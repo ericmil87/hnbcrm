@@ -5,6 +5,7 @@
  *  - `loadTeamInput`: a conta inteira, pelos leads abertos (`by_organization_and_archived_and_closed`);
  *  - `loadMemberInput`: uma pessoa, pelos abertos dos índices de responsável e de número. A entrada traz também leads e
  *    esperas de outros (o número dela pode ter lead atribuído a um colega): use só a linha/lista DELA;
+ *  - `loadMedianInput`: a conta inteira para a mediana da ficha, com o que a ficha deixou do orçamento;
  *  - `loadTaskInput`: só as tarefas, com os mesmos tetos, para a lista de atrasadas.
  *
  * Tetos e conta de leitura: cabeçalho de `convex/team.ts`.
@@ -53,6 +54,12 @@ export type SnapshotParts = { tasks: boolean; waiting: boolean };
 const ALL_PARTS: SnapshotParts = { tasks: true, waiting: true };
 
 export type LoadedSnapshot = { input: SnapshotInput; truncated: SnapshotTruncated };
+/** O que a ficha leu, nos tamanhos supostos do cabeçalho de `convex/team.ts`. */
+type Reads = { kib: number; ranges: number };
+/** Metade dos tetos do Convex por execução. */
+const BUDGET: Reads = { kib: 8 * 1024, ranges: 2048 };
+/** Na mediana, fora leads e contatos por id: tarefas 502, contatos por tipo 301, etapas e funis ~100. */
+const MEDIAN_FIXED: Reads = { kib: 900, ranges: 500 };
 
 /** `take(cap + 1)`: só há corte quando o documento a mais volta. */
 export function cut<T>(rows: T[], cap: number): { rows: T[]; truncated: boolean } {
@@ -98,7 +105,7 @@ const contactIdsOf = (leads: readonly Doc<"leads">[]) => new Set(leads.flatMap((
  * Passou de `OFF_BUSINESS_CAP`: confere por id os contatos dos leads abertos, como a ficha faz. São mais de
  * `CONTACTS_BY_ID_CAP`: fica com os do índice e avisa.
  */
-async function loadOffBusiness(ctx: ReadCtx, organizationId: OrgId, leads: readonly Doc<"leads">[]) {
+async function loadOffBusiness(ctx: ReadCtx, organizationId: OrgId, leads: readonly Doc<"leads">[], byIdCap = CONTACTS_BY_ID_CAP) {
   const ids = new Set<string>();
   let overflow = false;
   for (const relation of CONTACT_RELATIONS.filter((r) => isOffBusiness(r))) {
@@ -116,8 +123,20 @@ async function loadOffBusiness(ctx: ReadCtx, organizationId: OrgId, leads: reado
   }
   if (!overflow) return { ids, truncated: false };
   const contactIds = contactIdsOf(leads);
-  if (contactIds.size > CONTACTS_BY_ID_CAP) return { ids, truncated: true };
+  if (contactIds.size > byIdCap) return { ids, truncated: true };
   return { ids: await offBusinessAmong(ctx, contactIds), truncated: false };
+}
+
+/** Os abertos da conta, dos mais novos para os mais antigos. */
+async function loadOpenLeads(ctx: ReadCtx, organizationId: OrgId, cap: number) {
+  const rows = await ctx.db
+    .query("leads")
+    .withIndex("by_organization_and_archived_and_closed", (q) =>
+      q.eq("organizationId", organizationId).eq("archivedAt", undefined).eq("closedAt", undefined),
+    )
+    .order("desc")
+    .take(cap + 1);
+  return cut(rows, cap);
 }
 
 /** Conversas esperando da conta e os leads delas. As antigas usam o que sobra do teto: não expulsam as recentes. */
@@ -206,8 +225,8 @@ async function loadOverdueTasks(
 
 type Owner = Id<"teamMembers"> | "none";
 /** Todos os responsáveis possíveis, pessoas ativas primeiro: se o orçamento de tarefas acabar, falta o resto. */
-function taskOwners(members: readonly Doc<"teamMembers">[]): Owner[] {
-  const rank = (m: Doc<"teamMembers">) => (m.type === "human" && m.removedAt === undefined ? 0 : 1);
+function taskOwners(members: SnapshotInput["members"]): Owner[] {
+  const rank = (m: SnapshotInput["members"][number]) => (m.type === "human" && m.removedAt === undefined ? 0 : 1);
   return [...[...members].sort((a, b) => rank(a) - rank(b)).map((m) => m._id), "none"];
 }
 
@@ -225,17 +244,7 @@ export async function loadTeamInput(
   parts: SnapshotParts = ALL_PARTS,
 ): Promise<LoadedSnapshot> {
   const { organizationId, now } = args;
-  const [people, leadRows] = await Promise.all([
-    loadPeople(ctx, organizationId),
-    ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_archived_and_closed", (q) =>
-        q.eq("organizationId", organizationId).eq("archivedAt", undefined).eq("closedAt", undefined),
-      )
-      .order("desc")
-      .take(TEAM_LEADS_CAP + 1),
-  ]);
-  const leads = cut(leadRows, TEAM_LEADS_CAP);
+  const [people, leads] = await Promise.all([loadPeople(ctx, organizationId), loadOpenLeads(ctx, organizationId, TEAM_LEADS_CAP)]);
 
   const [funnels, offBusiness, waiting, tasks] = await Promise.all([
     loadFunnels(ctx, organizationId, leads.rows),
@@ -279,7 +288,7 @@ export async function loadMemberInput(
   ctx: ReadCtx,
   args: { organizationId: OrgId; member: Doc<"teamMembers">; now: number; scope: MemberScope },
   parts: SnapshotParts = ALL_PARTS,
-): Promise<LoadedSnapshot> {
+): Promise<LoadedSnapshot & { reads: Reads }> {
   const { organizationId, member, now } = args;
   const people = await loadPeople(ctx, organizationId);
   const members = people.members.some((m) => m._id === member._id) ? people.members : [...people.members, member];
@@ -299,6 +308,7 @@ export async function loadMemberInput(
   const byId = new Map(assigned.rows.map((l) => [l._id, l]));
   let leadsTruncated = assigned.truncated;
   let left = MEMBER_NUMBER_LEADS_CAP;
+  let leadReads = assigned.rows.length;
   for (const [channelConfigId] of numbers) {
     const page = cut(
       await ctx.db
@@ -316,6 +326,7 @@ export async function loadMemberInput(
     );
     for (const l of page.rows) byId.set(l._id, l);
     left -= page.rows.length;
+    leadReads += page.rows.length;
     if (page.truncated) leadsTruncated = true;
   }
   const leads = await filterVisibleLeads(ctx, args.scope, [...byId.values()]);
@@ -330,7 +341,14 @@ export async function loadMemberInput(
     parts.waiting ? loadWaiting(ctx, { organizationId, now, known: leads, leadReads: WAITING_CAP }) : NO_WAITING,
     parts.tasks ? loadOverdueTasks(ctx, { organizationId, now, owners: [member._id], budget: Infinity }) : NO_TASKS,
   ]);
+  const waitingLeadReads = Math.max(0, waiting.waitingLeads.size - leads.length);
   return {
+    reads: {
+      kib:
+        2 * (leadReads + waiting.conversations.length + waitingLeadReads + people.channelOwners.size) +
+        members.length + contactIds.size + tasks.tasks.length,
+      ranges: numbers.length + contactIds.size + waitingLeadReads + funnels.stages.size + funnels.boards.size + 10,
+    },
     input: {
       now,
       leads,
@@ -352,6 +370,40 @@ export async function loadMemberInput(
       waitingOld: waiting.waitingOld,
       tasks: tasks.capped.size > 0,
     },
+  };
+}
+
+/**
+ * A conta inteira para a mediana da ficha, na MESMA forma de `loadTeamInput`. Membros, números e esperas (que já são os
+ * da conta) vêm da ficha; lê-se o que falta com o que ela deixou da metade dos tetos. `null` = não coube, ou a leitura
+ * cortaria leads, contatos, pessoas ou esperas: a mediana sairia errada. Corte de tarefas não a derruba (como na equipe).
+ */
+export async function loadMedianInput(
+  ctx: ReadCtx,
+  args: { organizationId: OrgId; now: number },
+  { input, truncated, reads }: LoadedSnapshot & { reads: Reads },
+): Promise<SnapshotInput | null> {
+  const { organizationId, now } = args;
+  if (truncated.people || truncated.waiting) return null;
+  const contactsCap = Math.min(CONTACTS_BY_ID_CAP, BUDGET.ranges - MEDIAN_FIXED.ranges - reads.ranges);
+  const leadsCap = Math.min(TEAM_LEADS_CAP, Math.floor((BUDGET.kib - MEDIAN_FIXED.kib - reads.kib - Math.max(0, contactsCap)) / 2));
+  if (contactsCap < 0 || leadsCap < 1) return null;
+  const leads = await loadOpenLeads(ctx, organizationId, leadsCap);
+  if (leads.truncated) return null;
+  const [funnels, offBusiness, tasks] = await Promise.all([
+    loadFunnels(ctx, organizationId, leads.rows),
+    loadOffBusiness(ctx, organizationId, leads.rows, contactsCap),
+    loadOverdueTasks(ctx, { organizationId, now, owners: taskOwners(input.members), budget: TEAM_TASKS_READ }),
+  ]);
+  if (offBusiness.truncated) return null;
+  return {
+    ...input,
+    leads: leads.rows,
+    tasks: tasks.tasks,
+    cappedTaskOwners: tasks.capped,
+    stages: funnels.stages,
+    boards: funnels.boards,
+    offBusinessContactIds: offBusiness.ids,
   };
 }
 

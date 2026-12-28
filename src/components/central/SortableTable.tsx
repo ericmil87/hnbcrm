@@ -61,7 +61,7 @@ export function SortableTable<T>({
 
   return (
     <div className="overflow-x-auto -mx-4 md:mx-0 print:mx-0">
-      <table className={cn("w-full text-sm", fit ? "print:text-xs" : "min-w-[640px]")}>
+      <table className={cn("w-full", !fit && "min-w-[640px]", "text-sm", fit && "print:text-xs")}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-border">
@@ -87,7 +87,8 @@ export function SortableTable<T>({
                       className={cn(
                         "inline-flex min-h-[32px] items-center gap-1 rounded hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                         active && "text-text-primary",
-                        col.align === "right" && "flex-row-reverse text-right"
+                        col.align === "right" && "flex-row-reverse",
+                        fit && col.align === "right" && "text-right"
                       )}
                     >
                       {col.header}

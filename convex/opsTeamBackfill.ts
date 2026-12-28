@@ -179,7 +179,7 @@ async function reconstruct(ctx: Reader, lead: Doc<"leads">, events: readonly Ass
   type EndReason = "reassigned" | "unassigned" | "returned_to_ai";
   type Span = { event: AssignEvent; memberId: Id<"teamMembers">; next?: { at: number; reason: EndReason } };
   const spans: Span[] = [];
-  const skipped = { ai: 0, afterCut: 0, closed: 0, noMember: 0, op: 0, unknownEnd: 0 };
+  const skipped = { ai: 0, afterCut: 0, closed: 0, archived: 0, noMember: 0, op: 0, unknownEnd: 0 };
   let open: Span | undefined;
   const end = async (at: number, to: string | undefined) => {
     if (!open) return;
@@ -203,6 +203,11 @@ async function reconstruct(ctx: Reader, lead: Doc<"leads">, events: readonly Ass
     // Lead já fechado não é atendimento recebido (mesma regra da porta ao vivo).
     if (closedAt !== undefined && event.at >= closedAt) {
       if (beforeCut) skipped.closed += 1;
+      continue;
+    }
+    // Idem arquivado. Só se conhece o arquivamento de HOJE (`archivedAt`): lead desarquivado não guarda o antigo.
+    if (lead.archivedAt !== undefined && event.at >= lead.archivedAt) {
+      if (beforeCut) skipped.archived += 1;
       continue;
     }
     open = { event, memberId: event.to as Id<"teamMembers"> };
@@ -264,6 +269,8 @@ export const internalBackfillAssignments = internalMutation({
     skippedAfterCut: v.number(),
     /** Atribuições feitas com o lead já fechado. */
     skippedClosed: v.number(),
+    /** Atribuições feitas com o lead já arquivado. */
+    skippedArchived: v.number(),
     /** Destino que não existe mais (purgado) ou não é da conta. */
     skippedNoMember: v.number(),
     /** Atos da op em massa de repasses (não são atendimento recebido). */
@@ -307,7 +314,7 @@ export const internalBackfillAssignments = internalMutation({
 
     const totals = {
       wouldInsert: 0, inserted: 0, skippedExisting: 0, skippedAi: 0, skippedAfterCut: 0,
-      skippedClosed: 0, skippedNoMember: 0, skippedOp: 0, skippedUnknownEnd: 0, skippedTooBig: 0, stampedAssignedAt: 0,
+      skippedClosed: 0, skippedArchived: 0, skippedNoMember: 0, skippedOp: 0, skippedUnknownEnd: 0, skippedTooBig: 0, stampedAssignedAt: 0,
     };
     const tooBigLeadIds: Id<"leads">[] = [];
     const tooBig = (leadId: Id<"leads">) => {
@@ -333,6 +340,7 @@ export const internalBackfillAssignments = internalMutation({
       totals.skippedAi += skipped.ai;
       totals.skippedAfterCut += skipped.afterCut;
       totals.skippedClosed += skipped.closed;
+      totals.skippedArchived += skipped.archived;
       totals.skippedNoMember += skipped.noMember;
       totals.skippedOp += skipped.op;
       totals.skippedUnknownEnd += skipped.unknownEnd;

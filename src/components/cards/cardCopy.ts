@@ -129,7 +129,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   what_changed: () => ({
     title: t`O que mudou`,
     question: t`O que mudou desde o período anterior?`,
-    definition: t`Até três frases sobre volume, resultado e o que pede ação, montadas pelos números do período.`,
+    definition: t`Até três frases com os números do período: quem entrou, o que fechou e quantas respostas passaram de 1 hora.`,
   }),
   lead_outcome: ({ contact }) => ({
     title: capitalizeLabel(t`De cada ${contact} que entrou, o que aconteceu`),
@@ -199,37 +199,37 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   response_time: () => ({
     title: t`Tempo de resposta`,
     question: t`Quanto demoramos para responder?`,
-    definition: t`A resposta do meio caiu nesta faixa: metade saiu mais rápido, metade mais devagar. O tempo é corrido, inclui noite e fim de semana.`,
+    definition: t`A resposta do meio caiu nesta faixa: metade saiu mais rápido, metade mais devagar. O tempo é corrido, inclui noite e fim de semana. Dias anteriores ao início da medição não entram.`,
   }),
   waiting_time: () => ({
     title: t`Quanto tempo a pessoa espera`,
     question: t`Quantos ficam esperando demais?`,
-    definition: t`Conversas que pediram resposta, por tempo de espera.`,
+    definition: t`Respostas dadas no período, por quanto tempo o cliente esperou. Quem ainda está esperando não entra, nem dias anteriores ao início da medição.`,
   }),
   ai_only: () => ({
     title: t`Só a IA respondeu`,
     question: t`Quanto a IA segura sozinha?`,
-    definition: t`Conversas do dia em que nenhuma pessoa da equipe escreveu. Não quer dizer que o assunto foi resolvido.`,
+    definition: t`Conversas em que nenhuma pessoa da equipe escreveu, contadas por dia. Não quer dizer que o assunto foi resolvido. Dias anteriores ao início da medição não entram.`,
   }),
   ai_team_split: () => ({
     title: t`IA e equipe`,
     question: t`Quem respondeu as conversas?`,
-    definition: t`Conversas do dia divididas em só a IA, IA e equipe, e só a equipe.`,
+    definition: t`Conversas contadas por dia e divididas em só a IA, IA e equipe, e só a equipe. Dias anteriores ao início da medição não entram.`,
   }),
   ai_help_requests: () => ({
     title: t`Pedidos de ajuda da IA`,
     question: t`Quando a IA chama alguém?`,
-    definition: t`Pedidos de ajuda criados no período.`,
+    definition: t`Pedidos de ajuda criados no período. Dias anteriores ao início da medição não entram.`,
   }),
   peak_hours: () => ({
     title: t`Horário de pico`,
     question: t`A que horas mais escrevem?`,
-    definition: t`Mensagens recebidas por dia da semana e hora, no fuso da conta.`,
+    definition: t`Mensagens recebidas por dia da semana e hora, no fuso da conta. Dias anteriores ao início da medição não entram.`,
   }),
   off_hours: () => ({
     title: t`Fora do horário`,
     question: t`Quem responde à noite?`,
-    definition: t`Mensagens recebidas fora de segunda a sexta, das 8h às 18h, no fuso da conta.`,
+    definition: t`Mensagens recebidas fora de segunda a sexta, das 8h às 18h, no fuso da conta. Dias anteriores ao início da medição não entram.`,
   }),
   by_number: () => ({
     title: t`Por número`,

@@ -14,6 +14,7 @@ import { EMPTY, formatCount, formatMoney, formatMoneyShort } from "@/lib/format"
 import { mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
 import {
   centralBlocked,
+  selectFields,
   splitBlocked,
   useAccount,
   useCentral,
@@ -22,15 +23,13 @@ import {
   useLeadSplit,
   wanted,
   type CentralData,
+  type FieldDef,
   type SplitGroup,
 } from "./data";
-import { groupLabel, isLeftover } from "./labels";
+import { byCount, groupLabel, isLeftover } from "./labels";
 import { cutText, NumberCard, ReportCard, ReportTable, tableSheet, type ReportTableProps } from "./parts";
 
 const NO_SOURCE = "sem_origem";
-
-/** A maior primeiro; o que não tem origem ou não foi preenchido, no fim. */
-export const byCount = (a: SplitGroup, b: SplitGroup) => Number(isLeftover(a)) - Number(isLeftover(b)) || b.count - a.count;
 
 function withShare(items: BarItem[], total: number): BarItem[] {
   return items.map((item) => ({ ...item, hint: percentText(item.value, total) ?? undefined }));
@@ -348,14 +347,6 @@ export function AdReturnCard(props: CardProps) {
 
 // ── Campo da conta ──────────────────────────────────────────────────────────
 
-interface FieldDef {
-  key: string;
-  name: string;
-  type: string;
-  entityType?: string;
-  order?: number;
-}
-
 /** Abaixo disto o campo diz pouco: tenta o próximo. */
 const FILLED_ENOUGH = 0.3;
 
@@ -364,10 +355,6 @@ const filledShare = (data: { total: { count: number }; groups: SplitGroup[] } | 
   const empty = data.groups.find((g) => g.kind === "empty")?.count ?? 0;
   return (data.total.count - empty) / data.total.count;
 };
-
-/** O servidor só divide por campo de seleção do lead. */
-export const selectFields = (defs: readonly FieldDef[]) =>
-  defs.filter((f) => f.type === "select" && f.entityType !== "contact").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
 
 export function ByCustomFieldCard(props: CardProps) {
   const { labels, filters } = props;

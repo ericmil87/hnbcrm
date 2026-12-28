@@ -43,19 +43,23 @@ export interface CardDataProviderProps {
   children: ReactNode;
   /** Padrão: o cliente do `ConvexProvider`. */
   client?: CardQueryClient;
+  /** Instante da foto de onde a pessoa veio (minuto cheio): a primeira leitura usa este `now`. */
+  initialNow?: number | null;
 }
 
-export function CardDataProvider({ children, client }: CardDataProviderProps) {
+export function CardDataProvider({ children, client, initialNow }: CardDataProviderProps) {
   const convex = useConvex() as CardQueryClient | undefined;
   const reader = client ?? convex;
   const cache = useRef(new Map<string, Promise<unknown>>());
-  const [now, setNow] = useState(roundedNow);
+  const [now, setNow] = useState(() => initialNow ?? roundedNow());
   const [epoch, setEpoch] = useState(0);
   const [pending, setPending] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const readSince = useRef<number | null>(null);
   if (readSince.current === null) readSince.current = Date.now();
   const awaitingStamp = useRef(true);
+  // Só `refresh` abre outra geração; a resposta de uma anterior não carimba "Atualizado".
+  const generation = useRef(0);
 
   const read = useCallback(
     (key: string, load: (client: CardQueryClient) => Promise<unknown>) => {
@@ -63,9 +67,10 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
       if (cached) return cached;
       if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
       setPending((n) => n + 1);
+      const startedIn = generation.current;
       const request = load(reader)
         .then((data) => {
-          if (awaitingStamp.current) {
+          if (awaitingStamp.current && startedIn === generation.current) {
             awaitingStamp.current = false;
             setUpdatedAt(Date.now());
           }
@@ -85,6 +90,7 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
 
   const refresh = useCallback(() => {
     cache.current.clear();
+    generation.current += 1;
     readSince.current = Date.now();
     awaitingStamp.current = true;
     setNow(roundedNow());
