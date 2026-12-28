@@ -13,6 +13,8 @@ import type { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { readAgentTexts, writeAgentTexts } from "./lib/agentProfileTexts";
 import { toolSpecByName } from "./lib/agentTools";
+import { toChatHistory } from "./lib/copilotTurn";
+import { wrapUntrustedJson } from "./lib/promptEnvelope";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const A = "Dia 31/12/2026 fechamos às 12h.";
@@ -193,7 +195,10 @@ describe("trecho que já está no texto", () => {
   test("propor de novo o que já está gravado não cria cartão", async () => {
     const s = await seed();
     await edit(s, `Atendemos de seg a sex.\n\n${A}`);
-    expect(await append(s, A)).toEqual({ status: "sem_mudanca", message: ALREADY });
+    expect(await append(s, A)).toEqual({
+      status: "sem_mudanca",
+      message: `${ALREADY}. Se for para outro contexto (outra unidade, outro serviço), inclua o contexto no trecho.`,
+    });
     expect(await pendings()).toEqual([]);
   });
 
@@ -225,6 +230,24 @@ describe("limite reconferido na confirmação", () => {
   });
 });
 
+describe("reconferências que o acréscimo mantém", () => {
+  test("quem perdeu a permissão de configurar não confirma", async () => {
+    const s = await seed();
+    const { pendingActionId } = await append(s, A);
+    await t.run((ctx) => ctx.db.patch(s.marta.memberId, { role: "agent" }));
+    await expect(onPanel(s, pendingActionId)).rejects.toThrow(/não tem mais permissão/);
+    expect(await knowledge(s)).toBe("");
+  });
+
+  test("Atendente removido depois da proposta", async () => {
+    const s = await seed();
+    const { pendingActionId } = await append(s, A);
+    await t.run((ctx) => ctx.db.patch(s.sofia, { removedAt: Date.now() }));
+    await expect(onTelegram(s, pendingActionId)).rejects.toThrow("O atendente não existe mais");
+    expect(await knowledge(s)).toBe("");
+  });
+});
+
 describe("aviso de acréscimo já aberto", () => {
   const NOTICE = /outras? propostas? de acréscimo/;
 
@@ -235,7 +258,24 @@ describe("aviso de acréscimo já aberto", () => {
     expect(second.message).toContain("1 outra proposta de acréscimo");
     expect(second.message).toContain("somados");
     expect(second.message).toContain("withdrawProposal");
-    expect((await append(s, "Temos estacionamento.")).message).toContain("2 outras propostas de acréscimo");
+    expect(second.message).toContain("which: previous");
+    const third = await append(s, "Temos estacionamento.");
+    expect(third.message).toContain("2 outras propostas de acréscimo");
+    expect(third.message).toContain("contains");
+    expect(third.message).not.toContain("previous");
+  });
+
+  test.each([
+    ["acréscimo de outro Atendente", { attendantName: "Bia", text: B, mode: "append" }],
+    ["troca total", { attendantName: "Sofia", text: "Tudo novo.", mode: "replace" }],
+  ])("com %s também aberta nesta conversa, orienta usar contains", async (_name, args) => {
+    const s = await seed();
+    await append(s, A);
+    await call(s, "updateAttendantKnowledge", args);
+    const { message } = await append(s, "Dia 31/12/2026 fechamos às 14h.");
+    expect(message).toContain("1 outra proposta de acréscimo");
+    expect(message).toContain("contains");
+    expect(message).not.toContain("previous");
   });
 
   test("não conta a de outro membro, de outro Atendente, a troca total, a vencida nem a já confirmada", async () => {
@@ -270,12 +310,12 @@ describe("withdrawProposal", () => {
     const r = await withdraw(s, { which: "previous" });
     expect(r.status).toBe("retirada");
     expect(r.retiradas).toEqual([expect.stringContaining(A)]);
-    expect(r.abertas).toEqual([expect.stringContaining("às 14h")]);
+    expect(r.abertas_naquele_momento).toEqual([expect.stringContaining("às 14h")]);
     expect(JSON.stringify(r)).not.toContain(wrong.pendingActionId);
     expect([await statusOf(wrong.pendingActionId), await statusOf(right.pendingActionId)]).toEqual(["canceled", "pending"]);
     expect(await listed(s)).toEqual([right.pendingActionId]);
     expect(await knowledge(s)).toBe("");
-    await expect(onPanel(s, wrong.pendingActionId)).rejects.toThrow("Ação já resolvida");
+    await expect(onPanel(s, wrong.pendingActionId)).rejects.toThrow("Essa proposta foi cancelada; nada foi alterado");
   });
 
   test("'latest' retira só a mais recente; 'all' retira o resto", async () => {
@@ -287,13 +327,56 @@ describe("withdrawProposal", () => {
     expect(await Promise.all(ids.map(statusOf))).toEqual(["canceled", "canceled", "canceled"]);
   });
 
+  test("'previous' com três abertas não cancela nada; 'contains' + 'all' tira só a errada", async () => {
+    const s = await seed();
+    const ids = [await append(s, A), await append(s, B), await append(s, "Dia 02/01/2027 abrimos às 10h.")].map((r) => r.pendingActionId as PendingId);
+    const r = await withdraw(s, { which: "previous" });
+    expect(r.status).toBe("nada_a_retirar");
+    expect(r.abertas_naquele_momento).toHaveLength(3);
+    expect(r.message).toContain("contains");
+    expect(r.message).toContain("all");
+    expect(await Promise.all(ids.map(statusOf))).toEqual(["pending", "pending", "pending"]);
+    await withdraw(s, { which: "all", contains: "não abrimos" });
+    expect(await Promise.all(ids.map(statusOf))).toEqual(["pending", "canceled", "pending"]);
+    expect(await audits()).toHaveLength(1);
+  });
+
+  test.each([
+    ["de outro Atendente", { attendantName: "Bia", text: A, mode: "append" }],
+    ["de troca total", { attendantName: "Sofia", text: "Tudo novo.", mode: "replace" }],
+  ])("'previous' não leva a proposta %s, mesmo sendo a única anterior", async (_name, args) => {
+    const s = await seed();
+    const other = await call(s, "updateAttendantKnowledge", args);
+    const first = await append(s, B);
+    expect((await withdraw(s, { which: "previous" })).status).toBe("nada_a_retirar");
+    const fix = await append(s, "Dia 02/01/2027 abrimos às 10h.");
+    expect((await withdraw(s, { which: "previous" })).status).toBe("nada_a_retirar");
+    for (const p of [other, first, fix]) expect(await statusOf(p.pendingActionId)).toBe("pending");
+  });
+
+  test("a retirada aparece como cancelada no próximo turno do modelo", async () => {
+    const s = await seed();
+    const a = await append(s, A);
+    const message = (role: "user" | "assistant" | "tool", content: string, extra: Record<string, unknown> = {}) =>
+      t.mutation(internal.copilot.internalAppendMessage, { threadId: s.marta.threadId, organizationId: s.organizationId, role, content, ...extra });
+    await message("user", "avisa que fechamos às 12h");
+    await message("assistant", "", { toolCalls: [{ id: "call_1", name: "updateAttendantKnowledge", arguments: "{}" }] });
+    await message("tool", wrapUntrustedJson("resultado de updateAttendantKnowledge", a), { toolCallId: "call_1" });
+    await withdraw(s);
+    const run = (await t.query(internal.copilot.internalGetThreadForRun, { threadId: s.marta.threadId, memberId: s.marta.memberId }))!;
+    const sent = toChatHistory(run.messages, { proposals: new Map(run.proposals), now: Date.now(), timezone: "America/Sao_Paulo" });
+    const tool = sent.find((m) => m.role === "tool")!.content as string;
+    expect(tool).toContain('"status": "cancelada"');
+    expect(tool).not.toContain("confirmacao_necessaria");
+  });
+
   test("'contains' aponta pelo texto do cartão, sem ligar para acento nem quebra de linha", async () => {
     const s = await seed();
     const a = await append(s, "Dia 31/12/2026\nnão abrimos.");
     const b = await append(s, B, { attendantName: "Bia" });
     const none = await withdraw(s, { which: "all", contains: "estacionamento" });
     expect(none.status).toBe("nada_a_retirar");
-    expect(none.abertas).toHaveLength(2);
+    expect(none.abertas_naquele_momento).toHaveLength(2);
     await withdraw(s, { which: "all", contains: "31/12/2026 NAO abrimos" });
     expect([await statusOf(a.pendingActionId), await statusOf(b.pendingActionId)]).toEqual(["canceled", "pending"]);
   });
@@ -330,7 +413,7 @@ describe("withdrawProposal", () => {
       await ctx.db.patch(ids.late, { expiresAt: Date.now() - 1 });
     });
     const r = await withdraw(s, { which: "all" });
-    expect(r).toMatchObject({ status: "nada_a_retirar", abertas: [] });
+    expect(r).toMatchObject({ status: "nada_a_retirar", abertas_naquele_momento: [] });
     for (const id of Object.values(ids)) expect(await statusOf(id)).toBe("pending");
     expect(await statusOf(done.pendingActionId)).toBe("executed");
     // Sem conversa no escopo, nem as sem conversa entram.
@@ -344,6 +427,9 @@ describe("withdrawProposal", () => {
     expect((await withdraw(s, { tool: "createTask" })).error).toBeTruthy();
     expect((await withdraw(s, { tool: a.pendingActionId })).error).toBeTruthy();
     expect((await withdraw(s, { which: undefined })).error).toBeTruthy();
+    for (const contains of ["", "  \n ", "\u200b", 12, null]) {
+      expect((await withdraw(s, { which: "all", contains })).error, JSON.stringify(contains)).toContain("contains");
+    }
     expect(await statusOf(a.pendingActionId)).toBe("pending");
   });
 

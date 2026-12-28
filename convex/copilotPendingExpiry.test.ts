@@ -316,10 +316,12 @@ describe("caso 23a: toda recusa chega em português", () => {
     );
   });
 
-  test("já resolvida", async () => {
+  test("já cancelada diz que foi cancelada; já executada continua 'já resolvida'", async () => {
     const s = await seed();
     const id = await propose(s, "deleteLead", { leadId: s.leadId });
     await as(s.marta.userId).mutation(api.copilot.cancelPendingAction, { pendingActionId: id });
+    expect(await refusal(confirm(s, id))).toBe("Essa proposta foi cancelada; nada foi alterado");
+    await t.run((ctx) => ctx.db.patch(id, { status: "executed" }));
     expect(await refusal(confirm(s, id))).toBe("Ação já resolvida");
   });
 });
