@@ -82,8 +82,6 @@ export type ConfigWriteScope = {
   pendingActionTtlMs: number;
   /** "telegram_auto" = turno automático do Telegram: sempre recusado. */
   via?: "copilot" | "telegram_auto";
-  /** "Agora" simulado (teste/prova); ausente = relógio real. */
-  now?: number;
   /** Início do turno: com o `threadId`, limita a devolução de datas a uma por turno. */
   turnStartedAt?: number;
 };
@@ -648,7 +646,7 @@ export async function runConfigCopilotWriteTool(
   const afterFinal = afterSnapshot(pruned, agent?.name, channelLabels);
   const body = buildConfigPreview(name, beforeFinal, afterFinal);
 
-  const now = scope.now ?? Date.now();
+  const now = Date.now();
   // Texto lido em outros dias: confere as datas só do que é novo (no `append`, só o trecho).
   let dateSection = "";
   const newText =

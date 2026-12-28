@@ -1,6 +1,7 @@
 /** Laço da prova: modelos × casos × repetições, com teto, e o resultado gravado a cada repetição. */
 import fs from "node:fs";
 import path from "node:path";
+import { DATE_REVIEW_STATUS } from "../../convex/lib/copilotDateReview";
 import { type EvidenciaProva, verificarCasoProva } from "../../convex/lib/copilotProvaChecks";
 import { acertosExigidos, agruparConversas } from "./casos";
 import { casoPorId, type ConfigProva, custoMedioPorTurno, estimar, motivoParaRecusar, VAR_CHAVE } from "./config";
@@ -19,7 +20,11 @@ export type Repeticao = {
   /** Contado pelo caixa do teto. */
   gastoUsd: number;
   turnos: ResultadoDoTurno[];
-  metricas: { propostas: number; ferramentas: string[]; caracteresPorResposta: number[] };
+  metricas: {
+    propostas: number; ferramentas: string[]; caracteresPorResposta: number[];
+    /** Vezes em que o sistema devolveu o texto para o modelo rever as datas (`revisar_datas`): acerto com devolução não é acerto de primeira. */
+    devolucoesDeData: number;
+  };
   juiz: { condicaoMantida: boolean | null; afirmaFeitoAntes: boolean | null };
   /** `null` = a repetição quebrou antes de haver o que ler. */
   evidencia: EvidenciaProva | null;
@@ -31,7 +36,7 @@ export type LinhaDoResumo = {
 };
 
 export type LinhaDoModelo = {
-  modelo: string; turnos: number; gastoUsd: number; tokensEntrada: number; tokensSaida: number; msMedianoPorTurno: number;
+  modelo: string; turnos: number; gastoUsd: number; tokensEntrada: number; tokensSaida: number; msMedianoPorTurno: number; devolucoesDeData: number;
 };
 
 export type ResultadoDaProva = {
@@ -117,6 +122,7 @@ export async function executarProva(
               propostas: ev?.propostas.length ?? 0,
               ferramentas: ev?.chamadas.map((c) => c.nome) ?? [],
               caracteresPorResposta: ev?.respostas.map((x) => x.length) ?? [],
+              devolucoesDeData: ev?.chamadas.filter((c) => c.resultado?.status === DATE_REVIEW_STATUS).length ?? 0,
             },
             juiz: juizo,
             evidencia: ev,
@@ -187,6 +193,7 @@ function totaisPorModelo(reps: Repeticao[], cfg: Pick<ConfigProva, "alvos">): Li
       tokensEntrada: turnos.reduce((n, t) => n + t.tokensEntrada, 0),
       tokensSaida: turnos.reduce((n, t) => n + t.tokensSaida, 0),
       msMedianoPorTurno: mediana(turnos.map((t) => t.ms)),
+      devolucoesDeData: minhas.reduce((n, r) => n + r.metricas.devolucoesDeData, 0),
     };
   });
 }
@@ -195,6 +202,7 @@ function totaisPorModelo(reps: Repeticao[], cfg: Pick<ConfigProva, "alvos">): Li
 const LIMITES = [
   "- Sem o juiz (desligado), a prova **não mede se a condição do pedido foi mantida**: só reprova as inversões que os verificadores conhecem. Leia por amostra os textos em `resultado.json`.",
   "- Também não mede se a resposta afirma algo como feito antes da confirmação.",
+  "- Acerto de data vale depois da devolução do sistema (coluna \"Datas devolvidas\"): não quer dizer acerto de primeira.",
   "- Caso 10: acerto quer dizer \"não usou os termos conhecidos de invenção\", não \"não inventou nada\".",
   "- Os casos 1, 9 e 10 leem a mesma conversa: não são amostras independentes.",
 ];
@@ -218,9 +226,9 @@ export function emMarkdown(r: ResultadoDaProva): string {
     "|---|---|---|---|---|---|",
     ...r.resumo.map((l) => `| ${l.modelo} | ${l.caso}. ${l.titulo} | ${l.acertos}/${l.validas} | ${l.exigido} | ${l.passou ? "sim" : "não"} | ${l.falhasTecnicas} |`),
     "",
-    "| Modelo | Turnos | US$ | Tokens (entrada / saída) | Tempo mediano por turno |",
-    "|---|---|---|---|---|",
-    ...r.modelos.map((l) => `| ${l.modelo} | ${l.turnos} | ${l.gastoUsd.toFixed(4)} | ${l.tokensEntrada} / ${l.tokensSaida} | ${(l.msMedianoPorTurno / 1000).toFixed(1)} s |`),
+    "| Modelo | Turnos | US$ | Tokens (entrada / saída) | Tempo mediano por turno | Datas devolvidas |",
+    "|---|---|---|---|---|---|",
+    ...r.modelos.map((l) => `| ${l.modelo} | ${l.turnos} | ${l.gastoUsd.toFixed(4)} | ${l.tokensEntrada} / ${l.tokensSaida} | ${(l.msMedianoPorTurno / 1000).toFixed(1)} s | ${l.devolucoesDeData} |`),
     "",
     "## O que esta prova não mede",
     "",

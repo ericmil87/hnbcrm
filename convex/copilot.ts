@@ -1436,8 +1436,6 @@ export const internalRunCopilotWriteTool = internalMutation({
     turnStartedAt: v.optional(v.number()),
     // Telegram (0.77.2): modo efetivo da assistente do membro; ausente no painel web.
     assistantMode: v.optional(v.union(v.literal("suggest"), v.literal("auto"))),
-    // "Agora" simulado (teste e prova com modelo real); ausente = relógio real. Nenhuma porta pública repassa.
-    now: v.optional(v.number()),
   },
   returns: v.any(),
   handler: async (ctx, args) => {
@@ -1475,7 +1473,6 @@ export const internalRunCopilotWriteTool = internalMutation({
       agentRunId: args.agentRunId,
       turnStartedAt: args.turnStartedAt,
       assistantMode: args.assistantMode,
-      now: args.now,
     });
     if ("error" in raw) return raw;
     const result = projectToolResult(spec, raw);
@@ -1497,7 +1494,6 @@ type WriteToolCtx = {
   agentRunId?: Id<"agentRuns">;
   turnStartedAt?: number;
   assistantMode?: "suggest" | "auto";
-  now?: number;
 };
 
 async function runWriteTool(
@@ -1506,7 +1502,7 @@ async function runWriteTool(
   toolArgs: Record<string, unknown>,
   scope: WriteToolCtx
 ): Promise<Record<string, unknown>> {
-  const now = scope.now ?? Date.now();
+  const now = Date.now();
   const { organizationId, member, memberScope } = scope;
 
   // Texto lido em outros dias: confere as datas antes de gravar (`lib/copilotDateReview.ts`).
@@ -2251,7 +2247,6 @@ async function runWriteTool(
           member,
           threadId: scope.threadId,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
-          now: scope.now,
         });
       }
       // Atendimento (F3/D18) — executores em `lib/copilotAttendantTools.ts`.
@@ -2263,7 +2258,6 @@ async function runWriteTool(
           threadId: scope.threadId,
           focusConversationId: scope.focusConversationId,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
-          now: scope.now,
           via: scope.via ?? "copilot",
           agentRunId: scope.agentRunId,
           turnStartedAt: scope.turnStartedAt,
@@ -2277,7 +2271,6 @@ async function runWriteTool(
           member,
           threadId: scope.threadId,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
-          now: scope.now,
           via: scope.via,
           turnStartedAt: scope.turnStartedAt,
         });
@@ -2290,7 +2283,6 @@ async function runWriteTool(
           member,
           threadId: scope.threadId,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
-          now: scope.now,
         });
       }
       return { error: `Tool não implementada: ${name}` };

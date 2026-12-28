@@ -14,6 +14,7 @@ import { buildSystemPrompt, type CopilotSession, resolveCopilotRoutes, runCopilo
 import schema from "../../convex/schema";
 import type { MensagemDaDona } from "./casos";
 import type { Alvo } from "./config";
+import { comRelogio, instantes } from "./relogio";
 
 const modules = import.meta.glob("../../convex/**/!(*.*.*)*.*s");
 type T = TestConvex<typeof schema>;
@@ -137,10 +138,14 @@ export type ResultadoDoTurno = {
 
 export type Conversa = { evidencia: EvidenciaProva; turnos: ResultadoDoTurno[] };
 
-export const rodarConversa = (mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> => emOrgNova((t) => conversar(t, mensagens, alvo));
+export async function rodarConversa(mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> {
+  const quando = instantes(mensagens);
+  // O relógio cobre também o cancelamento dos jobs, no fim de `emOrgNova`.
+  return await comRelogio(quando[0], (avancarPara) => emOrgNova((t) => conversar(t, mensagens, quando, avancarPara, alvo)));
+}
 
-async function conversar(t: T, mensagens: MensagemDaDona[], alvo: Alvo): Promise<Conversa> {
-  const { organizationId, memberId, luzId } = await semear(t, Date.parse(mensagens[0].agora));
+async function conversar(t: T, mensagens: MensagemDaDona[], quando: number[], avancarPara: (instante: number) => void, alvo: Alvo): Promise<Conversa> {
+  const { organizationId, memberId, luzId } = await semear(t, quando[0]);
   const conhecimentoAntes = await lerConhecimento(t, luzId);
   // `runCopilotTurn` só usa runQuery/runMutation do ctx; assim nenhuma função nova precisa existir no backend.
   const ctx = { runQuery: t.query, runMutation: t.mutation, runAction: t.action } as unknown as ActionCtx;
@@ -160,16 +165,16 @@ async function conversar(t: T, mensagens: MensagemDaDona[], alvo: Alvo): Promise
 
   const turnos: ResultadoDoTurno[] = [];
   let threadId: Id<"copilotThreads"> | undefined;
-  for (const m of mensagens) {
-    const now = Date.parse(m.agora);
+  for (const [i, m] of mensagens.entries()) {
+    avancarPara(quando[i]);
     const inicio = performance.now();
     let msPrimeiroTexto: number | undefined;
     const r = await runCopilotTurn(ctx, {
-      organizationId, session, routes, canonicalModel, threadId, now,
+      organizationId, session, routes, canonicalModel, threadId,
       text: m.texto,
       onDelta: () => { msPrimeiroTexto ??= Math.round(performance.now() - inicio); },
       ...(telegram
-        ? { kind: "telegram_copilot" as const, systemPrompt: buildSystemPrompt(session, now, { variant: "telegram" }), assistantMode: "suggest" as const }
+        ? { kind: "telegram_copilot" as const, systemPrompt: buildSystemPrompt(session, Date.now(), { variant: "telegram" }), assistantMode: "suggest" as const }
         : { kind: "copilot" as const }),
     });
     const ms = Math.round(performance.now() - inicio);

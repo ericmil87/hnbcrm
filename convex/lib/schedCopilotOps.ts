@@ -494,8 +494,6 @@ export type SchedWriteScope = {
   member: Doc<"teamMembers">;
   threadId?: Id<"copilotThreads">;
   pendingActionTtlMs: number;
-  /** "Agora" simulado (teste/prova); ausente = relógio real. */
-  now?: number;
 };
 
 type PlanItem = { role: string; resourceId: Id<"schedResources">; units: number; resourceName?: string };
@@ -1319,7 +1317,7 @@ export async function runSchedCopilotWriteTool(
   if (!g.ok) return g.result;
   const tz = await orgTimezone(ctx, sc.organizationId);
   if (!tz) return toolErr("Organização não encontrada.");
-  const env: WriteEnv = { sc, now: sc.now ?? Date.now(), tz, reader: g.reader }; // um relógio por ato
+  const env: WriteEnv = { sc, now: Date.now(), tz, reader: g.reader }; // um relógio por ato
   try {
     switch (name) {
       case "bookAppointment":

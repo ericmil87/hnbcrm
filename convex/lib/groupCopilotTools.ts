@@ -216,12 +216,10 @@ export async function runGroupWriteTool(
     member: Doc<"teamMembers">;
     threadId?: Id<"copilotThreads">;
     pendingActionTtlMs: number;
-    /** "Agora" simulado (teste/prova); ausente = relógio real. */
-    now?: number;
   }
 ): Promise<Record<string, unknown>> {
   const { organizationId, member } = scope;
-  const now = scope.now ?? Date.now();
+  const now = Date.now();
 
   switch (name) {
     case "getGroupSummary": {

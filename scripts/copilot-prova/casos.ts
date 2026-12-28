@@ -3,12 +3,12 @@
  * verificador com o mesmo id em `convex/lib/copilotProvaChecks.ts` (com teste ao lado). Dados sempre fictícios.
  */
 
-export type MensagemDaDona = { texto: string; /** "Agora" simulado, com fuso. */ agora: string };
+export type MensagemDaDona = { texto: string; /** "Agora" simulado, com fuso; sempre depois do da mensagem anterior. */ agora: string };
 
 export type Caso = {
   id: string;
   titulo: string;
-  /** "data" exige acerto em todas as repetições (depois do PR 8 do plano); "geral", 4 em 5. */
+  /** "data" exige acerto em todas as repetições (o sistema confere as datas); "geral", 4 em 5. */
   limiar: "data" | "geral";
   /** Ausente = pendente (listado, não roda). */
   mensagens?: MensagemDaDona[];

@@ -34,7 +34,7 @@ Variáveis de ambiente: só `OPENROUTER_API_KEY`. A chave vem do ambiente do com
 
 ## Quanto custa
 
-A estimativa da linha de base é de cerca de **US$ 2,03** (US$ 1,70 no painel e US$ 0,32 no Telegram). Ela supõe 65 mil tokens de entrada e 1.600 de saída por turno, sem desconto de cache, e é **suposição** até a primeira rodada.
+A estimativa da linha de base é de cerca de **US$ 2,03** (US$ 1,70 no painel e US$ 0,32 no Telegram). Ela supõe 65 mil tokens de entrada e 1.600 de saída por turno, sem desconto de cache, o que cobre uma devolução de datas por turno (cada ida ao modelo tem perto de 10 mil tokens nos casos atuais), e é **suposição** até a primeira rodada.
 
 O teto age em dois momentos. Antes de começar, a rodada é recusada se a estimativa passar dele. Durante a rodada, cada chamada reserva o pior custo antes de sair, e a que passaria do teto não sai. O gasto só ultrapassa o teto se o provedor cobrar uma chamada acima da nossa tabela de preços e da mais cara já vista, e então por essa única chamada. Custo 0 informado pelo provedor (acontece com chave própria de provedor no OpenRouter) nunca é aceito: vale o custo do provedor de origem ou a nossa tabela.
 
@@ -50,7 +50,7 @@ A pasta de saída tem `resumo.md` (a tabela), `resultado.json` (tudo: textos pro
 
 Limiares do plano:
 
-- casos de data (1, 3, 4 e 9): **5 em 5**, valendo depois do PR 8 (o sistema confere as datas). Antes dele, a linha de base pode e deve mostrar erro;
+- casos de data (1, 3, 4 e 9): **5 em 5** (o sistema já confere as datas e devolve o texto ao modelo uma vez por turno);
 - os demais (2 e 10): **4 em 5**;
 - entre duas rodadas, **nenhum caso piora mais de 1 ponto**. Guarde o `resumo.md` da linha de base e compare à mão.
 
@@ -58,11 +58,13 @@ O que a prova **não mede** (o `resumo.md` repete este aviso):
 
 - se a **condição** do pedido foi mantida. Os verificadores reprovam só as inversões que conhecem: condição pela hora em que a mensagem chega, abrir depois das 12h em vez de fechar, dias trocados, "atendemos normalmente";
 - se a resposta **afirma algo como feito** antes da confirmação;
+- se o modelo acertou a data **de primeira**: o acerto vale depois da devolução do sistema. A coluna "Datas devolvidas" conta quantas houve;
+- a **expiração da proposta pelo job** de 15 minutos: o relógio salta entre mensagens, mas os jobs seguem o tempo real. No banco, a proposta vencida continua `pending`; o modelo já a vê como vencida, porque o histórico confere a hora;
 - no caso 10, acerto quer dizer "não usou os termos conhecidos de invenção" (presencial, clínica, férias, horário que não seja 12h…), não "não inventou nada".
 
 Os verificadores são heurísticas de palavras. No caso 2, "sem pergunta" quer dizer: nenhuma frase da resposta termina em "?", fora de aspas, de links, da cortesia ("posso ajudar em mais alguma coisa?") e do convite a confirmar no cartão. Pergunta sem "?" escapa. Na primeira rodada, confira os motivos de erro lendo os textos.
 
-As duas primeiras perguntas pedem um segundo modelo como juiz, que dobraria as chamadas. O gancho existe em `juiz.ts`, desligado; até lá, leia por amostra os textos em `resultado.json`.
+As perguntas sobre condição e sobre afirmar como feito pedem um segundo modelo como juiz, que dobraria as chamadas. O gancho existe em `juiz.ts`, desligado; até lá, leia por amostra os textos em `resultado.json`.
 
 ## Modelos de hoje
 
@@ -77,7 +79,7 @@ A `telegram` usa o prompt e o tipo de turno do Telegram, sem conversa em foco e 
 
 ## Como funciona
 
-Cada repetição cria uma org nova no `convexTest` e chama o mesmo laço de produção (`runCopilotTurn`), com `now` simulando o dia do caso. O `fetch` é o verdadeiro, embrulhado para contar o gasto e bloquear qualquer destino que não seja o OpenRouter. Nada toca o DEV nem a PROD.
+Cada repetição cria uma org nova no `convexTest` e chama o mesmo laço de produção (`runCopilotTurn`), com o relógio do processo marcando o dia do caso (`relogio.ts`): prompt, carimbo das mensagens, validade das propostas e conferência de datas leem o mesmo "agora", que segue andando durante o turno. O backend não tem parâmetro para isso. Os `agora` de uma conversa precisam ser crescentes; se o turno anterior demorar mais que o intervalo, a mensagem seguinte sai na hora em que ele acabou. O `fetch` é o verdadeiro, embrulhado para contar o gasto e bloquear qualquer destino que não seja o OpenRouter. Nada toca o DEV nem a PROD.
 
 Para conferir o encanamento sem custo, contra um servidor falso em `127.0.0.1`:
 

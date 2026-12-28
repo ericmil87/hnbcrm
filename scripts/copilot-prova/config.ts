@@ -114,7 +114,7 @@ const unicos = (lista: string) => [...new Set(lista.split(",").map((s) => s.trim
 
 /**
  * Turno de escrita de configuração estimado em `pesquisas/05-modelos-custo-latencia.md` (3 ferramentas, 4 rodadas):
- * 65 mil tokens de entrada, sem contar cache, e 1.600 de saída. SUPOSIÇÃO até a primeira rodada real.
+ * 65 mil tokens de entrada, sem contar cache, e 1.600 de saída. Cobre a devolução de datas (uma rodada a mais por turno). SUPOSIÇÃO até a primeira rodada real.
  */
 export const TURNO_ESTIMADO = { entrada: 65_000, saida: 1_600 };
 
