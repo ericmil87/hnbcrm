@@ -155,6 +155,8 @@ const team = (t: T, who: Member, org: Org, now = NOW) =>
   as(t, who).query(api.team.getTeamSnapshot, { organizationId: org.organizationId, now });
 const ficha = (t: T, who: Member, org: Org, target: Member, now = NOW) =>
   as(t, who).query(api.team.getMemberSnapshot, { organizationId: org.organizationId, memberId: target.memberId, now });
+const fichaComMediana = (t: T, who: Member, org: Org, target: Member) =>
+  as(t, who).query(api.team.getMemberSnapshot, { organizationId: org.organizationId, memberId: target.memberId, now: NOW, withMedian: true });
 const list = (t: T, who: Member, org: Org, memberKey: string, bucket: SnapshotBucket, stageId?: Id<"stages">, cursor: string | null = null) =>
   as(t, who).query(api.team.getMemberLeads, { organizationId: org.organizationId, memberKey, bucket, stageId, cursor, now: NOW });
 const tasks = (t: T, who: Member, org: Org, memberKey: string, cursor: string | null = null) =>
@@ -295,16 +297,16 @@ describe("contas", () => {
       const t = convexTest(schema, modules);
       const o = await seedFull(t, { memberScope });
       // 4 pessoas (Ana, Bia, Davi, Eva): o gestor vê, a própria pessoa não.
-      expect((await ficha(t, o.ana, o, o.davi)).median).toMatchObject({ people: 4 });
-      expect(await ficha(t, o.davi, o, o.davi)).toMatchObject({ median: null, medianTruncated: false });
+      expect((await fichaComMediana(t, o.ana, o, o.davi)).median).toMatchObject({ people: 4 });
+      expect(await fichaComMediana(t, o.davi, o, o.davi)).toMatchObject({ median: null, medianTruncated: false });
       const gil = await addMember(t, o, "Gil", "agent");
       for (let i = 0; i < 2; i++) await addLead(t, o, { assignedTo: gil.memberId });
       const { median } = await team(t, o.ana, o);
       expect(median).toMatchObject({ people: 5, open: 1, waiting: 0, overdueTasks: 0 });
       for (const target of [o.davi, o.eva, o.fabio]) {
-        expect(await ficha(t, o.ana, o, target)).toMatchObject({ median, medianTruncated: false });
+        expect(await fichaComMediana(t, o.ana, o, target)).toMatchObject({ median, medianTruncated: false });
       }
-      const own = await ficha(t, o.davi, o, o.davi);
+      const own = await fichaComMediana(t, o.davi, o, o.davi);
       expect(own.median).toEqual({ open: 1, stalled: 0, noContact: 0, noFirstReply: 0, waiting: 0, overdueTasks: 0 });
       expect(own.medianTruncated).toBe(false);
     }
@@ -313,13 +315,13 @@ describe("contas", () => {
     const um = await addMember(t, small, "Um", "agent");
     await addMember(t, small, "Dois", "agent");
     const chefe = await addMember(t, small, "Chefe", "manager");
-    expect(await ficha(t, chefe, small, um)).toMatchObject({ median: null, medianTruncated: false });
+    expect(await fichaComMediana(t, chefe, small, um)).toMatchObject({ median: null, medianTruncated: false });
     await addMember(t, small, "Três", "agent");
-    expect((await ficha(t, chefe, small, um)).median).toMatchObject({ people: 3 });
-    expect(await ficha(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
+    expect((await fichaComMediana(t, chefe, small, um)).median).toMatchObject({ people: 3 });
+    expect(await fichaComMediana(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
     // 5 pessoas ativas, mas só 4 aparecem na equipe (o gestor não atende): ainda não.
     await addMember(t, small, "Quatro", "agent");
-    expect(await ficha(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
+    expect(await fichaComMediana(t, um, small, um)).toMatchObject({ median: null, medianTruncated: false });
   });
 
   test("mediana na ficha: conta que não cabe na leitura devolve null com aviso", { timeout: 120_000 }, async () => {
@@ -328,7 +330,7 @@ describe("contas", () => {
     await t.run(async (ctx) => {
       for (let i = 0; i < TEAM_LEADS_CAP; i++) await ctx.db.insert("leads", leadDoc(o));
     });
-    const seen = await ficha(t, o.ana, o, o.davi);
+    const seen = await fichaComMediana(t, o.ana, o, o.davi);
     expect([seen.median, seen.medianTruncated, seen.truncated]).toEqual([null, true, NOT_CUT]);
   });
 

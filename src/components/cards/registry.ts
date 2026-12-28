@@ -67,6 +67,8 @@ export type CardComponents = Partial<Record<WidgetId, CardComponent>>;
 export type LazyCardComponent = ComponentType<CardProps> & {
   /** Depois de uma falha, a próxima montagem busca o arquivo de novo. Chamado no "Tentar de novo". */
   reset: () => void;
+  /** Busca o arquivo do cartão sem montar nada (os testes de página inteira chamam antes de desenhar). */
+  preload: () => Promise<unknown>;
 };
 
 /**
@@ -94,6 +96,7 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
         failed = false;
         current = create();
       },
+      preload: () => load(),
     }
   );
 }

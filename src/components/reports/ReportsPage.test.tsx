@@ -1,7 +1,8 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { cardCopy } from "@/components/cards/cardCopy";
+import { preloadCards } from "@/test/preloadCards";
 import { renderWithRouter } from "@/test/render";
 import { answers, CLINIC, factsOf, fieldsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -14,6 +15,12 @@ function fakeStorage() {
   const data = new Map<string, string>();
   return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
 }
+
+// Os arquivos dos cartões (`lazyCard`) e o do modo Personalizar carregados antes: a espera de 1 s de cada teste fica
+// para a tela, não para o Vite transformar módulos com a máquina ocupada.
+beforeAll(async () => {
+  await Promise.all([preloadCards(), import("@/components/customize/PageCustomizer")]);
+}, 120_000);
 
 beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });

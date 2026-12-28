@@ -19,6 +19,7 @@ import { LAYOUT_TEMPLATES, REPORT_PAGE_KEYS, type TemplateSegment } from "../../
 
 import type { TeamSnapshot } from "@/components/dashboard/v2/data";
 import { EMPTY_ACCOUNT, periodCounts, teamSnapshot } from "./dashboardFixtures";
+import { SPLIT_BATCH, answerSplitBatch } from "./splitBatch";
 import { NO_PERIOD_CUT } from "./teamFixture";
 
 export const ORG = "org1";
@@ -459,17 +460,26 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
 }
 
 /** Cliente das leituras pontuais, com o registro do que foi pedido. */
-export function fakeClient(a: FakeAccount, over: Record<string, (args: Args) => unknown> = {}): CardQueryClient & { calls: Array<{ name: string; args: Args }> } {
+type FakeCalls = Array<{ name: string; args: Args }>;
+/** `calls` = o que os cartões pediram, recorte a recorte; `wire` = as idas ao servidor (um lote é uma só). */
+export function fakeClient(a: FakeAccount, over: Record<string, (args: Args) => unknown> = {}): CardQueryClient & { calls: FakeCalls; wire: FakeCalls } {
   const answer = answers(a, over);
-  const calls: Array<{ name: string; args: Args }> = [];
+  const calls: FakeCalls = [];
+  const wire: FakeCalls = [];
   return {
     calls,
+    wire,
     query: async (ref: FunctionReference<"query">, args: Args) => {
       const name = getFunctionName(ref);
-      calls.push({ name, args });
-      return answer(name, args) as never;
+      wire.push({ name, args });
+      const one = (n: string, a: Args) => {
+        calls.push({ name: n, args: a });
+        return answer(n, a);
+      };
+      // O lote vira as leituras de cada recorte: os testes contam recortes.
+      return (name === SPLIT_BATCH ? answerSplitBatch(args, one) : one(name, args)) as never;
     },
-  } as unknown as CardQueryClient & { calls: Array<{ name: string; args: Args }> };
+  } as unknown as CardQueryClient & { calls: FakeCalls; wire: FakeCalls };
 }
 
 export const labelsOf = (a: FakeAccount): ResolvedLabels => resolveLabels({ industry: a.industry, locale: "pt-BR" });

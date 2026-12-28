@@ -348,6 +348,32 @@ describe("estados da tela", () => {
     });
   });
 
+  it("o seletor não é remontado quando os cartões de equipe chegam: o clique dado antes vale", async () => {
+    const base = dashboardAnswers({ account: REAL_ESTATE_12 });
+    let release = () => {};
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    // A foto da equipe demora: até lá não se sabe quantas pessoas há e só o cartão de tarefas ocupa o período.
+    const fake = fakeConvexClient((name, args) => (name === "team:getTeamSnapshot" ? gate.then(() => base(name, args)) : base(name, args)));
+    const { router } = renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m50" as Id<"teamMembers">} canSeeTeam reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const selector = await screen.findByRole("radiogroup", { name: "Período" }, { timeout: 5000 });
+    expect(screen.queryByRole("region", { name: "Quanto tempo a equipe leva" })).not.toBeInTheDocument();
+    fireEvent.click(within(selector).getByText("7 dias"));
+    release();
+    await region("Quanto tempo a equipe leva");
+    expect(selector.isConnected).toBe(true);
+    expect(within(selector).getByRole("radio", { name: "7 dias" })).toBeChecked();
+    expect(router.state.location.search).toContain("periodo=7");
+    await waitFor(() => {
+      const args = fake.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args;
+      expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(6);
+    });
+  });
+
   it("o nome da pessoa abre a ficha no período do Painel, com o now da leitura", async () => {
     const { reads } = open({ account: REAL_ESTATE_12 }, { route: "/app/painel?periodo=7" });
     const link = await within(await region("Quanto tempo a equipe leva")).findByRole("link", { name: /Renata Falcão/ });

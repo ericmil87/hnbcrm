@@ -24,6 +24,9 @@
  *  - `getPeriod`: criadas 2.001 + concluídas 2.001 + membros 201 = ~4.200 docs, 3 faixas, ~4,2 MiB. Com corte,
  *    ficam as mais recentes: os primeiros dias do período saem incompletos (`truncated.created`/`completed`).
  * Em todas, mais a conta (fuso) e o membro de quem lê.
+ * ORÇAMENTO DE BYTES (`lib/readBudget.ts`), acima dos tetos: cada leitura para em `TASK_KIB` por tarefa do teto dela (quase o
+ * dobro do 1 KiB suposto) e a execução em 8 MiB. Tarefa de descrição longa corta mais cedo, com o mesmo `truncated`, em
+ * vez de derrubar a consulta: sem isto, `getMine` caía a partir de ~5 KiB por tarefa e `getPeriod` de ~4 KiB.
  */
 import { ConvexError, v, type Infer } from "convex/values";
 import { internalQuery, query, type QueryCtx } from "./_generated/server";
@@ -31,6 +34,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth } from "./lib/auth";
 import { localDayHour, safeMetricsTimezone } from "./lib/metricsRead";
 import { hasPermission, resolvePermissions } from "./lib/permissions";
+import { newReadBudget, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./lib/readBudget";
 import { reportsV2Enabled } from "./lib/reportsAccess";
 import { addLocalDays, dayBounds } from "./lib/schedTime";
 import { readTaskAssignees } from "./lib/taskOps";
@@ -59,6 +63,9 @@ export const NO_DATE_TASKS_CAP = 400;
 export const OWN_TASKS_CAP = 300;
 export const PERIOD_TASKS_CAP = 2000;
 export const TASK_MEMBERS_CAP = 200;
+/** Bytes por tarefa do teto de cada leitura: 1,9 × o tamanho suposto (4.002 tarefas de `getPeriod` cabem em 8 MiB). */
+const TASK_KIB = 1.9;
+const taskBytes = (budget: ReadBudget, cap: number) => subBudget(budget, sharedBytes(cap, TASK_KIB));
 
 const OPEN_STATUSES = ["pending", "in_progress"] as const;
 type OrgId = Id<"organizations">;
@@ -180,62 +187,71 @@ async function loadWindow(ctx: QueryCtx, organizationId: OrgId, now: number): Pr
   return { now, today, dayStart: start, dayEnd: end };
 }
 
-async function loadMembers(ctx: QueryCtx, organizationId: OrgId): Promise<{ members: ReportMember[]; truncated: boolean }> {
-  const rows = await ctx.db
-    .query("teamMembers")
-    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
-    .take(TASK_MEMBERS_CAP + 1);
-  return { members: rows.slice(0, TASK_MEMBERS_CAP).map(toMember), truncated: rows.length > TASK_MEMBERS_CAP };
+async function loadMembers(ctx: QueryCtx, organizationId: OrgId, budget: ReadBudget): Promise<{ members: ReportMember[]; truncated: boolean }> {
+  const { rows, truncated } = await takeWithinBudget(
+    budget,
+    ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)),
+    TASK_MEMBERS_CAP,
+  );
+  return { members: rows.map(toMember), truncated };
 }
 
 /** As abertas da conta em três faixas de prazo por status. O que mais importa (vencidas e de hoje) é lido primeiro e por inteiro até o teto. */
-async function loadOpenTasks(ctx: QueryCtx, organizationId: OrgId, w: DayWindow) {
+async function loadOpenTasks(ctx: QueryCtx, organizationId: OrgId, w: DayWindow, budget: ReadBudget) {
+  const tasksOf = () => ctx.db.query("tasks");
   const byDue = (status: (typeof OPEN_STATUSES)[number]) =>
     [
-      ctx.db
-        .query("tasks")
-        .withIndex("by_organization_and_status_and_due_date", (q) =>
-          q.eq("organizationId", organizationId).eq("status", status).gt("dueDate", undefined).lt("dueDate", w.dayEnd),
-        )
-        .order("desc")
-        .take(DUE_TASKS_CAP + 1),
-      ctx.db
-        .query("tasks")
-        .withIndex("by_organization_and_status_and_due_date", (q) =>
+      takeWithinBudget(
+        taskBytes(budget, DUE_TASKS_CAP),
+        tasksOf()
+          .withIndex("by_organization_and_status_and_due_date", (q) =>
+            q.eq("organizationId", organizationId).eq("status", status).gt("dueDate", undefined).lt("dueDate", w.dayEnd),
+          )
+          .order("desc"),
+        DUE_TASKS_CAP,
+      ),
+      takeWithinBudget(
+        taskBytes(budget, LATER_TASKS_CAP),
+        tasksOf().withIndex("by_organization_and_status_and_due_date", (q) =>
           q.eq("organizationId", organizationId).eq("status", status).gte("dueDate", w.dayEnd),
-        )
-        .take(LATER_TASKS_CAP + 1),
-      ctx.db
-        .query("tasks")
-        .withIndex("by_organization_and_status_and_due_date", (q) =>
+        ),
+        LATER_TASKS_CAP,
+      ),
+      takeWithinBudget(
+        taskBytes(budget, NO_DATE_TASKS_CAP),
+        tasksOf().withIndex("by_organization_and_status_and_due_date", (q) =>
           q.eq("organizationId", organizationId).eq("status", status).eq("dueDate", undefined),
-        )
-        .take(NO_DATE_TASKS_CAP + 1),
+        ),
+        NO_DATE_TASKS_CAP,
+      ),
     ] as const;
   const read = await Promise.all(OPEN_STATUSES.map((status) => Promise.all(byDue(status))));
   const tasks: Doc<"tasks">[] = [];
   const truncated = { due: false, open: false };
   for (const [due, later, noDate] of read) {
-    tasks.push(...due.slice(0, DUE_TASKS_CAP), ...later.slice(0, LATER_TASKS_CAP), ...noDate.slice(0, NO_DATE_TASKS_CAP));
-    if (due.length > DUE_TASKS_CAP) truncated.due = true;
-    if (later.length > LATER_TASKS_CAP || noDate.length > NO_DATE_TASKS_CAP) truncated.open = true;
+    tasks.push(...due.rows, ...later.rows, ...noDate.rows);
+    if (due.truncated) truncated.due = true;
+    if (later.truncated || noDate.truncated) truncated.open = true;
   }
   return { tasks, truncated };
 }
 
 /** As abertas em que a pessoa é a responsável principal, por índice: sem prazo primeiro, depois da mais antiga em diante. */
-async function loadOwnTasks(ctx: QueryCtx, organizationId: OrgId, memberId: Id<"teamMembers">) {
+async function loadOwnTasks(ctx: QueryCtx, organizationId: OrgId, memberId: Id<"teamMembers">, budget: ReadBudget) {
   const read = await Promise.all(
     OPEN_STATUSES.map((status) =>
-      ctx.db
-        .query("tasks")
-        .withIndex("by_organization_and_assigned_and_status_and_due_date", (q) =>
-          q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status),
-        )
-        .take(OWN_TASKS_CAP + 1),
+      takeWithinBudget(
+        taskBytes(budget, OWN_TASKS_CAP),
+        ctx.db
+          .query("tasks")
+          .withIndex("by_organization_and_assigned_and_status_and_due_date", (q) =>
+            q.eq("organizationId", organizationId).eq("assignedTo", memberId).eq("status", status),
+          ),
+        OWN_TASKS_CAP,
+      ),
     ),
   );
-  return { tasks: read.flatMap((rows) => rows.slice(0, OWN_TASKS_CAP)), truncated: read.some((rows) => rows.length > OWN_TASKS_CAP) };
+  return { tasks: read.flatMap((page) => page.rows), truncated: read.some((page) => page.truncated) };
 }
 
 // ── Corpos (tela, REST, MCP e Copiloto) ─────────────────────────────────────
@@ -245,7 +261,8 @@ type NowArgs = { organizationId: OrgId; now: number };
 async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, { organizationId, now }: NowArgs): Promise<Infer<typeof myTasksReturns>> {
   const w = await loadWindow(ctx, organizationId, now);
   // As próprias pelo índice (completas até o teto); as da conta trazem as em que a pessoa é segunda responsável.
-  const [own, org] = await Promise.all([loadOwnTasks(ctx, organizationId, me._id), loadOpenTasks(ctx, organizationId, w)]);
+  const budget = newReadBudget();
+  const [own, org] = await Promise.all([loadOwnTasks(ctx, organizationId, me._id, budget), loadOpenTasks(ctx, organizationId, w, budget)]);
   const byId = new Map<Id<"tasks">, ReportTask>();
   for (const doc of [...own.tasks, ...org.tasks]) {
     const task = toTask(doc);
@@ -267,7 +284,8 @@ async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, { organizationI
 async function taskTeamFor(ctx: QueryCtx, { access }: Viewer, { organizationId, now }: NowArgs): Promise<Infer<typeof taskTeamReturns>> {
   if (access !== "team") throw new ConvexError(TEAM_FORBIDDEN);
   const w = await loadWindow(ctx, organizationId, now);
-  const [people, open] = await Promise.all([loadMembers(ctx, organizationId), loadOpenTasks(ctx, organizationId, w)]);
+  const budget = newReadBudget();
+  const [people, open] = await Promise.all([loadMembers(ctx, organizationId, budget), loadOpenTasks(ctx, organizationId, w, budget)]);
   const team = buildTaskTeam(open.tasks.map(toTask), people.members, w);
   return {
     view: "team",
@@ -287,23 +305,30 @@ type PeriodArgs = { organizationId: OrgId; fromDay: string; toDay: string };
 async function taskPeriodFor(ctx: QueryCtx, { me, access }: Viewer, { organizationId, fromDay, toDay }: PeriodArgs): Promise<Infer<typeof taskPeriodReturns>> {
   const timeZone = await loadTimeZone(ctx, organizationId);
   const range = resolvePeriod(fromDay, toDay, timeZone);
+  const budget = newReadBudget();
   const [created, completed, people] = await Promise.all([
-    ctx.db
-      .query("tasks")
-      .withIndex("by_organization", (q) => q.eq("organizationId", organizationId).gte("_creationTime", range.start).lt("_creationTime", range.end))
-      .order("desc")
-      .take(PERIOD_TASKS_CAP + 1),
-    ctx.db
-      .query("tasks")
-      .withIndex("by_organization_and_completed_at", (q) =>
-        q.eq("organizationId", organizationId).gte("completedAt", range.start).lt("completedAt", range.end),
-      )
-      .order("desc")
-      .take(PERIOD_TASKS_CAP + 1),
-    access === "team" ? loadMembers(ctx, organizationId) : null,
+    takeWithinBudget(
+      taskBytes(budget, PERIOD_TASKS_CAP),
+      ctx.db
+        .query("tasks")
+        .withIndex("by_organization", (q) => q.eq("organizationId", organizationId).gte("_creationTime", range.start).lt("_creationTime", range.end))
+        .order("desc"),
+      PERIOD_TASKS_CAP,
+    ),
+    takeWithinBudget(
+      taskBytes(budget, PERIOD_TASKS_CAP),
+      ctx.db
+        .query("tasks")
+        .withIndex("by_organization_and_completed_at", (q) =>
+          q.eq("organizationId", organizationId).gte("completedAt", range.start).lt("completedAt", range.end),
+        )
+        .order("desc"),
+      PERIOD_TASKS_CAP,
+    ),
+    access === "team" ? loadMembers(ctx, organizationId, budget) : null,
   ]);
-  const visible = (docs: Doc<"tasks">[]) => {
-    const tasks = docs.slice(0, PERIOD_TASKS_CAP).map(toTask);
+  const visible = (page: { rows: Doc<"tasks">[] }) => {
+    const tasks = page.rows.map(toTask);
     return access === "team" ? tasks : tasks.filter((task) => isMine(task, me._id));
   };
   const days = Array.from({ length: range.days }, (_, i) => addLocalDays(range.fromDay, i));
@@ -325,7 +350,7 @@ async function taskPeriodFor(ctx: QueryCtx, { me, access }: Viewer, { organizati
     noDueDate: period.noDueDate,
     medianMs: period.medianMs,
     byKind: period.byKind,
-    truncated: { created: created.length > PERIOD_TASKS_CAP, completed: completed.length > PERIOD_TASKS_CAP },
+    truncated: { created: created.truncated, completed: completed.truncated },
   };
 }
 

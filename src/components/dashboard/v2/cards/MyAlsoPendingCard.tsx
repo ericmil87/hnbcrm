@@ -17,7 +17,8 @@ import { requestsRow } from "./NeedsYouCard";
 
 export function MyAlsoPendingCard({ organizationId, memberId, labels }: CardProps) {
   const { now } = useCardData();
-  const result = useCardQuery(api.team.getMemberSnapshot, memberId ? { organizationId, memberId, now } : "skip");
+  // O único cartão do Painel que mostra a mediana da equipe: só ele a pede (ela relê os abertos da conta).
+  const result = useCardQuery(api.team.getMemberSnapshot, memberId ? { organizationId, memberId, now, withMedian: true } : "skip");
   const { can } = usePermissions(organizationId);
   const requests = useQuery(api.handoffs.getPendingHandoffCount, can("inbox", "view_own") ? { organizationId } : "skip");
   return <MyAlsoPendingView status={statusOf(result)} data={result.data} requests={requests} labels={labels} onRetry={result.retry} />;

@@ -44,7 +44,7 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
   const { labels, orgName, timeZone, isReady } = useOrgLabels(organizationId);
   const { can } = usePermissions(organizationId);
   const { now, isRefreshing, refresh } = useCardData();
-  const { data, status, error, retry } = useCardQuery(api.team.getMemberSnapshot, { organizationId, memberId, now });
+  const { data, status, error, retry } = useCardQuery(api.team.getMemberSnapshot, { organizationId, memberId, now, withMedian: true });
 
   // Janela de 7 ou 30 dias até hoje é livre; outra exige o módulo Relatórios.
   const freeOnly = access.reports !== "on";

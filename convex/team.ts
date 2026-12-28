@@ -41,6 +41,13 @@
  * mediana: o teto de leads dela supõe 2 KiB por lead, então a partir de ~5 KiB a ficha falha em vez de cortar.
  * Fora da conta de `reads` da ficha: a carteira do leitor restrito (`loadMemberScope`: a conta e os números dela).
  * Todo corte aparece em `truncated`.
+ * ORÇAMENTO DE BYTES (`lib/readBudget.ts`), que vale ACIMA das contas deste cabeçalho: cada execução soma o tamanho estimado
+ * do que lê, com alvo de 9 MiB na foto e no período (os tetos batidos no tamanho suposto já somam ~7,8, ou ~8,8 com os
+ * contatos por id). A parte de cada leitura é o teto de quantidade dela no tamanho suposto (`sharedBytes`): documento do
+ * tamanho suposto lê exatamente o que lia; só o maior que o suposto corta mais cedo, com o mesmo `truncated`. A consulta
+ * não cai mais por tamanho. A mediana da ficha só é lida com `withMedian: true` (a REST sempre a pede) e, se a conta não couber no que a
+ * ficha deixou, sai `median: null` com `medianTruncated: true`. Não há índice de conversa esperando POR PESSOA (o crédito
+ * vem do lead, não da conversa): a ficha lê as esperas da conta, uma vez, e devolve os primeiros itens das duas filas.
  *
  * NÚMEROS QUE ABREM LISTA (total da lista = número), por linha, na ficha e, com `memberKey: "all"`, em `totals`:
  *  - `getMemberLeads`: `open` → "open"; `byStage[].count` → "stage" + `stageId`; `stalled` → "stalled";
@@ -81,6 +88,7 @@ import {
   openByField,
   overdueEntries,
   pageOfEntries,
+  type BucketEntry,
   type MoneyByCurrency,
   type SnapshotBoard,
   type SnapshotCounts,
@@ -104,7 +112,7 @@ import {
   resolvePeriod,
   type PeriodRange,
 } from "./lib/teamPeriod";
-import { loadMeasuredSince, loadPeriodPeople, loadPeriodRows, loadPeriods, type PeriodTruncated } from "./lib/teamPeriodDb";
+import { loadMeasuredSince, loadPeriodPeople, loadPeriodRows, loadPeriods, newPeriodBudget, type PeriodTruncated } from "./lib/teamPeriodDb";
 import {
   memberPeriodReturns,
   myComparisonReturns,
@@ -115,8 +123,9 @@ import {
   toPrevious,
   toTeamPeriod,
 } from "./lib/teamPeriodReturns";
+import { chargeDocs, type ReadBudget } from "./lib/readBudget";
 import { measuredSources, notMeasuredFields } from "./lib/teamNotMeasured";
-import { loadMedianInput, loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
+import { loadMedianInput, loadMemberInput, loadTaskInput, loadTeamInput, newSnapshotBudget, type SnapshotTruncated } from "./lib/teamSnapshotDb";
 
 export const TEAM_DISABLED = "Os relatórios da equipe ainda não estão ligados nesta conta.";
 export const TEAM_FORBIDDEN = "Só a gestão pode ver a equipe.";
@@ -126,6 +135,8 @@ const INVALID_PAGE = "Página inválida: recarregue a lista.";
 export const MEMBER_LEADS_PAGE = 200;
 /** Menor que a de leads: para o membro restrito, conferir o contato de cada tarefa pode ler vários leads. */
 export const MEMBER_TASKS_PAGE = 50;
+/** Primeiros itens de "esperando" e "novos para chamar" que a ficha já devolve (o Painel mostra 5). */
+export const MEMBER_PREVIEW_ITEMS = 5;
 
 // ── Retorno ─────────────────────────────────────────────────────────────────
 
@@ -219,6 +230,19 @@ export const teamSnapshotReturns = v.object({
   stages: v.array(stageValidator),
   truncated: truncatedValidator,
 });
+const leadItemValidator = v.object({
+  leadId: v.id("leads"),
+  title: v.string(),
+  contactName: v.union(v.string(), v.null()),
+  boardId: v.id("boards"),
+  stageId: v.id("stages"),
+  value: v.number(),
+  currency: v.string(),
+  assignedTo: v.union(v.id("teamMembers"), v.null()),
+  assigneeName: v.union(v.string(), v.null()),
+  conversationId: v.union(v.id("conversations"), v.null()),
+  since: v.number(),
+});
 export const memberSnapshotReturns = v.object({
   access: accessValidator,
   now: v.number(),
@@ -232,21 +256,14 @@ export const memberSnapshotReturns = v.object({
   median: v.optional(v.union(memberMedianValidator, v.null())),
   /** A conta não coube na leitura: mostre "não calculado", não "poucas pessoas". */
   medianTruncated: v.optional(v.boolean()),
+  /**
+   * Só na consulta da tela: os `MEMBER_PREVIEW_ITEMS` primeiros de `getMemberLeads` nos baldes "waiting" e
+   * "no_first_reply", na mesma ordem. O total continua em `member.waiting.count` e `member.noFirstReply`.
+   */
+  waitingItems: v.optional(v.array(leadItemValidator)),
+  noFirstReplyItems: v.optional(v.array(leadItemValidator)),
   stages: v.array(stageValidator),
   truncated: truncatedValidator,
-});
-const leadItemValidator = v.object({
-  leadId: v.id("leads"),
-  title: v.string(),
-  contactName: v.union(v.string(), v.null()),
-  boardId: v.id("boards"),
-  stageId: v.id("stages"),
-  value: v.number(),
-  currency: v.string(),
-  assignedTo: v.union(v.id("teamMembers"), v.null()),
-  assigneeName: v.union(v.string(), v.null()),
-  conversationId: v.union(v.id("conversations"), v.null()),
-  since: v.number(),
 });
 export const memberLeadsReturns = v.object({
   access: accessValidator,
@@ -399,6 +416,34 @@ async function loadTarget(
   return target;
 }
 
+/** Os itens de lista de `getMemberLeads` e da prévia da ficha, com o nome do contato. */
+async function toLeadItems(
+  ctx: QueryCtx,
+  entries: readonly BucketEntry[],
+  members: readonly { _id: Id<"teamMembers">; name: string }[],
+  budget: ReadBudget,
+): Promise<Infer<typeof leadItemValidator>[]> {
+  const contacts: Map<string, Doc<"contacts">> = await batchGet(ctx.db, entries.map((e) => e.lead.contactId));
+  chargeDocs(budget, contacts.values(), contacts.size);
+  const names = new Map(members.map((m) => [m._id, m.name]));
+  return entries.map(({ lead, conversationId, since }) => {
+    const contact = lead.contactId && contacts.get(lead.contactId);
+    return {
+      leadId: lead._id,
+      title: lead.title,
+      contactName: (contact && contactDisplayName(contact)) || null,
+      boardId: lead.boardId,
+      stageId: lead.stageId,
+      value: lead.value,
+      currency: lead.currency,
+      assignedTo: lead.assignedTo ?? null,
+      assigneeName: (lead.assignedTo && names.get(lead.assignedTo)) || null,
+      conversationId,
+      since,
+    };
+  });
+}
+
 // ── Consultas ───────────────────────────────────────────────────────────────
 
 /** Corpo de `getTeamSnapshot`, também da REST e do Copiloto (`readTeamReport`). O leitor já vem resolvido. */
@@ -411,7 +456,7 @@ async function teamSnapshotFor(
   // Quem vê a equipe vê a conta toda também na carteira; a segunda condição só fecha se isso mudar um dia.
   if (access !== "team" || !scope.all) throw new ConvexError(TEAM_FORBIDDEN);
 
-  const { input, truncated } = await loadTeamInput(ctx, args);
+  const { input, truncated } = await loadTeamInput(ctx, args, undefined, newSnapshotBudget());
   const snapshot = buildTeamSnapshot(input);
   return {
     access,
@@ -448,38 +493,60 @@ async function memberSnapshotFor(
   viewer: Viewer,
   scope: MemberScope,
   args: { organizationId: Id<"organizations">; memberId: Id<"teamMembers">; now: number },
+  /** REST, MCP e Copiloto: a mediana como sempre e nenhum item (nome de cliente não sai por ali). */
+  want: { median: boolean; items: boolean } = { median: true, items: false },
 ): Promise<Infer<typeof memberSnapshotReturns>> {
   const member = await loadTarget(ctx, viewer, args.memberId);
 
-  const loaded = await loadMemberInput(ctx, { organizationId: args.organizationId, member, now: args.now, scope });
+  const budget = newSnapshotBudget();
+  const loaded = await loadMemberInput(ctx, { organizationId: args.organizationId, member, now: args.now, scope }, undefined, budget);
   const { input, truncated } = loaded;
-  const row = buildMemberRow(classifyTeam(input), member._id, input.members);
-  // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
-  const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
-  const minPeople = minPeopleForMedian(viewer.access);
-  const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded);
-  const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
-  const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
-  return {
+  const classified = classifyTeam(input);
+  const row = buildMemberRow(classified, member._id, input.members);
+  const preview = (bucket: "waiting" | "no_first_reply") =>
+    toLeadItems(ctx, bucketEntries(classified, { key: member._id, bucket }).slice(0, MEMBER_PREVIEW_ITEMS), input.members, budget);
+  const items = want.items ? { waitingItems: await preview("waiting"), noFirstReplyItems: await preview("no_first_reply") } : {};
+  const base = {
     access: viewer.access,
     now: args.now,
     isSelf: member._id === viewer.me._id,
     member: toRow(row),
     waitingMeasured: metricsRollupEnabled(args.organizationId),
     noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
-    median: median && (viewer.access === "team" ? toSnapshotMedian(median) : coarseSnapshotMedian(median)),
-    medianTruncated: accountInput === null,
+    ...items,
     stages: describeStages(row, input),
     truncated: toTruncated(truncated),
+  };
+  if (!want.median) return base;
+  // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
+  const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
+  const minPeople = minPeopleForMedian(viewer.access);
+  const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded, budget);
+  const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
+  const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
+  return {
+    ...base,
+    median: median && (viewer.access === "team" ? toSnapshotMedian(median) : coarseSnapshotMedian(median)),
+    medianTruncated: accountInput === null,
   };
 }
 
 export const getMemberSnapshot = query({
-  args: { organizationId: v.id("organizations"), memberId: v.id("teamMembers"), now: v.number() },
+  args: {
+    organizationId: v.id("organizations"),
+    memberId: v.id("teamMembers"),
+    now: v.number(),
+    /** Só quem mostra a mediana da equipe pede: ela relê os leads abertos da conta. Sem isto, `median` não vem. */
+    withMedian: v.optional(v.boolean()),
+  },
   returns: memberSnapshotReturns,
   handler: async (ctx, args) => {
     const viewer = await enterTeam(ctx, args);
-    return await memberSnapshotFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
+    const { organizationId, memberId, now } = args;
+    return await memberSnapshotFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), { organizationId, memberId, now }, {
+      median: args.withMedian === true,
+      items: true,
+    });
   },
 });
 
@@ -542,33 +609,17 @@ export const getMemberLeads = query({
 
     const isWaiting = bucket === "waiting" || bucket === "waiting_over_2h" || bucket === "waiting_old";
     const parts = { tasks: false, waiting: isWaiting };
+    const budget = newSnapshotBudget();
     const { input, truncated } = member
-      ? await loadMemberInput(ctx, { organizationId, member, now, scope }, parts)
-      : await loadTeamInput(ctx, { organizationId, now }, parts);
+      ? await loadMemberInput(ctx, { organizationId, member, now, scope }, parts, budget)
+      : await loadTeamInput(ctx, { organizationId, now }, parts, budget);
     const entries = bucketEntries(classifyTeam(input), { key, bucket, stageId, field, fieldGroup });
     const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE);
     if (!page) throw new ConvexError(INVALID_PAGE);
 
-    const contacts: Map<string, Doc<"contacts">> = await batchGet(ctx.db, page.items.map((e) => e.lead.contactId));
-    const names = new Map(input.members.map((m) => [m._id, m.name]));
     return {
       access: viewer.access,
-      items: page.items.map(({ lead, conversationId, since }) => {
-        const contact = lead.contactId && contacts.get(lead.contactId);
-        return {
-          leadId: lead._id,
-          title: lead.title,
-          contactName: (contact && contactDisplayName(contact)) || null,
-          boardId: lead.boardId,
-          stageId: lead.stageId,
-          value: lead.value,
-          currency: lead.currency,
-          assignedTo: lead.assignedTo ?? null,
-          assigneeName: (lead.assignedTo && names.get(lead.assignedTo)) || null,
-          conversationId,
-          since,
-        };
-      }),
+      items: await toLeadItems(ctx, page.items, input.members, budget),
       total: entries.length,
       nextCursor: page.nextCursor,
       truncated:
@@ -597,14 +648,15 @@ export const getMemberFields = query({
     const viewer = await enterTeam(ctx, args);
     const member = await loadTarget(ctx, viewer, args.memberId);
     const head = { access: viewer.access, now };
-    const { fields, truncated: moreFields } = await loadSelectFields(ctx, organizationId);
+    const budget = newSnapshotBudget();
+    const { fields, truncated: moreFields } = await loadSelectFields(ctx, organizationId, budget);
     if (fields.length === 0) return { ...head, total: null, fields: [], moreFields, truncated: false };
 
     // orçamento: `loadMemberInput` sem tarefas e esperas: até 1.001 leads atribuídos + 1.001 dos números dela (4,0 MiB a
     // 2 KiB) + 1.000 contatos (1,0) + membros e números (0,6) + 201 campos (0,2) = ~5,8 MiB, menos que a lista e a ficha.
-    // Os tetos são os de `teamSnapshotDb.ts`: baixar lá baixa aqui.
+    // Os tetos são os de `teamSnapshotDb.ts`: baixar lá baixa aqui. Lead maior que o suposto corta pelo orçamento de bytes.
     const scope = await loadMemberScope(ctx, viewer.me);
-    const { input, truncated } = await loadMemberInput(ctx, { organizationId, member, now, scope }, { tasks: false, waiting: false });
+    const { input, truncated } = await loadMemberInput(ctx, { organizationId, member, now, scope }, { tasks: false, waiting: false }, budget);
     const { total, groups } = openByField(classifyTeam(input), member._id, fields);
     return {
       ...head,
@@ -636,7 +688,7 @@ export const getMemberTasks = query({
     const scope = await loadMemberScope(ctx, viewer.me);
     const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey, ACCOUNT_KEYS);
 
-    const { input, truncated } = await loadTaskInput(ctx, { organizationId, member, now });
+    const { input, truncated } = await loadTaskInput(ctx, { organizationId, member, now }, newSnapshotBudget());
     const entries = overdueEntries(classifyTeam(input), key);
     const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_TASKS_PAGE);
     if (!page) throw new ConvexError(INVALID_PAGE);
@@ -702,7 +754,7 @@ async function teamPeriodFor(
   const before = args.compare ? previousPeriod(range, now, timeZone) : null;
 
   const [{ current, previous }, measuredSince] = await Promise.all([
-    loadPeriods(ctx, { organizationId, range, previous: before }),
+    loadPeriods(ctx, { organizationId, range, previous: before }, undefined, newPeriodBudget()),
     loadMeasuredSince(ctx, organizationId, timeZone),
   ]);
   return {
@@ -741,7 +793,7 @@ async function memberPeriodFor(
   const view = { key: member._id, timeZone, freeText: viewer.access === "team" && args.withholdFreeText !== true };
 
   const [{ current, previous }, measuredSince] = await Promise.all([
-    loadPeriods(ctx, { organizationId, member, range, previous: before }),
+    loadPeriods(ctx, { organizationId, member, range, previous: before }, undefined, newPeriodBudget()),
     loadMeasuredSince(ctx, organizationId, timeZone),
   ]);
   return {
@@ -782,9 +834,10 @@ export const getMyComparison = query({
     const { organizationId } = args;
     const { range, timeZone } = await enterPeriod(ctx, args);
     if (range.days < MIN_COMPARISON_DAYS) return { enough: false, median: null, truncated: false };
-    const people = await loadPeriodPeople(ctx, organizationId);
+    const budget = newPeriodBudget();
+    const people = await loadPeriodPeople(ctx, organizationId, undefined, budget);
     const [{ input, truncated }, measuredSince] = await Promise.all([
-      loadPeriodRows(ctx, { organizationId, range, people }),
+      loadPeriodRows(ctx, { organizationId, range, people }, budget),
       loadMeasuredSince(ctx, organizationId, timeZone),
     ]);
     const median = periodMedian(buildPeriodRows(classifyPeriod(input)), minPeopleForMedian(access));
@@ -842,11 +895,13 @@ export const getPeriodLeads = query({
     const closures = bucket === "won" || bucket === "lost";
     const cohort = bucket === "cohort_won" || bucket === "cohort_lost" || bucket === "cohort_open";
     const waiting = bucket === "still_waiting";
+    const budget = newPeriodBudget();
     const [{ current }, measuredSince] = await Promise.all([
       loadPeriods(
         ctx,
         { organizationId, range, member: args.from === "team" ? undefined : (member ?? undefined) },
         { metrics: false, assignments: !closures, leads: closures ? "closures" : cohort || waiting ? "all" : "none" },
+        budget,
       ),
       loadMeasuredSince(ctx, organizationId, timeZone),
     ]);
@@ -856,6 +911,7 @@ export const getPeriodLeads = query({
     if (!page) throw new ConvexError(INVALID_PAGE);
 
     const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, page.items.map((e) => e.leadId));
+    chargeDocs(budget, leads.values(), leads.size);
     // O lead que a pessoa recebeu pode estar hoje com um colega: ele conta em `total` e em `hidden`, sem item.
     const visible = new Map<string, Doc<"leads">>();
     await Promise.all(
@@ -864,6 +920,7 @@ export const getPeriodLeads = query({
       }),
     );
     const contacts: Map<string, Doc<"contacts">> = await batchGet(ctx.db, [...visible.values()].map((l) => l.contactId));
+    chargeDocs(budget, contacts.values(), contacts.size);
     const names = new Map(current.input.members.map((m) => [m._id, m.name]));
     const cut: (keyof PeriodTruncated)[] = closures ? ["closures", "people"] : cohort ? ["cohort"] : waiting ? ["waiting"] : ["assignments"];
     return {

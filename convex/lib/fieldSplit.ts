@@ -6,6 +6,7 @@
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
+import { chargeDocs, type ReadBudget } from "./readBudget";
 
 export type SelectField = { key: string; name: string; options: readonly string[] };
 export type FieldGroupKind = "option" | "other" | "empty";
@@ -64,11 +65,17 @@ const FIELD_DEFS_READ = 200;
 export const SELECT_FIELDS_CAP = 30;
 
 /** Os campos de seleção de lead da conta, na ordem do cadastro. `truncated` = há mais do que os devolvidos. */
-export async function loadSelectFields(ctx: Pick<QueryCtx, "db">, organizationId: Id<"organizations">): Promise<{ fields: SelectField[]; truncated: boolean }> {
+export async function loadSelectFields(
+  ctx: Pick<QueryCtx, "db">,
+  organizationId: Id<"organizations">,
+  /** O orçamento de bytes da execução: os campos entram na soma (são poucos e pequenos, sem corte próprio). */
+  budget?: ReadBudget,
+): Promise<{ fields: SelectField[]; truncated: boolean }> {
   const defs = await ctx.db
     .query("fieldDefinitions")
     .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
     .take(FIELD_DEFS_READ + 1);
+  if (budget) chargeDocs(budget, defs);
   // Chave repetida (legado): vale a primeira cadastrada, a mesma que `loadSelectField` acha para a lista.
   const byKey = new Map<string, FieldDef>();
   for (const def of defs.slice(0, FIELD_DEFS_READ)) {

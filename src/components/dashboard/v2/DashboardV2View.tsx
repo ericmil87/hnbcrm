@@ -160,7 +160,10 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, p
     <ReportsPageProvider value={page}>
       <div className="space-y-4 md:space-y-5">
         {runs.map((run, i) => (
-          <div key={run.items[0].key} data-run={run.period ? "period" : "now"}>
+          // Chave pela POSIÇÃO do trecho, não pelo primeiro cartão: os cartões de equipe chegam depois (com a foto) e
+          // podem passar à frente; com a chave do cartão o trecho era remontado, o seletor junto, e o clique dado
+          // nesse instante se perdia. Os cartões guardam a própria chave dentro do `CardGrid`.
+          <div key={i} data-run={run.period ? "period" : "now"}>
             {i === firstPeriod && (
               <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 md:mt-3">
                 <div>
