@@ -4,6 +4,7 @@
  * O rascunho guarda TODOS os itens que `dashboardLayouts.get` entregou, inclusive os que a tela não desenha
  * (cartão de uma versão mais nova, cartão que não se aplica à conta): omitir um item no envio o apaga.
  */
+import type { MissingRequirement } from "./reportsScreen";
 import {
   MAX_STORED_ITEMS,
   templateItems,
@@ -229,4 +230,24 @@ export function galleryGroups(items: Items, surface: DashboardSurface, offers: (
       return def.group === group && id !== CUSTOM_CARD_ID && def.surfaces.includes(surface) && offers(id);
     }).map(cardOf),
   })).filter((g) => g.cards.length > 0);
+}
+
+/** Por que a galeria não oferece um cartão: o que falta na conta, o módulo Relatórios ou o acesso de quem vai ver. */
+export type GalleryBlock = MissingRequirement | "reports_off" | "team_only" | "permission";
+
+export interface BlockedCard {
+  widgetId: WidgetId;
+  reason: GalleryBlock;
+}
+
+/** Os cartões desta tela que ficaram de fora da galeria, com o motivo. `reasonOf` = `null` não lista. */
+export function blockedCards(surface: DashboardSurface, reasonOf: (widgetId: WidgetId) => GalleryBlock | null): BlockedCard[] {
+  return GALLERY_GROUPS.flatMap((group) =>
+    WIDGET_IDS.flatMap((widgetId) => {
+      const def = WIDGET_CATALOG[widgetId];
+      if (def.group !== group || widgetId === CUSTOM_CARD_ID || !def.surfaces.includes(surface)) return [];
+      const reason = reasonOf(widgetId);
+      return reason === null ? [] : [{ widgetId, reason }];
+    })
+  );
 }

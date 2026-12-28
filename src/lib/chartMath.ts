@@ -23,6 +23,8 @@ export const WAIT_BAND_EDGES_MIN = [0, 5, 30, 120, 1440] as const;
 export const WAIT_BAND_COUNT = 4;
 /** A partir daqui a espera é pintada de vermelho (corte fixo na primeira versão). */
 export const WAIT_LATE_MIN = 120;
+/** O corte do vermelho, um só para a tela inteira: a partir de 2 h (o mesmo do servidor em "esperando há mais de 2 h"). */
+export const isWaitLate = (minutes: number): boolean => minutes >= WAIT_LATE_MIN;
 /** Distância entre dois pontos da mesma faixa, em % da largura (encolhe quando não cabem todos). */
 export const WAIT_MIN_GAP = 3.6;
 /** Acima disto, a faixa vira uma pílula "+N". */
@@ -87,7 +89,7 @@ export function layoutWaits(waitsMin: readonly number[]): { dots: WaitDot[]; pil
       positions[i] = Math.min(positions[i], limit);
       limit = positions[i] - gap;
     }
-    inBand.forEach((m, i) => dots.push({ position: positions[i], minutes: m, late: m >= WAIT_LATE_MIN }));
+    inBand.forEach((m, i) => dots.push({ position: positions[i], minutes: m, late: isWaitLate(m) }));
   }
   return { dots, pills };
 }

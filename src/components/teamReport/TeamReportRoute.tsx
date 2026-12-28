@@ -5,7 +5,7 @@ import { Lock } from "lucide-react";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { EmptyState } from "@/components/ui/EmptyState";
-import { Spinner } from "@/components/ui/Spinner";
+import { Skeleton } from "@/components/ui/Skeleton";
 import { useReportsAccess, type ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { TAB_ROUTES } from "@/lib/routes";
 
@@ -31,8 +31,9 @@ export function TeamReportGate({
 }) {
   if (access === undefined) {
     return (
-      <div className="flex h-64 items-center justify-center">
-        <Spinner size="lg" />
+      <div aria-busy="true" className="max-w-7xl space-y-4">
+        <Skeleton className="h-7 w-48" />
+        <Skeleton variant="card" className="h-80" />
       </div>
     );
   }

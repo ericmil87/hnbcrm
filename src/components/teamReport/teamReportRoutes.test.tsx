@@ -86,6 +86,7 @@ function open(route: string, state?: unknown) {
       {
         element: <Outlet context={{ organizationId: "org" }} />,
         children: [
+          { path: "/app/equipe", element: <p>Tela Equipe</p> },
           { path: "/app/equipe/agora", element: <TeamNowPage /> },
           { path: "/app/equipe/:memberId", element: <MemberSheetPage /> },
           { path: "/app/equipe/:memberKey/lista", element: <MemberListPage /> },
@@ -159,7 +160,7 @@ describe("ficha", () => {
     vi.setSystemTime(LATE + 1000);
     server.handlers["team:getMemberSnapshot"] = () => memberSnapshot(bia, { now: LATE });
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(lastFile().name).toBe("imobiliaria-aurora-bia-souza-2027-01-15.csv");
@@ -170,7 +171,7 @@ describe("ficha", () => {
     let fail!: (error: Error) => void;
     server.handlers["team:getMemberPeriod"] = () => new Promise((_, reject) => (fail = reject));
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(fail).toBeDefined());
     expect(button).toBeDisabled();
     await act(async () => fail(new Error("Server Error")));
@@ -183,7 +184,7 @@ describe("ficha", () => {
     const busy = person("Bia Souza", { open: 12, waitsMin: Array.from({ length: 12 }, (_, i) => i + 1) });
     server.handlers["team:getMemberSnapshot"] = () => memberSnapshot(busy);
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(lastFile().lines).toContain('"Dos clientes esperando, o arquivo leva 5 de 12."');
@@ -343,6 +344,13 @@ describe("o que a lista não mede", () => {
   });
 });
 
+it("os números da equipe têm título próprio e voltam à tela Equipe", async () => {
+  const router = open("/app/equipe/agora");
+  expect(await screen.findByRole("heading", { level: 1, name: "Números da equipe" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+  expect(router.state.location.pathname).toBe("/app/equipe");
+});
+
 describe("não medido com itens na resposta", () => {
   const items = [leadItem(1), leadItem(2)];
   const page = { access: "team", items, total: 9, nextCursor: "2", truncated: false, waitingMeasured: true };
@@ -353,7 +361,7 @@ describe("não medido com itens na resposta", () => {
     server.handlers["team:getMemberLeads"] = () => ({ ...page, ...flag });
     open(`${SHEET}/lista?balde=${bucket}&em=${NOW}`);
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Baixar (CSV)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Baixar planilha" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Cliente 1|· 9/);
@@ -372,7 +380,7 @@ describe("período medido em parte", () => {
     answer({ assignments: "2026-12-10" });
     open(url("received"));
     expect(await screen.findByText("Medido desde 10/12/2026")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines.slice(-4)).toEqual([
       "Medido desde 10/12/2026",
       "Há mais itens do que dá para mostrar: esta lista tem só uma parte.",
@@ -395,7 +403,7 @@ describe("período medido em parte", () => {
     const task = { taskId: "t1", title: "Ligar", dueDate: NOW - 60_000, assignedTo: null, assigneeName: null, leadId: null, leadTitle: null, contactId: null, contactName: null };
     server.handlers["team:getMemberTasks"] = () => ({ access: "team", items: [task], total: 50, nextCursor: null, truncated: true });
     open(`${SHEET}/lista?balde=tasks&em=${NOW}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines.at(-1)).toBe("Há mais itens do que dá para mostrar: esta lista tem só uma parte.");
   });
 });
@@ -404,7 +412,7 @@ describe("lista: nomes, arquivo e recusas", () => {
   it("o nome da etapa aparece na linha e no arquivo", async () => {
     open(LIST);
     expect(await screen.findByText("Apartamento 1 · Novo contato")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines[0]).toBe("Contato;Título;Etapa;Valor;Moeda;Responsável;Desde");
     expect(lastFile().lines[1]).toMatch(/^Cliente 1;Apartamento 1;Novo contato;/);
   });
@@ -412,7 +420,7 @@ describe("lista: nomes, arquivo e recusas", () => {
   it("para o atendente o arquivo não tem a coluna de responsável", async () => {
     server.handlers["reports:getAccess"] = () => ({ ...access, access: "self", canSeeTeam: false, memberId: bia.key });
     open(LIST);
-    fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines[0]).toBe("Contato;Título;Etapa;Valor;Moeda;Desde");
   });
 

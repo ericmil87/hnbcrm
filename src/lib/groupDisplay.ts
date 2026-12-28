@@ -113,7 +113,7 @@ export function relativeTime(timestamp: number | null | undefined, now = Date.no
   if (minutes < 1) return t`agora`;
   if (minutes < 60) return t`há ${minutes} min`;
   const hours = Math.floor(minutes / 60);
-  if (hours < 24) return t`há ${hours}h`;
+  if (hours < 24) return t`há ${hours} h`;
   const days = Math.floor(hours / 24);
   if (days < 7) return days > 1 ? t`há ${days} dias` : t`há ${days} dia`;
   return new Date(timestamp).toLocaleDateString("pt-BR");

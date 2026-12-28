@@ -12,12 +12,12 @@ import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
 import { EMPTY, formatCount, formatDayMonth, formatMoneyShort } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
+import { notMeasured, notMeasuredText } from "@/lib/notMeasured";
 import { memberListPath } from "@/lib/teamLinks";
 import {
   cohortText,
   conversionRatio,
   conversionText,
-  messagesTotal,
   MIN_CASES_FOR_TIME,
   rangeText,
   periodComparison,
@@ -68,6 +68,8 @@ export interface MemberPeriodSectionProps extends PeriodState {
   onCompareChange: (compare: boolean) => void;
   /** Módulo Relatórios desligado: a ficha só tem as janelas de 7 e 30 dias. */
   freeOnly: boolean;
+  /** Onde se liga o módulo; ausente = quem olha não pode ligar. */
+  enableReportsHref?: string;
   onRetry: () => void;
 }
 
@@ -77,7 +79,7 @@ export function MemberPeriodSection(props: MemberPeriodSectionProps) {
     <section aria-labelledby="ficha-periodo" className="space-y-4 pt-2 print:break-before-page">
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div>
-          <h2 id="ficha-periodo" className="text-lg font-bold text-text-primary">
+          <h2 id="ficha-periodo" className="text-lg font-semibold text-text-primary">
             <Trans>No período</Trans>
           </h2>
           <p className="text-sm text-text-secondary tabular-nums">{rangeText(range)}</p>
@@ -95,6 +97,14 @@ export function MemberPeriodSection(props: MemberPeriodSectionProps) {
       {freeOnly && (
         <p className="text-xs text-text-muted print:hidden">
           <Trans>Este mês e datas à escolha fazem parte do módulo Relatórios.</Trans>
+          {props.enableReportsHref && (
+            <>
+              {" "}
+              <Link to={props.enableReportsHref} className={cn("inline-flex min-h-11 items-center font-semibold text-brand-500 underline underline-offset-2", FOCUS)}>
+                <Trans>Ligar o módulo em Configurações</Trans>
+              </Link>
+            </>
+          )}
         </p>
       )}
       {!result && status === "loading" && (
@@ -149,10 +159,6 @@ function PeriodCards({ memberKey, labels, result, median, medianTruncated = fals
         </div>
         <ReceivedCard {...blocks} />
         <ResultsCard {...blocks} />
-        {/* No papel, Mensagens sobe para a folha dos tempos: no fim ficaria sozinha numa folha. */}
-        <div className="min-w-0 lg:col-span-2 print:-order-1 print:col-span-2">
-          <MessagesCard {...blocks} />
-        </div>
       </div>
       {/* O corte da coorte é dito no próprio cartão, no lugar da conversão. */}
       <SnapshotNotes className="space-y-1 text-xs text-text-muted" notes={memberPeriodNotes({ ...current.truncated, cohort: false }, { beforeCut: comparison.beforeCut, medianTruncated })} />
@@ -173,7 +179,7 @@ function ApproxBadge() {
 function NotMeasured({ state }: { state: SourceState }) {
   return (
     <p className="py-2 text-sm text-text-muted">
-      {state.since === null ? <Trans>Ainda não medido nesta conta.</Trans> : <Trans>Não medido nestas datas.</Trans>}
+      {notMeasuredText(state.since)}
     </p>
   );
 }
@@ -210,7 +216,7 @@ function CountRow({ value, text, before, href }: { /** `null` = não medido. */ 
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm", zero ? "text-text-muted" : "text-text-primary")}>{text}</span>
-        {value === null && <span className="block text-xs text-text-muted">{t`não medido`}</span>}
+        {value === null && <span className="block text-xs text-text-muted">{notMeasured()}</span>}
         <Context before={beforeText} />
       </span>
       {href && !zero && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-text-muted print:hidden" />}
@@ -575,7 +581,7 @@ function ResultNumber(props: {
         <BigNumber href={same && value > 0 ? href : undefined}>{formatCount(value)}</BigNumber>
       ) : (
         <p className="py-2 text-sm text-text-muted">
-          <Trans>não medido</Trans>
+          {notMeasured()}
         </p>
       )}
       <Context before={measured ? props.before : null} team={measured ? props.team : null} />
@@ -585,39 +591,5 @@ function ResultNumber(props: {
         </Link>
       )}
     </div>
-  );
-}
-
-// ── Mensagens ───────────────────────────────────────────────────────────────
-
-function MessagesCard({ now, before, source, wholeDays, median, result }: Blocks) {
-  const { approx } = result.current;
-  const total = messagesTotal(now);
-  const parts = [
-    { key: "app", label: t`Pelo HNBCRM`, value: now.messages.app, tone: "primary" },
-    { key: "device", label: t`Pelo aparelho`, value: now.messages.device, tone: "soft" },
-  ] as const;
-  return (
-    <CardFrame
-      title={t`Mensagens enviadas`}
-      definition={withApprox(t`Mensagens da pessoa para clientes: pelo HNBCRM e direto no celular do número dela. As da IA não entram.`, approx.metrics)}
-      measuredSince={source.metrics.since ?? undefined}
-      className="print:break-inside-avoid"
-    >
-      {!source.metrics.measured ? (
-        <NotMeasured state={source.metrics} />
-      ) : (
-        <>
-          <BigNumber unit={approx.metrics ? <ApproxBadge /> : undefined}>{formatCount(total)}</BigNumber>
-          <Context before={before.metrics && formatCount(messagesTotal(before.metrics))} team={median && formatCount(median.messages)} />
-          {total > 0 && (
-            <div className="mt-3">
-              <StackedBar segments={[...parts]} ariaLabel={parts.map((p) => `${p.label}: ${formatCount(p.value)}`).join(", ")} />
-            </div>
-          )}
-          {wholeDays && <WholeDaysNote />}
-        </>
-      )}
-    </CardFrame>
   );
 }

@@ -10,6 +10,7 @@ import { StatNumber } from "@/components/ui/charts";
 import { useReportsPage } from "@/components/reports/reportsContext";
 import { isMonthToDate } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
+import { notMeasuredText } from "@/lib/notMeasured";
 import { periodDays } from "@/lib/reportPeriod";
 import { periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
 import { api } from "../../../../../convex/_generated/api";
@@ -84,9 +85,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
         label,
         value,
         fallback: !measured
-          ? since === null
-            ? t`ainda não medido nesta conta`
-            : t`Ainda não havia medição neste período.`
+          ? notMeasuredText(since)
           : isTime
             ? t`O tempo aparece a partir de 5 respostas.`
             : undefined,

@@ -127,7 +127,7 @@ describe("regras de número", () => {
   it("aproximado só nos blocos da fonte refeita, com a explicação no i", () => {
     show(memberPeriodResult(ana, { approx: { assignments: true, metrics: false } }));
     expect(card("Leads recebidos").getByText("aproximado")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("aproximado")).not.toBeInTheDocument();
+    expect(card("Resultado do período").queryByText("aproximado")).not.toBeInTheDocument();
     fireEvent.click(card("Leads recebidos").getByRole("button", { name: "O que este cartão conta" }));
     expect(screen.getByText(/refeita a partir do histórico/)).toBeInTheDocument();
   });
@@ -135,17 +135,16 @@ describe("regras de número", () => {
     show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: null, metrics: null } }));
     expect(screen.getAllByText(/não medido/i).length).toBeGreaterThanOrEqual(5);
     expect(card("Leads recebidos").queryByText("0")).not.toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("0")).not.toBeInTheDocument();
+    expect(screen.queryByText("Mensagens enviadas")).not.toBeInTheDocument();
   });
 });
 
 describe("período antes da medição", () => {
   it("não medido em todos os blocos da fonte, nunca zero", () => {
     show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: "2027-01-02", metrics: "2027-01-02" } }));
-    expect(card("Leads recebidos").getByText("Não medido nestas datas.")).toBeInTheDocument();
+    expect(card("Leads recebidos").getByText("Não medido nestas datas")).toBeInTheDocument();
     expect(card("Leads recebidos").getByText("Medido desde 02/01/2027")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").queryByText("0")).not.toBeInTheDocument();
-    expect(card("Resultado do período").getAllByText("não medido")).toHaveLength(2);
+    expect(card("Resultado do período").getAllByText("Não medido")).toHaveLength(2);
   });
 });
 
@@ -160,10 +159,10 @@ describe("histórico refeito: recebidos sim, respostas não", () => {
     expect(received.getByText("24")).toBeInTheDocument();
     for (const title of REPLY_ROWS) {
       const item = received.getByText(title).closest("li")!;
-      expect(item).toHaveTextContent("não medido");
+      expect(item).toHaveTextContent("Não medido");
       expect(item).not.toHaveTextContent("0");
     }
-    expect(card("Quanto tempo leva").getByText(live ? "Não medido nestas datas." : "Ainda não medido nesta conta.")).toBeInTheDocument();
+    expect(card("Quanto tempo leva").getByText(live ? "Não medido nestas datas" : "Não medido")).toBeInTheDocument();
     expect(received.queryAllByText("Respostas medidas desde 02/01/2027")).toHaveLength(live ? 1 : 0);
   });
 
@@ -178,7 +177,7 @@ describe("histórico refeito: recebidos sim, respostas não", () => {
 
   it("a planilha segue a mesma regra", () => {
     const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(silent, {}, since("2027-01-02")), median: null, labels }), "pt-BR").split("\r\n");
-    for (const title of [...REPLY_ROWS, '"Até a primeira resposta, mediana (min)"', '"Até a primeira resposta, média (min)"']) expect(lines).toContain(`${title};não medido`);
+    for (const title of [...REPLY_ROWS, '"Até a primeira resposta, mediana (min)"', '"Até a primeira resposta, média (min)"']) expect(lines).toContain(`${title};Não medido`);
     expect(lines).toContain("Recebidos;24");
     expect(lines).toContain("Respostas medidas desde 02/01/2027");
   });
@@ -192,10 +191,10 @@ describe("semana inteira antes da medição", () => {
   );
   it("não medido na tela e na planilha", () => {
     show(result);
-    expect(screen.getByText("01/12: não medido")).toBeInTheDocument();
+    expect(screen.getByText("01/12: Não medido")).toBeInTheDocument();
     expect(screen.getByText("07/12: 15")).toBeInTheDocument();
     const lines = toCsv(memberPeriodRows({ result, median: null, labels }), "pt-BR").split("\r\n");
-    expect(lines).toContain("01/12/2026 a 06/12/2026;não medido");
+    expect(lines).toContain("01/12/2026 a 06/12/2026;Não medido");
     expect(lines).toContain("07/12/2026 a 13/12/2026;15");
   });
 });
@@ -211,12 +210,10 @@ describe("comparação", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old) }), { compare: true });
     expect(card("Quanto tempo leva").getByText("antes: 22 min")).toBeInTheDocument();
     expect(card("Leads recebidos").getByText("antes: 18")).toBeInTheDocument();
-    expect(card("Mensagens enviadas").getByText("antes: 100")).toBeInTheDocument();
     expect(screen.queryByText(/dias inteiros/)).not.toBeInTheDocument();
   });
   it("período anterior com dias inteiros avisa nos blocos de contador", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old, { wholeDays: true }) }), { compare: true });
-    expect(card("Mensagens enviadas").getByText(/conta os dias inteiros/)).toBeInTheDocument();
     expect(card("Resultado do período").getByText(/conta os dias inteiros/)).toBeInTheDocument();
     expect(card("Leads recebidos").queryByText(/conta os dias inteiros/)).not.toBeInTheDocument();
   });
@@ -225,12 +222,12 @@ describe("comparação", () => {
       memberPeriodResult(ana, {}, { previous: previousPeriod(old), measuredSince: { ...MEASURED, metrics: "2026-11-13" } }),
       { compare: true }
     );
-    const messages = card("Mensagens enviadas");
-    expect(messages.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
-    expect(messages.queryByText(/antes:/)).not.toBeInTheDocument();
+    const results = card("Resultado do período");
+    expect(results.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
+    expect(results.queryByText(/antes:/)).not.toBeInTheDocument();
     expect(card("Leads recebidos").getByText("antes: 18")).toBeInTheDocument();
   });
-  it.each([["assignments", "Leads recebidos", "Mensagens enviadas"], ["metrics", "Mensagens enviadas", "Leads recebidos"]] as const)(
+  it.each([["assignments", "Leads recebidos", "Resultado do período"], ["metrics", "Resultado do período", "Leads recebidos"]] as const)(
     "período anterior cortado em %s: sem o antes daquela fonte, com aviso",
     (cut, without, withBefore) => {
       const previous = previousPeriod(old, { truncated: { ...NO_PERIOD_CUT, [cut]: true } });
@@ -312,7 +309,6 @@ describe("planilha do período", () => {
         '"Até a primeira resposta, mediana (min)";19;22;8',
         "Recebidos;24;18;14",
         "Conversão;9% (2 de 23);9% (2 de 23);",
-        "Mensagens enviadas;340;100;210",
         "Valor fechado (BRL);1400000;1400000;",
         "Valor fechado (USD);2000;2000;",
         "01/12/2026 a 06/12/2026;9",
@@ -328,7 +324,7 @@ describe("planilha do período", () => {
       memberPeriodResult({ ...ana, firstReply: times(2, MIN) }, { truncated: { ...NO_PERIOD_CUT, cohort: true } }, { measuredSince: { ...MEASURED, metrics: null } })
     );
     expect(lines).toContain('"Até a primeira resposta, mediana (min)";poucos casos');
-    expect(lines).toContain("Mensagens enviadas;não medido");
+    expect(lines.join()).not.toContain("Mensagens");
     expect(lines.join()).not.toContain("Conversão;");
     expect(lines.join()).toContain("não mostramos quantos fecharam");
   });
@@ -345,7 +341,7 @@ describe("planilha do período", () => {
     expect(cut("cohort")).toContain("Recebidos;24;18");
     expect(cut("assignments")).toContain("Recebidos;24;");
     expect(cut("assignments").join()).toContain("O período anterior tem mais registros do que dá para contar de uma vez");
-    expect(cut("metrics")).toContain("Mensagens enviadas;340;");
+    expect(cut("metrics")).toContain("Vendas;3;");
   });
 
   it("moeda só do período anterior: linha apenas quando ele é comparado", () => {
@@ -358,5 +354,17 @@ describe("planilha do período", () => {
   it("mediana cortada tem o aviso no arquivo", () => {
     const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(ana), median: null, medianTruncated: true, labels }), "pt-BR");
     expect(lines).toContain("Não foi possível comparar com a equipe agora.");
+  });
+});
+
+describe("módulo Relatórios desligado", () => {
+  const note = "Este mês e datas à escolha fazem parte do módulo Relatórios.";
+  it("só quem pode ligar vê onde se liga", () => {
+    const { unmount } = show(memberPeriodResult(ana), { freeOnly: true });
+    expect(screen.getByText(note, { exact: false })).toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Ligar o módulo em Configurações" })).not.toBeInTheDocument();
+    unmount();
+    show(memberPeriodResult(ana), { freeOnly: true, enableReportsHref: "/app/configuracoes?secao=central" });
+    expect(screen.getByRole("link", { name: "Ligar o módulo em Configurações" })).toHaveAttribute("href", "/app/configuracoes?secao=central");
   });
 });

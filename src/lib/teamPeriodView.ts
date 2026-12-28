@@ -139,8 +139,6 @@ export const shownMeanMs = (stats: { count: number; meanMs: number | null }): nu
   stats.count >= MIN_CASES_FOR_TIME ? stats.meanMs : null;
 export const shownReplyBucket = (reply: PeriodCounts["reply"]) => (reply.count >= MIN_CASES_FOR_TIME ? reply.medianBucket : null);
 
-export const messagesTotal = ({ messages }: Pick<PeriodCounts, "messages">) => messages.app + messages.device;
-
 // ── Medição e comparação ────────────────────────────────────────────────────
 
 /**
@@ -222,12 +220,13 @@ export interface PeriodRowGroups {
 }
 const UNOWNED_ORDER: Record<PeriodRow["kind"], number> = { person: -1, none: 0, removed: 1, shared: 2, device: 3 };
 
-export type PeriodSortKey = "name" | "received" | "firstReply" | "messages" | "won" | "lost" | "value" | "conversion";
+export type PeriodSortKey = "name" | "received" | "firstReply" | "won" | "lost" | "value" | "conversion";
 export interface PeriodSort {
   key: PeriodSortKey;
   dir: "asc" | "desc";
 }
-export const DEFAULT_SORT: PeriodSort = { key: "received", dir: "desc" };
+/** Alfabética: ordenar por um número é escolha de quem lê, não um ranking de partida. */
+export const DEFAULT_SORT: PeriodSort = { key: "name", dir: "asc" };
 /** Nome e tempo começam do menor; contagens, do maior. */
 export const firstDirection = (key: PeriodSortKey): PeriodSort["dir"] => (key === "name" || key === "firstReply" ? "asc" : "desc");
 
@@ -239,8 +238,6 @@ function sortValue(row: PeriodRow, key: PeriodSortKey): number | string | null {
       return row.received;
     case "firstReply":
       return shownMedianMs(row.firstReply);
-    case "messages":
-      return messagesTotal(row);
     case "won":
       return row.won;
     case "lost":

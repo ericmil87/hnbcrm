@@ -119,6 +119,8 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
             { replace: true, preventScrollReset: true }
           ),
         freeOnly,
+        // `can_enable` é a resposta do servidor para "o módulo está desligado e você pode ligar".
+        enableReportsHref: access.reports === "can_enable" ? `${TAB_ROUTES.settings}?secao=central` : undefined,
         onRetry: periodQuery.retry,
       }}
       labels={labels}

@@ -22,7 +22,7 @@ export function MemberReportLink({ access, member }: MemberReportLinkProps) {
   );
 }
 
-/** "Ver números da equipe", na tela Equipe: é o único caminho para "No período". Só para quem vê a equipe. */
+/** "Ver números da equipe", na tela Equipe. O Painel também chega lá ("Ver no período"). Só para quem vê a equipe. */
 export function TeamNumbersLink({ access }: Pick<MemberReportLinkProps, "access">) {
   if (!access?.enabled || !access.canSeeTeam) return null;
   return (

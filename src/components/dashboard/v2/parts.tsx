@@ -1,5 +1,5 @@
 import { useId, type ReactNode } from "react";
-import { Link } from "react-router";
+import { Link, type LinkProps } from "react-router";
 import { Trans } from "@lingui/react/macro";
 import { ChevronRight } from "lucide-react";
 import type { CardStatus } from "@/components/cards/registry";
@@ -9,11 +9,12 @@ import { cn } from "@/lib/utils";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
-/** Número dentro da frase do dia que abre a lista. No celular o alvo chega a 44 px por cima e por baixo, sem afastar as linhas. */
-export function SummaryLink({ to, children }: { to: string; children?: ReactNode }) {
+/** Número dentro de uma frase (Painel e ficha) que abre a lista. No celular o alvo chega a 44 px por cima e por baixo, sem afastar as linhas. */
+export function SummaryLink({ to, state, children }: { to: string; state?: LinkProps["state"]; children?: ReactNode }) {
   return (
     <Link
       to={to}
+      state={state}
       className={cn(
         "rounded-sm py-3 font-semibold text-text-primary underline decoration-border-strong decoration-2 underline-offset-4 hover:decoration-brand-500 md:py-0",
         focusRing,
