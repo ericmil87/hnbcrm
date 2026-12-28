@@ -52,7 +52,9 @@ export async function directLeadWriteLimit(
       ? "No modo automático, pare aqui e deixe o resto para a pessoa."
       : tool === "moveLead"
         ? "Para mover os que faltam, chame moveLeadsBatch uma vez com todos eles: a pessoa confirma num cartão só."
-        : "Para o que falta, a pessoa seleciona os leads na lista do Funil ou pede o resto em outra mensagem.";
+        : tool === "assignLead"
+          ? "Para o que falta, a pessoa seleciona os leads na lista do Funil ou pede o resto em outra mensagem."
+          : "Para o que falta, a pessoa pede o resto em outra mensagem.";
   return {
     status: REACH_LIMIT_STATUS,
     message:
@@ -90,6 +92,9 @@ class Skips {
     return [...this.counts].map(([reason, n]) => `${n} ${SKIP_TEXT[reason](n, stageName)}`).join(", ");
   }
 }
+
+/** Nome de etapa para comparar: como aparece no cartão, sem diferença de caixa. */
+const stageKey = (name: string) => oneLine(name).toLowerCase();
 
 const leadCount = (n: number) => `${n} ${n === 1 ? "lead" : "leads"}`;
 
@@ -158,7 +163,7 @@ export async function proposeLeadBatch(
     }
     // Como no `moveLead`: a etapa é a do funil do próprio lead.
     const stages = await stagesOf(lead.boardId);
-    const target = stages.find((st) => oneLine(st.name).toLowerCase() === wanted.toLowerCase());
+    const target = stages.find((st) => stageKey(st.name) === stageKey(wanted));
     if (!target) {
       skips.add("noStage");
       continue;
@@ -183,6 +188,8 @@ export async function proposeLeadBatch(
   const closing = (type: ClosedType) => plans.filter((p) => p.closureEvent === type).length;
   const reopened = plans.filter((p) => p.reopened).length;
   const closes = plans.some((p) => p.closedType !== null);
+  // Entre etapas do mesmo fechamento não há evento de fechar, mas o motivo novo é gravado por cima.
+  const reasonReplaced = reason ? plans.filter((p) => p.closedType !== null && p.closureEvent === null).length : 0;
   const header = [
     `Mover ${leadCount(picked.length)} para «${stageName}»`,
     ...(closing("won") ? [`Fecha ${leadCount(closing("won"))} como ${closing("won") === 1 ? "ganho" : "ganhos"}.`] : []),
@@ -191,7 +198,11 @@ export async function proposeLeadBatch(
       ? [`Reabre ${leadCount(reopened)} ${reopened === 1 ? "fechado" : "fechados"}: a data e o motivo do fechamento são apagados.`]
       : []),
     ...(closes && reason ? [`Motivo: ${reason}`] : []),
-    "As integrações da empresa (webhooks), se houver, recebem um aviso por lead. O CRM não envia mensagem aos clientes.",
+    ...(reasonReplaced
+      ? [`${reasonReplaced} já ${reasonReplaced === 1 ? "fechado" : "fechados"}: o motivo atual é substituído por este.`]
+      : []),
+    "As integrações da empresa (webhooks), se houver, recebem os avisos de cada lead.",
+    "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ...(skips.total ? [`Ficaram de fora: ${skips.text(stageName)}.`] : []),
   ].join("\n");
 
@@ -225,6 +236,9 @@ export async function proposeLeadBatch(
     status: "confirmacao_necessaria",
     pendingActionId,
     preview: `${header}\n(lista ${picked.length === 1 ? "de 1 lead" : `dos ${picked.length} leads`}, completa no cartão)`,
+    ...(leadIds.length === MAX_BATCH_LEADS
+      ? { message: "Lote no máximo. Se em listLeads count era maior que totalShown, diga à pessoa quantos ficaram fora deste cartão." }
+      : {}),
   };
 }
 
@@ -258,8 +272,8 @@ export async function executeLeadBatch(
       continue;
     }
     const target = await stageOf(move.toStageId);
-    // Etapa que passou a fechar (ou deixou de) faria outra coisa que não a do cartão.
-    if (!target || closedTypeOfStage(target) !== move.closes) {
+    // Etapa renomeada, ou que passou a fechar (ou deixou de), não é mais a que o cartão mostrou.
+    if (!target || closedTypeOfStage(target) !== move.closes || stageKey(target.name) !== stageKey(stageName)) {
       skips.add("target");
       continue;
     }

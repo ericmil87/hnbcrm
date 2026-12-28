@@ -234,8 +234,12 @@ const searchable = (s: string) =>
 /** A proposta em palavras, para o modelo contar à pessoa o que saiu. */
 const inWords = (p: Doc<"pendingActions">) => `${proposalLabel(p.tool)}: ${oneLine(p.preview, 300)}`;
 
-/** Mesmo Atendente e mesmo tipo de mudança: só então a mais nova pode ser a correção da anterior. */
+/**
+ * Mesmo Atendente e mesmo tipo de mudança: só então a mais nova pode ser a correção da anterior. Proposta que não é de
+ * configuração não tem `agentMemberId`, então nunca se sabe: dois lotes ou duas exclusões podem ser pedidos diferentes.
+ */
 const sameTarget = (a: Doc<"pendingActions">, b: Doc<"pendingActions">) =>
+  a.args.agentMemberId !== undefined &&
   a.args.agentMemberId === b.args.agentMemberId &&
   (a.args.knowledgeAppend === undefined) === (b.args.knowledgeAppend === undefined);
 

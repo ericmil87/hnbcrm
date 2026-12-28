@@ -866,7 +866,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "moveLeadsBatch",
     description:
-      "PROPÕE mover vários leads (até 50) para um estágio, num cartão único com a lista. NÃO move agora: gera uma confirmação que o usuário precisa aprovar. Passe os ids que você viu em listLeads (use limit 50). Para um estágio de PERDA, reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
+      "PROPÕE mover vários leads (até 50) para um estágio, num cartão único com a lista. NÃO move agora: gera uma confirmação que o usuário precisa aprovar. Passe os ids que você viu em listLeads (use limit 50). Se count for maior que totalShown em listLeads, diga à pessoa quantos ficaram fora deste cartão. Para um estágio de PERDA, reason é obrigatório e vale para todos (pergunte se o usuário não disse).",
     parameters: schema(
       {
         leadIds: { type: "array", items: { type: "string" }, description: "Todos os leads a mover, numa chamada só" },
@@ -1442,7 +1442,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
         which: {
           type: "string",
           enum: ["latest", "previous", "all"],
-          description: "latest = só a mais recente; previous = a anterior à mais recente, quando você já propôs a correção (só funciona se houver uma única anterior, do mesmo Atendente e tipo); all = todas as que casam com contains, ou todas da ferramenta se contains for omitido",
+          description: "latest = só a mais recente; previous = a anterior à mais recente, quando você já propôs a correção (só em propostas de configuração do Atendente, com uma única anterior do mesmo Atendente e tipo; nas outras, use contains com all); all = todas as que casam com contains, ou todas da ferramenta se contains for omitido",
         },
         contains: { type: "string", description: "Opcional: frase curta que só o cartão errado tem. Com várias abertas, use com which all" },
       },
