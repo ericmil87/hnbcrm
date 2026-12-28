@@ -225,7 +225,7 @@ export const SCHEDULING_PATHS: Record<string, Json> = {
       "schedulingBook",
       {
         parameters: [IDEMPOTENCY_HEADER],
-        requestBody: body(["serviceId"], { ...BOOK_PROPS, requestId: str("Chave de idempotência (alternativa ao cabeçalho)"), companions: { type: "array", minItems: 1, maxItems: 3, items: { type: "object", required: ["guestName"], properties: { guestName: str("Nome do acompanhante (até 80 caracteres)"), resourceIds: BOOK_PROPS.resourceIds } }, description: "Marcar em grupo (casal etc.): pessoa principal + acompanhantes, tudo ou nada" } }),
+        requestBody: body(["serviceId"], { ...BOOK_PROPS, requestId: str("Chave de idempotência (alternativa ao cabeçalho)"), companions: { type: "array", minItems: 1, maxItems: 3, items: { type: "object", required: ["guestName"], properties: { guestName: str("Nome do acompanhante (até 80 caracteres)"), resourceIds: BOOK_PROPS.resourceIds } }, description: "Marcar em grupo (casal etc.): pessoa principal + acompanhantes, tudo ou nada" }, requireTogether: { type: "boolean", description: "Só em grupo: recusa (409) em vez de separar as pessoas em salas diferentes" } }),
         responses: {
           "201": ok("Agendamento criado", ref("SchedBooked")),
           "200": ok("Repetição idempotente: o agendamento já existia", ref("SchedBooked")),
@@ -356,6 +356,7 @@ export const SCHEDULING_SCHEMAS: Record<string, Json> = {
       score: { type: "number", description: "Só chave com agenda: edit+ (0 nas demais)" },
       reasons: { type: "array", items: { type: "string" }, description: "Por que este horário (PT-BR). Só edit+" },
       reasonCodes: { type: "array", items: { type: "string", enum: ["ADJACENT", "ADJACENT_BEFORE", "ADJACENT_AFTER", "EDGE_OF_DAY", "DEAD_GAP", "NEW_RESOURCE", "EARLY", "BALANCE", "PREFERENCE"] }, description: "Motivos estruturados. Só edit+" },
+      partyPlacement: { type: "string", enum: ["together", "split"], description: "Só na busca para grupo (partySize) de serviço com splitParty: juntos na mesma sala ou em salas diferentes" },
       ...timesProps,
     },
   },
@@ -401,6 +402,7 @@ export const SCHEDULING_SCHEMAS: Record<string, Json> = {
       bufferBeforeMin: { type: "number" },
       bufferAfterMin: { type: "number" },
       requirements: { type: "array", items: { type: "object", properties: { role: { type: "string" }, kind: { type: "string", enum: ["person", "room", "equipment"] }, resourceIds: { type: "array", items: { type: "string" } }, tag: { type: "string" }, units: { type: "number" }, exclusive: { type: "boolean" } } } },
+      splitParty: { type: "boolean", description: "Grupo que não cabe junto pode ficar em salas diferentes" },
       priceCents: { type: "number" },
       active: { type: "boolean" },
       sortOrder: { type: "number" },
@@ -414,6 +416,7 @@ export const SCHEDULING_SCHEMAS: Record<string, Json> = {
       kind: { type: "string", enum: ["person", "room", "equipment"] },
       name: { type: "string" },
       capacity: { type: "number" },
+      sharedOnlyWithinParty: { type: "boolean", description: "Só pessoas do mesmo grupo dividem o recurso" },
       teamMemberId: { type: "string" },
       weekly: { type: "array", items: { type: "object", properties: { weekday: { type: "integer", description: "0 = domingo" }, startMin: { type: "integer" }, endMin: { type: "integer" } } } },
       tags: { type: "array", items: { type: "string" } },

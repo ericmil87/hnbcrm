@@ -5718,6 +5718,7 @@ const applicationTables = {
     kind: v.union(v.literal("person"), v.literal("room"), v.literal("equipment")),
     name: v.string(),                             // ≤ 60
     capacity: v.number(),                         // inteiro 1..50; pessoa = 1
+    sharedOnlyWithinParty: v.optional(v.boolean()), // true = só pessoas do MESMO grupo (`partyKey`) dividem; ausente = qualquer um
     teamMemberId: v.optional(v.id("teamMembers")),// pessoa ligada a membro (assertAssignableMember)
     weekly: v.array(v.object({ weekday: v.number(), startMin: v.number(), endMin: v.number() })), // ≤ 28 itens; 0 = domingo
     tags: v.optional(v.array(v.string())),        // ≤ 10; filtro de requisito
@@ -5752,6 +5753,7 @@ const applicationTables = {
     clientCanReschedule: v.optional(v.boolean()), // ausente = true
     minRescheduleNoticeMin: v.optional(v.number()), // ausente = 0
     lateCancelWindowMin: v.optional(v.number()),  // só marca lateCancel; nunca impede
+    splitParty: v.optional(v.boolean()),          // true = grupo que não cabe junto pode ir para salas diferentes; ausente = não
     smartMode: v.optional(smartMode),             // override da org
     aiBookable: v.optional(v.boolean()),          // ausente = true
     publicBookable: v.optional(v.boolean()),      // ausente = false (fase H)
@@ -5863,6 +5865,7 @@ const applicationTables = {
     coreStart: v.number(), coreEnd: v.number(),   // sem folgas (capacidade dura)
     units: v.number(),
     exclusive: v.optional(v.boolean()),           // true = ocupa o recurso inteiro mesmo se a capacidade subir depois
+    partyKey: v.optional(v.string()),             // grupo do agendamento (cópia); recurso `sharedOnlyWithinParty`: outro grupo ocupa tudo
     // A3e: gravada só pela porta quando a capacidade do recurso foi REDUZIDA com esta linha já em andamento (núcleo começou
     // antes da mudança) e ela não foi solta: o excesso de quem já começou é tolerado até acabar (o verificador a isenta).
     capacityGrandfatheredAt: v.optional(v.number()),
@@ -6023,6 +6026,7 @@ const applicationTables = {
       rescheduleOfId: v.optional(v.id("schedAppointments")),
       issuedAt: v.number(), expiresAt: v.number(),
       people: v.optional(v.number()),             // D1: busca para 2–4 pessoas; a reserva carrega o tamanho do grupo da OFERTA (D2: bookPartyCore, sempre aguardando a equipe)
+      placement: v.optional(v.union(v.literal("together"), v.literal("split"))), // grupo em serviço com `splitParty`: o que a oferta disse ao cliente
       professional: v.optional(v.string()),       // D2: nome do profissional/sala que o CLIENTE pediu e a busca honrou (filtro + reserva sem troca); ausente = a oferta não nomeia ninguém
       shownAt: v.optional(v.number()),            // D1: instante em que a mensagem com este horário FOI ENVIADA (sem isso a oferta não vale)
     })),

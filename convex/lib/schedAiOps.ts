@@ -636,6 +636,7 @@ export async function schedContextCore(
         label: formatSlotText(o.startTime, args.now, tz),
         startTime: o.startTime,
         ...(o.professional ? { professional: o.professional } : {}),
+        ...(o.placement ? { placement: o.placement } : {}),
         ...(rescheduleOf ? { rescheduleOf } : {}),
       });
     }
@@ -856,6 +857,7 @@ const picksOf = (service: Doc<"schedServices">, slots: readonly Slot[], people: 
     startTime: s.startTime,
     resourceIds: s.resourceIds,
     ...(people > 1 ? { people } : {}),
+    ...(s.partyPlacement ? { placement: s.partyPlacement } : {}),
     ...(professional ? { professional } : {}),
   }));
 
@@ -938,7 +940,7 @@ export async function findAvailableTimesCore(
     patch: { offers: issued.state },
     now,
   });
-  const lines = issued.issued.map((o) => formatOfferLine(o.code, o.startTime, now, searched.tz, o.professional));
+  const lines = issued.issued.map((o) => formatOfferLine(o.code, o.startTime, now, searched.tz, o.professional, o.placement));
   return outcome(
     findSlotsResult({
       echo: searched.echo,
@@ -947,6 +949,7 @@ export async function findAvailableTimesCore(
       lines,
       hasMore: searched.hasMore,
       total: searched.total,
+      placement: issued.issued.some((o) => o.placement !== undefined),
       ...(searched.wanted ? { wanted: searched.wanted } : {}),
       ...(searched.professional ? { professional: searched.professional } : {}),
     }),
@@ -1085,6 +1088,7 @@ export async function bookOfferedTimeCore(
     const party = await bookPartyCore(ctx, {
       ...book,
       initialStatus: "pending_approval",
+      requireTogether: offer.placement === "together",
       companions: Array.from({ length: people - 1 }, (_, i) => ({ guestName: `Acompanhante ${i + 1}` })),
     });
     result = party.ok ? { ok: true, party: true, duplicate: party.duplicate } : party;
@@ -1105,7 +1109,7 @@ export async function bookOfferedTimeCore(
     const professionalLabel = offer.professional;
     if ("preview" in result) {
       const slotText = formatSlotText(offer.startTime, now, access.tz);
-      return outcome(proposedResult(slotText, { people, professional: professionalLabel }), { slotText, offeredTimes: [offer.startTime], ...namedOf([{ startTime: offer.startTime, professional: professionalLabel }]) });
+      return outcome(proposedResult(slotText, { people, professional: professionalLabel, placement: offer.placement }), { slotText, offeredTimes: [offer.startTime], ...namedOf([{ startTime: offer.startTime, professional: professionalLabel }]) });
     }
     const slotText = formatSlotText(offer.startTime, now, access.tz);
     const kind = "party" in result || result.status === "pending_approval" ? "pending" : "scheduled";
@@ -1117,7 +1121,7 @@ export async function bookOfferedTimeCore(
       patch: { offers: consumeOffer(offers, code), slotTakenCount: 0 },
       now,
     });
-    return outcome(bookedResult(kind, slotText, result.duplicate, { people, professional: professionalLabel }), {
+    return outcome(bookedResult(kind, slotText, result.duplicate, { people, professional: professionalLabel, placement: offer.placement }), {
       booked: kind,
       bookedStartTime: offer.startTime,
       offeredTimes: [offer.startTime],
@@ -1308,7 +1312,7 @@ export const schedContextValidator = v.union(
         byClient: v.optional(v.boolean()),
       })
     ),
-    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), rescheduleOf: v.optional(v.string()) })),
+    offers: v.array(v.object({ code: v.string(), label: v.string(), startTime: v.number(), professional: v.optional(v.string()), placement: v.optional(v.union(v.literal("together"), v.literal("split"))), rescheduleOf: v.optional(v.string()) })),
     timezone: v.string(),
     guardNames: v.array(v.string()),
     handoffPending: v.boolean(),

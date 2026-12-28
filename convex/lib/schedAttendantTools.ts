@@ -228,9 +228,13 @@ export function formatSlotText(startTime: number, now: number, tz: string): stri
   return `${formatDayLabel(startTime, now, tz)}, às ${pad2(Math.floor(min / 60))}:${pad2(min % 60)}`;
 }
 
+/** Grupo em serviço que pode dividir: como as pessoas ficam NESTE horário (sem nome de sala). */
+export type PartyPlacement = "together" | "split";
+const PLACEMENT_TEXT: Record<PartyPlacement, string> = { together: "todos juntos na mesma sala", split: "separados, em salas diferentes" };
+
 /** Linha entregue ao modelo: `h1 — quinta-feira, 26/11, às 10:00` (com ` (com Léo)` só quando o cliente pediu e o servidor honrou). */
-export function formatOfferLine(code: string, startTime: number, now: number, tz: string, professional?: string): string {
-  return `${code} — ${formatSlotText(startTime, now, tz)}${professional ? ` (com ${professional})` : ""}`;
+export function formatOfferLine(code: string, startTime: number, now: number, tz: string, professional?: string, placement?: PartyPlacement): string {
+  return `${code} — ${formatSlotText(startTime, now, tz)}${professional ? ` (com ${professional})` : ""}${placement ? ` (${PLACEMENT_TEXT[placement]})` : ""}`;
 }
 
 const PERIOD_LABEL: Record<SchedPeriod, string> = { manha: "de manhã", tarde: "à tarde", noite: "à noite", qualquer: "" };
@@ -459,6 +463,8 @@ export function findSlotsResult(input: {
   /** Só quando o cliente pediu uma hora: `available` = o horário pedido é a primeira linha. */
   wanted?: { timeMin: number; available: boolean };
   professional?: ProfessionalNote;
+  /** Grupo em serviço que pode dividir: cada linha diz se ficam juntos ou separados. */
+  placement?: boolean;
 }): ToolText {
   const shown = input.lines.length;
   const body: string[] = [formatEcho(input.echo, input.period, input.people), ...professionalLines(input.professional)];
@@ -483,7 +489,8 @@ export function findSlotsResult(input: {
     resultado: body.join("\n"),
     ha_mais: input.hasMore ? "sim" : "nao",
     proximo_passo:
-      "Ofereça estes horários ao cliente por dia da semana, data e hora (sem o código) e espere ele escolher. Só depois use bookOfferedTime com o código do escolhido.",
+      "Ofereça estes horários ao cliente por dia da semana, data e hora (sem o código) e espere ele escolher. Só depois use bookOfferedTime com o código do escolhido." +
+      (input.placement ? " Diga, em cada horário, se as pessoas ficam juntas ou em salas diferentes, exatamente como está na linha; nunca prometa que ficam juntas onde está separados." : ""),
   };
 }
 
@@ -510,10 +517,13 @@ export function noSlotsResult(input: {
   };
 }
 
+const whoText = (extra: { people?: number; professional?: string; placement?: PartyPlacement }): string =>
+  `${extra.professional ? ` com ${extra.professional}` : ""}${extra.people && extra.people > 1 ? `, para ${extra.people} pessoas${extra.placement ? ` (${PLACEMENT_TEXT[extra.placement]})` : ""}` : ""}`;
+
 export type BookedKind = "pending" | "scheduled";
 
-export function bookedResult(kind: BookedKind, slotText: string, duplicate: boolean, extra: { people?: number; professional?: string } = {}): ToolText {
-  const who = `${extra.professional ? ` com ${extra.professional}` : ""}${extra.people && extra.people > 1 ? `, para ${extra.people} pessoas` : ""}`;
+export function bookedResult(kind: BookedKind, slotText: string, duplicate: boolean, extra: { people?: number; professional?: string; placement?: PartyPlacement } = {}): ToolText {
+  const who = whoText(extra);
   if (kind === "scheduled") {
     const phrase = `${duplicate ? "Já estava marcado" : "Marcado"} para ${slotText}${who}.`;
     return {
@@ -531,8 +541,8 @@ export function bookedResult(kind: BookedKind, slotText: string, duplicate: bool
 }
 
 /** Modo sugestão: nada foi gravado; a reserva só nasce quando o humano aprovar o rascunho. */
-export function proposedResult(slotText: string, extra: { people?: number; professional?: string } = {}): ToolText {
-  const who = `${extra.professional ? ` com ${extra.professional}` : ""}${extra.people && extra.people > 1 ? `, para ${extra.people} pessoas` : ""}`;
+export function proposedResult(slotText: string, extra: { people?: number; professional?: string; placement?: PartyPlacement } = {}): ToolText {
+  const who = whoText(extra);
   return {
     status: "proposto_para_aprovacao_humana",
     resultado: `Reserva de ${slotText}${who} proposta; só vale quando a equipe aprovar a sua resposta.`,
@@ -718,16 +728,18 @@ export type SchedCurrentOffer = {
   label: string;
   startTime: number;
   professional?: string;
+  placement?: PartyPlacement;
   /** B3: oferta de REMARCAÇÃO (só serve para `rescheduleToOfferedTime`): o horário atual que ela troca, por extenso. */
   rescheduleOf?: string;
 };
 
 /** Ofertas vigentes (já MOSTRADAS ao cliente) para o envelope: o modelo só pode usar estes códigos. */
-export function offersForEnvelope(offers: readonly SchedCurrentOffer[]): Array<{ codigo: string; horario: string; profissional?: string; para_remarcar?: string }> {
+export function offersForEnvelope(offers: readonly SchedCurrentOffer[]): Array<{ codigo: string; horario: string; profissional?: string; grupo?: string; para_remarcar?: string }> {
   return offers.map((o) => ({
     codigo: o.code,
     horario: o.label,
     ...(o.professional ? { profissional: o.professional } : {}),
+    ...(o.placement ? { grupo: PLACEMENT_TEXT[o.placement] } : {}),
     // B3: código de TROCA (rescheduleToOfferedTime), nunca de marcação nova.
     ...(o.rescheduleOf ? { para_remarcar: `troca o horário de ${o.rescheduleOf} (use rescheduleToOfferedTime)` } : {}),
   }));

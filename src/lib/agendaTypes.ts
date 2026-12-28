@@ -39,6 +39,7 @@ export interface SchedResourceView {
   name: string;
   /** Pessoa = 1; sala dupla = 2. */
   capacity: number;
+  sharedOnlyWithinParty?: boolean;
   teamMemberId?: Id<"teamMembers">;
   weekly: WeeklyInterval[];
   tags?: string[];

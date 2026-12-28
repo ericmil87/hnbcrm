@@ -238,6 +238,7 @@ export const serviceInputFields = {
   clientCanReschedule: nul(v.boolean()),
   minRescheduleNoticeMin: nul(v.number()),
   lateCancelWindowMin: nul(v.number()),
+  splitParty: nul(v.boolean()),
   smartMode: nul(smartModeValidator),
   aiBookable: nul(v.boolean()),
   publicBookable: nul(v.boolean()),
@@ -266,6 +267,7 @@ export type ServiceInput = {
   clientCanReschedule?: boolean;
   minRescheduleNoticeMin?: number;
   lateCancelWindowMin?: number;
+  splitParty?: boolean;
   smartMode?: "off" | "rank" | "restrict";
   aiBookable?: boolean;
   publicBookable?: boolean;
@@ -279,7 +281,7 @@ export type ServicePatch = { [K in keyof ServiceInput]?: ServiceInput[K] | null 
 const SERVICE_KEYS = [
   "name", "durationMin", "variants", "bufferBeforeMin", "bufferAfterMin", "requirements", "slotIntervalMin", "minNoticeMin",
   "maxAdvanceDays", "maxActivePerContact", "clientCanCancel", "clientCanReschedule", "minRescheduleNoticeMin",
-  "lateCancelWindowMin", "smartMode", "aiBookable", "publicBookable", "priceCents", "sortOrder",
+  "lateCancelWindowMin", "splitParty", "smartMode", "aiBookable", "publicBookable", "priceCents", "sortOrder",
 ] as const;
 
 /** Aplica o patch sobre o que já existe (ou sobre nada, na criação): `undefined` ignora, `null` remove. */
@@ -378,6 +380,7 @@ export function normalizeServiceInput(input: ServiceInput): Omit<ServiceFields, 
     ...(input.clientCanReschedule !== undefined ? { clientCanReschedule: input.clientCanReschedule } : {}),
     ...(minRescheduleNoticeMin !== undefined ? { minRescheduleNoticeMin } : {}),
     ...(lateCancelWindowMin !== undefined ? { lateCancelWindowMin } : {}),
+    ...(input.splitParty === true ? { splitParty: true } : {}),
     ...(input.smartMode !== undefined ? { smartMode: input.smartMode } : {}),
     ...(input.aiBookable !== undefined ? { aiBookable: input.aiBookable } : {}),
     ...(input.publicBookable !== undefined ? { publicBookable: input.publicBookable } : {}),
@@ -525,7 +528,7 @@ export async function setServiceActiveCore(
 // Recursos
 // ---------------------------------------------------------------------------
 
-/** Campos do recurso na ESCRITA = MERGE (ausente mantém; `null` limpa `teamMemberId`/`tags`). Na criação `kind`, `name`, `capacity` e `weekly` são obrigatórios. */
+/** Campos do recurso na ESCRITA = MERGE (ausente mantém; `null` limpa `teamMemberId`/`tags`/`sharedOnlyWithinParty`). Na criação `kind`, `name`, `capacity` e `weekly` são obrigatórios. */
 export const resourceInputFields = {
   kind: v.optional(resourceKindValidator),
   name: v.optional(v.string()),
@@ -533,6 +536,7 @@ export const resourceInputFields = {
   teamMemberId: nul(v.id("teamMembers")),
   weekly: v.optional(v.array(weeklyItem)),
   tags: nul(v.array(v.string())),
+  sharedOnlyWithinParty: nul(v.boolean()),
   sortOrder: v.optional(v.number()),
 };
 export type ResourceInput = {
@@ -542,10 +546,11 @@ export type ResourceInput = {
   teamMemberId?: Id<"teamMembers">;
   weekly: Array<{ weekday: number; startMin: number; endMin: number }>;
   tags?: string[];
+  sharedOnlyWithinParty?: boolean;
   sortOrder?: number;
 };
 export type ResourcePatch = { [K in keyof ResourceInput]?: ResourceInput[K] | null };
-const RESOURCE_KEYS = ["kind", "name", "capacity", "teamMemberId", "weekly", "tags", "sortOrder"] as const;
+const RESOURCE_KEYS = ["kind", "name", "capacity", "teamMemberId", "weekly", "tags", "sharedOnlyWithinParty", "sortOrder"] as const;
 
 export function normalizeResourceInput(input: ResourceInput) {
   const name = cleanText("O nome", input.name, 60);
@@ -566,7 +571,9 @@ export function normalizeResourceInput(input: ResourceInput) {
     tags = cleaned;
   }
   const sortOrder = optInt("A ordem", input.sortOrder, 0, 100_000);
-  return { kind: input.kind, name, capacity, weekly, tags, sortOrder, teamMemberId: input.teamMemberId };
+  // Com capacidade 1 a marca não muda nada, mas fica guardada: reduzir a sala e voltar a 2 não pode juntar estranhos sem ninguém perceber.
+  const sharedOnlyWithinParty = input.sharedOnlyWithinParty === true && input.kind !== "person" ? true : undefined;
+  return { kind: input.kind, name, capacity, weekly, tags, sortOrder, teamMemberId: input.teamMemberId, sharedOnlyWithinParty };
 }
 
 async function assertMemberNotLinked(
@@ -694,6 +701,7 @@ export async function upsertResourceCore(
     ...(f.teamMemberId !== undefined ? { teamMemberId: f.teamMemberId } : {}),
     weekly: f.weekly,
     ...(f.tags ? { tags: f.tags } : {}),
+    ...(f.sharedOnlyWithinParty ? { sharedOnlyWithinParty: true } : {}),
     sortOrder,
   };
   let id: Id<"schedResources">;

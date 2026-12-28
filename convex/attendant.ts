@@ -8151,7 +8151,7 @@ export const simulateAttendant = action({
                   const f = found.found;
                   const issued = issueOffers(
                     simOffers,
-                    f.startTimes.map((startTime) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.named ? { professional: f.named } : {}) })),
+                    f.startTimes.map((startTime, i) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.placements ? { placement: f.placements[i] } : {}), ...(f.named ? { professional: f.named } : {}) })),
                     simulatedNow
                   );
                   simOffers = issued.state;
@@ -8164,9 +8164,10 @@ export const simulateAttendant = action({
                       echo: f.echo,
                       period,
                       people: f.people,
-                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional)),
+                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional, o.placement)),
                       hasMore: f.hasMore,
                       total: f.total,
+                      placement: f.placements !== undefined,
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })

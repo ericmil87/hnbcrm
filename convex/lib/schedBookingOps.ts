@@ -72,6 +72,7 @@ import {
   type ExceptionLite,
   type Interval,
   MAX_BLOCK_MIN,
+  rowsForParty,
   rowsInCapacityWindow,
 } from "./schedAvailability";
 import {
@@ -356,12 +357,13 @@ async function belongsToConversation(
 
 export type AllocPlanEntry = { role: string; resource: Doc<"schedResources">; units: number; exclusive?: boolean };
 
-/** Linhas da faixa de capacidade do recurso (já normalizadas: `exclusive` = capacidade inteira). */
+/** Linhas da faixa de capacidade do recurso (já normalizadas: `exclusive` e, em sala só do mesmo grupo, a linha de outro grupo = capacidade inteira). */
 async function readCapacityRows(
   ctx: MutationCtx,
-  resource: Pick<Doc<"schedResources">, "_id" | "capacity">,
+  resource: Pick<Doc<"schedResources">, "_id" | "capacity" | "sharedOnlyWithinParty">,
   blockStart: number,
   blockEnd: number,
+  partyKey: string | undefined,
   ignoreAppointmentId?: Id<"schedAppointments">
 ): Promise<AllocationLite[]> {
   const range = capacityReadRange(blockStart, blockEnd);
@@ -379,10 +381,12 @@ async function readCapacityRows(
     coreStart: r.coreStart,
     coreEnd: r.coreEnd,
     units: effectiveAllocationUnits(r, resource.capacity),
+    partyKey: r.partyKey,
   }));
-  return rowsInCapacityWindow(normalized, blockStart, blockEnd).filter(
+  const others = rowsInCapacityWindow(normalized, blockStart, blockEnd).filter(
     (r) => ignoreAppointmentId === undefined || r.appointmentId !== ignoreAppointmentId
   );
+  return rowsForParty(others, resource, partyKey);
 }
 
 async function deleteAllocationRows(ctx: MutationCtx, appointmentId: Id<"schedAppointments">): Promise<void> {
@@ -466,6 +470,8 @@ export async function assertCapacityAndAllocate(
     unitsByResource.set(entry.resource._id, (unitsByResource.get(entry.resource._id) ?? 0) + units);
     return { ...entry, units };
   });
+  // O grupo vem do DOCUMENTO: nenhum chamador (trocar sala, desfazer, realocar) pode esquecê-lo.
+  const partyKey = (await ctx.db.get(input.appointmentId))?.partyKey;
   const ignoreId = input.replaceExisting ? input.appointmentId : input.ignoreAppointmentId;
   const failedResources = new Set<Id<"schedResources">>();
   const seen = new Set<Id<"schedResources">>();
@@ -477,7 +483,7 @@ export async function assertCapacityAndAllocate(
       failedResources.add(resource._id);
       continue;
     }
-    const rows = await readCapacityRows(ctx, resource, input.blockStart, input.blockEnd, ignoreId);
+    const rows = await readCapacityRows(ctx, resource, input.blockStart, input.blockEnd, partyKey, ignoreId);
     const verdict = capacityCheck({
       rows,
       capacity: resource.capacity,
@@ -507,6 +513,7 @@ export async function assertCapacityAndAllocate(
         coreEnd: input.coreEnd,
         units: entry.units,
         exclusive: entry.exclusive ? true : undefined,
+        partyKey,
       })
     );
   }
@@ -838,6 +845,8 @@ async function evaluatePlan(
     now: number;
     timing: Timing;
     items: PlanItem[];
+    /** Grupo de quem ocupa a vaga (obrigatório: `undefined` = sem grupo). Decide se divide sala só do mesmo grupo. */
+    partyKey: string | undefined;
     ignoreAppointmentId?: Id<"schedAppointments">;
     existingStartTime?: number;
   }
@@ -848,7 +857,7 @@ async function evaluatePlan(
   for (const r of resources) {
     let rows = p.rowsCache.get(r._id);
     if (!rows) {
-      rows = await readCapacityRows(ctx, r, timing.blockStart, timing.blockEnd, p.ignoreAppointmentId);
+      rows = await readCapacityRows(ctx, r, timing.blockStart, timing.blockEnd, p.partyKey, p.ignoreAppointmentId);
       p.rowsCache.set(r._id, rows);
     }
     allocations.push(...rows);
@@ -862,6 +871,7 @@ async function evaluatePlan(
     allocations,
     internalEvents: eventRead.events,
     ignoreAppointmentId: p.ignoreAppointmentId,
+    partyKey: p.partyKey,
   });
   const violations = evaluateRules({
     origin: p.origin,
@@ -912,7 +922,7 @@ type DayView = {
 };
 
 /**
- * Dia dos recursos candidatos (≤ 12) para plano alternativo e horários alternativos. Lê pelo MESMO
+ * Dia dos recursos candidatos (≤ 12; grupo = todos) para plano alternativo e horários alternativos. Lê pelo MESMO
  * `loadWindow` da busca (mesmos tetos, `exclusive` normalizado, compromissos internos por membro e
  * fail-closed): só caminho de falha, e o resultado é dica, quem decide é `assertCapacityAndAllocate`.
  */
@@ -921,13 +931,20 @@ async function loadDayView(
   rb: ResourceBook,
   bc: BookingContext,
   reads: WindowReads,
-  p: { startTime: number; preferred: Id<"schedResources">[]; ignoreAppointmentId?: Id<"schedAppointments"> }
+  p: {
+    startTime: number;
+    preferred: Id<"schedResources">[];
+    partyKey: string | undefined;
+    ignoreAppointmentId?: Id<"schedAppointments">;
+    /** Plano de GRUPO: lê todos os recursos, como a busca (com o corte, a sala do acompanhante oferecida podia ficar de fora). */
+    all?: boolean;
+  }
 ): Promise<DayView> {
   const preferred = new Set<string>(p.preferred);
   const eligible = (await loadPool(ctx, rb))
     .filter((r) => r.active && bc.service.requirements.some((req) => requirementMatches(r, req)))
     .sort((a, b) => (preferred.has(a._id) ? 0 : 1) - (preferred.has(b._id) ? 0 : 1) || bySortOrder(a, b))
-    .slice(0, MAX_ALT_RESOURCES);
+    .slice(0, p.all ? undefined : MAX_ALT_RESOURCES);
   const date = localDateOf(p.startTime, bc.tz);
   const data = await loadWindow(ctx, {
     organizationId: bc.org._id,
@@ -945,6 +962,7 @@ async function loadDayView(
     allocations: data.allocations,
     internalEvents: data.internalEvents,
     ignoreAppointmentId: p.ignoreAppointmentId,
+    partyKey: p.partyKey,
   });
   return {
     day,
@@ -955,7 +973,7 @@ async function loadDayView(
   };
 }
 
-function candidatesOf(bc: BookingContext, view: DayView, p: { startTime: number; earliest: number; latest: number; basis: "core" | "block"; maxPerStart: number; variantKey?: string; preferred: Id<"schedResources">[] }): Candidate[] {
+function candidatesOf(bc: BookingContext, view: DayView, p: { startTime: number; earliest: number; latest: number; basis: "core" | "block"; maxPerStart: number; variantKey?: string; preferred: Id<"schedResources">[]; partySize?: number; onlyStart?: number }): Candidate[] {
   if (view.dateUnverified) return [];
   return generateCandidates({
     date: localDateOf(p.startTime, bc.tz),
@@ -969,7 +987,9 @@ function candidatesOf(bc: BookingContext, view: DayView, p: { startTime: number;
     preferredResourceIds: p.preferred,
     maxPerStart: p.maxPerStart,
     basis: p.basis,
-  }).filter((c) => c.plan.every((x) => blockCovered(view.coverage, x.resourceId, c.blockStart, c.blockEnd)));
+    partySize: p.partySize,
+    onlyStart: p.onlyStart,
+  }).filter((c) => [...c.plan.map((x) => x.resourceId), ...(c.splitMembers ?? []).flat()].every((id) => blockCovered(view.coverage, id, c.blockStart, c.blockEnd)));
 }
 
 /**
@@ -1232,6 +1252,7 @@ async function dayViewOf(att: Attempt): Promise<DayView> {
   att.dayView ??= await loadDayView(att.ctx, att.rb, att.bc, att.reads, {
     startTime: att.args.startTime,
     preferred: currentIds(att),
+    partyKey: att.args.partyKey,
     ignoreAppointmentId: att.ignoreAppointmentId,
   });
   return att.dayView;
@@ -1240,7 +1261,7 @@ async function dayViewOf(att: Attempt): Promise<DayView> {
 async function evaluateItems(att: Attempt, list: PlanItem[]) {
   const violations = await evaluatePlan(att.ctx, {
     bc: att.bc, reads: att.reads, rowsCache: att.rowsCache, origin: att.origin, action: att.opts.action ?? "book", now: att.now,
-    timing: att.timing, items: list, ignoreAppointmentId: att.ignoreAppointmentId, existingStartTime: att.opts.existingStartTime,
+    timing: att.timing, items: list, partyKey: att.args.partyKey, ignoreAppointmentId: att.ignoreAppointmentId, existingStartTime: att.opts.existingStartTime,
   });
   return { violations, resolution: applyForce(violations, att.args.force, att.origin) };
 }
@@ -1392,6 +1413,12 @@ async function isValidRescheduleTarget(
   return bc.leadId === undefined || old.leadId === undefined || old.leadId === bc.leadId;
 }
 
+/** Repetição com só PARTE dos recursos fixada (`allowResourceFallback: false`; o servidor completou o resto): vale se os fixados estão lá. */
+function keepsPinned(have: Doc<"schedAppointments">["resources"], args: Pick<BookArgs, "allowResourceFallback" | "resourceIds">): boolean {
+  const keep = fallbackKeep(args, have.length);
+  return keep !== null && keep.length > 0 && keep.every((id) => have.some((r) => r.resourceId === id));
+}
+
 /** Passos 1–4 do §2.7: ator/origem, org e módulo, idempotência, contexto, duplicata, duração e plano pedido. */
 async function prepareAttempt(
   ctx: MutationCtx,
@@ -1418,7 +1445,7 @@ async function prepareAttempt(
         (args.leadId === undefined || hit.leadId === args.leadId) &&
         (args.conversationId === undefined || hit.conversationId === args.conversationId) &&
         hit.variantKey === args.variantKey &&
-        sameResourceSet(hit.resources, args.resourceIds);
+        (sameResourceSet(hit.resources, args.resourceIds) || keepsPinned(hit.resources, args));
       // `notes` diferente NÃO vira 409 (texto interno; a repetição devolve o agendamento já criado).
       if (!sameData) fail(IDEMPOTENCY_REUSED);
       return { done: { kind: "existing", appointment: hit, duplicate: false } };
@@ -1656,7 +1683,7 @@ export async function bookAppointmentCore(ctx: MutationCtx, args: BookArgs): Pro
 async function planCompanion(
   ctx: MutationCtx,
   bc: BookingContext,
-  p: { origin: SchedOrigin; startTime: number; variantKey?: string; shared: Id<"schedResources">[]; usedPersons: Set<string> }
+  p: { origin: SchedOrigin; startTime: number; variantKey?: string; partyKey: string; shared: Id<"schedResources">[]; usedPersons: Set<string> }
 ): Promise<Id<"schedResources">[] | null> {
   let durationMin: number;
   try {
@@ -1675,17 +1702,21 @@ async function planCompanion(
     aiBookingsToday: 0,
     internalEvents: internalEventsReader(ctx, orgId, blockStart, blockEnd),
   };
-  const view = await loadDayView(ctx, rb, bc, reads, { startTime: p.startTime, preferred: p.shared });
+  const view = await loadDayView(ctx, rb, bc, reads, { startTime: p.startTime, preferred: p.shared, partyKey: p.partyKey, all: true });
   const kindOf = new Map(view.pool.map((r) => [r._id as string, r.kind]));
-  const cands = candidatesOf(bc, view, {
-    startTime: p.startTime,
-    earliest: Number.NEGATIVE_INFINITY,
-    latest: Number.POSITIVE_INFINITY,
-    basis: originClass(p.origin) === "staff" ? "core" : "block",
-    maxPerStart: 40,
-    variantKey: p.variantKey,
-    preferred: p.shared,
-  }).filter((c) => c.startTime === p.startTime && c.plan.every((x) => kindOf.get(x.resourceId) !== "person" || !p.usedPersons.has(x.resourceId)));
+  // Respeitando a folga primeiro, como a busca; a equipe ainda pode aceitar o aviso de folga (`core`). No empate vale a ordem.
+  const bases = originClass(p.origin) === "staff" ? (["block", "core"] as const) : (["block"] as const);
+  const cands = bases.flatMap((basis) =>
+    candidatesOf(bc, view, {
+      startTime: p.startTime,
+      earliest: Number.NEGATIVE_INFINITY,
+      latest: Number.POSITIVE_INFINITY,
+      basis,
+      maxPerStart: 40,
+      variantKey: p.variantKey,
+      preferred: p.shared,
+    })
+  ).filter((c) => c.startTime === p.startTime && c.plan.every((x) => kindOf.get(x.resourceId) !== "person" || !p.usedPersons.has(x.resourceId)));
   let best: Candidate | null = null;
   let bestScore = -1;
   for (const c of cands) {
@@ -1698,11 +1729,82 @@ async function planCompanion(
   return best ? best.plan.map((x) => x.resourceId as Id<"schedResources">) : null;
 }
 
+/** O grupo desta chave já existe (repetição do mesmo pedido)? */
+async function partyAlreadyBooked(ctx: MutationCtx, organizationId: Id<"organizations">, partyKey: string): Promise<boolean> {
+  const row = await ctx.db
+    .query("schedAppointments")
+    .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", organizationId).eq("partyKey", partyKey))
+    .first();
+  return row !== null;
+}
+
+/** Horário marcado fora do expediente ou em sala fechada (a equipe força o aviso): para escolher a sala, só a ocupação conta. */
+function occupancyOnly(day: DayView["day"]): DayView["day"] {
+  return new Map([...day].map(([id, d]) => [id, { ...d, closed: false, blocks: [], open: [{ start: Number.NEGATIVE_INFINITY, end: Number.POSITIVE_INFINITY }] }]));
+}
+
+/**
+ * Serviço com `splitParty`: decide o lugar do GRUPO INTEIRO antes de marcar a primeira pessoa (senão ela iria para a primeira sala livre e o
+ * casal acabaria separado com a sala dupla vaga). Juntos primeiro; dividido só quando não cabe junto. `null` = sem lugar para todos: segue o
+ * caminho de sempre, que recusa com as regras e as alternativas.
+ */
+async function planWholeParty(
+  ctx: MutationCtx,
+  args: Pick<BookArgs, "organizationId" | "serviceId" | "variantKey" | "startTime" | "origin" | "resourceIds">,
+  partySize: number
+): Promise<{ split: boolean; members: Id<"schedResources">[][] | null; main: Id<"schedResources">[] } | null> {
+  const service = await ctx.db.get(args.serviceId);
+  if (!service || service.organizationId !== args.organizationId || service.splitParty !== true) return null;
+  const loaded = await loadContext(ctx, { organizationId: args.organizationId, serviceId: args.serviceId }, assertOrgModule(await ctx.db.get(args.organizationId)), args.origin);
+  if (!loaded.ok) return null;
+  const bc = loaded.bc;
+  let durationMin: number;
+  try {
+    durationMin = durationFor(bc.service, args.variantKey);
+  } catch {
+    return null;
+  }
+  const reads: WindowReads = {
+    ...(await readExceptions(ctx, bc.org._id, localDateOf(args.startTime, bc.tz))),
+    contactOverlaps: [],
+    contactActiveSameService: 0,
+    aiBookingsToday: 0,
+    internalEvents: internalEventsReader(ctx, bc.org._id, args.startTime - bc.service.bufferBeforeMin * MINUTE_MS, args.startTime + (durationMin + bc.service.bufferAfterMin) * MINUTE_MS),
+  };
+  const preferred = args.resourceIds ?? [];
+  // Grupo novo: ninguém dele ocupa nada ainda.
+  const view = await loadDayView(ctx, newResourceBook(bc.org._id), bc, reads, { startTime: args.startTime, preferred, partyKey: undefined, all: true });
+  const staff = originClass(args.origin) === "staff";
+  const find = (v: DayView, basis: "core" | "block") =>
+    candidatesOf(bc, v, {
+      startTime: args.startTime,
+      earliest: Number.NEGATIVE_INFINITY,
+      latest: Number.POSITIVE_INFINITY,
+      basis,
+      maxPerStart: 1,
+      variantKey: args.variantKey,
+      preferred,
+      partySize,
+      onlyStart: args.startTime,
+    })[0];
+  // Primeiro o MESMO critério da busca (com a folga): o lugar marcado é o oferecido. Só a equipe aceita aviso de folga ou de expediente.
+  const anytime = { ...view, day: occupancyOnly(view.day) };
+  const found = find(view, "block") ?? (staff ? (find(view, "core") ?? find(anytime, "block") ?? find(anytime, "core")) : undefined);
+  if (!found) return null;
+  return {
+    split: found.separateRooms === true,
+    members: (found.splitMembers as Id<"schedResources">[][] | undefined) ?? null,
+    main: found.plan.map((x) => x.resourceId as Id<"schedResources">),
+  };
+}
+
 /** Duas ou mais pessoas ao mesmo tempo (casal na sala dupla): TUDO OU NADA. */
 export async function bookPartyCore(
   ctx: MutationCtx,
   args: Omit<BookArgs, "guestName" | "partyKey" | "conflictToQueue" | "rescheduleOfId"> & {
     companions: Array<{ guestName: string; resourceIds?: Id<"schedResources">[] }>;
+    /** Quem marca prometeu o grupo JUNTO (oferta da IA): se agora só cabe dividido, recusa como horário tomado em vez de separar em silêncio. */
+    requireTogether?: boolean;
   }
 ): Promise<{ ok: true; appointmentIds: Id<"schedAppointments">[]; duplicate: boolean } | BookFailure> {
   if (args.companions.length < 1 || args.companions.length > MAX_PARTY_COMPANIONS) {
@@ -1710,17 +1812,34 @@ export async function bookPartyCore(
   }
   if (args.mode === "preview") fail("A prévia de marcação em grupo ainda não existe; use a prévia de cada pessoa.");
   const now = args.now ?? Date.now();
-  const { companions, ...base } = args;
-  const partyKey = args.idempotencyKey ? `party:${args.idempotencyKey}` : `party:${args.startTime}:${args.serviceId}:${args.contactId ?? args.leadId ?? "x"}`;
+  const { companions, requireTogether, ...base } = args;
+  const separated = (): BookFailure => ({
+    ok: false,
+    violations: [blockOrAlways("CAPACITY_EXCEEDED", args.origin, "Não há mais sala para o grupo ficar junto nesse horário.")],
+    alternatives: [],
+  });
+  // Sem chave, contato nem lead (só nomes), cada pedido é um grupo NOVO: chave única. Com um valor fixo, dois grupos no mesmo horário virariam um
+  // só (dividiriam a sala, seriam aprovados e venceriam juntos).
+  const partyKey = args.idempotencyKey
+    ? `party:${args.idempotencyKey}`
+    : `party:${args.startTime}:${args.serviceId}:${args.contactId ?? args.leadId ?? `x${now.toString(36)}${Math.random().toString(36).slice(2, 10)}`}`;
+  // Recurso escolhido por acompanhante manda: aí não há o que planejar.
+  const perGuest = companions.some((c) => c.resourceIds !== undefined);
+  const repeated = args.idempotencyKey ? await partyAlreadyBooked(ctx, args.organizationId, partyKey) : false;
+  const planned = perGuest || repeated ? null : await planWholeParty(ctx, args, companions.length + 1);
+  if (planned?.split && requireTogether) return separated();
+  // Recurso FIXADO por quem marca (`allowResourceFallback: false`): o plano do grupo só vale se a pessoa principal ficar com ele.
+  const pinned = args.allowResourceFallback === false ? (args.resourceIds ?? []) : [];
+  const whole = planned && pinned.every((id) => planned.main.includes(id)) ? planned : null;
   const members: BookArgs[] = [
-    { ...base, partyKey, idempotencyKey: args.idempotencyKey ? `${args.idempotencyKey}#0` : undefined },
+    { ...base, ...(whole ? { resourceIds: whole.main } : {}), partyKey, idempotencyKey: args.idempotencyKey ? `${args.idempotencyKey}#0` : undefined },
     ...companions.map((c, i) => ({
       ...base,
       contactId: undefined,
       leadId: undefined,
       conversationId: undefined,
       guestName: c.guestName,
-      resourceIds: c.resourceIds,
+      resourceIds: whole?.members?.[i + 1] ?? c.resourceIds,
       partyKey,
       idempotencyKey: args.idempotencyKey ? `${args.idempotencyKey}#${i + 1}` : undefined,
     })),
@@ -1737,7 +1856,7 @@ export async function bookPartyCore(
     // acompanhante sai dos candidatos válidos do horário (como na busca), não do primeiro recurso por `sortOrder`.
     let attempt = member;
     if (index > 0 && member.resourceIds === undefined && groupBc) {
-      const plan = await planCompanion(ctx, groupBc, { origin: args.origin, startTime: args.startTime, variantKey: args.variantKey, shared, usedPersons });
+      const plan = await planCompanion(ctx, groupBc, { origin: args.origin, startTime: args.startTime, variantKey: args.variantKey, partyKey, shared, usedPersons });
       if (plan) attempt = { ...member, resourceIds: plan };
       else if (shared.length > 0) attempt = { ...member, resourceIds: shared };
     }
@@ -1765,6 +1884,17 @@ export async function bookPartyCore(
       for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
       return placed.kind === "failed" ? placed.failure : { ok: false, violations: [], alternatives: [] };
     }
+  }
+  // Confere o RESULTADO, não o plano: sem plano (opção desligada no meio) ou com recurso fixado, o caminho de sempre ainda separaria.
+  const roomsOf = (x: Extract<Placed, { kind: "placed" }>) =>
+    x.appointment.resources
+      .filter((r) => x.bc.service.requirements.some((q) => q.role === r.role && q.kind === "room"))
+      .map((r) => `${r.role}:${r.resourceId}`)
+      .sort()
+      .join("|");
+  if (requireTogether && placedList.some((x) => roomsOf(x) !== roomsOf(placedList[0]))) {
+    for (const done of placedList) await discardAppointment(ctx, done.appointment._id);
+    return separated();
   }
   for (const [i, placed] of placedList.entries()) {
     // O aviso de pendência do grupo sai UMA vez, pela pessoa principal (a primeira), com o tamanho do grupo.
@@ -2902,7 +3032,7 @@ async function recreateAllocations(
   });
   const withAlternatives = async (failure: BookFailure): Promise<BookFailure> => {
     if (!bc || !reads) return failure;
-    const view = await loadDayView(ctx, rb, bc, reads, { startTime: a.startTime, preferred: items.map((i) => i.resource._id), ignoreAppointmentId: a._id });
+    const view = await loadDayView(ctx, rb, bc, reads, { startTime: a.startTime, preferred: items.map((i) => i.resource._id), partyKey: a.partyKey, ignoreAppointmentId: a._id });
     failure.alternatives = computeAlternatives(bc, view, { origin, now, startTime: a.startTime, variantKey: a.variantKey, current: items.map((i) => i.resource._id) });
     return failure;
   };
@@ -2911,7 +3041,7 @@ async function recreateAllocations(
   const skipIds = new Set<string>();
   if (bc && reads) {
     const timing: Timing = { startTime: a.startTime, endTime: a.endTime, blockStart: a.blockStart, blockEnd: a.blockEnd };
-    const violations = (await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin, action: "book", now, timing, items, ignoreAppointmentId: a._id }))
+    const violations = (await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin, action: "book", now, timing, items, partyKey: a.partyKey, ignoreAppointmentId: a._id }))
       .filter((v) => (RESTORE_EXCEPTION_CODES.includes(v.code) || v.code === "CAPACITY_EXCEEDED") && !forced.has(v.code));
     if (violations.some((v) => v.code === "CAPACITY_EXCEEDED")) return await withAlternatives(taken());
     if (violations.length > 0) {
@@ -3012,13 +3142,13 @@ export async function changeResourceCore(
     internalEvents: internalEventsReader(ctx, a.organizationId, a.blockStart, a.blockEnd),
   };
   const violations = (
-    await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin, action: "book", now, timing, items: requested.items, ignoreAppointmentId: a._id })
+    await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin, action: "book", now, timing, items: requested.items, partyKey: a.partyKey, ignoreAppointmentId: a._id })
   ).filter((v) => REASSIGN_CODES.includes(v.code));
   const resolution = applyForce(violations, args.force, origin);
   const fitIn = resolution.kind === "fit_in";
   const done = (alts: Alternative[]): BookResult => ({ ok: false, violations: resolution.blocking, alternatives: alts });
   if (resolution.blocking.length > 0) {
-    const view = await loadDayView(ctx, rb, bc, reads, { startTime: a.startTime, preferred: requested.items.map((i) => i.resource._id), ignoreAppointmentId: a._id });
+    const view = await loadDayView(ctx, rb, bc, reads, { startTime: a.startTime, preferred: requested.items.map((i) => i.resource._id), partyKey: a.partyKey, ignoreAppointmentId: a._id });
     return done(computeAlternatives(bc, view, { origin, now, startTime: a.startTime, variantKey: a.variantKey, current: requested.items.map((i) => i.resource._id) }));
   }
   if (args.mode === "preview") {
@@ -3168,13 +3298,15 @@ export async function planClosureRelocation(
     internalEvents: internalEventsReader(ctx, first.organizationId, first.blockStart, first.blockEnd),
   };
   const overlay = args.overlay ?? [];
+  // Unidade de grupo = mesma `partyKey` (quem chama agrupa por ela).
+  const partyKey = first.partyKey;
   const ids = new Set<string>(appointments.map((a) => a._id));
   const equivalents: EquivalentSlot[] = [];
   for (const cand of pool) {
     const items = reqs.map((req) => toPlanItem(req, cand));
     const total = items.reduce((sum, i) => sum + i.units, 0);
     const rowsCache: RowsCache = new Map();
-    const dbRows = await readCapacityRows(ctx, cand, first.blockStart, first.blockEnd);
+    const dbRows = await readCapacityRows(ctx, cand, first.blockStart, first.blockEnd, partyKey);
     rowsCache.set(cand._id, [
       ...dbRows.filter((r) => !ids.has(r.appointmentId)),
       ...overlay.filter((o) => o.resourceId === cand._id && !ids.has(o.appointmentId)),
@@ -3182,7 +3314,7 @@ export async function planClosureRelocation(
     const violations = (
       await evaluatePlan(ctx, {
         bc: bookingContext, reads, rowsCache, origin: "staff", action: "book", now: args.now, timing,
-        items: [{ ...items[0], units: total }], ignoreAppointmentId: first._id,
+        items: [{ ...items[0], units: total }], partyKey, ignoreAppointmentId: first._id,
       })
     ).filter((v) => REASSIGN_CODES.includes(v.code));
     if (violations.length > 0) continue;
@@ -3207,6 +3339,7 @@ export async function planClosureRelocation(
         overlayRow: {
           appointmentId: a._id, resourceId: cand._id, blockStart: a.blockStart, blockEnd: a.blockEnd, coreStart: a.startTime, coreEnd: a.endTime,
           units: items[i].exclusive ? cand.capacity : items[i].units,
+          partyKey: a.partyKey,
         },
       })),
     };
@@ -3321,7 +3454,7 @@ export async function canRestoreOriginalPlacement(
     internalEvents: internalEventsReader(ctx, a.organizationId, a.blockStart, a.blockEnd),
   };
   const violations = (
-    await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin: "staff", action: "book", now: args.now, timing, items: [toPlanItem(req, resource)], ignoreAppointmentId: a._id })
+    await evaluatePlan(ctx, { bc, reads, rowsCache: new Map(), origin: "staff", action: "book", now: args.now, timing, items: [toPlanItem(req, resource)], partyKey: a.partyKey, ignoreAppointmentId: a._id })
   ).filter((v) => REASSIGN_CODES.includes(v.code));
   return { ok: violations.length === 0, resourceIds: a.resources.map((r) => r.resourceId), startTime: a.startTime };
 }

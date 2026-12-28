@@ -15239,6 +15239,10 @@ msgstr "Em Responder sozinha, a IA publica direto na sala, sem ninguém revisar 
 msgid "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
 msgstr "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
 
+#: src/lib/bookingCopy.ts
+msgid "Em salas diferentes"
+msgstr "Em salas diferentes"
+
 #: src/components/groups/posts/StepContent.tsx
 msgid "Em sequência (uma por vez, e volta ao começo)"
 msgstr "Em sequência (uma por vez, e volta ao começo)"
@@ -20070,6 +20074,10 @@ msgstr "grupo não está sendo acompanhado"
 msgid "Grupo no WhatsApp"
 msgstr "Grupo no WhatsApp"
 
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Grupo pode ficar em salas diferentes"
+msgstr "Grupo pode ficar em salas diferentes"
+
 #: src/lib/aiStateReasons.ts
 msgid "grupo removido"
 msgstr "grupo removido"
@@ -22280,6 +22288,10 @@ msgstr "Junho"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "Juntar"
 msgstr "Juntar"
+
+#: src/lib/bookingCopy.ts
+msgid "Juntos se couberem na mesma sala; se não, em salas diferentes"
+msgstr "Juntos se couberem na mesma sala; se não, em salas diferentes"
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Keys da plataforma"
@@ -34840,6 +34852,10 @@ msgstr "Quando um arquivo não é baixado, a plataforma não armazena o seu cont
 msgid "Quando um canal conectado perde a conexão"
 msgstr "Quando um canal conectado perde a conexão"
 
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos."
+msgstr "Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos."
+
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele."
 msgstr "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele."
@@ -39089,6 +39105,10 @@ msgstr "Só os repasses desta conversa"
 msgid "Só os repasses deste lead"
 msgstr "Só os repasses deste lead"
 
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Só pessoas do mesmo grupo dividem"
+msgstr "Só pessoas do mesmo grupo dividem"
+
 #: src/components/catalog/CatalogListFilters.tsx
 msgid "Só produtos"
 msgstr "Só produtos"
@@ -40975,6 +40995,10 @@ msgstr "Todo período"
 msgid "Todos"
 msgstr "Todos"
 
+#: src/lib/bookingCopy.ts
+msgid "Todos na mesma sala"
+msgstr "Todos na mesma sala"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Todos os '{n}' horários deste período ficam sem lugar e vão para a fila de pendências."
 msgstr "Todos os '{n}' horários deste período ficam sem lugar e vão para a fila de pendências."
@@ -41772,6 +41796,10 @@ msgstr "Um Atendente IA é criado em modo Sugerir respostas: nada é enviado ao 
 #: src/components/settings/ai/ActivationWizardCard.tsx
 msgid "Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada resposta é revisada por você antes de sair. Leva menos de um minuto para configurar."
 msgstr "Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada resposta é revisada por você antes de sair. Leva menos de um minuto para configurar."
+
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Um casal ou uma família usa junto. Dois clientes que não se conhecem nunca são marcados juntos aqui, nem pela equipe."
+msgstr "Um casal ou uma família usa junto. Dois clientes que não se conhecem nunca são marcados juntos aqui, nem pela equipe."
 
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa."

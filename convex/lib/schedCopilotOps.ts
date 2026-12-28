@@ -381,6 +381,7 @@ async function findFreeTimes(ctx: ReadCtx, args: Record<string, unknown>, scope:
     horario: s.label,
     duracao: durationText(Math.round((s.endTime - s.startTime) / MINUTE_MS)),
     recursos: s.resourceNames.map((n) => safeText(n)),
+    ...(s.partyPlacement ? { grupo: s.partyPlacement === "together" ? "todos na mesma sala" : "em salas diferentes" } : {}),
     encostado: s.reasonCodes.includes("ADJACENT"),
     motivos: s.reasons.slice(0, 2).map((m) => safeText(m, 80)),
   });

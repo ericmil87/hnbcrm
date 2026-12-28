@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canStaffParty, isSharedRequirement, isValidPartySize, MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, partyDemand, sharedResourceIds } from "./schedParty";
+import { canStaffParty, isSharedRequirement, isValidPartySize, MAX_PARTY_COMPANIONS, MAX_PARTY_SIZE, partyDemand, sharedResourceIds, distributeParty, staffParty } from "./schedParty";
 
 describe("regra de grupo (puro)", () => {
   it("tamanho válido: inteiro de 1 a 4; acompanhantes = tamanho - 1", () => {
@@ -27,5 +27,20 @@ describe("regra de grupo (puro)", () => {
     expect(canStaffParty([["a", "b"], ["a", "b"]], 2)).toBe(false);
     expect(canStaffParty([["a", "b", "c"], ["b", "c", "d"]], 2)).toBe(true);
     expect(canStaffParty([["a", "b"], ["a", "b", "c", "d"]], 2)).toBe(true);
+  });
+  it("divide o grupo no menor número de salas, juntos primeiro", () => {
+    const rooms = [{ id: "dois", seats: 1 }, { id: "tres", seats: 1 }, { id: "um", seats: 2 }];
+    expect(distributeParty(rooms, 1)).toEqual(["dois"]);
+    expect(distributeParty(rooms, 2)).toEqual(["um", "um"]);
+    expect(distributeParty(rooms, 3)).toEqual(["um", "um", "dois"]);
+    expect(distributeParty(rooms, 4)).toEqual(["um", "um", "dois", "tres"]);
+    expect(distributeParty(rooms, 5)).toBeNull();
+    expect(distributeParty([{ id: "um", seats: 0 }, { id: "dois", seats: 1 }], 2)).toBeNull();
+  });
+  it("diz quem atende cada pessoa, sem repetir", () => {
+    const picks = staffParty([["a", "b"], ["a", "b", "c", "d"]], 2)!;
+    expect(picks.map((p) => p.length)).toEqual([2, 2]);
+    expect(new Set(picks.flat()).size).toBe(4);
+    expect(staffParty([["a"]], 2)).toBeNull();
   });
 });

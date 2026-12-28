@@ -209,6 +209,7 @@ export async function readAgendaDay(ctx: QueryCtx, organizationId: Id<"organizat
           kind: r.kind,
           name: r.name,
           capacity: r.capacity,
+          ...(r.sharedOnlyWithinParty === true ? { sharedOnlyWithinParty: true } : {}),
           sortOrder: r.sortOrder,
           ...(r.teamMemberId !== undefined ? { teamMemberId: r.teamMemberId } : {}),
           open: usableIntervals(d),
