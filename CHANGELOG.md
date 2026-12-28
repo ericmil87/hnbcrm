@@ -16,7 +16,7 @@ As novidades deste bloco e dos três seguintes são liberadas conta por conta. E
 
 ### Um Painel que começa pelo que precisa de você (chega às contas aos poucos)
 
-- **Três partes: "Precisa de você", "Hoje ao vivo" e "Tendências".** No celular, cada uma é uma aba. Quem administra abre no que está travado na conta; quem atende abre no próprio dia.
+- **Três partes: "Precisa de você", "Hoje" e "Tendências".** No celular, cada uma é uma aba; no computador, ficam na mesma página, nessa ordem. Quem administra abre no que está travado na conta; quem atende abre no próprio dia.
 - **Personalizar.** Mostre, esconda, reordene e mude o tamanho dos cartões, só para você ou como padrão da equipe. "Restaurar padrão" desfaz.
 - **O que saiu do Painel.** O novo não traz o valor do funil, a agenda, a lista de tarefas, a atividade recente nem os atalhos do antigo. Os dados continuam nas telas de cada assunto.
 

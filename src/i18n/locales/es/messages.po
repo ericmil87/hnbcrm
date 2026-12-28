@@ -13240,8 +13240,8 @@ msgid "Conversas, {contacts} novos, respostas da IA e {deals} de hoje, comparado
 msgstr "Conversaciones, {contacts} nuevos, respuestas de la IA y {deals} de hoy, comparados con un día normal."
 
 #: src/pages/DevelopersPage.tsx
-msgid "conversation.transferred (Central, v0.63)"
-msgstr "conversation.transferred (Central, v0.63)"
+msgid "conversation.transferred (v0.63)"
+msgstr "conversation.transferred (v0.63)"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Converse com a sua IA como se fosse cliente antes de conectar um número."
@@ -15911,8 +15911,8 @@ msgid "Diretas"
 msgstr "Directas"
 
 #: src/pages/DevelopersPage.tsx
-msgid "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Central, opcional por organização). O campo <0>data</0> traz:"
-msgstr "Se dispara cuando una conversación se transfiere a otro departamento y/o persona (módulo Central, opcional por organización). El campo <0>data</0> incluye:"
+msgid "Disparado quando uma conversa é transferida para outro setor e/ou pessoa (módulo Departamentos, opcional por organização). O campo <0>data</0> traz:"
+msgstr "Se dispara cuando una conversación se transfiere a otro departamento y/o persona (módulo Departamentos, opcional por organización). El campo <0>data</0> incluye:"
 
 #: src/components/groups/GroupsPage.tsx
 #: src/components/inbox/GroupMenuItems.tsx
@@ -20134,6 +20134,10 @@ msgstr "Habla con nosotros"
 #: src/components/landing/featuresCatalog.ts
 msgid "Falar com muita gente sem perder o tom de conversa."
 msgstr "Habla con mucha gente sin perder el tono de conversación."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Fale com um administrador da conta."
+msgstr "Habla con un administrador de la cuenta."
 
 #: src/lib/memberScopeUi.ts
 msgid "Fale com um administrador para ser responsável por um número ativo."
@@ -27117,8 +27121,16 @@ msgid "Módulos"
 msgstr "Módulos"
 
 #: src/components/settings/CentralSection.tsx
+msgid "Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM."
+msgstr "Módulos opcionales para quienes atienden varias unidades en un solo WhatsApp. Si están desactivados, nada cambia en tu CRM."
+
+#: src/components/settings/CentralSection.tsx
 msgid "Módulos opcionais para quem quer relatórios, anuncia, tem departamentos ou atende várias unidades. Desligados, nada muda no seu CRM."
 msgstr "Módulos opcionales para quien quiere informes, hace anuncios, tiene departamentos o atiende varias unidades. Desactivados, nada cambia en tu CRM."
+
+#: src/components/settings/registry.ts
+msgid "Módulos opcionais, unidades, departamentos e anúncios"
+msgstr "Módulos opcionales, unidades, departamentos y anuncios"
 
 #: src/components/settings/registry.ts
 msgid "Módulos opcionais: relatórios, unidades, departamentos e anúncios"
@@ -34474,8 +34486,8 @@ msgid "Origem desconhecida"
 msgstr "Origen desconocido"
 
 #: src/pages/DevelopersPage.tsx
-msgid "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia da Central. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
-msgstr "Origen del anuncio: envía <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> y <10>referrer</10> (textos de hasta 200 caracteres, URLs de hasta 2048; también se aceptan en un objeto <11>attribution</11> en camelCase). Se guardan en el lead como primer toque (solo rellenan lo que está vacío) y <12>utm_campaign</12> se cruza con la inversión en medios de la Central. <13>fbclid</13>/<14>fbc</14> marcan el origen como Meta (incluso con <15>utm_source=instagram</15>); <16>landingUrl</16> y <17>referrer</17> se guardan solo como origen + ruta, sin query."
+msgid "Origem do anúncio: envie <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> e <10>referrer</10> (textos até 200 caracteres, URLs até 2048; também aceitos num objeto <11>attribution</11> em camelCase). São gravados no lead como primeiro toque — só preenchem o que está vazio — e o <12>utm_campaign</12> casa com o investimento em mídia lançado em Origem e investimento. <13>fbclid</13>/<14>fbc</14> marcam a origem como Meta (mesmo com <15>utm_source=instagram</15>); <16>landingUrl</16> e <17>referrer</17> são guardados só como origem + caminho, sem query."
+msgstr "Origen del anuncio: envía <0>utm_source</0>, <1>utm_medium</1>, <2>utm_campaign</2>, <3>utm_term</3>, <4>utm_content</4>, <5>gclid</5>, <6>fbclid</6>, <7>fbc</7>, <8>trackingCode</8>, <9>landingUrl</9> y <10>referrer</10> (textos de hasta 200 caracteres, URLs de hasta 2048; también se aceptan en un objeto <11>attribution</11> en camelCase). Se guardan en el lead como primer toque (solo rellenan lo que está vacío) y <12>utm_campaign</12> se cruza con la inversión en medios registrada en Origen e inversión. <13>fbclid</13>/<14>fbc</14> marcan el origen como Meta (incluso con <15>utm_source=instagram</15>); <16>landingUrl</16> y <17>referrer</17> se guardan solo como origen + ruta, sin query."
 
 #: src/lib/reportsScreen.ts
 msgid "Origem e anúncios"
@@ -35131,6 +35143,10 @@ msgstr "Panel"
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "Painel da equipe: quem tem cliente esperando, tempo de resposta e ficha de cada pessoa"
 msgstr "Panel del equipo: quién tiene clientes esperando, tiempo de respuesta y ficha de cada persona"
+
+#: src/components/settings/CentralSection.tsx
+msgid "Painel em tempo real com KPIs por hotel, campanha e departamento (menu \"Relatórios\")."
+msgstr "Panel en tiempo real con KPI por hotel, campaña y departamento (menú \"Informes\")."
 
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Painel lateral inferior"
@@ -46014,10 +46030,6 @@ msgstr "Últimos 7 días."
 #: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
 msgid "Um {contact} recente ainda pode fechar."
 msgstr "Un {contact} reciente todavía puede cerrar."
-
-#: src/components/reports/ReportsEntry.tsx
-msgid "Um administrador da conta pode ligar os relatórios."
-msgstr "Un administrador de la cuenta puede activar los informes."
 
 #: src/pages/DevelopersPage.tsx
 msgid "Um agendamento com conflitos, histórico, entrega do aviso e dos lembretes (delivery: sent, failed ou pending) e, em grupo, party"

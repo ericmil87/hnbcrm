@@ -253,7 +253,7 @@ A message thread on a lead, scoped by channel.
 | botSuspicion | object? | Anti-bot guardrail (v0.65): \`{ at, source: "heuristic"|"model", reason, score?, signals?, clearedAt?, clearedBy? }\`. Present without \`clearedAt\` = the AI attendant stopped replying because the other side looks like a bot (auto-reply, ticket confirmation, newsletter, another AI assistant); a \`bot_suspect\` handoff is open and the lead carries the bot tag (default \`bot-suspeito\`). Only a human clears it (return the conversation to the AI in the app, or reject that handoff) |
 | translation | object? | Translation module (v0.80): \`{ lang?, source?: "auto"|"manual"|"contact", mode?: "auto"|"manual"|"off", detectedAt?, divergentStreak?, candidateLang? }\`. \`lang\` = the customer's language for this conversation; \`mode: "off"\` disables translation here; detection is sticky (a manual \`lang\` is never overwritten) |
 
-### Central de atendimento (v0.63, opcional por organização)
+### Unidades, departamentos, origem e Relatórios (v0.63, opcionais por organização)
 Quatro módulos opcionais em \`organizations.settings.modules\`: \`units\` (unidades), \`departments\` (setores), \`attribution\` (origem de anúncio, investimento, ROAS/CAC) e \`central\` (Relatórios, em /app/central). Todos ausentes = DESLIGADOS: a organização vê o comportamento anterior (queries devolvem vazio, mutations recusam com "Módulo não habilitado").
 
 | Table | Description |
@@ -1570,7 +1570,7 @@ Submit data to a published form. Creates a lead + contact automatically.
 | newMessage | New inbound message on assigned lead |
 | dailyDigest | Daily summary of CRM activity |
 | aiDraftPending | In-app: an AI draft is waiting for review on your lead |
-| conversationTransferred | In-app: a conversation was transferred to you or your department (Central module) |
+| conversationTransferred | In-app: a conversation was transferred to you or your department (departments module) |
 | channelSessionLost | In-app + e-mail (v0.69.1): a WhatsApp number lost its connection (logged out, banned, or offline) or an Instagram/Messenger connection needs reconnecting (expired, invalid or removed on Facebook) — sent to members with settings:manage |
 | aiSpendAlert | In-app (\`ai_spend_warning\` / \`ai_spend_reached\`) + e-mail, admins only (settings:manage): the month's approximate AI spend crossed the warning % (default 80) or reached the R$ cap — once per month each (v0.69) |
 

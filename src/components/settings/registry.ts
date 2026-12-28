@@ -57,6 +57,8 @@ export interface SettingsPanelDef {
   label: string;
   /** Uma linha. */
   description: string;
+  /** Troca a `description` quando os relatórios novos estão ligados na conta (`reportsEnabled`). */
+  newReportsDescription?: string;
   icon: LucideIcon;
   /** Busca: sinônimos e o que o usuário digitaria ("transcrição", "QR code"). */
   keywords?: string[];
@@ -404,7 +406,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     id: "central",
     group: "avancado",
     label: VOCAB.unitsAndDepartments,
-    description: t`Módulos opcionais: relatórios, unidades, departamentos e anúncios`,
+    description: t`Módulos opcionais, unidades, departamentos e anúncios`,
+    newReportsDescription: t`Módulos opcionais: relatórios, unidades, departamentos e anúncios`,
     icon: Network,
     keywords: ["módulos", "relatórios", "unidade", "departamento", "investimento", "anúncios", "central"],
     permission: view,

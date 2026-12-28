@@ -184,7 +184,8 @@ export function Settings() {
       : catalogOff && releases?.catalog === false
         ? t`O catálogo ainda não está disponível para esta organização.`
         : (schedulingLockedNotice(requested, modules, can) ?? t`Você não tem permissão para abrir «${requestedLabel}».`);
-  const navItems = (panels: typeof visible) => groupSettingsPanels(panels);
+  const navItems = (panels: typeof visible) =>
+    groupSettingsPanels(panels.map((p) => (reportsEnabled && p.newReportsDescription ? { ...p, description: p.newReportsDescription } : p)));
 
   if (isMobile && !active) {
     const found = searchSettingsPanels(visible, query);
