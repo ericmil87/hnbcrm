@@ -157,8 +157,8 @@ describe("copilotConfigTools: leitura", () => {
     for (const id of [s.organizationId, s.attendantId, s.channelId, s.adminId]) expect(json).not.toContain(id);
     expect(json).not.toContain("_id");
     expect(result.name).toBe("Sofia");
-    expect(result.persona.length).toBe(6000);
-    expect(result.warning).toContain("persona");
+    expect(result.persona).toBe(big);
+    expect(result.warning).toBeUndefined();
     expect(result.bridgeAiAckDone).toBe(false);
     expect(result.autopilotEligible).toBe(false);
     expect(result.channels[0].label).toBe("Número principal");
@@ -445,7 +445,7 @@ describe("copilotConfigTools: correções da revisão", () => {
     const first = await propose(t, s, "updateAttendantKnowledge", { text: big, mode: "replace" });
     await t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: first.pendingActionId, memberId: s.adminId });
     const r = await propose(t, s, "updateAttendantKnowledge", { text: big, mode: "append" });
-    expect(r.error).toContain("replace");
+    expect(r.error).toContain("20000");
     expect(await pendings(t)).toHaveLength(1);
   });
 
@@ -472,5 +472,104 @@ describe("copilotConfigTools: correções da revisão", () => {
     await expect(
       t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: r.pendingActionId, memberId: s.adminId })
     ).rejects.toThrow(/não existe mais/);
+  });
+});
+
+describe("copilotConfigTools: leitura do texto inteiro", () => {
+  const NOTICE = "AVISO DO FIM: sábado o Estúdio Aurora não abre.";
+  /** Texto com `length` caracteres exatos, começando em `head` e terminando em `tail`. */
+  const sized = (length: number, head: string, tail: string) =>
+    head + "x".repeat(length - head.length - tail.length) + tail;
+
+  async function writeTexts(t: T, s: Seed, texts: { systemPrompt?: string; knowledge?: string }) {
+    await t.run(async (ctx) => {
+      const a = (await ctx.db.get(s.attendantId))!;
+      const { writeAgentTexts } = await import("./lib/agentProfileTexts");
+      await writeAgentTexts(ctx, a, texts, { profile: a.agentProfile!, now: Date.now() });
+    });
+  }
+  const storedTexts = (t: T, s: Seed) =>
+    t.run(async (ctx) => readAgentTexts(ctx, (await ctx.db.get(s.attendantId))!));
+
+  test("8 000 caracteres voltam inteiros, com o aviso do fim e sem marca de corte", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const knowledge = sized(8_000, "COMEÇO ", NOTICE);
+    const persona = sized(8_000, "Você é a Luz. ", "Trate a Marta pelo nome.");
+    await writeTexts(t, s, { knowledge, systemPrompt: persona });
+    const r = await read(t, s, "getAttendantConfig");
+    expect(r.knowledge).toBe(knowledge);
+    expect(r.persona).toBe(persona);
+    expect(r.warning).toBeUndefined();
+  });
+
+  test("exatamente 20 000 caracteres voltam inteiros", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const knowledge = sized(20_000, "COMEÇO ", NOTICE);
+    await writeTexts(t, s, { knowledge });
+    const r = await read(t, s, "getAttendantConfig");
+    expect(r.knowledge).toBe(knowledge);
+    expect(r.warning).toBeUndefined();
+  });
+
+  test("25 000 caracteres voltam com começo, fim e aviso de corte com o total", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await writeTexts(t, s, {
+      knowledge: sized(25_000, "COMEÇO ", NOTICE),
+      systemPrompt: sized(31_000, "Você é a Luz. ", "Trate a Marta pelo nome."),
+    });
+    const r = await read(t, s, "getAttendantConfig");
+    expect(r.knowledge.startsWith("COMEÇO ")).toBe(true);
+    expect(r.knowledge.endsWith(NOTICE)).toBe(true);
+    expect(r.knowledge).toContain("TEXTO CORTADO");
+    expect(r.knowledge).toContain("25000");
+    expect(r.persona.startsWith("Você é a Luz. ")).toBe(true);
+    expect(r.persona.endsWith("Trate a Marta pelo nome.")).toBe(true);
+    expect(r.persona).toContain("TEXTO CORTADO");
+    expect(r.warning).toMatch(/conhecimento está cortado.*25000 caracteres/);
+    expect(r.warning).toMatch(/persona está cortada.*31000 caracteres/);
+  });
+
+  test("caso 28: replace do conhecimento que a leitura não devolve inteiro é recusado", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const knowledge = sized(25_000, "COMEÇO ", NOTICE);
+    await writeTexts(t, s, { knowledge });
+    const r = await propose(t, s, "updateAttendantKnowledge", { text: "Resumo curto.", mode: "replace" });
+    expect(r.error).toContain("grande demais");
+    expect(r.error).toContain("25000");
+    expect(r.error).toContain("tela de configurações");
+    expect(await pendings(t)).toHaveLength(0);
+    expect((await storedTexts(t, s)).knowledge).toBe(knowledge);
+  });
+
+  test("replace da persona grande demais é recusado; nome continua podendo mudar", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const persona = sized(31_000, "Você é a Luz. ", "Trate a Marta pelo nome.");
+    await writeTexts(t, s, { systemPrompt: persona });
+    const r = await propose(t, s, "updateAttendantPersona", { persona: "Você é a Luz. Seja breve." });
+    expect(r.error).toContain("grande demais");
+    expect(r.error).toContain("31000");
+    expect(r.error).toContain("tela de configurações");
+    expect(await pendings(t)).toHaveLength(0);
+    expect((await storedTexts(t, s)).systemPrompt).toBe(persona);
+    const rename = await propose(t, s, "updateAttendantPersona", { newName: "Luz" });
+    expect(rename.status).toBe("confirmacao_necessaria");
+  });
+
+  test("acréscimo que não cabe informa tamanho e limite, sem mandar resumir nem trocar tudo", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await writeTexts(t, s, { knowledge: sized(19_990, "COMEÇO ", NOTICE) });
+    const r = await propose(t, s, "updateAttendantKnowledge", { text: "Fechamos no feriado.", mode: "append" });
+    expect(r.error).not.toContain("Resuma");
+    expect(r.error).not.toContain("replace");
+    expect(r.error).toContain("19990");
+    expect(r.error).toContain("20000");
+    expect(r.error).toContain("tela de configurações");
+    expect(await pendings(t)).toHaveLength(0);
   });
 });
