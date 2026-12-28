@@ -36732,6 +36732,10 @@ msgstr "Resúmenes de grupo"
 msgid "Retém dados ({retencao}) · residência {residencia}"
 msgstr "Retiene datos ({retencao}) · residencia {residencia}"
 
+#: src/hooks/useCopilotStream.ts
+msgid "retirando proposta"
+msgstr "retirando propuesta"
+
 #: src/components/catalog/item/ItemFlags.tsx
 msgid "Retirar"
 msgstr "Retirar"
