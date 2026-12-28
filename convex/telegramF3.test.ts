@@ -500,7 +500,19 @@ describe("confirmação pelo Telegram (pa:)", () => {
     tgCalls = [];
     await tap(501, `pa:${id2}`);
     expect(await outbound()).toHaveLength(1);
-    expect(sends()[0].body.text).toMatch(/^⚠️/);
+    expect(sends()[0].body.text).toBe("⚠️ Essa confirmação venceu; peça de novo ao Copiloto");
+  });
+
+  test("vencida sem o job ter rodado: avisa e o status expired fica gravado", async () => {
+    const s = await seed();
+    const id = await proposeReply(s);
+    await t.run((ctx) => ctx.db.patch(id, { expiresAt: Date.now() - 1 }));
+    // `tapNow` não adianta o relógio até o vencimento agendado: quem grava aqui é a confirmação.
+    await tapNow(500, `pa:${id}`);
+    expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("expired");
+    expect(await outbound()).toEqual([]);
+    expect(sends()[0].body.text).toBe("⚠️ Essa confirmação venceu; peça de novo ao Copiloto");
+    await drain();
   });
 
   test("permissão revogada depois da proposta: recusa sem escrever", async () => {
