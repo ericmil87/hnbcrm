@@ -1,4 +1,5 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { ConvexError } from "convex/values";
 import { describe, expect, it } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { CardGrid } from "@/components/cards/CardGrid";
@@ -6,6 +7,7 @@ import type { CardFilters, CardProps } from "@/components/cards/registry";
 import { renderWithRouter } from "@/test/render";
 import { CLINIC, HOTEL, REAL_ESTATE, TODAY, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../../convex/_generated/dataModel";
+import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 import { ReportsPageProvider } from "../reportsContext";
@@ -21,6 +23,17 @@ interface Options {
   size?: CardSize;
   personHref?: (id: string) => string | undefined;
 }
+
+/** Texto do "i". */
+async function definitionText(): Promise<string> {
+  await cardText();
+  fireEvent.click(screen.getByRole("button", { name: "O que este cartão conta" }));
+  return (await screen.findByRole("note")).textContent ?? "";
+}
+
+/** O servidor de antes: não aceita `asOf` nem diz desde quando mede. */
+const OLD_SERVER: FakeAccount = { ...REAL_ESTATE, measuredSince: undefined };
+const YESTERDAY = { from: "2026-11-27", to: "2026-12-26" };
 
 /** O cartão de verdade (registro, moldura, leitura compartilhada), com o servidor de mentira. */
 function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined }: Options = {}) {
@@ -82,14 +95,14 @@ describe("os números do período", () => {
     const text = await cardText();
     expect(text).toContain("186");
     expect(text).toContain("13%");
-    expect(text).toContain("antes, 164");
+    expect(text).toContain("antes, no mesmo ponto: 164");
   });
 
-  it("hoje, incompleto, não ganha seta", async () => {
+  it("hoje se compara com ontem até a mesma hora", async () => {
     show("new_leads", REAL_ESTATE, { period: { from: TODAY, to: TODAY } });
     const text = await cardText();
-    expect(text).toContain("ontem, o dia todo: 164");
-    expect(text).not.toContain("subiu");
+    expect(text).toContain("ontem, até esta hora: 164");
+    expect(text).toContain("subiu");
   });
 
   it("sem comparação não lê nem mostra o período anterior", async () => {
@@ -154,7 +167,7 @@ describe("estados", () => {
   });
 
   it("coleta desligada diz não medido, nunca zero", async () => {
-    show("response_time", { ...REAL_ESTATE, measured: false });
+    show("waiting_time", { ...REAL_ESTATE, measured: false });
     const text = await cardText();
     expect(text).toContain("Não medido");
     expect(text).not.toContain("0");
@@ -220,8 +233,8 @@ describe("demais cartões", () => {
   it("o que mudou: volume, resultado e espera, em frases", async () => {
     show("what_changed", REAL_ESTATE);
     const text = await cardText();
-    expect(text).toContain("Entraram 186 leads, 22 a mais que no período anterior.");
-    expect(text).toContain("Fecharam 17 vendas, 3 a mais que no período anterior.");
+    expect(text).toContain("Entraram 186 leads, 22 a mais que no período anterior, no mesmo ponto.");
+    expect(text).toContain("Fecharam 17 vendas, 3 a mais que no período anterior, no mesmo ponto.");
     expect(text).toContain("Demoraram mais de 1 h: 92 de 437 respostas (21%).");
   });
 
@@ -288,8 +301,8 @@ describe("cartão criado em 3 passos", () => {
 
   it.each([
     ["number", { metric: "new_leads", splitBy: "total", view: "number" }, ["Leads novos", "186"]],
-    ["ratio", { metric: "sales_conversion", splitBy: "total", view: "ratio" }, ["Quantos viraram venda", "11 de 186 (6%)", "antes, 12 de 164 (7%)"]],
-    ["band", { metric: "response_time", splitBy: "total", view: "band" }, ["5 a 15 min", "antes, 15 min a 1 h"]],
+    ["ratio", { metric: "sales_conversion", splitBy: "total", view: "ratio" }, ["Quantos viraram venda", "11 de 186 (6%)", "antes, no mesmo ponto: 12 de 164 (7%)"]],
+    ["band", { metric: "response_time", splitBy: "total", view: "band" }, ["5 a 15 min", "período anterior completo: 15 min a 1 h"]],
     ["columns", { metric: "sales", splitBy: "day", view: "columns" }, ["Vendas por dia"]],
     ["line", { metric: "inbound_messages", splitBy: "day", view: "line" }, ["Mensagens recebidas por dia"]],
     ["bars", { metric: "sales_value", splitBy: "source", view: "bars" }, ["Valor em vendas por origem", "Indicação"]],
@@ -376,4 +389,282 @@ describe("cartão criado em 3 passos", () => {
     card({ metric: "inbound_messages", splitBy: "day", view: "columns" }, REAL_ESTATE, { filters: board });
     expect(await cardText()).toMatch(BLOCKED);
   });
+});
+
+describe("a fonte do número", () => {
+  it("sem filtro o \"i\" fala da divisão; com unidade, da Central, que inclui planilha e arquivado", async () => {
+    show("new_leads", HOTEL);
+    expect(await definitionText()).toContain("Importação de planilha não entra");
+    expect(await cardText()).not.toContain("Inclui o que veio de planilha");
+  });
+
+  it.each(["new_leads", "sales", "sales_value", "avg_sale_value", "daily_movement", "daily_sales_value", "what_changed"] as const)("%s com unidade diz o que a Central conta", async (id) => {
+    show(id, HOTEL, { filters: unit });
+    const definition = await definitionText();
+    expect(definition).toContain("Inclui o que veio de planilha e o que foi arquivado");
+    expect(definition).not.toContain("não entra");
+    expect(await cardText()).toContain("Inclui o que veio de planilha e o que foi arquivado");
+  });
+
+  it("origem por campanha também é da Central", async () => {
+    show("leads_by_source", HOTEL);
+    expect(await cardText()).toContain("Inclui o que veio de planilha e o que foi arquivado");
+  });
+
+  it("corte com unidade não diz que ficaram os mais recentes: a Central guarda os mais antigos", async () => {
+    show("new_leads", { ...HOTEL, truncated: true }, { filters: unit });
+    const text = await cardText();
+    expect(text).toContain("os números são parciais");
+    expect(text).not.toContain("mais recentes");
+  });
+
+  it("tempo de resposta por unidade é média, e o \"i\" não fala em faixa", async () => {
+    show("response_time", HOTEL, { filters: unit });
+    expect(await definitionText()).not.toContain("faixa");
+  });
+});
+
+describe("medição parcial", () => {
+  const since = (day: string | null): FakeAccount => ({ ...REAL_ESTATE, measuredSince: day });
+
+  it.each(["response_time", "ai_only", "ai_help_requests"] as const)("%s: período anterior medido em parte não compara e diz desde quando", async (id) => {
+    show(id, since("2026-11-10"));
+    const text = await cardText();
+    expect(text).toContain("Medido desde 10/11/2026");
+    expect(text).not.toMatch(/antes|anterior/);
+  });
+
+  it.each(["response_time", "ai_only", "ai_help_requests"] as const)("%s: medido nos dois períodos compara, com o anterior inteiro", async (id) => {
+    show(id, REAL_ESTATE);
+    const text = await cardText();
+    expect(text).toContain("período anterior completo: ");
+    expect(text).not.toContain("Medido desde");
+  });
+
+  it("sem comparação ligada, medição de antes do período não vira aviso", async () => {
+    show("response_time", since("2026-11-10"), { compare: false });
+    expect(await cardText()).not.toContain("Medido desde");
+  });
+
+  it("nunca medido não é zero", async () => {
+    show("waiting_time", since(null));
+    const text = await cardText();
+    expect(text).toContain("Ainda não havia medição neste período.");
+    expect(text).not.toContain("0");
+  });
+
+  it.each(["peak_hours", "off_hours", "ai_team_split", "waiting_time"] as const)("%s mostra desde quando mede", async (id) => {
+    show(id, since("2026-12-10"));
+    expect(await cardText()).toContain("Medido desde 10/12/2026");
+  });
+
+  it("cartão criado: sem coluna nos dias não medidos, e o \"i\" cita o início", async () => {
+    show("custom_card", since("2026-12-20"), { config: { metric: "inbound_messages", splitBy: "day", view: "columns", period: "page" } });
+    const text = await cardText();
+    expect(text).toContain("Medido desde 20/12/2026");
+    expect(text).not.toContain("28/11");
+    expect(await definitionText()).toContain("Medido desde 20/12/2026: dias anteriores não entram.");
+  });
+
+  it("cartão criado: a faixa do meio não se compara com o que não foi medido", async () => {
+    show("custom_card", since("2026-11-10"), { config: { metric: "response_time", splitBy: "total", view: "band", period: "page" } });
+    const text = await cardText();
+    expect(text).toContain("5 a 15 min");
+    expect(text).not.toMatch(/antes|anterior/);
+  });
+
+  it("servidor que ainda não diz: tudo como antes", async () => {
+    show("response_time", OLD_SERVER);
+    const text = await cardText();
+    expect(text).toContain("período anterior completo: 15 min a 1 h");
+    expect(text).not.toContain("Medido desde");
+  });
+});
+
+describe("leitura cortada", () => {
+  const previousCut: FakeAccount = { ...REAL_ESTATE, previousTruncated: true };
+
+  it.each(["new_leads", "sales", "sales_value", "avg_sale_value", "response_time", "ai_only", "ai_help_requests", "conversations", "lead_outcome", "what_changed"] as const)(
+    "%s: corte só no período anterior avisa e tira a comparação",
+    async (id) => {
+      show(id, previousCut);
+      const text = await cardText();
+      expect(text).toContain("O período anterior passou do limite de leitura: não dá para comparar.");
+      // O número de agora está inteiro.
+      expect(text).not.toMatch(/mais recentes|parciais|incompleta|antes, |anterior completo|a mais que|subiu|caiu/);
+    }
+  );
+
+  it("cartão criado: idem", async () => {
+    show("custom_card", previousCut, { config: { metric: "new_leads", splitBy: "total", view: "number", period: "page" } });
+    const text = await cardText();
+    expect(text).toContain("O período anterior passou do limite de leitura");
+    expect(text).not.toContain("antes");
+  });
+
+  it("conversão cortada fica só com as contagens", async () => {
+    show("lead_outcome", { ...REAL_ESTATE, truncated: true });
+    const text = await cardText();
+    expect(text).toContain("11 de 186 leads já viraram venda");
+    expect(text).not.toMatch(/%|anteriores/);
+  });
+
+  it("origem cortada: x de y, sem porcentagem", async () => {
+    show("source_performance", { ...REAL_ESTATE, truncated: true });
+    const text = await cardText();
+    expect(text).toContain("6 de 31");
+    expect(text).not.toContain("%");
+  });
+
+  it.each([
+    ["ratio", "total", "11 de 186"],
+    ["bars", "source", "6 de 31"],
+    ["table", "source", "6 de 31"],
+  ] as const)("cartão criado de conversão em %s: sem porcentagem", async (view, splitBy, expected) => {
+    show("custom_card", { ...REAL_ESTATE, truncated: true }, { config: { metric: "sales_conversion", splitBy, view, period: "page" } });
+    const text = await cardText();
+    expect(text).toContain(expected);
+    expect(text).not.toMatch(/%|antes/);
+  });
+});
+
+describe("moedas entre os dois períodos", () => {
+  const usdBefore: FakeAccount = { ...HOTEL, previousValues: [{ currency: "USD", total: 30_000 }] };
+
+  it.each(["sales_value", "avg_sale_value", "ad_return"] as const)("%s: outra moeda antes não vira comparação", async (id) => {
+    show(id, usdBefore);
+    const text = await cardText();
+    expect(text).toContain("R$");
+    expect(text).not.toMatch(/antes|anterior/);
+  });
+
+  it("com unidade, o valor de antes em outra moeda também não", async () => {
+    show("sales_value", usdBefore, { filters: unit });
+    const text = await cardText();
+    expect(text).toContain("R$ 96,4 mil");
+    expect(text).not.toMatch(/antes|anterior/);
+  });
+
+  it("duas moedas só no período anterior não escondem o número de agora", async () => {
+    show("avg_sale_value", { ...REAL_ESTATE, previousValues: [{ currency: "BRL", total: 10 }, { currency: "USD", total: 10 }] });
+    const text = await cardText();
+    expect(text).toContain("R$ 432,4 mil");
+    expect(text).not.toMatch(/antes|anterior/);
+  });
+
+  const soldInDollars: FakeAccount = { ...HOTEL, values: [{ currency: "USD", total: 40_000 }], previousValues: [{ currency: "USD", total: 30_000 }] };
+
+  it("o gasto fica na moeda da conta, sem a venda em outra na mesma escala", async () => {
+    show("ad_spend", soldInDollars);
+    const text = await cardText();
+    expect(text).toContain("R$ 12,3 mil no período");
+    expect(text).toContain("Houve vendas em outra moeda");
+    expect(text).not.toContain("US$");
+  });
+
+  it("o custo é na moeda da conta; o retorno não divide uma moeda pela outra", async () => {
+    show("cost_per_sale", soldInDollars);
+    expect(await cardText()).toContain("R$ 208,47");
+  });
+
+  it("retorno com venda em outra moeda", async () => {
+    show("ad_return", soldInDollars);
+    expect(await cardText()).toContain("As vendas foram em outra moeda");
+  });
+});
+
+describe("o ponto da comparação", () => {
+  const askedAsOf = (client: ReturnType<typeof show>) => client.calls.filter((c) => c.args.asOf !== undefined);
+
+  it("período que ainda corre: o anterior vai só até o mesmo ponto", async () => {
+    const client = show("new_leads", REAL_ESTATE);
+    expect(await cardText()).toContain("antes, no mesmo ponto: 164");
+    const [call] = askedAsOf(client);
+    expect(call.args).toMatchObject({ fromDay: "2026-10-29", toDay: "2026-11-27" });
+    expect(Number(call.args.now) - Number(call.args.asOf)).toBe(30 * 86_400_000);
+  });
+
+  it("servidor que não aceita: lê o anterior inteiro e diz isso", async () => {
+    show("new_leads", OLD_SERVER);
+    expect(await cardText()).toContain("período anterior completo: 171");
+  });
+
+  it("período que já terminou não precisa de ponto", async () => {
+    const client = show("new_leads", REAL_ESTATE, { period: YESTERDAY });
+    expect(await cardText()).toContain("antes, ");
+    expect(askedAsOf(client)).toHaveLength(0);
+  });
+
+  it("a Central só sabe o período inteiro, e a tela diz", async () => {
+    show("conversations", REAL_ESTATE);
+    expect(await cardText()).toContain("período anterior completo: 243");
+  });
+
+  it("a média por dia do movimento usa o período anterior inteiro", async () => {
+    show("daily_movement", REAL_ESTATE);
+    expect(await cardText()).toContain("média do período anterior, 5,7 leads por dia");
+  });
+
+  it("hoje contra ontem inteiro não ganha seta", async () => {
+    show("new_leads", OLD_SERVER, { period: { from: TODAY, to: TODAY } });
+    const text = await cardText();
+    expect(text).toContain("ontem, o dia todo: 171");
+    expect(text).not.toMatch(/subiu|caiu/);
+  });
+});
+
+describe("tempo de resposta sem faixa", () => {
+  it.each([
+    ["coleta desligada", { measured: false }],
+    ["nenhuma resposta contada", { replies: [0, 0, 0, 0, 0, 0, 0] }],
+    ["ainda sem medição", { measuredSince: null }],
+  ] as Array<[string, Partial<FakeAccount>]>)("%s: mostra a média que a Central tem", async (_name, over) => {
+    show("response_time", { ...REAL_ESTATE, ...over });
+    const text = await cardText();
+    expect(text).toContain("primeira resposta, em média");
+    expect(text).toMatch(/1[56] min/);
+  });
+});
+
+describe("permissão e agenda", () => {
+  it("recusa por permissão não vira \"tentar de novo\"", async () => {
+    show("new_leads", REAL_ESTATE, {
+      over: {
+        "reports:getLeadSplit": () => {
+          throw new ConvexError("Você não tem acesso aos relatórios.");
+        },
+      },
+    });
+    expect(await cardText()).toContain("Você não tem permissão para ver este número.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
+  it("agenda fechada para a pessoa é falta de permissão, não falta de horário", async () => {
+    show("attendance", CLINIC, { over: { "scheduling:listAgendaAppointments": () => ({ enabled: false, appointments: [], next: null }) } });
+    expect(await cardText()).toContain("Você não tem permissão para ver este número.");
+  });
+
+  it("quem só vê a própria agenda é avisado", async () => {
+    show("attendance", CLINIC, { over: { "teamMembers:getCurrentTeamMember": () => ({ _id: "m0", role: "agent", permissions: { ...DEFAULT_PERMISSIONS.agent, agenda: "view_own" } }) } });
+    expect(await cardText()).toContain("Só os seus horários");
+  });
+
+  it("quem vê a agenda toda não lê aviso", async () => {
+    show("attendance", CLINIC);
+    expect(await cardText()).not.toContain("Só os seus horários");
+  });
+});
+
+it("campo que deixou de ser de seleção explica, sem tentar de novo", async () => {
+  show("custom_card", REAL_ESTATE, {
+    config: { metric: "new_leads", splitBy: "custom_field", fieldKey: "campo", view: "table", period: "page" },
+    over: {
+      "fieldDefinitions:getFieldDefinitions": () => [{ _id: "f1", key: "campo", name: "Tipo", type: "text", entityType: "lead", order: 0 }],
+      "reports:getLeadSplit": () => {
+        throw new ConvexError("Campo inválido.");
+      },
+    },
+  });
+  expect(await cardText()).toContain("Este campo não pode mais ser usado para dividir.");
+  expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
 });

@@ -11,15 +11,28 @@ import { useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
 import { BarList, CHART_COLORS, StackedBar, StatNumber, TimeBandHistogram, TimeSeriesChart, type ChartTone } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount, formatMoney, formatMoneyShort } from "@/lib/format";
-import { mainCurrency, moneyTotalsText, ratioText, totalIn, type MoneyTotal } from "@/lib/reportNumbers";
-import { previousRange } from "@/lib/reportPeriod";
+import { formatCount, formatFullDate, formatMoney, formatMoneyShort } from "@/lib/format";
+import { beforeText, measurementOf, sameCurrency, type ComparePoint } from "@/lib/reportCompare";
+import { countOfText, mainCurrency, moneyTotalsText, ratioText, totalIn, type MoneyTotal } from "@/lib/reportNumbers";
 import { useReportsPage } from "../reportsContext";
-import { rollupBlocked, splitBlocked, useAccount, useLeadSplit, wanted, type Block, type LeadSplit, type SplitGroup } from "./data";
+import {
+  cutOf,
+  isLeadMetric,
+  measuredDays,
+  rollupBlocked,
+  selectFields,
+  splitBlocked,
+  useAccount,
+  useEarlierSplit,
+  useLeadSplit,
+  wanted,
+  type Block,
+  type FieldDef,
+  type LeadSplit,
+  type SplitGroup,
+} from "./data";
 import { bandLabel, byCount, groupLabel, hasOwnMemberWord, isLeftover } from "./labels";
 import { comparisonProps, cutText, RatioBars, ReportCard, ReportTable, type Comparison, type TableColumn } from "./parts";
-
-const LEAD_METRICS: readonly CardMetric[] = ["new_leads", "sales", "sales_value", "sales_conversion", "lost_leads"];
 
 function metricName(metric: CardMetric, l: ResolvedLabels): string {
   const deal = l.deal.one;
@@ -79,40 +92,52 @@ function ValidCard({ card, config, title }: { card: CardProps; config: CardConfi
   const { compare } = useReportsPage();
   const { account, reads } = useAccount(card);
   const byField = splitBy === "custom_field";
-  const blocked = LEAD_METRICS.includes(metric) ? splitBlocked(filters) : rollupBlocked(filters);
+  const blocked = isLeadMetric(metric) ? splitBlocked(filters) : rollupBlocked(filters);
   const wantsPrevious = compare && !blocked && (view === "number" || view === "ratio" || view === "band");
   const split = useLeadSplit(card, metric, splitBy, { fieldKey, when: !blocked });
-  const earlier = useLeadSplit(card, metric, splitBy, { range: previousRange(period), fieldKey, when: wantsPrevious });
+  const earlier = useEarlierSplit(card, account, metric, splitBy, { fieldKey, when: wantsPrevious });
   const defs = useCardQuery(api.fieldDefinitions.getFieldDefinitions, byField ? { organizationId: card.organizationId } : "skip");
-  const field = ((defs.data ?? []) as Array<{ key: string; name: string; entityType?: string }>).find(
-    (f) => f.key === fieldKey && f.entityType !== "contact"
-  );
+  const known = ((defs.data ?? []) as FieldDef[]).filter((f) => f.key === fieldKey && f.entityType !== "contact");
+  const field = selectFields(known)[0] as FieldDef | undefined;
   const by = splitName(config, labels, field?.name);
   const what = metricName(metric, labels);
   const name = title?.trim() || (by ? t`${what} por ${by}` : what);
-  const data = split.data ?? undefined;
-  const block: Block | undefined = blocked ? "filter" : data && !data.measured ? "not_measured" : undefined;
+  const data = split.data
+    ? { ...split.data, groups: splitBy === "day" ? measuredDays(split.data) : split.data.groups }
+    : undefined;
+  const measurement = measurementOf(split.data, period, wantsPrevious);
+  const block: Block | undefined = blocked ? "filter" : measurement.gap;
+  const cut = cutOf(split, wantsPrevious && earlier.read);
+  const comparable = wantsPrevious && cut.comparable && measurement.previousMeasured;
   // Campo apagado ou trocado de tipo: o servidor recusa; "tentar de novo" não resolveria.
   const fieldGone = byField && defs.status === "ready" && !field;
+  const goneText =
+    known.length > 0
+      ? t`Este campo não pode mais ser usado para dividir. Monte o cartão de novo com outro campo.`
+      : t`O campo deste cartão não existe mais. Monte o cartão de novo com outro campo.`;
   const total = data?.total;
   const nothing = !total || (metric === "sales_conversion" ? !total.base : metric === "sales_value" ? total.values.length === 0 : total.count === 0);
   return (
     <ReportCard
       card={card}
       title={name}
+      definition={isLeadMetric(metric) ? undefined : collectedDefinition(card, split.data)}
+      measuredSince={fieldGone ? undefined : measurement.measuredSince}
       subtitle={currencyNote(config, data, account?.currency ?? "BRL")}
-      reads={fieldGone ? [] : [...reads, ...wanted(!blocked, split), ...wanted(byField, defs), ...wanted(wantsPrevious, earlier)]}
+      reads={fieldGone ? [] : [...reads, ...wanted(!blocked, split), ...wanted(byField, defs), ...wanted(wantsPrevious, earlier.read)]}
       block={block}
       empty={fieldGone || nothing}
-      emptyText={fieldGone ? t`O campo deste cartão não existe mais. Monte o cartão de novo com outro campo.` : undefined}
-      truncated={data?.truncated}
-      truncatedText={LEAD_METRICS.includes(metric) ? cutText.leads() : cutText.counters()}
+      emptyText={fieldGone ? goneText : undefined}
+      truncated={cut.truncated}
+      previousCut={cut.previousCut}
+      truncatedText={isLeadMetric(metric) ? cutText.leads() : cutText.counters()}
       rows={data && sheetOf(data, config, labels, name, account?.currency ?? "BRL")}
     >
       {data && (
         <CustomCardBody
           data={data}
-          previous={wantsPrevious ? (earlier.data ?? undefined) : undefined}
+          previous={comparable ? (earlier.read.data ?? undefined) : undefined}
+          point={earlier.point}
           config={config}
           labels={labels}
           currency={account?.currency ?? "BRL"}
@@ -124,6 +149,14 @@ function ValidCard({ card, config, title }: { card: CardProps; config: CardConfi
       )}
     </ReportCard>
   );
+}
+
+/** Medida que depende da coleta: o "i" diz desde quando ela existe. */
+function collectedDefinition({ widgetId, labels }: CardProps, data: LeadSplit | null | undefined): string {
+  const { definition } = cardCopy(widgetId, labels);
+  const since = data?.measuredSince ? formatFullDate(data.measuredSince) : null;
+  const note = since ? t`Medido desde ${since}: dias anteriores não entram.` : t`Dias anteriores ao início da medição não entram.`;
+  return `${definition} ${note}`;
 }
 
 const DRAWS_ONE_CURRENCY = ["columns", "line", "bars"];
@@ -147,7 +180,9 @@ function sheetOf(data: LeadSplit, { metric, splitBy }: CardConfig, labels: Resol
 
 export interface CustomCardBodyProps {
   data: LeadSplit;
+  /** Ausente quando os dois períodos não se comparam. */
   previous?: LeadSplit;
+  point: ComparePoint;
   config: CardConfig;
   labels: ResolvedLabels;
   /** Moeda da conta. */
@@ -161,10 +196,12 @@ export interface CustomCardBodyProps {
 const STACK_TONES: readonly ChartTone[] = ["primary", "chart2", "chart3"];
 
 /** O desenho, sem leitura nenhuma. */
-export function CustomCardBody({ data, previous, config, labels, currency, partialDay, name, splitHeader, valueHeader }: CustomCardBodyProps) {
+export function CustomCardBody({ data, previous, point, config, labels, currency, partialDay, name, splitHeader, valueHeader }: CustomCardBodyProps) {
   const { metric, splitBy, view } = config;
   const isMoney = metric === "sales_value";
   const isRatio = metric === "sales_conversion";
+  // Com corte, quem fechou pode estar entre os que não foram lidos: contagens, sem porcentagem.
+  const share = data.truncated ? countOfText : ratioText;
   const main = mainCurrency(data.total.values, currency);
   const amount = (g: SplitGroup) => (isMoney ? totalIn(g.values, main) : g.count);
   const format = (n: number) => (isMoney ? formatMoneyShort(n, main) : formatCount(n));
@@ -177,10 +214,10 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
   switch (view) {
     case "number": {
       const before = previous?.total;
-      const oneCurrency = data.total.values.length <= 1 && (before?.values ?? []).every((v) => v.currency === main);
+      const oneCurrency = sameCurrency(data.total.values, before?.values ?? [], main);
       const comparison: Comparison | null =
         before && (!isMoney || oneCurrency)
-          ? { current: amount(data.total), previous: amount(before), format, ...(isMoney ? { base: before.count } : {}) }
+          ? { current: amount(data.total), previous: amount(before), point, format, ...(isMoney ? { base: before.count } : {}) }
           : null;
       return (
         <StatNumber
@@ -194,8 +231,8 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
       const before = previous?.total.base ? ratioText(previous.total.count, previous.total.base) : null;
       return (
         <StatNumber
-          value={ratioText(data.total.count, base)}
-          comparison={before === null ? undefined : partialDay ? t`ontem, o dia todo: ${before}` : t`antes, ${before}`}
+          value={share(data.total.count, base)}
+          comparison={before === null ? undefined : beforeText(before, point, partialDay)}
         />
       );
     }
@@ -204,7 +241,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
       return (
         <StatNumber
           value={data.medianBucket ? bandLabel(data.medianBucket) : ""}
-          comparison={before === null ? undefined : partialDay ? t`ontem, o dia todo: ${before}` : t`antes, ${before}`}
+          comparison={before === null ? undefined : beforeText(before, point, partialDay)}
         />
       );
     }
@@ -243,6 +280,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
         return (
           <RatioBars
             ariaLabel={name}
+            countsOnly={data.truncated}
             items={groups.map((g) => ({ key: g.key, label: label(g), count: g.count, base: g.base ?? 0, muted: isLeftover(g), href: href(g) }))}
           />
         );
@@ -253,7 +291,7 @@ export function CustomCardBody({ data, previous, config, labels, currency, parti
         {
           key: "value",
           header: valueHeader,
-          text: (g) => (isRatio ? ratioText(g.count, g.base ?? 0) : isMoney ? moneyTotalsText(g.values, main) : formatCount(g.count)),
+          text: (g) => (isRatio ? share(g.count, g.base ?? 0) : isMoney ? moneyTotalsText(g.values, main) : formatCount(g.count)),
           sortValue: amount,
         },
       ];

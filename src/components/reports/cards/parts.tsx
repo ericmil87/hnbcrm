@@ -8,12 +8,13 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps } from "@/components/cards/registry";
 import { Sparkline, StatNumber, type StatNumberProps } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount } from "@/lib/format";
-import { countOfText, describeDelta, MIN_PERCENT_BASE, percentText } from "@/lib/reportNumbers";
+import { formatCount, formatFullDate } from "@/lib/format";
+import { beforeText, type ComparePoint } from "@/lib/reportCompare";
+import { countOfText, describeDelta, percentText } from "@/lib/reportNumbers";
 import { cn } from "@/lib/utils";
 import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 import { useCardSheet } from "../reportsContext";
-import { readState, type Account, type Block, type Measure } from "./data";
+import { readState, type Account, type Block, type Measure, type Source } from "./data";
 
 function blockText(block: Block): string {
   switch (block) {
@@ -21,8 +22,12 @@ function blockText(block: Block): string {
       return t`Este número ainda não está disponível com este filtro.`;
     case "currency":
       return t`Houve vendas em mais de uma moeda, e este valor ainda não é separado por moeda.`;
+    case "other_currency":
+      return t`As vendas foram em outra moeda e o gasto está na moeda da conta: não dá para calcular o retorno.`;
     case "not_measured":
       return t`Não medido: a contagem de mensagens está desligada nesta conta.`;
+    case "not_yet":
+      return t`Ainda não havia medição neste período.`;
   }
 }
 
@@ -30,42 +35,85 @@ export interface ReportCardProps {
   card: CardProps;
   title?: string;
   subtitle?: string;
+  /** O "i", quando o número não é o que o catálogo descreve (outra fonte). */
+  definition?: string;
+  /** O servidor não mostra este número a quem está olhando. */
+  forbidden?: boolean;
   reads: Parameters<typeof readState>[0];
   block?: Block;
   empty?: boolean;
   emptyText?: string;
   truncated?: boolean;
   truncatedText?: string;
+  /** Só o período anterior foi cortado. */
+  previousCut?: boolean;
+  measuredSince?: string;
+  /** Frases no pé do cartão (e na planilha): o que este número inclui. */
+  notes?: string[];
   /** Linhas para a planilha, com o cabeçalho na primeira. */
   rows?: CsvCell[][];
   children?: ReactNode;
 }
 
-/** A moldura dos cartões, com o estado tirado das leituras e as linhas da planilha. */
-export function ReportCard({ card, title, subtitle, reads, block, empty = false, emptyText, truncated, truncatedText, rows, children }: ReportCardProps) {
+/** A moldura dos cartões, com o estado tirado das leituras e o que vai para a planilha. */
+export function ReportCard({
+  card,
+  title,
+  subtitle,
+  definition,
+  forbidden = false,
+  reads,
+  block,
+  empty = false,
+  emptyText,
+  truncated,
+  truncatedText,
+  previousCut,
+  measuredSince,
+  notes = [],
+  rows,
+  children,
+}: ReportCardProps) {
   const copy = cardCopy(card.widgetId, card.labels);
   const state = readState(reads);
-  const status = block ? "empty" : state.status === "ready" && empty ? "empty" : state.status;
+  const status = forbidden ? "forbidden" : block ? "empty" : state.status === "ready" && empty ? "empty" : state.status;
   const name = title ?? copy.title;
-  useCardSheet(card.widgetId, name, status === "ready" ? rows : undefined);
+  const shown = status === "ready";
+  const cutNote = block ? undefined : truncated ? truncatedText : previousCut ? t`O período anterior passou do limite de leitura: não dá para comparar.` : undefined;
+  const blocked = block ? blockText(block) : undefined;
+  const since = measuredSince ? formatFullDate(measuredSince) : "";
+  const sheetNotes = [
+    ...(blocked && !forbidden ? [blocked] : []),
+    ...(status === "error" ? [t`Não foi possível carregar este cartão.`] : []),
+    ...(shown && cutNote ? [cutNote] : []),
+    ...(since && (shown || status === "empty") ? [t`Medido desde ${since}`] : []),
+    ...(shown ? notes : []),
+  ];
+  useCardSheet(card, name, { rows: shown ? (rows ?? []) : [], notes: sheetNotes, loading: status === "loading" });
   return (
     <CardFrame
       title={name}
-      definition={copy.definition}
-      subtitle={status === "ready" ? subtitle : undefined}
+      definition={definition ?? copy.definition}
+      subtitle={shown ? subtitle : undefined}
       status={status}
-      emptyText={block ? blockText(block) : emptyText}
-      truncated={!block && truncated}
-      truncatedText={truncatedText}
+      emptyText={blocked ?? emptyText}
+      truncated={!!cutNote}
+      truncatedText={cutNote}
+      measuredSince={measuredSince}
       onRetry={state.onRetry}
     >
       {children}
+      {notes.map((note) => (
+        <p key={note} className="mt-2 text-xs text-text-muted">
+          {note}
+        </p>
+      ))}
     </CardFrame>
   );
 }
 
 /** Avisos de corte por tipo de leitura. */
-export const cutText = {
+export const cutText: Record<Source, () => string> = {
   leads: () => t`Há mais registros do que o limite de leitura: contamos só os mais recentes do período.`,
   central: () => t`Muito movimento neste período: os números são parciais. Escolha um período menor para ver tudo.`,
   counters: () => t`Período com muitos registros diários: a contagem está incompleta. Escolha um período menor.`,
@@ -75,22 +123,24 @@ export const cutText = {
 
 export interface Comparison {
   current: number;
-  /** Ausente = comparação desligada. */
+  /** Ausente = comparação desligada, ou os dois períodos não se comparam. */
   previous: number | undefined;
+  /** O que o número de antes conta. */
+  point: ComparePoint;
   format?: (n: number) => string;
   /** Base da porcentagem, quando não é o próprio número (valor: quantas vendas). */
   base?: number;
 }
 
-/** Variação escrita. O dia de hoje, incompleto, não ganha seta: só o que foi ontem, o dia todo. */
+/** Variação escrita. O dia de hoje, incompleto, só ganha seta contra ontem até a mesma hora. */
 export function comparisonProps(
-  { current, previous, format = formatCount, base }: Comparison,
+  { current, previous, point, format = formatCount, base }: Comparison,
   partialDay: boolean
 ): Pick<StatNumberProps, "delta" | "comparison"> {
   if (previous === undefined) return {};
-  const before = format(previous);
-  if (partialDay) return { comparison: t`ontem, o dia todo: ${before}` };
-  return { delta: describeDelta(current, previous, { base, format }), comparison: t`antes, ${before}` };
+  const comparison = beforeText(format(previous), point, partialDay);
+  if (partialDay && point === "whole") return { comparison };
+  return { delta: describeDelta(current, previous, { base, format }), comparison };
 }
 
 /** Pontos da mini-linha: por semana em período longo, para a linha não virar ruído. */
@@ -105,7 +155,9 @@ export function sparkPoints(values: readonly number[]): number[] {
 export interface NumberCardProps {
   card: CardProps;
   title?: string;
-  measure: Pick<Measure, "reads" | "block" | "truncated"> & { daily?: number[] };
+  definition?: string;
+  notes?: string[];
+  measure: Pick<Measure, "reads" | "block" | "truncated" | "measuredSince"> & { previousCut?: boolean } & { daily?: number[] };
   account: Account | undefined;
   value: string;
   comparison?: Comparison;
@@ -117,7 +169,7 @@ export interface NumberCardProps {
 }
 
 /** Cartão pequeno: um número, a variação e a mini-linha. */
-export function NumberCard({ card, title, measure, account, value, comparison, note, empty, emptyText, truncatedText, rows }: NumberCardProps) {
+export function NumberCard({ card, title, definition, notes, measure, account, value, comparison, note, empty, emptyText, truncatedText, rows }: NumberCardProps) {
   const name = title ?? cardCopy(card.widgetId, card.labels).title;
   const points = sparkPoints(measure.daily ?? []);
   const plain: CsvCell[][] = [[name, value], ...(comparison?.previous === undefined ? [] : [[t`Período anterior`, (comparison.format ?? formatCount)(comparison.previous)]])];
@@ -125,9 +177,13 @@ export function NumberCard({ card, title, measure, account, value, comparison, n
     <ReportCard
       card={card}
       title={title}
+      definition={definition}
+      notes={notes}
+      measuredSince={measure.measuredSince}
       reads={measure.reads}
       block={measure.block}
       truncated={measure.truncated}
+      previousCut={measure.previousCut}
       truncatedText={truncatedText}
       empty={empty}
       emptyText={emptyText}
@@ -157,12 +213,15 @@ export interface RatioItem {
   href?: string;
 }
 
-/** Conversão por grupo: "31 de 142 (22%)". Sem base suficiente não há barra nem porcentagem. */
-export function RatioBars({ items, ariaLabel }: { items: RatioItem[]; ariaLabel: string }) {
+/**
+ * Conversão por grupo: "31 de 142 (22%)". Sem base suficiente não há barra nem porcentagem; com leitura
+ * cortada (`countsOnly`) também não: a parte e o todo não são das mesmas pessoas.
+ */
+export function RatioBars({ items, ariaLabel, countsOnly = false }: { items: RatioItem[]; ariaLabel: string; countsOnly?: boolean }) {
   return (
     <ul className="space-y-2.5" aria-label={ariaLabel}>
       {items.map((item) => {
-        const percent = percentText(item.count, item.base);
+        const percent = countsOnly ? null : percentText(item.count, item.base);
         return (
           <li key={item.key}>
             <div className="flex items-baseline justify-between gap-3 text-sm">
@@ -174,7 +233,7 @@ export function RatioBars({ items, ariaLabel }: { items: RatioItem[]; ariaLabel:
                 {percent && <span className="ml-1.5 font-semibold text-text-primary">{percent}</span>}
               </span>
             </div>
-            {item.base >= MIN_PERCENT_BASE && (
+            {percent && (
               <div className="mt-1 h-2 w-full rounded-full bg-surface-sunken" aria-hidden="true">
                 <div
                   className={cn("h-2 rounded-full", item.muted ? "bg-border-strong" : "bg-brand-500")}

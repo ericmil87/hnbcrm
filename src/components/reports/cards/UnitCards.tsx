@@ -103,7 +103,12 @@ export function UnitPerformanceCard(props: CardProps) {
   const { labels } = props;
   const deal = labels.deal.one;
   const amount = (n: number) => formatMoney(n, money.currency, { fractionDigits: 0 });
-  const roasText = (n: number | null) => (n === null ? EMPTY : formatMoney(n, money.currency));
+  // O gasto é registrado na moeda da conta; venda em outra moeda não se divide por ele.
+  const accountCurrency = account?.currency ?? "BRL";
+  const cost = (n: number) => formatMoney(n, accountCurrency, { fractionDigits: 0 });
+  const oneCurrency = money.currency === accountCurrency;
+  const roasText = (n: number | null) => (n === null || !oneCurrency ? EMPTY : formatMoney(n, accountCurrency));
+  const roasOf = (r: UnitRow) => (oneCurrency ? r.roas : null);
   const spends = !!account?.modules.attribution && rows.some((r) => r.spend > 0);
   const sorted = [...rows].sort((a, b) => b.revenue - a.revenue);
   const table: Pick<ReportTableProps<UnitRow>, "rows" | "name" | "columns"> = {
@@ -122,8 +127,8 @@ export function UnitPerformanceCard(props: CardProps) {
       },
       ...(spends
         ? [
-            { key: "spend", header: t`Gasto`, text: (r: UnitRow) => amount(r.spend), sortValue: (r: UnitRow) => r.spend, cell: (r: UnitRow) => r.spend },
-            { key: "roas", header: t`Retorno por real gasto`, text: (r: UnitRow) => roasText(r.roas), sortValue: (r: UnitRow) => r.roas, cell: (r: UnitRow) => r.roas },
+            { key: "spend", header: t`Gasto`, text: (r: UnitRow) => cost(r.spend), sortValue: (r: UnitRow) => r.spend, cell: (r: UnitRow) => r.spend },
+            { key: "roas", header: t`Retorno por real gasto`, text: (r: UnitRow) => roasText(r.roas), sortValue: roasOf, cell: roasOf },
           ]
         : []),
     ],
@@ -153,7 +158,7 @@ export function UnitPerformanceCard(props: CardProps) {
               formatCount(totals.converted),
               amount(totals.revenue),
               totals.converted > 0 ? amount(totals.avgTicket) : EMPTY,
-              ...(spends ? [amount(rows.reduce((sum, r) => sum + r.spend, 0)), roasText(totals.roas)] : []),
+              ...(spends ? [cost(rows.reduce((sum, r) => sum + r.spend, 0)), roasText(totals.roas)] : []),
             ],
           }
         }

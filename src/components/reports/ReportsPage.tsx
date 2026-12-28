@@ -6,9 +6,9 @@ import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { localDayHour } from "../../../convex/lib/metricsRead";
-import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLabels";
+import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { CardDataProvider, useCardData } from "@/components/cards/CardDataProvider";
-import { CardGrid, type CardGridItem } from "@/components/cards/CardGrid";
+import { CardGrid, gridItemKey, type CardGridItem } from "@/components/cards/CardGrid";
 import { getCardComponent, type CardFilters } from "@/components/cards/registry";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { usePrintPalette } from "@/components/teamReport/usePrintPalette";
@@ -198,7 +198,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
           filter(
             "member",
             hasOwnMemberWord(labels) ? capitalizeLabel(memberWord) : t`Pessoa`,
-            hasOwnMemberWord(labels) ? t`Todos os ${memberWords}` : t`Todas as pessoas`,
+            hasOwnMemberWord(labels) ? phraseByGender(labels.member, { m: t`Todos os ${memberWords}`, f: t`Todas as ${memberWords}` }) : t`Todas as pessoas`,
             personId,
             lists.members
           ),
@@ -207,17 +207,20 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
     ...(facts.modules.units && lists.units.length > 0 ? [filter("unit", t`Unidade`, t`Todas as unidades`, unitId, lists.units)] : []),
   ];
 
+  // Na ordem da página, um por item: antes de todos assentarem, a planilha sairia faltando cartão.
+  const bySlot = new Map([...sheets.values()].map((s) => [s.itemKey, s]));
+  const sorted = (active?.items ?? []).map((item, i) => bySlot.get(gridItemKey(item, i)));
+  const canDownload = sorted.every((s) => s && !s.loading) && sorted.some((s) => s && s.rows.length > 0);
+
   const download = () => {
     if (!active) return;
-    const order = active.items.map((i) => i.widgetId);
-    const sorted = [...sheets.values()].sort((a, b) => order.indexOf(a.widgetId) - order.indexOf(b.widgetId));
     const applied = filters.flatMap((f): CsvCell[][] => (f.value ? [[f.label, f.options.find((o) => o.value === f.value)?.label ?? ""]] : []));
     const rows: CsvCell[][] = [
       [VOCAB.reports.title, orgName],
       [t`Página`, pageTitle(active.page)],
       [t`Período`, period.from, period.to],
       ...applied,
-      ...sorted.flatMap((s): CsvCell[][] => [[], [s.title], ...s.rows]),
+      ...sorted.flatMap((s): CsvCell[][] => (s ? [[], [s.title], ...s.rows, ...s.notes.map((n) => [n])] : [])),
     ];
     const slug = fileSlug(`${VOCAB.reports.title} ${pageTitle(active.page)}`);
     downloadCsv(`${slug}-${period.from}-${period.to}.csv`, toCsv(rows));
@@ -244,7 +247,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
         isRefreshing={isRefreshing}
         onRefresh={refresh}
         onPrint={() => window.print()}
-        onDownload={sheets.size > 0 ? download : undefined}
+        onDownload={canDownload ? download : undefined}
         showConversionNote={cohortNote && noteOpen && hasOutcome}
         onDismissNote={() => {
           dismissConversionNote(memberId);

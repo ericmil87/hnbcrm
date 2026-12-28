@@ -3,6 +3,7 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
 import type { Doc } from "../../../../convex/_generated/dataModel";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "../../../../convex/lib/permissions";
 import { DEFAULT_BUSINESS_HOURS, type MetricKey } from "../../../../convex/lib/metricsCatalog";
 import { regroupHoursToLocal, totalsByLocalDay, utcDaysForLocalRange } from "../../../../convex/lib/metricsRead";
 import { capitalizeLabel } from "../../../../convex/lib/orgLabels";
@@ -15,6 +16,7 @@ import { formatLocale } from "@/i18n/formatLocale";
 import type { CsvCell } from "@/lib/csv";
 import { formatCount, formatDuration } from "@/lib/format";
 import { heatLevel, offHoursCount, peakCell, weekHours, WEEK_ORDER } from "@/lib/reportHours";
+import { measurementOf } from "@/lib/reportCompare";
 import { countOfText, percentText, ratioText } from "@/lib/reportNumbers";
 import { daysOfRange, previousRange, type DayRange } from "@/lib/reportPeriod";
 import { cn } from "@/lib/utils";
@@ -32,21 +34,22 @@ import {
   type Block,
 } from "./data";
 import { bandLabel } from "./labels";
+import { centralDefinition } from "./sourceCopy";
 import { cutText, NumberCard, ReportCard, ReportTable, tableSheet, type ReportTableProps } from "./parts";
 
 // ── Conversas ───────────────────────────────────────────────────────────────
 
 export function ConversationsCard(props: CardProps) {
   const { account, reads } = useAccount(props);
-  const { current, previous, reads: central, block } = useCentralPair(props);
+  const { current, previous, point, truncated, previousCut, reads: central, block } = useCentralPair(props);
   const count = current?.totals.conversations ?? 0;
   return (
     <NumberCard
       card={props}
       account={account}
-      measure={{ reads: [...reads, ...central], block, truncated: !!current?.truncated, daily: current?.daily.map((d) => d.conversations) }}
+      measure={{ reads: [...reads, ...central], block, truncated, previousCut, daily: current?.daily.map((d) => d.conversations) }}
       value={formatCount(count)}
-      comparison={{ current: count, previous: previous?.totals.conversations }}
+      comparison={{ current: count, previous: previous?.totals.conversations, point }}
       truncatedText={cutText.central()}
     />
   );
@@ -105,7 +108,8 @@ export function ContactKindsCard(props: CardProps) {
 }
 
 export function WaitingTimeCard(props: CardProps) {
-  const { current, reads, block } = useReplyBands(props);
+  const { account, reads: accountReads } = useAccount(props);
+  const { current, reads, block, truncated, measuredSince } = useReplyBands(props, account);
   const total = current?.total.count ?? 0;
   const totalText = formatCount(total);
   const bands = (current?.groups ?? []).map((g) => ({ key: g.key, label: bandLabel(g.key), value: g.count }));
@@ -113,10 +117,11 @@ export function WaitingTimeCard(props: CardProps) {
     <ReportCard
       card={props}
       subtitle={total === 1 ? t`${totalText} resposta no período` : t`${totalText} respostas no período`}
-      reads={reads}
+      reads={[...accountReads, ...reads]}
       block={block}
+      measuredSince={measuredSince}
       empty={total === 0}
-      truncated={current?.truncated}
+      truncated={truncated}
       truncatedText={cutText.counters()}
       rows={[[t`Tempo de espera`, t`Respostas`], ...bands.map((b): CsvCell[] => [b.label, b.value])]}
     >
@@ -128,7 +133,13 @@ export function WaitingTimeCard(props: CardProps) {
 // ── IA e equipe ─────────────────────────────────────────────────────────────
 
 /** Contadores diários da conta num período local, com o aviso de coleta desligada. */
-function useCounters(card: CardProps, account: Account | undefined, metrics: MetricKey[], range: DayRange, when = true) {
+function useCounters(
+  card: CardProps,
+  account: Account | undefined,
+  metrics: MetricKey[],
+  range: DayRange,
+  { when = true, compares = false }: { when?: boolean; compares?: boolean } = {}
+) {
   const blocked = rollupBlocked(card.filters);
   const days = account ? utcDaysForLocalRange(range.from, range.to, account.timeZone) : [];
   const read = when && !blocked && days.length > 0;
@@ -138,13 +149,20 @@ function useCounters(card: CardProps, account: Account | undefined, metrics: Met
   );
   // `getSeries` não diz se a coleta está ligada; a divisão de mensagens diz.
   const probe = useLeadSplit(card, "inbound_messages", "total", { when: !blocked });
-  const block: Block | undefined = blocked ? "filter" : probe.data && !probe.data.measured ? "not_measured" : undefined;
+  const collected = probe.data ? probe.data.measured : undefined;
+  const measurement = measurementOf(
+    series.data ? { measured: collected, measuredSince: (series.data as { measuredSince?: string | null }).measuredSince } : { measured: collected },
+    card.period,
+    compares
+  );
+  const block: Block | undefined = blocked ? "filter" : measurement.gap;
   const inRange = new Set(daysOfRange(range));
   const rowsOf = (metric: MetricKey) => (series.data?.rows ?? []).filter((r) => r.metric === metric);
   return {
     block,
     reads: blocked ? [] : [...wanted(when, series), probe],
     truncated: !!series.data?.truncated,
+    measurement,
     rowsOf,
     inRange,
     count: (metric: MetricKey) =>
@@ -154,11 +172,11 @@ function useCounters(card: CardProps, account: Account | undefined, metrics: Met
 
 const CONVERSATION_METRICS: MetricKey[] = ["conv_active", "conv_ai", "conv_human", "conv_both"];
 
-function useWhoAnswered(card: CardProps) {
+function useWhoAnswered(card: CardProps, wantsPrevious: boolean) {
   const { compare } = useReportsPage();
   const { account, reads } = useAccount(card);
-  const now = useCounters(card, account, CONVERSATION_METRICS, card.period);
-  const before = useCounters(card, account, CONVERSATION_METRICS, previousRange(card.period), compare);
+  const now = useCounters(card, account, CONVERSATION_METRICS, card.period, { compares: compare && wantsPrevious });
+  const before = useCounters(card, account, CONVERSATION_METRICS, previousRange(card.period), { when: compare && wantsPrevious });
   const parts = (c: typeof now) => {
     const both = c.count("conv_both");
     const ai = Math.max(0, c.count("conv_ai") - both);
@@ -167,28 +185,34 @@ function useWhoAnswered(card: CardProps) {
     const active = Math.max(c.count("conv_active"), ai + human + both);
     return { ai, human, both, active, unanswered: active - ai - human - both };
   };
+  const earlier = parts(before);
+  const compares = compare && wantsPrevious;
+  const previousCut = compares && before.truncated;
+  // Sem a data do servidor, zero conversas antes pode ser só "ainda não medido": não compara.
+  const measured = now.measurement.known ? now.measurement.previousMeasured : earlier.active > 0;
   return {
     account,
-    reads: [...reads, ...now.reads, ...(compare ? before.reads : [])],
+    reads: [...reads, ...now.reads, ...(compares ? before.reads : [])],
     block: now.block,
+    measuredSince: now.measurement.measuredSince,
     truncated: now.truncated,
+    previousCut,
     current: parts(now),
-    previous: compare ? parts(before) : undefined,
+    previous: compares && !now.truncated && !previousCut && measured ? earlier : undefined,
   };
 }
 
 export function AiOnlyCard(props: CardProps) {
-  const { account, reads, block, truncated, current, previous } = useWhoAnswered(props);
+  const { account, reads, block, truncated, previousCut, measuredSince, current, previous } = useWhoAnswered(props, true);
   const percent = percentText(current.ai, current.active);
   const total = formatCount(current.active);
   return (
     <NumberCard
       card={props}
       account={account}
-      measure={{ reads, block, truncated }}
+      measure={{ reads, block, truncated, previousCut, measuredSince }}
       value={formatCount(current.ai)}
-      // Zero conversas antes pode ser só "ainda não medido": não compara.
-      comparison={previous && previous.active > 0 ? { current: current.ai, previous: previous.ai } : undefined}
+      comparison={{ current: current.ai, previous: previous?.ai, point: account?.running ? "whole" : "closed" }}
       note={percent ? t`${percent} de ${total} conversas, contadas por dia` : t`de ${total} conversas, contadas por dia`}
       empty={current.active === 0}
       truncatedText={cutText.counters()}
@@ -197,7 +221,7 @@ export function AiOnlyCard(props: CardProps) {
 }
 
 export function AiTeamSplitCard(props: CardProps) {
-  const { reads, block, truncated, current } = useWhoAnswered(props);
+  const { reads, block, truncated, measuredSince, current } = useWhoAnswered(props, false);
   const total = formatCount(current.active);
   const unanswered = formatCount(current.unanswered);
   const segments = [
@@ -212,6 +236,7 @@ export function AiTeamSplitCard(props: CardProps) {
       reads={reads}
       block={block}
       empty={current.active === 0}
+      measuredSince={measuredSince}
       truncated={truncated}
       truncatedText={cutText.counters()}
       rows={[
@@ -237,7 +262,7 @@ export function AiTeamSplitCard(props: CardProps) {
 export function AiHelpRequestsCard(props: CardProps) {
   const { account, reads } = useAccount(props);
   const { filters } = props;
-  const measure = useRollupMeasure(props, "ai_help_requests");
+  const measure = useRollupMeasure(props, account, "ai_help_requests");
   const onlyUnit = !!filters.unitId && !filters.boardId && !filters.memberId && !filters.sourceId;
   const central = useCentral(props, { when: onlyUnit });
   if (onlyUnit) {
@@ -245,6 +270,7 @@ export function AiHelpRequestsCard(props: CardProps) {
       <NumberCard
         card={props}
         account={account}
+        definition={centralDefinition("ai_help_requests", props.labels)}
         measure={{ reads: [...reads, central], truncated: !!central.data?.truncated }}
         value={formatCount(central.data?.totals.handoffs ?? 0)}
         note={t`nesta unidade, contando também os pedidos feitos por pessoas`}
@@ -259,7 +285,8 @@ export function AiHelpRequestsCard(props: CardProps) {
       account={account}
       measure={{ ...measure, reads: [...reads, ...measure.reads], daily: measure.daily.map((d) => d.count) }}
       value={formatCount(count)}
-      comparison={measure.previous?.count ? { current: count, previous: measure.previous.count } : undefined}
+      // Sem a data do servidor, zero antes pode ser só "ainda não medido": não compara.
+      comparison={measure.known || measure.previous?.count ? { current: count, previous: measure.previous?.count, point: measure.point } : undefined}
       truncatedText={cutText.counters()}
     />
   );
@@ -272,9 +299,10 @@ const INBOUND: MetricKey[] = ["messages_in"];
 function useInboundHours(card: CardProps) {
   const { account, reads } = useAccount(card);
   const counters = useCounters(card, account, INBOUND, card.period);
+  // Dia sem medição não tem linha nenhuma: não entra como zero na conta da semana.
   const byDay = regroupHoursToLocal(counters.rowsOf("messages_in"), account?.timeZone ?? "UTC");
   for (const day of Object.keys(byDay)) if (!counters.inRange.has(day)) delete byDay[day];
-  return { ...counters, reads: [...reads, ...counters.reads], byDay };
+  return { ...counters, reads: [...reads, ...counters.reads], measuredSince: counters.measurement.measuredSince, byDay };
 }
 
 /** Nome do dia da semana (0 = domingo). 4/1/2026 foi um domingo. */
@@ -284,7 +312,7 @@ const weekdayName = (weekday: number, style: "short" | "long") =>
 const HEAT_CLASS = ["bg-surface-sunken", "bg-brand-500/20", "bg-brand-500/45", "bg-brand-500/70", "bg-brand-500"] as const;
 
 export function PeakHoursCard(props: CardProps) {
-  const { byDay, reads, block, truncated } = useInboundHours(props);
+  const { byDay, reads, block, truncated, measuredSince } = useInboundHours(props);
   const week = weekHours(byDay);
   const peak = peakCell(week);
   const day = peak ? weekdayName(peak.weekday, "long") : "";
@@ -298,6 +326,7 @@ export function PeakHoursCard(props: CardProps) {
       card={props}
       reads={reads}
       block={block}
+      measuredSince={measuredSince}
       empty={!peak}
       truncated={truncated}
       truncatedText={cutText.counters()}
@@ -343,7 +372,7 @@ export function PeakHoursCard(props: CardProps) {
 }
 
 export function OffHoursCard(props: CardProps) {
-  const { byDay, reads, block, truncated } = useInboundHours(props);
+  const { byDay, reads, block, truncated, measuredSince } = useInboundHours(props);
   const { off, total } = offHoursCount(byDay, DEFAULT_BUSINESS_HOURS);
   const of = countOfText(off, total);
   const percent = percentText(off, total);
@@ -356,6 +385,7 @@ export function OffHoursCard(props: CardProps) {
       card={props}
       reads={reads}
       block={block}
+      measuredSince={measuredSince}
       empty={total === 0}
       truncated={truncated}
       truncatedText={cutText.counters()}
@@ -432,6 +462,8 @@ function useAppointmentCount(card: CardProps, status: AppointmentStatus, when: b
   const pages = [first, ...wanted(!!afterFirst, second), ...wanted(!!afterSecond, third)];
   const sizeOf = (page: typeof first) => page.data?.appointments.length ?? 0;
   return {
+    /** O servidor responde assim a quem não vê a Agenda (e à conta sem o agendamento, que nem monta o cartão). */
+    off: first.data?.enabled === false,
     reads: when ? (pages as typeof first[]) : [],
     count: sizeOf(first) + (afterFirst ? sizeOf(second) : 0) + (afterSecond ? sizeOf(third) : 0),
     truncated: !!(afterSecond && third.data?.next),
@@ -445,6 +477,10 @@ export function AttendanceCard(props: CardProps) {
   const noShow = useAppointmentCount(props, "no_show", !blocked);
   const cancelled = useAppointmentCount(props, "cancelled", !blocked);
   const all = [completed, checkedIn, noShow, cancelled];
+  // Já assinada pelo app inteiro: não é leitura nova.
+  const me = useCardQuery(api.teamMembers.getCurrentTeamMember, { organizationId: props.organizationId });
+  const member = me.data as { role: Role; permissions?: Permissions } | null | undefined;
+  const ownOnly = !!member && !hasPermission(resolvePermissions(member.role, member.permissions), "agenda", "view_all");
   const came = completed.count + checkedIn.count;
   const expected = came + noShow.count;
   const share = ratioText(came, expected);
@@ -456,8 +492,10 @@ export function AttendanceCard(props: CardProps) {
   return (
     <ReportCard
       card={props}
-      reads={all.flatMap((s) => s.reads)}
+      reads={blocked ? [] : [me, ...all.flatMap((s) => s.reads)]}
+      forbidden={all.some((s) => s.off)}
       block={blocked ? "filter" : undefined}
+      notes={ownOnly ? [t`Só os seus horários: a sua permissão na Agenda não mostra os da equipe.`] : undefined}
       empty={segments.every((s) => s.value === 0)}
       emptyText={t`Nenhum horário marcado como compareceu, faltou ou cancelado neste período. Marque na Agenda e o cartão se preenche.`}
       truncated={all.some((s) => s.truncated)}

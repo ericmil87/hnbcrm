@@ -17,6 +17,7 @@ import { formatLocale } from "@/i18n/formatLocale";
 import { countOfText, mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
 import { periodDays } from "@/lib/reportPeriod";
 import { isLostReasonKey } from "../../../../convex/lib/lostReasons";
+import { beforeText, previousName, type ComparePoint } from "@/lib/reportCompare";
 import { useReportsPage } from "../reportsContext";
 import {
   dailyValue,
@@ -31,16 +32,24 @@ import {
 } from "./data";
 import { bandLabel } from "./labels";
 import { cutText, NumberCard, ReportCard } from "./parts";
+import { centralDefinition, centralNote } from "./sourceCopy";
+
+/** O "i", a nota e o aviso de corte de uma medida, conforme a fonte de que ela saiu. */
+const sourceProps = (measure: Measure, { widgetId, labels }: Pick<CardProps, "widgetId" | "labels">) => ({
+  truncatedText: cutText[measure.source](),
+  ...(measure.source === "central" ? { definition: centralDefinition(widgetId, labels), notes: [centralNote()] } : {}),
+});
 
 // ── O que mudou ─────────────────────────────────────────────────────────────
 
 interface Change {
   current: number;
   previous: number | undefined;
+  point: ComparePoint;
 }
 
 /** "Entraram 186 leads, 22 a mais que no período anterior." Regra fixa: nenhuma IA escreve aqui. */
-function volumeSentence({ current, previous }: Change, l: ResolvedLabels): string {
+function volumeSentence({ current, previous, point }: Change, l: ResolvedLabels): string {
   const count = formatCount(current);
   const word = labelForCount(l.contact, current);
   if (current === 0) {
@@ -48,25 +57,26 @@ function volumeSentence({ current, previous }: Change, l: ResolvedLabels): strin
     return phraseByGender(l.contact, { m: t`Nenhum ${contact} novo entrou no período.`, f: t`Nenhuma ${contact} nova entrou no período.` });
   }
   const start = current === 1 ? t`Entrou ${count} ${word}` : t`Entraram ${count} ${word}`;
-  return withChange(start, current, previous);
+  return withChange(start, { current, previous, point });
 }
 
-function salesSentence({ current, previous }: Change, l: ResolvedLabels): string {
+function salesSentence({ current, previous, point }: Change, l: ResolvedLabels): string {
   const count = formatCount(current);
   const word = labelForCount(l.deal, current);
   if (current === 0) {
     const deal = l.deal.one;
     return phraseByGender(l.deal, { m: t`Nenhum ${deal} fechou no período.`, f: t`Nenhuma ${deal} fechou no período.` });
   }
-  return withChange(current === 1 ? t`Fechou ${count} ${word}` : t`Fecharam ${count} ${word}`, current, previous);
+  return withChange(current === 1 ? t`Fechou ${count} ${word}` : t`Fecharam ${count} ${word}`, { current, previous, point });
 }
 
-function withChange(start: string, current: number, previous: number | undefined): string {
+function withChange(start: string, { current, previous, point }: Change): string {
   if (previous === undefined) return t`${start}.`;
   const diff = Math.abs(current - previous);
   const amount = formatCount(diff);
-  if (diff === 0) return t`${start}, o mesmo do período anterior.`;
-  return current > previous ? t`${start}, ${amount} a mais que no período anterior.` : t`${start}, ${amount} a menos que no período anterior.`;
+  const before = previousName(point);
+  if (diff === 0) return t`${start}, o mesmo que ${before}.`;
+  return current > previous ? t`${start}, ${amount} a mais que ${before}.` : t`${start}, ${amount} a menos que ${before}.`;
 }
 
 /** Faixas de resposta de 1 h ou mais. */
@@ -77,10 +87,10 @@ export function WhatChangedCard(props: CardProps) {
   const { labels } = props;
   const leads = useLeadMeasure(props, "new_leads", account);
   const sales = useLeadMeasure(props, "sales_value", account);
-  const bands = useReplyBands(props);
+  const bands = useReplyBands(props, account);
   const lines: string[] = [];
   const partial = account?.partialDay ?? false;
-  const change = (m: Measure): Change => ({ current: m.current?.count ?? 0, previous: partial ? undefined : m.previous?.count });
+  const change = (m: Measure): Change => ({ current: m.current?.count ?? 0, previous: partial ? undefined : m.previous?.count, point: m.point });
   if (!leads.block) lines.push(volumeSentence(change(leads), labels));
   // Aqui só a contagem interessa: moeda misturada não impede a frase.
   if (sales.block !== "filter") lines.push(salesSentence(change(sales), labels));
@@ -105,7 +115,8 @@ export function WhatChangedCard(props: CardProps) {
       reads={[...reads, ...leads.reads, ...sales.reads, ...(waitingBands ? bands.reads : [])]}
       block={leads.block && sales.block === "filter" ? "filter" : undefined}
       truncated={leads.truncated || sales.truncated}
-      truncatedText={cutText.leads()}
+      previousCut={leads.previousCut || sales.previousCut}
+      {...sourceProps(leads, props)}
       rows={lines.map((line) => [line])}
     >
       <ul className="space-y-1.5 text-base text-text-primary tabular-nums">
@@ -134,12 +145,15 @@ export function LeadOutcomeCard(props: CardProps) {
   const previous = outcome.data?.previous;
   const total = current?.total ?? 0;
   const won = current?.won ?? 0;
+  // Com corte, quem fechou pode estar entre os que não foram lidos: ficam só as contagens.
+  const cut = !!current?.truncated;
+  const comparable = !!previous && !cut && !previous.truncated;
   const { contact, deal } = labels;
   const wonText = formatCount(won);
   const totalText = formatCount(total);
   const contacts = labelForCount(contact, total);
   const dealWord = deal.one;
-  const percent = percentText(won, total);
+  const percent = cut ? null : percentText(won, total);
   const sentence =
     won === 1
       ? t`${wonText} de ${totalText} ${contacts} já virou ${dealWord}`
@@ -157,17 +171,18 @@ export function LeadOutcomeCard(props: CardProps) {
       reads={blocked ? [] : [outcome]}
       block={blocked ? "filter" : undefined}
       empty={total === 0}
-      truncated={current?.truncated || previous?.truncated}
+      truncated={current?.truncated}
+      previousCut={previous?.truncated}
       truncatedText={cutText.leads()}
       rows={[
-        [t`Situação`, t`No período`, ...(previous ? [t`Período anterior`] : [])],
-        ...parts.map((p): CsvCell[] => [p.label, p.value, ...(previous ? [previous[p.key as "won" | "open" | "lost"]] : [])]),
+        [t`Situação`, t`No período`, ...(comparable ? [t`Período anterior`] : [])],
+        ...parts.map((p): CsvCell[] => [p.label, p.value, ...(comparable ? [previous[p.key as "won" | "open" | "lost"]] : [])]),
       ]}
     >
       <p className="mb-3 text-lg font-semibold md:text-2xl text-text-primary tabular-nums">{percent ? `${sentence} (${percent})` : sentence}</p>
       <StackedBar segments={parts} ariaLabel={sentence} />
       <p className="mt-3 text-sm text-text-muted tabular-nums">
-        {previous && previous.total > 0 && (
+        {comparable && previous.total > 0 && (
           <>
             {days === 1 ? <Trans>No dia anterior, no mesmo ponto: {before}.</Trans> : <Trans>Nos {days} dias anteriores, no mesmo ponto: {before}.</Trans>}{" "}
           </>
@@ -204,8 +219,8 @@ function CountCard({ metric, ...props }: CardProps & { metric: "new_leads" | "sa
         daily: measure.daily.map((d) => d.count),
       }}
       value={formatCount(count)}
-      comparison={{ current: count, previous: measure.previous?.count }}
-      truncatedText={cutText.leads()}
+      comparison={{ current: count, previous: measure.previous?.count, point: measure.point }}
+      {...sourceProps(measure, props)}
     />
   );
 }
@@ -223,8 +238,8 @@ export function SalesValueCard(props: CardProps) {
   const currency = mainCurrency(values, account?.currency ?? "BRL");
   const money = (n: number) => formatMoneyShort(n, currency);
   const previous = measure.previous;
-  // Com mais de uma moeda não há um "antes" único para comparar.
-  const comparable = previous && values.length <= 1 && previous.values.every((v) => v.currency === currency);
+  // Com mais de uma moeda, ou outra moeda antes, não há um "antes" para comparar.
+  const comparable = previous && measure.sameMoney;
   return (
     <NumberCard
       card={props}
@@ -233,12 +248,12 @@ export function SalesValueCard(props: CardProps) {
       value={moneyTotalsText(values, currency)}
       comparison={
         comparable
-          ? { current: totalIn(values, currency), previous: totalIn(previous.values, currency), format: money, base: previous.count }
+          ? { current: totalIn(values, currency), previous: totalIn(previous.values, currency), point: measure.point, format: money, base: previous.count }
           : undefined
       }
       empty={values.length === 0}
       emptyText={noValueText(props.labels)}
-      truncatedText={cutText.leads()}
+      {...sourceProps(measure, props)}
       rows={[[t`Moeda`, t`Valor`], ...values.map((v): CsvCell[] => [v.currency, v.total])]}
     />
   );
@@ -251,19 +266,19 @@ export function AvgSaleValueCard(props: CardProps) {
   const currency = mainCurrency(values, account?.currency ?? "BRL");
   const count = measure.current?.count ?? 0;
   const previous = measure.previous;
-  const mixed = values.length > 1 || (previous?.values.length ?? 0) > 1;
+  const mixed = values.length > 1;
   const avg = count > 0 ? totalIn(values, currency) / count : 0;
-  const before = previous && previous.count > 0 ? totalIn(previous.values, currency) / previous.count : undefined;
+  const before = previous && previous.count > 0 && previous.values.length > 0 && measure.sameMoney ? totalIn(previous.values, currency) / previous.count : undefined;
   return (
     <NumberCard
       card={props}
       account={account}
-      measure={{ block: measure.block ?? (mixed ? "currency" : undefined), truncated: measure.truncated, reads: [...reads, ...measure.reads] }}
+      measure={{ block: measure.block ?? (mixed ? "currency" : undefined), truncated: measure.truncated, previousCut: measure.previousCut, reads: [...reads, ...measure.reads] }}
       value={formatMoneyShort(avg, currency)}
-      comparison={before === undefined ? undefined : { current: avg, previous: before, format: (n) => formatMoneyShort(n, currency), base: previous?.count }}
+      comparison={before === undefined ? undefined : { current: avg, previous: before, point: measure.point, format: (n) => formatMoneyShort(n, currency), base: previous?.count }}
       empty={values.length === 0}
       emptyText={noValueText(props.labels)}
-      truncatedText={cutText.leads()}
+      {...sourceProps(measure, props)}
       rows={[[cardCopy(props.widgetId, props.labels).title, avg]]}
     />
   );
@@ -271,30 +286,35 @@ export function AvgSaleValueCard(props: CardProps) {
 
 export function ResponseTimeCard(props: CardProps) {
   const { account, reads } = useAccount(props);
-  const bands = useReplyBands(props);
+  const bands = useReplyBands(props, account, { compare: true });
   const central = useCentralPair(props, { compare: false });
   const { unitId, boardId, memberId, sourceId } = props.filters;
   const firstReply = central.current?.totals.avgFirstResponseSec;
   const average = formatDuration(firstReply);
+  const median = bands.current?.medianBucket;
+  const byUnit = !!unitId && !boardId && !memberId && !sourceId;
+  const bandState = readState(bands.reads).status;
+  // Sem faixa (coleta desligada, recém-ligada ou sem resposta contada), a média da Central ainda existe.
+  const noBand = bands.block !== "filter" && (!!bands.block || (!median && bandState === "ready"));
+  const averageState = readState(central.reads).status;
   // Por unidade só existe a média da primeira resposta: as faixas são da conta inteira.
-  if (unitId && !boardId && !memberId && !sourceId) {
+  if (byUnit || (noBand && (averageState === "loading" || firstReply != null))) {
     return (
       <NumberCard
         card={props}
         account={account}
-        measure={{ reads: [...reads, ...central.reads], truncated: !!central.current?.truncated }}
+        definition={centralDefinition("response_time", props.labels)}
+        measure={{ reads: [...reads, ...central.reads], truncated: central.truncated }}
         value={average}
         note={t`primeira resposta, em média`}
-        empty={firstReply === null}
+        empty={firstReply == null}
         truncatedText={cutText.central()}
       />
     );
   }
-  const median = bands.current?.medianBucket;
   const before = bands.previous?.medianBucket;
-  const beforeText = before ? bandLabel(before) : "";
   const notes = [
-    ...(before ? [account?.partialDay ? t`ontem, o dia todo: ${beforeText}` : t`antes, ${beforeText}`] : []),
+    ...(before ? [beforeText(bandLabel(before), bands.point, account?.partialDay ?? false)] : []),
     ...(firstReply != null ? [t`Primeira resposta, em média: ${average}`] : []),
   ];
   return (
@@ -303,8 +323,10 @@ export function ResponseTimeCard(props: CardProps) {
       reads={[...reads, ...bands.reads]}
       block={bands.block}
       empty={!median}
-      truncated={bands.current?.truncated}
+      truncated={bands.truncated}
+      previousCut={bands.previousCut}
       truncatedText={cutText.counters()}
+      measuredSince={bands.measuredSince}
       rows={[[t`Faixa do meio`, median ? bandLabel(median) : null], [t`Primeira resposta, em média (s)`, firstReply ?? null]]}
     >
       <p className="break-words text-2xl font-bold text-text-primary">{median && bandLabel(median)}</p>
@@ -322,7 +344,8 @@ export function ResponseTimeCard(props: CardProps) {
 export function DailyMovementCard(props: CardProps) {
   const { account, reads } = useAccount(props);
   const { labels, period } = props;
-  const leads = useLeadMeasure(props, "new_leads", account);
+  // Média por dia: o anterior inteiro, ou o último dia pela metade a puxaria para baixo.
+  const leads = useLeadMeasure(props, "new_leads", account, { whole: true });
   const sales = useLeadMeasure(props, "sales_value", account);
   const days = periodDays(period);
   const average = leads.previous && days > 1 ? leads.previous.count / days : undefined;
@@ -359,7 +382,8 @@ export function DailyMovementCard(props: CardProps) {
       block={leads.block}
       empty={(leads.current?.count ?? 0) + (sales.current?.count ?? 0) === 0}
       truncated={leads.truncated || sales.truncated}
-      truncatedText={cutText.leads()}
+      previousCut={leads.previousCut || sales.previousCut}
+      {...sourceProps(leads, props)}
       rows={[
         [t`Dia`, leadsTitle, salesTitle],
         ...leads.daily.map((d, i): CsvCell[] => [d.day, d.count, sales.daily[i]?.count ?? 0]),
@@ -390,7 +414,7 @@ export function DailySalesValueCard(props: CardProps) {
       empty={values.length === 0}
       emptyText={noValueText(props.labels)}
       truncated={measure.truncated}
-      truncatedText={cutText.leads()}
+      {...sourceProps(measure, props)}
       rows={[[t`Dia`, currency], ...data.map((d): CsvCell[] => [d.date, d.value])]}
     >
       <TimeSeriesChart

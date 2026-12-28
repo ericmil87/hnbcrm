@@ -24,8 +24,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-function show(account: FakeAccount, { route = "/app/central", role = "gestor" as "gestor" | "atendente", pages, cohortNote = false }: { cohortNote?: boolean; route?: string; role?: "gestor" | "atendente"; pages?: unknown } = {}) {
-  const client = fakeClient(account);
+function show(account: FakeAccount, { route = "/app/central", role = "gestor" as "gestor" | "atendente", pages, cohortNote = false, over, labels = labelsOf(account) }: { labels?: ReportsBodyProps["labels"]; over?: Parameters<typeof fakeClient>[1]; cohortNote?: boolean; route?: string; role?: "gestor" | "atendente"; pages?: unknown } = {}) {
+  const client = fakeClient(account, over);
   const layout = { pages: pages ?? pagesOf(account, role) } as ReportsBodyProps["layout"];
   const view = renderWithRouter(
     <CardDataProvider client={client}>
@@ -34,7 +34,7 @@ function show(account: FakeAccount, { route = "/app/central", role = "gestor" as
         memberId="m1"
         cohortNote={cohortNote}
         canSeeTeam={role === "gestor"}
-        labels={labelsOf(account)}
+        labels={labels}
         orgName={account.name}
         timeZone={ZONE}
         layout={layout}
@@ -144,10 +144,31 @@ describe("Relatórios", () => {
     const start = await screen.findByLabelText("Início");
     expect(start).toHaveValue("2026-11-28");
     fireEvent.change(start, { target: { value: "2026-08-01" } });
+    fireEvent.blur(start);
     expect(screen.getByRole("alert")).toHaveTextContent("no máximo 92 dias");
     expect(router.state.location.search).toContain("de=2026-11-28");
     fireEvent.change(start, { target: { value: "2026-12-01" } });
+    fireEvent.blur(start);
     await waitFor(() => expect(router.state.location.search).toContain("de=2026-12-01"));
+  });
+
+  it("data digitada em partes: o campo continua o mesmo e só a data inteira vale", async () => {
+    const { router, client } = show(REAL_ESTATE, { route: "/app/central?periodo=intervalo&de=2026-11-28&ate=2026-12-27" });
+    const start = await screen.findByLabelText("Início");
+    await settled();
+    start.focus();
+    const before = client.calls.length;
+    // "2026-12-15" passa por 01/12 e por um ano pela metade.
+    for (const value of ["2026-12-28", "0002-12-15", "2026-12-01", "2026-12-15"]) fireEvent.change(start, { target: { value } });
+    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(start).toHaveFocus();
+    expect(start).toHaveValue("2026-12-15");
+    expect(router.state.location.search).toContain("de=2026-11-28");
+    expect(client.calls).toHaveLength(before);
+    // Sem sair do campo (calendário aberto), vale depois de uma pausa.
+    await waitFor(() => expect(router.state.location.search).toContain("de=2026-12-15"), { timeout: 3000 });
+    expect(screen.getByLabelText("Início")).toBe(start);
+    expect(start).toHaveFocus();
   });
 
   it("a nota da conversão some para sempre depois de dispensada", async () => {
@@ -191,11 +212,61 @@ describe("Relatórios", () => {
     show(REAL_ESTATE);
     await screen.findByRole("region", { name: "O que mudou" });
     await settled();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeEnabled());
     fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(click).toHaveBeenCalledOnce();
     expect(content).toContain("Período;2026-11-28;2026-12-27");
     expect(content).toContain("Ana Lima;6;");
     expect(content.indexOf("O que mudou")).toBeLessThan(content.indexOf("Funil agora"));
     click.mockRestore();
+  });
+
+  /** Baixa e devolve o texto da planilha. */
+  async function sheet(): Promise<string> {
+    let content = "";
+    vi.stubGlobal("Blob", class { constructor(parts: string[]) { content = parts.join(""); } });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    await waitFor(() => expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeEnabled());
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
+    click.mockRestore();
+    return content;
+  }
+
+  it("a planilha só abre com todos os cartões assentados", async () => {
+    let release = () => {};
+    const held = new Promise<null>((resolve) => (release = () => resolve(null)));
+    show(REAL_ESTATE, { over: { "dashboard:getPipelineOverview": () => held } });
+    await waitFor(() => expect(document.querySelectorAll('section[aria-busy="true"]')).toHaveLength(1), { timeout: 5000 });
+    expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
+    release();
+    await waitFor(() => expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeEnabled());
+  });
+
+  it("a planilha leva os avisos de corte e de filtro, e os cartões criados na ordem da página", async () => {
+    const config = { metric: "new_leads", splitBy: "total", view: "number", period: "page" };
+    const items = [
+      { key: "c1", widgetId: "custom_card", size: "P", config: { ...config, title: "Primeiro" } },
+      { key: "w", widgetId: "waiting_time", size: "M" },
+      { key: "c2", widgetId: "custom_card", size: "P", config: { ...config, title: "Segundo" } },
+      { key: "c3", widgetId: "custom_card", size: "P", config: { ...config, title: "Terceiro" } },
+    ];
+    const pages = [{ kind: "builtin", source: "member", items, templateItems: items }];
+    show({ ...REAL_ESTATE, truncated: true }, { pages, route: "/app/central?funil=b1" });
+    await screen.findByRole("region", { name: "Terceiro" });
+    await settled();
+    const content = await sheet();
+    const order = ["Primeiro", "Quanto tempo a pessoa espera", "Segundo", "Terceiro"].map((x) => content.indexOf(x));
+    expect(order).toEqual([...order].sort((a, b) => a - b));
+    expect(order[0]).toBeGreaterThan(0);
+    expect(content).toContain("contamos só os mais recentes do período");
+    expect(content).toContain("ainda não está disponível com este filtro");
+  });
+
+  it("o filtro de pessoa concorda com a palavra da conta", async () => {
+    const labels = { ...labelsOf(REAL_ESTATE), member: { ...labelsOf(REAL_ESTATE).member, one: "consultora", many: "consultoras", gender: "f" as const } };
+    show(REAL_ESTATE, { labels });
+    fireEvent.click(await screen.findByRole("button", { name: "Filtros" }));
+    expect(await screen.findByRole("option", { name: "Todas as consultoras" })).toBeInTheDocument();
   });
 });
