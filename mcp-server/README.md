@@ -4,10 +4,16 @@
 
 MCP (Model Context Protocol) server for [HNBCRM](https://github.com/ericmil87/hnbcrm) — the CRM where humans and AI agents work together. Provides **126 tools across 16 categories** to manage leads, contacts, the inbox queue, pipeline, tasks, calendar, scheduling (appointments, free slots, closing resources), files, WhatsApp campaigns, WhatsApp groups, events, human approvals, notification preferences and the product/service catalog via AI agents.
 
+## Before you connect an agent
+
+An agent that uses this server is one more member of an HNBCRM organization, not a super-user. Create the AI member in the app first, on the Team page, where you can also generate its API key (there is no REST route to create members). Then set `HNBCRM_API_URL` to your deployment's **`.convex.site`** URL; the `.convex.cloud` URL returns 404.
+
+Start with `crm_whoami`: it tells the agent which member and key it is (`actsAs: agent | person`), what it may do, and whether it is read-only. When the server refuses something with a `code` (for example `human_ack_required`), the tool error carries that `code` and, for the common ones, a `nextStep` to follow instead of retrying. Details: [Guardrails](#guardrails).
+
 ## Prerequisites
 
-- Node.js 18 or later
-- A HNBCRM instance with a valid API key (generate one from Settings > API Keys)
+- Node.js 18 or later to run the server (developing this repository uses Node.js 24, see `.nvmrc` at the root)
+- A HNBCRM instance with a valid API key (in the app: Settings → API keys; in Portuguese, Configurações → Chaves de integração; in Spanish, Configuración → Claves de integración)
 
 ## Installation
 
@@ -27,7 +33,7 @@ npm install -g hnbcrm-mcp
 
 | Variable | Required | Description |
 |----------|----------|-------------|
-| `HNBCRM_API_URL` | Yes | Your Convex deployment URL (production example: `https://careful-anaconda-127.convex.site`) |
+| `HNBCRM_API_URL` | Yes | Your Convex deployment's **`.convex.site`** URL, not `.convex.cloud` (production example: `https://careful-anaconda-127.convex.site`) |
 | `HNBCRM_API_KEY` | Yes | API key generated from HNBCRM Settings |
 | `HNBCRM_TIMEOUT_MS` | No | Per-request timeout in milliseconds (default `30000`) |
 | `HNBCRM_MAX_WRITES_PER_MINUTE` | No | Local cap on writes (POST/PUT) in any 60 s window (default `60`; `0` = no local cap) |
@@ -45,7 +51,7 @@ npm install -g hnbcrm-mcp
 - **Opt-out:** `crm_start_conversation` and `crm_send_template_message` refuse a number that asked not to be contacted (HTTP 409 with `optOut: true`). `optOutAck: true` is accepted only after a human confirmed, is audited as high severity and is refused for agent keys (every AI member key, and human keys created as agent): 403 `human_ack_required`.
 - **Idempotency on creates:** `crm_create_lead`, `crm_create_contact`, `crm_create_task`, `crm_create_activity`, `crm_create_campaign`, `crm_catalog_create_item`, `crm_catalog_upsert_items` and `calendar_create_event` send an `Idempotency-Key` on every call (generated, or the `idempotencyKey` you pass): a retry with the same key returns the first result (`replayed: true`) instead of creating twice, and these writes can be retried on 429/503.
 - **Idempotency:** `crm_send_template_message` requires an `idempotencyKey` (reuse it to retry the same send; the same key with other data is a 409). `crm_book_appointment` requires one too. `crm_send_message` and `crm_send_group_message` generate one per call when the agent does not pass it (and return it), so a 429/503 is retried safely and the agent can repeat the same send after a timeout by passing that key back. Writes without a key are never retried automatically.
-- **Server guards for agents:** with an agent key (every AI member key, and human keys created as agent) the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over (`human_owns_conversation`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the agent send cap (per conversation, and per agent member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
+- **Server guards for agents:** with an agent key (every AI member key, and human keys created as agent) the API refuses acts of a person (launch/resume a campaign, retry a completed campaign or one paused by the plan quota, remove an opt-out, activate a group post, approve a group post text, really change an ACTIVE group post, accept or reject a handoff not addressed to that AI member, `notOnWhatsappAck`: 403 `human_ack_required`) and, on `crm_send_message`, writing to an opted-out number that has not written since (409 `opt_out`; replying to someone who wrote after opting out is allowed), to a contact marked as not a customer (`non_customer`), over a human who took over or while a handoff waits for a person (`human_owns_conversation`, the latter with `handoffPending: true`) or over the built-in AI attendant (`native_ai_active`); the official WhatsApp 24h window closed is 409 `window_closed` for any key; the agent send cap (per conversation, and per agent member across all its keys) is 429 `send_cap`. The agent guards and the cap also apply to `crm_send_template_message` and to the first message of `crm_start_conversation`. The tool error carries a `nextStep`.
 - **Local files are closed by default (prompt injection):** an agent reads untrusted text (customer messages, documents, web pages) that may tell it to "upload" `~/.ssh/id_rsa` or a `.env` and send it to someone. `crm_upload_file` therefore refuses a local `path` unless `HNBCRM_UPLOAD_DIR` is set, and then only reads regular, non-hidden files inside that directory, with an accepted extension, checked before any byte leaves the machine. Point it at a folder that holds only files meant to be sent.
 - **Errors:** a tool error carries the HTTP status and the response body (for example `optOut`, `violations`, `alternatives`), never a stack trace or the API key. An invalid or missing API key is a 401.
 - Error messages never include the API key.
@@ -64,9 +70,13 @@ mcp-publisher publish           # run from mcp-server/
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
+## Release 0.10.1 (126 tools)
+
+Needs the backend v0.101.0 (live on hnbcrm.com since 2026-12-27). Text only, no new tools and no change in arguments: the refusal hints and the tool descriptions now cover the guards for agents connected by API key. An agent cannot write to the customer, take the lead or archive the conversation when a person has taken it over, cannot write while a handoff is waiting for a person (`409 human_owns_conversation`, with `handoffPending`), and cannot accept or reject a handoff nobody addressed to it (`403 human_ack_required`). Tell the customer before requesting the handoff; internal notes keep working.
+
 ## Release 0.10.0 (126 tools)
 
-Not published yet. Needs the backend with the `/api/v1/catalog/*` routes. Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.
+Published on 2026-12-24. Needs the backend with the `/api/v1/catalog/*` routes (live on hnbcrm.com since 2026-12-23). Nine new tools for the optional Catalog module (see "Catalog" below): search, get, list business fields, create, update, set availability, bulk upsert (up to 100, `dryRun` required), archive and flag. No change to existing tools.
 
 ## Release 0.9.0 (117 tools)
 
@@ -303,8 +313,8 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 |------|-------------|
 | `crm_request_handoff` | Request AI-to-human handoff for a lead |
 | `crm_list_handoffs` | List handoff requests by status (pending, accepted, rejected, canceled), `conversationId`, `leadId` or `since`; items carry `origin` |
-| `crm_accept_handoff` | Accept a pending handoff |
-| `crm_reject_handoff` | Reject a pending handoff with optional feedback |
+| `crm_accept_handoff` | Accept a pending handoff (a person; an AI member only one addressed to it) |
+| `crm_reject_handoff` | Reject a pending handoff with optional feedback (same rule as accept) |
 
 ### Pipeline & Analytics (4 tools)
 

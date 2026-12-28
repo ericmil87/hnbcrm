@@ -305,7 +305,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads"],
         "summary": "Atribuir lead",
-        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos.",
+        "description": "Atribui ou desatribui um lead a um membro da equipe. Omita assignedTo para desatribuir. Requer permissão leads: edit_own na chave de API. Com edit_own, escreve nos PRÓPRIOS registros (lead sem responsável ou atribuído ao membro da chave); no de outro membro = 403, salvo papéis cujo padrão já é edit_own (agent, ai), que seguem editando os de colegas. edit_all escreve em todos. Chave agente (membro de IA ou chave de pessoa que age como agente) não muda nem tira o responsável de um lead que está com outra pessoa: 409 code human_owns_conversation com ownerMemberId e nextStep; lead sem responsável, de membro de IA ou do próprio membro da chave continua liberado.",
         "operationId": "assignLead",
         "requestBody": {
           "required": true,
@@ -327,6 +327,22 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "Lead com outra pessoa e chave agente: human_owns_conversation (ownerMemberId, nextStep). Nada muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "const": "human_owns_conversation" },
+                    "ownerMemberId": { "type": "string" },
+                    "nextStep": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -335,7 +351,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Leads", "Handoffs"],
         "summary": "Solicitar handoff",
-        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Requer permissão inbox: reply na chave de API.",
+        "description": "Solicita uma transferência (handoff) do lead para outro membro da equipe. Chave agente: avise o cliente ANTES de pedir; enquanto o repasse espera uma pessoa, as suas mensagens ao cliente são recusadas (409 human_owns_conversation com handoffPending: true), e a nota interna continua funcionando. Requer permissão inbox: reply na chave de API.",
         "operationId": "requestHandoff",
         "requestBody": {
           "required": true,
@@ -968,7 +984,7 @@ const OPENAPI_BASE = `{
           "Conversas"
         ],
         "summary": "Arquivar ou desarquivar conversa",
-        "description": "archived (padrão true) arquiva; false desarquiva. Nada é enviado ao cliente. Registra auditoria. Requer permissão inbox: reply na chave de API.",
+        "description": "archived (padrão true) arquiva; false desarquiva. Nada é enviado ao cliente. Chave agente não arquiva nem desarquiva conversa assumida por uma pessoa, nem desarquiva com repasse do lead esperando uma pessoa: 409 human_owns_conversation com nextStep. Registra auditoria. Requer permissão inbox: reply na chave de API.",
         "operationId": "archiveConversation",
         "requestBody": {
           "required": true,
@@ -1024,6 +1040,23 @@ const OPENAPI_BASE = `{
           },
           "404": {
             "$ref": "#/components/responses/NotFound"
+          },
+          "409": {
+            "description": "Só chave agente: conversa com uma pessoa, ou repasse esperando uma (handoffPending). Nada muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "const": "human_owns_conversation" },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" }
+                  }
+                }
+              }
+            }
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
@@ -1560,7 +1593,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Iniciar conversa pelo WhatsApp",
-        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta).",
+        "description": "Inicia uma conversa 1 a 1 pelo lado da equipe. Requer inbox: reply, mais contacts: edit quando cria contato e leads: edit_own quando cria lead. O telefone é normalizado com o país padrão da organização, a menos que venha com + ou 00. Em canal bridge o número é verificado no gateway (/user/check + /user/lid): sem WhatsApp → 400 «Este número não tem WhatsApp — confira os dígitos»; a grafia canônica do WhatsApp é adotada (phoneChanged) e verified=false indica gateway inalcançável (a conversa ainda é criada). Toda conversa 1 a 1 pende de um lead: reaproveita o lead mais recente do contato (e sua conversa de WhatsApp, desarquivada) ou cria um em boardId/stageId (padrão: board padrão, 1º estágio), atribuído ao membro da chave de API (nunca ao atendente IA), origem «Conversa iniciada pela equipe». Conversa existente é passada para o número escolhido (channelSwitched). Chave agente: com content, uma pessoa que assumiu qualquer conversa 1 a 1 não arquivada do mesmo lead (outro canal) ou um repasse esperando uma pessoa = 409 human_owns_conversation; sem content, o agente não troca o número nem desarquiva conversa assumida por uma pessoa ou com repasse do lead esperando uma pessoa (mesmo 409). content só vale em bridge; em Meta a conversa nova está fora da janela de 24 h e a 1ª mensagem deve ser um template via /conversations/send-template. Número em opt-out → 409 até reenviar com optOutAck=true (aceite humano explícito, auditado com severidade alta).",
         "operationId": "startConversation",
         "requestBody": {
           "required": true,
@@ -1615,15 +1648,18 @@ const OPENAPI_BASE = `{
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "409": {
-            "description": "Número em opt-out — reenvie com optOutAck=true após confirmação humana",
+            "description": "Número em opt-out (code 409, optOut: true): reenvie com optOutAck=true após confirmação humana. Só chave agente: non_customer, human_owns_conversation (ownerMemberId; handoffPending com repasse pendente) e native_ai_active. Para chave agente vem nextStep",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": { "type": "string" },
-                    "code": { "type": "integer", "const": 409 },
-                    "optOut": { "type": "boolean", "const": true }
+                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "enum": ["non_customer", "human_owns_conversation", "native_ai_active"] }] },
+                    "optOut": { "type": "boolean", "const": true },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" }
                   }
                 }
               }
@@ -1785,15 +1821,18 @@ const OPENAPI_BASE = `{
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
           "409": {
-            "description": "Número em opt-out ({ error, code: 409, optOut: true }; reenvie com optOutAck=true) ou chave de idempotência reaproveitada com outros dados ({ error, code: idempotency_key_reused })",
+            "description": "Número em opt-out ({ error, code: 409, optOut: true }; reenvie com optOutAck=true) ou chave de idempotência reaproveitada com outros dados ({ error, code: idempotency_key_reused }). Só chave agente: non_customer, human_owns_conversation (ownerMemberId; handoffPending com repasse pendente) e native_ai_active. As recusas a chave agente trazem nextStep, menos a de idempotência",
             "content": {
               "application/json": {
                 "schema": {
                   "type": "object",
                   "properties": {
                     "error": { "type": "string" },
-                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "const": "idempotency_key_reused" }] },
-                    "optOut": { "type": "boolean" }
+                    "code": { "oneOf": [{ "type": "integer", "const": 409 }, { "type": "string", "enum": ["idempotency_key_reused", "non_customer", "human_owns_conversation", "native_ai_active"] }] },
+                    "optOut": { "type": "boolean" },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" }
                   }
                 }
               }
@@ -1807,7 +1846,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Conversas"],
         "summary": "Enviar mensagem",
-        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, ... } e nada gravado: destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
+        "description": "Envia uma mensagem em uma conversa existente. Guardas (só mensagem ao cliente; nota interna isInternal passa por nenhuma), sempre com corpo { error, code, nextStep, ... } e nada gravado (nextStep diz ao agente o que fazer agora): destinatário em opt-out que não escreveu depois dele = 409 code opt_out (a lista vale para iniciar contato, não para responder a quem escreveu depois; optOut: true; reenvie com optOutAck=true só depois de uma pessoa confirmar, auditado alto; chave agente (membro de IA ou chave de pessoa que age como agente) com optOutAck = 403 code human_ack_required); só para chave agente (membro de IA ou chave de pessoa que age como agente): contato marcado como não cliente = 409 non_customer, conversa assumida por uma pessoa (ou repasse aceito) = 409 human_owns_conversation com ownerMemberId, nela e em qualquer outra conversa 1 a 1 do mesmo lead enquanto a da pessoa não estiver arquivada, repasse pendente à espera de uma pessoa = o mesmo 409 human_owns_conversation com handoffPending true, ownerMemberId do destinatário (ou null) e nextStep, Atendente IA nativo respondendo sozinho na conversa = 409 native_ai_active (não vale para a chave do próprio atendente; atribua o lead a você em /leads/assign); WhatsApp oficial com a janela de 24 h fechada = 409 window_closed para qualquer chave (use /conversations/send-template); teto de envio de chave agente = 429 send_cap com Retry-After (até 5 mensagens de agente seguidas sem resposta do cliente numa conversa, 30 por minuto e 600 por hora por membro agente, somando as chaves dele). Idempotência opcional: cabeçalho Idempotency-Key (ou campo idempotencyKey), 24 h por organização e membro da chave; repetição devolve a 1ª mensagem (200, created: false); mesma chave com outros dados = 409 idempotency_key_reused. Requer permissão inbox: reply na chave de API.",
         "operationId": "sendMessage",
         "parameters": [
           { "name": "Idempotency-Key", "in": "header", "required": false, "schema": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[A-Za-z0-9._:-]+$" }, "description": "Opcional. Mesma chave + mesmos dados em 24 h = mesma mensagem, sem reenviar." }
@@ -1883,7 +1922,7 @@ const OPENAPI_BASE = `{
             }
           },
           "409": {
-            "description": "Recusa estruturada: contato sem WhatsApp (code 409, notOnWhatsapp: true; reenvie com notOnWhatsappAck=true após confirmação humana), opt_out (optOut: true), non_customer, human_owns_conversation (ownerMemberId), native_ai_active, window_closed (windowClosedAt) ou idempotency_key_reused",
+            "description": "Recusa estruturada: contato sem WhatsApp (code 409, notOnWhatsapp: true; reenvie com notOnWhatsappAck=true após confirmação humana), opt_out (optOut: true), non_customer, human_owns_conversation (ownerMemberId; handoffPending quando o repasse ainda não foi aceito), native_ai_active, window_closed (windowClosedAt) ou idempotency_key_reused",
             "content": {
               "application/json": {
                 "schema": {
@@ -1894,7 +1933,9 @@ const OPENAPI_BASE = `{
                     "notOnWhatsapp": { "type": "boolean", "const": true },
                     "optOut": { "type": "boolean", "const": true },
                     "relation": { "type": "string" },
-                    "ownerMemberId": { "type": "string" },
+                    "ownerMemberId": { "type": "string", "nullable": true },
+                    "handoffPending": { "type": "boolean", "const": true },
+                    "nextStep": { "type": "string" },
                     "windowClosedAt": { "type": "integer", "nullable": true }
                   }
                 }
@@ -1986,7 +2027,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Handoffs"],
         "summary": "Aceitar handoff",
-        "description": "Aceita uma solicitação de handoff pendente. Requer permissão inbox: reply na chave de API.",
+        "description": "Aceita uma solicitação de handoff pendente. Ato de pessoa: chave agente (membro de IA ou chave de pessoa que age como agente) = 403 code human_ack_required, humanRequired true. Exceção: a chave de um membro de IA aceita o handoff que outro membro dirigiu a ele (toMemberId). Mesmo assim, 409 code human_owns_conversation (ownerMemberId, nextStep) quando o lead está com uma pessoa que não é quem pediu o handoff. Requer permissão inbox: reply na chave de API.",
         "operationId": "acceptHandoff",
         "requestBody": {
           "required": true,
@@ -2008,6 +2049,22 @@ const OPENAPI_BASE = `{
           "400": { "$ref": "#/components/responses/BadRequest" },
           "401": { "$ref": "#/components/responses/Unauthorized" },
           "403": { "$ref": "#/components/responses/Forbidden" },
+          "409": {
+            "description": "Lead com outra pessoa e chave agente: human_owns_conversation (ownerMemberId, nextStep). Nada muda",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "error": { "type": "string" },
+                    "code": { "type": "string", "const": "human_owns_conversation" },
+                    "ownerMemberId": { "type": "string" },
+                    "nextStep": { "type": "string" }
+                  }
+                }
+              }
+            }
+          },
           "500": { "$ref": "#/components/responses/InternalError" }
         }
       }
@@ -2016,7 +2073,7 @@ const OPENAPI_BASE = `{
       "post": {
         "tags": ["Handoffs"],
         "summary": "Rejeitar handoff",
-        "description": "Rejeita uma solicitação de handoff pendente. Num handoff de origem bot_suspect, rejeitar = 'é uma pessoa de verdade': a suspeita de robô é limpa, a etiqueta sai do lead e a conversa volta para o atendente IA. Requer permissão inbox: reply na chave de API.",
+        "description": "Rejeita uma solicitação de handoff pendente. Num handoff de origem bot_suspect, rejeitar = 'é uma pessoa de verdade': a suspeita de robô é limpa, a etiqueta sai do lead e a conversa volta para o atendente IA. Ato de pessoa: chave agente = 403 code human_ack_required, com a mesma exceção do aceitar (handoff que outro membro dirigiu ao próprio membro de IA). Requer permissão inbox: reply na chave de API.",
         "operationId": "rejectHandoff",
         "requestBody": {
           "required": true,
