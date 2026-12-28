@@ -20,6 +20,7 @@ import { AiActivationBanner, useShowAiActivation } from "@/components/onboarding
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
+import { useHotelReports } from "@/hooks/useHospitalityInbox";
 import { useRoundedNow } from "@/hooks/useRoundedNow";
 import { useNow } from "@/hooks/useNow";
 import { usePipelineSnapshot, type PipelineSnapshot } from "@/hooks/usePipelineSnapshot";
@@ -85,7 +86,8 @@ export function DashboardOverview() {
   const pipeline = usePipelineSnapshot(organizationId);
   // Atalho de Relatórios — só com o módulo opcional ligado.
   const { modules } = useOrgModules(organizationId);
-  const showCentral = modules.central && can("reports", "view");
+  const hotelReports = useHotelReports(organizationId, modules.central);
+  const showCentral = modules.central && hotelReports && can("reports", "view");
   const showCatalogSales = modules.catalog && can("reports", "view");
 
   if (!header || !currentMember) {

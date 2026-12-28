@@ -34721,6 +34721,10 @@ msgstr "AI features are optional and, when the organization turns them on, send 
 msgid "Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
 msgstr "Records created by this import will be deleted, and updated ones will go back to their previous state. Activities and webhooks already triggered aren't reverted. This can't be undone."
 
+#: src/components/reports/ReportsEntry.tsx
+msgid "Os relatórios ainda não estão disponíveis nesta conta."
+msgstr "Reports aren't available for this account yet."
+
 #: src/components/central/CentralPage.tsx
 msgid "Os relatórios por unidade e departamento são um módulo opcional. Um administrador pode ligá-lo em Configurações → Unidades e departamentos."
 msgstr "Reports by unit and department are an optional module. An admin can turn it on in Settings → Units and departments."

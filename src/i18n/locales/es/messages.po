@@ -34721,6 +34721,10 @@ msgstr "Las funciones de inteligencia artificial son opcionales y, cuando la org
 msgid "Os registros criados por esta importação serão apagados e os atualizados voltarão ao estado anterior. Atividades e webhooks já disparados não são revertidos. Esta ação não pode ser desfeita."
 msgstr "Los registros creados por esta importación se borrarán y los actualizados volverán al estado anterior. Las actividades y los webhooks ya disparados no se revierten. Esta acción no se puede deshacer."
 
+#: src/components/reports/ReportsEntry.tsx
+msgid "Os relatórios ainda não estão disponíveis nesta conta."
+msgstr "Los informes todavía no están disponibles en esta cuenta."
+
 #: src/components/central/CentralPage.tsx
 msgid "Os relatórios por unidade e departamento são um módulo opcional. Um administrador pode ligá-lo em Configurações → Unidades e departamentos."
 msgstr "Los informes por unidad y departamento son un módulo opcional. Un administrador puede activarlo en Configuración → Unidades y departamentos."
