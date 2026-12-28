@@ -683,5 +683,6 @@
   "Agendamento cancelado.": "Appointment canceled.",
   "Proposta aprovada: o horário está marcado.": "Proposal approved: the time is booked.",
   "Desfeito.": "Undone.",
-  "Conflito resolvido.": "Conflict resolved."
+  "Conflito resolvido.": "Conflict resolved.",
+  "Essa proposta foi cancelada; nada foi alterado": "That proposal was canceled; nothing was changed"
 }

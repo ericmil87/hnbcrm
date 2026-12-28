@@ -683,5 +683,6 @@
   "Agendamento cancelado.": "Cita cancelada.",
   "Proposta aprovada: o horário está marcado.": "Propuesta aprobada: el horario está reservado.",
   "Desfeito.": "Deshecho.",
-  "Conflito resolvido.": "Conflicto resuelto."
+  "Conflito resolvido.": "Conflicto resuelto.",
+  "Essa proposta foi cancelada; nada foi alterado": "Esa propuesta fue cancelada; no se cambió nada"
 }

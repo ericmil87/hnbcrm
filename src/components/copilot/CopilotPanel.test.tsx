@@ -85,6 +85,7 @@ describe("CopilotPanel: confirmação", () => {
       "Proposta aprovada: o horário está marcado.",
       "Desfeito.",
       "Conflito resolvido.",
+      "Essa proposta foi cancelada; nada foi alterado",
     ];
     expect(texts.filter((text) => !(dictionary as Record<string, string>)[text])).toEqual([]);
   });
