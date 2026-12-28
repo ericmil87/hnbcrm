@@ -93,6 +93,19 @@ import {
 const MAX_THREADS_PER_MEMBER = 50;
 const HISTORY_LIMIT = 200;
 
+/** As `HISTORY_LIMIT` mensagens MAIS RECENTES da thread, em ordem cronológica. */
+async function recentThreadMessages(
+  ctx: QueryCtx,
+  threadId: Id<"copilotThreads">
+): Promise<Doc<"copilotMessages">[]> {
+  const newestFirst = await ctx.db
+    .query("copilotMessages")
+    .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId))
+    .order("desc")
+    .take(HISTORY_LIMIT);
+  return newestFirst.reverse();
+}
+
 // ── Threads (dono = o membro humano; ninguém mais lê) ──
 
 export const createThread = mutation({
@@ -174,10 +187,7 @@ export const getThreadMessages = query({
     const member = await requireAuth(ctx, thread.organizationId);
     if (thread.memberId !== member._id) return null;
 
-    const messages = await ctx.db
-      .query("copilotMessages")
-      .withIndex("by_thread_and_created", (q) => q.eq("threadId", args.threadId))
-      .take(HISTORY_LIMIT);
+    const messages = await recentThreadMessages(ctx, args.threadId);
     // A UI não renderiza mensagens role:"tool" cruas — só user/assistant.
     return messages.map((m) => ({
       _id: m._id,
@@ -342,10 +352,7 @@ export const internalGetThreadForRun = internalQuery({
   handler: async (ctx, args) => {
     const thread = await ctx.db.get(args.threadId);
     if (!thread || thread.memberId !== args.memberId) return null;
-    const messages = await ctx.db
-      .query("copilotMessages")
-      .withIndex("by_thread_and_created", (q) => q.eq("threadId", args.threadId))
-      .take(HISTORY_LIMIT);
+    const messages = await recentThreadMessages(ctx, args.threadId);
     return { thread, messages };
   },
 });
