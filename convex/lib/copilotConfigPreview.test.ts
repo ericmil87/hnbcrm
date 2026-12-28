@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { buildConfigPreview, hashBefore, summarizeConfigPreview } from "./copilotConfigPreview";
+import { buildConfigPreview, containsSnippet, hashBefore, summarizeConfigPreview } from "./copilotConfigPreview";
 
 describe("copilotConfigPreview", () => {
   test("prévia de horário", () => {
@@ -132,5 +132,31 @@ describe("copilotConfigPreview", () => {
     expect(hashBefore({ a: 1 })).not.toBe(hashBefore({ a: 2 }));
     expect(hashBefore({ a: null })).not.toBe(hashBefore({}));
     expect(hashBefore("x")).toMatch(/^[0-9a-f]{16}$/);
+  });
+});
+
+describe("containsSnippet: o trecho já está no texto", () => {
+  const text = "# Avisos\n  - Dia 12 fechado\r\n  - Aceitamos Pix\n\nEstacionamento na rua.";
+  test.each([
+    ["texto idêntico", text],
+    ["uma linha do meio", "- Aceitamos Pix"],
+    ["linhas seguidas, com recuo, espaço no fim e quebra diferentes", "\n- Dia 12 fechado  \n- Aceitamos Pix\r\n"],
+    ["linhas com a linha em branco entre elas", "- Aceitamos Pix\n\nEstacionamento na rua."],
+  ])("%s: sim", (_name, snippet) => {
+    expect(containsSnippet(text, snippet)).toBe(true);
+  });
+  test.each([
+    ["parte de uma linha", "- Dia 1"],
+    ["fim de uma linha", "Dia 12 fechado"],
+    ["maiúscula diferente", "- aceitamos pix"],
+    ["espaço diferente no meio", "- Aceitamos  Pix"],
+    ["linhas fora de ordem", "- Aceitamos Pix\n- Dia 12 fechado"],
+    ["linhas que não são seguidas", "# Avisos\n- Aceitamos Pix"],
+    ["uma linha a mais", "- Aceitamos Pix\n- Aceitamos cartão"],
+  ])("%s: não", (_name, snippet) => {
+    expect(containsSnippet(text, snippet)).toBe(false);
+  });
+  test("texto vazio não contém nada", () => {
+    expect(containsSnippet("", "Aceitamos Pix")).toBe(false);
   });
 });

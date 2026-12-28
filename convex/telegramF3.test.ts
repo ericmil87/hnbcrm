@@ -13,6 +13,7 @@ import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { createNotification } from "./lib/notify";
 import { maybeScheduleAiReplyRelay } from "./lib/telegramRelay";
+import { toolSpecByName } from "./lib/agentTools";
 import { runAttendantCopilotWriteTool } from "./lib/copilotAttendantTools";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { autoModeDescription, autoTurnAllowsTool, autoWriteTools, effectiveAssistantMode, parseSuggestion } from "./lib/telegramAssistant";
@@ -566,6 +567,25 @@ describe("confirmação pelo Telegram (pa:)", () => {
     await drain();
   });
 
+  test("dois acréscimos iguais ao conhecimento: o segundo cartão responde que já está no texto, sem duplicar", async () => {
+    const s = await seed();
+    const text = "Dia 31/12/2026 fechamos às 12h.";
+    const propose = async () => {
+      const r = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+        name: "updateAttendantKnowledge", argsJson: JSON.stringify({ text, mode: "append" }), organizationId: s.organizationId, memberId: s.adminId,
+      });
+      return r.pendingActionId as Id<"pendingActions">;
+    };
+    const [first, second] = [await propose(), await propose()];
+    await tapNow(500, `pa:${first}`);
+    tgCalls = [];
+    await tapNow(501, `pa:${second}`);
+    expect(sends()[0].body.text).toMatch(/^✅ Esse trecho já está no texto; nada foi alterado · /);
+    expect((await t.run((ctx) => ctx.db.get(second)))!.status).toBe("executed");
+    const rows = await t.run((ctx) => ctx.db.query("agentProfileTexts").collect());
+    expect(rows.map((r) => r.knowledge)).toEqual([text]);
+  });
+
   test("permissão revogada depois da proposta: recusa sem escrever", async () => {
     const s = await seed();
     const id = await proposeReply(s);
@@ -634,7 +654,10 @@ describe("modos (D22)", () => {
     for (const name of [
       "updateAttendantPersona", "updateAttendantKnowledge", "setAttendantMode", "setAttendantHours",
       "setHandoffRules", "setFollowUpSettings", "setAiFeatures",
+      "withdrawProposal",
     ]) {
+      expect(toolSpecByName(name), name).toBeDefined();
+      expect(autoTurnAllowsTool(toolSpecByName(name)!, new Set(tools))).toBe(false);
       expect(tools).not.toContain(name);
     }
   });
