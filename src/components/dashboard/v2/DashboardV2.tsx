@@ -29,7 +29,7 @@ export interface DashboardV2Props {
   organizationId: Id<"organizations">;
   memberId: Id<"teamMembers">;
   canSeeTeam: boolean;
-  /** Módulo Relatórios ligado: libera "Mês". */
+  /** Módulo Relatórios ligado: libera "Hoje" e "Mês". */
   reportsOn: boolean;
 }
 
@@ -101,7 +101,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
         <DashboardCustomizer
           layout={editing}
           page={editing.pages[0]}
-          card={{ organizationId, memberId, labels: account.labels, period: range, filters: NO_FILTERS }}
+          card={{ organizationId, memberId, canSeeTeam, labels: account.labels, period: range, filters: NO_FILTERS }}
           shown={items}
           people={count ?? Infinity}
           reportsOn={reportsOn}

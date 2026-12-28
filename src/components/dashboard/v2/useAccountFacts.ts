@@ -1,20 +1,30 @@
 import { useMemo } from "react";
-import { useQueries } from "convex/react";
+import { useQueries, useQuery } from "convex/react";
 import { selectFields } from "@/components/reports/cards/data";
-import type { AccountFacts, LayoutPageItem } from "@/lib/reportsScreen";
+import { usePermissions } from "@/hooks/usePermissions";
+import { shopOn, type AccountFacts, type LayoutPageItem } from "@/lib/reportsScreen";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { isWidgetId, WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 
-const EVERY_MODULE = { units: true, departments: true, attribution: true, scheduling: true };
-const NO_MODULE = { units: false, departments: false, attribution: false, scheduling: false };
+const EVERY_MODULE = { units: true, departments: true, attribution: true, scheduling: true, catalog: true };
+const NO_MODULE = { units: false, departments: false, attribution: false, scheduling: false, catalog: false };
+
+/** Permissões de quem olha e extensão Loja: saem de leituras que a tela já assina. */
+export function useViewerFacts(organizationId: Id<"organizations">): Required<Pick<AccountFacts, "can" | "shop">> {
+  const { can } = usePermissions(organizationId);
+  const organizations = useQuery(api.organizations.getUserOrganizations);
+  const organization = organizations?.find((o) => o?._id === organizationId);
+  return { can, shop: organization ? shopOn(organization.settings) : false };
+}
 
 /**
  * O que a conta tem, para `shownItems`, sem as pessoas (a foto da equipe diz). Só assina o que algum cartão do
- * layout exige: o modelo de partida não pede nada. Carregando, o cartão espera; com falha na leitura ele aparece
+ * layout exige: o modelo de partida pede só os módulos. Carregando, o cartão espera; com falha na leitura ele aparece
  * e mostra o próprio estado.
  */
 export function useAccountFacts(organizationId: Id<"organizations">, items: readonly Pick<LayoutPageItem, "widgetId" | "hidden">[] | undefined): Omit<AccountFacts, "members"> {
+  const viewer = useViewerFacts(organizationId);
   const needs = (items ?? []).flatMap(({ widgetId, hidden }) => (!hidden && isWidgetId(widgetId) ? [WIDGET_CATALOG[widgetId].requires ?? {}] : []));
   const sources = needs.some((n) => n.minSources);
   const modules = sources || needs.some((n) => n.module);
@@ -32,6 +42,7 @@ export function useAccountFacts(organizationId: Id<"organizations">, items: read
   const read = useQueries(queries);
   const failed = (value: unknown) => value instanceof Error;
   return {
+    ...viewer,
     modules: failed(read.modules) ? EVERY_MODULE : (read.modules ?? NO_MODULE),
     ai: failed(read.ai) || read.ai?.active === true,
     sources: failed(read.sources) ? Infinity : (read.sources?.length ?? 0),
