@@ -534,7 +534,7 @@ export async function runAttendantCopilotWriteTool(
 async function holderNotice(ctx: { db: Db }, organizationId: Id<"organizations">, holder: { member: Doc<"teamMembers">; at?: number }) {
   const org = await ctx.db.get(organizationId);
   const tz = safeTimezone(org?.settings.timezone);
-  return `${oneLine(holder.member.name)} assumiu esta conversa${holder.at ? ` às ${formatTime(holder.at, tz)}` : ""}.`;
+  return `${oneLine(holder.member.name) || "Outra pessoa"} assumiu esta conversa${holder.at ? ` às ${formatTime(holder.at, tz)}` : ""}.`;
 }
 
 /** Pending handoff → reject with instruction (back to the AI); otherwise `returnToAiCore`. */

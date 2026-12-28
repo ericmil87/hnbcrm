@@ -19,7 +19,7 @@ import { activePausedUntil } from "./lib/notificationPolicy";
 import { isOffBusiness } from "./lib/contactRelation";
 import { loadMemberPrefs } from "./lib/notificationPrefs";
 import { v } from "convex/values";
-import { internalAction, internalMutation, internalQuery, type ActionCtx, type QueryCtx } from "./_generated/server";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { appUrl } from "./lib/appUrl";
@@ -31,7 +31,7 @@ import { notificationVisibility } from "./lib/notify";
 import { FOCUS_TTL_MS } from "./lib/telegramRelay";
 import { buildConversationContextBlock, loadFocusContextInput } from "./lib/telegramContext";
 import { handleTelegramPromptAnswer, type ActionResult } from "./lib/telegramActions";
-import { escapeHtml, markdownToTelegramHtml, splitMessage } from "./lib/telegramFormat";
+import { escapeHtml, markdownToTelegramHtml, pendingPreviewHtml, splitMessage } from "./lib/telegramFormat";
 import {
   TELEGRAM_FILE_MAX_BYTES,
   downloadTelegramFile,
@@ -62,6 +62,9 @@ import {
   parseSuggestion,
 } from "./lib/telegramAssistant";
 import { createPendingAction } from "./lib/pendingActionCreate";
+import { messageCard, oneLine } from "./lib/pendingPreview";
+import { attendantModeFor } from "./lib/copilotAttendantTools";
+import { getLeadRef } from "./lib/leadRef";
 
 /** ≥ 1 s between `sendMessageDraft` calls (D10; editing faster gets 429). */
 export const DRAFT_THROTTLE_MS = 1000;
@@ -98,7 +101,7 @@ export const COPILOT_COPY = {
   photoFailed: (reason: string) => `⚠️ Não consegui ler a imagem: ${escapeHtml(reason)}`,
   photoTooBig: "📦 Essa imagem passa de 5 MB, o máximo que eu leio. Mande uma menor ou pelo CRM.",
   video: "Ainda não envio vídeos pelo Telegram. Mande pelo CRM ou pelo WhatsApp.",
-  pendingCard: (preview: string) => `⚠️ Confirme antes de eu fazer:\n${escapeHtml(preview)}`,
+  pendingCard: (tool: string, preview: string) => `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`,
   busy: "⏳ Ainda estou terminando a anterior… Mande de novo em instantes.",
 } as const;
 
@@ -340,12 +343,12 @@ export const internalCancelRequestedSince = internalQuery({
 
 export const internalPendingActionPreviews = internalQuery({
   args: { ids: v.array(v.id("pendingActions")), organizationId: v.id("organizations") },
-  returns: v.array(v.object({ id: v.id("pendingActions"), preview: v.string() })),
+  returns: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
   handler: async (ctx, args) => {
     const out = [];
     for (const id of args.ids.slice(0, 5)) {
       const pa = await ctx.db.get(id);
-      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") out.push({ id, preview: pa.preview });
+      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") out.push({ id, tool: pa.tool, preview: pa.preview });
     }
     return out;
   },
@@ -662,14 +665,14 @@ export async function runTelegramTurn(
 /** Each pending action of the turn → a card with Confirmar (`pa:`) · Cancelar (`pc:`). */
 export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: Id<"pendingActions">[]): Promise<void> {
   if (ids.length === 0) return;
-  const previews: { id: Id<"pendingActions">; preview: string }[] = await ctx.runQuery(
+  const previews: { id: Id<"pendingActions">; tool: string; preview: string }[] = await ctx.runQuery(
     internal.telegramCopilot.internalPendingActionPreviews,
     { ids, organizationId: target.organizationId },
   );
   for (const p of previews) {
     await send(ctx, {
       chatId: target.chatId,
-      text: COPILOT_COPY.pendingCard(p.preview),
+      text: COPILOT_COPY.pendingCard(p.tool, p.preview),
       keyboard: [[{ text: "✅ Confirmar", callback_data: `pa:${p.id}` }, { text: "✖ Cancelar", callback_data: `pc:${p.id}` }]],
       record: { organizationId: target.organizationId, linkId: target.linkId, kind: "copilot" },
     });
@@ -983,6 +986,32 @@ export const internalStoreSuggestion = internalMutation({
   },
 });
 
+const SUGGESTION_EFFECT: Record<Suggestion["tool"], string> = {
+  instructAttendant: "Envia esta instrução ao Atendente IA.",
+  regenerateAiReply: "Pede ao Atendente IA uma nova versão do rascunho, com este motivo.",
+  acceptHandoff: "Aceita o repasse: a conversa passa a ser sua e a IA pausa.",
+};
+
+/** The summary may say something else than what the confirmation uses, so the card shows the effect and the literal text. */
+async function suggestionPreview(
+  ctx: MutationCtx,
+  s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; tool: Suggestion["tool"]; args: Record<string, string>; preview: string },
+): Promise<string> {
+  const header = [oneLine(s.preview, 300) || "Sugestão da assistente", SUGGESTION_EFFECT[s.tool]];
+  const text = s.tool === "instructAttendant" ? s.args.instruction : s.tool === "regenerateAiReply" ? s.args.reason : undefined;
+  if (s.tool === "instructAttendant") {
+    const conversation = await ctx.db.get(s.conversationId);
+    const lead = conversation ? await getLeadRef(ctx.db, conversation.leadId) : null;
+    // D23: only an instruction confirmed from the bot is forced into a draft.
+    if ((await attendantModeFor(ctx.db, s.organizationId, lead)) === "autopilot") {
+      header.push(
+        "O Atendente está em autopilot: confirmada no app, a resposta sai direto ao cliente; confirmada no Telegram, vira rascunho.",
+      );
+    }
+  }
+  return text ? messageCard(header, text).preview : header.join("\n");
+}
+
 /** Suggest mode: the proposed write becomes a pendingAction ("💡 Aplicar sugestão"). */
 export const internalCreateSuggestion = internalMutation({
   args: {
@@ -992,6 +1021,7 @@ export const internalCreateSuggestion = internalMutation({
     conversationId: v.id("conversations"),
     tool: v.union(v.literal("instructAttendant"), v.literal("acceptHandoff"), v.literal("regenerateAiReply")),
     args: v.record(v.string(), v.string()),
+    /** The model's one-line summary: only the card's first line; the effect and the real text come from `tool`/`args`. */
     preview: v.string(),
   },
   returns: v.id("pendingActions"),
@@ -1003,7 +1033,7 @@ export const internalCreateSuggestion = internalMutation({
       ...(args.threadId ? { threadId: args.threadId } : {}),
       tool: args.tool,
       args: { ...args.args, conversationId: args.conversationId },
-      preview: args.preview,
+      preview: await suggestionPreview(ctx, args),
       expiresAt: now + SUGGESTION_TTL_MS,
       createdAt: now,
     });
@@ -1023,7 +1053,7 @@ type AssistantEvent = {
 async function deliverCard(
   ctx: ActionCtx,
   notificationId: Id<"notifications">,
-  extra: { preface?: string; suggestion?: { pendingActionId: Id<"pendingActions">; summary: string } } = {},
+  extra: { preface?: string; suggestion?: { pendingActionId: Id<"pendingActions"> } } = {},
 ) {
   await ctx.runAction(internal.telegram.internalDeliverNotification, { notificationId, forceCard: true, ...extra });
 }
@@ -1265,6 +1295,6 @@ async function assistantSuggestTurnLocked(ctx: ActionCtx, args: AssistantTurnArg
     args: suggestion.args,
     preview: suggestion.resumo,
   });
-  await deliverCard(ctx, args.notificationId, { suggestion: { pendingActionId, summary: suggestion.resumo } });
+  await deliverCard(ctx, args.notificationId, { suggestion: { pendingActionId } });
   return "done";
 }

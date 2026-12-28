@@ -238,11 +238,12 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
       {pending.map((action) => (
         <div
           key={action._id}
+          data-copilot-card=""
           className="rounded-xl border border-semantic-error/40 bg-semantic-error/5 p-4"
         >
           <div className="flex items-start gap-2 mb-3">
             <AlertTriangle size={18} className="text-semantic-error shrink-0 mt-0.5" />
-            <ConfigPreview preview={action.preview} className="min-w-0 flex-1" />
+            <ConfigPreview tool={action.tool} preview={action.preview} className="min-w-0 flex-1" />
           </div>
           <div className="flex gap-2">
             <Button

@@ -8,16 +8,31 @@ const NAME_MAX = 100;
 
 /**
  * Texto de terceiro (nome de lead, campanha, grupo, pessoa) em UMA linha: sem
- * quebra, controle nem inversão de direção, para não imitar uma linha do cartão.
+ * quebra, controle, inversão de direção nem largura zero, para não imitar uma
+ * linha do cartão. Pode sair vazio: quem chama põe o padrão (`|| "sem nome"`).
  * `max: Infinity` quando o próprio valor vai ser gravado (não pode sair cortado).
  */
 export function oneLine(text: string, max: number = NAME_MAX): string {
   const flat = text
-    .replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")
+    .replace(/[\u061c\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "")
     .replace(/[\p{Cc}\s]+/gu, " ")
     .trim();
   const chars = Array.from(flat);
   return chars.length > max ? `${chars.slice(0, max - 1).join("")}…` : flat;
+}
+
+/** Ferramentas cujo cartão é cabeçalho + linha em branco + corpo literal (`messageCard`). */
+export const MESSAGE_CARD_TOOLS: ReadonlySet<string> = new Set([
+  "sendCustomerReply",
+  "sendGroupMessage",
+  "instructAttendant",
+  "regenerateAiReply",
+]);
+
+/** Cabeçalho e corpo, separados na primeira linha em branco; sem ela, tudo é cabeçalho. */
+export function splitMessageCard(preview: string): { header: string; body: string | null } {
+  const at = preview.indexOf("\n\n");
+  return at === -1 ? { header: preview, body: null } : { header: preview.slice(0, at), body: preview.slice(at + 2) };
 }
 
 /**

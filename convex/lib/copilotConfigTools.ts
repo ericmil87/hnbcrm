@@ -689,7 +689,8 @@ export async function runConfigCopilotWriteTool(
   return {
     status: "confirmacao_necessaria",
     pendingActionId,
-    preview: summarizeConfigPreview(body) + dateSection,
+    // Só o texto longo sai do resultado: nas demais (palavras de repasse), o que entra e sai é calculado aqui e o modelo não teria.
+    preview: (name === "updateAttendantPersona" || name === "updateAttendantKnowledge" ? summarizeConfigPreview(body) : body) + dateSection,
     message: "O usuário confere e confirma no cartão para aplicar.",
     ...(warnings.length ? { warnings } : {}),
   };

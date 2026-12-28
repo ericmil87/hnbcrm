@@ -937,6 +937,54 @@ describe("modos (D22)", () => {
   });
 });
 
+describe("cartão de sugestão mostra o que a confirmação usa", () => {
+  const suggest = async (s: Seed, json: Record<string, unknown>) => {
+    await setAssistant(s, { suggestOnEvents: true });
+    llmQueue.push(textFrames(`SUGESTAO_JSON: ${JSON.stringify(json)}`));
+    const handoffId = await pendingHandoff(s);
+    await t.run((ctx) =>
+      createNotification(ctx, {
+        organizationId: s.organizationId, memberId: s.adminId, type: "handoff_requested", title: "Repasse: Maria Souza",
+        handoffId, conversationId: s.conversationId, actorId: s.agentId,
+      }),
+    );
+    await settle();
+    const [pending] = await t.run((ctx) => ctx.db.query("pendingActions").collect());
+    const cards = sends();
+    expect(buttons(cards.at(-1)!)).toContain(`pa:${pending!._id}`);
+    return { pending: pending!, text: cards.map((c) => c.body.text).join("\n") };
+  };
+
+  test("instructAttendant: instrução inteira, diferente do resumo, com o aviso de autopilot", async () => {
+    const s = await seed({ attendantMode: "autopilot" });
+    const instruction = `Ofereça 50% <hoje>.\n\n${"Detalhe da oferta. ".repeat(90)}FIM`;
+    const { pending, text } = await suggest(s, { tool: "instructAttendant", args: { instruction }, resumo: "instruir a IA\na oferecer 10%" });
+    expect(pending.args.instruction).toBe(instruction);
+    expect(pending.preview).toBe(
+      "instruir a IA a oferecer 10%\nEnvia esta instrução ao Atendente IA.\n" +
+        "O Atendente está em autopilot: confirmada no app, a resposta sai direto ao cliente; confirmada no Telegram, vira rascunho.\n\n" +
+        instruction,
+    );
+    expect(text).toContain("💡 <b>Sugiro:</b> instruir a IA a oferecer 10%");
+    expect(text).toContain("<blockquote>Ofereça 50% &lt;hoje&gt;.");
+    expect(text).toContain("FIM</blockquote>");
+  });
+
+  test("regenerateAiReply mostra o motivo; acceptHandoff diz o efeito", async () => {
+    const s = await seed();
+    const r = await suggest(s, { tool: "regenerateAiReply", args: { reason: "cite o prazo de 7 dias" }, resumo: "refazer o rascunho" });
+    expect(r.pending.preview).toBe("refazer o rascunho\nPede ao Atendente IA uma nova versão do rascunho, com este motivo.\n\ncite o prazo de 7 dias");
+    expect(r.text).toContain("<blockquote>cite o prazo de 7 dias</blockquote>");
+    const id = await t.mutation(internal.telegramCopilot.internalCreateSuggestion, {
+      organizationId: s.organizationId, memberId: s.adminId, conversationId: s.conversationId,
+      tool: "acceptHandoff", args: {}, preview: "ligar às 15h",
+    });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.preview).toBe(
+      "ligar às 15h\nAceita o repasse: a conversa passa a ser sua e a IA pausa.",
+    );
+  });
+});
+
 describe("envio com veto (D23)", () => {
   async function replyFlow(s: Seed, text = "Oi Maria, segue a chave") {
     await t.run(async (ctx) => {
@@ -1375,6 +1423,26 @@ describe("números de tarefa congelados no turno (review #7)", () => {
     expect(statuses).toEqual(["completed", "completed", "pending"]);
     const again = await autoRun(s, "completeTask", { taskNumber: 1 }, turnStartedAt);
     expect(String(again.result.error)).toMatch(/já foi concluída/);
+  });
+});
+
+describe("estado das propostas no Telegram", () => {
+  test("proposta já aplicada: o turno seguinte lê o estado atual e a data do pedido", async () => {
+    const s = await seed();
+    llmQueue.push(toolFrames("deleteLead", JSON.stringify({ leadId: s.leadId })), textFrames("Confira o cartão."));
+    await say("apaga esse lead");
+    await step(12);
+    const pending = (await t.run((ctx) => ctx.db.query("pendingActions").collect()))[0];
+    await t.run((ctx) => ctx.db.patch(pending._id, { status: "executed", executedAt: Date.now() }));
+    llmCalls = [];
+    await say("e aí?");
+    await drain();
+    const sent = llmCalls[0].body.messages as { role: string; content: string }[];
+    const toolText = sent.find((m) => m.role === "tool")!.content;
+    expect(toolText).toMatch(/"situacao": "aplicada em \d{2}\/\d{2}\/\d{4} \d{2}:\d{2}"/);
+    expect(toolText).not.toContain("confirmacao_necessaria");
+    expect(sent.find((m) => m.role === "user")!.content).toMatch(/^\[\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}\] apaga esse lead$/);
+    expect(sent.at(-1)).toMatchObject({ role: "user", content: "e aí?" });
   });
 });
 

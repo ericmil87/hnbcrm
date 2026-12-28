@@ -8,6 +8,8 @@
  * never passed through.
  */
 
+import { MESSAGE_CARD_TOOLS, splitMessageCard } from "./pendingPreview";
+
 /** Telegram hard limit for a message text (counted after entity parsing). */
 export const TELEGRAM_TEXT_LIMIT = 4096;
 
@@ -27,6 +29,16 @@ function escapeAttr(text: string): string {
  */
 export function expandableQuote(text: string): string {
   return `<blockquote expandable>${escapeHtml(text)}</blockquote>`;
+}
+
+/**
+ * A pending action's `preview` as Telegram HTML. In message cards the body is
+ * quoted, so text that imitates a second header stays visibly inside the
+ * message (`splitMessage` reopens the quote in every part).
+ */
+export function pendingPreviewHtml(tool: string, preview: string): string {
+  const { header, body } = MESSAGE_CARD_TOOLS.has(tool) ? splitMessageCard(preview) : { header: preview, body: null };
+  return body === null ? escapeHtml(header) : `${escapeHtml(header)}\n\n<blockquote>${escapeHtml(body)}</blockquote>`;
 }
 
 /**
@@ -90,7 +102,7 @@ function openTagsAt(html: string): { name: string; open: string }[] {
   return stack;
 }
 
-/** Last index ≤ `limit` that is not inside a tag (`<…>`) or an entity (`&…;`). */
+/** Last index ≤ `limit` that is not inside a tag (`<…>`), an entity (`&…;`) or a surrogate pair (emoji). */
 function safeCut(text: string, limit: number): number {
   let cut = limit;
   const lt = text.lastIndexOf("<", cut - 1);
@@ -100,6 +112,8 @@ function safeCut(text: string, limit: number): number {
     const semi = text.indexOf(";", amp);
     if (semi >= cut && semi - amp <= 10) cut = amp;
   }
+  const last = text.charCodeAt(cut - 1);
+  if (last >= 0xd800 && last <= 0xdbff) cut--;
   return Math.max(1, cut);
 }
 
