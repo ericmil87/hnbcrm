@@ -199,7 +199,7 @@ export function templateHighlights(choice: TemplateChoice, all: readonly Templat
 
 // ── Galeria ─────────────────────────────────────────────────────────────────
 
-export const GALLERY_GROUPS = ["today", "summary", "result", "service", "team", "source", "custom", "units"] as const satisfies readonly CardGroup[];
+export const GALLERY_GROUPS = ["today", "summary", "result", "service", "team", "tasks", "source", "custom", "units"] as const satisfies readonly CardGroup[];
 export type GalleryGroupId = (typeof GALLERY_GROUPS)[number];
 
 export interface GalleryCard {

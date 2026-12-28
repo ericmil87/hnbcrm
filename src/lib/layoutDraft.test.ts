@@ -164,6 +164,12 @@ describe("galeria", () => {
     expect([...ids("painel"), ...ids("relatorios")].filter((id) => id === "custom_card" || id.startsWith("member_"))).toEqual([]);
   });
 
+  it("as tarefas têm a própria pergunta na galeria", () => {
+    const group = (surface: "painel" | "relatorios") => galleryGroups([], surface, () => true).find((g) => g.group === "tasks")?.cards.map((c) => c.widgetId);
+    expect(group("painel")).toEqual(["tasks_mine", "tasks_team", "tasks_period"]);
+    expect(group("relatorios")).toEqual(["tasks_period"]);
+  });
+
   it("obedece a quem pode ver, e todo cartão oferecido é aceito pelo servidor", () => {
     const open = ids("relatorios", (id) => !widgetNeedsTeamAccess(id as never));
     expect(open).not.toContain("sales_by_member");
