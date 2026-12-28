@@ -56,6 +56,8 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
   const readSince = useRef<number | null>(null);
   if (readSince.current === null) readSince.current = Date.now();
   const awaitingStamp = useRef(true);
+  // Só `refresh` abre outra geração; a resposta de uma anterior não carimba "Atualizado".
+  const generation = useRef(0);
 
   const read = useCallback(
     (key: string, load: (client: CardQueryClient) => Promise<unknown>) => {
@@ -63,9 +65,10 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
       if (cached) return cached;
       if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
       setPending((n) => n + 1);
+      const startedIn = generation.current;
       const request = load(reader)
         .then((data) => {
-          if (awaitingStamp.current) {
+          if (awaitingStamp.current && startedIn === generation.current) {
             awaitingStamp.current = false;
             setUpdatedAt(Date.now());
           }
@@ -85,6 +88,7 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
 
   const refresh = useCallback(() => {
     cache.current.clear();
+    generation.current += 1;
     readSince.current = Date.now();
     awaitingStamp.current = true;
     setNow(roundedNow());
