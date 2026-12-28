@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Users } from "lucide-react";
@@ -9,13 +9,15 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { TabPanel, Tabs } from "@/components/ui/Tabs";
 import { useOrgLabels } from "@/hooks/useOrgLabels";
+import { zonedToday } from "@/lib/agendaZone";
+import { convexErrorOr } from "@/lib/errors";
 import { TEAM_VIEW_PARAM } from "@/lib/teamSnapshotView";
 import { VOCAB } from "@/lib/vocab";
 import { PeriodPicker } from "./PeriodPicker";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
 import { TeamPeriodView } from "./TeamPeriodView";
 import { usePeriodChoice } from "./usePeriodChoice";
-import { isRefusal } from "./useSnapshotNow";
+import { isForbidden, isRefusal } from "./useSnapshotNow";
 
 /**
  * Endereço provisório (`/app/equipe/agora`): o cartão "Equipe agora" e, em `?visao=periodo`, a tabela da equipe
@@ -71,14 +73,12 @@ function TeamContent(context: TeamReportContext) {
 }
 
 function TeamNowTab({ organizationId, access }: TeamReportContext) {
-  const { labels } = useOrgLabels(organizationId);
+  const { labels, timeZone } = useOrgLabels(organizationId);
   const { now } = useCardData();
   // A mesma leitura do cartão (uma só): aqui só diz se há equipe para mostrar.
   const { data } = useCardQuery(api.team.getTeamSnapshot, { organizationId, now });
-  const [period] = useState(() => {
-    const today = new Date(now).toISOString().slice(0, 10);
-    return { from: today, to: today };
-  });
+  const today = zonedToday(now, timeZone);
+  const period = useMemo(() => ({ from: today, to: today }), [today]);
   const [filters] = useState(() => ({}));
   if (data && data.activePeople < 2) {
     return (
@@ -117,7 +117,8 @@ function TeamPeriodTab({ organizationId }: TeamReportContext) {
         choice={period.choice}
         labels={labels}
         result={data}
-        status={status === "error" && isRefusal(error) ? "forbidden" : status}
+        status={isForbidden(error) ? "forbidden" : status}
+        refusal={isRefusal(error) ? convexErrorOr(error, t`Não foi possível carregar os números do período.`) : null}
         isRefreshing={isRefreshing}
         onRefresh={refresh}
         onRetry={retry}

@@ -1,5 +1,5 @@
 import { t } from "@lingui/core/macro";
-import type { ResolvedLabels } from "../../../convex/lib/orgLabels";
+import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import type { CsvCell } from "@/lib/csv";
 import { formatDateTime } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
@@ -7,23 +7,38 @@ import { firstReplyMeasured, sheetMedian, type LeadItem, type ListBucket, type M
 import {
   cohortText,
   conversionText,
+  conversionRatio,
   messagesTotal,
+  periodComparison,
   rangeText,
+  shownMeanMs,
   shownMedianMs,
-  sourceState,
+  shownReplyBucket,
   type MemberPeriodResult,
   type PeriodCounts,
   type PeriodMedian,
 } from "@/lib/teamPeriodView";
-import { bucketTitle } from "./copy";
-import { approxDefinition, bandText, lostTitle, measuredSinceText, periodBucketTitle, periodCutNotes } from "./periodCopy";
-import { capitalizeLabel } from "../../../convex/lib/orgLabels";
+import { bucketTitle, overdueText } from "./copy";
+import {
+  answeredByDeviceTitle,
+  answeredByOtherTitle,
+  approxDefinition,
+  bandText,
+  lostTitle,
+  measuredSinceText,
+  memberPeriodNotes,
+  periodBucketTitle,
+} from "./periodCopy";
+import { truncationNotes } from "./SnapshotNotes";
 
 const minutesSince = (since: number, now: number) => Math.max(0, Math.floor((now - since) / 60_000));
 
+const noteRows = (notes: readonly string[]): CsvCell[][] => (notes.length > 0 ? [[], ...notes.map((note) => [note])] : []);
+
 /**
  * Planilha da ficha: os números de agora e, abaixo, os clientes esperando que a tela já leu. Valor
- * sai um por moeda, com a moeda no nome da linha. Só o que as consultas devolvem.
+ * sai um por moeda, com a moeda no nome da linha. O arquivo passa pelas mesmas regras da tela: o que ela
+ * esconde ou marca como "não medido" também não sai aqui, e os avisos dela vão no fim.
  */
 export function memberSheetRows(args: {
   snapshot: MemberSnapshot;
@@ -31,13 +46,17 @@ export function memberSheetRows(args: {
   name: string;
   orgName: string;
   labels: ResolvedLabels;
+  /** Fuso da conta. */
+  timeZone: string;
+  /** O que a tela não conseguiu ler e por isso falta no arquivo. */
+  gaps?: readonly string[];
 }): CsvCell[][] {
-  const { snapshot, waiting, name, orgName, labels } = args;
+  const { snapshot, waiting, name, orgName, labels, timeZone, gaps = [] } = args;
   const { member, now } = snapshot;
   const median = sheetMedian(snapshot);
   const counts = new Map(member.byStage.map((s) => [s.stageId, s.count]));
   const manyBoards = new Set(snapshot.stages.map((s) => s.boardId)).size > 1;
-  const line = (bucket: ListBucket, value: number, mid: number | undefined): CsvCell[] => [
+  const line = (bucket: ListBucket, value: CsvCell, mid: number | undefined): CsvCell[] => [
     bucketTitle(bucket, labels),
     value,
     ...(median ? [mid ?? null] : []),
@@ -46,7 +65,7 @@ export function memberSheetRows(args: {
   return [
     [t`Conta`, orgName],
     [t`Pessoa`, name],
-    [t`Números de`, formatDateTime(now)],
+    [t`Números de`, formatDateTime(now, { timeZone })],
     [],
     [t`Indicador`, t`Agora`, ...(median ? [t`Mediana da equipe`] : [])],
     line("open", member.open, median?.open),
@@ -59,7 +78,7 @@ export function memberSheetRows(args: {
       : [bucketTitle("no_first_reply", labels), t`não medido`],
     line("stalled", member.stalled, median?.stalled),
     line("no_contact", member.noContact, median?.noContact),
-    line("tasks", member.overdueTasks, median?.overdueTasks),
+    line("tasks", member.overdueTasksTruncated ? overdueText(member) : member.overdueTasks, median?.overdueTasks),
     [],
     [t`Etapa`, t`Em atendimento`],
     ...snapshot.stages.map((s): CsvCell[] => [manyBoards ? `${s.boardName}: ${s.name}` : s.name, counts.get(s.stageId) ?? 0]),
@@ -70,33 +89,44 @@ export function memberSheetRows(args: {
           ...waiting.map((item): CsvCell[] => [item.contactName, item.title, minutesSince(item.since, now)]),
         ]
       : []),
+    ...noteRows([
+      ...(member.kind === "person" && snapshot.medianTruncated ? [t`Não foi possível comparar com a equipe agora.`] : []),
+      ...truncationNotes(snapshot.truncated, labels),
+      ...gaps,
+    ]),
   ];
 }
 
 /** Da foto de agora ou do período: as duas listas têm estes campos. */
 type LeadRow = Pick<LeadItem, "contactName" | "title" | "stageId" | "value" | "currency" | "assigneeName" | "since">;
-export function leadListRows(items: readonly LeadRow[], stageNames: ReadonlyMap<string, string>): CsvCell[][] {
+interface ListFileOptions {
+  /** Fuso da conta. */
+  timeZone: string;
+  /** Sem a equipe à vista o responsável é sempre a própria pessoa: a coluna sai. */
+  canSeeTeam: boolean;
+}
+export function leadListRows(items: readonly LeadRow[], stageNames: ReadonlyMap<string, string>, { timeZone, canSeeTeam }: ListFileOptions): CsvCell[][] {
   return [
-    [t`Contato`, t`Título`, t`Etapa`, t`Valor`, t`Moeda`, t`Responsável`, t`Desde`],
+    [t`Contato`, t`Título`, t`Etapa`, t`Valor`, t`Moeda`, ...(canSeeTeam ? [t`Responsável`] : []), t`Desde`],
     ...items.map((item): CsvCell[] => [
       item.contactName,
       item.title,
       stageNames.get(item.stageId) ?? null,
       item.value,
       item.currency,
-      item.assigneeName,
-      formatDateTime(item.since),
+      ...(canSeeTeam ? [item.assigneeName] : []),
+      formatDateTime(item.since, { timeZone }),
     ]),
   ];
 }
 
-export function taskListRows(items: readonly TaskItem[]): CsvCell[][] {
+export function taskListRows(items: readonly TaskItem[], { timeZone, canSeeTeam }: ListFileOptions): CsvCell[][] {
   return [
-    [t`Tarefa`, t`Prazo`, t`Responsável`, t`Título`, t`Contato`],
+    [t`Tarefa`, t`Prazo`, ...(canSeeTeam ? [t`Responsável`] : []), t`Título`, t`Contato`],
     ...items.map((item): CsvCell[] => [
       item.title,
-      formatDateTime(item.dueDate),
-      item.assigneeName,
+      formatDateTime(item.dueDate, { timeZone }),
+      ...(canSeeTeam ? [item.assigneeName] : []),
       item.leadTitle,
       item.contactName,
     ]),
@@ -107,37 +137,43 @@ export function taskListRows(items: readonly TaskItem[]): CsvCell[][] {
 export function memberPeriodRows({
   result,
   median,
+  medianTruncated = false,
   labels,
 }: {
   result: MemberPeriodResult;
   median: PeriodMedian | null;
+  medianTruncated?: boolean;
   labels: ResolvedLabels;
 }): CsvCell[][] {
-  const { current, previous, measuredSince } = result;
+  const { current, previous } = result;
   const { member, truncated, weeks, loss } = current;
-  const received = sourceState(measuredSince, "assignments", current, previous);
-  const counted = sourceState(measuredSince, "metrics", current, previous);
+  const { source: state, before, cohortBefore, wholeDays, beforeCut } = periodComparison(result);
+  const { assignments: received, metrics: counted } = state;
   const few = t`poucos casos`;
   const minutes = (ms: number | null): CsvCell => (ms === null ? few : Math.round(ms / 6000) / 10);
 
   type Read = (c: PeriodCounts) => CsvCell;
   const line = (source: "assignments" | "metrics", title: string, read: Read, team?: CsvCell): CsvCell[] => {
-    const state = source === "assignments" ? received : counted;
+    const old = before[source];
     return [
       title,
-      state.measured ? read(member) : t`não medido`,
-      ...(previous ? [state.comparable ? read(previous.member) : null] : []),
-      ...(median ? [state.measured ? (team ?? null) : null] : []),
+      state[source].measured ? read(member) : t`não medido`,
+      ...(previous ? [old && read(old)] : []),
+      ...(median ? [state[source].measured ? (team ?? null) : null] : []),
     ];
   };
-  const conversion = (c: PeriodCounts) => (c.cohort.total >= 20 ? `${conversionText(c.cohort)} (${cohortText(c.cohort)})` : cohortText(c.cohort));
-  const band = (key: PeriodCounts["reply"]["medianBucket"], count: number): CsvCell => (key === null || count < 5 ? few : bandText(key));
+  const conversion = (cohort: PeriodCounts["cohort"]) =>
+    conversionRatio(cohort) === null ? conversionText(cohort) : `${conversionText(cohort)} (${cohortText(cohort)})`;
+  const band = (reply: PeriodCounts["reply"]): CsvCell => {
+    const key = shownReplyBucket(reply);
+    return key === null ? few : bandText(key);
+  };
   const currencies = [...new Set([...member.wonValue, ...(previous?.member.wonValue ?? [])].map((v) => v.currency))];
   const notes = [
     ...new Set([received.since, counted.since].flatMap((day) => (day ? [measuredSinceText(day)] : []))),
     ...(current.approx.assignments || current.approx.metrics ? [approxDefinition()] : []),
-    ...(previous?.wholeDays && counted.comparable ? [t`O período anterior conta os dias inteiros; o atual, até agora.`] : []),
-    ...periodCutNotes(truncated),
+    ...(wholeDays ? [t`O período anterior conta os dias inteiros; o atual, até agora.`] : []),
+    ...memberPeriodNotes(truncated, { beforeCut, medianTruncated }),
   ];
 
   return [
@@ -149,16 +185,25 @@ export function memberPeriodRows({
       ...(median ? [t`Mediana da equipe`] : []),
     ],
     line("assignments", t`Até a primeira resposta, mediana (min)`, (c) => minutes(shownMedianMs(c.firstReply)), median && minutes(median.firstReplyMs)),
-    line("assignments", t`Até a primeira resposta, média (min)`, (c) => minutes(c.firstReply.meanMs)),
-    line("metrics", t`Resposta a mensagens, faixa da mediana`, (c) => band(c.reply.medianBucket, c.reply.count), median && (median.replyBucket ? bandText(median.replyBucket) : few)),
-    line("metrics", t`Resposta a mensagens, média (min)`, (c) => minutes(c.reply.meanMs)),
+    line("assignments", t`Até a primeira resposta, média (min)`, (c) => minutes(shownMeanMs(c.firstReply))),
+    line("metrics", t`Resposta a mensagens, faixa da mediana`, (c) => band(c.reply), median && (median.replyBucket ? bandText(median.replyBucket) : few)),
+    line("metrics", t`Resposta a mensagens, média (min)`, (c) => minutes(shownMeanMs(c.reply))),
     line("assignments", periodBucketTitle("received", labels), (c) => c.received, median?.received),
     line("assignments", periodBucketTitle("still_waiting", labels), (c) => c.stillWaiting),
     line("assignments", periodBucketTitle("no_reply_left", labels), (c) => c.noReplyLeft),
     line("assignments", periodBucketTitle("closed_no_reply", labels), (c) => c.closedNoReply),
-    line("assignments", t`Respondido por outra pessoa`, (c) => c.answeredByOther),
-    line("assignments", t`Respondido pelo aparelho`, (c) => c.answeredByDevice),
-    ...(truncated.cohort ? [] : [line("assignments", t`Conversão dos recebidos`, conversion)]),
+    line("assignments", answeredByOtherTitle(labels), (c) => c.answeredByOther),
+    line("assignments", answeredByDeviceTitle(labels), (c) => c.answeredByDevice),
+    ...(truncated.cohort
+      ? []
+      : [
+          [
+            t`Conversão`,
+            received.measured ? conversion(member.cohort) : t`não medido`,
+            ...(previous ? [cohortBefore && conversion(cohortBefore)] : []),
+            ...(median ? [null] : []),
+          ],
+        ]),
     line("metrics", t`Mensagens enviadas`, messagesTotal, median?.messages),
     line("metrics", t`Mensagens pelo HNBCRM`, (c) => c.messages.app),
     line("metrics", t`Mensagens pelo aparelho`, (c) => c.messages.device),
@@ -179,6 +224,6 @@ export function memberPeriodRows({
           ...(loss.noReason > 0 ? [[t`Sem motivo informado`, loss.noReason]] : []),
         ]
       : []),
-    ...(notes.length > 0 ? [[], ...notes.map((note) => [note])] : []),
+    ...noteRows(notes),
   ];
 }

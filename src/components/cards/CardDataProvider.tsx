@@ -134,6 +134,8 @@ export function useCardData(): CardData {
 export interface CardQueryResult<T> {
   /** Mantém o dado anterior enquanto só se atualiza; some quando os argumentos mudam. */
   data: T | undefined;
+  /** O `now` com que `data` foi lido: durante o Atualizar, o da página já é outro. */
+  readNow: number | undefined;
   status: "loading" | "ready" | "error";
   error: Error | null;
   /** Refaz esta leitura para todos os cartões que a usam. */
@@ -154,7 +156,7 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
   const key = args === "skip" ? null : queryKey(query, args);
   // Sem o `now`: a mesma leitura em outro instante.
   const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined });
-  const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; error: Error | null }>({
+  const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; readNow?: number; error: Error | null }>({
     identity: null,
     error: null,
   });
@@ -168,7 +170,7 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
     let active = true;
     read(key, (client) => client.query(ref, current)).then(
       (data) => {
-        if (active) setState({ identity, data: data as FunctionReturnType<Query>, error: null });
+        if (active) setState({ identity, data: data as FunctionReturnType<Query>, readNow: (current as { now?: number }).now, error: null });
       },
       (error: unknown) => {
         if (active) setState({ identity, error: error instanceof Error ? error : new Error(String(error)) });
@@ -204,5 +206,5 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
   const current = identity !== null && state.identity === identity;
   const error = current ? state.error : null;
   const data = current ? state.data : undefined;
-  return { data, error, retry, status: error ? "error" : data === undefined ? "loading" : "ready" };
+  return { data, readNow: current ? state.readNow : undefined, error, retry, status: error ? "error" : data === undefined ? "loading" : "ready" };
 }

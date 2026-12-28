@@ -63,6 +63,35 @@ export function loadVsMedian(open: number, median: number | null | undefined): L
 export const firstReplyMeasured = (snapshot: Partial<Pick<TeamSnapshot, "noFirstReplyMeasured">>): boolean =>
   snapshot.noFirstReplyMeasured !== false;
 
+/**
+ * O número da linha abre uma lista do mesmo tamanho? A equipe e a pessoa são lidas por caminhos e tetos diferentes:
+ * com a foto cortada, a lista da pessoa pode ter mais itens que a linha. As chaves sem pessoa usam a mesma leitura.
+ */
+export function rowMatchesList(row: Pick<SnapshotRow, "memberId">, bucket: ListBucket, truncated: TeamSnapshot["truncated"]): boolean {
+  if (!row.memberId) return true;
+  if (truncated.people) return false;
+  switch (bucket) {
+    case "waiting":
+    case "waiting_over_2h":
+      return !truncated.waiting;
+    case "waiting_old":
+      return !truncated.waitingOld;
+    // Mesmo teto por pessoa nos dois caminhos.
+    case "tasks":
+      return true;
+    default:
+      return !truncated.leads && !truncated.contacts;
+  }
+}
+
+/** Lista que o nome de uma linha sem pessoa abre: a primeira que tem o que mostrar. */
+export function firstFilledBucket(row: SnapshotRow, waitingMeasured: boolean): ListBucket {
+  if (row.open > 0) return "open";
+  if (waitingMeasured && row.waiting.count > 0) return "waiting";
+  if (waitingMeasured && row.waiting.olderThanWindow > 0) return "waiting_old";
+  return row.overdueTasks > 0 ? "tasks" : "open";
+}
+
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
 
@@ -123,6 +152,16 @@ export const isDocumentId = (id: string | null | undefined): id is string => !!i
 export function parseBucket(raw: string | null): ListBucket {
   return (LIST_BUCKETS as readonly string[]).includes(raw ?? "") ? (raw as ListBucket) : "open";
 }
+
+/** O que a foto já sabe e a lista precisa saber antes de o servidor responder; vai no estado da navegação. */
+export interface ListLinkState {
+  noFirstReplyMeasured: boolean;
+}
+export const listLinkState = (snapshot: Partial<Pick<TeamSnapshot, "noFirstReplyMeasured">>): ListLinkState => ({
+  noFirstReplyMeasured: firstReplyMeasured(snapshot),
+});
+export const saysFirstReplyUnmeasured = (state: unknown): boolean =>
+  typeof state === "object" && state !== null && (state as Partial<ListLinkState>).noFirstReplyMeasured === false;
 
 export const leadHref = (item: Pick<LeadItem, "leadId" | "conversationId">) =>
   item.conversationId

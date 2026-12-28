@@ -37,10 +37,14 @@ export interface MemberListViewProps {
   /** Contados no total, mas que quem lê não pode abrir (das páginas já lidas). */
   hidden: number;
   canSeeTeam: boolean;
+  /** Instante da lista mostrada. */
   now: number;
   rows: readonly ListRow[];
   status: "loading" | "ready" | "error";
-  notMeasured: boolean;
+  /** O que não foi medido, no lugar da lista; `null` = medido. */
+  notMeasured: { title: string; description: string } | null;
+  /** Frase do servidor quando ele recusou a lista: tentar de novo não adianta. */
+  refusal?: string | null;
   truncated: boolean;
   hasMore: boolean;
   morePhase: "idle" | "loading" | "error";
@@ -96,15 +100,17 @@ export function MemberListView(props: MemberListViewProps) {
         {status === "error" && (
           <div role="alert" className="py-5">
             <p className="mb-3 text-sm text-text-secondary">
-              <Trans>Não foi possível carregar a lista.</Trans>
+              {props.refusal ?? <Trans>Não foi possível carregar a lista.</Trans>}
             </p>
-            <Button variant="secondary" className="min-h-11" onClick={props.onRetry}>
-              <Trans>Tentar de novo</Trans>
-            </Button>
+            {!props.refusal && (
+              <Button variant="secondary" className="min-h-11" onClick={props.onRetry}>
+                <Trans>Tentar de novo</Trans>
+              </Button>
+            )}
           </div>
         )}
         {ready && notMeasured && (
-          <EmptyState size="sm" icon={ListChecks} title={t`Tempo de espera não medido`} description={t`Esta conta ainda não mede quem está esperando resposta.`} />
+          <EmptyState size="sm" icon={ListChecks} title={notMeasured.title} description={notMeasured.description} />
         )}
         {ready && !notMeasured && rows.length === 0 && hidden === 0 && (
           <EmptyState size="sm" icon={ListChecks} title={t`Nada nesta lista agora`} />
@@ -118,12 +124,12 @@ export function MemberListView(props: MemberListViewProps) {
         )}
       </div>
 
-      {ready && hidden > 0 && (
+      {ready && !notMeasured && hidden > 0 && (
         <p className="text-sm text-text-secondary tabular-nums">
           {props.canSeeTeam
             ? hidden === 1
-              ? t`e mais 1 que foi excluído`
-              : t`e mais ${hiddenText} que foram excluídos`
+              ? t`e mais 1 que já não existe na conta`
+              : t`e mais ${hiddenText} que já não existem na conta`
             : hidden === 1
               ? t`e mais 1 que não está na sua carteira`
               : t`e mais ${hiddenText} que não estão na sua carteira`}
