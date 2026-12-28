@@ -40,7 +40,7 @@ import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
 import { oneLine } from "./lib/pendingPreview";
-import { orgDateCheckLocale, reviewDatedText } from "./lib/copilotDateReview";
+import { orgDateCheckLocale, reviewDatedText, type DateReviewingTool } from "./lib/copilotDateReview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
@@ -1476,9 +1476,10 @@ async function runWriteTool(
   const { organizationId, member, memberScope } = scope;
 
   // Texto lido em outros dias: confere as datas antes de gravar (`lib/copilotDateReview.ts`).
-  const reviewDates = async (text: string) => {
+  const reviewDates = async (tool: DateReviewingTool, text: string) => {
     const org = await ctx.db.get(organizationId);
     return await reviewDatedText(ctx, {
+      tool,
       text,
       timezone: org?.settings.timezone ?? "",
       locale: await orgDateCheckLocale(ctx, organizationId),
@@ -1531,6 +1532,12 @@ async function runWriteTool(
     if (!(await canSeeLeadDoc(ctx, memberScope, lead))) return null;
     return lead;
   };
+
+  // Escrita direta não tem cartão: o aviso de data volta no resultado, para o modelo contar à pessoa.
+  const dateNotice = (warnings: string[]) =>
+    warnings.length
+      ? { avisosDeData: warnings, message: "Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData." }
+      : {};
 
   switch (name) {
     case "createLead": {
@@ -1832,7 +1839,7 @@ async function runWriteTool(
         typeof toolArgs.dueInHours === "number" && toolArgs.dueInHours > 0
           ? Math.min(toolArgs.dueInHours, 24 * 90)
           : undefined;
-      const review = await reviewDates(title.slice(0, 160));
+      const review = await reviewDates("createTask", title.slice(0, 160));
       if (review.bounce) return review.bounce;
       const taskId = await ctx.db.insert("tasks", {
         organizationId,
@@ -1861,8 +1868,9 @@ async function runWriteTool(
         });
       }
       // D22: no modo automático do Telegram, guarda o passo para o Desfazer.
-      await recordAutoStep(ctx, scope, "create_task", taskId, {}, { status: "pending" });
-      return { status: "criada", taskId, ...(review.warnings.length ? { avisosDeData: review.warnings } : {}) };
+      const noted = review.warnings.length ? { dateWarnings: review.warnings } : {};
+      await recordAutoStep(ctx, scope, "create_task", taskId, noted, { status: "pending" });
+      return { status: "criada", taskId, ...dateNotice(review.warnings) };
     }
 
     case "createBoard": {
@@ -1979,7 +1987,7 @@ async function runWriteTool(
         )
         .first();
       if (existing) return { error: `Resposta rápida "/${shortcut}" já existe` };
-      const review = await reviewDates(content);
+      const review = await reviewDates("createQuickReply", content);
       if (review.bounce) return review.bounce;
       const quickReplyId = await ctx.db.insert("quickReplies", {
         organizationId,
@@ -1989,7 +1997,7 @@ async function runWriteTool(
         createdAt: now,
         updatedAt: now,
       });
-      return { status: "criada", quickReplyId, ...(review.warnings.length ? { avisosDeData: review.warnings } : {}) };
+      return { status: "criada", quickReplyId, ...dateNotice(review.warnings) };
     }
 
     case "createCampaignDraft": {

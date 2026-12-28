@@ -651,14 +651,21 @@ export async function runConfigCopilotWriteTool(
   let dateSection = "";
   const newText =
     pruned.profilePatch?.knowledge !== undefined
-      ? { text: String(args.text), replaced: args.mode === "replace" ? String(beforeFinal.knowledge) : undefined }
+      ? {
+          tool: "updateAttendantKnowledge" as const,
+          text: String(args.text),
+          replaced: args.mode === "replace" ? String(beforeFinal.knowledge) : undefined,
+        }
       : pruned.profilePatch?.systemPrompt !== undefined
-        ? { text: pruned.profilePatch.systemPrompt, replaced: String(beforeFinal.systemPrompt) }
+        ? {
+            tool: "updateAttendantPersona" as const,
+            text: pruned.profilePatch.systemPrompt,
+            replaced: String(beforeFinal.systemPrompt),
+          }
         : null;
   if (newText) {
     const review = await reviewDatedText(ctx, {
-      text: newText.text,
-      replaced: newText.replaced,
+      ...newText,
       timezone: safeTimezone(org.settings.timezone),
       locale: dateCheckLocale(pruned.profilePatch?.language ?? profile?.language),
       now,

@@ -908,7 +908,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "tasks", level: "edit_own" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "taskId", "instruction", "avisosDeData"],
+    resultFields: ["status", "taskId", "instruction", "avisosDeData", "message"],
   },
   {
     name: "createBoard",
@@ -969,7 +969,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "quickReplyId", "instruction", "avisosDeData"],
+    resultFields: ["status", "quickReplyId", "instruction", "avisosDeData", "message"],
   },
   {
     name: "deleteLead",

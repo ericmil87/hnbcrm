@@ -11,7 +11,13 @@
  */
 import type { Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { buildDateReviewMessage, checkDatedText, type DateCheckLocale } from "./datedTextCheck";
+import {
+  buildDateReviewMessage,
+  checkDatedText,
+  type DateCheckLocale,
+  type DateFinding,
+  type DatedTextCheck,
+} from "./datedTextCheck";
 import { oneLine } from "./pendingPreview";
 import { wrapUntrusted } from "./promptEnvelope";
 
@@ -23,8 +29,13 @@ export type DateReviewingTool = (typeof REVIEWING_TOOLS)[number];
 
 /** Linhas por seção do cartão; o resto vira uma contagem. */
 const MAX_ITEMS = 20;
-/** Cobre o maior turno possível (teto de ferramentas do loop). */
+/**
+ * Mensagens mais recentes do turno em que se procura a devolução. O turno não tem teto rígido de mensagens (o limite
+ * de ferramentas do loop é checado entre rodadas, e uma rodada pode passar dele): por isso a leitura é das ÚLTIMAS.
+ */
 const TURN_MESSAGES = 100;
+/** Fim de linha ou de frase. Ponto de abreviação ("sáb. 02/01", "av. ") não conta. */
+const UNIT_BREAK = /\n+|(?<=[.!?;])(?<!(?<!\p{L})(?:seg|ter|qua|qui|sex|s[áa]b|dom|av|r|dra?|sra?|ex|obs)\.)[^\S\n]+/iu;
 
 export function dateCheckLocale(language: string | null | undefined): DateCheckLocale {
   const l = language?.trim().toLowerCase() ?? "";
@@ -52,6 +63,7 @@ async function bouncedThisTurn(ctx: MutationCtx, threadId: Id<"copilotThreads">,
   const messages = await ctx.db
     .query("copilotMessages")
     .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId).gte("createdAt", turnStartedAt))
+    .order("desc")
     .take(TURN_MESSAGES);
   // Cabeçalho exato do envelope e `status` no topo do JSON: texto do CRM dentro de outro resultado não imita.
   const headers = REVIEWING_TOOLS.map((tool) => wrapUntrusted(`resultado de ${tool}`, "").split("\n").slice(0, 2).join("\n") + "\n");
@@ -75,6 +87,37 @@ function capped(items: string[]): string[] {
   return [...items.slice(0, MAX_ITEMS), `(e mais ${items.length - MAX_ITEMS})`];
 }
 
+/**
+ * Troca total: os achados de `found` (o texto novo inteiro) que o texto já gravado não tinha. A conferência junta os
+ * repetidos por chave, e a chave de palavra relativa é genérica ("hoje"): por isso a conta é frase a frase. Cada
+ * ocorrência antiga desconta UMA igual, da mesma gravidade (um `avisar` antigo nunca esconde um `devolver` novo).
+ */
+function newFindings(found: DateFinding[], text: string, replaced: string, check: (t: string) => DatedTextCheck): DateFinding[] {
+  const sign = (f: DateFinding) => `${f.severity}|${f.key}`;
+  const bySentence = (t: string) => t.split(UNIT_BREAK).flatMap((unit) => check(unit).findings);
+
+  const budget = new Map<string, number>();
+  for (const f of bySentence(replaced)) budget.set(sign(f), (budget.get(sign(f)) ?? 0) + 1);
+  const sentences = bySentence(text);
+  const extra = sentences.filter((f) => {
+    const left = budget.get(sign(f)) ?? 0;
+    if (left > 0) budget.set(sign(f), left - 1);
+    // Frase isolada perde contexto (o ano dito em outro ponto): só vale o que o texto inteiro também acusa.
+    return left === 0 && found.some((whole) => whole.key === f.key);
+  });
+
+  // O que só aparece com o contexto (item de lista sob um título) não está em nenhuma frase isolada.
+  const seen = new Set(sentences.map(sign));
+  const before = new Set(check(replaced).findings.map(sign));
+  const contextual = found.filter((f) => !seen.has(sign(f)) && !before.has(sign(f)));
+
+  const byKey = new Map<string, DateFinding>();
+  for (const f of [...extra, ...contextual]) {
+    if (!byKey.has(f.key) || f.severity === "devolver") byKey.set(f.key, f);
+  }
+  return [...byKey.values()];
+}
+
 export type DateReview =
   /** Não gravar: devolver este resultado ao modelo. */
   | { bounce: { status: typeof DATE_REVIEW_STATUS; instruction: string } }
@@ -84,6 +127,8 @@ export type DateReview =
 export async function reviewDatedText(
   ctx: MutationCtx,
   opts: {
+    /** Ferramenta que chama: obrigatória para o tsc cobrar que ferramenta nova entre em `REVIEWING_TOOLS`. */
+    tool: DateReviewingTool;
     /** O texto novo. */
     text: string;
     /** Texto já gravado que o novo substitui: o que já estava nele não é cobrado de novo. */
@@ -97,9 +142,8 @@ export async function reviewDatedText(
 ): Promise<DateReview> {
   const { timezone, locale, now, threadId, turnStartedAt } = opts;
   const check = (text: string) => checkDatedText(text, { now, timezone, locale });
-  const known = new Set(opts.replaced ? check(opts.replaced).findings.map((f) => f.key) : []);
   const { findings, lines } = check(opts.text);
-  const fresh = findings.filter((f) => !known.has(f.key));
+  const fresh = opts.replaced ? newFindings(findings, opts.text, opts.replaced, check) : findings;
 
   const instruction = buildDateReviewMessage(fresh);
   if (instruction && threadId && turnStartedAt !== undefined && !(await bouncedThisTurn(ctx, threadId, turnStartedAt))) {

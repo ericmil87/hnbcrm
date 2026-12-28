@@ -6,7 +6,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### O Copiloto confere as datas
 
-- **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema e corrige antes de propor, no máximo uma vez por pedido. Se o erro continuar, o cartão sai com o aviso e você decide.
+- **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema e corrige antes de gravar, no máximo uma vez por pedido. Se o erro continuar: no conhecimento e na persona, o cartão sai com o aviso e você decide; resposta rápida e tarefa são gravadas direto e o Copiloto avisa (no modo automático do Telegram, o aviso da tarefa aparece no cartão "Resolvi sozinha").
 - **Cartão mostra cada data.** Nas mudanças de conhecimento e persona, o cartão lista as datas do texto com o dia da semana e a distância ("31/12/2026 · quinta-feira · daqui a 4 dias").
 - **O Copiloto recebe os próximos dias com o ano**, o que evita data gravada com o ano errado na virada do ano.
 

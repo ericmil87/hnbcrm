@@ -1131,7 +1131,11 @@ async function assistantAutoTurnLocked(ctx: ActionCtx, args: AssistantTurnArgs):
     `🤖 Resolvi sozinha · <b>${escapeHtml(event.leadLabel)}</b> · ${time}`,
     contextHtml,
     "Fiz:",
-    ...steps.map((st) => `• ${escapeHtml(STEP_LABELS[st.kind] ?? st.kind)}`),
+    // Aviso de data do passo (`createTask`): aqui ninguém garante que o texto do modelo o conte.
+    ...steps.flatMap((st) => [
+      `• ${escapeHtml(STEP_LABELS[st.kind] ?? st.kind)}`,
+      ...((st.before as { dateWarnings?: string[] } | undefined)?.dateWarnings ?? []).map((w) => `⚠️ ${escapeHtml(w)}`),
+    ]),
   ]
     .filter(Boolean)
     .join("\n");
