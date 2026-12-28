@@ -1,4 +1,5 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { useState } from "react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { makeFunctionReference } from "convex/server";
 import { renderWithRouter } from "@/test/render";
@@ -145,6 +146,36 @@ describe("CardGrid", () => {
     silence.mockRestore();
   });
 
+  it("trocar o filtro ou a pessoa tira o cartão do erro", () => {
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    const Picky = ({ filters, memberId }: CardProps) => {
+      if (!filters.boardId && !memberId) throw new Error("boom");
+      return <p>ok {filters.boardId ?? memberId}</p>;
+    };
+    function Page() {
+      const [filters, setFilters] = useState<CardProps["filters"]>({});
+      const [memberId, setMemberId] = useState<Id<"teamMembers">>();
+      return (
+        <>
+          <button onClick={() => setFilters({ boardId: "funil" as Id<"boards"> })}>filtrar</button>
+          <button onClick={() => setMemberId("pessoa" as Id<"teamMembers">)}>pessoa</button>
+          <button onClick={() => setFilters({})}>limpar</button>
+          <CardGrid {...page} filters={filters} memberId={memberId} components={{ sales: Picky }} items={[{ widgetId: "sales", size: "P" }]} />
+        </>
+      );
+    }
+    renderWithRouter(<Page />);
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "filtrar" }));
+    expect(screen.getByText("ok funil")).toBeInTheDocument();
+    // Volta a falhar e a troca de pessoa também tira do erro.
+    fireEvent.click(screen.getByRole("button", { name: "limpar" }));
+    expect(screen.getByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "pessoa" }));
+    expect(screen.getByText("ok pessoa")).toBeInTheDocument();
+    silence.mockRestore();
+  });
+
   it("2 colunas no celular; o M sozinho na última linha ocupa a linha", () => {
     expect(loneMediumIndex(["G", "P", "P", "M", "M"])).toBe(4);
     expect(loneMediumIndex(["P", "P", "M"])).toBeNull();
@@ -213,6 +244,20 @@ describe("leitura compartilhada", () => {
     expect(await screen.findByText("a: ready 3")).toBeInTheDocument();
     expect(await screen.findByText("b: ready 3")).toBeInTheDocument();
     expect(query).toHaveBeenCalledTimes(2);
+  });
+
+  it("resposta atrasada de antes do Atualizar não carimba a hora", async () => {
+    const answers: Array<(value: number) => void> = [];
+    const query = vi.fn(() => new Promise<number>((resolve) => answers.push(resolve)));
+    setup(query);
+    fireEvent.click(screen.getByRole("button", { name: "sem leitura" }));
+    expect(query).toHaveBeenCalledTimes(2);
+    await act(async () => answers[0](1));
+    expect(screen.getByRole("button", { name: "sem leitura" })).toBeInTheDocument();
+    expect(screen.getByText("a: loading")).toBeInTheDocument();
+    await act(async () => answers[1](2));
+    expect(screen.getByRole("button", { name: "atualizar" })).toBeInTheDocument();
+    expect(screen.getByText("a: ready 2")).toBeInTheDocument();
   });
 
   it("relê ao voltar para a aba só depois de 15 min", async () => {

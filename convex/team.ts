@@ -24,12 +24,18 @@
  *  - ficha: abertos atribuídos 1.001 (2,0) + abertos dos números dela 1.001, mais 1 por número além do primeiro
  *    (2,0; o mesmo lead nas duas leituras conta duas vezes) + contatos 1.000 (1,0) + esperas 502 (1,0) + leads
  *    delas 500 (1,0) + membros e números (0,6) + tarefas 102 (0,1) + etapas e funis (0,1) = ~4.500 docs, ~7,8 MiB;
+ *    A mediana da ficha (`loadMedianInput`) relê a CONTA: abertos + tarefas de todos 502 (0,5) + contatos 301 a 1.301
+ *    (0,3 a 1,3) + etapas e funis, reaproveitando membros, números e esperas. Cabe na mesma metade porque o teto de
+ *    leads é o que a ficha deixou: ficha leve, até 2.500 (~7,8 MiB ao todo, ~4.500 docs); ficha pesada, menos. Não coube:
+ *    `median: null` com `medianTruncated: true`;
  *  - lista de leads: a carga da ficha (ou a da equipe, para "all", "none", "shared" e "ai") sem as tarefas e,
  *    nos baldes de lead, sem as esperas, mais até 200 contatos. Cada página refaz a carga: por isso são 200;
  *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
  * TAMANHO DO LEAD: o Convex interrompe a consulta com ERRO acima de 16 MiB, não corta. Com 2.500 leads isso
  * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
- * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso.
+ * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso. Vale também para a FICHA, que lê a conta para a
+ * mediana: o teto de leads dela supõe 2 KiB por lead, então a partir de ~5 KiB a ficha falha em vez de cortar.
+ * Fora da conta de `reads` da ficha: a carteira do leitor restrito (`loadMemberScope`: a conta e os números dela).
  * Todo corte aparece em `truncated`.
  *
  * NÚMEROS QUE ABREM LISTA (total da lista = número), por linha, na ficha e, com `memberKey: "all"`, em `totals`:
@@ -44,9 +50,10 @@
 import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
-import { requireAuth } from "./lib/auth";
+import { isMembershipRevoked, requireAuth } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { contactDisplayName } from "./lib/campaignAudience";
+import { assignmentLedgerEnabled } from "./lib/leadAssign";
 import { canSeeContactDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
 import { metricsRollupEnabled } from "./lib/metricsRollup";
@@ -54,17 +61,21 @@ import { safeMetricsTimezone } from "./lib/metricsRead";
 import { assertReportsModule, reportsV2Enabled } from "./lib/reportsAccess";
 import { assertCanSeeMember, teamReportAccess, MEMBER_REPORT_FORBIDDEN, type TeamReportAccess } from "./lib/teamCredit";
 import {
+  MIN_PEOPLE_FOR_MEDIAN,
+  MIN_PEOPLE_FOR_SELF_MEDIAN,
   SNAPSHOT_NOW_INVALID,
   SPECIAL_KEYS,
   bucketEntries,
   buildMemberRow,
   buildTeamSnapshot,
   classifyTeam,
+  coarseSnapshotMedian,
   isValidSnapshotNow,
   overdueEntries,
   pageOfEntries,
   type SnapshotBoard,
   type SnapshotCounts,
+  type SnapshotMedian,
   type SnapshotRow,
   type SnapshotStage,
 } from "./lib/teamSnapshot";
@@ -92,7 +103,7 @@ import {
   toPrevious,
   toTeamPeriod,
 } from "./lib/teamPeriodReturns";
-import { loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
+import { loadMedianInput, loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
 
 export const TEAM_DISABLED = "Os relatórios da equipe ainda não estão ligados nesta conta.";
 export const TEAM_FORBIDDEN = "Só a gestão pode ver a equipe.";
@@ -170,6 +181,8 @@ const medianValidator = v.object({
   overdueTasks: v.number(),
 });
 
+const memberMedianValidator = medianValidator.omit("people").extend({ people: v.optional(v.number()) });
+
 /** Exportados para o teste de paridade: o `convex-test` não valida `returns` e o runtime recusa campo a mais. */
 export const teamSnapshotReturns = v.object({
   access: accessValidator,
@@ -186,6 +199,8 @@ export const teamSnapshotReturns = v.object({
     overdueTasks: v.number(),
   }),
   median: v.union(medianValidator, v.null()),
+  /** `false` = o registro de atribuição está desligado para a conta: `noFirstReply` é "não medido", não 0. */
+  noFirstReplyMeasured: v.optional(v.boolean()),
   stages: v.array(stageValidator),
   truncated: truncatedValidator,
 });
@@ -195,6 +210,13 @@ export const memberSnapshotReturns = v.object({
   isSelf: v.boolean(),
   member: rowValidator,
   waitingMeasured: v.boolean(),
+  /** Como em `getTeamSnapshot`. */
+  noFirstReplyMeasured: v.optional(v.boolean()),
+  /** A de `getTeamSnapshot`. `null` = poucas pessoas (menos de 5 para `self`, de 3 para a gestão) ou
+   * `medianTruncated`. Para `self`: inteiros e sem `people`. */
+  median: v.optional(v.union(memberMedianValidator, v.null())),
+  /** A conta não coube na leitura: mostre "não calculado", não "poucas pessoas". */
+  medianTruncated: v.optional(v.boolean()),
   stages: v.array(stageValidator),
   truncated: truncatedValidator,
 });
@@ -269,6 +291,10 @@ function toTruncated(t: SnapshotTruncated): Infer<typeof truncatedValidator> {
   return { leads: t.leads, contacts: t.contacts, people: t.people, waiting: t.waiting, waitingOld: t.waitingOld, tasks: t.tasks };
 }
 
+const toSnapshotMedian = (m: SnapshotMedian): Infer<typeof medianValidator> => ({
+  people: m.people, open: m.open, stalled: m.stalled, noContact: m.noContact, noFirstReply: m.noFirstReply, waiting: m.waiting, overdueTasks: m.overdueTasks,
+});
+
 /** Só as etapas que aparecem em `byStage`, na ordem do funil. */
 function describeStages(
   counts: SnapshotCounts,
@@ -309,6 +335,8 @@ async function enterTeam(
   return { me, access };
 }
 
+const minPeopleForMedian = (access: TeamReportAccess) => (access === "team" ? MIN_PEOPLE_FOR_MEDIAN : MIN_PEOPLE_FOR_SELF_MEDIAN);
+
 /** O alvo da ficha: a permissão vem antes da leitura, e a conta do alvo é conferida. Quem saiu da equipe tem ficha. */
 async function loadTarget(
   ctx: QueryCtx,
@@ -348,15 +376,8 @@ export const getTeamSnapshot = query({
         stalled: snapshot.needsYou.stalled,
         overdueTasks: snapshot.needsYou.overdueTasks,
       },
-      median: snapshot.median && {
-        people: snapshot.median.people,
-        open: snapshot.median.open,
-        stalled: snapshot.median.stalled,
-        noContact: snapshot.median.noContact,
-        noFirstReply: snapshot.median.noFirstReply,
-        waiting: snapshot.median.waiting,
-        overdueTasks: snapshot.median.overdueTasks,
-      },
+      median: snapshot.median && toSnapshotMedian(snapshot.median),
+      noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
       stages: describeStages(snapshot.totals, input),
       truncated: toTruncated(truncated),
     };
@@ -371,19 +392,24 @@ export const getMemberSnapshot = query({
     const member = await loadTarget(ctx, viewer, args.memberId);
     const scope = await loadMemberScope(ctx, viewer.me);
 
-    const { input, truncated } = await loadMemberInput(ctx, {
-      organizationId: args.organizationId,
-      member,
-      now: args.now,
-      scope,
-    });
+    const loaded = await loadMemberInput(ctx, { organizationId: args.organizationId, member, now: args.now, scope });
+    const { input, truncated } = loaded;
     const row = buildMemberRow(classifyTeam(input), member._id, input.members);
+    // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
+    const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
+    const minPeople = minPeopleForMedian(viewer.access);
+    const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded);
+    const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
+    const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
     return {
       access: viewer.access,
       now: args.now,
       isSelf: member._id === viewer.me._id,
       member: toRow(row),
       waitingMeasured: metricsRollupEnabled(args.organizationId),
+      noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
+      median: median && (viewer.access === "team" ? toSnapshotMedian(median) : coarseSnapshotMedian(median)),
+      medianTruncated: accountInput === null,
       stages: describeStages(row, input),
       truncated: toTruncated(truncated),
     };
@@ -613,21 +639,22 @@ export const getMemberPeriod = query({
 
 /**
  * A mediana da equipe, para a pessoa se comparar. Só o valor do meio: nunca lista, posição, nome nem quantas pessoas
- * são. Não lê nenhum lead (só o registro de atribuição e o rollup). Com 3 pessoas o valor do meio É o de alguém: por
- * isso a janela mínima de `MIN_COMPARISON_DAYS` dias (abaixo dela, `enough: false` sem ler) e os números arredondados.
+ * são. Não lê nenhum lead (só o registro de atribuição e o rollup). O valor do meio pode ser o de alguém: por
+ * isso, para `self`, o mínimo de `MIN_PEOPLE_FOR_SELF_MEDIAN` pessoas; e, para todos, a janela mínima de
+ * `MIN_COMPARISON_DAYS` dias (abaixo dela, `enough: false` sem ler) e os números arredondados.
  */
 export const getMyComparison = query({
   args: PERIOD_ARGS,
   returns: myComparisonReturns,
   handler: async (ctx, args) => {
-    const { me } = await enterTeam(ctx, args);
+    const { me, access } = await enterTeam(ctx, args);
     if (me.type !== "human") throw new ConvexError(TEAM_FORBIDDEN);
     const { organizationId } = args;
     const { range } = await enterPeriod(ctx, args);
     if (range.days < MIN_COMPARISON_DAYS) return { enough: false, median: null, truncated: false };
     const people = await loadPeriodPeople(ctx, organizationId);
     const { input, truncated } = await loadPeriodRows(ctx, { organizationId, range, people });
-    const median = periodMedian(buildPeriodRows(classifyPeriod(input)));
+    const median = periodMedian(buildPeriodRows(classifyPeriod(input)), minPeopleForMedian(access));
     return {
       enough: median !== null,
       median: median && toMedian(coarseMedian(median)),

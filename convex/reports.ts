@@ -12,8 +12,9 @@
  *    `opsTeam:internalMeasureLeadSize` (`scope: "all"`) e baixe `SPLIT_LEADS_CAP`;
  *  - divisão por `metricsDaily`: até 3.001 linhas (~1 MiB);
  *  - desfecho: 2.001 leads (3,9 MiB); com `compare`, 2 × 1.501 (5,9 MiB).
- * Corte: ficam os leads mais recentes do período e `truncated` avisa. Importados e arquivados sem fechamento ficam fora
- * das contas DEPOIS da leitura, então gastam o teto.
+ * Corte: ficam os leads mais recentes do período e `truncated` avisa. Nas medidas de leads CRIADOS os importados nem são
+ * lidos. Nas de leads FECHADOS (vendas, valor, perdidos) o importado direto numa etapa final sai DEPOIS da leitura e
+ * gasta o teto, como o arquivado sem fechamento em todas.
  */
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
@@ -91,11 +92,12 @@ async function assertBoard(ctx: QueryCtx, organizationId: Id<"organizations">, b
   if (boardId && (await ctx.db.get(boardId))?.organizationId !== organizationId) throw new ConvexError("Funil não encontrado.");
 }
 
+/** Criados no período, sem os importados (nem lidos: uma importação grande não gasta o teto). */
 async function loadCreated(ctx: QueryCtx, organizationId: Id<"organizations">, { start, end }: { start: number; end: number }, cap: number) {
   const rows = await ctx.db
     .query("leads")
-    .withIndex("by_organization_and_created", (q) =>
-      q.eq("organizationId", organizationId).gte("createdAt", start).lt("createdAt", end),
+    .withIndex("by_organization_and_imported_and_created", (q) =>
+      q.eq("organizationId", organizationId).eq("importedAt", undefined).gte("createdAt", start).lt("createdAt", end),
     )
     .order("desc")
     .take(cap + 1);

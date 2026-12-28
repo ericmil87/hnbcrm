@@ -22,8 +22,8 @@ describe("niceTicks", () => {
 });
 
 describe("régua de espera", () => {
-  it("o limite pertence à faixa de baixo", () => {
-    expect([waitBand(5), waitBand(6), waitBand(30), waitBand(120), waitBand(121)]).toEqual([0, 1, 1, 2, 3]);
+  it("o limite exato já é da faixa de cima, como no servidor", () => {
+    expect([4.999, 5, 29.999, 30, 119.999, 120].map(waitBand)).toEqual([0, 1, 1, 2, 2, 3]);
   });
 
   it("posição cresce com o tempo e fica dentro da largura", () => {
@@ -46,7 +46,7 @@ describe("régua de espera", () => {
           expect(dots[i].position - dots[i - 1].position).toBeGreaterThanOrEqual(gap - 1e-9);
         }
         for (const d of dots) {
-          expect(d.position).toBeGreaterThanOrEqual(band * 25);
+          expect(d.position).toBeGreaterThanOrEqual(band * 25 - 1e-9);
           expect(d.position).toBeLessThanOrEqual((band + 1) * 25);
           expect(d.position).toBeLessThanOrEqual(100);
         }
@@ -60,8 +60,8 @@ describe("régua de espera", () => {
     expect(pills).toEqual([{ position: 87.5, count: 9, late: true }]);
   });
 
-  it("marca atrasado só acima de 2 h", () => {
-    expect(layoutWaits([120, 121]).dots.map((d) => d.late)).toEqual([false, true]);
+  it("marca atrasado a partir de 2 h", () => {
+    expect(layoutWaits([119.999, 120]).dots.map((d) => d.late)).toEqual([false, true]);
   });
 });
 

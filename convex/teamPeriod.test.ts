@@ -305,6 +305,35 @@ describe("contas do período", () => {
     expect((await list(t, ana, org, davi.memberId, "closed_no_reply")).items.map((i) => i.leadId)).toEqual([leadId]);
   });
 
+  test("linha do backfill: recebida, com aviso de aproximado, e sem nada que dependa da resposta", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const past = { via: "backfill" as const, approx: true };
+    await receive(t, org, davi, past);
+    await receive(t, org, davi, { ...past, endedAt: NOW - DAY, endReason: "reassigned" });
+    await receive(t, org, davi, { ...past, endedAt: NOW - DAY, endReason: "lead_closed", lead: closed("won") });
+    // Mesmo com resposta gravada, fica fora dos tempos; o aceite do repasse foi datado e não é "por conta própria".
+    const handoffLead = await addLead(t, org);
+    const handoffId = await t.run((ctx) =>
+      ctx.db.insert("handoffs", { organizationId: org.organizationId, leadId: handoffLead, fromMemberId: davi.memberId, reason: "x", suggestedActions: [], status: "accepted", createdAt: 0 }),
+    );
+    await receive(t, org, davi, { ...past, ...repliedBy(davi, MIN), handoffId, assignedBy: davi.memberId, requestedAt: NOW - 2 * DAY - 5 * MIN });
+    await receive(t, org, davi, { ...past, assignedBy: davi.memberId });
+    // Fora: sem crédito e a da op em massa de repasses.
+    await receive(t, org, davi, { ...past, creditFallback: "admin" });
+    await receive(t, org, davi, { via: "handoff_reply", approx: true });
+    const { current } = await team(t, ana, org);
+    expect(current.approx.assignments).toBe(true);
+    const row = rowOf(current, davi.memberId);
+    expect(row).toMatchObject({
+      received: 5, noReplyLeft: 0, closedNoReply: 0, stillWaiting: 0, selfStarted: 1, firstReply: { count: 0 }, requestToReply: { count: 0 },
+      requestToAccept: { count: 1, medianMs: 5 * MIN }, cohort: { total: 5, won: 1, open: 4 },
+    });
+    for (const bucket of PERIOD_BUCKETS) expect((await list(t, ana, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
+  });
+
   test("arquivado sem fechamento sai da coorte e da espera; fechado e arquivado conta; nascido arquivado não", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
@@ -318,6 +347,33 @@ describe("contas do período", () => {
     expect(row).toMatchObject({ received: 4, stillWaiting: 0, lostListed: 0, wonListed: 1, cohort: { total: 2, won: 1, lost: 0, open: 1 } });
     expect((await ficha(t, davi, org, davi)).current.member).toEqual(row);
     for (const bucket of PERIOD_BUCKETS) expect((await list(t, davi, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
+  });
+
+  test("lead arquivado antes do período e atribuído dentro dele não é recebido: linha = ficha = lista", async () => {
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    vi.useFakeTimers({ now: NOW - DAY });
+    try {
+      const t = convexTest(schema, modules);
+      const org = await seedOrg(t);
+      const ana = await addMember(t, org, "Ana", "admin");
+      const davi = await addMember(t, org, "Davi", "agent");
+      const archived = await addLead(t, org, { createdAt: NOW - 60 * DAY, archivedAt: NOW - 40 * DAY });
+      const open = await addLead(t, org, { createdAt: NOW - 60 * DAY });
+      for (const leadId of [archived, open]) await as(t, ana).mutation(api.leads.assignLead, { leadId, assignedTo: davi.memberId });
+      await t.finishAllScheduledFunctions(vi.runAllTimers);
+      const row = rowOf((await team(t, ana, org)).current, davi.memberId);
+      expect(row).toMatchObject({ received: 1, stillWaiting: 1, cohort: { total: 1, open: 1 } });
+      expect((await ficha(t, ana, org, davi)).current.member).toEqual(row);
+      for (const from of ["team", undefined] as const) {
+        for (const bucket of PERIOD_BUCKETS) {
+          const page = await list(t, ana, org, davi.memberId, bucket, LAST30, null, from);
+          expect(page.total, `${from}/${bucket}`).toBe(CARD[bucket](row));
+          expect(page.items.map((i) => i.leadId)).not.toContain(archived);
+        }
+      }
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   test("lead importado direto em etapa final não é fechamento do período", async () => {
@@ -415,7 +471,7 @@ describe("mediana da equipe", () => {
     return out;
   }
 
-  test("com 2 pessoas some; com 3 aparece, sem nomes nem quantidade", async () => {
+  test("gestor vê com 3 pessoas; a própria pessoa, só com 5; sem nomes nem quantidade", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
     const [um] = await people(t, org, [5, 7]);
@@ -430,21 +486,30 @@ describe("mediana da equipe", () => {
 
     await people(t, org, [9]);
     const median = { received: 7, messages: 70, won: 7, firstReplyMs: 7 * MIN, replyBucket: "lt5m" };
-    expect(await mine(t, um, org)).toEqual({ enough: true, median, truncated: false });
+    const none = { enough: false, median: null, truncated: false };
     expect((await team(t, chefe, org)).current.median).toEqual(median);
+    expect(await mine(t, chefe, org)).toEqual({ enough: true, median, truncated: false });
+    expect(await mine(t, um, org)).toEqual(none);
+    await people(t, org, [7]);
+    expect((await mine(t, chefe, org)).enough).toBe(true);
+    expect(await mine(t, um, org)).toEqual(none);
+    await people(t, org, [7]);
+    expect(await mine(t, um, org)).toEqual({ enough: true, median, truncated: false });
   });
 
-  test("tempo só entra com 5 casos por pessoa e 3 pessoas que o tenham", async () => {
+  test("tempo só entra com 5 casos por pessoa e o mínimo de pessoas que o tenham", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
-    const [um] = await people(t, org, [5, 6, 4]);
+    const [um] = await people(t, org, [5, 6, 4, 5, 7]);
     expect((await mine(t, um, org)).median).toMatchObject({ received: 5, firstReplyMs: null, replyBucket: "lt5m" });
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    expect((await mine(t, chefe, org)).median).toMatchObject({ firstReplyMs: 6 * MIN });
   });
 
   test("menos de 7 dias: sem comparação", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
-    const [um] = await people(t, org, [5, 6, 7]);
+    const [um] = await people(t, org, [5, 6, 7, 5, 7]);
     expect((await mine(t, um, org, LAST7)).enough).toBe(true);
     expect(await mine(t, um, org, { ...LAST7, fromDay: "2026-12-10" })).toEqual({ enough: false, median: null, truncated: false });
   });
@@ -467,7 +532,7 @@ describe("mediana da equipe", () => {
   test("não lê lead nenhum: com os leads apagados devolve o mesmo", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t, { memberScope: true });
-    const [um] = await people(t, org, [5, 6, 7]);
+    const [um] = await people(t, org, [5, 6, 7, 5, 7]);
     const before = await mine(t, um, org);
     expect(before).toMatchObject({ enough: true, median: { received: 6 } });
     await t.run(async (ctx) => {

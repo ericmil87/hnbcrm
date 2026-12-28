@@ -12,6 +12,8 @@
  *    a pessoa o recebeu;
  *  - `won`/`lost`/`wonValue`: eventos do rollup `metricsMemberDaily`; `wonListed`/`lostListed`: os leads que hoje
  *    seguem fechados no período. Divergem com lead reaberto, excluído, ou fechado antes da coleta.
+ * Linha `via: "backfill"` (o passado, refeito) conta em "recebidos", na coorte e no tempo até o ACEITE do repasse, e
+ * acende `approx`; a resposta não foi medida, então fica fora dos tempos até responder, da espera e dos "sem resposta".
  * Com `asOf` (período anterior "no mesmo ponto"), o que aconteceu depois desse instante não existe: nem atribuição, nem
  * resposta, nem saída, nem fechamento. Só o rollup escapa: tem dia inteiro (`wholeDays` no retorno).
  * Tempos corridos, sem horário comercial.
@@ -137,14 +139,18 @@ export function isReceived(row: Assignment): boolean {
   return row.endReason !== "undone" && row.creditFallback === undefined && !(row.via === "handoff_reply" && row.approx === true);
 }
 
+/** Refeita do passado: a resposta não foi medida, então dela só valem o recebimento, a data do aceite e o destino do lead. */
+const isBackfill = (row: Assignment) => row.via === "backfill";
+
 /** A pessoa assumiu ou iniciou por conta própria. Aceitar um repasse é reagir a um pedido, não isto. */
 function isSelfStarted(row: Assignment): boolean {
+  if (isBackfill(row) && row.handoffId !== undefined) return false;
   return row.via === "assume" || row.via === "start" || (row.via !== "handoff" && row.via !== "handoff_reply" && row.assignedBy === row.memberId);
 }
 
 /** Linha aberta e sem resposta: só espera de verdade se o lead aponta para ela. */
 export function maybeWaiting(row: Assignment): boolean {
-  return isReceived(row) && row.firstReplyAt === undefined && row.endedAt === undefined;
+  return isReceived(row) && !isBackfill(row) && row.firstReplyAt === undefined && row.endedAt === undefined;
 }
 
 type Received = {
@@ -167,11 +173,11 @@ function classifyReceived(raw: Assignment, { asOf, leads, measuresWaiting }: Per
   const until = (at: number | undefined) => (asOf !== null && at !== undefined && at > asOf ? undefined : at);
   const row = { ...raw, firstReplyAt: until(raw.firstReplyAt), endedAt: until(raw.endedAt) };
   const lead = leads.get(row.leadId);
-  const leftWithoutReply = row.firstReplyAt === undefined && row.endedAt !== undefined;
+  const leftWithoutReply = !isBackfill(row) && row.firstReplyAt === undefined && row.endedAt !== undefined;
   const repliedBy =
     row.firstReplyAt === undefined ? null : row.firstReplyBy === undefined ? "device" : row.firstReplyBy === row.memberId ? "self" : "other";
   const selfStarted = isSelfStarted(row);
-  const byItself = repliedBy === "self";
+  const byItself = repliedBy === "self" && !isBackfill(row);
   return {
     row,
     selfStarted,
@@ -414,19 +420,20 @@ export type PeriodMedian = {
   received: number;
   messages: number;
   won: number;
-  /** `null` = menos de 3 pessoas com `MIN_CASES_FOR_TIME_MEDIAN` respostas. */
+  /** `null` = menos pessoas que o mínimo com `MIN_CASES_FOR_TIME_MEDIAN` respostas. */
   firstReplyMs: number | null;
   replyBucket: ReplyTimeBucketKey | null;
 };
 
 /**
- * O valor do meio entre as pessoas ATIVAS com algum dado no período. `null` com menos de `MIN_PEOPLE_FOR_MEDIAN`: com
- * duas, daria para deduzir o número do colega (por isso cada tempo repete a conferência entre quem o tem).
+ * O valor do meio entre as pessoas ATIVAS com algum dado no período. `null` com menos de `minPeople`: com duas,
+ * daria para deduzir o número do colega (por isso cada tempo repete a conferência entre quem o tem). Para quem é `self`,
+ * passe `MIN_PEOPLE_FOR_SELF_MEDIAN`.
  */
-export function periodMedian(rows: readonly PeriodRow[]): PeriodMedian | null {
+export function periodMedian(rows: readonly PeriodRow[], minPeople = MIN_PEOPLE_FOR_MEDIAN): PeriodMedian | null {
   const messages = (r: PeriodRow) => r.messages.app + r.messages.device;
   const people = rows.filter((r) => r.kind === "person" && r.received + messages(r) + r.reply.count + r.won + r.lost > 0);
-  if (people.length < MIN_PEOPLE_FOR_MEDIAN) return null;
+  if (people.length < minPeople) return null;
   const firstReplies = people.flatMap((r) => (r.firstReply.count >= MIN_CASES_FOR_TIME_MEDIAN ? (r.firstReply.medianMs ?? []) : []));
   const replyBuckets = REPLY_TIME_BUCKETS.map(() => 0);
   let withReplies = 0;
@@ -439,12 +446,12 @@ export function periodMedian(rows: readonly PeriodRow[]): PeriodMedian | null {
     received: median(people.map((r) => r.received)),
     messages: median(people.map(messages)),
     won: median(people.map((r) => r.won)),
-    firstReplyMs: firstReplies.length >= MIN_PEOPLE_FOR_MEDIAN ? Math.round(median(firstReplies)) : null,
-    replyBucket: withReplies >= MIN_PEOPLE_FOR_MEDIAN ? medianBucket(replyBuckets) : null,
+    firstReplyMs: firstReplies.length >= minPeople ? Math.round(median(firstReplies)) : null,
+    replyBucket: withReplies >= minPeople ? medianBucket(replyBuckets) : null,
   };
 }
 
-/** Menor janela da comparação: num dia só, a mediana de 3 pessoas quase aponta de quem é o número. */
+/** Menor janela da comparação: num dia só, a mediana de poucas pessoas quase aponta de quem é o número. */
 export const MIN_COMPARISON_DAYS = 7;
 const MINUTE_MS = 60_000;
 
