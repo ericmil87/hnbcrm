@@ -23,13 +23,32 @@
  * pausa feita por agente não contam). Vale para todos os atores. Com a carteira ligada, só lead DO número. Contato com
  * um lead: nenhuma leitura a mais.
  *
+ * Só no ROTEAMENTO (as guardas de agente seguem mais estritas), o lead atendido NÃO puxa quando: a conversa dele no
+ * canal da entrada está arquivada (a mensagem sumiria da lista, sem aviso); há repasse pendente e todas as conversas
+ * 1:1 do lead estão arquivadas; ou o repasse pendente passou de `STICKY_HANDOFF_MAX_AGE_MS`. "Assumir" e repasse
+ * aceito não têm prazo.
+ *
  * Única porta que escreve `leads.channelConfigId` (guard `leadChannelPort.test.ts`).
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { modulesOf } from "./orgModules";
 import type { MemberScope } from "./memberScope";
-import { isLeadInPlay, mayBeHeld, personHoldOnLead, personHoldOnNumber } from "./personHold";
+import {
+  isLeadInPlay,
+  mayBeHeld,
+  PERSON_HOLD_CONVERSATIONS_CAP,
+  personHoldOnLead,
+  personHoldOnNumber,
+  type MemberCache,
+  type PersonHold,
+} from "./personHold";
+
+/** Canal (tipo) da conversa que a entrada vai usar. */
+export type InboundChannel = Doc<"conversations">["channel"];
+
+/** Repasse pendente só segura o roteamento se foi pedido há no máximo isto (assumido não tem prazo). */
+export const STICKY_HANDOFF_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** O que a porta precisa do número (cabe no snapshot do ingest, sem reler `channelConfigs`). */
 export type PortfolioChannel = {
@@ -61,10 +80,12 @@ export type LeadForChannel =
  * repasse esperando pessoa (um repasse pedido num lead novo não tira a conversa de quem assumiu). Ficam de fora o lead
  * ganho, perdido ou arquivado e a pausa feita por agente (ela não é posse de pessoa). `onlyChannel` = carteira ligada:
  * só lead do número (`personHoldOnNumber`). Menos de 2 leads: sem leitura.
+ * `inboundChannel` = canal da conversa que vai receber (os cortes de arquivada e de idade: ver o topo).
  */
 async function stickyHeldLead(
   ctx: { db: QueryCtx["db"] },
   contactLeads: Doc<"leads">[],
+  inboundChannel: InboundChannel | undefined,
   onlyChannel?: PortfolioChannel,
 ): Promise<Doc<"leads"> | null> {
   if (contactLeads.length < 2) return null;
@@ -76,16 +97,49 @@ async function stickyHeldLead(
       mayBeHeld(l) &&
       (!onlyChannel || l.channelConfigId === undefined || l.channelConfigId === onlyChannel._id),
   );
-  const opts = { conversationFilter: (c: Doc<"conversations">) => c.aiPausedByAgentId === undefined };
+  const opts = {
+    conversationFilter: (c: Doc<"conversations">) => c.aiPausedByAgentId === undefined,
+    memberCache: new Map() as MemberCache,
+  };
   let pending: Doc<"leads"> | null = null;
   for (const lead of candidates) {
     const hold = onlyChannel
       ? await personHoldOnNumber(ctx, lead, onlyChannel._id, opts)
       : await personHoldOnLead(ctx, lead, opts);
-    if (hold?.kind === "held") return lead;
-    if (hold) pending ??= lead;
+    if (!hold || !(await canRouteTo(ctx, hold, inboundChannel))) continue;
+    if (hold.kind === "held") return lead;
+    pending ??= lead;
   }
   return pending;
+}
+
+/** A entrada pode grudar neste lead atendido? (cortes só do roteamento) */
+async function canRouteTo(
+  ctx: { db: QueryCtx["db"] },
+  hold: PersonHold,
+  inboundChannel: InboundChannel | undefined,
+): Promise<boolean> {
+  if (hold.kind === "handoff_pending") {
+    // Lido só quando há candidato com repasse: sem relógio no caminho comum.
+    const requestedAt = hold.lead.handoffState!.requestedAt;
+    if (Date.now() - requestedAt > STICKY_HANDOFF_MAX_AGE_MS) return false;
+  }
+  if (inboundChannel) {
+    // A mesma leitura de `getOrCreateConversation`: é ESTA a conversa que receberia a mensagem.
+    const target = await ctx.db
+      .query("conversations")
+      .withIndex("by_lead_and_channel", (q) => q.eq("leadId", hold.lead._id).eq("channel", inboundChannel))
+      .first();
+    if (target) return target.archivedAt === undefined;
+  }
+  if (hold.kind === "held") return true;
+  const direct = (
+    await ctx.db
+      .query("conversations")
+      .withIndex("by_lead", (q) => q.eq("leadId", hold.lead._id))
+      .take(PERSON_HOLD_CONVERSATIONS_CAP)
+  ).filter((c) => c.kind !== "group");
+  return direct.length === 0 || direct.some((c) => c.archivedAt === undefined);
 }
 
 /**
@@ -99,20 +153,24 @@ export async function resolveLeadForChannel(
     organizationId: Id<"organizations">;
     contactLeads: Doc<"leads">[];
     channel?: PortfolioChannel;
+    /** Canal da conversa que vai receber (não puxa lead com a conversa deste canal arquivada). */
+    inboundChannel?: InboundChannel;
     /** Doc da org, quando quem chama já o leu. */
     org?: Pick<Doc<"organizations">, "settings"> | null;
   },
 ): Promise<LeadForChannel> {
-  const { contactLeads, channel } = args;
+  const { contactLeads, channel, inboundChannel } = args;
   const shared = async (): Promise<LeadForChannel> => ({
     isolate: false,
-    leadId: (await stickyHeldLead(ctx, contactLeads))?._id ?? contactLeads[0]?._id ?? null,
+    leadId: (await stickyHeldLead(ctx, contactLeads, inboundChannel))?._id ?? contactLeads[0]?._id ?? null,
   });
   if (!channel || !hasPortfolioSignal(channel, contactLeads)) return await shared();
   const org = args.org !== undefined ? args.org : await ctx.db.get(args.organizationId);
   if (!modulesOf(org).memberScope) return await shared();
 
-  const picked = (await stickyHeldLead(ctx, contactLeads, channel)) ?? (await pickLeadForChannel(ctx, contactLeads, channel));
+  const picked =
+    (await stickyHeldLead(ctx, contactLeads, inboundChannel, channel)) ??
+    (await pickLeadForChannel(ctx, contactLeads, channel));
   if (picked && picked.channelConfigId === undefined) {
     await ctx.db.patch(picked._id, { channelConfigId: channel._id });
   }
@@ -171,11 +229,15 @@ export async function peekLeadForChannel(
   contactLeads: Doc<"leads">[],
   channel: PortfolioChannel | null | undefined,
   moduleOn: boolean,
+  inboundChannel?: InboundChannel,
 ): Promise<Doc<"leads"> | null> {
   if (!channel || !moduleOn || !hasPortfolioSignal(channel, contactLeads)) {
-    return (await stickyHeldLead(ctx, contactLeads)) ?? contactLeads[0] ?? null;
+    return (await stickyHeldLead(ctx, contactLeads, inboundChannel)) ?? contactLeads[0] ?? null;
   }
-  return (await stickyHeldLead(ctx, contactLeads, channel)) ?? (await pickLeadForChannel(ctx, contactLeads, channel));
+  return (
+    (await stickyHeldLead(ctx, contactLeads, inboundChannel, channel)) ??
+    (await pickLeadForChannel(ctx, contactLeads, channel))
+  );
 }
 
 /** Campo do insert de um lead novo escolhido por `resolveLeadForChannel` (`isolate: true`). */

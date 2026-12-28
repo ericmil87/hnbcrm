@@ -32,7 +32,19 @@ export type PersonHoldOptions = {
   exceptMemberId?: Id<"teamMembers">;
   /** Recorte das conversas que valem como "assumida" (carteira: só as do número). */
   conversationFilter?: (conversation: Doc<"conversations">) => boolean;
+  /** Membros já lidos nesta chamada: vários leads com o mesmo responsável custam uma leitura só. */
+  memberCache?: MemberCache;
 };
+
+export type MemberCache = Map<Id<"teamMembers">, Doc<"teamMembers"> | null>;
+
+async function readMember(ctx: ReadCtx, id: Id<"teamMembers">, cache?: MemberCache): Promise<Doc<"teamMembers"> | null> {
+  const cached = cache?.get(id);
+  if (cached !== undefined) return cached;
+  const member = await ctx.db.get(id);
+  cache?.set(id, member);
+  return member;
+}
 
 /** Sem responsável e sem repasse aberto não há o que ler. (puro) */
 export function mayBeHeld(lead: Pick<Doc<"leads">, "assignedTo" | "handoffState">): boolean {
@@ -43,10 +55,11 @@ export function mayBeHeld(lead: Pick<Doc<"leads">, "assignedTo" | "handoffState"
 export async function personOwningLead(
   ctx: ReadCtx,
   lead: Doc<"leads"> | null,
-  exceptMemberId?: Id<"teamMembers">
+  exceptMemberId?: Id<"teamMembers">,
+  cache?: MemberCache
 ): Promise<Doc<"teamMembers"> | null> {
   if (!lead?.assignedTo || lead.assignedTo === exceptMemberId) return null;
-  const owner = await ctx.db.get(lead.assignedTo);
+  const owner = await readMember(ctx, lead.assignedTo, cache);
   if (!owner || owner.organizationId !== lead.organizationId || isMembershipRevoked(owner)) return null;
   return isAgentActor({ member: owner }) ? null : owner;
 }
@@ -84,11 +97,12 @@ export async function hasPausedConversation(
 /** Repasse do lead esperando uma PESSOA (`target` = destinatário, ou null), ou null se não há. */
 export async function pendingPersonHandoff(
   ctx: ReadCtx,
-  lead: Doc<"leads"> | null
+  lead: Doc<"leads"> | null,
+  cache?: MemberCache
 ): Promise<{ target: Doc<"teamMembers"> | null } | null> {
   const state = lead?.handoffState;
   if (!state || state.status === "completed") return null;
-  const target = state.toMemberId ? await ctx.db.get(state.toMemberId) : null;
+  const target = state.toMemberId ? await readMember(ctx, state.toMemberId, cache) : null;
   if (target && isAgentActor({ member: target })) return null;
   return { target };
 }
@@ -99,11 +113,11 @@ export async function personHoldOnLead(
   opts: PersonHoldOptions = {}
 ): Promise<PersonHold | null> {
   if (!mayBeHeld(lead)) return null;
-  const owner = await personOwningLead(ctx, lead, opts.exceptMemberId);
+  const owner = await personOwningLead(ctx, lead, opts.exceptMemberId, opts.memberCache);
   if (owner && (await hasPausedConversation(ctx, lead._id, opts.conversationFilter))) {
     return { kind: "held", lead, owner };
   }
-  const pending = await pendingPersonHandoff(ctx, lead);
+  const pending = await pendingPersonHandoff(ctx, lead, opts.memberCache);
   return pending ? { kind: "handoff_pending", lead, target: pending.target } : null;
 }
 

@@ -4,7 +4,7 @@
  * Used by the WhatsApp webhook ingress and the /api/v1/conversations/receive
  * endpoint (same logic as the /api/v1/inbound/lead flow).
  */
-import { resolveLeadForChannel, leadChannelInsertFields, type LeadForChannel, type PortfolioChannel } from "./leadChannel";
+import { resolveLeadForChannel, leadChannelInsertFields, type LeadForChannel, type PortfolioChannel, type InboundChannel } from "./leadChannel";
 import { MutationCtx, QueryCtx } from "../_generated/server";
 import { phoneLookupCandidates } from "./phone";
 import { Doc, Id } from "../_generated/dataModel";
@@ -224,6 +224,8 @@ export async function ensureLeadForContact(
      * `memberScope` ligado o lead é POR NÚMERO (lib/leadChannel.ts); desligado, nada muda nem lê.
      */
     portfolioChannel?: PortfolioChannel;
+    /** Canal da conversa que vai receber: não puxa lead atendido com a conversa dele arquivada. */
+    inboundChannel?: InboundChannel;
     /**
      * Carteira por responsável (REST `/conversations/receive` com chave de membro restrito sem número):
      * não reaproveita lead nenhum, cria um novo ATRIBUÍDO a este membro (como o lead criado à mão).
@@ -244,6 +246,7 @@ export async function ensureLeadForContact(
         organizationId: args.organizationId,
         contactLeads: leads.filter((l) => l.organizationId === args.organizationId),
         channel: args.portfolioChannel,
+        inboundChannel: args.inboundChannel,
       });
   if (resolvedLead.leadId) return resolvedLead.leadId;
 

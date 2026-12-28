@@ -753,6 +753,7 @@ async function sendCore(
           preferredBoardId: campaign.audience.targetBoardId,
           preferredStageId: campaign.audience.targetStageId,
           portfolioChannel,
+          inboundChannel: "whatsapp",
         });
       // O doc da org só é lido com sinal de carteira (número com responsável, lead carimbado,
       // conversa em outro número); org sem o módulo e sem esses sinais não paga leitura nenhuma.

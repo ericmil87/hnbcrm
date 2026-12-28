@@ -16,6 +16,7 @@ import { getLeadRef } from "./leadRef";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { planBridgeRateFreeze } from "./bridgeRateFreeze";
 import { maskDigitRuns } from "./telegramFormat";
+import { phoneLookupCandidates } from "./phone";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 export const CAMPAIGN_REPLY_WINDOW_MS = 7 * DAY_MS;
@@ -590,6 +591,52 @@ export function isOptOutText(text: string, keywords: string[]): boolean {
   return keywords.some((k) => normalizeKeyword(k) === norm);
 }
 
+function isAwaitingReply(r: Doc<"campaignRecipients">, now: number): boolean {
+  return (
+    (r.status === "sent" || r.status === "delivered" || r.status === "read") &&
+    (r.sentAt ?? r.createdAt) + CAMPAIGN_REPLY_WINDOW_MS > now
+  );
+}
+
+/**
+ * A resposta caiu em outra conversa do MESMO contato (ex.: o roteamento grudado a leva ao lead que uma pessoa atende,
+ * e a campanha saiu pela conversa do lead explícito do destinatário): procura o destinatário pelo contato. Só
+ * WhatsApp e só campanha do mesmo número da conversa (carteira: resposta a um número não conta para outro).
+ */
+async function findReplyRecipientByContact(
+  ctx: MutationCtx,
+  conversation: Doc<"conversations">,
+  now: number
+): Promise<Doc<"campaignRecipients"> | null> {
+  if (conversation.channel !== "whatsapp") return null;
+  const lead = await getLeadRef(ctx.db, conversation.leadId);
+  const contact = lead?.contactId ? await ctx.db.get(lead.contactId) : null;
+  if (!contact) return null;
+  const phones = new Set(
+    [contact.whatsappNumber, contact.phone].flatMap((p) => (p ? phoneLookupCandidates(p.replace(/\D/g, "")) : []))
+  );
+  const found: Doc<"campaignRecipients">[] = [];
+  for (const phone of phones) {
+    const rows = await ctx.db
+      .query("campaignRecipients")
+      .withIndex("by_organization_and_phone", (q) =>
+        q.eq("organizationId", conversation.organizationId).eq("phone", phone)
+      )
+      .order("desc")
+      .take(10);
+    found.push(...rows.filter((r) => r.contactId === contact._id && isAwaitingReply(r, now)));
+  }
+  found.sort((a, b) => (b.sentAt ?? b.createdAt) - (a.sentAt ?? a.createdAt));
+  for (const recipient of found) {
+    const campaign = await ctx.db.get(recipient.campaignId);
+    if (!campaign) continue;
+    if (conversation.channelConfigId === undefined || campaign.channelConfigId === conversation.channelConfigId) {
+      return recipient;
+    }
+  }
+  return null;
+}
+
 /**
  * Gancho de INBOUND — chamado pelo ingest depois de gravar a mensagem do
  * contato. Marca `replied` na campanha mais recente daquela conversa e trata
@@ -655,11 +702,8 @@ export async function applyCampaignInboundHooks(
   }
 
   // Resposta a campanha: o recipient mais recente enviado nos últimos 7 dias
-  const recent = rows.find(
-    (r) =>
-      (r.status === "sent" || r.status === "delivered" || r.status === "read") &&
-      (r.sentAt ?? r.createdAt) + CAMPAIGN_REPLY_WINDOW_MS > now
-  );
+  const recent =
+    rows.find((r) => isAwaitingReply(r, now)) ?? (await findReplyRecipientByContact(ctx, conversation, now));
   if (!recent) return;
   const moved = await transitionRecipient(ctx, recent, "replied", { repliedAt: now }, { now });
   if (!moved) return;

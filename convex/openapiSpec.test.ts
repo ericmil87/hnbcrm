@@ -153,3 +153,19 @@ describe("spec do Catálogo", () => {
     expect(spec.paths["/api/v1/catalog/items"].get.parameters.map((p: any) => p.name).sort()).toEqual([...CATALOG_LIST_PARAMS].sort());
   });
 });
+
+describe("llms-full: phoneNotSaved", () => {
+  const section = (heading: string) => {
+    const start = LLMS_FULL_TXT.indexOf(`#### ${heading}\n`);
+    expect(start).toBeGreaterThan(-1);
+    const end = LLMS_FULL_TXT.indexOf("\n#### ", start + 5);
+    return LLMS_FULL_TXT.slice(start, end);
+  };
+
+  test("aparece uma vez nas rotas que o devolvem e não no GET /leads", () => {
+    for (const heading of ["POST /api/v1/leads/create", "POST /api/v1/inbound/lead"]) {
+      expect(section(heading).split("`phoneNotSaved: true`")).toHaveLength(2);
+    }
+    expect(section("GET /api/v1/leads")).not.toContain("phoneNotSaved");
+  });
+});

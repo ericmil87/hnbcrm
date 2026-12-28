@@ -52,7 +52,7 @@ async function addLead(
       conversationStatus: "active", lastActivityAt: NOW, createdAt: NOW, updatedAt: NOW,
       ...(o.held ? { assignedTo: s.anaId } : {}),
       ...(o.number && o.stamp !== false ? { channelConfigId: o.number } : {}),
-      ...(o.pending ? { handoffState: { status: "requested", fromMemberId: s.anaId, reason: "x", requestedAt: NOW } } : {}),
+      ...(o.pending ? { handoffState: { status: "requested", fromMemberId: s.anaId, reason: "x", requestedAt: Date.now() } } : {}),
     } as any);
     if (o.held || o.number) {
       await ctx.db.insert("conversations", {

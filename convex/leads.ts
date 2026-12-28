@@ -1367,6 +1367,16 @@ export const internalEnsureLeadForContact = internalMutation({
     title: v.optional(v.string()),
     /** Número por onde a mensagem entra (carteira por responsável: lead por número). */
     channelConfigId: v.optional(v.id("channelConfigs")),
+    /** Canal da conversa que vai receber (roteamento: não puxa lead atendido com essa conversa arquivada). */
+    inboundChannel: v.optional(v.union(
+      v.literal("whatsapp"),
+      v.literal("telegram"),
+      v.literal("email"),
+      v.literal("webchat"),
+      v.literal("internal"),
+      v.literal("instagram"),
+      v.literal("messenger")
+    )),
     /**
      * Carteira por responsável: membro da chave da REST (`/conversations/receive`). Restrito = recebe
      * um lead que ELE vê (o mais recente visível do contato, ou o do número dele, ou um novo dele),

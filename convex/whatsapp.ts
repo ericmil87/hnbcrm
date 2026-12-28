@@ -346,6 +346,7 @@ export const internalRouteInbound = internalMutation({
       // Carteira por responsável: o lead é POR NÚMERO com o módulo ligado. Os responsáveis vêm
       // no snapshot (sem reler a config); a org só é lida com sinal de carteira (lib/leadChannel.ts).
       portfolioChannel: { _id: config._id, ownerMemberIds: config.ownerMemberIds },
+      inboundChannel: "whatsapp",
     });
     return { contactId, leadId };
   },

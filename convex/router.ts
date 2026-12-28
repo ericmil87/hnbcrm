@@ -2503,6 +2503,7 @@ http.route({
           organizationId: apiKeyRecord.organizationId,
           contactId,
           title: body.leadTitle,
+          inboundChannel: channel,
           ...(metaConfigId ? { channelConfigId: metaConfigId } : {}),
           // Carteira: o restrito recebe o lead DELE (reaproveita o visível ou cria o seu), sem órfão.
           actorMemberId: apiKeyRecord.teamMemberId,

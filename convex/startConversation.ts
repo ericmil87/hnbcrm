@@ -881,7 +881,7 @@ export const previewStartConversation = query({
         }
       }
       if (previewChannel || scope.all) {
-        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn);
+        lead = await peekLeadForChannel(ctx, contactLeads, previewChannel, moduleOn, "whatsapp");
       } else {
         // Restrito sem o número na prévia (cliente antigo): o primeiro lead que ele vê.
         for (const l of contactLeads) {
@@ -1280,6 +1280,7 @@ async function startConversationCore(
       organizationId: args.organizationId,
       contactLeads,
       channel: portfolioChannel,
+      inboundChannel: "whatsapp",
     });
     let lead: Doc<"leads"> | null = resolvedLead.leadId
       ? resolvedLead.isolate
