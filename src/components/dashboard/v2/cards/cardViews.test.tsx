@@ -96,7 +96,7 @@ describe("fotos de agora", () => {
     zero.unmount();
     const truncated = { leads: true, contacts: false, people: false, waiting: false, waitingOld: false, tasks: false };
     renderWithRouter(<NeedsYouView status="ready" data={teamSnapshot(REAL_ESTATE_12, NOW, { truncated })} labels={labels} />);
-    expect(screen.getAllByText(/limite de leitura/)).toHaveLength(1);
+    expect(screen.getAllByText(/dá para contar de uma vez/)).toHaveLength(1);
     expect(text()).toContain("6+");
   });
 
@@ -201,7 +201,7 @@ describe("quem espera há mais de 48 h", () => {
     const truncated = { ...nothingCut, waiting: true };
     show(own(old(0), truncated), boss(old(0), truncated));
     expect(text()).not.toMatch(/Ninguém/);
-    expect(screen.getAllByText(/Há mais conversas esperando do que o limite/)).toHaveLength(3);
+    expect(screen.getAllByText(/Há mais conversas esperando do que dá para contar/)).toHaveLength(3);
   });
 
   it("quem só tem espera antiga não está livre", () => {
@@ -242,7 +242,7 @@ describe("hoje até agora", () => {
 
   it("sem comparação por erro ou corte, diz o motivo certo", () => {
     const numbers = { conversations: 34, leads: 9, aiConversations: 0, closed: 1, hours: Array.from({ length: 24 }, (_, h) => (h === 9 ? 34 : 0)) };
-    for (const [gap, message] of [["failed", /Não foi possível comparar com um dia normal/], ["cut", /limite de leitura/], ["loading", null]] as const) {
+    for (const [gap, message] of [["failed", /Não foi possível comparar com um dia normal/], ["cut", /dá para contar de uma vez/], ["loading", null]] as const) {
       const view = renderWithRouter(<TodaySoFarView {...props} measured numbers={numbers} gap={gap} />);
       expect(text()).not.toContain("algumas semanas");
       if (message) expect(text()).toMatch(message);

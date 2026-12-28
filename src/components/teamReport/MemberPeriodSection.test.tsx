@@ -237,7 +237,7 @@ describe("comparação", () => {
       show(memberPeriodResult(ana, {}, { previous }), { compare: true });
       expect(card(without).queryByText(/antes:/)).not.toBeInTheDocument();
       expect(card(withBefore).getAllByText(/antes:/)).not.toHaveLength(0);
-      expect(screen.getByRole("note")).toHaveTextContent("O período anterior passou do limite de leitura");
+      expect(screen.getByRole("note")).toHaveTextContent("O período anterior tem mais registros do que dá para contar de uma vez");
     }
   );
   it("mediana da equipe só quando há; sem tempo dela, poucos casos", () => {
@@ -344,7 +344,7 @@ describe("planilha do período", () => {
     expect(cut("cohort")).toContain("Conversão;9% (2 de 23);");
     expect(cut("cohort")).toContain("Recebidos;24;18");
     expect(cut("assignments")).toContain("Recebidos;24;");
-    expect(cut("assignments").join()).toContain("O período anterior passou do limite de leitura");
+    expect(cut("assignments").join()).toContain("O período anterior tem mais registros do que dá para contar de uma vez");
     expect(cut("metrics")).toContain("Mensagens enviadas;340;");
   });
 

@@ -16,7 +16,9 @@ import { Spinner } from "@/components/ui/Spinner";
 import { PermissionGate } from "@/components/guards/PermissionGate";
 import { InviteMemberModal } from "@/components/team/InviteMemberModal";
 import { MemberDetailSlideOver } from "@/components/team/MemberDetailSlideOver";
+import { TeamNumbersLink } from "@/components/team/MemberReportLink";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { useOpenEntityParam } from "@/hooks/useOpenEntityParam";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { stringParam } from "@/lib/searchParamState";
@@ -74,6 +76,7 @@ export function TeamPage() {
   const { organizationId } = useOutletContext<AppOutletContext>();
   const { can, member: currentMember } = usePermissions(organizationId);
   const canManage = can("team", "manage");
+  const reportsAccess = useReportsAccess(organizationId);
 
   const [showInvite, setShowInvite] = useState(false);
   // Membro aberto (push: o "voltar" fecha) e busca (replace) moram na URL.
@@ -187,16 +190,19 @@ export function TeamPage() {
             <Trans>{totalMembros} membros &middot; {ativos} ativos</Trans>
           </p>
         </div>
-        <PermissionGate
-          organizationId={organizationId}
-          category="team"
-          level="manage"
-        >
-          <Button onClick={() => setShowInvite(true)}>
-            <UserPlus size={18} />
-            <Trans>Adicionar membro</Trans>
-          </Button>
-        </PermissionGate>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <TeamNumbersLink access={reportsAccess} />
+          <PermissionGate
+            organizationId={organizationId}
+            category="team"
+            level="manage"
+          >
+            <Button onClick={() => setShowInvite(true)}>
+              <UserPlus size={18} />
+              <Trans>Adicionar membro</Trans>
+            </Button>
+          </PermissionGate>
+        </div>
       </div>
 
       {/* Stat cards */}

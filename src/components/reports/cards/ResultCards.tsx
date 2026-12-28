@@ -508,7 +508,7 @@ export function FunnelNowCard(props: CardProps) {
       subtitle={block ? undefined : subtitle}
       reads={reads}
       truncated={entered ? central.data?.truncated : board?.capped}
-      truncatedText={entered ? cutText.central() : t`O funil tem mais do que o limite de leitura: contamos só os mais recentes.`}
+      truncatedText={entered ? cutText.central() : t`O funil tem mais do que dá para contar de uma vez: contamos só os mais recentes.`}
       rows={block ? undefined : [[t`Etapa`, t`Quantidade`], ...stages.map((s): CsvCell[] => [s.label, s.value])]}
     >
       <div className="mb-3 flex flex-wrap items-center gap-2 print:hidden">

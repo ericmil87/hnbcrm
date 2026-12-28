@@ -94,7 +94,7 @@ function gapText(gap: NormalGap): string | null {
     case "failed":
       return t`Não foi possível comparar com um dia normal agora.`;
     case "cut":
-      return t`Há mais registros do que o limite de leitura: não dá para comparar com um dia normal.`;
+      return t`Há mais registros do que dá para contar de uma vez: não dá para comparar com um dia normal.`;
     case "loading":
       return null;
   }

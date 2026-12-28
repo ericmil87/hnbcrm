@@ -15,7 +15,7 @@ export function truncationNotes(truncated: Truncated, labels: ResolvedLabels, op
   const notes: string[] = [];
   if (truncated.leads) {
     if (openRead === undefined) {
-      notes.push(t`Passou do limite de leitura de ${contacts}: os totais aqui contam só uma parte.`);
+      notes.push(t`Há mais ${contacts} do que dá para contar de uma vez: os totais aqui contam só uma parte.`);
     } else {
       const total = formatCount(openRead);
       notes.push(
@@ -33,10 +33,10 @@ export function truncationNotes(truncated: Truncated, labels: ResolvedLabels, op
     notes.push(t`Há pessoas ou números conectados demais para ler de uma vez: a divisão por pessoa pode estar incompleta.`);
   }
   if (truncated.waiting) {
-    notes.push(t`Há mais conversas esperando do que o limite de leitura: as esperas aqui são só uma parte.`);
+    notes.push(t`Há mais conversas esperando do que dá para contar de uma vez: as esperas aqui são só uma parte.`);
   }
   if (truncated.waitingOld) {
-    notes.push(t`As esperas de mais de 48 h passaram do limite de leitura e são só uma parte.`);
+    notes.push(t`Há mais esperas de mais de 48 h do que dá para contar de uma vez: aqui está só uma parte.`);
   }
   if (truncated.tasks) {
     notes.push(t`Há tarefas atrasadas demais para ler de uma vez: o sinal de + marca onde há mais.`);

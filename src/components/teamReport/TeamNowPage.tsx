@@ -20,8 +20,8 @@ import { usePeriodChoice } from "./usePeriodChoice";
 import { isForbidden, isRefusal } from "./useSnapshotNow";
 
 /**
- * Endereço provisório (`/app/equipe/agora`): o cartão "Equipe agora" e, em `?visao=periodo`, a tabela da equipe
- * no período, enquanto o Painel novo não os monta. Sem item de menu.
+ * Os números da equipe (`/app/equipe/agora`): o cartão "Equipe agora", o mesmo do Painel, e, em `?visao=periodo`, a
+ * tabela da equipe no período, que só existe aqui. Sem item de menu: entra-se pela tela Equipe (`TeamNumbersLink`).
  */
 export function TeamNowPage() {
   return (

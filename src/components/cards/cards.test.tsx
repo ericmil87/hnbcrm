@@ -28,7 +28,7 @@ describe("CardFrame", () => {
       </CardFrame>
     );
     expect(screen.getByRole("region", { name: "Leads novos" })).toHaveTextContent("186");
-    expect(screen.getByText(/limite de leitura/)).toBeInTheDocument();
+    expect(screen.getByText(/dá para contar de uma vez/)).toBeInTheDocument();
     expect(screen.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Ver lista" })).toHaveAttribute("href", "/app/funil");
   });
@@ -48,7 +48,7 @@ describe("CardFrame", () => {
     );
     expect(screen.getByText("Sem movimento neste período. Tente um período maior.")).toBeInTheDocument();
     expect(screen.getByText("Medido desde 13/11/2026")).toBeInTheDocument();
-    expect(screen.getByText(/limite de leitura/)).toBeInTheDocument();
+    expect(screen.getByText(/dá para contar de uma vez/)).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
     expect(screen.queryByText("11")).not.toBeInTheDocument();
   });
