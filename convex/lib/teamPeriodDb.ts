@@ -19,10 +19,16 @@
  * fechamento ou arquivamento vem depois da atribuição, e portanto do início do período. Linha gravada antes de essa regra
  * valer para o arquivado (12/2026, só com a env ligada) contaria como em andamento. Evita ler cada recebido por id. Na ficha de quem recebeu até
  * `MEMBER_LEADS_BY_ID` leads faz-se o contrário, por id, e a coorte e a espera não sofrem corte de lead.
+ *
+ * ORÇAMENTO DE BYTES (`lib/readBudget.ts`), acima dos tetos de quantidade: cada leitura de atribuições ou de rollup para em
+ * `PERIOD_ROWS_BYTES` e os leads, todos juntos e na ordem acima, em `PERIOD_LEADS_BYTES`. As partes são FIXAS (não dependem
+ * do que mais a execução leu): por isso a linha e a lista continuam lendo os mesmos leads, também com corte. Lead gordo
+ * acende `closures`/`cohort`/`waiting` mais cedo, inclusive na ficha lida por id; a consulta não cai por tamanho.
+ * Com tudo batido: 4 × 1,1 + 3 + membros e números (~0,6) = ~8 MiB.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { batchGet } from "./batchGet";
+import { getWithinBudget, mib, newReadBudget, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
 import { localDayHour } from "./metricsRead";
 import {
   PERIOD_SPECIAL_KEYS,
@@ -34,7 +40,7 @@ import {
   type PeriodRange,
   type PreviousPeriod,
 } from "./teamPeriod";
-import { cut, loadPeople } from "./teamSnapshotDb";
+import { loadPeople } from "./teamSnapshotDb";
 
 type ReadCtx = { db: QueryCtx["db"] };
 type OrgId = Id<"organizations">;
@@ -45,6 +51,10 @@ export const LEADS_BUDGET = 1500;
 /** Da cota, 200 ficam reservados para o que se lê por id: quem ainda espera ou, na ficha, os recebidos. */
 export const CLOSED_LEADS_CAP = 1300;
 export const MEMBER_LEADS_BY_ID = 200;
+/** Bytes de CADA leitura de atribuições ou de rollup (3.001 linhas de 0,33 a 0,37 KiB cabem). */
+export const PERIOD_ROWS_BYTES = mib(1.1);
+/** Bytes de todos os leads de uma execução, o período anterior incluído. */
+export const PERIOD_LEADS_BYTES = mib(3);
 
 export type PeriodTruncated = {
   assignments: boolean;
@@ -63,8 +73,13 @@ export type LoadedPeriod = { input: PeriodInput; truncated: PeriodTruncated };
 type People = Awaited<ReturnType<typeof loadPeople>>;
 
 /** Membros e números; `member` (a ficha) entra mesmo se ficou fora do teto. */
-export async function loadPeriodPeople(ctx: ReadCtx, organizationId: OrgId, member?: Doc<"teamMembers">): Promise<People> {
-  const people = await loadPeople(ctx, organizationId);
+export async function loadPeriodPeople(
+  ctx: ReadCtx,
+  organizationId: OrgId,
+  member?: Doc<"teamMembers">,
+  budget: ReadBudget = newReadBudget(),
+): Promise<People> {
+  const people = await loadPeople(ctx, organizationId, budget);
   if (!member || people.members.some((m) => m._id === member._id)) return people;
   return { ...people, members: [...people.members, member] };
 }
@@ -82,13 +97,17 @@ export async function loadPeriodRows(
     /** Só no período anterior: o rollup continua com dias inteiros. */
     previous?: PreviousPeriod;
   },
+  budget: ReadBudget = newReadBudget(),
 ): Promise<LoadedPeriod> {
   const { organizationId, range, member, people, previous } = args;
   const entryEnd = previous?.entryEnd ?? range.end;
-  const [assignmentRows, metricRows] = await Promise.all([
+  const none = { rows: [], truncated: false };
+  const [assignments, metrics] = await Promise.all([
     args.assignments === false
-      ? []
-      : (member
+      ? { ...none, rows: [] as Doc<"leadAssignments">[] }
+      : takeWithinBudget(
+          subBudget(budget, PERIOD_ROWS_BYTES),
+          (member
           ? ctx.db
               .query("leadAssignments")
               .withIndex("by_organization_and_member_and_assigned_at", (q) =>
@@ -99,12 +118,14 @@ export async function loadPeriodRows(
               .withIndex("by_organization_and_assigned_at", (q) =>
                 q.eq("organizationId", organizationId).gte("assignedAt", range.start).lt("assignedAt", entryEnd),
               )
-        )
-          .order("desc")
-          .take(PERIOD_ASSIGNMENTS_CAP + 1),
+          ).order("desc"),
+          PERIOD_ASSIGNMENTS_CAP,
+        ),
     args.metrics === false
-      ? []
-      : (member
+      ? { ...none, rows: [] as Doc<"metricsMemberDaily">[] }
+      : takeWithinBudget(
+          subBudget(budget, PERIOD_ROWS_BYTES),
+          (member
           ? ctx.db
               .query("metricsMemberDaily")
               .withIndex("by_organization_and_member_and_day", (q) =>
@@ -115,12 +136,10 @@ export async function loadPeriodRows(
               .withIndex("by_organization_and_day_and_member", (q) =>
                 q.eq("organizationId", organizationId).gte("day", range.fromDay).lte("day", range.toDay),
               )
-        )
-          .order("desc")
-          .take(PERIOD_METRICS_CAP + 1),
+          ).order("desc"),
+          PERIOD_METRICS_CAP,
+        ),
   ]);
-  const assignments = cut(assignmentRows, PERIOD_ASSIGNMENTS_CAP);
-  const metrics = cut(metricRows, PERIOD_METRICS_CAP);
   const keyOf = (raw: string): PeriodKey | null =>
     PERIOD_SPECIAL_KEYS.find((k) => k === raw) ?? ctx.db.normalizeId("teamMembers", raw);
   return {
@@ -158,32 +177,35 @@ export async function loadPeriods(
   ctx: ReadCtx,
   args: { organizationId: OrgId; range: PeriodRange; previous?: PreviousPeriod | null; member?: Doc<"teamMembers"> },
   parts: PeriodParts = ALL_PARTS,
+  budget: ReadBudget = newReadBudget(),
 ): Promise<{ current: LoadedPeriod; previous: LoadedPeriod | null }> {
   const { organizationId, range, member } = args;
-  const people = await loadPeriodPeople(ctx, organizationId, member);
+  const people = await loadPeriodPeople(ctx, organizationId, member, budget);
   const rowParts = { organizationId, people, member, metrics: parts.metrics, assignments: parts.assignments };
   const [current, previous] = await Promise.all([
-    loadPeriodRows(ctx, { ...rowParts, range }),
-    args.previous ? loadPeriodRows(ctx, { ...rowParts, range: args.previous.range, previous: args.previous }) : null,
+    loadPeriodRows(ctx, { ...rowParts, range }, budget),
+    args.previous ? loadPeriodRows(ctx, { ...rowParts, range: args.previous.range, previous: args.previous }, budget) : null,
   ]);
 
   let left = LEADS_BUDGET;
+  const leadBytes = subBudget(budget, PERIOD_LEADS_BYTES);
   const readRange = async (index: "closedAt" | "archivedAt", start: number, end: number | null, max: number) => {
     const cap = Math.max(0, Math.min(max, left));
     const leads = ctx.db.query("leads");
-    const rows = await (index === "closedAt"
-      ? leads.withIndex("by_organization_and_closed", (q) => {
-          const from = q.eq("organizationId", organizationId).gte("closedAt", start);
-          return end === null ? from : from.lt("closedAt", end);
-        })
-      : leads.withIndex("by_organization_and_archived", (q) => {
-          const from = q.eq("organizationId", organizationId).gte("archivedAt", start);
-          return end === null ? from : from.lt("archivedAt", end);
-        })
-    )
-      .order("desc")
-      .take(cap + 1);
-    const page = cut(rows, cap);
+    const page = await takeWithinBudget(
+      leadBytes,
+      (index === "closedAt"
+        ? leads.withIndex("by_organization_and_closed", (q) => {
+            const from = q.eq("organizationId", organizationId).gte("closedAt", start);
+            return end === null ? from : from.lt("closedAt", end);
+          })
+        : leads.withIndex("by_organization_and_archived", (q) => {
+            const from = q.eq("organizationId", organizationId).gte("archivedAt", start);
+            return end === null ? from : from.lt("archivedAt", end);
+          })
+      ).order("desc"),
+      cap,
+    );
     left -= page.rows.length;
     return page;
   };
@@ -203,20 +225,29 @@ export async function loadPeriods(
     truncated.closures = inside.truncated;
     if (parts.leads === "closures") return;
 
-    const readById = async (ids: readonly string[]) => {
-      const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, ids.slice(0, left));
+    /** `false` = os bytes acabaram antes do último id. */
+    const readById = async (ids: readonly string[]): Promise<boolean> => {
+      const read = await getWithinBudget(leadBytes, ctx.db, ids.slice(0, left));
+      const leads: Map<string, Doc<"leads">> = read.docs;
       left -= leads.size;
       keep(leads.values());
+      return !read.truncated;
     };
     const received = new Set<string>(input.assignments.filter(isReceived).map((row) => row.leadId));
-    if (member && received.size <= Math.min(MEMBER_LEADS_BY_ID, left)) return await readById([...received]);
+    if (member && received.size <= Math.min(MEMBER_LEADS_BY_ID, left)) {
+      if (!(await readById([...received]))) {
+        truncated.cohort = true;
+        if (input.measuresWaiting) truncated.waiting = true;
+      }
+      return;
+    }
 
     const after = until === null || until > end ? await readRange("closedAt", end, until, closedCap - inside.rows.length) : null;
     keep(after?.rows ?? []);
     if (input.measuresWaiting) {
       const waiting = [...new Set<string>(input.assignments.filter(maybeWaiting).map((row) => row.leadId))];
       if (waiting.length > left) truncated.waiting = true;
-      await readById(waiting);
+      if (!(await readById(waiting))) truncated.waiting = true;
     }
     const archived = await readRange("archivedAt", start, until, left);
     keep(archived.rows);
