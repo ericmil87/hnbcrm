@@ -282,6 +282,7 @@ import type * as lib_fileValidation from "../lib/fileValidation.js";
 import type * as lib_followUpNote from "../lib/followUpNote.js";
 import type * as lib_followUpOps from "../lib/followUpOps.js";
 import type * as lib_followUpSettings from "../lib/followUpSettings.js";
+import type * as lib_formAccess from "../lib/formAccess.js";
 import type * as lib_formFieldTypes from "../lib/formFieldTypes.js";
 import type * as lib_formRateLimit from "../lib/formRateLimit.js";
 import type * as lib_groqTranscription from "../lib/groqTranscription.js";
@@ -957,6 +958,7 @@ declare const fullApi: ApiFromModules<{
   "lib/followUpNote": typeof lib_followUpNote;
   "lib/followUpOps": typeof lib_followUpOps;
   "lib/followUpSettings": typeof lib_followUpSettings;
+  "lib/formAccess": typeof lib_formAccess;
   "lib/formFieldTypes": typeof lib_formFieldTypes;
   "lib/formRateLimit": typeof lib_formRateLimit;
   "lib/groqTranscription": typeof lib_groqTranscription;
