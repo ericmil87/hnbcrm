@@ -62,4 +62,4 @@ Contribuições e perguntas são bem-vindas: abra uma issue e leia o [CONTRIBUTI
 
 ## Licença
 
-[MIT](LICENSE).
+[MIT](LICENSE). Como o projeto é conduzido e o que ele se compromete a manter livre está no [GOVERNANCE.md](GOVERNANCE.md); o uso do nome e do logo, no [TRADEMARK.md](TRADEMARK.md) (os dois em inglês).

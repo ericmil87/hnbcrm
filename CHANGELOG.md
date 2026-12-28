@@ -51,6 +51,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
 
+### Comunidade
+
+- **Regras do projeto por escrito.** O repositório ganhou o `GOVERNANCE.md` (quem decide hoje, o que o projeto se compromete a manter livre sob a licença MIT e como uma mudança de licença, de preço ou de comportamento do atendimento seria avisada antes, sem valer para trás) e o `TRADEMARK.md` (como pedimos que o nome e o logo sejam usados). Titularidade e registro da marca continuam em definição.
+- **Como contribuir.** O `CONTRIBUTING.md` passa a pedir a assinatura dos commits (`git commit -s`, DCO), explica a política para contribuição feita com IA (uma pessoa responde pela mudança e o uso relevante é dito na descrição do PR), pede PR em rascunho cedo para trabalho grande, proíbe dado real de cliente em issue, PR ou discussão e diz que tempo de resposta esperar.
+- **Código de conduta.** O `CODE_OF_CONDUCT.md` passa a dizer quem recebe as denúncias hoje (o mantenedor, que é uma pessoa só) e que ainda não existe um contato externo.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança
