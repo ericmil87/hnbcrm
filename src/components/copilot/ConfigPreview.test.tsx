@@ -43,7 +43,8 @@ describe("ConfigPreview: cartão de configuração", () => {
       ["+ multa de 20%", "add"],
       ["(também mudam espaços ou linhas em branco)", "plain"],
     ]);
-    expect(rows[2]).toHaveClass("text-text-muted");
+    // Dimmed with alpha: `text-muted` falls below 4.5:1 on the card in the dark theme.
+    expect(rows[2]).toHaveClass("text-text-secondary/80");
     expect(rows[2].closest(".whitespace-pre-wrap")).not.toBeNull();
   });
 
@@ -118,6 +119,9 @@ describe("ConfigPreview: recolher", () => {
     const toggle = screen.getByRole("button", { name: /Ver tudo/ });
     const region = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(region.textContent).toBe(body);
+    // The button is not part of what will be sent: it stays outside the box.
+    expect(screen.getByTestId("preview-body")).toContainElement(region);
+    expect(screen.getByTestId("preview-body")).not.toContainElement(toggle);
   });
 
   it("a região recolhível tem nome acessível", () => {
