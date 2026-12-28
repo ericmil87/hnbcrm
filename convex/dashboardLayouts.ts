@@ -404,14 +404,19 @@ export const saveOrgDefault = mutation({
     const orgDoc = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role)[0];
     if (!isBuiltinPageKey(pageKey) && !orgDoc) throw new ConvexError("Página não encontrada");
     assertUnchanged(orgDoc, args.expectedUpdatedAt);
-    // Sem padrão ainda, preserva-se o do layout de quem salva, se for do mesmo papel.
-    const source =
-      orgDoc ??
-      (role === undefined || role === actor.role
-        ? findPage(await scopeDocs(ctx, args.organizationId, args.surface, actor.member._id), pageKey)
-        : undefined);
+    let existing: LayoutItem[] | undefined = orgDoc?.items;
+    if (!existing && args.surface === "relatorios" && !actor.access.canSeeTeam) {
+      // O padrão de Relatórios vale também para os gestores: o primeiro, salvo por quem não vê a equipe, parte
+      // do modelo do gestor, para os cartões de equipe (que a pessoa não recebeu) ficarem onde estavam.
+      // Página criada pela conta não passa aqui: sempre tem documento.
+      const industry = actor.org.onboardingMeta?.industry;
+      existing = templateItems({ industry, role: "gestor", surface: args.surface, pageKey });
+    } else if (!existing && (role === undefined || role === actor.role)) {
+      // Sem padrão ainda, preserva-se o do layout de quem salva, se for do mesmo papel.
+      existing = findPage(await scopeDocs(ctx, args.organizationId, args.surface, actor.member._id), pageKey)?.items;
+    }
     const access = accessForRole(actor, args.surface, role ?? actor.role);
-    const items = checkedItems(args.items, access, args.surface, source?.items ?? []);
+    const items = checkedItems(args.items, access, args.surface, existing ?? []);
     const now = Date.now();
     const { expectedUpdatedAt: _expected, role: _role, ...values } = args;
     const layoutId = await writeLayout(ctx, actor, { ...values, role, pageKey, items }, "org", orgDoc, now);

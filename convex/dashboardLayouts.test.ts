@@ -369,6 +369,29 @@ describe("dashboardLayouts", () => {
     expect((await rows(t)).map((d) => d.role).sort()).toEqual(["atendente", "gestor"]);
   });
 
+  test("primeiro padrão de Relatórios salvo por quem não vê a equipe mantém os cartões de equipe", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { central: true });
+    await t.run(async (ctx) =>
+      await ctx.db.patch(s.agent.memberId, { permissions: { ...DEFAULT_PERMISSIONS.agent, settings: "manage" } })
+    );
+    const base = { organizationId: s.organizationId, surface: "relatorios" as const };
+    const overview = async (p: Person) =>
+      (await as(t, p).query(api.dashboardLayouts.get, base)).pages.find((page) => page.pageKey === undefined)!;
+    const ids = (items: LayoutItem[]) => items.map((i) => i.widgetId);
+    const manager = ids((await overview(s.admin)).items);
+    const attendant = (await overview(s.agent)).items;
+    expect(manager).toContain("sales_by_member");
+    expect(ids(attendant)).not.toContain("sales_by_member");
+
+    await as(t, s.agent).mutation(api.dashboardLayouts.saveOrgDefault, { ...base, items: attendant });
+
+    const after = await overview(s.admin);
+    expect(after.source).toBe("org");
+    expect(ids(after.items)).toEqual(manager);
+    expect(ids((await overview(s.agent)).items)).toEqual(ids(attendant));
+  });
+
   test("cartão criado com título é salvo e volta no get", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t, { central: true });
