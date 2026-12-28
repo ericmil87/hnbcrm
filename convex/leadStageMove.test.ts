@@ -523,7 +523,7 @@ describe("atendente IA", () => {
 
   test("readModelLossReason: chave, rótulo, vazio, desconhecida", () => {
     expect(readModelLossReason({ reason: "achou caro", lossReasonKey: "caro" })).toEqual({ reason: "achou caro" });
-    for (const empty of ["", "  ", "null", "N/A", "None", "-", null, undefined, 3]) {
+    for (const empty of ["unknown", "Desconhecido", "desconocida", "sem motivo", "Sin motivo", "not informed", "Não informado", "no especificado", "", "  ", "null", "N/A", "None", "-", null, undefined, 3]) {
       expect(readModelLossReason({ reason: "sumiu", lossReasonKey: empty })).toEqual({ reason: "sumiu" });
       expect(readModelLossReason({ lossReasonKey: empty })).toEqual({ reason: "" });
     }

@@ -249,7 +249,11 @@ async function loadWaiting(
   };
 }
 
-/** Tarefas abertas e vencidas por responsável, até `TASKS_PER_STATUS_CAP` por status e `budget` no total. */
+/**
+ * Tarefas abertas e vencidas por responsável, até `TASKS_PER_STATUS_CAP` por status e `budget` no total. Uma leitura por
+ * vez, sempre na mesma ordem: todas gastam a mesma parte de bytes e, em paralelo, o corte de cada pessoa dependeria de
+ * qual resposta chegasse antes (e a foto poderia discordar da lista).
+ */
 async function loadOverdueTasks(
   ctx: ReadCtx,
   args: { organizationId: OrgId; now: number; owners: readonly (Id<"teamMembers"> | "none")[]; budget: number },
@@ -269,29 +273,27 @@ async function loadOverdueTasks(
       for (const owner of args.owners.slice(i)) capped.add(owner);
       break;
     }
-    await Promise.all(
-      batch.flatMap((owner) =>
-        statuses.map(async (status) => {
-          const page = await takeWithinBudget(
-            share,
-            ctx.db
-              .query("tasks")
-              .withIndex("by_organization_and_assigned_and_status_and_due_date", (q) =>
-                q
-                  .eq("organizationId", args.organizationId)
-                  .eq("assignedTo", owner === "none" ? undefined : owner)
-                  .eq("status", status)
-                  .gt("dueDate", undefined)
-                  .lt("dueDate", args.now),
-              ),
-            cap,
-          );
-          left -= page.rows.length + (page.truncated ? 1 : 0);
-          if (page.truncated) capped.add(owner);
-          tasks.push(...page.rows);
-        }),
-      ),
-    );
+    for (const owner of batch) {
+      for (const status of statuses) {
+        const page = await takeWithinBudget(
+          share,
+          ctx.db
+            .query("tasks")
+            .withIndex("by_organization_and_assigned_and_status_and_due_date", (q) =>
+              q
+                .eq("organizationId", args.organizationId)
+                .eq("assignedTo", owner === "none" ? undefined : owner)
+                .eq("status", status)
+                .gt("dueDate", undefined)
+                .lt("dueDate", args.now),
+            ),
+          cap,
+        );
+        left -= page.rows.length + (page.truncated ? 1 : 0);
+        if (page.truncated) capped.add(owner);
+        tasks.push(...page.rows);
+      }
+    }
   }
   return { tasks, capped };
 }

@@ -648,7 +648,9 @@ export function describeAttendantAction(
    * "agendar follow-up" sem ver a data é aprovar às cegas uma mensagem futura
    * ao cliente, e a data PEDIDA pode não ser a que o sistema reserva.
    */
-  effectiveWhen?: string
+  effectiveWhen?: string,
+  /** Etapas do funil: a chave do motivo só entra no texto se o destino for de perda, como no executor. */
+  stages: ReadonlyArray<{ name: string; isClosedLost?: boolean }> = []
 ): string {
   let a: Record<string, unknown> = {};
   try {
@@ -658,7 +660,9 @@ export function describeAttendantAction(
   }
   switch (name) {
     case "moveThisLead": {
-      const loss = readModelLossReason(a);
+      const stageName = typeof a.stageName === "string" ? a.stageName.toLowerCase().trim() : "";
+      const toLost = stages.some((s) => s.isClosedLost === true && s.name.toLowerCase() === stageName);
+      const loss: ReturnType<typeof readModelLossReason> = toLost ? readModelLossReason(a) : { reason: sanitizeCloseReason(a.reason) };
       const motivo = lostReasonLine(loss.key, loss.reason);
       return `Mover o lead para "${typeof a.stageName === "string" ? a.stageName : "?"}"${
         motivo ? ` — motivo: ${motivo}` : ""
@@ -6216,7 +6220,8 @@ export const internalProcessQueueItem = internalAction({
                 label: describeAttendantAction(
                   name,
                   tc.function.arguments,
-                  typeof preview.quando === "string" ? preview.quando : undefined
+                  typeof preview.quando === "string" ? preview.quando : undefined,
+                  context.stages
                 ),
               });
               result = {
@@ -8285,7 +8290,7 @@ export const simulateAttendant = action({
             actions.push(
               tc.function.name === "requestHandoff" && context.followUp
                 ? SIM_FOLLOW_UP_TEAM_ACTION
-                : describeAttendantAction(tc.function.name, tc.function.arguments)
+                : describeAttendantAction(tc.function.name, tc.function.arguments, undefined, context.stages)
             );
             catalog?.noteHandoff(tc.function.name, actions);
             messages.push({
