@@ -2148,7 +2148,7 @@ async function runWriteTool(
       if (!["running", "paused", "scheduled"].includes(campaign.status)) {
         return { error: `A campanha está em "${campaign.status}" e não pode ser cancelada` };
       }
-      const preview = `Cancelar a campanha «${oneLine(campaign.name)}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
+      const preview = `Cancelar a campanha «${oneLine(campaign.name) || "sem nome"}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -2167,7 +2167,7 @@ async function runWriteTool(
       // real é confirmPendingAction, disparada por clique humano.
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
-      const preview = `Excluir permanentemente o lead "${oneLine(lead.title)}" (esta ação não pode ser desfeita)`;
+      const preview = `Excluir permanentemente o lead "${oneLine(lead.title) || "sem nome"}" (esta ação não pode ser desfeita)`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,

@@ -129,7 +129,7 @@ export function buildSystemPrompt(
     "ATENDENTE IA: você pode ler a configuração (getAttendantConfig, getAttendantSetupGuide)",
     "e PROPOR mudanças de persona, conhecimento, horário, repasse, follow-up e recursos",
     "(áudio/imagem). Toda mudança gera um cartão de confirmação; diga ao usuário para",
-    'conferir "Antes/Depois". Você NUNCA liga a IA, nunca aceita termos (LGPD, risco do',
+    "conferir o cartão antes de confirmar. Você NUNCA liga a IA, nunca aceita termos (LGPD, risco do",
     "WhatsApp não oficial, autopilot antecipado) e nunca mexe em modelos ou custos:",
     "explique o que a pessoa precisa marcar e onde. Uma mudança por vez.",
     "CAMPANHAS (disparo em massa de WhatsApp): você pode listar, ver relatório,",

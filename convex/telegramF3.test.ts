@@ -930,7 +930,13 @@ describe("cartão de sugestão mostra o que a confirmação usa", () => {
   const suggest = async (s: Seed, json: Record<string, unknown>) => {
     await setAssistant(s, { suggestOnEvents: true });
     llmQueue.push(textFrames(`SUGESTAO_JSON: ${JSON.stringify(json)}`));
-    await handoffEvent(s);
+    const handoffId = await pendingHandoff(s);
+    await t.run((ctx) =>
+      createNotification(ctx, {
+        organizationId: s.organizationId, memberId: s.adminId, type: "handoff_requested", title: "Repasse: Maria Souza",
+        handoffId, conversationId: s.conversationId, actorId: s.agentId,
+      }),
+    );
     await settle();
     const [pending] = await t.run((ctx) => ctx.db.query("pendingActions").collect());
     const cards = sends();

@@ -73,7 +73,7 @@ import { cronsDisabled } from "./lib/cronGuard";
 import { sendMessage, sendMessageChunks, deleteMessage, sendFile, sendFileUpload, type ReplyMarkup } from "./lib/telegramApi";
 import { conversationCrmUrl, mediaForMessages, type MediaOut } from "./lib/telegramMedia";
 import { fileSizeCopy } from "./lib/telegramQuota";
-import { htmlToPlainText, splitMessage } from "./lib/telegramFormat";
+import { htmlToPlainText, pendingPreviewHtml, splitMessage } from "./lib/telegramFormat";
 import {
   CLEANUP_DELETE_MAX,
   CLEANUP_DELETE_WINDOW_MS,
@@ -1079,7 +1079,7 @@ async function deliverSeries(ctx: ActionCtx, items: Resume[], attempt: number): 
     if (rest) {
       await ctx.scheduler.runAfter(rest.delayMs, internal.telegram.internalDeliverReply, {
         replies: [{ ...rest.resume, slotAt: undefined }, ...items.slice(i + 1)],
-        attempt: attempt + 1,
+        attempt: "restart" in rest && rest.restart ? 1 : attempt + 1,
       });
       return;
     }
@@ -1094,7 +1094,7 @@ async function deliverChunks(
   ctx: ActionCtx,
   reply: Resume,
   attempt: number,
-): Promise<{ resume: Resume; delayMs: number } | { insert: Resume } | null> {
+): Promise<{ resume: Resume; delayMs: number; restart?: boolean } | { insert: Resume } | null> {
   if (reply.media) return await deliverMedia(ctx, reply, attempt);
   if (reply.chunks.length === 0) return null;
   const res = await sendMessageChunks({
@@ -1133,6 +1133,16 @@ async function deliverChunks(
     const delayMs = Math.min(Math.max(res.retryAfterSeconds ?? 1, 1), 300) * 1000;
     // Only what was not delivered travels: chunks already sent are never repeated.
     return { resume: { ...reply, chunks: reply.chunks.slice(res.sentCount) }, delayMs };
+  }
+  if (reply.keyboard?.flat().some((b) => "callback_data" in b && b.callback_data.startsWith("pa:"))) {
+    // A confirmation whose last part (the one with the buttons) never arrived: say so, without
+    // buttons — approving a text that was not shown is what the card exists to prevent.
+    const delayMs = res.kind === "rate_limited" ? Math.min(Math.max(res.retryAfterSeconds ?? 1, 1), 300) * 1000 : 1000;
+    return {
+      resume: { chatId: reply.chatId, chunks: ["⚠️ Não consegui mostrar tudo aqui; confirme pelo app."] },
+      delayMs,
+      restart: true,
+    };
   }
   return null;
 }
@@ -1676,7 +1686,7 @@ export const internalGetNotificationDelivery = internalQuery({
     /** F3 (D22): "🤔 Não decidi sozinha…" line on top of the card. */
     preface: v.optional(v.string()),
     /** F3 (D22, suggest mode): "💡 Sugiro: …" + "💡 Aplicar sugestão" (`pa:`). */
-    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions"), summary: v.string() })),
+    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions") })),
   },
   returns: v.union(v.null(), cardTargetValidator),
   handler: async (ctx, args) => {
@@ -1729,16 +1739,18 @@ export const internalGetNotificationDelivery = internalQuery({
       };
     }
     const card = buildNotificationCard({ notification: { ...n, _id: n._id }, context });
+    // What the confirmation will really use, not only the model's summary.
+    const proposal = args.suggestion ? await ctx.db.get(args.suggestion.pendingActionId) : null;
     const tip = appendFirstTimeTip({ type: n.type, tipsShown: target.link.tipsShown });
     const text = [
       args.preface ? escapeHtml(args.preface) : null,
       card.text,
-      args.suggestion ? `💡 <b>Sugiro:</b> ${escapeHtml(args.suggestion.summary)}` : null,
+      proposal ? `💡 <b>Sugiro:</b> ${pendingPreviewHtml(proposal.tool, proposal.preview)}` : null,
       tip.line ? escapeHtml(tip.line) : null,
     ]
       .filter(Boolean)
       .join("\n\n");
-    const keyboard = args.suggestion
+    const keyboard = args.suggestion && proposal
       ? [[{ text: "💡 Aplicar sugestão", callback_data: `pa:${args.suggestion.pendingActionId}` }], ...card.keyboard]
       : card.keyboard;
     const media = await notificationMedia(ctx, n, target.link, context.discreet);
@@ -1805,7 +1817,7 @@ export const internalDeliverNotification = internalAction({
     notificationId: v.id("notifications"),
     forceCard: v.optional(v.boolean()),
     preface: v.optional(v.string()),
-    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions"), summary: v.string() })),
+    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions") })),
   },
   returns: v.null(),
   handler: async (ctx, args) => {

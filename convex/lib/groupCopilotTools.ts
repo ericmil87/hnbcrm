@@ -387,7 +387,7 @@ export async function runGroupWriteTool(
       if (!post) return { error: "Publicação não encontrada" };
       if (post.status === "active") return { error: "A publicação já está ativa" };
       if (post.status === "ended") return { error: "Publicação encerrada — duplique para reativar" };
-      const preview = `Ativar a publicação «${oneLine(post.name)}» — ${describeSchedule(scheduleOf(post))}, em ${post.targets.length} grupo(s). A partir daí o CRM publica sozinho.`;
+      const preview = `Ativar a publicação «${oneLine(post.name) || "sem nome"}» — ${describeSchedule(scheduleOf(post))}, em ${post.targets.length} grupo(s). A partir daí o CRM publica sozinho.`;
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -413,7 +413,7 @@ export async function runGroupWriteTool(
       if (!text) return { error: "text é obrigatório" };
       if (text.length > 4000) return { error: "Mensagem longa demais (máx. 4000 caracteres)" };
       const members = activeMemberCountOf(group);
-      const card = messageCard([`Publicar no grupo «${oneLine(group.subject)}» (${members} membros)`], text);
+      const card = messageCard([`Publicar no grupo «${oneLine(group.subject) || "sem nome"}» (${members} membros)`], text);
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
