@@ -40468,6 +40468,10 @@ msgstr "CSV text with header"
 msgid "Texto da aba"
 msgstr "Tab text"
 
+#: src/components/copilot/ConfigPreview.tsx
+msgid "Texto da confirmação"
+msgstr "Confirmation text"
+
 #: src/lib/apiRegistry.ts
 msgid "Texto da mensagem (ou envie attachments)"
 msgstr "Message text (or send attachments)"

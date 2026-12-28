@@ -5,7 +5,8 @@
 
 export type PreviewKind = "config" | "message" | "plain";
 
-const CONFIG_TOOLS = new Set([
+/** Same as the write tools of `convex/lib/copilotConfigTools.ts` (the test compares them). */
+export const CONFIG_TOOLS: ReadonlySet<string> = new Set([
   "updateAttendantKnowledge",
   "updateAttendantPersona",
   "setAttendantMode",
@@ -15,7 +16,13 @@ const CONFIG_TOOLS = new Set([
   "setHandoffRules",
 ]);
 
-const MESSAGE_TOOLS = new Set(["sendCustomerReply", "sendGroupMessage", "instructAttendant"]);
+/** Same as `MESSAGE_CARD_TOOLS` in `convex/lib/pendingPreview.ts` (the test compares them). */
+export const MESSAGE_TOOLS: ReadonlySet<string> = new Set([
+  "sendCustomerReply",
+  "sendGroupMessage",
+  "instructAttendant",
+  "regenerateAiReply",
+]);
 
 export function previewKindOf(tool: string): PreviewKind {
   if (CONFIG_TOOLS.has(tool)) return "config";

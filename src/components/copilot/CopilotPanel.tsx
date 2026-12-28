@@ -238,6 +238,7 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
       {pending.map((action) => (
         <div
           key={action._id}
+          data-copilot-card=""
           className="rounded-xl border border-semantic-error/40 bg-semantic-error/5 p-4"
         >
           <div className="flex items-start gap-2 mb-3">
