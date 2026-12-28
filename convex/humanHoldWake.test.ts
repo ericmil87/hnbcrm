@@ -739,4 +739,12 @@ describe("Voltar agora", () => {
     expect(view!.aiPauseByName).toBe("Davi Moreira");
     expect(view!.aiPauseInfo).toMatchObject({ source: "human_reply", via: "app", byMemberId: s.humanId });
   });
+
+  test("a lista da caixa de entrada também expõe o nome de quem respondeu pelo app", async () => {
+    const s = await seed({ hold: 30 });
+    await asUser(s).mutation(api.conversations.sendMessage, { conversationId: s.conversationId, content: "Oi!" });
+    const list = await asUser(s).query(api.conversations.getConversations, { organizationId: s.organizationId });
+    const row = list.find((c: any) => c._id === s.conversationId);
+    expect(row!.aiPauseByName).toBe("Davi Moreira");
+  });
 });

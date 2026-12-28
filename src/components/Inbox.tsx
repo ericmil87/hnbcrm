@@ -259,8 +259,7 @@ export function Inbox() {
       {/* Conversa aberta: cabeçalho, thread e composer */}
       <div
         className={cn(
-          "flex-1 flex flex-col bg-surface-base min-h-0",
-          centralEnabled && "min-w-0",
+          "flex-1 flex flex-col bg-surface-base min-h-0 min-w-0",
           !showMessages && "hidden md:flex"
         )}
       >

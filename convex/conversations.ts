@@ -804,11 +804,13 @@ export const getConversations = query({
     const leads: any[] = stageLeadMap
       ? conversations.map(c => (c.leadId ? stageLeadMap!.get(c.leadId) : undefined)).filter(Boolean)
       : Array.from(leadMap.values());
-    const [contactMap, assigneeMap, extrasMap, aiCtx] = await Promise.all([
+    const [contactMap, assigneeMap, extrasMap, aiCtx, holdAuthorMap] = await Promise.all([
       batchGet(ctx.db, leads.map((l: any) => l?.contactId)),
       batchGet(ctx.db, leads.map((l: any) => l?.assignedTo)),
       inboxRowExtras(ctx, conversations),
       loadAiModeContext(ctx, args.organizationId),
+      // Quem respondeu pelo app (selo da espera): só as conversas em espera têm `byMemberId`.
+      batchGet(ctx.db, conversations.map(c => c.aiPauseInfo?.byMemberId)),
     ]);
 
     const conversationsWithData = conversations.map(conversation => {
@@ -824,6 +826,7 @@ export const getConversations = query({
       // Grupo vem `null`: sem indicador na linha e fora dos dois lados do filtro.
       const aiMode = listAiMode({ ...aiCtx, conversation, lead, contact });
       if (aiFilter && (aiMode === null || (aiMode !== "off") !== (aiFilter === "on"))) return null;
+      const holdAuthorId = conversation.aiPauseInfo?.byMemberId;
       return {
         ...conversation,
         kind: conversation.kind ?? "direct",
@@ -834,6 +837,7 @@ export const getConversations = query({
         assignee,
         aiMode,
         aiAttending: aiMode === null ? null : aiMode !== "off",
+        ...holdAuthorName(conversation, holdAuthorId ? holdAuthorMap.get(holdAuthorId) : null),
         ...extrasMap.get(conversation._id)!,
       };
     }).filter(Boolean);
@@ -940,14 +944,21 @@ export const getInboxUnreadCount = query({
   },
 });
 
+/** Nome de quem respondeu, só se o membro é da mesma org da conversa. */
+function holdAuthorName(
+  conversation: Doc<"conversations">,
+  member: Doc<"teamMembers"> | null | undefined
+): { aiPauseByName?: string } {
+  return member && member.organizationId === conversation.organizationId ? { aiPauseByName: member.name } : {};
+}
+
 async function humanHoldAuthor(
   ctx: QueryCtx,
   conversation: Doc<"conversations">
 ): Promise<{ aiPauseByName?: string }> {
   const memberId = conversation.aiPauseInfo?.byMemberId;
   if (!memberId) return {};
-  const member = await ctx.db.get(memberId);
-  return member && member.organizationId === conversation.organizationId ? { aiPauseByName: member.name } : {};
+  return holdAuthorName(conversation, await ctx.db.get(memberId));
 }
 
 /**
