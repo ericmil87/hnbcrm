@@ -1074,6 +1074,14 @@ msgstr "{first} to {last}"
 msgid "{first} e {last}"
 msgstr "{first} and {last}"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu"
+msgstr "{firstName} took over"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu esta conversa"
+msgstr "{firstName} took over this conversation"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -5599,6 +5607,10 @@ msgstr "AI agent created. Generate the API key in Settings when you're ready to 
 msgid "Agentes de IA"
 msgstr "AI agents"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Agentes de IA não enviam mensagens a este cliente, nem por aqui."
+msgstr "AI agents don't send messages to this customer, not even here."
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Agentes de IA operam via <0>chave de integração</0> para automações e integrações. Após criar, use a chave no header <1>X-API-Key</1> das requisições."
 msgstr "AI agents work through an <0>API key</0> for automations and integrations. After creating one, use the key in the <1>X-API-Key</1> header of your requests."
@@ -6937,6 +6949,9 @@ msgstr "Take over"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
 msgid "Assumir conversa"
 msgstr "Take over"
@@ -7196,6 +7211,10 @@ msgstr "Service"
 #: src/lib/bookingCopy.ts
 msgid "Atendimento concluído por '{nome}'"
 msgstr "Appointment completed by '{nome}'"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Atendimento da conversa"
+msgstr "Conversation handling"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -11947,6 +11966,10 @@ msgstr "Chat unavailable"
 msgid "Conversa iniciada"
 msgstr "Conversation started"
 
+#: src/lib/manualTakeover.ts
+msgid "Conversa liberada para a IA"
+msgstr "Conversation released to AI"
+
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Conversa movida para {nomeDepto}"
 msgstr "Conversation moved to {nomeDepto}"
@@ -15319,6 +15342,14 @@ msgstr "in media in the period"
 msgid "Em montagem"
 msgstr "Being built"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa"
+msgstr "In another conversation"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa: o cliente já está com uma pessoa"
+msgstr "In another conversation: the customer is already with a person"
+
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
 msgstr "In a few steps, your CRM and your AI assistant will be ready."
@@ -15543,6 +15574,10 @@ msgstr "Endpoint (https) that returns upcoming dates, prices, and availability. 
 #: src/pages/DevelopersPage.tsx
 msgid "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
 msgstr "endpoints documented in the playground (113 in total, full reference at /llms-full.txt)."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
+msgstr "While someone has taken over the conversation, AI agents don't send messages to the customer."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Enquanto estiver pausado, {escopo}"
@@ -17025,6 +17060,14 @@ msgstr "This channel has 1 conversation. It stays visible in Conversations, but 
 #: src/components/support/SupportTicketDetail.tsx
 msgid "Este chamado foi encerrado e não recebe mais mensagens."
 msgstr "This ticket is closed and no longer accepts messages."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com {firstName} em outra conversa."
+msgstr "This customer is already with {firstName} in another conversation."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com você em outra conversa."
+msgstr "This customer is already with you in another conversation."
 
 #: src/lib/contactRelationUi.ts
 #: src/lib/contactRelationUi.ts
@@ -22951,6 +22994,10 @@ msgstr "Released"
 msgid "Liberado por você"
 msgstr "Approved by you"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Liberando…"
+msgstr "Releasing…"
+
 #: src/lib/adminModules.ts
 msgid "Liberar"
 msgstr "Release"
@@ -22970,6 +23017,10 @@ msgstr "Enable on WhatsApp via QR code"
 #: src/lib/adminModules.ts
 msgid "Liberar o catálogo"
 msgstr "Release the catalog"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Liberar para a IA"
+msgstr "Release to AI"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -27019,6 +27070,10 @@ msgstr "Couldn't read the CSV."
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Não foi possível ler o limite na Meta"
 msgstr "Couldn't read the limit from Meta"
+
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Não foi possível liberar a conversa. Tente de novo."
+msgstr "Couldn't release the conversation. Try again."
 
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
@@ -32068,6 +32123,14 @@ msgstr "Oct"
 #: src/components/settings/LeadSourcesPanel.tsx
 msgid "Outra"
 msgstr "Other"
+
+#: src/lib/manualTakeover.ts
+msgid "Outra conversa deste cliente continua assumida"
+msgstr "Another conversation with this customer is still taken over"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA."
+msgstr "Another conversation with this customer is also taken over. Releasing this one doesn't release the AI agents."
 
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -43868,9 +43931,17 @@ msgstr "You approved · sent"
 msgid "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
 msgstr "You fully assume the risk of bans, loss of access, loss of conversation data, and any damages arising from using this channel;"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu"
+msgstr "You took over"
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."
 msgstr "You took over the conversation. The AI paused."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu esta conversa"
+msgstr "You took over this conversation"
 
 #: src/lib/billingBanner.ts
 msgid "Você chegou a 100% da franquia do mês"
