@@ -775,7 +775,7 @@ export const COPILOT_READ_TOOLS: AgentToolSpec[] = [
   {
     name: "getAttendantConfig",
     description:
-      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento longos vêm cortados em 6 000 caracteres.",
+      "Lê a configuração do Atendente IA: jeito de atender (persona), conhecimento, horário, palavras de repasse, follow-up, canais, leitura de imagens e transcrição de áudio. Aceites aparecem só como sim/não. Persona e conhecimento vêm inteiros até 20 000 caracteres; acima disso vêm só o começo e o fim, e o campo warning avisa.",
     parameters: schema({ attendantName: { type: "string", description: "Nome do Atendente IA (omita se a organização tem só um)" } }, []),
     permission: { category: "settings", level: "view" },
     audience: "copilot",

@@ -60,7 +60,6 @@ export const TELEGRAM_AUTO_REFUSAL = "Mudanças de configuração só com sua co
 export const CONFIG_CHANGED_MESSAGE = "A configuração mudou desde a proposta; peça de novo ao Copiloto";
 
 const TEXT_LIMIT = 20_000;
-const READ_TEXT_LIMIT = 6_000;
 const AI_SETTINGS_URL = "/app/configuracoes?secao=ai";
 const CHANNELS_URL = "/app/configuracoes?secao=channels";
 const MIN_REVIEWED = 10;
@@ -158,10 +157,25 @@ async function autopilotGate(ctx: { db: Db }, agent: Doc<"teamMembers">) {
 // Leitura
 // ---------------------------------------------------------------------------
 
+/**
+ * Até `TEXT_LIMIT` o texto vai INTEIRO: o acréscimo entra no fim, e cortar o fim
+ * fazia o Copiloto negar o que ele mesmo gravou. Acima disso, começo E fim.
+ */
 function truncate(text: string): { text: string; cut: boolean } {
-  return text.length > READ_TEXT_LIMIT
-    ? { text: text.slice(0, READ_TEXT_LIMIT), cut: true }
-    : { text, cut: false };
+  if (text.length <= TEXT_LIMIT) return { text, cut: false };
+  const half = TEXT_LIMIT / 2;
+  const marker = `[... TEXTO CORTADO: ${text.length - TEXT_LIMIT} caracteres do meio não aparecem aqui (total: ${text.length}) ...]`;
+  return { text: `${text.slice(0, half)}\n\n${marker}\n\n${text.slice(-half)}`, cut: true };
+}
+
+/** Trocar por inteiro um texto que a leitura não devolve inteiro apaga o que o modelo nunca viu. */
+function replaceRefusal(label: string, current: string): { error: string } | null {
+  if (current.length <= TEXT_LIMIT) return null;
+  return {
+    error:
+      `O texto atual ${label} tem ${current.length} caracteres e é grande demais para o Copiloto trocar por inteiro ` +
+      `(limite: ${TEXT_LIMIT}). Faça essa troca na tela de configurações da IA.`,
+  };
 }
 
 export async function runConfigCopilotReadTool(
@@ -214,8 +228,8 @@ export async function runConfigCopilotReadTool(
   const gate = await autopilotGate(ctx, agent);
   const aiConfig = org.settings.aiConfig;
   const warnings: string[] = [];
-  if (persona.cut) warnings.push(`A persona tem ${(texts.systemPrompt ?? "").length} caracteres; mostrei só os primeiros ${READ_TEXT_LIMIT}.`);
-  if (knowledge.cut) warnings.push(`O conhecimento tem ${(texts.knowledge ?? "").length} caracteres; mostrei só os primeiros ${READ_TEXT_LIMIT}.`);
+  if (persona.cut) warnings.push(`A persona está cortada: tem ${(texts.systemPrompt ?? "").length} caracteres no total e você só viu o começo e o fim.`);
+  if (knowledge.cut) warnings.push(`O conhecimento está cortado: tem ${(texts.knowledge ?? "").length} caracteres no total e você só viu o começo e o fim.`);
   return {
     name: agent.name,
     mode: profile.mode,
@@ -433,6 +447,8 @@ export async function runConfigCopilotWriteTool(
       }
       if (typeof args.persona === "string") {
         if (!args.persona.trim() || args.persona.length > TEXT_LIMIT) return { error: `A persona deve ter de 1 a ${TEXT_LIMIT} caracteres` };
+        const refused = replaceRefusal("da persona", (await readAgentTexts(ctx, agent!)).systemPrompt ?? "");
+        if (refused) return refused;
         patch.systemPrompt = args.persona;
       }
       if (typeof args.language === "string") {
@@ -450,11 +466,14 @@ export async function runConfigCopilotWriteTool(
       if (!text.trim() || text.length > TEXT_LIMIT) return { error: `O texto deve ter de 1 a ${TEXT_LIMIT} caracteres` };
       if (args.mode !== "append" && args.mode !== "replace") return { error: 'mode deve ser "append" ou "replace"' };
       let finalText = text;
-      if (args.mode === "append") {
-        const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
+      const current = (await readAgentTexts(ctx, agent!)).knowledge ?? "";
+      if (args.mode === "replace") {
+        const refused = replaceRefusal("do conhecimento", current);
+        if (refused) return refused;
+      } else {
         finalText = current.trim() ? `${current}\n\n${text}` : text;
         if (finalText.length > TEXT_LIMIT) {
-          return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}). Resuma e use mode "replace".` };
+          return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}), então o acréscimo não cabe. O texto pode ser encurtado na tela de configurações da IA.` };
         }
       }
       patch.knowledge = finalText;
