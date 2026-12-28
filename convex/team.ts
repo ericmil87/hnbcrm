@@ -7,6 +7,9 @@
  * "self" vê só a própria, com ou sem carteira; pedir a de outro é ERRO, nunca vazio. Com a env `REPORTS_V2`
  * desligada para a conta, todas recusam antes de qualquer leitura. Não exigem o módulo `central`.
  *
+ * A REST (`GET /api/v1/reports/team`), o MCP e o Copiloto leem as mesmas estruturas por `readTeamReport` (fim do
+ * arquivo); neles o `now` é o relógio de quem chama.
+ *
  * `now` vem do cliente, minuto cheio (query não lê o relógio). Não assine estas consultas: leem muito e
  * reexecutariam a cada mensagem da conta. Leia ao abrir e no botão Atualizar.
  *
@@ -48,7 +51,7 @@
  * `waiting.under2h`, `median` e `activePeople`. Para um deles virar link, crie antes o balde em `lib/teamSnapshot.ts`.
  */
 import { ConvexError, v, type Infer } from "convex/values";
-import { query, type QueryCtx } from "./_generated/server";
+import { internalQuery, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
@@ -324,11 +327,13 @@ function describeStages(
 
 // ── Entrada ─────────────────────────────────────────────────────────────────
 
+type Viewer = { me: Doc<"teamMembers">; access: Exclude<TeamReportAccess, "none"> };
+
 /** Env, relógio, vínculo e nível de acesso, nesta ordem: com a env desligada nada é lido. */
 async function enterTeam(
   ctx: QueryCtx,
   args: { organizationId: Id<"organizations">; now: number },
-): Promise<{ me: Doc<"teamMembers">; access: Exclude<TeamReportAccess, "none"> }> {
+): Promise<Viewer> {
   if (!reportsV2Enabled(args.organizationId)) throw new ConvexError(TEAM_DISABLED);
   if (!isValidSnapshotNow(args.now)) throw new ConvexError(SNAPSHOT_NOW_INVALID);
   const me = await requireAuth(ctx, args.organizationId);
@@ -354,67 +359,85 @@ async function loadTarget(
 
 // ── Consultas ───────────────────────────────────────────────────────────────
 
+/** Corpo de `getTeamSnapshot`, também da REST e do Copiloto (`readTeamReport`). O leitor já vem resolvido. */
+async function teamSnapshotFor(
+  ctx: QueryCtx,
+  { access }: Viewer,
+  scope: MemberScope,
+  args: { organizationId: Id<"organizations">; now: number },
+): Promise<Infer<typeof teamSnapshotReturns>> {
+  // Quem vê a equipe vê a conta toda também na carteira; a segunda condição só fecha se isso mudar um dia.
+  if (access !== "team" || !scope.all) throw new ConvexError(TEAM_FORBIDDEN);
+
+  const { input, truncated } = await loadTeamInput(ctx, args);
+  const snapshot = buildTeamSnapshot(input);
+  return {
+    access,
+    now: args.now,
+    activePeople: snapshot.activePeople,
+    rows: snapshot.rows.map(toRow),
+    totals: toCounts(snapshot.totals),
+    waitingMeasured: metricsRollupEnabled(args.organizationId),
+    needsYou: {
+      unassigned: snapshot.needsYou.unassigned,
+      waitingOver2h: snapshot.needsYou.waitingOver2h,
+      noFirstReply: snapshot.needsYou.noFirstReply,
+      stalled: snapshot.needsYou.stalled,
+      overdueTasks: snapshot.needsYou.overdueTasks,
+    },
+    median: snapshot.median && toSnapshotMedian(snapshot.median),
+    noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
+    stages: describeStages(snapshot.totals, input),
+    truncated: toTruncated(truncated),
+  };
+}
+
 export const getTeamSnapshot = query({
   args: { organizationId: v.id("organizations"), now: v.number() },
   returns: teamSnapshotReturns,
   handler: async (ctx, args) => {
-    const { me, access } = await enterTeam(ctx, args);
-    // Quem vê a equipe vê a conta toda também na carteira; a segunda condição só fecha se isso mudar um dia.
-    if (access !== "team" || !(await loadMemberScope(ctx, me)).all) throw new ConvexError(TEAM_FORBIDDEN);
-
-    const { input, truncated } = await loadTeamInput(ctx, args);
-    const snapshot = buildTeamSnapshot(input);
-    return {
-      access,
-      now: args.now,
-      activePeople: snapshot.activePeople,
-      rows: snapshot.rows.map(toRow),
-      totals: toCounts(snapshot.totals),
-      waitingMeasured: metricsRollupEnabled(args.organizationId),
-      needsYou: {
-        unassigned: snapshot.needsYou.unassigned,
-        waitingOver2h: snapshot.needsYou.waitingOver2h,
-        noFirstReply: snapshot.needsYou.noFirstReply,
-        stalled: snapshot.needsYou.stalled,
-        overdueTasks: snapshot.needsYou.overdueTasks,
-      },
-      median: snapshot.median && toSnapshotMedian(snapshot.median),
-      noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
-      stages: describeStages(snapshot.totals, input),
-      truncated: toTruncated(truncated),
-    };
+    const viewer = await enterTeam(ctx, args);
+    return await teamSnapshotFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
   },
 });
+
+async function memberSnapshotFor(
+  ctx: QueryCtx,
+  viewer: Viewer,
+  scope: MemberScope,
+  args: { organizationId: Id<"organizations">; memberId: Id<"teamMembers">; now: number },
+): Promise<Infer<typeof memberSnapshotReturns>> {
+  const member = await loadTarget(ctx, viewer, args.memberId);
+
+  const loaded = await loadMemberInput(ctx, { organizationId: args.organizationId, member, now: args.now, scope });
+  const { input, truncated } = loaded;
+  const row = buildMemberRow(classifyTeam(input), member._id, input.members);
+  // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
+  const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
+  const minPeople = minPeopleForMedian(viewer.access);
+  const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded);
+  const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
+  const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
+  return {
+    access: viewer.access,
+    now: args.now,
+    isSelf: member._id === viewer.me._id,
+    member: toRow(row),
+    waitingMeasured: metricsRollupEnabled(args.organizationId),
+    noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
+    median: median && (viewer.access === "team" ? toSnapshotMedian(median) : coarseSnapshotMedian(median)),
+    medianTruncated: accountInput === null,
+    stages: describeStages(row, input),
+    truncated: toTruncated(truncated),
+  };
+}
 
 export const getMemberSnapshot = query({
   args: { organizationId: v.id("organizations"), memberId: v.id("teamMembers"), now: v.number() },
   returns: memberSnapshotReturns,
   handler: async (ctx, args) => {
     const viewer = await enterTeam(ctx, args);
-    const member = await loadTarget(ctx, viewer, args.memberId);
-    const scope = await loadMemberScope(ctx, viewer.me);
-
-    const loaded = await loadMemberInput(ctx, { organizationId: args.organizationId, member, now: args.now, scope });
-    const { input, truncated } = loaded;
-    const row = buildMemberRow(classifyTeam(input), member._id, input.members);
-    // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
-    const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
-    const minPeople = minPeopleForMedian(viewer.access);
-    const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded);
-    const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
-    const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
-    return {
-      access: viewer.access,
-      now: args.now,
-      isSelf: member._id === viewer.me._id,
-      member: toRow(row),
-      waitingMeasured: metricsRollupEnabled(args.organizationId),
-      noFirstReplyMeasured: assignmentLedgerEnabled(args.organizationId),
-      median: median && (viewer.access === "team" ? toSnapshotMedian(median) : coarseSnapshotMedian(median)),
-      medianTruncated: accountInput === null,
-      stages: describeStages(row, input),
-      truncated: toTruncated(truncated),
-    };
+    return await memberSnapshotFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
   },
 });
 
@@ -581,30 +604,71 @@ async function enterPeriod(
   return { range: resolvePeriod(args.fromDay, args.toDay, timeZone), timeZone };
 }
 
+type PeriodArgs = { organizationId: Id<"organizations">; fromDay: string; toDay: string; now: number; compare?: boolean };
+
+async function teamPeriodFor(
+  ctx: QueryCtx,
+  { access }: Viewer,
+  scope: MemberScope,
+  args: PeriodArgs,
+): Promise<Infer<typeof teamPeriodReturns>> {
+  if (access !== "team" || !scope.all) throw new ConvexError(TEAM_FORBIDDEN);
+  const { organizationId, now } = args;
+  const { range, timeZone } = await enterPeriod(ctx, args);
+  const before = args.compare ? previousPeriod(range, now, timeZone) : null;
+
+  const [{ current, previous }, measuredSince] = await Promise.all([
+    loadPeriods(ctx, { organizationId, range, previous: before }),
+    loadMeasuredSince(ctx, organizationId, timeZone),
+  ]);
+  return {
+    access,
+    now,
+    current: toTeamPeriod(current),
+    previous: before && previous && toPrevious(toTeamPeriod(previous), before),
+    measuredSince,
+  };
+}
+
 /** A equipe num período, por pessoa. `compare` traz o período anterior de mesmo tamanho, a coorte no mesmo ponto. */
 export const getTeamPeriod = query({
   args: { ...PERIOD_ARGS, compare: v.optional(v.boolean()) },
   returns: teamPeriodReturns,
   handler: async (ctx, args) => {
-    const { me, access } = await enterTeam(ctx, args);
-    if (access !== "team" || !(await loadMemberScope(ctx, me)).all) throw new ConvexError(TEAM_FORBIDDEN);
-    const { organizationId, now } = args;
-    const { range, timeZone } = await enterPeriod(ctx, args);
-    const before = args.compare ? previousPeriod(range, now, timeZone) : null;
-
-    const [{ current, previous }, measuredSince] = await Promise.all([
-      loadPeriods(ctx, { organizationId, range, previous: before }),
-      loadMeasuredSince(ctx, organizationId, timeZone),
-    ]);
-    return {
-      access,
-      now,
-      current: toTeamPeriod(current),
-      previous: before && previous && toPrevious(toTeamPeriod(previous), before),
-      measuredSince,
-    };
+    const viewer = await enterTeam(ctx, args);
+    return await teamPeriodFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
   },
 });
+
+async function memberPeriodFor(
+  ctx: QueryCtx,
+  viewer: Viewer,
+  scope: MemberScope,
+  args: PeriodArgs & { memberId: Id<"teamMembers"> },
+): Promise<Infer<typeof memberPeriodReturns>> {
+  const member = await loadTarget(ctx, viewer, args.memberId);
+  // Só saem contagens da própria pessoa (nenhum lead): a carteira não as recorta; aqui ela só fecha a ficha alheia.
+  if (member._id !== viewer.me._id && !scope.all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
+  const { organizationId, now } = args;
+  const { range, timeZone } = await enterPeriod(ctx, args);
+  if (!isFreeWindow(range, now, timeZone)) await assertReportsModule(ctx, organizationId);
+  const before = args.compare ? previousPeriod(range, now, timeZone) : null;
+  // Motivo escrito à mão pode citar o cliente: por extenso, só para a gestão.
+  const view = { key: member._id, timeZone, freeText: viewer.access === "team" };
+
+  const [{ current, previous }, measuredSince] = await Promise.all([
+    loadPeriods(ctx, { organizationId, member, range, previous: before }),
+    loadMeasuredSince(ctx, organizationId, timeZone),
+  ]);
+  return {
+    access: viewer.access,
+    now,
+    isSelf: member._id === viewer.me._id,
+    current: toMemberPeriod(current, view),
+    previous: before && previous && toPrevious(toMemberPeriod(previous, view), before),
+    measuredSince,
+  };
+}
 
 /**
  * A ficha num período. Janela de 7 ou 30 dias terminando hoje é livre em qualquer plano; qualquer outra exige o
@@ -615,28 +679,7 @@ export const getMemberPeriod = query({
   returns: memberPeriodReturns,
   handler: async (ctx, args) => {
     const viewer = await enterTeam(ctx, args);
-    const member = await loadTarget(ctx, viewer, args.memberId);
-    // Só saem contagens da própria pessoa (nenhum lead): a carteira não as recorta; aqui ela só fecha a ficha alheia.
-    if (member._id !== viewer.me._id && !(await loadMemberScope(ctx, viewer.me)).all) throw new ConvexError(MEMBER_REPORT_FORBIDDEN);
-    const { organizationId, now } = args;
-    const { range, timeZone } = await enterPeriod(ctx, args);
-    if (!isFreeWindow(range, now, timeZone)) await assertReportsModule(ctx, organizationId);
-    const before = args.compare ? previousPeriod(range, now, timeZone) : null;
-    // Motivo escrito à mão pode citar o cliente: por extenso, só para a gestão.
-    const view = { key: member._id, timeZone, freeText: viewer.access === "team" };
-
-    const [{ current, previous }, measuredSince] = await Promise.all([
-      loadPeriods(ctx, { organizationId, member, range, previous: before }),
-      loadMeasuredSince(ctx, organizationId, timeZone),
-    ]);
-    return {
-      access: viewer.access,
-      now,
-      isSelf: member._id === viewer.me._id,
-      current: toMemberPeriod(current, view),
-      previous: before && previous && toPrevious(toMemberPeriod(previous, view), before),
-      measuredSince,
-    };
+    return await memberPeriodFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
   },
 });
 
@@ -767,3 +810,74 @@ export const getPeriodLeads = query({
     };
   },
 });
+
+// ── Leitura fora da tela (REST, MCP e Copiloto) ─────────────────────────────
+
+export type TeamReportRequest = {
+  organizationId: Id<"organizations">;
+  /** O membro da chave de API ou o dono da conversa com o Copiloto. */
+  actorMemberId: Id<"teamMembers">;
+  /** A chave ou sessão tem `reports:full`: ator IA sem isso é recusado, mesmo que o membro tenha. */
+  keyReportsFull: boolean;
+  view: "now" | "period";
+  /** Minuto cheio, do relógio de quem chama (query não lê o relógio). */
+  now: number;
+  fromDay?: string;
+  toDay?: string;
+  /** Uma pessoa em vez da equipe. Texto livre: id que não é de membro = "não encontrada". */
+  memberId?: string;
+};
+
+/**
+ * O que `getTeamSnapshot`, `getMemberSnapshot`, `getTeamPeriod` e `getMemberPeriod` devolvem (sem `compare`), com o
+ * mesmo acesso, para um ator sem JWT. Env, relógio, ator e acesso nesta ordem: com a env desligada nada é lido.
+ */
+export async function readTeamReport(ctx: QueryCtx, args: TeamReportRequest) {
+  const { organizationId, actorMemberId, now } = args;
+  if (!reportsV2Enabled(organizationId)) throw new ConvexError(TEAM_DISABLED);
+  if (!isValidSnapshotNow(now)) throw new ConvexError(SNAPSHOT_NOW_INVALID);
+  const me = await ctx.db.get(actorMemberId);
+  if (!me || me.organizationId !== organizationId || isMembershipRevoked(me)) throw new ConvexError(TEAM_FORBIDDEN);
+  const access = teamReportAccess(me);
+  if (access === "none" || (me.type === "ai" && !args.keyReportsFull)) throw new ConvexError(TEAM_FORBIDDEN);
+  const viewer: Viewer = { me, access };
+  const scope = await loadMemberScope(ctx, me);
+
+  const period = { organizationId, now, fromDay: args.fromDay ?? "", toDay: args.toDay ?? "" };
+  if (args.memberId === undefined) {
+    return args.view === "now"
+      ? await teamSnapshotFor(ctx, viewer, scope, { organizationId, now })
+      : await teamPeriodFor(ctx, viewer, scope, period);
+  }
+  const memberId = ctx.db.normalizeId("teamMembers", args.memberId);
+  // Para "self", id alheio, inexistente ou malformado recebem a mesma recusa.
+  if (!memberId) throw new ConvexError(access === "self" ? MEMBER_REPORT_FORBIDDEN : TEAM_MEMBER_NOT_FOUND);
+  return args.view === "now"
+    ? await memberSnapshotFor(ctx, viewer, scope, { organizationId, now, memberId })
+    : await memberPeriodFor(ctx, viewer, scope, { ...period, memberId });
+}
+
+export const internalGetTeamReport = internalQuery({
+  args: {
+    organizationId: v.id("organizations"),
+    actorMemberId: v.id("teamMembers"),
+    keyReportsFull: v.boolean(),
+    view: v.union(v.literal("now"), v.literal("period")),
+    now: v.number(),
+    fromDay: v.optional(v.string()),
+    toDay: v.optional(v.string()),
+    memberId: v.optional(v.string()),
+  },
+  returns: v.union(teamSnapshotReturns, memberSnapshotReturns, teamPeriodReturns, memberPeriodReturns),
+  handler: async (ctx, args) => readTeamReport(ctx, args),
+});
+
+/** Status REST da recusa. O que não é daqui sai 500 e segue a regra geral de `lib/restErrors.ts`. */
+export function teamReportErrorStatus(raw: string): number {
+  if (raw.includes(TEAM_MEMBER_NOT_FOUND)) return 404;
+  // `Módulo não habilitado`: ficha num período fora de 7 ou 30 dias até hoje sem o módulo Relatórios.
+  if ([TEAM_DISABLED, TEAM_FORBIDDEN, MEMBER_REPORT_FORBIDDEN, "Módulo não habilitado"].some((m) => raw.includes(m))) return 403;
+  if (/Período inválido|Início do período|Período máximo|não para a IA/.test(raw)) return 400;
+  return 500;
+}
+
