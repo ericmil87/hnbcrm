@@ -60,7 +60,8 @@ export type LeadAssignNotify = "full" | "copilot" | "none";
 
 /**
  * O responsável foi escolhido por falta de opção, não por ter agido: repasse respondido pelo celular sem dono certo do
- * número cai no admin mais antigo. A linha do registro de atribuição sai marcada e não credita métrica à pessoa.
+ * número cai no admin mais antigo. A linha do registro de atribuição sai marcada: não conta como recebida, e o fechamento
+ * só é da pessoa se ela tiver agido sobre o lead (`fallbackStillApplies`, `repliedSinceAssigned`).
  */
 export type LeadCreditFallback = "admin";
 
@@ -355,13 +356,50 @@ export async function firstReplyPatch(
 }
 
 /**
+ * A marca `creditFallback` ainda tira o fechamento da pessoa? Deixa de valer quando ela mesma agiu: respondeu (na linha)
+ * ou é quem fecha. Pura: as respostas dela depois do aceite não estão na linha (`repliedSinceAssigned`).
+ */
+export function fallbackStillApplies(
+  row: Pick<Doc<"leadAssignments">, "creditFallback" | "firstReplyBy" | "memberId">,
+  closedBy: Id<"teamMembers"> | undefined
+): boolean {
+  return row.creditFallback !== undefined && row.firstReplyBy !== row.memberId && closedBy !== row.memberId;
+}
+
+/** Conversas do lead e mensagens de cada uma (as mais novas) lidas para achar uma resposta da pessoa. */
+const REPLY_SCAN_CONVERSATIONS = 5;
+const REPLY_SCAN_MESSAGES = 100;
+
+/**
+ * A pessoa escreveu ao cliente depois de receber o lead? A linha marcada já NASCE respondida (pelo celular, sem autor),
+ * então `firstReplyBy` nunca passa a ser ela: a prova são as mensagens. Só lida ao fechar um lead ainda com a marca, para
+ * não custar nada no envio. Mesmo critério das métricas por pessoa: automática, campanha, nota e texto da IA não contam.
+ */
+async function repliedSinceAssigned(ctx: MutationCtx, row: Doc<"leadAssignments">): Promise<boolean> {
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", row.leadId))
+    .take(REPLY_SCAN_CONVERSATIONS);
+  for (const conversation of conversations) {
+    if (conversation.organizationId !== row.organizationId || conversation.kind === "group") continue;
+    const messages = await ctx.db
+      .query("messages")
+      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", row.assignedAt))
+      .order("desc")
+      .take(REPLY_SCAN_MESSAGES);
+    if (messages.some((m) => m.senderId === row.memberId && countsForMetrics(m) && classifyMessageContact(m).by === "human")) return true;
+  }
+  return false;
+}
+
+/**
  * Fechar e reabrir (só `moveLeadToStageCore`, no patch dele). Fechamento novo: grava de quem ele é, sempre explícito
  * (pessoa, "shared" ou "none"), e encerra a linha aberta. Reabrir: tira `closedOwnerId`; a linha NÃO reabre (a espera
  * daquela atribuição já terminou). O `closedOwnerId` devolvido também é o crédito do rollup por pessoa.
  */
 export async function leadClosurePatch(
   ctx: MutationCtx,
-  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; now: number }
+  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; closedBy: Id<"teamMembers"> | undefined; now: number }
 ): Promise<LedgerFields> {
   const { lead, now } = args;
   const cleared: LedgerFields = lead.closedOwnerId === undefined ? {} : { closedOwnerId: undefined };
@@ -371,9 +409,10 @@ export async function leadClosurePatch(
 
   const rows = await assignmentRows(ctx, lead._id);
   // A linha da atribuição atual (a data a identifica, mesmo já encerrada por um fechamento anterior) prova que o
-  // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção.
+  // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção (e não agiu).
   const current = rows.find((r) => r.memberId === lead.assignedTo && r.assignedAt === lead.assignedAt && r.endReason !== "undone");
-  const closedOwnerId = current?.creditFallback
+  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, current));
+  const closedOwnerId = uncredited
     ? "shared"
     : (current?.memberId ?? (await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead })));
   await endOpenRows(ctx, rows, "lead_closed", now);

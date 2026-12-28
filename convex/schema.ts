@@ -6141,7 +6141,7 @@ const applicationTables = {
     firstReplyAt: v.optional(v.number()),
     firstReplyBy: v.optional(v.id("teamMembers")), // ausente com `firstReplyAt` = celular de número sem dono efetivo
     firstReplyVia: v.optional(v.union(v.literal("app"), v.literal("device"))),
-    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não credita à pessoa (fechamento = "shared")
+    creditFallback: v.optional(v.literal("admin")), // escolhido por falta de opção: não conta como recebido; fechamento "shared", salvo se a pessoa respondeu ou fechou
     endedAt: v.optional(v.number()),
     endReason: v.optional(
       v.union(v.literal("reassigned"), v.literal("unassigned"), v.literal("returned_to_ai"), v.literal("undone"), v.literal("lead_closed"))

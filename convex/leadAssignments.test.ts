@@ -644,45 +644,99 @@ describe("fechamento", () => {
     expect(lead).not.toHaveProperty("pendingAssignmentId");
   });
 
-  test("closedOwnerId e o rollup por pessoa dizem o mesmo; admin por falta de opção não leva o ganho, nem ao fechar de novo", async () => {
+  const won = async (s: Seed) => {
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const rows = await t.run((ctx) =>
+      ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", s.organizationId)).collect()
+    );
+    return Object.fromEntries(rows.filter((r) => r.won > 0).map((r) => [r.memberKey, r.won]));
+  };
+  const acceptedByPhone = async (slug: string) => {
+    const s = await seed(slug);
+    await setOwners(s, [s.admin, s.admin2]);
+    await handoff(s);
+    vi.advanceTimersByTime(MIN);
+    await device(s);
+    expect((await leadOf(s)).assignedTo).toBe(s.admin.memberId);
+    return s;
+  };
+  const creditEnvs = () => {
     vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
     vi.stubEnv("HANDOFF_ACCEPT_ON_REPLY", "on");
-    const won = async (s: Seed) => {
-      await t.finishAllScheduledFunctions(vi.runAllTimers);
-      const rows = await t.run((ctx) =>
-        ctx.db.query("metricsMemberDaily").withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", s.organizationId)).collect()
-      );
-      return Object.fromEntries(rows.filter((r) => r.won > 0).map((r) => [r.memberKey, r.won]));
-    };
-    const acceptedByPhone = async (slug: string) => {
-      const s = await seed(slug);
-      await setOwners(s, [s.admin, s.admin2]);
-      await handoff(s);
-      vi.advanceTimersByTime(MIN);
-      await device(s);
-      expect((await leadOf(s)).assignedTo).toBe(s.admin.memberId);
-      return s;
-    };
+  };
+  const closeBy = (s: Seed, by: Member, type: "human" | "api" = "human") =>
+    t.run(async (ctx) => {
+      await moveLeadToStageCore(ctx, { lead: (await ctx.db.get(s.leadId))!, newStageId: s.wonStageId, actor: { type, memberId: by.memberId } });
+    });
+
+  test("closedOwnerId e o rollup por pessoa dizem o mesmo; admin por falta de opção que não agiu não leva o ganho, nem ao fechar de novo", async () => {
+    creditEnvs();
     enable();
     const s = await acceptedByPhone("ligada");
-    await move(s, s.wonStageId);
+    await closeBy(s, s.bia);
     expect((await leadOf(s)).closedOwnerId).toBe("shared");
     await move(s, s.openStageId);
-    await move(s, s.wonStageId);
+    await closeBy(s, s.bia);
     expect((await leadOf(s)).closedOwnerId).toBe("shared");
     expect(await won(s)).toEqual({ shared: 2 });
     // Atribuído de propósito a uma pessoa, o ganho seguinte é dela.
     await move(s, s.openStageId);
     await assign(s, s.bia);
-    await move(s, s.wonStageId);
+    await closeBy(s, s.bia);
     expect((await leadOf(s)).closedOwnerId).toBe(s.bia.memberId);
     expect(await won(s)).toEqual({ shared: 2, [s.bia.memberId]: 1 });
 
     enable("off");
     const off = await acceptedByPhone("desligada");
-    await move(off, off.wonStageId);
+    await closeBy(off, off.bia);
     expect(await leadOf(off)).not.toHaveProperty("closedOwnerId");
     expect(await won(off)).toEqual({ [off.admin.memberId]: 1 });
+  });
+
+  test.each<[string, (s: Seed) => Promise<unknown>, (s: Seed) => Promise<unknown>, "admin" | "shared"]>([
+    ["respondeu pelo app e outro fechou: dele", (s) => send(s, s.admin), (s) => closeBy(s, s.bia), "admin"],
+    ["respondeu, reabriu e outro fechou de novo: dele", async (s) => { await send(s, s.admin); await move(s, s.lostStageId); await move(s, s.openStageId); }, (s) => closeBy(s, s.bia), "admin"],
+    ["não respondeu e ele mesmo fechou: dele", async () => {}, (s) => closeBy(s, s.admin), "admin"],
+    ["não respondeu e outro fechou: shared", async () => {}, (s) => closeBy(s, s.bia), "shared"],
+    ["só outra pessoa respondeu: shared", (s) => send(s, s.caio), (s) => closeBy(s, s.bia), "shared"],
+    ["nota interna e texto da IA não são resposta: shared", async (s) => { await send(s, s.admin, { isInternal: true }); await viaPort(s, s.ai, "ai"); }, (s) => closeBy(s, s.bia), "shared"],
+    ["fechado pela REST com a chave dele: shared", async () => {}, (s) => closeBy(s, s.admin, "api"), "shared"],
+  ])("admin por falta de opção: %s", async (_name, act, close, expected) => {
+    creditEnvs();
+    enable();
+    const s = await acceptedByPhone("conta");
+    vi.advanceTimersByTime(MIN);
+    await act(s);
+    await close(s);
+    const owner = expected === "admin" ? s.admin.memberId : "shared";
+    expect((await leadOf(s)).closedOwnerId).toBe(owner);
+    expect(await won(s)).toEqual({ [owner]: 1 });
+    // A regra de "recebidos" não muda: a linha continua marcada, sem escrita do envio.
+    expect((await rowsOf(s.leadId))[0]).toMatchObject({ creditFallback: "admin", endReason: "lead_closed" });
+    expect((await rowsOf(s.leadId))[0]).not.toHaveProperty("firstReplyBy");
+  });
+
+  test("mensagem do admin anterior à atribuição não vale; sem marca, fechar não lê mensagens", async () => {
+    creditEnvs();
+    enable();
+    const s = await seed();
+    await send(s, s.admin);
+    vi.advanceTimersByTime(MIN);
+    await setOwners(s, [s.admin, s.admin2]);
+    await handoff(s);
+    vi.advanceTimersByTime(MIN);
+    await device(s);
+    await closeBy(s, s.bia);
+    expect((await leadOf(s)).closedOwnerId).toBe("shared");
+
+    const plain = await seed("comum");
+    await assign(plain, plain.bia);
+    const calls = await t.run(async (ctx) => {
+      const spy = spied(ctx);
+      await moveLeadToStageCore(spy.ctx, { lead: (await ctx.db.get(plain.leadId))!, newStageId: plain.wonStageId, actor: { type: "human", memberId: plain.admin.memberId } });
+      return spy.calls;
+    });
+    expect(calls).not.toContain("query:messages");
   });
 
   test("dono do número muda entre o fechamento e a tarefa: o rollup usa o que foi gravado no lead", async () => {

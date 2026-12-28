@@ -119,7 +119,7 @@ export async function resolveDeviceMemberKey(
 /**
  * A pessoa do FECHAMENTO (ganho/perda): `creditedMember` com o responsável e o número do lead no momento em que
  * ele fechou. Única: `leads.closedOwnerId` grava o valor daqui, menos quando o responsável é um admin escolhido por falta
- * de opção ("shared", `lib/leadAssign.leadClosurePatch`), e o rollup recebe o mesmo valor. Responsável humano resolve sem
+ * de opção que não agiu sobre o lead ("shared", `lib/leadAssign.leadClosurePatch`), e o rollup recebe o mesmo valor. Responsável humano resolve sem
  * ler o número.
  */
 export async function resolveClosingMember(

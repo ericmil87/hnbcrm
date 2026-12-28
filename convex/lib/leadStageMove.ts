@@ -238,7 +238,9 @@ export async function moveLeadToStageCore(
     lostFromStageId: args.lostFromStageId,
   });
 
-  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, now });
+  // "api" não prova que foi a pessoa: a chave dela pode ser de uma integração.
+  const closedBy = actor.type === "human" ? actor.memberId : undefined;
+  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, closedBy, now });
   await ctx.db.patch(lead._id, {
     stageId: newStage._id,
     ...(boardChanged ? { boardId: targetBoardId } : {}),
