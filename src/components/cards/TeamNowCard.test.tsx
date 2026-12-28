@@ -83,6 +83,11 @@ describe("Equipe agora", () => {
     expect(screen.queryByText(/tempo de espera é corrido/)).not.toBeInTheDocument();
   });
 
+  it.each(["table", "list"] as const)("primeira mensagem sem medição diz não medido, nunca zero (%s)", (layout) => {
+    show(teamSnapshot([ana, caio], { noFirstReplyMeasured: false, median }), { layout });
+    expect(screen.getAllByText(/não medido/)).toHaveLength(2);
+  });
+
   it.each([
     ["leads", /mais de 41 .* só uma parte/],
     ["contacts", /não é cliente/],

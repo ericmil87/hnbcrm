@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ROUTES } from "@/appRoutes";
 import { MemberListPage } from "./MemberListPage";
 import { MemberSheetPage } from "./MemberSheetPage";
-import { leadItem, memberSnapshot, NOW, person, teamSnapshot } from "@/test/teamFixture";
+import { leadItem, memberPeriodResult, memberSnapshot, NOW, periodLeadItem, periodPerson, person, teamPeriodResult, teamSnapshot } from "@/test/teamFixture";
 import { TeamNowPage } from "./TeamNowPage";
 
 /** Servidor de mentira: aqui se testam as telas inteiras, então o Convex é trocado, não a leitura. */
@@ -27,13 +27,21 @@ vi.mock("convex/react", async (original) => {
     ...(await original<object>()),
     useConvex: () => client,
     useQuery: (ref: unknown, args: Args | "skip") => (args === "skip" ? undefined : server.handlers[nameOf(ref)]?.(args)),
-    useQueries: () => none,
+    // Só `useReportsAccess` pede `access`; o resto (nome das etapas) fica carregando.
+    useQueries: (queries: Record<string, { query: unknown; args: Args }>) => {
+      if (!queries.access) return none;
+      try {
+        return { access: server.handlers[nameOf(queries.access.query)]?.(queries.access.args) };
+      } catch (error) {
+        return { access: error };
+      }
+    },
   };
 });
 
 const bia = person("Bia Souza", { open: 12, stalled: 12 });
 const access = { enabled: true, access: "team", canSeeTeam: true, reports: "on", memberId: "gestora" };
-const orgs = [{ _id: "org", name: "Imobiliária Aurora" }];
+const orgs = [{ _id: "org", name: "Imobiliária Aurora", settings: { timezone: "America/Sao_Paulo" } }];
 const members = [{ _id: bia.key, name: "Bia Souza" }];
 const base: Record<string, Handler> = {
   "reports:getAccess": () => access,
@@ -41,6 +49,15 @@ const base: Record<string, Handler> = {
   "teamMembers:getTeamMembers": () => members,
   "team:getTeamSnapshot": () => teamSnapshot([bia, person("Ana Lima")]),
   "team:getMemberSnapshot": () => memberSnapshot(bia),
+  "team:getMemberPeriod": () => memberPeriodResult(periodPerson("Bia Souza", { received: 24 })),
+  "team:getMyComparison": () => ({ enough: false, median: null, truncated: false }),
+  "team:getTeamPeriod": () => teamPeriodResult([periodPerson("Bia Souza", { received: 24 })]),
+  "team:getPeriodLeads": ({ cursor }) => {
+    const from = Number(cursor ?? 0);
+    // Cada página de 5 traz 4 itens e 1 oculto; o lead 1 se repete, recebido em outro momento.
+    const page = Array.from({ length: 12 }, (_, i) => periodLeadItem(i === 3 ? 1 : i + 1, { since: NOW - i * 60_000 })).slice(from, from + 5);
+    return { access: "team", items: page.slice(0, 4), total: 12, hidden: page.length > 4 ? 1 : 0, nextCursor: from + 5 < 12 ? String(from + 5) : null, truncated: false };
+  },
   "team:getMemberLeads": ({ cursor }) => {
     const from = Number(cursor ?? 0);
     const items = Array.from({ length: 12 }, (_, i) => leadItem(i + 1)).slice(from, from + 5);
@@ -94,6 +111,15 @@ describe("endereços novos", () => {
     expect(teamCalls()).toEqual([]);
   });
 
+  it("servidor sem a consulta de acesso vale como desligado", async () => {
+    server.handlers["reports:getAccess"] = () => {
+      throw new Error("Could not find public function");
+    };
+    open(SHEET);
+    expect(await screen.findByText("Painel atual")).toBeInTheDocument();
+    expect(teamCalls()).toEqual([]);
+  });
+
   it("sem acesso nenhum, mostra a recusa e não lê a equipe", async () => {
     server.handlers["reports:getAccess"] = () => ({ ...access, access: "none", canSeeTeam: false });
     open(SHEET);
@@ -113,6 +139,38 @@ describe("ficha", () => {
     open(`${SHEET}?em=${NOW}`);
     expect(await screen.findByRole("heading", { name: "Bia Souza" })).toBeInTheDocument();
     expect(teamCalls().map((c) => c.args.now)).toEqual(teamCalls().map(() => NOW));
+  });
+
+  const periodCalls = () => server.calls.filter((c) => c.name === "team:getMemberPeriod").map((c) => c.args);
+
+  it("não lê a equipe inteira: a mediana vem da própria ficha", async () => {
+    open(SHEET);
+    expect(await screen.findByRole("heading", { name: "Bia Souza" })).toBeInTheDocument();
+    await waitFor(() => expect(periodCalls()).toHaveLength(1));
+    expect(server.calls.map((c) => c.name)).not.toContain("team:getTeamSnapshot");
+  });
+
+  it("o período vem do endereço, termina hoje no fuso da conta e a comparação só entra ligada", async () => {
+    const router = open(`${SHEET}?periodo=7&em=${NOW}`);
+    await waitFor(() => expect(periodCalls()).toHaveLength(1));
+    expect(periodCalls()[0]).toMatchObject({ fromDay: "2027-01-09", toDay: "2027-01-15", now: NOW });
+    expect(periodCalls()[0]).not.toHaveProperty("compare");
+    fireEvent.click(await screen.findByRole("switch", { name: "Comparar com o período anterior" }));
+    await waitFor(() => expect(periodCalls().at(-1)).toMatchObject({ compare: true, fromDay: "2027-01-09" }));
+    expect(router.state.location.search).toContain("comparar=1");
+  });
+
+  it("sem o módulo Relatórios, período fora das janelas livres nem é pedido", async () => {
+    server.handlers["reports:getAccess"] = () => ({ ...access, reports: "needs_plan" });
+    open(`${SHEET}?periodo=mes&em=${NOW}`);
+    await waitFor(() => expect(periodCalls()).toHaveLength(1));
+    expect(periodCalls()[0]).toMatchObject({ fromDay: "2026-12-17", toDay: "2027-01-15" });
+  });
+
+  it("na própria ficha a comparação consigo já vem ligada", async () => {
+    server.handlers["reports:getAccess"] = () => ({ ...access, access: "self", canSeeTeam: false, memberId: bia.key });
+    open(SHEET);
+    await waitFor(() => expect(periodCalls()[0]).toMatchObject({ compare: true }));
   });
 
   it("recusa do servidor vira sem acesso, sem o nome da pessoa", async () => {
@@ -178,5 +236,52 @@ describe("lista atrás do número", () => {
     open(`${SHEET}/lista?balde=waiting&em=${NOW}`);
     expect(await screen.findByText("Tempo de espera não medido")).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Esperando resposta de Bia Souza" })).toBeInTheDocument();
+  });
+});
+
+describe("lista do período", () => {
+  const PERIOD_LIST = `${SHEET}/lista?balde=received&de=2026-12-01&ate=2026-12-30&origem=equipe&em=${NOW}`;
+  const reads = () => server.calls.filter((c) => c.name === "team:getPeriodLeads").map((c) => c.args);
+
+  it("total do servidor, ocultos somados página a página e os mesmos argumentos até o fim", async () => {
+    open(PERIOD_LIST);
+    expect(await screen.findByRole("heading", { name: "Recebidos, com Bia Souza · 12" })).toBeInTheDocument();
+    expect(screen.getByText("01/12/2026 a 30/12/2026")).toBeInTheDocument();
+    // O lead recebido duas vezes tem duas linhas.
+    expect(screen.getAllByText("Cliente 1")).toHaveLength(2);
+    expect(screen.getByText("e mais 1 que foi excluído")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    expect(await screen.findByText("e mais 2 que foram excluídos")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Carregar mais" }));
+    await waitFor(() => expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument());
+    expect(screen.getAllByText(/^Cliente \d+$/)).toHaveLength(10);
+    expect(reads().map((a) => a.cursor)).toEqual([undefined, "5", "10"]);
+    for (const args of reads()) {
+      expect(args).toMatchObject({ memberKey: bia.key, bucket: "received", fromDay: "2026-12-01", toDay: "2026-12-30", from: "team", now: NOW });
+    }
+    expect(server.calls.map((c) => c.name)).not.toContain("team:getMemberLeads");
+  });
+
+  it("para o atendente, os ocultos são os que saíram da carteira, e a origem é a ficha", async () => {
+    server.handlers["reports:getAccess"] = () => ({ ...access, access: "self", canSeeTeam: false, memberId: bia.key });
+    open(PERIOD_LIST);
+    expect(await screen.findByText("e mais 1 que não está na sua carteira")).toBeInTheDocument();
+    expect(reads()[0]).toMatchObject({ from: "member" });
+  });
+
+  it("datas inválidas no endereço não viram consulta de período", async () => {
+    open(`${SHEET}/lista?balde=received&de=2026-12-30&ate=2026-12-01&em=${NOW}`);
+    expect(await screen.findByRole("heading", { name: /Em atendimento com Bia Souza/ })).toBeInTheDocument();
+    expect(reads()).toEqual([]);
+  });
+});
+
+describe("abas da tela da equipe", () => {
+  it("No período lê a tabela do período; Agora, a foto", async () => {
+    const router = open("/app/equipe/agora");
+    fireEvent.click(await screen.findByRole("tab", { name: "No período" }));
+    expect(await screen.findByRole("region", { name: "Equipe no período" })).toBeInTheDocument();
+    expect(router.state.location.search).toContain("visao=periodo");
+    await waitFor(() => expect(server.calls.map((c) => c.name)).toContain("team:getTeamPeriod"));
   });
 });

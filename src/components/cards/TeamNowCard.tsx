@@ -19,15 +19,14 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { formatCount, formatMoneyShort } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
 import {
+  firstReplyMeasured,
   groupTeamRows,
-  listHref,
-  memberHref,
   type ListBucket,
-  type MedianState,
   type SnapshotRow,
   type TeamMedian,
   type TeamSnapshot,
 } from "@/lib/teamSnapshotView";
+import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { cardCopy } from "./cardCopy";
 import { useCardData, useCardQuery } from "./CardDataProvider";
@@ -221,9 +220,9 @@ function RowMark({ row, name }: { row: SnapshotRow; name: string }) {
 }
 
 /** Pessoa (inclusive quem saiu) abre a ficha; linha sem pessoa abre a lista dela. */
-function nameLink(row: SnapshotRow, { now, median }: TeamSnapshot): { to: string; state?: MedianState } {
-  if (row.memberId) return { to: memberHref(row.memberId, now), state: { teamMedian: { now, median } } };
-  return { to: listHref(row.key, row.open > 0 ? "open" : "waiting", now) };
+function nameLink(row: SnapshotRow, { now }: TeamSnapshot): string {
+  if (row.memberId) return memberSheetPath(row.memberId, { now });
+  return memberListPath(row.key, { bucket: row.open > 0 ? "open" : "waiting", now });
 }
 
 function rowStages(row: SnapshotRow, stages: TeamSnapshot["stages"]) {
@@ -247,7 +246,7 @@ function RulerLink({ row, name, now, className }: { row: SnapshotRow; name: stri
   const box = cn("flex min-h-11 items-center gap-2 text-sm text-text-primary", className);
   if (count === 0) return <div className={box}>{content}</div>;
   return (
-    <Link to={listHref(row.key, "waiting", now)} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
+    <Link to={memberListPath(row.key, { bucket: "waiting", now })} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
       <span className="sr-only">
         <Trans>Esperando resposta, {name}:</Trans>
       </span>
@@ -304,6 +303,9 @@ function medianSentence(median: TeamMedian, waitingMeasured: boolean, labels: Re
   ].join(", ");
 }
 
+/** Posição de "sem primeira mensagem" em `extras`. */
+const FIRST_REPLY_EXTRA = 1;
+
 function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: TeamSnapshot; labels: ResolvedLabels }) {
   const name = rowName(row, labels);
   const open = formatCount(row.open);
@@ -322,10 +324,11 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
     [row.noContact, formatCount(row.noContact), t`sem contato`],
     [row.overdueTasks, overdueText(row), row.overdueTasks === 1 ? t`tarefa atrasada` : t`tarefas atrasadas`],
   ];
-  const visible = extras.filter(([n]) => n > 0);
+  const firstMeasured = firstReplyMeasured(snapshot);
+  const visible = extras.filter(([n], i) => n > 0 && (i !== FIRST_REPLY_EXTRA || firstMeasured));
   return (
     <li className="py-2.5">
-      <Link {...nameLink(row, snapshot)} className={cn("flex min-h-11 items-center gap-3 hover:bg-surface-overlay", FOCUS)}>
+      <Link to={nameLink(row, snapshot)} className={cn("flex min-h-11 items-center gap-3 hover:bg-surface-overlay", FOCUS)}>
         <RowMark row={row} name={name} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-sm font-semibold text-text-primary">{name}</span>
@@ -348,6 +351,11 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
         <div className="py-1">
           <StageBar stages={rowStages(row, snapshot.stages)} label={t`Em atendimento por etapa`} />
         </div>
+      )}
+      {!firstMeasured && (
+        <p className="pt-1 text-xs text-text-muted">
+          <Trans>Sem primeira mensagem: não medido</Trans>
+        </p>
       )}
       {visible.length > 0 && (
         <ul className="flex flex-wrap gap-x-3 pt-1 text-xs text-text-secondary">
@@ -372,8 +380,8 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
   const showValue = snapshot.totals.openValue.length > 0;
   const columns = showValue ? 9 : 8;
   const stalled = phraseByGender(labels.contact, { m: t`Parados`, f: t`Paradas` });
-  const numbers: { bucket: ListBucket; title: string; of: (r: SnapshotRow) => number; text?: (r: SnapshotRow) => string; median?: number }[] = [
-    { bucket: "no_first_reply", title: t`Sem 1ª mensagem`, of: (r) => r.noFirstReply, median: median?.noFirstReply },
+  const numbers: { bucket: ListBucket; title: string; of: (r: SnapshotRow) => number; text?: (r: SnapshotRow) => string; median?: number; measured?: boolean }[] = [
+    { bucket: "no_first_reply", title: t`Sem 1ª mensagem`, of: (r) => r.noFirstReply, median: median?.noFirstReply, measured: firstReplyMeasured(snapshot) },
     { bucket: "stalled", title: stalled, of: (r) => r.stalled, median: median?.stalled },
     { bucket: "no_contact", title: t`Sem contato`, of: (r) => r.noContact, median: median?.noContact },
     { bucket: "tasks", title: t`Tarefas atrasadas`, of: (r) => r.overdueTasks, text: overdueText, median: median?.overdueTasks },
@@ -414,7 +422,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
             return (
               <tr key={row.key} className="border-b border-border-subtle">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                  <Link {...link} className={cn("flex min-h-11 items-center gap-2.5 hover:underline", FOCUS)}>
+                  <Link to={link} className={cn("flex min-h-11 items-center gap-2.5 hover:underline", FOCUS)}>
                     <RowMark row={row} name={name} />
                     <span className="min-w-0">
                       <span className="block break-words font-semibold">{name}</span>
@@ -448,7 +456,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                   {waitingMeasured ? <RulerLink row={row} name={name} now={now} /> : <NotMeasured />}
                   {old > 0 && (
                     <Link
-                      to={listHref(row.key, "waiting_old", now)}
+                      to={memberListPath(row.key, { bucket: "waiting_old", now })}
                       className={cn("flex min-h-11 items-center text-xs text-text-secondary hover:underline", FOCUS)}
                     >
                       <Trans>mais {old} há mais de 48 h</Trans>
@@ -457,18 +465,22 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                 </td>
                 {numbers.map((n) => (
                   <td key={n.bucket} className={NUMBER_CELL}>
-                    <NumberLink
-                      row={row}
-                      now={now}
-                      bucket={n.bucket}
-                      value={n.of(row)}
-                      text={n.text?.(row)}
-                      label={`${name}, ${n.title}`}
-                    />
+                    {n.measured === false ? (
+                      <NotMeasured />
+                    ) : (
+                      <NumberLink
+                        row={row}
+                        now={now}
+                        bucket={n.bucket}
+                        value={n.of(row)}
+                        text={n.text?.(row)}
+                        label={`${name}, ${n.title}`}
+                      />
+                    )}
                   </td>
                 ))}
                 <td>
-                  <Link {...link} aria-hidden="true" tabIndex={-1} className="flex h-11 items-center justify-end text-text-muted">
+                  <Link to={link} aria-hidden="true" tabIndex={-1} className="flex h-11 items-center justify-end text-text-muted">
                     <ChevronRight size={18} />
                   </Link>
                 </td>
@@ -487,7 +499,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
             {showValue && <td />}
             <td className="px-2">{waitingMeasured && formatCount(median.waiting)}</td>
             {numbers.map((n) => (
-              <td key={n.bucket} className={NUMBER_CELL}>{formatCount(n.median ?? 0)}</td>
+              <td key={n.bucket} className={NUMBER_CELL}>{n.measured !== false && formatCount(n.median ?? 0)}</td>
             ))}
             <td />
           </tr>
@@ -532,7 +544,7 @@ function NumberLink({
   const box = cn("flex min-h-11 items-center justify-end", className);
   if (value === 0) return <span className={cn(box, "font-normal text-text-muted")}>{text}</span>;
   return (
-    <Link to={listHref(row.key, bucket, now)} aria-label={`${label}: ${text}`} className={cn(box, FOCUS, "hover:underline")}>
+    <Link to={memberListPath(row.key, { bucket, now })} aria-label={`${label}: ${text}`} className={cn(box, FOCUS, "hover:underline")}>
       {text}
     </Link>
   );

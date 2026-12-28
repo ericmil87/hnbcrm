@@ -1,27 +1,23 @@
 import type { ReactNode } from "react";
-import { useQuery } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
 import { Navigate, useOutletContext } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Lock } from "lucide-react";
-import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
+import { useReportsAccess, type ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { TAB_ROUTES } from "@/lib/routes";
-
-export type ReportsAccess = FunctionReturnType<typeof api.reports.getAccess>;
 
 export interface TeamReportContext {
   organizationId: Id<"organizations">;
-  access: ReportsAccess;
+  access: ReportsAccessResult;
 }
 
 /** Porta das telas de equipe: com `REPORTS_V2` desligada para a conta, o endereço volta ao Painel. */
 export function TeamReportRoute({ children }: { children: (context: TeamReportContext) => ReactNode }) {
   const { organizationId } = useOutletContext<AppOutletContext>();
-  const access = useQuery(api.reports.getAccess, { organizationId });
+  const access = useReportsAccess(organizationId);
   return <TeamReportGate access={access}>{(ready) => children({ organizationId, access: ready })}</TeamReportGate>;
 }
 
@@ -29,8 +25,9 @@ export function TeamReportGate({
   access,
   children,
 }: {
-  access: ReportsAccess | undefined;
-  children: (access: ReportsAccess) => ReactNode;
+  /** `null` = a consulta falhou (backend sem a função): vale como desligado. */
+  access: ReportsAccessResult | null | undefined;
+  children: (access: ReportsAccessResult) => ReactNode;
 }) {
   if (access === undefined) {
     return (
@@ -39,7 +36,7 @@ export function TeamReportGate({
       </div>
     );
   }
-  if (!access.enabled) return <Navigate to={TAB_ROUTES.dashboard} replace />;
+  if (!access?.enabled) return <Navigate to={TAB_ROUTES.dashboard} replace />;
   if (access.access === "none") return <NoAccess />;
   return <>{children(access)}</>;
 }

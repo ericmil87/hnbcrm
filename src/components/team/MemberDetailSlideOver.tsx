@@ -1,6 +1,7 @@
 import { Tooltip } from "@/components/ui/Tooltip";
 import { useState } from "react";
 import { useAction, useMutation, useQuery } from "convex/react";
+import { useReportsAccess } from "@/hooks/useReportsAccess";
 import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { toast } from "sonner";
@@ -128,7 +129,7 @@ export function MemberDetailSlideOver({
       : "skip"
   );
 
-  const reportsAccess = useQuery(api.reports.getAccess, open && member ? { organizationId } : "skip");
+  const reportsAccess = useReportsAccess(open && member ? organizationId : null);
 
   if (!member) return null;
 

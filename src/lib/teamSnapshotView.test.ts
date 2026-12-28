@@ -1,16 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { NOW, ago, fakeId, person, row } from "@/test/teamFixture";
+import { NOW, ago, fakeId, memberSnapshot, person, row } from "@/test/teamFixture";
 import {
   elapsedText,
+  firstReplyMeasured,
   groupTeamRows,
   isDocumentId,
   leadHref,
-  listHref,
   loadVsMedian,
-  medianFromState,
-  memberHref,
   parseBucket,
   parseSnapshotNow,
+  sheetMedian,
 } from "./teamSnapshotView";
 
 describe("groupTeamRows", () => {
@@ -67,12 +66,6 @@ describe("elapsedText", () => {
 });
 
 describe("endereços", () => {
-  it("o instante da foto vai em todos", () => {
-    expect(memberHref("m1", NOW)).toBe(`/app/equipe/m1?em=${NOW}`);
-    expect(listHref("none", "stalled", NOW)).toBe(`/app/equipe/none/lista?balde=stalled&em=${NOW}`);
-    expect(listHref("m1", "stage", NOW, "s1")).toBe(`/app/equipe/m1/lista?balde=stage&etapa=s1&em=${NOW}`);
-  });
-
   it("instante só vale em minuto cheio, no passado e com até 12 h", () => {
     expect(parseSnapshotNow(String(NOW), NOW + 1)).toBe(NOW);
     for (const bad of [null, "", "abc", String(NOW + 1), String(NOW + 60_000), String(ago(12 * 60 + 1))]) {
@@ -96,12 +89,19 @@ describe("endereços", () => {
     expect(leadHref({ leadId: "l1", conversationId: "c1" } as Item)).toBe("/app/entrada?conversation=c1");
     expect(leadHref({ leadId: "l1", conversationId: null } as Item)).toBe("/app/pipeline?lead=l1");
   });
+});
 
-  it("a mediana trazida só vale para a mesma foto", () => {
-    const median = { people: 3, open: 10, stalled: 0, noContact: 0, noFirstReply: 0, waiting: 0, overdueTasks: 0 };
-    expect(medianFromState({ teamMedian: { now: NOW, median } }, NOW)).toBe(median);
-    expect(medianFromState({ teamMedian: { now: NOW, median: null } }, NOW)).toBeNull();
-    expect(medianFromState({ teamMedian: { now: NOW, median } }, NOW + 60_000)).toBeUndefined();
-    expect(medianFromState(null, NOW)).toBeUndefined();
+describe("mediana e medição da foto", () => {
+  const median = { open: 10, stalled: 0, noContact: 0, noFirstReply: 0, waiting: 0, overdueTasks: 0 };
+  it("a mediana é a da própria ficha; quem saiu não se compara", () => {
+    expect(sheetMedian(memberSnapshot(person("Ana"), { median }))).toBe(median);
+    expect(sheetMedian(memberSnapshot(person("Ana"), { median: null }))).toBeNull();
+    expect(sheetMedian(memberSnapshot(person("Ana")))).toBeNull();
+    expect(sheetMedian(memberSnapshot(person("Ana", { kind: "removed" }), { median }))).toBeNull();
+  });
+  it("sem o campo do servidor, o número vale como está", () => {
+    expect(firstReplyMeasured({})).toBe(true);
+    expect(firstReplyMeasured({ noFirstReplyMeasured: true })).toBe(true);
+    expect(firstReplyMeasured({ noFirstReplyMeasured: false })).toBe(false);
   });
 });

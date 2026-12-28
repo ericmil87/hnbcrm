@@ -7,6 +7,8 @@ interface Page<Item> {
   items: Item[];
   total: number;
   nextCursor: string | null;
+  /** Desta página: contados no total, mas que quem lê não pode abrir. */
+  hidden?: number;
 }
 
 /**
@@ -22,7 +24,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
   const client = useConvex() as CardQueryClient;
   const { data, status, error, retry } = useCardQuery(query, args);
   const first = data as First | undefined;
-  const [more, setMore] = useState<{ base: First; items: Item[]; nextCursor: string | null } | null>(null);
+  const [more, setMore] = useState<{ base: First; items: Item[]; hidden: number; nextCursor: string | null } | null>(null);
   const [phase, setPhase] = useState<"idle" | "loading" | "error">("idle");
   const current = useRef(first);
   useEffect(() => {
@@ -32,6 +34,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
 
   const extra = first && more?.base === first ? more : null;
   const items = first ? [...first.items, ...(extra?.items ?? [])] : [];
+  const hidden = (first?.hidden ?? 0) + (extra?.hidden ?? 0);
   const nextCursor = extra ? extra.nextCursor : (first?.nextCursor ?? null);
 
   const loadMore = useCallback(async () => {
@@ -45,6 +48,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
       setMore({
         base: first,
         items: [...(extra?.items ?? []), ...page.items.filter((item) => !seen.has(idOf(item)))],
+        hidden: (extra?.hidden ?? 0) + (page.hidden ?? 0),
         nextCursor: page.nextCursor,
       });
       setPhase("idle");
@@ -53,5 +57,5 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
     }
   }, [args, client, extra, first, idOf, nextCursor, phase, query]);
 
-  return { first, items, status, error, retry, hasMore: nextCursor !== null, loadMore, morePhase: phase };
+  return { first, items, hidden, status, error, retry, hasMore: nextCursor !== null, loadMore, morePhase: phase };
 }

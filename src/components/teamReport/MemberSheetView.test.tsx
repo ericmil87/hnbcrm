@@ -24,7 +24,6 @@ function show(member: SnapshotRow, over: Partial<MemberSheetViewProps> = {}) {
     <MemberSheetView
       snapshot={memberSnapshot(member)}
       status="ready"
-      median={null}
       waitingItems={[]}
       labels={labels}
       orgName="Imobiliária Aurora"
@@ -40,7 +39,7 @@ const list = (bucket: string) => `/app/equipe/${ana.key}/lista?balde=${bucket}&e
 
 describe("frase-resumo", () => {
   it("compara com a mediana, conta a espera e cada número é um link", () => {
-    const { container } = show(ana, { median });
+    const { container } = show(ana, { snapshot: memberSnapshot(ana, { median }) });
     expect(text(container)).toContain(
       "41 leads em atendimento, quase o dobro da mediana da equipe. 2 clientes esperam resposta; a espera mais longa começou há 3 h 20 min."
     );
@@ -52,6 +51,34 @@ describe("frase-resumo", () => {
     const { container } = show(ana);
     expect(text(container)).toContain("41 leads em atendimento. 2 clientes");
     expect(text(container)).not.toContain("mediana");
+  });
+
+  it("menos de 3 pessoas: sem comparação e sem aviso", () => {
+    const { container } = show(ana, { snapshot: memberSnapshot(ana, { median: null, medianTruncated: false }) });
+    expect(text(container)).toContain("41 leads em atendimento. 2 clientes");
+    expect(text(container)).not.toMatch(/mediana|comparar com a equipe/);
+  });
+
+  it("mediana que não coube na leitura: diz que não comparou", () => {
+    const { container } = show(ana, { snapshot: memberSnapshot(ana, { median: null, medianTruncated: true }) });
+    expect(text(container)).toContain("Não foi possível comparar com a equipe agora.");
+    expect(text(container)).not.toContain("mediana");
+  });
+
+  it("o atendente também vê a mediana, que vem sem o número de pessoas", () => {
+    const { people: _hidden, ...own } = median;
+    const { container } = show(ana, { snapshot: memberSnapshot(ana, { access: "self", isSelf: true, median: own }) });
+    expect(text(container)).toContain("quase o dobro da mediana da equipe");
+    expect(screen.getByRole("img", { name: /a mediana da equipe é 23/ })).toBeInTheDocument();
+  });
+
+  it("primeira mensagem sem medição diz não medido, sem 0 nem link", () => {
+    const { container } = show(ana, { snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) });
+    const item = screen.getByText("Sem primeira mensagem").closest("li")!;
+    expect(item).toHaveTextContent("não medido");
+    expect(item).not.toHaveTextContent("0");
+    expect(item.querySelector("a")).toBeNull();
+    expect(text(container)).not.toContain("0Sem primeira");
   });
 
   it("singular, zero e espera não medida", () => {
@@ -102,8 +129,7 @@ describe("planilhas", () => {
   const rows = (over: Partial<Parameters<typeof memberSheetRows>[0]> = {}) =>
     toCsv(
       memberSheetRows({
-        snapshot: memberSnapshot(ana),
-        median,
+        snapshot: memberSnapshot(ana, { median }),
         waiting: [leadItem(1, { since: ago(200) })],
         name: "Ana Lima",
         orgName: "Imobiliária Aurora",
@@ -133,10 +159,11 @@ describe("planilhas", () => {
   });
 
   it("ficha: sem mediana não há a coluna; sem medição sai não medido", () => {
-    const lines = rows({ median: null, waiting: [], snapshot: memberSnapshot(ana, { waitingMeasured: false }) });
+    const lines = rows({ waiting: [], snapshot: memberSnapshot(ana, { waitingMeasured: false }) });
     expect(lines).toContain("Indicador;Agora");
     expect(lines).toContain("Em atendimento;41");
     expect(lines).toContain("Esperando resposta;não medido");
+    expect(rows({ snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) })).toContain("Sem primeira mensagem;não medido");
   });
 
   it("lista: valor e moeda em colunas próprias", () => {

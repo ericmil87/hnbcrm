@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import * as team from "../../convex/team";
 import { MEMBER_REPORT_FORBIDDEN } from "../../convex/lib/teamCredit";
 import { SNAPSHOT_NOW_INVALID } from "../../convex/lib/teamSnapshot";
+import { MAX_PERIOD_DAYS } from "../../convex/lib/teamPeriod";
+import periodSource from "../../convex/lib/teamPeriod.ts?raw";
 import teamSource from "../../convex/team.ts?raw";
 import layoutsSource from "../../convex/dashboardLayouts.ts?raw";
 import layoutLibSource from "../../convex/lib/dashboardLayout.ts?raw";
@@ -11,7 +13,7 @@ import { MAX_CARDS_PER_PAGE, MAX_PAGES_PER_ORG } from "../../convex/lib/widgetCa
 import en from "../i18n/server-messages/en.json";
 import es from "../i18n/server-messages/es.json";
 
-const LIMITS: Record<string, number> = { MAX_CARD_TITLE, MAX_PAGE_TITLE, MAX_PERSONAL_PAGES, MAX_CARDS_PER_PAGE, MAX_PAGES_PER_ORG };
+const LIMITS: Record<string, number> = { MAX_CARD_TITLE, MAX_PAGE_TITLE, MAX_PERSONAL_PAGES, MAX_CARDS_PER_PAGE, MAX_PAGES_PER_ORG, MAX_PERIOD_DAYS };
 
 /** Frases dentro de `Error(…)`/`ConvexError(…)`/`fail(…)`, com os limites já no lugar. */
 function thrown(source: string): string[] {
@@ -29,7 +31,7 @@ const TEXTS = [
   MEMBER_REPORT_FORBIDDEN,
   SNAPSHOT_NOW_INVALID,
   "Página inválida: recarregue a lista.",
-  ...[teamSource, layoutsSource, layoutLibSource, reportsAccessSource].flatMap(thrown),
+  ...[teamSource, periodSource, layoutsSource, layoutLibSource, reportsAccessSource].flatMap(thrown),
 ];
 
 // A tradução é por texto exato: mudar uma letra da frase no servidor a devolve ao português.

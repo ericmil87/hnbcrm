@@ -2,16 +2,13 @@ import { Link } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { ChevronRight, Download, ListChecks } from "lucide-react";
-import type { ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCount, formatMoney } from "@/lib/format";
-import { elapsedText, isWaitingBucket, LIST_BUCKETS, type ListBucket } from "@/lib/teamSnapshotView";
 import { cn } from "@/lib/utils";
-import { bucketDefinition, bucketTitle } from "./copy";
 import { SnapshotStamp } from "./SnapshotStamp";
 import { WaitedText } from "./WaitedText";
 
@@ -30,9 +27,16 @@ export interface MemberListViewProps {
   /** Total do servidor, já escrito ("50+"); `null` = carregando. */
   total: string | null;
   subtitle?: string;
-  bucket: ListBucket;
-  stageName: string | null;
-  labels: ResolvedLabels;
+  bucket: string;
+  options: { value: string; label: string }[];
+  definition: string;
+  /** O tempo à direita da linha, já escrito. */
+  sinceText: (since: number) => string;
+  /** Lista de espera: o tempo é contado desde a mensagem do cliente e fica em destaque quando passa do limite. */
+  waiting: boolean;
+  /** Contados no total, mas que quem lê não pode abrir (das páginas já lidas). */
+  hidden: number;
+  canSeeTeam: boolean;
   now: number;
   rows: readonly ListRow[];
   status: "loading" | "ready" | "error";
@@ -41,7 +45,7 @@ export interface MemberListViewProps {
   hasMore: boolean;
   morePhase: "idle" | "loading" | "error";
   isRefreshing: boolean;
-  onBucketChange: (bucket: ListBucket) => void;
+  onBucketChange: (bucket: string) => void;
   onBack: () => void;
   onRefresh: () => void;
   onRetry: () => void;
@@ -50,14 +54,10 @@ export interface MemberListViewProps {
 }
 
 export function MemberListView(props: MemberListViewProps) {
-  const { title, total, subtitle, bucket, stageName, labels, now, rows, status, notMeasured, truncated, hasMore, morePhase } = props;
+  const { title, total, subtitle, bucket, options, definition, now, rows, status, notMeasured, truncated, hidden, hasMore, morePhase } = props;
   const ready = status === "ready";
   const loaded = formatCount(rows.length);
-  // A etapa só entra na escolha quando a lista já é a de uma etapa.
-  const options = LIST_BUCKETS.filter((b) => b !== "stage" || bucket === "stage").map((b) => ({
-    value: b,
-    label: bucketTitle(b, labels, stageName),
-  }));
+  const hiddenText = formatCount(hidden);
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader
@@ -79,11 +79,11 @@ export function MemberListView(props: MemberListViewProps) {
           className="min-w-[220px]"
           value={bucket}
           options={options}
-          onValueChange={(value) => props.onBucketChange(value as ListBucket)}
+          onValueChange={props.onBucketChange}
         />
         <SnapshotStamp takenAt={now} isRefreshing={props.isRefreshing} onRefresh={props.onRefresh} />
       </div>
-      <p className="text-sm text-text-secondary">{bucketDefinition(bucket)}</p>
+      <p className="text-sm text-text-secondary">{definition}</p>
 
       <div className="rounded-card border border-border bg-surface-raised px-3 md:px-5">
         {status === "loading" && (
@@ -106,18 +106,29 @@ export function MemberListView(props: MemberListViewProps) {
         {ready && notMeasured && (
           <EmptyState size="sm" icon={ListChecks} title={t`Tempo de espera não medido`} description={t`Esta conta ainda não mede quem está esperando resposta.`} />
         )}
-        {ready && !notMeasured && rows.length === 0 && (
+        {ready && !notMeasured && rows.length === 0 && hidden === 0 && (
           <EmptyState size="sm" icon={ListChecks} title={t`Nada nesta lista agora`} />
         )}
         {ready && !notMeasured && rows.length > 0 && (
           <ul className="divide-y divide-border-subtle">
             {rows.map((row) => (
-              <ListItem key={row.id} row={row} bucket={bucket} now={now} />
+              <ListItem key={row.id} row={row} waiting={props.waiting} sinceText={props.sinceText} now={now} />
             ))}
           </ul>
         )}
       </div>
 
+      {ready && hidden > 0 && (
+        <p className="text-sm text-text-secondary tabular-nums">
+          {props.canSeeTeam
+            ? hidden === 1
+              ? t`e mais 1 que foi excluído`
+              : t`e mais ${hiddenText} que foram excluídos`
+            : hidden === 1
+              ? t`e mais 1 que não está na sua carteira`
+              : t`e mais ${hiddenText} que não estão na sua carteira`}
+        </p>
+      )}
       {ready && truncated && !notMeasured && (
         <p role="note" className="text-xs text-text-muted">
           <Trans>Passou do limite de leitura: esta lista tem só uma parte.</Trans>
@@ -142,21 +153,7 @@ export function MemberListView(props: MemberListViewProps) {
   );
 }
 
-function sinceText(bucket: ListBucket, since: number, now: number): string {
-  const ago = elapsedText(since, now);
-  switch (bucket) {
-    case "stalled":
-      return t`na etapa ${ago}`;
-    case "no_contact":
-      return t`sem contato ${ago}`;
-    case "tasks":
-      return t`venceu ${ago}`;
-    default:
-      return ago;
-  }
-}
-
-function ListItem({ row, bucket, now }: { row: ListRow; bucket: ListBucket; now: number }) {
+function ListItem({ row, waiting, sinceText, now }: { row: ListRow; waiting: boolean; sinceText: (since: number) => string; now: number }) {
   const details = row.details.filter(Boolean).join(" · ");
   return (
     <li>
@@ -172,10 +169,10 @@ function ListItem({ row, bucket, now }: { row: ListRow; bucket: ListBucket; now:
           {details && <span className="block break-words text-xs text-text-secondary">{details}</span>}
         </span>
         <span className="max-w-[45%] shrink-0 text-right">
-          {isWaitingBucket(bucket) ? (
+          {waiting ? (
             <WaitedText since={row.since} now={now} className="block" />
           ) : (
-            <span className="block text-xs text-text-secondary tabular-nums">{sinceText(bucket, row.since, now)}</span>
+            <span className="block text-xs text-text-secondary tabular-nums">{sinceText(row.since)}</span>
           )}
           {row.value && (
             <span className="block text-xs text-text-muted tabular-nums">{formatMoney(row.value.amount, row.value.currency)}</span>

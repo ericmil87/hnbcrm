@@ -13,9 +13,14 @@ export type MemberSnapshot = FunctionReturnType<typeof api.team.getMemberSnapsho
 export type MemberLeadsPage = FunctionReturnType<typeof api.team.getMemberLeads>;
 export type MemberTasksPage = FunctionReturnType<typeof api.team.getMemberTasks>;
 export type SnapshotRow = TeamSnapshot["rows"][number];
-export type TeamMedian = NonNullable<TeamSnapshot["median"]>;
+/** Na ficha do próprio atendente vem sem `people`. */
+export type TeamMedian = NonNullable<MemberSnapshot["median"]>;
 export type LeadItem = MemberLeadsPage["items"][number];
 export type TaskItem = MemberTasksPage["items"][number];
+
+/** A mediana para comparar a pessoa; `null` = pouca gente, não calculada (`medianTruncated`) ou quem já saiu. */
+export const sheetMedian = ({ member, median }: MemberSnapshot): TeamMedian | null =>
+  member.kind === "person" ? (median ?? null) : null;
 
 // ── Linhas ──────────────────────────────────────────────────────────────────
 
@@ -53,6 +58,10 @@ export function loadVsMedian(open: number, median: number | null | undefined): L
   if (ratio < 1.7) return "above";
   return ratio <= 2.2 ? "almost_double" : "more_than_double";
 }
+
+/** "Sem primeira mensagem" foi medido? Campo ausente (servidor anterior) vale o número como está. */
+export const firstReplyMeasured = (snapshot: Partial<Pick<TeamSnapshot, "noFirstReplyMeasured">>): boolean =>
+  snapshot.noFirstReplyMeasured !== false;
 
 const MINUTE_MS = 60_000;
 const HOUR_MS = 60 * MINUTE_MS;
@@ -93,8 +102,10 @@ export const isSpecialListKey = (key: string): key is SpecialListKey =>
   (SPECIAL_LIST_KEYS as readonly string[]).includes(key);
 
 export const TEAM_NOW_PATH = `${TAB_ROUTES.team}/agora`;
+/** Aba da tela: ausente = agora; `periodo` = a tabela do período. */
+export const TEAM_VIEW_PARAM = "visao";
 
-/** Parâmetro com o instante da foto: a tela aberta por um número lê com o MESMO `now` dele. */
+/** Parâmetro com o instante da foto: a tela aberta por um número lê com o MESMO `now` dele (ver `lib/teamLinks.ts`). */
 export const SNAPSHOT_PARAM = "em";
 /** Link guardado de um dia para o outro não prende a tela num instante velho. */
 const SNAPSHOT_MAX_AGE_MS = 12 * HOUR_MS;
@@ -109,17 +120,6 @@ export function parseSnapshotNow(raw: string | null, clock: number): number | nu
 /** Forma de um id do Convex: um endereço digitado errado nem chega ao servidor. */
 export const isDocumentId = (id: string | null | undefined): id is string => !!id && /^[a-z0-9]{20,40}$/.test(id);
 
-export function memberHref(memberId: string, now: number): string {
-  return `${TAB_ROUTES.team}/${memberId}?${SNAPSHOT_PARAM}=${now}`;
-}
-
-export function listHref(key: string, bucket: ListBucket, now: number, stageId?: string): string {
-  const params = new URLSearchParams({ balde: bucket });
-  if (stageId) params.set("etapa", stageId);
-  params.set(SNAPSHOT_PARAM, String(now));
-  return `${TAB_ROUTES.team}/${key}/lista?${params.toString()}`;
-}
-
 export function parseBucket(raw: string | null): ListBucket {
   return (LIST_BUCKETS as readonly string[]).includes(raw ?? "") ? (raw as ListBucket) : "open";
 }
@@ -129,12 +129,3 @@ export const leadHref = (item: Pick<LeadItem, "leadId" | "conversationId">) =>
     ? `${TAB_ROUTES.inbox}?conversation=${item.conversationId}`
     : `${TAB_ROUTES.board}?lead=${item.leadId}`;
 export const taskHref = (taskId: string) => `${TAB_ROUTES.tasks}?task=${taskId}`;
-
-/** A mediana viaja no estado da navegação (do cartão para a ficha) e só vale para a mesma foto. */
-export interface MedianState {
-  teamMedian: { now: number; median: TeamMedian | null };
-}
-export function medianFromState(state: unknown, now: number): TeamMedian | null | undefined {
-  const carried = (state as Partial<MedianState> | null)?.teamMedian;
-  return carried && carried.now === now ? carried.median : undefined;
-}

@@ -1,4 +1,4 @@
-import { useLocation, useParams } from "react-router";
+import { useParams, useSearchParams } from "react-router";
 import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
@@ -9,11 +9,12 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { downloadCsv, fileSlug, toCsv } from "@/lib/csv";
 import { convexErrorOr } from "@/lib/errors";
 import { TAB_ROUTES } from "@/lib/routes";
-import { isDocumentId, medianFromState, TEAM_NOW_PATH } from "@/lib/teamSnapshotView";
+import { isDocumentId, TEAM_NOW_PATH } from "@/lib/teamSnapshotView";
 import { rowName } from "./copy";
-import { memberSheetRows } from "./csvRows";
+import { memberPeriodRows, memberSheetRows } from "./csvRows";
 import { MemberSheetView } from "./MemberSheetView";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
+import { usePeriodChoice } from "./usePeriodChoice";
 import { isRefusal, useBack, useInitialSnapshotNow, useSyncSnapshotParam } from "./useSnapshotNow";
 
 /** Ficha da pessoa: `/app/equipe/:memberId?em=<instante da foto>`. */
@@ -37,20 +38,26 @@ export function MemberSheetPage() {
 
 function MemberSheet({ organizationId, access, memberId }: TeamReportContext & { memberId: Id<"teamMembers"> }) {
   useSyncSnapshotParam();
-  const location = useLocation();
-  const { labels, orgName } = useOrgLabels(organizationId);
+  const { labels, orgName, timeZone, isReady } = useOrgLabels(organizationId);
   const { can } = usePermissions(organizationId);
   const { now, isRefreshing, refresh } = useCardData();
   const { data, status, error, retry } = useCardQuery(api.team.getMemberSnapshot, { organizationId, memberId, now });
 
-  // A mediana da equipe só existe na foto da equipe: vem no link do cartão ou, sem ele, é lida para a gestão.
-  const isPerson = data?.member.kind === "person";
-  const carried = medianFromState(location.state, now);
-  const team = useCardQuery(
-    api.team.getTeamSnapshot,
-    access.canSeeTeam && isPerson && carried === undefined ? { organizationId, now } : "skip"
+  // Janela de 7 ou 30 dias até hoje é livre; outra exige o módulo Relatórios.
+  const freeOnly = access.reports !== "on";
+  const period = usePeriodChoice({ now, timeZone, freeOnly });
+  const [params, setParams] = useSearchParams();
+  const compareParam = params.get("comparar");
+  // Na própria ficha a comparação é consigo mesmo: já vem ligada.
+  const compare = compareParam === null ? !access.canSeeTeam : compareParam === "1";
+  const periodArgs = isReady ? { organizationId, ...period.range, now } : null;
+  const periodQuery = useCardQuery(
+    api.team.getMemberPeriod,
+    periodArgs ? { ...periodArgs, memberId, ...(compare ? { compare } : {}) } : "skip"
   );
-  const median = access.canSeeTeam && isPerson ? (carried ?? team.data?.median ?? null) : null;
+  // Só o valor do meio, arredondado: serve à gestão e ao atendente. Quem saiu não se compara.
+  const comparison = useCardQuery(api.team.getMyComparison, periodArgs && data?.member.kind === "person" ? periodArgs : "skip");
+  const periodMedian = comparison.data?.enough ? comparison.data.median : null;
 
   const hasWaiting = data !== undefined && data.waitingMeasured && data.member.waiting.count > 0;
   const waiting = useCardQuery(
@@ -68,7 +75,10 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
   const download = () => {
     if (!data || name === null) return;
     const day = new Date(data.now).toISOString().slice(0, 10);
-    const rows = memberSheetRows({ snapshot: data, median, waiting: waitingItems, name, orgName, labels });
+    const rows = [
+      ...memberSheetRows({ snapshot: data, waiting: waitingItems, name, orgName, labels }),
+      ...(periodQuery.data ? [[], ...memberPeriodRows({ result: periodQuery.data, median: periodMedian, labels })] : []),
+    ];
     downloadCsv(`${fileSlug(`${orgName} ${name}`)}-${day}.csv`, toCsv(rows));
   };
 
@@ -76,8 +86,26 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
     <MemberSheetView
       snapshot={data}
       status={status}
-      median={median}
       waitingItems={waitingItems}
+      period={{
+        ...period,
+        result: periodQuery.data,
+        status: periodQuery.status,
+        refusal: isRefusal(periodQuery.error) ? convexErrorOr(periodQuery.error, t`Não foi possível carregar os números do período.`) : null,
+        median: periodMedian,
+        compare,
+        onCompareChange: (on) =>
+          setParams(
+            (prev) => {
+              const next = new URLSearchParams(prev);
+              next.set("comparar", on ? "1" : "0");
+              return next;
+            },
+            { replace: true, preventScrollReset: true }
+          ),
+        freeOnly,
+        onRetry: periodQuery.retry,
+      }}
       labels={labels}
       orgName={orgName}
       isRefreshing={isRefreshing}

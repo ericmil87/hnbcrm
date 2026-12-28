@@ -671,5 +671,8 @@
   "Horário de referência inválido: envie o horário atual arredondado para o minuto.": "Hora de referencia inválida: envía la hora actual redondeada al minuto.",
   "Página inválida: recarregue a lista.": "Página inválida: vuelve a cargar la lista.",
   "Informe a etapa.": "Indica la etapa.",
-  "Módulo não habilitado: Relatórios": "Módulo no habilitado: Informes"
+  "Módulo não habilitado: Relatórios": "Módulo no habilitado: Informes",
+  "Período inválido (use AAAA-MM-DD).": "Período no válido (usa AAAA-MM-DD).",
+  "Início do período depois do fim.": "El inicio del período es posterior al fin.",
+  "Período máximo de 92 dias.": "Período máximo de 92 días."
 }

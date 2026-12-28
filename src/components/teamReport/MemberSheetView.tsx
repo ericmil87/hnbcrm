@@ -15,16 +15,19 @@ import { formatCount, formatDateTime } from "@/lib/format";
 import { memberRoleLabel } from "@/lib/teamMembers";
 import {
   elapsedText,
+  firstReplyMeasured,
+  sheetMedian,
   leadHref,
-  listHref,
   loadVsMedian,
   type LeadItem,
   type ListBucket,
   type MemberSnapshot,
   type TeamMedian,
 } from "@/lib/teamSnapshotView";
+import { memberListPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { bucketTitle, openValueText, overdueText, rowName } from "./copy";
+import { MemberPeriodSection, type MemberPeriodSectionProps } from "./MemberPeriodSection";
 import { SnapshotNotes, truncationNotes } from "./SnapshotNotes";
 import { SnapshotStamp } from "./SnapshotStamp";
 import { usePrintPalette } from "./usePrintPalette";
@@ -37,9 +40,9 @@ const FOCUS = "rounded-field focus:outline-none focus-visible:ring-2 focus-visib
 export interface MemberSheetViewProps {
   snapshot: MemberSnapshot | undefined;
   status: "loading" | "ready" | "error";
-  /** Só para a gestão, com 3 ou mais pessoas. */
-  median: TeamMedian | null;
   waitingItems: readonly LeadItem[];
+  /** Blocos "no período": obedecem ao seletor deles, nunca se misturam com a foto de agora. */
+  period?: Omit<MemberPeriodSectionProps, "memberKey" | "labels">;
   labels: ResolvedLabels;
   orgName: string;
   isRefreshing: boolean;
@@ -55,9 +58,10 @@ export interface MemberSheetViewProps {
 }
 
 export function MemberSheetView(props: MemberSheetViewProps) {
-  const { snapshot, status, median, waitingItems, labels, orgName, onBack, permissionsHref, redistributeHref } = props;
+  const { snapshot, status, waitingItems, period, labels, orgName, onBack, permissionsHref, redistributeHref } = props;
   usePrintPalette();
   const name = snapshot ? rowName(snapshot.member, labels) : t`Ficha da pessoa`;
+  const median = snapshot ? sheetMedian(snapshot) : null;
   const removed = snapshot?.member.kind === "removed";
   const role = snapshot?.member.role;
   const roleText = role ? memberRoleLabel({ role }) : null;
@@ -130,16 +134,12 @@ export function MemberSheetView(props: MemberSheetViewProps) {
           <SnapshotNotes
             className="space-y-1 text-xs text-text-muted"
             notes={[
+              ...(snapshot.member.kind === "person" && snapshot.medianTruncated ? [t`Não foi possível comparar com a equipe agora.`] : []),
               ...(snapshot.waitingMeasured ? [t`O tempo de espera é corrido: conta noite e fim de semana.`] : []),
               ...truncationNotes(snapshot.truncated, labels),
             ]}
           />
-          {/*
-            LUGAR DOS BLOCOS "NO PERÍODO" (segunda parte): título próprio com o seletor de período ao lado
-            (`?periodo=`), depois `member_response_time`, `member_received`, `member_results` e
-            `member_custom_fields` (ids de `convex/lib/widgetCatalog.ts`). Nada acima desta linha obedece ao
-            período: foto de agora e período nunca dividem o mesmo cartão.
-          */}
+          {period && <MemberPeriodSection {...period} memberKey={snapshot.member.key} labels={labels} />}
         </>
       )}
     </div>
@@ -165,8 +165,8 @@ function SummaryLink({ to, children }: { to: string; children?: ReactNode }) {
 /** Montada por regra (sem IA): trecho com zero some, e cada número é um link para a lista dele. */
 function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapshot; median: TeamMedian | null; labels: ResolvedLabels }) {
   const { member, now, waitingMeasured } = snapshot;
-  const openHref = listHref(member.key, "open", now);
-  const waitingHref = listHref(member.key, "waiting", now);
+  const openHref = memberListPath(member.key, { bucket: "open", now });
+  const waitingHref = memberListPath(member.key, { bucket: "waiting", now });
   const open = formatCount(member.open);
   const contacts = labelForCount(labels.contact, member.open);
   const contact = labels.contact.one;
@@ -260,7 +260,7 @@ function InServiceCard({ snapshot, median, labels }: { snapshot: MemberSnapshot;
       emptyText={t`Nada em atendimento agora.`}
       className="print:break-inside-avoid"
     >
-      <Link to={listHref(member.key, "open", now)} className={cn("flex min-h-11 flex-wrap items-baseline gap-x-2 text-sm text-text-secondary tabular-nums", FOCUS)}>
+      <Link to={memberListPath(member.key, { bucket: "open", now })} className={cn("flex min-h-11 flex-wrap items-baseline gap-x-2 text-sm text-text-secondary tabular-nums", FOCUS)}>
         <span className="text-3xl font-bold text-text-primary">{open}</span>
         <span>{contacts}</span>
         {value && <span><Trans>{value} em aberto</Trans></span>}
@@ -275,7 +275,7 @@ function InServiceCard({ snapshot, median, labels }: { snapshot: MemberSnapshot;
               return (
                 <li key={s.stageId}>
                   <Link
-                    to={listHref(member.key, "stage", now, s.stageId)}
+                    to={memberListPath(member.key, { bucket: "stage", stageId: s.stageId, now })}
                     className={cn("flex min-h-11 items-center gap-3 text-sm hover:bg-surface-overlay print:min-h-7", FOCUS)}
                   >
                     <span className="flex w-2/5 min-w-0 shrink-0 items-center gap-2 text-text-primary">
@@ -333,8 +333,14 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
   const stageNames = new Map(snapshot.stages.map((s) => [s.stageId, s.name]));
   const count = member.waiting.count;
   const total = formatCount(count);
+  const firstMeasured = firstReplyMeasured(snapshot);
   const queues: { bucket: ListBucket; value: number; text: string; hint: string | null }[] = [
-    { bucket: "no_first_reply", value: member.noFirstReply, text: formatCount(member.noFirstReply), hint: null },
+    {
+      bucket: "no_first_reply",
+      value: firstMeasured ? member.noFirstReply : 0,
+      text: firstMeasured ? formatCount(member.noFirstReply) : "—",
+      hint: firstMeasured ? null : t`não medido`,
+    },
     { bucket: "stalled", value: member.stalled, text: formatCount(member.stalled), hint: t`há mais de 7 dias` },
     { bucket: "no_contact", value: member.noContact, text: formatCount(member.noContact), hint: t`além do prazo da etapa` },
     { bucket: "tasks", value: member.overdueTasks, text: overdueText(member), hint: null },
@@ -355,7 +361,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
         </p>
       ) : (
         <>
-          <Link to={listHref(member.key, "waiting", now)} className={cn("block min-h-11 px-2 hover:bg-surface-overlay", FOCUS)}>
+          <Link to={memberListPath(member.key, { bucket: "waiting", now })} className={cn("block min-h-11 px-2 hover:bg-surface-overlay", FOCUS)}>
             <span className="text-sm font-semibold text-text-primary">
               {count === 1 ? t`${total} cliente esperando` : t`${total} clientes esperando`}
             </span>
@@ -382,7 +388,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
           </ul>
           {waitingItems.length > 0 && count > VISIBLE_WAITING && (
             <Link
-              to={listHref(member.key, "waiting", now)}
+              to={memberListPath(member.key, { bucket: "waiting", now })}
               className={cn("flex min-h-11 items-center text-sm font-medium text-brand-500 print:hidden", FOCUS)}
             >
               <Trans>Ver todas as {total} conversas esperando</Trans>
@@ -400,7 +406,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
               </span>
               <span className="min-w-0 flex-1">
                 <span className={cn("block text-sm", zero ? "text-text-muted" : "text-text-primary")}>{bucketTitle(q.bucket, labels)}</span>
-                {q.hint && !zero && <span className="block text-xs text-text-secondary">{q.hint}</span>}
+                {q.hint && (!zero || (q.bucket === "no_first_reply" && !firstMeasured)) && <span className="block text-xs text-text-secondary">{q.hint}</span>}
               </span>
               {!zero && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-text-muted print:hidden" />}
             </>
@@ -411,7 +417,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
               {zero ? (
                 <div className={box}>{content}</div>
               ) : (
-                <Link to={listHref(member.key, q.bucket, now)} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
+                <Link to={memberListPath(member.key, { bucket: q.bucket, now })} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
                   {content}
                 </Link>
               )}

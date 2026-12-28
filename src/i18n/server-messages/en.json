@@ -671,5 +671,8 @@
   "Horário de referência inválido: envie o horário atual arredondado para o minuto.": "Invalid reference time: send the current time rounded to the minute.",
   "Página inválida: recarregue a lista.": "Invalid page: reload the list.",
   "Informe a etapa.": "Provide the stage.",
-  "Módulo não habilitado: Relatórios": "Module not enabled: Reports"
+  "Módulo não habilitado: Relatórios": "Module not enabled: Reports",
+  "Período inválido (use AAAA-MM-DD).": "Invalid period (use YYYY-MM-DD).",
+  "Início do período depois do fim.": "The period starts after it ends.",
+  "Período máximo de 92 dias.": "Maximum period of 92 days."
 }

@@ -1,3 +1,4 @@
+import type { MemberPeriod, MemberPeriodResult, PeriodLeadItem, PeriodRow, TeamPeriod, TeamPeriodResult } from "@/lib/teamPeriodView";
 import type { LeadItem, MemberSnapshot, SnapshotRow, TeamSnapshot } from "@/lib/teamSnapshotView";
 
 /** Foto da equipe para testes, com nomes fictícios. Horário: minuto cheio, como o servidor exige. */
@@ -109,4 +110,96 @@ export function leadItem(n: number, over: Partial<LeadItem> = {}): LeadItem {
     since: ago(n),
     ...over,
   } as LeadItem;
+}
+
+// ── Período ─────────────────────────────────────────────────────────────────
+
+const NO_TIMES = { count: 0, medianMs: null, meanMs: null, buckets: [0, 0, 0, 0, 0, 0, 0] };
+export const times = (count: number, medianMs: number, buckets = [0, 0, count, 0, 0, 0, 0]) => ({ count, medianMs, meanMs: medianMs * 2, buckets });
+
+export function periodRow(key: PeriodRow["key"], over: Partial<PeriodRow> = {}): PeriodRow {
+  return {
+    key,
+    kind: "person",
+    memberId: null,
+    name: null,
+    role: null,
+    messages: { app: 0, device: 0 },
+    reply: { count: 0, meanMs: null, buckets: NO_TIMES.buckets, medianBucket: null },
+    received: 0,
+    firstReply: NO_TIMES,
+    answeredByOther: 0,
+    answeredByDevice: 0,
+    noReplyLeft: 0,
+    closedNoReply: 0,
+    stillWaiting: 0,
+    selfStarted: 0,
+    requestToReply: NO_TIMES,
+    requestToAccept: NO_TIMES,
+    won: 0,
+    lost: 0,
+    wonValue: [],
+    wonListed: over.won ?? 0,
+    lostListed: over.lost ?? 0,
+    cohort: { total: 0, won: 0, lost: 0, open: 0 },
+    ...over,
+  };
+}
+export function periodPerson(name: string, over: Partial<PeriodRow> = {}): PeriodRow {
+  const id = fakeId<NonNullable<PeriodRow["memberId"]>>(name.split(" ")[0]);
+  return periodRow(id, { memberId: id, name, role: "agent", ...over });
+}
+
+export const NO_PERIOD_CUT: TeamPeriod["truncated"] = {
+  assignments: false,
+  metrics: false,
+  closures: false,
+  cohort: false,
+  waiting: false,
+  people: false,
+};
+const PERIOD_BASE = {
+  fromDay: "2026-12-01",
+  toDay: "2026-12-30",
+  approx: { assignments: false, metrics: false },
+  truncated: NO_PERIOD_CUT,
+};
+export const MEASURED = { assignments: "2026-01-01", metrics: "2026-01-01" };
+
+export function teamPeriodResult(rows: PeriodRow[], period: Partial<TeamPeriod> = {}, over: Partial<TeamPeriodResult> = {}): TeamPeriodResult {
+  return {
+    access: "team",
+    now: NOW,
+    current: { ...PERIOD_BASE, rows, totals: periodRow("none"), median: null, ...period },
+    previous: null,
+    measuredSince: MEASURED,
+    ...over,
+  };
+}
+
+export function memberPeriodResult(member: PeriodRow, period: Partial<MemberPeriod> = {}, over: Partial<MemberPeriodResult> = {}): MemberPeriodResult {
+  return {
+    access: "team",
+    now: NOW,
+    isSelf: false,
+    current: { ...PERIOD_BASE, member, weeks: [], loss: { reasons: [], others: 0, noReason: 0 }, ...period },
+    previous: null,
+    measuredSince: MEASURED,
+    ...over,
+  };
+}
+export function previousPeriod(member: PeriodRow, over: Partial<NonNullable<MemberPeriodResult["previous"]>> = {}): NonNullable<MemberPeriodResult["previous"]> {
+  return {
+    ...memberPeriodResult({ ...member, stillWaiting: null }).current,
+    fromDay: "2026-11-01",
+    toDay: "2026-11-30",
+    asOf: NOW,
+    wholeDays: false,
+    ...over,
+  };
+}
+
+export function periodLeadItem(n: number, over: Partial<PeriodLeadItem> = {}): PeriodLeadItem {
+  const { conversationId: _none, ...item } = leadItem(n);
+  return { ...item, closedType: null, closedAt: null, ...over };
 }

@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { formatCount, formatMoneyShort } from "@/lib/format";
-import type { ListBucket, SnapshotRow, SpecialListKey } from "@/lib/teamSnapshotView";
+import { elapsedText, type ListBucket, type SnapshotRow, type SpecialListKey } from "@/lib/teamSnapshotView";
 
 /** Textos das telas de equipe, com as palavras da conta. Chamar dentro de componentes. */
 
@@ -113,4 +113,19 @@ export function openValueText(values: SnapshotRow["openValue"]): string | null {
 
 export function overdueText(row: Pick<SnapshotRow, "overdueTasks" | "overdueTasksTruncated">): string {
   return row.overdueTasksTruncated ? `${formatCount(row.overdueTasks)}+` : formatCount(row.overdueTasks);
+}
+
+/** O tempo de uma linha da lista da foto. */
+export function snapshotSinceText(bucket: ListBucket, since: number, now: number): string {
+  const ago = elapsedText(since, now);
+  switch (bucket) {
+    case "stalled":
+      return t`na etapa ${ago}`;
+    case "no_contact":
+      return t`sem contato ${ago}`;
+    case "tasks":
+      return t`venceu ${ago}`;
+    default:
+      return ago;
+  }
 }
