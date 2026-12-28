@@ -1686,7 +1686,9 @@ export const internalGetNotificationDelivery = internalQuery({
     /** F3 (D22): "🤔 Não decidi sozinha…" line on top of the card. */
     preface: v.optional(v.string()),
     /** F3 (D22, suggest mode): "💡 Sugiro: …" + "💡 Aplicar sugestão" (`pa:`). */
-    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions") })),
+    // `summary` is no longer read (the card shows the proposal's own preview); still accepted so a
+    // delivery already scheduled when this ships does not fail validation.
+    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions"), summary: v.optional(v.string()) })),
   },
   returns: v.union(v.null(), cardTargetValidator),
   handler: async (ctx, args) => {
@@ -1740,7 +1742,8 @@ export const internalGetNotificationDelivery = internalQuery({
     }
     const card = buildNotificationCard({ notification: { ...n, _id: n._id }, context });
     // What the confirmation will really use, not only the model's summary.
-    const proposal = args.suggestion ? await ctx.db.get(args.suggestion.pendingActionId) : null;
+    const stored = args.suggestion ? await ctx.db.get(args.suggestion.pendingActionId) : null;
+    const proposal = stored && stored.organizationId === n.organizationId && stored.status === "pending" ? stored : null;
     const tip = appendFirstTimeTip({ type: n.type, tipsShown: target.link.tipsShown });
     const text = [
       args.preface ? escapeHtml(args.preface) : null,
@@ -1817,7 +1820,9 @@ export const internalDeliverNotification = internalAction({
     notificationId: v.id("notifications"),
     forceCard: v.optional(v.boolean()),
     preface: v.optional(v.string()),
-    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions") })),
+    // `summary` is no longer read (the card shows the proposal's own preview); still accepted so a
+    // delivery already scheduled when this ships does not fail validation.
+    suggestion: v.optional(v.object({ pendingActionId: v.id("pendingActions"), summary: v.optional(v.string()) })),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
