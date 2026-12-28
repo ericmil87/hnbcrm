@@ -20,6 +20,8 @@ interface SortableTableProps<T> {
   rowClassName?: (row: T) => string | undefined;
   footer?: React.ReactNode;
   caption: string;
+  /** Cabe na largura do cartão: sem largura mínima, com o cabeçalho quebrando em mais de uma linha. */
+  fit?: boolean;
 }
 
 /** Tabela ordenável; no celular rola na horizontal com a 1ª coluna fixa. */
@@ -31,6 +33,7 @@ export function SortableTable<T>({
   rowClassName,
   footer,
   caption,
+  fit = false,
 }: SortableTableProps<T>) {
   const [sort, setSort] = useState(initialSort ?? null);
 
@@ -57,8 +60,8 @@ export function SortableTable<T>({
   };
 
   return (
-    <div className="overflow-x-auto -mx-4 md:mx-0">
-      <table className="w-full min-w-[640px] text-sm">
+    <div className="overflow-x-auto -mx-4 md:mx-0 print:mx-0">
+      <table className={cn("w-full text-sm", fit ? "print:text-xs" : "min-w-[640px]")}>
         <caption className="sr-only">{caption}</caption>
         <thead>
           <tr className="border-b border-border">
@@ -71,9 +74,10 @@ export function SortableTable<T>({
                   scope="col"
                   aria-sort={active ? (sort?.dir === "asc" ? "ascending" : "descending") : undefined}
                   className={cn(
-                    "px-3 py-2 font-medium text-text-muted text-xs whitespace-nowrap",
+                    "px-3 py-2 font-medium text-text-muted text-xs",
+                    fit ? "align-bottom print:px-1.5" : "whitespace-nowrap",
                     col.align === "right" ? "text-right" : "text-left",
-                    idx === 0 && "sticky left-0 z-[1] bg-surface-raised pl-4 md:pl-3"
+                    idx === 0 && "sticky left-0 z-[1] bg-surface-raised pl-4 md:pl-3 print:static"
                   )}
                 >
                   {col.sortValue ? (
@@ -83,7 +87,7 @@ export function SortableTable<T>({
                       className={cn(
                         "inline-flex min-h-[32px] items-center gap-1 rounded hover:text-text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500",
                         active && "text-text-primary",
-                        col.align === "right" && "flex-row-reverse"
+                        col.align === "right" && "flex-row-reverse text-right"
                       )}
                     >
                       {col.header}
@@ -106,7 +110,8 @@ export function SortableTable<T>({
                   className={cn(
                     "px-3 py-2.5 whitespace-nowrap",
                     col.align === "right" ? "text-right tabular-nums" : "text-left",
-                    idx === 0 && "sticky left-0 z-[1] bg-surface-raised pl-4 md:pl-3",
+                    fit && "print:px-1.5",
+                    idx === 0 && "sticky left-0 z-[1] bg-surface-raised pl-4 md:pl-3 print:static",
                     col.className
                   )}
                 >

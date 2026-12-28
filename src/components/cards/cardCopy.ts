@@ -151,10 +151,10 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Quanto vendemos?`,
     definition: capitalizeLabel(phraseByGender(l.deal, { m: t`Soma do valor dos ${deals} que fecharam no período. Moedas diferentes não são somadas.`, f: t`Soma do valor das ${deals} que fecharam no período. Moedas diferentes não são somadas.` })),
   }),
-  avg_sale_value: ({ deal, deals }) => ({
+  avg_sale_value: ({ l, deal, deals }) => ({
     title: capitalizeLabel(t`Valor médio por ${deal}`),
     question: capitalizeLabel(t`Quanto vale cada ${deal}?`),
-    definition: capitalizeLabel(t`Valor em ${deals} dividido pelo número de ${deals} com valor.`),
+    definition: capitalizeLabel(phraseByGender(l.deal, { m: t`Valor em ${deals} dividido por todos os ${deals} do período, inclusive os sem valor anotado.`, f: t`Valor em ${deals} dividido por todas as ${deals} do período, inclusive as sem valor anotado.` })),
   }),
   daily_movement: ({ l, deals, contacts }) => ({
     title: t`Movimento por dia`,
@@ -253,8 +253,8 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   }),
   lost_by_member: ({ l, contacts, member, genericMember }) => ({
     title: capitalizeLabel(genericMember ? t`Perdidos por pessoa` : t`Perdidos por ${member}`),
-    question: t`Quem perdeu o quê, e por quê?`,
-    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`${contacts} perdidos no período por responsável e motivo.`, f: t`${contacts} perdidas no período por responsável e motivo.` })),
+    question: capitalizeLabel(phraseByGender(l.contact, { m: t`Com quem estavam os ${contacts} perdidos?`, f: t`Com quem estavam as ${contacts} perdidas?` })),
+    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`${contacts} perdidos no período, por quem era responsável quando a perda foi marcada.`, f: t`${contacts} perdidas no período, por quem era responsável quando a perda foi marcada.` })),
   }),
   service_by_member: ({ deals, member, genericMember }) => ({
     title: capitalizeLabel(genericMember ? t`Atendimento por pessoa` : t`Atendimento por ${member}`),

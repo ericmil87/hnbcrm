@@ -1,0 +1,184 @@
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { CardDataProvider } from "@/components/cards/CardDataProvider";
+import { cardCopy } from "@/components/cards/cardCopy";
+import { renderWithRouter } from "@/test/render";
+import { CLINIC, factsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
+import type { Id } from "../../../convex/_generated/dataModel";
+import type { WidgetId } from "../../../convex/lib/widgetCatalog";
+import { ReportsBody, type ReportsBodyProps } from "./ReportsPage";
+
+/** O ambiente do projeto não tem `localStorage`. */
+function fakeStorage() {
+  const data = new Map<string, string>();
+  return { getItem: (k: string) => data.get(k) ?? null, setItem: (k: string, v: string) => void data.set(k, v) };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
+  vi.stubGlobal("localStorage", fakeStorage());
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+function show(account: FakeAccount, { route = "/app/central", role = "gestor" as "gestor" | "atendente", pages }: { route?: string; role?: "gestor" | "atendente"; pages?: unknown } = {}) {
+  const client = fakeClient(account);
+  const layout = { pages: pages ?? pagesOf(account, role) } as ReportsBodyProps["layout"];
+  const view = renderWithRouter(
+    <CardDataProvider client={client}>
+      <ReportsBody
+        organizationId={ORG as Id<"organizations">}
+        memberId="m1"
+        canSeeTeam={role === "gestor"}
+        labels={labelsOf(account)}
+        orgName={account.name}
+        timeZone={ZONE}
+        layout={layout}
+        facts={factsOf(account)}
+        lists={listsOf(account)}
+      />
+    </CardDataProvider>,
+    { route }
+  );
+  return { client, ...view };
+}
+
+const titles = () => screen.getAllByRole("region").map((r) => within(r).getByRole("heading").textContent);
+const titleOf = (id: WidgetId, account: FakeAccount) => cardCopy(id, labelsOf(account)).title;
+const settled = () => waitFor(() => expect(document.querySelector('section[aria-busy="true"]')).toBeNull(), { timeout: 5000 });
+
+describe("Relatórios", () => {
+  it("conta sem unidades abre com conteúdo, na ordem do layout", async () => {
+    show(REAL_ESTATE);
+    await screen.findByRole("region", { name: "O que mudou" });
+    await settled();
+    expect(titles()).toEqual([
+      "O que mudou",
+      titleOf("lead_outcome", REAL_ESTATE),
+      "Leads novos",
+      "Vendas no período",
+      "Valor em vendas",
+      "Tempo de resposta",
+      "Movimento por dia",
+      "Vendas por corretor",
+      "Leads por Tipo de imóvel",
+      "Quanto tempo a pessoa espera",
+      "Por que não fechou",
+      "Funil agora",
+    ]);
+    expect(screen.queryByRole("tab", { name: "Unidades" })).not.toBeInTheDocument();
+  });
+
+  it("respeita a ordem que o servidor devolve, seja qual for", async () => {
+    const items = ["funnel_now", "sales", "lead_outcome"].map((widgetId) => ({ key: widgetId, widgetId, size: "M" }));
+    show(REAL_ESTATE, { pages: [{ kind: "builtin", source: "member", items, templateItems: items }] });
+    await screen.findByRole("region", { name: "Funil agora" });
+    await settled();
+    expect(titles()).toEqual(["Funil agora", "Vendas no período", titleOf("lead_outcome", REAL_ESTATE)]);
+  });
+
+  it("hotelaria tem os blocos da Central, com as palavras dela", async () => {
+    show(HOTEL);
+    await screen.findByRole("region", { name: "O que mudou" });
+    await settled();
+    expect(titles()).toEqual(
+      expect.arrayContaining(["Reservas por unidade", "Conversas", "Abertas agora", "Valor médio por reserva", "Valor vendido por dia", "Tipo de contato", "Pedidos de ajuda da IA"])
+    );
+    expect(screen.getByRole("tab", { name: "Unidades" })).toBeInTheDocument();
+  });
+
+  it("a aba vai para a URL, e o endereço da tela de antes abre a página certa", async () => {
+    const { router } = show(HOTEL, { route: "/app/central?aba=marketing" });
+    expect(await screen.findByRole("tab", { name: "Origem e anúncios", selected: true })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("tab", { name: "Atendimento" }));
+    await waitFor(() => expect(router.state.location.search).toBe("?pagina=service"));
+    expect(await screen.findByRole("region", { name: "Por departamento" })).toBeInTheDocument();
+  });
+
+  it("atendente não vê a página nem os cartões de equipe, nem o filtro de pessoa", async () => {
+    show(REAL_ESTATE, { role: "atendente" });
+    await screen.findByRole("region", { name: "O que mudou" });
+    expect(screen.queryByRole("tab", { name: "Equipe" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("region", { name: "Vendas por corretor" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    expect(await screen.findByLabelText("Origem")).toBeInTheDocument();
+    expect(screen.queryByLabelText("Corretor")).not.toBeInTheDocument();
+  });
+
+  it("período e filtro vão para a URL e para as consultas", async () => {
+    const { client, router } = show(REAL_ESTATE);
+    fireEvent.change(await screen.findByLabelText("Período"), { target: { value: "7" } });
+    await waitFor(() => expect(router.state.location.search).toBe("?periodo=7"));
+    fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
+    fireEvent.change(await screen.findByLabelText("Funil"), { target: { value: "b1" } });
+    await waitFor(() => expect(router.state.location.search).toBe("?periodo=7&funil=b1"));
+    await waitFor(() =>
+      expect(client.calls.some((c) => c.name === "reports:getLeadSplit" && c.args.fromDay === "2026-12-21" && c.args.boardId === "b1")).toBe(true)
+    );
+  });
+
+  it("filtro de um funil que não existe mais é ignorado", async () => {
+    const { client } = show(REAL_ESTATE, { route: "/app/central?funil=apagado" });
+    await screen.findByRole("region", { name: "O que mudou" });
+    await settled();
+    expect(client.calls.every((c) => c.args.boardId === undefined)).toBe(true);
+  });
+
+  it("cartões com a mesma leitura leem uma vez, todos com o mesmo instante em minuto cheio", async () => {
+    const { client } = show(REAL_ESTATE);
+    await screen.findByRole("region", { name: "O que mudou" });
+    await settled();
+    const splits = client.calls.filter((c) => c.name === "reports:getLeadSplit").map((c) => JSON.stringify(c.args));
+    expect(new Set(splits).size).toBe(splits.length);
+    const instants = new Set(client.calls.map((c) => c.args.now).filter((n) => n !== undefined));
+    expect([...instants]).toEqual([NOW]);
+  });
+
+  it("intervalo: as datas começam do período da tela e as que não servem explicam", async () => {
+    const { router } = show(REAL_ESTATE);
+    fireEvent.change(await screen.findByLabelText("Período"), { target: { value: "custom" } });
+    const start = await screen.findByLabelText("Início");
+    expect(start).toHaveValue("2026-11-28");
+    fireEvent.change(start, { target: { value: "2026-08-01" } });
+    expect(screen.getByRole("alert")).toHaveTextContent("no máximo 92 dias");
+    expect(router.state.location.search).toContain("de=2026-11-28");
+    fireEvent.change(start, { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(router.state.location.search).toContain("de=2026-12-01"));
+  });
+
+  it("a nota da conversão some para sempre depois de dispensada", async () => {
+    const first = show(CLINIC);
+    const note = await screen.findByRole("complementary", { name: "O que mudou na conversão" });
+    fireEvent.click(within(note).getByRole("button", { name: "Entendi, não mostrar de novo" }));
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+    first.unmount();
+    show(CLINIC);
+    await screen.findByRole("region", { name: "O que mudou" });
+    expect(screen.queryByRole("complementary")).not.toBeInTheDocument();
+  });
+
+  it("página própria sem cartão orienta, e continua na lista", async () => {
+    const pages = [...pagesOf(REAL_ESTATE), { pageKey: "p1", kind: "org", title: "Lançamento do Lago", source: "org", items: [], templateItems: [] }];
+    show(REAL_ESTATE, { pages, route: "/app/central?pagina=p1" });
+    expect(await screen.findByRole("tab", { name: "Lançamento do Lago", selected: true })).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Esta página ainda não tem cartões" })).toBeInTheDocument();
+  });
+
+  it("a planilha leva o que está na página, na ordem dos cartões", async () => {
+    let content = "";
+    vi.stubGlobal("Blob", class { constructor(parts: string[]) { content = parts.join(""); } });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    const click = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    show(REAL_ESTATE);
+    await screen.findByRole("region", { name: "O que mudou" });
+    await settled();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
+    expect(click).toHaveBeenCalledOnce();
+    expect(content).toContain("Período;2026-11-28;2026-12-27");
+    expect(content).toContain("Ana Lima;6;");
+    expect(content.indexOf("O que mudou")).toBeLessThan(content.indexOf("Funil agora"));
+    click.mockRestore();
+  });
+});

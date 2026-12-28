@@ -171,6 +171,40 @@ Nota: o parsing de `METRICS_ROLLUP` e o histórico do passo "1º atendimento da 
 
 Um documento por (conta, superfície, escopo, página): `scope: "org"` é o padrão da conta, `"member"` o da pessoa; `pageKey` ausente é a página padrão (em Relatórios, "Visão geral"); página própria é o documento com `title` (`visibility` "org" ou "member"; cotas separadas: 10 da conta e 5 por pessoa). No Painel o padrão da conta é um por papel (`role`; ausente = gestor); em Relatórios, um por página. Layout pessoal ou padrão da conta com itens mas nenhum visível para a pessoa (gestor que virou atendente) cede ao próximo, sem apagar o documento. O padrão dos gestores só é salvo ou apagado por quem vê a equipe (`canSaveOrgDefaultByRole`). Em Relatórios o padrão serve aos dois papéis: o primeiro salvo por quem não vê a equipe preserva os cartões de equipe do modelo do gestor. Resolução: pessoa, conta, modelo do ramo e papel (`LAYOUT_TEMPLATES`; ramo desconhecido cai em `servicos`). Regra pura em `lib/dashboardLayout.ts`, funções em `dashboardLayouts.ts`. `get` é a única consulta desta frente feita para ser assinada: lê só layouts, conta e membro, e entrega já filtrado pelo acesso (cartão de equipe ou por pessoa só para quem vê a equipe; cartão criado só com o módulo Relatórios). O que foi filtrado ou já salvo e desconhecido do servidor é preservado ao salvar; desconhecido novo é recusado. Os 30 contam só os visíveis; o documento vai até 60. `expectedUpdatedAt` (o `updatedAt`/`orgUpdatedAt` lido; 0 = sem documento) recusa a escrita de uma aba atrasada; renomear não mexe em `updatedAt`. O título do cartão criado sai da config antes de `isValidCardConfig`. Sem o módulo, mostrar, ocultar, reordenar e mudar tamanho no Painel continuam livres; páginas próprias, cartão criado e qualquer escrita em Relatórios pedem o módulo, e desligá-lo esconde sem apagar. Tudo recusa com `REPORTS_V2` desligado para a conta. O filtro por `requires` do catálogo (módulo, IA, dado) é da tela. A tabela entra no backup e na purga da conta; a purga de membro apaga os layouts pessoais, e um padrão ou página da conta salvo por ele conta como rastro.
 
+## Tela de Relatórios (`src/components/reports/`)
+
+`ReportsEntry` é o único ponto de decisão da rota `/app/central`: `reports.getAccess` com `enabled` falso, carregando ou com erro mostra a Central de antes, sem leitura nova; `enabled` com `reports: "on"` mostra a tela nova; `can_enable`, `needs_plan` e `hidden` mostram o convite, o plano que o servidor informou (`upgradeTo`) ou o aviso de desligado (`useNavModules` tira o item do menu). `ReportsPage` lê, `ReportsView` só desenha. As páginas e os cartões aparecem na ordem de `dashboardLayouts.get`; cartão sem componente em `registry.ts` ou que não se aplica à conta é pulado. Período, página, comparação e filtros moram na URL (`pagina`, `periodo`, `de`, `ate`, `comparar=0`, `funil`, `origem`, `pessoa`, `unidade`; os `?aba=` da Central continuam valendo). A planilha é gerada no navegador com as linhas que cada cartão publica em `reportsContext.ts`; a impressão usa `data-print-page` (A4). O aviso de que a conversão mudou de conta é dispensado por pessoa em `localStorage` (`hnbcrm:reports-conversion-note:<memberId>`): é um aviso de uma vez, por aparelho, e não justifica campo no servidor.
+
+Fora desta tela, de propósito: Personalizar, galeria, criar página e criar cartão (sem ponto de entrada até existirem) e o filtro por número (nenhuma consulta aceita). Com o filtro de unidade, os números de lead saem do payload da Central; o que não tem essa conta diz "ainda não disponível com este filtro".
+
+| Bloco da Central | Cartão | Diferença |
+|---|---|---|
+| Conversas | `conversations` | nenhuma |
+| Leads | `new_leads` | nenhuma |
+| Reservas | `sales` | nenhuma |
+| Conversão | `lead_outcome` | por coorte: das pessoas que entraram, quantas fecharam (nunca passa de 100%) |
+| Receita | `sales_value` | nenhuma; com mais de uma moeda, não soma |
+| Ticket médio | `avg_sale_value` | nenhuma |
+| 1ª resposta | `response_time` | a faixa da mediana, com a média da Central embaixo |
+| Resolvido pela IA | `ai_only` | conversas em que só a IA respondeu, contadas por dia |
+| Pedidos de ajuda | `ai_help_requests` | só os da IA; com filtro de unidade, o total da Central |
+| Abertas agora | `open_conversations` | nenhuma |
+| Leads × reservas por dia | `daily_movement` | dois gráficos, um por medida |
+| Receita por dia | `daily_sales_value` | nenhuma |
+| Funil por etapa | `funnel_now` | modo "Entraram no período"; o modo inicial é "Agora" |
+| Tipo de contato | `contact_kinds` | nenhuma |
+| Ranking dos hotéis | `unit_sales` | quantidade ou valor; sem a conversão |
+| Desempenho por hotel | `unit_performance` | sem a conversão, que podia passar de 100% |
+| Investimento; Gasto × receita | `ad_spend` | os dois num cartão |
+| ROAS | `ad_return` | nome: "Retorno por real gasto" |
+| CAC | `cost_per_sale` | nome: "Custo por reserva" (ou o nome da venda na conta) |
+| Por origem e campanha; melhor e pior retorno | `source_performance` | os dois num cartão |
+| Motivos de perda | `loss_reasons` | nenhuma |
+| IA × humano; Por responsável | `service_by_member` | os dois num cartão |
+| Por departamento; transferências | `by_department` | os dois num cartão |
+
+O modelo de hotelaria só vem de `get` quando a conta tem `onboardingMeta.industry === "hotelaria"`; conta de hotel sem esse campo recebe o modelo geral.
+
 ## Detalhe movido das regras (convex/CLAUDE.md)
 
 Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).

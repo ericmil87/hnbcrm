@@ -7,7 +7,6 @@ import {
   isAllowedSize,
   WIDGET_CATALOG,
   widgetNeedsTeamAccess,
-  type CardConfig,
   type CardSize,
   type WidgetId,
 } from "../../../convex/lib/widgetCatalog";
@@ -28,7 +27,7 @@ export interface CardGridItem {
   key?: string;
   widgetId: string;
   size: CardSize;
-  config?: CardConfig;
+  config?: CardProps["config"];
 }
 
 export interface CardGridProps extends Pick<CardProps, "organizationId" | "period" | "filters" | "memberId"> {

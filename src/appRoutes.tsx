@@ -121,7 +121,7 @@ export const ROUTES: RouteObject[] = [
           { path: "catalogo", ...appPage(() => import("./components/catalog/CatalogPage").then(m => ({ default: m.CatalogPage }))) },
           { path: "campanhas", ...appPage(() => import("./components/CampaignsPage").then(m => ({ default: m.CampaignsPage }))) },
           { path: "grupos", ...appPage(() => import("./components/groups/GroupsPage").then(m => ({ default: m.GroupsPage }))) },
-          { path: "central", ...appPage(() => import("./components/central/CentralPage").then(m => ({ default: m.CentralPage }))) },
+          { path: "central", ...appPage(() => import("./components/reports/ReportsEntry").then(m => ({ default: m.ReportsEntry }))) },
           { path: "configuracao-inicial", ...appPage(() => import("./components/onboarding/v2/OnboardingWizardV2").then(m => ({ default: m.OnboardingWizardV2 }))) },
           // Chamados de suporte: entrada pela Ajuda (sem item no menu); o sino e o e-mail abrem /app/suporte?ticket=<id>.
           { path: "suporte", ...appPage(() => import("./components/support/SupportPage").then(m => ({ default: m.SupportPage }))) },

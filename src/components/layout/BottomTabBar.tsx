@@ -6,7 +6,7 @@ import { Building2, CircleHelp, LogOut, MoreHorizontal, Palette, ShieldCheck } f
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useNavBadges } from "@/hooks/useNavBadges";
-import { useOrgModules } from "@/hooks/useOrgModules";
+import { useNavModules } from "@/hooks/useNavModules";
 import { useShowAdminEntry } from "@/hooks/useIsPlatformAdmin";
 import { Id } from "../../../convex/_generated/dataModel";
 import { TAB_ROUTES, activeTabForPath, type Tab } from "@/lib/routes";
@@ -293,7 +293,7 @@ export function BottomTabBar({
   const navigate = useNavigate();
   const activeTab = activeTabForPath(location.pathname);
   const { can } = usePermissions(organizationId);
-  const { modules } = useOrgModules(organizationId);
+  const modules = useNavModules(organizationId);
   const items = useMemo(() => visibleNavItems(can, modules), [can, modules]);
   const badges = useNavBadges(organizationId, items);
   const supportUnread = useSupportUnread(organizationId);
