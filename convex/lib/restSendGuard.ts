@@ -2,7 +2,8 @@
  * Guardas do envio pela REST (frente J da rodada de segurança). Rodam SÓ nos caminhos de chave de API:
  * `conversations.internalSendMessageViaApi` (`POST /conversations/send` e `POST /groups/send`), `internalSendTemplate`
  * (`POST /conversations/send-template`, só as guardas de agente e o teto) e a 1ª mensagem do `POST /conversations/start`
- * por agente. O app, o Telegram e o Copiloto seguem como estavam. Nota interna (`isInternal`) não passa por nenhuma.
+ * por agente. O app, o Telegram e o Copiloto não passam por elas; a resposta 1:1 do Copiloto só reusa a pergunta do
+ * opt-out (`replyBlockedByOptOut`, em `copilotAttendantTools.ts`). Nota interna (`isInternal`) não passa por nenhuma.
  *
  * "Avisar, não travar": o que é decisão do operador humano vira aviso + aceite (opt-out). O agente (`isAgentActor`)
  * não dá aceite e não escreve onde um humano ou o Atendente nativo já está:
@@ -152,6 +153,11 @@ async function optOutBlockingReply(
   const inboundAt = verifiedInboundAt(conversation);
   if (inboundAt !== undefined && inboundAt > latest.createdAt) return null;
   return latest;
+}
+
+/** Responder nesta conversa 1:1 exige o aceite de opt-out? Mesma regra do `POST /conversations/send`. */
+export async function replyBlockedByOptOut(ctx: MutationCtx, conversation: Doc<"conversations">): Promise<boolean> {
+  return (await optOutBlockingReply(ctx, conversation, await contactOfConversation(ctx, conversation))) !== null;
 }
 
 /** Instante em que a janela de 24 h do WhatsApp oficial fecha, ou "não se aplica" (bridge, grupo, outro canal). */

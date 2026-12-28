@@ -1,0 +1,126 @@
+/**
+ * Quantas pessoas UM pedido ao Copiloto alcança. Mensagem para muita gente é campanha (lista de quem não quer receber,
+ * ritmo, janela, variantes e aceites de quem lança), então aqui só há o teto e o caminho: nenhuma proteção de campanha é
+ * copiada. Ferramenta nova que fala com cliente entra em `CUSTOMER_TOOLS`.
+ *
+ * A contagem é do servidor e tem duas fontes:
+ *  - proposta: as linhas de `pendingActions` criadas desde o início do turno, em qualquer estado (cancelar ou confirmar
+ *    no meio não devolve vaga). Gravadas na mesma transação que as cria, não dependem de texto;
+ *  - instrução ou rascunho que executa direto, sem cartão: o resultado que o loop (`copilotTurn.ts`) grava na thread
+ *    antes de executar a ferramenta seguinte, inclusive dentro do mesmo passo do modelo.
+ * Sem `threadId`/`turnStartedAt` não há turno (chamada de teste), então não há teto.
+ */
+import type { Doc, Id } from "../_generated/dataModel";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
+import { turnToolResults } from "./copilotDateReview";
+import { getLeadRef } from "./leadRef";
+
+export const MAX_CUSTOMERS_PER_TURN = 3;
+export const REACH_LIMIT_STATUS = "limite_por_pedido";
+
+/** Fazem a equipe ou a IA escrever a um cliente: somam no mesmo teto. */
+const CUSTOMER_TOOLS = ["sendCustomerReply", "instructAttendant", "regenerateAiReply"] as const;
+const DIRECT_TOOLS = ["instructAttendant", "regenerateAiReply"] as const;
+const PROPOSAL_STATUSES = ["pending", "executed", "canceled", "expired"] as const;
+
+export const isCustomerReachTool = (name: string): boolean => (CUSTOMER_TOOLS as readonly string[]).includes(name);
+
+type Db = QueryCtx["db"];
+type TurnScope = {
+  organizationId: Id<"organizations">;
+  member: Doc<"teamMembers">;
+  threadId?: Id<"copilotThreads">;
+  turnStartedAt?: number;
+};
+
+/** O cliente é o contato; sem contato, o lead; sem lead, a conversa. Dois leads da mesma pessoa contam um. */
+async function customerOfLead(db: Db, leadId: Id<"leads">): Promise<string> {
+  return (await getLeadRef(db, leadId))?.contactId ?? leadId;
+}
+async function customerOf(db: Db, conversation: Doc<"conversations">): Promise<string> {
+  return conversation.leadId ? await customerOfLead(db, conversation.leadId) : conversation._id;
+}
+
+async function proposalsThisTurn(ctx: MutationCtx, scope: TurnScope, tools: readonly string[]): Promise<Doc<"pendingActions">[]> {
+  const { organizationId, member, threadId, turnStartedAt } = scope;
+  if (!threadId || turnStartedAt === undefined) return [];
+  const rows = [];
+  for (const status of PROPOSAL_STATUSES) {
+    rows.push(
+      ...(await ctx.db
+        .query("pendingActions")
+        .withIndex("by_organization_and_status_and_requestedBy", (q) =>
+          q.eq("organizationId", organizationId).eq("status", status).eq("requestedBy", member._id).gte("_creationTime", turnStartedAt)
+        )
+        .collect())
+    );
+  }
+  return rows.filter((p) => p.threadId === threadId && tools.includes(p.tool));
+}
+
+async function customersThisTurn(ctx: MutationCtx, scope: TurnScope): Promise<Set<string>> {
+  const customers = new Set<string>();
+  for (const p of await proposalsThisTurn(ctx, scope, CUSTOMER_TOOLS)) {
+    const id = typeof p.args.conversationId === "string" ? ctx.db.normalizeId("conversations", p.args.conversationId) : null;
+    const conversation = id ? await ctx.db.get(id) : null;
+    // Conversa apagada no meio do turno: a proposta continua valendo uma vaga.
+    customers.add(conversation ? await customerOf(ctx.db, conversation) : p._id);
+  }
+  const { threadId, turnStartedAt } = scope;
+  if (!threadId || turnStartedAt === undefined) return customers;
+  for (const result of await turnToolResults(ctx, { threadId, turnStartedAt, tools: DIRECT_TOOLS })) {
+    if (result?.status !== "ok" || typeof result.leadId !== "string") continue;
+    const leadId = ctx.db.normalizeId("leads", result.leadId);
+    if (leadId) customers.add(await customerOfLead(ctx.db, leadId));
+  }
+  return customers;
+}
+
+/**
+ * Resultado a devolver ao modelo quando este cliente passaria do teto, ou null para seguir. Sem `error`: não é falha, e
+ * o modelo não deve contar como uma.
+ */
+export async function customerReachLimit(ctx: MutationCtx, scope: TurnScope, conversation: Doc<"conversations">) {
+  const customers = await customersThisTurn(ctx, scope);
+  if (customers.size < MAX_CUSTOMERS_PER_TURN || customers.has(await customerOf(ctx.db, conversation))) return null;
+  return {
+    status: REACH_LIMIT_STATUS,
+    message:
+      `Nada foi criado para este cliente: um pedido fala com até ${MAX_CUSTOMERS_PER_TURN} clientes diferentes, e o que já foi proposto ou feito neste pedido continua valendo. ` +
+      "Para vários destinatários, crie um rascunho de campanha (createCampaignDraft, público manual com os telefones dos leads ou segment), sem repetir quem já foi atendido neste pedido, " +
+      "e diga à pessoa para revisar e lançar na tela de Campanhas. Não é uma falha: explique o caminho em uma frase.",
+  };
+}
+
+/** Uma publicação em grupo por pedido, seja qual for o grupo. */
+export async function groupReachLimit(ctx: MutationCtx, scope: TurnScope) {
+  if ((await proposalsThisTurn(ctx, scope, ["sendGroupMessage"])).length === 0) return null;
+  return {
+    status: REACH_LIMIT_STATUS,
+    message:
+      "Nada foi criado para este grupo: cada pedido aceita uma publicação em grupo, e a que já foi proposta continua valendo. " +
+      "Para vários grupos, crie um rascunho de campanha (createCampaignDraft, público groups com groupNames), sem repetir o grupo já proposto, " +
+      "e diga à pessoa para revisar e lançar na tela de Campanhas. Não é uma falha: explique o caminho em uma frase.",
+  };
+}
+
+/** Modo automático do Telegram: só o cliente do evento (a conversa em foco, injetada pelo servidor). */
+export async function outsideAutoEvent(
+  ctx: MutationCtx,
+  scope: { via?: string; focusConversationId?: Id<"conversations"> },
+  conversation: Doc<"conversations">
+) {
+  if (scope.via !== "telegram_auto") return null;
+  const focus = scope.focusConversationId ? await ctx.db.get(scope.focusConversationId) : null;
+  if (focus && (await customerOf(ctx.db, focus)) === (await customerOf(ctx.db, conversation))) return null;
+  return {
+    status: "fora_do_evento",
+    message: "No modo automático só dá para falar com o cliente deste evento. Nada foi feito para outro cliente; se for o caso, sugira à pessoa.",
+  };
+}
+
+/** "184 pessoas vão ler". Sala ainda sem a lista de participantes conta 0: não afirmar que ninguém vai ler. */
+export function readersLabel(members: number): string {
+  if (members <= 0) return "não sei quantas pessoas vão ler";
+  return members === 1 ? "1 pessoa vai ler" : `${members} pessoas vão ler`;
+}

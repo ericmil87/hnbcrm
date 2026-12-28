@@ -984,7 +984,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "createCampaignDraft",
     description:
-      "Cria um RASCUNHO de campanha de WhatsApp (disparo em massa) com mensagem e público. NUNCA lança: o lançamento exige aceites (consentimento LGPD, risco do bridge e, no público group_members, o aceite de mandar privado para quem não iniciou conversa) feitos por um humano na tela de Campanhas. Prefira 2+ variantes de texto e {{nome}} para personalizar.",
+      "Cria um RASCUNHO de campanha de WhatsApp (disparo em massa) com mensagem e público. NUNCA lança: o lançamento exige aceites (consentimento LGPD, risco do bridge e, no público group_members, o aceite de mandar privado para quem não iniciou conversa) feitos por um humano na tela de Campanhas. É o caminho para falar com mais de 3 clientes ou mais de um grupo: manual com os telefones dos leads que você listou, segment por filtro, groups para publicar em vários grupos. Prefira 2+ variantes de texto e {{nome}} para personalizar.",
     parameters: schema(
       {
         name: { type: "string" },
@@ -1006,7 +1006,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
             priority: { type: "string", enum: ["low", "medium", "high", "urgent"] },
             onlyOpenWindow: { type: "boolean" },
             excludeCampaignedWithinDays: { type: "number" },
-            phones: { type: "array", items: { type: "string" }, description: "Manual: números (até 500)" },
+            phones: { type: "array", items: { type: "string" }, description: "manual: telefones com DDD, ex. o contactPhone de cada lead de listLeads (até 500)" },
             groupNames: {
               type: "array",
               items: { type: "string" },
@@ -1143,7 +1143,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "sendGroupMessage",
     description:
-      "PROPÕE publicar uma mensagem num grupo agora. Não envia: gera uma confirmação que o usuário precisa aprovar.",
+      "PROPÕE publicar uma mensagem num grupo agora. Não envia: gera uma confirmação que o usuário precisa aprovar. Uma publicação por pedido; para vários grupos, createCampaignDraft com público groups.",
     parameters: schema(
       { groupChatId: { type: "string" }, text: { type: "string" } },
       ["groupChatId", "text"]
@@ -1151,7 +1151,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "destructive",
-    resultFields: ["status", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "pendingActionId", "preview"],
   },
   {
     name: "createLeadFromGroupMember",
@@ -1173,7 +1173,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "instructAttendant",
     description:
-      "Devolve a conversa ao Atendente de IA com uma instrução clara (ex.: 'ofereça 10% até sexta e pergunte boleto ou Pix'). Prefira isto a responder você mesmo ao cliente. Com o Atendente em autopilot pede confirmação (a resposta sai direto).",
+      "Devolve a conversa ao Atendente de IA com uma instrução clara (ex.: 'ofereça 10% até sexta e pergunte boleto ou Pix'). Prefira isto a responder você mesmo ao cliente. Com o Atendente em autopilot pede confirmação (a resposta sai direto). Até 3 clientes diferentes por pedido, somando sendCustomerReply e regenerateAiReply; acima disso, createCampaignDraft.",
     parameters: schema(
       {
         instruction: { type: "string", description: "O que a IA deve fazer/dizer (até 2000 caracteres)" },
@@ -1188,7 +1188,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message", "pendingActionId", "preview"],
+    resultFields: ["status", "message", "leadId", "pendingActionId", "preview"],
   },
   {
     name: "regenerateAiReply",
@@ -1208,7 +1208,7 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     permission: { category: "inbox", level: "reply" },
     audience: "copilot",
     effect: "write",
-    resultFields: ["status", "message"],
+    resultFields: ["status", "message", "leadId"],
   },
   {
     name: "acceptHandoff",
@@ -1258,10 +1258,15 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "sendCustomerReply",
     description:
-      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário.",
+      "Propõe uma mensagem do USUÁRIO para o cliente da conversa. SEMPRE pede confirmação (mostra a prévia) — nada sai sem o toque do usuário. Até 3 clientes diferentes por pedido, somando instructAttendant e regenerateAiReply; para vários destinatários, createCampaignDraft.",
     parameters: schema(
       {
         text: { type: "string", description: "Texto exato a enviar ao cliente" },
+        optOutAck: {
+          type: "boolean",
+          description:
+            "Só para contato que pediu para não receber mensagens: true apenas depois que o usuário, avisado disso, respondeu que quer enviar mesmo assim. Nunca por conta própria.",
+        },
         leadId: {
           type: "string",
           description:

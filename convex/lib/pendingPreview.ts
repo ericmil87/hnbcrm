@@ -25,6 +25,7 @@ export function oneLine(text: string, max: number = NAME_MAX): string {
 export const MESSAGE_CARD_TOOLS: ReadonlySet<string> = new Set([
   "sendCustomerReply",
   "sendGroupMessage",
+  "activateGroupPost",
   "instructAttendant",
   "regenerateAiReply",
 ]);

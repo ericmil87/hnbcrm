@@ -25,6 +25,8 @@ import { syncFollowUpForTask } from "./followUpOps";
 import { getLeadRef } from "./leadRef";
 import { otherHumanHolder } from "./conversationHolder";
 import { messageCard, oneLine } from "./pendingPreview";
+import { customerReachLimit, isCustomerReachTool, outsideAutoEvent } from "./copilotReach";
+import { replyBlockedByOptOut } from "./restSendGuard";
 import { formatTime } from "./telegramNotifications";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { safeTimezone } from "./promptDateTime";
@@ -93,6 +95,7 @@ const REPLY_MAX = 4096;
 const HISTORY_SIZE = 20;
 const TEXT_MAX = 300;
 const OPEN_TASKS_SHOWN = 20;
+const OPT_OUT_WARNING = "Atenção: este contato pediu para não receber mensagens. Confirmar envia mesmo assim.";
 const NO_CONVERSATION = "Diga de qual conversa: passe o lead (leadId) de um resultado que você viu.";
 
 type Db = QueryCtx["db"];
@@ -437,6 +440,13 @@ export async function runAttendantCopilotWriteTool(
   if (!found) return { error: NO_CONVERSATION };
   const { conversation, lead } = found;
 
+  if (isCustomerReachTool(name)) {
+    const stop = (await outsideAutoEvent(ctx, scope, conversation)) ?? (await customerReachLimit(ctx, scope, conversation));
+    if (stop) return stop;
+  }
+  // Execução direta não tem cartão: o `leadId` no resultado é o que a contagem por pedido lê (`copilotReach.ts`).
+  const reached = lead ? { leadId: lead._id } : {};
+
   if (name === "acceptHandoff") {
     const handoff = await pendingHandoffOf(ctx.db, conversation._id);
     if (!handoff) return { error: "Não há repasse pendente nesta conversa." };
@@ -453,19 +463,29 @@ export async function runAttendantCopilotWriteTool(
     const draft = await pendingDraftOf(ctx.db, conversation._id);
     await recordAutoStep(ctx, scope, "regenerate", conversation._id, {});
     await requestAiDraftCore(ctx, { conversation, member: scope.member, instruction: reason, sourceDraftId: draft?._id, via: domainVia(scope) });
-    return { status: "ok", message: "Pedi uma nova versão ao Atendente; o rascunho chega em instantes." };
+    return { status: "ok", message: "Pedi uma nova versão ao Atendente; o rascunho chega em instantes.", ...reached };
   }
 
   if (name === "sendCustomerReply") {
     const text = typeof args.text === "string" ? args.text.trim() : "";
     if (!text) return { error: "Texto vazio." };
     if (text.length > REPLY_MAX) return { error: `Texto muito longo (máx. ${REPLY_MAX} caracteres).` };
+    const optedOut = await replyBlockedByOptOut(ctx, conversation);
+    // O aceite é da pessoa: o argumento só diz que ela pediu sabendo, e o cartão repete o aviso antes do clique.
+    if (optedOut && (args.optOutAck !== true || via === "telegram_auto")) {
+      return {
+        status: "contato_pediu_para_nao_receber",
+        message:
+          "Nenhum cartão foi criado: este contato pediu para não receber mensagens. Avise a pessoa e pergunte se ela quer enviar mesmo assim. " +
+          "Só depois de ela responder que sim, chame de novo com optOutAck: true.",
+      };
+    }
     return await proposal(
       ctx,
       scope,
       "sendCustomerReply",
-      { conversationId: conversation._id, text },
-      messageCard([`Enviar para ${leadLabel(lead)} (${conversation.channel})`], text),
+      { conversationId: conversation._id, text, ...(optedOut ? { optOutAck: true } : {}) },
+      messageCard([`Enviar para ${leadLabel(lead)} (${conversation.channel})`, ...(optedOut ? [OPT_OUT_WARNING] : [])], text),
     );
   }
 
@@ -527,6 +547,7 @@ export async function runAttendantCopilotWriteTool(
       mode === "suggest" || mode === "classify"
         ? "Instrução enviada: o Atendente responde como rascunho para você revisar."
         : "Instrução enviada ao Atendente de IA.",
+    ...reached,
   };
 }
 
@@ -580,12 +601,18 @@ export async function executeAttendantPendingAction(
   if (pa.tool === "sendCustomerReply") {
     const text = typeof pa.args.text === "string" ? pa.args.text : "";
     if (!text) return { ok: false, message: "Texto vazio." };
+    // Reconferido agora: o contato pode ter pedido para não receber depois do cartão, que saiu sem o aviso.
+    const optedOut = await replyBlockedByOptOut(ctx, conversation);
+    if (optedOut && pa.args.optOutAck !== true) {
+      return { ok: false, message: "Este contato pediu para não receber mensagens, então nada foi enviado. Se quiser enviar mesmo assim, peça de novo ao Copiloto." };
+    }
+    let messageId: Id<"messages">;
     try {
       // Sem `notOnWhatsappAck`: o aceite de enviar a número sem WhatsApp é de um
       // HUMANO no app; o Copiloto/IA nunca o define.
       // Carimbo de contato: o texto é do Copiloto (IA), com ou sem aprovação de uma pessoa (decisão do produto, igual ao
       // rascunho aprovado do atendente): `ai`.
-      await internalSendMessageCore(ctx, {
+      messageId = await internalSendMessageCore(ctx, {
         conversationId: conversation._id,
         content: text,
         teamMemberId: member._id,
@@ -603,6 +630,21 @@ export async function executeAttendantPendingAction(
         };
       }
       throw e;
+    }
+    if (optedOut) {
+      // Mesmo registro do aceite pela API (`internalSendMessageViaApi`).
+      await ctx.db.insert("auditLogs", {
+        organizationId: conversation.organizationId,
+        entityType: "message",
+        entityId: messageId,
+        action: "create",
+        actorId: member._id,
+        actorType: "human",
+        metadata: { conversationId: conversation._id, leadId: conversation.leadId, optOutAcknowledged: true, via, pendingActionId: pa._id },
+        description: "Enviou mensagem para número em opt-out (aceite explícito)",
+        severity: "high",
+        createdAt: Date.now(),
+      });
     }
     return { ok: true, message: "Mensagem enviada." };
   }

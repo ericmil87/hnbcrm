@@ -20,6 +20,7 @@ export const CONFIG_TOOLS: ReadonlySet<string> = new Set([
 export const MESSAGE_TOOLS: ReadonlySet<string> = new Set([
   "sendCustomerReply",
   "sendGroupMessage",
+  "activateGroupPost",
   "instructAttendant",
   "regenerateAiReply",
 ]);

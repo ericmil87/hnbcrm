@@ -754,6 +754,32 @@ describe("modos (D22)", () => {
     expect(chat!.focus!.source).toBe("notification");
   });
 
+  test("auto: outro cliente e campanha pedidos pelo modelo não acontecem; o do evento sim", async () => {
+    const s = await seed();
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    const other = await t.run(async (ctx) => {
+      const { _id: _l, _creationTime: _lc, contactId: _c, ...lead } = (await ctx.db.get(s.leadId))!;
+      const leadId = await ctx.db.insert("leads", { ...lead, title: "Outra cliente" });
+      const { _id: _v, _creationTime: _vc, ...conversation } = (await ctx.db.get(s.conversationId))!;
+      return { leadId, conversationId: await ctx.db.insert("conversations", { ...conversation, leadId }) };
+    });
+    llmQueue.push(
+      toolFrames("instructAttendant", JSON.stringify({ leadId: other.leadId, instruction: "avise da promoção" })),
+      toolFrames("createCampaignDraft", JSON.stringify({ name: "x", variants: ["oi"], audience: { kind: "manual", phones: ["5511900000002"] } })),
+      toolFrames("instructAttendant", '{"instruction":"ofereça 10%"}'),
+      textFrames("Instruí a IA."),
+    );
+    await messageEvent(s);
+    await drain();
+    const state = await t.run(async (ctx) => ({
+      other: (await ctx.db.get(other.conversationId))!.aiTeamNotes ?? [],
+      own: (await ctx.db.get(s.conversationId))!.aiTeamNotes?.map((n) => n.text),
+      campaigns: await ctx.db.query("campaigns").collect(),
+    }));
+    expect(state).toEqual({ other: [], own: ["ofereça 10%"], campaigns: [] });
+  });
+
   test("auto com escrita: Desfazer leva só os passos DESTE turno (por runId); conta 1 no teto; foco intacto", async () => {
     const s = await seed();
     await setAssistant(s, { mode: "auto" });

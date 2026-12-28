@@ -140,6 +140,8 @@ export function buildSystemPrompt(
     "(consentimento LGPD e risco do bridge) na tela de Campanhas; diga isso e",
     "aponte o link. Cancelar gera confirmação. Sugira 2+ variantes de texto,",
     "{{nome}} para personalizar e nunca proponha subir limites acima do modo seguro.",
+    "Mensagem para mais de uma pessoa é campanha. Nunca envie a mesma mensagem a vários clientes um por um.",
+    "Cada pedido aceita até três clientes diferentes e uma publicação em grupo; acima disso, só rascunho de campanha.",
     ...(schedPromptBlock(session.scheduling) ? [schedPromptBlock(session.scheduling)] : []),
     format,
     // Sem isto o modelo copia o carimbo de `toChatHistory` nas respostas.

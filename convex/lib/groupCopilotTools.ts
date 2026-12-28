@@ -31,6 +31,7 @@ import { activeMemberCountOf, participantsOf } from "./groupParticipantsStore";
 import { withMessageSearch } from "./messageSearch";
 import { createPendingAction } from "./pendingActionCreate";
 import { messageCard, oneLine } from "./pendingPreview";
+import { groupReachLimit, readersLabel } from "./copilotReach";
 
 const GROUP_LIST_CAP = 50;
 const MEMBERS_IN_TOOL = 50;
@@ -215,6 +216,7 @@ export async function runGroupWriteTool(
     organizationId: Id<"organizations">;
     member: Doc<"teamMembers">;
     threadId?: Id<"copilotThreads">;
+    turnStartedAt?: number;
     pendingActionTtlMs: number;
   }
 ): Promise<Record<string, unknown>> {
@@ -387,18 +389,18 @@ export async function runGroupWriteTool(
       if (!post) return { error: "Publicação não encontrada" };
       if (post.status === "active") return { error: "A publicação já está ativa" };
       if (post.status === "ended") return { error: "Publicação encerrada — duplique para reativar" };
-      const preview = `Ativar a publicação «${oneLine(post.name) || "sem nome"}» — ${describeSchedule(scheduleOf(post))}, em ${post.targets.length} grupo(s). A partir daí o CRM publica sozinho.`;
+      const card = await activationCard(ctx, post);
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
         threadId: scope.threadId,
         tool: "activateGroupPost",
-        args: { groupPostId: post._id },
-        preview,
+        args: { groupPostId: post._id, postUpdatedAt: post.updatedAt },
+        preview: card.preview,
         expiresAt: now + scope.pendingActionTtlMs,
         createdAt: now,
       });
-      return { status: "confirmacao_necessaria", pendingActionId, preview };
+      return { status: "confirmacao_necessaria", pendingActionId, preview: card.summary };
     }
 
     case "sendGroupMessage": {
@@ -412,8 +414,12 @@ export async function runGroupWriteTool(
       const text = typeof toolArgs.text === "string" ? toolArgs.text.trim() : "";
       if (!text) return { error: "text é obrigatório" };
       if (text.length > 4000) return { error: "Mensagem longa demais (máx. 4000 caracteres)" };
-      const members = activeMemberCountOf(group);
-      const card = messageCard([`Publicar no grupo «${oneLine(group.subject) || "sem nome"}» (${members} membros)`], text);
+      const limit = await groupReachLimit(ctx, scope);
+      if (limit) return limit;
+      const card = messageCard(
+        [`Publicar no grupo «${oneLine(group.subject) || "sem nome"}»: ${readersLabel(activeMemberCountOf(group))}`],
+        text
+      );
       const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
@@ -462,6 +468,37 @@ export async function runGroupWriteTool(
     default:
       return { error: `Tool de grupo não implementada: ${name}` };
   }
+}
+
+/** Cartão da ativação: agenda, grupos com o alcance de cada um e o texto inteiro que será publicado. */
+async function activationCard(ctx: MutationCtx, post: Doc<"groupPosts">) {
+  const groups: string[] = [];
+  for (const target of post.targets) {
+    const group = await ctx.db.get(target.groupChatId);
+    const members = group ? activeMemberCountOf(group) : 0;
+    const people = members > 0 ? `${members} ${members === 1 ? "pessoa" : "pessoas"}` : "total de pessoas desconhecido";
+    groups.push(`«${oneLine(group?.subject ?? "") || "sem nome"}» (${people})`);
+  }
+  const header = [
+    `Ativar a publicação «${oneLine(post.name) || "sem nome"}»: ${describeSchedule(scheduleOf(post))}`,
+    `Grupos: ${groups.join(", ")}`,
+    "A partir daí o CRM publica sozinho nesses horários.",
+  ];
+  const { ai, library } = post.content;
+  if (post.content.kind === "ai") {
+    header.push(
+      `A IA escreve cada texto a partir da instrução abaixo e ${ai?.requiresApproval ? "espera a aprovação da equipe" : "publica sem aprovação"}.`
+    );
+    return messageCard(header, ai?.prompt ?? "");
+  }
+  const texts = (library?.items ?? []).map((item) =>
+    [item.text, ...(item.attachmentFileIds?.length ? ["(com anexo)"] : [])].filter(Boolean).join("\n")
+  );
+  if (texts.length === 1) return messageCard(header, texts[0]!);
+  header.push(
+    `São ${texts.length} mensagens, uma por horário, ${library?.order === "random" ? "em ordem sorteada" : "na ordem abaixo"}.`
+  );
+  return messageCard(header, texts.map((text, i) => `Mensagem ${i + 1} de ${texts.length}:\n${text}`).join("\n\n"));
 }
 
 // ─────────────────────────────────────────────────────────────────────────────
@@ -528,6 +565,10 @@ export async function confirmGroupPendingAction(
       throw new Error("Publicação não existe mais");
     }
     if (post.status === "ended") throw new Error("Publicação encerrada");
+    // O cartão mostrou grupos, horários e texto: só vale para o que foi mostrado.
+    if (pending.args.postUpdatedAt !== undefined && pending.args.postUpdatedAt !== post.updatedAt) {
+      throw new Error("A publicação mudou depois deste cartão. Peça de novo ao Copiloto para conferir o texto atual.");
+    }
     // Re-valida os destinos: entre a proposta e o clique alguém pode ter
     // parado de acompanhar um grupo, ou o número pode ter saído dele.
     for (const target of post.targets) {

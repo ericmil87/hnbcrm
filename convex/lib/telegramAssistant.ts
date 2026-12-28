@@ -66,6 +66,21 @@ export function autoWriteTools(link: Pick<Doc<"telegramLinks">, "assistant">): s
   ];
 }
 
+/**
+ * Everything `autoWriteTools` can ever give: the executor (`copilot.internalRunCopilotWriteTool`) refuses the rest with
+ * `via:"telegram_auto"`, so campaigns and group posts stay out even if the turn's filter is wrong.
+ */
+export const AUTO_WRITE_TOOLS: ReadonlySet<string> = new Set(
+  autoWriteTools({
+    assistant: {
+      mode: "auto",
+      suggestOnEvents: false,
+      autoSendDelaySeconds: AUTO_SEND_DEFAULT_S,
+      autoAllowed: { instructAi: true, createTask: true, moveStage: true, acceptHandoff: false, replyCustomer: true },
+    },
+  }),
+);
+
 /** Read tools the automatic turn must NOT get (customer-triggered turn: no persona/knowledge leaks). */
 export const AUTO_BLOCKED_READ_TOOLS: ReadonlySet<string> = new Set([
   "getAttendantConfig",

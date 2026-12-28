@@ -44,6 +44,7 @@ import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
 import { orgDateCheckLocale, reviewDatedText, type DateReviewingTool } from "./lib/copilotDateReview";
 import { PENDING_EXPIRED_MESSAGE } from "./lib/copilotRefusals";
+import { AUTO_WRITE_TOOLS } from "./lib/telegramAssistant";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -1443,6 +1444,10 @@ export const internalRunCopilotWriteTool = internalMutation({
     if (!spec || !COPILOT_WRITE_TOOLS.some((t) => t.name === args.name)) {
       return { error: `Tool de escrita desconhecida: ${args.name}` };
     }
+    // As de configuração têm recusa própria (`copilotConfigTools.ts`).
+    if (args.via === "telegram_auto" && !AUTO_WRITE_TOOLS.has(args.name) && !isConfigCopilotWriteTool(args.name)) {
+      return { error: "Esta ação não existe no modo automático: precisa de um pedido da pessoa." };
+    }
     const member = await assertAgentCan(
       ctx,
       args.memberId,
@@ -2246,6 +2251,7 @@ async function runWriteTool(
           organizationId,
           member,
           threadId: scope.threadId,
+          turnStartedAt: scope.turnStartedAt,
           pendingActionTtlMs: PENDING_ACTION_TTL_MS,
         });
       }

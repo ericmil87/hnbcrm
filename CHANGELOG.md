@@ -4,6 +4,13 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Para muita gente, o Copiloto usa campanha
+
+- **Até 3 clientes por pedido.** Em cada pedido, o Copiloto prepara mensagem ou aciona o Atendente IA para no máximo 3 clientes diferentes, e publica em um grupo só. Para mais gente, ele monta um rascunho de campanha com os contatos e indica a tela de Campanhas, onde você revisa e lança com as proteções de sempre.
+- **Aviso de quem pediu para não receber.** Antes de propor mensagem a um contato que pediu para não receber, e que não voltou a escrever, o Copiloto avisa e pergunta. Se você quiser enviar mesmo assim, o cartão repete o aviso e o envio fica registrado na auditoria.
+- **O cartão diz quem vai ler.** Na mensagem para grupo, "184 pessoas vão ler". Na publicação programada, os grupos, os horários e o texto inteiro que será publicado; se a publicação mudar depois do cartão, é preciso pedir de novo.
+- **Modo automático do Telegram só fala com o cliente do evento.** Ele nunca cria campanha, publica em grupo nem escreve a outro cliente por conta própria.
+
 ### O Copiloto confere as datas
 
 - **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema e corrige antes de gravar, no máximo uma vez por pedido. Se o erro continuar: no conhecimento e na persona, o cartão sai com o aviso e você decide; resposta rápida e tarefa são gravadas direto e o Copiloto avisa (no modo automático do Telegram, o aviso da tarefa aparece no cartão "Resolvi sozinha").

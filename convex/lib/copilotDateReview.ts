@@ -60,25 +60,36 @@ export async function orgDateCheckLocale(
 }
 
 async function bouncedThisTurn(ctx: MutationCtx, threadId: Id<"copilotThreads">, turnStartedAt: number) {
-  const messages = await ctx.db
+  const results = await turnToolResults(ctx, { threadId, turnStartedAt, tools: REVIEWING_TOOLS, limit: TURN_MESSAGES });
+  return results.some((r) => r?.status === DATE_REVIEW_STATUS);
+}
+
+/**
+ * Resultados que `tools` devolveram neste turno, do mais novo ao mais velho; `null` = JSON ilegível. `limit` = quantas
+ * mensagens do turno ler (ausente = todas).
+ */
+export async function turnToolResults(
+  ctx: MutationCtx,
+  opts: { threadId: Id<"copilotThreads">; turnStartedAt: number; tools: readonly string[]; limit?: number }
+): Promise<(Record<string, unknown> | null)[]> {
+  const query = ctx.db
     .query("copilotMessages")
-    .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId).gte("createdAt", turnStartedAt))
-    .order("desc")
-    .take(TURN_MESSAGES);
-  // Cabeçalho exato do envelope e `status` no topo do JSON: texto do CRM dentro de outro resultado não imita.
-  const headers = REVIEWING_TOOLS.map((tool) => wrapUntrusted(`resultado de ${tool}`, "").split("\n").slice(0, 2).join("\n") + "\n");
-  return messages.some((m) => {
-    if (m.role !== "tool") return false;
-    const header = headers.find((h) => m.content.startsWith(h));
-    return header !== undefined && statusOf(m.content.slice(header.length, m.content.lastIndexOf("\n"))) === DATE_REVIEW_STATUS;
+    .withIndex("by_thread_and_created", (q) => q.eq("threadId", opts.threadId).gte("createdAt", opts.turnStartedAt))
+    .order("desc");
+  const messages = opts.limit === undefined ? await query.collect() : await query.take(opts.limit);
+  // Cabeçalho exato do envelope e campos no topo do JSON: texto do CRM dentro de outro resultado não imita.
+  const headers = opts.tools.map((tool) => wrapUntrusted(`resultado de ${tool}`, "").split("\n").slice(0, 2).join("\n") + "\n");
+  return messages.flatMap((m) => {
+    const header = m.role === "tool" ? headers.find((h) => m.content.startsWith(h)) : undefined;
+    return header === undefined ? [] : [parseResult(m.content.slice(header.length, m.content.lastIndexOf("\n")))];
   });
 }
 
-function statusOf(json: string): unknown {
+function parseResult(json: string): Record<string, unknown> | null {
   try {
-    return (JSON.parse(json) as { status?: unknown } | null)?.status;
+    return JSON.parse(json) as Record<string, unknown> | null;
   } catch {
-    return undefined;
+    return null;
   }
 }
 
