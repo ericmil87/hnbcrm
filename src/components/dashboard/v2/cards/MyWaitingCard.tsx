@@ -7,8 +7,9 @@ import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { Avatar } from "@/components/ui/Avatar";
-import { buttonClassName } from "@/components/ui/Button";
+import { Button, buttonClassName } from "@/components/ui/Button";
 import { WaitRuler } from "@/components/ui/charts";
+import { formatCappedCount } from "@/lib/dashboardOverview";
 import { usePermissions } from "@/hooks/usePermissions";
 import { WAIT_LATE_MIN } from "@/lib/chartMath";
 import { TAB_ROUTES } from "@/lib/routes";
@@ -17,7 +18,7 @@ import type { ListBucket } from "@/lib/teamSnapshotView";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { formatWait, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot } from "../data";
+import { formatWait, nobodyWaits, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitingUncut } from "../data";
 import { conversationPath, isStarting } from "../self";
 
 /** Até 5 pessoas; o resto está na lista. */
@@ -32,14 +33,16 @@ export function MyWaitingCard({ organizationId, memberId, labels }: CardProps) {
     memberId && count ? { organizationId, memberKey: memberId, bucket, now } : ("skip" as const);
   const waiting = useCardQuery(api.team.getMemberLeads, list("waiting", member?.waiting.count));
   const fresh = useCardQuery(api.team.getMemberLeads, list("no_first_reply", member?.noFirstReply));
-  const failed = [result, waiting, fresh].filter((r) => r.status === "error");
-  const waitingFor = (waiting.data === undefined && !!member?.waiting.count) || (fresh.data === undefined && !!member?.noFirstReply);
+  // Quem espera é o principal: a falha só na lista dos novos fica no bloco dela.
+  const failed = [result, waiting].filter((r) => r.status === "error");
+  const waitingFor = (waiting.data === undefined && !!member?.waiting.count) || (fresh.status === "loading" && !!member?.noFirstReply);
   return (
     <MyWaitingView
       status={failed.length > 0 ? statusOf(failed[0]) : result.data && waitingFor ? "loading" : statusOf(result)}
       data={result.data}
       waiting={waiting.data}
       fresh={fresh.data}
+      onRetryFresh={fresh.status === "error" ? fresh.retry : undefined}
       canConnect={can("settings", "manage")}
       labels={labels}
       onRetry={() => failed.forEach((r) => r.retry())}
@@ -53,16 +56,19 @@ export interface MyWaitingViewProps {
   waiting?: MemberLeads;
   /** Recebidos sem a primeira mensagem. */
   fresh?: MemberLeads;
+  /** Presente = a lista dos novos falhou. */
+  onRetryFresh?: () => void;
   canConnect: boolean;
   labels: ResolvedLabels;
   onRetry?: () => void;
 }
 
-export function MyWaitingView({ status, data, waiting, fresh, canConnect, labels, onRetry }: MyWaitingViewProps) {
+export function MyWaitingView({ status, data, waiting, fresh, onRetryFresh, canConnect, labels, onRetry }: MyWaitingViewProps) {
   const { title, definition } = cardCopy("my_waiting", labels);
   const contacts = labels.contact.many;
   const starting = data !== undefined && isStarting(data);
-  const notice = data && snapshotCut(data.truncated, labels, ["waiting", "people"]);
+  const notice = data && snapshotCut(data.truncated, labels, ["waiting", "waitingOld", "people"]);
+  const old = data ? formatCappedCount(data.member.waiting.olderThanWindow, data.truncated.waitingOld) : "";
   const stageName = (stageId: string) => data?.stages.find((s) => s.stageId === stageId)?.name;
   return (
     <CardFrame
@@ -80,15 +86,28 @@ export function MyWaitingView({ status, data, waiting, fresh, canConnect, labels
             <p className="text-sm text-text-muted">
               <Trans>O tempo de espera ainda não é medido nesta conta. As conversas continuam em Conversas.</Trans>
             </p>
-          ) : data.member.waiting.count === 0 ? (
-            <div className="py-3">
-              <p className="text-sm font-semibold text-text-primary">
-                <Trans>Ninguém esperando</Trans>
-              </p>
-              <p className="text-sm text-text-secondary">
-                <Trans>Quando um cliente seu escrever, ele aparece aqui.</Trans>
-              </p>
-            </div>
+          ) : data.member.waiting.count === 0 && data.member.waiting.olderThanWindow > 0 ? (
+            <Link
+              to={memberListPath(data.member.key, { bucket: "waiting_old", now: data.now })}
+              className={buttonClassName("secondary", "md", "h-auto min-h-11 py-2 text-center")}
+            >
+              {data.member.waiting.olderThanWindow === 1 ? (
+                <Trans>{old} cliente espera sua resposta há mais de 2 dias</Trans>
+              ) : (
+                <Trans>{old} clientes esperam sua resposta há mais de 2 dias</Trans>
+              )}
+            </Link>
+          ) : nobodyWaits(data.member.waiting) ? (
+            waitingUncut(data.truncated) && (
+              <div className="py-3">
+                <p className="text-sm font-semibold text-text-primary">
+                  <Trans>Ninguém esperando</Trans>
+                </p>
+                <p className="text-sm text-text-secondary">
+                  <Trans>Quando um cliente seu escrever, ele aparece aqui.</Trans>
+                </p>
+              </div>
+            )
           ) : (
             <div>
               <WaitRuler waitsMs={data.member.waiting.since.map((since) => data.now - since)} showScale />
@@ -108,14 +127,25 @@ export function MyWaitingView({ status, data, waiting, fresh, canConnect, labels
               <h3 className="text-base font-semibold text-text-primary">
                 {capitalizeLabel(phraseByGender(labels.contact, { m: t`${contacts} novos para chamar`, f: t`${contacts} novas para chamar` }))}
               </h3>
-              <PeopleList
-                items={fresh?.items ?? []}
-                total={data.member.noFirstReply}
-                bucket="no_first_reply"
-                data={data}
-                stageName={stageName}
-                action={t`Chamar`}
-              />
+              {onRetryFresh ? (
+                <div role="alert" className="py-2">
+                  <p className="mb-2 text-sm text-text-muted">
+                    <Trans>Não foi possível carregar esta lista.</Trans>
+                  </p>
+                  <Button variant="secondary" size="sm" className="min-h-11" onClick={onRetryFresh}>
+                    <Trans>Tentar de novo</Trans>
+                  </Button>
+                </div>
+              ) : (
+                <PeopleList
+                  items={fresh?.items ?? []}
+                  total={data.member.noFirstReply}
+                  bucket="no_first_reply"
+                  data={data}
+                  stageName={stageName}
+                  action={t`Chamar`}
+                />
+              )}
             </div>
           )}
         </div>

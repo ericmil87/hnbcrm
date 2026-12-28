@@ -7,7 +7,7 @@ import { formatCappedCount } from "@/lib/dashboardOverview";
 import { memberListPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitInSentence } from "../data";
+import { longestIsOverall, nobodyWaits, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitingUncut, waitInSentence } from "../data";
 import { SummaryBlock, SummaryLink } from "../parts";
 import { conversationPath, isStarting } from "../self";
 
@@ -37,7 +37,7 @@ export function MyDaySummaryView({ status, data, first, labels, onRetry }: MyDay
       title={cardCopy("my_day_summary", labels).title}
       status={status}
       onRetry={onRetry}
-      notice={data && snapshotCut(data.truncated, labels, ["leads", "waiting"])}
+      notice={data && snapshotCut(data.truncated, labels, ["leads", "waiting", "waitingOld"])}
     >
       {data && <Sentence data={data} first={first} labels={labels} />}
     </SummaryBlock>
@@ -55,8 +55,10 @@ function Sentence({ data, first, labels }: { data: MemberSnapshot; first?: Membe
       f: t`Nada em atendimento com você agora. Quando alguém passar uma ${contact} para você ou um cliente escrever no seu número, aparece aqui.`,
     });
   }
-  const list = (bucket: "waiting" | "stalled" | "no_first_reply") => memberListPath(member.key, { bucket, now });
+  const list = (bucket: "waiting" | "waiting_old" | "stalled" | "no_first_reply") => memberListPath(member.key, { bucket, now });
   const count = formatCappedCount(waiting.count, truncated.waiting);
+  const old = formatCappedCount(waiting.olderThanWindow, truncated.waitingOld);
+  const nobody = nobodyWaits(waiting) && waitingUncut(truncated);
   const wait = waiting.longestSince === null ? "" : waitInSentence(now - waiting.longestSince);
   const firstName = first ? (first.contactName ?? first.title) : null;
   const open = formatCappedCount(member.open, truncated.leads);
@@ -68,19 +70,39 @@ function Sentence({ data, first, labels }: { data: MemberSnapshot; first?: Membe
   return (
     <>
       {!waitingMeasured && <Trans>O tempo de espera dos clientes ainda não é medido nesta conta.</Trans>}
-      {waitingMeasured && waiting.count === 0 && <Trans>Ninguém está esperando resposta sua.</Trans>}
+      {waitingMeasured && nobody && <Trans>Ninguém está esperando resposta sua.</Trans>}
+      {waitingMeasured && waiting.count === 0 && waiting.olderThanWindow > 0 && (
+        <>
+          <SummaryLink to={list("waiting_old")}>
+            {waiting.olderThanWindow === 1 ? (
+              <Trans>{old} cliente espera sua resposta há mais de 2 dias</Trans>
+            ) : (
+              <Trans>{old} clientes esperam sua resposta há mais de 2 dias</Trans>
+            )}
+          </SummaryLink>
+          .
+        </>
+      )}
       {waitingMeasured && waiting.count > 0 && (
         <SummaryLink to={list("waiting")}>
           {waiting.count === 1 ? <Trans>{count} cliente espera sua resposta</Trans> : <Trans>{count} clientes esperam sua resposta</Trans>}
         </SummaryLink>
       )}
       {waitingMeasured && waiting.count > 0 && ". "}
+      {waitingMeasured && waiting.count > 0 && waiting.olderThanWindow > 0 && (
+        <>
+          <SummaryLink to={list("waiting_old")}>
+            {waiting.olderThanWindow === 1 ? <Trans>Mais {old} espera há mais de 2 dias</Trans> : <Trans>Mais {old} esperam há mais de 2 dias</Trans>}
+          </SummaryLink>
+          .{" "}
+        </>
+      )}
       {waitingMeasured && waiting.count > 0 && first && firstName !== null && (
         <Trans>
           Comece por <SummaryLink to={conversationPath(first)}>{firstName}</SummaryLink>, há {wait}.
         </Trans>
       )}
-      {waitingMeasured && waiting.count > 0 && firstName === null && <Trans>A espera mais longa é de {wait}.</Trans>}{" "}
+      {waitingMeasured && waiting.count > 0 && firstName === null && longestIsOverall(waiting, truncated) && <Trans>A espera mais longa é de {wait}.</Trans>}{" "}
       {member.noFirstReply > 0 && (
         <Trans>
           Você também recebeu{" "}
@@ -90,7 +112,7 @@ function Sentence({ data, first, labels }: { data: MemberSnapshot; first?: Membe
           .
         </Trans>
       )}
-      {waitingMeasured && waiting.count === 0 && member.noFirstReply === 0 && member.stalled > 0 && (
+      {waitingMeasured && nobody && member.noFirstReply === 0 && member.stalled > 0 && (
         <>
           {member.stalled === 1 ? (
             <Trans>

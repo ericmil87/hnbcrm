@@ -9,13 +9,13 @@ import { cn } from "@/lib/utils";
 
 const focusRing = "focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
 
-/** Número dentro da frase do dia que abre a lista. */
+/** Número dentro da frase do dia que abre a lista. No celular o alvo chega a 44 px por cima e por baixo, sem afastar as linhas. */
 export function SummaryLink({ to, children }: { to: string; children?: ReactNode }) {
   return (
     <Link
       to={to}
       className={cn(
-        "rounded-sm font-semibold text-text-primary underline decoration-border-strong decoration-2 underline-offset-4 hover:decoration-brand-500",
+        "rounded-sm py-3 font-semibold text-text-primary underline decoration-border-strong decoration-2 underline-offset-4 hover:decoration-brand-500 md:py-0",
         focusRing,
       )}
     >

@@ -7,10 +7,10 @@ import type { LayoutPage, LayoutResult } from "@/components/customize/useLayoutQ
 import { selectFields } from "@/components/reports/cards/data";
 import { useOrgModules } from "@/hooks/useOrgModules";
 import { usePermissions } from "@/hooks/usePermissions";
-import { layerOf, needsReportsModule, shownItems } from "@/lib/dashboardV2";
+import { layerOf, needsReportsModule } from "@/lib/dashboardV2";
 import { cardIdentity, type LayoutItem } from "@/lib/layoutDraft";
 import { seesWholeOrgRole } from "@/lib/memberScopeUi";
-import { meetsRequirements, type AccountFacts } from "@/lib/reportsScreen";
+import { meetsRequirements, shownItems, type AccountFacts } from "@/lib/reportsScreen";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
@@ -36,6 +36,15 @@ function useAccountFacts(organizationId: Id<"organizations">, on: boolean, peopl
   };
 }
 
+/** Aqui o cartão salvo só sai por pessoas, equipe ou Relatórios; o que a conta tem é regra da galeria (`offers`). */
+const ANY_ACCOUNT: Omit<AccountFacts, "members"> = {
+  modules: { units: true, departments: true, attribution: true, scheduling: true },
+  ai: true,
+  sources: Infinity,
+  numbers: Infinity,
+  selectField: true,
+};
+
 export interface DashboardCustomizerProps {
   layout: LayoutResult;
   page: LayoutPage;
@@ -57,7 +66,8 @@ export function DashboardCustomizer({ layout, page, card, shown, people, reports
   const readsReports = (canSeeTeam: boolean, forAccount: boolean) =>
     reportsOn && (forAccount && !canSeeTeam ? !scoped : can("reports", "view") && !(scoped && !seesWholeOrgRole(role)));
 
-  const applies = (item: LayoutItem, canSeeTeam: boolean) => shownItems([{ ...item, hidden: false }], { canSeeTeam, people, reportsOn }).length > 0;
+  const applies = (item: LayoutItem, canSeeTeam: boolean) =>
+    shownItems([{ ...item, hidden: false }], { ...ANY_ACCOUNT, members: people }, { canSeeTeam, has: (id) => reportsOn || !needsReportsModule(id) }).length > 0;
   const savable = layout.canSaveOrgDefaultByRole;
   const targets: CustomizeTarget[] = ["mine", ...(savable?.gestor ? (["gestor"] as const) : []), ...(savable?.atendente ? (["atendente"] as const) : [])];
 

@@ -1,5 +1,7 @@
 import { Suspense, useState } from "react";
+import { t } from "@lingui/core/macro";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
+import { useCardSheet } from "@/components/reports/reportsContext";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { orgLabels } from "@/lib/orgLabels";
 import { stableStringify } from "@/lib/queryKey";
@@ -75,7 +77,6 @@ export function CardGrid({ items, components = CARD_COMPONENTS, canSeeTeam, labe
 /** Um cartão isolado: o que falhar (consulta, render ou `lazy()`) não derruba os vizinhos. */
 export function CardSlot({ Card, ...props }: CardProps & { Card: CardComponent }) {
   const [attempt, setAttempt] = useState(0);
-  const copy = cardCopy(props.widgetId, props.labels);
   const retry = () => {
     if ("reset" in Card) (Card as LazyCardComponent).reset();
     setAttempt((n) => n + 1);
@@ -83,13 +84,18 @@ export function CardSlot({ Card, ...props }: CardProps & { Card: CardComponent }
   return (
     <ErrorBoundary
       resetKey={`${attempt}:${stableStringify([props.period, props.filters, props.memberId])}`}
-      fallback={
-        <CardFrame title={copy.title} definition={copy.definition} status="error" onRetry={retry} />
-      }
+      fallback={<BrokenCard {...props} onRetry={retry} />}
     >
       <Suspense fallback={<Skeleton variant="card" />}>
         <Card {...props} />
       </Suspense>
     </ErrorBoundary>
   );
+}
+
+/** O cartão que quebrou entra na planilha com o aviso: sem isso a página esperaria por ele para sempre. */
+function BrokenCard({ onRetry, ...props }: CardProps & { onRetry: () => void }) {
+  const { title, definition } = cardCopy(props.widgetId, props.labels);
+  useCardSheet(props, title, { rows: [], notes: [t`Não foi possível carregar este cartão.`], loading: false });
+  return <CardFrame title={title} definition={definition} status="error" onRetry={onRetry} />;
 }

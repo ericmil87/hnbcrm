@@ -19,13 +19,13 @@ export interface ReportsPageValue {
   compare: boolean;
   /** Guarda (ou tira, com `null`) as linhas do cartão. */
   putSheet: (id: string, sheet: CardSheet | null) => void;
-  /** Ficha da pessoa, com os dias da página; ausente = sem link (não vê a equipe, quem saiu, IA). */
-  personHref: (memberId: string) => string | undefined;
+  /** Ficha da pessoa, com os dias da página; ausente = sem link (não vê a equipe, quem saiu, IA). `now` = instante da leitura do número. */
+  personHref: (memberId: string, now?: number) => string | undefined;
 }
 
 /**
- * Fora da página de Relatórios (o mesmo cartão pode ir para o Painel) vale o padrão: compara, e não há
- * planilha para montar.
+ * Fora da página de Relatórios vale o padrão: compara, e não há planilha para montar. O Painel monta o seu
+ * (`DashboardV2View`), só para os links levarem o período dele.
  */
 const ReportsPageContext = createContext<ReportsPageValue>({ compare: true, putSheet: () => {}, personHref: () => undefined });
 export const ReportsPageProvider = ReportsPageContext.Provider;

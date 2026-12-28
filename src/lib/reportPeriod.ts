@@ -62,18 +62,17 @@ export function periodProblem(from: string, to: string, today: string): PeriodPr
   return null;
 }
 
+/** Atalho → dias, com `today` no fuso da conta. A única conta de atalho do app: Painel, ficha, tabela e Relatórios. */
+export function presetRange(preset: Exclude<PeriodPreset, "custom">, today: string): DayRange {
+  if (preset === "today") return { from: today, to: today };
+  if (preset === "month") return { from: `${today.slice(0, 7)}-01`, to: today };
+  return { from: shiftDay(today, 1 - Number(preset)), to: today };
+}
+
 export function resolveChoice(choice: PeriodChoice, today: string): DayRange {
-  switch (choice.preset) {
-    case "today":
-      return { from: today, to: today };
-    case "month":
-      return { from: `${today.slice(0, 7)}-01`, to: today };
-    case "custom":
-      if (choice.range && periodProblem(choice.range.from, choice.range.to, today) === null) return choice.range;
-      return { from: shiftDay(today, -29), to: today };
-    default:
-      return { from: shiftDay(today, -(Number(choice.preset) - 1)), to: today };
-  }
+  if (choice.preset !== "custom") return presetRange(choice.preset, today);
+  if (choice.range && periodProblem(choice.range.from, choice.range.to, today) === null) return choice.range;
+  return presetRange("30", today);
 }
 
 /**

@@ -56,6 +56,8 @@ describe("conversão", () => {
     expect(conversionText({ total: 19, won: 2, lost: 0, open: 17 })).toBe("2 de 19");
     expect(conversionText({ total: 20, won: 5, lost: 0, open: 15 })).toBe("25%");
     expect(conversionText({ total: 20, won: 25, lost: 0, open: 0 })).toBe("100%");
+    expect(conversionText({ total: 300, won: 299, lost: 0, open: 1 })).toBe("mais de 99%");
+    expect(conversionText({ total: 300, won: 1, lost: 0, open: 299 })).toBe("menos de 1%");
     expect(conversionText({ total: 0, won: 0, lost: 0, open: 0 })).toBe("—");
   });
   it("tempo só com 5 casos", () => {

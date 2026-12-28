@@ -2092,6 +2092,24 @@ msgstr "{ok} contatos tirados do CRM. {failed} não deram certo."
 msgid "{ok} contatos tirados do CRM. {failed} não deu certo."
 msgstr "{ok} contatos tirados do CRM. {failed} não deu certo."
 
+#: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+msgid "{old} cliente espera resposta há mais de 2 dias"
+msgstr "{old} cliente espera resposta há mais de 2 dias"
+
+#: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/dashboard/v2/cards/MyWaitingCard.tsx
+msgid "{old} cliente espera sua resposta há mais de 2 dias"
+msgstr "{old} cliente espera sua resposta há mais de 2 dias"
+
+#: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+msgid "{old} clientes esperam resposta há mais de 2 dias"
+msgstr "{old} clientes esperam resposta há mais de 2 dias"
+
+#: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/dashboard/v2/cards/MyWaitingCard.tsx
+msgid "{old} clientes esperam sua resposta há mais de 2 dias"
+msgstr "{old} clientes esperam sua resposta há mais de 2 dias"
+
 #: src/components/cards/TeamNowCard.tsx
 #: src/components/cards/TeamNowCard.tsx
 #: src/components/dashboard/v2/cards/MyLeadsByStageCard.tsx
@@ -2162,14 +2180,9 @@ msgstr "{pairingUnits} unidades"
 msgid "{part} de {base}"
 msgstr "{part} de {base}"
 
-#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
 #: src/lib/reportNumbers.ts
 msgid "{part} de {whole}"
 msgstr "{part} de {whole}"
-
-#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
-msgid "{part} de {whole} ({percent}%)"
-msgstr "{part} de {whole} ({percent}%)"
 
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "{partialCountText} parciais exibidos"
@@ -3044,10 +3057,6 @@ msgstr "{withAi} com a IA como responsável."
 #: src/components/catalog/profile/CatalogProfileTab.tsx
 msgid "{withProfile} de {total} {many} com perfil"
 msgstr "{withProfile} de {total} {many} com perfil"
-
-#: src/lib/teamPeriodView.ts
-msgid "{wonText} de {totalText}"
-msgstr "{wonText} de {totalText}"
 
 #: src/components/reports/cards/ResultCards.tsx
 msgid "{wonText} de {totalText} {contacts} já viraram {dealWord}"
@@ -6461,6 +6470,8 @@ msgstr "Ainda não há rascunho para ajustar."
 msgid "Ainda não há respostas medidas neste período."
 msgstr "Ainda não há respostas medidas neste período."
 
+#: src/components/dashboard/v2/cards/MyMonthCard.tsx
+#: src/components/dashboard/v2/data.ts
 #: src/components/reports/cards/parts.tsx
 msgid "Ainda não havia medição neste período."
 msgstr "Ainda não havia medição neste período."
@@ -6475,8 +6486,7 @@ msgstr "Ainda não iniciado"
 msgid "ainda não medido nesta conta"
 msgstr "ainda não medido nesta conta"
 
-#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
-#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
+#: src/components/dashboard/v2/data.ts
 #: src/components/teamReport/MemberPeriodSection.tsx
 msgid "Ainda não medido nesta conta."
 msgstr "Ainda não medido nesta conta."
@@ -7821,6 +7831,7 @@ msgstr "até 5 min"
 msgid "Até a primeira resposta, média (min)"
 msgstr "Até a primeira resposta, média (min)"
 
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 msgid "Até a primeira resposta, mediana (min)"
 msgstr "Até a primeira resposta, mediana (min)"
@@ -17587,6 +17598,7 @@ msgstr "Equipamentos"
 
 #: src/components/central/departmentIcons.tsx
 #: src/components/customize/customizeCopy.ts
+#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/landing/dayInTheLife.ts
 #: src/components/landing/sections/S4Data.tsx
@@ -18663,8 +18675,7 @@ msgstr "Este navegador não grava áudio. No iPhone, atualize o iOS ou use o Saf
 msgid "Este navegador não recebe avisos com o app fechado. Você continua vendo tudo no sino de notificações."
 msgstr "Este navegador não recebe avisos com o app fechado. Você continua vendo tudo no sino de notificações."
 
-#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
-#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
+#: src/components/dashboard/v2/data.ts
 #: src/components/reports/cards/parts.tsx
 #: src/components/reports/cards/ResultCards.tsx
 msgid "Este número ainda não está disponível com este filtro."
@@ -22136,6 +22147,10 @@ msgstr "Há mais horários hoje"
 msgid "Há mais registros do que o limite de leitura: contamos só os mais recentes do período."
 msgstr "Há mais registros do que o limite de leitura: contamos só os mais recentes do período."
 
+#: src/components/dashboard/v2/cards/TodaySoFarCard.tsx
+msgid "Há mais registros do que o limite de leitura: não dá para comparar com um dia normal."
+msgstr "Há mais registros do que o limite de leitura: não dá para comparar com um dia normal."
+
 #: src/components/cards/CardFrame.tsx
 msgid "Há mais registros do que o limite de leitura: os números contam só uma parte."
 msgstr "Há mais registros do que o limite de leitura: os números contam só uma parte."
@@ -25534,6 +25549,16 @@ msgstr "Mais {hidden} campanha na planilha."
 msgid "Mais {hidden} campanhas na planilha."
 msgstr "Mais {hidden} campanhas na planilha."
 
+#: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+msgid "Mais {old} espera há mais de 2 dias"
+msgstr "Mais {old} espera há mais de 2 dias"
+
+#: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+msgid "Mais {old} esperam há mais de 2 dias"
+msgstr "Mais {old} esperam há mais de 2 dias"
+
 #: src/components/cards/TeamNowCard.tsx
 #: src/components/cards/TeamNowCard.tsx
 msgid "mais {old} há mais de 48 h"
@@ -26182,11 +26207,16 @@ msgstr "Média do tempo até a primeira resposta, nas conversas iniciadas no per
 msgid "Média: {meanText}, puxada pelos casos mais demorados."
 msgstr "Média: {meanText}, puxada pelos casos mais demorados."
 
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
+msgid "Média: {meanText}."
+msgstr "Média: {meanText}."
+
 #: src/components/ui/charts/TimeBandHistogram.tsx
 msgid "mediana"
 msgstr "mediana"
 
 #: src/components/cards/TeamNowCard.tsx
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/TeamPeriodView.tsx
@@ -26221,6 +26251,7 @@ msgid "medido desde {day}"
 msgstr "medido desde {day}"
 
 #: src/components/cards/CardFrame.tsx
+#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
 #: src/components/reports/cards/parts.tsx
 #: src/components/teamReport/periodCopy.ts
 msgid "Medido desde {since}"
@@ -28343,12 +28374,18 @@ msgstr "Não foi possível carregar a saúde do canal."
 msgid "Não foi possível carregar as exceções."
 msgstr "Não foi possível carregar as exceções."
 
+#: src/components/dashboard/v2/cards/MyWaitingCard.tsx
+msgid "Não foi possível carregar esta lista."
+msgstr "Não foi possível carregar esta lista."
+
 #: src/pages/RouteErrorPage.tsx
 msgid "Não foi possível carregar esta página. Recarregue para tentar de novo."
 msgstr "Não foi possível carregar esta página. Recarregue para tentar de novo."
 
 #: src/components/cards/CardFrame.tsx
+#: src/components/cards/CardGrid.tsx
 #: src/components/cards/TeamNowCard.tsx
+#: src/components/dashboard/v2/data.ts
 #: src/components/reports/cards/parts.tsx
 msgid "Não foi possível carregar este cartão."
 msgstr "Não foi possível carregar este cartão."
@@ -28390,6 +28427,10 @@ msgstr "Não foi possível classificar o contato."
 #: src/components/teamReport/periodCopy.ts
 msgid "Não foi possível comparar com a equipe agora."
 msgstr "Não foi possível comparar com a equipe agora."
+
+#: src/components/dashboard/v2/cards/TodaySoFarCard.tsx
+msgid "Não foi possível comparar com um dia normal agora."
+msgstr "Não foi possível comparar com um dia normal agora."
 
 #: src/components/groups/posts/GroupPostDetail.tsx
 msgid "Não foi possível concluir a ação"
@@ -29746,6 +29787,7 @@ msgid "Não mandar para administradores do grupo"
 msgstr "Não mandar para administradores do grupo"
 
 #: src/components/cards/TeamNowCard.tsx
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/csvRows.ts
@@ -29883,6 +29925,10 @@ msgstr "Não. São {dias} dias grátis, sem cartão. Se você não assinar, nada
 #: src/components/catalog/KnowledgePriceWarning.tsx
 msgid "Nas instruções do atendente"
 msgstr "Nas instruções do atendente"
+
+#: src/components/dashboard/v2/cards/NeedsYouCard.tsx
+msgid "nas últimas 48 h, a espera mais longa é de {wait}"
+msgstr "nas últimas 48 h, a espera mais longa é de {wait}"
 
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Nasce pronto: jeito de atender pelo seu ramo, o que a IA sabe do seu negócio a partir das suas respostas rápidas, horário comercial. Começa em <0>Sugerir respostas</0>: cada resposta vira uma resposta sugerida que sua equipe aprova antes de enviar. Funciona em canais WhatsApp oficiais (Meta)."
@@ -32919,6 +32965,7 @@ msgstr "O pedido passa a contar como vendido. O histórico fica registrado."
 msgid "O pedido sai da conversa e não conta como venda. O histórico fica registrado."
 msgstr "O pedido sai da conversa e não conta como venda. O histórico fica registrado."
 
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/MemberPeriodSection.tsx
 msgid "O período anterior conta os dias inteiros; o atual, até agora."
@@ -36083,6 +36130,8 @@ msgstr "Pergunte ao seu CRM"
 msgid "Período"
 msgstr "Período"
 
+#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/reports/cards/parts.tsx
 #: src/components/reports/cards/ResultCards.tsx
 #: src/components/teamReport/csvRows.ts
@@ -36196,6 +36245,8 @@ msgstr "Pesquisar na conversa…"
 msgid "pessoa"
 msgstr "pessoa"
 
+#: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/reports/ReportsPage.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/teamReport/csvRows.ts
@@ -36666,6 +36717,7 @@ msgstr "Postar 12:00:00 cravado todo dia parece robô. Alguns minutos de folga d
 msgid "Postar nas salas monitoradas"
 msgstr "Postar nas salas monitoradas"
 
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/MemberPeriodSection.tsx
 #: src/components/teamReport/TeamPeriodView.tsx
@@ -37001,6 +37053,10 @@ msgstr "Primeira resposta, em média: {average}"
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "Primeira visita sempre com aprovação"
 msgstr "Primeira visita sempre com aprovação"
+
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
+msgid "Primeiras respostas"
+msgstr "Primeiras respostas"
 
 #: src/components/settings/billing/AttendancesStatement.tsx
 #: src/lib/celebrations.ts
@@ -39952,6 +40008,7 @@ msgstr "Responsável: já responsável = nada muda (os demais ficam); senão vir
 msgid "Resposta"
 msgstr "Resposta"
 
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/teamReport/csvRows.ts
 msgid "Resposta a mensagens, faixa da mediana"
 msgstr "Resposta a mensagens, faixa da mediana"
@@ -40055,6 +40112,10 @@ msgstr "Resposta sugerida substituída por nova versão"
 #: src/components/reports/cards/ServiceCards.tsx
 msgid "Respostas"
 msgstr "Respostas"
+
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
+msgid "Respostas a mensagens"
+msgstr "Respostas a mensagens"
 
 #: src/lib/privateContactsUi.ts
 msgid "Respostas antigas do Copiloto que citaram o contato."
@@ -41718,6 +41779,7 @@ msgstr "sem nome"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/dashboard/v2/cards/TeamReceivedClosedCard.tsx
+#: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/dashboard/v2/cards/TeamResponseTimeCard.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
@@ -43953,6 +44015,7 @@ msgid "Tentar comprometer a segurança, a integridade ou a disponibilidade da pl
 msgstr "Tentar comprometer a segurança, a integridade ou a disponibilidade da plataforma;"
 
 #: src/components/cards/CardFrame.tsx
+#: src/components/dashboard/v2/cards/MyWaitingCard.tsx
 #: src/components/dashboard/v2/parts.tsx
 #: src/components/inbox/ImageDescription.tsx
 #: src/components/inbox/MessageTranslation.tsx

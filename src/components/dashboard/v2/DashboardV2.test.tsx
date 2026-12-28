@@ -194,8 +194,14 @@ describe("estados da tela", () => {
     expect(agent.watching()).not.toContain("onboarding:getOnboardingChecklist");
   });
 
-  it("Mês: do dia 1 até hoje; para o atendente, só com Relatórios ligado", async () => {
-    const boss = open({ account: REAL_ESTATE_12 });
+  it("Mês: do dia 1 até hoje, só com Relatórios ligado", async () => {
+    const plain = open({ account: REAL_ESTATE_12 }, { route: "/app/painel?periodo=mes" });
+    await region("Quanto tempo a equipe leva");
+    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
+    plain.unmount();
+
+    const boss = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
     await region("Quanto tempo a equipe leva");
     fireEvent.click(screen.getByRole("radio", { name: "Mês" }));
     await waitFor(() => expect(boss.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args.fromDay).toMatch(/-01$/));
@@ -223,5 +229,106 @@ describe("estados da tela", () => {
       const args = reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args;
       expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(6);
     });
+  });
+
+  it("o nome da pessoa abre a ficha no período do Painel, com o now da leitura", async () => {
+    const { reads } = open({ account: REAL_ESTATE_12 }, { route: "/app/painel?periodo=7" });
+    const link = await within(await region("Quanto tempo a equipe leva")).findByRole("link", { name: /Renata Falcão/ });
+    const now = reads.find((r) => r.name === "team:getTeamPeriod")?.args.now;
+    expect(link).toHaveAttribute("href", `/app/equipe/m0?periodo=7&em=${now}`);
+  });
+});
+
+describe("hoje até agora e a foto da equipe", () => {
+  const today = () => region("Hoje até agora");
+  const zeros = { "metrics:getToday": { rows: [] } };
+
+  it("foto carregando: espera, sem mostrar zero nem ler o dia", async () => {
+    const { names } = open({ account: REAL_ESTATE_12 }, { over: { ...zeros, "team:getTeamSnapshot": undefined } });
+    const card = await today();
+    await waitFor(() => expect(names()).toContain("team:getTeamSnapshot"));
+    expect(card).toHaveAttribute("aria-busy", "true");
+    expect(card).not.toHaveTextContent("0 conversas");
+    expect(names()).not.toContain("metrics:getToday");
+  });
+
+  it.each([
+    ["nunca medido", { rows: [], truncated: false, measuredSince: null }, "O movimento do dia ainda não é medido nesta conta."],
+    ["medido", { rows: [], truncated: false, measuredSince: "2026-01-01" }, "As conversas de hoje aparecem aqui"],
+    ["servidor antigo", { rows: [], truncated: false }, "As conversas de hoje aparecem aqui"],
+  ])("foto com erro, série diz: %s", async (_, series, message) => {
+    open({ account: REAL_ESTATE_12 }, { over: { ...zeros, "team:getTeamSnapshot": new Error("x"), "metrics:getSeries": series } });
+    const card = await today();
+    await waitFor(() => expect(card).toHaveTextContent(message));
+  });
+
+  it("foto e série com erro: tentar de novo", async () => {
+    const over: Record<string, unknown> = { "team:getTeamSnapshot": new Error("x"), "metrics:getSeries": new Error("y") };
+    open({ account: REAL_ESTATE_12 }, { over });
+    const card = await today();
+    const retry = await within(card).findByRole("button", { name: "Tentar de novo" });
+    delete over["team:getTeamSnapshot"];
+    delete over["metrics:getSeries"];
+    fireEvent.click(retry);
+    await waitFor(() => expect(card).toHaveTextContent(/conversas até|As conversas de hoje/));
+  });
+});
+
+describe("cartões que a conta não comporta", () => {
+  const layoutOf = (...ids: string[]) => ({
+    "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", items: ids.map((widgetId) => ({ key: widgetId, widgetId, size: "M" })) }] },
+  });
+
+  it("módulo e campo que faltam escondem o cartão, como em Relatórios", async () => {
+    const { watching } = open(
+      { account: REAL_ESTATE_12 },
+      {
+        over: {
+          ...layoutOf("needs_you", "by_department", "by_custom_field"),
+          "orgModules:getOrgModules": { units: false, departments: false, attribution: false, scheduling: false },
+          "fieldDefinitions:getFieldDefinitions": [],
+        },
+        reportsOn: true,
+      },
+    );
+    await region("Precisa de você");
+    await settled();
+    expect(cards()).toEqual(["Precisa de você"]);
+    expect(watching()).toContain("fieldDefinitions:getFieldDefinitions");
+    expect(watching()).not.toContain("leadSources:getLeadSources");
+  });
+
+  it("com o módulo ligado, aparece; sem Relatórios, só os de equipe no período", async () => {
+    const over = {
+      ...layoutOf("needs_you", "by_department", "team_response_time"),
+      "orgModules:getOrgModules": { units: false, departments: true, attribution: false, scheduling: false },
+    };
+    const on = open({ account: REAL_ESTATE_12 }, { over, reportsOn: true });
+    expect(await region("Por departamento")).toBeInTheDocument();
+    on.unmount();
+    open({ account: REAL_ESTATE_12 }, { over });
+    await region("Quanto tempo a equipe leva");
+    await settled();
+    expect(cards()).toEqual(["Precisa de você", "Quanto tempo a equipe leva"]);
+  });
+});
+
+describe("fila do atendente", () => {
+  it("falha só nos novos para chamar: quem espera continua na tela", async () => {
+    const answers = dashboardAnswers({ account: REAL_ESTATE_12, self: 0 });
+    let broken = true;
+    const fake = fakeConvexClient((name, args) => (broken && name === "team:getMemberLeads" && args.bucket === "no_first_reply" ? new Error("x") : answers(name, args)));
+    renderWithRouter(
+      <ConvexProvider client={fake.client}>
+        <DashboardV2 organizationId={ORG} memberId={"m0" as Id<"teamMembers">} canSeeTeam={false} reportsOn={false} />
+      </ConvexProvider>,
+      { route: "/app/painel" },
+    );
+    const card = await region("Esperando sua resposta");
+    expect(await within(card).findByRole("link", { name: "Responder: Jonas Freitas" })).toBeInTheDocument();
+    const retry = await within(card).findByRole("button", { name: "Tentar de novo" });
+    broken = false;
+    fireEvent.click(retry);
+    expect(await within(card).findByRole("link", { name: /^Chamar: Paulo Menezes/ })).toBeInTheDocument();
   });
 });

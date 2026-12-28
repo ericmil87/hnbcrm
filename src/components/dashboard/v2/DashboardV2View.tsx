@@ -1,10 +1,12 @@
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { LayoutDashboard, RefreshCw } from "lucide-react";
 import { CardGrid, type CardGridProps } from "@/components/cards/CardGrid";
+import { useCardData } from "@/components/cards/CardDataProvider";
 import type { CardPeriodRange, CardProps } from "@/components/cards/registry";
 import { CustomizeButton } from "@/components/customize/CustomizeButton";
+import { ReportsPageProvider, type ReportsPageValue } from "@/components/reports/reportsContext";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -16,10 +18,12 @@ import {
   dayPart,
   layerOf,
   layerRuns,
+  periodChoiceOf,
   type DashboardLayer,
   type DashboardPeriod,
 } from "@/lib/dashboardV2";
 import { formatDayMonth, formatRelative } from "@/lib/format";
+import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
 import { capitalizeLabel } from "../../../../convex/lib/orgLabels";
@@ -131,46 +135,53 @@ function periodLabel(period: DashboardPeriod): string {
   return period === "7" ? t`7 dias` : t`30 dias`;
 }
 
-function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
+function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
   const runs = layerRuns(items);
   const firstPeriod = runs.findIndex((r) => r.period);
   const from = formatDayMonth(period.from);
   const to = formatDayMonth(period.to);
+  const { now: readAt } = useCardData();
+  const page = useMemo((): ReportsPageValue => {
+    const choice = periodChoiceOf(period, localDayHour(readAt, timeZone).day);
+    return { compare: true, putSheet: () => {}, personHref: (id, now = readAt) => memberSheetPath(id, { now, period: choice }) };
+  }, [period, readAt, timeZone]);
   return (
-    <div className="space-y-4 md:space-y-5">
-      {runs.map((run, i) => (
-        <div key={run.items[0].key} data-run={run.period ? "period" : "now"}>
-          {i === firstPeriod && (
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 md:mt-3">
-              <div>
-                <h2 className="text-lg font-semibold text-text-primary">{canSeeTeam ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
-                <p className="text-xs text-text-muted tabular-nums">
-                  <Trans>
-                    De {from} a {to}, hoje incluído
-                  </Trans>
-                </p>
+    <ReportsPageProvider value={page}>
+      <div className="space-y-4 md:space-y-5">
+        {runs.map((run, i) => (
+          <div key={run.items[0].key} data-run={run.period ? "period" : "now"}>
+            {i === firstPeriod && (
+              <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 md:mt-3">
+                <div>
+                  <h2 className="text-lg font-semibold text-text-primary">{canSeeTeam ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
+                  <p className="text-xs text-text-muted tabular-nums">
+                    <Trans>
+                      De {from} a {to}, hoje incluído
+                    </Trans>
+                  </p>
+                </div>
+                <SegmentedControl
+                  ariaLabel={t`Período`}
+                  value={periodKey}
+                  onValueChange={(v) => onPeriodChange(periods.find((p) => p === v) ?? periodKey)}
+                  options={periods.map((value) => ({ value, label: periodLabel(value) }))}
+                />
               </div>
-              <SegmentedControl
-                ariaLabel={t`Período`}
-                value={periodKey}
-                onValueChange={(v) => onPeriodChange(periods.find((p) => p === v) ?? periodKey)}
-                options={periods.map((value) => ({ value, label: periodLabel(value) }))}
-              />
-            </div>
-          )}
-          <CardGrid
-            items={run.items}
-            organizationId={organizationId}
-            memberId={memberId}
-            canSeeTeam={canSeeTeam}
-            labels={labels}
-            period={period}
-            filters={NO_FILTERS}
-            components={components}
-          />
-        </div>
-      ))}
-    </div>
+            )}
+            <CardGrid
+              items={run.items}
+              organizationId={organizationId}
+              memberId={memberId}
+              canSeeTeam={canSeeTeam}
+              labels={labels}
+              period={period}
+              filters={NO_FILTERS}
+              components={components}
+            />
+          </div>
+        ))}
+      </div>
+    </ReportsPageProvider>
   );
 }
 
