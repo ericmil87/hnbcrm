@@ -62,7 +62,7 @@ export function pendingCountLabel(count: number): string {
   return count === 1 ? t`${count} pendente` : t`${count} pendentes`;
 }
 
-/** "52 pendentes · o mais antigo há 3h" (o complemento só com 2 ou mais). */
+/** "52 pendentes · o mais antigo há 3 h" (o complemento só com 2 ou mais). */
 export function attentionSummaryLine(items: { createdAt: number }[], now: number): string {
   const total = items.length;
   if (total < 2) return pendingCountLabel(total);

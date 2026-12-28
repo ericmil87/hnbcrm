@@ -8,7 +8,7 @@ import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/
 import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
 import { useReportsPage } from "@/components/reports/reportsContext";
-import { isMonthToDate } from "@/lib/dashboardV2";
+import { periodNamed } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
 import { notMeasuredText } from "@/lib/notMeasured";
 import { periodDays } from "@/lib/reportPeriod";
@@ -63,9 +63,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
   const { title, definition } = cardCopy("my_month", labels);
   const contact = labels.contact.one;
   const contacts = labels.contact.many;
-  const days = periodDays(period);
-  const week = days === 7 && !isMonthToDate(period);
-  const oneDay = days === 1 && !isMonthToDate(period);
+  const named = periodNamed(period);
   const current = data?.current.member;
   const previous = data?.previous;
   const median = comparison?.enough && !comparison.truncated ? comparison.median : null;
@@ -123,7 +121,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
 
   return (
     <CardFrame
-      title={week ? t`Minha semana` : oneDay ? t`Meu dia até agora` : title}
+      title={named === "7" ? t`Minha semana` : named === "today" ? t`Meu dia até agora` : title}
       definition={definition}
       subtitle={
         status === "ready" && !empty
@@ -162,13 +160,14 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
 
 /** Sem número anterior à vista, não diz que comparou. */
 function periodText(period: CardPeriodRange, compared: boolean): string | undefined {
-  const days = periodDays(period);
-  if (isMonthToDate(period)) {
+  const named = periodNamed(period);
+  if (named === "month") {
     if (!compared) return undefined;
+    const days = periodDays(period);
     return days === 1 ? t`Comparado com o dia anterior.` : t`Comparado com os ${days} dias anteriores.`;
   }
-  if (days === 1) return compared ? t`Hoje até agora, comparado com ontem.` : t`Hoje até agora.`;
-  if (days === 7) return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
+  if (named === "today") return compared ? t`Hoje até agora, comparado com ontem.` : t`Hoje até agora.`;
+  if (named === "7") return compared ? t`Últimos 7 dias, comparados com os 7 anteriores.` : t`Últimos 7 dias.`;
   return compared ? t`Últimos 30 dias, comparados com os 30 anteriores.` : t`Últimos 30 dias.`;
 }
 

@@ -259,6 +259,22 @@ describe("números do período", () => {
     expect(text()).not.toContain("30 dias");
   });
 
+  it("vale o atalho escolhido, não as datas: dias 1º, 7 e 30", () => {
+    const cases = [
+      ["2026-06-01", "today", "Meu dia até agora", "Hoje até agora"],
+      ["2026-06-01", "month", "Meu mês", "Comparado com o dia anterior."],
+      ["2026-06-07", "7", "Minha semana", "Últimos 7 dias"],
+      ["2026-06-07", "month", "Meu mês", "Comparado com os 7 dias anteriores."],
+      ["2026-06-30", "30", "Meu mês", "Últimos 30 dias"],
+    ] as const;
+    for (const [to, preset, name, phrase] of cases) {
+      const view = renderWithRouter(<MyMonthView status="ready" data={mine()} period={{ from: "2026-06-01", to, preset }} labels={labels} />);
+      expect(screen.getByRole("region", { name })).toBeInTheDocument();
+      expect(text()).toContain(phrase);
+      view.unmount();
+    }
+  });
+
   it("porcentagem só com base de 20", () => {
     const big = renderWithRouter(<TeamReceivedClosedView status="ready" data={team()} labels={labels} />);
     expect(text()).toMatch(/Da equipe toda: \d+ de \d+ \(\d+%\)\./);

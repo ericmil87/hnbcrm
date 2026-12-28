@@ -1,6 +1,7 @@
+import { useEffect, useState } from "react";
 import { AgendaTodayBody } from "@/components/agenda/AgendaTodayCardView";
 import { cardCopy } from "@/components/cards/cardCopy";
-import { useCardQuery } from "@/components/cards/CardDataProvider";
+import { useCardQuery, type CardQueryResult } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { useNow } from "@/hooks/useNow";
@@ -17,6 +18,20 @@ const HOUR_MS = 60 * 60_000;
 /** Leituras pequenas (o dia e as filas): a recepção deixa a tela aberta e precisa ver o que entrou. */
 const REREAD_MS = 5 * 60_000;
 
+/**
+ * O dia já lido continua valendo enquanto a leitura da hora seguinte não chega: `fromTime` faz parte da pergunta, e
+ * sem isto o cartão voltaria ao esqueleto a cada hora cheia. Só dentro da mesma conta e do mesmo dia (`scope`).
+ */
+function useKeptWhileLoading<T extends Pick<CardQueryResult<unknown>, "data" | "status">>(read: T, scope: string): T {
+  const [kept, setKept] = useState<{ scope: string; data: T["data"] } | null>(null);
+  const { data, status } = read;
+  useEffect(() => {
+    if (status === "ready") setKept({ scope, data });
+    else if (status === "error") setKept(null);
+  }, [status, data, scope]);
+  return status === "loading" && kept?.scope === scope ? { ...read, data: kept.data, status: "ready" } : read;
+}
+
 /** "Agenda de hoje" no Painel em três camadas: as leituras do cartão antigo, mas pontuais em vez de assinadas. */
 export function AgendaTodayPanelCard({ organizationId, labels }: CardProps) {
   const { can } = usePermissions(organizationId);
@@ -25,11 +40,13 @@ export function AgendaTodayPanelCard({ organizationId, labels }: CardProps) {
   const tz = zone ?? DEFAULT_ORG_TIMEZONE;
   const clock = useNow();
   const hour = Math.floor(clock / HOUR_MS) * HOUR_MS;
-  const day = useCardQuery(
+  const localDate = zonedToday(clock, tz);
+  const read = useCardQuery(
     api.scheduling.listTodayAppointments,
-    zone ? { organizationId, localDate: zonedToday(clock, tz), fromTime: hour } : "skip",
+    zone ? { organizationId, localDate, fromTime: hour } : "skip",
     { everyMs: REREAD_MS },
   );
+  const day = useKeptWhileLoading(read, `${organizationId}:${localDate}`);
   const pending = useCardQuery(api.scheduling.listPending, zone ? { organizationId, now: hour } : "skip", { everyMs: REREAD_MS });
   const queues = pending.data;
   return (

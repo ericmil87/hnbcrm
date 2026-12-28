@@ -10,7 +10,7 @@ import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
-import { ReportsPageProvider } from "../reportsContext";
+import { ReportsPageProvider, type ReportsPageValue } from "../reportsContext";
 import type { LeadSplit } from "./data";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
@@ -32,6 +32,7 @@ interface Options {
   compare?: boolean;
   size?: CardSize;
   personHref?: (id: string) => string | undefined;
+  putSheet?: ReportsPageValue["putSheet"];
 }
 
 /** Texto do "i". */
@@ -46,10 +47,10 @@ const OLD_SERVER: FakeAccount = { ...REAL_ESTATE, measuredSince: undefined };
 const YESTERDAY = { from: "2026-11-27", to: "2026-12-26" };
 
 /** O cartão de verdade (registro, moldura, leitura compartilhada), com o servidor de mentira. */
-function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined }: Options = {}) {
+function show(widgetId: WidgetId, account: FakeAccount, { filters = {}, over, config, period = PERIOD, compare = true, size, personHref = () => undefined, putSheet = () => {} }: Options = {}) {
   const client = fakeClient(account, over);
   renderWithRouter(
-    <ReportsPageProvider value={{ compare, putSheet: () => {}, personHref }}>
+    <ReportsPageProvider value={{ compare, putSheet, personHref }}>
       <CardDataProvider client={client}>
         <CardGrid
           organizationId={ORG as Id<"organizations">}
@@ -326,6 +327,21 @@ describe("funil agora", () => {
     const text = await cardText();
     expect(text).toContain("223+ leads ativos");
     expect(text).toContain("contam só uma parte");
+  });
+
+  it.each([
+    ["pessoa", member],
+    ["origem", { sourceId: "s0" as Id<"leadSources"> }],
+    ["número", { channelConfigId: "n0" as Id<"channelConfigs"> }],
+    ["funil", board],
+  ])("quem entrou, com filtro de %s: avisa, deixa voltar e não trava a planilha", async (_, filters) => {
+    const putSheet = vi.fn();
+    show("funnel_now", REAL_ESTATE, { filters, putSheet });
+    await cardText();
+    fireEvent.click(screen.getByRole("radio", { name: "Entraram no período" }));
+    expect(await cardText()).toMatch(BLOCKED);
+    expect(screen.getByRole("radio", { name: "Agora" })).toBeInTheDocument();
+    expect(putSheet.mock.calls.filter(([, sheet]) => sheet).at(-1)?.[1]).toMatchObject({ loading: false });
   });
 });
 
