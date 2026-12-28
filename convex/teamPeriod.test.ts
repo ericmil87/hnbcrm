@@ -305,6 +305,35 @@ describe("contas do período", () => {
     expect((await list(t, ana, org, davi.memberId, "closed_no_reply")).items.map((i) => i.leadId)).toEqual([leadId]);
   });
 
+  test("linha do backfill: recebida, com aviso de aproximado, e sem nada que dependa da resposta", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const past = { via: "backfill" as const, approx: true };
+    await receive(t, org, davi, past);
+    await receive(t, org, davi, { ...past, endedAt: NOW - DAY, endReason: "reassigned" });
+    await receive(t, org, davi, { ...past, endedAt: NOW - DAY, endReason: "lead_closed", lead: closed("won") });
+    // Mesmo com resposta gravada, fica fora dos tempos; o aceite do repasse foi datado e não é "por conta própria".
+    const handoffLead = await addLead(t, org);
+    const handoffId = await t.run((ctx) =>
+      ctx.db.insert("handoffs", { organizationId: org.organizationId, leadId: handoffLead, fromMemberId: davi.memberId, reason: "x", suggestedActions: [], status: "accepted", createdAt: 0 }),
+    );
+    await receive(t, org, davi, { ...past, ...repliedBy(davi, MIN), handoffId, assignedBy: davi.memberId, requestedAt: NOW - 2 * DAY - 5 * MIN });
+    await receive(t, org, davi, { ...past, assignedBy: davi.memberId });
+    // Fora: sem crédito e a da op em massa de repasses.
+    await receive(t, org, davi, { ...past, creditFallback: "admin" });
+    await receive(t, org, davi, { via: "handoff_reply", approx: true });
+    const { current } = await team(t, ana, org);
+    expect(current.approx.assignments).toBe(true);
+    const row = rowOf(current, davi.memberId);
+    expect(row).toMatchObject({
+      received: 5, noReplyLeft: 0, closedNoReply: 0, stillWaiting: 0, selfStarted: 1, firstReply: { count: 0 }, requestToReply: { count: 0 },
+      requestToAccept: { count: 1, medianMs: 5 * MIN }, cohort: { total: 5, won: 1, open: 4 },
+    });
+    for (const bucket of PERIOD_BUCKETS) expect((await list(t, ana, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
+  });
+
   test("arquivado sem fechamento sai da coorte e da espera; fechado e arquivado conta; nascido arquivado não", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
