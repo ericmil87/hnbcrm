@@ -239,6 +239,12 @@ export type CopilotTurnOptions = {
   toolVia?: "telegram_auto";
   /** Telegram (0.77.2): the member's effective assistant mode; absent on the web. */
   assistantMode?: "suggest" | "auto";
+  /**
+   * "Agora" simulado (epoch ms) para o bloco de data do prompt e para as ferramentas. SÓ para teste e para a prova
+   * (`scripts/copilot-prova/`): o SSE e o Telegram nunca repassam isto. Ausente = relógio real. Prazo do turno e
+   * `turnStartedAt` (comparado com `_creationTime`) seguem no relógio real.
+   */
+  now?: number;
   onThread?: (threadId: Id<"copilotThreads">) => void | Promise<void>;
   onDelta?: (text: string) => void | Promise<void>;
   onTool?: (name: string) => void | Promise<void>;
@@ -319,7 +325,7 @@ export async function runCopilotTurn(
   }
 
   const startedAt = Date.now();
-  const systemPrompt = opts.systemPrompt ?? buildSystemPrompt(session, startedAt);
+  const systemPrompt = opts.systemPrompt ?? buildSystemPrompt(session, opts.now ?? startedAt);
   // Tool de agenda só com o módulo ligado e conforme a permissão `agenda` do membro (o executor reconfere a cada chamada).
   const allSpecs = [...COPILOT_READ_TOOLS, ...COPILOT_WRITE_TOOLS].filter((s) => schedSpecAllowed(s, session.scheduling));
   const specs = opts.toolFilter ? allSpecs.filter(opts.toolFilter) : allSpecs;
@@ -538,13 +544,14 @@ export async function runCopilotTurn(
                   ...(opts.assistantMode ? { assistantMode: opts.assistantMode } : {}),
                   // Ordinal rule: numbers resolve against the list as of the turn start.
                   turnStartedAt: startedAt,
+                  ...(opts.now !== undefined ? { now: opts.now } : {}),
                 })
               : await ctx.runQuery(internal.copilot.internalRunCopilotReadTool, {
                   name: tc.function.name,
                   argsJson: tc.function.arguments,
                   organizationId,
                   memberId: session.member._id,
-                  now: Date.now(),
+                  now: opts.now ?? Date.now(),
                   threadId,
                   focusConversationId: opts.focusConversationId,
                   via: opts.toolVia,

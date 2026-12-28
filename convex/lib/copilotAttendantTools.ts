@@ -57,6 +57,8 @@ export type AttendantToolScope = {
   assistantMode?: "suggest" | "auto";
   /** Carteira por responsável do membro (carregada pelo executor). Ausente = vê tudo (chamadores antigos/testes). */
   memberScope?: MemberScope;
+  /** "Agora" simulado (teste/prova); ausente = relógio real. */
+  now?: number;
 };
 
 /**
@@ -378,7 +380,7 @@ async function proposal(
   args: Record<string, unknown>,
   preview: string,
 ): Promise<Record<string, unknown>> {
-  const now = Date.now();
+  const now = scope.now ?? Date.now();
   const pendingActionId = await ctx.db.insert("pendingActions", {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
@@ -410,7 +412,7 @@ export async function runAttendantCopilotWriteTool(
     const task = Number.isFinite(n) && n >= 1 ? tasks[n - 1] : undefined;
     if (!task) return { error: "Tarefa não encontrada: use o número mostrado em listMyOpenTasks." };
     if (task.status === "completed") return { error: `A tarefa ${n} já foi concluída neste turno.` };
-    const now = Date.now();
+    const now = scope.now ?? Date.now();
     if (name === "completeTask") {
       await applyTaskCompletion(ctx, task, scope.member, now, undefined, via);
       await syncFollowUpForTask(ctx, task._id);
@@ -477,7 +479,7 @@ export async function runAttendantCopilotWriteTool(
     organizationId: scope.organizationId,
     actorId: scope.member._id,
     conversation,
-    now: Date.now(),
+    now: scope.now ?? Date.now(),
   });
   if (holder) {
     return await proposal(

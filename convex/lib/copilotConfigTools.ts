@@ -75,6 +75,8 @@ export type ConfigWriteScope = {
   pendingActionTtlMs: number;
   /** "telegram_auto" = turno automático do Telegram: sempre recusado. */
   via?: "copilot" | "telegram_auto";
+  /** "Agora" simulado (teste/prova); ausente = relógio real. */
+  now?: number;
 };
 
 const norm = (s: string) =>
@@ -612,7 +614,7 @@ export async function runConfigCopilotWriteTool(
   const afterFinal = afterSnapshot(pruned, agent?.name, channelLabels);
   const preview = buildConfigPreview(name, beforeFinal, afterFinal);
 
-  const now = Date.now();
+  const now = scope.now ?? Date.now();
   const pendingActionId = await ctx.db.insert("pendingActions", {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
