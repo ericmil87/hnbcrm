@@ -147,7 +147,7 @@ describe("marcar (bookAppointment): duas fases", () => {
 
     const late = await write(s.admin, "bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${MON}T11:00` });
     vi.setSystemTime(new Date(NOW + 16 * 60_000));
-    expect(await confirm(s.admin, late.pendingActionId)).toMatchObject({ ok: false, expired: true });
+    expect(await confirmTg(s.admin, late.pendingActionId)).toMatchObject({ ok: false, expired: true });
     expect((await pendingOf(late.pendingActionId))?.status).toBe("expired");
     expect(await apptList()).toHaveLength(0);
 

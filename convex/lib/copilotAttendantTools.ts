@@ -34,6 +34,7 @@ import { docReadOf } from "./pdfRead";
 import { SCOPE_ALL, type MemberScope } from "./memberScope";
 import { canSeeConversationDoc, canSeeLeadDoc, filterVisibleConversations, loadMemberScope } from "./memberScopeDb";
 import { createPendingAction } from "./pendingActionCreate";
+import { NO_LONGER_ALLOWED_MESSAGE } from "./copilotRefusals";
 
 /**
  * Carteira por responsável — recusa do Copiloto para o membro restrito quando a ferramenta ainda
@@ -563,7 +564,7 @@ export async function executeAttendantPendingAction(
   confirmedVia: "copilot" | "telegram" = "copilot",
 ): Promise<{ ok: boolean; message: string }> {
   const perms = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
-  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: "Permissão insuficiente (inbox:reply)." };
+  if (!hasPermission(perms, "inbox", "reply")) return { ok: false, message: NO_LONGER_ALLOWED_MESSAGE };
   const conversationId =
     typeof pa.args.conversationId === "string" ? ctx.db.normalizeId("conversations", pa.args.conversationId) : null;
   const conversation = conversationId ? await ctx.db.get(conversationId) : null;

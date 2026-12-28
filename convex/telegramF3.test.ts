@@ -545,6 +545,27 @@ describe("confirmação pelo Telegram (pa:)", () => {
     await drain();
   });
 
+  test("vencida no cartão do Copiloto: o cartão vira o aviso, sem botões; Cancelar também diz que venceu", async () => {
+    const s = await seed();
+    const id = await proposeReply(s);
+    await t.run(async (ctx) => {
+      await ctx.db.patch(id, { expiresAt: Date.now() - 1 });
+      await ctx.db.insert("telegramDeliveries", {
+        organizationId: s.organizationId, linkId: s.linkId, chatId: CHAT, messageId: 540, kind: "copilot", sentAt: Date.now(),
+      });
+    });
+    for (const verb of ["pa", "pc"]) {
+      tgCalls = [];
+      await tapNow(540, `${verb}:${id}`);
+      expect(sends()).toEqual([]);
+      const edit = edits().at(-1)!;
+      expect(edit.body).toMatchObject({ message_id: 540, text: "⚠️ Essa confirmação venceu; peça de novo ao Copiloto" });
+      expect(buttons(edit)).toEqual([]);
+      expect((await t.run((ctx) => ctx.db.get(id)))!.status).toBe("expired");
+    }
+    await drain();
+  });
+
   test("permissão revogada depois da proposta: recusa sem escrever", async () => {
     const s = await seed();
     const id = await proposeReply(s);

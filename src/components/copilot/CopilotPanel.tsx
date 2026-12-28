@@ -218,7 +218,7 @@ function PendingActionsCard({ organizationId }: { organizationId: Id<"organizati
 
   const handleConfirm = (pendingActionId: Id<"pendingActions">) =>
     toast.promise(
-      confirm({ pendingActionId }).then((outcome) => {
+      confirm({ pendingActionId, acceptsExpired: true }).then((outcome) => {
         // Vencida volta como resultado (a gravação no servidor precisa valer); para a pessoa é uma recusa.
         if (!outcome.ok) throw new ConvexError(outcome.message);
       }),
