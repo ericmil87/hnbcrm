@@ -702,6 +702,10 @@ msgstr "Open {contacts}, with no {deal} or loss and not archived, owned by the p
 msgid "{contacts} abertos, sem {deal} nem perda e não arquivados, em que a pessoa é responsável."
 msgstr "Open {contacts}, with no {deal} or loss and not archived, owned by the person."
 
+#: src/components/reports/cards/sourceCopy.ts
+msgid "{contacts} criadas no período nesta unidade."
+msgstr "{contacts} created in the period in this unit."
+
 #: src/components/cards/cardCopy.ts
 msgid "{contacts} criadas no período, pela origem anotada."
 msgstr "{contacts} created in the period, by recorded source."
@@ -709,6 +713,10 @@ msgstr "{contacts} created in the period, by recorded source."
 #: src/components/cards/cardCopy.ts
 msgid "{contacts} criadas no período. Importação de planilha não entra."
 msgstr "{contacts} created in the period. Spreadsheet imports are not included."
+
+#: src/components/reports/cards/sourceCopy.ts
+msgid "{contacts} criados no período nesta unidade."
+msgstr "{contacts} created in the period in this unit."
 
 #: src/components/cards/cardCopy.ts
 msgid "{contacts} criados no período, pela origem anotada."
@@ -2417,6 +2425,10 @@ msgid "{soldCount} pedidos vendidos"
 msgstr "{soldCount} orders sold"
 
 #: src/components/reports/cards/SourceCards.tsx
+msgid "{spendText} no período"
+msgstr "{spendText} in the period"
+
+#: src/components/reports/cards/SourceCards.tsx
 msgid "{spendText} no período, e o que cada campanha trouxe"
 msgstr "{spendText} in the period, and what each campaign brought in"
 
@@ -2433,16 +2445,16 @@ msgid "{start} a {end}"
 msgstr "{start} to {end}"
 
 #: src/components/reports/cards/ResultCards.tsx
-msgid "{start}, {amount} a mais que no período anterior."
-msgstr "{start}, {amount} more than in the previous period."
+msgid "{start}, {amount} a mais que {before}."
+msgstr "{start}, {amount} more than {before}."
 
 #: src/components/reports/cards/ResultCards.tsx
-msgid "{start}, {amount} a menos que no período anterior."
-msgstr "{start}, {amount} fewer than in the previous period."
+msgid "{start}, {amount} a menos que {before}."
+msgstr "{start}, {amount} fewer than {before}."
 
 #: src/components/reports/cards/ResultCards.tsx
-msgid "{start}, o mesmo do período anterior."
-msgstr "{start}, the same as in the previous period."
+msgid "{start}, o mesmo que {before}."
+msgstr "{start}, the same as {before}."
 
 #: src/components/reports/cards/ResultCards.tsx
 msgid "{start}."
@@ -5301,6 +5313,10 @@ msgstr "Open lead {tituloLead} in the pipeline"
 msgid "Abrir o meu CRM"
 msgstr "Open my CRM"
 
+#: src/components/reports/ReportsEntry.tsx
+msgid "Abrir o Painel"
+msgstr "Open the Panel"
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Abrir os detalhes do lead {titulo}"
 msgstr "Open details for lead {titulo}"
@@ -6256,6 +6272,10 @@ msgstr "Nothing here yet. Tell me about your business or send a material."
 msgid "Ainda não há rascunho para ajustar."
 msgstr "There's no draft to adjust yet."
 
+#: src/components/reports/cards/parts.tsx
+msgid "Ainda não havia medição neste período."
+msgstr "Measurement had not started in this period."
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Ainda não iniciado"
 msgstr "Not started yet"
@@ -6664,19 +6684,17 @@ msgstr "Before metering"
 msgid "Antes do primeiro material, confirme que leu o aviso sobre como ele é lido."
 msgstr "Before the first material, confirm that you've read the notice about how it's read."
 
-#: src/components/reports/cards/CustomCard.tsx
-#: src/components/reports/cards/CustomCard.tsx
-#: src/components/reports/cards/parts.tsx
+#: src/lib/reportCompare.ts
 msgid "antes, {before}"
 msgstr "before, {before}"
-
-#: src/components/reports/cards/ResultCards.tsx
-msgid "antes, {beforeText}"
-msgstr "before, {beforeText}"
 
 #: src/components/reports/ReportsView.tsx
 msgid "Antes, dividíamos o que fechou no período por quem entrou no período, mesmo sendo pessoas diferentes, e a conta podia passar de 100%. Agora olhamos só para quem entrou nestas datas e vemos quantos já fecharam. O número pode ficar menor que o de antes, e sobe conforme essas pessoas fecham."
 msgstr "We used to divide what closed in the period by who came in during the period, even when they were different people, so the result could go over 100%. Now we look only at who came in on these dates and see how many have closed. The number may be lower than before, and it rises as these people close."
+
+#: src/lib/reportCompare.ts
+msgid "antes, no mesmo ponto: {before}"
+msgstr "before, at the same point: {before}"
 
 #: src/components/teamReport/MemberPeriodSection.tsx
 msgid "antes: {before}"
@@ -7395,6 +7413,10 @@ msgstr "The latest messages to this number failed because WhatsApp couldn't find
 #: src/lib/agendaConfigForms.ts
 msgid "As variações não podem repetir o nome."
 msgstr "Variations can't have the same name."
+
+#: src/components/reports/cards/parts.tsx
+msgid "As vendas foram em outra moeda e o gasto está na moeda da conta: não dá para calcular o retorno."
+msgstr "Sales were in another currency and spend is in the account currency: the return cannot be calculated."
 
 #: src/components/settings/billing/PlanCheckout.tsx
 msgid "Assinar de novo"
@@ -10856,6 +10878,10 @@ msgstr "With 0, the AI replies with no cap in this room. If you want it to stop 
 #: src/lib/privateContactsUi.ts
 msgid "Com a Carteira por responsável desligada, as conversas de um contato com vários números da conta ficam numa conversa só, e o histórico dos outros números some junto. Ligue a Carteira se isso importa."
 msgstr "With Portfolio by owner turned off, conversations from a contact with several account numbers are merged into one conversation, and the history from the other numbers disappears with it. Turn on Portfolio if that matters."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Com a carteira restrita, você vê os seus números no Painel."
+msgstr "With a restricted portfolio, you see your numbers on the Panel."
 
 #: src/lib/vocab.ts
 msgid "Com a conta em modo leitura, você não vai conseguir ligar de novo até renovar o plano."
@@ -15273,6 +15299,10 @@ msgstr "days"
 msgid "Dias"
 msgstr "Days"
 
+#: src/components/reports/cards/CustomCard.tsx
+msgid "Dias anteriores ao início da medição não entram."
+msgstr "Days before measurement began are not counted."
+
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Dias da semana"
 msgstr "Days of the week"
@@ -18046,6 +18076,10 @@ msgstr "This entry isn't available"
 #: src/components/forms/builder/FieldConfigPanel.tsx
 msgid "Este campo é apenas visual, sem configuração adicional."
 msgstr "This field is visual only, with no extra settings."
+
+#: src/components/reports/cards/CustomCard.tsx
+msgid "Este campo não pode mais ser usado para dividir. Monte o cartão de novo com outro campo."
+msgstr "This field can no longer be used to split. Build the card again with another field."
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Este campo quando"
@@ -22043,6 +22077,10 @@ msgstr "There was a glitch; the system will retry on its own."
 msgid "Houve vendas em mais de uma moeda, e este valor ainda não é separado por moeda."
 msgstr "There were sales in more than one currency, and this amount is not split by currency yet."
 
+#: src/components/reports/cards/SourceCards.tsx
+msgid "Houve vendas em outra moeda: aqui aparece só o gasto."
+msgstr "There were sales in another currency: only the spend is shown here."
+
 #: src/components/AuditLogs.tsx
 #: src/components/AuditLogs.tsx
 #: src/components/central/ServiceTab.tsx
@@ -22808,6 +22846,10 @@ msgstr "Inactive"
 #: src/lib/apiRegistry.ts
 msgid "Inclui grupos dos quais o número saiu"
 msgstr "Includes groups the number has left"
+
+#: src/components/reports/cards/sourceCopy.ts
+msgid "Inclui o que veio de planilha e o que foi arquivado."
+msgstr "Includes what came from a spreadsheet and what was archived."
 
 #: src/components/settings/advanced/WebhookEventPicker.tsx
 msgid "Inclui os eventos que forem criados depois, exceto os de alto volume (status de entrega de cada mensagem), que só chegam se marcados pelo nome."
@@ -25652,6 +25694,10 @@ msgstr "Medium"
 msgid "Média"
 msgstr "Medium"
 
+#: src/components/reports/cards/sourceCopy.ts
+msgid "Média do tempo até a primeira resposta, nas conversas iniciadas no período. O tempo é corrido, inclui noite e fim de semana."
+msgstr "Average time to first reply, in conversations started in the period. Time is continuous, including nights and weekends."
+
 #: src/components/ui/charts/TimeBandHistogram.tsx
 msgid "mediana"
 msgstr "median"
@@ -25681,9 +25727,14 @@ msgid "Mediana: metade levou menos que isso, metade levou mais. O tempo é corri
 msgstr "Median: half took less than this, half took more. Time runs around the clock, including nights and weekends. Message time is a range."
 
 #: src/components/cards/CardFrame.tsx
+#: src/components/reports/cards/parts.tsx
 #: src/components/teamReport/periodCopy.ts
 msgid "Medido desde {since}"
 msgstr "Measured since {since}"
+
+#: src/components/reports/cards/CustomCard.tsx
+msgid "Medido desde {since}: dias anteriores não entram."
+msgstr "Measured since {since}: earlier days are not counted."
 
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Médio"
@@ -27369,6 +27420,10 @@ msgstr "Couldn't open this section."
 msgid "Não foi possível abrir o chamado."
 msgstr "Couldn't open the ticket."
 
+#: src/components/reports/ReportsEntry.tsx
+msgid "Não foi possível abrir os relatórios"
+msgstr "Could not open the reports"
+
 #: src/components/groups/GroupsPage.tsx
 msgid "Não foi possível acompanhar o grupo."
 msgstr "Couldn't track the group."
@@ -27745,6 +27800,7 @@ msgstr "Couldn't load this page. Reload to try again."
 
 #: src/components/cards/CardFrame.tsx
 #: src/components/cards/TeamNowCard.tsx
+#: src/components/reports/cards/parts.tsx
 msgid "Não foi possível carregar este cartão."
 msgstr "This card could not be loaded."
 
@@ -30367,6 +30423,18 @@ msgstr "In BYO mode there is a single route for all products, with no fallback."
 msgid "No período"
 msgstr "In the period"
 
+#: src/lib/reportCompare.ts
+msgid "no período anterior"
+msgstr "in the previous period"
+
+#: src/lib/reportCompare.ts
+msgid "no período anterior completo"
+msgstr "in the full previous period"
+
+#: src/lib/reportCompare.ts
+msgid "no período anterior, no mesmo ponto"
+msgstr "in the previous period at the same point"
+
 #: src/components/catalog/item/ItemScheduledPrices.tsx
 msgid "No período, este valor substitui o preço do cadastro, inclusive nas respostas da IA. Horário da organização."
 msgstr "During the period this value replaces the entry's price, including in AI replies. Organization time zone."
@@ -32239,6 +32307,10 @@ msgstr "The previous period counts full days; the current one, up to now."
 msgid "O período anterior passou do limite de leitura: a comparação com ele ficou incompleta."
 msgstr "The previous period went over the reading limit: the comparison with it is incomplete."
 
+#: src/components/reports/cards/parts.tsx
+msgid "O período anterior passou do limite de leitura: não dá para comparar."
+msgstr "The previous period went over the reading limit: it cannot be compared."
+
 #: src/lib/channelsPlan.ts
 msgid "O plano {nomePlano} comporta {needed} canais por R$ {preco}/mês, o mesmo valor."
 msgstr "The {nomePlano} plan covers {needed} channels for R$ {preco}/month, the same price."
@@ -33271,15 +33343,13 @@ msgstr "online now"
 msgid "Ontem"
 msgstr "Yesterday"
 
-#: src/components/reports/cards/CustomCard.tsx
-#: src/components/reports/cards/CustomCard.tsx
-#: src/components/reports/cards/parts.tsx
+#: src/lib/reportCompare.ts
+msgid "ontem, até esta hora: {before}"
+msgstr "yesterday, up to this time: {before}"
+
+#: src/lib/reportCompare.ts
 msgid "ontem, o dia todo: {before}"
 msgstr "yesterday, all day: {before}"
-
-#: src/components/reports/cards/ResultCards.tsx
-msgid "ontem, o dia todo: {beforeText}"
-msgstr "yesterday, all day: {beforeText}"
 
 #: src/components/settings/CustomFieldsPanel.tsx
 msgid "Opção 1, Opção 2, Opção 3"
@@ -34952,6 +35022,10 @@ msgstr "Requests from the AI and the link hold the time slot until the team deci
 msgid "Pedidos de ajuda"
 msgstr "Help requests"
 
+#: src/components/reports/cards/sourceCopy.ts
+msgid "Pedidos de ajuda criados no período nesta unidade, pela IA ou por pessoas."
+msgstr "Help requests created in the period in this unit, by the AI or by people."
+
 #: src/components/cards/cardCopy.ts
 msgid "Pedidos de ajuda criados no período. Dias anteriores ao início da medição não entram."
 msgstr "Help requests created in the period. Days before measurement began are not counted."
@@ -35282,6 +35356,10 @@ msgstr "Period"
 #: src/components/teamReport/csvRows.ts
 msgid "Período anterior"
 msgstr "Previous period"
+
+#: src/lib/reportCompare.ts
+msgid "período anterior completo: {before}"
+msgstr "full previous period: {before}"
 
 #: src/components/catalog/orders/CatalogOrdersTab.tsx
 msgid "Período com muitos pedidos: os números mostram os primeiros 2.000."
@@ -38508,6 +38586,10 @@ msgstr "Daily reports"
 #: src/components/reports/ReportsEntry.tsx
 msgid "Relatórios está no plano {plan}. Veja o que muda antes de decidir."
 msgstr "Reports is in the {plan} plan. See what changes before you decide."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Relatórios mostram a conta toda"
+msgstr "Reports show the whole account"
 
 #: src/components/reports/ReportsEntry.tsx
 msgid "Relatórios não faz parte do seu plano"
@@ -41913,6 +41995,10 @@ msgstr "Only this conversation's handoffs"
 msgid "Só os repasses deste lead"
 msgstr "Only this lead's handoffs"
 
+#: src/components/reports/cards/ServiceCards.tsx
+msgid "Só os seus horários: a sua permissão na Agenda não mostra os da equipe."
+msgstr "Only your appointments: your Calendar permission does not show the team's."
+
 #: src/components/catalog/CatalogListFilters.tsx
 msgid "Só produtos"
 msgstr "Products only"
@@ -43026,6 +43112,7 @@ msgstr "Attempting to compromise the security, integrity, or availability of the
 #: src/components/notifications/PushActivationCard.tsx
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 #: src/components/onboarding-chat/OnboardingChatView.tsx
+#: src/components/reports/ReportsEntry.tsx
 #: src/components/Settings.tsx
 #: src/components/settings/channels/PairingPanel.tsx
 #: src/components/teamReport/MemberListView.tsx
@@ -43081,6 +43168,10 @@ msgstr "Try adjusting the filters."
 #: src/components/catalog/item/ItemForm.tsx
 msgid "Tente de novo."
 msgstr "Try again."
+
+#: src/components/reports/ReportsEntry.tsx
+msgid "Tente de novo. Se continuar assim, atualize a página."
+msgstr "Try again. If it keeps happening, refresh the page."
 
 #: src/lib/messageDelivery.ts
 #: src/lib/messageDelivery.ts
@@ -43761,6 +43852,10 @@ msgstr "All"
 #: src/components/settings/CentralSection.tsx
 msgid "Todas / nenhuma"
 msgstr "All / none"
+
+#: src/components/reports/ReportsPage.tsx
+msgid "Todas as {memberWords}"
+msgstr "All {memberWords}"
 
 #: src/components/AuditLogs.tsx
 msgid "Todas as ações"

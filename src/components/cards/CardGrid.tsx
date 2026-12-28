@@ -47,6 +47,9 @@ const SIZE_CLASS: Record<CardSize, string> = {
   G: "col-span-2 md:col-span-4",
 };
 
+/** Chave de um item na página: a do layout, ou o cartão e a posição. */
+export const gridItemKey = (item: Pick<CardGridItem, "key" | "widgetId">, index: number) => item.key ?? `${item.widgetId}:${index}`;
+
 /** Grade dos cartões. Quem não tem componente é pulado (e continua no documento de layout). */
 export function CardGrid({ items, components = CARD_COMPONENTS, canSeeTeam, labels = orgLabels(null), ...shared }: CardGridProps) {
   const visible = items.flatMap((item, index) => {
@@ -55,13 +58,13 @@ export function CardGrid({ items, components = CARD_COMPONENTS, canSeeTeam, labe
     const widgetId = item.widgetId as WidgetId;
     if (!canSeeTeam && widgetNeedsTeamAccess(widgetId, item.config)) return [];
     const size = isAllowedSize(widgetId, item.size) ? item.size : WIDGET_CATALOG[widgetId].defaultSize;
-    return [{ Card, widgetId, size, config: item.config, key: item.key ?? `${widgetId}:${index}` }];
+    return [{ Card, widgetId, size, config: item.config, itemKey: gridItemKey(item, index) }];
   });
   const lone = loneMediumIndex(visible.map((v) => v.size));
   return (
     <div className="grid grid-cols-2 gap-3 md:grid-cols-4 md:gap-4">
-      {visible.map(({ key, size, ...slot }, i) => (
-        <div key={key} data-size={size} className={cn("min-w-0", SIZE_CLASS[size], i === lone && "lg:col-span-4")}>
+      {visible.map(({ size, ...slot }, i) => (
+        <div key={slot.itemKey} data-size={size} className={cn("min-w-0", SIZE_CLASS[size], i === lone && "lg:col-span-4")}>
           <CardSlot {...shared} {...slot} size={size} labels={labels} />
         </div>
       ))}

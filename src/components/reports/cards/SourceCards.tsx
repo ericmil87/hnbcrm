@@ -11,7 +11,7 @@ import type { CardProps } from "@/components/cards/registry";
 import { BarList, CHART_COLORS, type BarItem } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
 import { EMPTY, formatCount, formatMoney, formatMoneyShort } from "@/lib/format";
-import { mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
+import { countOfText, mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
 import {
   centralBlocked,
   selectFields,
@@ -27,6 +27,7 @@ import {
   type SplitGroup,
 } from "./data";
 import { byCount, groupLabel, isLeftover } from "./labels";
+import { centralDefinition, centralNote } from "./sourceCopy";
 import { cutText, NumberCard, ReportCard, ReportTable, tableSheet, type ReportTableProps } from "./parts";
 
 const NO_SOURCE = "sem_origem";
@@ -81,6 +82,7 @@ export function LeadsBySourceCard(props: CardProps) {
   return (
     <ReportCard
       card={props}
+      {...(basis.attributed ? { definition: centralDefinition(props.widgetId, labels), notes: [centralNote()] } : {})}
       subtitle={t`${totalText} ${contacts} no período`}
       reads={[...basis.reads, ...wanted(basis.viaLead && !blocked, split)]}
       block={blocked ? "filter" : undefined}
@@ -95,6 +97,8 @@ export function LeadsBySourceCard(props: CardProps) {
 }
 
 // ── O que cada origem trouxe ────────────────────────────────────────────────
+
+const returnText = (roas: number | null, currency: string) => (roas === null ? EMPTY : formatMoney(roas, currency));
 
 type CampaignRow = CentralData["bySource"][number] & { id: string; label: string };
 
@@ -119,19 +123,24 @@ const tableHeaders = (l: ResolvedLabels) => {
 function CampaignTable({ basis, central, ...props }: CardProps & { basis: Basis; central: CentralData }) {
   const money = useCentralMoney(props, basis.account);
   const h = tableHeaders(props.labels);
-  const amount = (n: number | null) => (n === null ? EMPTY : formatMoney(n, money.currency, { fractionDigits: 0 }));
+  const amount = (n: number) => formatMoney(n, money.currency, { fractionDigits: 0 });
+  // O gasto é registrado na moeda da conta; venda em outra moeda não se divide por ele.
+  const accountCurrency = basis.account?.currency ?? "BRL";
+  const cost = (n: number | null) => (n === null ? EMPTY : formatMoney(n, accountCurrency, { fractionDigits: 0 }));
+  const oneCurrency = money.currency === accountCurrency;
+  const roasOf = (r: CampaignRow) => (oneCurrency ? r.roas : null);
   const rows: CampaignRow[] = central.bySource.map((r) => ({
     ...r,
     id: `${r.source}:${r.campaignKey ?? ""}`,
     label: campaignLabel(r.source, r.campaignName),
   }));
   const spends = rows.some((r) => r.spend > 0);
-  const ranked = rows.filter((r) => r.spend > 0 && r.roas !== null).sort((a, b) => (b.roas ?? 0) - (a.roas ?? 0));
+  const ranked = rows.filter((r) => r.spend > 0 && roasOf(r) !== null).sort((a, b) => (b.roas ?? 0) - (a.roas ?? 0));
   const best = ranked.length >= 2 ? ranked[0] : undefined;
   const worst = ranked.length >= 2 ? ranked[ranked.length - 1] : undefined;
   const returned = (r: CampaignRow) => {
     const { label } = r;
-    const spend = amount(r.spend);
+    const spend = cost(r.spend);
     const revenue = amount(r.revenue);
     return t`${label}, ${spend} viraram ${revenue}`;
   };
@@ -146,9 +155,9 @@ function CampaignTable({ basis, central, ...props }: CardProps & { basis: Basis;
       { key: "revenue", header: t`Valor`, text: (r) => amount(r.revenue), sortValue: (r) => r.revenue, cell: (r) => r.revenue },
       ...(spends
         ? [
-            { key: "spend", header: t`Gasto`, text: (r: CampaignRow) => amount(r.spend), sortValue: (r: CampaignRow) => r.spend, cell: (r: CampaignRow) => r.spend },
-            { key: "cac", header: h.costPer, text: (r: CampaignRow) => (r.spend > 0 ? amount(r.cac) : EMPTY), sortValue: (r: CampaignRow) => (r.spend > 0 ? r.cac : null), cell: (r: CampaignRow) => (r.spend > 0 ? r.cac : null) },
-            { key: "roas", header: t`Retorno por real gasto`, text: (r: CampaignRow) => (r.roas === null ? EMPTY : formatMoney(r.roas, money.currency)), sortValue: (r: CampaignRow) => r.roas, cell: (r: CampaignRow) => r.roas },
+            { key: "spend", header: t`Gasto`, text: (r: CampaignRow) => cost(r.spend), sortValue: (r: CampaignRow) => r.spend, cell: (r: CampaignRow) => r.spend },
+            { key: "cac", header: h.costPer, text: (r: CampaignRow) => (r.spend > 0 ? cost(r.cac) : EMPTY), sortValue: (r: CampaignRow) => (r.spend > 0 ? r.cac : null), cell: (r: CampaignRow) => (r.spend > 0 ? r.cac : null) },
+            { key: "roas", header: t`Retorno por real gasto`, text: (r: CampaignRow) => returnText(roasOf(r), accountCurrency), sortValue: roasOf, cell: roasOf },
           ]
         : []),
     ],
@@ -156,6 +165,8 @@ function CampaignTable({ basis, central, ...props }: CardProps & { basis: Basis;
   return (
     <ReportCard
       card={props}
+      definition={centralDefinition(props.widgetId, props.labels)}
+      notes={[centralNote()]}
       subtitle={t`Quem entrou e o que fechou nestas datas: podem ser pessoas diferentes`}
       reads={[...basis.reads, ...money.reads]}
       block={money.mixed ? "currency" : undefined}
@@ -197,6 +208,8 @@ function LeadSourceTable({ basis, ...props }: CardProps & { basis: Basis }) {
   }
   const base = (g: SplitGroup) => g.base ?? 0;
   const rows = groups.sort((a, b) => Number(isLeftover(a)) - Number(isLeftover(b)) || base(b) - base(a));
+  // Com corte, quem fechou pode estar entre os que não foram lidos: contagens, sem porcentagem.
+  const share = outcome.data?.truncated ? countOfText : ratioText;
   const hasValue = [...values.values()].some((v) => v.length > 0);
   const main = mainCurrency(value.data?.total.values ?? [], currency);
   const table: Pick<ReportTableProps<SplitGroup>, "rows" | "name" | "columns"> = {
@@ -204,7 +217,7 @@ function LeadSourceTable({ basis, ...props }: CardProps & { basis: Basis }) {
     name: { header: t`Origem`, text: (g) => groupLabel(g, "source", labels) },
     columns: [
       { key: "base", header: h.contacts, text: (g) => formatCount(base(g)), sortValue: base, cell: base },
-      { key: "won", header: h.became, text: (g) => (base(g) === 0 ? EMPTY : ratioText(g.count, base(g))), sortValue: (g) => g.count, cell: (g) => g.count },
+      { key: "won", header: h.became, text: (g) => (base(g) === 0 ? EMPTY : share(g.count, base(g))), sortValue: (g) => g.count, cell: (g) => g.count },
       ...(hasValue
         ? [
             {
@@ -237,25 +250,21 @@ function LeadSourceTable({ basis, ...props }: CardProps & { basis: Basis }) {
 
 const VISIBLE_CAMPAIGNS = 8;
 
+/** O gasto é registrado na moeda da conta: `currency` é sempre ela, seja qual for a da venda. */
 function useAds(card: CardProps, compare: boolean) {
   const { account, reads } = useAccount(card);
   const pair = useCentralPair(card, { compare });
-  const money = useCentralMoney(card, account);
-  return {
-    account,
-    current: pair.current,
-    previous: pair.previous,
-    currency: money.currency,
-    reads: [...reads, ...pair.reads, ...money.reads],
-    block: pair.block ?? (money.mixed ? ("currency" as const) : undefined),
-  };
+  return { ...pair, account, currency: account?.currency ?? "BRL", reads: [...reads, ...pair.reads] };
 }
 
 const noSpendText = () =>
   t`Nenhum gasto registrado neste período. Registre quanto gastou em Configurações, Unidades e departamentos, para ver o custo e o retorno.`;
 
 export function AdSpendCard(props: CardProps) {
-  const { current, currency, reads, block } = useAds(props, false);
+  const { account, current, currency, reads, block } = useAds(props, false);
+  const money = useCentralMoney(props, account);
+  // Só na mesma moeda o gasto e a venda cabem na mesma escala.
+  const withRevenue = !money.mixed && money.currency === currency;
   const spend = current?.totals.spend ?? 0;
   const campaigns = (current?.bySource ?? []).filter((r) => r.spend > 0).sort((a, b) => b.spend - a.spend);
   const items = campaigns.slice(0, VISIBLE_CAMPAIGNS).map((r) => ({
@@ -265,20 +274,33 @@ export function AdSpendCard(props: CardProps) {
     revenue: r.revenue,
   }));
   const spendText = formatMoneyShort(spend, currency);
+  const format = (n: number) => formatMoneyShort(n, currency);
   const hidden = campaigns.length - items.length;
   return (
     <ReportCard
       card={props}
-      subtitle={t`${spendText} no período, e o que cada campanha trouxe`}
-      reads={reads}
+      subtitle={withRevenue ? t`${spendText} no período, e o que cada campanha trouxe` : t`${spendText} no período`}
+      notes={withRevenue ? undefined : [t`Houve vendas em outra moeda: aqui aparece só o gasto.`]}
+      reads={[...reads, ...money.reads]}
       block={block}
       empty={spend === 0}
       emptyText={noSpendText()}
       truncated={current?.truncated}
       truncatedText={cutText.central()}
-      rows={[[t`Campanha`, t`Gasto`, t`Valor`], ...campaigns.map((r): CsvCell[] => [campaignLabel(r.source, r.campaignName), r.spend, r.revenue])]}
+      rows={[
+        [t`Campanha`, t`Gasto`, ...(withRevenue ? [t`Valor`] : [])],
+        ...campaigns.map((r): CsvCell[] => [campaignLabel(r.source, r.campaignName), r.spend, ...(withRevenue ? [r.revenue] : [])]),
+      ]}
     >
-      <SpendRevenueBars items={items} formatValue={(n) => formatMoneyShort(n, currency)} />
+      {withRevenue ? (
+        <SpendRevenueBars items={items} formatValue={format} />
+      ) : (
+        <BarList
+          items={items.map((i) => ({ key: i.key, label: i.label, value: i.spend }))}
+          formatValue={format}
+          ariaLabel={cardCopy(props.widgetId, props.labels).title}
+        />
+      )}
       {hidden > 0 && (
         <p className="mt-3 text-xs text-text-muted tabular-nums">
           {hidden === 1 ? <Trans>Mais {hidden} campanha na planilha.</Trans> : <Trans>Mais {hidden} campanhas na planilha.</Trans>}
@@ -289,7 +311,7 @@ export function AdSpendCard(props: CardProps) {
 }
 
 export function CostPerSaleCard(props: CardProps) {
-  const { account, current, previous, currency, reads, block } = useAds(props, true);
+  const { account, current, previous, point, truncated, previousCut, currency, reads, block } = useAds(props, true);
   const cac = current?.totals.cac ?? null;
   const before = previous?.totals.cac ?? null;
   const paid = current?.totals.paidConverted ?? 0;
@@ -299,11 +321,11 @@ export function CostPerSaleCard(props: CardProps) {
     <NumberCard
       card={props}
       account={account}
-      measure={{ reads, block, truncated: !!current?.truncated }}
+      measure={{ reads, block, truncated, previousCut }}
       value={cac === null ? EMPTY : formatMoney(cac, currency)}
       comparison={
         cac !== null && before !== null
-          ? { current: cac, previous: before, format: (n) => formatMoney(n, currency), base: previous?.totals.paidConverted }
+          ? { current: cac, previous: before, point, format: (n) => formatMoney(n, currency), base: previous?.totals.paidConverted }
           : undefined
       }
       note={cac === null ? undefined : t`${paidText} ${deals} de campanhas pagas`}
@@ -321,7 +343,10 @@ function noPaidSaleText(l: ResolvedLabels): string {
 }
 
 export function AdReturnCard(props: CardProps) {
-  const { account, current, previous, currency, reads, block } = useAds(props, true);
+  const { account, current, previous, point, truncated, previousCut, currency, reads, block } = useAds(props, true);
+  const money = useCentralMoney(props, account, { compare: true });
+  // Venda em outra moeda não se divide pelo gasto, que está na da conta.
+  const noReturn = money.mixed ? "currency" : money.currency !== currency ? "other_currency" : undefined;
   const roas = current?.totals.roas ?? null;
   const before = previous?.totals.roas ?? null;
   const one = formatMoney(1, currency, { fractionDigits: 0 });
@@ -329,11 +354,11 @@ export function AdReturnCard(props: CardProps) {
     <NumberCard
       card={props}
       account={account}
-      measure={{ reads, block, truncated: !!current?.truncated }}
+      measure={{ reads: [...reads, ...money.reads], block: block ?? noReturn, truncated, previousCut }}
       value={roas === null ? EMPTY : formatMoney(roas, currency)}
       comparison={
-        roas !== null && before !== null
-          ? { current: roas, previous: before, format: (n) => formatMoney(n, currency), base: previous?.totals.paidConverted }
+        roas !== null && before !== null && money.comparable
+          ? { current: roas, previous: before, point, format: (n) => formatMoney(n, currency), base: previous?.totals.paidConverted }
           : undefined
       }
       note={t`para cada ${one} gasto`}

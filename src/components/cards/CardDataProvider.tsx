@@ -143,8 +143,8 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
 ): CardQueryResult<FunctionReturnType<Query>> {
   const { read, invalidate, epoch } = useCardDataContext();
   const key = args === "skip" ? null : queryKey(query, args);
-  // Sem o `now`: a mesma leitura em outro instante.
-  const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined });
+  // Sem o `now` nem o `asOf` (que anda com ele): a mesma leitura em outro instante.
+  const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined, asOf: undefined });
   const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; readNow?: number; error: Error | null }>({
     identity: null,
     error: null,

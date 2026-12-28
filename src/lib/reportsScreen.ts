@@ -1,5 +1,6 @@
 /** Decisões puras da tela de Relatórios: qual tela abrir, que cartões cabem na conta e o nome das páginas. */
 import { t } from "@lingui/core/macro";
+import { ConvexError } from "convex/values";
 import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import type { OrgModules } from "@/hooks/useOrgModules";
 import {
@@ -30,6 +31,15 @@ export function reportsScreen(access: ReportsAccessResult | null | undefined): R
     default:
       return "unavailable";
   }
+}
+
+// eslint-disable-next-line lingui/no-unlocalized-strings -- comparadas com o erro do servidor, nunca exibidas
+const FORBIDDEN = ["Permissão insuficiente", "Você não tem acesso aos relatórios.", "Só a gestão pode ver a equipe.", "Você só pode ver a sua própria ficha."];
+
+/** O servidor recusou por permissão? Em produção só `ConvexError` chega com a frase; `Error` comum vem sem ela. */
+export function isPermissionError(error: unknown): boolean {
+  if (error instanceof ConvexError) return FORBIDDEN.includes(error.data as string);
+  return error instanceof Error && FORBIDDEN.some((text) => error.message.includes(text));
 }
 
 /** Item de menu: com o interruptor desligado vale o módulo, como antes; ligado, vale o que o servidor disse. */

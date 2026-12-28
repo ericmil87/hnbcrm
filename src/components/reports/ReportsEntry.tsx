@@ -1,4 +1,4 @@
-import { lazy, Suspense } from "react";
+import { Component, lazy, Suspense, type ReactNode } from "react";
 import { useOutletContext } from "react-router";
 import { t } from "@lingui/core/macro";
 import { BarChart3, ShieldAlert } from "lucide-react";
@@ -7,9 +7,12 @@ import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { useOrgModules } from "@/hooks/useOrgModules";
+import { usePermissions } from "@/hooks/usePermissions";
 import { useReportsAccess, type ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { BILLING_PANEL_PATH } from "@/lib/billingBanner";
-import { reportsScreen } from "@/lib/reportsScreen";
+import { seesWholeOrgRole } from "@/lib/memberScopeUi";
+import { isPermissionError, reportsScreen, type ReportsScreen } from "@/lib/reportsScreen";
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { PLANS } from "../../../convex/lib/plans";
@@ -25,23 +28,59 @@ export function ReportsEntry() {
   const access = useReportsAccess(organizationId);
   const screen = reportsScreen(access);
   if (screen === "current" || !access) return <CentralPage />;
-  if (screen === "new") {
-    return (
-      <Suspense fallback={<Skeleton variant="card" className="h-96" />}>
-        <ReportsPage key={organizationId} access={access} />
+  return <EnabledReports key={organizationId} access={access} screen={screen} />;
+}
+
+/** Interruptor ligado. Permissão e módulos já são assinados pelo app inteiro: aqui não há leitura nova. */
+function EnabledReports({ access, screen }: { access: ReportsAccessResult; screen: Exclude<ReportsScreen, "current"> }) {
+  const { organizationId } = useOutletContext<AppOutletContext>();
+  const { can, role, isLoading } = usePermissions(organizationId);
+  const { modules, isLoading: modulesLoading } = useOrgModules(organizationId);
+  const loading = <Skeleton variant="card" className="h-96" />;
+  if (isLoading || modulesLoading) return loading;
+  // `getAccess` responde "a própria ficha" também a quem não pode ver relatórios.
+  if (!can("reports", "view")) return <ReportsGate screen="forbidden" />;
+  if (screen !== "new") return <ReportsGate screen={screen} upgradeTo={access.upgradeTo} />;
+  // Com a carteira restrita, toda consulta de conta inteira responde vazio.
+  if (modules.memberScope && !seesWholeOrgRole(role)) return <ReportsGate screen="restricted" />;
+  return (
+    <ReportsBoundary>
+      <Suspense fallback={loading}>
+        <ReportsPage access={access} />
       </Suspense>
-    );
+    </ReportsBoundary>
+  );
+}
+
+/** Consulta da página que falhou: sem permissão tem a tela própria; o resto, uma frase nossa, nunca a do servidor. */
+class ReportsBoundary extends Component<{ children: ReactNode }, { error: unknown }> {
+  state: { error: unknown } = { error: null };
+
+  static getDerivedStateFromError(error: unknown) {
+    return { error };
   }
-  return <ReportsGate screen={screen} upgradeTo={access.upgradeTo} />;
+
+  componentDidCatch(error: unknown) {
+    console.error("ReportsBoundary caught:", error);
+  }
+
+  render() {
+    if (this.state.error === null) return this.props.children;
+    if (isPermissionError(this.state.error)) return <ReportsGate screen="forbidden" />;
+    return <ReportsGate screen="failed" onRetry={() => this.setState({ error: null })} />;
+  }
 }
 
 /** As telas de quem ainda não tem Relatórios. O plano e quem pode ligar vêm prontos do servidor. */
 export function ReportsGate({
   screen,
   upgradeTo,
+  onRetry,
 }: {
-  screen: "invite" | "plan" | "forbidden" | "unavailable";
+  screen: Exclude<ReportsScreen, "current" | "new"> | "restricted" | "failed";
   upgradeTo?: ReportsAccessResult["upgradeTo"];
+  /** Só em `failed`. */
+  onRetry?: () => void;
 }) {
   usePageTitle(VOCAB.reports.title);
   const plan = upgradeTo && upgradeTo in PLANS ? PLANS[upgradeTo as keyof typeof PLANS].label : null;
@@ -69,6 +108,26 @@ export function ReportsGate({
     case "forbidden":
       return (
         <EmptyState headingLevel="h2" icon={ShieldAlert} title={t`Você não tem permissão para ver relatórios.`} description={t`Peça a um administrador da conta.`} />
+      );
+    case "restricted":
+      return (
+        <EmptyState
+          headingLevel="h2"
+          icon={BarChart3}
+          title={t`Relatórios mostram a conta toda`}
+          description={t`Com a carteira restrita, você vê os seus números no Painel.`}
+          action={{ label: t`Abrir o Painel`, href: TAB_ROUTES.dashboard }}
+        />
+      );
+    case "failed":
+      return (
+        <EmptyState
+          headingLevel="h2"
+          icon={BarChart3}
+          title={t`Não foi possível abrir os relatórios`}
+          description={t`Tente de novo. Se continuar assim, atualize a página.`}
+          action={{ label: t`Tentar de novo`, onClick: onRetry }}
+        />
       );
     case "unavailable":
       return (

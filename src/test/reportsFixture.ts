@@ -1,6 +1,9 @@
 /**
  * Contas de mentira para a tela de Relatórios: responde às consultas dos cartões com as mesmas formas do
  * servidor. Nomes inventados. Serve aos testes e à conferência visual.
+ *
+ * A divisão e a Central têm números próprios, como no servidor: a Central conta também importados e arquivados
+ * (`central`), e no período anterior não sabe parar "no mesmo ponto".
  */
 import { getFunctionName, type FunctionReference } from "convex/server";
 import type { CardQueryClient } from "@/components/cards/CardDataProvider";
@@ -23,7 +26,12 @@ export interface FakeAccount {
   industry: string;
   name: string;
   leads: number;
+  /** Até o mesmo ponto do período. */
   previousLeads: number;
+  /** O que ainda entrou (e fechou) no período anterior depois do mesmo ponto. */
+  previousRest: { leads: number; sales: number };
+  /** O que a Central conta, com importados e arquivados; o anterior, inteiro. */
+  central: { leads: number; previousLeads: number; sales: number; previousSales: number };
   /** De quem entrou no período. */
   outcome: { won: number; lost: number };
   previousOutcome: { won: number; lost: number };
@@ -38,7 +46,11 @@ export interface FakeAccount {
   replies: number[];
   previousReplies: number[];
   measured: boolean;
+  /** Dia da primeira medição; ausente = servidor que ainda não diz (nem aceita `asOf`). */
+  measuredSince?: string | null;
   truncated: boolean;
+  /** Só o período anterior bateu no teto. */
+  previousTruncated: boolean;
   losses: Array<[reason: string, count: number, key?: string]>;
   modules: AccountFacts["modules"];
   ai: boolean;
@@ -56,6 +68,8 @@ export const REAL_ESTATE: FakeAccount = {
   name: "Imobiliária Horizonte",
   leads: 186,
   previousLeads: 164,
+  previousRest: { leads: 7, sales: 1 },
+  central: { leads: 231, previousLeads: 180, sales: 19, previousSales: 16 },
   outcome: { won: 11, lost: 58 },
   previousOutcome: { won: 12, lost: 61 },
   sales: 17,
@@ -68,7 +82,9 @@ export const REAL_ESTATE: FakeAccount = {
   replies: [122, 88, 61, 74, 52, 31, 9],
   previousReplies: [81, 60, 55, 88, 70, 44, 15],
   measured: true,
+  measuredSince: "2026-06-01",
   truncated: false,
+  previousTruncated: false,
   losses: [["Parou de responder", 24, "no_response"], ["Preço", 15, "price"], ["Fechou com outro", 9, "chose_competitor"], ["Não é o momento", 6, "timing"], ["Procurava em outra cidade", 2]],
   modules: OFF,
   ai: true,
@@ -85,6 +101,8 @@ export const CLINIC: FakeAccount = {
   name: "Clínica Aurora",
   leads: 74,
   previousLeads: 81,
+  previousRest: { leads: 3, sales: 1 },
+  central: { leads: 80, previousLeads: 88, sales: 27, previousSales: 26 },
   outcome: { won: 21, lost: 11 },
   previousOutcome: { won: 19, lost: 16 },
   sales: 26,
@@ -105,11 +123,13 @@ export const HOTEL: FakeAccount = {
   segment: "hotelaria",
   industry: "hotelaria",
   name: "Pousadas do Lago",
-  leads: 412,
-  previousLeads: 377,
+  leads: 389,
+  previousLeads: 361,
+  previousRest: { leads: 14, sales: 3 },
+  central: { leads: 412, previousLeads: 390, sales: 104, previousSales: 95 },
   outcome: { won: 88, lost: 131 },
   previousOutcome: { won: 80, lost: 140 },
-  sales: 104,
+  sales: 101,
   previousSales: 91,
   values: [{ currency: "BRL", total: 184_300 }],
   previousValues: [{ currency: "BRL", total: 158_200 }],
@@ -168,11 +188,15 @@ function medianOf(replies: number[]) {
 
 function leadSplit(a: FakeAccount, args: Args, isPrevious: boolean): LeadSplit {
   const { metric, splitBy } = args as { metric: LeadSplit["metric"]; splitBy: LeadSplit["splitBy"] };
+  const collected = ["response_time", "inbound_messages", "ai_help_requests"].includes(metric);
+  const modern = a.measuredSince !== undefined;
+  if (args.asOf !== undefined && !modern) throw new Error("ArgumentValidationError: Object contains extra field `asOf`");
+  const rest = isPrevious && args.asOf === undefined ? a.previousRest : { leads: 0, sales: 0 };
   const days = daysOfRange({ from: String(args.fromDay), to: String(args.toDay) });
   const values = isPrevious ? a.previousValues : a.values;
-  const sales = isPrevious ? a.previousSales : a.sales;
+  const sales = (isPrevious ? a.previousSales : a.sales) + rest.sales;
   const outcome = isPrevious ? a.previousOutcome : a.outcome;
-  const leads = isPrevious ? a.previousLeads : a.leads;
+  const leads = (isPrevious ? a.previousLeads : a.leads) + rest.leads;
   const lost = a.people.reduce((sum, p) => sum + p[2], 0) + 2;
   const replies = isPrevious ? a.previousReplies : a.replies;
   const isSale = metric === "sales" || metric === "sales_value";
@@ -222,16 +246,18 @@ function leadSplit(a: FakeAccount, args: Args, isPrevious: boolean): LeadSplit {
     total: group("total", "total", total, { base, values: metric === "sales_value" ? values : [] }),
     groups,
     medianBucket: metric === "response_time" ? medianOf(replies) : null,
-    measured: ["response_time", "inbound_messages", "ai_help_requests"].includes(metric) ? a.measured : true,
-    truncated: a.truncated,
+    measured: collected ? a.measured : true,
+    ...(collected && modern ? { measuredSince: a.measured ? a.measuredSince : null } : {}),
+    ...(collected && modern && args.asOf !== undefined ? { wholeDays: true } : {}),
+    truncated: a.truncated || (isPrevious && a.previousTruncated),
   };
 }
 
 function central(a: FakeAccount, args: Args, isPrevious: boolean): CentralData {
   const days = daysOfRange({ from: String(args.fromDate), to: String(args.toDate) });
   const unit = a.units.find((_, i) => `u${i}` === args.unitId);
-  const leads = unit ? unit[2] : isPrevious ? a.previousLeads : a.leads;
-  const converted = unit ? unit[3] : isPrevious ? a.previousSales : a.sales;
+  const leads = unit ? unit[2] : isPrevious ? a.central.previousLeads : a.central.leads;
+  const converted = unit ? unit[3] : isPrevious ? a.central.previousSales : a.central.sales;
   const revenue = unit ? unit[4] : (isPrevious ? a.previousValues : a.values).reduce((sum, v) => sum + v.total, 0);
   const spend = a.campaigns.reduce((sum, c) => sum + c[5], 0);
   const paid = a.campaigns.filter((c) => c[5] > 0);
@@ -242,7 +268,7 @@ function central(a: FakeAccount, args: Args, isPrevious: boolean): CentralData {
   const per = { conv: spread(conversations, days.length), lead: spread(leads, days.length), won: spread(converted, days.length, 5), money: spread(revenue, days.length, 5) };
   return {
     period: { from: String(args.fromDate), to: String(args.toDate), timezone: ZONE },
-    truncated: a.truncated,
+    truncated: a.truncated || (isPrevious && a.previousTruncated),
     totals: {
       conversations,
       leads,
@@ -312,7 +338,7 @@ function central(a: FakeAccount, args: Args, isPrevious: boolean): CentralData {
   } as unknown as CentralData;
 }
 
-function series(a: FakeAccount, args: Args & { metrics?: string[] }) {
+function series(a: FakeAccount, args: Args & { metrics?: string[] }, isPrevious: boolean) {
   const days = daysOfRange({ from: String(args.fromDay), to: String(args.toDay) });
   const factor: Record<string, number> = { messages_in: 40, conv_active: 12, conv_ai: 7, conv_human: 6, conv_both: 3 };
   const rows = ((args.metrics ?? []) as string[]).flatMap((metric) =>
@@ -321,12 +347,16 @@ function series(a: FakeAccount, args: Args & { metrics?: string[] }) {
       return { day, metric, dim: "", hours, total: hours.reduce((x, y) => x + y, 0) };
     })
   );
-  return { rows, truncated: a.truncated };
+  return {
+    rows,
+    truncated: a.truncated || (isPrevious && a.previousTruncated),
+    ...(a.measuredSince === undefined ? {} : { measuredSince: a.measured ? a.measuredSince : null }),
+  };
 }
 
 /** O que cada consulta responde. Troque uma resposta (ou lance) por nome em `over`. */
 export function answers(a: FakeAccount, over: Record<string, (args: Args) => unknown> = {}): (name: string, args: Args) => unknown {
-  // O período de agora é o que termina hoje; os testes e a prévia só usam períodos assim.
+  // O período de agora é o que termina hoje (ou, no contador em UTC, no dia seguinte).
   const isPrevious = (to: unknown) => String(to) < TODAY;
   const known: Record<string, (args: Args) => unknown> = {
     "organizations:getUserOrganizations": () => [{ _id: ORG, name: a.name, settings: { currency: "BRL", timezone: ZONE }, onboardingMeta: { industry: a.industry } }],
@@ -342,10 +372,11 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
         open: leads - o.won - o.lost,
         truncated: a.truncated,
       });
-      return { current: side(a.leads, a.outcome), previous: args.compare ? { ...side(a.previousLeads, a.previousOutcome), asOf: NOW } : null };
+      const before = { ...side(a.previousLeads, a.previousOutcome), truncated: a.truncated || a.previousTruncated, asOf: NOW };
+      return { current: side(a.leads, a.outcome), previous: args.compare ? before : null };
     },
     "centralAnalytics:getCentralDashboard": (args) => central(a, args, isPrevious(args.toDate)),
-    "metrics:getSeries": (args) => series(a, args as Args & { metrics?: string[] }),
+    "metrics:getSeries": (args) => series(a, args as Args & { metrics?: string[] }, isPrevious(args.toDay)),
     "dashboard:getPipelineOverview": () => [
       {
         boardId: "b1",
@@ -365,6 +396,7 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
       { boardId: "b2", boardName: "Locação", boardColor: "#22C55E", boardOrder: 1, openLeads: 9, openValue: 0, capped: false, stages: [{ stageId: "f1", stageName: "Novo", stageColor: "#0EA5E9", stageOrder: 0, leadCount: 9, totalValue: 0, isClosedWon: false, isClosedLost: false }] },
     ],
     "fieldDefinitions:getFieldDefinitions": () => (a.field ? [{ _id: "f1", key: "campo", name: a.field.name, type: "select", entityType: "lead", order: 0 }] : []),
+    "teamMembers:getCurrentTeamMember": () => ({ _id: "m0", role: "admin", type: "human", status: "active" }),
     "units:listUnits": () => a.units.map(([name, color], i) => ({ _id: `u${i}`, name, color, status: "active", order: i })),
     "scheduling:listAgendaAppointments": (args) => {
       const n = a.attendance?.[args.status as keyof NonNullable<FakeAccount["attendance"]>] ?? 0;

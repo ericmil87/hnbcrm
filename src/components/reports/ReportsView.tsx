@@ -1,5 +1,5 @@
 /** A tela de Relatórios sem nenhuma leitura: cabeçalho, período, filtros, abas e a nota da conversão. */
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Download, Info, LayoutDashboard, Printer, RefreshCw, SlidersHorizontal, X } from "lucide-react";
@@ -162,7 +162,7 @@ export function ReportsView(props: ReportsViewProps) {
           )}
           {wide && <Filters {...props} />}
         </div>
-        {props.choice.preset === "custom" && <CustomRange key={`${range.from}:${range.to}`} {...props} />}
+        {props.choice.preset === "custom" && <CustomRange {...props} />}
       </div>
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-text-muted tabular-nums">
@@ -255,14 +255,29 @@ function problemText(problem: PeriodProblem): string {
   }
 }
 
-/** As duas datas só valem juntas: enquanto não servem, a tela fica no período anterior e diz por quê. */
+/** Quanto esperar depois da última tecla: digitar "12" passa por "1", que também é um dia. */
+const TYPING_MS = 800;
+
+/**
+ * As duas datas só valem juntas: enquanto não servem, a tela fica no período anterior e diz por quê. A escolha
+ * vale ao sair do campo, ou um instante depois da última mudança (quem usa o calendário não sai do campo).
+ */
 function CustomRange({ range, today, onChoiceChange }: Pick<ReportsViewProps, "range" | "today" | "onChoiceChange">) {
+  const { from, to } = range;
   const [draft, setDraft] = useState(range);
+  useEffect(() => setDraft({ from, to }), [from, to]);
   const problem = periodProblem(draft.from, draft.to, today);
-  const change = (next: DayRange) => {
-    setDraft(next);
-    if (periodProblem(next.from, next.to, today) === null) onChoiceChange({ preset: "custom", range: next });
+  const pending = problem === null && (draft.from !== from || draft.to !== to);
+  const apply = () => {
+    if (pending) onChoiceChange({ preset: "custom", range: draft });
   };
+  const latest = useRef(apply);
+  latest.current = apply;
+  useEffect(() => {
+    if (!pending) return;
+    const timer = setTimeout(() => latest.current(), TYPING_MS);
+    return () => clearTimeout(timer);
+  }, [pending, draft]);
   return (
     <div>
       <div className="grid max-w-md grid-cols-2 gap-2">
@@ -273,7 +288,8 @@ function CustomRange({ range, today, onChoiceChange }: Pick<ReportsViewProps, "r
           value={draft.from}
           max={draft.to || today}
           min={draft.to ? shiftDay(draft.to, -91) : undefined}
-          onChange={(e) => change({ ...draft, from: e.target.value })}
+          onChange={(e) => setDraft({ ...draft, from: e.target.value })}
+          onBlur={apply}
         />
         <Input
           id="relatorios-ate"
@@ -282,7 +298,8 @@ function CustomRange({ range, today, onChoiceChange }: Pick<ReportsViewProps, "r
           value={draft.to}
           min={draft.from}
           max={today}
-          onChange={(e) => change({ ...draft, to: e.target.value })}
+          onChange={(e) => setDraft({ ...draft, to: e.target.value })}
+          onBlur={apply}
         />
       </div>
       {problem && (

@@ -1,12 +1,17 @@
 import { createContext, useContext, useEffect, useId, useMemo } from "react";
 import type { CsvCell } from "@/lib/csv";
-import type { WidgetId } from "../../../convex/lib/widgetCatalog";
+import type { CardProps } from "@/components/cards/registry";
 
 /** O que um cartão põe na planilha da página. */
 export interface CardSheet {
-  widgetId: WidgetId;
+  /** Chave do item na página: dois cartões criados têm o mesmo `widgetId`. */
+  itemKey: string;
   title: string;
+  /** Vazio = o cartão não tem número para mostrar; as notas dizem por quê. */
   rows: CsvCell[][];
+  /** Corte, filtro, medição: o que está escrito no cartão. */
+  notes: string[];
+  loading: boolean;
 }
 
 export interface ReportsPageValue {
@@ -26,15 +31,15 @@ const ReportsPageContext = createContext<ReportsPageValue>({ compare: true, putS
 export const ReportsPageProvider = ReportsPageContext.Provider;
 export const useReportsPage = () => useContext(ReportsPageContext);
 
-/** Deixa as linhas do cartão prontas para o "Baixar planilha": só o que já está na tela. */
-export function useCardSheet(widgetId: WidgetId, title: string, rows: CsvCell[][] | undefined): void {
+/** Deixa o cartão pronto para o "Baixar planilha": só o que já está na tela. */
+export function useCardSheet({ itemKey, widgetId }: Pick<CardProps, "itemKey" | "widgetId">, title: string, content: Pick<CardSheet, "rows" | "notes" | "loading">): void {
   const id = useId();
   const { putSheet } = useReportsPage();
-  // As linhas são montadas a cada render: o texto delas diz se mudaram.
-  const signature = rows ? JSON.stringify(rows) : null;
-  const sheet = useMemo(
-    () => (signature === null ? null : { widgetId, title, rows: JSON.parse(signature) as CsvCell[][] }),
-    [signature, widgetId, title]
+  // O conteúdo é montado a cada render: o texto dele diz se mudou.
+  const signature = JSON.stringify(content);
+  const sheet = useMemo<CardSheet>(
+    () => ({ itemKey: itemKey ?? widgetId, title, ...(JSON.parse(signature) as typeof content) }),
+    [signature, itemKey, widgetId, title]
   );
   useEffect(() => {
     putSheet(id, sheet);

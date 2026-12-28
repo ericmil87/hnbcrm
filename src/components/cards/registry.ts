@@ -43,6 +43,8 @@ export interface CardDataState {
 /** Props que todo cartão recebe de quem monta a página. */
 export interface CardProps {
   widgetId: WidgetId;
+  /** Chave do item na página (`gridItemKey`). */
+  itemKey?: string;
   organizationId: Id<"organizations">;
   size: CardSize;
   period: CardPeriodRange;
