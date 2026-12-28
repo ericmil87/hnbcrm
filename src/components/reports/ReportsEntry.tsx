@@ -145,7 +145,7 @@ export function ReportsGate({
       );
     case "unavailable":
       return (
-        <EmptyState headingLevel="h2" icon={BarChart3} title={t`Relatórios desligados`} description={t`Um administrador da conta pode ligar os relatórios.`} />
+        <EmptyState headingLevel="h2" icon={BarChart3} title={t`Relatórios desligados`} description={t`Fale com um administrador da conta.`} />
       );
   }
 }

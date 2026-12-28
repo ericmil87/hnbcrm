@@ -86,6 +86,7 @@ describe("ReportsEntry", () => {
   it("escondido e sem permissão não falam de plano nem de cobrança", () => {
     const { unmount } = show(access({ reports: "hidden" }));
     expect(screen.getByRole("heading", { name: "Relatórios desligados" })).toBeInTheDocument();
+    expect(screen.getByText("Fale com um administrador da conta.")).toBeInTheDocument();
     expect(screen.queryByText(/plano/i)).not.toBeInTheDocument();
     unmount();
     show(access({ access: "none" }));
