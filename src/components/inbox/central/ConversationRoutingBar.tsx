@@ -142,7 +142,7 @@ export function ConversationRoutingBar({
   const transfer = useMutation(api.conversationRouting.transferConversation);
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage);
 
-  const hospitality = useHospitalityInbox(organizationId, modules.central);
+  const hospitality = useHospitalityInbox(organizationId, modules);
 
   const [transferOpen, setTransferOpen] = useState(false);
   const [outcomeKind, setOutcomeKind] = useState<OutcomeKind | null>(null);

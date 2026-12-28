@@ -5,24 +5,35 @@
  *
  * ORDEM NA VIRADA (dry run de cada passo antes do real; PROD só com `--prod`; `pageSize` 50 para a lista de ids caber):
  *   1. npx convex run opsReportsMigration:internalPlanReportsMigration '{"pageSize":50}'          (nunca escreve)
- *   2. npx convex run opsReportsMigration:internalEnableReportsModule '{"pageSize":50}'
- *      npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":false}'
- *   3. npx convex run opsReportsMigration:internalApplyReportsDefaults '{"pageSize":50}'
- *      npx convex run opsReportsMigration:internalApplyReportsDefaults '{"dryRun":false}'
- *   4. npx convex run opsReportsMigration:internalMarkCentralUsers '{"pageSize":50}'
+ *   2. npx convex run opsReportsMigration:internalMarkCentralUsers '{"dryRun":true,"pageSize":50}'
  *      npx convex run opsReportsMigration:internalMarkCentralUsers '{"dryRun":false}'
- *   5. por conta, o passado: `opsTeamBackfill:internalBackfillAssignments`, `internalBackfillMemberDaily`,
+ *   3. npx convex run opsReportsMigration:internalApplyReportsDefaults '{"dryRun":true,"pageSize":50}'
+ *      npx convex run opsReportsMigration:internalApplyReportsDefaults '{"dryRun":false}'
+ *   4. por conta, o passado: `opsTeamBackfill:internalBackfillAssignments`, `internalBackfillMemberDaily`,
  *      `internalVerifyMemberDaily` e `opsImportedLeads:internalBackfillImportedLeads` (cabeçalhos de lá).
+ *   5. npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":true,"pageSize":50}'
+ *      npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":false}'
  *   6. ligar a env `REPORTS_V2`.
- * O passo 2 já muda a tela ANTES do passo 6: o módulo `central` ligado mostra a Central atual (com textos de
- * hotelaria) no menu e o atalho dela no Painel. Rode 2 a 6 na mesma janela.
+ * QUANDO:
+ *  - o passo 2 vem antes de QUALQUER `REPORTS_V2`, inclusive piloto com `orgs:<id>`, e logo depois do deploy: sem a
+ *    marca, quem usava a Central perde os textos de hotel quando a env liga;
+ *  - o passo 5 só com o front das telas novas publicado há tempo bastante para os PWAs atualizarem: o bundle antigo não
+ *    conhece `hospitalityInbox`/`hotelReports` e mostraria hotelaria a quem a op ligar;
+ *  - os passos 5 e 6 na mesma janela.
  *
- * CONVERSA (`lib/hospitalityInbox.ts`): os textos de hotel (tipo "Lead de reserva", "Convertido / Não convertido" com
- * check-in, check-out e hóspedes, estadia) dependem de: central ligado E (módulo `units` ligado OU ramo da conta =
- * hotelaria OU a conta usava a Central antes da migração (`reportsCohortNoteFrom` definido) OU (a op NÃO ligou o módulo
- * (`reportsEnabledByMigrationAt` indefinido) E a conta não está em REPORTS_V2)). A última parte preserva o
- * comportamento de hoje até a estreia. Conta ligada pela op não ganha os textos; quem já usava continua igual; depois
- * da estreia, conta nova que liga Relatórios sem ser hotel não ganha.
+ * TEXTOS DE HOTEL (`lib/hospitalityInbox.ts`). É de hotel = módulo `units` OU ramo da conta = hotelaria OU a conta usava
+ * a Central antes da migração (`reportsCohortNoteFrom` definido) OU (a op NÃO ligou o módulo
+ * (`reportsEnabledByMigrationAt` indefinido) E a conta não está em REPORTS_V2). A última parte preserva o comportamento
+ * de hoje até a estreia.
+ *  - Tela Central (menu, atalho do Painel, `/app/central` com `REPORTS_V2` desligada): central ligado E é de hotel. As
+ *    demais veem "Os relatórios ainda não estão disponíveis nesta conta." na rota e nada no menu.
+ *  - Conversa (tipo "Lead de reserva", "Convertido / Não convertido" com check-in, check-out e hóspedes, estadia):
+ *    central ligado E (é de hotel OU `departments` OU `attribution`): ligar `central` nunca esconde o que outro módulo já
+ *    mostrava.
+ *  - `changed_by_org_not_hotel` no plano: conta com `central` ligado em que alguém ligou ou desligou depois deste código,
+ *    sem unidades nem ramo hotelaria e sem marca. O passo 2 não a marca; quando a `REPORTS_V2` ligar ela perde a tela
+ *    Central (a nova assume) e, sem setores nem atribuição, os botões da conversa. Se for um hotel que desligou e religou,
+ *    ligue o módulo `units` ou grave o ramo antes da estreia.
  *
  * O DONO PRECISA SABER ANTES:
  *  - cada conta ligada ganha no Histórico "Alterou os módulos da organização (Relatórios: ligado)", ator de sistema
@@ -30,21 +41,21 @@
  *  - no `/admin`, o uso de "Central" passa a contar todas as contas migradas;
  *  - `opsBilling:internalSetOrgPlan` passa a listar `central` em `outOfPlanModules` para legacy que mudar para um plano
  *    sem o módulo (só informativo);
- *  - quem DESLIGOU Relatórios antes deste código é religado (decisão: todas as contas recebem). O plano e o passo 2
+ *  - quem DESLIGOU Relatórios antes deste código é religado (decisão: todas as contas recebem). O plano e o passo 5
  *    contam essas contas em `explicitly_off`. Um desfazer também grava o módulo como desligado, então depois dele a
  *    contagem inclui as contas que a op havia ligado.
  *
- * DESFAZER: `REPORTS_V2` vazia (telas) e, para o módulo, só nas contas que o passo 2 ligou e ninguém mexeu depois:
- *   npx convex run opsReportsMigration:internalDisableReportsModuleFromMigration '{"pageSize":50}'
+ * DESFAZER: `REPORTS_V2` vazia (telas) e, para o módulo, só nas contas que o passo 5 ligou e ninguém mexeu depois:
+ *   npx convex run opsReportsMigration:internalDisableReportsModuleFromMigration '{"dryRun":true,"pageSize":50}'
  *   npx convex run opsReportsMigration:internalDisableReportsModuleFromMigration '{"dryRun":false}'
- * O padrão de página do passo 3 e a marca do passo 4 ficam (só aparecem com o módulo e a env ligados).
+ * O padrão de página do passo 3 e a marca do passo 2 ficam (só aparecem com o módulo e a env ligados).
  *
  * O dry run devolve UMA página, com os totais dela: siga com `cursor` = `nextCursor` até `isDone`. No real, os totais
  * acumulados saem no log por página (`npx convex logs`).
  *
- * CONTA PULADA pelos passos 2 a 4: sem nenhuma pessoa ativa (`skipped_no_team`). Só o passo 2 pula a parada
- * (`skipped_inactive`: com plano e em modo leitura, cancelada ou com teste vencido; legacy nunca é parada): os passos 3
- * e 4 a tratam, porque quem usava a Central continua abrindo os Relatórios. Conta apagada não tem documento e não
+ * CONTA PULADA pelos passos 2, 3 e 5: sem nenhuma pessoa ativa (`skipped_no_team`). Só o passo 5 pula a parada
+ * (`skipped_inactive`: com plano e em modo leitura, cancelada ou com teste vencido; legacy nunca é parada): os passos 2
+ * e 3 a tratam, porque quem usava a Central continua abrindo os Relatórios. Conta apagada não tem documento e não
  * aparece. Rodar de novo depois que ela voltar migra. O desfazer não pula ninguém.
  *
  * O QUE NÃO SE GRAVA, de propósito:
@@ -58,7 +69,7 @@
  *
  * "USAVA A CENTRAL" = módulo `central` ligado, sem ter sido a migração que ligou E sem ninguém da conta ter ligado ou
  * desligado depois deste código (`reportsModuleChangedByOrgAt`): senão, numa reexecução, quem ligou à mão depois
- * passaria por usuário antigo. O custo: quem usava e desligou e religou entre o deploy e os passos 3 e 4 fica sem a
+ * passaria por usuário antigo. O custo: quem usava e desligou e religou entre o deploy e os passos 2 e 3 fica sem a
  * marca. A Central só lê, então não há registro de uso confiável além do módulo.
  *
  * O passo 3 carimba `reportsDefaultsAppliedAt` na conta que tratou e não volta nela: "restaurar padrão" do admin vale.
@@ -164,13 +175,23 @@ function enableVerdict(org: Org, now: number): "already_on" | "turned_off_by_org
 const usedCentralBefore = (org: Org) =>
   modulesOf(org).central && org.reportsEnabledByMigrationAt === undefined && org.reportsModuleChangedByOrgAt === undefined;
 
-/** Desligado gravado sem marca de quem: desligou antes deste código (ou foi um desfazer). O passo 2 religa. */
+/** Desligado gravado sem marca de quem: desligou antes deste código (ou foi um desfazer). O passo 5 religa. */
 const explicitlyOff = (org: Org) => org.settings.modules?.central === false;
 
 function hasSegment(org: Org): boolean {
   const industry = (org.onboardingMeta?.industry ?? "").trim().toLowerCase();
   return industry !== "" && industry !== "outro";
 }
+
+const isHospitality = (org: Org) => (org.onboardingMeta?.industry ?? "").trim().toLowerCase() === HOSPITALITY_SEGMENT;
+
+/** Ligada, alguém da conta mexeu depois deste código e nada a identifica como hotel: a marca do passo 2 não vem. */
+const losesHotelTexts = (org: Org) =>
+  modulesOf(org).central &&
+  org.reportsModuleChangedByOrgAt !== undefined &&
+  org.reportsCohortNoteFrom === undefined &&
+  !modulesOf(org).units &&
+  !isHospitality(org);
 
 /** Candidata ao modelo de hotelaria: usava a Central sem ramo. */
 const isHotelCandidate = (org: Org) => usedCentralBefore(org) && !hasSegment(org);
@@ -207,7 +228,7 @@ async function runStep(
 
 /**
  * O que a migração faria, conta a conta. NUNCA escreve; é mutation só para ter o relógio (teste vencido). Cada conta
- * sem equipe sai só em `skipped_no_team`; as demais, numa categoria do passo 2 (`skipped_inactive`, `already_on`,
+ * sem equipe sai só em `skipped_no_team`; as demais, numa categoria do passo 5 (`skipped_inactive`, `already_on`,
  * `turned_off_by_org`, `can_enable`, `blocked_by_plan`; `explicitly_off` acompanha `can_enable`) e nas marcas de
  * Central, ramo, vocabulário e layout.
  */
@@ -235,6 +256,12 @@ export const internalPlanReportsMigration = internalMutation({
         .withIndex("by_organization", (q) => q.eq("organizationId", org._id))
         .first();
       add(layout ? "layout_saved" : "layout_none", org._id);
+      // Conferência à mão antes dos padrões: quem usava a Central, pelo ramo.
+      if (usedCentralBefore(org)) {
+        if (!hasSegment(org)) add("uses_central_without_segment", org._id);
+        else if (!isHospitality(org)) add("uses_central_other_segment", org._id);
+      }
+      if (losesHotelTexts(org)) add("changed_by_org_not_hotel", org._id);
       if (
         isHotelCandidate(org) && org.reportsDefaultsAppliedAt === undefined && !(await hasReportsOverviewDefault(ctx, org._id))
       ) {
@@ -267,7 +294,7 @@ export const internalEnableReportsModule = internalMutation({
     }),
 });
 
-/** Desfaz o passo 2: só as contas com a marca da op e que não ligaram nem desligaram o módulo depois. */
+/** Desfaz o passo 5: só as contas com a marca da op e que não ligaram nem desligaram o módulo depois. */
 export const internalDisableReportsModuleFromMigration = internalMutation({
   args: OP_ARGS,
   returns: opReturns,

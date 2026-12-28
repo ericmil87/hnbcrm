@@ -112,6 +112,7 @@ describe("opsReportsMigration", () => {
     expect(result.totals).toEqual({
       scanned: 8, can_enable: 3, blocked_by_plan: 1, already_on: 1, skipped_inactive: 1, skipped_no_team: 2,
       uses_central: 2, with_segment: 1, without_segment: 5, labels_default: 6, layout_none: 6, needs_hotel_template: 2,
+      uses_central_without_segment: 2,
     });
     expect(result.ids.blocked_by_plan).toEqual([w.noModule.organizationId]);
     expect(result.ids.needs_hotel_template).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
@@ -456,5 +457,70 @@ describe("opsReportsMigration", () => {
     const hotel = await mine(w.hotel);
     for (const key of ["reportsCohortNoteFrom", "reportsDefaultsAppliedAt", "billing"]) expect(hotel).not.toHaveProperty(key);
     expect(await mine(w.old)).not.toHaveProperty("reportsEnabledByMigrationAt");
+  });
+
+  test("plano: listas para conferir à mão", async () => {
+    const t = convexTest(schema, modules);
+    const other = await addOrg(t, "imob", { central: true, industry: "imobiliaria" });
+    const hotel = await addOrg(t, "com-ramo", { central: true, industry: "hotelaria" });
+    const toggled = await addOrg(t, "religou", { central: true });
+    const withUnits = await addOrg(t, "religou-com-unidades", { central: true, units: true });
+    for (const id of [toggled.organizationId, withUnits.organizationId]) {
+      await t.run((ctx) => ctx.db.patch(id, { reportsModuleChangedByOrgAt: 1 }));
+    }
+    const result = await t.mutation(ops.internalPlanReportsMigration, {});
+    expect(result.ids.uses_central_other_segment).toEqual([other.organizationId]);
+    expect(result.ids.uses_central_without_segment).toBeUndefined();
+    expect(result.ids.changed_by_org_not_hotel).toEqual([toggled.organizationId]);
+    expect(result.totals.uses_central).toBe(2);
+    expect(result.ids.uses_central).toContain(hotel.organizationId);
+  });
+
+  test("ordem da virada (marcar, padrões, ligar) dá o mesmo que ligar primeiro, e o hotel nunca muda de tela", async () => {
+    const outcome = async (order: readonly (typeof WRITERS)[number][]) => {
+      vi.stubEnv("REPORTS_V2", "");
+      const t = convexTest(schema, modules);
+      const w = await world(t);
+      const hotelSees = async () => {
+        const [org] = await t
+          .withIdentity({ subject: `${w.hotel.userId}|s1` })
+          .query(api.organizations.getUserOrganizations, {});
+        expect(org).toMatchObject({ hotelReports: true, hospitalityInbox: true });
+      };
+      await hotelSees();
+      for (const op of order) {
+        await t.mutation(op, { dryRun: false, pageSize: 2 });
+        await drain(t);
+        await hotelSees();
+      }
+      vi.stubEnv("REPORTS_V2", "on");
+      await hotelSees();
+      const state = await snapshot(t);
+      return {
+        orgs: state.orgs.map((o) => ({
+          slug: o.slug,
+          central: o.settings.modules?.central,
+          byOp: o.reportsEnabledByMigrationAt !== undefined,
+          marked: o.reportsCohortNoteFrom !== undefined,
+          defaults: o.reportsDefaultsAppliedAt !== undefined,
+        })),
+        layouts: state.layouts.map((l) => state.orgs.find((o) => o._id === l.organizationId)!.slug),
+      };
+    };
+    const [enable, defaults, mark] = WRITERS;
+    const newOrder = await outcome([mark, defaults, enable]);
+    expect(newOrder).toEqual(await outcome([enable, defaults, mark]));
+    expect(newOrder.layouts).toEqual(["pousada", "parada"]);
+  });
+
+  test("conta ligada pela op: a tela Central não é dela, mesmo com setores", async () => {
+    const t = convexTest(schema, modules);
+    const org = await addOrg(t, "setores");
+    await t.run((ctx) =>
+      ctx.db.patch(org.organizationId, { settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { departments: true } } }),
+    );
+    await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    const [mine] = await t.withIdentity({ subject: `${org.userId}|s1` }).query(api.organizations.getUserOrganizations, {});
+    expect(mine).toMatchObject({ hotelReports: false, hospitalityInbox: true });
   });
 });

@@ -14,12 +14,18 @@ import {
   type WidgetId,
 } from "../../convex/lib/widgetCatalog";
 
-/** `current` = a tela de antes, exatamente como é. */
-export type ReportsScreen = "current" | "new" | "invite" | "plan" | "forbidden" | "unavailable";
+/**
+ * `current` = a tela de antes, exatamente como é. `not_yet` e `loading` = a tela de antes é de hotelaria e a conta não
+ * é (`hotelReports: false`), então ela não aparece enquanto a nova não está ligada.
+ */
+export type ReportsScreen = "current" | "new" | "invite" | "plan" | "forbidden" | "unavailable" | "not_yet" | "loading";
 
 /** Ponto único da decisão. Carregando (`undefined`), erro (`null`) e interruptor desligado ficam na tela de antes. */
-export function reportsScreen(access: ReportsAccessResult | null | undefined): ReportsScreen {
-  if (!access?.enabled) return "current";
+export function reportsScreen(access: ReportsAccessResult | null | undefined, hotelReports = true): ReportsScreen {
+  if (!access?.enabled) {
+    if (hotelReports) return "current";
+    return access === undefined ? "loading" : "not_yet";
+  }
   if (access.access === "none") return "forbidden";
   switch (access.reports) {
     case "on":
@@ -42,9 +48,16 @@ export function isPermissionError(error: unknown): boolean {
   return error instanceof Error && FORBIDDEN.some((text) => error.message.includes(text));
 }
 
-/** Item de menu: com o interruptor desligado vale o módulo, como antes; ligado, vale o que o servidor disse. */
-export function reportsNavVisible(access: ReportsAccessResult | null | undefined, moduleOn: boolean): boolean {
-  if (!access?.enabled) return moduleOn;
+/**
+ * Item de menu: com o interruptor desligado vale o módulo, como antes, menos para quem não é de hotelaria
+ * (`hotelReports: false`); ligado, vale o que o servidor disse.
+ */
+export function reportsNavVisible(
+  access: ReportsAccessResult | null | undefined,
+  moduleOn: boolean,
+  hotelReports = true,
+): boolean {
+  if (!access?.enabled) return moduleOn && hotelReports;
   return access.reports !== "hidden";
 }
 

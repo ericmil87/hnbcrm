@@ -61,12 +61,12 @@ describe("textos de hotel na conversa", () => {
     expect(screen.queryByText("Check-in")).toBeNull();
   });
 
-  test("ligada pela op com departamentos: a barra fica, sem tipo nem desfecho", () => {
-    show(false, { departments: true });
-    expect(screen.getByRole("toolbar")).toBeTruthy();
-    expect(screen.queryByLabelText("Tipo de contato")).toBeNull();
-    expect(screen.queryByText("Convertido")).toBeNull();
-    expect(screen.queryByText("Lead de reserva")).toBeNull();
+  test.each(["departments", "attribution"] as const)("%s ligado antes da op: tipo e desfecho continuam", (key) => {
+    // Mesmo com o campo do servidor em falso: o módulo já basta.
+    show(false, { [key]: true });
+    expect(screen.getByLabelText("Tipo de contato")).toBeTruthy();
+    fireEvent.click(screen.getByText("Convertido"));
+    expect(screen.getByLabelText("Check-in")).toBeTruthy();
   });
 
   test.each([

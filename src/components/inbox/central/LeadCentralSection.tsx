@@ -40,7 +40,7 @@ function Row({ label, children }: { label: string; children: React.ReactNode }) 
 export function LeadCentralSection({ organizationId, lead }: LeadCentralSectionProps) {
   const { modules, anyEnabled } = useOrgModules(organizationId);
   const units = useQuery(api.units.listUnits, modules.units && lead.unitId ? { organizationId } : "skip");
-  const hospitality = useHospitalityInbox(organizationId, modules.central);
+  const hospitality = useHospitalityInbox(organizationId, modules);
   if (!anyEnabled) return null;
 
   const unit = lead.unitId ? units?.find((u) => u._id === lead.unitId) : undefined;

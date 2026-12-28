@@ -11,7 +11,7 @@ import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
 import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { bumpPlatformStat } from "./lib/platformStats";
-import { showsHospitalityInbox } from "./lib/hospitalityInbox";
+import { showsHospitalityInbox, showsHotelReports } from "./lib/hospitalityInbox";
 import { reportsV2Enabled } from "./lib/reportsAccess";
 import { cleanLabelText, LABEL_KEYS, LABEL_MAX_LENGTH, orgLabelsValidator, type OrgLabels } from "./lib/orgLabels";
 
@@ -57,7 +57,10 @@ export const getUserOrganizations = query({
           type: member.type,
           invited: member.invitedBy !== undefined,
           ...(org.settings.modules?.central === true
-            ? { hospitalityInbox: showsHospitalityInbox(org, reportsV2Enabled(org._id)) }
+            ? {
+                hospitalityInbox: showsHospitalityInbox(org, reportsV2Enabled(org._id)),
+                hotelReports: showsHotelReports(org, reportsV2Enabled(org._id)),
+              }
             : {}),
         };
       })
