@@ -2,6 +2,12 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Não lançado]
+
+### Corrigido
+
+- **Copiloto não publica em grupo que não aceita mais envio.** Se o número saiu do grupo, ou se os grupos foram desligados nele, depois de o Copiloto propor a mensagem, a confirmação agora é recusada. Antes, a mensagem aparecia como enviada.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança

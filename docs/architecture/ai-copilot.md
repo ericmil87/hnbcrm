@@ -68,6 +68,12 @@ Escritas de agenda (todas `pendingActions`, nunca `autoWriteTools`): marcar, rem
 
 As ferramentas do Copiloto recebem a carteira de quem conversa (`loadMemberScope` em `copilot.ts`). Ferramentas de grupo são recusadas ao membro restrito (`SCOPE_ADMIN_ONLY_TOOL`) até terem corte próprio; as de agenda, quando o nível de agenda dele é `view_all` ou maior. A ação pendente é reconferida ao confirmar (`lib/copilotPendingActions.ts`). Regras completas: `security.md`.
 
+## Permissões iguais às da tela (12/2026)
+
+- **Publicar em grupo:** `confirmGroupPendingAction` (`lib/groupCopilotTools.ts`) chama `assertGroupConversationSendable` antes de inserir a mensagem. A proposta pode ser velha: conferir só `monitored` deixava gravar mensagem em sala de onde o número saiu ou com os grupos desligados no número. A recusa desfaz a transação e a proposta continua `pending`. `activateGroupPost` já conferia o mesmo para cada destino.
+
+Teste: `convex/copilotPermissions.test.ts`.
+
 ## Detalhe movido das regras (ai-pipeline.md)
 
 Texto literal retirado de `.claude/rules/ai-pipeline.md` ao enxugar a regra (a regra mantém só o imperativo).
