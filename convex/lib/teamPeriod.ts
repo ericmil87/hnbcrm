@@ -420,19 +420,20 @@ export type PeriodMedian = {
   received: number;
   messages: number;
   won: number;
-  /** `null` = menos de 3 pessoas com `MIN_CASES_FOR_TIME_MEDIAN` respostas. */
+  /** `null` = menos pessoas que o mínimo com `MIN_CASES_FOR_TIME_MEDIAN` respostas. */
   firstReplyMs: number | null;
   replyBucket: ReplyTimeBucketKey | null;
 };
 
 /**
- * O valor do meio entre as pessoas ATIVAS com algum dado no período. `null` com menos de `MIN_PEOPLE_FOR_MEDIAN`: com
- * duas, daria para deduzir o número do colega (por isso cada tempo repete a conferência entre quem o tem).
+ * O valor do meio entre as pessoas ATIVAS com algum dado no período. `null` com menos de `minPeople`: com duas,
+ * daria para deduzir o número do colega (por isso cada tempo repete a conferência entre quem o tem). Para quem é `self`,
+ * passe `MIN_PEOPLE_FOR_SELF_MEDIAN`.
  */
-export function periodMedian(rows: readonly PeriodRow[]): PeriodMedian | null {
+export function periodMedian(rows: readonly PeriodRow[], minPeople = MIN_PEOPLE_FOR_MEDIAN): PeriodMedian | null {
   const messages = (r: PeriodRow) => r.messages.app + r.messages.device;
   const people = rows.filter((r) => r.kind === "person" && r.received + messages(r) + r.reply.count + r.won + r.lost > 0);
-  if (people.length < MIN_PEOPLE_FOR_MEDIAN) return null;
+  if (people.length < minPeople) return null;
   const firstReplies = people.flatMap((r) => (r.firstReply.count >= MIN_CASES_FOR_TIME_MEDIAN ? (r.firstReply.medianMs ?? []) : []));
   const replyBuckets = REPLY_TIME_BUCKETS.map(() => 0);
   let withReplies = 0;
@@ -445,12 +446,12 @@ export function periodMedian(rows: readonly PeriodRow[]): PeriodMedian | null {
     received: median(people.map((r) => r.received)),
     messages: median(people.map(messages)),
     won: median(people.map((r) => r.won)),
-    firstReplyMs: firstReplies.length >= MIN_PEOPLE_FOR_MEDIAN ? Math.round(median(firstReplies)) : null,
-    replyBucket: withReplies >= MIN_PEOPLE_FOR_MEDIAN ? medianBucket(replyBuckets) : null,
+    firstReplyMs: firstReplies.length >= minPeople ? Math.round(median(firstReplies)) : null,
+    replyBucket: withReplies >= minPeople ? medianBucket(replyBuckets) : null,
   };
 }
 
-/** Menor janela da comparação: num dia só, a mediana de 3 pessoas quase aponta de quem é o número. */
+/** Menor janela da comparação: num dia só, a mediana de poucas pessoas quase aponta de quem é o número. */
 export const MIN_COMPARISON_DAYS = 7;
 const MINUTE_MS = 60_000;
 

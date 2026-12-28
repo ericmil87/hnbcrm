@@ -141,7 +141,7 @@ export const memberPeriodReturns = v.object({
   measuredSince: measuredSinceValidator,
 });
 export const myComparisonReturns = v.object({
-  /** Três ou mais pessoas ativas com dado. `false` = nenhum número. */
+  /** Pessoas ativas com dado suficientes: 5 para `self`, 3 para a gestão. `false` = nenhum número. */
   enough: v.boolean(),
   median: v.union(periodMedianValidator, v.null()),
   truncated: v.boolean(),

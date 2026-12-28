@@ -28,6 +28,11 @@ const WAITING_WINDOW_MS = WAITING_REPLY_WINDOW_HOURS * HOUR_MS;
 export const WAITING_LATE_MS = 2 * HOUR_MS;
 /** Abaixo disto a mediana permitiria deduzir o número de um colega. */
 export const MIN_PEOPLE_FOR_MEDIAN = 3;
+/**
+ * Para quem é `self`: a mediana de um número ímpar de pessoas É o valor de uma delas, e com 3 é fácil adivinhar de quem.
+ * Decisão reversível do dono: para mudar a regra, basta mudar este número.
+ */
+export const MIN_PEOPLE_FOR_SELF_MEDIAN = 5;
 
 /** `now` das consultas: vem do cliente, inteiro, minuto cheio, em faixa plausível (a query não lê o relógio). */
 export const SNAPSHOT_NOW_INVALID = "Horário de referência inválido: envie o horário atual arredondado para o minuto.";

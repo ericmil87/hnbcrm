@@ -157,14 +157,21 @@ function accessForRole(actor: Actor, surface: DashboardSurface, role: TemplateRo
   return { ...actor.access, canSeeTeam: actor.access.canSeeTeam && role === "gestor" };
 }
 
+/** Cartão de equipe, ou cartão criado com o módulo desligado. O que ninguém desenha (id de outra versão) não conta. */
+function hidesItems(items: LayoutItem[], access: LayoutAccess): boolean {
+  const everything: LayoutAccess = { ...access, canSeeTeam: true, reportsModuleOn: true };
+  return renderableItems(items, access).length < renderableItems(items, everything).length;
+}
+
 /**
  * O padrão dos gestores é só de quem vê a equipe: os demais não recebem os cartões de equipe, e salvar (ou
- * apagar) o padrão os tiraria de todos os gestores sem que a pessoa soubesse.
+ * apagar) o padrão os tiraria de todos os gestores sem que a pessoa soubesse. Idem a página Equipe de Relatórios,
+ * que `get` nem entrega a eles.
  */
-function assertCanChangeOrgDefault(actor: Actor, role: TemplateRole | undefined): void {
-  if (role === "gestor" && !actor.access.canSeeTeam) {
-    throw new ConvexError("Só quem vê a equipe pode mudar o padrão dos gestores");
-  }
+function assertCanChangeOrgDefault(actor: Actor, role: TemplateRole | undefined, pageKey: string | undefined): void {
+  if (actor.access.canSeeTeam) return;
+  if (role === "gestor") throw new ConvexError("Só quem vê a equipe pode mudar o padrão dos gestores");
+  if (pageKey === "team") throw new ConvexError("Só quem vê a equipe pode mudar o padrão desta página");
 }
 
 /** `expected` ausente = bundle antigo, sem conferência; 0 = "não havia documento salvo". */
@@ -399,7 +406,7 @@ export const saveOrgDefault = mutation({
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
     const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
-    assertCanChangeOrgDefault(actor, role);
+    assertCanChangeOrgDefault(actor, role, pageKey);
     const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
     const orgDoc = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role)[0];
     if (!isBuiltinPageKey(pageKey) && !orgDoc) throw new ConvexError("Página não encontrada");
@@ -453,11 +460,14 @@ export const resetOrgDefault = mutation({
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
     const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
-    assertCanChangeOrgDefault(actor, role);
+    assertCanChangeOrgDefault(actor, role, pageKey);
     const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
     const docs = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role);
     if (docs.some(isPageDefinition)) {
       throw new ConvexError("Esta é uma página criada pela conta: não há modelo para restaurar");
+    }
+    if (docs.some((doc) => hidesItems(doc.items, actor.access))) {
+      throw new ConvexError("Este padrão tem cartões que você não vê. Só quem vê todos eles pode restaurar.");
     }
     for (const doc of docs) await ctx.db.delete(doc._id);
     if (docs.length > 0) {

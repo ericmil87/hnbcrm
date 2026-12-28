@@ -33,7 +33,9 @@
  *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
  * TAMANHO DO LEAD: o Convex interrompe a consulta com ERRO acima de 16 MiB, não corta. Com 2.500 leads isso
  * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
- * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso.
+ * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso. Vale também para a FICHA, que lê a conta para a
+ * mediana: o teto de leads dela supõe 2 KiB por lead, então a partir de ~5 KiB a ficha falha em vez de cortar.
+ * Fora da conta de `reads` da ficha: a carteira do leitor restrito (`loadMemberScope`: a conta e os números dela).
  * Todo corte aparece em `truncated`.
  *
  * NÚMEROS QUE ABREM LISTA (total da lista = número), por linha, na ficha e, com `memberKey: "all"`, em `totals`:
@@ -60,6 +62,7 @@ import { assertReportsModule, reportsV2Enabled } from "./lib/reportsAccess";
 import { assertCanSeeMember, teamReportAccess, MEMBER_REPORT_FORBIDDEN, type TeamReportAccess } from "./lib/teamCredit";
 import {
   MIN_PEOPLE_FOR_MEDIAN,
+  MIN_PEOPLE_FOR_SELF_MEDIAN,
   SNAPSHOT_NOW_INVALID,
   SPECIAL_KEYS,
   bucketEntries,
@@ -209,7 +212,8 @@ export const memberSnapshotReturns = v.object({
   waitingMeasured: v.boolean(),
   /** Como em `getTeamSnapshot`. */
   noFirstReplyMeasured: v.optional(v.boolean()),
-  /** A de `getTeamSnapshot`. `null` = menos de 3 pessoas ou `medianTruncated`. Para `self`: inteiros e sem `people`. */
+  /** A de `getTeamSnapshot`. `null` = poucas pessoas (menos de 5 para `self`, de 3 para a gestão) ou
+   * `medianTruncated`. Para `self`: inteiros e sem `people`. */
   median: v.optional(v.union(memberMedianValidator, v.null())),
   /** A conta não coube na leitura: mostre "não calculado", não "poucas pessoas". */
   medianTruncated: v.optional(v.boolean()),
@@ -331,6 +335,8 @@ async function enterTeam(
   return { me, access };
 }
 
+const minPeopleForMedian = (access: TeamReportAccess) => (access === "team" ? MIN_PEOPLE_FOR_MEDIAN : MIN_PEOPLE_FOR_SELF_MEDIAN);
+
 /** O alvo da ficha: a permissão vem antes da leitura, e a conta do alvo é conferida. Quem saiu da equipe tem ficha. */
 async function loadTarget(
   ctx: QueryCtx,
@@ -391,8 +397,10 @@ export const getMemberSnapshot = query({
     const row = buildMemberRow(classifyTeam(input), member._id, input.members);
     // Só o valor do meio sai daqui: nenhum dado de colega, então a carteira não a recorta.
     const people = input.members.filter((m) => m.type === "human" && !isMembershipRevoked(m)).length;
-    const accountInput = people < MIN_PEOPLE_FOR_MEDIAN ? undefined : await loadMedianInput(ctx, args, loaded);
-    const median = accountInput ? buildTeamSnapshot(accountInput).median : null;
+    const minPeople = minPeopleForMedian(viewer.access);
+    const accountInput = people < minPeople ? undefined : await loadMedianInput(ctx, args, loaded);
+    const teamMedian = accountInput ? buildTeamSnapshot(accountInput).median : null;
+    const median = teamMedian && teamMedian.people >= minPeople ? teamMedian : null;
     return {
       access: viewer.access,
       now: args.now,
@@ -631,21 +639,22 @@ export const getMemberPeriod = query({
 
 /**
  * A mediana da equipe, para a pessoa se comparar. Só o valor do meio: nunca lista, posição, nome nem quantas pessoas
- * são. Não lê nenhum lead (só o registro de atribuição e o rollup). Com 3 pessoas o valor do meio É o de alguém: por
- * isso a janela mínima de `MIN_COMPARISON_DAYS` dias (abaixo dela, `enough: false` sem ler) e os números arredondados.
+ * são. Não lê nenhum lead (só o registro de atribuição e o rollup). O valor do meio pode ser o de alguém: por
+ * isso, para `self`, o mínimo de `MIN_PEOPLE_FOR_SELF_MEDIAN` pessoas; e, para todos, a janela mínima de
+ * `MIN_COMPARISON_DAYS` dias (abaixo dela, `enough: false` sem ler) e os números arredondados.
  */
 export const getMyComparison = query({
   args: PERIOD_ARGS,
   returns: myComparisonReturns,
   handler: async (ctx, args) => {
-    const { me } = await enterTeam(ctx, args);
+    const { me, access } = await enterTeam(ctx, args);
     if (me.type !== "human") throw new ConvexError(TEAM_FORBIDDEN);
     const { organizationId } = args;
     const { range } = await enterPeriod(ctx, args);
     if (range.days < MIN_COMPARISON_DAYS) return { enough: false, median: null, truncated: false };
     const people = await loadPeriodPeople(ctx, organizationId);
     const { input, truncated } = await loadPeriodRows(ctx, { organizationId, range, people });
-    const median = periodMedian(buildPeriodRows(classifyPeriod(input)));
+    const median = periodMedian(buildPeriodRows(classifyPeriod(input)), minPeopleForMedian(access));
     return {
       enough: median !== null,
       median: median && toMedian(coarseMedian(median)),

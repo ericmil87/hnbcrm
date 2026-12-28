@@ -14,8 +14,10 @@
  * fechados de lá até hoje, os que podem estar esperando (por id, uma faixa cada) e os arquivados desde o início. O
  * período anterior vem por último e nunca muda o atual.
  *
- * O recebido que não aparece em nenhuma leitura está aberto e não arquivado (o registro só abre linha para lead aberto,
- * então o fechamento é posterior ao início do período). Evita ler cada recebido por id. Na ficha de quem recebeu até
+ * O recebido que não aparece em nenhuma leitura está aberto e não arquivado. A garantia é de quem grava: a porta
+ * (`lib/leadAssign.ts`) e o backfill (`opsTeamBackfill.ts`) não criam linha para lead já fechado ou arquivado, então o
+ * fechamento ou arquivamento vem depois da atribuição, e portanto do início do período. Linha gravada antes de essa regra
+ * valer para o arquivado (12/2026, só com a env ligada) contaria como em andamento. Evita ler cada recebido por id. Na ficha de quem recebeu até
  * `MEMBER_LEADS_BY_ID` leads faz-se o contrário, por id, e a coorte e a espera não sofrem corte de lead.
  */
 import type { Doc, Id } from "../_generated/dataModel";
