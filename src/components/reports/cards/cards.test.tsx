@@ -5,7 +5,7 @@ import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { CardGrid } from "@/components/cards/CardGrid";
 import type { CardFilters, CardProps } from "@/components/cards/registry";
 import { renderWithRouter } from "@/test/render";
-import { CLINIC, HOTEL, REAL_ESTATE, TODAY, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
+import { CLINIC, HOTEL, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
@@ -667,4 +667,74 @@ it("campo que deixou de ser de seleção explica, sem tentar de novo", async () 
   });
   expect(await cardText()).toContain("Este campo não pode mais ser usado para dividir.");
   expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+});
+
+describe("moeda que a leitura não garante", () => {
+  // Só a leitura que confere a moeda bate no teto; a Central veio inteira.
+  const salesCut: Options = {
+    over: {
+      "reports:getLeadSplit": (args) => {
+        const data = answers(HOTEL)("reports:getLeadSplit", args) as object;
+        return args.metric === "sales_value" ? { ...data, truncated: true } : data;
+      },
+    },
+  };
+  const CUT = "não dá para somar com segurança";
+
+  it.each(["sales_value", "avg_sale_value", "daily_sales_value"] as const)("%s com unidade: leitura cortada não mostra o valor", async (id) => {
+    show(id, HOTEL, { ...salesCut, filters: unit });
+    const text = await cardText();
+    expect(text).toContain(CUT);
+    expect(text).not.toContain("R$");
+  });
+
+  it.each(["unit_performance", "source_performance", "ad_return"] as const)("%s: idem", async (id) => {
+    show(id, HOTEL, salesCut);
+    const text = await cardText();
+    expect(text).toContain(CUT);
+    expect(text).not.toContain("R$");
+  });
+
+  it("vendas por unidade ficam só na quantidade", async () => {
+    show("unit_sales", HOTEL, salesCut);
+    expect(await cardText()).toContain("Pousada da Praia");
+    expect(screen.queryByRole("radio", { name: "Valor" })).not.toBeInTheDocument();
+  });
+
+  it("anúncios ficam só no gasto, sem dizer que houve outra moeda", async () => {
+    show("ad_spend", HOTEL, salesCut);
+    const text = await cardText();
+    expect(text).toContain("R$ 12,3 mil no período");
+    expect(text).toContain("vendas demais neste período para conferir a moeda");
+    expect(text).not.toContain("71,2");
+  });
+
+  it("contar vendas não depende da moeda", async () => {
+    show("sales", HOTEL, { ...salesCut, filters: unit });
+    const text = await cardText();
+    expect(text).toContain("52");
+    expect(text).not.toContain(CUT);
+  });
+
+  // Vendas em reais e uma planilha de vendas em dólar: a divisão só vê os reais, a Central soma tudo.
+  it.each([
+    ["sales_value", unit],
+    ["avg_sale_value", unit],
+    ["daily_sales_value", unit],
+    ["unit_sales", {}],
+    ["unit_performance", {}],
+    ["source_performance", {}],
+    ["ad_spend", {}],
+    ["ad_return", {}],
+  ] as Array<[WidgetId, CardFilters]>)("%s: o \"i\" avisa que venda importada em outra moeda entra sem conversão", async (id, filters) => {
+    show(id, HOTEL, { filters });
+    const definition = await definitionText();
+    expect(definition).toContain("o que veio de planilha e o que foi arquivado");
+    expect(definition).toContain("Se houver venda importada em outra moeda, ela entra na soma sem conversão.");
+  });
+
+  it("o valor que vem da divisão, separado por moeda, não leva esse aviso", async () => {
+    show("sales_value", HOTEL);
+    expect(await definitionText()).not.toContain("sem conversão");
+  });
 });

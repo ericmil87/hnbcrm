@@ -22049,6 +22049,14 @@ msgstr "You have an overdue invoice. Pay using the invoice link so your account 
 msgid "Há urgência ou prazo definido?"
 msgstr "Is there urgency or a set deadline?"
 
+#: src/components/reports/cards/SourceCards.tsx
+msgid "Há vendas demais neste período para conferir a moeda: aqui aparece só o gasto."
+msgstr "There are too many sales in this period to check the currency: only the spend is shown here."
+
+#: src/components/reports/cards/parts.tsx
+msgid "Há vendas demais neste período para conferir se todas são na mesma moeda: não dá para somar com segurança. Escolha um período menor."
+msgstr "There are too many sales in this period to check that they are all in the same currency, so they cannot be added up safely. Choose a shorter period."
+
 #: src/lib/apiRegistry.ts
 #: src/pages/DevelopersPage.tsx
 msgid "Handoffs"
@@ -33425,6 +33433,10 @@ msgstr "Using the service requires creating an account. You are responsible for 
 msgid "O usuário deve preencher este campo"
 msgstr "The user must fill in this field"
 
+#: src/components/reports/cards/sourceCopy.ts
+msgid "O valor das vendas inclui o que veio de planilha e o que foi arquivado."
+msgstr "The sales value includes what came from a spreadsheet and what was archived."
+
 #: src/components/reports/cards/SourceCards.tsx
 msgid "O valor é do que fechou nestas datas, mesmo de quem entrou antes"
 msgstr "The value is from what closed on these dates, even if they came in earlier"
@@ -40676,6 +40688,10 @@ msgstr "If it's the conversations one, overage is on."
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 msgid "Se houver poucos horários encostados, completa com os melhores até este número."
 msgstr "If there are few back-to-back times, it fills in with the best ones up to this number."
+
+#: src/components/reports/cards/sourceCopy.ts
+msgid "Se houver venda importada em outra moeda, ela entra na soma sem conversão."
+msgstr "If there is an imported sale in another currency, it is added to the total without conversion."
 
 #: src/components/settings/ThisDevicePanel.tsx
 #: src/components/settings/ThisDevicePanel.tsx

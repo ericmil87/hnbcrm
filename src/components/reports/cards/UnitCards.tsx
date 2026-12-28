@@ -12,6 +12,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import type { CsvCell } from "@/lib/csv";
 import { EMPTY, formatCount, formatMoney, formatMoneyShort } from "@/lib/format";
 import { useAccount, useCentralMoney, useCentralPair, type CentralData } from "./data";
+import { centralDefinition } from "./sourceCopy";
 import { cutText, ReportCard, ReportTable, tableSheet, type ReportTableProps } from "./parts";
 
 type UnitRow = CentralData["byUnit"][number] & { onboarding: boolean };
@@ -36,7 +37,7 @@ export function UnitSalesCard(props: CardProps) {
   const [metric, setMetric] = useState<"count" | "value">("count");
   const { current, rows, money, block, reads } = useUnitRows(props);
   const deals = capitalizeLabel(props.labels.deal.many);
-  const byValue = metric === "value" && !money.mixed;
+  const byValue = metric === "value" && !money.unsafe;
   const valueOf = (r: UnitRow) => (byValue ? r.revenue : r.converted);
   const sorted = [...rows].sort((a, b) => valueOf(b) - valueOf(a));
   // Unidade em implantação sem movimento não ocupa linha: vira uma frase.
@@ -55,6 +56,7 @@ export function UnitSalesCard(props: CardProps) {
   return (
     <ReportCard
       card={props}
+      definition={centralDefinition(props.widgetId, props.labels)}
       reads={reads}
       block={block}
       empty={rows.length === 0}
@@ -62,11 +64,11 @@ export function UnitSalesCard(props: CardProps) {
       truncated={current?.truncated}
       truncatedText={cutText.central()}
       rows={[
-        [t`Unidade`, deals, ...(money.mixed ? [] : [t`Valor`])],
-        ...sorted.map((r): CsvCell[] => [r.name, r.converted, ...(money.mixed ? [] : [r.revenue])]),
+        [t`Unidade`, deals, ...(money.unsafe ? [] : [t`Valor`])],
+        ...sorted.map((r): CsvCell[] => [r.name, r.converted, ...(money.unsafe ? [] : [r.revenue])]),
       ]}
     >
-      {!money.mixed && (
+      {!money.unsafe && (
         <div className="mb-3 print:hidden">
           <SegmentedControl
             size="sm"
@@ -137,8 +139,9 @@ export function UnitPerformanceCard(props: CardProps) {
   return (
     <ReportCard
       card={props}
+      definition={centralDefinition(props.widgetId, props.labels)}
       reads={reads}
-      block={block ?? (money.mixed ? "currency" : undefined)}
+      block={block ?? money.unsafe}
       empty={rows.length === 0}
       emptyText={noUnits()}
       truncated={current?.truncated}

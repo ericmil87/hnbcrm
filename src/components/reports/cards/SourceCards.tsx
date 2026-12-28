@@ -169,7 +169,7 @@ function CampaignTable({ basis, central, ...props }: CardProps & { basis: Basis;
       notes={[centralNote()]}
       subtitle={t`Quem entrou e o que fechou nestas datas: podem ser pessoas diferentes`}
       reads={[...basis.reads, ...money.reads]}
-      block={money.mixed ? "currency" : undefined}
+      block={money.unsafe}
       empty={rows.length === 0}
       truncated={central.truncated}
       truncatedText={cutText.central()}
@@ -264,7 +264,11 @@ export function AdSpendCard(props: CardProps) {
   const { account, current, currency, reads, block } = useAds(props, false);
   const money = useCentralMoney(props, account);
   // Só na mesma moeda o gasto e a venda cabem na mesma escala.
-  const withRevenue = !money.mixed && money.currency === currency;
+  const withRevenue = !money.unsafe && money.currency === currency;
+  const onlySpend =
+    money.unsafe === "currency_cut"
+      ? t`Há vendas demais neste período para conferir a moeda: aqui aparece só o gasto.`
+      : t`Houve vendas em outra moeda: aqui aparece só o gasto.`;
   const spend = current?.totals.spend ?? 0;
   const campaigns = (current?.bySource ?? []).filter((r) => r.spend > 0).sort((a, b) => b.spend - a.spend);
   const items = campaigns.slice(0, VISIBLE_CAMPAIGNS).map((r) => ({
@@ -280,7 +284,8 @@ export function AdSpendCard(props: CardProps) {
     <ReportCard
       card={props}
       subtitle={withRevenue ? t`${spendText} no período, e o que cada campanha trouxe` : t`${spendText} no período`}
-      notes={withRevenue ? undefined : [t`Houve vendas em outra moeda: aqui aparece só o gasto.`]}
+      notes={withRevenue ? undefined : [onlySpend]}
+      definition={withRevenue ? centralDefinition(props.widgetId, props.labels) : undefined}
       reads={[...reads, ...money.reads]}
       block={block}
       empty={spend === 0}
@@ -346,7 +351,7 @@ export function AdReturnCard(props: CardProps) {
   const { account, current, previous, point, truncated, previousCut, currency, reads, block } = useAds(props, true);
   const money = useCentralMoney(props, account, { compare: true });
   // Venda em outra moeda não se divide pelo gasto, que está na da conta.
-  const noReturn = money.mixed ? "currency" : money.currency !== currency ? "other_currency" : undefined;
+  const noReturn = money.unsafe ?? (money.currency !== currency ? "other_currency" : undefined);
   const roas = current?.totals.roas ?? null;
   const before = previous?.totals.roas ?? null;
   const one = formatMoney(1, currency, { fractionDigits: 0 });
@@ -354,6 +359,7 @@ export function AdReturnCard(props: CardProps) {
     <NumberCard
       card={props}
       account={account}
+      definition={centralDefinition(props.widgetId, props.labels)}
       measure={{ reads: [...reads, ...money.reads], block: block ?? noReturn, truncated, previousCut }}
       value={roas === null ? EMPTY : formatMoney(roas, currency)}
       comparison={
