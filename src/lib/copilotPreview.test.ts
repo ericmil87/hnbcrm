@@ -1,5 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { estimateVisualLines, previewKindOf, splitMessagePreview } from "./copilotPreview";
+import { COPILOT_WRITE_TOOLS } from "../../convex/lib/agentTools";
+import { isConfigCopilotWriteTool } from "../../convex/lib/copilotConfigTools";
+import { MESSAGE_CARD_TOOLS } from "../../convex/lib/pendingPreview";
+import {
+  CONFIG_TOOLS,
+  MESSAGE_TOOLS,
+  estimateVisualLines,
+  previewKindOf,
+  splitMessagePreview,
+} from "./copilotPreview";
 
 describe("previewKindOf", () => {
   it.each([
@@ -14,7 +23,7 @@ describe("previewKindOf", () => {
     expect(previewKindOf(tool)).toBe("config");
   });
 
-  it.each(["sendCustomerReply", "sendGroupMessage", "instructAttendant"])("%s é mensagem", (tool) => {
+  it.each(["sendCustomerReply", "sendGroupMessage", "instructAttendant", "regenerateAiReply"])("%s é mensagem", (tool) => {
     expect(previewKindOf(tool)).toBe("message");
   });
 
@@ -24,6 +33,17 @@ describe("previewKindOf", () => {
       expect(previewKindOf(tool)).toBe("plain");
     }
   );
+});
+
+describe("listas iguais às do backend", () => {
+  it("mensagem: MESSAGE_CARD_TOOLS", () => {
+    expect([...MESSAGE_TOOLS].sort()).toEqual([...MESSAGE_CARD_TOOLS].sort());
+  });
+
+  it("configuração: as ferramentas de escrita de copilotConfigTools", () => {
+    const backend = COPILOT_WRITE_TOOLS.map((tool) => tool.name).filter(isConfigCopilotWriteTool);
+    expect([...CONFIG_TOOLS].sort()).toEqual(backend.sort());
+  });
 });
 
 describe("splitMessagePreview", () => {

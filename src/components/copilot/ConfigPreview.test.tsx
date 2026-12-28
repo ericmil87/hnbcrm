@@ -18,6 +18,35 @@ describe("ConfigPreview: cartão de configuração", () => {
     expect(screen.getByText("+ novo")).toHaveClass("text-semantic-success");
   });
 
+  it("troca total: contexto e contagem apagados, recuo preservado", () => {
+    const preview = [
+      'Atendente "Sofia": o que a IA sabe (conhecimento)',
+      "Troca o texto inteiro.",
+      "  Cancelamento:",
+      "- multa de 10%",
+      "(1 linha igual)",
+      "(12 linhas iguais)",
+      "  em 7 dias",
+      "+ multa de 20%",
+      "(também mudam espaços ou linhas em branco)",
+    ].join("\n");
+    const { container } = render(<ConfigPreview tool={CONFIG} preview={preview} />);
+    const rows = Array.from(container.querySelectorAll("[data-kind]"));
+    expect(rows.map((row) => [row.textContent, row.getAttribute("data-kind")])).toEqual([
+      ['Atendente "Sofia": o que a IA sabe (conhecimento)', "plain"],
+      ["Troca o texto inteiro.", "plain"],
+      ["  Cancelamento:", "context"],
+      ["- multa de 10%", "remove"],
+      ["(1 linha igual)", "context"],
+      ["(12 linhas iguais)", "context"],
+      ["  em 7 dias", "context"],
+      ["+ multa de 20%", "add"],
+      ["(também mudam espaços ou linhas em branco)", "plain"],
+    ]);
+    expect(rows[2]).toHaveClass("text-text-muted");
+    expect(rows[2].closest(".whitespace-pre-wrap")).not.toBeNull();
+  });
+
   it("texto comum fica secundário e preserva quebras", () => {
     const { container } = render(<ConfigPreview tool={CONFIG} preview={"Alterar persona\n\nfim"} />);
     expect(screen.getByText("Alterar persona")).toHaveClass("text-text-secondary");
@@ -89,6 +118,36 @@ describe("ConfigPreview: recolher", () => {
     const toggle = screen.getByRole("button", { name: /Ver tudo/ });
     const region = document.getElementById(toggle.getAttribute("aria-controls")!)!;
     expect(region.textContent).toBe(body);
+  });
+
+  it("a região recolhível tem nome acessível", () => {
+    render(<ConfigPreview tool={CONFIG} preview={lines(40)} />);
+    const region = screen.getByRole("region", { name: "Texto da confirmação" });
+    expect(screen.getByRole("button")).toHaveAttribute("aria-controls", region.id);
+  });
+
+  it("Ver menos volta o texto ao topo e mantém cartão e botão na tela", () => {
+    const scrolled: Element[] = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element, options) {
+      expect(options).toEqual({ block: "nearest" });
+      scrolled.push(this);
+    };
+    render(
+      <div data-copilot-card="">
+        <ConfigPreview tool={CONFIG} preview={lines(40)} />
+      </div>
+    );
+    const toggle = screen.getByRole("button");
+    const region = screen.getByRole("region");
+    fireEvent.click(toggle);
+    region.scrollTop = 200;
+    expect(scrolled).toEqual([]);
+
+    fireEvent.click(toggle);
+    expect(region.scrollTop).toBe(0);
+    expect(scrolled).toEqual([region.closest("[data-copilot-card]"), toggle]);
+    Element.prototype.scrollIntoView = original;
   });
 
   it("no navegador vale a altura medida: sem sobra, sem botão", () => {
