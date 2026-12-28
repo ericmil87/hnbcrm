@@ -2114,6 +2114,7 @@ msgid "{ok} contatos tirados do CRM. {failed} não deu certo."
 msgstr "{ok} contatos tirados do CRM. {failed} não deu certo."
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "{old} cliente espera resposta há mais de 2 dias"
 msgstr "{old} cliente espera resposta há mais de 2 dias"
 
@@ -2123,6 +2124,7 @@ msgid "{old} cliente espera sua resposta há mais de 2 dias"
 msgstr "{old} cliente espera sua resposta há mais de 2 dias"
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "{old} clientes esperam resposta há mais de 2 dias"
 msgstr "{old} clientes esperam resposta há mais de 2 dias"
 
@@ -2982,6 +2984,14 @@ msgstr "{visibleCountText} submissões exibidas"
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 msgid "{visionLatency} · {visionTokens} tokens de imagem · acurácia {visionAccuracy} · {visionProviders}"
 msgstr "{visionLatency} · {visionTokens} tokens de imagem · acurácia {visionAccuracy} · {visionProviders}"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "{waiting} cliente espera resposta"
+msgstr "{waiting} cliente espera resposta"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "{waiting} clientes esperam resposta"
+msgstr "{waiting} clientes esperam resposta"
 
 #: src/components/cards/TeamNowCard.tsx
 msgid "{waiting} esperando"
@@ -25677,11 +25687,13 @@ msgstr "Mais {hidden} campanhas na planilha."
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
 #: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "Mais {old} espera há mais de 2 dias"
 msgstr "Mais {old} espera há mais de 2 dias"
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
 #: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "Mais {old} esperam há mais de 2 dias"
 msgstr "Mais {old} esperam há mais de 2 dias"
 
@@ -30063,6 +30075,10 @@ msgstr "Não. São {dias} dias grátis, sem cartão. Se você não assinar, nada
 #: src/components/catalog/KnowledgePriceWarning.tsx
 msgid "Nas instruções do atendente"
 msgstr "Nas instruções do atendente"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "Nas últimas 48 h, a espera mais longa começou {longest}."
+msgstr "Nas últimas 48 h, a espera mais longa começou {longest}."
 
 #: src/components/dashboard/v2/cards/NeedsYouCard.tsx
 msgid "nas últimas 48 h, a espera mais longa é de {wait}"

@@ -6,11 +6,13 @@ import { ChevronRight, Download, Printer, ShieldCheck, Users } from "lucide-reac
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { CardFrame } from "@/components/cards/CardFrame";
+import { longestIsOverall, nobodyWaits, waitingUncut } from "@/components/dashboard/v2/data";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { WaitRuler } from "@/components/ui/charts";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
+import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, formatDateTime } from "@/lib/format";
 import { memberRoleLabel } from "@/lib/teamMembers";
 import {
@@ -171,15 +173,12 @@ function SummaryLink({ to, state, children }: { to: string; state: ListLinkState
 
 /** Montada por regra (sem IA): trecho com zero some, e cada número é um link para a lista dele. */
 function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapshot; median: TeamMedian | null; labels: ResolvedLabels }) {
-  const { member, now, waitingMeasured } = snapshot;
+  const { member, now } = snapshot;
   const state = listLinkState(snapshot);
   const openHref = memberListPath(member.key, { bucket: "open", now });
-  const waitingHref = memberListPath(member.key, { bucket: "waiting", now });
   const open = formatCount(member.open);
   const contacts = labelForCount(labels.contact, member.open);
   const contact = labels.contact.one;
-  const waiting = formatCount(member.waiting.count);
-  const longest = member.waiting.longestSince === null ? "" : elapsedText(member.waiting.longestSince, now);
   return (
     <p className="max-w-3xl text-lg leading-relaxed text-text-primary md:text-xl md:leading-relaxed">
       {member.open === 0 ? (
@@ -193,15 +192,68 @@ function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapsho
       ) : (
         <LoadSentence snapshot={snapshot} median={median} open={open} contacts={contacts} href={openHref} />
       )}{" "}
-      {waitingMeasured &&
-        (member.waiting.count === 0 ? (
-          <Trans>Ninguém está esperando resposta.</Trans>
-        ) : member.waiting.count === 1 ? (
-          <Trans><SummaryLink to={waitingHref} state={state}>{waiting} cliente espera resposta</SummaryLink>, {longest}.</Trans>
-        ) : (
-          <Trans><SummaryLink to={waitingHref} state={state}>{waiting} clientes esperam resposta</SummaryLink>; a espera mais longa começou {longest}.</Trans>
-        ))}
+      {snapshot.waitingMeasured && <WaitingSentence snapshot={snapshot} />}
     </p>
+  );
+}
+
+/**
+ * Quem espera. `waiting` só conta as últimas 48 h: as mais antigas entram à parte, e "ninguém" ou "a mais longa" só se
+ * afirma com as duas filas lidas por inteiro (as mesmas regras do resumo do Painel).
+ */
+function WaitingSentence({ snapshot }: { snapshot: MemberSnapshot }) {
+  const { member, now, truncated } = snapshot;
+  const { count, olderThanWindow, longestSince } = member.waiting;
+  const state = listLinkState(snapshot);
+  const waitingHref = memberListPath(member.key, { bucket: "waiting", now });
+  const oldHref = memberListPath(member.key, { bucket: "waiting_old", now });
+  const uncut = waitingUncut(truncated);
+  const waiting = formatCappedCount(count, truncated.waiting);
+  const old = formatCappedCount(olderThanWindow, truncated.waitingOld);
+  const longest = longestSince === null || !uncut ? null : elapsedText(longestSince, now);
+
+  if (nobodyWaits(member.waiting)) return uncut ? <Trans>Ninguém está esperando resposta.</Trans> : null;
+  if (count === 0) {
+    return (
+      <>
+        <SummaryLink to={oldHref} state={state}>
+          {olderThanWindow === 1 ? <Trans>{old} cliente espera resposta há mais de 2 dias</Trans> : <Trans>{old} clientes esperam resposta há mais de 2 dias</Trans>}
+        </SummaryLink>
+        .
+      </>
+    );
+  }
+  const overall = longestIsOverall(member.waiting, truncated);
+  return (
+    <>
+      {count === 1 && longest !== null ? (
+        <Trans><SummaryLink to={waitingHref} state={state}>{waiting} cliente espera resposta</SummaryLink>, {longest}.</Trans>
+      ) : longest !== null && overall ? (
+        <Trans><SummaryLink to={waitingHref} state={state}>{waiting} clientes esperam resposta</SummaryLink>; a espera mais longa começou {longest}.</Trans>
+      ) : (
+        <>
+          <SummaryLink to={waitingHref} state={state}>
+            {count === 1 ? <Trans>{waiting} cliente espera resposta</Trans> : <Trans>{waiting} clientes esperam resposta</Trans>}
+          </SummaryLink>
+          .
+        </>
+      )}
+      {olderThanWindow > 0 && (
+        <>
+          {" "}
+          <SummaryLink to={oldHref} state={state}>
+            {olderThanWindow === 1 ? <Trans>Mais {old} espera há mais de 2 dias</Trans> : <Trans>Mais {old} esperam há mais de 2 dias</Trans>}
+          </SummaryLink>
+          .
+        </>
+      )}
+      {count > 1 && longest !== null && !overall && (
+        <>
+          {" "}
+          <Trans>Nas últimas 48 h, a espera mais longa começou {longest}.</Trans>
+        </>
+      )}
+    </>
   );
 }
 
@@ -371,9 +423,13 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
           <Trans>Tempo de espera: não medido nesta conta.</Trans>
         </p>
       ) : count === 0 ? (
-        <p className="py-2 text-sm text-text-secondary">
-          <Trans>Ninguém esperando resposta.</Trans>
-        </p>
+        // As de mais de 48 h têm a própria linha, logo abaixo.
+        nobodyWaits(member.waiting) &&
+        waitingUncut(snapshot.truncated) && (
+          <p className="py-2 text-sm text-text-secondary">
+            <Trans>Ninguém esperando resposta.</Trans>
+          </p>
+        )
       ) : (
         <>
           <Link to={memberListPath(member.key, { bucket: "waiting", now })} state={state} className={cn("block min-h-11 px-2 hover:bg-surface-overlay", FOCUS)}>

@@ -172,6 +172,21 @@ describe("Equipe agora", () => {
     expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
   });
 
+  it("no celular, ninguém esperando só sem espera antiga e com a leitura inteira", () => {
+    const old = person("Ana Lima", { open: 4, olderThanWindow: 7 });
+    const { unmount } = show(teamSnapshot([old, caio]), { layout: "list" });
+    const line = (name: string) => screen.getByText(name).closest("li")!;
+    expect(line("Ana Lima")).not.toHaveTextContent("Ninguém esperando");
+    expect(line("Ana Lima")).toHaveTextContent("7 esperando há mais de 48 h");
+    expect(line("Caio Reis")).toHaveTextContent("Ninguém esperando resposta");
+    unmount();
+    for (const cut of ["waiting", "waitingOld"]) {
+      const view = show(teamSnapshot([old, caio], { truncated: { ...NOTHING_CUT, [cut]: true } }), { layout: "list" });
+      expect(screen.queryByText("Ninguém esperando resposta")).not.toBeInTheDocument();
+      view.unmount();
+    }
+  });
+
   it("no celular cada linha tem dois alvos: a ficha e quem está esperando", () => {
     show(teamSnapshot([bia, ana, caio]), { layout: "list" });
     const [first, , last] = screen.getAllByRole("listitem").filter((li) => /Lima|Souza|Reis/.test(li.textContent ?? ""));

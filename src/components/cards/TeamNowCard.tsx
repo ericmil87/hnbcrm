@@ -6,6 +6,7 @@ import { ChevronRight, History, Smartphone, Sparkles, UserX, type LucideIcon } f
 import { api } from "../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import type { CardSize } from "../../../convex/lib/widgetCatalog";
+import { nobodyWaits, waitingUncut } from "@/components/dashboard/v2/data";
 import { bucketTitle, openValueText, overdueText, rowHint, rowName } from "@/components/teamReport/copy";
 import { SnapshotNotes, truncationNotes } from "@/components/teamReport/SnapshotNotes";
 import { WaitedText } from "@/components/teamReport/WaitedText";
@@ -352,9 +353,13 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
       ) : row.waiting.count > 0 ? (
         <RulerLink row={row} name={name} snapshot={snapshot} />
       ) : (
-        <p className="py-1 text-xs text-text-muted">
-          <Trans>Ninguém esperando resposta</Trans>
-        </p>
+        // As de mais de 48 h aparecem nos números abaixo; com a leitura cortada, zero não é "ninguém".
+        nobodyWaits(row.waiting) &&
+        waitingUncut(snapshot.truncated) && (
+          <p className="py-1 text-xs text-text-muted">
+            <Trans>Ninguém esperando resposta</Trans>
+          </p>
+        )
       )}
       {row.open > 0 && (
         <div className="py-1">
