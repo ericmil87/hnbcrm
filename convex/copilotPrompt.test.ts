@@ -43,6 +43,14 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
   });
 
+  test("mover muitos leads é um cartão só, na parte estável", () => {
+    const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
+    const rule = "Para mover mais de cinco leads, use UM cartão só (moveLeadsBatch) com todos eles; nunca vá um por um até o limite.";
+    expect(prompt).toContain(rule);
+    expect(prompt.indexOf(rule)).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+    expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
+  });
+
   test("carimba data e hora no fuso da org, no fim do prompt", () => {
     const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
     expect(prompt).toContain(

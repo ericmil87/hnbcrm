@@ -24,7 +24,7 @@ describe("previewKindOf", () => {
     expect(previewKindOf(tool)).toBe("config");
   });
 
-  it.each(["sendCustomerReply", "sendGroupMessage", "activateGroupPost", "instructAttendant", "regenerateAiReply"])("%s é mensagem", (tool) => {
+  it.each(["sendCustomerReply", "sendGroupMessage", "activateGroupPost", "instructAttendant", "regenerateAiReply", "moveLeadsBatch"])("%s é mensagem", (tool) => {
     expect(previewKindOf(tool)).toBe("message");
   });
 

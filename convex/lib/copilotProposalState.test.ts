@@ -98,6 +98,7 @@ describe("'aplicada' não promete o que a confirmação não garante", () => {
     instructAttendant: "a instrução foi passada ao Atendente; a resposta dele não é conferida aqui",
     regenerateAiReply: "o pedido foi feito ao Atendente; o rascunho novo não é conferido aqui",
     activateGroupPost: "a publicação ficou ativa e programada; isso não quer dizer que já saiu no grupo",
+    moveLeadsBatch: "leads que mudaram depois do cartão ficaram de fora; quantos foram movidos não é conferido aqui",
     rescheduleAppointment: notice,
     cancelAppointment: notice,
     approveAppointment: notice,
@@ -136,7 +137,7 @@ describe("toChatHistory: data das mensagens", () => {
 
 describe("rótulos", () => {
   const isTwoPhase = (name: string) =>
-    ["deleteLead", "cancelCampaign"].includes(name) ||
+    ["deleteLead", "cancelCampaign", "moveLeadsBatch"].includes(name) ||
     [isConfigPendingTool, isAttendantPendingTool, isGroupPendingTool, isSchedPendingTool].some((is) => is(name));
 
   test("toda ferramenta que gera proposta tem rótulo, e só elas", () => {
