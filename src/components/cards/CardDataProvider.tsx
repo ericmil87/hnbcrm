@@ -34,7 +34,8 @@ interface CardDataContextValue extends CardData {
   /** Muda quando há leitura a refazer. */
   epoch: number;
   read: (key: string, load: (client: CardQueryClient) => Promise<unknown>) => Promise<unknown>;
-  invalidate: (key: string) => void;
+  /** `quiet`: releitura de fundo, sem girar o botão Atualizar. */
+  invalidate: (key: string, quiet?: boolean) => void;
 }
 
 const CardDataContext = createContext<CardDataContextValue | null>(null);
@@ -56,13 +57,15 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
   const readSince = useRef<number | null>(null);
   if (readSince.current === null) readSince.current = Date.now();
   const awaitingStamp = useRef(true);
+  const quietKeys = useRef(new Set<string>());
 
   const read = useCallback(
     (key: string, load: (client: CardQueryClient) => Promise<unknown>) => {
       const cached = cache.current.get(key);
       if (cached) return cached;
       if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
-      setPending((n) => n + 1);
+      const quiet = quietKeys.current.delete(key);
+      if (!quiet) setPending((n) => n + 1);
       const request = load(reader)
         .then((data) => {
           if (awaitingStamp.current) {
@@ -71,15 +74,18 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
           }
           return data;
         })
-        .finally(() => setPending((n) => n - 1));
+        .finally(() => {
+          if (!quiet) setPending((n) => n - 1);
+        });
       cache.current.set(key, request);
       return request;
     },
     [reader]
   );
 
-  const invalidate = useCallback((key: string) => {
+  const invalidate = useCallback((key: string, quiet = false) => {
     cache.current.delete(key);
+    if (quiet) quietKeys.current.add(key);
     setEpoch((e) => e + 1);
   }, []);
 
@@ -128,10 +134,15 @@ export interface CardQueryResult<T> {
   retry: () => void;
 }
 
-/** Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir. */
+/**
+ * Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir.
+ * `everyMs` relê de tempos em tempos com a aba do navegador visível: só para leitura pequena (o dia
+ * de hoje), num cartão só; a foto da equipe nunca é lida por intervalo.
+ */
 export function useCardQuery<Query extends FunctionReference<"query">>(
   query: Query,
-  args: FunctionArgs<Query> | "skip"
+  args: FunctionArgs<Query> | "skip",
+  { everyMs }: { everyMs?: number } = {}
 ): CardQueryResult<FunctionReturnType<Query>> {
   const { read, invalidate, epoch } = useCardDataContext();
   const key = args === "skip" ? null : queryKey(query, args);
@@ -161,6 +172,22 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
       active = false;
     };
   }, [key, identity, epoch, read]);
+
+  useEffect(() => {
+    if (!everyMs || key === null) return;
+    let last = Date.now();
+    const reread = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < everyMs - 1000) return;
+      last = Date.now();
+      invalidate(key, true);
+    };
+    const timer = setInterval(reread, everyMs);
+    document.addEventListener("visibilitychange", reread);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reread);
+    };
+  }, [everyMs, key, invalidate]);
 
   const retry = useCallback(() => {
     if (key === null) return;

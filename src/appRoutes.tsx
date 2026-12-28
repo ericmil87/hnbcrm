@@ -102,7 +102,7 @@ export const ROUTES: RouteObject[] = [
         children: [
           { index: true, element: <Navigate to="painel" replace /> },
           { path: "abrir", ...appPage(() => import("./components/layout/OpenLinkPage").then(m => ({ default: m.OpenLinkPage }))) },
-          { path: "painel", ...appPage(() => import("./components/DashboardOverview").then(m => ({ default: m.DashboardOverview }))) },
+          { path: "painel", ...appPage(() => import("./components/dashboard/DashboardPage").then(m => ({ default: m.DashboardPage }))) },
           { path: "pipeline", ...appPage(() => import("./components/KanbanBoard").then(m => ({ default: m.KanbanBoard }))) },
           { path: "contatos", ...appPage(() => import("./components/ContactsPage").then(m => ({ default: m.ContactsPage }))) },
           // PR6: importar contatos do celular (.vcf) — recurso avançado, fora do onboarding.

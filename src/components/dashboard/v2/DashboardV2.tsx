@@ -1,0 +1,112 @@
+import { useEffect, useState } from "react";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { CardDataProvider, useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
+import { CARD_COMPONENTS, getCardComponent } from "@/components/cards/registry";
+import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
+import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { useNow } from "@/hooks/useNow";
+import { usePageTitle } from "@/hooks/usePageTitle";
+import { usePermissions } from "@/hooks/usePermissions";
+import { useSearchParamState } from "@/hooks/useSearchParamState";
+import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodRange, shownItems } from "@/lib/dashboardV2";
+import { orgLabels } from "@/lib/orgLabels";
+import { VOCAB } from "@/lib/vocab";
+import { api } from "../../../../convex/_generated/api";
+import type { Id } from "../../../../convex/_generated/dataModel";
+import { DashboardV2View } from "./DashboardV2View";
+import { useAccount } from "./data";
+import { isStarting } from "./self";
+import { useDashboardLayout } from "./useDashboardLayout";
+
+export interface DashboardV2Props {
+  organizationId: Id<"organizations">;
+  memberId: Id<"teamMembers">;
+  canSeeTeam: boolean;
+}
+
+/** Painel em três camadas. Montado só com `reports.getAccess().enabled` (`DashboardPage`). */
+export function DashboardV2(props: DashboardV2Props) {
+  usePageTitle(VOCAB.dashboard.title);
+  return (
+    <CardDataProvider>
+      <Content {...props} />
+    </CardDataProvider>
+  );
+}
+
+function Content({ organizationId, memberId, canSeeTeam }: DashboardV2Props) {
+  const account = useAccount(organizationId);
+  const layout = useDashboardLayout(organizationId, canSeeTeam);
+  const { member, can } = usePermissions(organizationId);
+  const { now, updatedAt, isRefreshing, refresh } = useCardData();
+  const clock = useNow();
+  const tabs = useMediaQuery("(max-width: 767px)");
+  const layer = useSearchParamState(LAYER_PARAM_KEY, LAYER_PARAM, { preventScrollReset: true });
+  const period = useSearchParamState(PERIOD_PARAM_KEY, PERIOD_PARAM, { preventScrollReset: true });
+
+  // As mesmas leituras dos cartões à vista (o provedor faz uma só). Com a aba "Tendências" aberta nada é
+  // lido aqui: a foto não é dela.
+  const snapshotInView = !tabs || layer.value !== "trends";
+  const team = useCardQuery(api.team.getTeamSnapshot, canSeeTeam && snapshotInView ? { organizationId, now } : "skip");
+  const mine = useCardQuery(api.team.getMemberSnapshot, !canSeeTeam && snapshotInView ? { organizationId, memberId, now } : "skip");
+  const [known, setKnown] = useState<{ people: number | null; starting: boolean }>({ people: null, starting: false });
+  const people = team.data?.activePeople;
+  const starting = mine.data ? isStarting(mine.data) : undefined;
+  useEffect(() => {
+    if (people !== undefined) setKnown((k) => ({ ...k, people }));
+  }, [people]);
+  useEffect(() => {
+    if (starting !== undefined) setKnown((k) => ({ ...k, starting }));
+  }, [starting]);
+
+  if (!account || !layout) return <DashboardSkeleton />;
+
+  // Sem a foto (erro, ou link direto para "Tendências") os cartões de equipe aparecem: só somem com a certeza de 1 pessoa.
+  const waitingPeople = canSeeTeam && snapshotInView && (people ?? known.people) === null && team.status !== "error";
+  const count = people ?? known.people ?? (waitingPeople ? null : Infinity);
+  const items = shownItems(layout, { canSeeTeam, people: count }).filter(
+    (item) => getCardComponent(item.widgetId, CARD_COMPONENTS) !== null && !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
+  );
+  const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
+
+  return (
+    <DashboardV2View
+      organizationId={organizationId}
+      memberId={memberId}
+      canSeeTeam={canSeeTeam}
+      labels={orgLabels(account.org)}
+      timeZone={account.timeZone}
+      firstName={member?.name.split(" ")[0]}
+      clock={clock}
+      updatedAt={updatedAt}
+      isRefreshing={isRefreshing}
+      onRefresh={refresh}
+      items={items}
+      pending={waitingPeople}
+      tabs={tabs}
+      layers={layers}
+      layer={layers.includes(layer.value) || layers.length === 0 ? layer.value : layers[0]}
+      onLayerChange={(next) => layer.set(next)}
+      periodKey={period.value}
+      period={periodRange(period.value, now, account.timeZone)}
+      onPeriodChange={(next) => period.set(next)}
+      top={can("settings", "manage") ? <OnboardingChecklist organizationId={organizationId} /> : null}
+    />
+  );
+}
+
+const LAYER_PARAM_KEY = "camada";
+const PERIOD_PARAM_KEY = "periodo";
+
+export function DashboardSkeleton() {
+  return (
+    <div className="max-w-7xl space-y-4">
+      <Skeleton className="h-7 w-48" />
+      <Skeleton className="h-6 w-full max-w-xl" />
+      <div className="grid gap-4 md:grid-cols-2">
+        <Skeleton variant="card" className="h-56" />
+        <Skeleton variant="card" className="h-56" />
+      </div>
+    </div>
+  );
+}

@@ -1,0 +1,157 @@
+import type { ReactNode } from "react";
+import { t } from "@lingui/core/macro";
+import { Trans } from "@lingui/react/macro";
+import { RefreshCw } from "lucide-react";
+import { CardGrid, type CardGridProps } from "@/components/cards/CardGrid";
+import type { CardPeriodRange, CardProps } from "@/components/cards/registry";
+import { Button } from "@/components/ui/Button";
+import { PageHeader } from "@/components/ui/PageHeader";
+import { SegmentedControl } from "@/components/ui/SegmentedControl";
+import { Skeleton } from "@/components/ui/Skeleton";
+import { TabPanel, Tabs } from "@/components/ui/Tabs";
+import { formatLocale } from "@/i18n/formatLocale";
+import {
+  DASHBOARD_PERIODS,
+  dayPart,
+  layerOf,
+  layerRuns,
+  type DashboardLayer,
+  type DashboardPeriod,
+} from "@/lib/dashboardV2";
+import { formatDayMonth, formatRelative } from "@/lib/format";
+import { cn } from "@/lib/utils";
+import { localDayHour } from "../../../../convex/lib/metricsRead";
+import { capitalizeLabel } from "../../../../convex/lib/orgLabels";
+import type { DashboardItem } from "./useDashboardLayout";
+
+export interface DashboardV2ViewProps extends Pick<CardProps, "organizationId" | "labels"> {
+  memberId: CardProps["memberId"];
+  canSeeTeam: boolean;
+  timeZone: string;
+  firstName?: string;
+  clock: number;
+  updatedAt: number | null;
+  isRefreshing: boolean;
+  onRefresh: () => void;
+  /** Só os cartões que existem para a pessoa, na ordem do layout. */
+  items: readonly DashboardItem[];
+  /** Ainda não se sabe quantas pessoas há: guarda o lugar dos cartões de equipe. */
+  pending: boolean;
+  /** Celular: uma camada por vez, em abas. Senão, a página inteira na ordem do layout. */
+  tabs: boolean;
+  layers: readonly DashboardLayer[];
+  layer: DashboardLayer;
+  onLayerChange: (layer: DashboardLayer) => void;
+  periodKey: DashboardPeriod;
+  period: CardPeriodRange;
+  onPeriodChange: (period: DashboardPeriod) => void;
+  /** Primeiros passos, acima de tudo. */
+  top?: ReactNode;
+  components?: CardGridProps["components"];
+}
+
+const TAB_PREFIX = "painel";
+
+/**
+ * Painel em três camadas. A camada fora da aba escolhida não é montada: nenhum cartão dela lê nada.
+ * O botão Personalizar (C4) entra em `actions` do cabeçalho.
+ */
+export function DashboardV2View(props: DashboardV2ViewProps) {
+  const { timeZone, firstName = "", clock, updatedAt, isRefreshing, onRefresh, items, pending, tabs, layers, layer, onLayerChange, top } = props;
+  const part = dayPart(localDayHour(clock, timeZone).hour);
+  const greeting = !firstName
+    ? null
+    : part === "morning"
+      ? t`Bom dia, ${firstName}`
+      : part === "afternoon"
+        ? t`Boa tarde, ${firstName}`
+        : t`Boa noite, ${firstName}`;
+  const date = capitalizeLabel(
+    new Intl.DateTimeFormat(formatLocale(), { weekday: tabs ? "short" : "long", day: "numeric", month: "long", timeZone }).format(clock),
+  );
+  const updated = updatedAt === null ? null : formatRelative(updatedAt, clock);
+  const asTabs = tabs && layers.length > 1;
+  const inView = asTabs ? items.filter((item) => layerOf(item.widgetId) === layer) : items;
+
+  return (
+    <div className="max-w-7xl space-y-4 md:space-y-5">
+      <div className="flex items-start justify-between gap-2">
+        <PageHeader title={greeting ?? date} subtitle={[greeting && date, updated && t`atualizado ${updated}`].filter(Boolean).join(", ")} />
+        <Button variant="ghost" iconOnly className="min-h-11 min-w-11 shrink-0" aria-label={t`Atualizar o Painel`} onClick={onRefresh} disabled={isRefreshing}>
+          <RefreshCw size={18} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
+        </Button>
+      </div>
+      {top}
+      {asTabs ? (
+        <>
+          <Tabs
+            idPrefix={TAB_PREFIX}
+            ariaLabel={t`Camadas do Painel`}
+            value={layer}
+            onValueChange={(id) => onLayerChange(layers.find((l) => l === id) ?? layers[0])}
+            items={layers.map((id) => ({ id, label: layerLabel(id) }))}
+          />
+          <TabPanel idPrefix={TAB_PREFIX} id={layer}>
+            <Runs {...props} items={inView} />
+          </TabPanel>
+        </>
+      ) : (
+        <Runs {...props} items={inView} />
+      )}
+      {pending && !(asTabs && layer === "needs") && <Skeleton variant="card" className="h-48" />}
+    </div>
+  );
+}
+
+function layerLabel(layer: DashboardLayer): string {
+  if (layer === "needs") return t`Precisa de você`;
+  return layer === "today" ? t`Hoje` : t`Tendências`;
+}
+
+function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
+  const runs = layerRuns(items);
+  const firstPeriod = runs.findIndex((r) => r.period);
+  const from = formatDayMonth(period.from);
+  const to = formatDayMonth(period.to);
+  return (
+    <div className="space-y-4 md:space-y-5">
+      {runs.map((run, i) => (
+        <div key={run.items[0].key} data-run={run.period ? "period" : "now"}>
+          {i === firstPeriod && (
+            <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 md:mt-3">
+              <div>
+                <h2 className="text-lg font-semibold text-text-primary">{canSeeTeam ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
+                <p className="text-xs text-text-muted tabular-nums">
+                  <Trans>
+                    De {from} a {to}, hoje incluído
+                  </Trans>
+                </p>
+              </div>
+              <SegmentedControl
+                ariaLabel={t`Período`}
+                value={periodKey}
+                onValueChange={(v) => onPeriodChange(DASHBOARD_PERIODS.find((p) => p === v) ?? periodKey)}
+                options={[
+                  { value: "7d", label: t`7 dias` },
+                  { value: "30d", label: t`30 dias` },
+                ]}
+              />
+            </div>
+          )}
+          <CardGrid
+            items={run.items}
+            organizationId={organizationId}
+            memberId={memberId}
+            canSeeTeam={canSeeTeam}
+            labels={labels}
+            period={period}
+            filters={NO_FILTERS}
+            components={components}
+          />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+const NO_FILTERS = {};
