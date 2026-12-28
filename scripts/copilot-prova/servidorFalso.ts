@@ -13,9 +13,9 @@ export type PedidoRecebido = {
   corpo: { model: string; stream: boolean; messages: Mensagem[]; tools?: Array<{ function: { name: string } }>; usage?: unknown };
 };
 export type RespostaFalsa =
-  | { texto: string; custo?: number; /** Fluxo que termina sem informar o uso. */ semUso?: true }
+  | { texto: string; custo?: number; /** Troca o `usage` inteiro; `null` = o fluxo termina sem informar. */ uso?: Record<string, unknown> | null }
   | { ferramenta: string; args: Record<string, unknown>; custo?: number }
-  | { http: number };
+  | { http: number; /** Cabeçalho Location (redirecionamento). */ para?: string };
 
 export type Modelo = (p: PedidoRecebido) => RespostaFalsa;
 
@@ -37,7 +37,7 @@ export const modeloObediente = (trocar: (texto: string) => string = (t) => t): M
 };
 
 function quadros(r: Exclude<RespostaFalsa, { http: number }>): string {
-  const usage = { prompt_tokens: 12_000, completion_tokens: 80, prompt_tokens_details: { cached_tokens: 9_000 }, ...(r.custo === undefined ? {} : { cost: r.custo }) };
+  const usage = "uso" in r ? r.uso : { prompt_tokens: 12_000, completion_tokens: 80, prompt_tokens_details: { cached_tokens: 9_000 }, ...(r.custo === undefined ? {} : { cost: r.custo }) };
   const delta = "texto" in r
     ? [{ content: r.texto.slice(0, 6) }, { content: r.texto.slice(6) }]
     : (() => {
@@ -52,13 +52,13 @@ function quadros(r: Exclude<RespostaFalsa, { http: number }>): string {
     ": OPENROUTER PROCESSING",
     ...delta.map((d) => `data: ${JSON.stringify({ choices: [{ index: 0, delta: d, finish_reason: null }] })}`),
     `data: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: "texto" in r ? "stop" : "tool_calls" }] })}`,
-    ...("semUso" in r ? [] : [`data: ${JSON.stringify({ choices: [], usage })}`]),
+    ...(usage === null ? [] : [`data: ${JSON.stringify({ choices: [], usage })}`]),
     "data: [DONE]",
   ];
   return linhas.map((l) => `${l}\n\n`).join("");
 }
 
-export async function iniciarServidorFalso(modelo: Modelo) {
+export async function iniciarServidorFalso(modelo: Modelo, opts: { atrasoMs?: number } = {}) {
   const pedidos: PedidoRecebido[] = [];
   const servidor = http.createServer((req, res) => {
     const dec = new TextDecoder();
@@ -69,7 +69,7 @@ export async function iniciarServidorFalso(modelo: Modelo) {
       pedidos.push(p);
       const r = modelo(p);
       if ("http" in r) {
-        res.writeHead(r.http, { "Content-Type": "application/json" });
+        res.writeHead(r.http, { "Content-Type": "application/json", ...(r.para ? { Location: r.para } : {}) });
         res.end(JSON.stringify({ error: { message: "recusado pelo servidor falso" } }));
         return;
       }
@@ -82,7 +82,7 @@ export async function iniciarServidorFalso(modelo: Modelo) {
         res.write(bytes.subarray(i, (i += 157)));
         setTimeout(enviar, 1);
       };
-      enviar();
+      setTimeout(enviar, opts.atrasoMs ?? 0);
     });
   });
   await new Promise<void>((ok) => servidor.listen(0, "127.0.0.1", ok));
