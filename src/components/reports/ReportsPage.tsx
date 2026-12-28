@@ -26,7 +26,8 @@ import { periodWrites, readPeriod, resolveChoice, type PeriodChoice } from "@/li
 import { cardIdentity, type CreatedCard, type LayoutItem } from "@/lib/layoutDraft";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { dismissConversionNote, isConversionNoteDismissed, wantsCohortNote } from "@/lib/reportsPrefs";
-import { pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
+import { missingRequirement, pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
+import { widgetNeedsTeamAccess } from "../../../convex/lib/widgetCatalog";
 import { writeParams } from "@/lib/searchParamState";
 import { VOCAB } from "@/lib/vocab";
 import { selectFields, type FieldDef } from "./cards/data";
@@ -271,6 +272,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             applies={applies}
             segment={layout.template?.segment}
             offers={(widgetId, team) => applies({ key: widgetId, widgetId, size: "M" }, team)}
+            blockedBy={(widgetId, team) => (!team && widgetNeedsTeamAccess(widgetId) ? "team_only" : missingRequirement(widgetId, facts))}
             create={{
               account: { ai: facts.ai, sources: facts.sources, fields },
               pages: pages.map(({ page: p, id }) => ({ id, label: pageTitle(p), items: p.items as LayoutItem[] })),

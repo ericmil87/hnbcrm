@@ -4,13 +4,15 @@ import { Trans } from "@lingui/react/macro";
 import { Check, WandSparkles } from "lucide-react";
 import { cardCopy, cardGroupCopy } from "@/components/cards/cardCopy";
 import { Button } from "@/components/ui/Button";
+import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { FilterChips } from "@/components/ui/FilterChips";
 import { SearchInput } from "@/components/ui/SearchInput";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { SlideOver } from "@/components/ui/SlideOver";
-import type { GalleryCard, GalleryGroup, GalleryGroupId } from "@/lib/layoutDraft";
+import type { BlockedCard, GalleryCard, GalleryGroup, GalleryGroupId } from "@/lib/layoutDraft";
 import type { ResolvedLabels } from "../../../convex/lib/orgLabels";
-import { GROUP_LABELS } from "./customizeCopy";
+import { WIDGET_CATALOG } from "../../../convex/lib/widgetCatalog";
+import { BLOCK_REASONS, GROUP_LABELS } from "./customizeCopy";
 
 export interface CardGalleryProps {
   open: boolean;
@@ -19,6 +21,8 @@ export interface CardGalleryProps {
   groups: readonly GalleryGroup[] | undefined;
   labels: ResolvedLabels;
   onAdd: (card: GalleryCard) => void;
+  /** Os que ficaram de fora, com o motivo: aparecem numa seção recolhida em vez de sumirem. */
+  blocked?: readonly BlockedCard[];
   /** Entrada do cartão criado em 3 passos. Sem ela, nada aparece. */
   onCreateCard?: () => void;
 }
@@ -30,11 +34,11 @@ const plain = (text: string) =>
     .toLowerCase();
 
 /** Cartões prontos por pergunta: a pergunta é o título, o nome do cartão vem embaixo. */
-export function CardGallery({ open, onClose, groups, labels, onAdd, onCreateCard }: CardGalleryProps) {
+export function CardGallery({ open, onClose, groups, labels, onAdd, blocked = [], onCreateCard }: CardGalleryProps) {
   const [search, setSearch] = useState("");
   const [only, setOnly] = useState<GalleryGroupId | null>(null);
   const wanted = plain(search.trim());
-  const matches = ({ widgetId }: GalleryCard) => {
+  const matches = ({ widgetId }: Pick<GalleryCard, "widgetId">) => {
     const { title, question, definition } = cardCopy(widgetId, labels);
     return plain(`${title} ${question} ${definition}`).includes(wanted);
   };
@@ -43,6 +47,7 @@ export function CardGallery({ open, onClose, groups, labels, onAdd, onCreateCard
     .map((g) => ({ ...g, cards: g.cards.filter(matches) }))
     .filter((g) => g.cards.length > 0);
   const term = search.trim();
+  const unavailable = blocked.filter((c) => matches(c) && (only === null || WIDGET_CATALOG[c.widgetId].group === only));
 
   return (
     <SlideOver open={open} onClose={onClose} title={t`Adicionar cartão`} className="md:w-[640px]">
@@ -88,6 +93,22 @@ export function CardGallery({ open, onClose, groups, labels, onAdd, onCreateCard
                 : t`Nenhum cartão com "${term}". Tente outra palavra.`
               : t`Não há cartões para esta página.`}
           </p>
+        )}
+        {unavailable.length > 0 && (
+          <CollapsibleSection title={t`Precisam de algo antes`}>
+            <ul className="divide-y divide-border rounded-card border border-border">
+              {unavailable.map(({ widgetId, reason }) => {
+                const { title, question } = cardCopy(widgetId, labels);
+                return (
+                  <li key={widgetId} className="p-3">
+                    <p className="break-words text-sm font-semibold text-text-secondary">{question}</p>
+                    <p className="text-sm text-text-muted">{title}</p>
+                    <p className="mt-1 text-xs text-text-secondary">{BLOCK_REASONS[reason]}</p>
+                  </li>
+                );
+              })}
+            </ul>
+          </CollapsibleSection>
         )}
       </div>
     </SlideOver>
