@@ -19,7 +19,7 @@ export interface ReportsPageValue {
   compare: boolean;
   /** Guarda (ou tira, com `null`) as linhas do cartão. */
   putSheet: (id: string, sheet: CardSheet | null) => void;
-  /** Ficha da pessoa, com os dias da página; ausente = sem link (não vê a equipe, quem saiu, IA). `now` = instante da leitura do número. */
+  /** Ficha da pessoa, com os dias da página; ausente = sem link. Nos cartões por pessoa, use `usePersonLink`. `now` = instante da leitura do número. */
   personHref: (memberId: string, now?: number) => string | undefined;
 }
 
@@ -30,6 +30,18 @@ export interface ReportsPageValue {
 const ReportsPageContext = createContext<ReportsPageValue>({ compare: true, putSheet: () => {}, personHref: () => undefined });
 export const ReportsPageProvider = ReportsPageContext.Provider;
 export const useReportsPage = () => useContext(ReportsPageContext);
+
+/** Linha de um cartão por pessoa: grupo da divisão ou responsável da Central. */
+type PersonRow = { kind: string; key: string } | { type: "ai" | "human"; memberId: string | null };
+
+/** O link da linha para a ficha. Só pessoa da equipe tem ficha: IA, número compartilhado, sem responsável e quem saiu, não. */
+export function usePersonLink(): (row: PersonRow) => string | undefined {
+  const { personHref } = useReportsPage();
+  return (row) => {
+    const id = "kind" in row ? (row.kind === "person" ? row.key : null) : row.type === "human" ? row.memberId : null;
+    return id === null ? undefined : personHref(id);
+  };
+}
 
 /** Deixa o cartão pronto para o "Baixar planilha": só o que já está na tela. */
 export function useCardSheet({ itemKey, widgetId }: Pick<CardProps, "itemKey" | "widgetId">, title: string, content: Pick<CardSheet, "rows" | "notes" | "loading">): void {

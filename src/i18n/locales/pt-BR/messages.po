@@ -5060,6 +5060,10 @@ msgstr "A organização ocultou a prévia na tela de bloqueio; o aviso chega sem
 msgid "A Página desta conexão não está mais acessível pela sua conta da Meta."
 msgstr "A Página desta conexão não está mais acessível pela sua conta da Meta."
 
+#: src/components/reports/ReportsPage.tsx
+msgid "A página que você editava não está mais disponível. O que não foi salvo se perdeu."
+msgstr "A página que você editava não está mais disponível. O que não foi salvo se perdeu."
+
 #: src/components/settings/MetaChannelCards.tsx
 msgid "A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois."
 msgstr "A Página será desconectada do HNBCRM e os canais Messenger e Instagram dela deixam de receber e enviar mensagens. Você pode conectar de novo depois."
@@ -16037,6 +16041,10 @@ msgstr "Distribuir os {many}"
 msgid "Divida o formulário em etapas para melhorar a experiência do usuário"
 msgstr "Divida o formulário em etapas para melhorar a experiência do usuário"
 
+#: src/components/reports/cards/CustomCard.tsx
+msgid "Divisão"
+msgstr "Divisão"
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Divisão de Tráfego"
 msgstr "Divisão de Tráfego"
@@ -20118,6 +20126,7 @@ msgid "Facebook Messenger"
 msgstr "Facebook Messenger"
 
 #: src/components/customize/CardBuilder.tsx
+#: src/components/reports/cards/CustomCard.tsx
 msgid "Faixa de tempo"
 msgstr "Faixa de tempo"
 
@@ -40358,6 +40367,7 @@ msgstr "Resposta sugerida para revisar"
 msgid "Resposta sugerida substituída por nova versão"
 msgstr "Resposta sugerida substituída por nova versão"
 
+#: src/components/reports/cards/CustomCard.tsx
 #: src/components/reports/cards/ServiceCards.tsx
 msgid "Respostas"
 msgstr "Respostas"
@@ -42256,6 +42266,10 @@ msgstr "Sem vaga na data"
 #: src/lib/vocab.ts
 msgid "Sem vaga neste horário"
 msgstr "Sem vaga neste horário"
+
+#: src/components/reports/cards/CustomCard.tsx
+msgid "sem valor anotado"
+msgstr "sem valor anotado"
 
 #: src/components/catalog/profile/SetTraitModal.tsx
 msgid "Sem valor escolhido, a característica é apagada da seleção."
@@ -47661,6 +47675,7 @@ msgstr "Virar lead e devolver à IA"
 msgid "Virar lead e pedir sugestão"
 msgstr "Virar lead e pedir sugestão"
 
+#: src/components/reports/cards/CustomCard.tsx
 #: src/components/reports/cards/SourceCards.tsx
 msgid "Viraram {deal}"
 msgstr "Viraram {deal}"

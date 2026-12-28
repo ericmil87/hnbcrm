@@ -14,7 +14,7 @@ import type { CsvCell } from "@/lib/csv";
 import { formatCount, formatFullDate, formatMoney, formatMoneyShort } from "@/lib/format";
 import { beforeText, measurementOf, sameCurrency, type ComparePoint } from "@/lib/reportCompare";
 import { countOfText, mainCurrency, moneyTotalsText, ratioText, totalIn, type MoneyTotal } from "@/lib/reportNumbers";
-import { useReportsPage } from "../reportsContext";
+import { usePersonLink, useReportsPage } from "../reportsContext";
 import {
   cutOf,
   isLeadMetric,
@@ -96,7 +96,7 @@ function ValidCard({ card, config, title }: { card: CardProps; config: CardConfi
       truncated={cut.truncated}
       previousCut={cut.previousCut}
       truncatedText={isLeadMetric(metric) ? cutText.leads() : cutText.counters()}
-      rows={data && sheetOf(data, config, labels, name, account?.currency ?? "BRL")}
+      rows={data && sheetOf(data, config, labels, by, account?.currency ?? "BRL")}
     >
       {data && (
         <CustomCardBody
@@ -135,12 +135,24 @@ function currencyNote(config: CardConfig, data: LeadSplit | undefined, accountCu
   return t`Só o que foi vendido em ${currency}: moedas não são somadas`;
 }
 
-function sheetOf(data: LeadSplit, { metric, splitBy }: CardConfig, labels: ResolvedLabels, name: string, currency: string): CsvCell[][] {
+/** Venda fechada sem valor: não é R$ 0. */
+const withoutValue = (g: SplitGroup) => g.count > 0 && g.values.length === 0;
+const noValueText = () => t`sem valor anotado`;
+
+function sheetOf(data: LeadSplit, { metric, splitBy }: CardConfig, labels: ResolvedLabels, by: string | null, currency: string): CsvCell[][] {
   const rows = data.groups.length > 0 ? data.groups : [data.total];
-  const label = (g: SplitGroup) => (g.kind === "total" ? name : g.kind === "day" ? g.key : groupLabel(g, splitBy, labels));
-  if (metric === "sales_conversion") return rows.map((g): CsvCell[] => [label(g), g.count, g.base]);
-  if (metric === "sales_value") return rows.map((g): CsvCell[] => [label(g), g.values.length > 0 ? moneyTotalsText(g.values, currency) : 0]);
-  return rows.map((g): CsvCell[] => [label(g), g.count]);
+  const label = (g: SplitGroup) => (g.kind === "day" ? g.key : groupLabel(g, splitBy, labels));
+  const isBands = metric === "response_time";
+  const deal = labels.deal.one;
+  const header = [by ? capitalizeLabel(by) : isBands ? t`Faixa de tempo` : t`Divisão`];
+  if (metric === "sales_conversion") {
+    return [[...header, capitalizeLabel(t`Viraram ${deal}`), capitalizeLabel(labels.contact.many)], ...rows.map((g): CsvCell[] => [label(g), g.count, g.base])];
+  }
+  const value = (g: SplitGroup): CsvCell => {
+    if (metric !== "sales_value") return g.count;
+    return withoutValue(g) ? null : g.values.length > 0 ? moneyTotalsText(g.values, currency) : 0;
+  };
+  return [[...header, isBands ? t`Respostas` : metricName(metric, labels)], ...rows.map((g): CsvCell[] => [label(g), value(g)])];
 }
 
 export interface CustomCardBodyProps {
@@ -171,8 +183,8 @@ export function CustomCardBody({ data, previous, point, config, labels, currency
   const amount = (g: SplitGroup) => (isMoney ? totalIn(g.values, main) : g.count);
   const format = (n: number) => (isMoney ? formatMoneyShort(n, main) : formatCount(n));
   const label = (g: SplitGroup) => groupLabel(g, splitBy, labels);
-  const { personHref } = useReportsPage();
-  const href = (g: SplitGroup) => (splitBy === "member" ? personHref(g.key) : undefined);
+  const valueText = (g: SplitGroup) => (isMoney && withoutValue(g) ? noValueText() : undefined);
+  const href = usePersonLink();
   // Dia, faixa, opção e pessoa têm ordem própria (calendário, tempo, cadastro, nome); origem vai pelo tamanho.
   const groups = splitBy === "source" ? [...data.groups].sort(byCount) : data.groups;
 
@@ -220,6 +232,7 @@ export function CustomCardBody({ data, previous, point, config, labels, currency
           data={groups.map((g) => ({ date: g.key, value: amount(g) }))}
           series={[{ key: "value", label: view === "line" ? "" : valueHeader, color: CHART_COLORS.primary }]}
           formatValue={isMoney ? (n) => formatMoney(n, main) : formatCount}
+          valueText={(i) => valueText(groups[i])}
           formatAxis={format}
           integerTicks={!isMoney}
           showSinglePoint
@@ -237,7 +250,7 @@ export function CustomCardBody({ data, previous, point, config, labels, currency
           />
         );
       }
-      return <GroupBars groups={groups} amount={amount} label={label} format={format} href={href} name={name} />;
+      return <GroupBars groups={groups} amount={amount} label={label} format={format} valueText={valueText} href={href} name={name} />;
     }
     case "bars":
       if (splitBy === "total") return <TimeBandHistogram ariaLabel={name} bands={groups.map((g) => ({ key: g.key, label: label(g), value: g.count }))} />;
@@ -250,14 +263,14 @@ export function CustomCardBody({ data, previous, point, config, labels, currency
           />
         );
       }
-      return <GroupBars groups={groups} amount={amount} label={label} format={format} href={href} name={name} />;
+      return <GroupBars groups={groups} amount={amount} label={label} format={format} valueText={valueText} href={href} name={name} />;
     case "table": {
       const columns: TableColumn<SplitGroup>[] = [
         {
           key: "value",
           header: valueHeader,
-          text: (g) => (isRatio ? share(g.count, g.base ?? 0) : isMoney ? moneyTotalsText(g.values, main) : formatCount(g.count)),
-          sortValue: amount,
+          text: (g) => (isRatio ? share(g.count, g.base ?? 0) : isMoney ? (valueText(g) ?? moneyTotalsText(g.values, main)) : formatCount(g.count)),
+          sortValue: (g) => (valueText(g) ? null : amount(g)),
         },
       ];
       return <ReportTable caption={name} rows={groups} rowKey={(g) => g.key} name={{ header: splitHeader, text: label, href }} columns={columns} />;
@@ -270,6 +283,7 @@ function GroupBars({
   amount,
   label,
   format,
+  valueText,
   href,
   name,
 }: {
@@ -277,6 +291,7 @@ function GroupBars({
   amount: (g: SplitGroup) => number;
   label: (g: SplitGroup) => string;
   format: (n: number) => string;
+  valueText: (g: SplitGroup) => string | undefined;
   href: (g: SplitGroup) => string | undefined;
   name: string;
 }) {
@@ -284,7 +299,7 @@ function GroupBars({
     <BarList
       ariaLabel={name}
       formatValue={format}
-      items={groups.map((g) => ({ key: g.key, label: label(g), value: amount(g), href: href(g), barColor: isLeftover(g) ? CHART_COLORS.context : undefined }))}
+      items={groups.map((g) => ({ key: g.key, label: label(g), value: amount(g), valueText: valueText(g), href: href(g), barColor: isLeftover(g) ? CHART_COLORS.context : undefined }))}
     />
   );
 }

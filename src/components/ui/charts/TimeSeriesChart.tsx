@@ -21,6 +21,8 @@ interface TimeSeriesChartProps {
   kind?: "line" | "column";
   height?: number;
   formatValue: (n: number) => string;
+  /** Texto no lugar do número de um ponto, quando ele não existe ("sem valor anotado"). */
+  valueText?: (index: number) => string | undefined;
   formatAxis?: (n: number) => string;
   ariaLabel: string;
   /**
@@ -48,6 +50,7 @@ export function TimeSeriesChart({
   kind = "line",
   height = 220,
   formatValue,
+  valueText,
   formatAxis,
   ariaLabel,
   previous,
@@ -314,7 +317,7 @@ export function TimeSeriesChart({
               <span className="h-2 w-2 rounded-full shrink-0" style={{ background: s.color }} />
               {s.label}
               <span className="ml-auto pl-3 font-semibold text-text-primary tabular-nums">
-                {formatValue(Number(hoverRow[s.key] ?? 0))}
+                {valueText?.(hover) ?? formatValue(Number(hoverRow[s.key] ?? 0))}
               </span>
             </p>
           ))}

@@ -128,7 +128,7 @@ export function ReportsView(props: ReportsViewProps) {
           </div>
         }
       />
-      <p className="hidden text-sm text-text-secondary print:block">{[orgName, applied].filter(Boolean).join(" · ")}</p>
+      <p className="hidden text-sm text-text-secondary print:block">{[orgName, pages.find((p) => p.id === activePage)?.label, applied].filter(Boolean).join(" · ")}</p>
 
       <PageBar
         idPrefix={TABS_ID}
