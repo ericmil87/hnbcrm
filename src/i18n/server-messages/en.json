@@ -647,6 +647,8 @@
   "Esta é uma página criada pela conta: não há modelo para restaurar": "This page was created by the account: there's no template to restore",
   "Esta página é só sua: não há padrão para restaurar": "This page is only yours: there's no default to restore",
   "Só quem vê a equipe pode mudar o padrão dos gestores": "Only people who can see the team can change the managers' default",
+  "Só quem vê a equipe pode mudar o padrão desta página": "Only people who can see the team can change this page's default",
+  "Este padrão tem cartões que você não vê. Só quem vê todos eles pode restaurar.": "This default has cards you can't see. Only someone who can see all of them can restore it.",
   "Cada pessoa pode ter até 5 páginas próprias": "Each person can have up to 5 pages of their own",
   "Cada conta pode ter até 10 páginas compartilhadas": "Each account can have up to 10 shared pages",
   "Cada página aceita até 30 cartões visíveis": "Each page takes up to 30 visible cards",

@@ -8,10 +8,12 @@
  * existe mais (`missing`). Idempotente; não mexe em `updatedAt`.
  *
  * Conta por execução contra METADE dos tetos do Convex: lote de até 50 linhas, então `MAX_PAGE_SIZE` = 20 lotes dá até
- * 1.000 leads lidos por id (1.001 faixas, ~2 MiB) e 1.000 escritas.
+ * 1.000 leads lidos por id (1.001 faixas, ~2 MiB) e 1.000 escritas. Fora dessa conta está o tamanho dos próprios lotes:
+ * `updated[].before` guarda os campos alterados de cada contato, e um documento vai até 1 MiB. Se uma página falhar por
+ * bytes lidos, repita a partir do `cursor` do último log com `pageSize` menor (5, ou 1).
  *
  * Saída: só contagens. O dry run (padrão) devolve UMA página; siga com `cursor` = `nextCursor`. A execução real encadeia
- * as páginas e registra o total no log. O cursor de uma execução COM `organizationId` não vale numa SEM.
+ * as páginas e registra no log, por página, `cursor`, `nextCursor`, `pageSize` e os totais até ali. O cursor de uma execução COM `organizationId` não vale numa SEM.
  *
  *   npx convex run opsImportedLeads:internalBackfillImportedLeads '{}'
  *   npx convex run opsImportedLeads:internalBackfillImportedLeads '{"dryRun":false}'
@@ -80,12 +82,15 @@ export const internalBackfillImportedLeads = internalMutation({
     totals.batches += page.page.length;
 
     const nextCursor = page.isDone ? null : page.continueCursor;
+    if (!dryRun) {
+      const log = { organizationId: organizationId ?? null, cursor: args.cursor ?? null, nextCursor, pageSize, ...totals, isDone: page.isDone };
+      console.log(`[opsImportedLeads] ${JSON.stringify(log)}`);
+    }
     if (!dryRun && nextCursor) {
       await ctx.scheduler.runAfter(0, internal.opsImportedLeads.internalBackfillImportedLeads, {
         dryRun, organizationId, pageSize, cursor: nextCursor, totals,
       });
     }
-    if (!dryRun && !nextCursor) console.log("[backfill importedAt]", JSON.stringify(totals));
     return { dryRun, totals, isDone: page.isDone, nextCursor };
   },
 });
