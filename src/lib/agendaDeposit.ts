@@ -17,9 +17,9 @@ export interface DepositInfo {
 }
 export type DepositState = "received" | "missing" | "expired" | "late";
 
-/** `null` = sem sinal, ou o pedido já foi decidido. */
-export function depositState(status: string, d: DepositInfo | undefined): DepositState | null {
-  if (!d || status !== "pending_approval") return null;
+/** `null` = sem sinal, o pedido já foi decidido ou a equipe já registrou o pagamento (`paid`). */
+export function depositState(status: string, d: DepositInfo | undefined, paid?: { cents: number }): DepositState | null {
+  if (!d || paid || status !== "pending_approval") return null;
   if (d.lateReceiptAt !== undefined) return "late";
   if (d.expiredAt !== undefined) return "expired";
   return d.receiptAt !== undefined ? "received" : "missing";
@@ -56,5 +56,5 @@ export function depositNotice(state: DepositState, d: DepositInfo): string {
 }
 
 /** Texto da confirmação ao aprovar sem comprovante; `undefined` = aprova como sempre. */
-export const approveWarning = (status: string, d: DepositInfo | undefined): string | undefined =>
-  depositState(status, d) === "missing" ? t`O comprovante do sinal ainda não chegou. Aprovar mesmo assim?` : undefined;
+export const approveWarning = (status: string, d: DepositInfo | undefined, paid?: { cents: number }): string | undefined =>
+  depositState(status, d, paid) === "missing" ? t`O comprovante do sinal ainda não chegou. Aprovar mesmo assim?` : undefined;
