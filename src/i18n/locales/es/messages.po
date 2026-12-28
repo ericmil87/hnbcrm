@@ -4170,6 +4170,10 @@ msgid "A consulta é R$ 350. Qual dia e período ficam melhor para você? A rece
 msgstr "La consulta cuesta R$ 350. ¿Qué día y en qué horario te queda mejor? La recepción confirma el horario mañana temprano."
 
 #: src/components/teamReport/MemberListPage.tsx
+msgid "A conta ainda não registrava as respostas a quem chegava."
+msgstr "La cuenta aún no registraba las respuestas a quien llegaba."
+
+#: src/components/teamReport/MemberListPage.tsx
 msgid "A conta ainda não registrava quem recebia cada atendimento."
 msgstr "La cuenta aún no registraba quién recibía cada atención."
 
@@ -7183,6 +7187,10 @@ msgstr "Aproximado: parte de estos números se rehízo a partir del historial an
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Aquecimento reduz o risco, mas não o elimina: o que derruba o número é denúncia e bloqueio de quem não pediu contato."
 msgstr "El calentamiento reduce el riesgo, pero no lo elimina: lo que tumba el número son las denuncias y los bloqueos de quienes no pidieron contacto."
+
+#: src/components/teamReport/periodCopy.ts
+msgid "Aqui entram todos os contatos atribuídos à pessoa, inclusive os marcados como fornecedor ou hóspede; em Relatórios eles ficam de fora."
+msgstr "Aquí entran todos los contactos asignados a la persona, incluso los marcados como proveedor o huésped; en Informes quedan fuera."
 
 #: src/components/landing/features/FeatureRoadmap.tsx
 msgid "Aqui está o que ainda não existe. Em breve tem plano escrito. No radar está em estudo e pode mudar."
@@ -15967,17 +15975,17 @@ msgstr "Y conversa con otras máquinas. Tiene API, webhooks y un servidor MCP, p
 msgid "é igual a"
 msgstr "es igual a"
 
+#: src/components/teamReport/copy.ts
+msgid "e mais {count} que já não existem na conta"
+msgstr "y {count} más que ya no existen en la cuenta"
+
+#: src/components/teamReport/copy.ts
+msgid "e mais {count} que não estão na sua carteira"
+msgstr "y {count} más que no están en tu cartera"
+
 #: src/components/settings/ImportWizard.tsx
 msgid "e mais {extras} erro(s) na amostra. As linhas com erro são puladas na importação."
 msgstr "y {extras} error(es) más en la muestra. Las filas con error se omiten en la importación."
-
-#: src/components/teamReport/MemberListView.tsx
-msgid "e mais {hiddenText} que já não existem na conta"
-msgstr "y {hiddenText} más que ya no existen en la cuenta"
-
-#: src/components/teamReport/MemberListView.tsx
-msgid "e mais {hiddenText} que não estão na sua carteira"
-msgstr "y {hiddenText} más que no están en tu cartera"
 
 #: src/components/catalog/CatalogImportModal.tsx
 #: src/components/catalog/CatalogImportModal.tsx
@@ -16004,11 +16012,11 @@ msgstr "y {rest} etapa más"
 msgid "e mais {rest} etapas"
 msgstr "y {rest} etapas más"
 
-#: src/components/teamReport/MemberListView.tsx
+#: src/components/teamReport/copy.ts
 msgid "e mais 1 que já não existe na conta"
 msgstr "y 1 más que ya no existe en la cuenta"
 
-#: src/components/teamReport/MemberListView.tsx
+#: src/components/teamReport/copy.ts
 msgid "e mais 1 que não está na sua carteira"
 msgstr "y 1 más que no está en tu cartera"
 
@@ -29486,9 +29494,12 @@ msgstr "No enviar a administradores del grupo"
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/csvRows.ts
 #: src/components/teamReport/csvRows.ts
+#: src/components/teamReport/csvRows.ts
+#: src/components/teamReport/MemberPeriodSection.tsx
 #: src/components/teamReport/MemberPeriodSection.tsx
 #: src/components/teamReport/MemberSheetView.tsx
 #: src/components/teamReport/TeamPeriodView.tsx
+#: src/components/ui/charts/ColumnBars.tsx
 msgid "não medido"
 msgstr "no medido"
 
@@ -31785,6 +31796,10 @@ msgstr "El archivo está vacío."
 #: src/lib/catalogExportUi.ts
 msgid "O arquivo expirou. Gere de novo."
 msgstr "El archivo venció. Genéralo de nuevo."
+
+#: src/components/teamReport/MemberListPage.tsx
+msgid "O arquivo leva {loaded} de {all}: só o que já tinha aparecido na tela."
+msgstr "El archivo lleva {loaded} de {all}: solo lo que ya había aparecido en la pantalla."
 
 #: src/components/catalog/CatalogExportModal.tsx
 msgid "O arquivo leva o que atende à aba e aos filtros escolhidos."
@@ -35034,7 +35049,7 @@ msgstr "Pasado ese límite, los próximos pedidos del día esperan tu aprobació
 msgid "Passou do limite de leitura de {contacts}: os totais aqui contam só uma parte."
 msgstr "Se superó el límite de lectura de {contacts}: los totales aquí cuentan solo una parte."
 
-#: src/components/teamReport/MemberListView.tsx
+#: src/components/teamReport/copy.ts
 msgid "Passou do limite de leitura: esta lista tem só uma parte."
 msgstr "Se superó el límite de lectura: esta lista tiene solo una parte."
 
@@ -39691,6 +39706,10 @@ msgstr "Respuestas en audio"
 #: src/lib/onboardingApplyView.ts
 msgid "respostas em voz"
 msgstr "respuestas por voz"
+
+#: src/components/teamReport/periodCopy.ts
+msgid "Respostas medidas desde {since}"
+msgstr "Respuestas medidas desde {since}"
 
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/QuickReplies.tsx

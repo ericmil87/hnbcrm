@@ -14,9 +14,11 @@ import {
   shownMeanMs,
   shownMedianMs,
   shownReplyBucket,
+  weekReceived,
   type MemberPeriodResult,
   type PeriodCounts,
   type PeriodMedian,
+  type PeriodSource,
 } from "@/lib/teamPeriodView";
 import { bucketTitle, overdueText } from "./copy";
 import {
@@ -25,9 +27,9 @@ import {
   approxDefinition,
   bandText,
   lostTitle,
-  measuredSinceText,
   memberPeriodNotes,
   periodBucketTitle,
+  sinceNotes,
 } from "./periodCopy";
 import { truncationNotes } from "./SnapshotNotes";
 
@@ -104,8 +106,10 @@ interface ListFileOptions {
   timeZone: string;
   /** Sem a equipe à vista o responsável é sempre a própria pessoa: a coluna sai. */
   canSeeTeam: boolean;
+  /** Os avisos da tela: corte, ocultos, medição parcial. */
+  notes?: readonly string[];
 }
-export function leadListRows(items: readonly LeadRow[], stageNames: ReadonlyMap<string, string>, { timeZone, canSeeTeam }: ListFileOptions): CsvCell[][] {
+export function leadListRows(items: readonly LeadRow[], stageNames: ReadonlyMap<string, string>, { timeZone, canSeeTeam, notes = [] }: ListFileOptions): CsvCell[][] {
   return [
     [t`Contato`, t`Título`, t`Etapa`, t`Valor`, t`Moeda`, ...(canSeeTeam ? [t`Responsável`] : []), t`Desde`],
     ...items.map((item): CsvCell[] => [
@@ -117,10 +121,11 @@ export function leadListRows(items: readonly LeadRow[], stageNames: ReadonlyMap<
       ...(canSeeTeam ? [item.assigneeName] : []),
       formatDateTime(item.since, { timeZone }),
     ]),
+    ...noteRows(notes),
   ];
 }
 
-export function taskListRows(items: readonly TaskItem[], { timeZone, canSeeTeam }: ListFileOptions): CsvCell[][] {
+export function taskListRows(items: readonly TaskItem[], { timeZone, canSeeTeam, notes = [] }: ListFileOptions): CsvCell[][] {
   return [
     [t`Tarefa`, t`Prazo`, ...(canSeeTeam ? [t`Responsável`] : []), t`Título`, t`Contato`],
     ...items.map((item): CsvCell[] => [
@@ -130,6 +135,7 @@ export function taskListRows(items: readonly TaskItem[], { timeZone, canSeeTeam 
       item.leadTitle,
       item.contactName,
     ]),
+    ...noteRows(notes),
   ];
 }
 
@@ -148,12 +154,12 @@ export function memberPeriodRows({
   const { current, previous } = result;
   const { member, truncated, weeks, loss } = current;
   const { source: state, before, cohortBefore, wholeDays, beforeCut } = periodComparison(result);
-  const { assignments: received, metrics: counted } = state;
+  const { assignments: received } = state;
   const few = t`poucos casos`;
   const minutes = (ms: number | null): CsvCell => (ms === null ? few : Math.round(ms / 6000) / 10);
 
   type Read = (c: PeriodCounts) => CsvCell;
-  const line = (source: "assignments" | "metrics", title: string, read: Read, team?: CsvCell): CsvCell[] => {
+  const line = (source: PeriodSource, title: string, read: Read, team?: CsvCell): CsvCell[] => {
     const old = before[source];
     return [
       title,
@@ -168,9 +174,9 @@ export function memberPeriodRows({
     const key = shownReplyBucket(reply);
     return key === null ? few : bandText(key);
   };
-  const currencies = [...new Set([...member.wonValue, ...(previous?.member.wonValue ?? [])].map((v) => v.currency))];
+  const currencies = [...new Set([...member.wonValue, ...(before.metrics?.wonValue ?? [])].map((v) => v.currency))];
   const notes = [
-    ...new Set([received.since, counted.since].flatMap((day) => (day ? [measuredSinceText(day)] : []))),
+    ...sinceNotes(state),
     ...(current.approx.assignments || current.approx.metrics ? [approxDefinition()] : []),
     ...(wholeDays ? [t`O período anterior conta os dias inteiros; o atual, até agora.`] : []),
     ...memberPeriodNotes(truncated, { beforeCut, medianTruncated }),
@@ -184,16 +190,16 @@ export function memberPeriodRows({
       ...(previous ? [t`Período anterior`] : []),
       ...(median ? [t`Mediana da equipe`] : []),
     ],
-    line("assignments", t`Até a primeira resposta, mediana (min)`, (c) => minutes(shownMedianMs(c.firstReply)), median && minutes(median.firstReplyMs)),
-    line("assignments", t`Até a primeira resposta, média (min)`, (c) => minutes(shownMeanMs(c.firstReply))),
+    line("replies", t`Até a primeira resposta, mediana (min)`, (c) => minutes(shownMedianMs(c.firstReply)), median && minutes(median.firstReplyMs)),
+    line("replies", t`Até a primeira resposta, média (min)`, (c) => minutes(shownMeanMs(c.firstReply))),
     line("metrics", t`Resposta a mensagens, faixa da mediana`, (c) => band(c.reply), median && (median.replyBucket ? bandText(median.replyBucket) : few)),
     line("metrics", t`Resposta a mensagens, média (min)`, (c) => minutes(shownMeanMs(c.reply))),
     line("assignments", periodBucketTitle("received", labels), (c) => c.received, median?.received),
-    line("assignments", periodBucketTitle("still_waiting", labels), (c) => c.stillWaiting),
-    line("assignments", periodBucketTitle("no_reply_left", labels), (c) => c.noReplyLeft),
-    line("assignments", periodBucketTitle("closed_no_reply", labels), (c) => c.closedNoReply),
-    line("assignments", answeredByOtherTitle(labels), (c) => c.answeredByOther),
-    line("assignments", answeredByDeviceTitle(labels), (c) => c.answeredByDevice),
+    line("replies", periodBucketTitle("still_waiting", labels), (c) => c.stillWaiting),
+    line("replies", periodBucketTitle("no_reply_left", labels), (c) => c.noReplyLeft),
+    line("replies", periodBucketTitle("closed_no_reply", labels), (c) => c.closedNoReply),
+    line("replies", answeredByOtherTitle(labels), (c) => c.answeredByOther),
+    line("replies", answeredByDeviceTitle(labels), (c) => c.answeredByDevice),
     ...(truncated.cohort
       ? []
       : [
@@ -213,7 +219,7 @@ export function memberPeriodRows({
       line("metrics", t`Valor fechado (${currency})`, (c) => c.wonValue.find((v) => v.currency === currency)?.total ?? 0)
     ),
     ...(received.measured && weeks.length > 1
-      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), w.received])]
+      ? [[], [t`Semana`, periodBucketTitle("received", labels)], ...weeks.map((w): CsvCell[] => [rangeText(w), weekReceived(w, result.measuredSince) ?? t`não medido`])]
       : []),
     ...(loss.reasons.length + loss.others + loss.noReason > 0
       ? [

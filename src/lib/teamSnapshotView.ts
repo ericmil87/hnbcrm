@@ -67,7 +67,7 @@ export const firstReplyMeasured = (snapshot: Partial<Pick<TeamSnapshot, "noFirst
  * O número da linha abre uma lista do mesmo tamanho? A equipe e a pessoa são lidas por caminhos e tetos diferentes:
  * com a foto cortada, a lista da pessoa pode ter mais itens que a linha. As chaves sem pessoa usam a mesma leitura.
  */
-export function rowMatchesList(row: Pick<SnapshotRow, "memberId">, bucket: ListBucket, truncated: TeamSnapshot["truncated"]): boolean {
+export function rowMatchesList(row: Pick<SnapshotRow, "memberId" | "overdueTasksTruncated">, bucket: ListBucket, truncated: TeamSnapshot["truncated"]): boolean {
   if (!row.memberId) return true;
   if (truncated.people) return false;
   switch (bucket) {
@@ -76,9 +76,9 @@ export function rowMatchesList(row: Pick<SnapshotRow, "memberId">, bucket: ListB
       return !truncated.waiting;
     case "waiting_old":
       return !truncated.waitingOld;
-    // Mesmo teto por pessoa nos dois caminhos.
+    // A equipe divide uma leitura só entre todos; a lista da pessoa tem cota própria.
     case "tasks":
-      return true;
+      return !row.overdueTasksTruncated;
     default:
       return !truncated.leads && !truncated.contacts;
   }

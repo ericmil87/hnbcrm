@@ -149,6 +149,63 @@ describe("período antes da medição", () => {
   });
 });
 
+describe("histórico refeito: recebidos sim, respostas não", () => {
+  const silent = { ...ana, firstReply: times(0, 0), noReplyLeft: 0, closedNoReply: 0, stillWaiting: 0, answeredByOther: 0, answeredByDevice: 0 };
+  const since = (assignmentsLive: string | null) => ({ measuredSince: { ...MEASURED, assignmentsLive } });
+  const REPLY_ROWS = ["Ainda esperando a primeira resposta", "Saíram sem resposta", "Fechados sem resposta"];
+
+  it.each([null, "2027-01-02"])("nenhuma resposta medida (%s): não medido, nunca 0", (live) => {
+    show(memberPeriodResult(silent, {}, since(live)));
+    const received = card("Leads recebidos");
+    expect(received.getByText("24")).toBeInTheDocument();
+    for (const title of REPLY_ROWS) {
+      const item = received.getByText(title).closest("li")!;
+      expect(item).toHaveTextContent("não medido");
+      expect(item).not.toHaveTextContent("0");
+    }
+    expect(card("Quanto tempo leva").getByText(live ? "Não medido nestas datas." : "Ainda não medido nesta conta.")).toBeInTheDocument();
+    expect(received.queryAllByText("Respostas medidas desde 02/01/2027")).toHaveLength(live ? 1 : 0);
+  });
+
+  it("medição no meio do período: os números com a data; o antes das respostas sai, o dos recebidos fica", () => {
+    show(memberPeriodResult(ana, {}, { ...since("2026-12-10"), previous: previousPeriod(old) }), { compare: true });
+    const received = card("Leads recebidos");
+    expect(received.getByText("Respostas medidas desde 10/12/2026")).toBeInTheDocument();
+    expect(received.getByText("antes: 18")).toBeInTheDocument();
+    expect(received.getByText("Saíram sem resposta").closest("li")).not.toHaveTextContent("antes");
+    expect(card("Quanto tempo leva").queryByText("antes: 22 min")).not.toBeInTheDocument();
+  });
+
+  it("a planilha segue a mesma regra", () => {
+    const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(silent, {}, since("2027-01-02")), median: null, labels }), "pt-BR").split("\r\n");
+    for (const title of [...REPLY_ROWS, '"Até a primeira resposta, mediana (min)"', '"Até a primeira resposta, média (min)"']) expect(lines).toContain(`${title};não medido`);
+    expect(lines).toContain("Recebidos;24");
+    expect(lines).toContain("Respostas medidas desde 02/01/2027");
+  });
+});
+
+describe("semana inteira antes da medição", () => {
+  const result = memberPeriodResult(
+    ana,
+    { weeks: [{ fromDay: "2026-12-01", toDay: "2026-12-06", received: 0 }, { fromDay: "2026-12-07", toDay: "2026-12-13", received: 15 }] },
+    { measuredSince: { ...MEASURED, assignments: "2026-12-08" } }
+  );
+  it("não medido na tela e na planilha", () => {
+    show(result);
+    expect(screen.getByText("01/12: não medido")).toBeInTheDocument();
+    expect(screen.getByText("07/12: 15")).toBeInTheDocument();
+    const lines = toCsv(memberPeriodRows({ result, median: null, labels }), "pt-BR").split("\r\n");
+    expect(lines).toContain("01/12/2026 a 06/12/2026;não medido");
+    expect(lines).toContain("07/12/2026 a 13/12/2026;15");
+  });
+});
+
+it("a ajuda de recebidos diz que aqui entram contatos que Relatórios deixa de fora", () => {
+  show(memberPeriodResult(ana));
+  fireEvent.click(card("Leads recebidos").getByRole("button", { name: "O que este cartão conta" }));
+  expect(screen.getByText(/inclusive os marcados como fornecedor ou hóspede/)).toBeInTheDocument();
+});
+
 describe("comparação", () => {
   it("mostra o antes de cada número", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old) }), { compare: true });
@@ -289,6 +346,13 @@ describe("planilha do período", () => {
     expect(cut("assignments")).toContain("Recebidos;24;");
     expect(cut("assignments").join()).toContain("O período anterior passou do limite de leitura");
     expect(cut("metrics")).toContain("Mensagens enviadas;340;");
+  });
+
+  it("moeda só do período anterior: linha apenas quando ele é comparado", () => {
+    const now = { ...ana, wonValue: [{ currency: "BRL", total: 10 }] };
+    const file = (metrics: string) => rows(memberPeriodResult(now, {}, { previous: previousPeriod(old), measuredSince: { ...MEASURED, metrics } }));
+    expect(file("2026-01-01")).toContain("Valor fechado (USD);0;2000");
+    expect(file("2026-11-15").join()).not.toContain("USD");
   });
 
   it("mediana cortada tem o aviso no arquivo", () => {

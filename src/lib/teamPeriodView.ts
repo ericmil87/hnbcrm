@@ -17,7 +17,11 @@ export type PeriodMedian = NonNullable<TeamPeriod["median"]>;
 export type MemberPeriodResult = FunctionReturnType<typeof api.team.getMemberPeriod>;
 export type MemberPeriod = MemberPeriodResult["current"];
 export type PeriodTruncated = TeamPeriod["truncated"];
-export type MeasuredSince = TeamPeriodResult["measuredSince"];
+/**
+ * `assignmentsLive` = primeiro dia com recebimento registrado na hora, não refeito do histórico: só dali em diante se
+ * sabe quem respondeu. `null` = nenhum; ausente (servidor anterior) = vale `assignments`.
+ */
+export type MeasuredSince = TeamPeriodResult["measuredSince"] & { assignmentsLive?: string | null };
 export type PeriodLeadItem = FunctionReturnType<typeof api.team.getPeriodLeads>["items"][number];
 
 // ── Datas ───────────────────────────────────────────────────────────────────
@@ -148,8 +152,23 @@ export const messagesTotal = ({ messages }: Pick<PeriodCounts, "messages">) => m
 
 // ── Medição e comparação ────────────────────────────────────────────────────
 
-/** De onde sai o número: registro de atribuição ou contadores por pessoa. */
-export type PeriodSource = keyof MeasuredSince;
+/**
+ * De onde sai o número: registro de atribuição (`assignments`), contadores por pessoa (`metrics`) ou a resposta de
+ * cada recebimento (`replies`: tempo até a primeira resposta, sem resposta e ainda esperando).
+ */
+export type PeriodSource = "assignments" | "metrics" | "replies";
+const REPLY_BUCKETS: readonly PeriodBucket[] = ["still_waiting", "no_reply_left", "closed_no_reply"];
+/** Vendas e perdidos saem dos próprios leads fechados: a lista existe com ou sem medição (`null`). */
+export const bucketSource = (bucket: PeriodBucket): PeriodSource | null =>
+  bucket === "won" || bucket === "lost" ? null : REPLY_BUCKETS.includes(bucket) ? "replies" : "assignments";
+
+function sourceDay(measuredSince: MeasuredSince, source: PeriodSource): string | null {
+  if (source !== "replies") return measuredSince[source];
+  return measuredSince.assignmentsLive === undefined ? measuredSince.assignments : measuredSince.assignmentsLive;
+}
+/** Recebidos da semana; `null` = ela inteira é de antes da medição. */
+export const weekReceived = (week: MemberPeriod["weeks"][number], { assignments }: MeasuredSince): number | null =>
+  assignments === null || week.toDay < assignments ? null : week.received;
 
 export interface SourceState {
   /** `false` = a coleta não gravou nada na conta, ou só começou depois destas datas: mostre "não medido", nunca 0. */
@@ -166,7 +185,7 @@ export function sourceState(
   current: PeriodRange,
   previous: PeriodRange | null
 ): SourceState {
-  const since = measuredSince[source];
+  const since = sourceDay(measuredSince, source);
   if (since === null) return { measured: false, comparable: false, since: null };
   if (current.toDay < since) return { measured: false, comparable: false, since };
   const comparable = previous !== null && previous.fromDay >= since;
@@ -189,10 +208,11 @@ export function periodComparison({ current, previous, measuredSince }: MemberPer
   const source = {
     assignments: sourceState(measuredSince, "assignments", current, previous),
     metrics: sourceState(measuredSince, "metrics", current, previous),
+    replies: sourceState(measuredSince, "replies", current, previous),
   };
-  const isCut = (key: PeriodSource) => source[key].comparable && previous?.truncated[key] === true;
+  const isCut = (key: PeriodSource) => source[key].comparable && previous?.truncated[key === "metrics" ? "metrics" : "assignments"] === true;
   const read = (key: PeriodSource) => (previous && source[key].comparable && !isCut(key) ? previous.member : null);
-  const before = { assignments: read("assignments"), metrics: read("metrics") };
+  const before = { assignments: read("assignments"), metrics: read("metrics"), replies: read("replies") };
   return {
     source,
     before,

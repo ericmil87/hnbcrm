@@ -9,6 +9,7 @@ import { Select } from "@/components/ui/Select";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCount, formatMoney } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { hiddenText, listCutText } from "./copy";
 import { SnapshotStamp } from "./SnapshotStamp";
 import { WaitedText } from "./WaitedText";
 
@@ -46,6 +47,8 @@ export interface MemberListViewProps {
   /** Frase do servidor quando ele recusou a lista: tentar de novo não adianta. */
   refusal?: string | null;
   truncated: boolean;
+  /** "Medido desde…", quando a medição começou no meio do período. */
+  sinceNote?: string | null;
   hasMore: boolean;
   morePhase: "idle" | "loading" | "error";
   isRefreshing: boolean;
@@ -61,7 +64,6 @@ export function MemberListView(props: MemberListViewProps) {
   const { title, total, subtitle, bucket, options, definition, now, rows, status, notMeasured, truncated, hidden, hasMore, morePhase } = props;
   const ready = status === "ready";
   const loaded = formatCount(rows.length);
-  const hiddenText = formatCount(hidden);
   return (
     <div className="mx-auto max-w-4xl space-y-4">
       <PageHeader
@@ -69,7 +71,8 @@ export function MemberListView(props: MemberListViewProps) {
         subtitle={subtitle}
         back={{ onClick: props.onBack }}
         actions={
-          rows.length > 0 && (
+          rows.length > 0 &&
+          !notMeasured && (
             <Button variant="secondary" className="min-h-11" onClick={props.onDownload}>
               <Download size={18} aria-hidden="true" />
               <Trans>Baixar (CSV)</Trans>
@@ -126,21 +129,16 @@ export function MemberListView(props: MemberListViewProps) {
 
       {ready && !notMeasured && hidden > 0 && (
         <p className="text-sm text-text-secondary tabular-nums">
-          {props.canSeeTeam
-            ? hidden === 1
-              ? t`e mais 1 que já não existe na conta`
-              : t`e mais ${hiddenText} que já não existem na conta`
-            : hidden === 1
-              ? t`e mais 1 que não está na sua carteira`
-              : t`e mais ${hiddenText} que não estão na sua carteira`}
+          {hiddenText(hidden, props.canSeeTeam)}
         </p>
       )}
       {ready && truncated && !notMeasured && (
         <p role="note" className="text-xs text-text-muted">
-          <Trans>Passou do limite de leitura: esta lista tem só uma parte.</Trans>
+          {listCutText()}
         </p>
       )}
-      {ready && hasMore && (
+      {ready && props.sinceNote && !notMeasured && <p className="text-xs text-text-muted tabular-nums">{props.sinceNote}</p>}
+      {ready && hasMore && !notMeasured && (
         <div className="flex flex-col items-center gap-2 text-center">
           <p className="text-xs text-text-muted tabular-nums">
             <Trans>Mostrando {loaded} de {total}. O arquivo baixado leva só o que já apareceu.</Trans>

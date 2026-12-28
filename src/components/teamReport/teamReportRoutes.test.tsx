@@ -343,6 +343,63 @@ describe("o que a lista não mede", () => {
   });
 });
 
+describe("não medido com itens na resposta", () => {
+  const items = [leadItem(1), leadItem(2)];
+  const page = { access: "team", items, total: 9, nextCursor: "2", truncated: false, waitingMeasured: true };
+  it.each([
+    ["no_first_reply", { noFirstReplyMeasured: false }, "Primeira mensagem não medida"],
+    ["waiting", { waitingMeasured: false }, "Tempo de espera não medido"],
+  ])("%s: sem arquivo, sem total e sem carregar mais", async (bucket, flag, title) => {
+    server.handlers["team:getMemberLeads"] = () => ({ ...page, ...flag });
+    open(`${SHEET}/lista?balde=${bucket}&em=${NOW}`);
+    expect(await screen.findByText(title)).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Baixar (CSV)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/Cliente 1|· 9/);
+  });
+});
+
+describe("período medido em parte", () => {
+  const url = (bucket: string) => `${SHEET}/lista?balde=${bucket}&de=2026-12-01&ate=2026-12-30&em=${NOW}`;
+  const answer = (measuredSince: object) => {
+    server.handlers["team:getPeriodLeads"] = () => ({
+      access: "team", items: [periodLeadItem(1)], total: 5, hidden: 1, nextCursor: "2", truncated: true, measuredSince: { ...MEASURED, ...measuredSince },
+    });
+  };
+
+  it("diz desde quando mede, e o arquivo leva os avisos da tela", async () => {
+    answer({ assignments: "2026-12-10" });
+    open(url("received"));
+    expect(await screen.findByText("Medido desde 10/12/2026")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    expect(lastFile().lines.slice(-4)).toEqual([
+      "Medido desde 10/12/2026",
+      "Passou do limite de leitura: esta lista tem só uma parte.",
+      "e mais 1 que já não existe na conta",
+      "O arquivo leva 1 de 5: só o que já tinha aparecido na tela.",
+    ]);
+  });
+
+  it("baldes de resposta usam a data das respostas; recebidos, a dos recebimentos", async () => {
+    answer({ assignmentsLive: "2027-01-02" });
+    open(url("no_reply_left"));
+    expect(await screen.findByText("Não medido nestas datas")).toBeInTheDocument();
+    cleanup();
+    open(url("received"));
+    expect(await screen.findByRole("heading", { name: "Recebidos, com Bia Souza · 5" })).toBeInTheDocument();
+    expect(screen.queryByText(/Medido desde/)).not.toBeInTheDocument();
+  });
+
+  it("tarefas também levam o aviso de corte", async () => {
+    const task = { taskId: "t1", title: "Ligar", dueDate: NOW - 60_000, assignedTo: null, assigneeName: null, leadId: null, leadTitle: null, contactId: null, contactName: null };
+    server.handlers["team:getMemberTasks"] = () => ({ access: "team", items: [task], total: 50, nextCursor: null, truncated: true });
+    open(`${SHEET}/lista?balde=tasks&em=${NOW}`);
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
+    expect(lastFile().lines.at(-1)).toBe("Passou do limite de leitura: esta lista tem só uma parte.");
+  });
+});
+
 describe("lista: nomes, arquivo e recusas", () => {
   it("o nome da etapa aparece na linha e no arquivo", async () => {
     open(LIST);

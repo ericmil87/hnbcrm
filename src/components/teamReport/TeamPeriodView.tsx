@@ -25,6 +25,7 @@ import {
   type PeriodCounts,
   type PeriodRow,
   type PeriodSort,
+  type PeriodSource,
   type PeriodSortKey,
   type TeamPeriodResult,
 } from "@/lib/teamPeriodView";
@@ -33,11 +34,11 @@ import {
   approxDefinition,
   durationText,
   lostTitle,
-  measuredSinceText,
   periodBucketTitle,
   periodCutNotes,
   periodRowHint,
   periodRowName,
+  sinceNotes,
 } from "./periodCopy";
 import { SnapshotNotes } from "./SnapshotNotes";
 import { SnapshotStamp } from "./SnapshotStamp";
@@ -123,6 +124,7 @@ function buildCells(result: TeamPeriodResult, labels: ResolvedLabels): Cell[] {
   const { median, truncated, totals } = current;
   const assignments = sourceState(measuredSince, "assignments", current, null).measured;
   const metrics = sourceState(measuredSince, "metrics", current, null).measured;
+  const replies = sourceState(measuredSince, "replies", current, null).measured;
   const unmeasured = <Muted>{t`não medido`}</Muted>;
   const few = <Muted>{t`poucos casos`}</Muted>;
   const deals = capitalizeLabel(labels.deal.many);
@@ -155,10 +157,10 @@ function buildCells(result: TeamPeriodResult, labels: ResolvedLabels): Cell[] {
     {
       key: "firstReply",
       title: t`1ª resposta em`,
-      sortable: assignments,
-      median: assignments && median ? (median.firstReplyMs === null ? few : durationText(median.firstReplyMs)) : undefined,
+      sortable: replies,
+      median: replies && median ? (median.firstReplyMs === null ? few : durationText(median.firstReplyMs)) : undefined,
       render: (row) => {
-        if (!assignments) return unmeasured;
+        if (!replies) return unmeasured;
         const ms = shownMedianMs(row.firstReply);
         if (ms !== null) return <span className="tabular-nums">{durationText(ms)}</span>;
         return row.received === 0 ? <Muted>—</Muted> : few;
@@ -261,13 +263,10 @@ function Body({ result, labels, layout, choice, sort, onSort, stamp }: BodyProps
     sheetOf: (row) => (row.memberId ? memberSheetPath(row.memberId, { now, period: choice }) : null),
     hrefOf: (row) => (bucket) => memberListPath(row === "all" ? "all" : row.key, { bucket, now, period }),
   };
-  const sinceDays = [
-    ...new Set(
-      (["assignments", "metrics"] as const).flatMap((source) => sourceState(measuredSince, source, current, null).since ?? [])
-    ),
-  ];
   const approx = current.approx.assignments || current.approx.metrics;
-  const notes = [...sinceDays.map(measuredSinceText), ...periodCutNotes(current.truncated)];
+  const state = (source: PeriodSource) => sourceState(measuredSince, source, current, null);
+  const since = { assignments: state("assignments"), metrics: state("metrics"), replies: state("replies") };
+  const notes = [...sinceNotes(since), ...periodCutNotes(current.truncated)];
   return (
     <>
       <div className="flex flex-wrap items-center justify-between gap-x-4">
