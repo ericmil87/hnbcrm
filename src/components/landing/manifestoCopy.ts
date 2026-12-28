@@ -64,6 +64,15 @@ export const MANIFESTO_CHAPTERS: readonly ManifestoChapter[] = defineCopy(() => 
     ],
   },
   {
+    id: "agente-de-fora",
+    title: t`Traga o seu agente`,
+    paragraphs: [
+      t`Você não precisa usar a nossa IA. Quem constrói o próprio agente, ou tem uma agência que faz isso, entra pela API REST ou pelo servidor MCP, com uma chave que tem nome, permissões e registro do que faz.`,
+      t`Os atos que só uma pessoa pode confirmar, como retomar uma campanha ou liberar um número que pediu para não ser contatado, são recusados quando vêm de uma chave de agente. A regra não mora no prompt: mora no servidor, e tem teste.`,
+      t`E o código é aberto, então você mesmo confere.`,
+    ],
+  },
+  {
     id: "equipe-inteira",
     title: t`Equipe não se cobra por cabeça`,
     paragraphs: [

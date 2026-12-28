@@ -3,14 +3,14 @@ import { paginationOptsValidator } from "convex/server";
 import { query, internalMutation } from "./_generated/server";
 import { internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
-import { requireAuth } from "./lib/auth";
+import { canReadSubmissions } from "./lib/formAccess";
 import { buildAuditDescription } from "./lib/auditDescription";
 import { LAYOUT_FIELD_TYPES } from "./lib/formFieldTypes";
 import { appUrl as resolveAppUrl } from "./lib/appUrl";
 import { applyFirstTouchToLead, buildAttributionFromInput, sanitizeAttributionInput } from "./lib/leadAttribution";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { canSeeLeadId, loadMemberScope } from "./lib/memberScopeDb";
-import type { MutationCtx, QueryCtx } from "./_generated/server";
+import type { MutationCtx } from "./_generated/server";
 import { evaluateFixedWindow } from "./lib/onboardingBudget";
 import {
   FORM_CONFIRMATION_LIMIT_PER_DAY,
@@ -24,22 +24,6 @@ import {
 } from "./lib/formRateLimit";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-
-/**
- * Carteira por responsável: as respostas de formulário trazem os dados completos do cliente (e o
- * IP) de leads de todas as carteiras; o membro restrito recebe listas vazias e contagens zeradas
- * no mesmo formato. Também barra o `formId` de outra org (antes só a org do argumento era checada).
- * `true` = pode ler.
- */
-async function canReadSubmissions(
-  ctx: QueryCtx,
-  args: { formId: Id<"forms">; organizationId: Id<"organizations"> },
-): Promise<boolean> {
-  const me = await requireAuth(ctx, args.organizationId);
-  const form = await ctx.db.get(args.formId);
-  if (!form || form.organizationId !== args.organizationId) return false;
-  return (await loadMemberScope(ctx, me)).all;
-}
 
 function emptyDailySubmissions(now: number): { date: string; count: number }[] {
   const out: { date: string; count: number }[] = [];

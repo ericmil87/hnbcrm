@@ -14,8 +14,10 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import {
   AGENT_SEND_MAX_PER_MINUTE,
   AGENT_SEND_MAX_UNANSWERED_PER_CONVERSATION,
+  assertAgentContactGuard,
   parseSendGuardError,
 } from "./lib/restSendGuard";
+import { AGENT_NEXT_STEP } from "./lib/agentNextStep";
 import { convexErrorText, isAgentActor, parseHumanOnlyError } from "./lib/agentActor";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -174,7 +176,9 @@ describe("opt-out do destinatário (igual ao /start)", () => {
     await t.run(async (ctx) => {
       await ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: Date.now() });
     });
-    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(409);
+    const refused = await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi" });
+    expect(refused.status).toBe(409);
+    expect(refused.json).not.toHaveProperty("nextStep"); // "nunca contorne" é para agente; pessoa pode dar o aceite
     const ok = await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi", optOutAck: true });
     expect(ok.status).toBe(201);
     const audit = await t.run(async (ctx) =>
@@ -627,5 +631,530 @@ describe("entrada pela REST (/conversations/receive) não destrava as guardas (B
     const agent = await receive(t, AI_KEY, { contactId: s.contactId, content: "pelo site 2", channel: "webchat" });
     expect(agent.status).toBe(201);
     expect(await attendantJobs(t)).toHaveLength(1);
+  });
+});
+
+async function post(t: TestConvex<typeof schema>, key: string, path: string, body: Record<string, unknown>) {
+  const res = await t.fetch(path, {
+    method: "POST",
+    headers: { "X-API-Key": key, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  return { status: res.status, json: (await res.json().catch(() => ({}))) as Record<string, any> };
+}
+
+describe("repasse PENDENTE segura o envio do agente (ninguém aceitou ainda)", () => {
+  test("agente pede repasse e tenta escrever: 409 human_owns_conversation com handoffPending; nota interna e pessoa passam", async () => {
+    const t = setup();
+    const s = await seed(t);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Vou chamar alguém da equipe" })).status).toBe(201);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "Davi Moreira pediu desconto" });
+    expect(asked.status).toBe(201);
+    // O repasse pendente não pausa a conversa nem atribui o lead.
+    const state = await t.run(async (ctx) => ({ conv: await ctx.db.get(s.conversationId), lead: await ctx.db.get(s.leadId) }));
+    expect(state.conv?.aiPausedUntil).toBeUndefined();
+    expect(state.lead?.assignedTo).toBeUndefined();
+
+    const a = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Enquanto isso..." });
+    expect(a.status).toBe(409);
+    expect(a.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: null, handoffPending: true });
+    expect(a.json.error).toMatch(/repasse pendente/);
+    expect(a.json.nextStep).toMatch(/isInternal: true/);
+    expect(await outbound(t, s.conversationId)).toHaveLength(1);
+
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "contexto", isInternal: true })).status).toBe(201);
+    expect((await send(t, HUMAN_KEY, { conversationId: s.conversationId, content: "Oi, sou a Ana" })).status).toBe(201);
+  });
+
+  test("repasse dirigido a uma pessoa: ownerMemberId = ela; a chave de pessoa com actsAs agent também para; a recusa da pessoa libera", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await addAgentKeyOfAna(t, s);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.humanId });
+    for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+      const r = await send(t, key, { conversationId: s.conversationId, content: "Oi" });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId, handoffPending: true });
+      expect(r.json.error).toMatch(/esperando Ana/);
+    }
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Voltei" })).status).toBe(201);
+  });
+
+  test("repasse dirigido a um membro IA não espera pessoa: não barra", async () => {
+    const t = setup();
+    const s = await seed(t);
+    expect((await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId })).status).toBe(201);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+
+  test("repasse pedido pelo agente não baixa a guarda do Atendente nativo (aberto ou para ele mesmo)", async () => {
+    for (const toSelf of [false, true]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => {
+        const now = Date.now();
+        const org = (await ctx.db.get(s.organizationId))!;
+        const ack = { acceptedAt: now, acceptedBy: s.humanId };
+        await ctx.db.patch(s.organizationId, {
+          settings: { ...org.settings, aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: ack, bridgeAiAck: ack } } as any,
+        });
+        await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Atendente", role: "ai", type: "ai", status: "active",
+          agentProfile: { kind: "attendant", mode: "autopilot" }, createdAt: now, updatedAt: now,
+        } as any);
+      });
+      expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "1" })).json.code).toBe("native_ai_active");
+      await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", ...(toSelf ? { toMemberId: s.aiId } : {}) });
+      const r = await send(t, AI_KEY, { conversationId: s.conversationId, content: "2" });
+      expect(r.status).toBe(409);
+      // handoffPending no aberto; no dirigido a ele mesmo segue a guarda do nativo.
+      expect(r.json.code).toBe(toSelf ? "native_ai_active" : "human_owns_conversation");
+      expect(await outbound(t, s.conversationId)).toHaveLength(0);
+    }
+  });
+
+  test("guarda do /start em conversa nova: o repasse pendente do lead também vale", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    await expect(
+      t.run(async (ctx) => {
+        const now = Date.now();
+        const id = await ctx.db.insert("conversations", {
+          organizationId: s.organizationId, leadId: s.leadId, channel: "whatsapp", status: "active", messageCount: 0, createdAt: now, updatedAt: now,
+        });
+        await assertAgentContactGuard(ctx as any, { conversation: (await ctx.db.get(id))!, member: (await ctx.db.get(s.aiId))! });
+      })
+    ).rejects.toThrow(/handoffPending/);
+  });
+});
+
+const ANA_AGENT_KEY = "hnb_test_rest_send_ana_agent_7";
+async function addAgentKeyOfAna(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; humanId: Id<"teamMembers"> }) {
+  await t.run(async (ctx) =>
+    ctx.db.insert("apiKeys", {
+      organizationId: s.organizationId, teamMemberId: s.humanId, name: "robô", keyHash: await sha256Hex(ANA_AGENT_KEY),
+      isActive: true, actsAs: "agent", createdAt: Date.now(),
+    })
+  );
+}
+
+describe("aceitar/recusar repasse pela REST é ato de pessoa", () => {
+  async function trail(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; leadId: Id<"leads"> }, handoffId: string) {
+    return await t.run(async (ctx) => ({
+      handoff: await ctx.db.get(handoffId as Id<"handoffs">),
+      lead: await ctx.db.get(s.leadId),
+      audits: (await ctx.db.query("auditLogs").withIndex("by_organization", (q) => q.eq("organizationId", s.organizationId)).collect())
+        .filter((a) => a.entityId === handoffId && a.action === "update"),
+      activities: (await ctx.db.query("activities").withIndex("by_lead", (q) => q.eq("leadId", s.leadId)).collect())
+        .filter((a) => /^Repasse (aceito|rejeitado)/.test(a.content ?? "")),
+    }));
+  }
+
+  test.each(["accept", "reject"])("%s: agente leva 403 no repasse aberto, no dirigido a uma pessoa e no próprio; nada muda", async (act) => {
+    for (const to of ["ninguem", "ana", "ele-mesmo"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      await addAgentKeyOfAna(t, s);
+      const toMemberId = to === "ana" ? s.humanId : to === "ele-mesmo" ? s.aiId : undefined;
+      const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", ...(toMemberId ? { toMemberId } : {}) });
+      for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+        const r = await post(t, key, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId });
+        expect(r.status, `${to} ${key}`).toBe(403);
+        expect(r.json).toMatchObject({ code: "human_ack_required", humanRequired: true });
+        expect(r.json.error).toMatch(/^Somente uma pessoa pode/);
+        expect(r.json.error).toMatch(/em Requer atenção\.$/); // o nome da tela (VOCAB.attention em src/lib/vocab.ts)
+      }
+      const after = await trail(t, s, asked.json.handoffId);
+      expect(after.handoff?.status).toBe("pending");
+      expect(after.lead?.handoffState?.status).toBe("requested");
+      expect(after.audits).toHaveLength(0);
+      expect(after.activities).toHaveLength(0);
+    }
+  });
+
+  test.each([["accept", "accepted"], ["reject", "rejected"]])("%s: chave de pessoa passa e o rastro diz human", async (act, status) => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect((await post(t, HUMAN_KEY, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId })).status).toBe(200);
+    const after = await trail(t, s, asked.json.handoffId);
+    expect(after.handoff?.status).toBe(status);
+    expect(after.audits.map((a) => a.actorType)).toEqual(["human"]);
+    expect(after.activities.map((a) => a.actorType)).toEqual(["human"]);
+  });
+
+  test.each([["accept", "accepted"], ["reject", "rejected"]])("%s: membro IA resolve o repasse que outra pessoa dirigiu a ele, e o rastro diz ai", async (act, status) => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
+    expect((await post(t, AI_KEY, `/api/v1/handoffs/${act}`, { handoffId: asked.json.handoffId })).status).toBe(200);
+    const after = await trail(t, s, asked.json.handoffId);
+    expect(after.handoff).toMatchObject({ status, resolvedBy: s.aiId });
+    expect(after.audits.map((a) => a.actorType)).toEqual(["ai"]);
+    expect(after.activities.map((a) => a.actorType)).toEqual(["ai"]);
+    // Aceito ou recusado, o agente pode escrever (o lead ficou com ele, ou o repasse acabou).
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+});
+
+describe("contorno 1: agente não tira de uma pessoa o lead dela (/leads/assign)", () => {
+  /** O mesmo estado do "Assumir conversa" do app. */
+  async function assumedByAna(t: TestConvex<typeof schema>, s: { conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+    });
+  }
+  const ownerOf = (t: TestConvex<typeof schema>, leadId: Id<"leads">) => t.run(async (ctx) => (await ctx.db.get(leadId))?.assignedTo);
+
+  test("send 409 → assign para si 409 → send continua 409; nem para outro membro nem sem responsável", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumedByAna(t, s);
+    const biaId = await t.run(async (ctx) =>
+      ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Bia", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any)
+    );
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "1" })).json.code).toBe("human_owns_conversation");
+    for (const assignedTo of [s.aiId, biaId, undefined]) {
+      const r = await post(t, AI_KEY, "/api/v1/leads/assign", { leadId: s.leadId, ...(assignedTo ? { assignedTo } : {}) });
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
+      expect(r.json.nextStep).toMatch(/leads\/handoff/);
+      expect(await ownerOf(t, s.leadId)).toBe(s.humanId);
+    }
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "2" })).json.code).toBe("human_owns_conversation");
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+  });
+
+  test("lead de pessoa sem a IA pausada também não sai dela; chave de pessoa que age como agente cai na mesma regra", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await addAgentKeyOfAna(t, s);
+    const biaId = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Bia", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.patch(s.leadId, { assignedTo: id });
+      return id;
+    });
+    for (const key of [AI_KEY, ANA_AGENT_KEY]) {
+      const r = await post(t, key, "/api/v1/leads/assign", { leadId: s.leadId, assignedTo: s.aiId });
+      expect(r.status).toBe(409);
+      expect(r.json.ownerMemberId).toBe(biaId);
+    }
+    expect(await ownerOf(t, s.leadId)).toBe(biaId);
+  });
+
+  test("continua valendo: pessoa reatribui; agente atribui lead sem dono, o dele, o de outra IA e o de quem saiu da equipe ou está inativo", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const assign = async (key: string, assignedTo: Id<"teamMembers">) =>
+      (await post(t, key, "/api/v1/leads/assign", { leadId: s.leadId, assignedTo })).status;
+    expect(await assign(AI_KEY, s.aiId)).toBe(200); // sem dono
+    expect(await assign(AI_KEY, s.humanId)).toBe(200); // era dele, passa para uma pessoa
+    expect(await assign(AI_KEY, s.humanId)).toBe(200); // mesmo dono: não muda nada
+    expect(await assign(HUMAN_KEY, s.aiId)).toBe(200); // pessoa reatribui
+    const [otherAi, gone, inactive] = await t.run(async (ctx) => {
+      const base = { organizationId: s.organizationId, status: "active", createdAt: NOW, updatedAt: NOW };
+      return [
+        await ctx.db.insert("teamMembers", { ...base, name: "Outra IA", role: "ai", type: "ai" } as any),
+        await ctx.db.insert("teamMembers", { ...base, name: "Saiu", role: "agent", type: "human", removedAt: NOW } as any),
+        await ctx.db.insert("teamMembers", { ...base, name: "Inativa", role: "agent", type: "human", status: "inactive" } as any),
+      ];
+    });
+    for (const owner of [otherAi, gone, inactive]) {
+      await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: owner }));
+      expect(await assign(AI_KEY, s.aiId)).toBe(200);
+    }
+  });
+});
+
+describe("contorno 2: repasse + aceite não tira a conversa de uma pessoa", () => {
+  async function assumed(t: TestConvex<typeof schema>, s: { conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+    });
+  }
+  const code = async (t: TestConvex<typeof schema>, conversationId: Id<"conversations">) =>
+    (await send(t, AI_KEY, { conversationId, content: "Oi" })).json.code;
+
+  test("send 409 → handoff 201 → accept 403 → send continua 409; o lead segue com a pessoa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumed(t, s);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect(asked.status).toBe(201);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId })).status).toBe(403);
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await t.run(async (ctx) => ctx.db.get(s.leadId)))?.assignedTo).toBe(s.humanId);
+    expect(await outbound(t, s.conversationId)).toHaveLength(0);
+  });
+
+  test("dois agentes combinados: o destinatário IA não aceita lead de pessoa (409); se a pessoa repassa o dela, aceita", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await assumed(t, s);
+    await t.run(async (ctx) => {
+      const otherAi = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Outra IA", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId: s.organizationId, teamMemberId: otherAi, name: "b", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+    });
+    const byAi = await post(t, AI_KEY_2, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId });
+    const refused = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: byAi.json.handoffId });
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId });
+    expect(refused.json.nextStep).toBeTruthy();
+    expect(await code(t, s.conversationId)).toBe("human_owns_conversation");
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: byAi.json.handoffId })).status).toBe(200);
+
+    const byAna = await post(t, HUMAN_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
+    expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: byAna.json.handoffId })).status).toBe(200);
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status).toBe(201);
+  });
+});
+
+describe("recusa de repasse por um membro IA e a pausa da conversa", () => {
+  async function addAi2(t: TestConvex<typeof schema>, organizationId: Id<"organizations">) {
+    return await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId, name: "Outra IA", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.insert("apiKeys", { organizationId, teamMemberId: id, name: "b", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+      return id;
+    });
+  }
+  const conv = (t: TestConvex<typeof schema>, id: Id<"conversations">) => t.run(async (ctx) => (await ctx.db.get(id))!);
+
+  test("lead sem dono, pausa feita por pessoa: IA 2 repassa à IA 1, IA 1 recusa e a pausa fica; a pausa da própria IA 1 sai", async () => {
+    for (const by of ["pessoa", "outra-ia", "ia-1"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      const ai2 = await addAi2(t, s.organizationId);
+      const until = NOW + 5 * HOUR;
+      await t.run(async (ctx) =>
+        ctx.db.patch(s.conversationId, {
+          aiPausedUntil: until, ...(by === "pessoa" ? {} : { aiPausedByAgentId: by === "ia-1" ? s.aiId : ai2 }),
+        })
+      );
+      const asked = await post(t, AI_KEY_2, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x", toMemberId: s.aiId });
+      expect(asked.status).toBe(201);
+      expect((await post(t, AI_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+      expect((await conv(t, s.conversationId)).aiPausedUntil, by).toBe(by === "ia-1" ? undefined : until);
+      expect((await t.run(async (ctx) => ctx.db.get(s.leadId)))?.handoffState).toBeUndefined();
+    }
+  });
+
+  test("a recusa de uma PESSOA segue devolvendo à IA: a pausa órfã some", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER }));
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    expect((await post(t, HUMAN_KEY, "/api/v1/handoffs/reject", { handoffId: asked.json.handoffId })).status).toBe(200);
+    expect((await conv(t, s.conversationId)).aiPausedUntil).toBeUndefined();
+  });
+});
+
+describe("gestor repassa à IA o lead de um colega", () => {
+  /** Lead da Bia, assumido por ela. Ana (admin) é quem repassa. */
+  async function leadOfBia(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; leadId: Id<"leads"> }) {
+    return await t.run(async (ctx) => {
+      const base = { organizationId: s.organizationId, role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW };
+      const biaId = await ctx.db.insert("teamMembers", { ...base, name: "Bia" } as any);
+      const caioId = await ctx.db.insert("teamMembers", { ...base, name: "Caio" } as any);
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: biaId });
+      return { biaId, caioId };
+    });
+  }
+  const ask = (t: TestConvex<typeof schema>, key: string, s: { leadId: Id<"leads">; aiId: Id<"teamMembers"> }) =>
+    post(t, key, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "cuide deste", toMemberId: s.aiId });
+  const ownerOf = (t: TestConvex<typeof schema>, leadId: Id<"leads">) => t.run(async (ctx) => (await ctx.db.get(leadId))?.assignedTo);
+
+  test("pedido de pessoa com permissão: a IA aceita e o lead fica com ela", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await leadOfBia(t, s);
+    const asked = await ask(t, HUMAN_KEY, s);
+    expect((await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId })).status).toBe(200);
+    expect(await ownerOf(t, s.leadId)).toBe(s.aiId);
+  });
+
+  test("o responsável mudou depois do pedido: 409, o lead fica com quem está", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const { caioId } = await leadOfBia(t, s);
+    const asked = await ask(t, HUMAN_KEY, s);
+    await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: caioId }));
+    const r = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: caioId });
+    expect(await ownerOf(t, s.leadId)).toBe(caioId);
+  });
+
+  test("pedido por agente (outra IA, ou chave da gestora que age como agente) ou por pessoa sem permissão no lead: 409", async () => {
+    for (const who of ["outra-ia", "chave-agente", "sem-permissao"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      const { biaId } = await leadOfBia(t, s);
+      if (who === "chave-agente") await addAgentKeyOfAna(t, s);
+      if (who === "outra-ia") {
+        await t.run(async (ctx) => {
+          const id = await ctx.db.insert("teamMembers", {
+            organizationId: s.organizationId, name: "Outra IA", role: "ai", type: "ai", status: "active", createdAt: NOW, updatedAt: NOW,
+          } as any);
+          await ctx.db.insert("apiKeys", { organizationId: s.organizationId, teamMemberId: id, name: "b", keyHash: await sha256Hex(AI_KEY_2), isActive: true, createdAt: NOW });
+        });
+      }
+      if (who === "sem-permissao") {
+        await t.run(async (ctx) =>
+          ctx.db.patch(s.humanId, {
+            role: "agent",
+            permissions: {
+              leads: "view_all", contacts: "view", inbox: "reply", tasks: "view_all", reports: "view",
+              team: "none", settings: "none", auditLogs: "none", apiKeys: "none", campaigns: "view",
+            },
+          } as any)
+        );
+      }
+      const asked = await ask(t, who === "outra-ia" ? AI_KEY_2 : who === "chave-agente" ? ANA_AGENT_KEY : HUMAN_KEY, s);
+      expect(asked.status, who).toBe(201);
+      const r = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId });
+      expect(r.status, who).toBe(409);
+      expect(r.json.ownerMemberId, who).toBe(biaId);
+      expect(await ownerOf(t, s.leadId), who).toBe(biaId);
+    }
+  });
+
+  test("a marca interna do pedido não sai na listagem de repasses", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await leadOfBia(t, s);
+    await ask(t, HUMAN_KEY, s);
+    const res = await t.fetch("/api/v1/handoffs", { headers: { "X-API-Key": HUMAN_KEY } });
+    const { handoffs } = (await res.json()) as any;
+    expect(handoffs).toHaveLength(1);
+    expect(handoffs[0]).not.toHaveProperty("personRequest");
+  });
+});
+
+describe("pessoa atendendo o lead numa conversa: o agente não escreve em outra do mesmo lead", () => {
+  /** Ana assume a conversa do WhatsApp; o lead tem outra, livre, no chat do site. */
+  async function twoConversations(t: TestConvex<typeof schema>, s: { organizationId: Id<"organizations">; conversationId: Id<"conversations">; leadId: Id<"leads">; humanId: Id<"teamMembers"> }) {
+    return await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+      return await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId: s.leadId, channel: "webchat", status: "active", messageCount: 0, createdAt: NOW, updatedAt: NOW,
+      } as any);
+    });
+  }
+
+  test("send na outra conversa: agente 409; nota interna e chave de pessoa passam", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const other = await twoConversations(t, s);
+    const r = await send(t, AI_KEY, { conversationId: other, content: "Oi" });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.humanId, nextStep: AGENT_NEXT_STEP.human_owns_conversation });
+    expect(await outbound(t, other)).toHaveLength(0);
+    expect((await send(t, AI_KEY, { conversationId: other, content: "contexto", isInternal: true })).status).toBe(201);
+    expect((await send(t, HUMAN_KEY, { conversationId: other, content: "Oi, é a Ana" })).status).toBe(201);
+  });
+
+  test("não barra: conversa da pessoa arquivada, lead do próprio agente e grupo pausado do mesmo lead", async () => {
+    for (const who of ["arquivada", "lead-do-agente", "grupo"] as const) {
+      const t = setup();
+      const s = await seed(t);
+      const other = await twoConversations(t, s);
+      await t.run(async (ctx) => {
+        if (who === "arquivada") await ctx.db.patch(s.conversationId, { archivedAt: NOW });
+        if (who === "lead-do-agente") await ctx.db.patch(s.leadId, { assignedTo: s.aiId });
+        if (who === "grupo") await ctx.db.patch(s.conversationId, { kind: "group" });
+      });
+      expect((await send(t, AI_KEY, { conversationId: other, content: "Oi" })).status, who).toBe(201);
+    }
+  });
+});
+
+test("internalRequestHandoff valida o formato das permissões da chave", async () => {
+  const t = setup();
+  const s = await seed(t);
+  await expect(
+    t.mutation(internal.handoffs.internalRequestHandoff, {
+      leadId: s.leadId, reason: "x", suggestedActions: [], teamMemberId: s.humanId, actorPermissions: { leads: "tudo" } as any,
+    })
+  ).rejects.toThrow(/Validator/);
+});
+
+test("responsável removido ou inativo não conta como pessoa atendendo: o agente escreve, e a pausa da IA nativa fica", async () => {
+  for (const gone of [{ removedAt: NOW }, { status: "inactive" }, {}] as const) {
+    const t = setup();
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Saiu", role: "agent", type: "human", status: "active", createdAt: NOW, updatedAt: NOW, ...gone,
+      } as any);
+      await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+      await ctx.db.patch(s.leadId, { assignedTo: id });
+    });
+    const active = Object.keys(gone).length === 0;
+    expect((await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi" })).status, JSON.stringify(gone)).toBe(active ? 409 : 201);
+    expect((await t.run(async (ctx) => ctx.db.get(s.conversationId)))?.aiPausedUntil).toBe(Number.MAX_SAFE_INTEGER);
+  }
+});
+
+describe("as recusas de guarda a agente na REST trazem code e nextStep", () => {
+  test("envio: opt_out, human_ack_required, non_customer, human_owns_conversation, native_ai_active, window_closed, send_cap", async () => {
+    const cases: Array<[keyof typeof AGENT_NEXT_STEP, SeedOpts, (ctx: any, s: any) => Promise<unknown>, Record<string, unknown>?]> = [
+      ["opt_out", {}, (ctx, s) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW })],
+      ["human_ack_required", {}, (ctx, s) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999990000", source: "keyword", createdAt: NOW }), { optOutAck: true }],
+      ["non_customer", {}, (ctx, s) => ctx.db.patch(s.contactId, { relation: "personal" })],
+      ["human_owns_conversation", {}, async (ctx, s) => {
+        await ctx.db.patch(s.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER });
+        await ctx.db.patch(s.leadId, { assignedTo: s.humanId });
+      }],
+      ["native_ai_active", {}, async (ctx, s) => {
+        const ack = { acceptedAt: NOW, acceptedBy: s.humanId };
+        const org = await ctx.db.get(s.organizationId);
+        await ctx.db.patch(s.organizationId, {
+          settings: { ...org.settings, aiConfig: { enabled: true, autoAssign: false, handoffThreshold: 0.8, lgpdAck: ack, bridgeAiAck: ack } },
+        });
+        await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Atendente", role: "ai", type: "ai", status: "active",
+          agentProfile: { kind: "attendant", mode: "autopilot" }, createdAt: NOW, updatedAt: NOW,
+        });
+      }],
+      ["window_closed", { meta: true }, async () => null],
+      ["send_cap", {}, (ctx, s) => ctx.db.insert("agentSendCounters", {
+        organizationId: s.organizationId, memberId: s.aiId, minuteStart: NOW, minuteCount: AGENT_SEND_MAX_PER_MINUTE, hourStart: NOW, hourCount: 30, updatedAt: NOW,
+      })],
+    ];
+    for (const [code, opts, arrange, extra] of cases) {
+      const t = setup();
+      const s = await seed(t, opts);
+      await t.run(async (ctx) => { await arrange(ctx, s); });
+      const r = await send(t, AI_KEY, { conversationId: s.conversationId, content: "Oi", ...extra });
+      expect(r.json.code, code).toBe(code);
+      expect(r.json.nextStep, code).toBe(AGENT_NEXT_STEP[code]);
+    }
+  });
+
+  test("fora do envio: aceitar repasse e tipo de contato (este mantém code 403)", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const asked = await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" });
+    const accept = await post(t, AI_KEY, "/api/v1/handoffs/accept", { handoffId: asked.json.handoffId });
+    expect(accept.json).toMatchObject({ code: "human_ack_required", nextStep: AGENT_NEXT_STEP.human_ack_required });
+    const relation = await post(t, AI_KEY, "/api/v1/contacts/update", { contactId: s.contactId, relation: "personal" });
+    expect(relation.status).toBe(403);
+    expect(relation.json).toMatchObject({ code: 403, nextStep: AGENT_NEXT_STEP.human_ack_required });
   });
 });
