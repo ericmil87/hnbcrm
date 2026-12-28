@@ -10,6 +10,7 @@ import {
 } from "../../convex/lib/conversationAiMode";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
 import { formatTime } from "@/lib/format";
+import { aiStateReasonLabel } from "@/lib/aiStateReasons";
 
 /** Conversation fields the hold is read from (`getConversationById` / `getConversations`). */
 export interface HumanHoldFields {
@@ -76,6 +77,20 @@ export function holdListLabel(hold: HumanHold): string {
 export interface ResumeResult {
   pending: "queued" | "at_opening" | "none";
   leadHeldByPerson: boolean;
+  willReply?: boolean;
+  /** A customer is waiting and the AI will not answer: eligibility code (or `too_old`). */
+  blockedReason?: string;
+}
+
+function blockedText(reason: string): string {
+  if (reason === "opt_out") return t`Espera encerrada. A IA não vai responder porque o cliente pediu para não receber mensagens`;
+  if (reason === "handoff_pendente") {
+    return t`Espera encerrada. A IA não vai responder porque há um pedido de ajuda esperando alguém da equipe`;
+  }
+  if (reason === "janela_24h") return t`Espera encerrada. A IA não vai responder porque a janela de resposta do canal fechou`;
+  if (reason === "too_old") return t`Espera encerrada. A IA não vai responder porque a mensagem é antiga`;
+  const motivo = aiStateReasonLabel(reason);
+  return t`Espera encerrada. A IA não vai responder: ${motivo}`;
 }
 
 /** Toast after "Voltar agora". A lead held by a person wins: the attendant will not answer it. */
@@ -86,6 +101,7 @@ export function resumeNotice(result: ResumeResult, aiMode?: string | null): { ki
       text: t`Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim`,
     };
   }
+  if (result.blockedReason) return { kind: "info", text: blockedText(result.blockedReason) };
   if (result.pending === "queued") {
     return {
       kind: "success",

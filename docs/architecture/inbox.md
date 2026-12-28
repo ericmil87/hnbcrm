@@ -173,6 +173,6 @@ Backend: `convex/lib/humanHold.ts` e `convex/humanHold.ts` (ver `ai-attendant.md
 
 - Conversa: `inbox/HumanHoldBar` (uma linha abaixo do cabeçalho, no fluxo) e `AiControlMenu` (botão com a forma curta, frase completa no menu). Só onde há controles da IA; fora de grupo, "Só classificar" e contato que não é cliente. `useExpiryRerender` redesenha no vencimento.
 - Lista: o ícone da IA ganha `aria-label`/`title` "IA pausada até …"; a linha confere o prazo a cada minuto (`useNow`).
-- Toast do "Voltar agora" (`resumeNotice`): `leadHeldByPerson` vence `pending`, porque o Atendente não responde lead de pessoa.
+- Toast do "Voltar agora" (`resumeNotice`): `leadHeldByPerson` vence `pending`, porque o Atendente não responde lead de pessoa. Depois vem `blockedReason` (cliente esperando e a IA não vai responder): o toast diz o motivo, com frases próprias para opt-out, repasse, janela e mensagem antiga e o rótulo de `aiStateReasonLabel` nos demais.
 - Pausa de agente por baixo (`heldUntil`): a tela mostra o prazo da pessoa; vencido, volta o "IA pausada" de sempre.
 - Configuração: `settings/attendant/ReplyHoldCard` no painel `ai-conversation`, salva na hora por `aiSettings.setHumanHold` (`settings:manage`). `assumeIdleMinutes` não tem seletor.

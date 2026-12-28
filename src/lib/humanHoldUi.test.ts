@@ -102,6 +102,17 @@ describe("Voltar agora", () => {
       );
     }
   });
+
+  it("toast diz por que a IA não vai responder", () => {
+    const blocked = (blockedReason: string) =>
+      resumeNotice({ pending: "none", leadHeldByPerson: false, willReply: false, blockedReason });
+    const prefix = "Espera encerrada. A IA não vai responder";
+    expect(blocked("opt_out")).toEqual({ kind: "info", text: `${prefix} porque o cliente pediu para não receber mensagens` });
+    expect(blocked("handoff_pendente").text).toBe(`${prefix} porque há um pedido de ajuda esperando alguém da equipe`);
+    expect(blocked("janela_24h").text).toBe(`${prefix} porque a janela de resposta do canal fechou`);
+    expect(blocked("too_old").text).toBe(`${prefix} porque a mensagem é antiga`);
+    expect(blocked("teto_hora").text).toBe(`${prefix}: limite de respostas por hora atingido`);
+  });
 });
 
 describe("opções da configuração", () => {

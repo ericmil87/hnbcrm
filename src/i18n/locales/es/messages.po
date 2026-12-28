@@ -16638,6 +16638,26 @@ msgstr "Espera de la IA actualizada"
 msgid "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
 msgstr "Espera terminada, pero el lead está con una persona: el Asistente no responde mientras siga así"
 
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a janela de resposta do canal fechou"
+msgstr "Espera finalizada. La IA no va a responder porque se cerró el plazo de respuesta del canal"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a mensagem é antiga"
+msgstr "Espera finalizada. La IA no va a responder porque el mensaje es antiguo"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque há um pedido de ajuda esperando alguém da equipe"
+msgstr "Espera finalizada. La IA no va a responder porque hay un pedido de ayuda esperando a alguien del equipo"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque o cliente pediu para não receber mensagens"
+msgstr "Espera finalizada. La IA no va a responder porque el cliente pidió no recibir mensajes"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder: {motivo}"
+msgstr "Espera finalizada. La IA no va a responder: {motivo}"
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Espera la aceptación de IA:"

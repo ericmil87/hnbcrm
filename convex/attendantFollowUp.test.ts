@@ -3375,7 +3375,7 @@ describe("fire durante a espera por resposta humana", () => {
       });
     });
     const result = await t.mutation(internal.attendantFollowUp.fire, { followUpId: followUp._id });
-    return { result, until, updated: await onlyFollowUp(t) };
+    return { seed, result, until, updated: await onlyFollowUp(t) };
   }
 
   test("espera com prazo: adia para o vencimento em vez de virar tarefa de gente", async () => {
@@ -3384,6 +3384,18 @@ describe("fire durante a espera por resposta humana", () => {
     expect(updated.status).toBe("scheduled");
     expect(updated.nextFireAt).toBeGreaterThanOrEqual(until);
     expect(updated.deferrals).toBe(0);
+  });
+
+  test("'Executar agora' durante a espera: não enfileira, não remarca e não vira tarefa de gente", async () => {
+    const t = setup();
+    const { seed, updated: deferred } = await held(t, 30);
+    const before = (await queueItems(t)).length;
+    const result = await asUser(t, seed.adminUserId).mutation(api.attendantFollowUp.runNow, { followUpId: deferred._id });
+    expect(result.ok).toBe(false);
+    const after = await onlyFollowUp(t);
+    expect(after.status).toBe("scheduled");
+    expect(after.nextFireAt).toBe(deferred.nextFireAt);
+    expect((await queueItems(t)).length).toBe(before);
   });
 
   test("até devolver: segue como antes, needs_human", async () => {

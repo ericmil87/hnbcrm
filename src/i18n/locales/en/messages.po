@@ -16638,6 +16638,26 @@ msgstr "AI wait updated"
 msgid "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
 msgstr "Wait ended, but the lead is with a person: the Attendant won't reply while that's the case"
 
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a janela de resposta do canal fechou"
+msgstr "Hold ended. The AI won't reply because the channel's reply window has closed"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a mensagem é antiga"
+msgstr "Hold ended. The AI won't reply because the message is old"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque há um pedido de ajuda esperando alguém da equipe"
+msgstr "Hold ended. The AI won't reply because a request for help is waiting for someone on the team"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque o cliente pediu para não receber mensagens"
+msgstr "Hold ended. The AI won't reply because the customer asked not to receive messages"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder: {motivo}"
+msgstr "Hold ended. The AI won't reply: {motivo}"
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Waiting for AI consent:"
