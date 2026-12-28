@@ -106,7 +106,16 @@ const PREVIOUS_FIELDS = {
    */
   wholeDays: v.boolean(),
 };
-const measuredSinceValidator = v.object({ assignments: orNull(v.string()), metrics: orNull(v.string()) });
+const measuredSinceValidator = v.object({
+  /** Primeira atribuição, inclusive as refeitas do passado. */
+  assignments: orNull(v.string()),
+  metrics: orNull(v.string()),
+  /**
+   * Primeira atribuição registrada na hora (`via` diferente de "backfill"); `null` = nenhuma. Só dali em diante se medem a
+   * espera, os "sem resposta" e os tempos até responder.
+   */
+  assignmentsLive: v.optional(orNull(v.string())),
+});
 const teamPeriodValidator = v.object({
   ...PERIOD_FIELDS,
   rows: v.array(rowValidator),

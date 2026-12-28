@@ -13,7 +13,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { batchGet } from "./batchGet";
-import { CONTACT_RELATIONS, isOffBusiness } from "./contactRelation";
+import { isOffBusiness } from "./contactRelation";
+import { OFF_BUSINESS_RELATIONS } from "./contactRelationFilter";
 import type { MemberScope } from "./memberScope";
 import { filterVisibleLeads } from "./memberScopeDb";
 import { effectiveChannelOwner, type ChannelOwners } from "./teamCredit";
@@ -106,25 +107,31 @@ const contactIdsOf = (leads: readonly Doc<"leads">[]) => new Set(leads.flatMap((
  * `CONTACTS_BY_ID_CAP`: fica com os do índice e avisa.
  */
 async function loadOffBusiness(ctx: ReadCtx, organizationId: OrgId, leads: readonly Doc<"leads">[], byIdCap = CONTACTS_BY_ID_CAP) {
+  const known = await loadOffBusinessIds(ctx, organizationId, OFF_BUSINESS_CAP);
+  if (!known.truncated) return known;
+  const contactIds = contactIdsOf(leads);
+  if (contactIds.size > byIdCap) return known;
+  return { ids: await offBusinessAmong(ctx, contactIds), truncated: false };
+}
+
+/**
+ * Até `cap` contatos fora do comercial, um tipo por vez e, em cada um, dos mais novos para os mais antigos. Lê no máximo
+ * `cap + 1` e `truncated` só acende quando existe mesmo um a mais (o de campanhas e da Central,
+ * `loadNonCustomerContacts`, lê dos mais antigos e pode avisar com exatamente o teto).
+ */
+export async function loadOffBusinessIds(ctx: ReadCtx, organizationId: OrgId, cap: number): Promise<{ ids: Set<string>; truncated: boolean }> {
   const ids = new Set<string>();
-  let overflow = false;
-  for (const relation of CONTACT_RELATIONS.filter((r) => isOffBusiness(r))) {
-    const left = OFF_BUSINESS_CAP - ids.size;
+  for (const relation of OFF_BUSINESS_RELATIONS) {
+    const left = cap - ids.size;
     const rows = await ctx.db
       .query("contacts")
       .withIndex("by_organization_and_relation", (q) => q.eq("organizationId", organizationId).eq("relation", relation))
       .order("desc")
       .take(left + 1);
     for (const c of rows.slice(0, left)) ids.add(c._id);
-    if (rows.length > left) {
-      overflow = true;
-      break;
-    }
+    if (rows.length > left) return { ids, truncated: true };
   }
-  if (!overflow) return { ids, truncated: false };
-  const contactIds = contactIdsOf(leads);
-  if (contactIds.size > byIdCap) return { ids, truncated: true };
-  return { ids: await offBusinessAmong(ctx, contactIds), truncated: false };
+  return { ids, truncated: false };
 }
 
 /** Os abertos da conta, dos mais novos para os mais antigos. */
