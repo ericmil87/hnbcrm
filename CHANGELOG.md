@@ -6,7 +6,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Corrigido
 
-- **Copiloto em conversas longas.** Depois de 200 mensagens na mesma conversa, o Copiloto parava de enxergar o que você escrevia e a tela deixava de mostrar as mensagens novas. Agora ele lê sempre as mais recentes, no app e na conversa "Assistente" do Telegram. Na tela aparecem as últimas 200; as mais antigas continuam guardadas.
+- **Copiloto em conversas longas.** Depois de 200 mensagens na mesma conversa, o Copiloto parava de enxergar o que você escrevia e a tela deixava de mostrar as mensagens novas. Agora ele lê sempre as mais recentes, no app e na conversa "Assistente" do Telegram. Na tela aparecem as mais recentes; as mais antigas continuam guardadas.
 
 ## [0.101.0] - 2026-12-27
 
