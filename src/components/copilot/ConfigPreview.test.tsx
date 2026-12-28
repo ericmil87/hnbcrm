@@ -44,7 +44,7 @@ describe("ConfigPreview: cartão de configuração", () => {
       ["(também mudam espaços ou linhas em branco)", "plain"],
     ]);
     // Dimmed with alpha: `text-muted` falls below 4.5:1 on the card in the dark theme.
-    expect(rows[2]).toHaveClass("text-text-secondary/80");
+    expect(rows[2]).toHaveClass("text-text-secondary/85");
     expect(rows[2].closest(".whitespace-pre-wrap")).not.toBeNull();
   });
 
