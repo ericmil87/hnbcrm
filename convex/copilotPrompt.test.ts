@@ -27,7 +27,8 @@ describe("buildSystemPrompt (copiloto)", () => {
     const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
     expect(prompt).toContain("ATENDENTE IA:");
     expect(prompt).toContain("getAttendantConfig");
-    expect(prompt).toContain('conferir "Antes/Depois"');
+    expect(prompt).toContain("conferir o cartão antes de confirmar");
+    expect(prompt).not.toContain("Antes/Depois");
     expect(prompt).toContain("NUNCA liga a IA, nunca aceita termos");
     expect(prompt).toContain("nunca mexe em modelos ou custos");
   });
