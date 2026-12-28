@@ -254,9 +254,10 @@ Move a lead to a different pipeline stage.
 | leadId | string | yes | The lead ID |
 | stageId | string | yes | Target stage ID (must belong to the lead's board) |
 | closedReason | string | no | Short reason when closing (recommended for lost; sanitized, max 200 chars) |
+| lossReasonKey | string | no | Loss reason key, stored only on lost stages: price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other |
 | finalValue | number | no | Final deal value when closing (overwrites the lead value) |
 
-**REST:** `POST /api/v1/leads/move-stage` — Body: `{ leadId, stageId, closedReason?, finalValue? }`
+**REST:** `POST /api/v1/leads/move-stage` — Body: `{ leadId, stageId, closedReason?, lossReasonKey?, finalValue? }`
 
 Moving into a won/lost stage closes the lead (`closedAt`/`closedType`) and fires the `lead.won`/`lead.lost` webhook once; moving back to an open stage reopens it.
 
@@ -709,7 +710,7 @@ Get pipeline analytics and summary statistics.
 
 ### crm_get_team_report
 
-Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem (exceção: motivo de perda escrito à mão, até 120 caracteres, para a gestão com leitura de leads). Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave de membro de IA exige `reports: full`.
+Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem (exceção: motivo de perda escrito à mão, até 120 caracteres, para a gestão com leitura de leads). Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave que age como agente (membro de IA, ou de pessoa com `actsAs: agent`) só vê a equipe ou outra pessoa com `reports: full` na chave. `notMeasured` lista os campos sem medição: diga "não medido", nunca 0; antes de `measuredSince` (ou com ele `null`) vale o mesmo.
 
 **MCP Parameters:** `view` (`now` padrão | `period`), `from`/`to` (AAAA-MM-DD, obrigatórios em `period`, até 92 dias), `memberId` (opcional)
 

@@ -162,10 +162,12 @@ import {
 import { FOLLOW_UP_NOTE_MAX, sanitizeFollowUpNote } from "./lib/followUpNote";
 import {
   missingLossReasonError,
+  readLossReasonKey,
   moveLeadToStageCore,
   moveThisLeadProposalError,
   sanitizeCloseReason,
 } from "./lib/leadStageMove";
+import { lostReasonLine } from "./lib/lostReasonText";
 import { parseEventEnd, resolveFollowUpSettings } from "./lib/followUpSettings";
 import {
   CLASSIFY_COMMIT_REFUSED_REASON,
@@ -652,7 +654,7 @@ export function describeAttendantAction(
   }
   switch (name) {
     case "moveThisLead": {
-      const motivo = sanitizeCloseReason(a.reason);
+      const motivo = lostReasonLine(typeof a.lossReasonKey === "string" ? a.lossReasonKey : undefined, sanitizeCloseReason(a.reason));
       return `Mover o lead para "${typeof a.stageName === "string" ? a.stageName : "?"}"${
         motivo ? ` — motivo: ${motivo}` : ""
       }`;
@@ -2852,7 +2854,9 @@ export async function executeAttendantToolCore(
         // T03: perda exige motivo (sem ele o relatório de perdas fica cego) —
         // erro INSTRUTIVO ao modelo, não exceção.
         const reason = sanitizeCloseReason(parsed.reason);
-        if (target.isClosedLost && !reason) {
+        const loss = target.isClosedLost ? readLossReasonKey(parsed.lossReasonKey) : {};
+        if (loss.error) return { error: loss.error };
+        if (target.isClosedLost && !reason && !loss.key) {
           return { error: missingLossReasonError(target.name) };
         }
         const oldStage = stages.find((s) => s._id === lead.stageId);
@@ -2862,6 +2866,7 @@ export async function executeAttendantToolCore(
           newStageId: target._id,
           actor: { type: "ai", memberId: agent._id },
           closedReason: reason || undefined,
+          lossReasonKey: loss.key,
           metadata: { via: "attendant" },
           auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (atendente IA)`,
           activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" pelo atendente IA`,
