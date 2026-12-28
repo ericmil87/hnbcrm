@@ -71,7 +71,7 @@ export type GridAppointment = Pick<
   SchedAppointmentView,
   "_id" | "serviceName" | "startTime" | "endTime" | "status" | "origin" | "resources" | "localDate"
 > &
-  Partial<Pick<SchedAppointmentView, "contactName" | "guestName" | "conversationId" | "needsAttention" | "kind" | "serviceId">>;
+  Partial<Pick<SchedAppointmentView, "contactName" | "guestName" | "conversationId" | "needsAttention" | "kind" | "serviceId" | "depositPaid">>;
 
 /** Compromisso interno ou tarefa (`calendar.getEvents`), já normalizado. */
 export interface InternalItem {

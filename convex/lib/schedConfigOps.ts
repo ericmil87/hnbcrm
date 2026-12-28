@@ -23,11 +23,13 @@
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
-import { assertAssignableMember, requireAccountWithEmail } from "./auth";
+import { assertAssignableMember, isMembershipRevoked, requireAccountWithEmail } from "./auth";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
 import { openIntervalsForDay, peakUnits, validateWeekly } from "./schedAvailability";
 import {
   GRID_MINUTES_OPTIONS,
   APPROVAL_HOLD_HOURS_LIMITS,
+  APPROVAL_NOTIFY_MAX,
   DEPOSIT_HOLD_MIN_LIMITS,
   OUTCOME_GRACE_MIN_LIMITS,
   MAX_BLOCK_MIN,
@@ -893,7 +895,9 @@ export const settingsPatchValidator = v.object({
     })
   ),
   // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
-  approval: v.optional(v.object({ holdHours: nullable(v.number()) })),
+  // `notifyMemberIds`: quem recebe os pedidos para aprovar; `null` (ou lista vazia) = todos com `agenda: edit`.
+  approval: v.optional(v.object({ holdHours: nullable(v.number()), notifyMemberIds: v.optional(v.union(v.array(v.id("teamMembers")), v.null())) })),
+  quickBooking: v.optional(v.boolean()),
   // Prazo do sinal: `holdMin: null` desliga; `remindMin: null` tira o lembrete.
   deposit: v.optional(v.object({ holdMin: nullable(v.number()), remindMin: nullable(v.number()), trustClientWord: v.optional(v.boolean()) })),
   // Lembrete ao cliente (melhorias B2, item 9). `enabled: true` na primeira vez grava o aceite PRÓPRIO do lembrete (só pela tela).
@@ -935,7 +939,8 @@ export type SettingsPatch = {
   };
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
   customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean; expired?: boolean };
-  approval?: { holdHours?: number | null };
+  approval?: { holdHours?: number | null; notifyMemberIds?: Id<"teamMembers">[] | null };
+  quickBooking?: boolean;
   deposit?: { holdMin?: number | null; remindMin?: number | null; trustClientWord?: boolean };
   reminders?: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null };
 };
@@ -951,6 +956,21 @@ function mergeGroup(base: Group | undefined, patch: Group | undefined): Group | 
     else out[k] = val;
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** Quem recebe os pedidos: pessoas ativas da org que podem aprovar (`agenda: edit`). `null` = voltar a todos. */
+async function assertApprovalRecipients(ctx: MutationCtx, organizationId: Id<"organizations">, ids: Id<"teamMembers">[] | null): Promise<Id<"teamMembers">[] | null> {
+  const unique = [...new Set(ids ?? [])];
+  if (unique.length === 0) return null;
+  if (unique.length > APPROVAL_NOTIFY_MAX) fail(`Escolha até ${APPROVAL_NOTIFY_MAX} pessoas para receber os pedidos.`);
+  for (const id of unique) {
+    const m = await ctx.db.get(id);
+    if (!m || m.organizationId !== organizationId || m.type !== "human" || isMembershipRevoked(m)) fail("Uma das pessoas escolhidas não faz parte da equipe.");
+    if (!hasPermission(resolvePermissions(m.role as Role, m.permissions as Permissions | undefined), "agenda", "edit")) {
+      fail(`${m.name} não pode aprovar pedidos: dê a permissão de editar a Agenda antes.`);
+    }
+  }
+  return unique;
 }
 
 export async function updateSchedSettingsCore(
@@ -1079,7 +1099,9 @@ export async function updateSchedSettingsCore(
 
   // Prazo do pedido: só a TRANSIÇÃO desligado->ligado carimba `holdFrom` (o prazo conta de `max(pedido, holdFrom)`; ligar
   // não vence em massa os pedidos antigos). Mudar só o número de horas com o prazo já ligado NÃO recarimba.
-  let approval = mergeGroup(doc?.approval as Group | undefined, patch.approval as Group | undefined);
+  const chosen = patch.approval?.notifyMemberIds;
+  const notifyMemberIds = chosen === undefined ? undefined : await assertApprovalRecipients(ctx, organizationId, chosen);
+  let approval = mergeGroup(doc?.approval as Group | undefined, patch.approval ? { ...patch.approval, notifyMemberIds } : undefined);
   if (patch.approval !== undefined && approval) {
     const wasOn = resolveHoldHours(doc?.approval?.holdHours) !== undefined;
     const willOn = resolveHoldHours(approval.holdHours as number | undefined) !== undefined;
@@ -1108,6 +1130,7 @@ export async function updateSchedSettingsCore(
     customerNotices: doc?.customerNotices,
     approval: doc?.approval,
     deposit: doc?.deposit,
+    quickBooking: doc?.quickBooking,
     reminders: doc?.reminders,
     templateKey: doc?.templateKey,
   };
@@ -1135,6 +1158,7 @@ export async function updateSchedSettingsCore(
     customerNotices,
     approval,
     deposit,
+    quickBooking: patch.quickBooking ?? doc?.quickBooking,
     reminders,
     templateKey: args.templateKey ?? doc?.templateKey,
   };
@@ -1153,6 +1177,7 @@ export async function updateSchedSettingsCore(
     customerNotices: next.customerNotices as Doc<"schedSettings">["customerNotices"],
     approval: next.approval as Doc<"schedSettings">["approval"],
     deposit: next.deposit as Doc<"schedSettings">["deposit"],
+    quickBooking: next.quickBooking as boolean | undefined,
     reminders: next.reminders as Doc<"schedSettings">["reminders"],
     templateKey: next.templateKey as string | undefined,
     updatedBy: member._id,

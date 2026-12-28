@@ -1,6 +1,6 @@
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { lazy, Suspense, useMemo, useState } from "react";
-import { Link, useOutletContext, useNavigate } from "react-router";
+import { Link, Navigate, useLocation, useOutletContext, useNavigate } from "react-router";
 import { useQuery, useMutation } from "convex/react";
 import { api } from "../../convex/_generated/api";
 import { Id } from "../../convex/_generated/dataModel";
@@ -15,6 +15,8 @@ import { EmptyState } from "@/components/ui/EmptyState";
 import { FilterChips } from "@/components/ui/FilterChips";
 import type { Tab } from "@/lib/routes";
 import { TAB_ROUTES } from "@/lib/routes";
+import { homeWithoutDashboard } from "@/lib/nav";
+import { canSeeDashboard } from "../../convex/lib/permissions";
 import type { AppOutletContext } from "@/components/layout/AuthLayout";
 import { AiActivationBanner, useShowAiActivation } from "@/components/onboarding/AiActivationBanner";
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
@@ -31,6 +33,7 @@ import { VOCAB } from "@/lib/vocab";
 import { toast } from "sonner";
 import {
   DollarSign,
+  LayoutDashboard,
   Target,
   ArrowRightLeft,
   Users,
@@ -58,11 +61,28 @@ const CatalogSalesShortcut = lazy(() =>
 );
 
 /**
+ * Entrada do app. Quem não tem Relatórios nem Leads (perfil "Só agenda") não vê o Painel: vai direto para a Agenda, sem chamar nenhuma
+ * consulta dele (o servidor também recusa). `search` segue junto (`?sino=1`).
+ */
+export function DashboardOverview() {
+  const { organizationId } = useOutletContext<AppOutletContext>();
+  const { can, isLoading, member } = usePermissions(organizationId);
+  const { modules, isLoading: modulesLoading } = useOrgModules(organizationId);
+  const { search } = useLocation();
+  if (isLoading) return <LoadingSkeleton />;
+  if (!member || canSeeDashboard(can)) return <DashboardContent />;
+  if (modulesLoading) return <LoadingSkeleton />;
+  const home = homeWithoutDashboard(can, modules);
+  if (home) return <Navigate to={{ pathname: TAB_ROUTES[home], search }} replace />;
+  return <EmptyState icon={LayoutDashboard} title={t`Nada para mostrar aqui`} description={t`Peça a quem administra a conta para liberar o seu acesso.`} />;
+}
+
+/**
  * Painel atual. Não assina `getDashboardStats` (pesada, rodava a cada mensagem): o topo e as
  * tarefas vêm de consultas pequenas assinadas, "Requer atenção" é a mesma assinatura do contador
  * do menu e o estoque do funil é uma "foto" pedida sem assinatura (`usePipelineSnapshot`).
  */
-export function DashboardOverview() {
+function DashboardContent() {
   usePageTitle(VOCAB.dashboard.title);
   const { organizationId } = useOutletContext<AppOutletContext>();
   const navigate = useNavigate();
