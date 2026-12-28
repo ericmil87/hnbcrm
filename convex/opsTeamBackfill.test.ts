@@ -15,6 +15,8 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import type { OutboundContact } from "./lib/leadContact";
 import { withMessageSearch } from "./lib/messageSearch";
+import { assignLeadCore, backfillLeadAssignments, leadClosurePatch } from "./lib/leadAssign";
+import { countingCtx, newReadStats } from "./lib/readCounter.test-helper";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 const at = (iso: string) => Date.parse(iso);
@@ -273,6 +275,188 @@ describe("internalBackfillAssignments", () => {
   });
 });
 
+const firstReplyNone = (row: Doc<"leadAssignments">) => [row.firstReplyAt, row.firstReplyBy, row.firstReplyVia];
+const rowsOf = async (s: Seed, leadId: Id<"leads">) => (await ledger(s)).filter((r) => r.leadId === leadId);
+
+describe("histórico incompleto ou ambíguo", () => {
+  test("desfazer sobre linha do backfill reabre a linha sem abrir espera", async () => {
+    const s = await seed();
+    enableLedger();
+    const leadId = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, leadId, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    goTo(NOW);
+    await assignments(s, { dryRun: false });
+    const change = (toMemberId: Id<"teamMembers">, via: "app" | "undo") =>
+      t.run(async (ctx) => {
+        await assignLeadCore(ctx, { lead: (await ctx.db.get(leadId))!, toMemberId, actor: null, via, notify: "none" });
+      });
+    await change(s.caio.memberId, "app");
+    await change(s.bia.memberId, "undo");
+
+    const lead = await leadOf(leadId);
+    expect([lead.assignedTo, lead.assignedAt]).toEqual([s.bia.memberId, at("2026-12-02T12:00:00Z")]);
+    expect(lead.pendingAssignmentId).toBeUndefined();
+    const backfilled = (await rowsOf(s, leadId)).find((r) => r.via === "backfill")!;
+    expect(backfilled.endedAt).toBeUndefined();
+    expect(firstReplyNone(backfilled)).toEqual([undefined, undefined, undefined]);
+  });
+
+  test("troca sem auditoria: último trecho não fica aberto em quem já não é o responsável", async () => {
+    const s = await seed();
+    enableLedger();
+    // Está com a IA, mas a auditoria só diz "Bia".
+    const lost = await addLead(s, { assignedTo: s.ai.memberId });
+    await audit(s, lost, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    // O ato seguinte denuncia que antes dele já era a IA, e depois volta para a Bia.
+    const back = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, back, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    await audit(s, back, "assign", "2026-12-04T12:00:00Z", { from: s.ai.memberId, to: s.bia.memberId });
+    goTo(NOW);
+    expect(await assignments(s, { dryRun: false })).toMatchObject({ inserted: 2, skippedUnknownEnd: 1 });
+    expect(await rowsOf(s, lost)).toEqual([]);
+    expect((await leadOf(lost)).assignedAt).toBeUndefined();
+    const rows = await rowsOf(s, back);
+    expect(rows).toMatchObject([
+      { memberId: s.bia.memberId, endedAt: at("2026-12-04T12:00:00Z"), endReason: "returned_to_ai", approx: true },
+      { memberId: s.bia.memberId, assignedAt: at("2026-12-04T12:00:00Z") },
+    ]);
+    expect(rows[1].endedAt).toBeUndefined();
+  });
+
+  test("nascimento pelo `before` da primeira troca; repasse antigo antes dela deixa ambíguo", async () => {
+    const s = await seed();
+    enableLedger();
+    const born = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, born, "create", "2026-12-01T12:00:00Z", { by: s.admin.memberId });
+    await audit(s, born, "assign", "2026-12-11T12:00:00Z", { from: s.caio.memberId, to: s.bia.memberId });
+    const ambiguous = await addLead(s, { assignedTo: s.caio.memberId });
+    await audit(s, ambiguous, "create", "2026-12-01T12:00:00Z");
+    await acceptedHandoff(s, ambiguous, s.bia.memberId, "2026-12-02T10:00:00Z", "2026-12-02T10:05:00Z");
+    await audit(s, ambiguous, "assign", "2026-12-03T12:00:00Z", { from: s.bia.memberId, to: s.caio.memberId });
+    goTo(NOW);
+    await assignments(s, { dryRun: false });
+    expect(await rowsOf(s, born)).toMatchObject([
+      { memberId: s.caio.memberId, assignedAt: at("2026-12-01T12:00:00Z"), assignedBy: s.admin.memberId, endedAt: at("2026-12-11T12:00:00Z"), endReason: "reassigned" },
+    ]);
+    expect((await rowsOf(s, ambiguous)).map((r) => [r.memberId, r.assignedAt])).toEqual([
+      [s.bia.memberId, at("2026-12-02T10:05:00Z")],
+      [s.caio.memberId, at("2026-12-03T12:00:00Z")],
+    ]);
+  });
+
+  test("op em massa de repasses não vira recebido, pela auditoria do lead ou só a do repasse", async () => {
+    const s = await seed();
+    enableLedger();
+    const withAudit = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, withAudit, "assign", "2026-12-02T12:00:00Z", { to: s.caio.memberId });
+    await audit(s, withAudit, "assign", "2026-12-05T12:00:00Z", { from: s.caio.memberId, to: s.bia.memberId, metadata: { op: "acceptAnsweredHandoffs" } });
+    const onlyHandoff = await addLead(s, { assignedTo: s.bia.memberId });
+    const handoffId = await acceptedHandoff(s, onlyHandoff, s.bia.memberId, "2026-12-02T10:00:00Z", "2026-12-05T12:00:00Z");
+    await t.run((ctx) =>
+      ctx.db.insert("auditLogs", {
+        organizationId: s.organizationId, entityType: "handoff", entityId: handoffId, action: "update", actorType: "human",
+        metadata: { op: "acceptAnsweredHandoffs" }, severity: "medium", createdAt: at("2026-12-05T12:00:00Z"),
+      })
+    );
+    goTo(NOW);
+    expect(await assignments(s, { dryRun: false })).toMatchObject({ inserted: 1, skippedOp: 2 });
+    expect(await rowsOf(s, withAudit)).toMatchObject([
+      { memberId: s.caio.memberId, endedAt: at("2026-12-05T12:00:00Z"), endReason: "reassigned" },
+    ]);
+    expect(await rowsOf(s, onlyHandoff)).toEqual([]);
+  });
+
+  test("fechado, nascido fechado, admin por falta de opção, destino purgado", async () => {
+    const s = await seed();
+    enableLedger();
+    const late = await addLead(s, { assignedTo: s.caio.memberId, closedType: "won", closedAt: at("2026-12-03T12:00:00Z") });
+    await audit(s, late, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    await audit(s, late, "assign", "2026-12-04T12:00:00Z", { from: s.bia.memberId, to: s.caio.memberId });
+    const bornClosed = await addLead(s, { assignedTo: s.bia.memberId, closedType: "won", closedAt: Date.now() });
+    await audit(s, bornClosed, "create", "2026-12-01T12:00:00Z");
+    const fallback = await addLead(s, { assignedTo: s.admin.memberId });
+    await audit(s, fallback, "assign", "2026-12-02T12:00:00Z", { to: s.admin.memberId, metadata: { creditFallback: "admin" } });
+    const purged = await addLead(s);
+    await audit(s, purged, "assign", "2026-12-02T12:00:00Z", { to: s.bia.memberId });
+    const ghost = await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Fantasma", role: "agent", type: "human", status: "active", createdAt: 0, updatedAt: 0,
+      });
+      await ctx.db.delete(id);
+      return id;
+    });
+    await audit(s, purged, "assign", "2026-12-03T12:00:00Z", { from: s.bia.memberId, to: ghost });
+    goTo(NOW);
+    expect(await assignments(s, { dryRun: false })).toMatchObject({ skippedClosed: 1, skippedNoMember: 1 });
+    expect(await rowsOf(s, late)).toMatchObject([{ memberId: s.bia.memberId, endReason: "lead_closed" }]);
+    expect(await rowsOf(s, bornClosed)).toEqual([]);
+    expect(await rowsOf(s, fallback)).toMatchObject([{ memberId: s.admin.memberId, creditFallback: "admin" }]);
+    expect(await rowsOf(s, purged)).toMatchObject([{ memberId: s.bia.memberId, endReason: "reassigned" }]);
+  });
+
+  test("histórico ou registro grande demais pula o lead inteiro", async () => {
+    const s = await seed();
+    enableLedger();
+    const manyHandoffs = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, manyHandoffs, "create", "2026-12-01T12:00:00Z");
+    for (let i = 0; i <= 100; i++) await acceptedHandoff(s, manyHandoffs, s.bia.memberId, "2026-12-02T10:00:00Z", "2026-12-02T10:05:00Z");
+    const manyRows = await addLead(s, { assignedTo: s.bia.memberId });
+    await audit(s, manyRows, "create", "2026-12-01T12:00:00Z");
+    await t.run(async (ctx) => {
+      for (let i = 0; i <= 500; i++) {
+        await ctx.db.insert("leadAssignments", {
+          organizationId: s.organizationId, leadId: manyRows, memberId: s.caio.memberId, assignedAt: i, endedAt: i + 1, via: "app",
+        });
+      }
+    });
+    goTo(NOW);
+    const out = await assignments(s, { dryRun: false });
+    expect(out).toMatchObject({ skippedTooBig: 2, inserted: 0 });
+    expect([...out.tooBigLeadIds].sort()).toEqual([manyHandoffs, manyRows].sort());
+  });
+
+  test("beforeTime no futuro é recusado; a porta não escreve com a env desligada", async () => {
+    const s = await seed();
+    goTo(NOW);
+    await expect(assignments(s, { beforeTime: NOW + 1 })).rejects.toThrow("futuro");
+    const leadId = await addLead(s, { assignedTo: s.bia.memberId });
+    await t.run(async (ctx) => {
+      const lead = (await ctx.db.get(leadId))!;
+      await backfillLeadAssignments(ctx, { lead, rows: [{ memberId: s.bia.memberId, assignedAt: 1 }], currentAssignedAt: 1, dryRun: false });
+    });
+    expect(await ledger(s)).toEqual([]);
+    expect((await leadOf(leadId)).assignedAt).toBeUndefined();
+  });
+});
+
+describe("fechamento com admin por falta de opção", () => {
+  test("sem mensagem humana depois da atribuição, nenhuma conversa nem mensagem é lida", async () => {
+    const s = await seed();
+    enableLedger();
+    goTo(NOW);
+    const close = async (lastHumanMessageAt: number | undefined) => {
+      const { leadId, conversationId } = await conversation(s);
+      await patchLead(leadId, { assignedTo: s.admin.memberId, assignedAt: NOW, ...(lastHumanMessageAt ? { lastHumanMessageAt } : {}) });
+      await message(s, conversationId, "2026-12-12T16:00:00Z", s.admin.memberId);
+      await t.run((ctx) =>
+        ctx.db.insert("leadAssignments", {
+          organizationId: s.organizationId, leadId, memberId: s.admin.memberId, assignedAt: NOW, via: "handoff_reply", creditFallback: "admin",
+        })
+      );
+      const stats = newReadStats();
+      const patch = await t.run(async (ctx) =>
+        leadClosurePatch(countingCtx(ctx, stats), {
+          lead: (await ctx.db.get(leadId))!, closedType: "won", closureEvent: "won", closedBy: undefined, now: Date.now(),
+        })
+      );
+      return { owner: patch.closedOwnerId, read: [stats.docsByTable.conversations, stats.docsByTable.messages] };
+    };
+    expect(await close(undefined)).toEqual({ owner: "shared", read: [undefined, undefined] });
+    expect(await close(NOW - 1)).toEqual({ owner: "shared", read: [undefined, undefined] });
+    expect(await close(NOW + 3_600_000)).toEqual({ owner: s.admin.memberId, read: [1, 1] });
+  });
+});
+
 // ── Rollup por pessoa ───────────────────────────────────────────────────────
 
 let ext = 0;
@@ -417,7 +601,8 @@ describe("internalBackfillMemberDaily", () => {
     );
     const before = await t.run((ctx) => ctx.db.get(liveId));
     const out = await memberDaily(s, { dryRun: false });
-    expect(out.days[0]).toMatchObject({ keptLive: 1 });
+    expect(out.days[0]).toMatchObject({ liveRows: 1 });
+    expect((await memberDaily(s)).days.map((d) => d.liveRows)).toEqual([1, 0]);
     expect(await t.run((ctx) => ctx.db.get(liveId))).toEqual(before);
     expect((await rollup(s)).filter((r) => r.day === DAY && r.memberKey === s.bia.memberId)).toHaveLength(1);
   });
@@ -443,6 +628,20 @@ describe("internalBackfillMemberDaily", () => {
     await memberDaily(s, { pageSize: size, dryRun: false });
     await t.finishAllScheduledFunctions(vi.runAllTimers);
     expect((await rollup(s)).map(({ _id, _creationTime, updatedAt, ...r }) => r)).toEqual(whole);
+  });
+
+  test("dia que acabou há menos de 6 h fica para depois", async () => {
+    const s = await seed();
+    await oldDay(s);
+    enableRollup();
+    goTo("2026-12-10T05:00:00Z"); // 02h locais do dia 10
+    const early = await memberDaily(s, { dryRun: false });
+    expect(early.days.map((d) => [d.day, d.status])).toEqual([[DAY, "replaced"], [NEXT_DAY, "skipped_incomplete"]]);
+    expect(early.skippedDays).toMatchObject([{ day: NEXT_DAY }]);
+    expect(await rowOf(s, s.caio.memberId, NEXT_DAY)).toBeUndefined();
+    goTo("2026-12-10T10:00:00Z"); // 07h
+    await memberDaily(s, { dryRun: false });
+    expect(await rowOf(s, s.caio.memberId, NEXT_DAY)).toMatchObject({ msgsApp: 1 });
   });
 
   test("corte, conta sem nada e isolamento", async () => {
@@ -513,15 +712,26 @@ describe("ao vivo × backfill", () => {
     for (let index = 0; index < 3; index++) {
       await step(() => viaPort(s.caio.memberId, "human", { productSend: { index, count: 3 } }, index === 0), 7);
     }
+    const wonStageId = await t.run((ctx) =>
+      ctx.db.insert("stages", {
+        organizationId: s.organizationId, boardId: s.boardId, name: "Ganho", color: "#000", order: 1, isClosedWon: true,
+        isClosedLost: false, createdAt: Date.now(), updatedAt: Date.now(),
+      })
+    );
+    await patchLead(leadId, { assignedTo: s.bia.memberId });
+    await step(() => s.asBia.mutation(api.leads.moveLeadToStage, { leadId, stageId: wonStageId, finalValue: 250 }));
     await t.finishAllScheduledFunctions(vi.runAllTimers);
 
     const comparable = (list: Doc<"metricsMemberDaily">[]) =>
       list
         .filter((r) => r.day === DAY)
-        .map((r) => ({ key: r.memberKey, app: r.msgsApp, device: r.msgsDevice, replies: r.replyCount, sum: r.replySumMs, buckets: r.replyBuckets }))
+        .map((r) => ({
+          key: r.memberKey, app: r.msgsApp, device: r.msgsDevice, replies: r.replyCount, sum: r.replySumMs, buckets: r.replyBuckets,
+          won: r.won, lost: r.lost, wonValue: r.wonValue ?? {},
+        }))
         .sort((a, b) => a.key.localeCompare(b.key));
     const live = comparable(await rollup(s));
-    expect(live).toContainEqual(expect.objectContaining({ key: s.bia.memberId, app: 2, device: 1, replies: 2 }));
+    expect(live).toContainEqual(expect.objectContaining({ key: s.bia.memberId, app: 2, device: 1, replies: 2, won: 1, wonValue: { BRL: 250 } }));
     expect(live).toContainEqual(expect.objectContaining({ key: s.caio.memberId, app: 1, replies: 1 }));
 
     goTo(NOW);

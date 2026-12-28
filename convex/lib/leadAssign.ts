@@ -221,12 +221,12 @@ export function assignmentLedgerEnabled(organizationId: string): boolean {
   return parseMetricsRollupFlag(process.env.LEAD_ASSIGNMENT_LEDGER, organizationId);
 }
 
-async function assignmentRows(ctx: MutationCtx, leadId: Id<"leads">): Promise<Doc<"leadAssignments">[]> {
+async function assignmentRows(ctx: MutationCtx, leadId: Id<"leads">, limit = ROWS_PER_LEAD): Promise<Doc<"leadAssignments">[]> {
   return await ctx.db
     .query("leadAssignments")
     .withIndex("by_lead", (q) => q.eq("leadId", leadId))
     .order("desc")
-    .take(ROWS_PER_LEAD);
+    .take(limit);
 }
 
 /** Encerra as linhas abertas (normalmente uma; mais de uma só se a env ficou desligada no meio). */
@@ -313,7 +313,8 @@ async function undoReassignment(
   await ctx.db.patch(previous._id, { endedAt: undefined, endReason: undefined });
   return {
     assignedAt: previous.assignedAt,
-    pendingAssignmentId: previous.firstReplyAt === undefined ? previous._id : undefined,
+    // Linha do backfill nunca teve a primeira resposta medida: reabri-la como espera contaria meses de atraso falso.
+    pendingAssignmentId: previous.firstReplyAt === undefined && previous.via !== "backfill" ? previous._id : undefined,
   };
 }
 
@@ -367,18 +368,22 @@ export function fallbackStillApplies(
 }
 
 /** Conversas do lead e mensagens de cada uma (as mais novas) lidas para achar uma resposta da pessoa. */
-const REPLY_SCAN_CONVERSATIONS = 5;
-const REPLY_SCAN_MESSAGES = 100;
+const REPLY_SCAN_CONVERSATIONS = 3;
+const REPLY_SCAN_MESSAGES = 50;
 
 /**
  * A pessoa escreveu ao cliente depois de receber o lead? A linha marcada já NASCE respondida (pelo celular, sem autor),
  * então `firstReplyBy` nunca passa a ser ela: a prova são as mensagens. Só lida ao fechar um lead ainda com a marca, para
  * não custar nada no envio. Mesmo critério das métricas por pessoa: automática, campanha, nota e texto da IA não contam.
  */
-async function repliedSinceAssigned(ctx: MutationCtx, row: Doc<"leadAssignments">): Promise<boolean> {
+async function repliedSinceAssigned(ctx: MutationCtx, lead: Doc<"leads">, row: Doc<"leadAssignments">): Promise<boolean> {
+  // Nenhuma pessoa escreveu ao cliente desde a atribuição (carimbo de `lib/leadContact`): nada a procurar. É o que
+  // segura a leitura no fechamento em massa.
+  if (lead.lastHumanMessageAt === undefined || lead.lastHumanMessageAt < row.assignedAt) return false;
   const conversations = await ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", row.leadId))
+    .order("desc")
     .take(REPLY_SCAN_CONVERSATIONS);
   for (const conversation of conversations) {
     if (conversation.organizationId !== row.organizationId || conversation.kind === "group") continue;
@@ -411,7 +416,7 @@ export async function leadClosurePatch(
   // A linha da atribuição atual (a data a identifica, mesmo já encerrada por um fechamento anterior) prova que o
   // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção (e não agiu).
   const current = rows.find((r) => r.memberId === lead.assignedTo && r.assignedAt === lead.assignedAt && r.endReason !== "undone");
-  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, current));
+  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, lead, current));
   const closedOwnerId = uncredited
     ? "shared"
     : (current?.memberId ?? (await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead })));
@@ -478,21 +483,27 @@ export type BackfillAssignment = Pick<
 /** Mesma atribuição vista por duas fontes (a porta e a auditoria carimbam a mesma transação). */
 const SAME_ACT_MS = 1000;
 
+/** Linhas do registro que o backfill lê por lead: acima disso não dá para saber o que já existe, e o lead é pulado. */
+export const BACKFILL_ROWS_PER_LEAD = 500;
+
 /**
  * Grava as linhas do passado de UM lead: `via: "backfill"`, `approx: true`, sem primeira resposta. Não toca em linha
  * que já existe e não insere o que outra linha já cobre (mesma pessoa no mesmo instante, ou linha ao vivo dela
  * aberta naquela hora). `currentAssignedAt` = data da atribuição atual, quando o histórico termina na pessoa que é
  * a responsável hoje: entra em `leads.assignedAt` só se o campo estiver ausente. Nunca grava `pendingAssignmentId`.
- * `dryRun` só conta. O chamador confere a env e o corte.
+ * `dryRun` só conta; fora dele, no-op com a env desligada. O corte é do chamador.
  */
 export async function backfillLeadAssignments(
   ctx: MutationCtx,
   args: { lead: Doc<"leads">; rows: readonly BackfillAssignment[]; currentAssignedAt?: number; dryRun: boolean }
-): Promise<{ inserted: number; skippedExisting: number; stamped: boolean }> {
+): Promise<{ inserted: number; skippedExisting: number; stamped: boolean; tooBig: boolean }> {
   const { lead, rows, currentAssignedAt, dryRun } = args;
+  const none = { inserted: 0, skippedExisting: 0, stamped: false, tooBig: false };
+  if (!dryRun && !assignmentLedgerEnabled(lead.organizationId)) return none;
   let inserted = 0;
   let skippedExisting = 0;
-  const existing = rows.length > 0 ? await assignmentRows(ctx, lead._id) : [];
+  const existing = rows.length > 0 ? await assignmentRows(ctx, lead._id, BACKFILL_ROWS_PER_LEAD + 1) : [];
+  if (existing.length > BACKFILL_ROWS_PER_LEAD) return { ...none, tooBig: true };
   for (const row of rows) {
     const covered = existing.some(
       (e) =>
@@ -516,5 +527,5 @@ export async function backfillLeadAssignments(
   }
   const stamped = currentAssignedAt !== undefined && lead.assignedAt === undefined;
   if (stamped && !dryRun) await ctx.db.patch(lead._id, { assignedAt: currentAssignedAt });
-  return { inserted, skippedExisting, stamped };
+  return { inserted, skippedExisting, stamped, tooBig: false };
 }
