@@ -224,6 +224,12 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     expect(activate.preview).toContain(`«${clean}»`);
   });
 
+  test("nome só com caracteres invisíveis cai no padrão", async () => {
+    const s = await seed({ leadTitle: "\u200B\u200D" });
+    expect((await propose(s, "sendCustomerReply", { text: "Oi!" })).preview).toBe("Enviar para o contato (whatsapp)\n\nOi!");
+    expect((await propose(s, "deleteLead", { leadId: s.leadId })).preview).toContain('o lead "sem nome"');
+  });
+
   test("nome do atendente na configuração", async () => {
     const s = await seed();
     await t.run((ctx) => ctx.db.patch(s.attendantId, { name: evil }));
@@ -268,6 +274,17 @@ describe("resultado devolvido ao modelo", () => {
     const hours = await propose(s, "setAttendantHours", { startHour: 9, endHour: 18 });
     expect(hours.result.preview).toBe(hours.preview);
     expect(JSON.stringify(hours.result).length).toBeLessThan(MODEL_RESULT_MAX);
+  });
+
+  test("setHandoffRules: o modelo vê o que entra e o que sai da lista", async () => {
+    const s = await seed();
+    await t.run(async (ctx) => {
+      const agent = (await ctx.db.get(s.attendantId))!;
+      await ctx.db.patch(agent._id, { agentProfile: { ...agent.agentProfile!, handoffKeywords: ["advogado", "reembolso"] } });
+    });
+    const { result, preview } = await propose(s, "setHandoffRules", { keywords: ["gerente"], mode: "replace" });
+    expect(result.preview).toBe(preview);
+    expect(preview).toContain("- advogado; reembolso");
   });
 
   test("nenhuma prévia de texto a gravar ou enviar termina em reticências", async () => {

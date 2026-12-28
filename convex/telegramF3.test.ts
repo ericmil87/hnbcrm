@@ -926,6 +926,54 @@ describe("modos (D22)", () => {
   });
 });
 
+describe("cartão de sugestão mostra o que a confirmação usa", () => {
+  const suggest = async (s: Seed, json: Record<string, unknown>) => {
+    await setAssistant(s, { suggestOnEvents: true });
+    llmQueue.push(textFrames(`SUGESTAO_JSON: ${JSON.stringify(json)}`));
+    const handoffId = await pendingHandoff(s);
+    await t.run((ctx) =>
+      createNotification(ctx, {
+        organizationId: s.organizationId, memberId: s.adminId, type: "handoff_requested", title: "Repasse: Maria Souza",
+        handoffId, conversationId: s.conversationId, actorId: s.agentId,
+      }),
+    );
+    await settle();
+    const [pending] = await t.run((ctx) => ctx.db.query("pendingActions").collect());
+    const cards = sends();
+    expect(buttons(cards.at(-1)!)).toContain(`pa:${pending!._id}`);
+    return { pending: pending!, text: cards.map((c) => c.body.text).join("\n") };
+  };
+
+  test("instructAttendant: instrução inteira, diferente do resumo, com o aviso de autopilot", async () => {
+    const s = await seed({ attendantMode: "autopilot" });
+    const instruction = `Ofereça 50% <hoje>.\n\n${"Detalhe da oferta. ".repeat(90)}FIM`;
+    const { pending, text } = await suggest(s, { tool: "instructAttendant", args: { instruction }, resumo: "instruir a IA\na oferecer 10%" });
+    expect(pending.args.instruction).toBe(instruction);
+    expect(pending.preview).toBe(
+      "instruir a IA a oferecer 10%\nEnvia esta instrução ao Atendente IA.\n" +
+        "O Atendente está em autopilot: confirmada no app, a resposta sai direto ao cliente; confirmada no Telegram, vira rascunho.\n\n" +
+        instruction,
+    );
+    expect(text).toContain("💡 <b>Sugiro:</b> instruir a IA a oferecer 10%");
+    expect(text).toContain("<blockquote>Ofereça 50% &lt;hoje&gt;.");
+    expect(text).toContain("FIM</blockquote>");
+  });
+
+  test("regenerateAiReply mostra o motivo; acceptHandoff diz o efeito", async () => {
+    const s = await seed();
+    const r = await suggest(s, { tool: "regenerateAiReply", args: { reason: "cite o prazo de 7 dias" }, resumo: "refazer o rascunho" });
+    expect(r.pending.preview).toBe("refazer o rascunho\nPede ao Atendente IA uma nova versão do rascunho, com este motivo.\n\ncite o prazo de 7 dias");
+    expect(r.text).toContain("<blockquote>cite o prazo de 7 dias</blockquote>");
+    const id = await t.mutation(internal.telegramCopilot.internalCreateSuggestion, {
+      organizationId: s.organizationId, memberId: s.adminId, conversationId: s.conversationId,
+      tool: "acceptHandoff", args: {}, preview: "ligar às 15h",
+    });
+    expect((await t.run((ctx) => ctx.db.get(id)))!.preview).toBe(
+      "ligar às 15h\nAceita o repasse: a conversa passa a ser sua e a IA pausa.",
+    );
+  });
+});
+
 describe("envio com veto (D23)", () => {
   async function replyFlow(s: Seed, text = "Oi Maria, segue a chave") {
     await t.run(async (ctx) => {
