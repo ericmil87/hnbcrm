@@ -20,23 +20,28 @@ import {
   messagesTotal,
   MIN_CASES_FOR_TIME,
   rangeText,
+  periodComparison,
+  shownMeanMs,
   shownMedianMs,
-  sourceState,
+  shownReplyBucket,
   type MemberPeriodResult,
   type PeriodBucket,
   type PeriodCounts,
   type PeriodMedian,
+  type PeriodComparison,
   type SourceState,
 } from "@/lib/teamPeriodView";
 import { cn } from "@/lib/utils";
 import {
+  answeredByDeviceTitle,
+  answeredByOtherTitle,
   approxDefinition,
   bandText,
   durationText,
   lostTitle,
   measuredSinceText,
   periodBucketTitle,
-  periodCutNotes,
+  memberPeriodNotes,
   timeBands,
 } from "./periodCopy";
 import { PeriodPicker } from "./PeriodPicker";
@@ -54,6 +59,8 @@ export interface MemberPeriodSectionProps extends PeriodState {
   refusal: string | null;
   /** Mediana da equipe, arredondada pelo servidor; `null` = pouca gente ou período curto. */
   median: PeriodMedian | null;
+  /** A leitura da equipe foi cortada: a mediana não veio e a tela diz por quê. */
+  medianTruncated?: boolean;
   compare: boolean;
   onCompareChange: (compare: boolean) => void;
   /** Módulo Relatórios desligado: a ficha só tem as janelas de 7 e 30 dias. */
@@ -111,33 +118,21 @@ export function MemberPeriodSection(props: MemberPeriodSectionProps) {
 
 // ── Contas comuns aos cartões ───────────────────────────────────────────────
 
-interface Blocks {
+interface Blocks extends PeriodComparison {
   now: PeriodCounts;
-  /** Só quando o período anterior pode ser comparado; por fonte. */
-  before: { assignments: PeriodCounts | null; metrics: PeriodCounts | null };
-  source: { assignments: SourceState; metrics: SourceState };
-  wholeDays: boolean;
   median: PeriodMedian | null;
   labels: ResolvedLabels;
   result: MemberPeriodResult;
   hrefOf: (bucket: PeriodBucket) => string;
 }
 
-function PeriodCards({ memberKey, labels, result, median }: MemberPeriodSectionProps & { result: MemberPeriodResult }) {
-  const { current, previous, measuredSince } = result;
-  const source = {
-    assignments: sourceState(measuredSince, "assignments", current, previous),
-    metrics: sourceState(measuredSince, "metrics", current, previous),
-  };
+function PeriodCards({ memberKey, labels, result, median, medianTruncated = false }: MemberPeriodSectionProps & { result: MemberPeriodResult }) {
+  const { current } = result;
+  const comparison = periodComparison(result);
   const period = { fromDay: current.fromDay, toDay: current.toDay };
   const blocks: Blocks = {
+    ...comparison,
     now: current.member,
-    before: {
-      assignments: previous && source.assignments.comparable ? previous.member : null,
-      metrics: previous && source.metrics.comparable ? previous.member : null,
-    },
-    source,
-    wholeDays: previous?.wholeDays === true && source.metrics.comparable,
     median,
     labels,
     result,
@@ -157,7 +152,7 @@ function PeriodCards({ memberKey, labels, result, median }: MemberPeriodSectionP
         </div>
       </div>
       {/* O corte da coorte é dito no próprio cartão, no lugar da conversão. */}
-      <SnapshotNotes className="space-y-1 text-xs text-text-muted" notes={periodCutNotes({ ...current.truncated, cohort: false })} />
+      <SnapshotNotes className="space-y-1 text-xs text-text-muted" notes={memberPeriodNotes({ ...current.truncated, cohort: false }, { beforeCut: comparison.beforeCut, medianTruncated })} />
     </>
   );
 }
@@ -172,10 +167,10 @@ function ApproxBadge() {
   );
 }
 
-function NotMeasured() {
+function NotMeasured({ state }: { state: SourceState }) {
   return (
     <p className="py-2 text-sm text-text-muted">
-      <Trans>Ainda não medido nesta conta.</Trans>
+      {state.since === null ? <Trans>Ainda não medido nesta conta.</Trans> : <Trans>Não medido nestas datas.</Trans>}
     </p>
   );
 }
@@ -258,7 +253,7 @@ function Clock({ title, hint, approx, state, showSince, children }: { title: str
         {approx && <ApproxBadge />}
       </h3>
       <p className="mb-1 text-xs text-text-muted">{hint}</p>
-      {state.measured ? children : <NotMeasured />}
+      {state.measured ? children : <NotMeasured state={state} />}
       {showSince && state.since && <p className="mt-2 text-xs text-text-muted tabular-nums">{measuredSinceText(state.since)}</p>}
     </div>
   );
@@ -270,12 +265,14 @@ function TimesCard({ now, before, source, wholeDays, median, labels, result }: B
   const contact = labels.contact.one;
   const own = shownMedianMs(now.firstReply);
   const ownText = own === null ? "" : durationText(own);
-  const firstMean = now.firstReply.meanMs === null ? "" : durationText(now.firstReply.meanMs);
-  const replyMean = now.reply.meanMs === null ? "" : durationText(now.reply.meanMs);
+  const firstMeanMs = shownMeanMs(now.firstReply);
+  const firstMean = firstMeanMs === null ? "" : durationText(firstMeanMs);
+  const replyMeanMs = shownMeanMs(now.reply);
+  const replyMean = replyMeanMs === null ? "" : durationText(replyMeanMs);
   const beforeOwn = before.assignments && shownMedianMs(before.assignments.firstReply);
   const few = t`poucos casos`;
-  const replyBand = now.reply.count >= MIN_CASES_FOR_TIME ? now.reply.medianBucket : null;
-  const beforeReply = before.metrics && (before.metrics.reply.count >= MIN_CASES_FOR_TIME ? before.metrics.reply.medianBucket : null);
+  const replyBand = shownReplyBucket(now.reply);
+  const beforeReply = before.metrics && shownReplyBucket(before.metrics.reply);
   const title = phraseByGender(labels.contact, { m: t`Para atender um ${contact} novo`, f: t`Para atender uma ${contact} nova` });
   const replyTitle = t`Para responder uma mensagem`;
   return (
@@ -342,7 +339,7 @@ function WholeDaysNote() {
 
 // ── Recebidos ───────────────────────────────────────────────────────────────
 
-function ReceivedCard({ now, before, source, median, labels, result, hrefOf }: Blocks) {
+function ReceivedCard({ now, before, cohortBefore, source, median, labels, result, hrefOf }: Blocks) {
   const copy = cardCopy("member_received", labels);
   const { approx, truncated, weeks } = result.current;
   const old = before.assignments;
@@ -350,7 +347,6 @@ function ReceivedCard({ now, before, source, median, labels, result, hrefOf }: B
   const received = formatCount(now.received);
   const contacts = labelForCount(labels.contact, now.received);
   const deals = capitalizeLabel(labels.deal.many);
-  const cohortBefore = old && !result.previous?.truncated.cohort ? conversionText(old.cohort) : null;
   const conversion = conversionText(cohort);
   const fraction = cohortText(cohort);
   const parts = [
@@ -362,8 +358,8 @@ function ReceivedCard({ now, before, source, median, labels, result, hrefOf }: B
     { bucket: "still_waiting", value: now.stillWaiting, before: null, text: periodBucketTitle("still_waiting", labels) },
     { bucket: "no_reply_left", value: now.noReplyLeft, before: old?.noReplyLeft, text: periodBucketTitle("no_reply_left", labels) },
     { bucket: "closed_no_reply", value: now.closedNoReply, before: old?.closedNoReply, text: periodBucketTitle("closed_no_reply", labels) },
-    { value: now.answeredByOther, before: old?.answeredByOther, text: phraseByGender(labels.contact, { m: t`Respondidos por outra pessoa`, f: t`Respondidas por outra pessoa` }) },
-    { value: now.answeredByDevice, before: old?.answeredByDevice, text: phraseByGender(labels.contact, { m: t`Respondidos pelo aparelho, sem saber por quem`, f: t`Respondidas pelo aparelho, sem saber por quem` }) },
+    { value: now.answeredByOther, before: old?.answeredByOther, text: answeredByOtherTitle(labels) },
+    { value: now.answeredByDevice, before: old?.answeredByDevice, text: answeredByDeviceTitle(labels) },
     { value: now.selfStarted, before: old?.selfStarted, text: t`A própria pessoa assumiu ou iniciou` },
   ];
   return (
@@ -375,7 +371,7 @@ function ReceivedCard({ now, before, source, median, labels, result, hrefOf }: B
       className="print:break-inside-avoid"
     >
       {!source.assignments.measured ? (
-        <NotMeasured />
+        <NotMeasured state={source.assignments} />
       ) : (
         <>
           <BigNumber
@@ -404,12 +400,12 @@ function ReceivedCard({ now, before, source, median, labels, result, hrefOf }: B
               <p className="mt-1 text-sm text-text-secondary tabular-nums">
                 {conversionRatio(cohort) === null ? <Trans>Fecharam: {fraction}</Trans> : <Trans>Conversão: {conversion} ({fraction})</Trans>}
               </p>
-              <Context before={cohortBefore} />
+              <Context before={cohortBefore && conversionText(cohortBefore)} />
             </div>
           )}
           {truncated.cohort && (
             <p className="mt-3 text-sm text-text-muted">
-              <Trans>Conversão não calculada: são recebidos demais para conferir um a um.</Trans>
+              <Trans>Conversão não calculada: há recebimentos demais para conferir um a um.</Trans>
             </p>
           )}
           <ul className="mt-3 divide-y divide-border-subtle border-t border-border-subtle">
@@ -459,7 +455,7 @@ function PartLink({ href, value, label, tone }: { href?: string; value: number; 
 
 function ResultsCard({ now, before, source, wholeDays, median, labels, result, hrefOf }: Blocks) {
   const copy = cardCopy("member_results", labels);
-  const { approx, loss } = result.current;
+  const { approx, loss, truncated } = result.current;
   const old = before.metrics;
   const money = (values: PeriodCounts["wonValue"]) => values.map((v) => formatMoneyShort(v.total, v.currency)).join(" · ");
   const accepted = now.requestToAccept;
@@ -489,6 +485,7 @@ function ResultsCard({ now, before, source, wholeDays, median, labels, result, h
           approx={approx.metrics}
           before={old && formatCount(old.won)}
           team={median && formatCount(median.won)}
+          listCut={truncated.closures}
           href={hrefOf("won")}
         />
         <ResultNumber
@@ -498,6 +495,7 @@ function ResultsCard({ now, before, source, wholeDays, median, labels, result, h
           measured={measured}
           approx={approx.metrics}
           before={old && formatCount(old.lost)}
+          listCut={truncated.closures}
           href={hrefOf("lost")}
         />
         {measured && (now.wonValue.length > 0 || (old?.wonValue.length ?? 0) > 0) && (
@@ -547,6 +545,8 @@ function ResultNumber(props: {
   approx: boolean;
   before: string | null;
   team?: string | null;
+  /** A lista foi cortada na leitura: a diferença pode ser só isso. */
+  listCut: boolean;
   href: string;
 }) {
   const { label, value, listed, measured, href } = props;
@@ -568,7 +568,7 @@ function ResultNumber(props: {
       <Context before={measured ? props.before : null} team={measured ? props.team : null} />
       {!same && listed > 0 && (
         <Link to={href} className={cn("inline-flex min-h-11 items-center text-sm font-medium text-brand-500 print:hidden", FOCUS)}>
-          <Trans>Ver {listedText} que seguem assim hoje</Trans>
+          {props.listCut ? <Trans>Ver lista com {listedText}, só uma parte</Trans> : <Trans>Ver {listedText} que seguem assim hoje</Trans>}
         </Link>
       )}
     </div>
@@ -592,7 +592,7 @@ function MessagesCard({ now, before, source, wholeDays, median, result }: Blocks
       className="print:break-inside-avoid"
     >
       {!source.metrics.measured ? (
-        <NotMeasured />
+        <NotMeasured state={source.metrics} />
       ) : (
         <>
           <BigNumber unit={approx.metrics ? <ApproxBadge /> : undefined}>{formatCount(total)}</BigNumber>

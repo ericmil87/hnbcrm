@@ -1,12 +1,13 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useQueries, useQuery } from "convex/react";
-import { useParams, useSearchParams } from "react-router";
+import { useLocation, useParams, useSearchParams } from "react-router";
 import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
 import type { Id } from "../../../convex/_generated/dataModel";
 import { CardDataProvider, useCardData } from "@/components/cards/CardDataProvider";
 import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
+import { zonedToday } from "@/lib/agendaZone";
 import { downloadCsv, fileSlug, toCsv } from "@/lib/csv";
 import { convexErrorOr } from "@/lib/errors";
 import { formatCount, formatDate } from "@/lib/format";
@@ -18,6 +19,9 @@ import {
   PERIOD_BUCKETS,
   RANGE_PARAMS,
   rangeText,
+  sourceState,
+  type MeasuredSince,
+  type PeriodBucket,
   type PeriodLeadItem,
   type PeriodListKey,
 } from "@/lib/teamPeriodView";
@@ -28,6 +32,7 @@ import {
   leadHref,
   LIST_BUCKETS,
   parseBucket,
+  saysFirstReplyUnmeasured,
   SNAPSHOT_PARAM,
   taskHref,
   TEAM_NOW_PATH,
@@ -44,7 +49,7 @@ import { periodBucketDefinition, periodBucketTitle, periodKeyLabel } from "./per
 import { MemberListView, type ListRow } from "./MemberListView";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
 import { useCardPages } from "./useCardPages";
-import { isRefusal, useBack, useInitialSnapshotNow, useSyncSnapshotParam } from "./useSnapshotNow";
+import { isForbidden, isRefusal, useBack, useInitialSnapshotNow, useSyncSnapshotParam } from "./useSnapshotNow";
 
 /**
  * A lista por trás de um número: `/app/equipe/:memberKey/lista?balde=&etapa=&em=`. `memberKey` é uma
@@ -76,11 +81,21 @@ const leadItemId = (item: LeadItem) => item.conversationId ?? item.leadId;
 const periodItemId = (item: PeriodLeadItem) => `${item.leadId}:${item.since}`;
 const taskItemId = (item: TaskItem) => item.taskId;
 
+/** Campos que o servidor passa a mandar; ausentes = como antes deles. */
+type FirstReplyFlag = { noFirstReplyMeasured?: boolean };
+type MeasuredSinceField = { measuredSince?: MeasuredSince };
+
+/** Vendas e perdidos saem dos próprios leads fechados, não dos contadores: existem com ou sem medição. */
+const fromAssignments = (bucket: PeriodBucket) => bucket !== "won" && bucket !== "lost";
+
 function MemberList({ organizationId, access, memberKey }: TeamReportContext & { memberKey: string }) {
   useSyncSnapshotParam();
   const [params, setParams] = useSearchParams();
   const { labels, timeZone } = useOrgLabels(organizationId);
   const { now, isRefreshing, refresh } = useCardData();
+  const { state: linkState } = useLocation();
+  // O que a ficha ou o cartão já sabia. Guardado: o estado some se o endereço for trocado sem ele.
+  const [cameUnmeasured] = useState(() => saysFirstReplyUnmeasured(linkState));
 
   const range = parseRange(params);
   const from = params.get(RANGE_PARAMS.source) === "equipe" && access.canSeeTeam ? "team" : "member";
@@ -115,7 +130,9 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
   const special = !isDocumentId(memberKey);
   const person = special ? null : (members?.find((m) => m._id === memberKey)?.name ?? null);
   const stageName = stageId ? stageNames.get(stageId) : null;
-  const refused = isRefusal(list.error);
+  const refused = isForbidden(list.error);
+  // Durante o Atualizar a lista na tela ainda é a anterior: os "há X" são do instante dela.
+  const shownNow = list.readNow ?? now;
   const periodTitle = periodBucketTitle(periodBucket, labels);
   const title = range
     ? person
@@ -163,9 +180,27 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
   const truncated = range ? closed.first?.truncated === true : isTasks ? tasks.first?.truncated === true : leads.first?.truncated === true;
   const total = list.first ? `${formatCount(list.first.total)}${isTasks && truncated ? "+" : ""}` : null;
   const download = () => {
-    const day = new Date(now).toISOString().slice(0, 10);
-    downloadCsv(`${fileSlug(title)}-${day}.csv`, toCsv(isTasks ? taskListRows(tasks.items) : leadListRows(range ? closed.items : leads.items, stageNames)));
+    const options = { timeZone, canSeeTeam: access.canSeeTeam };
+    const file = isTasks ? taskListRows(tasks.items, options) : leadListRows(range ? closed.items : leads.items, stageNames, options);
+    downloadCsv(`${fileSlug(title)}-${zonedToday(shownNow, timeZone)}.csv`, toCsv(file));
   };
+
+  const firstReplyFlag = (leads.first as FirstReplyFlag | undefined)?.noFirstReplyMeasured;
+  const firstReplyOff = firstReplyFlag === undefined ? cameUnmeasured : !firstReplyFlag;
+  const since = (closed.first as MeasuredSinceField | undefined)?.measuredSince;
+  const notMeasured = (() => {
+    if (range) {
+      if (!since || !fromAssignments(periodBucket) || sourceState(since, "assignments", range, null).measured) return null;
+      return { title: t`Não medido nestas datas`, description: t`A conta ainda não registrava quem recebia cada atendimento.` };
+    }
+    if (isWaitingBucket(bucket) && leads.first?.waitingMeasured === false) {
+      return { title: t`Tempo de espera não medido`, description: t`Esta conta ainda não mede quem está esperando resposta.` };
+    }
+    if (bucket === "no_first_reply" && firstReplyOff) {
+      return { title: t`Primeira mensagem não medida`, description: t`Esta conta ainda não mede quem falta receber a primeira mensagem.` };
+    }
+    return null;
+  })();
 
   return (
     <MemberListView
@@ -186,19 +221,20 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
         range
           ? PERIOD_BUCKETS.map((b) => ({ value: b, label: periodBucketTitle(b, labels) }))
           : // A etapa só entra na escolha quando a lista já é a de uma etapa.
-            LIST_BUCKETS.filter((b) => b !== "stage" || bucket === "stage").map((b) => ({
+            LIST_BUCKETS.filter((b) => b === bucket || (b !== "stage" && !(b === "no_first_reply" && firstReplyOff))).map((b) => ({
               value: b,
               label: bucketTitle(b, labels, stageName),
             }))
       }
-      sinceText={(since) => (range ? formatDate(since, { timeZone }) : snapshotSinceText(bucket, since, now))}
+      sinceText={(since) => (range ? formatDate(since, { timeZone }) : snapshotSinceText(bucket, since, shownNow))}
       waiting={!range && isWaitingBucket(bucket)}
       hidden={list.hidden}
       canSeeTeam={access.canSeeTeam}
-      now={now}
+      now={shownNow}
       rows={rows}
       status={list.status}
-      notMeasured={!range && isWaitingBucket(bucket) && leads.first?.waitingMeasured === false}
+      notMeasured={notMeasured}
+      refusal={isRefusal(list.error) ? convexErrorOr(list.error, t`Não foi possível carregar a lista.`) : null}
       truncated={truncated}
       hasMore={list.hasMore}
       morePhase={list.morePhase}
@@ -212,7 +248,7 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
             out.set(SNAPSHOT_PARAM, String(now));
             return out;
           },
-          { replace: true, preventScrollReset: true }
+          { replace: true, preventScrollReset: true, state: linkState }
         )
       }
       onBack={back}

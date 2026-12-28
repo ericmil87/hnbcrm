@@ -67,6 +67,12 @@ describe("números e links", () => {
     expect(screen.queryByRole("link", { name: "3" })).not.toBeInTheDocument();
   });
 
+  it("com a lista cortada, o link não diz que os outros foram reabertos", () => {
+    show(memberPeriodResult({ ...ana, wonListed: 2 }, { truncated: { ...NO_PERIOD_CUT, closures: true } }));
+    expect(screen.getByRole("link", { name: "Ver lista com 2, só uma parte" })).toHaveAttribute("href", list("won"));
+    expect(screen.queryByText(/seguem assim/)).not.toBeInTheDocument();
+  });
+
   it("valor fica um por moeda, nunca somado", () => {
     show(memberPeriodResult(ana));
     const results = card("Resultado do período");
@@ -133,6 +139,16 @@ describe("regras de número", () => {
   });
 });
 
+describe("período antes da medição", () => {
+  it("não medido em todos os blocos da fonte, nunca zero", () => {
+    show(memberPeriodResult(periodPerson("Ana Lima"), {}, { measuredSince: { assignments: "2027-01-02", metrics: "2027-01-02" } }));
+    expect(card("Leads recebidos").getByText("Não medido nestas datas.")).toBeInTheDocument();
+    expect(card("Leads recebidos").getByText("Medido desde 02/01/2027")).toBeInTheDocument();
+    expect(card("Mensagens enviadas").queryByText("0")).not.toBeInTheDocument();
+    expect(card("Resultado do período").getAllByText("não medido")).toHaveLength(2);
+  });
+});
+
 describe("comparação", () => {
   it("mostra o antes de cada número", () => {
     show(memberPeriodResult(ana, {}, { previous: previousPeriod(old) }), { compare: true });
@@ -157,6 +173,16 @@ describe("comparação", () => {
     expect(messages.queryByText(/antes:/)).not.toBeInTheDocument();
     expect(card("Leads recebidos").getByText("antes: 18")).toBeInTheDocument();
   });
+  it.each([["assignments", "Leads recebidos", "Mensagens enviadas"], ["metrics", "Mensagens enviadas", "Leads recebidos"]] as const)(
+    "período anterior cortado em %s: sem o antes daquela fonte, com aviso",
+    (cut, without, withBefore) => {
+      const previous = previousPeriod(old, { truncated: { ...NO_PERIOD_CUT, [cut]: true } });
+      show(memberPeriodResult(ana, {}, { previous }), { compare: true });
+      expect(card(without).queryByText(/antes:/)).not.toBeInTheDocument();
+      expect(card(withBefore).getAllByText(/antes:/)).not.toHaveLength(0);
+      expect(screen.getByRole("note")).toHaveTextContent("O período anterior passou do limite de leitura");
+    }
+  );
   it("mediana da equipe só quando há; sem tempo dela, poucos casos", () => {
     const { text, unmount } = show(memberPeriodResult(ana));
     expect(text()).not.toContain("mediana da equipe");
@@ -228,7 +254,7 @@ describe("planilha do período", () => {
         "Indicador;Neste período;Período anterior;Mediana da equipe",
         '"Até a primeira resposta, mediana (min)";19;22;8',
         "Recebidos;24;18;14",
-        "Conversão dos recebidos;9% (2 de 23);9% (2 de 23);",
+        "Conversão;9% (2 de 23);9% (2 de 23);",
         "Mensagens enviadas;340;100;210",
         "Valor fechado (BRL);1400000;1400000;",
         "Valor fechado (USD);2000;2000;",
@@ -246,6 +272,27 @@ describe("planilha do período", () => {
     );
     expect(lines).toContain('"Até a primeira resposta, mediana (min)";poucos casos');
     expect(lines).toContain("Mensagens enviadas;não medido");
-    expect(lines.join()).not.toContain("Conversão dos recebidos");
+    expect(lines.join()).not.toContain("Conversão;");
+    expect(lines.join()).toContain("não mostramos quantos fecharam");
+  });
+
+  it("o que a tela esconde não sai na planilha: média de poucos casos e período anterior cortado", () => {
+    const few = { ...ana, firstReply: times(2, MIN), reply: { ...reply, count: 3 } };
+    const lines = rows(memberPeriodResult(few));
+    for (const title of ['"Até a primeira resposta, média (min)"', '"Resposta a mensagens, média (min)"', '"Resposta a mensagens, faixa da mediana"']) {
+      expect(lines).toContain(`${title};poucos casos`);
+    }
+    const cut = (key: "assignments" | "metrics" | "cohort") =>
+      rows(memberPeriodResult(ana, {}, { previous: previousPeriod(old, { truncated: { ...NO_PERIOD_CUT, [key]: true } }) }));
+    expect(cut("cohort")).toContain("Conversão;9% (2 de 23);");
+    expect(cut("cohort")).toContain("Recebidos;24;18");
+    expect(cut("assignments")).toContain("Recebidos;24;");
+    expect(cut("assignments").join()).toContain("O período anterior passou do limite de leitura");
+    expect(cut("metrics")).toContain("Mensagens enviadas;340;");
+  });
+
+  it("mediana cortada tem o aviso no arquivo", () => {
+    const lines = toCsv(memberPeriodRows({ result: memberPeriodResult(ana), median: null, medianTruncated: true, labels }), "pt-BR");
+    expect(lines).toContain("Não foi possível comparar com a equipe agora.");
   });
 });

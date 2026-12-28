@@ -19,6 +19,8 @@ export interface CardFrameProps extends Partial<CardDataState> {
   emptyText?: string;
   /** Explica o corte quando o aviso genérico não basta ("Contamos os 2.000 leads mais recentes"). */
   truncatedText?: string;
+  /** Frase do servidor que recusou a leitura: no estado de erro, no lugar da genérica e sem "Tentar de novo". */
+  refusal?: string | null;
   /** Botão "Tentar de novo" do estado de erro. */
   onRetry?: () => void;
   /** Destino da lista que o número conta; sem lista que bata com o número, não passe. */
@@ -37,6 +39,7 @@ export function CardFrame({
   truncated = false,
   truncatedText,
   measuredSince,
+  refusal,
   onRetry,
   listHref,
   className,
@@ -101,9 +104,9 @@ export function CardFrame({
         {status === "error" && (
           <div role="alert" className="py-2">
             <p className="mb-2 text-sm text-text-muted">
-              <Trans>Não foi possível carregar este cartão.</Trans>
+              {refusal ?? <Trans>Não foi possível carregar este cartão.</Trans>}
             </p>
-            {onRetry && (
+            {onRetry && !refusal && (
               <Button variant="secondary" size="sm" className="min-h-[44px]" onClick={onRetry}>
                 <Trans>Tentar de novo</Trans>
               </Button>

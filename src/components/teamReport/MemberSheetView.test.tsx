@@ -1,12 +1,12 @@
 import { fireEvent, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { toCsv } from "@/lib/csv";
-import type { SnapshotRow } from "@/lib/teamSnapshotView";
+import type { SnapshotRow, TaskItem } from "@/lib/teamSnapshotView";
 import { renderWithRouter } from "@/test/render";
 import { resolveLabels } from "../../../convex/lib/orgLabels";
-import { leadListRows, memberSheetRows } from "./csvRows";
+import { leadListRows, memberSheetRows, taskListRows } from "./csvRows";
 import { MemberSheetView, type MemberSheetViewProps } from "./MemberSheetView";
-import { ago, leadItem, memberSnapshot, NOW, person, STAGES } from "@/test/teamFixture";
+import { ago, leadItem, memberSnapshot, NOTHING_CUT, NOW, person, STAGES } from "@/test/teamFixture";
 
 const labels = resolveLabels({});
 const median = { people: 3, open: 23, stalled: 5, noContact: 3, noFirstReply: 0, waiting: 1, overdueTasks: 0 };
@@ -27,6 +27,7 @@ function show(member: SnapshotRow, over: Partial<MemberSheetViewProps> = {}) {
       waitingItems={[]}
       labels={labels}
       orgName="Imobiliária Aurora"
+      timeZone="America/Sao_Paulo"
       isRefreshing={false}
       {...spies}
       {...over}
@@ -116,6 +117,26 @@ describe("ficha", () => {
     expect(screen.getByRole("link", { name: "Acesso e permissões" })).toHaveAttribute("href", "/app/equipe?member=x");
   });
 
+  it("espera de mais de 48 h só aparece com a espera medida", () => {
+    const member = person("Bia", { open: 3, olderThanWindow: 4 });
+    const { unmount } = show(member);
+    expect(screen.getByText("Esperando há mais de 48 h")).toBeInTheDocument();
+    unmount();
+    show(member, { snapshot: memberSnapshot(member, { waitingMeasured: false }) });
+    expect(screen.queryByText("Esperando há mais de 48 h")).not.toBeInTheDocument();
+  });
+
+  it("o valor em aberto não faz parte do link da lista", () => {
+    const { container } = show(ana);
+    expect(text(container)).toContain("em aberto");
+    for (const link of screen.getAllByRole("link")) expect(link).not.toHaveTextContent("em aberto");
+  });
+
+  it("Baixar fica desligado enquanto falta dado", () => {
+    show(ana, { downloadPending: true });
+    expect(screen.getByRole("button", { name: "Baixar (CSV)" })).toBeDisabled();
+  });
+
   it("mostra os 3 primeiros clientes esperando pelo nome e o link para todos", () => {
     const waitsMin = [50, 40, 30, 20];
     show(person("Ana Lima", { open: 4, waitsMin }), { waitingItems: waitsMin.map((m, i) => leadItem(i + 1, { since: ago(m) })) });
@@ -134,6 +155,7 @@ describe("planilhas", () => {
         name: "Ana Lima",
         orgName: "Imobiliária Aurora",
         labels,
+        timeZone: "America/Sao_Paulo",
         ...over,
       }),
       "pt-BR"
@@ -166,9 +188,33 @@ describe("planilhas", () => {
     expect(rows({ snapshot: memberSnapshot(ana, { noFirstReplyMeasured: false }) })).toContain("Sem primeira mensagem;não medido");
   });
 
+  it("ficha: horário no fuso da conta, + em tarefas cortadas e os avisos da tela no fim", () => {
+    const busy = { ...ana, overdueTasks: 50, overdueTasksTruncated: true };
+    const snapshot = memberSnapshot(busy, { medianTruncated: true, truncated: { ...NOTHING_CUT, leads: true, tasks: true } });
+    const lines = rows({ snapshot, gaps: ["Faltou algo."] });
+    // NOW = 15/01/2027 08:00 UTC.
+    expect(lines).toContainEqual(expect.stringMatching(/^Números de;15\/01\/2027,? 05:00$/));
+    expect(rows({ timeZone: "Asia/Tokyo" })).toContainEqual(expect.stringMatching(/^Números de;15\/01\/2027,? 17:00$/));
+    expect(lines).toContain("Tarefas atrasadas;50+");
+    const text = lines.join("\n");
+    expect(text).toContain("Não foi possível comparar com a equipe agora.");
+    expect(text).toContain("os totais aqui contam só uma parte");
+    expect(text).toContain("o sinal de + marca onde há mais");
+    expect(lines.at(-1)).toBe("Faltou algo.");
+  });
+
+  it("listas: datas no fuso da conta e responsável só para quem vê a equipe", () => {
+    const task = { title: "Ligar", dueDate: NOW, assigneeName: "Ana Lima", leadTitle: null, contactName: null } as TaskItem;
+    const options = { timeZone: "Asia/Tokyo", canSeeTeam: false };
+    expect(taskListRows([task], options)[0]).toHaveLength(4);
+    expect(taskListRows([task], options)[1][1]).toMatch(/17:00$/);
+    expect(leadListRows([leadItem(1, { since: NOW })], new Map(), options)[1].at(-1)).toMatch(/17:00$/);
+    expect(taskListRows([task], { ...options, canSeeTeam: true })[1]).toContain("Ana Lima");
+  });
+
   it("lista: valor e moeda em colunas próprias", () => {
     const csv = toCsv(
-      leadListRows([leadItem(1, { value: 1250.5, currency: "USD", assigneeName: "Ana Lima" })], new Map([[STAGES[0].stageId, "Novo contato"]])),
+      leadListRows([leadItem(1, { value: 1250.5, currency: "USD", assigneeName: "Ana Lima" })], new Map([[STAGES[0].stageId, "Novo contato"]]), { timeZone: "UTC", canSeeTeam: true }),
       "pt-BR"
     );
     expect(csv).toMatch(/^Contato;Título;Etapa;Valor;Moeda;Responsável;Desde\r\nCliente 1;Apartamento 1;Novo contato;1250,5;USD;Ana Lima;/);

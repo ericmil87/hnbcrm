@@ -10,17 +10,21 @@ import { bucketTitle, openValueText, overdueText, rowHint, rowName } from "@/com
 import { SnapshotNotes, truncationNotes } from "@/components/teamReport/SnapshotNotes";
 import { WaitedText } from "@/components/teamReport/WaitedText";
 import { SnapshotStamp } from "@/components/teamReport/SnapshotStamp";
-import { isRefusal } from "@/components/teamReport/useSnapshotNow";
+import { isForbidden, isRefusal } from "@/components/teamReport/useSnapshotNow";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button } from "@/components/ui/Button";
 import { StageBar, WaitRuler } from "@/components/ui/charts";
 import { useElementWidth } from "@/components/ui/charts/useElementWidth";
 import { usePermissions } from "@/hooks/usePermissions";
+import { convexErrorOr } from "@/lib/errors";
 import { formatCount, formatMoneyShort } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
 import {
+  firstFilledBucket,
   firstReplyMeasured,
   groupTeamRows,
+  listLinkState,
+  rowMatchesList,
   type ListBucket,
   type SnapshotRow,
   type TeamMedian,
@@ -48,7 +52,8 @@ export function TeamNowCard({ organizationId, size, labels }: CardProps) {
   return (
     <TeamNowView
       snapshot={data}
-      status={status === "error" ? (isRefusal(error) ? "forbidden" : "error") : status}
+      status={status === "error" ? (isForbidden(error) ? "forbidden" : "error") : status}
+      refusal={isRefusal(error) ? convexErrorOr(error, t`Não foi possível carregar este cartão.`) : null}
       labels={labels}
       size={size}
       isRefreshing={isRefreshing}
@@ -62,6 +67,8 @@ export function TeamNowCard({ organizationId, size, labels }: CardProps) {
 export interface TeamNowViewProps {
   snapshot: TeamSnapshot | undefined;
   status: Extract<CardStatus, "ready" | "loading" | "error" | "forbidden">;
+  /** Frase do servidor quando ele recusou a leitura por outro motivo que não permissão. */
+  refusal?: string | null;
   labels: ResolvedLabels;
   size: CardSize;
   isRefreshing: boolean;
@@ -89,6 +96,7 @@ export function TeamNowView(props: TeamNowViewProps) {
         definition={copy.definition}
         status={empty ? "empty" : status}
         emptyText={t`Ninguém da equipe tem atendimento em aberto agora.`}
+        refusal={props.refusal}
         onRetry={onRetry}
       >
         {snapshot && (
@@ -220,9 +228,9 @@ function RowMark({ row, name }: { row: SnapshotRow; name: string }) {
 }
 
 /** Pessoa (inclusive quem saiu) abre a ficha; linha sem pessoa abre a lista dela. */
-function nameLink(row: SnapshotRow, { now }: TeamSnapshot): string {
+function nameLink(row: SnapshotRow, { now, waitingMeasured }: TeamSnapshot): string {
   if (row.memberId) return memberSheetPath(row.memberId, { now });
-  return memberListPath(row.key, { bucket: row.open > 0 ? "open" : "waiting", now });
+  return memberListPath(row.key, { bucket: firstFilledBucket(row, waitingMeasured), now });
 }
 
 function rowStages(row: SnapshotRow, stages: TeamSnapshot["stages"]) {
@@ -231,7 +239,8 @@ function rowStages(row: SnapshotRow, stages: TeamSnapshot["stages"]) {
 }
 
 /** O número e a régua são um alvo só: abrem a lista de quem está esperando. */
-function RulerLink({ row, name, now, className }: { row: SnapshotRow; name: string; now: number; className?: string }) {
+function RulerLink({ row, name, snapshot }: { row: SnapshotRow; name: string; snapshot: TeamSnapshot }) {
+  const { now } = snapshot;
   const { count, since } = row.waiting;
   const content = (
     <>
@@ -243,10 +252,10 @@ function RulerLink({ row, name, now, className }: { row: SnapshotRow; name: stri
       <WaitedText since={row.waiting.longestSince} now={now} className="w-24 shrink-0" />
     </>
   );
-  const box = cn("flex min-h-11 items-center gap-2 text-sm text-text-primary", className);
-  if (count === 0) return <div className={box}>{content}</div>;
+  const box = "flex min-h-11 items-center gap-2 text-sm text-text-primary";
+  if (count === 0 || !rowMatchesList(row, "waiting", snapshot.truncated)) return <div className={box}>{content}</div>;
   return (
-    <Link to={memberListPath(row.key, { bucket: "waiting", now })} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
+    <Link to={memberListPath(row.key, { bucket: "waiting", now })} state={listLinkState(snapshot)} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
       <span className="sr-only">
         <Trans>Esperando resposta, {name}:</Trans>
       </span>
@@ -312,7 +321,7 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
   const summary = [rowHint(row.kind), t`${open} em atendimento`, openValueText(row.openValue)].filter(Boolean).join(" · ");
   // Texto, não alvo: no celular estes números abrem pela ficha (ou pela lista da linha sem pessoa).
   const extras: [number, string, string][] = [
-    [row.waiting.olderThanWindow, formatCount(row.waiting.olderThanWindow), t`esperando há mais de 48 h`],
+    [snapshot.waitingMeasured ? row.waiting.olderThanWindow : 0, formatCount(row.waiting.olderThanWindow), t`esperando há mais de 48 h`],
     [row.noFirstReply, formatCount(row.noFirstReply), t`sem primeira mensagem`],
     [
       row.stalled,
@@ -328,7 +337,7 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
   const visible = extras.filter(([n], i) => n > 0 && (i !== FIRST_REPLY_EXTRA || firstMeasured));
   return (
     <li className="py-2.5">
-      <Link to={nameLink(row, snapshot)} className={cn("flex min-h-11 items-center gap-3 hover:bg-surface-overlay", FOCUS)}>
+      <Link to={nameLink(row, snapshot)} state={listLinkState(snapshot)} className={cn("flex min-h-11 items-center gap-3 hover:bg-surface-overlay", FOCUS)}>
         <RowMark row={row} name={name} />
         <span className="min-w-0 flex-1">
           <span className="block break-words text-sm font-semibold text-text-primary">{name}</span>
@@ -341,7 +350,7 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
           <Trans>Espera: não medido</Trans>
         </p>
       ) : row.waiting.count > 0 ? (
-        <RulerLink row={row} name={name} now={snapshot.now} />
+        <RulerLink row={row} name={name} snapshot={snapshot} />
       ) : (
         <p className="py-1 text-xs text-text-muted">
           <Trans>Ninguém esperando resposta</Trans>
@@ -375,7 +384,7 @@ function TeamListRow({ row, snapshot, labels }: { row: SnapshotRow; snapshot: Te
 const NUMBER_CELL = "px-1.5 text-right tabular-nums";
 
 function TeamTable({ groups, snapshot, labels }: RowsProps) {
-  const { median, now, stages, waitingMeasured } = snapshot;
+  const { median, now, stages, waitingMeasured, truncated } = snapshot;
   // Ninguém anota valor: a coluna só ocuparia espaço.
   const showValue = snapshot.totals.openValue.length > 0;
   const columns = showValue ? 9 : 8;
@@ -418,11 +427,11 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
             const name = rowName(row, labels);
             const hint = rowHint(row.kind);
             const link = nameLink(row, snapshot);
-            const old = row.waiting.olderThanWindow;
+            const old = waitingMeasured ? row.waiting.olderThanWindow : 0;
             return (
               <tr key={row.key} className="border-b border-border-subtle">
                 <th scope="row" className="py-1.5 pr-2 text-left font-normal">
-                  <Link to={link} className={cn("flex min-h-11 items-center gap-2.5 hover:underline", FOCUS)}>
+                  <Link to={link} state={listLinkState(snapshot)} className={cn("flex min-h-11 items-center gap-2.5 hover:underline", FOCUS)}>
                     <RowMark row={row} name={name} />
                     <span className="min-w-0">
                       <span className="block break-words font-semibold">{name}</span>
@@ -434,7 +443,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                   <div className="flex items-center gap-2.5">
                     <NumberLink
                       row={row}
-                      now={now}
+                      snapshot={snapshot}
                       bucket="open"
                       value={row.open}
                       label={`${name}, ${bucketTitle("open", labels)}`}
@@ -453,15 +462,21 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                   </td>
                 )}
                 <td className="px-2">
-                  {waitingMeasured ? <RulerLink row={row} name={name} now={now} /> : <NotMeasured />}
-                  {old > 0 && (
-                    <Link
-                      to={memberListPath(row.key, { bucket: "waiting_old", now })}
-                      className={cn("flex min-h-11 items-center text-xs text-text-secondary hover:underline", FOCUS)}
-                    >
-                      <Trans>mais {old} há mais de 48 h</Trans>
-                    </Link>
-                  )}
+                  {waitingMeasured ? <RulerLink row={row} name={name} snapshot={snapshot} /> : <NotMeasured />}
+                  {old > 0 &&
+                    (rowMatchesList(row, "waiting_old", truncated) ? (
+                      <Link
+                        to={memberListPath(row.key, { bucket: "waiting_old", now })}
+                        state={listLinkState(snapshot)}
+                        className={cn("flex min-h-11 items-center text-xs text-text-secondary hover:underline", FOCUS)}
+                      >
+                        <Trans>mais {old} há mais de 48 h</Trans>
+                      </Link>
+                    ) : (
+                      <span className="flex min-h-11 items-center text-xs text-text-secondary">
+                        <Trans>mais {old} há mais de 48 h</Trans>
+                      </span>
+                    ))}
                 </td>
                 {numbers.map((n) => (
                   <td key={n.bucket} className={NUMBER_CELL}>
@@ -470,7 +485,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                     ) : (
                       <NumberLink
                         row={row}
-                        now={now}
+                        snapshot={snapshot}
                         bucket={n.bucket}
                         value={n.of(row)}
                         text={n.text?.(row)}
@@ -480,7 +495,7 @@ function TeamTable({ groups, snapshot, labels }: RowsProps) {
                   </td>
                 ))}
                 <td>
-                  <Link to={link} aria-hidden="true" tabIndex={-1} className="flex h-11 items-center justify-end text-text-muted">
+                  <Link to={link} state={listLinkState(snapshot)} aria-hidden="true" tabIndex={-1} className="flex h-11 items-center justify-end text-text-muted">
                     <ChevronRight size={18} />
                   </Link>
                 </td>
@@ -526,7 +541,7 @@ function RulerScale({ wide = false }: { wide?: boolean }) {
 
 function NumberLink({
   row,
-  now,
+  snapshot,
   bucket,
   value,
   text = formatCount(value),
@@ -534,7 +549,7 @@ function NumberLink({
   className,
 }: {
   row: SnapshotRow;
-  now: number;
+  snapshot: TeamSnapshot;
   bucket: ListBucket;
   value: number;
   text?: string;
@@ -543,8 +558,14 @@ function NumberLink({
 }) {
   const box = cn("flex min-h-11 items-center justify-end", className);
   if (value === 0) return <span className={cn(box, "font-normal text-text-muted")}>{text}</span>;
+  if (!rowMatchesList(row, bucket, snapshot.truncated)) return <span className={box}>{text}</span>;
   return (
-    <Link to={memberListPath(row.key, { bucket, now })} aria-label={`${label}: ${text}`} className={cn(box, FOCUS, "hover:underline")}>
+    <Link
+      to={memberListPath(row.key, { bucket, now: snapshot.now })}
+      state={listLinkState(snapshot)}
+      aria-label={`${label}: ${text}`}
+      className={cn(box, FOCUS, "hover:underline")}
+    >
       {text}
     </Link>
   );
