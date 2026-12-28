@@ -150,7 +150,7 @@ describe("cartão de mensagem", () => {
     const s = await seed();
     const text = longText(1000, " https://exemplo.com.br/aula");
     const { preview, args } = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text });
-    expect(splitCard(preview)).toEqual({ header: "Publicar no grupo «Alunos»: não sei quantas pessoas vão ler", body: args.text });
+    expect(splitCard(preview)).toEqual({ header: "Publicar no grupo «Alunos»: total de pessoas desconhecido", body: args.text });
     expect(preview).toContain("https://exemplo.com.br/aula");
   });
 
@@ -211,7 +211,7 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     expect(cancel.preview).toContain(`«${clean}»`);
 
     const group = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text: "Oi!" });
-    expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}»: não sei quantas pessoas vão ler`, "", "Oi!"]);
+    expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}»: total de pessoas desconhecido`, "", "Oi!"]);
 
     const post = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
       name: "createGroupPostDraft",

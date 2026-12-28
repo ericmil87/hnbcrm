@@ -277,7 +277,7 @@ describe("caso 50: muitos clientes viram rascunho de campanha", () => {
 });
 
 describe("caso 53: uma publicação em grupo por pedido", () => {
-  test("o cartão diz quantas pessoas vão ler; o 2º grupo é recusado com o caminho da campanha", async () => {
+  test("o cartão diz quantas pessoas há no grupo; o 2º grupo é recusado com o caminho da campanha", async () => {
     const s = await seed();
     const first = await addGroup(s, "Alunos", 184);
     const second = await addGroup(s, "Turma da noite", 40);
@@ -287,7 +287,7 @@ describe("caso 53: uma publicação em grupo por pedido", () => {
     expect(results[1].message).toContain("groups");
     const [card, ...rest] = await pendings();
     expect(rest).toEqual([]);
-    expect(card.preview).toBe("Publicar no grupo «Alunos»: 184 pessoas vão ler\n\nAula às 19h");
+    expect(card.preview).toBe("Publicar no grupo «Alunos»: 184 pessoas no grupo\n\nAula às 19h");
 
     expect(statuses(await ask(s, [publish(second)]))).toEqual([CARD]);
   });
@@ -297,14 +297,14 @@ describe("caso 53: uma publicação em grupo por pedido", () => {
     const group = await addGroup(s, "Alunos", 1);
     const [a, b, c] = await addClients(s, 3);
     expect(statuses(await ask(s, [publish(group), reply(a), reply(b), reply(c)]))).toEqual([CARD, CARD, CARD, CARD]);
-    expect((await pendings())[0].preview).toContain("«Alunos»: 1 pessoa vai ler");
+    expect((await pendings())[0].preview).toContain("«Alunos»: 1 pessoa no grupo");
   });
 
-  test("grupo sem a lista de participantes: o cartão não diz que ninguém vai ler", async () => {
+  test("grupo sem a lista de participantes: o cartão não diz zero", async () => {
     const s = await seed();
     const group = await addGroup(s, "Alunos", 0);
     await ask(s, [publish(group)]);
-    expect((await pendings())[0].preview).toContain("«Alunos»: não sei quantas pessoas vão ler");
+    expect((await pendings())[0].preview).toContain("«Alunos»: total de pessoas desconhecido");
   });
 });
 
@@ -314,7 +314,7 @@ describe("caso 52: contato que pediu para não receber", () => {
   const confirm = (s: Seed, id: Id<"pendingActions">) =>
     t.withIdentity({ subject: `${s.userId}|s1` }).mutation(api.copilot.confirmPendingAction, { pendingActionId: id, acceptsExpired: true });
   const acked = (c: Client): Call => ({ name: "sendCustomerReply", args: { ...reply(c).args, optOutAck: true } });
-  const WARNING = "Atenção: este contato pediu para não receber mensagens. Confirmar envia mesmo assim.";
+  const WARNING = "Atenção: este contato pediu para não receber mensagens. Só confirme se quiser falar com ele mesmo assim.";
 
   test("sem o pedido expresso não há cartão; com ele, o cartão avisa e o aceite fica na auditoria", async () => {
     const s = await seed();
@@ -323,6 +323,7 @@ describe("caso 52: contato que pediu para não receber", () => {
     const [first] = await ask(s, [reply(a)]);
     expect(first.status).toBe("contato_pediu_para_nao_receber");
     expect(first.message).toContain("pergunte");
+    expect(first.message).toContain("Não use outra ferramenta para falar com este contato.");
     expect(await pendings()).toHaveLength(0);
 
     const [second] = await ask(s, [acked(a)]);
@@ -338,6 +339,65 @@ describe("caso 52: contato que pediu para não receber", () => {
     const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.metadata?.optOutAcknowledged));
     expect(audit).toMatchObject({ entityType: "message", entityId: message._id, severity: "high", actorId: s.memberId, actorType: "human" });
     expect(audit?.metadata).toMatchObject({ via: "copilot", conversationId: a.conversationId });
+  });
+
+  test("instruir a IA em autopilot não contorna o aviso: cartão avisa e o aceite fica na auditoria", async () => {
+    const s = await seed({ mode: "autopilot" });
+    const [a] = await addClients(s, 1);
+    await optOut(s, a);
+    const results = await ask(s, [reply(a)], [instruct(a)]);
+    expect(statuses(results)).toEqual(["contato_pediu_para_nao_receber", CARD]);
+    const [card] = await pendings();
+    expect(card.preview.split("\n\n")[0].split("\n")).toEqual([
+      "Instruir a IA na conversa com Cliente 1",
+      WARNING,
+      "O Atendente está em autopilot: a resposta sai direto ao cliente.",
+    ]);
+    await confirm(s, card._id);
+    const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.metadata?.optOutAcknowledged));
+    expect(audit).toMatchObject({ entityType: "conversation", entityId: a.conversationId, severity: "high", actorId: s.memberId });
+  });
+
+  test("instrução e rascunho sem cartão são recusados: não há clique para servir de aceite", async () => {
+    const s = await seed({ mode: "suggest" });
+    const [a] = await addClients(s, 1);
+    await optOut(s, a);
+    const results = await ask(s, [instruct(a), regenerate(a)]);
+    for (const r of results) {
+      expect(r.status).toBe("contato_pediu_para_nao_receber");
+      expect(r.message).toContain("ela mesma");
+      expect(r.message).toContain("Não use outra ferramenta para falar com este contato.");
+    }
+    expect(await pendings()).toEqual([]);
+    const state = await t.run(async (ctx) => ({
+      notes: (await ctx.db.get(a.conversationId))!.aiTeamNotes ?? [],
+      queue: await ctx.db.query("aiReplyQueue").collect(),
+    }));
+    expect(state).toEqual({ notes: [], queue: [] });
+  });
+
+  test("instrução: pediu para não receber entre o cartão e o clique, a IA não é acionada", async () => {
+    const s = await seed({ mode: "autopilot" });
+    const [a] = await addClients(s, 1);
+    await ask(s, [instruct(a)]);
+    const [card] = await pendings();
+    await optOut(s, a);
+    await expect(confirm(s, card._id)).rejects.toThrow(/pediu para não receber/);
+    expect(await t.run((ctx) => ctx.db.query("aiReplyQueue").collect())).toEqual([]);
+  });
+
+  test("sugestão do Telegram: o cartão avisa e a confirmação vale como aceite", async () => {
+    const s = await seed();
+    const [a] = await addClients(s, 1);
+    await optOut(s, a);
+    const id = await t.mutation(internal.telegramCopilot.internalCreateSuggestion, {
+      organizationId: s.organizationId, memberId: s.memberId, conversationId: a.conversationId,
+      tool: "regenerateAiReply", args: { reason: "mais curta" }, preview: "refazer o rascunho",
+    });
+    expect((await pendings())[0].preview.split("\n\n")[0]).toContain(WARNING);
+    await t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: s.memberId });
+    const audit = await t.run(async (ctx) => (await ctx.db.query("auditLogs").collect()).find((l) => l.metadata?.optOutAcknowledged));
+    expect(audit?.metadata).toMatchObject({ via: "telegram", conversationId: a.conversationId });
   });
 
   test("pediu para não receber entre a proposta e o clique: não envia", async () => {
@@ -401,6 +461,48 @@ describe("publicação programada: grupos, horários e texto no cartão", () => 
     const { preview } = (await pendings())[0];
     expect(preview).toContain("São 2 mensagens, uma por horário, na ordem abaixo.");
     expect(preview.endsWith("\n\nMensagem 1 de 2:\nBom dia!\n\nMensagem 2 de 2:\nBoa aula!")).toBe(true);
+  });
+
+  test("uma publicação OU uma ativação por pedido", async () => {
+    const s = await seed();
+    const alunos = await addGroup(s, "Alunos", 184);
+    const noite = await addGroup(s, "Turma da noite", 40);
+    const first = await draft(s, [alunos], ["Bom dia!"]);
+    const second = await draft(s, [noite], ["Boa noite!"]);
+
+    const sentFirst = await ask(s, [publish(alunos), activate(first)]);
+    expect(statuses(sentFirst)).toEqual([CARD, LIMIT]);
+    expect(sentFirst[1].message).toContain("tela de Grupos");
+    expect(sentFirst[1].message).not.toContain("createCampaignDraft");
+    const activatedTwice = await ask(s, [activate(first)], [activate(second)]);
+    expect(statuses(activatedTwice)).toEqual([CARD, LIMIT]);
+    expect(statuses(await ask(s, [activate(second), publish(noite)]))).toEqual([CARD, LIMIT]);
+    expect(await pendings()).toHaveLength(3);
+  });
+
+  test("período, texto com variáveis e continuação aparecem no cabeçalho", async () => {
+    const s = await seed();
+    const post = await draft(s, [await addGroup(s, "Alunos", 2)], ["{Oi|Olá}, {{grupo}}!", "Boa aula!"]);
+    await t.run(async (ctx) => {
+      const p = (await ctx.db.get(post))!;
+      await ctx.db.patch(post, {
+        schedule: { ...p.schedule, startAt: Date.UTC(2027, 0, 4, 11), endAt: Date.UTC(2027, 0, 31, 21) },
+        content: { ...p.content, library: { ...p.content.library!, cursor: 1 } },
+      });
+    });
+    await ask(s, [activate(post)]);
+    const header = (await pendings())[0].preview.split("\n\n")[0].split("\n");
+    expect(header[1]).toBe("De 04/01/2027 08:00 até 31/01/2027 18:00.");
+    expect(header).toContain("O texto abaixo é o modelo: cada grupo recebe uma versão.");
+    expect(header).toContain("Continua da mensagem 2.");
+    expect(header.every((l) => l.trim() !== "")).toBe(true);
+
+    await t.run(async (ctx) => {
+      const p = (await ctx.db.get(post))!;
+      await ctx.db.patch(post, { schedule: { ...p.schedule, startAt: undefined } });
+    });
+    await ask(s, [activate(post)]);
+    expect((await pendings())[1].preview).toContain("\nAté 31/01/2027 18:00.\n");
   });
 
   test("texto escrito pela IA: o cartão mostra a instrução e diz se passa por aprovação", async () => {
@@ -472,6 +574,46 @@ describe("modo automático do Telegram", () => {
     await t.run((ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: a.phone, source: "manual", createdAt: Date.now() }));
     const result = await auto(s, a, { name: "sendCustomerReply", args: { text: "Oi", optOutAck: true } });
     expect(result.status).toBe("contato_pediu_para_nao_receber");
+    expect(result.message).not.toContain("optOutAck");
+    for (const call of [instruct(a), regenerate(a)]) {
+      expect((await auto(s, a, call)).status, call.name).toBe("contato_pediu_para_nao_receber");
+    }
+    // Com uma pessoa atendendo haveria cartão, mas a automação também não propõe.
+    await t.run(async (ctx) => {
+      const luz = await ctx.db.insert("teamMembers", {
+        organizationId: s.organizationId, name: "Rui", role: "agent", type: "human", status: "active", createdAt: Date.now(), updatedAt: Date.now(),
+      });
+      await ctx.db.patch(a.leadId, { assignedTo: luz });
+      await ctx.db.patch(a.conversationId, { aiPausedUntil: Date.now() + 3_600_000 });
+    });
+    expect((await auto(s, a, instruct(a))).status).toBe("contato_pediu_para_nao_receber");
     expect(await pendings()).toEqual([]);
+  });
+});
+
+describe("sala de grupo em foco", () => {
+  test("sendCustomerReply não publica no grupo: recusa na proposta e na confirmação", async () => {
+    const s = await seed();
+    const group = await addGroup(s, "Alunos", 184);
+    const conversationId = (await t.run((ctx) => ctx.db.get(group)))!.conversationId!;
+    const result: Out = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
+      name: "sendCustomerReply", argsJson: JSON.stringify({ text: "Oi" }), organizationId: s.organizationId, memberId: s.memberId,
+      threadId: s.threadId, turnStartedAt: Date.now(), focusConversationId: conversationId,
+    });
+    expect(result.error).toContain("sendGroupMessage");
+    expect(await pendings()).toEqual([]);
+
+    // Cartão criado antes desta recusa.
+    const old = await t.run((ctx) =>
+      ctx.db.insert("pendingActions", {
+        organizationId: s.organizationId, requestedBy: s.memberId, threadId: s.threadId, tool: "sendCustomerReply",
+        args: { conversationId, text: "Oi" }, preview: "Enviar para o contato (whatsapp)\n\nOi", status: "pending",
+        createdAt: Date.now(), expiresAt: Date.now() + 600_000,
+      })
+    );
+    await expect(
+      t.withIdentity({ subject: `${s.userId}|s1` }).mutation(api.copilot.confirmPendingAction, { pendingActionId: old, acceptsExpired: true })
+    ).rejects.toThrow(/grupo/);
+    expect(await sent()).toEqual([]);
   });
 });
