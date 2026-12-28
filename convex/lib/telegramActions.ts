@@ -1268,7 +1268,10 @@ async function onConfirmPending(ctx: MutationCtx, tap: Tap): Promise<ActionResul
   if (!pending) return notFound(tap.chatId);
   let message: string;
   try {
-    message = (await confirmPendingActionCore(ctx, { pending, member: actor.member, now: tap.now, via: "telegram" })).message;
+    const outcome = await confirmPendingActionCore(ctx, { pending, member: actor.member, now: tap.now, via: "telegram" });
+    // Vencida: responde sem lançar, para a gravação de `expired` valer.
+    if (!outcome.ok) return say(tap.chatId, `⚠️ ${escapeHtml(outcome.message)}`);
+    message = outcome.message;
   } catch (e) {
     failWith(say(tap.chatId, errorText(e)));
   }

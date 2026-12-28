@@ -38,6 +38,7 @@ import { buildSearchText } from "./lib/searchText";
 import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
+import { createPendingAction } from "./lib/pendingActionCreate";
 import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -2146,14 +2147,13 @@ async function runWriteTool(
         return { error: `A campanha está em "${campaign.status}" e não pode ser cancelada` };
       }
       const preview = `Cancelar a campanha «${campaign.name}» — ${campaign.stats.pending} destinatário(s) pendente(s) deixam de receber a mensagem (não pode ser desfeito)`;
-      const pendingActionId = await ctx.db.insert("pendingActions", {
+      const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
         threadId: scope.threadId,
         tool: "cancelCampaign",
         args: { campaignId: campaign._id },
         preview,
-        status: "pending",
         expiresAt: now + PENDING_ACTION_TTL_MS,
         createdAt: now,
       });
@@ -2166,14 +2166,13 @@ async function runWriteTool(
       const lead = await getLeadInOrg(toolArgs.leadId);
       if (!lead) return { error: "Lead não encontrado" };
       const preview = `Excluir permanentemente o lead "${lead.title}" (esta ação não pode ser desfeita)`;
-      const pendingActionId = await ctx.db.insert("pendingActions", {
+      const pendingActionId = await createPendingAction(ctx, {
         organizationId,
         requestedBy: member._id,
         threadId: scope.threadId,
         tool: "deleteLead",
         args: { leadId: lead._id },
         preview,
-        status: "pending",
         expiresAt: now + PENDING_ACTION_TTL_MS,
         createdAt: now,
       });
@@ -2233,6 +2232,14 @@ async function runWriteTool(
 
 // ── Ações pendentes (confirmação destrutiva two-phase) ──
 
+const MAX_LISTED_PENDING_ACTIONS = 50;
+
+/** Espelha `PendingActionOutcome` (`lib/copilotPendingActions.ts`). */
+const confirmOutcomeValidator = v.union(
+  v.object({ ok: v.literal(true), message: v.string() }),
+  v.object({ ok: v.literal(false), expired: v.literal(true), message: v.string() })
+);
+
 export const listPendingActions = query({
   args: { organizationId: v.id("organizations") },
   returns: v.array(
@@ -2246,41 +2253,36 @@ export const listPendingActions = query({
   ),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
-    const pending = await ctx.db
+    // Só quem pediu vê e confirma. A leitura NÃO confere a validade (query não
+    // usa `Date.now()`): a vencida sai daqui porque `internalExpirePendingAction`,
+    // agendada na criação, grava `expired`.
+    const newestFirst = await ctx.db
       .query("pendingActions")
-      .withIndex("by_organization_and_status", (q) =>
-        q.eq("organizationId", args.organizationId).eq("status", "pending")
+      .withIndex("by_organization_and_status_and_requestedBy", (q) =>
+        q.eq("organizationId", args.organizationId).eq("status", "pending").eq("requestedBy", member._id)
       )
-      .collect();
-    // Só quem pediu confirma/vê — e expiradas ficam de fora (o cron não é
-    // necessário: a leitura filtra e a confirmação re-checa o TTL).
-    return pending
-      .filter((p) => p.requestedBy === member._id)
-      .map((p) => ({
-        _id: p._id,
-        tool: p.tool,
-        preview: p.preview,
-        expiresAt: p.expiresAt,
-        createdAt: p.createdAt,
-      }));
+      .order("desc")
+      .take(MAX_LISTED_PENDING_ACTIONS);
+    return newestFirst.reverse().map((p) => ({
+      _id: p._id,
+      tool: p.tool,
+      preview: p.preview,
+      expiresAt: p.expiresAt,
+      createdAt: p.createdAt,
+    }));
   },
 });
 
 export const confirmPendingAction = mutation({
   args: { pendingActionId: v.id("pendingActions") },
-  returns: v.null(),
+  // Vencida = resultado (`ok: false`), não erro: lançar desfaria a gravação de `expired`.
+  // As demais recusas são `ConvexError` em PT-BR (um `Error` comum chega como "Server Error" em produção).
+  returns: confirmOutcomeValidator,
   handler: async (ctx, args) => {
     const pending = await ctx.db.get(args.pendingActionId);
-    if (!pending) throw new Error("Ação não encontrada");
+    if (!pending) throw new ConvexError("Ação não encontrada");
     const member = await requireAuth(ctx, pending.organizationId);
-    try {
-      await confirmPendingActionCore(ctx, { pending, member, now: Date.now() });
-    } catch (e) {
-      // Contrato do painel: mensagens PT-BR como Error (o cliente mostra e.message).
-      if (e instanceof ConvexError) throw new Error(String(e.data));
-      throw e;
-    }
-    return null;
+    return await confirmPendingActionCore(ctx, { pending, member, now: Date.now() });
   },
 });
 
@@ -2291,13 +2293,74 @@ export const cancelPendingAction = mutation({
     const pending = await ctx.db.get(args.pendingActionId);
     if (!pending) return null;
     const member = await requireAuth(ctx, pending.organizationId);
-    try {
-      await cancelPendingActionCore(ctx, { pending, member });
-    } catch (e) {
-      if (e instanceof ConvexError) throw new Error(String(e.data));
-      throw e;
+    return await cancelPendingActionCore(ctx, { pending, member });
+  },
+});
+
+/** Vencimento agendado por `createPendingAction` para `expiresAt`. */
+export const internalExpirePendingAction = internalMutation({
+  args: { id: v.id("pendingActions") },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const pending = await ctx.db.get(args.id);
+    if (!pending || pending.status !== "pending") return null;
+    if (pending.expiresAt > Date.now()) {
+      // Validade estendida depois da criação: vence na hora nova, nunca antes.
+      await ctx.scheduler.runAt(pending.expiresAt, internal.copilot.internalExpirePendingAction, { id: args.id });
+      return null;
     }
+    await ctx.db.patch(args.id, { status: "expired" });
     return null;
+  },
+});
+
+const STALE_PAGE_SIZE = 200;
+
+/**
+ * Op: baixa o estoque de propostas vencidas que ficaram `pending` (as criadas antes
+ * do vencimento agendado, ou depois de um restore, que não traz os agendamentos).
+ * `dryRun` padrão TRUE. Percorre a tabela em páginas: repita com `continueCursor` até
+ * `isDone`. Saída só com contagens por organização.
+ *
+ *   npx convex run copilot:internalExpireStalePendingActions '{}'
+ *   npx convex run copilot:internalExpireStalePendingActions '{"dryRun":false}'
+ */
+export const internalExpireStalePendingActions = internalMutation({
+  args: {
+    dryRun: v.optional(v.boolean()),
+    cursor: v.optional(v.union(v.string(), v.null())),
+    pageSize: v.optional(v.number()),
+  },
+  returns: v.object({
+    dryRun: v.boolean(),
+    scanned: v.number(),
+    /** Vencidas nesta página (no dry run, as que seriam). */
+    expired: v.number(),
+    byOrganization: v.array(v.object({ organizationId: v.id("organizations"), expired: v.number() })),
+    isDone: v.boolean(),
+    continueCursor: v.union(v.string(), v.null()),
+  }),
+  handler: async (ctx, args) => {
+    const dryRun = args.dryRun !== false;
+    const now = Date.now();
+    const numItems = Math.max(1, Math.min(STALE_PAGE_SIZE, Math.floor(args.pageSize ?? STALE_PAGE_SIZE)));
+    const page = await ctx.db.query("pendingActions").paginate({ cursor: args.cursor ?? null, numItems });
+    const byOrg = new Map<Id<"organizations">, number>();
+    let expired = 0;
+    for (const p of page.page) {
+      if (p.status !== "pending" || p.expiresAt > now) continue;
+      if (!dryRun) await ctx.db.patch(p._id, { status: "expired" });
+      expired++;
+      byOrg.set(p.organizationId, (byOrg.get(p.organizationId) ?? 0) + 1);
+    }
+    return {
+      dryRun,
+      scanned: page.page.length,
+      expired,
+      byOrganization: [...byOrg].map(([organizationId, count]) => ({ organizationId, expired: count })),
+      isDone: page.isDone,
+      continueCursor: page.isDone ? null : page.continueCursor,
+    };
   },
 });
 
@@ -2306,7 +2369,7 @@ export const cancelPendingAction = mutation({
 // mesmo núcleo — só quem pediu, TTL e permissão re-checados agora.
 export const internalConfirmPendingAction = internalMutation({
   args: { pendingActionId: v.id("pendingActions"), memberId: v.id("teamMembers") },
-  returns: v.object({ ok: v.boolean(), message: v.string() }),
+  returns: confirmOutcomeValidator,
   handler: async (ctx, args) => {
     const pending = await ctx.db.get(args.pendingActionId);
     if (!pending) throw new ConvexError("Ação não encontrada");

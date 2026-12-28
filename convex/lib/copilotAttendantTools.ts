@@ -32,6 +32,7 @@ import { atLocal } from "./executiveReport";
 import { docReadOf } from "./pdfRead";
 import { SCOPE_ALL, type MemberScope } from "./memberScope";
 import { canSeeConversationDoc, canSeeLeadDoc, filterVisibleConversations, loadMemberScope } from "./memberScopeDb";
+import { createPendingAction } from "./pendingActionCreate";
 
 /**
  * Carteira por responsável — recusa do Copiloto para o membro restrito quando a ferramenta ainda
@@ -379,7 +380,7 @@ async function proposal(
   preview: string,
 ): Promise<Record<string, unknown>> {
   const now = Date.now();
-  const pendingActionId = await ctx.db.insert("pendingActions", {
+  const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
     threadId: scope.threadId,
@@ -387,7 +388,6 @@ async function proposal(
     // `via` travels with the proposal so the confirmation audits the same origin.
     args: { ...args, ...(scope.via === "telegram_auto" ? { via: "telegram_auto" } : {}) },
     preview,
-    status: "pending",
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
   });

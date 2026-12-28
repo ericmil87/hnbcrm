@@ -263,6 +263,13 @@ async function step(n = 4) {
     await t.finishInProgressScheduledFunctions();
   }
 }
+/** One minute of clock: `drain()` would jump to the expiry every proposal schedules (10–30 min). */
+async function settle() {
+  for (let i = 0; i < 60; i++) {
+    vi.advanceTimersByTime(1_000);
+    await t.finishInProgressScheduledFunctions();
+  }
+}
 async function tapNow(messageId: number, data: string) {
   await t.fetch("/webhooks/telegram/platform", {
     method: "POST",
@@ -488,7 +495,7 @@ describe("confirmação pelo Telegram (pa:)", () => {
   test("confirmar envia; TTL vencido recusa", async () => {
     const s = await seed();
     const id = await proposeReply(s);
-    await tap(500, `pa:${id}`);
+    await tapNow(500, `pa:${id}`);
     expect(await outbound()).toHaveLength(1);
     // Carimbos de contato (PR-B): resposta do Copiloto confirmada por pessoa conta como `ai`.
     const lead = await t.run(async (ctx) => (await ctx.db.get(s.leadId))!);
@@ -526,7 +533,7 @@ describe("confirmação pelo Telegram (pa:)", () => {
         } as any,
       }),
     );
-    await tap(500, `pa:${id}`);
+    await tapNow(500, `pa:${id}`);
     expect(await outbound()).toEqual([]);
   });
 });
@@ -863,13 +870,13 @@ describe("modos (D22)", () => {
     await setAssistant(s, { suggestOnEvents: true });
     llmQueue.push(textFrames('SUGESTAO_JSON: {"tool":"instructAttendant","args":{"instruction":"ofereça 10% até sexta"},"resumo":"instruir a IA a oferecer 10% até sexta"}'));
     await handoffEvent(s);
-    await drain();
+    await settle();
     const card = sends()[0];
     expect(card.body.text).toContain("💡 <b>Sugiro:</b> instruir a IA a oferecer 10% até sexta");
     const pa = buttons(card).find((b) => String(b).startsWith("pa:"));
     expect(pa).toBeDefined();
     const cardMsg = await t.run(async (ctx) => (await ctx.db.query("telegramDeliveries").collect()).find((d) => d.kind === "notification")!.messageId);
-    await tap(cardMsg, String(pa));
+    await tapNow(cardMsg, String(pa));
     const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(conv!.aiTeamNotes?.at(-1)?.text).toBe("ofereça 10% até sexta");
   });
@@ -1444,7 +1451,7 @@ describe("instruir depois de alguém assumir (review #10)", () => {
     });
     const ana = await addHuman(s, "Ana");
     await takeOver(s, ana.memberId);
-    await tap(820, `pa:${pendingId}`);
+    await tapNow(820, `pa:${pendingId}`);
     expect(sends().at(-1)!.body.text).toMatch(/^⚠️ Ana assumiu esta conversa/);
     const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(conv!.aiTeamNotes ?? []).toEqual([]);
@@ -1461,7 +1468,7 @@ describe("instruir depois de alguém assumir (review #10)", () => {
     const conv = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(conv!.aiTeamNotes ?? []).toEqual([]);
     // Confirming the proposal that showed Ana goes through.
-    await tap(821, `pa:${result.pendingActionId}`);
+    await tapNow(821, `pa:${result.pendingActionId}`);
     const after = await t.run((ctx) => ctx.db.get(s.conversationId));
     expect(after!.aiTeamNotes?.at(-1)?.text).toBe("ofereça 10%");
   });
@@ -1483,7 +1490,7 @@ describe("uma sugestão por repasse (review #11)", () => {
         });
       }
     });
-    await drain();
+    await settle();
     expect(llmCalls).toHaveLength(1);
     for (const chat of [CHAT, CHAT_B, 9003]) {
       expect(sends(chat).some((m) => String(m.body.text).includes("💡 <b>Sugiro:</b> instruir a IA a oferecer 10%"))).toBe(true);

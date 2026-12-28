@@ -61,6 +61,7 @@ import {
   effectiveAssistantMode,
   parseSuggestion,
 } from "./lib/telegramAssistant";
+import { createPendingAction } from "./lib/pendingActionCreate";
 
 /** ≥ 1 s between `sendMessageDraft` calls (D10; editing faster gets 429). */
 export const DRAFT_THROTTLE_MS = 1000;
@@ -996,14 +997,13 @@ export const internalCreateSuggestion = internalMutation({
   returns: v.id("pendingActions"),
   handler: async (ctx, args) => {
     const now = Date.now();
-    return await ctx.db.insert("pendingActions", {
+    return await createPendingAction(ctx, {
       organizationId: args.organizationId,
       requestedBy: args.memberId,
       ...(args.threadId ? { threadId: args.threadId } : {}),
       tool: args.tool,
       args: { ...args.args, conversationId: args.conversationId },
       preview: args.preview,
-      status: "pending",
       expiresAt: now + SUGGESTION_TTL_MS,
       createdAt: now,
     });

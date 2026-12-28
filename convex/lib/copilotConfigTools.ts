@@ -39,6 +39,7 @@ import {
   hashBefore,
   type ConfigSnapshot,
 } from "./copilotConfigPreview";
+import { createPendingAction } from "./pendingActionCreate";
 
 const READ_TOOLS = ["getAttendantConfig", "getAttendantSetupGuide"] as const;
 const WRITE_TOOLS = [
@@ -613,14 +614,13 @@ export async function runConfigCopilotWriteTool(
   const preview = buildConfigPreview(name, beforeFinal, afterFinal);
 
   const now = Date.now();
-  const pendingActionId = await ctx.db.insert("pendingActions", {
+  const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
     threadId: scope.threadId,
     tool: name,
     args: clean({ ...pruned, beforeHash: hashBefore(beforeFinal) }) as Record<string, unknown>,
     preview,
-    status: "pending",
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
   });

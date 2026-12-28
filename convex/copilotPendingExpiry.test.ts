@@ -254,7 +254,7 @@ describe("caso 23a: toda recusa chega em português", () => {
     const id = await propose(s, "setFollowUpSettings", { mode: "off" });
     await t.run(async (ctx) => {
       const a = (await ctx.db.get(s.attendantId))!;
-      await ctx.db.patch(s.attendantId, { agentProfile: { ...a.agentProfile!, followUps: { mode: "auto" } } });
+      await ctx.db.patch(s.attendantId, { agentProfile: { ...a.agentProfile!, followUps: { mode: "send" } } });
     });
     expect(await refusal(confirm(s, id))).toMatch(/^A configuração mudou desde a proposta/);
   });
@@ -266,13 +266,13 @@ describe("caso 23a: toda recusa chega em português", () => {
     expect(await refusal(confirm(s, id))).toBe("Grupo não existe mais");
   });
 
-  test("atendimento: a porta recusa com Error comum (conversa sem mensagens)", async () => {
+  test("atendimento: a porta recusa com Error comum (nenhum atendente no canal)", async () => {
     const s = await seed();
     const id = await t.mutation(internal.telegramCopilot.internalCreateSuggestion, {
       organizationId: s.organizationId, memberId: s.marta.memberId, conversationId: s.conversationId,
       tool: "regenerateAiReply", args: { reason: "mais curta" }, preview: "pedir nova versão",
     });
-    expect(await refusal(confirm(s, id))).toBe("Conversa sem mensagens");
+    expect(await refusal(confirm(s, id))).toBe("Nenhum atendente IA configurado para este canal");
   });
 
   test.each([

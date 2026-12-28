@@ -62,7 +62,7 @@ const read = (who: Person, name: string, args: Record<string, unknown>, th = thr
 const write = (who: Person, name: string, args: Record<string, unknown>, th: Id<"copilotThreads"> | null = thread): Promise<any> =>
   t.mutation(internal.copilot.internalRunCopilotWriteTool, { name, argsJson: JSON.stringify(args), organizationId: s.orgId, memberId: who.memberId, ...(th ? { threadId: th } : {}) });
 /** Painel: confirmação com sessão (via copiloto). */
-const confirm = (who: Person, id: Id<"pendingActions">): Promise<null> => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+const confirm = (who: Person, id: Id<"pendingActions">) => as(who).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
 /** Telegram: botão do cartão, sem sessão (`internalConfirmPendingAction`, via telegram). */
 const confirmTg = (who: Person, id: Id<"pendingActions">) => t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: who.memberId });
 const counts = () =>
@@ -111,7 +111,7 @@ describe("marcar (bookAppointment): duas fases", () => {
     expect(after).toEqual({ ...before, pendingActions: before.pendingActions + 1 }); // prévia = só a ação pendente
     expect((await apptList()).length).toBe(0);
 
-    expect(await confirm(s.admin, r.pendingActionId)).toBeNull();
+    expect(await confirm(s.admin, r.pendingActionId)).toMatchObject({ ok: true });
     const [a] = await apptList();
     expect(a).toMatchObject({ serviceId: svc, contactId: maria, startTime: at(MON, Number(hhmm.slice(0, 2)), Number(hhmm.slice(3))), status: "scheduled", origin: "staff", createdBy: s.admin.memberId });
     expect(a.resources.map((x) => x.name)).toEqual(first.recursos); // prévia = resultado
@@ -147,13 +147,23 @@ describe("marcar (bookAppointment): duas fases", () => {
 
     const late = await write(s.admin, "bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${MON}T11:00` });
     vi.setSystemTime(new Date(NOW + 16 * 60_000));
-    await expect(confirm(s.admin, late.pendingActionId)).rejects.toThrow(/expirou/);
+    expect(await confirm(s.admin, late.pendingActionId)).toMatchObject({ ok: false, expired: true });
+    expect((await pendingOf(late.pendingActionId))?.status).toBe("expired");
     expect(await apptList()).toHaveLength(0);
 
     vi.setSystemTime(new Date(NOW));
     const ok = await write(s.admin, "bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${MON}T12:00` });
     await confirm(s.admin, ok.pendingActionId);
     expect(await apptList()).toHaveLength(1);
+  });
+
+  test("a proposta de agenda vence sozinha depois de 15 minutos", async () => {
+    const { maria } = await base();
+    const r = await write(s.admin, "bookAppointment", { contactId: maria, serviceName: "Sessão", startLocal: `${MON}T10:00` });
+    vi.advanceTimersByTime(16 * 60_000);
+    await t.finishInProgressScheduledFunctions();
+    expect((await pendingOf(r.pendingActionId))?.status).toBe("expired");
+    expect(await apptList()).toHaveLength(0);
   });
 
   test("confirmar pelo Telegram: mesma porta, auditoria `via:telegram`", async () => {
@@ -435,7 +445,7 @@ describe("fechar e reabrir sala/profissional (closeResourceDay / reopenResourceD
     expect((await pendingOf(r.pendingActionId))!.args).toMatchObject({ kind: "close", resourceId: s1, expectedAffected: 2, localDate: MON });
 
     const out = await confirm(s.admin, r.pendingActionId);
-    expect(out).toBeNull();
+    expect(out).toMatchObject({ ok: true });
     const ex = await closure();
     expect(ex).toHaveLength(1);
     expect(ex[0]).toMatchObject({ resourceId: s1, localDate: MON, mode: "closed", source: "manual" });
