@@ -50,6 +50,8 @@ export interface NoticeRequest {
   /** Quem, o quê e quando (`appointmentSummary`): sem isto a confirmação não diz qual horário está em jogo. */
   description?: string;
   danger?: boolean;
+  /** Aviso próprio do ato (ex.: aprovar sem o comprovante do sinal): SEMPRE pede confirmação, avise o cliente ou não. */
+  warning?: string;
   /** Faz a ação (a mutation com o toast). Recebe `{ notifyCustomer: false }` só quando a pessoa marcou "Não avisar desta vez". */
   perform: (extra: NotifyArg) => Promise<unknown>;
 }
@@ -63,7 +65,7 @@ export interface NoticeRequest {
  */
 export function useNoticeGate(organizationId: Id<"organizations">): { request: (r: NoticeRequest) => Promise<void>; dialog: ReactNode; checking: boolean; checkingId: string | null } {
   const convex = useConvex();
-  const [pending, setPending] = useState<{ req: NoticeRequest; plan: CustomerNoticePlanView | null } | null>(null);
+  const [pending, setPending] = useState<PendingNotice | null>(null);
   const [checkingId, setCheckingId] = useState<string | null>(null);
   const checkingRef = useRef(false);
 
@@ -80,8 +82,7 @@ export function useNoticeGate(organizationId: Id<"organizations">): { request: (
         failed = true; // "não consegui saber" não é "sem plano": pergunta em vez de executar
       }
       try {
-        if (failed) setPending({ req, plan: null });
-        else if (noticeNeedsConfirm(plan)) setPending({ req, plan });
+        if (failed || req.warning || noticeNeedsConfirm(plan)) setPending({ req, plan, failed });
         else await req.perform({});
       } finally {
         checkingRef.current = false;
@@ -95,15 +96,17 @@ export function useNoticeGate(organizationId: Id<"organizations">): { request: (
   return { request, dialog, checking: checkingId !== null, checkingId };
 }
 
-function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeRequest; plan: CustomerNoticePlanView | null }; onClose: () => void }) {
-  const { req, plan } = pending;
+type PendingNotice = { req: NoticeRequest; plan: CustomerNoticePlanView | null; failed: boolean };
+
+function NoticeConfirmDialog({ pending, onClose }: { pending: PendingNotice; onClose: () => void }) {
+  const { req, plan, failed } = pending;
   const [skip, setSkip] = useState(false);
   const [busy, setBusy] = useState(false);
   const confirm = async () => {
     setBusy(true);
     try {
-      // `plan` nulo = consulta falhou: a caixa marcada vale do mesmo jeito.
-      await req.perform(plan === null ? (skip ? { notifyCustomer: false } : {}) : notifyArgs(plan, skip));
+      // Consulta falhou: a caixa marcada vale do mesmo jeito.
+      await req.perform(failed ? (skip ? { notifyCustomer: false } : {}) : notifyArgs(plan, skip));
     } finally {
       setBusy(false);
       onClose();
@@ -113,7 +116,10 @@ function NoticeConfirmDialog({ pending, onClose }: { pending: { req: NoticeReque
     <Modal open onClose={() => !busy && onClose()} title={req.title}>
       <div className="space-y-4">
         {req.description && <p className="text-sm font-medium text-text-primary">{req.description}</p>}
-        <CustomerNoticeLine notice={plan} unverified={plan === null} skip={skip} onSkipChange={setSkip} />
+        {req.warning && (
+          <p role="alert" className="rounded-card border border-semantic-warning/40 bg-semantic-warning/5 p-3 text-sm text-text-primary">{req.warning}</p>
+        )}
+        <CustomerNoticeLine notice={plan} unverified={failed} skip={skip} onSkipChange={setSkip} />
         <div className="flex flex-col-reverse gap-2 sm:flex-row">
           <Button type="button" variant="secondary" className="sm:flex-1" disabled={busy} onClick={onClose}>
             <Trans>Voltar</Trans>

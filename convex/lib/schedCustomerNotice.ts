@@ -11,7 +11,8 @@
  * data e hora no fuso da org (o MESMO formatador das falas da IA, `formatSlotText`).
  */
 import { v } from "convex/values";
-import { formatSlotText } from "./schedAttendantTools";
+import { formatSlotText, formatTimeLabel } from "./schedAttendantTools";
+import { minutesOfDay } from "./schedTime";
 
 // ---------------------------------------------------------------------------
 // Eventos e motivos
@@ -21,7 +22,7 @@ import { formatSlotText } from "./schedAttendantTools";
  * Eventos que a equipe causa e que avisam o cliente. Lembrete (F1) e outros entram aqui de forma ADITIVA (schema, texto,
  * conferência de estado em `stillValidFor` e interruptor), pela mesma entrada `enqueueAgendaCustomerMessage`.
  */
-export const CUSTOMER_NOTICE_EVENTS = ["rescheduled", "cancelled", "approved", "declined", "expired"] as const;
+export const CUSTOMER_NOTICE_EVENTS = ["rescheduled", "cancelled", "approved", "declined", "expired", "deposit_reminder"] as const;
 export type CustomerNoticeEvent = (typeof CUSTOMER_NOTICE_EVENTS)[number];
 /**
  * `expired` (acertos): o pedido `pending_approval` venceu PELO PRAZO (`approval.holdHours`, ator `system`/`job`) e a vaga foi
@@ -33,6 +34,7 @@ export const customerNoticeEventValidator = v.union(
   v.literal("approved"),
   v.literal("declined"),
   v.literal("expired"),
+  v.literal("deposit_reminder"),
 );
 
 /** Por que a mensagem NÃO saiu (código curto; nunca texto). Lista fechada: novo motivo = schema + rótulo + teste. */
@@ -143,6 +145,7 @@ export const CUSTOMER_NOTICE_EVENT_LABEL: Record<CustomerNoticeEvent, string> = 
   approved: "aprovação do pedido",
   declined: "recusa do pedido",
   expired: "pedido vencido sem resposta",
+  deposit_reminder: "lembrete do comprovante do sinal",
 };
 
 /** Espera entre o ato e o envio: o "Desfazer" do aviso da tela dentro dela cancela o aviso (`superseded`). */
@@ -184,6 +187,8 @@ export function resolveCustomerNotices(
       declined: doc?.declined ?? true,
       // Pedido que venceu sem resposta: caso OPCIONAL, desligado por padrão mesmo em org com o aviso ligado.
       expired: doc?.expired === true,
+      // Lembrete do sinal: quem o liga é `deposit.remindMin`; aqui só o aceite geral dos avisos.
+      deposit_reminder: true,
     },
   };
 }
@@ -208,7 +213,7 @@ export const PROPOSAL_EXPIRED_NOTICE_CODE = "proposal_expired";
 
 /**
  * Pedido vencido PELO PRAZO (auditoria de `expireProposalCore`: ator `system`/`job`, `metadata.proposalExpired`,
- * `expiredReason: "hold_expired"`). O que vence porque o horário passou não avisa (o horário já foi). Proposta de remarcação
+ * `expiredReason: "hold_expired"`, ou `"no_receipt"` quando faltou o comprovante do sinal, com texto próprio). O que vence porque o horário passou não avisa (o horário já foi). Proposta de remarcação
  * leva o original para o texto ("o horário de T0 continua marcado").
  */
 export function classifyExpiredAct(input: {
@@ -218,7 +223,7 @@ export function classifyExpiredAct(input: {
 }): ActClassification | null {
   const md = input.metadata ?? {};
   if (input.actor.type !== "system" || input.actor.via !== "job") return null;
-  if (md.proposalExpired !== true || md.expiredReason !== "hold_expired" || input.appointment.status !== "pending_approval") return null;
+  if (md.proposalExpired !== true || (md.expiredReason !== "hold_expired" && md.expiredReason !== "no_receipt") || input.appointment.status !== "pending_approval") return null;
   const r = input.appointment.rescheduleOfId;
   return { event: "expired", proposal: !!r, fromPending: false, ...(r ? { previousAppointmentId: r } : {}) };
 }
@@ -327,6 +332,7 @@ export function knownBeforeAct(c: ActClassification, startTime: number): NoticeS
     case "approved":
     case "declined":
     case "expired":
+    case "deposit_reminder":
       return { status: "pending", startTime };
     case "cancelled":
       return { status: "booked", startTime };
@@ -389,11 +395,13 @@ export type CustomerNoticeTextInput = {
   previousState?: "scheduled" | "pending" | "gone";
   /** Grupo: pessoas no agendamento (1 = sem grupo). */
   partySize?: number;
+  /** Pedido com sinal: até quando o comprovante segura a vaga (lembrete) e se a vaga caiu por falta dele (vencido). */
+  deposit?: { dueAt: number; expired: boolean };
   now: number;
   tz: string;
 };
 
-type Parts = { svc: string; when: string; prev: string; party: number };
+type Parts = { svc: string; when: string; prev: string; party: number; due: string };
 
 /**
  * Conjunto de textos (ponto de extensão do texto editável por org: um conjunto alternativo com as MESMAS funções).
@@ -413,6 +421,10 @@ export type CustomerNoticeTemplates = {
   expired: (p: Parts) => string;
   /** Pedido de REMARCAÇÃO vencido com o horário original ainda marcado. */
   expiredProposalKeepsScheduled: (p: Parts) => string;
+  /** Vaga solta porque o comprovante do sinal não chegou. */
+  expiredNoReceipt: (p: Parts) => string;
+  /** Antes do fim do prazo do sinal. */
+  depositReminder: (p: Parts) => string;
 };
 
 const slotOf = (p: Parts) => (p.party > 1 ? `o horário de ${p.svc} para ${p.party} pessoas` : `seu horário de ${p.svc}`);
@@ -431,6 +443,8 @@ export const DEFAULT_CUSTOMER_NOTICE_TEMPLATES: CustomerNoticeTemplates = {
   declinedProposal: (p) => `Olá! Não foi possível remarcar ${slotOf(p)} para ${p.when}. Se quiser, responda por aqui que vemos outro horário.`,
   expired: (p) => `Olá! ${cap(requestOf(p))} para ${p.when} não foi confirmado a tempo e a vaga foi liberada. Se ainda quiser, é só pedir um novo horário por aqui.`,
   expiredProposalKeepsScheduled: (p) => `Olá! O pedido para remarcar ${slotOf(p)} para ${p.when} não foi confirmado a tempo. O horário de ${p.prev} continua marcado.`,
+  expiredNoReceipt: (p) => `Olá! O comprovante do sinal não chegou a tempo e a vaga de ${p.svc} para ${p.when} foi liberada. Se você já pagou, envie o comprovante por aqui que a equipe confere. Se quiser outro horário, é só responder.`,
+  depositReminder: (p) => `Olá! ${cap(requestOf(p))} para ${p.when} ainda está aguardando o comprovante do sinal. Envie a imagem ou o arquivo por aqui até as ${p.due} para não perder a vaga.`,
 };
 
 /** Nome do serviço numa linha, sem controle nem marcação (é texto da org, mas vai ao cliente). */
@@ -445,6 +459,7 @@ export function buildCustomerNoticeText(input: CustomerNoticeTextInput, template
     when: formatSlotText(input.startTime, input.now, input.tz),
     prev: input.previousStartTime !== undefined ? formatSlotText(input.previousStartTime, input.now, input.tz) : "",
     party: Math.max(1, Math.floor(input.partySize ?? 1)),
+    due: input.deposit ? formatTimeLabel(minutesOfDay(input.deposit.dueAt, input.tz)) : "",
   };
   const hasPrev = input.previousStartTime !== undefined;
   switch (input.event) {
@@ -460,7 +475,10 @@ export function buildCustomerNoticeText(input: CustomerNoticeTextInput, template
       if (input.previousState === "scheduled") return templates.declinedProposalKeepsScheduled(p);
       if (input.previousState === "pending") return templates.declinedProposalKeepsPending(p);
       return templates.declinedProposal(p);
+    case "deposit_reminder":
+      return templates.depositReminder(p);
     case "expired":
+      if (input.deposit?.expired) return templates.expiredNoReceipt(p);
       return input.proposal && hasPrev && input.previousState === "scheduled" ? templates.expiredProposalKeepsScheduled(p) : templates.expired(p);
   }
 }

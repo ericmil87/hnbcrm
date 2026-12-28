@@ -14,6 +14,18 @@ describe("ResourceFormFields", () => {
     fireEvent.change(screen.getByLabelText("Quantas pessoas ao mesmo tempo"), { target: { value: "2" } });
     expect(onChange).toHaveBeenLastCalledWith({ ...value, capacity: "2" });
   });
+  it("'Só pessoas do mesmo grupo dividem' aparece só onde cabe mais de uma pessoa", () => {
+    const onChange = vi.fn();
+    const label = "Só pessoas do mesmo grupo dividem";
+    const { rerender } = render(<ResourceFormFields value={newResourceForm("room")} onChange={onChange} memberOptions={[]} />);
+    expect(screen.queryByRole("switch", { name: label })).toBeNull();
+    const dupla = { ...newResourceForm("room"), capacity: "2" };
+    rerender(<ResourceFormFields value={dupla} onChange={onChange} memberOptions={[]} />);
+    fireEvent.click(screen.getByRole("switch", { name: label }));
+    expect(onChange).toHaveBeenLastCalledWith({ ...dupla, sharedOnlyWithinParty: true });
+    rerender(<ResourceFormFields value={newResourceForm("person")} onChange={onChange} memberOptions={[]} />);
+    expect(screen.queryByRole("switch", { name: label })).toBeNull();
+  });
   it("equipamento concorda em gênero", () => {
     render(<ResourceFormFields value={newResourceForm("equipment")} onChange={() => {}} memberOptions={[]} />);
     expect(screen.getByText(/Um equipamento comum atende 1 pessoa por vez\. Se este comporta mais/)).toBeInTheDocument();

@@ -4,6 +4,39 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Atendente IA: duração da sessão e quem confirma o pedido
+
+- **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.
+- **Dizer quem confirma o pedido também não.** "Seu pedido de terça às 10h aguarda o OK do Davi" era tratado como promessa de atendimento com aquela pessoa. Agora passa. Prometer atendimento com um profissional que não foi oferecido continua barrado.
+
+### Agenda: sala dividida só pelo mesmo grupo e grupo em salas diferentes
+
+- **Sala só para o mesmo grupo.** Em Configurações → Agenda, uma sala para duas ou mais pessoas ganhou a opção "Só pessoas do mesmo grupo dividem". Um casal usa junto; dois clientes que não se conhecem nunca são marcados juntos ali, nem pela equipe.
+- **Grupo que não cabe junto.** No serviço, a opção "Grupo pode ficar em salas diferentes" faz a busca e a IA oferecerem também os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos, e cada horário diz qual é o caso.
+- **A IA conta antes.** A oferta para um grupo informa se todos ficam na mesma sala. Se a sala lotar antes da resposta do cliente, o pedido não separa o grupo sem avisar.
+- **Nada muda sozinho.** As duas opções vêm desligadas e os horários já marcados ficam como estão.
+
+### Agenda: cliente da casa e prazo do sinal
+
+- **A vaga não fica presa por quem não paga o sinal.** Em **Configurações › Agenda › Geral** você pode definir por quantos minutos um pedido feito pela IA segura a vaga (de 5 a 720). Se o cliente não enviar uma imagem ou um arquivo na conversa até lá, a vaga volta a ficar livre e a equipe é avisada. Vale só para pessoa nova: horário marcado pela equipe não entra. Vem **desligado**.
+- **Comprovante que chega segura a vaga e avisa a equipe na hora.** Vale também o que foi enviado até 15 minutos antes do pedido. Quem confere se é mesmo um pagamento continua sendo a equipe: escrever "paguei" não segura a vaga.
+- **Aprovar sem comprovante pede confirmação.** A fila de pendências e o painel do horário mostram se o comprovante foi recebido, não foi recebido ou chegou depois do prazo. Neste último caso nada é remarcado sozinho: a tela pede para responder ao cliente e marcar de novo.
+- **Cliente da casa.** Quem já foi atendido não paga sinal: conta um atendimento concluído ou a marca **Cliente da casa** na ficha do contato. Se você ligar **Aceitar a palavra do cliente**, a IA pergunta se a pessoa já veio e marca sozinha quem disser que sim.
+- **Lembrete opcional ao cliente** antes do fim do prazo, para quem já ligou o aviso automático ao cliente.
+
+### Agenda: uso no dia a dia
+
+- **Marcação rápida.** Com a opção ligada em **Configurações › Agenda › Geral**, tocar num horário vazio da grade abre uma folha curta: nome, de 1 a 4 pessoas, sinal pago e observação. Basta o nome. Serve também para quem chegou na porta: horário que já passou ou fora do expediente mostra o aviso e marca com mais um toque. Sala cheia continua sem forçar. Vem **desligada**.
+- **Quem ficou sem contato.** Se o nome completo for de um contato só, o horário já nasce ligado a ele. Os outros aparecem em **Pendências**, com a sugestão para ligar em um toque. Assim a IA não marca a mesma pessoa duas vezes.
+- **Sinal pago.** Registre o valor recebido ao marcar ou depois, no painel do horário. Ele aparece no bloco da grade e segue junto se o horário for remarcado.
+- **Três salas no celular.** A grade do dia ganhou **Todas**, que mostra as duas ou três salas lado a lado.
+- **Quem acessa e quem é avisado.** O novo cartão **Acesso da equipe** mostra o que cada pessoa pode fazer na Agenda e deixa escolher quem recebe os pedidos para aprovar. Sem escolha, continuam todos.
+- **Perfil "Só agenda".** Ao convidar alguém, um botão dá acesso à Agenda e à consulta de contatos, sem conversas, leads, tarefas nem relatórios. Essa pessoa entra direto na Agenda e não vê o Painel. Para quem já usa o app nada muda.
+
+### Agenda: trazer os horários da agenda antiga
+
+- **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
+
 ### Comunidade
 
 - **Regras do projeto por escrito.** O repositório ganhou o `GOVERNANCE.md` (quem decide hoje, o que o projeto se compromete a manter livre sob a licença MIT e como uma mudança de licença, de preço ou de comportamento do atendimento seria avisada antes, sem valer para trás) e o `TRADEMARK.md` (como pedimos que o nome e o logo sejam usados). Titularidade e registro da marca continuam em definição.

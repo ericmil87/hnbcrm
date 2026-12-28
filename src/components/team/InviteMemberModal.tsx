@@ -13,6 +13,7 @@ import { useOrgModules } from "@/hooks/useOrgModules";
 import {
   type Permissions,
   type Role,
+  AGENDA_ONLY_PERMISSIONS,
   DEFAULT_PERMISSIONS,
 } from "../../../convex/lib/permissions";
 import { cn } from "@/lib/utils";
@@ -44,6 +45,8 @@ interface InviteMemberModalProps {
 
 type MemberType = "human" | "ai";
 type Step = "type" | "form" | "result";
+
+const isAgendaOnly = (p: Permissions) => (Object.keys(AGENDA_ONLY_PERMISSIONS) as Array<keyof Permissions>).every((k) => p[k] === AGENDA_ONLY_PERMISSIONS[k]);
 
 function slugify(text: string): string {
   return text
@@ -100,9 +103,19 @@ export function InviteMemberModal({
   const createAiMember = useMutation(api.teamMembers.createTeamMember);
   const createApiKey = useAction(api.nodeActions.createApiKey);
 
+  const agendaOnly = customPermissions && role === "agent" && isAgendaOnly(permissions);
   const handleRoleChange = (newRole: Role) => {
     setRole(newRole);
     setPermissions(DEFAULT_PERMISSIONS[newRole]);
+    // Saiu do "Só agenda": volta ao padrão do papel (senão as permissões do perfil iriam no convite).
+    if (agendaOnly) setCustomPermissions(false);
+  };
+
+  /** Atalho "Só agenda": papel Atendente com as permissões do perfil (sem conversas, leads, tarefas nem relatórios). */
+  const chooseAgendaOnly = () => {
+    setRole("agent");
+    setPermissions({ ...AGENDA_ONLY_PERMISSIONS });
+    setCustomPermissions(true);
   };
 
   const handleSelectType = (type: MemberType) => {
@@ -299,7 +312,7 @@ export function InviteMemberModal({
               onClick={() => handleRoleChange(r.value)}
               className={cn(
                 "px-3 py-2 rounded-full text-sm font-medium transition-colors min-h-[44px]",
-                role === r.value
+                role === r.value && !agendaOnly
                   ? "bg-brand-600 text-white"
                   : "bg-surface-raised text-text-secondary hover:bg-surface-overlay border border-border-subtle"
               )}
@@ -307,7 +320,22 @@ export function InviteMemberModal({
               {r.label}
             </button>
           ))}
+          <button
+            type="button"
+            onClick={chooseAgendaOnly}
+            className={cn(
+              "px-3 py-2 rounded-full text-sm font-medium transition-colors min-h-[44px]",
+              agendaOnly ? "bg-brand-600 text-white" : "bg-surface-raised text-text-secondary hover:bg-surface-overlay border border-border-subtle"
+            )}
+          >
+            <Trans>Só agenda</Trans>
+          </button>
         </div>
+        {agendaOnly && (
+          <p className="mt-2 text-sm text-text-muted">
+            <Trans>Marca e aprova horários e consulta contatos. Não vê conversas, leads, tarefas nem relatórios.</Trans>
+          </p>
+        )}
       </div>
 
       {/* Custom permissions toggle */}

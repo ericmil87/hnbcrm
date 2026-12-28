@@ -7,15 +7,16 @@ import { CollapsibleSection } from "@/components/ui/CollapsibleSection";
 import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
-import { APPROVAL_HOLD_HOURS_LIMITS, GRID_MINUTES_OPTIONS, SUGGESTED_APPROVAL_HOLD_HOURS } from "../../../../convex/lib/schedConstants";
-import { stageChoiceGroups, type FormErrors, type GeneralForm, type StageOption } from "@/lib/agendaConfigForms";
+import { APPROVAL_HOLD_HOURS_LIMITS, DEPOSIT_HOLD_MIN_LIMITS, SUGGESTED_DEPOSIT_HOLD_MIN, GRID_MINUTES_OPTIONS, SUGGESTED_APPROVAL_HOLD_HOURS } from "../../../../convex/lib/schedConstants";
+import { stageChoiceGroups, type GeneralErrors, type GeneralForm, type StageOption } from "@/lib/agendaConfigForms";
 import { TAB_ROUTES } from "@/lib/routes";
 import { NoticeField } from "./NoticeField";
+import { SwitchRow } from "./SwitchRow";
 
 interface GeneralSettingsFormProps {
   value: GeneralForm;
   onChange: (next: GeneralForm) => void;
-  errors?: FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours">;
+  errors?: GeneralErrors;
   disabled?: boolean;
   services: Array<{ _id: string; name: string }>;
   boards: Array<{ _id: string; name: string; stages: StageOption[] }>;
@@ -28,6 +29,7 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
   const groups = (selected: string) => stageChoiceGroups(boards, [selected]);
   const holdMin = APPROVAL_HOLD_HOURS_LIMITS.min;
   const holdMax = APPROVAL_HOLD_HOURS_LIMITS.max;
+  const { min: sinalMin, max: sinalMax } = DEPOSIT_HOLD_MIN_LIMITS;
   const holdSuggested = SUGGESTED_APPROVAL_HOLD_HOURS;
   const stageSelect = (label: string, hint: string, key: "onScheduledStageId" | "onCompletedStageId" | "onNoShowStageId") => (
     <FormField label={label} hint={hint}>
@@ -60,6 +62,17 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
             </Trans>
           </span>
         </p>
+      </section>
+
+      <section className="space-y-3">
+        <p className="text-sm font-medium text-text-primary"><Trans>Marcação pela equipe</Trans></p>
+        <SwitchRow
+          title={t`Marcação rápida`}
+          description={t`Tocar num horário vazio da grade abre uma folha curta: basta o nome, com sinal pago e observação opcionais. Também marca em horário que já passou e lista quem ficou sem contato ligado.`}
+          checked={value.quickBooking}
+          disabled={disabled}
+          onChange={(quickBooking) => set({ quickBooking })}
+        />
       </section>
 
       <section className="space-y-3">
@@ -104,6 +117,37 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
           <FormField label={t`Pedido sem resposta vence depois de (horas) e libera o horário`} hint={t`De ${holdMin} a ${holdMax} horas. Sugestão: ${holdSuggested}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar.`} error={errors.holdHours}>
             {(aria) => <Input {...aria} type="number" inputMode="numeric" min={APPROVAL_HOLD_HOURS_LIMITS.min} max={APPROVAL_HOLD_HOURS_LIMITS.max} value={value.holdHours} disabled={disabled} onChange={(e) => set({ holdHours: e.target.value })} />}
           </FormField>
+        )}
+      </section>
+
+      <section className="space-y-3">
+        <div>
+          <p className="text-sm font-medium text-text-primary"><Trans>Sinal de quem vem pela primeira vez</Trans></p>
+          <p className="text-sm text-text-muted"><Trans>Vale só para pedidos feitos pela IA. Cliente da casa e horários marcados pela equipe não entram.</Trans></p>
+        </div>
+        <SwitchRow
+          title={t`Liberar a vaga sem o comprovante`}
+          description={t`Se o cliente não enviar uma imagem ou um arquivo na conversa dentro do prazo, a vaga volta a ficar livre. Quem confere o pagamento é a equipe, ao aprovar.`}
+          checked={value.depositMode === "on"}
+          disabled={disabled}
+          onChange={(on) => set({ depositMode: on ? "on" : "off", ...(on && value.depositHoldMin === "" ? { depositHoldMin: String(SUGGESTED_DEPOSIT_HOLD_MIN) } : {}) })}
+        />
+        {value.depositMode === "on" && (
+          <>
+            <FormField label={t`Segurar a vaga por quantos minutos`} hint={t`De ${sinalMin} a ${sinalMax} minutos, contados do pedido. Pedidos feitos antes de ligar não vencem por isto.`} error={errors.depositHoldMin}>
+              {(aria) => <Input {...aria} type="number" inputMode="numeric" min={sinalMin} max={sinalMax} value={value.depositHoldMin} disabled={disabled} onChange={(e) => set({ depositHoldMin: e.target.value })} />}
+            </FormField>
+            <FormField label={t`Lembrar o cliente depois de quantos minutos`} hint={t`Vazio = sem lembrete. Só é enviado se o aviso automático ao cliente estiver ligado em Automação.`} error={errors.depositRemindMin}>
+              {(aria) => <Input {...aria} type="number" inputMode="numeric" min={1} max={sinalMax} value={value.depositRemindMin} disabled={disabled} onChange={(e) => set({ depositRemindMin: e.target.value })} />}
+            </FormField>
+            <SwitchRow
+              title={t`Aceitar a palavra do cliente`}
+              description={t`A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa, mas a primeira visita continua passando pela sua aprovação se essa trava estiver ligada. Desligado: só conta a marca no contato ou um atendimento concluído.`}
+              checked={value.depositTrust}
+              disabled={disabled}
+              onChange={(depositTrust) => set({ depositTrust })}
+            />
+          </>
         )}
       </section>
 
