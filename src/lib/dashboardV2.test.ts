@@ -33,6 +33,14 @@ describe("camadas", () => {
     expect(layerOf("team_received_closed")).toBe("trends");
   });
 
+  it("os cartões do dia ficam na aba Hoje e o funil aparece sem o módulo Relatórios", () => {
+    for (const id of ["agenda_today", "agenda_upcoming", "catalog_sales", "recent_activity", "funnel_now"]) {
+      expect(layerOf(id), id).toBe("today");
+      expect(needsReportsModule(id), id).toBe(false);
+    }
+    expect(needsReportsModule("new_leads")).toBe(true);
+  });
+
   it("tarefas: as minhas pedem ação, a equipe é a foto de agora e o período é tendência, livre do módulo Relatórios", () => {
     expect(layerOf("tasks_mine")).toBe("needs");
     expect(layerOf("tasks_team")).toBe("today");
@@ -83,8 +91,17 @@ describe("período", () => {
     expect((["7", "30", "month"] as const).map(PERIOD_PARAM.serialize)).toEqual(["7", null, "mes"]);
   });
 
-  it("Mês só com o módulo Relatórios, inclusive para a gestão", () => {
-    expect(periodChoices(true)).toEqual(["7", "30", "month"]);
+  it("Hoje: um dia, na URL como em Relatórios; a ficha abre com a data", () => {
+    const now = Date.parse("2026-02-03T01:00:00Z");
+    const range = periodRange("today", now, TZ);
+    expect(range).toEqual({ from: "2026-02-02", to: "2026-02-02" });
+    expect(PERIOD_PARAM.parse("hoje")).toBe("today");
+    expect(PERIOD_PARAM.serialize("today")).toBe("hoje");
+    expect(periodChoiceOf(range, "2026-02-02")).toEqual({ preset: "custom", fromDay: "2026-02-02", toDay: "2026-02-02" });
+  });
+
+  it("Hoje e Mês só com o módulo Relatórios, inclusive para a gestão", () => {
+    expect(periodChoices(true)).toEqual(["today", "7", "30", "month"]);
     expect(periodChoices(false)).toEqual(["7", "30"]);
   });
 

@@ -47,10 +47,18 @@ export function moveTo(items: Items, key: string, overKey: string): LayoutItem[]
   return next;
 }
 
-/** Sobe ou desce uma posição entre os cartões à vista (`shown`), pulando os que a tela não desenha. */
+/**
+ * Sobe ou desce uma posição entre os cartões à vista (`shown`). Troca com o vizinho, e os que a tela não desenha
+ * ficam onde estão: subir depois de descer devolve a ordem de antes, sem pedir para descartar mudança nenhuma.
+ */
 export function moveStep(items: Items, shown: Items, key: string, step: 1 | -1): LayoutItem[] {
-  const neighbor = shown[shown.findIndex((i) => i.key === key) + step];
-  return neighbor && shown.some((i) => i.key === key) ? moveTo(items, key, neighbor.key) : [...items];
+  const at = shown.findIndex((i) => i.key === key);
+  const neighbor = at < 0 ? undefined : shown[at + step];
+  const next = [...items];
+  const from = items.findIndex((i) => i.key === key);
+  const to = items.findIndex((i) => i.key === neighbor?.key);
+  if (from >= 0 && to >= 0) [next[from], next[to]] = [items[to], items[from]];
+  return next;
 }
 
 export function setHidden(items: Items, key: string, hidden: boolean): LayoutItem[] {
@@ -235,19 +243,22 @@ export function galleryGroups(items: Items, surface: DashboardSurface, offers: (
 /** Por que a galeria não oferece um cartão: o que falta na conta, o módulo Relatórios ou o acesso de quem vai ver. */
 export type GalleryBlock = MissingRequirement | "reports_off" | "team_only" | "permission";
 
+/** O catálogo depende de liberação: quem não o tem não fica sabendo dele pela galeria. */
+export type ListedBlock = Exclude<GalleryBlock, "catalog" | "shop">;
+
 export interface BlockedCard {
   widgetId: WidgetId;
-  reason: GalleryBlock;
+  reason: ListedBlock;
 }
 
-/** Os cartões desta tela que ficaram de fora da galeria, com o motivo. `reasonOf` = `null` não lista. */
+/** Os cartões desta tela que ficaram de fora da galeria, com o motivo. `reasonOf` = `null` não lista; os do catálogo nunca. */
 export function blockedCards(surface: DashboardSurface, reasonOf: (widgetId: WidgetId) => GalleryBlock | null): BlockedCard[] {
   return GALLERY_GROUPS.flatMap((group) =>
     WIDGET_IDS.flatMap((widgetId) => {
       const def = WIDGET_CATALOG[widgetId];
-      if (def.group !== group || widgetId === CUSTOM_CARD_ID || !def.surfaces.includes(surface)) return [];
+      if (def.group !== group || widgetId === CUSTOM_CARD_ID || !def.surfaces.includes(surface) || def.requires?.module === "catalog") return [];
       const reason = reasonOf(widgetId);
-      return reason === null ? [] : [{ widgetId, reason }];
+      return reason === null || reason === "catalog" || reason === "shop" ? [] : [{ widgetId, reason }];
     })
   );
 }

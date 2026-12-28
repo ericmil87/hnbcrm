@@ -118,6 +118,14 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
     href: list("all", "stalled"),
   });
   rows.push({
+    key: "no_contact",
+    value: formatCappedCount(totals.noContact, truncated.leads),
+    zero: totals.noContact === 0,
+    label: t`Sem contato`,
+    hint: t`além do prazo de cada etapa`,
+    href: list("all", "no_contact"),
+  });
+  rows.push({
     key: "tasks",
     value: formatCappedCount(needsYou.overdueTasks, truncated.tasks),
     zero: needsYou.overdueTasks === 0,

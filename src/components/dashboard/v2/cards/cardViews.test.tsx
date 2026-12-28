@@ -252,6 +252,13 @@ describe("hoje até agora", () => {
 });
 
 describe("números do período", () => {
+  it("Hoje: o cartão não diz mês nem 30 dias", () => {
+    renderWithRouter(<MyMonthView status="ready" data={mine()} period={{ from: "2026-06-02", to: "2026-06-02" }} labels={labels} />);
+    expect(screen.getByRole("region", { name: "Meu dia até agora" })).toBeInTheDocument();
+    expect(text()).toMatch(/Hoje até agora/);
+    expect(text()).not.toContain("30 dias");
+  });
+
   it("porcentagem só com base de 20", () => {
     const big = renderWithRouter(<TeamReceivedClosedView status="ready" data={team()} labels={labels} />);
     expect(text()).toMatch(/Da equipe toda: \d+ de \d+ \(\d+%\)\./);

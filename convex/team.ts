@@ -81,6 +81,7 @@ import {
   openByField,
   overdueEntries,
   pageOfEntries,
+  type MoneyByCurrency,
   type SnapshotBoard,
   type SnapshotCounts,
   type SnapshotMedian,
@@ -182,6 +183,8 @@ const stageValidator = v.object({
   order: v.number(),
   boardId: v.id("boards"),
   boardName: v.string(),
+  /** Valor dos leads de `byStage` nesta etapa (na equipe, os da conta), por moeda. Vazio = nenhum valor anotado. */
+  openValue: v.optional(v.array(v.object({ currency: v.string(), total: v.number() }))),
 });
 const medianValidator = v.object({
   people: v.number(),
@@ -343,6 +346,7 @@ function describeStages(
   { stages, boards }: { stages: ReadonlyMap<string, SnapshotStage>; boards: ReadonlyMap<string, SnapshotBoard> },
 ): Infer<typeof stageValidator>[] {
   const used = counts.byStage.flatMap((s) => stages.get(s.stageId) ?? []);
+  const values = new Map<string, MoneyByCurrency>(counts.byStage.map((s) => [s.stageId, s.openValue]));
   const boardOrder = (s: SnapshotStage) => boards.get(s.boardId)?.order ?? Infinity;
   return used
     .sort((a, b) => {
@@ -359,6 +363,7 @@ function describeStages(
       order: s.order,
       boardId: s.boardId,
       boardName: boards.get(s.boardId)?.name ?? "",
+      openValue: (values.get(s._id) ?? []).map((o) => ({ currency: o.currency, total: o.total })),
     }));
 }
 

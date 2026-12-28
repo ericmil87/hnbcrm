@@ -16,7 +16,7 @@ import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { widgetNeedsTeamAccess, type WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { layerLabel } from "./DashboardV2View";
-import { useAccountFacts } from "./useAccountFacts";
+import { useAccountFacts, useViewerFacts } from "./useAccountFacts";
 import type { DashboardItem } from "./useDashboardLayout";
 
 /**
@@ -25,6 +25,7 @@ import type { DashboardItem } from "./useDashboardLayout";
  */
 function useAllAccountFacts(organizationId: Id<"organizations">, on: boolean, people: number): { facts?: AccountFacts; scoped: boolean } {
   const args = on ? { organizationId } : "skip";
+  const viewer = useViewerFacts(organizationId);
   const { modules, isLoading } = useOrgModules(on ? organizationId : null);
   const ai = useQuery(api.aiSettings.getAiStatus, args);
   const sources = useQuery(api.leadSources.getLeadSources, args);
@@ -33,7 +34,7 @@ function useAllAccountFacts(organizationId: Id<"organizations">, on: boolean, pe
   return {
     scoped: modules.memberScope,
     // `numbers: 0`: nenhum cartão por número tem leitura ainda, como em Relatórios.
-    facts: { modules, ai: ai.active, members: people, sources: sources.length, numbers: 0, selectField: selectFields(fields).length > 0 },
+    facts: { ...viewer, modules, ai: ai.active, members: people, sources: sources.length, numbers: 0, selectField: selectFields(fields).length > 0 },
   };
 }
 

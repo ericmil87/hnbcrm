@@ -299,9 +299,33 @@ describe("demais cartões", () => {
 
   it("funil de agora: mostra as etapas e troca para quem entrou no período", async () => {
     show("funnel_now", REAL_ESTATE);
-    expect(await cardText()).toContain("214 leads em aberto em Vendas");
+    const text = await cardText();
+    // A conta inteira no cabeçalho, o valor de cada etapa ao lado dela e só o funil escolhido nas barras.
+    expect(text).toContain("223 leads ativos");
+    expect(text).toMatch(/R\$ 4,2 milhões em aberto/);
+    expect(text).toMatch(/PropostaR\$ 2,1 milhões21/);
+    expect(screen.getByRole("link", { name: /223 leads ativos/ })).toHaveAttribute("href", `/app/equipe/all/lista?balde=open&em=${NOW}`);
+    expect(screen.getByRole("link", { name: "Proposta" })).toHaveAttribute("href", `/app/equipe/all/lista?balde=stage&etapa=b1e3&em=${NOW}`);
     fireEvent.click(screen.getByRole("radio", { name: "Entraram no período" }));
     expect(await screen.findByText(/do período, pela etapa em que estão agora/)).toBeInTheDocument();
+  });
+});
+
+describe("funil agora", () => {
+  it("com um funil filtrado, conta só ele e não abre a lista da conta toda", async () => {
+    show("funnel_now", REAL_ESTATE, { filters: { boardId: "b2" as Id<"boards"> } });
+    const text = await cardText();
+    expect(text).toContain("9 leads ativos");
+    expect(text).toContain("sem valor anotado");
+    expect(text).not.toContain("R$ 0");
+    expect(screen.queryByRole("link", { name: /leads ativos/ })).not.toBeInTheDocument();
+  });
+
+  it("leitura cortada: o número leva + e o cartão avisa", async () => {
+    show("funnel_now", { ...REAL_ESTATE, truncated: true });
+    const text = await cardText();
+    expect(text).toContain("223+ leads ativos");
+    expect(text).toContain("contam só uma parte");
   });
 });
 

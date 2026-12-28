@@ -15,12 +15,18 @@ export type CardSize = "P" | "M" | "G";
 export type CardAudience = "team" | "self" | "both";
 /** A "pergunta" da galeria sob a qual o cartão aparece. */
 export type CardGroup = "today" | "summary" | "result" | "service" | "team" | "source" | "custom" | "units" | "person" | "tasks";
-export type CardModule = "units" | "departments" | "attribution" | "scheduling";
+export type CardModule = "units" | "departments" | "attribution" | "scheduling" | "catalog";
+/** Permissão de quem olha, como `categoria:nível` (`lib/permissions.ts`). */
+export type CardPermission = "agenda:view_own" | "auditLogs:view" | "reports:view";
 export type VocabKey = "deal" | "contact" | "member";
 
 export interface CardRequirements {
   /** Módulo da conta que precisa estar ligado. */
   module?: CardModule;
+  /** Quem olha precisa ter: sem ela o servidor devolveria vazio, e o cartão pareceria dizer "nada". */
+  permission?: CardPermission;
+  /** Extensão Loja do catálogo ligada. */
+  shop?: true;
   /** IA ligada. */
   ai?: true;
   minMembers?: number;
@@ -65,6 +71,11 @@ const DEFS = {
   day_summary: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team" },
   needs_you: { group: "today", surfaces: PAINEL, sizes: PM, defaultSize: "M", audience: "team", labelKeys: ["contact"] },
   today_so_far: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "team", labelKeys: ["contact", "deal"] },
+  agenda_today: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "both", requires: { module: "scheduling", permission: "agenda:view_own" } },
+  // Sem `module`: o calendário comum existe em toda conta; a Agenda por sala e profissional é que é módulo.
+  agenda_upcoming: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "both", requires: { permission: "agenda:view_own" } },
+  catalog_sales: { group: "result", surfaces: PAINEL, sizes: ["P", "M", "G"], defaultSize: "G", audience: "team", requires: { module: "catalog", shop: true, permission: "reports:view" }, labelKeys: ["deal"] },
+  recent_activity: { group: "today", surfaces: PAINEL, sizes: MG, defaultSize: "M", audience: "team", requires: { permission: "auditLogs:view" } },
   team_now: { group: "team", surfaces: PAINEL, sizes: MG, defaultSize: "G", audience: "team", requires: { minMembers: 2 }, labelKeys: ["member"] },
   team_response_time: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "team", requires: { minMembers: 2 } },
   team_received_closed: { group: "team", surfaces: PERIOD, sizes: MG, defaultSize: "M", audience: "team", requires: { minMembers: 2 }, labelKeys: ["contact", "member"] },
@@ -349,7 +360,12 @@ const MANAGER_PANEL: TemplateItem[] = [
   item("day_summary"),
   item("today_so_far"),
   item("needs_you"),
+  item("agenda_today"),
   item("tasks_mine"),
+  item("agenda_upcoming"),
+  // Linha inteira: os M acima fecham pares, com ou sem Agenda e catálogo.
+  item("funnel_now", "G"),
+  item("catalog_sales"),
   item("team_now"),
   item("tasks_team"),
   item("team_response_time"),
@@ -359,8 +375,10 @@ const MANAGER_PANEL: TemplateItem[] = [
 const SELF_PANEL: TemplateItem[] = [
   item("my_day_summary"),
   item("my_waiting"),
+  item("agenda_today"),
   item("my_also_pending"),
   item("tasks_mine"),
+  item("agenda_upcoming"),
   item("my_leads_by_stage"),
   item("my_month"),
 ];

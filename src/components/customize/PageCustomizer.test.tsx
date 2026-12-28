@@ -94,7 +94,7 @@ describe("entrar e sair", () => {
     const before = { reads: reads.length, watching: watching() };
     click("Personalizar");
     await editor();
-    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "tasks_mine", "team_now", "tasks_team", "team_response_time", "team_received_closed", "tasks_period"]);
+    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "tasks_mine", "agenda_upcoming", "funnel_now", "team_now", "tasks_team", "team_response_time", "team_received_closed", "tasks_period"]);
     await screen.findByRole("region", { name: "Precisa de você" });
     click("Descer Precisa de você");
     expect(reads).toHaveLength(before.reads);
@@ -157,10 +157,10 @@ describe("mudar e salvar", () => {
     await key("Space");
     await key("ArrowDown");
     await key("ArrowDown");
-    expect(screen.getByText("Resumo do dia: posição 3 de 9.")).toBeInTheDocument();
+    expect(screen.getByText("Resumo do dia: posição 3 de 11.")).toBeInTheDocument();
     await key("Space");
     expect(order().slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);
-    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 9.")).toBeInTheDocument();
+    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 11.")).toBeInTheDocument();
     click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0].args.items as { key: string }[]).map((i) => i.key).slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);
@@ -393,6 +393,9 @@ describe("galeria: cartões que precisam de algo antes", () => {
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
     expect(within(gallery).getAllByText("O módulo Relatórios está desligado nesta conta.")).not.toHaveLength(0);
+    // A Agenda por horário aparece com o motivo; o catálogo, que depende de liberação, não é anunciado.
+    expect(within(gallery).getByText("Agenda de hoje")).toBeInTheDocument();
+    expect(within(gallery).queryByText(/pelo catálogo/)).not.toBeInTheDocument();
   });
 });
 

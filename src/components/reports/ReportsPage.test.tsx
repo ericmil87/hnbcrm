@@ -282,7 +282,7 @@ describe("Relatórios", () => {
   it("a planilha só abre com todos os cartões assentados", async () => {
     let release = () => {};
     const held = new Promise<null>((resolve) => (release = () => resolve(null)));
-    show(REAL_ESTATE, { over: { "dashboard:getPipelineOverview": () => held } });
+    show(REAL_ESTATE, { over: { "team:getTeamSnapshot": () => held } });
     await waitFor(() => expect(document.querySelectorAll('section[aria-busy="true"]')).toHaveLength(1), { timeout: 5000 });
     expect(screen.getByRole("button", { name: "Baixar planilha" })).toBeDisabled();
     // Desligado, o botão diz por quê.
