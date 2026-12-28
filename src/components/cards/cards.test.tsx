@@ -273,6 +273,31 @@ describe("leitura compartilhada", () => {
     await comeBack();
     expect(query).toHaveBeenCalledTimes(2);
   });
+
+  it("everyMs relê só com a aba do navegador visível e para quando o cartão sai", async () => {
+    vi.useFakeTimers();
+    const query = vi.fn().mockResolvedValue(1);
+    function Live() {
+      return <p>{useCardQuery(ref, { organizationId: "org", now: 0 }, { everyMs: 60_000 }).status}</p>;
+    }
+    const { unmount } = renderWithRouter(
+      <CardDataProvider client={{ query } as unknown as CardQueryClient}>
+        <Live />
+      </CardDataProvider>
+    );
+    const pass = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+    await pass(0);
+    expect(query).toHaveBeenCalledTimes(1);
+    await pass(60_000);
+    expect(query).toHaveBeenCalledTimes(2);
+    const visibility = vi.spyOn(document, "visibilityState", "get").mockReturnValue("hidden");
+    await pass(180_000);
+    expect(query).toHaveBeenCalledTimes(2);
+    visibility.mockRestore();
+    unmount();
+    await pass(180_000);
+    expect(query).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe("textos dos cartões", () => {

@@ -93,6 +93,17 @@ export function lazyCard(load: () => Promise<{ default: ComponentType<CardProps>
 }
 
 export const CARD_COMPONENTS: CardComponents = {
+  // Painel em três camadas
+  day_summary: lazyCard(() => import("@/components/dashboard/v2/cards/DaySummaryCard").then((m) => ({ default: m.DaySummaryCard }))),
+  needs_you: lazyCard(() => import("@/components/dashboard/v2/cards/NeedsYouCard").then((m) => ({ default: m.NeedsYouCard }))),
+  today_so_far: lazyCard(() => import("@/components/dashboard/v2/cards/TodaySoFarCard").then((m) => ({ default: m.TodaySoFarCard }))),
+  team_response_time: lazyCard(() => import("@/components/dashboard/v2/cards/TeamResponseTimeCard").then((m) => ({ default: m.TeamResponseTimeCard }))),
+  team_received_closed: lazyCard(() => import("@/components/dashboard/v2/cards/TeamReceivedClosedCard").then((m) => ({ default: m.TeamReceivedClosedCard }))),
+  my_day_summary: lazyCard(() => import("@/components/dashboard/v2/cards/MyDaySummaryCard").then((m) => ({ default: m.MyDaySummaryCard }))),
+  my_waiting: lazyCard(() => import("@/components/dashboard/v2/cards/MyWaitingCard").then((m) => ({ default: m.MyWaitingCard }))),
+  my_also_pending: lazyCard(() => import("@/components/dashboard/v2/cards/MyAlsoPendingCard").then((m) => ({ default: m.MyAlsoPendingCard }))),
+  my_leads_by_stage: lazyCard(() => import("@/components/dashboard/v2/cards/MyLeadsByStageCard").then((m) => ({ default: m.MyLeadsByStageCard }))),
+  my_month: lazyCard(() => import("@/components/dashboard/v2/cards/MyMonthCard").then((m) => ({ default: m.MyMonthCard }))),
   team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
   // Relatórios
   what_changed: lazyCard(() => import("@/components/reports/cards/ResultCards").then((m) => ({ default: m.WhatChangedCard }))),

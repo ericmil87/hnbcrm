@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BarList,
   ColumnBars,
+  DayProgressChart,
   Sparkline,
   StackedBar,
   StageBar,
@@ -190,5 +191,16 @@ describe("TimeSeriesChart", () => {
       expect(last(fresh.container)).toBe(340 - 17);
       expect(fresh.container.querySelector("rect")).toHaveAttribute("width", "4");
     });
+  });
+});
+
+describe("DayProgressChart", () => {
+  it("nomeia a faixa do dia normal em texto; sem ela, nenhuma legenda", () => {
+    const today = Array.from({ length: 24 }, (_, h) => h);
+    const props = { today, from: 7, to: 18, nowHour: 11, nowMinute: 30, ariaLabel: "34 conversas até 11h." };
+    const { rerender } = render(<DayProgressChart {...props} band={{ low: today, high: today, label: "Dia normal" }} />);
+    expect(screen.getByRole("list")).toHaveTextContent("Dia normal");
+    rerender(<DayProgressChart {...props} />);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 });

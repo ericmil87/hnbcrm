@@ -94,7 +94,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   my_month: () => ({
     title: t`Meu mês`,
     question: t`Como estou neste mês?`,
-    definition: t`Seus números do mês, comparados com os seus do mês anterior.`,
+    definition: t`Seus números dos últimos dias, comparados com os seus do período anterior. Com gente suficiente, aparece também a mediana da equipe, sem nomes.`,
   }),
   member_in_service: ({ l, deal, contacts }) => ({
     title: t`Em atendimento agora`,
