@@ -8,7 +8,7 @@ import { assertTaskAccess, canAccessTask, canSeeTaskDoc } from "./lib/memberScop
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertCanWriteCategory } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
-import type { Permissions } from "./lib/permissions";
+import { seesNoTasks, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { parseCursor, buildCursorFromCreatedAt, paginateResults } from "./lib/cursor";
 // Núcleo único do comentário (insert + activity + webhook + menções). Mora em
@@ -39,6 +39,7 @@ export const getComments = query({
     if (!task) return [];
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    if (seesNoTasks(userMember)) return [];
     // Carteira: comentários de tarefa invisível = mesma resposta de tarefa inexistente.
     if (!(await canAccessTask(ctx, userMember, task))) return [];
 

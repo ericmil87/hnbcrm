@@ -235,6 +235,45 @@ export function hasPermission(
 }
 
 /**
+ * Quem vê o Painel (valores do funil, leads, equipe): basta Relatórios OU Leads. Só perde o Painel quem não tem nenhum dos dois
+ * (perfil "Só agenda"); quem já via continua vendo. Menu, tela e consultas usam esta mesma regra.
+ */
+export function canSeeDashboard(can: (category: PermissionCategory, level: string) => boolean): boolean {
+  return can("reports", "view") || can("leads", "view_own");
+}
+
+type AccessMember = { role: string; type?: string; permissions?: unknown };
+/**
+ * Sem Conversas E sem Leads: o menu não leva a nenhuma conversa ou lead, então as leituras públicas também respondem vazio (antes pediam só
+ * login). A regra é estreita de propósito: quem tem UM dos dois segue vendo o que via (a ficha do lead mostra a conversa).
+ */
+export function seesNoCustomerWork(member: AccessMember): boolean {
+  const p = resolvePermissions(member.role as Role, member.permissions as Permissions | undefined);
+  return p.inbox === "none" && p.leads === "none";
+}
+
+/** Além disso, sem Tarefas. */
+export function seesNoTasks(member: AccessMember): boolean {
+  return seesNoCustomerWork(member) && resolvePermissions(member.role as Role, member.permissions as Permissions | undefined).tasks === "none";
+}
+
+/** Perfil "Só agenda": marca e aprova horários e consulta contatos, sem conversas, leads, tarefas nem relatórios. */
+export const AGENDA_ONLY_PERMISSIONS: Permissions = {
+  leads: "none",
+  contacts: "view",
+  inbox: "none",
+  tasks: "none",
+  reports: "none",
+  team: "none",
+  settings: "none",
+  auditLogs: "none",
+  apiKeys: "none",
+  campaigns: "none",
+  agenda: "edit",
+  catalog: "none",
+};
+
+/**
  * Get the hierarchy of levels for a category (for UI rendering).
  */
 export function getLevelsForCategory(category: PermissionCategory): string[] {

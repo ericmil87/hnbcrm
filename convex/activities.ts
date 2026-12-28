@@ -9,7 +9,7 @@ import { assertLeadAccess, canAccessLead, canSeeLeadDoc, loadMemberScope } from 
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
-import type { Permissions } from "./lib/permissions";
+import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 
 // Get activities for a lead
 export const getActivities = query({
@@ -28,6 +28,7 @@ export const getActivities = query({
     const userMember = await getActiveMembership(ctx, lead.organizationId, userId);
 
     if (!userMember) throw new Error("Not authorized");
+    if (seesNoCustomerWork(userMember)) return [];
     // Carteira por responsável: fora da carteira = o mesmo `[]` do lead inexistente.
     if (!(await canAccessLead(ctx, userMember, lead))) return [];
 

@@ -461,6 +461,7 @@ import type * as lib_schedConfigOps from "../lib/schedConfigOps.js";
 import type * as lib_schedConfirmParser from "../lib/schedConfirmParser.js";
 import type * as lib_schedConflictNotify from "../lib/schedConflictNotify.js";
 import type * as lib_schedConstants from "../lib/schedConstants.js";
+import type * as lib_schedContactLink from "../lib/schedContactLink.js";
 import type * as lib_schedCopilotOps from "../lib/schedCopilotOps.js";
 import type * as lib_schedCopilotTools from "../lib/schedCopilotTools.js";
 import type * as lib_schedCustomerNotice from "../lib/schedCustomerNotice.js";
@@ -1138,6 +1139,7 @@ declare const fullApi: ApiFromModules<{
   "lib/schedConfirmParser": typeof lib_schedConfirmParser;
   "lib/schedConflictNotify": typeof lib_schedConflictNotify;
   "lib/schedConstants": typeof lib_schedConstants;
+  "lib/schedContactLink": typeof lib_schedContactLink;
   "lib/schedCopilotOps": typeof lib_schedCopilotOps;
   "lib/schedCopilotTools": typeof lib_schedCopilotTools;
   "lib/schedCustomerNotice": typeof lib_schedCustomerNotice;

@@ -45,8 +45,10 @@ export interface ResourceDayGridProps {
   canClose: boolean;
   /** O dia aberto é hoje: rótulos "hoje"; senão "neste dia" (a ação vale para o dia aberto, não para hoje). */
   isToday: boolean;
-  /** Mostra só estas colunas (celular: uma por vez). */
+  /** Mostra só estas colunas (celular: uma por vez, ou todas quando são 2 ou 3). */
   visibleKeys?: readonly string[];
+  /** Dia passado com a marcação rápida: o vazio da grade marca, mas o "Marcar aqui" da coluna (fluxo completo, só de hoje em diante) some. */
+  slotOnly?: boolean;
   onSlotClick: (resource: DayResource | null, minute: number) => void;
   onAppointmentClick: (appointmentId: string) => void;
   onInternalClick: (item: InternalItem) => void;
@@ -77,9 +79,12 @@ function ColumnHeader({
   canBook,
   canClose,
   isToday,
+  narrow,
   onColumnAction,
 }: {
   col: GridColumn;
+  /** Colunas estreitas lado a lado (celular): só o nome e o menu; marcar aqui fica no menu. */
+  narrow: boolean;
   isToday: boolean;
   canBook: boolean;
   canClose: boolean;
@@ -88,7 +93,7 @@ function ColumnHeader({
   const r = col.resource;
   const Icon = col.kind === "internal" ? CalendarDays : r ? KIND_ICON[r.kind] : DoorOpen;
   const v = vacancyOf(col.load.used, col.capacity);
-  const showVacancy = col.kind === "resource" && (col.capacity > 1 || v.over);
+  const showVacancy = !narrow && col.kind === "resource" && (col.capacity > 1 || v.over);
   const labels = dayLabels(isToday);
   const items: MenuItem[] = [];
   if (r && canBook && !col.closed) {
@@ -109,8 +114,8 @@ function ColumnHeader({
     "flex h-7 w-7 coarse:h-11 coarse:w-11 shrink-0 items-center justify-center rounded-full focus:outline-none focus-visible:ring-2 focus-visible:ring-brand-500";
   // Uma linha: nome, ocupação "2/2", avisos e as ações (marcar aqui, menu). O motivo do fechamento fica na faixa da coluna.
   return (
-    <div className="flex min-h-9 coarse:min-h-11 items-center gap-1.5 border-l border-border-subtle px-2 py-0.5" title={col.closedReason ?? undefined}>
-      <Icon size={14} className="shrink-0 text-text-muted" aria-hidden="true" />
+    <div className="flex min-h-9 coarse:min-h-11 items-center gap-1.5 border-l border-border-subtle px-2 py-0.5" title={col.closedReason ?? (narrow ? col.label : undefined)}>
+      {!narrow && <Icon size={14} className="shrink-0 text-text-muted" aria-hidden="true" />}
       <p className="min-w-0 truncate text-sm font-semibold text-text-primary">{col.label}</p>
       {showVacancy && (
         <span className="inline-flex shrink-0 items-center gap-1">
@@ -118,20 +123,20 @@ function ColumnHeader({
           <span className="sr-only">{fillVocab(col.load.basis === "now" ? t.loadNow : t.loadPeak, { label: v.label })}</span>
         </span>
       )}
-      {col.closed && (
+      {col.closed && !narrow && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-semantic-error/10 px-1.5 py-0.5 text-micro font-medium text-semantic-error">
           <Lock size={11} aria-hidden="true" />
           {closedText}
         </span>
       )}
-      {overPeak && (
+      {overPeak && !narrow && (
         <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-semantic-error/10 px-1.5 py-0.5 text-micro font-medium text-semantic-error">
           <AlertTriangle size={11} aria-hidden="true" />
           {fillVocab(t.peakOver, { label: `${col.peak}/${col.capacity}` })}
         </span>
       )}
       <span className="ml-auto flex shrink-0 items-center">
-        {r && canBook && !col.closed && (
+        {r && canBook && !col.closed && !narrow && (
           <button
             type="button"
             onClick={() => onColumnAction(r, "book")}
@@ -182,6 +187,7 @@ export function ResourceDayGrid({
   canClose,
   isToday,
   visibleKeys,
+  slotOnly = false,
   onSlotClick,
   onAppointmentClick,
   onInternalClick,
@@ -226,7 +232,7 @@ export function ResourceDayGrid({
           <div className="sticky top-0 z-30 grid border-b border-border bg-surface-raised" style={template}>
             <div aria-hidden="true" className="sticky left-0 z-20 bg-surface-raised" />
             {columns.map((col) => (
-              <ColumnHeader key={`head:${col.key}`} col={col} canBook={canBook} canClose={canClose} isToday={isToday} onColumnAction={onColumnAction} />
+              <ColumnHeader key={`head:${col.key}`} col={col} narrow={!!visibleKeys && columns.length > 1} canBook={canBook && !slotOnly} canClose={canClose} isToday={isToday} onColumnAction={onColumnAction} />
             ))}
           </div>
 

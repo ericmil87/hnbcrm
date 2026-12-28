@@ -16,7 +16,7 @@ import {
   Users2,
   type LucideIcon,
 } from "lucide-react";
-import type { PermissionCategory } from "../../convex/lib/permissions";
+import { canSeeDashboard, type PermissionCategory } from "../../convex/lib/permissions";
 import type { OrgModuleKey } from "@/hooks/useOrgModules";
 import { VOCAB } from "./vocab";
 import { ONBOARDING_ROUTE, activeTabForPath, type Tab } from "./routes";
@@ -79,9 +79,20 @@ export function visibleNavItems(
 ): NavItemDef[] {
   return NAV_ITEMS.filter((item) => {
     if (item.module && !modules[item.module]) return false;
+    // Painel: Relatórios OU Leads (não cabe em `permission`, que é uma categoria só).
+    if (item.id === "dashboard") return canSeeDashboard(can);
     if (!item.permission) return true;
     return can(item.permission.category, item.permission.level);
   });
+}
+
+/** Para onde vai quem não vê o Painel: a Agenda, se puder; senão o primeiro item do menu. `null` = nenhum. */
+export function homeWithoutDashboard(
+  can: (category: PermissionCategory, level: string) => boolean,
+  modules: Partial<Record<OrgModuleKey, boolean>>
+): Tab | null {
+  const items = visibleNavItems(can, modules);
+  return (items.find((i) => i.id === "calendar") ?? items[0])?.id ?? null;
 }
 
 export const MAX_MOBILE_PRIMARY = 4;

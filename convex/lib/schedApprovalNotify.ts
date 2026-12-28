@@ -19,13 +19,14 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
 import { isMembershipRevoked } from "./auth";
-import { createNotification } from "./notify";
+import { createNotification, notificationVisibility } from "./notify";
 import { canSeeConversationId, loadMemberScope } from "./memberScopeDb";
 import { notificationCopy } from "./notificationCopy";
 import { dictionaryFor } from "./notificationDict";
 import type { UiLocale } from "./uiLocale";
 import { hasPermission, type Permissions, resolvePermissions, type Role } from "./permissions";
 import { appointmentLabel } from "./schedBookingEffects";
+import { resolveSchedSettings } from "./schedSettingsDefaults";
 
 const MAX_RECIPIENTS = 25;
 
@@ -36,12 +37,32 @@ const agendaAtLeast = (m: Doc<"teamMembers">, level: "view_own" | "edit") =>
   hasPermission(resolvePermissions(m.role as Role, m.permissions as Permissions | undefined), "agenda", level);
 
 /** Membros humanos ativos com `agenda >= edit` (teto 25). */
-async function agendaEditors(ctx: MutationCtx, organizationId: Id<"organizations">): Promise<Doc<"teamMembers">[]> {
+async function agendaEditors(ctx: MutationCtx, organizationId: Id<"organizations">, max = MAX_RECIPIENTS): Promise<Doc<"teamMembers">[]> {
   const members = await ctx.db
     .query("teamMembers")
     .withIndex("by_organization_and_type", (q) => q.eq("organizationId", organizationId).eq("type", "human"))
     .take(200);
-  return members.filter((m) => activeHuman(m, organizationId) && agendaAtLeast(m, "edit")).slice(0, MAX_RECIPIENTS);
+  return members.filter((m) => activeHuman(m, organizationId) && agendaAtLeast(m, "edit")).slice(0, max);
+}
+
+/**
+ * Quem recebe os PEDIDOS (para aprovar, vencidos, comprovante do sinal): a escolha da org (`approval.notifyMemberIds`) entre quem ainda pode
+ * aprovar. Sem escolha, ou se ninguém dela serve mais (saiu, perdeu a permissão, ou não vê ESTE pedido pela carteira), todos com
+ * `agenda >= edit`: pedido nunca fica sem aviso. Preferência desligada é escolha da pessoa e não conta como falta.
+ */
+async function approvalRecipients(ctx: MutationCtx, organizationId: Id<"organizations">, appointment?: Doc<"schedAppointments">): Promise<Doc<"teamMembers">[]> {
+  const all = await agendaEditors(ctx, organizationId, 200);
+  const doc = await ctx.db
+    .query("schedSettings")
+    .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+    .first();
+  const chosen = resolveSchedSettings(doc).approval.notifyMemberIds;
+  const picked: Doc<"teamMembers">[] = [];
+  for (const m of chosen ? all.filter((x) => chosen.includes(x._id)) : []) {
+    const scope = appointment ? await loadMemberScope(ctx, m) : null;
+    if (!scope || scope.all || (await notificationVisibility(ctx, scope, m)({ organizationId, conversationId: appointment!.conversationId, data: { appointmentId: appointment!._id } }))) picked.push(m);
+  }
+  return (picked.length > 0 ? picked : all).slice(0, MAX_RECIPIENTS);
 }
 
 /** Membros ligados aos recursos-pessoa do agendamento (≤ 4 leituras por id). */
@@ -77,7 +98,7 @@ export async function notifyProposalsExpired(
     const m = await ctx.db.get(id);
     if (m && activeHuman(m, args.organizationId) && agendaAtLeast(m, "view_own") && !pros.some((x) => x._id === m._id)) pros.push(m);
   }
-  const editors = await agendaEditors(ctx, args.organizationId);
+  const editors = await approvalRecipients(ctx, args.organizationId);
   const recipients = [...pros, ...editors.filter((m) => !pros.some((p) => p._id === m._id))].slice(0, MAX_RECIPIENTS);
   const orgCopy = (locale: UiLocale) => notificationCopy({ type: "appointment_pending_approval", expiredCount: args.count }, { locale });
   // O profissional que não edita a agenda recebe texto SEM número: a contagem é da org inteira, não dos pedidos dele.
@@ -123,7 +144,7 @@ export async function notifyPendingApproval(
   }
 ): Promise<number> {
   const a = args.appointment;
-  const recipients = await agendaEditors(ctx, a.organizationId);
+  const recipients = await approvalRecipients(ctx, a.organizationId, a);
   const firstName = clientFirstName(a);
   // Com o nome do cliente: SÓ chega a quem pode ver esse cliente porque `createNotification` (porta única do sino) descarta
   // o aviso do restrito pela carteira que não vê o agendamento de `data.appointmentId` (`notificationVisibility`, a mesma
@@ -223,7 +244,7 @@ export async function notifyDepositReceipt(ctx: MutationCtx, args: { appointment
       { locale }
     );
   let sent = 0;
-  for (const m of await agendaEditors(ctx, a.organizationId)) {
+  for (const m of await approvalRecipients(ctx, a.organizationId, a)) {
     const id = await createNotification(ctx, {
       organizationId: a.organizationId,
       memberId: m._id,

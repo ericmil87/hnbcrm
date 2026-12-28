@@ -15,13 +15,18 @@ import {
   bookPartyCore,
   cancelAppointmentCore,
   changeResourceCore,
+  depositPaidOf,
+  linkAppointmentContactCore,
   rescheduleAppointmentCore,
   type SchedActor,
   setAppointmentStatusCore,
+  setDepositPaidCore,
   throwSchedRules,
   undoAppointmentStatusCore,
   undoBookingCore,
 } from "./lib/schedBookingOps";
+import { unambiguousContactByName } from "./lib/schedContactLink";
+import { isActiveStatus } from "./lib/schedStatus";
 import { applyCustomerNoticeChoice } from "./lib/schedCustomerNoticeOps";
 import { agentBookCore, agentCancelCore, agentRescheduleCore } from "./lib/schedAgentRestOps";
 
@@ -132,6 +137,15 @@ const bookFields = {
   force: v.optional(v.array(v.string())),
   notes: v.optional(v.string()),
   idempotencyKey: v.optional(v.string()),
+};
+/** Só nas públicas: quem marca é uma pessoa na tela. `guestName` = nome de quem não tem contato (em grupo, o da pessoa principal). */
+const staffBookFields = {
+  ...bookFields,
+  guestName: v.optional(v.string()),
+  /** Sinal pago (centavos), registrado junto com a marcação. */
+  depositPaidCents: v.optional(v.number()),
+  /** Sem contato, lead nem conversa: liga ao contato se o nome completo for inequívoco (`lib/schedContactLink.ts`). */
+  linkByName: v.optional(v.boolean()),
 };
 /** "Marcar de novo": o agendamento de origem (herda a conversa dele quando `conversationId` não vem; ver `inheritedConversation`). */
 const fromAppointmentArg = v.optional(v.id("schedAppointments"));
@@ -296,6 +310,9 @@ type BookInput = {
   force?: string[];
   notes?: string;
   idempotencyKey?: string;
+  guestName?: string;
+  depositPaidCents?: number;
+  linkByName?: boolean;
 };
 
 /**
@@ -335,7 +352,7 @@ async function bookAsStaff(
   mode: "commit" | "preview"
 ): Promise<BookResult | Awaited<ReturnType<typeof bookPartyCore>>> {
   const { actor, now } = await enter(ctx, args.organizationId);
-  const { companions, requireTogether, fromAppointmentId, ...rest } = args;
+  const { companions, requireTogether, fromAppointmentId, depositPaidCents, linkByName, ...rest } = args;
   await assertEntitiesInOrg(ctx, args.organizationId, {
     ...rest,
     resourceIds: [...(args.resourceIds ?? []), ...(companions ?? []).flatMap((c) => c.resourceIds ?? [])],
@@ -343,7 +360,16 @@ async function bookAsStaff(
   await assertEntitiesInScope(ctx, humanMember(actor), rest);
   // Herdada da origem DEPOIS das checagens de escopo: quem marca vê o agendamento de origem, não precisa ver a conversa.
   const inherited = await inheritedConversation(ctx, humanMember(actor), { ...rest, fromAppointmentId });
-  const base = { ...rest, ...(inherited ? { conversationId: inherited } : {}), actor, origin: "staff" as const, mode, now };
+  const depositPaid = depositPaidOf(depositPaidCents, humanMember(actor)._id, now);
+  const nameOnly = rest.contactId === undefined && rest.leadId === undefined && rest.conversationId === undefined && !inherited;
+  if (nameOnly && rest.guestName !== undefined && rest.guestName.trim() === "") throw new ConvexError("Informe o nome de quem vai ser atendido.");
+  const linked = linkByName === true && nameOnly && mode === "commit" ? await unambiguousContactByName(ctx, args.organizationId, rest.guestName, await loadMemberScope(ctx, humanMember(actor))) : null;
+  // Homônimo digitado só pelo nome, com o contato já marcado nessa hora: não é o mesmo pedido repetido. Fica sem ligação (a lista de conferência mostra).
+  const busy = linked
+    ? await ctx.db.query("schedAppointments").withIndex("by_contact_and_start", (q) => q.eq("contactId", linked._id).eq("startTime", rest.startTime)).take(20)
+    : [];
+  const contact = linked && !busy.some((x) => isActiveStatus(x.status)) ? linked : null;
+  const base = { ...rest, ...(contact ? { contactId: contact._id } : {}), ...(depositPaid ? { depositPaid } : {}), ...(inherited ? { conversationId: inherited } : {}), actor, origin: "staff" as const, mode, now };
   if (companions && companions.length > 0) return bookPartyCore(ctx, { ...base, companions, requireTogether });
   return bookAppointmentCore(ctx, base);
 }
@@ -375,7 +401,7 @@ async function previewRescheduleAs(
  * simula a remarcação desse agendamento (ver `previewRescheduleAs`).
  */
 export const previewBooking = mutation({
-  args: { ...bookFields, rescheduleAppointmentId: v.optional(v.id("schedAppointments")), fromAppointmentId: fromAppointmentArg },
+  args: { ...staffBookFields, rescheduleAppointmentId: v.optional(v.id("schedAppointments")), fromAppointmentId: fromAppointmentArg },
   returns: bookResultValidator,
   handler: async (ctx, args) => {
     const { rescheduleAppointmentId, ...rest } = args;
@@ -392,7 +418,7 @@ export const previewBooking = mutation({
 });
 
 export const bookAppointment = mutation({
-  args: { ...bookFields, companions: v.optional(v.array(companionV)), /** O horário escolhido dizia "todos na mesma sala": recusa em vez de separar. */ requireTogether: v.optional(v.boolean()), fromAppointmentId: fromAppointmentArg },
+  args: { ...staffBookFields, companions: v.optional(v.array(companionV)), /** O horário escolhido dizia "todos na mesma sala": recusa em vez de separar. */ requireTogether: v.optional(v.boolean()), fromAppointmentId: fromAppointmentArg },
   returns: bookReturnValidator,
   handler: async (ctx, args) => {
     const result = await bookAsStaff(ctx, args, "commit");
@@ -401,6 +427,32 @@ export const bookAppointment = mutation({
     }
     const one = committed(result);
     return { appointmentIds: [one.appointmentId], created: one.created, duplicate: one.duplicate, inConflict: one.inConflict, warnings: one.warnings };
+  },
+});
+
+/** Registra, corrige ou tira (`null`) o sinal pago. */
+export const setDepositPaid = mutation({
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), cents: v.union(v.number(), v.null()) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const { actor, now } = await enter(ctx, args.organizationId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
+    await setDepositPaidCore(ctx, { appointment, actor, cents: args.cents, now });
+    return null;
+  },
+});
+
+/** Liga (ou desliga, `null`) ao contato um horário marcado só pelo nome. `overlaps`: o contato já tem outro horário que se cruza. */
+export const linkAppointmentContact = mutation({
+  args: { organizationId: v.id("organizations"), appointmentId: v.id("schedAppointments"), contactId: v.union(v.id("contacts"), v.null()) },
+  returns: v.object({ overlaps: v.boolean() }),
+  handler: async (ctx, args) => {
+    const { actor, now } = await enter(ctx, args.organizationId);
+    const appointment = await loadVisibleAppointment(ctx, humanMember(actor), args.organizationId, args.appointmentId);
+    const contactId = args.contactId ?? undefined;
+    await assertEntitiesInOrg(ctx, args.organizationId, { contactId });
+    await assertEntitiesInScope(ctx, humanMember(actor), { contactId });
+    return await linkAppointmentContactCore(ctx, { appointment, contact: contactId ? await ctx.db.get(contactId) : null, actor, now });
   },
 });
 
