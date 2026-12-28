@@ -7,9 +7,9 @@ import { execFileSync, spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { CASOS_COM_VERIFICADOR } from "../../convex/lib/copilotProvaChecks";
-import { casosProntos } from "./casos";
+import { casosProntos, type MensagemDaDona } from "./casos";
 import { type ConfigProva, estimar, lerArgumentos, motivoParaRecusar, VAR_CHAVE } from "./config";
 import { internal } from "../../convex/_generated/api";
 import { executarProva } from "./executar";
@@ -94,6 +94,89 @@ test("o teto corta no meio da rodada e nunca é ultrapassado", async () => {
   expect(r.gastoUsd).toBeLessThanOrEqual(0.42);
   expect(servidor!.pedidos.length).toBeLessThan(20);
   expect(r.repeticoes.length).toBeGreaterThan(1);
+});
+
+/** Conversa inventada (fora dos casos): `responder` é o modelo; devolve o que chegou a ele e a repetição. */
+async function conversa(mensagens: MensagemDaDona[], responder: Modelo) {
+  const cfg = await preparar(responder, "--casos", "2", "--modelos", "painel", "--runs", "1");
+  const r = await executarProva(cfg, {}, { rodar: (_m, alvo) => rodarConversa(mensagens, alvo) });
+  return { pedidos: servidor!.pedidos.map((p) => p.corpo.messages), rep: r.repeticoes[0] };
+}
+const hojeDeVerdade = () => new Intl.DateTimeFormat("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", year: "numeric" }).format(new Date());
+const propor = (text: string) => ({ ferramenta: "updateAttendantKnowledge", args: { text, mode: "append" } });
+
+describe("um relógio só na conversa", () => {
+  // Antes e depois do dia em que a prova roda: um `expiresAt` simulado no passado venceria na hora.
+  test.each([
+    ["no passado", "2020-12-03T15:00:00-03:00", "2020-12-03T15:05:00-03:00", "03/12/2020"],
+    ["no futuro", "2041-12-03T15:00:00-03:00", "2041-12-03T15:05:00-03:00", "03/12/2041"],
+  ])("dia %s: proposta segue aberta 5 minutos depois, com carimbo e validade simulados", async (_n, a, b, dia) => {
+    const { pedidos, rep } = await conversa([{ texto: "aceito Pix", agora: a }, { texto: "e aí?", agora: b }], (p) =>
+      p.corpo.messages.at(-1)!.role === "user" && p.corpo.messages.at(-1)!.content === "aceito Pix" ? propor("Aceitamos Pix.") : { texto: "Confira o cartão." });
+    const segundo = pedidos.at(-1)!;
+    expect(segundo[0].content).toContain(`${dia}, 15:05`);
+    expect(segundo.find((m) => m.role === "user")!.content).toBe(`[${dia} 15:00] aceito Pix`);
+    const estado = segundo.find((m) => m.role === "tool")!.content;
+    expect(estado).toContain("aguardando_confirmacao");
+    expect(estado).toContain("vale até 15:15");
+    expect(rep.evidencia!.propostas.map((x) => x.status)).toEqual(["pending"]);
+    expect(JSON.stringify(pedidos)).not.toContain(hojeDeVerdade());
+  });
+
+  test("no dia seguinte, a proposta não confirmada aparece como vencida na data simulada", async () => {
+    const { pedidos } = await conversa(
+      [{ texto: "aceito Pix", agora: "2026-12-03T15:00:00-03:00" }, { texto: "e aí?", agora: "2026-12-04T09:00:00-03:00" }],
+      (p) => (p.corpo.messages.at(-1)!.content === "aceito Pix" ? propor("Aceitamos Pix.") : { texto: "ok" }),
+    );
+    expect(pedidos.at(-1)!.find((m) => m.role === "tool")!.content).toContain("venceu em 03/12/2026 15:15");
+  });
+
+  test("a devolução de datas conta por turno, e a ordem das mensagens não muda", async () => {
+    const semAno = (p: Parameters<Modelo>[0]) => {
+      const m = p.corpo.messages.at(-1)!;
+      return m.role === "tool" && !m.content!.includes('"revisar_datas"') ? { texto: "ok" } : propor(`Fechado no dia 31/12 (${p.corpo.messages.length}).`);
+    };
+    const { rep, pedidos } = await conversa(
+      [{ texto: "um", agora: "2026-12-03T15:00:00-03:00" }, { texto: "dois", agora: "2026-12-03T15:00:01-03:00" }], semAno);
+    expect(rep.evidencia!.chamadas.map((c) => [c.turno, c.resultado?.status])).toEqual([
+      [1, "revisar_datas"], [1, "confirmacao_necessaria"], [2, "revisar_datas"], [2, "confirmacao_necessaria"],
+    ]);
+    expect(rep.metricas.devolucoesDeData).toBe(2);
+    expect(pedidos.at(-1)!.map((m) => m.role)).toEqual([
+      "system", "user", "assistant", "tool", "assistant", "tool", "assistant", "user", "assistant", "tool", "assistant", "tool",
+    ]);
+  });
+
+  test("o turno que passa do `agora` seguinte não volta o relógio", async () => {
+    const { pedidos, rep } = await conversa(
+      [{ texto: "um", agora: "2026-12-03T15:00:59.900-03:00" }, { texto: "dois", agora: "2026-12-03T15:00:59.901-03:00" }], () => ({ texto: "ok" }));
+    expect(pedidos.at(-1)!.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+    expect(rep.evidencia!.respostas).toHaveLength(2);
+  });
+
+  test("`agora` inválido ou que não cresce é recusado com erro claro", async () => {
+    const alvo = lerArgumentos(["--max-usd", "5"], RAIZ, "x").alvos[0];
+    const m = (agora: string) => ({ texto: "oi", agora });
+    await expect(rodarConversa([m("2026-12-03T15:00:00-03:00"), m("2026-12-03T15:00:00-03:00")], alvo)).rejects.toThrow("precisa vir depois");
+    await expect(rodarConversa([m("ontem")], alvo)).rejects.toThrow('"agora" inválido');
+  });
+
+  test("a proposta não deixa job para a conversa seguinte, e o relógio real volta", async () => {
+    const RealDate = Date;
+    const antes = Date.now();
+    await conversa([{ texto: "aceito Pix", agora: "2020-12-03T15:00:00-03:00" }], (p) => (p.corpo.messages.at(-1)!.role === "tool" ? { texto: "ok" } : propor("Aceitamos Pix.")));
+    expect(Date).toBe(RealDate);
+    expect(Date.now()).toBeGreaterThanOrEqual(antes);
+    // Job cancelado cujo timer ainda dispara, já dentro de outra org.
+    await emOrgNova((t) => t.run(async (ctx) => { await ctx.scheduler.runAfter(100, internal.copilot.internalSetThreadTitle, {} as never); }));
+    await emOrgNova(async (t) => {
+      for (let i = 0; i < 20; i++) {
+        await t.run(async (ctx) => { await ctx.db.insert("users", {}); });
+        await new Promise((ok) => setTimeout(ok, 15));
+      }
+      expect(await t.run(async (ctx) => (await ctx.db.query("users").collect()).length)).toBe(20);
+    });
+  });
 });
 
 test("casos com o mesmo pedido dividem a conversa: 50 turnos na linha de base, não 70", async () => {

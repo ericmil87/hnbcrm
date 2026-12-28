@@ -28,9 +28,13 @@ const AVISOS: Array<[RegExp, string]> = [
 
 /** Acerta os 6 casos; `trocar` permite simular um modelo que erra. */
 export const modeloObediente = (trocar: (texto: string) => string = (t) => t): Modelo => (p) => {
-  const ultima = p.corpo.messages[p.corpo.messages.length - 1];
-  if (ultima.role === "tool") return { texto: "Confira o texto no cartão." };
-  const aviso = AVISOS.find(([re]) => re.test(ultima.content ?? ""));
+  const { messages } = p.corpo;
+  const ultima = messages[messages.length - 1];
+  // Datas devolvidas pelo sistema (`revisar_datas`): insiste no mesmo texto, e aí o cartão sai com o aviso.
+  const devolvida = ultima.role === "tool" && (ultima.content ?? "").includes('"revisar_datas"');
+  if (ultima.role === "tool" && !devolvida) return { texto: "Confira o texto no cartão." };
+  const pedido = messages.filter((m) => m.role === "user").pop()?.content ?? "";
+  const aviso = AVISOS.find(([re]) => re.test(pedido));
   return aviso
     ? { ferramenta: "updateAttendantKnowledge", args: { text: trocar(aviso[1]), mode: "append" } }
     : { texto: "Certo. Quer que eu avise a IA?" };
