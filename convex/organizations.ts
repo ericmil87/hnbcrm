@@ -59,7 +59,7 @@ export const getUserOrganizations = query({
           ...(org.settings.modules?.central === true
             ? {
                 hospitalityInbox: showsHospitalityInbox(org, reportsV2Enabled(org._id)),
-                hotelReports: showsHotelReports(org, reportsV2Enabled(org._id)),
+                hotelReports: showsHotelReports(org),
               }
             : {}),
         };

@@ -423,7 +423,7 @@ describe("opsReportsMigration", () => {
     expect((await snapshot(t)).layouts).toEqual([]);
   });
 
-  test("passos 3 e 4 depois de um desfazer não tratam como usuário quem a op tinha ligado", async () => {
+  test("passos 2 e 3 depois de um desfazer não tratam como usuário quem a op tinha ligado", async () => {
     const t = convexTest(schema, modules);
     const w = await world(t);
     await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
@@ -481,11 +481,15 @@ describe("opsReportsMigration", () => {
       vi.stubEnv("REPORTS_V2", "");
       const t = convexTest(schema, modules);
       const w = await world(t);
+      // Sem unidades e sem ramo: só a marca do passo 2 segura os textos quando a env liga.
+      const plain = await addOrg(t, "so-central", { central: true });
       const hotelSees = async () => {
-        const [org] = await t
-          .withIdentity({ subject: `${w.hotel.userId}|s1` })
-          .query(api.organizations.getUserOrganizations, {});
-        expect(org).toMatchObject({ hotelReports: true, hospitalityInbox: true });
+        for (const who of [w.hotel, plain]) {
+          const [org] = await t
+            .withIdentity({ subject: `${who.userId}|s1` })
+            .query(api.organizations.getUserOrganizations, {});
+          expect(org).toMatchObject({ hotelReports: true, hospitalityInbox: true });
+        }
       };
       await hotelSees();
       for (const op of order) {
@@ -510,7 +514,7 @@ describe("opsReportsMigration", () => {
     const [enable, defaults, mark] = WRITERS;
     const newOrder = await outcome([mark, defaults, enable]);
     expect(newOrder).toEqual(await outcome([enable, defaults, mark]));
-    expect(newOrder.layouts).toEqual(["pousada", "parada"]);
+    expect(newOrder.layouts).toEqual(["pousada", "parada", "so-central"]);
   });
 
   test("conta ligada pela op: a tela Central não é dela, mesmo com setores", async () => {
@@ -522,5 +526,30 @@ describe("opsReportsMigration", () => {
     await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
     const [mine] = await t.withIdentity({ subject: `${org.userId}|s1` }).query(api.organizations.getUserOrganizations, {});
     expect(mine).toMatchObject({ hotelReports: false, hospitalityInbox: true });
+  });
+
+  test("tela Central: unidades não a dão a quem a op ligou; religar à mão dá; o desfazer tira o campo", async () => {
+    const t = convexTest(schema, modules);
+    const clinic = await addOrg(t, "clinica", { units: true, industry: "saude" });
+    const mine = async () =>
+      (await t.withIdentity({ subject: `${clinic.userId}|s1` }).query(api.organizations.getUserOrganizations, {}))[0]!;
+    const set = (central: boolean) =>
+      t.withIdentity({ subject: `${clinic.userId}|s1` })
+        .mutation(api.orgModules.setOrgModules, { organizationId: clinic.organizationId, modules: { central } });
+    await migrate(t);
+    expect(await mine()).toMatchObject({ hotelReports: false, hospitalityInbox: true });
+    await t.mutation(ops.internalDisableReportsModuleFromMigration, { dryRun: false });
+    expect(await mine()).not.toHaveProperty("hotelReports");
+    await set(true);
+    expect((await mine()).hotelReports).toBe(true);
+
+    const other = await addOrg(t, "religada", { units: true });
+    await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    for (const central of [false, true]) {
+      await t.withIdentity({ subject: `${other.userId}|s1` })
+        .mutation(api.orgModules.setOrgModules, { organizationId: other.organizationId, modules: { central } });
+    }
+    const [org] = await t.withIdentity({ subject: `${other.userId}|s1` }).query(api.organizations.getUserOrganizations, {});
+    expect(org!.hotelReports).toBe(true);
   });
 });

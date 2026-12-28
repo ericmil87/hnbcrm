@@ -397,7 +397,8 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     Component: lazy(() => import("./LeadSourcesPanel").then((m) => ({ default: m.LeadSourcesPanel }))),
   },
   {
-    // Mesma regra de antes: quem pode ligar vê sempre; os demais só com algum módulo ligado.
+    // Quem pode ligar vê sempre; os demais só com unidades, setores ou anúncios ligados. `central` sozinho não conta: a
+    // migração para Relatórios o liga em contas que nunca tiveram esta seção.
     id: "central",
     group: "avancado",
     label: VOCAB.unitsAndDepartments,
@@ -405,7 +406,7 @@ export const SETTINGS_PANELS: ReadonlyArray<SettingsPanelDef> = defineCopy(() =>
     icon: Network,
     keywords: ["módulos", "unidade", "departamento", "investimento", "anúncios", "central"],
     permission: view,
-    visible: ({ can, modules }) => can("settings", "manage") || computeAnyEnabled(modules),
+    visible: ({ can, modules }) => can("settings", "manage") || computeAnyEnabled({ ...modules, central: false }),
     Component: lazy(() => import("./CentralSection").then((m) => ({ default: m.CentralSection }))),
   },
   {
