@@ -147,7 +147,7 @@ export function buildSystemPrompt(
     // preserva o prefixo estável que o provider cacheia. Aqui não há
     // agentProfile (quem fala é o usuário logado), então é sempre ligado —
     // "tarefas de hoje" e "vencidas" dependem de saber a data.
-    `\n${buildCurrentDateTimeBlock(now, session.org.timezone)}`,
+    `\n${buildCurrentDateTimeBlock(now, session.org.timezone, { withYear: true })}`,
   ].join(" ");
 }
 

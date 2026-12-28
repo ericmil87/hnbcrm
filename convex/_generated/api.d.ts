@@ -254,6 +254,7 @@ import type * as lib_conversationTransfer from "../lib/conversationTransfer.js";
 import type * as lib_copilotAttendantTools from "../lib/copilotAttendantTools.js";
 import type * as lib_copilotConfigPreview from "../lib/copilotConfigPreview.js";
 import type * as lib_copilotConfigTools from "../lib/copilotConfigTools.js";
+import type * as lib_copilotDateReview from "../lib/copilotDateReview.js";
 import type * as lib_copilotDates from "../lib/copilotDates.js";
 import type * as lib_copilotPendingActions from "../lib/copilotPendingActions.js";
 import type * as lib_copilotRefusals from "../lib/copilotRefusals.js";
@@ -932,6 +933,7 @@ declare const fullApi: ApiFromModules<{
   "lib/copilotAttendantTools": typeof lib_copilotAttendantTools;
   "lib/copilotConfigPreview": typeof lib_copilotConfigPreview;
   "lib/copilotConfigTools": typeof lib_copilotConfigTools;
+  "lib/copilotDateReview": typeof lib_copilotDateReview;
   "lib/copilotDates": typeof lib_copilotDates;
   "lib/copilotPendingActions": typeof lib_copilotPendingActions;
   "lib/copilotRefusals": typeof lib_copilotRefusals;

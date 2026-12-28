@@ -1,0 +1,116 @@
+/**
+ * Liga a conferência de datas (`datedTextCheck.ts`) às ferramentas do Copiloto
+ * que gravam texto lido em outros dias. Porta única: ferramenta nova desse tipo
+ * chama `reviewDatedText` antes de gravar ou de criar o cartão.
+ *
+ * TETO: UMA devolução ao modelo por turno, somando todas as ferramentas. A
+ * contagem é do servidor e sai do histórico do próprio turno: o loop
+ * (`copilotTurn.ts`) grava o resultado de cada ferramenta na thread antes de
+ * executar a seguinte. Sem `threadId`/`turnStartedAt` não há como contar, então
+ * nunca devolve.
+ */
+import type { Id } from "../_generated/dataModel";
+import type { MutationCtx } from "../_generated/server";
+import { buildDateReviewMessage, checkDatedText, type DateCheckLocale } from "./datedTextCheck";
+import { oneLine } from "./pendingPreview";
+import { wrapUntrusted } from "./promptEnvelope";
+
+export const DATE_REVIEW_STATUS = "revisar_datas";
+
+/** Ferramentas que podem devolver: só o resultado delas conta para o teto. */
+const REVIEWING_TOOLS = ["updateAttendantPersona", "updateAttendantKnowledge", "createQuickReply", "createTask"] as const;
+export type DateReviewingTool = (typeof REVIEWING_TOOLS)[number];
+
+/** Linhas por seção do cartão; o resto vira uma contagem. */
+const MAX_ITEMS = 20;
+/** Cobre o maior turno possível (teto de ferramentas do loop). */
+const TURN_MESSAGES = 100;
+
+export function dateCheckLocale(language: string | null | undefined): DateCheckLocale {
+  const l = language?.trim().toLowerCase() ?? "";
+  return l.startsWith("es") ? "es" : l.startsWith("en") ? "en" : "pt-BR";
+}
+
+/** A org não tem idioma próprio: vale o dos Atendentes quando todos usam o mesmo. */
+export async function orgDateCheckLocale(
+  ctx: MutationCtx,
+  organizationId: Id<"organizations">
+): Promise<DateCheckLocale> {
+  const ais = await ctx.db
+    .query("teamMembers")
+    .withIndex("by_organization_and_type", (q) => q.eq("organizationId", organizationId).eq("type", "ai"))
+    .take(50);
+  const locales = new Set(
+    ais
+      .filter((m) => m.agentProfile?.kind === "attendant" && m.removedAt === undefined && m.status !== "inactive")
+      .map((m) => dateCheckLocale(m.agentProfile?.language))
+  );
+  return locales.size === 1 ? [...locales][0]! : "pt-BR";
+}
+
+async function bouncedThisTurn(ctx: MutationCtx, threadId: Id<"copilotThreads">, turnStartedAt: number) {
+  const messages = await ctx.db
+    .query("copilotMessages")
+    .withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId).gte("createdAt", turnStartedAt))
+    .take(TURN_MESSAGES);
+  // Cabeçalho exato do envelope e `status` no topo do JSON: texto do CRM dentro de outro resultado não imita.
+  const headers = REVIEWING_TOOLS.map((tool) => wrapUntrusted(`resultado de ${tool}`, "").split("\n").slice(0, 2).join("\n") + "\n");
+  return messages.some((m) => {
+    if (m.role !== "tool") return false;
+    const header = headers.find((h) => m.content.startsWith(h));
+    return header !== undefined && statusOf(m.content.slice(header.length, m.content.lastIndexOf("\n"))) === DATE_REVIEW_STATUS;
+  });
+}
+
+function statusOf(json: string): unknown {
+  try {
+    return (JSON.parse(json) as { status?: unknown } | null)?.status;
+  } catch {
+    return undefined;
+  }
+}
+
+function capped(items: string[]): string[] {
+  if (items.length <= MAX_ITEMS) return items;
+  return [...items.slice(0, MAX_ITEMS), `(e mais ${items.length - MAX_ITEMS})`];
+}
+
+export type DateReview =
+  /** Não gravar: devolver este resultado ao modelo. */
+  | { bounce: { status: typeof DATE_REVIEW_STATUS; instruction: string } }
+  /** Seguir. `section` vai no fim do cartão ("" sem datas); `warnings` são os achados que restaram. */
+  | { bounce: null; section: string; warnings: string[] };
+
+export async function reviewDatedText(
+  ctx: MutationCtx,
+  opts: {
+    /** O texto novo. */
+    text: string;
+    /** Texto já gravado que o novo substitui: o que já estava nele não é cobrado de novo. */
+    replaced?: string;
+    timezone: string;
+    locale: DateCheckLocale;
+    now: number;
+    threadId?: Id<"copilotThreads">;
+    turnStartedAt?: number;
+  }
+): Promise<DateReview> {
+  const { timezone, locale, now, threadId, turnStartedAt } = opts;
+  const check = (text: string) => checkDatedText(text, { now, timezone, locale });
+  const known = new Set(opts.replaced ? check(opts.replaced).findings.map((f) => f.key) : []);
+  const { findings, lines } = check(opts.text);
+  const fresh = findings.filter((f) => !known.has(f.key));
+
+  const instruction = buildDateReviewMessage(fresh);
+  if (instruction && threadId && turnStartedAt !== undefined && !(await bouncedThisTurn(ctx, threadId, turnStartedAt))) {
+    return { bounce: { status: DATE_REVIEW_STATUS, instruction } };
+  }
+
+  // Trecho com quebra de linha não pode abrir uma linha nova no cartão.
+  const warnings = capped(fresh.map((f) => oneLine(f.message, Infinity)));
+  const section = [
+    ...(lines.length ? ["Datas no texto:", ...capped(lines.map((l) => l.label))] : []),
+    ...(warnings.length ? ["Atenção:", ...warnings] : []),
+  ];
+  return { bounce: null, section: section.length ? `\n\n${section.join("\n")}` : "", warnings };
+}

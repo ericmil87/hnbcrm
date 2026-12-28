@@ -41,6 +41,7 @@ import {
   summarizeConfigPreview,
   type ConfigSnapshot,
 } from "./copilotConfigPreview";
+import { dateCheckLocale, reviewDatedText } from "./copilotDateReview";
 import { createPendingAction } from "./pendingActionCreate";
 
 const READ_TOOLS = ["getAttendantConfig", "getAttendantSetupGuide"] as const;
@@ -81,6 +82,8 @@ export type ConfigWriteScope = {
   pendingActionTtlMs: number;
   /** "telegram_auto" = turno automático do Telegram: sempre recusado. */
   via?: "copilot" | "telegram_auto";
+  /** Início do turno: com o `threadId`, limita a devolução de datas a uma por turno. */
+  turnStartedAt?: number;
 };
 
 const norm = (s: string) =>
@@ -641,9 +644,31 @@ export async function runConfigCopilotWriteTool(
   // Recalcula com o plano podado (só o que de fato muda entra na prévia e no hash).
   const beforeFinal = await currentSnapshot(ctx, org, agent, pruned);
   const afterFinal = afterSnapshot(pruned, agent?.name, channelLabels);
-  const preview = buildConfigPreview(name, beforeFinal, afterFinal);
+  const body = buildConfigPreview(name, beforeFinal, afterFinal);
 
   const now = Date.now();
+  // Texto lido em outros dias: confere as datas só do que é novo (no `append`, só o trecho).
+  let dateSection = "";
+  const newText =
+    pruned.profilePatch?.knowledge !== undefined
+      ? { text: String(args.text), replaced: args.mode === "replace" ? String(beforeFinal.knowledge) : undefined }
+      : pruned.profilePatch?.systemPrompt !== undefined
+        ? { text: pruned.profilePatch.systemPrompt, replaced: String(beforeFinal.systemPrompt) }
+        : null;
+  if (newText) {
+    const review = await reviewDatedText(ctx, {
+      text: newText.text,
+      replaced: newText.replaced,
+      timezone: safeTimezone(org.settings.timezone),
+      locale: dateCheckLocale(pruned.profilePatch?.language ?? profile?.language),
+      now,
+      threadId: scope.threadId,
+      turnStartedAt: scope.turnStartedAt,
+    });
+    if (review.bounce) return review.bounce;
+    dateSection = review.section;
+  }
+  const preview = body + dateSection;
   const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
@@ -657,7 +682,7 @@ export async function runConfigCopilotWriteTool(
   return {
     status: "confirmacao_necessaria",
     pendingActionId,
-    preview: summarizeConfigPreview(preview),
+    preview: summarizeConfigPreview(body) + dateSection,
     message: "O usuário confere e confirma no cartão para aplicar.",
     ...(warnings.length ? { warnings } : {}),
   };

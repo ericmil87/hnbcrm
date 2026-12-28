@@ -4,6 +4,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### O Copiloto confere as datas
+
+- **Datas conferidas antes de gravar.** Ao escrever no conhecimento ou na persona do Atendente IA, numa resposta rápida ou no título de uma tarefa, o sistema confere as datas do texto novo: dia da semana que não bate, data que já passou, data sem ano e "hoje" ou "amanhã" ao lado de uma data. O Copiloto recebe o problema e corrige antes de propor, no máximo uma vez por pedido. Se o erro continuar, o cartão sai com o aviso e você decide.
+- **Cartão mostra cada data.** Nas mudanças de conhecimento e persona, o cartão lista as datas do texto com o dia da semana e a distância ("31/12/2026 · quinta-feira · daqui a 4 dias").
+- **O Copiloto recebe os próximos dias com o ano**, o que evita data gravada com o ano errado na virada do ano.
+
 ### Corrigido
 
 - **O cartão de confirmação do Copiloto mostra o texto inteiro.** Antes de você confirmar, o cartão cortava o que ia ser gravado no Atendente IA (120 caracteres por linha, 12 linhas), publicado no grupo (160 caracteres) ou enviado ao cliente (500 caracteres, tudo em um parágrafo só). Agora aparece tudo, com as quebras de linha, no app e no Telegram, onde um texto longo chega em mais de uma mensagem com os botões na última. Nas mudanças do Atendente IA, o cartão diz se só acrescenta um trecho ou se troca o texto inteiro, no lugar da contagem de caracteres.

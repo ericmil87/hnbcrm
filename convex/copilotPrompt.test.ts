@@ -37,7 +37,7 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(prompt).toContain(
       "DATA E HORA ATUAIS: sexta-feira, 18/09/2026, 14:32 (fuso America/Sao_Paulo)."
     );
-    expect(prompt).toContain("Próximos dias: sáb 19/09,");
+    expect(prompt).toContain("Próximos dias: sáb 19/09/2026,");
     expect(prompt.trimEnd().endsWith("Nunca chute a data nem invente o dia da semana.")).toBe(true);
     // O resto do prompt continua inteiro, e ANTES do trecho volátil.
     expect(prompt.indexOf("Você é o Copiloto")).toBeLessThan(
