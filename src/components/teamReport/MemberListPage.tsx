@@ -42,8 +42,8 @@ import {
   type TaskItem,
 } from "@/lib/teamSnapshotView";
 import { notMeasuredInDates } from "@/lib/notMeasured";
-import { memberSheetPath } from "@/lib/teamLinks";
-import { bucketDefinition, bucketTitle, hiddenText, listCutText, memberBucketTitle, snapshotSinceText, specialKeyLabel } from "./copy";
+import { FIELD_PARAMS, memberSheetPath } from "@/lib/teamLinks";
+import { bucketDefinition, bucketTitle, fieldScopeName, hiddenText, listCutText, memberBucketTitle, snapshotSinceText, specialKeyLabel } from "./copy";
 import { leadListRows, taskListRows } from "./csvRows";
 import { measuredSinceText, periodBucketDefinition, periodBucketTitle, periodKeyLabel, repliesSinceText } from "./periodCopy";
 import { MemberListView, type ListRow } from "./MemberListView";
@@ -52,7 +52,7 @@ import { useCardPages } from "./useCardPages";
 import { isForbidden, isRefusal, useBack, useInitialSnapshotNow, useSyncSnapshotParam } from "./useSnapshotNow";
 
 /**
- * A lista por trás de um número: `/app/equipe/:memberKey/lista?balde=&etapa=&em=`. `memberKey` é uma
+ * A lista por trás de um número: `/app/equipe/:memberKey/lista?balde=&etapa=&campo=&opcao=&em=`. `memberKey` é uma
  * pessoa ou `none`, `shared`, `ai`, `all`. Com `de` e `ate`, os baldes são os do período (`getPeriodLeads`), e
  * `device` vale no lugar de `ai`. `em` é o `now` da foto de onde o número saiu.
  */
@@ -97,12 +97,15 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
   const stageParam = params.get("etapa");
   const stageId = isDocumentId(stageParam) ? (stageParam as Id<"stages">) : undefined;
   const asked = parseBucket(params.get("balde"));
-  const bucket: ListBucket = asked === "stage" && !stageId ? "open" : asked;
+  const fieldKey = params.get(FIELD_PARAMS.key);
+  const fieldGroup = params.get(FIELD_PARAMS.group);
+  const field = fieldKey && fieldGroup ? { fieldKey, fieldGroup } : null;
+  const bucket: ListBucket = (asked === "stage" && !stageId) || (asked === "field" && !field) ? "open" : asked;
 
   const isTasks = !range && bucket === "tasks";
   const leads = useCardPages<typeof api.team.getMemberLeads, LeadItem>(
     api.team.getMemberLeads,
-    isTasks || range || bucket === "tasks" ? "skip" : { organizationId, memberKey, bucket, ...(bucket === "stage" ? { stageId } : {}), now },
+    isTasks || range || bucket === "tasks" ? "skip" : { organizationId, memberKey, bucket, ...(bucket === "stage" ? { stageId } : {}), ...(bucket === "field" ? field : {}), now },
     leadItemId
   );
   const tasks = useCardPages<typeof api.team.getMemberTasks, TaskItem>(
@@ -122,7 +125,10 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
   const stageNames = useStageNames(range ? closed.items : leads.items);
   const special = !isDocumentId(memberKey);
   const person = special ? null : (members?.find((m) => m._id === memberKey)?.name ?? null);
-  const stageName = stageId ? stageNames.get(stageId) : null;
+  const fieldName = leads.first?.fieldName;
+  // O nome do campo vem com a lista: até lá, o título é o genérico.
+  const scopeName =
+    bucket === "field" ? field && fieldName && fieldScopeName(fieldName, field.fieldGroup, labels) : stageId ? stageNames.get(stageId) : null;
   const refused = isForbidden(list.error);
   // Durante o Atualizar a lista na tela ainda é a anterior: os "há X" são do instante dela.
   const shownNow = list.readNow ?? now;
@@ -132,8 +138,8 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
       ? t`${periodTitle}, com ${person}`
       : periodTitle
     : person
-      ? memberBucketTitle(bucket, labels, person, stageName)
-      : bucketTitle(bucket, labels, stageName);
+      ? memberBucketTitle(bucket, labels, person, scopeName)
+      : bucketTitle(bucket, labels, scopeName);
   // Recusa não diz de quem era a lista, nem na aba do navegador.
   usePageTitle(refused ? null : title);
   const period = range ? { preset: "custom" as const, ...range } : undefined;
@@ -230,10 +236,10 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
       options={
         range
           ? PERIOD_BUCKETS.map((b) => ({ value: b, label: periodBucketTitle(b, labels) }))
-          : // A etapa só entra na escolha quando a lista já é a de uma etapa.
-            LIST_BUCKETS.filter((b) => b === bucket || (b !== "stage" && !(b === "no_first_reply" && firstReplyOff))).map((b) => ({
+          : // Etapa e campo só entram na escolha quando a lista já é a deles.
+            LIST_BUCKETS.filter((b) => b === bucket || (b !== "stage" && b !== "field" && !(b === "no_first_reply" && firstReplyOff))).map((b) => ({
               value: b,
-              label: bucketTitle(b, labels, stageName),
+              label: bucketTitle(b, labels, scopeName),
             }))
       }
       sinceText={(since) => (range ? formatDate(since, { timeZone }) : snapshotSinceText(bucket, since, shownNow))}
@@ -255,7 +261,7 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
           (prev) => {
             const out = new URLSearchParams(prev);
             out.set("balde", next);
-            out.delete("etapa");
+            for (const key of ["etapa", FIELD_PARAMS.key, FIELD_PARAMS.group]) out.delete(key);
             out.set(SNAPSHOT_PARAM, String(now));
             return out;
           },

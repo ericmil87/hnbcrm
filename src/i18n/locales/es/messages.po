@@ -2227,6 +2227,10 @@ msgstr "{part} de {total} están sin \"{fieldName}\". La tarjeta muestra esa par
 msgid "{part} de {whole}"
 msgstr "{part} de {whole}"
 
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "{part} sem preencher"
+msgstr "{part} sin completar"
+
 #: src/components/forms/FormSubmissionsPage.tsx
 msgid "{partialCountText} parciais exibidos"
 msgstr "{partialCountText} parciales mostrados"
@@ -4309,6 +4313,10 @@ msgstr "La cuenta está en modo solo lectura: el servidor debe rechazar la activ
 #: src/lib/billingPanel.ts
 msgid "A conta está em só leitura: a equipe vê tudo, mas não envia nem cria nada. A exportação dos dados continua liberada."
 msgstr "La cuenta está en solo lectura: el equipo ve todo, pero no envía ni crea nada. La exportación de datos sigue habilitada."
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "A conta tem mais campos de seleção: aqui aparecem os {read} primeiros."
+msgstr "La cuenta tiene más campos de selección: aquí aparecen los primeros {read}."
 
 #: src/components/dashboard/v2/data.ts
 #: src/components/dashboard/v2/data.ts
@@ -7865,6 +7873,10 @@ msgstr "hasta {jitter} min después de la hora"
 #: src/components/landing/pricing/pricingCompare.ts
 msgid "até {max}"
 msgstr "hasta {max}"
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Até {max} campos. A escolha vale só para você, neste navegador."
+msgstr "Hasta {max} campos. La elección vale solo para ti, en este navegador."
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Até {maxGrupos} grupos com IA e publicações agendadas."
@@ -16720,12 +16732,21 @@ msgstr "en curso ahora"
 
 #: src/components/teamReport/copy.ts
 #: src/components/teamReport/csvRows.ts
+#: src/components/teamReport/csvRows.ts
 msgid "Em atendimento"
 msgstr "En atención"
 
 #: src/components/cards/cardCopy.ts
 msgid "Em atendimento agora"
 msgstr "En atención ahora"
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Em atendimento agora, pelos campos mais preenchidos."
+msgstr "En atención ahora, por los campos más completados."
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Em atendimento agora, pelos campos que você escolheu."
+msgstr "En atención ahora, por los campos que elegiste."
 
 #: src/components/teamReport/copy.ts
 msgid "Em atendimento com {name}"
@@ -18149,6 +18170,11 @@ msgstr "Elegir la vista"
 #: src/components/catalog/item/ItemAttachments.tsx
 msgid "Escolher anexos"
 msgstr "Elegir adjuntos"
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Escolher campos"
+msgstr "Elegir campos"
 
 #: src/components/dashboard/v2/DashboardV2View.tsx
 msgid "Escolher cartões"
@@ -20358,6 +20384,10 @@ msgstr "Faltan los clientes que esperan: no fue posible cargar la lista."
 #: src/components/teamReport/MemberSheetPage.tsx
 msgid "Faltam os números do período: não foi possível carregar."
 msgstr "Faltan los números del período: no fue posible cargarlos."
+
+#: src/components/teamReport/MemberSheetPage.tsx
+msgid "Faltam os números pelos campos da conta: não foi possível carregar."
+msgstr "Faltan los números por los campos de la cuenta: no fue posible cargarlos."
 
 #: src/components/reports/cards/ServiceCards.tsx
 msgid "Faltaram"
@@ -27383,8 +27413,13 @@ msgstr "Mostrar más ({restantes} restantes)"
 msgid "Mostrar mais {hiddenCount} eventos"
 msgstr "Mostrar {hiddenCount} eventos más"
 
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Mostrar mais {more} opções"
+msgstr "Mostrar {more} opciones más"
+
 #: src/components/cards/TeamNowCard.tsx
 #: src/components/dashboard/v2/PersonRows.tsx
+#: src/components/teamReport/MemberFieldsCard.tsx
 #: src/components/UpcomingEventsWidget.tsx
 msgid "Mostrar menos"
 msgstr "Mostrar menos"
@@ -27832,6 +27867,7 @@ msgstr "Nada se pasa a otro lugar automáticamente: '{n}' se vuelven conflictos 
 msgid "Nada em aberto neste funil agora."
 msgstr "Nada en curso en este embudo ahora."
 
+#: src/components/teamReport/MemberFieldsCard.tsx
 #: src/components/teamReport/MemberSheetView.tsx
 msgid "Nada em atendimento agora."
 msgstr "Nada en atención ahora."
@@ -30256,6 +30292,10 @@ msgstr "Ningún campo asignado. Agrega campos abajo."
 #: src/components/catalog/settings/FieldsSection.tsx
 msgid "Nenhum campo criado."
 msgstr "Ningún campo creado."
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Nenhum campo de seleção foi preenchido aqui ainda."
+msgstr "Todavía no se completó ningún campo de selección aquí."
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Nenhum campo disponível"
@@ -36290,6 +36330,10 @@ msgstr "desde la app"
 #: src/lib/serviceWindow.ts
 msgid "pelo Business Suite"
 msgstr "desde Business Suite"
+
+#: src/components/teamReport/copy.ts
+msgid "Pelo campo da conta"
+msgstr "Por el campo de la cuenta"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Pelo menos '{n}' horários marcados em '{nome}' neste período"
@@ -48597,6 +48641,10 @@ msgstr "Volver al predeterminado del sector"
 #: src/components/teamReport/TeamReportRoute.tsx
 msgid "Voltar ao Painel"
 msgstr "Volver al Panel"
+
+#: src/components/teamReport/MemberFieldsCard.tsx
+msgid "Voltar aos mais preenchidos"
+msgstr "Volver a los más completados"
 
 #: src/components/settings/attendant/AttendantModeSwitch.tsx
 msgid "Voltar para {modoSugerir}"

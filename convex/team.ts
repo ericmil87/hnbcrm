@@ -33,6 +33,7 @@
  *    `median: null` com `medianTruncated: true`;
  *  - lista de leads: a carga da ficha (ou a da equipe, para "all", "none", "shared" e "ai") sem as tarefas e,
  *    nos baldes de lead, sem as esperas, mais até 200 contatos. Cada página refaz a carga: por isso são 200;
+ *  - campos da ficha (`getMemberFields`): a mesma carga da lista de leads da pessoa, mais 201 campos (0,2);
  *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
  * TAMANHO DO LEAD: o Convex interrompe a consulta com ERRO acima de 16 MiB, não corta. Com 2.500 leads isso
  * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
@@ -45,6 +46,7 @@
  *  - `getMemberLeads`: `open` → "open"; `byStage[].count` → "stage" + `stageId`; `stalled` → "stalled";
  *    `noContact` → "no_contact"; `noFirstReply` → "no_first_reply"; `waiting.count` → "waiting";
  *    `waiting.over2h` → "waiting_over_2h"; `waiting.olderThanWindow` → "waiting_old";
+ *  - `getMemberFields`: `groups[].count` → `getMemberLeads` "field" + `fieldKey` + `fieldGroup` (a chave do grupo);
  *  - `getMemberTasks`: `overdueTasks`;
  *  - `needsYou`: os mesmos baldes com "all", menos `unassigned`, que é "open" com `memberKey: "none"`.
  * NÃO ABREM LISTA (não ponha link): `withAi`, `viaNumber`, `openValue`, `waiting.under5min`, `waiting.under30min`,
@@ -56,6 +58,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { contactDisplayName } from "./lib/campaignAudience";
+import { loadSelectField, loadSelectFields } from "./lib/fieldSplit";
 import { assignmentLedgerEnabled } from "./lib/leadAssign";
 import { canSeeContactDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberScopeDb";
 import type { MemberScope } from "./lib/memberScope";
@@ -75,6 +78,7 @@ import {
   classifyTeam,
   coarseSnapshotMedian,
   isValidSnapshotNow,
+  openByField,
   overdueEntries,
   pageOfEntries,
   type SnapshotBoard,
@@ -250,6 +254,34 @@ export const memberLeadsReturns = v.object({
   waitingMeasured: v.boolean(),
   /** Como em `getTeamSnapshot`: `false` no balde `no_first_reply` = "não medido", não 0. */
   noFirstReplyMeasured: v.optional(v.boolean()),
+  /** Só no balde `field`: o nome do campo, para o título. */
+  fieldName: v.optional(v.string()),
+});
+/** Os abertos de uma pessoa pelos campos de seleção da conta. */
+export const memberFieldsReturns = v.object({
+  access: accessValidator,
+  now: v.number(),
+  /** Em atendimento; é a soma dos grupos de cada campo. `null` = conta sem campo de seleção (nenhum lead foi lido). */
+  total: v.union(v.number(), v.null()),
+  /** Na ordem do cadastro. */
+  fields: v.array(
+    v.object({
+      key: v.string(),
+      name: v.string(),
+      /** Só os que têm alguém. `label: null` = texto da tela ("outros valores", "não preenchido"). */
+      groups: v.array(
+        v.object({
+          key: v.string(),
+          kind: v.union(v.literal("option"), v.literal("other"), v.literal("empty")),
+          label: v.union(v.string(), v.null()),
+          count: v.number(),
+        }),
+      ),
+    }),
+  ),
+  /** A conta tem mais campos de seleção do que os devolvidos. */
+  moreFields: v.boolean(),
+  truncated: v.boolean(),
 });
 const taskItemValidator = v.object({
   taskId: v.id("tasks"),
@@ -481,28 +513,34 @@ export const getMemberLeads = query({
       v.literal("waiting"),
       v.literal("waiting_over_2h"),
       v.literal("waiting_old"),
+      v.literal("field"),
     ),
     /** Obrigatório em `bucket: "stage"`. */
     stageId: v.optional(v.id("stages")),
+    /** Obrigatórios em `bucket: "field"`: o campo de seleção e a chave do grupo de `getMemberFields`. */
+    fieldKey: v.optional(v.string()),
+    fieldGroup: v.optional(v.string()),
     /** `nextCursor` da página anterior, com o MESMO `now`. */
     cursor: v.optional(v.union(v.string(), v.null())),
     now: v.number(),
   },
   returns: memberLeadsReturns,
   handler: async (ctx, args) => {
-    const { organizationId, memberKey, now, bucket, stageId } = args;
+    const { organizationId, memberKey, now, bucket, stageId, fieldKey, fieldGroup } = args;
     const viewer = await enterTeam(ctx, args);
     if (bucket === "stage" && !stageId) throw new ConvexError("Informe a etapa.");
+    if (bucket === "field" && (!fieldKey || !fieldGroup)) throw new ConvexError("Informe o campo e a opção.");
     const scope = await loadMemberScope(ctx, viewer.me);
 
     const { key, member } = await resolveListKey(ctx, viewer, scope, memberKey, ACCOUNT_KEYS);
+    const field = bucket === "field" && fieldKey ? await loadSelectField(ctx, organizationId, fieldKey) : undefined;
 
     const isWaiting = bucket === "waiting" || bucket === "waiting_over_2h" || bucket === "waiting_old";
     const parts = { tasks: false, waiting: isWaiting };
     const { input, truncated } = member
       ? await loadMemberInput(ctx, { organizationId, member, now, scope }, parts)
       : await loadTeamInput(ctx, { organizationId, now }, parts);
-    const entries = bucketEntries(classifyTeam(input), { key, bucket, stageId });
+    const entries = bucketEntries(classifyTeam(input), { key, bucket, stageId, field, fieldGroup });
     const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE);
     if (!page) throw new ConvexError(INVALID_PAGE);
 
@@ -537,6 +575,42 @@ export const getMemberLeads = query({
             : truncated.leads || truncated.contacts),
       waitingMeasured: metricsRollupEnabled(organizationId),
       noFirstReplyMeasured: assignmentLedgerEnabled(organizationId),
+      ...(field && { fieldName: field.name }),
+    };
+  },
+});
+
+/**
+ * "Pelos seus campos", na ficha: os leads EM ATENDIMENTO da pessoa divididos por cada campo de seleção simples da conta.
+ * Mesma carga e mesma classificação do balde "field" de `getMemberLeads`: o número é o tamanho da lista, mesmo com corte.
+ */
+export const getMemberFields = query({
+  args: { organizationId: v.id("organizations"), memberId: v.id("teamMembers"), now: v.number() },
+  returns: memberFieldsReturns,
+  handler: async (ctx, args): Promise<Infer<typeof memberFieldsReturns>> => {
+    const { organizationId, now } = args;
+    const viewer = await enterTeam(ctx, args);
+    const member = await loadTarget(ctx, viewer, args.memberId);
+    const head = { access: viewer.access, now };
+    const { fields, truncated: moreFields } = await loadSelectFields(ctx, organizationId);
+    if (fields.length === 0) return { ...head, total: null, fields: [], moreFields, truncated: false };
+
+    // orçamento: `loadMemberInput` sem tarefas e esperas: até 1.001 leads atribuídos + 1.001 dos números dela (4,0 MiB a
+    // 2 KiB) + 1.000 contatos (1,0) + membros e números (0,6) + 201 campos (0,2) = ~5,8 MiB, menos que a lista e a ficha.
+    // Os tetos são os de `teamSnapshotDb.ts`: baixar lá baixa aqui.
+    const scope = await loadMemberScope(ctx, viewer.me);
+    const { input, truncated } = await loadMemberInput(ctx, { organizationId, member, now, scope }, { tasks: false, waiting: false });
+    const { total, groups } = openByField(classifyTeam(input), member._id, fields);
+    return {
+      ...head,
+      total,
+      fields: fields.map(({ key, name }, i) => ({
+        key,
+        name,
+        groups: groups[i].map((g) => ({ key: g.key, kind: g.kind, label: g.label, count: g.count })),
+      })),
+      moreFields,
+      truncated: truncated.people || truncated.leads || truncated.contacts,
     };
   },
 });

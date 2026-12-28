@@ -32,6 +32,7 @@ import {
 import { memberListPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { bucketTitle, openValueText, overdueText, rowName } from "./copy";
+import { MemberFieldsCard, type MemberFieldsCardProps } from "./MemberFieldsCard";
 import { MemberPeriodSection, type MemberPeriodSectionProps } from "./MemberPeriodSection";
 import { SnapshotNotes, truncationNotes } from "./SnapshotNotes";
 import { SnapshotStamp } from "./SnapshotStamp";
@@ -48,6 +49,8 @@ export interface MemberSheetViewProps {
   waitingItems: readonly LeadItem[];
   /** Blocos "no período": obedecem ao seletor deles, nunca se misturam com a foto de agora. */
   period?: Omit<MemberPeriodSectionProps, "memberKey" | "labels">;
+  /** "Pelos seus campos": foto de agora, como a metade de cima. */
+  fields?: MemberFieldsCardProps;
   labels: ResolvedLabels;
   orgName: string;
   /** Fuso da conta. */
@@ -67,7 +70,7 @@ export interface MemberSheetViewProps {
 }
 
 export function MemberSheetView(props: MemberSheetViewProps) {
-  const { snapshot, status, waitingItems, period, labels, orgName, timeZone, onBack, permissionsHref, redistributeHref } = props;
+  const { snapshot, status, waitingItems, period, fields, labels, orgName, timeZone, onBack, permissionsHref, redistributeHref } = props;
   usePrintPalette();
   const name = snapshot ? rowName(snapshot.member, labels) : t`Ficha da pessoa`;
   const median = snapshot ? sheetMedian(snapshot) : null;
@@ -162,6 +165,7 @@ export function MemberSheetView(props: MemberSheetViewProps) {
             ]}
           />
           {period && <MemberPeriodSection {...period} memberKey={snapshot.member.key} labels={labels} />}
+          {fields && <MemberFieldsCard {...fields} memberKey={snapshot.member.key} labels={labels} linkState={listLinkState(snapshot)} />}
         </>
       )}
     </div>
