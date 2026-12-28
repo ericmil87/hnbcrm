@@ -9,7 +9,7 @@ import { trackT } from "./lib/pendingJobs.test-helper";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
 import { SNAPSHOT_BUCKETS, type SnapshotBucket } from "./lib/teamSnapshot";
-import { CONTACTS_BY_ID_CAP, MEMBERS_CAP, MEMBER_LEADS_CAP, OFF_BUSINESS_CAP, TASKS_PER_STATUS_CAP, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
+import { CONTACTS_BY_ID_CAP, MEMBERS_CAP, MEMBER_LEADS_CAP, MEMBER_NUMBER_LEADS_CAP, OFF_BUSINESS_CAP, TASKS_PER_STATUS_CAP, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
 import { MEMBER_LEADS_PAGE, MEMBER_TASKS_PAGE, memberLeadsReturns, memberSnapshotReturns, memberTasksReturns, teamSnapshotReturns } from "./team";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -441,6 +441,69 @@ describe("tetos", () => {
     expect([snap.truncated, f.truncated]).toEqual([NOT_CUT, NOT_CUT]);
     expect((await list(t, chefe, org, davi.memberId, "open")).truncated).toBe(false);
     await expectListsMatch(t, chefe, org, davi.memberId, row);
+  });
+
+  test("leads atribuídos e do próprio número não gastam o teto duas vezes", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const robo = await addMember(t, org, "Robo", "ai");
+    const channelConfigId = await addNumber(t, org, [davi]);
+    const withAi = 100;
+    await t.run(async (ctx) => {
+      // Os da IA primeiro: são os mais antigos, os que o teto cortaria.
+      for (let i = 0; i < withAi; i++) await ctx.db.insert("leads", leadDoc(org, { channelConfigId, assignedTo: robo.memberId }));
+      for (let i = withAi; i < MEMBER_NUMBER_LEADS_CAP; i++) {
+        await ctx.db.insert("leads", leadDoc(org, { channelConfigId, assignedTo: davi.memberId }));
+      }
+    });
+    const snap = await team(t, chefe, org);
+    const row = rowOf(snap, davi.memberId);
+    expect(row).toMatchObject({ open: MEMBER_NUMBER_LEADS_CAP, withAi, viaNumber: withAi });
+    const f = await ficha(t, chefe, org, davi);
+    expect(f.member).toEqual(row);
+    expect(f.truncated).toEqual(NOT_CUT);
+    expect(await list(t, chefe, org, davi.memberId, "open")).toMatchObject({ total: row.open, truncated: false });
+
+    // Um a mais no número passa do teto dele: a ficha avisa.
+    await addLead(t, org, { channelConfigId, assignedTo: davi.memberId });
+    expect((await ficha(t, chefe, org, davi)).truncated).toEqual({ ...NOT_CUT, leads: true });
+  });
+
+  test("ficha com mais de 1.000 contatos confere o tipo pelo índice, como a equipe", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const channelConfigId = await addNumber(t, org, [davi]);
+    const half = CONTACTS_BY_ID_CAP / 2 + 1;
+    await t.run(async (ctx) => {
+      for (const mine of [{ assignedTo: davi.memberId }, { channelConfigId }]) {
+        for (let i = 0; i < half; i++) {
+          const contactId = await ctx.db.insert("contacts", {
+            organizationId: org.organizationId, tags: [], ...(i === 0 ? { relation: "supplier" as const } : {}), createdAt: 0, updatedAt: 0,
+          });
+          await ctx.db.insert("leads", leadDoc(org, { ...mine, contactId }));
+        }
+      }
+    });
+    const row = rowOf(await team(t, chefe, org), davi.memberId);
+    expect(row.open).toBe(2 * half - 2);
+    const f = await ficha(t, chefe, org, davi);
+    expect(f.member).toEqual(row);
+    expect(f.truncated).toEqual(NOT_CUT);
+
+    // Mais de 300 fora do comercial: nenhuma das duas consegue conferir tudo, e as duas avisam com o mesmo número.
+    await t.run(async (ctx) => {
+      for (let i = 0; i < OFF_BUSINESS_CAP; i++) {
+        await ctx.db.insert("contacts", { organizationId: org.organizationId, tags: [], relation: "supplier", createdAt: 0, updatedAt: 0 });
+      }
+    });
+    const cutTeam = await team(t, chefe, org);
+    const cutFicha = await ficha(t, chefe, org, davi);
+    expect(cutTeam.truncated.contacts && cutFicha.truncated.contacts).toBe(true);
+    expect(cutFicha.member).toEqual(rowOf(cutTeam, davi.memberId));
   });
 
   test("muitos contatos fora do comercial: confere por id; acima do teto, truncated.contacts", { timeout: 120_000 }, async () => {

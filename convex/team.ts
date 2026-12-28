@@ -17,8 +17,9 @@
  *    + etapas e funis (0,1) = ~4.500 docs, ~7,8 MiB com todos os tetos batidos ao mesmo tempo.
  *    Faixas: ~402 de tarefas + 200 leads + etapas e funis. Mais de 300 contatos fora do comercial: até 1.000
  *    contatos por id (+1,0 MiB e +1.000 faixas), só quando os leads abertos têm no máximo 1.000 contatos;
- *  - ficha: leads abertos 1.000 a 1.100 (2,0) + contatos 1.000 (1,0) + esperas 502 (1,0) + leads delas 500 (1,0)
- *    + membros e números (0,6) + tarefas 102 (0,1) = ~3.400 docs, ~5,7 MiB;
+ *  - ficha: abertos atribuídos 1.001 (2,0) + abertos dos números dela 1.001, mais 1 por número além do primeiro
+ *    (2,0; o mesmo lead nas duas leituras conta duas vezes) + contatos 1.000 (1,0) + esperas 502 (1,0) + leads
+ *    delas 500 (1,0) + membros e números (0,6) + tarefas 102 (0,1) + etapas e funis (0,1) = ~4.500 docs, ~7,8 MiB;
  *  - lista de leads: a carga da ficha (ou a da equipe, para "all", "none", "shared" e "ai") sem as tarefas e,
  *    nos baldes de lead, sem as esperas, mais até 200 contatos. Cada página refaz a carga: por isso são 200;
  *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
@@ -26,6 +27,15 @@
  * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
  * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso.
  * Todo corte aparece em `truncated`.
+ *
+ * NÚMEROS QUE ABREM LISTA (total da lista = número), por linha, na ficha e, com `memberKey: "all"`, em `totals`:
+ *  - `getMemberLeads`: `open` → "open"; `byStage[].count` → "stage" + `stageId`; `stalled` → "stalled";
+ *    `noContact` → "no_contact"; `noFirstReply` → "no_first_reply"; `waiting.count` → "waiting";
+ *    `waiting.over2h` → "waiting_over_2h"; `waiting.olderThanWindow` → "waiting_old";
+ *  - `getMemberTasks`: `overdueTasks`;
+ *  - `needsYou`: os mesmos baldes com "all", menos `unassigned`, que é "open" com `memberKey: "none"`.
+ * NÃO ABREM LISTA (não ponha link): `withAi`, `viaNumber`, `openValue`, `waiting.under5min`, `waiting.under30min`,
+ * `waiting.under2h`, `median` e `activePeople`. Para um deles virar link, crie antes o balde em `lib/teamSnapshot.ts`.
  */
 import { ConvexError, v, type Infer } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
