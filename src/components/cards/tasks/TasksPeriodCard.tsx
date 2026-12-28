@@ -7,9 +7,9 @@ import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { filterText, sheetContent } from "@/components/dashboard/v2/data";
 import { rollupBlocked } from "@/components/reports/cards/data";
 import { useCardSheet } from "@/components/reports/reportsContext";
-import { CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
+import { ChartTable, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount } from "@/lib/format";
+import { formatCount, formatFullDate } from "@/lib/format";
 import { ratioText } from "@/lib/reportNumbers";
 import { completionSpan } from "@/lib/taskReportView";
 import { api } from "../../../../convex/_generated/api";
@@ -93,20 +93,26 @@ export function TasksPeriodView({ status, data, blocked = false, labels, onRetry
                 Criadas: {created}. Concluídas: {completed}.
               </Trans>
             </p>
-            <TimeSeriesChart
-              kind="column"
-              maxBarWidth={48}
-              keepLabelsInside
-              data={data.days.map((d) => ({ date: d.day, created: d.created, completed: d.completed }))}
-              series={[
-                { key: "created", label: t`Criadas`, color: CHART_COLORS.context },
-                { key: "completed", label: t`Concluídas`, color: CHART_COLORS.primary },
-              ]}
-              formatValue={formatCount}
-              integerTicks
-              height={160}
-              ariaLabel={t`Tarefas por dia: ${created} criadas e ${completed} concluídas no período`}
-            />
+            <ChartTable
+              caption={title}
+              header={[t`Dia`, t`Criadas`, t`Concluídas`]}
+              rows={data.days.map((d) => [formatFullDate(d.day), formatCount(d.created), formatCount(d.completed)])}
+            >
+              <TimeSeriesChart
+                kind="column"
+                maxBarWidth={48}
+                keepLabelsInside
+                data={data.days.map((d) => ({ date: d.day, created: d.created, completed: d.completed }))}
+                series={[
+                  { key: "created", label: t`Criadas`, color: CHART_COLORS.context },
+                  { key: "completed", label: t`Concluídas`, color: CHART_COLORS.primary },
+                ]}
+                formatValue={formatCount}
+                integerTicks
+                height={160}
+                ariaLabel={t`Tarefas por dia: ${created} criadas e ${completed} concluídas no período`}
+              />
+            </ChartTable>
           </div>
           {data.completed > 0 && (
             <div>

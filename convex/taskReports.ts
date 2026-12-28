@@ -358,8 +358,10 @@ export type TaskReportRequest = {
   organizationId: OrgId;
   /** O membro da chave de API ou o dono da conversa com o Copiloto. */
   actorMemberId: Id<"teamMembers">;
-  /** A chave ou sessão tem `reports:full`: ator IA sem isso é recusado, mesmo que o membro tenha. */
+  /** A chave ou sessão tem `reports:full`: agente sem isso não vê a equipe (a mesma trava de `team.readTeamReport`). */
   keyReportsFull: boolean;
+  /** A chave age como agente (`lib/agentActor.isAgentActor`). Membro IA é sempre agente, com ou sem isto. */
+  agentActor?: boolean;
   /** `tasks`: a equipe agora (quem só vê o próprio recebe as suas). `tasks_period`: o período. */
   view: "tasks" | "tasks_period";
   /** Minuto cheio, do relógio de quem chama. */
@@ -375,8 +377,11 @@ export async function readTaskReport(ctx: QueryCtx, args: TaskReportRequest) {
   if (!isValidSnapshotNow(now)) throw new ConvexError(SNAPSHOT_NOW_INVALID);
   const me = await ctx.db.get(actorMemberId);
   if (!me || me.organizationId !== organizationId || isMembershipRevoked(me)) throw new ConvexError(TEAM_FORBIDDEN);
-  if (me.type === "ai" && !args.keyReportsFull) throw new ConvexError(TEAM_FORBIDDEN);
-  const viewer = viewerOf(me);
+  // Agente só vê a equipe com `reports:full` na CHAVE. Sem isso, a pessoa da chave recebe as suas; membro IA, recusa.
+  const narrowed = !args.keyReportsFull && (me.type === "ai" || args.agentActor === true);
+  if (narrowed && me.type === "ai") throw new ConvexError(TEAM_FORBIDDEN);
+  const granted = viewerOf(me);
+  const viewer: Viewer = narrowed ? { me, access: "self" } : granted;
   if (args.view === "tasks_period") {
     return await taskPeriodFor(ctx, viewer, { organizationId, fromDay: args.fromDay ?? "", toDay: args.toDay ?? "" });
   }
@@ -388,6 +393,7 @@ export const internalGetTaskReport = internalQuery({
     organizationId: v.id("organizations"),
     actorMemberId: v.id("teamMembers"),
     keyReportsFull: v.boolean(),
+    agentActor: v.optional(v.boolean()),
     view: v.union(v.literal("tasks"), v.literal("tasks_period")),
     now: v.number(),
     fromDay: v.optional(v.string()),

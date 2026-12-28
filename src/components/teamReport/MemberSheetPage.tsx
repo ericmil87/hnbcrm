@@ -13,9 +13,10 @@ import { formatCount } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
 import { isDocumentId, TEAM_NOW_PATH } from "@/lib/teamSnapshotView";
 import { rowName } from "./copy";
-import { memberPeriodRows, memberSheetRows } from "./csvRows";
+import { memberFieldRows, memberPeriodRows, memberSheetRows } from "./csvRows";
 import { MemberSheetView } from "./MemberSheetView";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
+import { useFieldChoice } from "./useFieldChoice";
 import { usePeriodChoice } from "./usePeriodChoice";
 import { isRefusal, useBack, useInitialSnapshotNow, useSyncSnapshotParam } from "./useSnapshotNow";
 
@@ -71,6 +72,9 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
   );
   const waitingItems = waiting.data?.items ?? [];
 
+  const fields = useCardQuery(api.team.getMemberFields, { organizationId, memberId, now });
+  const [chosenFields, chooseFields] = useFieldChoice(organizationId);
+
   const name = data ? rowName(data.member, labels) : null;
   usePageTitle(name);
   const back = useBack(access.canSeeTeam ? TEAM_NOW_PATH : TAB_ROUTES.dashboard);
@@ -78,7 +82,7 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
   if (isRefusal(error)) return <NoAccess description={convexErrorOr(error, t`Você só pode ver a sua própria ficha.`)} />;
 
   const downloadPending =
-    isRefreshing || periodQuery.status === "loading" || (compares && comparison.status === "loading") || (hasWaiting && waiting.status === "loading");
+    isRefreshing || periodQuery.status === "loading" || fields.status === "loading" || (compares && comparison.status === "loading") || (hasWaiting && waiting.status === "loading");
   const download = () => {
     if (!data || name === null || downloadPending) return;
     const loaded = formatCount(waitingItems.length);
@@ -87,11 +91,13 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
       ...(hasWaiting && waiting.status === "error" ? [t`Faltam os clientes esperando: não foi possível carregar a lista.`] : []),
       ...(waiting.data?.nextCursor ? [t`Dos clientes esperando, o arquivo leva ${loaded} de ${total}.`] : []),
       ...(periodQuery.status === "error" ? [t`Faltam os números do período: não foi possível carregar.`] : []),
+      ...(fields.status === "error" ? [t`Faltam os números pelos campos da conta: não foi possível carregar.`] : []),
       ...(compares && comparison.status === "error" ? [t`Falta a mediana da equipe no período: não foi possível carregar.`] : []),
     ];
     const rows = [
       ...memberSheetRows({ snapshot: data, waiting: waitingItems, name, orgName, labels, timeZone, gaps }),
       ...(periodQuery.data ? [[], ...memberPeriodRows({ result: periodQuery.data, median: periodMedian, medianTruncated, labels })] : []),
+      ...(fields.data ? memberFieldRows({ data: fields.data, chosen: chosenFields, labels }) : []),
     ];
     downloadCsv(`${fileSlug(`${orgName} ${name}`)}-${zonedToday(data.now, timeZone)}.csv`, toCsv(rows));
   };
@@ -119,8 +125,11 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
             { replace: true, preventScrollReset: true }
           ),
         freeOnly,
+        // `can_enable` é a resposta do servidor para "o módulo está desligado e você pode ligar".
+        enableReportsHref: access.reports === "can_enable" ? `${TAB_ROUTES.settings}?secao=central` : undefined,
         onRetry: periodQuery.retry,
       }}
+      fields={{ data: fields.data, status: fields.status, chosen: chosenFields, onChoose: chooseFields, onRetry: fields.retry }}
       labels={labels}
       orgName={orgName}
       timeZone={timeZone}

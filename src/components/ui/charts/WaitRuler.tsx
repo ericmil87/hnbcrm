@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { cn } from "@/lib/utils";
-import { layoutWaits, WAIT_LATE_MIN } from "@/lib/chartMath";
+import { isWaitLate, layoutWaits } from "@/lib/chartMath";
 import { formatDuration } from "@/lib/format";
 
 export interface WaitRulerProps {
@@ -86,7 +86,7 @@ export function WaitRuler({ waitsMs, showLongest = false, showScale = false, cla
           <span
             className={cn(
               "shrink-0 text-xs leading-6 tabular-nums",
-              longest >= WAIT_LATE_MIN ? "font-semibold text-semantic-error" : "text-text-secondary"
+              isWaitLate(longest) ? "font-semibold text-semantic-error" : "text-text-secondary"
             )}
           >
             <Trans>há {longestText}</Trans>

@@ -64,7 +64,7 @@ describe("contagem", () => {
     expect(attentionSummaryLine([{ createdAt: NOW - 60_000 }], NOW)).toBe("1 pendente");
     expect(
       attentionSummaryLine([{ createdAt: NOW - 60_000 }, { createdAt: NOW - 3 * 3600_000 }], NOW)
-    ).toBe("2 pendentes · o mais antigo há 3h");
+    ).toBe("2 pendentes · o mais antigo há 3 h");
   });
 
   it("depois de uma semana cita a data", () => {

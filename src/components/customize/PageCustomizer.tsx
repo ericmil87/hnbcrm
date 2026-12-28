@@ -25,6 +25,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import {
   addCard,
   applyTemplate,
+  blockedCards,
   cardIdentity,
   copyLayout,
   galleryGroups,
@@ -42,6 +43,7 @@ import {
   type CreatedCard,
   templateInUse,
   type DashboardSurface,
+  type GalleryBlock,
   type GalleryCard,
   type LayoutItem,
   type LayoutItemConfig,
@@ -85,6 +87,8 @@ export interface PageCustomizerProps {
   applies: (item: LayoutItem, canSeeTeam: boolean) => boolean;
   /** Pode entrar pela galeria? `forAccount` = no padrão de outras pessoas, e não na página de quem edita. `undefined` = ainda conferindo o que a conta tem. */
   offers: ((widgetId: WidgetId, canSeeTeam: boolean, forAccount: boolean) => boolean) | undefined;
+  /** Por que um cartão que `offers` recusou não está na galeria; ausente ou `null` = não é listado. */
+  blockedBy?: (widgetId: WidgetId, canSeeTeam: boolean, forAccount: boolean) => GalleryBlock | null;
   /** O ramo da conta, para dizer qual modelo está em uso. */
   segment?: TemplateSegment;
   captionOf?: (item: LayoutItem) => string;
@@ -101,6 +105,8 @@ export interface PageCustomizerProps {
 }
 
 const NONE: ReadonlySet<string> = new Set();
+/** A mesma largura máxima da tela em que se entrou (Painel ou Relatórios). */
+const WIDTH: Record<DashboardSurface, string> = { painel: "max-w-7xl", relatorios: "w-full max-w-[1920px]" };
 /** Os cartões salvos num destino ou, sem nada salvo, os do modelo que vale para ele. */
 const savedItems = (page: LayoutPage, target: CustomizeTarget): LayoutItem[] =>
   target === "mine" ? page.items : (page.orgItems ?? page.orgTemplateItems ?? page.templateItems);
@@ -119,7 +125,12 @@ export function PageCustomizer(props: PageCustomizerProps) {
     setTarget(next);
   };
   const otherRole = (target === "gestor" || target === "atendente") && target !== ownRole ? target : null;
-  const other = useLayoutQuery(card.organizationId, surface, otherRole);
+  // "Tentar de novo": solta a assinatura por um instante, para o servidor responder outra vez.
+  const [retrying, setRetrying] = useState(false);
+  useEffect(() => {
+    if (retrying) setRetrying(false);
+  }, [retrying]);
+  const other = useLayoutQuery(card.organizationId, surface, retrying ? null : otherRole);
 
   const read = other instanceof Error ? null : other?.pages[0];
   // Uma falha passageira da leitura não desmonta a edição em curso.
@@ -130,13 +141,18 @@ export function PageCustomizer(props: PageCustomizerProps) {
   const found = read ?? (kept?.role === otherRole ? kept.page : read);
   if (!found) {
     return (
-      <div className="max-w-7xl space-y-4">
+      <div className={cn("space-y-4", WIDTH[surface])}>
         <PageHeader title={t`Personalizar`} subtitle={props.pageTitle} />
         <TargetPicker targets={targets} value={target} onChange={choose} />
         {found === null ? (
-          <p role="alert" className="text-sm text-text-muted">
-            <Trans>Não foi possível carregar este padrão.</Trans>
-          </p>
+          <div role="alert">
+            <p className="mb-2 text-sm text-text-muted">
+              <Trans>Não foi possível carregar este padrão.</Trans>
+            </p>
+            <Button variant="secondary" className="min-h-11" onClick={() => setRetrying(true)}>
+              <Trans>Tentar de novo</Trans>
+            </Button>
+          </div>
         ) : (
           <Skeleton variant="card" className="h-64" />
         )}
@@ -186,7 +202,7 @@ const UNDO_TOAST = "page-card-undo";
 
 type Question = { kind: "discard"; go: () => void } | { kind: "save" } | { kind: "restore" };
 
-function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, segment, captionOf, onAccountNeeded, create, incoming, startInGallery, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
+function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, blockedBy, segment, captionOf, onAccountNeeded, create, incoming, startInGallery, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
   // A versão de que o rascunho partiu: `page` segue mudando se outra aba salvar.
   const [opened, setOpened] = useState(page);
   const [draft, setDraft] = useState<LayoutItem[]>(() => {
@@ -353,7 +369,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
       leave(() => {
         sending.current = true;
         create.onSend(id, created);
-        toast.success(t`"${name}" entrou no fim de "${label}". Salve para valer.`);
+        toast.success(t`"${name}" entrou no fim de "${label}". Conclua para valer.`);
       });
       return;
     }
@@ -419,7 +435,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     return (
       <div className="flex min-h-28 flex-col justify-center p-4 md:p-5">
         <p className="break-words text-base font-semibold text-text-primary">{titleOf(item)}</p>
-        <p className="mt-0.5 text-sm text-text-muted">{item.hidden ? t`Escondido` : mine ? t`Os números aparecem depois de salvar.` : t`Os números aparecem para quem usa este padrão.`}</p>
+        <p className="mt-0.5 text-sm text-text-muted">{item.hidden ? t`Escondido` : mine ? t`Os números aparecem depois de concluir.` : t`Os números aparecem para quem usa este padrão.`}</p>
       </div>
     );
   };
@@ -504,7 +520,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     );
   }
   return (
-    <div ref={rootRef} tabIndex={-1} role="region" aria-label={t`Personalizar`} className="max-w-7xl space-y-4 outline-none">
+    <div ref={rootRef} tabIndex={-1} role="region" aria-label={t`Personalizar`} className={cn("space-y-4 outline-none", WIDTH[surface])}>
       <PageHeader title={t`Personalizar`} subtitle={pageTitle} />
       <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top)+0.5rem)] z-20 space-y-2 rounded-card border border-border bg-surface-raised p-2 shadow-elevated md:top-[4.5rem]">
         <div className="flex items-center gap-2">
@@ -530,17 +546,23 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
           )}
           <div className="ml-auto flex gap-2">
             <Button variant="secondary" className="min-h-11" disabled={busy !== null} onClick={() => leave(onExit)}>
-              <Trans>Cancelar</Trans>
+              <Trans>Descartar</Trans>
             </Button>
             {/* `aria-disabled`: se o servidor recusar, o foco continua aqui para tentar de novo. */}
             <Button
-              className={cn("min-h-11", (!edited || busy !== null) && "opacity-50")}
-              aria-disabled={!edited || busy !== null || undefined}
+              className={cn("min-h-11", busy !== null && "opacity-50")}
+              aria-disabled={busy !== null || undefined}
               aria-busy={busy === "save" || undefined}
-              onClick={() => edited && busy === null && (mine ? save() : setQuestion({ kind: "save" }))}
+              // Sem mudança, concluir é só sair: nada é gravado.
+              onClick={() => {
+                if (busy !== null) return;
+                if (!edited) onExit();
+                else if (mine) save();
+                else setQuestion({ kind: "save" });
+              }}
             >
               {busy === "save" && <Spinner size="sm" className="border-current border-t-transparent" />}
-              <Trans>Salvar</Trans>
+              <Trans>Concluir</Trans>
             </Button>
           </div>
         </div>
@@ -654,6 +676,11 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
         groups={offers && galleryGroups(draft, surface, (id) => getCardComponent(id) !== null && offers(id, canSeeTeam, !mine))}
         labels={labels}
         onAdd={add}
+        blocked={
+          offers &&
+          blockedBy &&
+          blockedCards(surface, (id) => (getCardComponent(id) !== null && !offers(id, canSeeTeam, !mine) ? blockedBy(id, canSeeTeam, !mine) : null))
+        }
         onCreateCard={
           create &&
           (() => {

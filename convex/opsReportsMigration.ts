@@ -9,8 +9,9 @@
  *      npx convex run opsReportsMigration:internalMarkCentralUsers '{"dryRun":false}'
  *   3. npx convex run opsReportsMigration:internalApplyReportsDefaults '{"dryRun":true,"pageSize":50}'
  *      npx convex run opsReportsMigration:internalApplyReportsDefaults '{"dryRun":false}'
- *   4. por conta, o passado: `opsTeamBackfill:internalBackfillAssignments`, `internalBackfillMemberDaily`,
- *      `internalVerifyMemberDaily` e `opsImportedLeads:internalBackfillImportedLeads` (cabeçalhos de lá).
+ *   4. por conta, o passado, NESTA ordem (cabeçalhos de lá): `opsImportedLeads:internalBackfillImportedLeads` (sem a marca de
+ *      importado, o backfill por pessoa conta a venda da planilha como ganho do dia), `opsTeamBackfill:internalBackfillAssignments`,
+ *      `internalBackfillMemberDaily` e `internalVerifyMemberDaily`.
  *   5. npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":true,"pageSize":50}'
  *      npx convex run opsReportsMigration:internalEnableReportsModule '{"dryRun":false}'
  *   6. repetir `internalPlanReportsMigration` e conferir `changed_by_org_not_hotel` (o plano envelhece); só então ligar a env `REPORTS_V2`.
@@ -62,13 +63,17 @@
  * aparece. Rodar de novo depois que ela voltar migra. O desfazer não pula ninguém.
  *
  * O QUE NÃO SE GRAVA, de propósito:
- *  - vocabulário: `resolveLabels` resolve o padrão do ramo (ou o geral) na leitura; gravar congelaria o padrão. A Central
- *    antiga diz "reservas" em texto fixo; conta sem ramo passa a ler "vendas" nas telas novas;
+ *  - vocabulário: `resolveLabels` resolve o padrão do ramo (ou o geral) na leitura; gravar congelaria o padrão;
  *  - modelo de Painel e de Relatórios: `dashboardLayouts.get` entrega o modelo do ramo a quem não salvou nada.
- * A ÚNICA exceção: conta que USAVA a Central e não tem ramo (vazio ou "outro") cairia no modelo `servicos`, sem os blocos
- * que a Central mostra. Hotelaria não é ramo do cadastro, então `internalApplyReportsDefaults` grava o modelo `hotelaria` como padrão da conta
- * só na "Visão geral" de Relatórios (as outras páginas e o Painel são iguais em todo ramo). O ramo da conta não muda (ele
- * mexeria no vocabulário e na IA).
+ * A ÚNICA exceção: conta que USAVA a Central e não tem ramo (vazio ou "outro"). É o mesmo sinal que hoje mantém a tela antiga
+ * de hotel, que diz "reservas" em texto fixo. Hotelaria não é ramo do cadastro, então `internalApplyReportsDefaults` grava:
+ *  - `hotel_template`: o modelo `hotelaria` como padrão da conta só na "Visão geral" de Relatórios (sem ele, cairia no
+ *    `servicos`, sem os blocos que a Central mostra; as outras páginas e o Painel são iguais em todo ramo);
+ *  - `hotel_labels`: as palavras de hotelaria em português ("reserva", "atendente") em `settings.labels`, só nas chaves que
+ *    a conta não preencheu. Palavra gravada vale em qualquer idioma: numa conta que usa a tela em inglês, também sai
+ *    "reserva" (troca em Configurações). Só aparecem nas telas de `REPORTS_V2`.
+ * O dry run lista as duas categorias só por id. O ramo da conta não muda (ele mexeria na IA). Conta que usava a Central COM
+ * outro ramo não recebe nada: o sinal não é inequívoco (`uses_central_other_segment` no plano, para conferir à mão).
  *
  * "USAVA A CENTRAL" = módulo `central` ligado, sem ter sido a migração que ligou E sem ninguém da conta ter ligado ou
  * desligado depois deste código (`reportsModuleChangedByOrgAt`): senão, numa reexecução, quem ligou à mão depois
@@ -90,7 +95,9 @@ import { isMembershipRevoked } from "./lib/auth";
 import { resolveEntitlements } from "./lib/entitlements";
 import { modulesOf } from "./lib/orgModules";
 import { reportsModuleRefusal, setOrgModulesCore } from "./lib/orgModulesOps";
-import { HOSPITALITY_SEGMENT } from "./lib/orgLabels";
+import { buildAuditDescription } from "./lib/auditDescription";
+import { HOSPITALITY_SEGMENT, SEGMENT_LABELS, type OrgLabels } from "./lib/orgLabels";
+import { SOURCE_UI_LOCALE } from "./lib/uiLocale";
 
 const DEFAULT_PAGE = 25;
 const MAX_PAGE = 100;
@@ -199,6 +206,31 @@ const losesHotelTexts = (org: Org) =>
 /** Candidata ao modelo de hotelaria: usava a Central sem ramo. */
 const isHotelCandidate = (org: Org) => usedCentralBefore(org) && !hasSegment(org);
 
+const HOTEL_WORDS = SEGMENT_LABELS[HOSPITALITY_SEGMENT][SOURCE_UI_LOCALE];
+/** Palavras de hotelaria nas chaves que a conta não preencheu; `null` = nada a gravar. `contact` já é igual ao padrão geral. */
+function missingHotelLabels(org: Org): OrgLabels | null {
+  const saved = org.settings.labels ?? {};
+  if (saved.deal && saved.member) return null;
+  return { deal: { ...HOTEL_WORDS.deal }, member: { ...HOTEL_WORDS.member }, ...saved };
+}
+
+async function saveHotelLabels(ctx: MutationCtx, org: Org, labels: OrgLabels, now: number): Promise<void> {
+  await ctx.db.patch(org._id, { settings: { ...org.settings, labels }, updatedAt: now });
+  const changes = { before: { labels: org.settings.labels ?? {} }, after: { labels } };
+  await ctx.db.insert("auditLogs", {
+    organizationId: org._id,
+    entityType: "organization",
+    entityId: org._id,
+    action: "update",
+    actorType: "system",
+    changes,
+    metadata: { op: "opsReportsMigration" },
+    description: buildAuditDescription({ action: "update", entityType: "organization", changes }),
+    severity: "low",
+    createdAt: now,
+  });
+}
+
 type Step = "internalEnableReportsModule" | "internalApplyReportsDefaults" | "internalMarkCentralUsers"
   | "internalDisableReportsModuleFromMigration";
 
@@ -270,6 +302,7 @@ export const internalPlanReportsMigration = internalMutation({
       ) {
         add("needs_hotel_template", org._id);
       }
+      if (isHotelCandidate(org) && org.reportsDefaultsAppliedAt === undefined && missingHotelLabels(org)) add("needs_hotel_labels", org._id);
     }
     return { ...result(), isDone: page.isDone, nextCursor: page.nextCursor };
   },
@@ -314,7 +347,7 @@ export const internalDisableReportsModuleFromMigration = internalMutation({
     }),
 });
 
-/** Grava só o que a leitura não resolve: o modelo de hotelaria de quem usava a Central sem ramo (cabeçalho). */
+/** Grava só o que a leitura não resolve: o modelo e as palavras de hotelaria de quem usava a Central sem ramo (cabeçalho). */
 export const internalApplyReportsDefaults = internalMutation({
   args: OP_ARGS,
   returns: opReturns,
@@ -325,8 +358,12 @@ export const internalApplyReportsDefaults = internalMutation({
       if (org.reportsDefaultsAppliedAt !== undefined) return add("already_applied", org._id);
       if (!isHotelCandidate(org)) return add("resolved_on_read", org._id);
       const saved = await hasReportsOverviewDefault(ctx, org._id);
-      add(saved ? "resolved_on_read" : "hotel_template", org._id);
+      const labels = missingHotelLabels(org);
+      if (!saved) add("hotel_template", org._id);
+      if (labels) add("hotel_labels", org._id);
+      if (saved && !labels) add("resolved_on_read", org._id);
       if (dryRun) return;
+      if (labels) await saveHotelLabels(ctx, org, labels, now);
       if (!saved) {
         await insertReportsOverviewDefault(ctx, {
           organizationId: org._id,

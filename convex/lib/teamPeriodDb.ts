@@ -23,6 +23,8 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { batchGet } from "./batchGet";
+import { assignmentLedgerEnabled } from "./leadAssign";
+import { memberRollupEnabled } from "./memberMetrics";
 import { localDayHour } from "./metricsRead";
 import {
   PERIOD_SPECIAL_KEYS,
@@ -236,7 +238,8 @@ const LIVE_VIAS: Record<Exclude<Doc<"leadAssignments">["via"], "backfill">, true
 };
 
 /**
- * Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta ainda não gravou nada. A primeira linha ao vivo sai
+ * Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta não gravou nada ou a env dela está desligada para a
+ * conta (como `readMeasuredSince`; a fonte desligada nem é lida). A primeira linha ao vivo sai
  * de uma leitura por `via`: antes dela pode haver milhares de linhas do backfill. Ao todo, 15 faixas de no máximo 1 doc.
  */
 export async function loadMeasuredSince(
@@ -245,17 +248,22 @@ export async function loadMeasuredSince(
   timeZone: string,
 ): Promise<{ assignments: string | null; metrics: string | null; assignmentsLive?: string | null }> {
   const vias = Object.keys(LIVE_VIAS) as (keyof typeof LIVE_VIAS)[];
+  const ledger = assignmentLedgerEnabled(organizationId);
   const [assignment, metric, live] = await Promise.all([
-    ctx.db
-      .query("leadAssignments")
-      .withIndex("by_organization_and_assigned_at", (q) => q.eq("organizationId", organizationId))
-      .first(),
-    ctx.db
-      .query("metricsMemberDaily")
-      .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", organizationId))
-      .first(),
+    ledger
+      ? ctx.db
+          .query("leadAssignments")
+          .withIndex("by_organization_and_assigned_at", (q) => q.eq("organizationId", organizationId))
+          .first()
+      : null,
+    memberRollupEnabled(organizationId)
+      ? ctx.db
+          .query("metricsMemberDaily")
+          .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", organizationId))
+          .first()
+      : null,
     Promise.all(
-      vias.map((via) =>
+      (ledger ? vias : []).map((via) =>
         ctx.db
           .query("leadAssignments")
           .withIndex("by_organization_and_via_and_assigned_at", (q) => q.eq("organizationId", organizationId).eq("via", via))

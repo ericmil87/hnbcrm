@@ -14,6 +14,7 @@ import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { LOST_REASON_KEYS } from "./lib/lostReasons";
 import {
   planStageMove,
   leadCreationStagePatch,
@@ -224,6 +225,8 @@ describe("núcleo puro", () => {
     expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", reason: "caro" }), stages)).toBeNull();
     expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Novo" }), stages)).toBeNull();
     expect(moveThisLeadProposalError("{lixo", stages)).toBeNull();
+    expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", lossReasonKey: "price" }), stages)).toBeNull();
+    expect(moveThisLeadProposalError(JSON.stringify({ stageName: "Perdido", reason: "caro", lossReasonKey: "caro" }), stages)).toMatch(/no_response/);
   });
 
   test("backfillPatchForLead", () => {
@@ -516,6 +519,18 @@ describe("atendente IA", () => {
     expect(lost[0].payload).toMatchObject({ actorType: "ai", reason: "comprou com outro" });
   });
 
+  test("moveThisLead grava a chave do motivo; sozinha basta; desconhecida é recusada com a lista; em ganho é ignorada", async () => {
+    const s = await seed();
+    const bad = (await attendantTool(s, s.a, "moveThisLead", { stageName: "Perdido", reason: "caro", lossReasonKey: "caro" })) as { error?: string };
+    expect(bad.error).toMatch(/price, no_response/);
+    expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
+    await attendantTool(s, s.a, "moveThisLead", { stageName: "Ganho", lossReasonKey: "price" });
+    expect((await moveTrail(s.a.leadId)).lead.lossReasonKey).toBeUndefined();
+    expect(await attendantTool(s, s.a, "moveThisLead", { stageName: "Perdido", lossReasonKey: "price" })).toMatchObject({ status: "movido" });
+    expect((await moveTrail(s.a.leadId)).lead).toMatchObject({ closedType: "lost", lossReasonKey: "price" });
+    expect((await eventsOf("lead.lost", s.a.leadId))[0].payload).toMatchObject({ lossReasonKey: "price" });
+  });
+
   test("moveThisLead para ganho dispensa reason e emite lead.won", async () => {
     const s = await seed();
     await attendantTool(s, s.a, "moveThisLead", { stageName: "Ganho" });
@@ -551,12 +566,34 @@ describe("copiloto (moveLead)", () => {
     expect(((await run({ leadId: s.a.leadId, stageName: "Perdido" })) as { error?: string }).error).toMatch(/reason/);
     expect((await moveTrail(s.a.leadId)).lead.stageId).toBe(s.openStageId);
 
-    await run({ leadId: s.a.leadId, stageName: "Perdido", reason: "sumiu" });
+    const bad = (await run({ leadId: s.a.leadId, stageName: "Perdido", lossReasonKey: "sumiu" })) as { error?: string };
+    expect(bad.error).toMatch(/no_response/);
+    await run({ leadId: s.a.leadId, stageName: "Perdido", reason: "sumiu", lossReasonKey: "no_response" });
     const { lead, audits } = await moveTrail(s.a.leadId);
-    expect(lead).toMatchObject({ closedType: "lost", closedReason: "sumiu", closedAt: NOW });
+    expect(lead).toMatchObject({ closedType: "lost", closedReason: "sumiu", lossReasonKey: "no_response", closedAt: NOW });
     expect(audits[0].actorType).toBe("human");
     expect(audits[0].metadata?.via).toBe("copilot");
     expect(await eventsOf("lead.lost", s.a.leadId)).toHaveLength(1);
+  });
+});
+
+describe("fechamento em lote e catálogo do MCP", () => {
+  test("bulkMoveLeads grava motivo e chave em cada lead; chave desconhecida recusa o lote", async () => {
+    const s = await seed();
+    const bulk = (lossReasonKey: string) =>
+      asHuman(s).mutation(api.leads.bulkMoveLeads, {
+        organizationId: s.organizationId, leadIds: [s.a.leadId], stageId: s.lostStageId, closedReason: " achou caro ", lossReasonKey,
+      });
+    await expect(bulk("caro")).rejects.toThrow(/Motivo de perda desconhecido/);
+    expect(await bulk("price")).toEqual({ moved: 1 });
+    expect((await moveTrail(s.a.leadId)).lead).toMatchObject({ closedType: "lost", closedReason: "achou caro", lossReasonKey: "price" });
+  });
+
+  test("a lista de chaves de crm_move_lead é a do catálogo", () => {
+    const [source] = Object.values(import.meta.glob("../mcp-server/src/tools/leads.ts", { query: "?raw", import: "default", eager: true })) as string[];
+    const list = source.match(/lossReasonKey: z\s*\.enum\((\[[^\]]*\])\)/)?.[1];
+    expect(JSON.parse(list!)).toEqual([...LOST_REASON_KEYS]);
+    expect(source).toContain(`One of: ${LOST_REASON_KEYS.join(", ")}`);
   });
 });
 

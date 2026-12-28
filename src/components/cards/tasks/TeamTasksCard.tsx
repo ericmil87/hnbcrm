@@ -8,7 +8,7 @@ import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { Button } from "@/components/ui/Button";
-import { formatLocale } from "@/i18n/formatLocale";
+import { formatDecimal } from "@/lib/format";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { tasksListPath } from "@/lib/taskReportView";
 import type { SmartFilter } from "@/lib/tasksFilters";
@@ -147,7 +147,6 @@ export function TeamTasksView({ status, data, labels, onRetry }: TeamTasksViewPr
 }
 
 /** A mediana de um número par de pessoas pode cair no meio ("2,5"). */
-const formatDecimal = (n: number): string => new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: 1 }).format(n);
 
 function cutText(cut: TeamTasks["truncated"]): string | undefined {
   const parts = [

@@ -8,7 +8,7 @@ import { ROUTES } from "@/appRoutes";
 import { downloadCsv } from "@/lib/csv";
 import { MemberListPage } from "./MemberListPage";
 import { MemberSheetPage } from "./MemberSheetPage";
-import { leadItem, memberPeriodResult, memberSnapshot, MEASURED, NOW, periodLeadItem, periodPerson, person, STAGES, teamPeriodResult, teamSnapshot } from "@/test/teamFixture";
+import { leadItem, memberFields, memberPeriodResult, memberSnapshot, MEASURED, NOW, periodLeadItem, periodPerson, person, STAGES, teamPeriodResult, teamSnapshot } from "@/test/teamFixture";
 import { TeamNowPage } from "./TeamNowPage";
 
 vi.mock("@/lib/csv", async (original) => ({ ...(await original<object>()), downloadCsv: vi.fn() }));
@@ -52,6 +52,7 @@ const base: Record<string, Handler> = {
   "team:getTeamSnapshot": () => teamSnapshot([bia, person("Ana Lima")]),
   "team:getMemberSnapshot": () => memberSnapshot(bia),
   "team:getMemberPeriod": () => memberPeriodResult(periodPerson("Bia Souza", { received: 24 })),
+  "team:getMemberFields": () => memberFields({ imovel: { "opt:Casa": 8, empty: 4 } }, {}, { imovel: "Tipo de imóvel" }),
   "team:getMyComparison": () => ({ enough: false, median: null, truncated: false }),
   "team:getTeamPeriod": () => teamPeriodResult([periodPerson("Bia Souza", { received: 24 })]),
   "team:getPeriodLeads": ({ cursor }) => {
@@ -86,6 +87,7 @@ function open(route: string, state?: unknown) {
       {
         element: <Outlet context={{ organizationId: "org" }} />,
         children: [
+          { path: "/app/equipe", element: <p>Tela Equipe</p> },
           { path: "/app/equipe/agora", element: <TeamNowPage /> },
           { path: "/app/equipe/:memberId", element: <MemberSheetPage /> },
           { path: "/app/equipe/:memberKey/lista", element: <MemberListPage /> },
@@ -159,7 +161,7 @@ describe("ficha", () => {
     vi.setSystemTime(LATE + 1000);
     server.handlers["team:getMemberSnapshot"] = () => memberSnapshot(bia, { now: LATE });
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(lastFile().name).toBe("imobiliaria-aurora-bia-souza-2027-01-15.csv");
@@ -170,7 +172,7 @@ describe("ficha", () => {
     let fail!: (error: Error) => void;
     server.handlers["team:getMemberPeriod"] = () => new Promise((_, reject) => (fail = reject));
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(fail).toBeDefined());
     expect(button).toBeDisabled();
     await act(async () => fail(new Error("Server Error")));
@@ -183,7 +185,7 @@ describe("ficha", () => {
     const busy = person("Bia Souza", { open: 12, waitsMin: Array.from({ length: 12 }, (_, i) => i + 1) });
     server.handlers["team:getMemberSnapshot"] = () => memberSnapshot(busy);
     open(SHEET);
-    const button = await screen.findByRole("button", { name: "Baixar (CSV)" });
+    const button = await screen.findByRole("button", { name: "Baixar planilha" });
     await waitFor(() => expect(button).toBeEnabled());
     fireEvent.click(button);
     expect(lastFile().lines).toContain('"Dos clientes esperando, o arquivo leva 5 de 12."');
@@ -242,6 +244,43 @@ describe("ficha", () => {
     expect(screen.getByText("Você só pode ver a sua própria ficha.")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Bia");
     expect(document.title).not.toContain("Bia");
+  });
+});
+
+describe("pelos seus campos", () => {
+  it("o número abre a lista com o mesmo campo, opção e instante, e o título diz qual é", async () => {
+    const lead = base["team:getMemberLeads"];
+    server.handlers["team:getMemberLeads"] = (args) => ({ ...(lead(args) as object), total: 8, fieldName: "Tipo de imóvel" });
+    const router = open(`${SHEET}?em=${NOW}`);
+    fireEvent.click(await screen.findByRole("link", { name: /^Casa/ }));
+    expect(await screen.findByRole("heading", { name: "Tipo de imóvel: Casa, com Bia Souza · 8" })).toBeInTheDocument();
+    expect(server.calls.filter((c) => c.name === "team:getMemberLeads").at(-1)!.args).toMatchObject({
+      memberKey: bia.key, bucket: "field", fieldKey: "imovel", fieldGroup: "opt:Casa", now: NOW,
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Qual lista ver" }), { target: { value: "stalled" } });
+    await waitFor(() => expect(router.state.location.search).toBe(`?balde=stalled&em=${NOW}`));
+  });
+
+  it("endereço sem o campo cai em Em atendimento", async () => {
+    open(`${SHEET}/lista?balde=field&em=${NOW}`);
+    expect(await screen.findByRole("heading", { name: "Em atendimento com Bia Souza · 12" })).toBeInTheDocument();
+  });
+
+  it("a planilha da ficha leva os campos; se a leitura falhar, diz o que faltou", async () => {
+    open(SHEET);
+    let button = await screen.findByRole("button", { name: "Baixar planilha" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(lastFile().lines).toEqual(expect.arrayContaining(["Tipo de imóvel;Em atendimento", "Casa;8", "Não preenchido;4"]));
+    cleanup();
+    server.handlers["team:getMemberFields"] = () => {
+      throw new Error("Server Error");
+    };
+    open(SHEET);
+    button = await screen.findByRole("button", { name: "Baixar planilha" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(lastFile().lines).toContain("Faltam os números pelos campos da conta: não foi possível carregar.");
   });
 });
 
@@ -343,6 +382,13 @@ describe("o que a lista não mede", () => {
   });
 });
 
+it("os números da equipe têm título próprio e voltam à tela Equipe", async () => {
+  const router = open("/app/equipe/agora");
+  expect(await screen.findByRole("heading", { level: 1, name: "Números da equipe" })).toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Voltar" }));
+  expect(router.state.location.pathname).toBe("/app/equipe");
+});
+
 describe("não medido com itens na resposta", () => {
   const items = [leadItem(1), leadItem(2)];
   const page = { access: "team", items, total: 9, nextCursor: "2", truncated: false, waitingMeasured: true };
@@ -353,7 +399,7 @@ describe("não medido com itens na resposta", () => {
     server.handlers["team:getMemberLeads"] = () => ({ ...page, ...flag });
     open(`${SHEET}/lista?balde=${bucket}&em=${NOW}`);
     expect(await screen.findByText(title)).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Baixar (CSV)" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Baixar planilha" })).not.toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Carregar mais" })).not.toBeInTheDocument();
     expect(screen.queryByText(/Mostrando/)).not.toBeInTheDocument();
     expect(document.body.textContent).not.toMatch(/Cliente 1|· 9/);
@@ -372,7 +418,7 @@ describe("período medido em parte", () => {
     answer({ assignments: "2026-12-10" });
     open(url("received"));
     expect(await screen.findByText("Medido desde 10/12/2026")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines.slice(-4)).toEqual([
       "Medido desde 10/12/2026",
       "Há mais itens do que dá para mostrar: esta lista tem só uma parte.",
@@ -395,7 +441,7 @@ describe("período medido em parte", () => {
     const task = { taskId: "t1", title: "Ligar", dueDate: NOW - 60_000, assignedTo: null, assigneeName: null, leadId: null, leadTitle: null, contactId: null, contactName: null };
     server.handlers["team:getMemberTasks"] = () => ({ access: "team", items: [task], total: 50, nextCursor: null, truncated: true });
     open(`${SHEET}/lista?balde=tasks&em=${NOW}`);
-    fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines.at(-1)).toBe("Há mais itens do que dá para mostrar: esta lista tem só uma parte.");
   });
 });
@@ -404,7 +450,7 @@ describe("lista: nomes, arquivo e recusas", () => {
   it("o nome da etapa aparece na linha e no arquivo", async () => {
     open(LIST);
     expect(await screen.findByText("Apartamento 1 · Novo contato")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines[0]).toBe("Contato;Título;Etapa;Valor;Moeda;Responsável;Desde");
     expect(lastFile().lines[1]).toMatch(/^Cliente 1;Apartamento 1;Novo contato;/);
   });
@@ -412,7 +458,7 @@ describe("lista: nomes, arquivo e recusas", () => {
   it("para o atendente o arquivo não tem a coluna de responsável", async () => {
     server.handlers["reports:getAccess"] = () => ({ ...access, access: "self", canSeeTeam: false, memberId: bia.key });
     open(LIST);
-    fireEvent.click(await screen.findByRole("button", { name: "Baixar (CSV)" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar planilha" }));
     expect(lastFile().lines[0]).toBe("Contato;Título;Etapa;Valor;Moeda;Desde");
   });
 

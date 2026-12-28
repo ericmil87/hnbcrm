@@ -12,13 +12,12 @@ import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
 import { BarList, CHART_COLORS, StackedBar, TimeBandHistogram } from "@/components/ui/charts";
-import { formatLocale } from "@/i18n/formatLocale";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount, formatDuration } from "@/lib/format";
+import { formatCount, formatDuration, formatWeekday } from "@/lib/format";
 import { heatLevel, offHoursCount, peakCell, weekHours, WEEK_ORDER } from "@/lib/reportHours";
 import { measurementOf } from "@/lib/reportCompare";
 import { countOfText, percentText, ratioText } from "@/lib/reportNumbers";
-import { daysOfRange, previousRange, type DayRange } from "@/lib/reportPeriod";
+import { daysOfRange, previousRange, type DayRange, shiftDay } from "@/lib/reportPeriod";
 import { cn } from "@/lib/utils";
 import { useReportsPage } from "../reportsContext";
 import {
@@ -306,8 +305,7 @@ function useInboundHours(card: CardProps) {
 }
 
 /** Nome do dia da semana (0 = domingo). 4/1/2026 foi um domingo. */
-const weekdayName = (weekday: number, style: "short" | "long") =>
-  new Date(Date.UTC(2026, 0, 4 + weekday, 12)).toLocaleDateString(formatLocale(), { weekday: style, timeZone: "UTC" });
+const weekdayName = (weekday: number, style: "short" | "long") => formatWeekday(shiftDay("2026-01-04", weekday), style);
 
 const HEAT_CLASS = ["bg-surface-sunken", "bg-brand-500/20", "bg-brand-500/45", "bg-brand-500/70", "bg-brand-500"] as const;
 

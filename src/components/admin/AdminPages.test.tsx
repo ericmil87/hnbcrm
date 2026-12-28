@@ -226,7 +226,7 @@ describe("AdminOrganizationsView", () => {
     expect(within(table).getByText("Profissional")).toBeInTheDocument();
     expect(within(table).getByText("Ativada")).toBeInTheDocument();
     expect(within(table).getByText("01/11/26")).toBeInTheDocument(); // compact date
-    expect(within(table).getByText("há 1h")).toBeInTheDocument();
+    expect(within(table).getByText("há 1 h")).toBeInTheDocument();
     expect(within(table).getByRole("link", { name: "Acme" })).toHaveAttribute("href", "/admin/empresas/o1");
   });
 

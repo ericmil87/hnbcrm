@@ -9,7 +9,7 @@ import { isValidCardConfig, MAX_STACKED_PARTS, type CardConfig } from "../../../
 import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
-import { BarList, CHART_COLORS, StackedBar, StatNumber, TimeBandHistogram, TimeSeriesChart, type ChartTone } from "@/components/ui/charts";
+import { BarList, ChartTable, CHART_COLORS, StackedBar, StatNumber, TimeBandHistogram, TimeSeriesChart, type ChartTone } from "@/components/ui/charts";
 import type { CsvCell } from "@/lib/csv";
 import { formatCount, formatFullDate, formatMoney, formatMoneyShort } from "@/lib/format";
 import { beforeText, measurementOf, sameCurrency, type ComparePoint } from "@/lib/reportCompare";
@@ -225,19 +225,25 @@ export function CustomCardBody({ data, previous, point, config, labels, currency
     case "columns":
     case "line":
       return (
-        <TimeSeriesChart
-          maxBarWidth={64}
-          keepLabelsInside
-          kind={view === "line" ? "line" : "column"}
-          data={groups.map((g) => ({ date: g.key, value: amount(g) }))}
-          series={[{ key: "value", label: view === "line" ? "" : valueHeader, color: CHART_COLORS.primary }]}
-          formatValue={isMoney ? (n) => formatMoney(n, main) : formatCount}
-          valueText={(i) => valueText(groups[i])}
-          formatAxis={format}
-          integerTicks={!isMoney}
-          showSinglePoint
-          ariaLabel={name}
-        />
+        <ChartTable
+          caption={name}
+          header={[splitHeader, valueHeader]}
+          rows={groups.map((g) => [formatFullDate(g.key), valueText(g) ?? (isMoney ? formatMoney(amount(g), main) : formatCount(amount(g)))])}
+        >
+          <TimeSeriesChart
+            maxBarWidth={64}
+            keepLabelsInside
+            kind={view === "line" ? "line" : "column"}
+            data={groups.map((g) => ({ date: g.key, value: amount(g) }))}
+            series={[{ key: "value", label: view === "line" ? "" : valueHeader, color: CHART_COLORS.primary }]}
+            formatValue={isMoney ? (n) => formatMoney(n, main) : formatCount}
+            valueText={(i) => valueText(groups[i])}
+            formatAxis={format}
+            integerTicks={!isMoney}
+            showSinglePoint
+            ariaLabel={name}
+          />
+        </ChartTable>
       );
     case "stacked": {
       const parts = groups.filter((g) => g.count > 0);
