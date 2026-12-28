@@ -10,12 +10,14 @@ import {
   splitMessagePreview,
 } from "@/lib/copilotPreview";
 
-type LineKind = "label" | "remove" | "add" | "plain";
+type LineKind = "label" | "remove" | "add" | "context" | "plain";
 
 function classify(line: string): LineKind {
   if (/^(Antes|Depois):/.test(line)) return "label";
   if (line.startsWith("- ")) return "remove";
   if (line.startsWith("+ ")) return "add";
+  // Unchanged lines around a change (indented) and the count of the ones left out.
+  if (line.startsWith("  ") || /^\(\d+ linhas? igua(l|is)\)$/.test(line)) return "context";
   return "plain";
 }
 
@@ -23,6 +25,7 @@ const KIND_CLASS: Record<LineKind, string> = {
   label: "font-semibold text-text-primary",
   remove: "text-semantic-error",
   add: "text-semantic-success",
+  context: "text-text-muted",
   plain: "text-text-secondary",
 };
 
@@ -94,6 +97,8 @@ function Collapsible({ text, children }: { text: string; children: React.ReactNo
   const [expanded, setExpanded] = useState(false);
   const [measured, setMeasured] = useState<number | null>(null);
   const regionRef = useRef<HTMLDivElement>(null);
+  const toggleRef = useRef<HTMLButtonElement>(null);
+  const justCollapsed = useRef(false);
   const regionId = useId();
   const estimated = estimateVisualLines(text);
   const long = estimated > COLLAPSED_LINES;
@@ -112,6 +117,17 @@ function Collapsible({ text, children }: { text: string; children: React.ReactNo
     return () => observer.disconnect();
   }, [long, expanded, text]);
 
+  // After "Ver menos": back to the start of the text, with the card still on screen.
+  useLayoutEffect(() => {
+    const el = regionRef.current;
+    if (expanded || !justCollapsed.current || !el) return;
+    justCollapsed.current = false;
+    el.scrollTop = 0;
+    el.closest("[data-copilot-card]")?.scrollIntoView?.({ block: "nearest" });
+    // A card taller than the panel may still leave the button out.
+    toggleRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [expanded]);
+
   if (!long) return <>{children}</>;
 
   const hidden = measured ?? estimated - COLLAPSED_LINES;
@@ -122,6 +138,8 @@ function Collapsible({ text, children }: { text: string; children: React.ReactNo
       <div
         ref={regionRef}
         id={regionId}
+        role={collapsible ? "region" : undefined}
+        aria-label={collapsible ? t`Texto da confirmação` : undefined}
         // Expanded text scrolls inside, so the card buttons stay within reach.
         tabIndex={expanded ? 0 : undefined}
         className={cn(
@@ -134,12 +152,16 @@ function Collapsible({ text, children }: { text: string; children: React.ReactNo
       </div>
       {collapsible && (
         <Button
+          ref={toggleRef}
           variant="ghost"
           size="sm"
           className="mt-1 w-full min-h-11 whitespace-normal"
           aria-expanded={expanded}
           aria-controls={regionId}
-          onClick={() => setExpanded((v) => !v)}
+          onClick={() => {
+            justCollapsed.current = expanded;
+            setExpanded(!expanded);
+          }}
         >
           {expanded ? (
             <ChevronUp size={16} aria-hidden="true" />
