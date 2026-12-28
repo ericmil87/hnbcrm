@@ -213,3 +213,25 @@ describe("InternalBlock", () => {
     expect(onDragStart).toHaveBeenCalledWith(expect.anything(), 30);
   });
 });
+
+describe("sinal pago no bloco", () => {
+  const paid = { depositPaid: { cents: 6000, at: 1 } };
+  const mark = () => document.querySelector("[data-paid]");
+  it("aparece nos blocos largo, de uma linha e médio (três salas no celular); o rótulo diz por extenso", () => {
+    mount(paid, 60);
+    expect(mark()?.textContent?.replace(/\s/g, " ")).toBe("R$ 60");
+    expect(screen.getByRole("button").getAttribute("aria-label")?.replace(/\s/g, " ")).toContain("sinal pago: R$ 60,00");
+  });
+  it("médio de 1 h e largo de uma linha", () => {
+    mount(paid, 60, { widthPx: 105 });
+    expect(mark()).not.toBeNull();
+  });
+  it("uma linha", () => {
+    mount(paid, 28);
+    expect(mark()).not.toBeNull();
+  });
+  it("sem sinal nada muda", () => {
+    mount({}, 60);
+    expect(mark()).toBeNull();
+  });
+});

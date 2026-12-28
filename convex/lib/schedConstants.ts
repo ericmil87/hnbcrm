@@ -76,6 +76,10 @@ export const UNDO_BOOKING_REASON = "Desfeito ao marcar";
 /** Prazo do sinal (`schedSettings.deposit.holdMin`), em minutos. */
 /** Sugestão da tela ao ligar o prazo do sinal. */
 export const SUGGESTED_DEPOSIT_HOLD_MIN = 30;
+/** Sinal pago registrado pela equipe, em centavos (até R$ 100.000,00). */
+export const DEPOSIT_PAID_CENTS_MAX = 10_000_000;
+/** Quantas pessoas a org pode escolher para receber os pedidos para aprovar. */
+export const APPROVAL_NOTIFY_MAX = 25;
 export const DEPOSIT_HOLD_MIN_LIMITS = { min: 5, max: 720 } as const;
 /** Comprovante enviado até isto ANTES do pedido também vale. */
 export const DEPOSIT_RECEIPT_LOOKBACK_MS = 15 * 60_000;

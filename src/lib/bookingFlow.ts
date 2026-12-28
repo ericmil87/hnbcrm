@@ -283,10 +283,12 @@ export interface BookingWho {
   contactId?: string;
   leadId?: string;
   conversationId?: string;
+  /** Horário marcado só pelo nome ("Marcar de novo"): vale quando não há contato, lead nem conversa. */
+  guestName?: string;
 }
 
 export function hasWho(who: BookingWho): boolean {
-  return Boolean(who.contactId || who.leadId || who.conversationId);
+  return Boolean(who.contactId || who.leadId || who.conversationId || who.guestName?.trim());
 }
 
 // ---------------------------------------------------------------------------
@@ -423,6 +425,7 @@ export interface BookArgs {
   contactId?: Id<"contacts">;
   leadId?: Id<"leads">;
   conversationId?: Id<"conversations">;
+  guestName?: string;
   resourceIds?: Id<"schedResources">[];
   /** `false` junto de `resourceIds`: o recurso pedido não é trocado por outro. */
   allowResourceFallback?: false;
@@ -469,6 +472,7 @@ export function buildBookArgs(input: {
     ...(who.contactId ? { contactId: who.contactId as Id<"contacts"> } : {}),
     ...(who.leadId ? { leadId: who.leadId as Id<"leads"> } : {}),
     ...(who.conversationId ? { conversationId: who.conversationId as Id<"conversations"> } : {}),
+    ...(!who.contactId && !who.leadId && !who.conversationId && who.guestName?.trim() ? { guestName: who.guestName.trim() } : {}),
     ...(resourceIds ? { resourceIds, allowResourceFallback: false as const } : {}),
     ...(force ? { force } : {}),
     ...(cleanNotes(state.notes) ? { notes: cleanNotes(state.notes) } : {}),

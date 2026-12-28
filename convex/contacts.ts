@@ -22,6 +22,7 @@ import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatar
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
 import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
 import { buildAuditDescription } from "./lib/auditDescription";
@@ -266,14 +267,17 @@ export const getContactWithLeads = query({
     // Arquivados entram na lista com `archivedAt` preenchido — o painel do
     // contato os mostra numa subseção separada.
     // Restrito: só os leads da carteira (conjunto completo do contato, não uma lista cortada).
-    const leads = await filterVisibleLeads(
-      ctx,
-      scope,
-      await ctx.db
-        .query("leads")
-        .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
-        .take(100),
-    );
+    // Sem Inbox e sem Leads (perfil "Só agenda"): a ficha vem sem os leads.
+    const leads = seesNoCustomerWork(me)
+      ? []
+      : await filterVisibleLeads(
+          ctx,
+          scope,
+          await ctx.db
+            .query("leads")
+            .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))
+            .take(100),
+        );
 
     const [stageMap, boardMap, assigneeMap] = await Promise.all([
       batchGet(ctx.db, leads.map(l => l.stageId)),

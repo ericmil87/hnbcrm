@@ -12,6 +12,7 @@ import { ConvexError, v } from "convex/values";
 import { mutation, query } from "./_generated/server";
 import { requirePermission } from "./lib/auth";
 import { assertModule } from "./lib/orgModules";
+import { hasPermission, resolvePermissions, type Permissions, type Role } from "./lib/permissions";
 import {
   applySchedTemplateCore,
   resourceInputFields,
@@ -113,6 +114,36 @@ export const getConfig = query({
       closures: closureRows.slice(0, CLOSURES_CAP).map((c) => redactException(reader, c)),
       closuresCapped: closureRows.length > CLOSURES_CAP,
     };
+  },
+});
+
+/** Quem da equipe acessa a Agenda, com o nível, e quem recebe os pedidos para aprovar. Vazio sem `manage` ou com o módulo desligado. */
+export const listAgendaTeam = query({
+  args: { organizationId: v.id("organizations") },
+  returns: v.array(
+    v.object({
+      _id: v.id("teamMembers"),
+      name: v.string(),
+      level: v.union(v.literal("none"), v.literal("view_own"), v.literal("view_all"), v.literal("edit"), v.literal("manage")),
+      canApprove: v.boolean(),
+      /** Vê a caixa de entrada, as conversas dos clientes (para avisar quem só devia ver a agenda). */
+      seesInbox: v.boolean(),
+    })
+  ),
+  handler: async (ctx, args) => {
+    const reader = await resolveAgendaReader(ctx, args.organizationId, "manage");
+    if (!reader || !(await isSchedulingOn(ctx, args.organizationId))) return [];
+    const members = await ctx.db
+      .query("teamMembers")
+      .withIndex("by_organization_and_type", (q) => q.eq("organizationId", args.organizationId).eq("type", "human"))
+      .take(200);
+    return members
+      .filter((m) => !isMembershipRevoked(m))
+      .map((m) => {
+        const p = resolvePermissions(m.role as Role, m.permissions as Permissions | undefined);
+        return { _id: m._id, name: m.name, level: p.agenda, canApprove: hasPermission(p, "agenda", "edit"), seesInbox: hasPermission(p, "inbox", "view_own") };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   },
 });
 

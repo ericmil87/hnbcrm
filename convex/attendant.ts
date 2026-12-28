@@ -16,6 +16,7 @@
  * conversa com aceitar/editar/descartar. Autopilot só via F4, com métricas.
  */
 import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
@@ -6557,7 +6558,7 @@ export const getConversationAiState = query({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
     const member = await requireAuth(ctx, conversation.organizationId);
-    if (!(await canAccessConversation(ctx, member, conversation))) return null;
+    if (seesNoCustomerWork(member) || !(await canAccessConversation(ctx, member, conversation))) return null;
     return await conversationAiStateCore(ctx, conversation);
   },
 });

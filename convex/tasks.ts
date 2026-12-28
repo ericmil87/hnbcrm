@@ -50,7 +50,7 @@ import { decodeSyncCursor, pageUpdatedSince } from "./lib/syncUpdated";
 import { restActorScope } from "./lib/memberScopeRest";
 import { assertCanEditRecord, assertCanWriteCategory, isTaskOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
-import type { Permissions } from "./lib/permissions";
+import { seesNoTasks, type Permissions } from "./lib/permissions";
 import { sortMyTasks } from "./lib/dashboardOverview";
 
 // Caminho indexado por responsável primário: cobre TODAS as tasks onde o membro
@@ -604,6 +604,7 @@ export const getTasks = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
+    if (seesNoTasks(userMember)) return [];
     const scope = await loadMemberScope(ctx, userMember);
 
     const limit = args.limit ?? 200;
@@ -782,6 +783,7 @@ export const getUpcomingTasks = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
+    if (seesNoTasks(userMember)) return [];
     const scope = await loadMemberScope(ctx, userMember);
     const limit = clampLimit(args.limit, UPCOMING_TASKS_DEFAULT_LIMIT, UPCOMING_TASKS_MAX_LIMIT);
     const now = Number.isFinite(args.now) ? args.now : 0;
@@ -861,6 +863,7 @@ export const getTask = query({
     if (!(await isActiveMemberOf(ctx, task.organizationId))) return null;
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    if (seesNoTasks(userMember)) return null;
     const scope = await loadMemberScope(ctx, userMember);
     if (!(await canSeeTaskDoc(ctx, scope, task))) return null;
 
@@ -929,6 +932,7 @@ export const getSubtasks = query({
     if (!task) return { subtasks: [], total: 0, completed: 0 };
 
     const userMember = await requireAuth(ctx, task.organizationId);
+    if (seesNoTasks(userMember)) return { subtasks: [], total: 0, completed: 0 };
     const scope = await loadMemberScope(ctx, userMember);
     // Carteira: tarefa-pai invisível = mesma resposta de tarefa inexistente.
     if (!(await canSeeTaskDoc(ctx, scope, task))) return { subtasks: [], total: 0, completed: 0 };
@@ -961,6 +965,7 @@ export const getMyTasks = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
+    if (seesNoTasks(userMember)) return [];
 
     const orgActive = await scanActiveOrgTasks(ctx, args.organizationId);
     const allTasks = await collectMyActiveTasks(
@@ -995,6 +1000,7 @@ export const getTasksByLead = query({
     if (!lead) return [];
 
     const userMember = await requireAuth(ctx, lead.organizationId);
+    if (seesNoTasks(userMember)) return [];
     // Carteira: lead fora da carteira = vazio; na carteira, todas as tarefas do lead são visíveis.
     if (!(await canSeeLeadId(ctx, await loadMemberScope(ctx, userMember), args.leadId))) return [];
 
@@ -1022,6 +1028,7 @@ export const getTasksByContact = query({
     if (!contact) return [];
 
     const userMember = await requireAuth(ctx, contact.organizationId);
+    if (seesNoTasks(userMember)) return [];
     const scope = await loadMemberScope(ctx, userMember);
     if (!(await canSeeContactId(ctx, scope, args.contactId))) return [];
 
@@ -1108,6 +1115,7 @@ export const searchTasks = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const userMember = await requireAuth(ctx, args.organizationId);
+    if (seesNoTasks(userMember)) return [];
     const scope = await loadMemberScope(ctx, userMember);
     const limit = args.limit ?? 50;
 

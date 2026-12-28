@@ -254,3 +254,21 @@ describe("ResourceDayGrid: cartão ao passar o mouse não marca horário", () =>
     expect(h.onSlotClick).not.toHaveBeenCalled();
   });
 });
+
+describe("ResourceDayGrid: colunas lado a lado no celular", () => {
+  const keys = () => build().columns.filter((c) => c.kind === "resource").map((c) => c.key);
+  it("cabeçalho só com o nome e o menu (marcar aqui fica no menu)", () => {
+    setup(build(), { visibleKeys: keys() });
+    expect(keys().length).toBeGreaterThan(1);
+    expect(screen.queryByRole("button", { name: /Marcar horário em/ })).toBeNull();
+    expect(screen.queryAllByRole("img", { name: /vagas/ })).toHaveLength(0);
+    fireEvent.click(screen.getAllByRole("button", { name: /Opções/ })[0]);
+    expect(screen.getByRole("menuitem", { name: /Marcar/ })).toBeInTheDocument();
+  });
+  it("dia passado na marcação rápida: o vazio marca, a coluna não oferece o fluxo completo", () => {
+    const h = setup(build(), { slotOnly: true });
+    fireEvent.click(screen.getByRole("group", { name: "Sala1" }), { clientY: 120 });
+    expect(h.onSlotClick).toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /Marcar horário em/ })).toBeNull();
+  });
+});
