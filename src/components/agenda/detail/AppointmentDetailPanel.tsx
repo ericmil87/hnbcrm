@@ -30,6 +30,7 @@ import { clientLabel, isProposalFailure, parseSchedRulesError, type ViolationVie
 import { AppointmentDetailView } from "./AppointmentDetailView";
 import { ReminderHistory } from "./ReminderHistory";
 import { CustomerNoticeHistory,CustomerNoticeLine, type CustomerNoticePlanView } from "./CustomerNoticeLine";
+import { approveWarning } from "@/lib/agendaDeposit";
 import { undoToastOptions } from "@/lib/agendaUndoToast";
 import { noticeBlocksConfirm, notifyArgs, undoNoticeEvents } from "@/lib/customerNoticeUi";
 import { useNoticeGate, useNoticePlan, useUndoNoticeGate, type NotifyArg } from "./useCustomerNotice";
@@ -217,6 +218,7 @@ function DetailBody({
         description: appointmentSummary(appt, tz),
         confirmLabel: action === "approve" ? t.approve.confirm : t.decline.confirm,
         danger: action === "decline",
+        warning: action === "approve" ? approveWarning(appt.status, data.depositInfo) : undefined,
         perform: (extra) => run(action, extra),
       });
     } else void run(action);
@@ -236,6 +238,7 @@ function DetailBody({
         contactPhone={data.contactPhone}
         partyNeedsResolve={data.partyNeedsResolve}
         party={data.party}
+        deposit={data.depositInfo}
         onOpenSibling={onOpenAppointment as ((id: string) => void) | undefined}
         rescheduleLinks={[
           rescheduleLinkOf("from", fromId, linkedFrom?.appointment, tz, onOpenAppointment as ((id: string) => void) | undefined),

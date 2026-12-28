@@ -57,8 +57,9 @@
  * (carimbo `schedJobState.lastAiCapNoticeDate`).
  */
 import { ConvexError, v as values, type Value } from "convex/values";
+import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
-import type { MutationCtx } from "../_generated/server";
+import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { isOffBusiness } from "./contactRelation";
 import { sanitizeFollowUpNote } from "./followUpNote";
 import { MODULE_LABELS, modulesOf } from "./orgModules";
@@ -234,6 +235,8 @@ export type BookArgs = {
    * Só vale para ator `ai` (nas outras classes é ignorado).
    */
   humanApproved?: boolean;
+  /** Sinal exigido (só origem `ai`): nasce aguardando a equipe e, sem comprovante até `now + holdMs`, a vaga é solta (`schedulingDeposit`). */
+  deposit?: { newPeople: number; holdMs: number; remindMs?: number; receipt?: { at: number; messageId: Id<"messages"> } };
   now?: number;
 };
 
@@ -1075,21 +1078,27 @@ function validateBookInputs(args: BookArgs, now: number): void {
   if (args.conflictToQueue && !(args.actor.type === "system" && args.actor.via === "human_message")) {
     fail("A fila de conflitos só vale para a criação a partir da mensagem do humano.");
   }
+  if (args.deposit && args.origin !== "ai") fail("O prazo do sinal só vale para pedido feito pela IA.");
   if (args.rescheduleOfId && args.initialStatus === "scheduled") {
     fail("Proposta de remarcação nasce aguardando aprovação.");
   }
 }
 
-/** A IA já teve um atendimento concluído com este contato? (índice por contato, com teto) */
-async function hasCompletedVisit(ctx: MutationCtx, bc: BookingContext): Promise<boolean> {
-  const contactId = bc.contactId;
-  if (!contactId) return false;
+/**
+ * Cliente da casa: a marca do contato (`contacts.houseClient`) OU um atendimento concluído (índice por contato, com teto).
+ * Regra única de "primeira visita" (IA) e de quem não paga sinal. `verifiedOnly`: a palavra do cliente (marca `ai`) não conta; é o que a
+ * trava "primeira visita com aprovação" usa, senão bastaria dizer "já vim aí" para a IA marcar sozinha.
+ */
+export async function isHouseClient(ctx: { db: QueryCtx["db"] }, contact: Pick<Doc<"contacts">, "_id" | "organizationId" | "houseClient"> | null | undefined, opts: { verifiedOnly?: boolean } = {}): Promise<boolean> {
+  if (!contact) return false;
+  if (contact.houseClient && !(opts.verifiedOnly && contact.houseClient.source === "ai")) return true;
+  const contactId = contact._id;
   const rows = await ctx.db
     .query("schedAppointments")
     .withIndex("by_contact_and_start", (q) => q.eq("contactId", contactId))
     .order("desc")
     .take(50);
-  return rows.some((r) => r.organizationId === bc.org._id && r.status === "completed");
+  return rows.some((r) => r.organizationId === contact.organizationId && r.status === "completed");
 }
 
 /**
@@ -1134,14 +1143,14 @@ async function decideInitialStatus(
   now: number
 ): Promise<InitialDecision> {
   const pending: InitialDecision = { status: "pending_approval" };
-  if (args.rescheduleOfId) return pending;
+  if (args.rescheduleOfId || args.deposit) return pending;
   const cls = originClass(origin);
   if (cls === "staff") return { status: args.initialStatus ?? "scheduled" };
   if (cls === "public") return pending;
   const ai = bc.settings.ai;
   if (args.initialStatus !== "scheduled" || ai.book !== "auto" || ai.autoAck === undefined) return pending;
   if (violations.some((v) => v.severity === "warn")) return pending;
-  if (ai.firstVisitNeedsApproval && !(await hasCompletedVisit(ctx, bc))) return pending;
+  if (ai.firstVisitNeedsApproval && !(await isHouseClient(ctx, bc.contact, { verifiedOnly: true }))) return pending;
   // Uma pessoa aprovou o ato (rascunho do modo sugestão): não é "sozinha", não passa pelo teto nem conta nele.
   if (args.humanApproved) return { status: "scheduled" };
   const cap = ai.maxAiBookingsPerOrgPerDay;
@@ -1344,6 +1353,15 @@ function insertAppointmentDoc(att: Attempt, sel: Selection, status: "pending_app
         args.actor.type === "ai" && (att.opts.rescheduledFromId !== undefined || args.rescheduleOfId !== undefined)
           ? { kind: att.opts.rescheduledFromId !== undefined ? ("rescheduled" as const) : ("proposed" as const), conversationId: args.actor.conversationId, at: att.now }
           : undefined,
+      deposit: args.deposit
+        ? compact({
+            newPeople: args.deposit.newPeople,
+            dueAt: att.now + args.deposit.holdMs,
+            remindAt: args.deposit.remindMs !== undefined ? att.now + args.deposit.remindMs : undefined,
+            receiptAt: args.deposit.receipt?.at,
+            receiptMessageId: args.deposit.receipt?.messageId,
+          })
+        : undefined,
       statusChangedAt: att.now,
       createdAt: att.now,
       updatedAt: att.now,
@@ -1593,6 +1611,11 @@ async function finalizeBooking(
     const capNotice = placed.dailyCap !== undefined && (await claimAiCapNoticeDay(ctx, a.organizationId, localDateOf(p.now, bc.tz), p.now));
     await notifyPendingApproval(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize, dailyCap: capNotice ? placed.dailyCap : undefined });
   }
+  // Prazo do sinal: uma tarefa por pedido, no minuto certo; o job horário é a rede se ela se perder.
+  if (a.deposit && a.deposit.receiptAt === undefined && a.status === "pending_approval") {
+    if (a.deposit.remindAt !== undefined) await ctx.scheduler.runAt(a.deposit.remindAt, internal.schedulingDeposit.internalRemind, { appointmentId: a._id });
+    await ctx.scheduler.runAt(a.deposit.dueAt, internal.schedulingDeposit.internalDue, { appointmentId: a._id });
+  }
   if (a.aiAutoBooked === true && !p.reschedule && !p.skipPendingNotice) {
     await notifyAiBooked(ctx, { appointment: a, tz: bc.tz, partySize: p.partySize });
   }
@@ -1838,6 +1861,7 @@ export async function bookPartyCore(
       contactId: undefined,
       leadId: undefined,
       conversationId: undefined,
+      deposit: undefined,
       guestName: c.guestName,
       resourceIds: whole?.members?.[i + 1] ?? c.resourceIds,
       partyKey,
@@ -2793,7 +2817,42 @@ export async function markOutcomePendingCore(
 export const PROPOSAL_EXPIRED_CODE = "proposal_expired";
 
 /** Motivo do vencimento (auditoria `metadata.expiredReason`): o horário passou, ou o prazo `approval.holdHours` esgotou. */
-export type ProposalExpiredReason = "start_passed" | "hold_expired";
+export type ProposalExpiredReason = "start_passed" | "hold_expired" | "no_receipt";
+
+/**
+ * O prazo do sinal deste pedido esgotou sem comprovante? Só enquanto ninguém da equipe decidiu nada: recusar e desfazer devolve o pedido a
+ * `pending_approval` (muda `statusChangedAt`) e daí em diante ele é da equipe, não do prazo.
+ */
+export function isDepositOverdue(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "createdAt" | "statusChangedAt" | "needsAttention">, now: number): boolean {
+  return isDepositOpen(a) && a.deposit!.dueAt <= now;
+}
+
+/** Ainda aceita comprovante: pedido vivo sem nenhum. Mais largo que `isDepositOpen`: vale também depois de recusar e desfazer (a equipe é avisada). */
+export function acceptsDepositReceipt(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "needsAttention">): boolean {
+  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
+}
+
+/** O prazo GERAL (`approval.holdHours`) não solta pedido com comprovante a conferir nem dentro do prazo do sinal (em grupo, o da pessoa principal). */
+async function depositKeepsHold(ctx: MutationCtx, a: Doc<"schedAppointments">, now: number): Promise<boolean> {
+  const rows = a.deposit ? [a] : (await pendingPartySiblings(ctx, a)).filter((x) => x.deposit);
+  return rows.some((x) => x.deposit!.receiptAt !== undefined || (isDepositOpen(x) && x.deposit!.dueAt > now));
+}
+
+/** Pedido vivo que ainda espera o comprovante do sinal. */
+export function isDepositOpen(a: Pick<Doc<"schedAppointments">, "status" | "deposit" | "createdAt" | "statusChangedAt" | "needsAttention">): boolean {
+  return a.status === "pending_approval" && a.deposit !== undefined && a.deposit.receiptAt === undefined && a.statusChangedAt <= a.createdAt && a.needsAttention?.code !== PROPOSAL_EXPIRED_CODE;
+}
+
+/** Carimbos do sinal (lembrete enviado, comprovante recebido): a única escrita deles fora da criação e do vencimento. */
+export async function patchDepositCore(
+  ctx: MutationCtx,
+  a: Doc<"schedAppointments">,
+  fields: Partial<Pick<NonNullable<Doc<"schedAppointments">["deposit"]>, "remindedAt" | "receiptAt" | "receiptMessageId" | "lateReceiptAt" | "lateReceiptMessageId">>,
+  now: number
+): Promise<void> {
+  if (!a.deposit) return;
+  await ctx.db.patch(a._id, { deposit: { ...a.deposit, ...fields }, updatedAt: now });
+}
 
 /**
  * Desde quando o prazo do pedido conta: a criação ou a última mudança de status (o Desfazer da aprovação a devolve a
@@ -2815,19 +2874,23 @@ export function proposalHoldSince(a: Pick<Doc<"schedAppointments">, "createdAt" 
  */
 export async function expireProposalCore(
   ctx: MutationCtx,
-  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number; holdFrom?: number }
+  args: { organizationId: Id<"organizations">; appointmentId: Id<"schedAppointments">; now: number; holdMs?: number; holdFrom?: number; /** Prazo do sinal esgotado (conferido aqui de novo). */ noReceipt?: boolean; /** Interno: cascata do grupo. */ viaParty?: boolean }
 ): Promise<boolean> {
   const a = await ctx.db.get(args.appointmentId);
   if (!a || a.organizationId !== args.organizationId) return false;
   if (a.status !== "pending_approval" || a.needsAttention?.code === PROPOSAL_EXPIRED_CODE) return false;
   const startPassed = a.startTime < args.now;
   // Tudo é relido aqui (o job pode ter lido a linha numa página anterior): sem prazo, ou prazo ainda não esgotado, nada vence antes do horário.
-  if (!startPassed && !(args.holdMs !== undefined && proposalHoldSince(a, args.holdFrom) + args.holdMs <= args.now)) return false;
-  const reason: ProposalExpiredReason = startPassed ? "start_passed" : "hold_expired";
+  const noReceipt = args.noReceipt === true && (args.viaParty === true || isDepositOverdue(a, args.now));
+  if (!startPassed && !noReceipt && !(args.holdMs !== undefined && proposalHoldSince(a, args.holdFrom) + args.holdMs <= args.now)) return false;
+  if (!startPassed && !noReceipt && args.viaParty !== true && (await depositKeepsHold(ctx, a, args.now))) return false;
+  const reason: ProposalExpiredReason = startPassed ? "start_passed" : noReceipt ? "no_receipt" : "hold_expired";
   await releaseAllocations(ctx, a._id);
   await ctx.db.patch(a._id, {
     resources: a.resources.map((r) => ({ ...r, allocated: false })),
     needsAttention: { code: PROPOSAL_EXPIRED_CODE, at: args.now },
+    // Qualquer que seja o motivo: comprovante que chegar depois ainda chama a equipe (`isLateCandidate`).
+    ...(a.deposit && a.deposit.receiptAt === undefined ? { deposit: { ...a.deposit, expiredAt: args.now } } : {}),
     updatedAt: args.now,
   });
   const after = (await ctx.db.get(a._id))!;
@@ -2841,7 +2904,9 @@ export async function expireProposalCore(
     actor,
     severity: "low",
     description:
-      reason === "hold_expired"
+      reason === "no_receipt"
+        ? `Proposta ${label} venceu sem o comprovante do sinal, vaga liberada (recuse ou marque de novo)`
+        : reason === "hold_expired"
         ? `Proposta ${label} venceu sem decisão: prazo de resposta esgotado, vaga liberada (recuse ou cancele)`
         : `Proposta ${label} venceu sem decisão: horário passou, vaga liberada (recuse ou cancele)`,
     before: appointmentSnapshot(a),
@@ -2853,7 +2918,7 @@ export async function expireProposalCore(
   await emitAppointmentWebhook(ctx, { event: "appointment.needs_attention", appointment: after, tz });
   // Grupo: a proposta vence para o grupo inteiro (os irmãos ainda não marcados; idempotente).
   // O irmão vence junto mesmo que o prazo dele (um instante depois) ainda não tenha esgotado: `holdMs: 0`.
-  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, holdMs: 0, appointmentId: sib._id });
+  for (const sib of await pendingPartySiblings(ctx, a)) await expireProposalCore(ctx, { ...args, holdMs: 0, viaParty: true, appointmentId: sib._id });
   return true;
 }
 
@@ -2907,6 +2972,12 @@ export async function peekUndoTargetCore(
   return previous.status;
 }
 
+/** A vaga voltou: o pedido deixa de estar "liberado sem comprovante", e o que tinha chegado atrasado passa a ser o comprovante dele. */
+function revivedDeposit(d: NonNullable<Doc<"schedAppointments">["deposit"]>): NonNullable<Doc<"schedAppointments">["deposit"]> {
+  const { expiredAt: _expired, lateReceiptAt, lateReceiptMessageId, ...rest } = d;
+  return compact({ ...rest, receiptAt: rest.receiptAt ?? lateReceiptAt, receiptMessageId: rest.receiptMessageId ?? lateReceiptMessageId });
+}
+
 export async function undoAppointmentStatusCore(
   ctx: MutationCtx,
   args: { appointment: Doc<"schedAppointments">; actor: SchedActor; now?: number }
@@ -2942,7 +3013,7 @@ export async function undoAppointmentStatusCore(
   const recreated = allocationEffect(a.status, target) === "recreate";
   await ctx.db.patch(a._id, {
     ...clear,
-    ...(recreated ? { resources: a.resources.map((r) => ({ ...r, allocated: true })), needsAttention: undefined } : {}),
+    ...(recreated ? { resources: a.resources.map((r) => ({ ...r, allocated: true })), needsAttention: undefined, ...(a.deposit?.expiredAt !== undefined ? { deposit: revivedDeposit(a.deposit) } : {}) } : {}),
     status: target,
     statusChangedAt: now,
     updatedAt: now,

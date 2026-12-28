@@ -28,6 +28,7 @@ import { openIntervalsForDay, peakUnits, validateWeekly } from "./schedAvailabil
 import {
   GRID_MINUTES_OPTIONS,
   APPROVAL_HOLD_HOURS_LIMITS,
+  DEPOSIT_HOLD_MIN_LIMITS,
   OUTCOME_GRACE_MIN_LIMITS,
   MAX_BLOCK_MIN,
   MAX_RESOURCES_PER_ORG,
@@ -38,7 +39,7 @@ import { openCapacityExcessConflictsCore, openRemovedResourceConflictsCore, prev
 import { countFutureAppointmentsOfService, effectiveAllocationUnits, hasFutureActiveAppointment, listFutureAllocations } from "./schedRead";
 import { assertValidTimezone, localDateOf } from "./schedTime";
 import { type SchedTemplateDraft, isSchedTemplateKey } from "./schedTemplates";
-import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS, resolveHoldHours } from "./schedSettingsDefaults";
+import { AI_CANCEL_MIN_NOTICE_HOURS_LIMIT, MAX_AI_BOOKINGS_PER_ORG_PER_DAY_LIMIT, REMINDER_DAY_BEFORE_AT_LIMITS, REMINDER_HOURS_BEFORE_LIMITS, resolveDeposit, resolveHoldHours } from "./schedSettingsDefaults";
 import { smartMode as smartModeValidator } from "../schema";
 
 export const resourceKindValidator = v.union(v.literal("person"), v.literal("room"), v.literal("equipment"));
@@ -893,6 +894,8 @@ export const settingsPatchValidator = v.object({
   ),
   // Pedido sem resposta (melhorias B2): horas (1..168) até vencer e soltar a vaga; `null` = só vence quando o horário passa.
   approval: v.optional(v.object({ holdHours: nullable(v.number()) })),
+  // Prazo do sinal: `holdMin: null` desliga; `remindMin: null` tira o lembrete.
+  deposit: v.optional(v.object({ holdMin: nullable(v.number()), remindMin: nullable(v.number()), trustClientWord: v.optional(v.boolean()) })),
   // Lembrete ao cliente (melhorias B2, item 9). `enabled: true` na primeira vez grava o aceite PRÓPRIO do lembrete (só pela tela).
   reminders: v.optional(
     v.object({
@@ -933,6 +936,7 @@ export type SettingsPatch = {
   outcome?: { graceMin?: number | null; noticeHour?: number | null };
   customerNotices?: { enabled?: boolean; rescheduled?: boolean; cancelled?: boolean; approved?: boolean; declined?: boolean; expired?: boolean };
   approval?: { holdHours?: number | null };
+  deposit?: { holdMin?: number | null; remindMin?: number | null; trustClientWord?: boolean };
   reminders?: { enabled?: boolean; dayBefore?: boolean; dayBeforeAtMin?: number; hoursBefore?: number | null };
 };
 
@@ -988,6 +992,8 @@ export async function updateSchedSettingsCore(
   optInt("A antecedência mínima para a IA cancelar (horas)", patch.ai?.cancelMinNoticeHours, 0, AI_CANCEL_MIN_NOTICE_HOURS_LIMIT);
   if (patch.outcome?.graceMin != null) int("A folga para marcar o atendimento como sem desfecho (min)", patch.outcome.graceMin, OUTCOME_GRACE_MIN_LIMITS.min, OUTCOME_GRACE_MIN_LIMITS.max);
   if (patch.outcome?.noticeHour != null) int("A hora do aviso de atendimentos sem desfecho", patch.outcome.noticeHour, 0, 23);
+  if (patch.deposit?.holdMin != null) int("O prazo do sinal (minutos)", patch.deposit.holdMin, DEPOSIT_HOLD_MIN_LIMITS.min, DEPOSIT_HOLD_MIN_LIMITS.max);
+  if (patch.deposit?.remindMin != null) int("O lembrete do sinal (minutos)", patch.deposit.remindMin, 1, DEPOSIT_HOLD_MIN_LIMITS.max - 1);
   if (patch.approval?.holdHours != null) int("O prazo do pedido sem resposta (horas)", patch.approval.holdHours, APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max);
 
   optInt("A hora do lembrete da véspera (minutos do dia, de 08:00 a 20:00)", patch.reminders?.dayBeforeAtMin, REMINDER_DAY_BEFORE_AT_LIMITS.min, REMINDER_DAY_BEFORE_AT_LIMITS.max);
@@ -1080,6 +1086,16 @@ export async function updateSchedSettingsCore(
     if (!wasOn && willOn) approval = { ...approval, holdFrom: now };
   }
 
+  // Prazo do sinal: idem, só a transição desligado->ligado carimba `from`. O lembrete tem de caber antes do prazo.
+  let deposit = mergeGroup(doc?.deposit as Group | undefined, patch.deposit as Group | undefined);
+  if (patch.deposit !== undefined && deposit) {
+    const hold = deposit.holdMin as number | undefined;
+    if (hold !== undefined && typeof deposit.remindMin === "number" && deposit.remindMin >= hold) {
+      throw new ConvexError("O lembrete do sinal precisa ser antes do fim do prazo.");
+    }
+    if (resolveDeposit(doc?.deposit) === undefined && resolveDeposit(deposit) !== undefined) deposit = { ...deposit, from: now };
+  }
+
   const before: Group = {
     gridMinutes: doc?.gridMinutes,
     minNoticeMin: doc?.minNoticeMin,
@@ -1091,6 +1107,7 @@ export async function updateSchedSettingsCore(
     outcome: doc?.outcome,
     customerNotices: doc?.customerNotices,
     approval: doc?.approval,
+    deposit: doc?.deposit,
     reminders: doc?.reminders,
     templateKey: doc?.templateKey,
   };
@@ -1117,6 +1134,7 @@ export async function updateSchedSettingsCore(
     outcome: mergeGroup(doc?.outcome as Group | undefined, patch.outcome as Group | undefined),
     customerNotices,
     approval,
+    deposit,
     reminders,
     templateKey: args.templateKey ?? doc?.templateKey,
   };
@@ -1134,6 +1152,7 @@ export async function updateSchedSettingsCore(
     outcome: next.outcome as Doc<"schedSettings">["outcome"],
     customerNotices: next.customerNotices as Doc<"schedSettings">["customerNotices"],
     approval: next.approval as Doc<"schedSettings">["approval"],
+    deposit: next.deposit as Doc<"schedSettings">["deposit"],
     reminders: next.reminders as Doc<"schedSettings">["reminders"],
     templateKey: next.templateKey as string | undefined,
     updatedBy: member._id,

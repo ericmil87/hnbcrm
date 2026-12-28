@@ -434,6 +434,25 @@ Duas opções desligadas por padrão, guardadas só quando ligadas:
 
 Grupo sem chave de idempotência, contato nem lead recebe `partyKey` único: com o valor fixo de antes, dois grupos só com nomes no mesmo horário virariam um só. Limite conhecido: pessoa SOZINHA fora do expediente continua sem sala alternativa automática (a equipe escolhe a sala); o grupo de serviço com `splitParty` tem (`occupancyOnly`). Testes: `convex/schedPartyRooms.test.ts`.
 
+## Cliente da casa e prazo do sinal: `houseClient` e `deposit`
+
+Problema: o pedido da IA segura a vaga até a equipe decidir (ou até `approval.holdHours`, em horas). Onde pessoa nova paga sinal, isso prende a vaga de quem nunca paga; e um prazo curto cego derrubaria o cliente antigo, que não paga.
+
+- **Configuração** `schedSettings.deposit { holdMin 5..720, remindMin < holdMin, trustClientWord, from }`, lida por `resolveDeposit` (`undefined` = desligado). `from` é carimbado só na transição desligado→ligado: pedido anterior nunca vence por isto, nem ao religar.
+- **Cliente da casa** = `contacts.houseClient { source: ai|staff, by, at }` (porta `setHouseClientCore`, `lib/houseClientOps.ts`; tela por `contacts.setHouseClient`) OU atendimento concluído. Leitor único: `isHouseClient` (`schedBookingOps`), que também decide `ai.firstVisitNeedsApproval` (ali com `verifiedOnly`: a marca `ai`, que é só a palavra do cliente, não libera a IA para marcar sozinha). Marca tirada pela equipe grava `houseClientDeniedAt`: a palavra do cliente não a devolve.
+- **Quem paga** é decidido no servidor (`newPeopleOf`): pessoa sozinha da casa = ninguém; sem `trustClientWord` todo o resto é novo; com ela a tool ganha `newPeople` e a reserva é recusada (`falta_saber_se_ja_veio`) até a IA perguntar. "Já vim" marca o contato, só no commit (a prévia do rascunho não escreve). A definição da tool e o prompt só mudam com a opção ligada (`withDepositParam`).
+- **No agendamento** `schedAppointments.deposit` (em grupo, só na linha principal) guarda o `dueAt` congelado e os carimbos. A porta só aceita `deposit` com `origin: "ai"`, força `pending_approval` e agenda `internalRemind`/`internalDue` (`schedulingDeposit.ts`) com `runAt`; o job horário é a rede (`depositFrom`, varredura `pending_hold`).
+- **Comprovante** = imagem ou arquivo do contato na conversa desde 15 min antes do pedido (`findDepositReceipt`). Critério burro de propósito: não depende do modelo e erra para o lado de não soltar. Figurinha, áudio, vídeo e histórico importado não contam; "paguei" escrito também não. O gancho `maybeRecordDepositReceipt` fica em `internalReceiveMessage`, antes do de presença, e nunca lança. O valor lido pela visão só aparece na tela (`getAppointment.depositInfo.amount`), para quem vê a conversa.
+- **Vencer** = `expireProposalCore({ noReceipt: true })`: motivo `no_receipt`, `needsAttention.code` continua `proposal_expired`, o grupo cai junto. Só enquanto a equipe não decidiu nada (`isDepositOpen`: recusar e desfazer muda `statusChangedAt`, e o pedido passa a ser da equipe). `acceptsDepositReceipt` é mais largo: pedido vivo sem comprovante, mesmo já fora do prazo, ainda registra o que chegar.
+- **Prazo geral junto** (`approval.holdHours`): não solta pedido com comprovante a conferir nem dentro do prazo do sinal (`depositKeepsHold`, também pelo irmão do grupo). Todo vencimento sem comprovante grava `expiredAt`; desfazer a recusa que recria a vaga o limpa, e o comprovante atrasado vira o do pedido (`revivedDeposit`).
+- **Trocar de horário** = desistir e pedir outro: o comprovante do pedido desistido pelo cliente nas últimas 24 h vale para o novo (`receiptFromWithdrawn`). Com pedido mais novo vivo, a imagem é dele, nunca do antigo já solto.
+- **Limites**: chave de agente (REST/MCP) registra pedido sem sinal nem prazo; a equipe que REMARCA um pedido pendente decide por ele, sem o aviso de comprovante faltando.
+- **Comprovante atrasado** (até 24 h depois de solta) grava `lateReceiptAt` e avisa a equipe; nunca remarca. Pedido vencido não pode ser aprovado: a saída é "Marcar de novo", e a tela manda responder o cliente.
+- **Mensagens ao cliente**: evento `deposit_reminder` e texto próprio do vencido (`expiredNoReceipt`), pela mesma porta e com o mesmo aceite dos avisos. O vencido só sai com o caso "pedido vencido" ligado.
+- **IA**: o prazo é dito por `bookedResult`, na mesma frase do "aguardando" (o guard lê frase a frase e barra "fica reservado" solto). `whatToSayFor`/`whatToSayDecided` cobrem o pedido vivo, o comprovante a conferir, a vaga solta e o atrasado. D13 continua: a IA nunca confirma pagamento.
+
+Testes: `schedDeposit.test.ts` (backend e guard), `agendaDeposit.test.ts` (tela).
+
 ## Detalhe movido das regras (convex/CLAUDE.md)
 
 Linhas movidas literalmente ao enxugar o arquivo de origem (identificadores que não existiam em outro lugar do corpus).

@@ -212,6 +212,8 @@ export const settingsViewValidator = v.object({
     })
   ),
   approval: v.optional(v.object({ holdHours: v.optional(v.number()) })),
+  /** Prazo do sinal; ausente = desligado. */
+  deposit: v.optional(v.object({ holdMin: v.number(), remindMin: v.optional(v.number()), trustClientWord: v.boolean() })),
   reminders: v.optional(
     v.object({
       enabled: v.boolean(),
@@ -260,9 +262,14 @@ export function toSettingsView(s: ResolvedSchedSettings, includeAutomation: bool
     customerNotices: compact({
       enabled: s.customerNotices.enabled,
       ack: s.customerNotices.ack ? { by: s.customerNotices.ack.by as Id<"teamMembers">, at: s.customerNotices.ack.at } : undefined,
-      ...s.customerNotices.events,
+      rescheduled: s.customerNotices.events.rescheduled,
+      cancelled: s.customerNotices.events.cancelled,
+      approved: s.customerNotices.events.approved,
+      declined: s.customerNotices.events.declined,
+      expired: s.customerNotices.events.expired,
     }),
     approval: compact({ holdHours: s.approval.holdHours }),
+    deposit: s.deposit ? compact({ holdMin: s.deposit.holdMin, remindMin: s.deposit.remindMin, trustClientWord: s.deposit.trustClientWord }) : undefined,
     reminders: compact({ ...s.reminders, ack: s.reminders.ack ? { by: s.reminders.ack.by as Id<"teamMembers">, at: s.reminders.ack.at } : undefined }),
   });
 }
