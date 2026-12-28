@@ -88,8 +88,9 @@ export function templateItems(args: {
 
 /**
  * Pessoa, senão conta, senão modelo do ramo (ramo desconhecido cai no modelo padrão). No Painel, `org` é o
- * padrão do PAPEL da pessoa. Com `access`, um padrão que tem itens mas nenhum que a pessoa possa ver cede
- * ao modelo (tela vazia não é padrão).
+ * padrão do PAPEL da pessoa. Com `access`, um layout (pessoal ou da conta) que tem itens mas nenhum que a
+ * pessoa possa ver cede ao próximo (tela vazia não é padrão): acontece com quem era gestor e virou
+ * atendente. O documento não é tocado; se o acesso voltar, o layout volta.
  */
 export function resolveLayout(args: {
   personal?: { items: LayoutItem[] } | null;
@@ -100,14 +101,16 @@ export function resolveLayout(args: {
   pageKey?: string;
   access?: LayoutAccess;
 }): { items: LayoutItem[]; source: LayoutSource } {
-  if (args.personal) return { items: args.personal.items, source: "member" };
+  const { personal, org, access } = args;
   const template = templateItems(args);
-  const { org, access } = args;
-  if (org) {
-    const blank =
-      access !== undefined && org.items.length > 0 && !org.items.some((item) => isRenderableItem(item, access));
-    if (!blank || template.length === 0) return { items: org.items, source: "org" };
+  const blank = (items: LayoutItem[]) =>
+    access !== undefined && items.length > 0 && !items.some((item) => isRenderableItem(item, access));
+  const usableOrg = org && !(blank(org.items) && template.length > 0) ? org : undefined;
+  // Página própria não tem modelo: sem para onde ceder, o documento fica.
+  if (personal && !(blank(personal.items) && (usableOrg || template.length > 0))) {
+    return { items: personal.items, source: "member" };
   }
+  if (usableOrg) return { items: usableOrg.items, source: "org" };
   return { items: template, source: "template" };
 }
 

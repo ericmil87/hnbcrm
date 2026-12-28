@@ -157,6 +157,16 @@ function accessForRole(actor: Actor, surface: DashboardSurface, role: TemplateRo
   return { ...actor.access, canSeeTeam: actor.access.canSeeTeam && role === "gestor" };
 }
 
+/**
+ * O padrão dos gestores é só de quem vê a equipe: os demais não recebem os cartões de equipe, e salvar (ou
+ * apagar) o padrão os tiraria de todos os gestores sem que a pessoa soubesse.
+ */
+function assertCanChangeOrgDefault(actor: Actor, role: TemplateRole | undefined): void {
+  if (role === "gestor" && !actor.access.canSeeTeam) {
+    throw new ConvexError("Só quem vê a equipe pode mudar o padrão dos gestores");
+  }
+}
+
 /** `expected` ausente = bundle antigo, sem conferência; 0 = "não havia documento salvo". */
 function assertUnchanged(doc: Layout | undefined, expected: number | undefined): void {
   if (expected !== undefined && expected !== (doc?.updatedAt ?? 0)) {
@@ -269,6 +279,8 @@ export const get = query({
     surface: surfaceValidator,
     canSeeTeam: v.boolean(),
     canSaveOrgDefault: v.boolean(),
+    /** Só no Painel: de qual papel a pessoa pode salvar ou apagar o padrão. */
+    canSaveOrgDefaultByRole: v.optional(v.object({ gestor: v.boolean(), atendente: v.boolean() })),
     reportsModuleOn: v.boolean(),
     template: v.object({ segment: v.union(...TEMPLATE_SEGMENTS.map((s) => v.literal(s))), role: roleValidator }),
     orgRole: roleValidator,
@@ -282,10 +294,14 @@ export const get = query({
     if (args.role !== undefined && !can(member, "settings", "manage")) throw new Error("Permissão insuficiente");
     const orgRole = args.role ?? role;
     const orgAccess = accessForRole(actor, args.surface, orgRole);
+    const manages = can(member, "settings", "manage");
     const header = {
       surface: args.surface,
       canSeeTeam: access.canSeeTeam,
-      canSaveOrgDefault: can(member, "settings", "manage"),
+      canSaveOrgDefault: manages,
+      ...(args.surface === "painel"
+        ? { canSaveOrgDefaultByRole: { gestor: manages && access.canSeeTeam, atendente: manages } }
+        : {}),
       reportsModuleOn: access.reportsModuleOn,
       template: { segment: templateSegmentFor(industry), role },
       orgRole,
@@ -312,7 +328,7 @@ export const get = query({
       const resolved = resolveLayout({ personal, org: own, industry, role, surface: args.surface, pageKey, access });
       const builtin = isBuiltinPageKey(pageKey);
       const title = definition?.title ?? personal?.title;
-      const used = personal ?? (resolved.source === "org" ? own : undefined);
+      const used = resolved.source === "member" ? personal : resolved.source === "org" ? own : undefined;
       return {
         ...(pageKey !== undefined ? { pageKey } : {}),
         kind: builtin ? "builtin" : definition ? "org" : "member",
@@ -383,6 +399,7 @@ export const saveOrgDefault = mutation({
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
     const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
+    assertCanChangeOrgDefault(actor, role);
     const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
     const orgDoc = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role)[0];
     if (!isBuiltinPageKey(pageKey) && !orgDoc) throw new ConvexError("Página não encontrada");
@@ -431,6 +448,7 @@ export const resetOrgDefault = mutation({
     if (args.surface === "relatorios") await assertReportsModule(ctx, args.organizationId);
     const pageKey = pageKeyArg(args.surface, args.pageKey);
     const role = args.surface === "painel" ? (args.role ?? actor.role) : undefined;
+    assertCanChangeOrgDefault(actor, role);
     const orgDocs = await scopeDocs(ctx, args.organizationId, args.surface, undefined);
     const docs = orgDefaults(orgDocs, args.surface, pageKey, role ?? actor.role);
     if (docs.some(isPageDefinition)) {
