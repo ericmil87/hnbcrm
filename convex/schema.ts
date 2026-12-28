@@ -1047,6 +1047,11 @@ const applicationTables = {
     // Painel /admin: 1º atendimento da IA a um cliente de verdade (resposta ou rascunho; o mesmo commit que
     // grava `aiAttendances`). Carimbo único, escrito só por `lib/platformActivation.ts:noteFirstAiAttendance`.
     firstAiAttendanceAt: v.optional(v.number()),
+    // Migração para Relatórios (`opsReportsMigration.ts`): a op ligou o módulo; alguém da conta ligou ou desligou
+    // depois (só `setOrgModulesCore` grava); a conta usava a Central antes (nota de primeira abertura).
+    reportsEnabledByMigrationAt: v.optional(v.number()),
+    reportsModuleChangedByOrgAt: v.optional(v.number()),
+    reportsCohortNoteFrom: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({

@@ -613,6 +613,7 @@ import type * as opsMigration from "../opsMigration.js";
 import type * as opsPlatformAdmin from "../opsPlatformAdmin.js";
 import type * as opsPromptReplay from "../opsPromptReplay.js";
 import type * as opsPurge from "../opsPurge.js";
+import type * as opsReportsMigration from "../opsReportsMigration.js";
 import type * as opsSchedChangeTools from "../opsSchedChangeTools.js";
 import type * as opsSchedPresenceConfirm from "../opsSchedPresenceConfirm.js";
 import type * as opsSearchFold from "../opsSearchFold.js";
@@ -1309,6 +1310,7 @@ declare const fullApi: ApiFromModules<{
   opsPlatformAdmin: typeof opsPlatformAdmin;
   opsPromptReplay: typeof opsPromptReplay;
   opsPurge: typeof opsPurge;
+  opsReportsMigration: typeof opsReportsMigration;
   opsSchedChangeTools: typeof opsSchedChangeTools;
   opsSchedPresenceConfirm: typeof opsSchedPresenceConfirm;
   opsSearchFold: typeof opsSearchFold;

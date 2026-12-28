@@ -51,6 +51,7 @@ export const getAccess = query({
     reports: v.union(v.literal("on"), v.literal("can_enable"), v.literal("needs_plan"), v.literal("hidden")),
     upgradeTo: v.optional(v.string()),
     memberId: v.id("teamMembers"),
+    cohortNote: v.optional(v.boolean()),
   }),
   handler: async (ctx, args) => {
     const member = await requireAuth(ctx, args.organizationId);
