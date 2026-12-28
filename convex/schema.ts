@@ -1469,6 +1469,7 @@ const applicationTables = {
     .index("by_organization_and_unit", ["organizationId", "unitId"])
     // Painel da Central: leads criados/fechados no período sem varrer a org.
     .index("by_organization_and_created", ["organizationId", "createdAt"])
+    .index("by_organization_and_imported_and_created", ["organizationId", "importedAt", "createdAt"]) // relatórios: criados, sem ler os importados
     // Sincronização incremental (`GET /leads?updatedSince=`, frente M).
     .index("by_organization_and_updated", ["organizationId", "updatedAt"])
     .index("by_organization_and_closed", ["organizationId", "closedAt"])

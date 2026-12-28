@@ -181,6 +181,7 @@ The core sales entity tracked through a pipeline.
 | closedType | enum | won, lost |
 | closedReason | string | Reason given when closing (required by the UI and by the AI attendant for lost) |
 | stageEnteredAt | number | When the lead entered its current stage (set on creation and on every stage change) |
+| importedAt | number? | Set when the lead was created by an import; absent otherwise (or for imports older than this field) |
 
 ### Contact
 A person or company associated with leads.

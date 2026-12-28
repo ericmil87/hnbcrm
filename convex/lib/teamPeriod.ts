@@ -12,6 +12,8 @@
  *    a pessoa o recebeu;
  *  - `won`/`lost`/`wonValue`: eventos do rollup `metricsMemberDaily`; `wonListed`/`lostListed`: os leads que hoje
  *    seguem fechados no período. Divergem com lead reaberto, excluído, ou fechado antes da coleta.
+ * Linha `via: "backfill"` (o passado, refeito) conta em "recebidos", na coorte e no tempo até o ACEITE do repasse, e
+ * acende `approx`; a resposta não foi medida, então fica fora dos tempos até responder, da espera e dos "sem resposta".
  * Com `asOf` (período anterior "no mesmo ponto"), o que aconteceu depois desse instante não existe: nem atribuição, nem
  * resposta, nem saída, nem fechamento. Só o rollup escapa: tem dia inteiro (`wholeDays` no retorno).
  * Tempos corridos, sem horário comercial.
@@ -137,14 +139,18 @@ export function isReceived(row: Assignment): boolean {
   return row.endReason !== "undone" && row.creditFallback === undefined && !(row.via === "handoff_reply" && row.approx === true);
 }
 
+/** Refeita do passado: a resposta não foi medida, então dela só valem o recebimento, a data do aceite e o destino do lead. */
+const isBackfill = (row: Assignment) => row.via === "backfill";
+
 /** A pessoa assumiu ou iniciou por conta própria. Aceitar um repasse é reagir a um pedido, não isto. */
 function isSelfStarted(row: Assignment): boolean {
+  if (isBackfill(row) && row.handoffId !== undefined) return false;
   return row.via === "assume" || row.via === "start" || (row.via !== "handoff" && row.via !== "handoff_reply" && row.assignedBy === row.memberId);
 }
 
 /** Linha aberta e sem resposta: só espera de verdade se o lead aponta para ela. */
 export function maybeWaiting(row: Assignment): boolean {
-  return isReceived(row) && row.firstReplyAt === undefined && row.endedAt === undefined;
+  return isReceived(row) && !isBackfill(row) && row.firstReplyAt === undefined && row.endedAt === undefined;
 }
 
 type Received = {
@@ -167,11 +173,11 @@ function classifyReceived(raw: Assignment, { asOf, leads, measuresWaiting }: Per
   const until = (at: number | undefined) => (asOf !== null && at !== undefined && at > asOf ? undefined : at);
   const row = { ...raw, firstReplyAt: until(raw.firstReplyAt), endedAt: until(raw.endedAt) };
   const lead = leads.get(row.leadId);
-  const leftWithoutReply = row.firstReplyAt === undefined && row.endedAt !== undefined;
+  const leftWithoutReply = !isBackfill(row) && row.firstReplyAt === undefined && row.endedAt !== undefined;
   const repliedBy =
     row.firstReplyAt === undefined ? null : row.firstReplyBy === undefined ? "device" : row.firstReplyBy === row.memberId ? "self" : "other";
   const selfStarted = isSelfStarted(row);
-  const byItself = repliedBy === "self";
+  const byItself = repliedBy === "self" && !isBackfill(row);
   return {
     row,
     selfStarted,

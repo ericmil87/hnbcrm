@@ -305,6 +305,17 @@ describe("tetos e acesso", () => {
     expect(await outcome(t, o.ana, o, { compare: true })).toMatchObject({ current: { total: OUTCOME_COMPARE_LEADS_CAP, truncated: true } });
   });
 
+  test("importação grande não gasta o teto dos leads criados", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    await addLead(t, o, { createdAt: NOW - 2 * DAY });
+    await t.run(async (ctx) => {
+      for (let i = 0; i <= SPLIT_LEADS_CAP; i++) await ctx.db.insert("leads", leadDoc(o, { importedAt: NOW - DAY }));
+    });
+    expect(await split(t, o.ana, o, { metric: "new_leads", splitBy: "total" })).toMatchObject({ total: { count: 1 }, truncated: false });
+    expect(await outcome(t, o.ana, o)).toMatchObject({ current: { total: 1, truncated: false } });
+  });
+
   test("período de 93 dias: erro", async () => {
     const t = convexTest(schema, modules);
     const o = await seed(t);

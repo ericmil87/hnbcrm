@@ -3602,6 +3602,7 @@ const OPENAPI_BASE = `{
           "closedType": { "type": "string", "enum": ["won", "lost"], "description": "Tipo de fechamento" },
           "closedOwnerId": { "type": "string", "description": "De quem é o fechamento: ID do membro, shared (número compartilhado) ou none (sem responsável). Fixado ao fechar, não muda se o lead for reatribuído; ausente = lead aberto ou fechamento não registrado" },
           "assignedAt": { "type": "number", "description": "Timestamp (ms) de quando o lead foi atribuído à pessoa atual; ausente = sem pessoa ou atribuição não registrada" },
+          "importedAt": { "type": "number", "description": "Timestamp (ms) da importação que criou o lead; ausente = não veio de importação (ou de uma anterior a este campo)" },
           "pendingAssignmentId": { "type": "string", "description": "Presente só enquanto a equipe ainda não respondeu ao cliente depois da atribuição (ID interno do registro)" },
           "lastCustomerMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem do cliente; ausente = nunca escreveu" },
           "lastHumanMessageAt": { "type": "number", "description": "Timestamp (ms) da última mensagem de uma pessoa da equipe (app, API, celular)" },

@@ -298,6 +298,18 @@ export function median(values: readonly number[]): number {
   return s.length % 2 === 1 ? s[mid] : (s[mid - 1] + s[mid]) / 2;
 }
 
+/** A mediana como a própria pessoa a recebe (como `coarseMedian` no período): contagens inteiras e sem quantas pessoas são. */
+export function coarseSnapshotMedian(m: SnapshotMedian): Omit<SnapshotMedian, "people"> {
+  return {
+    open: Math.round(m.open),
+    stalled: Math.round(m.stalled),
+    noContact: Math.round(m.noContact),
+    noFirstReply: Math.round(m.noFirstReply),
+    waiting: Math.round(m.waiting),
+    overdueTasks: Math.round(m.overdueTasks),
+  };
+}
+
 export type TeamSnapshot = {
   rows: SnapshotRow[];
   /** Soma das linhas = estes números. */
