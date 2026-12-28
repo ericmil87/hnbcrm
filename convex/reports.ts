@@ -8,8 +8,7 @@
  *
  * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB), com lead e número de 2 KiB SUPOSTOS:
  *  - divisão: 3.001 leads (5,9 MiB) + membros e números 402 (0,6) + origens 201 + contatos fora do comercial 1.001 (1,0,
- *    a 1 KiB) = ~4.600 docs, ~7,6 MiB; acima de ~2,1 KiB por lead passa da metade, e de ~5 KiB o Convex recusa: meça com
- *    `opsTeam:internalMeasureLeadSize` (`scope: "all"`) e baixe `SPLIT_LEADS_CAP`;
+ *    a 1 KiB) = ~4.600 docs, ~7,6 MiB; com lead maior que o suposto, o orçamento de bytes (abaixo) corta antes do teto;
  *  - divisão por `metricsDaily`: até 3.001 linhas (~1 MiB) + 17 de `readMeasuredSince`;
  *  - desfecho: 2.001 leads (3,9 MiB); com `compare`, 2 × 1.501 (5,9 MiB); mais os mesmos 1.001 contatos.
  * Só conta contato comercial (`isBusinessLead`, a regra da Central): fora hóspede, fornecedor, agência e lead de contato "não

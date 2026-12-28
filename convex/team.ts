@@ -35,10 +35,6 @@
  *    nos baldes de lead, sem as esperas, mais até 200 contatos. Cada página refaz a carga: por isso são 200;
  *  - campos da ficha (`getMemberFields`): a mesma carga da lista de leads da pessoa, mais 201 campos (0,2);
  *  - lista de tarefas: 500 tarefas + membros + lead e contato de até 50.
- * TAMANHO DO LEAD: o Convex interrompe a consulta com ERRO acima de 16 MiB, não corta. Com 2.500 leads isso
- * acontece a partir de ~6 KiB por lead (~5 KiB com os outros tetos batidos). Meça antes de ligar a env, com
- * `opsTeam:internalMeasureLeadSize`, e baixe `TEAM_LEADS_CAP` se preciso. Vale também para a FICHA, que lê a conta para a
- * mediana: o teto de leads dela supõe 2 KiB por lead, então a partir de ~5 KiB a ficha falha em vez de cortar.
  * Fora da conta de `reads` da ficha: a carteira do leitor restrito (`loadMemberScope`: a conta e os números dela).
  * Todo corte aparece em `truncated`.
  * ORÇAMENTO DE BYTES (`lib/readBudget.ts`), que vale ACIMA das contas deste cabeçalho: cada execução soma o tamanho estimado
