@@ -9,6 +9,7 @@ paths:
   - "convex/lib/teamSnapshot*.ts"
   - "convex/lib/teamPeriod*.ts"
   - "convex/lib/leadSplit.ts"
+  - "convex/lib/fieldSplit.ts"
   - "convex/reports.ts"
   - "convex/lib/metrics*.ts"
   - "convex/dashboardLayouts.ts"

@@ -23,6 +23,7 @@ import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
 import { isBusinessLead } from "./lib/contactRelation";
+import { loadSelectField } from "./lib/fieldSplit";
 import { countsForMetric, isLeadMetric, matchesFilters, readsCreated, splitLeads, splitRollup, type RollupMetric, type SplitGroup } from "./lib/leadSplit";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import type { MetricKey } from "./lib/metricsCatalog";
@@ -179,18 +180,6 @@ const ROLLUP_SOURCE: Record<RollupMetric, MetricKey> = {
   inbound_messages: "messages_in",
   ai_help_requests: "handoffs",
 };
-
-/** Campo de SELEÇÃO de lead cadastrado na conta. Contato e lead podem ter a mesma chave; sem entidade = lead. */
-async function loadSelectField(ctx: QueryCtx, organizationId: Id<"organizations">, fieldKey: string) {
-  const defs = await ctx.db
-    .query("fieldDefinitions")
-    .withIndex("by_organization_and_key", (q) => q.eq("organizationId", organizationId).eq("key", fieldKey))
-    .take(20);
-  const def = defs.find((d) => d.entityType !== "contact");
-  if (!def) throw new ConvexError("Campo personalizado não encontrado.");
-  if (def.type !== "select") throw new ConvexError("Só dá para dividir por campo de seleção.");
-  return { key: def.key, options: def.options ?? [] };
-}
 
 /** Uma medida do catálogo, dividida. `null` = membro restrito pela carteira. */
 export const getLeadSplit = query({

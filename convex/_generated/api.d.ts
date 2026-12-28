@@ -278,6 +278,7 @@ import type * as lib_executiveReport from "../lib/executiveReport.js";
 import type * as lib_exportColumns from "../lib/exportColumns.js";
 import type * as lib_exportSanitize from "../lib/exportSanitize.js";
 import type * as lib_externalAgenda from "../lib/externalAgenda.js";
+import type * as lib_fieldSplit from "../lib/fieldSplit.js";
 import type * as lib_fileQuotas from "../lib/fileQuotas.js";
 import type * as lib_fileRefs from "../lib/fileRefs.js";
 import type * as lib_fileValidation from "../lib/fileValidation.js";
@@ -979,6 +980,7 @@ declare const fullApi: ApiFromModules<{
   "lib/exportColumns": typeof lib_exportColumns;
   "lib/exportSanitize": typeof lib_exportSanitize;
   "lib/externalAgenda": typeof lib_externalAgenda;
+  "lib/fieldSplit": typeof lib_fieldSplit;
   "lib/fileQuotas": typeof lib_fileQuotas;
   "lib/fileRefs": typeof lib_fileRefs;
   "lib/fileValidation": typeof lib_fileValidation;
