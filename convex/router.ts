@@ -2314,6 +2314,7 @@ http.route({
         organizationId: auth.organizationId,
         actorMemberId: auth.teamMemberId,
         conversationId: conversationId as Id<"conversations">,
+        now: Date.now(),
       });
       if (!state) return errorResponse("Conversation not found", 404);
       return jsonResponse(state);
@@ -5444,10 +5445,12 @@ http.route({
           if (ids === null) return errorResponse("resourceIds do acompanhante inválido", 400);
           companions.push({ guestName: name, ...(ids ? { resourceIds: ids } : {}) });
         }
+        if (body.requireTogether !== undefined && typeof body.requireTogether !== "boolean") return errorResponse("requireTogether deve ser true ou false", 400);
         const party = await ctx.runMutation(internal.schedulingMutations.internalBookParty, {
           organizationId: auth.organizationId,
           ...parts,
           companions,
+          ...(body.requireTogether === true ? { requireTogether: true } : {}),
           actor: schedActor(auth),
           origin: "api",
           idempotencyKey: key.key,

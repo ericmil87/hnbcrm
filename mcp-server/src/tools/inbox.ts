@@ -34,7 +34,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_get_conversation_ai_state",
-    "Read whether the built-in AI attendant is acting on a conversation BEFORE you answer it, so you do not reply on top of it: mode (auto = answers alone, suggest = drafts for a human, classify = only tags, off), paused, who holds the lead and the conversation, the handoff status and the last AI run (status, reason, at). Returns 404 for an unknown or invisible conversation.",
+    "Read whether the built-in AI attendant is acting on a conversation BEFORE you answer it, so you do not reply on top of it: mode (auto = answers alone, suggest = drafts for a human, classify = only tags, off), paused, who holds the lead and the conversation, the handoff status and the last AI run (status, reason, at). pauseSource \"human_reply\" means a person on the team typed a reply and the AI is waiting: do not write to the customer. Returns 404 for an unknown or invisible conversation.",
     { conversationId: z.string().describe("Conversation ID") },
     { title: "Get conversation AI state", readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false },
     async (args) => successResult(await client.get("/api/v1/conversations/ai-state", { conversationId: args.conversationId }))
@@ -42,7 +42,7 @@ export function registerInboxTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_pause_conversation_ai",
-    "Pause the built-in AI attendant on ONE conversation (it stops answering there until resumed) or resume it with paused=false. Use it when you or a human take over a conversation. An agent key may only RESUME a pause an agent made: when a person holds the lead or the conversation, or a person paused it, resuming is HTTP 409 code human_owns_conversation (ownerMemberId) — do not insist. Pausing and resuming by an agent key are audited. Returns { success, paused, changed }. Requires inbox:reply.",
+    "Pause the built-in AI attendant on ONE conversation (it stops answering there until resumed) or resume it with paused=false. Use it when you or a human take over a conversation. An agent key may only RESUME a pause an agent made: when a person holds the lead or the conversation, or a person paused it, resuming is HTTP 409 code human_owns_conversation (ownerMemberId) — do not insist. While the AI is waiting after a team reply (pauseSource \"human_reply\"), an agent key can neither pause nor resume, even a pause it made itself: HTTP 409 with humanReplied true and heldUntil. Pausing and resuming by an agent key are audited. Returns { success, paused, changed }. Requires inbox:reply.",
     {
       conversationId: z.string().describe("Conversation ID"),
       paused: z.boolean().optional().describe("true (default) = pause; false = resume"),

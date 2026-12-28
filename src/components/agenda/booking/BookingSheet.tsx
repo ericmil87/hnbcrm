@@ -290,7 +290,7 @@ function BookingFlow({ organizationId, onClose, onOpenConversation, who, resched
     try {
       const out = await submitBooking(
         { book: bookAppointment, reschedule: (args) => rescheduleAppointment({ ...args, ...notifyArgs(noticePlan, skipNotice) }) },
-        { organizationId, state, who, rescheduleAppointmentId: reschedule?.appointmentId, fromAppointmentId, force, tz, now: Date.now(), durationMin }
+        { organizationId, state, who, rescheduleAppointmentId: reschedule?.appointmentId, fromAppointmentId, force, tz, now: Date.now(), durationMin, splitParty: service?.splitParty }
       );
       switch (out.kind) {
         case "invalid":

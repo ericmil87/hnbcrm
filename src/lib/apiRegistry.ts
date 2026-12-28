@@ -436,9 +436,9 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     path: "/api/v1/conversations/ai-state",
     category: "Conversas",
     title: t`Estado da IA`,
-    description: t`Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA.`,
+    description: t`Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe.`,
     params: [{ name: "conversationId", type: "string", required: true, location: "query", description: t`ID da conversa` }],
-    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
+    responseExample: { conversationId: "c9v2s4t7n1a8e3r6", mode: "auto", paused: false, aiPausedUntil: null, pauseSource: null, leadAssignedTo: null, leadAssignedToType: null, conversationAssignedTo: null, handoffStatus: null, lastRun: null },
   },
   {
     id: "pause-conversation-ai",
@@ -446,7 +446,7 @@ export const ALL_ENDPOINTS: ApiEndpoint[] = defineCopy((): ApiEndpoint[] => [
     path: "/api/v1/conversations/ai-pause",
     category: "Conversas",
     title: t`Pausar IA na Conversa`,
-    description: t`Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation.`,
+    description: t`Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied).`,
     params: [
       { name: "conversationId", type: "string", required: true, location: "body", description: t`ID da conversa` },
       { name: "paused", type: "boolean", required: false, location: "body", description: t`true (padrão) pausa; false retoma` },

@@ -16,6 +16,7 @@
  * conversa com aceitar/editar/descartar. Autopilot só via F4, com métricas.
  */
 import { assertConversationAccess, canAccessConversation } from "./lib/memberScopeDb";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { resolveEntityNotifications, resolveRepliedNotifications, draftNotificationAlreadyPending } from "./lib/notificationResolve";
 import { notificationCopy } from "./lib/notificationCopy";
 import { isSupersededByResume, latestReactiveQueueItem } from "./lib/aiStateQueue";
@@ -86,6 +87,7 @@ import {
   releaseAiTurnLock,
   upsertRuntime,
 } from "./lib/conversationRuntime";
+import { armHumanHoldWake } from "./lib/humanHold";
 import { QUEUE_ZOMBIE_REASON, findLiveQueueItem, queueItemClaimLost } from "./lib/aiQueueZombies";
 import { buildDisclosurePromptLine, resolveDisclosurePolicy } from "./lib/disclosure";
 import { readAgentTextsForPrompt } from "./lib/agentProfileTexts";
@@ -108,7 +110,10 @@ import {
 // Agenda v2 (D1): tools de horário do atendente (consulta e proposta) e a regra do output guard.
 import { bookOfferedTimeCore, type SchedRunContext } from "./lib/schedAiOps";
 import {
+  askIfCameBefore,
   BOOK_TOOL,
+  newPeopleOf,
+  withDepositParam,
   CONFIRM_CANCEL_TOOL,
   FIND_RESCHEDULE_TOOL,
   isChangeTool,
@@ -518,7 +523,7 @@ async function resolveCaptureFields(
 
 // Conta respostas do atendente: outbound + senderType:"ai", excluindo internas
 // (rascunhos/notas nunca inflam o contador).
-async function countAiReplies(
+export async function countAiReplies(
   ctx: MutationCtx,
   conversationId: Id<"conversations">,
   now: number
@@ -980,6 +985,8 @@ export const internalEnqueueFromInbound = internalMutation({
         createdAt: now,
         updatedAt: now,
       });
+      // Pulado por espera de resposta humana: a IA volta a olhar no vencimento (`lib/humanHold`).
+      if (eligibility.reason === "ia_pausada") await armHumanHoldWake(ctx, { conversation, now });
       return null;
     }
 
@@ -1766,6 +1773,10 @@ export const internalClaimForProcessing = internalMutation({
         await ctx.db.patch(item._id, { status: "skipped", error: effectiveReason, updatedAt: now });
         // Saída terminal da fila: o follow-up NUNCA fica órfão em `queued`.
         await releaseFollowUpFromQueue(ctx, item, effectiveReason);
+        // Item do cliente ainda no debounce quando a equipe respondeu: mesmo despertar do enqueue.
+        if (effectiveReason === "ia_pausada" && item.origin === undefined) {
+          await armHumanHoldWake(ctx, { conversation, now });
+        }
         return { kind: "skip" as const, reason: effectiveReason };
       }
     }
@@ -4126,6 +4137,7 @@ export const internalCommitAiSuggestion = internalMutation({
       await ctx.db.patch(args.queueItemId, { status: "skipped", error: "ia_pausada", updatedAt: now });
       await clearOwnedAiTurnLock(ctx, conversation._id);
       await releaseFollowUpFromQueue(ctx, await ctx.db.get(args.queueItemId), "ia_pausada");
+      if (claimedItem?.origin === undefined) await armHumanHoldWake(ctx, { conversation, now });
       return { committed: false as const, reason: "ia_pausada" };
     }
 
@@ -4721,6 +4733,8 @@ function attendantToolsFor(
     if (context.schedToolsOff) return false;
     return schedToolOffered(t.name, context.sched ?? null);
   });
+  // Prazo do sinal com a palavra do cliente valendo: a reserva ganha `newPeople`. Desligado, a definição é a de sempre.
+  if (context.sched?.deposit?.trust) base = base.map((t) => withDepositParam(t, true));
   // Sem follow-up do turno e sem pendentes na conversa, `resolveFollowUp` não
   // tem alvo possível: oferecê-la só convida o modelo a inventar um índice.
   const hasFollowUpTarget = context.followUp !== null || context.pendingFollowUps.length > 0;
@@ -4899,6 +4913,7 @@ function buildAttendantSystemPrompt(context: PromptContext): string {
           book: context.sched.book,
           ...(context.sched.presenceConfirm === true ? { presenceConfirm: true } : {}),
           ...(context.sched.presenceAsk === true ? { presenceAsk: true } : {}),
+          ...(context.sched.deposit ? { deposit: { trust: context.sched.deposit.trust } } : {}),
         })
       : "",
     // ÚLTIMO de propósito: é a única parte do prompt que muda a cada minuto, e
@@ -5292,6 +5307,8 @@ export const internalProcessQueueItem = internalAction({
             context.sched?.tools.find && !context.schedToolsOff && context.sched.noBookingOnFile === true
             ? noBookingForEnvelope()
             : {}),
+        // Prazo do sinal: contato que já é da casa não paga nem é perguntado.
+        ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.deposit?.house ? { cliente_da_casa: "sim" } : {}),
         // Ofertas VIGENTES: as que o cliente já VIU (mensagem enviada) e não venceram. Só estes códigos valem.
         ...(context.sched?.tools.book && !context.schedToolsOff && context.sched.offers.length > 0
           ? { ofertas_vigentes: offersForEnvelope(context.sched.offers) }
@@ -6521,6 +6538,11 @@ export const internalMarkItemSkipped = internalMutation({
       });
       // Saída terminal da fila: devolve o follow-up a `scheduled` ou escala.
       await releaseFollowUpFromQueue(ctx, item, args.reason);
+      // Turno do cliente abortado no commit porque a equipe respondeu durante a geração: mesmo despertar.
+      if (args.reason === "ia_pausada" && item.origin === undefined) {
+        const conversation = await ctx.db.get(args.conversationId);
+        if (conversation) await armHumanHoldWake(ctx, { conversation, now: Date.now() });
+      }
     }
     await releaseAiTurnLock(ctx, args.conversationId, args.runId);
     return null;
@@ -6548,7 +6570,7 @@ export const getConversationAiState = query({
     const conversation = await ctx.db.get(args.conversationId);
     if (!conversation) return null;
     const member = await requireAuth(ctx, conversation.organizationId);
-    if (!(await canAccessConversation(ctx, member, conversation))) return null;
+    if (seesNoCustomerWork(member) || !(await canAccessConversation(ctx, member, conversation))) return null;
     return await conversationAiStateCore(ctx, conversation);
   },
 });
@@ -8151,7 +8173,7 @@ export const simulateAttendant = action({
                   const f = found.found;
                   const issued = issueOffers(
                     simOffers,
-                    f.startTimes.map((startTime) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.named ? { professional: f.named } : {}) })),
+                    f.startTimes.map((startTime, i) => ({ serviceId: f.serviceId, startTime, resourceIds: [], ...(f.placements ? { placement: f.placements[i] } : {}), ...(f.named ? { professional: f.named } : {}) })),
                     simulatedNow
                   );
                   simOffers = issued.state;
@@ -8164,9 +8186,10 @@ export const simulateAttendant = action({
                       echo: f.echo,
                       period,
                       people: f.people,
-                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional)),
+                      lines: issued.issued.map((o) => formatOfferLine(o.code, o.startTime, simulatedNow, f.timezone, o.professional, o.placement)),
                       hasMore: f.hasMore,
                       total: f.total,
+                      placement: f.placements !== undefined,
                       ...(f.wanted ? { wanted: f.wanted } : {}),
                       ...(f.professional ? { professional: f.professional } : {}),
                     })
@@ -8199,9 +8222,19 @@ export const simulateAttendant = action({
                     };
                   } else {
                     const slotText = formatSlotText(resolved.offer.startTime, simulatedNow, simTz);
-                    simSched.offered.push(resolved.offer.startTime);
-                    simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText));
-                    actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
+                    const people = resolved.offer.people ?? 1;
+                    // Prazo do sinal: a mesma decisão da produção, sem contato (ninguém é da casa no simulador).
+                    const sinal = context.sched?.deposit;
+                    const who = sinal ? newPeopleOf({ people, said: parsedBook.newPeople, house: false, trustClientWord: sinal.trust }) : null;
+                    if (who?.ask) {
+                      simResult = projectToolResult(toolSpecByName(name)!, askIfCameBefore(people));
+                      actions.push("Perguntou se o cliente já foi atendido (prazo do sinal)");
+                    } else {
+                      simSched.offered.push(resolved.offer.startTime);
+                      const note = sinal && who && !who.ask && who.newPeople > 0 ? { newPeople: who.newPeople, minutes: sinal.minutes, receipt: false } : undefined;
+                      simResult = projectToolResult(toolSpecByName(name)!, proposedResult(slotText, note ? { deposit: note } : {}));
+                      actions.push(`Simulou a reserva de ${slotText} (nada foi gravado; em produção ela é uma ação proposta do rascunho)`);
+                    }
                   }
                 }
               }

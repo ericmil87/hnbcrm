@@ -1,0 +1,94 @@
+# HNBCRM self-hosting stack: Convex open-source backend + Convex dashboard + Caddy
+# (TLS, reverse proxy and the static frontend). Guide: docs/SELF-HOSTING.md
+#
+#   cp docker/selfhost/.env.selfhost.example docker/selfhost/.env.selfhost   # then edit
+#   docker compose --env-file docker/selfhost/.env.selfhost -f docker/selfhost/docker-compose.yml up -d
+#
+# Nothing here contains secrets. The only secret the stack needs (INSTANCE_SECRET)
+# comes from the env file, which is gitignored.
+
+name: hnbcrm-selfhost
+
+services:
+  backend:
+    # Pin a tag you tested instead of "latest" (see "Upgrading" in the guide).
+    image: ghcr.io/convex/convex-backend:${CONVEX_BACKEND_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    # Published on loopback only: the outside world goes through Caddy.
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-3210}:3210"
+      - "127.0.0.1:${BACKEND_SITE_PORT:-3211}:3211"
+    volumes:
+      - convex-data:/convex/data
+    environment:
+      - INSTANCE_NAME=${INSTANCE_NAME:-hnbcrm}
+      - INSTANCE_SECRET=${INSTANCE_SECRET:?set INSTANCE_SECRET in the env file (openssl rand -hex 32)}
+      # Public URLs. They end up in storage URLs, in the JWT issuer and in
+      # CONVEX_CLOUD_URL / CONVEX_SITE_URL inside the functions, and the backend
+      # itself must be able to reach them (it fetches its own auth discovery document).
+      - CONVEX_CLOUD_ORIGIN=${CONVEX_CLOUD_ORIGIN:?set CONVEX_CLOUD_ORIGIN}
+      - CONVEX_SITE_ORIGIN=${CONVEX_SITE_ORIGIN:?set CONVEX_SITE_ORIGIN}
+      - DISABLE_BEACON=${DISABLE_BEACON:-}
+      - REDACT_LOGS_TO_CLIENT=${REDACT_LOGS_TO_CLIENT-true}
+      - DOCUMENT_RETENTION_DELAY=${DOCUMENT_RETENTION_DELAY:-172800}
+      - RUST_LOG=${RUST_LOG:-info}
+      # Optional: Postgres/MySQL instead of the SQLite file in the volume.
+      - POSTGRES_URL
+      - MYSQL_URL
+      - DO_NOT_REQUIRE_SSL
+      # Optional: S3-compatible storage instead of the volume (all six or none).
+      - AWS_REGION
+      - AWS_ACCESS_KEY_ID
+      - AWS_SECRET_ACCESS_KEY
+      - S3_ENDPOINT_URL
+      - S3_STORAGE_EXPORTS_BUCKET
+      - S3_STORAGE_SNAPSHOT_IMPORTS_BUCKET
+      - S3_STORAGE_MODULES_BUCKET
+      - S3_STORAGE_FILES_BUCKET
+      - S3_STORAGE_SEARCH_BUCKET
+    healthcheck:
+      test: curl -f http://localhost:3210/version
+      interval: 5s
+      start_period: 10s
+
+  dashboard:
+    image: ghcr.io/convex/convex-dashboard:${CONVEX_DASHBOARD_TAG:-latest}
+    restart: unless-stopped
+    stop_grace_period: 10s
+    stop_signal: SIGINT
+    # Loopback only. Reach it with an SSH tunnel: ssh -L 6791:127.0.0.1:6791 user@server
+    ports:
+      - "127.0.0.1:${DASHBOARD_PORT:-6791}:6791"
+    environment:
+      # URL of the Convex API as the browser that opens the dashboard sees it.
+      - NEXT_PUBLIC_DEPLOYMENT_URL=${CONVEX_CLOUD_ORIGIN}
+    depends_on:
+      backend:
+        condition: service_healthy
+
+  caddy:
+    image: caddy:${CADDY_TAG:-2-alpine}
+    restart: unless-stopped
+    ports:
+      - "${HTTP_PORT:-80}:80"
+      - "${HTTPS_PORT:-443}:443"
+    environment:
+      - APP_ADDRESS=${APP_ADDRESS:?set APP_ADDRESS}
+      - API_ADDRESS=${API_ADDRESS:?set API_ADDRESS}
+      - SITE_ADDRESS=${SITE_ADDRESS:?set SITE_ADDRESS}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # Output of `npm run build` (the dist/ folder of this repository).
+      - ${FRONTEND_DIST:-../../dist}:/srv/app:ro
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  convex-data:
+  caddy-data:
+  caddy-config:

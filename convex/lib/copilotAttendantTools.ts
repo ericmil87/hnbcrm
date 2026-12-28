@@ -363,6 +363,7 @@ async function conversationBefore(ctx: MutationCtx, conversation: Doc<"conversat
     ...(handoff ? { handoffId: handoff._id } : {}),
     ...(lead ? { leadId: lead._id, leadAssignedTo: lead.assignedTo ?? null, leadHandoffState: lead.handoffState ?? null } : {}),
     aiPausedUntil: conversation.aiPausedUntil ?? null,
+    ...(conversation.aiPauseInfo ? { aiPauseInfo: conversation.aiPauseInfo } : {}),
     notesCount: (conversation.aiTeamNotes ?? []).length,
   };
 }

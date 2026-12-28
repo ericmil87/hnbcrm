@@ -1074,6 +1074,14 @@ msgstr "{first} a {last}"
 msgid "{first} e {last}"
 msgstr "{first} y {last}"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu"
+msgstr "{firstName} la asumió"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "{firstName} assumiu esta conversa"
+msgstr "{firstName} asumió esta conversación"
+
 #: src/components/catalog/CatalogProductModal.tsx
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{flagCount} abertas"
@@ -1872,6 +1880,10 @@ msgstr "{pessoas} personas atendidas por la IA al mes"
 #: src/components/catalog/item/ItemForm.tsx
 msgid "{photos} fotos"
 msgstr "{photos} fotos"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "{placeNotUsed} não atende este serviço: o sistema escolhe outro lugar."
+msgstr "{placeNotUsed} no se usa para este servicio: el sistema elige otro lugar."
 
 #: src/lib/inboxSearch.ts
 msgid "{position} de {total}"
@@ -3077,6 +3089,10 @@ msgstr "1 se quedó sin lugar"
 msgid "1 foto"
 msgstr "1 foto"
 
+#: src/lib/replyHold.ts
+msgid "1 h"
+msgstr "1 h"
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "1 hora antes"
 msgstr "1 hora antes"
@@ -3214,6 +3230,10 @@ msgstr "14 herramientas"
 msgid "14. Limitação de responsabilidade"
 msgstr "14. Limitación de responsabilidad"
 
+#: src/lib/replyHold.ts
+msgid "15 min"
+msgstr "15 min"
+
 #: src/pages/TermsPage.tsx
 msgid "15. Proteção de dados e suboperadores"
 msgstr "15. Protección de datos y subencargados"
@@ -3251,6 +3271,10 @@ msgstr "1.ª respuesta"
 #: src/components/tasks/ReminderSelect.tsx
 msgid "2 dias antes"
 msgstr "2 días antes"
+
+#: src/lib/replyHold.ts
+msgid "2 h"
+msgstr "2 h"
 
 #: src/pages/DevelopersPage.tsx
 msgid "2 h depois"
@@ -3314,6 +3338,10 @@ msgstr "30 días"
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "30 dias de acompanhamento"
 msgstr "30 días de acompañamiento"
+
+#: src/lib/replyHold.ts
+msgid "30 min (recomendado)"
+msgstr "30 min (recomendado)"
 
 #: src/pages/DevelopersPage.tsx
 msgid "30 min depois"
@@ -4037,6 +4065,10 @@ msgstr "La IA pidió ayuda"
 msgid "a IA pediu ajuda da equipe"
 msgstr "la IA pidió ayuda al equipo"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "A IA pergunta se a pessoa já foi atendida. Quem disser que sim não paga sinal e fica marcado como cliente da casa, mas a primeira visita continua passando pela sua aprovação se essa trava estiver ligada. Desligado: só conta a marca no contato ou um atendimento concluído."
+msgstr "La IA pregunta si la persona ya fue atendida. Quien diga que sí no paga seña y queda marcado como cliente de la casa, pero la primera visita sigue pasando por tu aprobación si esa opción está activada. Desactivado: solo cuenta la marca en el contacto o una cita finalizada."
+
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA pergunta se ele confirma e só então cancela, sem passar por você."
 msgstr "La IA pregunta si lo confirma y solo entonces cancela, sin pasar por ti."
@@ -4108,6 +4140,18 @@ msgstr "¿La IA va a decir tonterías?"
 #: src/lib/vocab.ts
 msgid "A IA vai marcar horários sem passar por você. Marcação dupla continua impossível, mas ela pode marcar algo que você não marcaria. Você pode voltar atrás quando quiser."
 msgstr "La IA va a agendar horarios sin pasar por ti. La doble reserva sigue siendo imposible, pero puede agendar algo que tú no agendarías. Puedes volver atrás cuando quieras."
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder a mensagem pendente"
+msgstr "La IA va a responder el mensaje pendiente"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder quando o atendimento abrir"
+msgstr "La IA responderá cuando abra el horario de atención"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai sugerir uma resposta para a mensagem pendente"
+msgstr "La IA va a sugerir una respuesta para el mensaje pendiente"
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA vê o que está livre e responde ao cliente."
@@ -4758,6 +4802,14 @@ msgstr "Abrir el día"
 msgid "Abrir o horário de '{nome}'"
 msgstr "Abrir el horario de '{nome}'"
 
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Abrir o horário de {nome}"
+msgstr "Abrir el horario de {nome}"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Abrir o horário existente"
+msgstr "Abrir el horario existente"
+
 #: src/components/contacts/detail/ContactLeadsTab.tsx
 msgid "Abrir o lead {titulo} no funil"
 msgstr "Abrir el lead {titulo} en el embudo"
@@ -4852,6 +4904,10 @@ msgstr "Acepta una derivación pendiente."
 msgid "Aceitar"
 msgstr "Aceptar"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Aceitar a palavra do cliente"
+msgstr "Aceptar la palabra del cliente"
+
 #: src/components/settings/billing/OverageCard.tsx
 msgid "Aceitar e salvar"
 msgstr "Aceptar y guardar"
@@ -4913,6 +4969,10 @@ msgstr "Accede a tu cuenta de HNBCRM"
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "Acesso"
 msgstr "Acceso"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Acesso da equipe"
+msgstr "Acceso del equipo"
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Acesso de {nomeMembro} reativado."
@@ -5002,6 +5062,10 @@ msgstr "Acompañamiento en los primeros 30 días"
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Acompanhando"
 msgstr "Siguiendo"
+
+#: src/lib/agendaQuickBook.ts
+msgid "Acompanhante {n}"
+msgstr "Acompañante {n}"
 
 #: src/components/groups/GroupsPage.tsx
 #: src/components/settings/BridgeGroupsPanel.tsx
@@ -5543,6 +5607,10 @@ msgstr "Agente de IA creado. Genera la clave de integración en Configuración c
 msgid "Agentes de IA"
 msgstr "Agentes de IA"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Agentes de IA não enviam mensagens a este cliente, nem por aqui."
+msgstr "Los agentes de IA no envían mensajes a este cliente, ni siquiera por aquí."
+
 #: src/components/team/InviteMemberModal.tsx
 msgid "Agentes de IA operam via <0>chave de integração</0> para automações e integrações. Após criar, use a chave no header <1>X-API-Key</1> das requisições."
 msgstr "Los agentes de IA operan mediante una <0>clave de integración</0> para automatizaciones e integraciones. Después de crearlo, usa la clave en el header <1>X-API-Key</1> de las solicitudes."
@@ -5884,6 +5952,7 @@ msgstr "Cambios pendientes"
 #: src/components/settings/agenda/AgendaGeneralPanel.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
+#: src/components/settings/agenda/AgendaTeamCard.tsx
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 #: src/components/settings/agenda/ReminderCard.tsx
 #: src/components/settings/agenda/ReminderCard.tsx
@@ -6880,6 +6949,9 @@ msgstr "Tomar"
 
 #: src/components/inbox/AiControlMenu.tsx
 #: src/components/inbox/AiDraftCard.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
+#: src/components/inbox/ManualTakeoverControl.tsx
 #: src/lib/vocab.ts
 msgid "Assumir conversa"
 msgstr "Tomar la conversación"
@@ -6964,6 +7036,10 @@ msgstr "hasta 20 MB"
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 msgid "até 5 MB"
 msgstr "hasta 5 MB"
+
+#: src/lib/replyHold.ts
+msgid "Até alguém devolver"
+msgstr "Hasta que alguien la devuelva"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Até amanhã 8 h"
@@ -7135,6 +7211,10 @@ msgstr "Atención"
 #: src/lib/bookingCopy.ts
 msgid "Atendimento concluído por '{nome}'"
 msgstr "Atención concluida por '{nome}'"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Atendimento da conversa"
+msgstr "Atención de la conversación"
 
 #: src/lib/nav.ts
 msgid "Atendimento e organização"
@@ -7754,6 +7834,10 @@ msgstr "Avisar cuando pase sin contacto nuestro"
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Avisar quando um preço mudar mais de (%)"
 msgstr "Avisar cuando un precio cambie más de (%)"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Avisar todos sobre pedidos para aprovar"
+msgstr "Avisar a todos sobre las solicitudes por aprobar"
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Aviso"
@@ -9813,6 +9897,11 @@ msgstr "El cliente llegó"
 msgid "Cliente confirmou"
 msgstr "El cliente confirmó"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Cliente da casa"
+msgstr "Cliente de la casa"
+
 #: src/components/inbox/central/centralMeta.ts
 #: src/components/inbox/central/centralMeta.ts
 msgid "Cliente de retorno"
@@ -10570,6 +10659,18 @@ msgstr "Los compromisos y tareas del día aparecen aquí."
 #: src/components/catalog/orders/CustomerOrdersBlock.tsx
 msgid "Comprou {bought}"
 msgstr "Compró {bought}"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante chegou depois do prazo"
+msgstr "El comprobante llegó después del plazo"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante não recebido"
+msgstr "Comprobante no recibido"
+
+#: src/lib/agendaDeposit.ts
+msgid "Comprovante recebido"
+msgstr "Comprobante recibido"
 
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/lib/push/subscription.ts
@@ -11434,6 +11535,10 @@ msgstr "Contacto creado"
 msgid "Contato criado com sucesso"
 msgstr "Contacto creado con éxito"
 
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Contato desligado"
+msgstr "Contacto desvinculado"
+
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Contato desvinculado"
 msgstr "Contacto desvinculado"
@@ -11461,6 +11566,14 @@ msgstr "Contacto eliminado"
 #: src/lib/apiRegistry.ts
 msgid "Contato existente (não junto com contact)"
 msgstr "Contacto existente (no junto con contact)"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Contato ligado"
+msgstr "Contacto vinculado"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Contato ligado. Atenção: esse contato já tem outro horário que se cruza com este."
+msgstr "Contacto vinculado. Atención: ese contacto ya tiene otro horario que se cruza con este."
 
 #: src/components/inbox/useConversationLanguage.ts
 msgid "Contato marcado para não traduzir"
@@ -11540,6 +11653,10 @@ msgstr "Contactos fuera del CRM desactivado"
 #: src/lib/privateContactsUi.ts
 msgid "Contatos fora do CRM ligado"
 msgstr "Contactos fuera del CRM activado"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Contatos parecidos"
+msgstr "Contactos parecidos"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Contatos que já têm lead aberto ganham os dados que faltam, mas mantêm o tipo atual: mudar isso precisa da permissão de editar todos os leads."
@@ -11848,6 +11965,10 @@ msgstr "Conversación no disponible"
 #: src/components/inbox/NewConversationModal.tsx
 msgid "Conversa iniciada"
 msgstr "Conversación iniciada"
+
+#: src/lib/manualTakeover.ts
+msgid "Conversa liberada para a IA"
+msgstr "Conversación liberada para la IA"
 
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Conversa movida para {nomeDepto}"
@@ -12349,6 +12470,10 @@ msgstr "Corredor e inmobiliaria"
 #: src/components/catalog/item/ItemFlags.tsx
 msgid "Corrigi"
 msgstr "Lo corregí"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Corrigir sinal"
+msgstr "Corregir seña"
 
 #: src/lib/billingPanel.ts
 msgid "Cortesia"
@@ -13077,6 +13202,10 @@ msgstr "De"
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "De {holdMin} a {holdMax} horas. Sugestão: {holdSuggested}. Pedidos que já estavam aguardando contam o prazo a partir de quando você ligar."
 msgstr "De {holdMin} a {holdMax} horas. Sugerencia: {holdSuggested}. Las solicitudes que ya estaban esperando cuentan el plazo desde que lo actives."
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "De {sinalMin} a {sinalMax} minutos, contados do pedido. Pedidos feitos antes de ligar não vencem por isto."
+msgstr "De {sinalMin} a {sinalMax} minutos, desde la solicitud. Las solicitudes anteriores a la activación no vencen por esto."
 
 #: src/components/catalog/item/ItemScheduledPrices.tsx
 msgid "De {start} até {end}"
@@ -13882,6 +14011,10 @@ msgstr "Desactivado: el nombre solo se completa cuando el contacto no tiene nomb
 msgid "Desligado: quem for Lead entra só como contato, sem negócio no funil."
 msgstr "Desactivado: quien sea Lead entra solo como contacto, sin negocio en el embudo."
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Desligado: só as pessoas escolhidas recebem o aviso. Quem pode aprovar continua vendo a fila de pendências."
+msgstr "Desactivado: solo las personas elegidas reciben el aviso. Quien puede aprobar sigue viendo la cola de pendientes."
+
 #: src/components/tasks/detail/TaskAiFollowUp.tsx
 msgid "Desligando…"
 msgstr "Desactivando…"
@@ -13909,6 +14042,11 @@ msgstr "¿Desactivar la agenda?"
 #: src/components/settings/PrivateContactsCard.tsx
 msgid "Desligar Contatos fora do CRM?"
 msgstr "¿Desactivar Contactos fuera del CRM?"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Desligar do contato"
+msgstr "Desvincular del contacto"
 
 #: src/components/catalog/settings/ShopSection.tsx
 msgid "Desligar esconde essas três abas. O que foi registrado nelas continua guardado."
@@ -14652,6 +14790,7 @@ msgstr "Duplicando formulario..."
 msgid "Duplicar"
 msgstr "Duplicar"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Duração"
 msgstr "Duración"
@@ -15203,6 +15342,14 @@ msgstr "en medios en el período"
 msgid "Em montagem"
 msgstr "En armado"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa"
+msgstr "En otra conversación"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Em outra conversa: o cliente já está com uma pessoa"
+msgstr "En otra conversación: el cliente ya está con una persona"
+
 #: src/components/onboarding/v2/OnboardingWizardV2View.tsx
 msgid "Em poucos passos seu CRM e seu Atendente IA ficam prontos."
 msgstr "En pocos pasos, tu CRM y tu Asistente de IA quedan listos."
@@ -15238,6 +15385,10 @@ msgstr "En Responder sola, la IA publica directamente en la sala, sin que nadie 
 #: src/components/settings/ai/AttendantCard.tsx
 msgid "Em Responder sozinha, considere definir um horário de atendimento (<0>Jeito de atender</0>) se não quiser envios de madrugada."
 msgstr "En Responder sola, considera definir un horario de atención (<0>Estilo de atención</0>) si no quieres envíos de madrugada."
+
+#: src/lib/bookingCopy.ts
+msgid "Em salas diferentes"
+msgstr "En salas diferentes"
 
 #: src/components/groups/posts/StepContent.tsx
 msgid "Em sequência (uma por vez, e volta ao começo)"
@@ -15423,6 +15574,10 @@ msgstr "Endpoint (https) que devuelve las próximas fechas, valores y cupos. Act
 #: src/pages/DevelopersPage.tsx
 msgid "endpoints documentados no playground (113 no total — referência completa em /llms-full.txt)."
 msgstr "endpoints documentados en el playground (113 en total; referencia completa en /llms-full.txt)."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Enquanto a conversa estiver assumida, agentes de IA não enviam mensagens ao cliente."
+msgstr "Mientras la conversación esté asumida, los agentes de IA no envían mensajes al cliente."
 
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Enquanto estiver pausado, {escopo}"
@@ -16174,6 +16329,7 @@ msgstr "Errores"
 msgid "Erros encontrados"
 msgstr "Errores encontrados"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/catalog/CatalogBulkBar.tsx
 #: src/components/catalog/CatalogBulkBar.tsx
 #: src/components/catalog/CatalogPairingsTab.tsx
@@ -16196,6 +16352,10 @@ msgstr "Elige al menos un día y un horario"
 #: src/components/settings/advanced/WebhooksPanel.tsx
 msgid "Escolha ao menos um evento."
 msgstr "Elige al menos un evento."
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Escolha ao menos uma pessoa."
+msgstr "Elige al menos una persona."
 
 #: src/components/settings/appearanceCopy.ts
 msgid "Escolha as cores do seu painel. A preferência vale só para você e acompanha sua conta em qualquer aparelho."
@@ -16275,6 +16435,7 @@ msgid "Escolha o segmento do seu negócio"
 msgstr "Elige el segmento de tu negocio"
 
 #: src/lib/agendaHumanConfirm.ts
+#: src/lib/agendaQuickBook.ts
 msgid "Escolha o serviço."
 msgstr "Elige el servicio."
 
@@ -16565,6 +16726,34 @@ msgstr "Oscuro"
 msgid "Específico"
 msgstr "Específico"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Espera da IA atualizada"
+msgstr "Espera de la IA actualizada"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
+msgstr "Espera terminada, pero el lead está con una persona: el Asistente no responde mientras siga así"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a janela de resposta do canal fechou"
+msgstr "Espera finalizada. La IA no va a responder porque se cerró el plazo de respuesta del canal"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque a mensagem é antiga"
+msgstr "Espera finalizada. La IA no va a responder porque el mensaje es antiguo"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque há um pedido de ajuda esperando alguém da equipe"
+msgstr "Espera finalizada. La IA no va a responder porque hay un pedido de ayuda esperando a alguien del equipo"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder porque o cliente pediu para não receber mensagens"
+msgstr "Espera finalizada. La IA no va a responder porque el cliente pidió no recibir mensajes"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada. A IA não vai responder: {motivo}"
+msgstr "Espera finalizada. La IA no va a responder: {motivo}"
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Espera la aceptación de IA:"
@@ -16596,6 +16785,10 @@ msgstr "Izquierda"
 #: src/components/groups/posts/StepSchedule.tsx
 msgid "Essa agenda não tem nenhum horário futuro — revise as datas."
 msgstr "Esta agenda no tiene ningún horario futuro — revisa las fechas."
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Esse contato já tem este serviço marcado nessa hora. Nada foi gravado agora, nem o sinal, a observação ou quem vem junto."
+msgstr "Este contacto ya tiene este servicio reservado a esa hora. No se guardó nada ahora: ni la seña, ni la nota, ni quienes lo acompañan."
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Esse dia já passou: a exceção não pode mais ser removida."
@@ -16867,6 +17060,14 @@ msgstr "Este canal tiene 1 conversación. Sigue visible en Conversaciones, pero 
 #: src/components/support/SupportTicketDetail.tsx
 msgid "Este chamado foi encerrado e não recebe mais mensagens."
 msgstr "Este ticket fue cerrado y ya no recibe mensajes."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com {firstName} em outra conversa."
+msgstr "Este cliente ya está con {firstName} en otra conversación."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Este cliente já está com você em outra conversa."
+msgstr "Este cliente ya está contigo en otra conversación."
 
 #: src/lib/contactRelationUi.ts
 #: src/lib/contactRelationUi.ts
@@ -20070,6 +20271,10 @@ msgstr "el grupo no está siendo monitoreado"
 msgid "Grupo no WhatsApp"
 msgstr "Grupo de WhatsApp"
 
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Grupo pode ficar em salas diferentes"
+msgstr "El grupo puede quedar en salas diferentes"
+
 #: src/lib/aiStateReasons.ts
 msgid "grupo removido"
 msgstr "grupo eliminado"
@@ -20398,6 +20603,7 @@ msgstr "Hoy: ningún contacto fuera del CRM."
 msgid "Honeypot habilitado"
 msgstr "Honeypot habilitado"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/lib/bookingCopy.ts
 msgid "Hora"
 msgstr "Hora"
@@ -20555,6 +20761,10 @@ msgstr "Horarios libres"
 #: src/pages/DevelopersPage.tsx
 msgid "Horários livres de um serviço (janela de até 7 dias); a única fonte válida de horários"
 msgstr "Horarios libres de un servicio (ventana de hasta 7 días); la única fuente válida de horarios"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Horários livres mais próximos"
+msgstr "Horarios libres más cercanos"
 
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "Horários oferecidos"
@@ -20776,6 +20986,10 @@ msgstr "IA en grupos de WhatsApp"
 msgid "IA em grupos desativada"
 msgstr "IA en grupos desactivada"
 
+#: src/lib/humanHoldUi.ts
+msgid "IA liberada nesta conversa"
+msgstr "IA liberada en esta conversación"
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "IA ligada"
 msgstr "IA activada"
@@ -20792,6 +21006,35 @@ msgstr "IA en el grupo"
 #: src/lib/contactRelationUi.ts
 msgid "IA pausada"
 msgstr "IA en pausa"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até {hora}"
+msgstr "IA en pausa · hasta {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até devolver"
+msgstr "IA en pausa · hasta devolver"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora}"
+msgstr "IA en pausa hasta {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque {nome} respondeu"
+msgstr "IA en pausa hasta {hora} porque {nome} respondió"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém da equipe respondeu"
+msgstr "IA en pausa hasta {hora} porque alguien del equipo respondió"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém respondeu pelo celular"
+msgstr "IA en pausa hasta {hora} porque alguien respondió desde el celular"
+
+#: src/lib/humanHoldUi.ts
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até alguém devolver"
+msgstr "IA en pausa hasta que alguien la devuelva"
 
 #: src/lib/aiStateReasons.ts
 #: src/lib/contactRelationUi.ts
@@ -21438,6 +21681,10 @@ msgstr "Indica la campaña"
 msgid "Informe a data e a hora de início"
 msgstr "Indica la fecha y la hora de inicio"
 
+#: src/lib/agendaQuickBook.ts
+msgid "Informe a hora."
+msgstr "Indica la hora."
+
 #: src/lib/billingAddress.ts
 msgid "Informe a rua."
 msgstr "Ingresa la calle."
@@ -21497,6 +21744,10 @@ msgstr "Ingresa el nombre del proyecto"
 #: src/lib/checkoutForm.ts
 msgid "Informe o nome ou a razão social (2 a 120 caracteres)."
 msgstr "Indica el nombre o la razón social (de 2 a 120 caracteres)."
+
+#: src/lib/agendaQuickBook.ts
+msgid "Informe o nome."
+msgstr "Indica el nombre."
 
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Informe o número do WhatsApp que será conectado. Vamos gerar um código de conexão para você digitar no celular, sem precisar de outro aparelho para ler o QR code."
@@ -22090,6 +22341,10 @@ msgstr "Ya existe un servicio con ese nombre."
 msgid "Já existem e ficam como estão: {kept}"
 msgstr "Ya existen y quedan como están: {kept}"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Já foi atendido antes e não paga sinal. Quem tem atendimento concluído na Agenda já conta, mesmo sem esta marca."
+msgstr "Ya fue atendido antes y no paga seña. Quien tiene una atención finalizada en la Agenda ya cuenta, incluso sin esta marca."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Já funcionam. Falta a Meta concluir a revisão do aplicativo para liberarmos a qualquer cliente."
 msgstr "Ya funcionan. Falta que Meta termine la revisión de la app para habilitarlos a cualquier cliente."
@@ -22280,6 +22535,10 @@ msgstr "Junio"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "Juntar"
 msgstr "Unir"
+
+#: src/lib/bookingCopy.ts
+msgid "Juntos se couberem na mesma sala; se não, em salas diferentes"
+msgstr "Juntos si caben en la misma sala; si no, en salas diferentes"
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Keys da plataforma"
@@ -22558,6 +22817,10 @@ msgstr "Recordar al cliente antes de la hora"
 msgid "Lembrar o cliente automaticamente"
 msgstr "Recordar al cliente automáticamente"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Lembrar o cliente depois de quantos minutos"
+msgstr "Recordar al cliente después de cuántos minutos"
+
 #: src/components/calendar/constants.ts
 #: src/components/CreateTaskModal.tsx
 #: src/components/tasks/detail/TaskActionsBar.tsx
@@ -22599,6 +22862,10 @@ msgstr "Recordatorio al cliente activado"
 #: src/components/agenda/detail/ReminderHistory.tsx
 msgid "lembrete da véspera"
 msgstr "recordatorio del día anterior"
+
+#: src/lib/customerNoticeUi.ts
+msgid "lembrete do comprovante do sinal"
+msgstr "recordatorio del comprobante de la seña"
 
 #: src/components/settings/agenda/ReminderCard.tsx
 msgid "Lembrete na véspera"
@@ -22727,6 +22994,10 @@ msgstr "Habilitada"
 msgid "Liberado por você"
 msgstr "Liberado por ti"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Liberando…"
+msgstr "Liberando…"
+
 #: src/lib/adminModules.ts
 msgid "Liberar"
 msgstr "Habilitar"
@@ -22735,6 +23006,10 @@ msgstr "Habilitar"
 msgid "Liberar a IA neste número"
 msgstr "Habilitar la IA en este número"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Liberar a vaga sem o comprovante"
+msgstr "Liberar el horario sin el comprobante"
+
 #: src/components/settings/ai/BridgeAiCard.tsx
 msgid "Liberar no WhatsApp por QR code"
 msgstr "Habilitar en WhatsApp por código QR"
@@ -22742,6 +23017,10 @@ msgstr "Habilitar en WhatsApp por código QR"
 #: src/lib/adminModules.ts
 msgid "Liberar o catálogo"
 msgstr "Habilitar el catálogo"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Liberar para a IA"
+msgstr "Liberar para la IA"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Licença MIT. Leia, audite, rode no seu servidor, adapte."
@@ -22795,6 +23074,10 @@ msgstr "Activada"
 msgid "Ligado"
 msgstr "Activado"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Ligado ao contato"
+msgstr "Vinculado al contacto"
+
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Ligado: a cada mudança feita pela equipe (ou pela IA, quando a resposta dela não chega), o cliente recebe a mensagem."
 msgstr "Activado: con cada cambio hecho por el equipo (o por la IA, cuando su respuesta no llega), el cliente recibe el mensaje."
@@ -22819,6 +23102,10 @@ msgstr "Activando el modo Responder sola"
 msgid "Ligar"
 msgstr "Activar"
 
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Ligar a {contato}"
+msgstr "Vincular a {contato}"
+
 #: src/lib/bookingCopy.ts
 msgid "Ligar a agenda"
 msgstr "Activar la agenda"
@@ -22834,6 +23121,10 @@ msgstr "Activar la IA"
 #: src/components/settings/registry.ts
 msgid "Ligar a IA, modo de atendimento e ajustes do atendente"
 msgstr "Activar la IA, modo de atención y ajustes del asistente"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Ligar a um contato"
+msgstr "Vincular a un contacto"
 
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Ligar grupos neste número"
@@ -23634,6 +23925,7 @@ msgstr "Más formal"
 msgid "Mais jeitos de entrar, e mais proteção na conta."
 msgstr "Más formas de iniciar sesión y más protección en la cuenta."
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/inbox/ComposerView.tsx
 #: src/components/inbox/ComposerView.tsx
@@ -23771,6 +24063,18 @@ msgstr "Marca"
 msgid "Marca a conversa como lida (o cliente vê a confirmação de leitura)"
 msgstr "Marca la conversación como leída (el cliente ve la confirmación de lectura)"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marca de cliente da casa retirada"
+msgstr "Marca de cliente de la casa quitada"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Marca e aprova horários"
+msgstr "Reserva y aprueba horarios"
+
+#: src/components/team/InviteMemberModal.tsx
+msgid "Marca e aprova horários e consulta contatos. Não vê conversas, leads, tarefas nem relatórios."
+msgstr "Reserva y aprueba horarios y consulta contactos. No ve conversaciones, leads, tareas ni informes."
+
 #: src/pages/DevelopersPage.tsx
 msgid "Marca o evento como cancelado"
 msgstr "Marca el evento como cancelado"
@@ -23803,9 +24107,22 @@ msgstr "Marca un teléfono como no contactar"
 msgid "Marca uma tarefa como concluída."
 msgstr "Marca una tarea como completada."
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Marca, aprova e configura"
+msgstr "Reserva, aprueba y configura"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/lib/bookingCopy.ts
 msgid "Marcação desfeita"
 msgstr "Cita deshecha"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Marcação pela equipe"
+msgstr "Reservas del equipo"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Marcação rápida"
+msgstr "Reserva rápida"
 
 #: src/lib/notificationInbox.ts
 msgid "Marcada como lida"
@@ -23831,6 +24148,10 @@ msgstr "Marcado como {marked}"
 msgid "Marcado como atendido"
 msgstr "Marcado como atendido"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado como cliente da casa"
+msgstr "Marcado como cliente de la casa"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Marcado como faltou"
 msgstr "Marcado como no asistió"
@@ -23851,9 +24172,17 @@ msgstr "Marcado para revisión."
 msgid "Marcado pela equipe"
 msgstr "Agendado por el equipo"
 
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado pela equipe em {desde}. Não paga sinal."
+msgstr "Marcado por el equipo el {desde}. No paga seña."
+
 #: src/lib/vocab.ts
 msgid "Marcado pela IA"
 msgstr "Agendado por la IA"
+
+#: src/components/contacts/detail/ContactHouseClientField.tsx
+msgid "Marcado pela IA em {desde}: o cliente disse que já foi atendido. Não paga sinal."
+msgstr "Marcado por la IA el {desde}: el cliente dijo que ya fue atendido. No paga seña."
 
 #: src/lib/vocab.ts
 msgid "Marcado pelo link público"
@@ -23879,6 +24208,11 @@ msgstr "Marcado por {nome} el {quando}"
 msgid "Marcado por {nome} em {quando} ({fonte})"
 msgstr "Marcado por {nome} el {quando} ({fonte})"
 
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Marcados só pelo nome. Ligue ao contato para a IA não marcar a mesma pessoa duas vezes."
+msgstr "Reservados solo con el nombre. Vincúlalos al contacto para que la IA no reserve dos veces a la misma persona."
+
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/lib/agendaHumanConfirm.ts
 msgid "Marcar"
 msgstr "Agendar"
@@ -24737,8 +25071,8 @@ msgid "Modo do atendente"
 msgstr "Modo del asistente"
 
 #: src/lib/apiRegistry.ts
-msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA."
-msgstr "Modo del asistente, pausa, quién tiene el lead y la conversación, derivación y última ejecución de la IA."
+msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe."
+msgstr "Modo del asistente, pausa, quién tiene el lead y la conversación, derivación y última ejecución de la IA. pauseSource = human_reply mientras la IA espera tras una respuesta del equipo."
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
@@ -24895,6 +25229,10 @@ msgstr "Mostrando los {quantidade} leads más recientes de más de {contagem}. L
 #: src/components/leads/detail/LeadContactBlock.tsx
 msgid "Mostrando os primeiros 500 contatos."
 msgstr "Mostrando los primeros 500 contactos."
+
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Mostrando os primeiros. Há mais horários sem contato."
+msgstr "Mostrando los primeros. Hay más horarios sin contacto."
 
 #: src/components/catalog/CatalogProductsTab.tsx
 msgid "Mostrando só {shownCount} {shownItems}, por semelhança com a busca. Digite mais para refinar."
@@ -25199,6 +25537,10 @@ msgstr "Cambiar el color de la etapa {numero}"
 msgid "Mudar a exceção"
 msgstr "Cambiar la excepción"
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Mudar acessos em Equipe"
+msgstr "Cambiar accesos en Equipo"
+
 #: src/lib/catalogBulk.ts
 msgid "Mudar categoria"
 msgstr "Cambiar categoría"
@@ -25393,6 +25735,10 @@ msgstr "Nada en la agenda"
 #: src/lib/aiStateReasons.ts
 msgid "nada novo na conversa desde a última classificação"
 msgstr "nada nuevo en la conversación desde la última clasificación"
+
+#: src/components/DashboardOverview.tsx
+msgid "Nada para mostrar aqui"
+msgstr "Nada que mostrar aquí"
 
 #: src/components/privateContacts/BulkIgnoreDialog.tsx
 msgid "Nada para tirar"
@@ -25630,6 +25976,10 @@ msgstr "No enviado por este número"
 #: src/components/settings/channels/QrRiskNotice.tsx
 msgid "Não envie mensagens para desconhecidos (é o motivo número 1 de banimento)."
 msgstr "No envíes mensajes a desconocidos (es el motivo número 1 de baneo)."
+
+#: src/lib/replyHold.ts
+msgid "Não esperar (como hoje)"
+msgstr "No esperar (como hoy)"
 
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não está vazio"
@@ -26312,6 +26662,7 @@ msgstr "No se pudo deshacer el cambio."
 msgid "Não foi possível desfazer o desfecho."
 msgstr "No se pudo deshacer el resultado."
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/catalog/CatalogProductsTab.tsx
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
@@ -26720,13 +27071,25 @@ msgstr "No se pudo leer el CSV."
 msgid "Não foi possível ler o limite na Meta"
 msgstr "No se pudo leer el límite en Meta"
 
+#: src/components/inbox/ConversationHeader.tsx
+msgid "Não foi possível liberar a conversa. Tente de novo."
+msgstr "No se pudo liberar la conversación. Inténtalo de nuevo."
+
 #: src/components/settings/channels/QrCodeConnectForm.tsx
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
 msgstr "No fue posible habilitar la IA en este número. Habilítala en Recursos de la IA."
 
+#: src/components/inbox/useResumeAiNow.ts
+msgid "Não foi possível liberar a IA. Tente de novo."
+msgstr "No se pudo liberar la IA. Inténtalo de nuevo."
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Não foi possível ligar a IA."
 msgstr "No se pudo activar la IA."
+
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Não foi possível ligar o contato."
+msgstr "No se pudo vincular el contacto."
 
 #: src/lib/onboardingActivate.ts
 msgid "Não foi possível ligar o modo Responder sozinha."
@@ -26807,6 +27170,10 @@ msgstr "No se pudo cambiar el orden."
 #: src/components/settings/BridgeGroupsPanel.tsx
 msgid "Não foi possível mudar o acompanhamento."
 msgstr "No se pudo cambiar el seguimiento."
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Não foi possível mudar o contato."
+msgstr "No se pudo cambiar el contacto."
 
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 msgid "Não foi possível mudar o departamento."
@@ -26948,6 +27315,10 @@ msgstr "No se pudo registrar la aceptación."
 msgid "Não foi possível registrar o desfecho."
 msgstr "No se pudo registrar el resultado."
 
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Não foi possível registrar o sinal."
+msgstr "No se pudo registrar la seña."
+
 #: src/components/onboarding-chat/blocks/AvisoMateriaisBlock.tsx
 msgid "Não foi possível registrar. Tente de novo."
 msgstr "No se pudo registrar. Inténtalo de nuevo."
@@ -27039,6 +27410,10 @@ msgstr "No se pudo guardar la configuración"
 #: src/components/settings/PrivateContactsCard.tsx
 msgid "Não foi possível salvar a escolha."
 msgstr "No se pudo guardar la elección."
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Não foi possível salvar a espera da IA."
+msgstr "No se pudo guardar la espera de la IA."
 
 #: src/components/groups/GroupMediaPolicyModal.tsx
 msgid "Não foi possível salvar a mídia do grupo."
@@ -27193,6 +27568,7 @@ msgstr "No se pudo guardar tu preferencia de tema. Inténtalo de nuevo."
 #: src/components/catalog/CatalogProductsTab.tsx
 #: src/components/catalog/item/ItemForm.tsx
 #: src/components/catalog/settings/CatalogSettingsSections.tsx
+#: src/components/contacts/detail/ContactHouseClientField.tsx
 #: src/components/inbox/QuickReplies.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
 #: src/components/onboarding/v2/OnboardingWizardV2.tsx
@@ -27206,6 +27582,7 @@ msgstr "No se pudo guardar tu preferencia de tema. Inténtalo de nuevo."
 #: src/components/settings/agenda/AgendaGeneralPanel.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
+#: src/components/settings/agenda/AgendaTeamCard.tsx
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 #: src/components/settings/agenda/ReminderCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
@@ -28558,6 +28935,7 @@ msgstr "En WhatsApp por código QR, con más de {BRIDGE_MIN_VARIANTS_ABOVE} dest
 msgid "Noite"
 msgstr "Noche"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/campaigns/steps/StepAudience.tsx
 #: src/components/catalog/item/ItemFormParts.tsx
 #: src/components/catalog/profile/TraitModal.tsx
@@ -28660,6 +29038,11 @@ msgstr "Nombre de la etiqueta"
 #: src/components/settings/OrgProfilePanel.tsx
 msgid "Nome da organização"
 msgstr "Nombre de la organización"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Nome da pessoa {n} (opcional)"
+msgstr "Nombre de la persona {n} (opcional)"
 
 #: src/components/groups/posts/StepTargets.tsx
 msgid "Nome da publicação"
@@ -29652,6 +30035,14 @@ msgstr "El check-out debe ser posterior al check-in"
 msgid "O ciclo fecha às 21h do último dia (horário de Brasília)."
 msgstr "El ciclo cierra a las 21:00 del último día (hora de Brasilia)."
 
+#: src/lib/agendaDeposit.ts
+msgid "O cliente enviou um arquivo (valor lido: {valor}). Confira o comprovante na conversa antes de aprovar."
+msgstr "El cliente envió un archivo (importe leído: {valor}). Revisa el comprobante en la conversación antes de aprobar."
+
+#: src/lib/agendaDeposit.ts
+msgid "O cliente enviou um arquivo. Confira o comprovante na conversa antes de aprovar."
+msgstr "El cliente envió un archivo. Revisa el comprobante en la conversación antes de aprobar."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "O cliente escreve em outra língua, você lê em português e a resposta sai na língua dele."
 msgstr "El cliente escribe en otro idioma, tú lees en español y la respuesta sale en su idioma."
@@ -29749,9 +30140,29 @@ msgstr "El código puede haber vencido. Genera otro."
 msgid "O código venceu. Peça um novo."
 msgstr "El código venció. Pide uno nuevo."
 
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante chegou depois de a vaga ser liberada. Responda ao cliente na conversa e marque de novo: ele não é avisado sozinho."
+msgstr "El comprobante llegó después de que se liberara el horario. Responde al cliente en la conversación y vuelve a reservar: no se le avisa automáticamente."
+
 #: src/components/landing/sections/S4Data.tsx
 msgid "O comprovante do Pix se perde no meio da conversa."
 msgstr "El comprobante de Pix se pierde en medio de la conversación."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. A vaga não é mais liberada pelo prazo: aprove ou recuse."
+msgstr "El comprobante de la seña aún no ha llegado. El lugar ya no se libera por el plazo: aprueba o rechaza."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. Aprovar mesmo assim?"
+msgstr "El comprobante de la seña todavía no llegó. ¿Aprobar de todos modos?"
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal ainda não chegou. Sem ele, a vaga é liberada no fim do prazo."
+msgstr "El comprobante de la seña todavía no llegó. Sin él, el horario se libera al final del plazo."
+
+#: src/lib/agendaDeposit.ts
+msgid "O comprovante do sinal não chegou no prazo e a vaga foi liberada. Se o cliente ainda quiser, marque de novo."
+msgstr "El comprobante de la seña no llegó a tiempo y el horario se liberó. Si el cliente todavía lo quiere, vuelve a reservar."
 
 #: src/components/leads/DeleteLeadDialog.tsx
 msgid "O contato {contactName} continua no CRM."
@@ -30097,6 +30508,10 @@ msgstr "El lead vuelve a la etapa \"{nomeEtapa}\" y deja de contar como converti
 msgid "O lead volta para a etapa \"{nomeEtapa}\" e deixa de contar como perdido no painel."
 msgstr "El lead vuelve a la etapa \"{nomeEtapa}\" y deja de contar como perdido en el panel."
 
+#: src/lib/agendaConfigForms.ts
+msgid "O lembrete precisa ser antes do fim do prazo."
+msgstr "El recordatorio debe ser antes del final del plazo."
+
 #: src/components/onboarding-chat/dev/OnboardingShowcase.tsx
 msgid "O limite de uso da configuração por conversa foi atingido. Você pode seguir pelo botão abaixo ou pelo formulário."
 msgstr "Se alcanzó el límite de uso de la configuración por conversación. Puedes seguir con el botón de abajo o con el formulario."
@@ -30315,6 +30730,10 @@ msgstr "El plan {nomePlano} incluye {needed} canales por R$ {preco}/mes, R$ {dif
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "O plano já inclui tudo para você montar sozinho. Se preferir alguém do lado, a implantação é cobrada à parte, uma vez, e pode ser parcelada em até {parcelas} vezes."
 msgstr "El plan ya incluye todo para que lo armes tú. Si prefieres tener a alguien a tu lado, la implementación se cobra aparte, una sola vez, y se puede pagar hasta en {parcelas} cuotas."
+
+#: src/lib/agendaConfigForms.ts
+msgid "O prazo do sinal vai de {min} a {max} minutos."
+msgstr "El plazo de la seña va de {min} a {max} minutos."
 
 #: src/lib/agendaConfigForms.ts
 msgid "O prazo é obrigatório (de 1 a 168 horas)."
@@ -30964,6 +31383,7 @@ msgstr "obligatorio"
 msgid "Obrigatório"
 msgstr "Obligatorio"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/catalog/item/ItemForm.tsx
 #: src/components/catalog/item/ItemReadView.tsx
 #: src/components/catalog/send/SendItemActions.tsx
@@ -31704,6 +32124,14 @@ msgstr "oct."
 msgid "Outra"
 msgstr "Otra"
 
+#: src/lib/manualTakeover.ts
+msgid "Outra conversa deste cliente continua assumida"
+msgstr "Otra conversación de este cliente sigue asumida"
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Outra conversa deste cliente também está assumida. Liberar esta não libera os agentes de IA."
+msgstr "Otra conversación de este cliente también está asumida. Liberar esta no libera a los agentes de IA."
+
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Outra cor"
@@ -31866,6 +32294,7 @@ msgstr "Paquete de {contagemPacote} personas atendidas"
 msgid "Pacote de atendimentos"
 msgstr "Paquete de atenciones"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/settings/agenda/ServiceFormFields.tsx
 #: src/components/ViewSelector.tsx
 #: src/lib/apiRegistry.ts
@@ -32416,8 +32845,8 @@ msgid "Pausa (min)"
 msgstr "Pausa (min)"
 
 #: src/lib/apiRegistry.ts
-msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation."
-msgstr "Pausa (o reanuda con paused=false) al Asistente en esta conversación. El agente solo reanuda una pausa hecha por un agente; con una persona en la conversación = 409 human_owns_conversation."
+msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied)."
+msgstr "Pausa (o reanuda con paused=false) al Asistente en esta conversación. El agente solo reanuda una pausa hecha por un agente; con una persona en la conversación = 409 human_owns_conversation. Mientras la IA espera tras una respuesta del equipo, un agente no puede pausar ni reanudar (409 con humanReplied)."
 
 #: src/components/campaigns/campaignUtils.ts
 msgid "pausa de {batchPauseMin} min a cada {batchSize}"
@@ -32586,6 +33015,10 @@ msgstr "Pide a quien administra la cuenta que te habilite la agenda."
 #: src/lib/bookingCopy.ts
 msgid "Peça a quem administra a conta para liberar a edição da agenda para você."
 msgstr "Pide a quien administra la cuenta que te habilite la edición de la agenda."
+
+#: src/components/DashboardOverview.tsx
+msgid "Peça a quem administra a conta para liberar o seu acesso."
+msgstr "Pide a quien administra la cuenta que habilite tu acceso."
 
 #: src/lib/bookingCopy.ts
 msgid "Peça a quem administra a conta para ligar a agenda."
@@ -33142,6 +33575,8 @@ msgstr "Demasiado personal para el CRM: borra la conversación que ya exista en 
 msgid "pessoas"
 msgstr "personas"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 msgid "Pessoas"
 msgstr "Personas"
@@ -34650,6 +35085,10 @@ msgstr "Cuando el equipo rechaza una solicitud"
 msgid "Quando a equipe remarca"
 msgstr "Cuando el equipo reprograma"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando a equipe responde"
+msgstr "Cuando el equipo responde"
+
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Quando a franquia acaba"
 msgstr "Cuando se acaba la cuota incluida"
@@ -34698,6 +35137,10 @@ msgstr "Cuándo vale la regla"
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando alguém avisa que há algo errado em um item sob sua responsabilidade"
 msgstr "Cuando alguien avisa que hay algo mal en un ítem a su cargo"
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando alguém da equipe responder o cliente, a IA espera"
+msgstr "Cuando alguien del equipo responda al cliente, la IA espera"
 
 #: src/lib/agendaToday.ts
 msgid "Quando alguém marcar, os horários aparecem aqui."
@@ -34839,6 +35282,10 @@ msgstr "Cuando un archivo no se descarga, la plataforma no almacena su contenido
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando um canal conectado perde a conexão"
 msgstr "Cuando un canal conectado pierde la conexión"
+
+#: src/components/settings/agenda/ServiceFormFields.tsx
+msgid "Quando um casal ou grupo não cabe na mesma sala, a busca e a IA também oferecem os horários em que cada pessoa fica em uma sala. Se couberem juntos, ficam juntos."
+msgstr "Cuando una pareja o un grupo no cabe en la misma sala, la búsqueda y la IA también ofrecen los horarios en que cada persona queda en una sala. Si caben juntos, quedan juntos."
 
 #: src/components/onboarding-chat/tutorial/tutorialCards.ts
 msgid "Quando um cliente escreve em outro idioma, você lê em português e responde em português. A mensagem sai no idioma dele."
@@ -35137,6 +35584,10 @@ msgstr "Quién puede agendar"
 msgid "Quem pode tirar um contato do CRM"
 msgstr "Quién puede sacar un contacto del CRM"
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Quem recebe os pedidos"
+msgstr "Quién recibe las solicitudes"
+
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Quem respondeu virou conversa — trate no inbox, não em massa."
 msgstr "Quien respondió ya es una conversación: atiende en la bandeja de entrada, no en masa."
@@ -35180,6 +35631,10 @@ msgstr "Quién traduce los mensajes de esta organización."
 #: src/components/landing/sections/S7bSocialProof.tsx
 msgid "Quem usa"
 msgstr "Quién lo usa"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Quem usa a Agenda e quem é avisado dos pedidos."
+msgstr "Quién usa la Agenda y a quién se avisa de las solicitudes."
 
 #: src/components/settings/registry.ts
 msgid "Quem usa o sistema e o que cada pessoa pode fazer"
@@ -35802,6 +36257,10 @@ msgstr "Registra una nota, llamada o correo"
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Registrar aceite"
 msgstr "Registrar aceptación"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Registrar sinal"
+msgstr "Registrar seña"
 
 #: src/components/settings/CentralSection.tsx
 msgid "Registre de qual anúncio veio cada lead e quanto foi investido em mídia, para calcular CAC e ROAS."
@@ -37184,6 +37643,7 @@ msgstr "Guardando..."
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
+#: src/components/settings/attendant/ReplyHoldCard.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -37193,6 +37653,7 @@ msgstr "Guardando..."
 msgid "Salvando…"
 msgstr "Guardando…"
 
+#: src/components/agenda/detail/AppointmentExtras.tsx
 #: src/components/catalog/CatalogPairingsTab.tsx
 #: src/components/catalog/item/ItemForm.tsx
 #: src/components/catalog/item/ItemReadView.tsx
@@ -37311,6 +37772,10 @@ msgstr "Guardar precio"
 msgid "Salvar qualificação"
 msgstr "Guardar calificación"
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Salvar quem recebe"
+msgstr "Guardar quién recibe"
+
 #: src/components/campaigns/CampaignWizard.tsx
 #: src/components/groups/posts/GroupPostWizard.tsx
 msgid "Salvar rascunho"
@@ -37426,6 +37891,10 @@ msgstr "Si nadie aprueba a tiempo"
 msgid "Se o app estiver fora do ar, escreva para <0>{fallbackEmail}</0>"
 msgstr "Si la app no está disponible, escribe a <0>{fallbackEmail}</0>"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Se o cliente não enviar uma imagem ou um arquivo na conversa dentro do prazo, a vaga volta a ficar livre. Quem confere o pagamento é a equipe, ao aprovar."
+msgstr "Si el cliente no envía una imagen o un archivo en la conversación dentro del plazo, el horario vuelve a quedar libre. El pago lo verifica el equipo al aprobar."
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Se o número cair ou for bloqueado, você fica sabendo na hora e os envios automáticos param sozinhos."
 msgstr "Si el número se cae o es bloqueado, te enteras al instante y los envíos automáticos se detienen solos."
@@ -37539,6 +38008,10 @@ msgstr "Segundos Unix de este intento"
 #: src/components/landing/Footer.tsx
 msgid "Segurança"
 msgstr "Seguridad"
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Segurar a vaga por quantos minutos"
+msgstr "Cuántos minutos reservar el horario"
 
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "seguro ≤ {seguroDia}"
@@ -37727,6 +38200,10 @@ msgstr "Sin acceso"
 msgid "Sem acesso à agenda"
 msgstr "Sin acceso a la agenda"
 
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Sem acesso à Agenda"
+msgstr "Sin acceso a la Agenda"
+
 #: src/lib/vocab.ts
 msgid "Sem acesso a estas configurações"
 msgstr "Sin acceso a esta configuración"
@@ -37823,6 +38300,10 @@ msgstr "Sin contacto"
 #: src/components/campaigns/steps/NoContactDaysField.tsx
 msgid "Sem contato há pelo menos"
 msgstr "Sin contacto desde hace al menos"
+
+#: src/components/agenda/views/UnlinkedSection.tsx
+msgid "Sem contato ligado"
+msgstr "Sin contacto vinculado"
 
 #: src/components/funnel/FunnelFiltersSheet.tsx
 msgid "Sem contato nosso"
@@ -38436,6 +38917,7 @@ msgstr "Se omitirán"
 msgid "serviço"
 msgstr "servicio"
 
+#: src/components/agenda/views/QuickBookSheet.tsx
 #: src/components/catalog/CatalogRowItem.tsx
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 #: src/lib/bookingCopy.ts
@@ -38779,6 +39261,35 @@ msgstr "Simulador: probar el Asistente de IA"
 msgid "Simular dentro de um grupo"
 msgstr "Simular dentro de un grupo"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Sinal de quem vem pela primeira vez"
+msgstr "Seña de quien viene por primera vez"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Sinal pago"
+msgstr "Seña pagada"
+
+#: src/components/agenda/views/QuickBookSheet.tsx
+msgid "Sinal pago (R$)"
+msgstr "Seña pagada (R$)"
+
+#: src/lib/agendaBlockText.ts
+msgid "sinal pago: {valor}"
+msgstr "seña pagada: {valor}"
+
+#: src/components/agenda/views/AgendaBlocks.tsx
+msgid "Sinal pago: {valor}"
+msgstr "Seña pagada: {valor}"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Sinal registrado"
+msgstr "Seña registrada"
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Sinal removido"
+msgstr "Seña eliminada"
+
 #: src/pages/DevelopersPage.tsx
 msgid "Sinaliza um problema no item para o responsável"
 msgstr "Señala un problema en el ítem a la persona responsable"
@@ -38968,6 +39479,11 @@ msgstr "Solo los administradores hacen la configuración inicial"
 msgid "Só administradores podem ligar ou desligar módulos."
 msgstr "Solo los administradores pueden activar o desactivar módulos."
 
+#: src/components/team/InviteMemberModal.tsx
+#: src/components/team/PermissionsEditor.tsx
+msgid "Só agenda"
+msgstr "Solo agenda"
+
 #: src/lib/apiRegistry.ts
 msgid "Só aprovados"
 msgstr "Solo aprobados"
@@ -39089,6 +39605,10 @@ msgstr "Solo las derivaciones de esta conversación"
 msgid "Só os repasses deste lead"
 msgstr "Solo las derivaciones de este lead"
 
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Só pessoas do mesmo grupo dividem"
+msgstr "Solo la comparten personas del mismo grupo"
+
 #: src/components/catalog/CatalogListFilters.tsx
 msgid "Só produtos"
 msgstr "Solo productos"
@@ -39185,6 +39705,10 @@ msgstr "Solo quien tiene permiso total en campañas puede desactivarlo."
 #: src/components/settings/agenda/ReminderCard.tsx
 msgid "Só recebe quem tem conversa de WhatsApp pelo QR code, não pediu para parar e não está marcado como não cliente. Pedidos aguardando aprovação, cancelados e sem lugar não são lembrados."
 msgstr "Solo lo recibe quien tiene una conversación de WhatsApp por código QR, no pidió que se detuvieran y no está marcado como no cliente. Las solicitudes pendientes de aprobación, las canceladas y las sin cupo no reciben recordatorio."
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+msgid "Só registra o valor recebido. Deixe vazio para tirar."
+msgstr "Solo registra el valor recibido. Déjalo vacío para quitarlo."
 
 #: src/lib/vocab.ts
 msgid "Só salas que eu escolher"
@@ -39669,6 +40193,10 @@ msgstr "También se reconocen: {recognized}. Las demás se ignoran."
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Também serve: {nome} · {preco}/mês"
 msgstr "También sirve: {nome} · {preco}/mes"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Também vê as conversas dos clientes"
+msgstr "También ve las conversaciones de los clientes"
 
 #: src/lib/bookingCopy.ts
 #: src/lib/contactForm.ts
@@ -40822,6 +41350,10 @@ msgstr "Título del lead…"
 msgid "Título é obrigatório"
 msgstr "El título es obligatorio"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Tocar num horário vazio da grade abre uma folha curta: basta o nome, com sinal pago e observação opcionais. Também marca em horário que já passou e lista quem ficou sem contato ligado."
+msgstr "Tocar un horario vacío de la cuadrícula abre un formulario corto: basta el nombre; seña y nota son opcionales. También reserva en horarios que ya pasaron y lista a quienes quedaron sin contacto vinculado."
+
 #: src/lib/agendaExceptionsCopy.ts
 #: src/lib/agendaExceptionsCopy.ts
 #: src/lib/agendaViewsCopy.ts
@@ -40841,6 +41373,7 @@ msgstr "Toda empresa que no esté bloqueada podrá activar el módulo en Configu
 msgid "Toda hora alguém pergunta a data do próximo encontro."
 msgstr "A cada rato alguien pregunta la fecha del próximo encuentro."
 
+#: src/components/agenda/views/AgendaPageView.tsx
 #: src/components/CampaignsPage.tsx
 #: src/components/catalog/CatalogExportModal.tsx
 #: src/components/catalog/CatalogExportModal.tsx
@@ -40974,6 +41507,10 @@ msgstr "Todo el período"
 #: src/lib/inboxState.ts
 msgid "Todos"
 msgstr "Todos"
+
+#: src/lib/bookingCopy.ts
+msgid "Todos na mesma sala"
+msgstr "Todos en la misma sala"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Todos os '{n}' horários deste período ficam sem lugar e vão para a fila de pendências."
@@ -41773,6 +42310,10 @@ msgstr "Se crea un Asistente de IA en modo Sugerir respuestas: nada se envía al
 msgid "Um Atendente IA responde clientes no WhatsApp em modo Sugerir respostas — cada resposta é revisada por você antes de sair. Leva menos de um minuto para configurar."
 msgstr "Un Asistente de IA responde a clientes en WhatsApp en modo Sugerir respuestas: tú revisas cada respuesta antes de que salga. Configurarlo toma menos de un minuto."
 
+#: src/components/settings/agenda/ResourceFormFields.tsx
+msgid "Um casal ou uma família usa junto. Dois clientes que não se conhecem nunca são marcados juntos aqui, nem pela equipe."
+msgstr "Una pareja o una familia la usa junta. Dos clientes que no se conocen nunca se reservan juntos aquí, ni siquiera por el equipo."
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Um cliente manda áudio. A IA entende, responde e move o lead no Funil. Você só entra quando importa."
 msgstr "Un cliente manda un audio. La IA entiende, responde y mueve el lead en el Embudo. Tú solo entras cuando importa."
@@ -42345,6 +42886,10 @@ msgstr "v1= + HMAC-SHA256 hex de {signedExpr}. En las 24 h siguientes a un nuevo
 msgid "Vá em <0>Aparelhos conectados › Conectar um aparelho</0>."
 msgstr "Ve a <0>Dispositivos vinculados › Vincular un dispositivo</0>."
 
+#: src/lib/agendaDeposit.ts
+msgid "Vaga liberada sem comprovante"
+msgstr "Horario liberado sin comprobante"
+
 #: src/lib/vocab.ts
 msgid "vagas"
 msgstr "cupos"
@@ -42393,6 +42938,10 @@ msgstr "Vale para {matching} {many}, como: {examples}."
 msgid "Vale para 1 {one}: {examples}."
 msgstr "Vale para 1 {one}: {examples}."
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para a conta toda. A mudança é salva na hora."
+msgstr "Vale para toda la cuenta. El cambio se guarda al instante."
+
 #: src/components/catalog/profile/SetTraitModal.tsx
 msgid "Vale para a seleção: {selected} {label}."
 msgstr "Vale para la selección: {selected} {label}."
@@ -42409,6 +42958,10 @@ msgstr "Vale para los avisos en el dispositivo de todos: llegan sin el texto del
 msgid "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 msgstr "Vale para los avisos en el dispositivo. Si está desactivado, el aviso llega solo con el tipo, sin el texto del mensaje."
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para respostas pelo app e pelo WhatsApp do celular, só naquela conversa. Cada resposta da equipe reinicia a contagem. Se o cliente escrever e ninguém responder até o fim da espera, a IA responde dentro do horário de atendimento. Com \"Até alguém devolver\", ela não volta sozinha."
+msgstr "Vale para respuestas desde la app y desde el WhatsApp del celular, solo en esa conversación. Cada respuesta del equipo reinicia la cuenta. Si el cliente escribe y nadie responde antes de que termine la espera, la IA responde dentro del horario de atención. Con \"Hasta que alguien la devuelva\", no vuelve sola."
+
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
 msgstr "Vale para todas las salas y profesionales. Después puedes dar un horario distinto a cada uno."
@@ -42424,6 +42977,10 @@ msgstr "Vale por {mesesPacote} meses, para quien tiene meses pico. Para contrata
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Vale só para esta sala. Nada acontece enquanto a IA em grupos estiver desligada em Configurações → IA."
 msgstr "Vale solo para esta sala. No pasa nada mientras la IA en grupos esté desactivada en Configuración → IA."
+
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Vale só para pedidos feitos pela IA. Cliente da casa e horários marcados pela equipe não entram."
+msgstr "Vale solo para solicitudes hechas por la IA. No incluye a clientes de la casa ni horarios reservados por el equipo."
 
 #: src/components/settings/LanguagePicker.tsx
 msgid "Vale só para você e acompanha sua conta em qualquer aparelho. A página recarrega ao trocar."
@@ -42481,6 +43038,7 @@ msgstr "valor"
 msgid "Valor"
 msgstr "Valor"
 
+#: src/components/agenda/detail/AppointmentExtras.tsx
 #: src/components/funnel/QuickAddLead.tsx
 #: src/components/settings/CentralSection.tsx
 msgid "Valor (R$)"
@@ -42538,6 +43096,11 @@ msgstr "Valor inválido"
 #: src/components/central/adSpendCsv.ts
 msgid "Valor inválido \"{amountRaw}\""
 msgstr "Valor inválido \"{amountRaw}\""
+
+#: src/components/agenda/detail/AppointmentExtras.tsx
+#: src/lib/agendaQuickBook.ts
+msgid "Valor inválido. Exemplo: 60,00."
+msgstr "Valor inválido. Ejemplo: 60,00."
 
 #: src/components/CreateViewModal.tsx
 msgid "Valor máximo"
@@ -42653,6 +43216,10 @@ msgstr "variable"
 msgid "Vazio = não controla"
 msgstr "Vacío = no se controla"
 
+#: src/components/settings/agenda/GeneralSettingsForm.tsx
+msgid "Vazio = sem lembrete. Só é enviado se o aviso automático ao cliente estiver ligado em Automação."
+msgstr "Vacío = sin recordatorio. Solo se envía si el aviso automático al cliente está activado en Automatización."
+
 #: src/components/catalog/CatalogBulkBar.tsx
 msgid "Vazio apaga o campo"
 msgstr "Vacío borra el campo"
@@ -42660,6 +43227,14 @@ msgstr "Vacío borra el campo"
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Vazio usa o padrão (10/hora e 30/dia). <0>0 = sem limite</0> — para calar a IA nesta sala, use o modo “Desligada” acima."
 msgstr "Si está vacío, usa el valor predeterminado (10/hora y 30/día). <0>0 = sin límite</0>: para silenciar a la IA en esta sala, usa el modo “Desactivada” de arriba."
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Vê a agenda toda"
+msgstr "Ve toda la agenda"
+
+#: src/components/settings/agenda/AgendaTeamCard.tsx
+msgid "Vê só a própria agenda"
+msgstr "Ve solo su propia agenda"
 
 #: src/components/inbox/central/centralMeta.ts
 msgid "Veio do anúncio Meta"
@@ -43356,9 +43931,17 @@ msgstr "Aprobaste · enviada"
 msgid "Você assume integralmente o risco de banimento, perda de acesso, perda de dados de conversas e quaisquer prejuízos decorrentes do uso desse canal;"
 msgstr "Asumes íntegramente el riesgo de bloqueo, pérdida de acceso, pérdida de datos de conversaciones y cualquier perjuicio derivado del uso de este canal;"
 
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu"
+msgstr "Tú la asumiste"
+
 #: src/components/landing/sections/S2MachineCopy.ts
 msgid "Você assumiu a conversa. A IA pausou."
 msgstr "Tomaste la conversación. La IA se pausó."
+
+#: src/components/inbox/ManualTakeoverControl.tsx
+msgid "Você assumiu esta conversa"
+msgstr "Asumiste esta conversación"
 
 #: src/lib/billingBanner.ts
 msgid "Você chegou a 100% da franquia do mês"
@@ -43799,6 +44382,7 @@ msgstr "Vuelves a la conversación donde la dejaste."
 msgid "Voltando…"
 msgstr "Volviendo…"
 
+#: src/components/agenda/detail/AppointmentExtras.tsx
 #: src/components/agenda/detail/useCustomerNotice.tsx
 #: src/components/agenda/detail/useCustomerNotice.tsx
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
@@ -43846,6 +44430,11 @@ msgstr "Volviendo…"
 #: src/pages/TermsPage.tsx
 msgid "Voltar"
 msgstr "Volver"
+
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/HumanHoldBar.tsx
+msgid "Voltar agora"
+msgstr "Volver ahora"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Voltar ao cartão"

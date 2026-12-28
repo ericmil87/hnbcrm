@@ -27,9 +27,9 @@ describe("badgeQueriesFor", () => {
     expect(badgeQueriesFor(all)).toEqual({ inboxUnread: true, pendingAttention: true, pausedCampaigns: true });
   });
 
-  it("sem permissão nenhuma só o Painel fica visível e tudo é pulado", () => {
+  it("sem permissão nenhuma nada fica visível e tudo é pulado", () => {
     const items = visibleNavItems(() => false, {});
-    expect(items.map((i) => i.id)).toEqual(["dashboard"]);
+    expect(items.map((i) => i.id)).toEqual([]);
     expect(Object.values(badgeQueriesFor(items))).toEqual([false, false, false]);
   });
 });

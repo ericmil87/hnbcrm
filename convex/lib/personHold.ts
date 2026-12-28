@@ -3,7 +3,8 @@
  * em query e mutation) e às guardas de agente da REST (`lib/restSendGuard.ts`, `lib/restAgentOwnership.ts`).
  *
  *  - Assumido: o responsável do lead é uma pessoa ativa (não removida, não agente) e o lead tem conversa 1:1 não
- *    arquivada com pausa INDEFINIDA ("Assumir"/repasse aceito).
+ *    arquivada com pausa INDEFINIDA ("Assumir"/repasse aceito). A espera por resposta humana (`lib/humanHold.ts`), mesmo
+ *    "até alguém devolver", não é assumir: não conta aqui.
  *  - Repasse pendente: `handoffState` não concluído e não dirigido a um membro IA.
  *
  * Não importe `lib/inboundRouting` aqui: ele importa `leadChannel`, que importa este módulo (ciclo).
@@ -12,7 +13,7 @@ import type { QueryCtx } from "../_generated/server";
 import type { Doc, Id } from "../_generated/dataModel";
 import { isAgentActor } from "./agentActor";
 import { isMembershipRevoked } from "./auth";
-import { isAiPaused } from "./conversationAiMode";
+import { isAiPaused, isPauseOwnedByReply } from "./conversationAiMode";
 
 type ReadCtx = { db: QueryCtx["db"] };
 
@@ -58,8 +59,8 @@ export function isLeadInPlay(lead: Pick<Doc<"leads">, "archivedAt" | "closedAt">
 /**
  * O lead tem conversa 1:1 não arquivada com pausa indefinida?
  *
- * PR da pausa por resposta humana: quando os dois se encontrarem, a pausa com essa marca (`aiPauseInfo`) deve ser
- * EXCLUÍDA aqui. Ela não é "assumiu a conversa".
+ * A pausa que é SÓ da resposta humana (`isPauseOwnedByReply`) não é "assumiu a conversa": vale naquele lead, por
+ * `assertNoHumanReplyHold`. Com pausa de agente por baixo, a do agente continua contando como antes.
  */
 export async function hasPausedConversation(
   ctx: ReadCtx,
@@ -71,7 +72,12 @@ export async function hasPausedConversation(
     .withIndex("by_lead", (q) => q.eq("leadId", leadId))
     .take(PERSON_HOLD_CONVERSATIONS_CAP);
   return conversations.some(
-    (c) => c.kind !== "group" && c.archivedAt === undefined && isAiPaused(c.aiPausedUntil) && (!filter || filter(c))
+    (c) =>
+      c.kind !== "group" &&
+      c.archivedAt === undefined &&
+      !isPauseOwnedByReply(c) &&
+      isAiPaused(c.aiPausedUntil) &&
+      (!filter || filter(c))
   );
 }
 

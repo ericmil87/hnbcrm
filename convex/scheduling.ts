@@ -14,7 +14,9 @@ import { canAccessConversation, canSeeContactId, canSeeLeadId } from "./lib/memb
 import { ConvexError, v } from "convex/values";
 import type { Doc, Id } from "./_generated/dataModel";
 import { query, type QueryCtx } from "./_generated/server";
+import { contactDisplayName } from "./lib/campaignAudience";
 import { hasPermission } from "./lib/permissions";
+import { unambiguousContactByName } from "./lib/schedContactLink";
 import { formatPhoneForDisplay } from "./lib/phone";
 import { computeDayAvailability, MAX_BLOCK_MIN, usableIntervals } from "./lib/schedAvailability";
 import {
@@ -26,7 +28,10 @@ import {
   resolveAgendaReader,
   withMemberScope,
 } from "./lib/schedRead";
+import { acceptsDepositReceipt, depositRowOf, isDepositOpen, partyPrincipal, readPartyRows } from "./lib/schedBookingOps";
+import { depositApplies } from "./lib/schedDepositOps";
 import { searchSlots } from "./lib/schedSearch";
+import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
 import { ACTIVE_STATUSES } from "./lib/schedStatus";
 import { addLocalDays, assertValidTimezone, dayBounds, diffLocalDays, isValidLocalDate, type LocalDate, localDateOf } from "./lib/schedTime";
 import {
@@ -142,6 +147,8 @@ const dayResourceValidator = v.object({
   kind: v.union(v.literal("person"), v.literal("room"), v.literal("equipment")),
   name: v.string(),
   capacity: v.number(),
+  /** Só pessoas do mesmo grupo dividem: ocupada por um grupo, não há vaga para outro. */
+  sharedOnlyWithinParty: v.optional(v.boolean()),
   sortOrder: v.number(),
   teamMemberId: v.optional(v.id("teamMembers")),
   /** Intervalos abertos (UTC ms) já com exceções aplicadas e bloqueios descontados. */
@@ -582,6 +589,21 @@ const appointmentDetailAppValidator = v.union(
     ...appointmentDetailFields,
     /** Telefone do contato, formatado (`lib/phone.ts`); ausente sem contato, sem número ou sem permissão. */
     contactPhone: v.optional(v.string()),
+    /** Sinal do pedido (em grupo, o da pessoa principal, de qualquer membro aberto). `amount` = valor lido na imagem, só para mostrar. */
+    depositInfo: v.optional(
+      v.object({
+        newPeople: v.number(),
+        dueAt: v.number(),
+        receiptAt: v.optional(v.number()),
+        expiredAt: v.optional(v.number()),
+        lateReceiptAt: v.optional(v.number()),
+        /** Sem comprovante, mas a vaga NÃO cai mais pelo prazo (a equipe já mexeu no pedido, ou a opção foi desligada). */
+        noDeadline: v.optional(v.boolean()),
+        amount: v.optional(v.string()),
+      })
+    ),
+    /** Acompanhante de um grupo: não se liga a contato (só a pessoa principal). */
+    companion: v.optional(v.boolean()),
     ...partyDetailFields,
   })
 );
@@ -602,6 +624,30 @@ const firstNameOf = (name: string | undefined) => {
   const first = (name ?? "").trim().split(/\s+/)[0];
   return first ? first.slice(0, 40) : undefined;
 };
+
+async function depositSettingsOf(ctx: QueryCtx, organizationId: Id<"organizations">) {
+  const doc = await ctx.db.query("schedSettings").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)).first();
+  return resolveSchedSettings(doc).deposit;
+}
+
+/** O sinal para a tela; o valor lido na imagem só vai a quem vê a conversa (`conversationId` já filtrado). */
+async function depositInfoOf(ctx: QueryCtx, row: Doc<"schedAppointments">, conversationId: Id<"conversations"> | undefined) {
+  const d = row.deposit!;
+  const noDeadline = acceptsDepositReceipt(row) && !(isDepositOpen(row) && depositApplies(row, await depositSettingsOf(ctx, row.organizationId)));
+  const messageId = d.lateReceiptMessageId ?? d.receiptMessageId;
+  const m = messageId && conversationId ? await ctx.db.get(messageId) : null;
+  const vision = m && m.conversationId === conversationId ? (m.metadata?.vision as { tipo?: unknown; fields?: { valor?: unknown } } | undefined) : undefined;
+  const amount = vision?.tipo === "comprovante" && typeof vision.fields?.valor === "string" ? vision.fields.valor.trim().slice(0, 40) : "";
+  return {
+    newPeople: d.newPeople,
+    dueAt: d.dueAt,
+    ...(d.receiptAt !== undefined ? { receiptAt: d.receiptAt } : {}),
+    ...(d.expiredAt !== undefined ? { expiredAt: d.expiredAt } : {}),
+    ...(d.lateReceiptAt !== undefined ? { lateReceiptAt: d.lateReceiptAt } : {}),
+    ...(noDeadline ? { noDeadline } : {}),
+    ...(amount ? { amount } : {}),
+  };
+}
 
 /** Detalhe (sessão ou chave REST): `null` sem leitor ou quando o leitor não pode ver este agendamento. */
 export async function appointmentDetailFor(
@@ -632,6 +678,9 @@ export async function appointmentDetailFor(
     partyNeedsResolve = rows.some((x) => x.partyKey === appt.partyKey && x._id !== appt._id && x.resources.some((r) => !r.allocated) && x.needsAttention?.code !== "no_resource");
   }
   // Grupo (app e REST/MCP, `includePartyState`): tamanho e irmãos visíveis. Índice `by_organization_and_partyKey` (nunca com `undefined`), teto 50.
+  let depositOf: Doc<"schedAppointments"> | undefined = appt.deposit ? appt : undefined;
+  let paidRow = appt;
+  let companion = false;
   let party: { size: number; siblings: Array<{ _id: Id<"schedAppointments">; shortName?: string; startTime: number; status: string; isTitular: boolean }> } | undefined;
   if (opts?.includePartyState === true && appt.partyKey) {
     const partyKey = appt.partyKey;
@@ -639,6 +688,9 @@ export async function appointmentDetailFor(
       .query("schedAppointments")
       .withIndex("by_organization_and_partyKey", (q) => q.eq("organizationId", appt.organizationId).eq("partyKey", partyKey))
       .take(PARTY_DETAIL_SCAN);
+    depositOf ??= rows.find((r) => r.deposit !== undefined);
+    paidRow = depositRowOf(appt, rows);
+    companion = partyPrincipal(rows)?._id !== appt._id;
     const active = rows.filter((r) => PARTY_ACTIVE.has(r.status) && r.needsAttention?.code !== "proposal_expired").sort(compareParty);
     const sees = appointmentVisibility(ctx, reader, own);
     const others = active.filter((r) => r._id !== appt._id);
@@ -654,10 +706,15 @@ export async function appointmentDetailFor(
     };
   }
   // "Abrir conversa": sem a conversa visível ao leitor, o detalhe sai SEM `conversationId` (revisão do #258).
-  const [appointment] = await hideUnseenConversations(ctx, reader, [toAppointmentDetail(appt)]);
+  // Sinal pago do grupo é um só: qualquer membro aberto mostra o da linha que o guarda.
+  const [appointment] = await hideUnseenConversations(ctx, reader, [toAppointmentDetail({ ...appt, depositPaid: paidRow.depositPaid })]);
   return {
     appointment,
     ...(contactPhone !== undefined ? { contactPhone } : {}),
+    ...(opts?.includeContactPhone === true && companion ? { companion } : {}),
+    ...(opts?.includeContactPhone === true && depositOf?.deposit
+      ? { depositInfo: await depositInfoOf(ctx, depositOf, appointment.conversationId !== undefined || depositOf._id !== appt._id ? (await hideUnseenConversations(ctx, reader, [depositOf]))[0].conversationId : undefined) }
+      : {}),
     ...(partyNeedsResolve !== undefined ? { partyNeedsResolve } : {}),
     ...(party !== undefined ? { party } : {}),
     openConflicts: conflicts
@@ -910,6 +967,62 @@ export async function listPendingFor(ctx: QueryCtx, reader: AgendaReader | null,
   // A REST passa tetos menores (plano Free); a tela e o Copiloto usam os padrões. O corpo mora em `lib/schedAgendaReads`.
   return await readAgendaPending(ctx, args.organizationId, args.now, reader, args.limits);
 }
+
+const UNLINKED_READ_CAP = 300;
+const UNLINKED_CAP = 50;
+const UNLINKED_SUGGESTIONS = 20;
+
+/**
+ * Horários ativos daqui em diante marcados só pelo nome (sem contato nem lead). Grupo aparece uma vez, e só se ninguém dele tem contato.
+ * `suggestion`: o contato de nome completo inequívoco. `now` arredondado à hora, como em `listPending`. Vazio sem `agenda: edit`.
+ */
+export const listUnlinked = query({
+  args: { organizationId: v.id("organizations"), now: v.number() },
+  returns: v.object({
+    items: v.array(v.object({ _id: v.id("schedAppointments"), name: v.string(), serviceName: v.string(), startTime: v.number(), suggestion: v.optional(v.object({ contactId: v.id("contacts"), name: v.string() })) })),
+    capped: v.boolean(),
+  }),
+  handler: async (ctx, args) => {
+    const reader = await readerIfOn(ctx, args.organizationId);
+    if (!Number.isFinite(args.now)) throw new ConvexError("Horário de referência inválido.");
+    if (!reader || !reader.canEdit) return { items: [], capped: false };
+    const from = Math.floor(args.now / HOUR_MS) * HOUR_MS;
+    let capped = false;
+    const rows: Doc<"schedAppointments">[] = [];
+    for (const status of ACTIVE_STATUSES) {
+      const part = await ctx.db
+        .query("schedAppointments")
+        .withIndex("by_organization_and_status_and_start", (q) => q.eq("organizationId", args.organizationId).eq("status", status).gte("startTime", from))
+        .take(UNLINKED_READ_CAP + 1);
+      if (part.length > UNLINKED_READ_CAP) capped = true;
+      rows.push(...part.slice(0, UNLINKED_READ_CAP));
+    }
+    const isLinked = (a: Doc<"schedAppointments">) => a.contactId !== undefined || a.leadId !== undefined;
+    const linkedParties = new Set(rows.filter((a) => a.partyKey && isLinked(a)).map((a) => a.partyKey));
+    const sees = appointmentVisibility(ctx, reader, await ownResourceIds(ctx, reader));
+    const seenParty = new Set<string>();
+    const picked: Doc<"schedAppointments">[] = [];
+    for (const a of rows.sort((x, y) => x.startTime - y.startTime || x._creationTime - y._creationTime)) {
+      if (isLinked(a) || a.needsAttention?.code === "proposal_expired") continue;
+      if (a.partyKey && (linkedParties.has(a.partyKey) || seenParty.has(a.partyKey))) continue;
+      if (!(await sees(a))) continue;
+      if (a.partyKey && partyPrincipal(await readPartyRows(ctx, a))?._id !== a._id) continue; // só a pessoa principal se liga a um contato
+      if (a.partyKey) seenParty.add(a.partyKey);
+      if (picked.length >= UNLINKED_CAP) {
+        capped = true;
+        break;
+      }
+      picked.push(a);
+    }
+    const seesContacts = hasPermission(reader.permissions, "contacts", "view");
+    const items = [];
+    for (const [i, a] of picked.entries()) {
+      const c = seesContacts && i < UNLINKED_SUGGESTIONS ? await unambiguousContactByName(ctx, args.organizationId, a.guestName, reader.scope ?? null) : null;
+      items.push({ _id: a._id, name: a.guestName ?? "", serviceName: a.serviceName, startTime: a.startTime, ...(c ? { suggestion: { contactId: c._id, name: contactDisplayName(c) ?? "" } } : {}) });
+    }
+    return { items, capped };
+  },
+});
 
 // ---------------------------------------------------------------------------
 // Busca de horários

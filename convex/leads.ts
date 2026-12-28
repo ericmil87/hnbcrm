@@ -8,7 +8,7 @@ import { requireAuth, requirePermission, isActiveMemberOf, assertAssignableMembe
 import { assertAgentCan } from "./lib/agentSecurity";
 import { assertCanEditRecord, isLeadOfMember } from "./lib/recordAccess";
 import { permissionsValidator } from "./schema";
-import type { Permissions } from "./lib/permissions";
+import { seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { batchGet } from "./lib/batchGet";
 import { catalogFileVerdict, detachCatalogFile } from "./lib/catalogFileAccess";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
@@ -101,6 +101,7 @@ export const getLeads = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
     if (args.channelConfigId) {
@@ -268,6 +269,7 @@ export const getLead = query({
     if (!(await isActiveMemberOf(ctx, lead.organizationId))) return null;
 
     const me = await requireAuth(ctx, lead.organizationId);
+    if (seesNoCustomerWork(me)) return null;
     // Carteira por responsável: fora da carteira = mesmo `null` de "não existe" (nada mais é lido).
     if (!(await canAccessLead(ctx, me, lead))) return null;
 
