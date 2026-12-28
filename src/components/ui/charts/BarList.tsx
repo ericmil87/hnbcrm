@@ -7,6 +7,8 @@ export interface BarItem {
   key: string;
   label: string;
   value: number;
+  /** No lugar do número formatado, quando ele não existe ("sem valor anotado"). */
+  valueText?: string;
   /** Cor de identidade (unidade, estágio) — vira um ponto ao lado do rótulo. */
   dotColor?: string;
   /** Cor da barra; padrão laranja da marca. */
@@ -57,7 +59,9 @@ export function BarList({
               )}
               {item.hint && <span className="shrink-0 text-xs text-text-muted">{item.hint}</span>}
             </span>
-            <span className="shrink-0 font-semibold text-text-primary tabular-nums">{formatValue(item.value)}</span>
+            <span className={cn("shrink-0 tabular-nums", item.valueText ? "text-text-muted" : "font-semibold text-text-primary")}>
+              {item.valueText ?? formatValue(item.value)}
+            </span>
           </div>
           <div className="mt-1 h-2 w-full rounded-full bg-surface-sunken">
             <div

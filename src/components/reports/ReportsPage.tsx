@@ -1,6 +1,7 @@
-import { lazy, Suspense, useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router";
 import { useQuery } from "convex/react";
+import { toast } from "sonner";
 import type { FunctionReturnType } from "convex/server";
 import { t } from "@lingui/core/macro";
 import { api } from "../../../convex/_generated/api";
@@ -133,7 +134,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
   const wide = useMediaQuery("(min-width: 768px)");
   const [noteOpen, setNoteOpen] = useState(() => !isConversionNoteDismissed(memberId));
   const [mode, setMode] = useState<"view" | "edit" | "left">("view");
-  /** Com o que o Personalizar abre: a galeria (página vazia) ou um cartão criado a partir de outra página. */
+  /** A página em edição e com o que ela abre: a galeria (página vazia) ou um cartão criado a partir de outra página. */
   const [opening, setOpening] = useState<{ gallery?: boolean; pageId?: string; card?: CreatedCard }>({});
   const [dialog, setDialog] = useState<"create" | "rename" | "delete" | null>(null);
   const [sheets, setSheets] = useState<ReadonlyMap<string, CardSheet>>(new Map());
@@ -169,6 +170,14 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
     .filter(({ page }) => page.kind !== "builtin" || page.pageKey === undefined || page.items.some((item) => applies(item, canSeeTeam)));
   const wantedPage = requestedPage(params);
   const active = pages.find((p) => p.id === wantedPage) ?? pages[0];
+
+  // Outra pessoa apagou a página durante a edição: sem isto, o Personalizar passaria para a Visão geral em silêncio.
+  const gone = mode === "edit" && !pages.some((p) => p.id === opening.pageId);
+  useEffect(() => {
+    if (!gone) return;
+    setMode("left");
+    toast.error(t`A página que você editava não está mais disponível. O que não foi salvo se perdeu.`);
+  }, [gone]);
 
   const write = (writes: Record<string, string | null>) =>
     setParams((prev) => writeParams(prev, writes), { replace: true, preventScrollReset: true });
@@ -243,7 +252,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
 
   const hasOutcome = active?.items.some((i) => i.widgetId === "lead_outcome") ?? false;
   const manages = !!layout.canSaveOrgDefault;
-  if (mode === "edit" && active) {
+  if (mode === "edit" && active && !gone) {
     const { page } = active;
     return (
       <ReportsPageProvider value={pageContext}>
@@ -280,7 +289,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
     );
   }
   const customize = (gallery: boolean) => {
-    setOpening({ gallery });
+    setOpening({ gallery, pageId: active?.id });
     setMode("edit");
   };
   const own: OwnPage | null =

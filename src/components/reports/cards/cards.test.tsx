@@ -11,6 +11,7 @@ import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
 import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 import { ReportsPageProvider } from "../reportsContext";
+import type { LeadSplit } from "./data";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
 
@@ -301,6 +302,46 @@ describe("demais cartões", () => {
     expect(await cardText()).toContain("214 leads em aberto em Vendas");
     fireEvent.click(screen.getByRole("radio", { name: "Entraram no período" }));
     expect(await screen.findByText(/do período, pela etapa em que estão agora/)).toBeInTheDocument();
+  });
+});
+
+/** Vendas por dia, pessoa ou origem em que o primeiro grupo fechou sem valor anotado. */
+const firstWithoutValue: Options["over"] = {
+  "reports:getLeadSplit": (args) => {
+    const data = answers(REAL_ESTATE)("reports:getLeadSplit", args) as LeadSplit;
+    const first = data.groups.findIndex((g) => g.count > 0);
+    return { ...data, groups: data.groups.map((g, i) => (i === first ? { ...g, values: [] } : g)) };
+  },
+};
+
+describe("cartão criado: venda sem valor anotado não é R$ 0", () => {
+  const card = (splitBy: CardConfig["splitBy"], view: CardConfig["view"]) =>
+    show("custom_card", REAL_ESTATE, { over: firstWithoutValue, config: { metric: "sales_value", splitBy, view, period: "page" } });
+
+  it.each(["bars", "table"] as const)("em %s", async (view) => {
+    card("member", view);
+    const text = await cardText();
+    expect(text).toContain("Ana Limasem valor anotado");
+    // Quem não vendeu nada tem zero de verdade.
+    expect(text).toContain("Diego AlvesR$ 0");
+  });
+
+  it("em colunas, ao tocar no dia", async () => {
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 600 });
+    try {
+      card("day", "columns");
+      await cardText();
+      const chart = await screen.findByRole("img", { name: "Valor em vendas por dia" });
+      const seen = new Set<string>();
+      for (let x = 0; x <= 600; x += 5) {
+        fireEvent.pointerMove(chart, { clientX: x });
+        seen.add(chart.parentElement?.textContent ?? "");
+      }
+      expect([...seen].filter((text) => text.includes("sem valor anotado"))).toHaveLength(1);
+    } finally {
+      // Volta a valer o `clientWidth` herdado de `Element`.
+      delete (HTMLElement.prototype as { clientWidth?: number }).clientWidth;
+    }
   });
 });
 

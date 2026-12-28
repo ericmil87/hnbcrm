@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConvexProvider } from "convex/react";
 import { ConvexError } from "convex/values";
+import { useState } from "react";
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
@@ -49,8 +50,14 @@ function open({ pages = [], route = "/app/central?pagina=p1", role = "gestor", m
       </CardDataProvider>
     </ConvexProvider>
   );
-  const view = renderWithRouter(body(pages), { route });
-  return { ...fake, ...view, client, splits: () => client.calls.filter((c) => c.name === "reports:getLeadSplit") };
+  let setPages: (list: Page[]) => void = () => {};
+  const Host = () => {
+    const [list, setList] = useState(pages);
+    setPages = setList;
+    return body(list);
+  };
+  const view = renderWithRouter(<Host />, { route });
+  return { ...fake, ...view, client, setPages: (list: Page[]) => act(() => setPages(list)), splits: () => client.calls.filter((c) => c.name === "reports:getLeadSplit") };
 }
 
 const button = (name: string | RegExp) => screen.getByRole("button", { name });
@@ -378,6 +385,19 @@ describe("páginas próprias", () => {
     click("Salvar");
     fireEvent.click(within(await dialog("Salvar como padrão da equipe?")).getByRole("button", { name: "Salvar padrão" }));
     await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveOrgDefault", args: { pageKey: "p1", expectedUpdatedAt: 3 } }));
+  });
+
+  it("página apagada por outra pessoa durante a edição: sai com aviso, sem passar para outra página", async () => {
+    const warned = vi.spyOn(toast, "error");
+    const { setPages, writes } = open({ pages: [own({ items: [{ key: "sales", widgetId: "sales", size: "P" }, saved] }), own({ pageKey: "p2", title: "Outra" })] });
+    fireEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
+    fireEvent.click(await screen.findByRole("switch", { name: "Mostrar Fechados por dia" }));
+    setPages([own({ pageKey: "p2", title: "Outra" })]);
+    await waitFor(() => expect(warned).toHaveBeenCalledOnce());
+    expect(warned.mock.calls[0][0]).toMatch(/não está mais disponível/);
+    expect(screen.queryByRole("region", { name: "Personalizar" })).not.toBeInTheDocument();
+    expect(screen.getByRole("tab", { name: "Visão geral", selected: true })).toBeInTheDocument();
+    expect(writes).toEqual([]);
   });
 
   it("endereço de página que não existe cai na Visão geral, sem erro", async () => {

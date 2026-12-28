@@ -12,6 +12,7 @@ import {
   type FakeViewer,
 } from "@/test/dashboardFixtures";
 import { fakeConvexClient } from "@/test/fakeConvexClient";
+import { answers, REAL_ESTATE } from "@/test/reportsFixture";
 import { renderWithRouter } from "@/test/render";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DashboardV2 } from "./DashboardV2";
@@ -310,6 +311,46 @@ describe("cartões que a conta não comporta", () => {
     await region("Quanto tempo a equipe leva");
     await settled();
     expect(cards()).toEqual(["Precisa de você", "Quanto tempo a equipe leva"]);
+  });
+});
+
+describe("cartões por pessoa no Painel", () => {
+  const args = { fromDay: "2026-11-28", toDay: "2026-12-27", fromDate: "2026-11-28", toDate: "2026-12-27" };
+  const known = answers(REAL_ESTATE);
+  const split = (metric: string) => {
+    const data = known("reports:getLeadSplit", { ...args, metric, splitBy: "member" }) as { groups: { key: string; kind: string; label: string | null }[] };
+    const like = data.groups[0];
+    const extra = [{ ...like, key: "m90", kind: "removed", label: "Olga Prado" }, { ...like, key: "shared", kind: "shared", label: null }, { ...like, key: "none", kind: "none", label: null }];
+    return { ...data, groups: [...data.groups.filter((g) => g.kind === "person"), ...extra] };
+  };
+  const central = known("centralAnalytics:getCentralDashboard", args) as { byResponder: object[] };
+  const responders = [...central.byResponder, { memberId: "ia1", name: "Robô Lia", type: "ai", conversations: 9, converted: 1 }];
+
+  it.each([
+    ["sales_by_member", "sales_value", {}],
+    ["lost_by_member", "lost_leads", {}],
+    ["service_by_member", "", {}],
+    ["custom_card", "sales", { metric: "sales", splitBy: "member", view: "table", period: "page", title: "Vendas" }],
+  ])("%s: só pessoa da equipe tem link para a ficha", async (widgetId, metric, config) => {
+    const items = [{ key: widgetId, widgetId, size: "M", ...(widgetId === "custom_card" ? { config } : {}) }];
+    open(
+      { account: REAL_ESTATE_12 },
+      {
+        reportsOn: true,
+        over: {
+          "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", items }] },
+          ...(metric ? { "reports:getLeadSplit": split(metric) } : {}),
+          "centralAnalytics:getCentralDashboard": { ...central, byResponder: responders },
+        },
+      },
+    );
+    const links = await screen.findAllByRole("link", { name: "Ana Lima" }, { timeout: 5000 });
+    expect(links[0].getAttribute("href")).toMatch(/^\/app\/equipe\/m0\?/);
+    const text = screen.getByRole("region").textContent;
+    for (const name of metric ? ["Olga Prado", "Número compartilhado", "Sem corretor"] : ["Robô Lia", "Sem corretor"]) expect(text).toContain(name);
+    const ids = screen.getAllByRole("link").map((l) => /^\/app\/equipe\/([^?]+)/.exec(l.getAttribute("href") ?? "")?.[1]);
+    expect(ids.length).toBeGreaterThan(1);
+    for (const id of ids) expect(id).toMatch(/^m\d$/);
   });
 });
 

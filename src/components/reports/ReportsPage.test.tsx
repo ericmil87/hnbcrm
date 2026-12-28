@@ -276,6 +276,39 @@ describe("Relatórios", () => {
     expect(content).toContain("ainda não está disponível com este filtro");
   });
 
+  it("a planilha do cartão criado tem cabeçalho, e a venda sem valor anotado sai vazia", async () => {
+    const created = (key: string, config: object) => ({ key, widgetId: "custom_card", size: "M", config: { period: "page", title: key, ...config } });
+    const items = [
+      created("Valor", { metric: "sales_value", splitBy: "member", view: "bars" }),
+      created("Conversão", { metric: "sales_conversion", splitBy: "source", view: "bars" }),
+      created("Tempo", { metric: "response_time", splitBy: "total", view: "bars" }),
+      created("Total", { metric: "new_leads", splitBy: "total", view: "number" }),
+      created("Dias", { metric: "sales", splitBy: "day", view: "columns" }),
+    ];
+    const over = {
+      "reports:getLeadSplit": (args: Parameters<ReturnType<typeof answers>>[1]) => {
+        const data = answers(REAL_ESTATE)("reports:getLeadSplit", args) as { groups: { key: string }[] };
+        return { ...data, groups: data.groups.map((g) => (g.key === "m0" ? { ...g, values: [] } : g)) };
+      },
+    };
+    show(REAL_ESTATE, { over, pages: [{ kind: "builtin", source: "member", items, templateItems: items }] });
+    await screen.findByRole("region", { name: "Dias" });
+    await settled();
+    const content = await sheet();
+    expect(content).toContain("Valor\r\nCorretor;Valor em vendas\r\nAna Lima;\r\n");
+    expect(content).toMatch(/Bruno Reis;"?R\$/);
+    expect(content).toContain("Conversão\r\nOrigem;Viraram venda;Leads\r\n");
+    expect(content).toContain("Tempo\r\nFaixa de tempo;Respostas\r\naté 1 min;");
+    expect(content).toContain("Total\r\nDivisão;Leads novos\r\nTotal;186");
+    expect(content).toContain("Dias\r\nDia;Vendas\r\n2026-11-28;");
+  });
+
+  it("a impressão diz qual página é", async () => {
+    show(REAL_ESTATE, { route: "/app/central?pagina=team&funil=b1" });
+    const line = screen.getByText(new RegExp(`^${REAL_ESTATE.name} · Equipe · Funil: `));
+    expect(line).toHaveClass("hidden", "print:block");
+  });
+
   it("Equipe: a planilha habilita e leva os cartões de tempo e de recebidos", async () => {
     show(REAL_ESTATE, { route: "/app/central?pagina=team" });
     await screen.findByRole("region", { name: "Quanto tempo a equipe leva" });
