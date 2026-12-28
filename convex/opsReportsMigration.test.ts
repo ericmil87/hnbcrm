@@ -5,6 +5,7 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { IDS_PER_CATEGORY } from "./opsReportsMigration";
 import schema from "./schema";
+import { setOrgModulesCore } from "./lib/orgModulesOps";
 import { LAYOUT_TEMPLATES } from "./lib/widgetCatalog";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -110,10 +111,10 @@ describe("opsReportsMigration", () => {
     expect(result.isDone).toBe(true);
     expect(result.totals).toEqual({
       scanned: 8, can_enable: 3, blocked_by_plan: 1, already_on: 1, skipped_inactive: 1, skipped_no_team: 2,
-      uses_central: 1, with_segment: 1, without_segment: 4, labels_default: 5, layout_none: 5, needs_hotel_template: 1,
+      uses_central: 2, with_segment: 1, without_segment: 5, labels_default: 6, layout_none: 6, needs_hotel_template: 2,
     });
     expect(result.ids.blocked_by_plan).toEqual([w.noModule.organizationId]);
-    expect(result.ids.needs_hotel_template).toEqual([w.hotel.organizationId]);
+    expect(result.ids.needs_hotel_template).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
     expect(result.ids.skipped_no_team).toEqual([w.removed.organizationId, w.empty.organizationId]);
     // Só ids e contagens na saída.
     expect(JSON.stringify(result)).not.toMatch(/Conta |Pessoa|example\.test|pousada/);
@@ -174,7 +175,12 @@ describe("opsReportsMigration", () => {
       expect(doc.reportsCohortNoteFrom).toBeUndefined();
       expect(doc.settings.labels).toBeUndefined();
     }
-    for (const org of [w.noModule, w.stopped, w.removed, w.empty]) {
+    // A parada não é ligada (já estava), mas quem usava a Central recebe o modelo e a marca.
+    const stopped = await orgDoc(t, w.stopped.organizationId);
+    expect(stopped.reportsEnabledByMigrationAt).toBeUndefined();
+    expect(stopped.reportsCohortNoteFrom).toEqual(expect.any(Number));
+    expect(stopped.reportsDefaultsAppliedAt).toEqual(expect.any(Number));
+    for (const org of [w.noModule, w.removed, w.empty]) {
       const doc = await orgDoc(t, org.organizationId);
       expect(doc.reportsEnabledByMigrationAt).toBeUndefined();
       expect(doc.reportsCohortNoteFrom).toBeUndefined();
@@ -185,7 +191,7 @@ describe("opsReportsMigration", () => {
     expect(hotel.onboardingMeta).toBeUndefined();
 
     const state = await snapshot(t);
-    expect(state.layouts).toHaveLength(1);
+    expect(state.layouts.map((l) => l.organizationId)).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
     expect(state.layouts[0]).toMatchObject({
       organizationId: w.hotel.organizationId, surface: "relatorios", scope: "org", baseTemplate: "hotelaria",
       updatedBy: w.hotel.memberId,
@@ -194,7 +200,7 @@ describe("opsReportsMigration", () => {
     expect(state.layouts[0].items.map((i) => i.widgetId)).toEqual(
       LAYOUT_TEMPLATES.hotelaria.gestor.relatorios.overview.map((i) => i.widgetId),
     );
-    expect(state.audits).toHaveLength(4); // 3 módulos ligados + 1 padrão de página
+    expect(state.audits).toHaveLength(5); // 3 módulos ligados + 2 padrões de página
     for (const audit of state.audits) {
       expect(audit.actorType).toBe("system");
       expect(audit.actorId).toBeUndefined();
@@ -222,11 +228,20 @@ describe("opsReportsMigration", () => {
   test("legacy liga sem agendar aviso, e-mail ou webhook; plano sem o módulo fica como está", async () => {
     const t = convexTest(schema, modules);
     const w = await world(t);
+    // Com webhook ativo para tudo, um evento emitido apareceria agendado.
+    await t.run((ctx) =>
+      ctx.db.insert("webhooks", {
+        organizationId: w.legacy.organizationId, name: "Exemplo", url: "https://example.test/hook", events: ["*"],
+        isActive: true, createdAt: 1,
+      }),
+    );
     const before = await orgDoc(t, w.noModule.organizationId);
-    await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    for (const op of WRITERS) await t.mutation(op, { dryRun: false });
     const state = await snapshot(t);
+    // Nada agendado = nenhum webhook, e-mail ou push.
     expect(state.scheduled).toEqual([]);
     expect(state.notifications).toEqual([]);
+    expect(state.activities).toEqual([]);
     expect(await orgDoc(t, w.noModule.organizationId)).toEqual(before);
     expect(state.audits.filter((a) => a.organizationId === w.noModule.organizationId)).toEqual([]);
     expect((await orgDoc(t, w.legacy.organizationId)).billing).toEqual({ status: "legacy", updatedAt: 0 });
@@ -291,6 +306,7 @@ describe("opsReportsMigration", () => {
     );
     const result = await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
     expect(result.totals).toEqual({ scanned: 4, resolved_on_read: 3, hotel_template: 1 });
+    expect((await orgDoc(t, saved.organizationId)).reportsDefaultsAppliedAt).toEqual(expect.any(Number));
     expect(result.ids.hotel_template).toEqual([other.organizationId]);
   });
 
@@ -326,5 +342,119 @@ describe("opsReportsMigration", () => {
     const off = await get(w.hotel);
     expect(off.enabled).toBe(false);
     expect(off).not.toHaveProperty("cohortNote");
+  });
+
+  test.each<[string, Billing, string]>([
+    ["teste válido (plano do teste sem o módulo)", { ...plan("profissional", "trial"), trialEndsAt: Date.parse("2027-06-01") }, "blocked_by_plan"],
+    ["teste vencido", { ...plan("profissional", "trial"), trialEndsAt: 1 }, "skipped_inactive"],
+    ["modo leitura com plano que inclui o módulo", plan("empresa", "read_only"), "skipped_inactive"],
+    ["pagamento atrasado com plano que inclui o módulo", plan("empresa", "past_due"), "enabled"],
+    ["pagamento atrasado sem o módulo", plan("profissional", "past_due"), "blocked_by_plan"],
+  ])("plano: %s", async (_, billing, expected) => {
+    const t = convexTest(schema, modules);
+    vi.setSystemTime(new Date("2026-12-27T12:00:00Z"));
+    const org = await addOrg(t, "uma", { billing });
+    const result = await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    expect(result.totals).toEqual({ scanned: 1, [expected]: 1 });
+    expect((await orgDoc(t, org.organizationId)).settings.modules?.central === true).toBe(expected === "enabled");
+  });
+
+  test("ator de sistema: só Relatórios, e a regra de plano vale mesmo chamado direto", async () => {
+    const t = convexTest(schema, modules);
+    const w = await world(t);
+    const call = (organizationId: Id<"organizations">, change: Record<string, boolean>) =>
+      t.run(async (ctx) =>
+        setOrgModulesCore(ctx, { org: (await ctx.db.get(organizationId))!, member: { systemOp: "teste" }, modules: change }),
+      );
+    const before = await snapshot(t);
+    await expect(call(w.old.organizationId, { units: true })).rejects.toThrow(/só liga ou desliga Relatórios/);
+    await expect(call(w.old.organizationId, { central: true, memberScope: true })).rejects.toThrow(/só liga ou desliga/);
+    await expect(call(w.noModule.organizationId, { central: true })).rejects.toThrow(/plano/);
+    expect(await snapshot(t)).toEqual(before);
+  });
+
+  test("desligado antes deste código é religado e contado em explicitly_off", async () => {
+    const t = convexTest(schema, modules);
+    const org = await addOrg(t, "desligou", { units: true });
+    const planned = await t.mutation(ops.internalPlanReportsMigration, {});
+    expect(planned.ids.explicitly_off).toEqual([org.organizationId]);
+    const result = await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    expect(result.totals).toEqual({ scanned: 1, enabled: 1, explicitly_off: 1 });
+    // O desfazer também grava desligado: a contagem passa a incluir a conta.
+    await t.mutation(ops.internalDisableReportsModuleFromMigration, { dryRun: false });
+    expect((await t.mutation(ops.internalEnableReportsModule, {})).totals.explicitly_off).toBe(1);
+  });
+
+  test("reexecução: quem ligou à mão depois não passa por usuário antigo", async () => {
+    const t = convexTest(schema, modules);
+    const w = await world(t);
+    await migrate(t);
+    const set = (org: typeof w.old, central: boolean) =>
+      t.withIdentity({ subject: `${org.userId}|s1` })
+        .mutation(api.orgModules.setOrgModules, { organizationId: org.organizationId, modules: { central } });
+    // Upgrade e liga à mão; religar depois de desligar.
+    await t.run((ctx) => ctx.db.patch(w.noModule.organizationId, { billing: plan("empresa") }));
+    await set(w.noModule, true);
+    await set(w.old, false);
+    await set(w.old, true);
+    const newcomer = await addOrg(t, "nova");
+    await set(newcomer, true);
+    const layouts = (await snapshot(t)).layouts.length;
+    await migrate(t);
+    for (const org of [w.noModule, w.old, newcomer]) {
+      const doc = await orgDoc(t, org.organizationId);
+      expect(doc.reportsCohortNoteFrom).toBeUndefined();
+      expect(doc.reportsDefaultsAppliedAt).toBeUndefined();
+    }
+    expect((await snapshot(t)).layouts).toHaveLength(layouts);
+  });
+
+  test("reexecução: o padrão que o admin restaurou não volta", async () => {
+    const t = convexTest(schema, modules);
+    const w = await world(t);
+    await migrate(t);
+    await t.run(async (ctx) => {
+      for (const layout of await ctx.db.query("dashboardLayouts").collect()) await ctx.db.delete(layout._id);
+    });
+    const again = await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
+    expect(again.totals.already_applied).toBe(2);
+    expect((await orgDoc(t, w.hotel.organizationId)).reportsDefaultsAppliedAt).toEqual(expect.any(Number));
+    expect((await snapshot(t)).layouts).toEqual([]);
+  });
+
+  test("passos 3 e 4 depois de um desfazer não tratam como usuário quem a op tinha ligado", async () => {
+    const t = convexTest(schema, modules);
+    const w = await world(t);
+    await t.mutation(ops.internalEnableReportsModule, { dryRun: false });
+    await t.mutation(ops.internalDisableReportsModuleFromMigration, { dryRun: false });
+    const defaults = await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
+    const marked = await t.mutation(ops.internalMarkCentralUsers, { dryRun: false });
+    expect(defaults.ids.hotel_template).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
+    expect(marked.ids.marked).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
+  });
+
+  test("conta sem admin ativo: o padrão leva outra pessoa ativa", async () => {
+    const t = convexTest(schema, modules);
+    const org = await addOrg(t, "sem-admin", { central: true });
+    await t.run((ctx) => ctx.db.patch(org.memberId, { role: "manager" }));
+    await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
+    expect((await snapshot(t)).layouts[0].updatedBy).toBe(org.memberId);
+  });
+
+  test("conversa: getUserOrganizations entrega só o resultado da regra de hotelaria", async () => {
+    const t = convexTest(schema, modules);
+    const w = await world(t);
+    const mine = async (org: typeof w.old) =>
+      (await t.withIdentity({ subject: `${org.userId}|s1` }).query(api.organizations.getUserOrganizations, {}))[0]!;
+    await migrate(t);
+    for (const flag of ["", "on"]) {
+      vi.stubEnv("REPORTS_V2", flag);
+      expect((await mine(w.old)).hospitalityInbox).toBe(false);
+      expect((await mine(w.hotel)).hospitalityInbox).toBe(true);
+      expect(await mine(w.noModule)).not.toHaveProperty("hospitalityInbox");
+    }
+    const hotel = await mine(w.hotel);
+    for (const key of ["reportsCohortNoteFrom", "reportsDefaultsAppliedAt", "billing"]) expect(hotel).not.toHaveProperty(key);
+    expect(await mine(w.old)).not.toHaveProperty("reportsEnabledByMigrationAt");
   });
 });

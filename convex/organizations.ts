@@ -11,6 +11,8 @@ import { pickFreeOrgSlug } from "./lib/orgSlug";
 import { assertSignupTermsVersion, recordTermsAcceptance } from "./terms";
 import { assertTimezoneChangeAllowed, resolveTimezoneWrite } from "./lib/schedConfigOps";
 import { bumpPlatformStat } from "./lib/platformStats";
+import { showsHospitalityInbox } from "./lib/hospitalityInbox";
+import { reportsV2Enabled } from "./lib/reportsAccess";
 import { cleanLabelText, LABEL_KEYS, LABEL_MAX_LENGTH, orgLabelsValidator, type OrgLabels } from "./lib/orgLabels";
 
 // Get user's organizations
@@ -39,9 +41,25 @@ export const getUserOrganizations = query({
         // `billing` fica de fora: o doc vai a qualquer membro (inclusive agente).
         // O plano sai só por query filtrada (B3).
         if (!org) return null;
-        const { billing: _billing, ...publicOrg } = org;
-        void _billing;
-        return { ...publicOrg, role: member.role, type: member.type, invited: member.invitedBy !== undefined };
+        // Os carimbos da migração para Relatórios também ficam de fora: sai só o resultado da regra.
+        const {
+          billing: _billing,
+          reportsEnabledByMigrationAt: _enabled,
+          reportsModuleChangedByOrgAt: _changed,
+          reportsCohortNoteFrom: _cohort,
+          reportsDefaultsAppliedAt: _defaults,
+          ...publicOrg
+        } = org;
+        void [_billing, _enabled, _changed, _cohort, _defaults];
+        return {
+          ...publicOrg,
+          role: member.role,
+          type: member.type,
+          invited: member.invitedBy !== undefined,
+          ...(org.settings.modules?.central === true
+            ? { hospitalityInbox: showsHospitalityInbox(org, reportsV2Enabled(org._id)) }
+            : {}),
+        };
       })
     );
 

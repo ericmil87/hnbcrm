@@ -1052,6 +1052,8 @@ const applicationTables = {
     reportsEnabledByMigrationAt: v.optional(v.number()),
     reportsModuleChangedByOrgAt: v.optional(v.number()),
     reportsCohortNoteFrom: v.optional(v.number()),
+    // A migração já tratou o padrão de página desta conta (não regrava depois de "restaurar padrão").
+    reportsDefaultsAppliedAt: v.optional(v.number()),
     // C1: carimbo "AAAA-MM-DD" (data local da org) do último resumo diário enviado.
     lastDailyDigestDate: v.optional(v.string()),
     onboardingMeta: v.optional(v.object({

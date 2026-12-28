@@ -19,6 +19,7 @@ import { lostReasonDisplay } from "@/lib/lostReasonLabels";
 import { mutationErrorMessage } from "@/lib/errors";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import type { OrgModules } from "@/hooks/useOrgModules";
+import { useHospitalityInbox } from "@/hooks/useHospitalityInbox";
 import {
   CONTACT_KINDS,
   formatBRL,
@@ -112,7 +113,8 @@ interface ConversationRoutingBarProps {
  * Barra "CRM dentro do chat" da Central, logo abaixo do header da conversa:
  * unidade, departamento, responsável, tipo de contato, Transferir e o desfecho
  * (Convertido / Não convertido). Cada peça aparece só com o módulo dela; a
- * faixa de origem do anúncio vem logo abaixo (módulo attribution).
+ * faixa de origem do anúncio vem logo abaixo (módulo attribution). Tipo de contato e desfecho são de hotelaria:
+ * só em quem a regra de `useHospitalityInbox` deixa.
  */
 export function ConversationRoutingBar({
   organizationId,
@@ -139,6 +141,8 @@ export function ConversationRoutingBar({
   const setKind = useMutation(api.conversationRouting.setConversationKind);
   const transfer = useMutation(api.conversationRouting.transferConversation);
   const moveLeadToStage = useMutation(api.leads.moveLeadToStage);
+
+  const hospitality = useHospitalityInbox(organizationId, modules.central);
 
   const [transferOpen, setTransferOpen] = useState(false);
   const [outcomeKind, setOutcomeKind] = useState<OutcomeKind | null>(null);
@@ -187,180 +191,185 @@ export function ConversationRoutingBar({
 
   return (
     <>
-      <div className="shrink-0 border-b border-border px-3 py-1.5 md:px-4 md:py-2">
-        <div
-          role="toolbar"
-          aria-label={t`Roteamento e desfecho da conversa`}
-          className="flex w-full items-center gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
-        >
-          {modules.units && (
-            <PillSelect
-              label={t`Unidade da conversa`}
-              value={routing.unit?._id ?? ""}
-              display={routing.unit?.name ?? t`Sem unidade`}
-              color={routing.unit?.color}
-              muted={!routing.unit}
-              icon={<Building2 size={13} className="text-text-muted" aria-hidden />}
-              disabled={!canReply || units === undefined}
-              options={[
-                { value: "", label: t`Sem unidade` },
-                ...(units ?? []).map((u) => ({ value: u._id, label: u.name })),
-              ]}
-              onChange={(v) =>
-                run(
-                  setUnit({ conversationId, unitId: v ? (v as Id<"units">) : null }),
-                  v ? t`Unidade definida` : t`Unidade removida`,
-                  t`Não foi possível definir a unidade.`
-                )
-              }
-            />
-          )}
-
-          {modules.departments && (
-            <>
+      {/* Sem hotelaria, sobra o que é de unidade e departamento; sem nenhum, a barra não existe. */}
+      {(hospitality || modules.units || modules.departments) && (
+        <div className="shrink-0 border-b border-border px-3 py-1.5 md:px-4 md:py-2">
+          <div
+            role="toolbar"
+            aria-label={t`Roteamento e desfecho da conversa`}
+            className="flex w-full items-center gap-1.5 overflow-x-auto [-ms-overflow-style:none] [scrollbar-width:none] md:flex-wrap md:overflow-visible [&::-webkit-scrollbar]:hidden"
+          >
+            {modules.units && (
               <PillSelect
-                label={t`Departamento da conversa`}
-                value={dept?._id ?? ""}
-                display={dept?.name ?? t`Sem departamento`}
-                color={dept?.color}
-                muted={!dept}
-                icon={<Layers size={13} className="text-text-muted" aria-hidden />}
-                disabled={!canReply || departments === undefined}
+                label={t`Unidade da conversa`}
+                value={routing.unit?._id ?? ""}
+                display={routing.unit?.name ?? t`Sem unidade`}
+                color={routing.unit?.color}
+                muted={!routing.unit}
+                icon={<Building2 size={13} className="text-text-muted" aria-hidden />}
+                disabled={!canReply || units === undefined}
                 options={[
-                  ...(dept ? [] : [{ value: "", label: t`Sem departamento` }]),
-                  ...deptList.map((d) => ({ value: d._id, label: d.name })),
-                ]}
-                onChange={(v) => {
-                  if (!v || v === dept?._id) return;
-                  const nomeDepto = deptList.find((d) => d._id === v)?.name ?? null;
-                  run(
-                    transfer({ conversationId, toDepartmentId: v as Id<"departments"> }),
-                    nomeDepto !== null ? t`Conversa movida para ${nomeDepto}` : t`Conversa movida para departamento`,
-                    t`Não foi possível mudar o departamento.`
-                  );
-                }}
-              />
-              <PillSelect
-                label={t`Responsável pela conversa`}
-                value={routing.assignee?._id ?? ""}
-                display={routing.assignee?.name ?? t`Sem responsável`}
-                muted={!routing.assignee}
-                icon={<UserRound size={13} className="text-text-muted" aria-hidden />}
-                disabled={!canReply}
-                options={[
-                  { value: "", label: dept ? t`Fila de ${nomeFila}` : t`Sem responsável` },
-                  ...memberPool.map((m) => {
-                    const nome = m.name;
-                    return {
-                      value: m._id,
-                      label: m.type === "ai" ? t`${nome} (IA)` : nome,
-                    };
-                  }),
+                  { value: "", label: t`Sem unidade` },
+                  ...(units ?? []).map((u) => ({ value: u._id, label: u.name })),
                 ]}
                 onChange={(v) =>
                   run(
-                    assign({ conversationId, memberId: v ? (v as Id<"teamMembers">) : null }),
-                    v ? t`Responsável definido` : t`Conversa voltou para a fila`,
-                    t`Não foi possível definir o responsável.`
+                    setUnit({ conversationId, unitId: v ? (v as Id<"units">) : null }),
+                    v ? t`Unidade definida` : t`Unidade removida`,
+                    t`Não foi possível definir a unidade.`
                   )
                 }
               />
-            </>
-          )}
+            )}
 
-          <PillSelect
-            label={t`Tipo de contato`}
-            value={kind}
-            display={kindMeta.label}
-            icon={<KindIcon size={13} className="text-text-muted" aria-hidden />}
-            disabled={!canReply}
-            options={CONTACT_KINDS.map((k) => ({ value: k.id, label: k.label }))}
-            onChange={(v) =>
-              run(
-                setKind({ conversationId, contactKind: v as ContactKind }),
-                t`Tipo de contato atualizado`,
-                t`Não foi possível classificar o contato.`
-              )
-            }
-          />
+            {modules.departments && (
+              <>
+                <PillSelect
+                  label={t`Departamento da conversa`}
+                  value={dept?._id ?? ""}
+                  display={dept?.name ?? t`Sem departamento`}
+                  color={dept?.color}
+                  muted={!dept}
+                  icon={<Layers size={13} className="text-text-muted" aria-hidden />}
+                  disabled={!canReply || departments === undefined}
+                  options={[
+                    ...(dept ? [] : [{ value: "", label: t`Sem departamento` }]),
+                    ...deptList.map((d) => ({ value: d._id, label: d.name })),
+                  ]}
+                  onChange={(v) => {
+                    if (!v || v === dept?._id) return;
+                    const nomeDepto = deptList.find((d) => d._id === v)?.name ?? null;
+                    run(
+                      transfer({ conversationId, toDepartmentId: v as Id<"departments"> }),
+                      nomeDepto !== null ? t`Conversa movida para ${nomeDepto}` : t`Conversa movida para departamento`,
+                      t`Não foi possível mudar o departamento.`
+                    );
+                  }}
+                />
+                <PillSelect
+                  label={t`Responsável pela conversa`}
+                  value={routing.assignee?._id ?? ""}
+                  display={routing.assignee?.name ?? t`Sem responsável`}
+                  muted={!routing.assignee}
+                  icon={<UserRound size={13} className="text-text-muted" aria-hidden />}
+                  disabled={!canReply}
+                  options={[
+                    { value: "", label: dept ? t`Fila de ${nomeFila}` : t`Sem responsável` },
+                    ...memberPool.map((m) => {
+                      const nome = m.name;
+                      return {
+                        value: m._id,
+                        label: m.type === "ai" ? t`${nome} (IA)` : nome,
+                      };
+                    }),
+                  ]}
+                  onChange={(v) =>
+                    run(
+                      assign({ conversationId, memberId: v ? (v as Id<"teamMembers">) : null }),
+                      v ? t`Responsável definido` : t`Conversa voltou para a fila`,
+                      t`Não foi possível definir o responsável.`
+                    )
+                  }
+                />
+              </>
+            )}
 
-          {modules.departments && canReply && (
-            <button
-              type="button"
-              onClick={() => setTransferOpen(true)}
-              className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-primary transition-colors hover:border-brand-500 hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
-            >
-              <ArrowRightLeft size={13} aria-hidden />
-              <Trans>Transferir</Trans>
-            </button>
-          )}
+            {hospitality && (
+              <PillSelect
+                label={t`Tipo de contato`}
+                value={kind}
+                display={kindMeta.label}
+                icon={<KindIcon size={13} className="text-text-muted" aria-hidden />}
+                disabled={!canReply}
+                options={CONTACT_KINDS.map((k) => ({ value: k.id, label: k.label }))}
+                onChange={(v) =>
+                  run(
+                    setKind({ conversationId, contactKind: v as ContactKind }),
+                    t`Tipo de contato atualizado`,
+                    t`Não foi possível classificar o contato.`
+                  )
+                }
+              />
+            )}
 
-          {lead && isSalesLead && (
-            <div className="flex shrink-0 items-center gap-1.5 pr-1 md:ml-auto md:pr-0">
-              {outcome ? (
-                <span
-                  className={cn(
-                    "inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-medium tabular-nums",
-                    outcome.status === "converted"
-                      ? "bg-semantic-success/10 text-semantic-success"
-                      : "bg-semantic-error/10 text-semantic-error"
-                  )}
-                  role="status"
-                >
-                  {outcome.status === "converted" ? (
-                    <CircleCheck size={14} aria-hidden />
-                  ) : (
-                    <CircleX size={14} aria-hidden />
-                  )}
-                  {outcome.status === "converted"
-                    ? [t`Reserva confirmada`, outcome.value > 0 ? formatBRL(outcome.value) : null, stay]
-                        .filter(Boolean)
-                        .join(" · ")
-                    : [t`Não convertido`, lostReasonDisplay(outcome.lossReasonKey, outcome.reason)].filter(Boolean).join(" · ")}
-                  {canEditLead && reopenStage && (
-                    <button
-                      type="button"
-                      onClick={() => setConfirmReopen(true)}
-                      className="-mr-1.5 ml-0.5 inline-flex h-7 items-center gap-1 rounded-full px-2 text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500"
-                      aria-label={t`Desfazer desfecho`}
-                    >
-                      <Undo2 size={13} aria-hidden />
-                      <span className="hidden sm:inline"><Trans>Desfazer</Trans></span>
-                    </button>
-                  )}
-                </span>
-              ) : (
-                canEditLead && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setOutcomeKind("converted")}
-                      className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-semantic-success/10 px-2.5 text-xs font-semibold text-semantic-success transition-colors hover:bg-semantic-success/20 focus:outline-none focus:ring-2 focus:ring-semantic-success focus:ring-offset-2 focus:ring-offset-surface-base"
-                    >
+            {modules.departments && canReply && (
+              <button
+                type="button"
+                onClick={() => setTransferOpen(true)}
+                className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-primary transition-colors hover:border-brand-500 hover:text-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500 focus:ring-offset-2 focus:ring-offset-surface-base"
+              >
+                <ArrowRightLeft size={13} aria-hidden />
+                <Trans>Transferir</Trans>
+              </button>
+            )}
+
+            {hospitality && lead && isSalesLead && (
+              <div className="flex shrink-0 items-center gap-1.5 pr-1 md:ml-auto md:pr-0">
+                {outcome ? (
+                  <span
+                    className={cn(
+                      "inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full px-3 text-xs font-medium tabular-nums",
+                      outcome.status === "converted"
+                        ? "bg-semantic-success/10 text-semantic-success"
+                        : "bg-semantic-error/10 text-semantic-error"
+                    )}
+                    role="status"
+                  >
+                    {outcome.status === "converted" ? (
                       <CircleCheck size={14} aria-hidden />
-                      <Trans>Convertido</Trans>
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => setOutcomeKind("not_converted")}
-                      className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-semantic-error hover:text-semantic-error focus:outline-none focus:ring-2 focus:ring-semantic-error focus:ring-offset-2 focus:ring-offset-surface-base"
-                    >
+                    ) : (
                       <CircleX size={14} aria-hidden />
-                      <Trans>Não convertido</Trans>
-                    </button>
-                  </>
-                )
-              )}
-            </div>
-          )}
-          {!isSalesLead && (
-            <span className="inline-flex shrink-0 items-center gap-1 text-caption text-text-muted md:ml-auto">
-              <Tag size={11} aria-hidden />
-              <Trans>fora das métricas de venda</Trans>
-            </span>
-          )}
+                    )}
+                    {outcome.status === "converted"
+                      ? [t`Reserva confirmada`, outcome.value > 0 ? formatBRL(outcome.value) : null, stay]
+                          .filter(Boolean)
+                          .join(" · ")
+                      : [t`Não convertido`, lostReasonDisplay(outcome.lossReasonKey, outcome.reason)].filter(Boolean).join(" · ")}
+                    {canEditLead && reopenStage && (
+                      <button
+                        type="button"
+                        onClick={() => setConfirmReopen(true)}
+                        className="-mr-1.5 ml-0.5 inline-flex h-7 items-center gap-1 rounded-full px-2 text-text-muted transition-colors hover:bg-surface-overlay hover:text-text-primary focus:outline-none focus:ring-2 focus:ring-brand-500"
+                        aria-label={t`Desfazer desfecho`}
+                      >
+                        <Undo2 size={13} aria-hidden />
+                        <span className="hidden sm:inline"><Trans>Desfazer</Trans></span>
+                      </button>
+                    )}
+                  </span>
+                ) : (
+                  canEditLead && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => setOutcomeKind("converted")}
+                        className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full bg-semantic-success/10 px-2.5 text-xs font-semibold text-semantic-success transition-colors hover:bg-semantic-success/20 focus:outline-none focus:ring-2 focus:ring-semantic-success focus:ring-offset-2 focus:ring-offset-surface-base"
+                      >
+                        <CircleCheck size={14} aria-hidden />
+                        <Trans>Convertido</Trans>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setOutcomeKind("not_converted")}
+                        className="inline-flex h-8 shrink-0 whitespace-nowrap items-center gap-1.5 rounded-full border border-border-strong px-2.5 text-xs font-medium text-text-secondary transition-colors hover:border-semantic-error hover:text-semantic-error focus:outline-none focus:ring-2 focus:ring-semantic-error focus:ring-offset-2 focus:ring-offset-surface-base"
+                      >
+                        <CircleX size={14} aria-hidden />
+                        <Trans>Não convertido</Trans>
+                      </button>
+                    </>
+                  )
+                )}
+              </div>
+            )}
+            {hospitality && !isSalesLead && (
+              <span className="inline-flex shrink-0 items-center gap-1 text-caption text-text-muted md:ml-auto">
+                <Tag size={11} aria-hidden />
+                <Trans>fora das métricas de venda</Trans>
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      )}
 
       {modules.attribution && routing.attribution && <AttributionStrip attribution={routing.attribution} />}
 
@@ -374,7 +383,7 @@ export function ConversationRoutingBar({
           currentAssigneeId={routing.assignee?._id ?? null}
         />
       )}
-      {lead && (
+      {hospitality && lead && (
         <OutcomeModal
           open={outcomeKind !== null}
           kind={outcomeKind ?? "converted"}
