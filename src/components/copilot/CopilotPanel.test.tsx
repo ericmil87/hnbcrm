@@ -44,6 +44,7 @@ describe("CopilotPanel: confirmação", () => {
     fireEvent.click(screen.getByRole("button", { name: "Confirmar" }));
     expect(await screen.findByText("Essa confirmação venceu; peça de novo ao Copiloto")).toBeInTheDocument();
     expect(screen.queryByText("Ação executada")).not.toBeInTheDocument();
+    expect(confirm).toHaveBeenCalledWith({ pendingActionId: "pa1", acceptsExpired: true });
   });
 
   it("recusa: mostra o texto do ConvexError", async () => {

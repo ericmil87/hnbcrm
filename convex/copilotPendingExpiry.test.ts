@@ -117,7 +117,7 @@ async function campaign(s: Seed) {
 const statusOf = async (id: Id<"pendingActions">) => (await t.run((ctx) => ctx.db.get(id)))?.status;
 const list = (s: Seed, who = s.marta) => as(who.userId).query(api.copilot.listPendingActions, { organizationId: s.organizationId });
 const confirm = (s: Seed, id: Id<"pendingActions">, who = s.marta) =>
-  as(who.userId).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+  as(who.userId).mutation(api.copilot.confirmPendingAction, { pendingActionId: id, acceptsExpired: true });
 const confirmTelegram = (s: Seed, id: Id<"pendingActions">) =>
   t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: id, memberId: s.marta.memberId });
 /** Venceu, mas o job do vencimento ainda não rodou. */
@@ -232,6 +232,16 @@ describe("confirmar cartão vencido", () => {
     expect(await statusOf(id)).toBe("expired");
   });
 
+  test("painel antigo (sem acceptsExpired): recusa com erro, como antes", async () => {
+    const s = await seed();
+    const id = await propose(s, "deleteLead", { leadId: s.leadId });
+    await overdueWithoutJob(id);
+    const old = () => as(s.marta.userId).mutation(api.copilot.confirmPendingAction, { pendingActionId: id });
+    expect(await refusal(old())).toBe(EXPIRED_MESSAGE);
+    await t.run((ctx) => ctx.db.patch(id, { status: "expired" }));
+    expect(await refusal(old())).toBe(EXPIRED_MESSAGE);
+  });
+
   test("o job já rodou: a pessoa lê que venceu, não que já foi resolvida", async () => {
     const s = await seed();
     const id = await propose(s, "deleteLead", { leadId: s.leadId });
@@ -293,8 +303,7 @@ describe("caso 23a: toda recusa chega em português", () => {
       })
     );
     const text = await refusal(confirm(s, id));
-    expect(text).toMatch(/permissão/i);
-    expect(text).not.toMatch(/agente/i);
+    expect(text).toMatch(/^Você não tem mais permissão para /);
     expect(await statusOf(id)).toBe("pending");
   });
 
