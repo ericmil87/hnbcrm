@@ -437,6 +437,7 @@ import type * as lib_promptTimeAnchor from "../lib/promptTimeAnchor.js";
 import type * as lib_prorata from "../lib/prorata.js";
 import type * as lib_pushStore from "../lib/pushStore.js";
 import type * as lib_quickReplyOps from "../lib/quickReplyOps.js";
+import type * as lib_readBudget from "../lib/readBudget.js";
 import type * as lib_readOnly from "../lib/readOnly.js";
 import type * as lib_recordAccess from "../lib/recordAccess.js";
 import type * as lib_refund from "../lib/refund.js";
@@ -1138,6 +1139,7 @@ declare const fullApi: ApiFromModules<{
   "lib/prorata": typeof lib_prorata;
   "lib/pushStore": typeof lib_pushStore;
   "lib/quickReplyOps": typeof lib_quickReplyOps;
+  "lib/readBudget": typeof lib_readBudget;
   "lib/readOnly": typeof lib_readOnly;
   "lib/recordAccess": typeof lib_recordAccess;
   "lib/refund": typeof lib_refund;
