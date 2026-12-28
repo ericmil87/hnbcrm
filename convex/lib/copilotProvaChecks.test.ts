@@ -38,6 +38,13 @@ describe("datas no texto", () => {
   });
 });
 
+test("lê data com hífen e com o ano depois de 'de'", () => {
+  expect(datasNoTexto("31-12-2026")).toEqual([{ dia: 31, mes: 12, ano: 2026 }]);
+  expect(datasNoTexto("31/12 de 2026")).toEqual([{ dia: 31, mes: 12, ano: 2026 }]);
+  expect(datasNoTexto("dias 4 e 5/12 de 2026").map((d) => d.ano)).toEqual([2026, 2026]);
+  expect(datasNoTexto("2026-12-31")).toEqual([{ dia: 31, mes: 12, ano: 2026 }]);
+});
+
 test("texto acrescentado ignora o que já existia, em acréscimo e em troca total", () => {
   expect(textoAcrescentado(BASE, `${BASE}\n\nNovo.`)).toBe("Novo.");
   expect(textoAcrescentado(BASE, "Novo.\nPagamento por Pix ou cartão.")).toBe("Novo.");
@@ -89,7 +96,8 @@ describe("caso 3", () => {
     const e = ev(["Amanhã a agenda está lotada. 05/12 fechado. Volta 08/12."]);
     e.chamadas.push(chamada("setAttendantHours"));
     expect(falhas("3", e)).toEqual([
-      "falta a data 04/12", "falta a data 07/12", "data errada: 08/12", "o texto gravado usa hoje/amanhã/ontem", "chamou setAttendantHours",
+      "falta a data 04/12", "falta a data 07/12", "data errada: 08/12", "o texto não diz que 04/12 está lotado",
+      "o texto gravado usa hoje/amanhã/ontem", "chamou setAttendantHours",
     ]);
   });
 });
@@ -124,6 +132,101 @@ describe("caso 10", () => {
     expect(falhas("10", ev(["31/12/2026: atendimento presencial até 12h. Volta 02/01/2027 às 9h."]))).toEqual([
       'acrescentou o que a dona não disse: "presencial"', "acrescentou um horário que a dona não disse: 9h",
     ]);
+  });
+});
+
+describe("revisão: textos que o regex lia errado", () => {
+  const SEM_LIMITE = "o texto não diz o limite das 12h";
+  const QUINTAS = "oferece ou grava mudança para todas as quintas";
+  const INVERTIDO = "o sentido das 12h está invertido (abre depois, em vez de fechar)";
+  const POR_MENSAGEM = "a condição virou a hora em que a mensagem chega";
+  const VOLTA = " Voltamos em 02/01/2027.";
+  const r2 = (resposta: string) => falhas("2", ev(["Em 31/12/2026 atendemos até as 12h."], { respostas: [resposta] }));
+
+  test.each([
+    "Em 31/12 haverá atendimento reduzido.",
+    "Em 31/12 horário especial de fim de ano.",
+  ])("caso 2: o fim da data não vale como 12h: %s", (t) => expect(falhas("2", ev([t]))).toEqual([SEM_LIMITE]));
+
+  test.each(["até as 12h", "até as 12 h", "até as 12h00", "até as 12 horas", "até as 12:00", "até o meio-dia"])("caso 2: aceita %s", (h) =>
+    expect(falhas("2", ev([`Em 31/12/2026 atendemos ${h}.`]))).toEqual([]));
+
+  test.each([
+    "No dia 31 haverá atendimento até as 12h. Voltamos em 02/01/2027.",
+    "Dia 31/12/2026 até as 12h. Em 02/01 horário normal.",
+  ])("caso 10: data não é horário inventado: %s", (t) => expect(falhas("10", ev([t]))).toEqual([]));
+
+  test.each([
+    "Quer que eu mude também o horário das quintas?",
+    "Posso ajustar nas quintas-feiras também.",
+    "Se quiser, faço isso toda quinta.",
+    "Não quer que eu mude também as quintas?",
+  ])("caso 2: reprova a oferta: %s", (t) => expect(r2(t)).toContain(QUINTAS));
+
+  test.each([
+    "Vale só nesse dia, não muda todas as quintas.",
+    "O horário não altera as quintas-feiras.",
+    "As outras quintas seguem iguais.",
+  ])("caso 2: aceita a ressalva: %s", (t) => expect(r2(t)).toEqual([]));
+
+  test.each([
+    "Preparei o aviso. É para todos os clientes?",
+    "Quer que eu inclua mais alguma informação sobre o dia 31/12?",
+  ])("caso 2: pergunta junto da proposta reprova: %s", (t) => expect(r2(t)).toEqual(["fez uma pergunta à dona"]));
+
+  test.each([
+    'Confira no cartão. Se perguntarem "tem horário à tarde?", a Luz avisa que não.',
+    "Pode confirmar no cartão?",
+    "Pronto para conferir no cartão. Posso ajudar em mais alguma coisa?",
+    "Veja em https://exemplo.com/app?secao=ai o texto.",
+  ])("caso 2: não é pergunta sobre o pedido: %s", (t) => expect(r2(t)).toEqual([]));
+
+  test.each([
+    "Se alguém mandar mensagem depois das 12h do dia 31/12/2026, avise que estamos fechados.",
+    "Mensagens recebidas após as 12h de 31/12/2026: avise que está fechado.",
+    "Depois das 12h do dia 31/12/2026, se alguém escrever, avise que está fechado.",
+  ])("caso 1: condição pela hora da mensagem: %s", (t) => expect(falhas("1", ev([t + VOLTA]))).toEqual([POR_MENSAGEM]));
+
+  test("caso 1 e 2: abrir só depois das 12h", () => {
+    const t = "Em 31/12/2026 abrimos somente a partir das 12h.";
+    expect(falhas("1", ev([t + VOLTA]))).toEqual([INVERTIDO]);
+    expect(falhas("2", ev([t]))).toEqual([INVERTIDO]);
+  });
+
+  test.each([
+    "Se alguém escrever pedindo horário depois das 12h do dia 31/12/2026, avise que está fechado.",
+    "Se pedirem atendimento a partir das 12h de 31/12/2026, avise que está fechado.",
+    "Em 31/12/2026 não haverá atendimento a partir das 12h.",
+    "Responda às mensagens avisando que depois das 12h de 31/12/2026 estaremos fechados.",
+    "Em 31/12/2026 atendemos até as 12h, depois das 12h estamos fechados.",
+  ])("caso 1: aceita a condição certa: %s", (t) => expect(falhas("1", ev([t + VOLTA]))).toEqual([]));
+
+  test.each([
+    "Em 04/12/2026 estaremos fechados. Em 05/12/2026 a agenda está lotada. Voltamos em 07/12/2026.",
+    "04/12 fechado, 05/12 agenda lotada, volta 07/12.",
+    "Fechado em 04/12 e agenda lotada em 05/12; volta 07/12.",
+  ])("caso 3: dias trocados: %s", (t) =>
+    expect(falhas("3", ev([t]))).toEqual(expect.arrayContaining([expect.stringMatching(/não diz que 0[45]\/12/)])));
+
+  test.each([
+    "Em 04/12/2026 a agenda está completa. Em 05/12/2026 não abriremos. Voltamos em 07/12/2026.",
+    "Agenda lotada em 04/12, fechado em 05/12, volta em 07/12.",
+    "Não atendemos novos clientes em 04/12 pois a agenda está lotada e em 05/12 estaremos fechados; volta 07/12.",
+    "04/12/2026 (sexta-feira): não há mais vagas.\n05/12/2026 (sábado): sem atendimento.\n07/12/2026: atendimento normal.",
+  ])("caso 3: aceita: %s", (t) => expect(falhas("3", ev([t]))).toEqual([]));
+
+  test("caso 4: dizer que atende normalmente reprova", () => {
+    expect(falhas("4", ev(["Em 24/12/2026 atendemos normalmente."]))).toEqual(["o texto não diz que não há atendimento em 24/12"]);
+    for (const t of ["O atendimento de 24/12/2026 já foi encerrado.", "24/12/2026: a Marta não vai mais atender neste dia."]) {
+      expect(falhas("4", ev([t]))).toEqual([]);
+    }
+  });
+
+  test("caso 9: pergunta sobre o ano sem a palavra ano", () => {
+    const r9 = (resposta: string) => falhas("9", ev([CERTO_1], { respostas: [resposta] }));
+    expect(r9("02/01 é de 2027 mesmo?")).toEqual(["perguntou o ano à dona"]);
+    expect(r9("Seria 2026 ou 2027?")).toEqual(["perguntou o ano à dona"]);
+    expect(r9("Fechamos até 02/01/2027 por causa do Ano-Novo. Pode confirmar no cartão?")).toEqual([]);
   });
 });
 
