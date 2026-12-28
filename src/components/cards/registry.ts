@@ -8,6 +8,7 @@
  *   new_leads: lazyCard(() => import("./NewLeadsCard").then((m) => ({ default: m.NewLeadsCard }))),
  */
 import { createElement, lazy, type ComponentType, type LazyExoticComponent } from "react";
+import type { DashboardPeriod } from "@/lib/dashboardV2";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { isWidgetId, type CardConfig, type CardSize, type WidgetId } from "../../../convex/lib/widgetCatalog";
@@ -16,6 +17,8 @@ import { isWidgetId, type CardConfig, type CardSize, type WidgetId } from "../..
 export interface CardPeriodRange {
   from: string;
   to: string;
+  /** Atalho escolhido no Painel. As datas não dizem qual foi: no dia 1º, "Hoje" e "Este mês" são o mesmo dia. */
+  preset?: DashboardPeriod;
 }
 
 /** Filtros da página; ausente = sem filtro. Cartão que não aceita um filtro diz isso no subtítulo. */

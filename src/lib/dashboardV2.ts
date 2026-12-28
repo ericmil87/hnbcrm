@@ -2,7 +2,7 @@ import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/m
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
 import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
-import { presetRange, type DayRange } from "./reportPeriod";
+import { periodDays, presetRange, type DayRange } from "./reportPeriod";
 import { enumParam, type ParamCodec } from "./searchParamState";
 import { choiceParams, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
 
@@ -108,7 +108,13 @@ export function periodChoiceOf({ from, to }: DayRange, today: string): PeriodCho
   return preset ? { preset } : { preset: "custom", fromDay: from, toDay: to };
 }
 
-export const isMonthToDate = ({ from, to }: DayRange): boolean => from === `${to.slice(0, 7)}-01`;
+/** O atalho que dá nome ao período: o escolhido; sem ele, o que as datas sugerem. */
+export function periodNamed({ from, to, preset }: DayRange & { preset?: DashboardPeriod }): DashboardPeriod {
+  if (preset) return preset;
+  if (from === `${to.slice(0, 7)}-01`) return "month";
+  const days = periodDays({ from, to });
+  return days === 1 ? "today" : days === 7 ? "7" : "30";
+}
 
 // ── Números ─────────────────────────────────────────────────────────────────
 

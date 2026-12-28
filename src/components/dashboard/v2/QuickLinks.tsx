@@ -6,7 +6,7 @@ import { VOCAB } from "@/lib/vocab";
 import type { Id } from "../../../../convex/_generated/dataModel";
 
 /**
- * As antigas "Ações rápidas", numa linha do cabeçalho. Só no computador: no celular a barra de baixo já leva ao
+ * As antigas "Ações rápidas", numa linha do cabeçalho. Só a partir de `lg`: no tablet apertariam a saudação, e no celular a barra de baixo já leva ao
  * funil, às conversas e a Requer atenção, e uma faixa aqui empurraria o dia para baixo.
  */
 export function QuickLinks({ organizationId }: { organizationId: Id<"organizations"> }) {
@@ -19,7 +19,7 @@ export function QuickLinks({ organizationId }: { organizationId: Id<"organizatio
   ].filter((link) => link.show);
   if (links.length === 0) return null;
   return (
-    <nav aria-label={t`Ações rápidas`} className="hidden items-center md:flex">
+    <nav aria-label={t`Ações rápidas`} className="hidden items-center lg:flex">
       {links.map(({ to, label }) => (
         <Link
           key={to}

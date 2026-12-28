@@ -91,7 +91,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   );
   const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
 
-  const range = periodRange(periodKey, now, account.timeZone);
+  const range = { ...periodRange(periodKey, now, account.timeZone), preset: periodKey };
   const page = layout.saved?.pages[0];
 
   const editing = layout.saved ?? lastSaved;
