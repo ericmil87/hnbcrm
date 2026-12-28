@@ -8,6 +8,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 - **Copiloto não publica em grupo que não aceita mais envio.** Se o número saiu do grupo, ou se os grupos foram desligados nele, depois de o Copiloto propor a mensagem, a confirmação agora é recusada. Antes, a mensagem aparecia como enviada.
 - **Copiloto respeita "só os próprios leads".** Quando um gerente ou administrador está configurado para editar só os próprios leads, o Copiloto também recusa alterar ou mover o lead de um colega, como a tela já fazia. Para atendentes nada muda.
+- **Botões de tarefa do Telegram seguem a mesma permissão da tela.** "Concluir" e "Adiar" agora são recusados para quem não pode editar tarefas e para gerente ou administrador configurado para editar só as próprias, quando a tarefa é de um colega ou está sem responsável. Antes, o botão de um cartão antigo ainda funcionava.
 
 ## [0.101.0] - 2026-12-27
 

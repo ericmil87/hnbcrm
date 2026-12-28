@@ -26,6 +26,8 @@ import { discardDraftFile, discardPromptDraft, type DraftAttachment, type Pendin
 import { otherHumanHolder } from "./conversationHolder";
 import { syncFollowUpForTask } from "./followUpOps";
 import { hasPermission, resolvePermissions, type PermissionCategory, type Permissions, type Role } from "./permissions";
+import { memberPermissions } from "./apiKeyModel";
+import { isTaskOfMember, OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, recordEditVerdict } from "./recordAccess";
 import { modulesOf } from "./orgModules";
 import { activeLinksOfChat, isLinkMemberAlive, revokeTelegramLink } from "./telegramLinks";
 import { loadCardContext, loadHistory, pendingDraftOf } from "./telegramContext";
@@ -822,13 +824,29 @@ async function taskOf(ctx: MutationCtx, actor: TelegramActor, id: string) {
   return (await canSeeTaskDoc(ctx, actor.scope, task)) ? task : null;
 }
 
+/**
+ * Same rule as the public `tasks.completeTask`/`snoozeTask` (`assertCanEditRecord`), without throwing: the card may
+ * be older than a reassignment, or have gone to every inbox replier. Returns the refusal, or null when allowed.
+ */
+function taskEditDenied(actor: TelegramActor, task: Doc<"tasks">, chatId: number): ActionResult | null {
+  const verdict = recordEditVerdict({
+    member: actor.member,
+    permissions: memberPermissions(actor.member),
+    category: "tasks",
+    isOwn: isTaskOfMember(task, actor.member._id),
+  });
+  if (verdict.ok) return null;
+  return say(chatId, `⚠️ ${escapeHtml(verdict.reason === "others" ? OTHERS_RECORD_DENIED : RECORD_EDIT_DENIED)}`);
+}
+
 async function onCompleteTask(ctx: MutationCtx, tap: Tap): Promise<ActionResult> {
-  // Same gate as the public `tasks.completeTask` (membership only).
   const auth = await authorizeTelegramActor(ctx, { chatId: tap.chatId, organizationId: tap.orgId, now: tap.now });
   if (!auth.ok) return auth.result;
   const { actor } = auth;
   const task = await taskOf(ctx, actor, tap.id);
   if (!task) return notFound(tap.chatId);
+  const denied = taskEditDenied(actor, task, tap.chatId);
+  if (denied) return denied;
   const card = await contextFor(ctx, actor, tap, { taskId: task._id });
   const title = `📌 "${escapeHtml(quoteSnippet(task.title, 120))}"`;
   if (task.status === "completed") {
@@ -847,6 +865,8 @@ async function onSnoozeTask(ctx: MutationCtx, tap: Tap, mode: "1h" | "tomorrow9"
   const { actor } = auth;
   const task = await taskOf(ctx, actor, tap.id);
   if (!task) return notFound(tap.chatId);
+  const denied = taskEditDenied(actor, task, tap.chatId);
+  if (denied) return denied;
   const card = await contextFor(ctx, actor, tap, { taskId: task._id });
   const until = mode === "1h" ? tap.now + 60 * 60 * 1000 : tomorrowAt(tap.now, card.timezone, 9);
   await snoozeTaskCore(ctx, task, actor.member, until, tap.now, { via: "telegram" });
