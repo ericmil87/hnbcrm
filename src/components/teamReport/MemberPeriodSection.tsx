@@ -18,6 +18,7 @@ import {
   cohortText,
   conversionRatio,
   conversionText,
+  medianCountText,
   MIN_CASES_FOR_TIME,
   rangeText,
   periodComparison,
