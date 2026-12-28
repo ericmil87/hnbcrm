@@ -3,6 +3,7 @@
  * Os dias são LOCAIS da conta (`AAAA-MM-DD`) e as duas pontas entram. O período anterior é o mesmo do
  * servidor (`previousPeriod` em `convex/lib/teamPeriod.ts`): tantos dias quantos o atual, logo antes.
  */
+import { writeParams } from "./searchParamState";
 
 export const MAX_PERIOD_DAYS = 92;
 export const PERIOD_PRESETS = ["today", "7", "30", "90", "month", "custom"] as const;
@@ -101,6 +102,13 @@ export function readPeriod(params: URLSearchParams): PeriodChoice {
   const from = params.get("de");
   const to = params.get("ate");
   return isDayKey(from) && isDayKey(to) ? { preset, range: { from, to } } : { preset: DEFAULT_PRESET };
+}
+
+/** Endereço para mandar a alguém: o período vira datas, senão "30 dias" aberto amanhã é outro período. */
+export function fixedPeriodLink(href: string, range: DayRange): string {
+  const url = new URL(href);
+  url.search = writeParams(url.searchParams, periodWrites({ preset: "custom", range })).toString();
+  return url.toString();
 }
 
 export function periodWrites(choice: PeriodChoice): Record<string, string | null> {
