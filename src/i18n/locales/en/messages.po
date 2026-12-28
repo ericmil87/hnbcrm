@@ -2093,6 +2093,7 @@ msgid "{ok} contatos tirados do CRM. {failed} não deu certo."
 msgstr "{ok} contacts removed from CRM. {failed} failed."
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "{old} cliente espera resposta há mais de 2 dias"
 msgstr "{old} customer has been waiting for a reply for more than 2 days"
 
@@ -2102,6 +2103,7 @@ msgid "{old} cliente espera sua resposta há mais de 2 dias"
 msgstr "{old} customer has been waiting for your reply for more than 2 days"
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "{old} clientes esperam resposta há mais de 2 dias"
 msgstr "{old} customers have been waiting for a reply for more than 2 days"
 
@@ -2953,6 +2955,14 @@ msgstr "{visibleCountText} submissions shown"
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 msgid "{visionLatency} · {visionTokens} tokens de imagem · acurácia {visionAccuracy} · {visionProviders}"
 msgstr "{visionLatency} · {visionTokens} image tokens · accuracy {visionAccuracy} · {visionProviders}"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "{waiting} cliente espera resposta"
+msgstr "{waiting} customer is waiting for a reply"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "{waiting} clientes esperam resposta"
+msgstr "{waiting} customers are waiting for a reply"
 
 #: src/components/cards/TeamNowCard.tsx
 msgid "{waiting} esperando"
@@ -25551,11 +25561,13 @@ msgstr "{hidden} more campaigns in the spreadsheet."
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
 #: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "Mais {old} espera há mais de 2 dias"
 msgstr "{old} more has been waiting for more than 2 days"
 
 #: src/components/dashboard/v2/cards/DaySummaryCard.tsx
 #: src/components/dashboard/v2/cards/MyDaySummaryCard.tsx
+#: src/components/teamReport/MemberSheetView.tsx
 msgid "Mais {old} esperam há mais de 2 dias"
 msgstr "{old} more have been waiting for more than 2 days"
 
@@ -29925,6 +29937,10 @@ msgstr "No. You get {dias} days free, no card needed. If you don't subscribe, no
 #: src/components/catalog/KnowledgePriceWarning.tsx
 msgid "Nas instruções do atendente"
 msgstr "In the assistant's instructions"
+
+#: src/components/teamReport/MemberSheetView.tsx
+msgid "Nas últimas 48 h, a espera mais longa começou {longest}."
+msgstr "In the last 48 h, the longest wait started {longest}."
 
 #: src/components/dashboard/v2/cards/NeedsYouCard.tsx
 msgid "nas últimas 48 h, a espera mais longa é de {wait}"

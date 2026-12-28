@@ -94,6 +94,41 @@ describe("frase-resumo", () => {
     expect(text(blind.container)).toContain("Tempo de espera: não medido nesta conta.");
     expect(text(blind.container)).not.toMatch(/Ninguém (está )?esperando/);
   });
+
+  describe("esperas de mais de 48 h", () => {
+    const sheet = (over: Parameters<typeof person>[1], cut = {}) => {
+      const member = person("Ana Lima", { open: 5, ...over });
+      return show(member, { snapshot: memberSnapshot(member, { truncated: { ...NOTHING_CUT, ...cut } }) });
+    };
+
+    it("só antigas: ninguém diz que não há espera, e o número abre a lista delas", () => {
+      const { container, unmount } = sheet({ olderThanWindow: 4 });
+      expect(text(container)).toContain("5 leads em atendimento. 4 clientes esperam resposta há mais de 2 dias.");
+      expect(text(container)).not.toMatch(/Ninguém/);
+      expect(screen.getByRole("link", { name: "4 clientes esperam resposta há mais de 2 dias" })).toHaveAttribute("href", list("waiting_old"));
+      unmount();
+      expect(text(sheet({ olderThanWindow: 1 }).container)).toContain("1 cliente espera resposta há mais de 2 dias.");
+    });
+
+    it("recentes e antigas: as duas contagens, e a mais longa é só a das últimas 48 h", () => {
+      const { container, unmount } = sheet({ waitsMin: [200, 20], olderThanWindow: 3 });
+      expect(text(container)).toContain(
+        "2 clientes esperam resposta. Mais 3 esperam há mais de 2 dias. Nas últimas 48 h, a espera mais longa começou há 3 h 20 min."
+      );
+      expect(screen.getByRole("link", { name: "Mais 3 esperam há mais de 2 dias" })).toHaveAttribute("href", list("waiting_old"));
+      unmount();
+      expect(text(sheet({ waitsMin: [12], olderThanWindow: 1 }).container)).toContain("1 cliente espera resposta, há 12 min. Mais 1 espera há mais de 2 dias.");
+    });
+
+    it.each(["waiting", "waitingOld"])("leitura cortada em %s: não afirma que não há ninguém nem qual é a mais longa", (cut) => {
+      const none = sheet({}, { [cut]: true });
+      expect(text(none.container)).not.toMatch(/Ninguém/);
+      none.unmount();
+      const { container } = sheet({ waitsMin: [200, 20] }, { [cut]: true });
+      expect(text(container)).toContain(cut === "waiting" ? "2+ clientes esperam resposta." : "2 clientes esperam resposta.");
+      expect(text(container)).not.toContain("a espera mais longa");
+    });
+  });
 });
 
 describe("ficha", () => {
