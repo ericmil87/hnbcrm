@@ -17,15 +17,15 @@ import {
 import { SortableContext, useSortable } from "@dnd-kit/sortable";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { ArrowDown, ArrowUp, ChevronDown, GripVertical } from "lucide-react";
+import { ArrowDown, ArrowUp, ChevronDown, GripVertical, Pencil, Trash2 } from "lucide-react";
 import { SIZE_CLASS } from "@/components/cards/CardGrid";
 import { loneMediumIndex } from "@/components/cards/layout";
 import { Button } from "@/components/ui/Button";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Switch } from "@/components/ui/Switch";
-import type { LayoutItem } from "@/lib/layoutDraft";
+import { sizesOf, type LayoutItem } from "@/lib/layoutDraft";
 import { cn } from "@/lib/utils";
-import { isWidgetId, WIDGET_CATALOG, type CardSize } from "../../../convex/lib/widgetCatalog";
+import { CUSTOM_CARD_ID, type CardSize } from "../../../convex/lib/widgetCatalog";
 
 export interface EditGridProps {
   /** Só os cartões que a tela desenha, na ordem do rascunho, escondidos inclusive. */
@@ -41,6 +41,10 @@ export interface EditGridProps {
   onStep: (key: string, step: 1 | -1) => void;
   onHide: (key: string, hidden: boolean) => void;
   onResize: (key: string, size: CardSize) => void;
+  /** Reabre os 3 passos do cartão criado. Ausente = esta tela não os oferece. */
+  onEditCard?: (key: string) => void;
+  /** Tira de vez um cartão criado; os prontos só se escondem. */
+  onRemoveCard: (key: string) => void;
   /** O espaço que sobra no fim da grade do computador. */
   addTile: ReactNode;
 }
@@ -156,7 +160,7 @@ function sizeLetter(size: CardSize): string {
 
 type EditItemProps = EditGridProps & { item: LayoutItem; index: number };
 
-function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, onStep, onHide, onResize }: EditItemProps) {
+function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, onStep, onHide, onResize, onEditCard, onRemoveCard }: EditItemProps) {
   const { attributes, listeners, setNodeRef, setActivatorNodeRef, isDragging, isOver, activeIndex } = useSortable({
     id: item.key,
     attributes: { roleDescription: t`cartão que pode ser movido` },
@@ -164,7 +168,8 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
   const [sizing, setSizing] = useState(false);
   const title = titleOf(item);
   const caption = captionOf?.(item);
-  const sizes = isWidgetId(item.widgetId) ? WIDGET_CATALOG[item.widgetId].sizes : [];
+  const sizes = sizesOf(item);
+  const created = item.widgetId === CUSTOM_CARD_ID;
   const current = sizeName(item.size);
 
   const handle = (
@@ -209,6 +214,18 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
       options={sizes.map((size) => ({ value: size, label: sizeName(size), icon: list ? undefined : <span aria-hidden="true">{sizeLetter(size)}</span> }))}
     />
   );
+  const ownActions = created && (
+    <div className="flex items-center">
+      {onEditCard && (
+        <Button variant="ghost" iconOnly className="min-h-11 min-w-11 text-text-secondary" aria-label={t`Editar ${title}`} onClick={() => onEditCard(item.key)}>
+          <Pencil size={18} aria-hidden="true" />
+        </Button>
+      )}
+      <Button variant="ghost" iconOnly className="min-h-11 min-w-11 text-text-secondary" aria-label={t`Excluir ${title}`} onClick={() => onRemoveCard(item.key)}>
+        <Trash2 size={18} aria-hidden="true" />
+      </Button>
+    </div>
+  );
   const target = isOver && activeIndex !== index;
   const after = target && activeIndex < index;
   const frame = cn(
@@ -228,7 +245,7 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
       <li ref={setNodeRef} data-card={item.key} className={frame}>
         <div className="flex min-h-[52px] items-center">
           {handle}
-          {sizes.length > 1 ? (
+          {sizes.length > 1 || created ? (
             <button
               type="button"
               aria-expanded={sizing}
@@ -255,7 +272,12 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
           {arrow(1)}
           {visibility}
         </div>
-        {sizing && <div className="flex justify-end px-3 pb-3">{sizePicker}</div>}
+        {sizing && (
+          <div className="flex items-center justify-between gap-2 px-3 pb-3">
+            {ownActions}
+            <div className="ml-auto">{sizePicker}</div>
+          </div>
+        )}
       </li>
     );
   }
@@ -264,6 +286,7 @@ function EditItem({ item, index, items, list, titleOf, captionOf, renderCard, on
       <div className="flex flex-wrap items-center gap-y-1 rounded-t-card border-b border-border-subtle bg-surface-sunken px-1 py-1">
         {handle}
         {sizes.length > 1 && sizePicker}
+        {ownActions}
         <div className="ml-auto flex items-center">
           {arrow(-1)}
           {arrow(1)}

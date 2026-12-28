@@ -9,6 +9,7 @@ import { getFunctionName, type FunctionReference } from "convex/server";
 import type { CardQueryClient } from "@/components/cards/CardDataProvider";
 import type { CentralData, LeadSplit, SplitGroup } from "@/components/reports/cards/data";
 import { daysOfRange, previousRange } from "@/lib/reportPeriod";
+import type { FieldDef } from "@/lib/cardBuilder";
 import type { AccountFacts } from "@/lib/reportsScreen";
 import type { TeamPeriodResult } from "@/lib/teamPeriodView";
 import type { Id } from "../../convex/_generated/dataModel";
@@ -428,7 +429,7 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
       },
       { boardId: "b2", boardName: "Locação", boardColor: "#22C55E", boardOrder: 1, openLeads: 9, openValue: 0, capped: false, stages: [{ stageId: "f1", stageName: "Novo", stageColor: "#0EA5E9", stageOrder: 0, leadCount: 9, totalValue: 0, isClosedWon: false, isClosedLost: false }] },
     ],
-    "fieldDefinitions:getFieldDefinitions": () => (a.field ? [{ _id: "f1", key: "campo", name: a.field.name, type: "select", entityType: "lead", order: 0 }] : []),
+    "fieldDefinitions:getFieldDefinitions": () => fieldsOf(a).map((f) => ({ _id: "f1", ...f })),
     "teamMembers:getCurrentTeamMember": () => ({ _id: "m0", role: "admin", type: "human", status: "active" }),
     "units:listUnits": () => a.units.map(([name, color], i) => ({ _id: `u${i}`, name, color, status: "active", order: i })),
     "scheduling:listAgendaAppointments": (args) => {
@@ -467,6 +468,10 @@ export const factsOf = (a: FakeAccount): AccountFacts => ({
   numbers: 0,
   selectField: a.field !== null,
 });
+
+/** Os campos da conta, como `getFieldDefinitions` os devolve. */
+export const fieldsOf = (a: FakeAccount): FieldDef[] =>
+  a.field ? [{ key: "campo", name: a.field.name, type: "select", entityType: "lead", order: 0, options: a.field.options.map(([label]) => label) }] : [];
 
 /** As páginas como `dashboardLayouts.get` devolve para quem nunca personalizou. */
 export function pagesOf(a: FakeAccount, role: "gestor" | "atendente" = "gestor") {

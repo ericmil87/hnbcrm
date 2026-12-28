@@ -371,7 +371,7 @@ describe("cartão criado em 3 passos", () => {
       },
     });
     const text = await cardText();
-    for (const label of ["por Tipo de imóvel", "Casa", "Outros valores", "Não preenchido"]) expect(text).toContain(label);
+    for (const label of ["por tipo de imóvel", "Casa", "Outros valores", "Não preenchido"]) expect(text).toContain(label);
   });
 
   it("o nome que a pessoa deu vence", async () => {

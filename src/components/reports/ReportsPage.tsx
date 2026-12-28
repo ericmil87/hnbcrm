@@ -22,14 +22,15 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { downloadCsv, fileSlug, toCsv, type CsvCell } from "@/lib/csv";
 import { periodWrites, readPeriod, resolveChoice, type PeriodChoice } from "@/lib/reportPeriod";
-import { cardIdentity, type LayoutItem } from "@/lib/layoutDraft";
+import { cardIdentity, type CreatedCard, type LayoutItem } from "@/lib/layoutDraft";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { dismissConversionNote, isConversionNoteDismissed, wantsCohortNote } from "@/lib/reportsPrefs";
 import { pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
 import { writeParams } from "@/lib/searchParamState";
 import { VOCAB } from "@/lib/vocab";
-import { selectFields } from "./cards/data";
+import { selectFields, type FieldDef } from "./cards/data";
 import { hasOwnMemberWord } from "./cards/labels";
+import { CreatePageDialog, DeletePageDialog, RenamePageDialog, type OwnPage } from "./PageDialogs";
 import { ReportsPageProvider, type CardSheet, type ReportsPageValue } from "./reportsContext";
 import { ReportsView, type FilterKey, type PageFilter } from "./ReportsView";
 
@@ -62,7 +63,7 @@ export function ReportsPage({ access }: { access: ReportsAccessResult }) {
   const boards = useQuery(api.boards.getBoards, { organizationId }) as Named[] | undefined;
   const sources = useQuery(api.leadSources.getLeadSources, { organizationId }) as Named[] | undefined;
   const members = useQuery(api.teamMembers.getTeamMembers, canSeeTeam ? { organizationId } : "skip") as MemberDoc[] | undefined;
-  const fields = useQuery(api.fieldDefinitions.getFieldDefinitions, { organizationId }) as Parameters<typeof selectFields>[0] | undefined;
+  const fields = useQuery(api.fieldDefinitions.getFieldDefinitions, { organizationId }) as FieldDef[] | undefined;
   const ai = useQuery(api.aiSettings.getAiStatus, { organizationId });
   const units = useQuery(api.units.listUnits, modules.units ? { organizationId } : "skip");
 
@@ -98,6 +99,7 @@ export function ReportsPage({ access }: { access: ReportsAccessResult }) {
           numbers: 0,
           selectField: selectFields(fields).length > 0,
         }}
+        fields={fields}
         lists={{ boards, sources, members: people, units: units ?? [] }}
       />
     </CardDataProvider>
@@ -116,19 +118,24 @@ export interface ReportsBodyProps {
   timeZone: string;
   layout: Pick<Layout, "pages"> & Partial<Layout>;
   facts: AccountFacts;
+  /** Campos da conta, para o cartão criado dividir por eles. */
+  fields: readonly FieldDef[];
   lists: { boards: Named[]; sources: Named[]; members: Named[]; units: Named[] };
 }
 
 const hasCard = (widgetId: string) => getCardComponent(widgetId) !== null;
 
 /** Tudo que depende da URL e da leitura compartilhada. Fica dentro do `CardDataProvider`. */
-export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, labels, orgName, timeZone, layout, facts, lists }: ReportsBodyProps) {
+export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, labels, orgName, timeZone, layout, facts, fields, lists }: ReportsBodyProps) {
   const [params, setParams] = useSearchParams();
   const { now: readAt, updatedAt, isRefreshing, refresh } = useCardData();
   const now = useNow();
   const wide = useMediaQuery("(min-width: 768px)");
   const [noteOpen, setNoteOpen] = useState(() => !isConversionNoteDismissed(memberId));
   const [mode, setMode] = useState<"view" | "edit" | "left">("view");
+  /** Com o que o Personalizar abre: a galeria (página vazia) ou um cartão criado a partir de outra página. */
+  const [opening, setOpening] = useState<{ gallery?: boolean; pageId?: string; card?: CreatedCard }>({});
+  const [dialog, setDialog] = useState<"create" | "rename" | "delete" | null>(null);
   const [sheets, setSheets] = useState<ReadonlyMap<string, CardSheet>>(new Map());
 
   // O dia vem do instante da leitura, não do relógio: virar a meia-noite não troca o período sozinho.
@@ -165,6 +172,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
 
   const write = (writes: Record<string, string | null>) =>
     setParams((prev) => writeParams(prev, writes), { replace: true, preventScrollReset: true });
+  const goTo = (id: string | undefined) => write({ pagina: id === pages[0]?.id ? null : (id ?? null), aba: null });
 
   const putSheet = useCallback<ReportsPageValue["putSheet"]>((id, sheet) => {
     setSheets((prev) => {
@@ -234,7 +242,9 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
   };
 
   const hasOutcome = active?.items.some((i) => i.widgetId === "lead_outcome") ?? false;
+  const manages = !!layout.canSaveOrgDefault;
   if (mode === "edit" && active) {
+    const { page } = active;
     return (
       <ReportsPageProvider value={pageContext}>
         <Suspense fallback={<Skeleton variant="card" className="h-96" />}>
@@ -244,28 +254,53 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             page={active.page}
             pageTitle={pageTitle(active.page)}
             canSeeTeam={canSeeTeam}
-            targets={layout.canSaveOrgDefault && active.page.kind !== "member" ? ["mine", "team"] : ["mine"]}
+            targets={manages && page.kind !== "member" ? ["mine", "team"] : ["mine"]}
+            // Quem monta uma página da conta monta para todos; salva só para si, os outros a veriam vazia.
+            initialTarget={manages && page.kind === "org" && page.source === "org" ? "team" : "mine"}
             card={{ organizationId, period, filters: cardFilters, labels }}
             live={new Set(active.items.map(cardIdentity))}
             applies={applies}
             segment={layout.template?.segment}
             offers={(widgetId, team) => applies({ key: widgetId, widgetId, size: "M" }, team)}
+            create={{
+              account: { ai: facts.ai, sources: facts.sources, fields },
+              pages: pages.map(({ page: p, id }) => ({ id, label: pageTitle(p), items: p.items as LayoutItem[] })),
+              pageId: active.id,
+              onSend: (pageId, card) => {
+                setOpening({ pageId, card });
+                goTo(pageId);
+              },
+            }}
+            incoming={opening.pageId === active.id ? opening.card : undefined}
+            startInGallery={opening.gallery}
             onExit={() => setMode("left")}
           />
         </Suspense>
       </ReportsPageProvider>
     );
   }
-  const customize = () => setMode("edit");
+  const customize = (gallery: boolean) => {
+    setOpening({ gallery });
+    setMode("edit");
+  };
+  const own: OwnPage | null =
+    active?.page.pageKey !== undefined && active.page.kind !== "builtin" && (active.page.kind === "member" || manages)
+      ? { pageKey: active.page.pageKey, title: pageTitle(active.page), shared: active.page.kind === "org" }
+      : null;
+  const closeDialog = () => setDialog(null);
   return (
     <ReportsPageProvider value={pageContext}>
       <ReportsView
-        onCustomize={active ? customize : undefined}
+        onCustomize={active && (() => customize(false))}
+        onAddCards={active && (() => customize(true))}
         focusCustomize={mode === "left"}
         orgName={orgName}
         pages={pages.map(({ page, id }) => ({ id, label: pageTitle(page) }))}
         activePage={active?.id ?? ""}
-        onPageChange={(id) => write({ pagina: id === pages[0]?.id ? null : id, aba: null })}
+        onPageChange={goTo}
+        onCreatePage={() => setDialog("create")}
+        onRenamePage={own ? () => setDialog("rename") : undefined}
+        onDeletePage={own ? () => setDialog("delete") : undefined}
         today={today}
         choice={choice}
         range={period}
@@ -300,6 +335,9 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
           />
         )}
       </ReportsView>
+      {dialog === "create" && <CreatePageDialog organizationId={organizationId} canShare={manages} onCreated={goTo} onClose={closeDialog} />}
+      {dialog === "rename" && own && <RenamePageDialog organizationId={organizationId} page={own} onClose={closeDialog} />}
+      {dialog === "delete" && own && <DeletePageDialog organizationId={organizationId} page={own} onClose={closeDialog} onDeleted={() => goTo(undefined)} />}
     </ReportsPageProvider>
   );
 }

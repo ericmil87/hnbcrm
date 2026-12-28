@@ -8,7 +8,7 @@ import { ReportsBody, type ReportsBodyProps } from "@/components/reports/Reports
 import { dashboardAnswers, ORG, REAL_ESTATE_12, type FakeViewer } from "@/test/dashboardFixtures";
 import { fakeConvexClient, type FakeAnswers } from "@/test/fakeConvexClient";
 import { renderWithRouter } from "@/test/render";
-import { factsOf, fakeClient, labelsOf, listsOf, NOW, pagesOf, REAL_ESTATE, ZONE } from "@/test/reportsFixture";
+import { factsOf, fakeClient, fieldsOf, labelsOf, listsOf, NOW, pagesOf, REAL_ESTATE, ZONE } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 const media = window.matchMedia;
@@ -75,6 +75,7 @@ async function editReports({ pages, onWrite, role = "gestor", route = "/app/cent
           timeZone={ZONE}
           layout={{ pages: layoutPages, canSaveOrgDefault } as ReportsBodyProps["layout"]}
           facts={factsOf(REAL_ESTATE)}
+          fields={fieldsOf(REAL_ESTATE)}
           lists={listsOf(REAL_ESTATE)}
         />
       </CardDataProvider>
@@ -196,6 +197,27 @@ describe("mudar e salvar", () => {
       ])
     );
     expect(await screen.findByRole("button", { name: "Personalizar" })).toBeInTheDocument();
+  });
+
+  it("Painel: cartão de módulo desligado não aparece na edição e continua no layout ao salvar", async () => {
+    const off = [{ key: "by_department", widgetId: "by_department", size: "M" }, { key: "attendance", widgetId: "attendance", size: "M", hidden: true }];
+    const saved = [items("needs_you")[0], ...off, items("today_so_far")[0]];
+    const { writes } = await editPanel(
+      { account: REAL_ESTATE_12 },
+      {
+        reportsOn: true,
+        over: {
+          "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt: 1, items: saved, templateItems: saved }] },
+          "orgModules:getOrgModules": { units: false, departments: false, attribution: false, central: true, scheduling: false, memberScope: false },
+        },
+      }
+    );
+    expect(order()).toEqual(["needs_you", "today_so_far"]);
+    click("Descer Precisa de você");
+    click("Salvar");
+    await waitFor(() => expect(writes).toHaveLength(1));
+    expect((writes[0].args.items as unknown[])).toHaveLength(4);
+    expect(writes[0].args.items).toEqual(expect.arrayContaining(off));
   });
 
   it("recusa do servidor aparece como veio e o rascunho fica", async () => {
@@ -425,7 +447,7 @@ describe("galeria e modelos", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Adicionar cartão" })[0]);
     const gallery = await dialog("Adicionar cartão");
     expect(within(gallery).getByRole("button", { name: "Por que não fechou: já na página" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(gallery).queryByRole("button", { name: /Crie um cartão/ })).not.toBeInTheDocument();
+    expect(within(gallery).getByRole("button", { name: "Não achou? Crie um cartão" })).toBeInTheDocument();
     fireEvent.click(within(gallery).getByRole("button", { name: "Adicionar Vendas por corretor" }));
     expect(within(gallery).getByRole("button", { name: "Vendas por corretor: já na página" })).toBeInTheDocument();
     expect(order()).toEqual(["loss_reasons", "sales_by_member"]);
@@ -452,6 +474,7 @@ describe("galeria e modelos", () => {
     const gallery = await dialog("Adicionar cartão");
     await within(gallery).findByRole("button", { name: "Meu mês: já na página" });
     expect(within(gallery).queryByRole("button", { name: /Leads novos/ })).not.toBeInTheDocument();
+    expect(within(gallery).queryByRole("button", { name: /Crie um cartão/ })).not.toBeInTheDocument();
     expect(within(gallery).queryByRole("button", { name: /Equipe agora/ })).not.toBeInTheDocument();
   });
 

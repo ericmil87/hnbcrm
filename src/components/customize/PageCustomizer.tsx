@@ -12,6 +12,7 @@ import { LayoutTemplate, Plus, RotateCcw } from "lucide-react";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { CardSlot } from "@/components/cards/CardGrid";
 import { getCardComponent, type CardProps } from "@/components/cards/registry";
+import { customCardName } from "@/components/reports/cards/labels";
 import { Button } from "@/components/ui/Button";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { PageHeader } from "@/components/ui/PageHeader";
@@ -19,6 +20,7 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Spinner } from "@/components/ui/Spinner";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
+import { choiceOf, type BuilderAccount, type CardChoice } from "@/lib/cardBuilder";
 import { mutationErrorMessage } from "@/lib/errors";
 import {
   addCard,
@@ -29,20 +31,26 @@ import {
   keepIrreplaceable,
   moveStep,
   moveTo,
+  newCardKey,
   pageFull,
+  putCreatedCard,
+  removeCard,
   sameLayout,
   setHidden,
   setSize,
   templateChoices,
+  type CreatedCard,
   templateInUse,
   type DashboardSurface,
   type GalleryCard,
   type LayoutItem,
+  type LayoutItemConfig,
   type TemplateChoice,
 } from "@/lib/layoutDraft";
 import { cn } from "@/lib/utils";
 import { api } from "../../../convex/_generated/api";
-import { isWidgetId, MAX_CARDS_PER_PAGE, type CardConfig, type TemplateRole, type TemplateSegment, type WidgetId } from "../../../convex/lib/widgetCatalog";
+import { CUSTOM_CARD_ID, isValidCardConfig, isWidgetId, MAX_CARDS_PER_PAGE, type CardConfig, type TemplateRole, type TemplateSegment, type WidgetId } from "../../../convex/lib/widgetCatalog";
+import { CardBuilder, type BuilderPage } from "./CardBuilder";
 import { CardGallery } from "./CardGallery";
 import { EditGrid } from "./EditGrid";
 import { TemplatePicker } from "./TemplatePicker";
@@ -50,6 +58,16 @@ import { useLayoutQuery, type LayoutPage } from "./useLayoutQuery";
 
 /** Para quem se salva. No Painel o padrão da conta é um por papel; em Relatórios (`team`), um só. */
 export type CustomizeTarget = "mine" | "team" | TemplateRole;
+
+/** Criar cartão em 3 passos, onde a tela o oferece. */
+export interface CreateCardOptions {
+  account: Omit<BuilderAccount, "canSeeTeam">;
+  /** Páginas em que o cartão pode entrar, com os cartões que cada uma guarda. */
+  pages: readonly (BuilderPage & { items: readonly LayoutItem[] })[];
+  pageId: string;
+  /** Outra página foi escolhida: abre o Personalizar dela com o cartão no rascunho (`incoming`). */
+  onSend: (pageId: string, card: CreatedCard) => void;
+}
 
 export interface PageCustomizerProps {
   surface: DashboardSurface;
@@ -70,7 +88,15 @@ export interface PageCustomizerProps {
   /** O ramo da conta, para dizer qual modelo está em uso. */
   segment?: TemplateSegment;
   captionOf?: (item: LayoutItem) => string;
-  onGalleryOpen?: () => void;
+  /** A galeria ou o padrão de outro papel vai aparecer: hora de ler o que a conta tem. */
+  onAccountNeeded?: () => void;
+  create?: CreateCardOptions;
+  /** Cartão criado a partir de outra página: já entra no rascunho. */
+  incoming?: CreatedCard;
+  /** Começa com a galeria aberta (página vazia). */
+  startInGallery?: boolean;
+  /** Para quem se salva ao entrar; senão, só para a pessoa. */
+  initialTarget?: CustomizeTarget;
   onExit: () => void;
 }
 
@@ -85,9 +111,13 @@ const savedItems = (page: LayoutPage, target: CustomizeTarget): LayoutItem[] =>
  */
 export function PageCustomizer(props: PageCustomizerProps) {
   const { surface, page, canSeeTeam, targets, card } = props;
-  const [target, setTarget] = useState<CustomizeTarget>("mine");
+  const [target, setTarget] = useState<CustomizeTarget>(props.initialTarget ?? "mine");
   const [live] = useState(props.live);
   const ownRole: TemplateRole = canSeeTeam ? "gestor" : "atendente";
+  const choose = (next: CustomizeTarget) => {
+    if ((next === "gestor" || next === "atendente") && next !== ownRole) props.onAccountNeeded?.();
+    setTarget(next);
+  };
   const otherRole = (target === "gestor" || target === "atendente") && target !== ownRole ? target : null;
   const other = useLayoutQuery(card.organizationId, surface, otherRole);
 
@@ -96,13 +126,13 @@ export function PageCustomizer(props: PageCustomizerProps) {
   const [kept, setKept] = useState<{ role: TemplateRole; page: LayoutPage } | null>(null);
   if (otherRole && read && kept?.page !== read) setKept({ role: otherRole, page: read });
 
-  if (!otherRole) return <Editor key="own" {...props} live={live} role={ownRole} ownRole={ownRole} target={target} onTargetChange={setTarget} />;
+  if (!otherRole) return <Editor key="own" {...props} live={live} role={ownRole} ownRole={ownRole} target={target} onTargetChange={choose} />;
   const found = read ?? (kept?.role === otherRole ? kept.page : read);
   if (!found) {
     return (
       <div className="max-w-7xl space-y-4">
         <PageHeader title={t`Personalizar`} subtitle={props.pageTitle} />
-        <TargetPicker targets={targets} value={target} onChange={setTarget} />
+        <TargetPicker targets={targets} value={target} onChange={choose} />
         {found === null ? (
           <p role="alert" className="text-sm text-text-muted">
             <Trans>Não foi possível carregar este padrão.</Trans>
@@ -115,7 +145,7 @@ export function PageCustomizer(props: PageCustomizerProps) {
   }
   const items = savedItems(found, otherRole);
   return (
-    <Editor key={otherRole} {...props} live={NONE} page={{ ...found, items }} canSeeTeam={otherRole === "gestor"} role={otherRole} ownRole={ownRole} target={target} onTargetChange={setTarget} />
+    <Editor key={otherRole} {...props} live={NONE} page={{ ...found, items }} canSeeTeam={otherRole === "gestor"} role={otherRole} ownRole={ownRole} target={target} onTargetChange={choose} />
   );
 }
 
@@ -156,12 +186,20 @@ const UNDO_TOAST = "page-card-undo";
 
 type Question = { kind: "discard"; go: () => void } | { kind: "save" } | { kind: "restore" };
 
-function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, segment, captionOf, onGalleryOpen, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
+function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, applies, offers, segment, captionOf, onAccountNeeded, create, incoming, startInGallery, onExit, role, ownRole, target, onTargetChange }: EditorProps) {
   // A versão de que o rascunho partiu: `page` segue mudando se outra aba salvar.
   const [opened, setOpened] = useState(page);
-  const [draft, setDraft] = useState<LayoutItem[]>(page.items);
+  const [draft, setDraft] = useState<LayoutItem[]>(() => {
+    const saved = savedItems(page, target);
+    return incoming ? putCreatedCard(saved, incoming) : saved;
+  });
+  // Cartões criados que a pessoa excluiu: ao salvar, `keepIrreplaceable` não pode trazê-los de volta.
+  const [dropped, setDropped] = useState<readonly string[]>([]);
   const [question, setQuestion] = useState<Question | null>(null);
-  const [panel, setPanel] = useState<"gallery" | "templates" | null>(null);
+  const [panel, setPanel] = useState<"gallery" | "templates" | null>(startInGallery ? "gallery" : null);
+  const [builder, setBuilder] = useState<{ item?: LayoutItem; choice?: CardChoice } | null>(null);
+  // Cartão criado ou refeito aqui: a prévia já leu os números dele, então pode aparecer com eles.
+  const [fresh, setFresh] = useState<readonly string[]>(incoming ? [incoming.key] : []);
   const [busy, setBusy] = useState<"save" | "restore" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [status, setStatus] = useState("");
@@ -185,7 +223,9 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   const stored = stampOf(opened) !== undefined;
 
   // ── Sair com mudança ──
-  const blocker = useBlocker(edited);
+  /** O cartão criado segue para outra página: a troca de endereço já foi confirmada. */
+  const sending = useRef(false);
+  const blocker = useBlocker(() => edited && !sending.current);
   const leaving = useRef(false);
   useEffect(() => {
     if (!edited) return;
@@ -199,7 +239,17 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     if (blocked) leaving.current = false;
   }, [blocked]);
 
-  useEffect(() => rootRef.current?.focus({ preventScroll: true }), []);
+  const building = builder !== null;
+  useEffect(() => {
+    if (!building) rootRef.current?.focus({ preventScroll: true });
+  }, [building]);
+  // De volta à página, o cartão criado fica à vista: ele entra no fim.
+  const reveal = useRef<string | null>(incoming?.key ?? null);
+  useEffect(() => {
+    if (building || reveal.current === null) return;
+    rootRef.current?.querySelector(`[data-card="${CSS.escape(reveal.current)}"]`)?.scrollIntoView?.({ block: "center" });
+    reveal.current = null;
+  }, [building]);
 
   // No celular o aviso com "Desfazer" fica sobre os botões da confirmação, e fora daqui não desfaz nada.
   const asking = blocked || question !== null;
@@ -209,7 +259,12 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   useEffect(() => () => void toast.dismiss(UNDO_TOAST), []);
 
   const titleOf = (item: LayoutItem): string => {
-    if (item.config?.title) return item.config.title;
+    if (item.widgetId === CUSTOM_CARD_ID && item.config) {
+      const { title, ...rule } = item.config;
+      if (title) return title;
+      const field = create?.account.fields.find((f) => f.key === rule.fieldKey && f.entityType !== "contact");
+      if (isValidCardConfig(rule)) return customCardName(rule, labels, field?.name);
+    }
     return isWidgetId(item.widgetId) ? cardCopy(item.widgetId, labels).title : item.widgetId;
   };
   const visible = (item: LayoutItem) => getCardComponent(item.widgetId) !== null && applies(item, canSeeTeam);
@@ -221,16 +276,17 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     setError(null);
   };
   /** Troca a página inteira: o "Desfazer" do último cartão adicionado já não diz respeito a ela. */
-  const replaceAll = (next: LayoutItem[]) => {
+  const replaceAll = (next: LayoutItem[], stillDropped: readonly string[] = []) => {
     toast.dismiss(UNDO_TOAST);
+    setDropped(stillDropped);
     change(next, t`Os cartões da página mudaram.`);
   };
   const nameOf = (key: string) => {
     const item = draft.find((i) => i.key === key);
     return item ? titleOf(item) : "";
   };
-  const roomFor = (adding: boolean) => {
-    const full = pageFull(draft, adding);
+  const roomFor = (adding: boolean, items: readonly LayoutItem[] = draft) => {
+    const full = pageFull(items, adding);
     const max = MAX_CARDS_PER_PAGE;
     if (full === "visible") toast.error(t`Esta página já tem ${max} cartões. Esconda algum para adicionar outro.`);
     if (full === "stored") toast.error(t`Esta página já guarda o máximo de cartões, contando os escondidos.`);
@@ -264,10 +320,55 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
     toast.success(t`"${name}" entrou no fim da página`, { id: UNDO_TOAST, action: { label: t`Desfazer`, onClick: () => setDraft((d) => d.filter((i) => i.key !== added.key)) } });
   };
 
+  // ── Cartão criado em 3 passos ──
+  const account: BuilderAccount | undefined = create && { ...create.account, canSeeTeam };
+  const editCard = (key: string) => {
+    const item = draft.find((i) => i.key === key);
+    const { title: _title, ...rule } = item?.config ?? {};
+    if (!item || !account) return;
+    setBuilder({ item, choice: isValidCardConfig(rule) ? choiceOf(rule, account) : {} });
+  };
+  const dropCard = (key: string) => {
+    const at = draft.findIndex((i) => i.key === key);
+    const item = draft[at];
+    if (!item) return;
+    const name = titleOf(item);
+    change(removeCard(draft, key), "");
+    setDropped((keys) => [...keys, key]);
+    rootRef.current?.focus({ preventScroll: true });
+    toast.success(t`"${name}" saiu da página`, {
+      id: UNDO_TOAST,
+      action: { label: t`Desfazer`, onClick: () => setDraft((d) => (d.some((i) => i.key === key) ? d : [...d.slice(0, at), item, ...d.slice(at)])) },
+    });
+  };
+  const finishCard = (config: LayoutItemConfig, pageId: string) => {
+    if (!create) return;
+    const replaced = builder?.item;
+    const created: CreatedCard = { key: replaced?.key ?? newCardKey(), config };
+    const name = titleOf({ ...created, widgetId: CUSTOM_CARD_ID, size: "M" });
+    const elsewhere = replaced ? undefined : create.pages.find((p) => p.id === pageId && p.id !== create.pageId);
+    if (!replaced && !roomFor(true, elsewhere?.items)) return;
+    if (elsewhere) {
+      const { id, label } = elsewhere;
+      leave(() => {
+        sending.current = true;
+        create.onSend(id, created);
+        toast.success(t`"${name}" entrou no fim de "${label}". Salve para valer.`);
+      });
+      return;
+    }
+    change(putCreatedCard(draft, created), "");
+    setFresh((keys) => [...keys, created.key]);
+    reveal.current = created.key;
+    setBuilder(null);
+    if (replaced) toast.success(t`"${name}" mudou`);
+    else toast.success(t`"${name}" entrou no fim da página`, { id: UNDO_TOAST, action: { label: t`Desfazer`, onClick: () => setDraft((d) => removeCard(d, created.key)) } });
+  };
+
   const choices = templateChoices({ surface, pageKey: page.pageKey, role }, { own: segment, applies: visible });
   const inUse = templateInUse(choices, draft, visible);
   const pickTemplate = (choice: TemplateChoice) => {
-    replaceAll(applyTemplate(draft, choice.items));
+    replaceAll(applyTemplate(draft, choice.items), dropped);
     setPanel(null);
   };
 
@@ -288,7 +389,7 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   const orgWhere = { ...where, ...(target === "gestor" || target === "atendente" ? { role: target } : {}) };
   const save = () => {
     // `base` pode ter ganho cartões em outra aba depois que o rascunho começou ("Manter a minha").
-    const body = { items: keepIrreplaceable(draft, base), expectedUpdatedAt: stampOf(opened) ?? 0 };
+    const body = { items: keepIrreplaceable(draft, base.filter((i) => !dropped.includes(i.key))), expectedUpdatedAt: stampOf(opened) ?? 0 };
     void run(
       "save",
       () => (mine ? saveMine({ ...where, ...body }) : saveOrgDefault({ ...orgWhere, ...body })),
@@ -303,14 +404,14 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
 
   const openGallery = () => {
     if (busy !== null) return;
-    onGalleryOpen?.();
+    onAccountNeeded?.();
     setPanel("gallery");
   };
   const renderCard = (item: LayoutItem): ReactNode => {
     const { widgetId, size, config } = item;
     if (!isWidgetId(widgetId)) return null;
     const Card = getCardComponent(widgetId);
-    if (Card && !item.hidden && live.has(cardIdentity(item))) {
+    if (Card && !item.hidden && (live.has(cardIdentity(item)) || fresh.includes(item.key))) {
       const slot = <CardSlot {...card} Card={Card} widgetId={widgetId} size={size} config={config as (CardConfig & { title?: string }) | undefined} />;
       // As frases do dia não têm moldura: sem o respiro, encostariam na borda.
       return widgetId === "day_summary" || widgetId === "my_day_summary" ? <div className="p-4 md:p-5">{slot}</div> : slot;
@@ -327,6 +428,81 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
   const fromMine = copyLayout(opened.items, base);
   const copyable = !mine && role === ownRole && opened.source === "member" && !sameLayout(fromMine, draft);
   const restorable = hasDefault && (stored || edited);
+  // Os diálogos valem também com "Criar cartão" aberto: sair com mudança pergunta do mesmo jeito.
+  const dialogs = (
+    <>
+      <ConfirmDialog
+        open={blocked || question?.kind === "discard"}
+        onClose={() => {
+          setQuestion(null);
+          // O diálogo também fecha depois de confirmar: aí a navegação já está solta e não pode voltar a travar.
+          if (!leaving.current) blocker.reset?.();
+        }}
+        onConfirm={() => {
+          if (blocker.state === "blocked") {
+            leaving.current = true;
+            blocker.proceed();
+            // A navegação pode ser para esta mesma rota: sem isto a edição continuaria aberta.
+            onExit();
+          } else if (question?.kind === "discard") question.go();
+        }}
+        title={t`Descartar as mudanças desta página?`}
+        description={t`O que você mudou e não salvou será perdido.`}
+        confirmLabel={t`Descartar`}
+        cancelLabel={t`Continuar editando`}
+        variant="danger"
+      />
+      <ConfirmDialog
+        open={question?.kind === "save"}
+        onClose={() => setQuestion(null)}
+        onConfirm={save}
+        title={t`Salvar como padrão da equipe?`}
+        description={reachText(target)}
+        confirmLabel={t`Salvar padrão`}
+      >
+        {opened.orgUpdatedAt !== undefined && (
+          <p className="text-sm text-text-secondary">
+            <Trans>Substitui o padrão atual.</Trans>
+          </p>
+        )}
+        {opened.source === "member" && role === ownRole && (
+          <p className="text-sm text-text-secondary">
+            <Trans>Você já personalizou a sua página: ela continua como está.</Trans>
+          </p>
+        )}
+      </ConfirmDialog>
+      <ConfirmDialog
+        open={question?.kind === "restore"}
+        onClose={() => setQuestion(null)}
+        onConfirm={restore}
+        title={t`Restaurar o padrão?`}
+        description={
+          mine
+            ? t`Os seus ajustes nesta página são apagados e ela volta ao padrão da equipe ou, se não houver, ao modelo do seu ramo.`
+            : t`O padrão salvo pela conta é apagado. Quem ainda não personalizou volta a ver o modelo do seu ramo.`
+        }
+        confirmLabel={t`Restaurar`}
+        variant="danger"
+      />
+    </>
+  );
+  if (builder && create && account) {
+    const { item, choice } = builder;
+    return (
+      <>
+        <CardBuilder
+          account={account}
+          card={card}
+          editing={item && { choice: choice ?? {}, title: item.config?.title, size: item.size }}
+          pages={create.pages}
+          pageId={create.pageId}
+          onCancel={() => setBuilder(null)}
+          onDone={finishCard}
+        />
+        {dialogs}
+      </>
+    );
+  }
   return (
     <div ref={rootRef} tabIndex={-1} role="region" aria-label={t`Personalizar`} className="max-w-7xl space-y-4 outline-none">
       <PageHeader title={t`Personalizar`} subtitle={pageTitle} />
@@ -440,6 +616,8 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
           onStep={step}
           onHide={hide}
           onResize={(key, size) => change(setSize(draft, key, size), "")}
+          onEditCard={create ? editCard : undefined}
+          onRemoveCard={dropCard}
           addTile={
             <button
               type="button"
@@ -476,62 +654,17 @@ function Editor({ surface, page, pageTitle, canSeeTeam, targets, card, live, app
         groups={offers && galleryGroups(draft, surface, (id) => getCardComponent(id) !== null && offers(id, canSeeTeam, !mine))}
         labels={labels}
         onAdd={add}
+        onCreateCard={
+          create &&
+          (() => {
+            setPanel(null);
+            setBuilder({});
+          })
+        }
       />
       <TemplatePicker open={panel === "templates"} onClose={() => setPanel(null)} choices={choices} current={inUse} labels={labels} onPick={pickTemplate} />
 
-      <ConfirmDialog
-        open={blocked || question?.kind === "discard"}
-        onClose={() => {
-          setQuestion(null);
-          // O diálogo também fecha depois de confirmar: aí a navegação já está solta e não pode voltar a travar.
-          if (!leaving.current) blocker.reset?.();
-        }}
-        onConfirm={() => {
-          if (blocker.state === "blocked") {
-            leaving.current = true;
-            blocker.proceed();
-            // A navegação pode ser para esta mesma rota: sem isto a edição continuaria aberta.
-            onExit();
-          } else if (question?.kind === "discard") question.go();
-        }}
-        title={t`Descartar as mudanças desta página?`}
-        description={t`O que você mudou e não salvou será perdido.`}
-        confirmLabel={t`Descartar`}
-        cancelLabel={t`Continuar editando`}
-        variant="danger"
-      />
-      <ConfirmDialog
-        open={question?.kind === "save"}
-        onClose={() => setQuestion(null)}
-        onConfirm={save}
-        title={t`Salvar como padrão da equipe?`}
-        description={reachText(target)}
-        confirmLabel={t`Salvar padrão`}
-      >
-        {opened.orgUpdatedAt !== undefined && (
-          <p className="text-sm text-text-secondary">
-            <Trans>Substitui o padrão atual.</Trans>
-          </p>
-        )}
-        {opened.source === "member" && role === ownRole && (
-          <p className="text-sm text-text-secondary">
-            <Trans>Você já personalizou a sua página: ela continua como está.</Trans>
-          </p>
-        )}
-      </ConfirmDialog>
-      <ConfirmDialog
-        open={question?.kind === "restore"}
-        onClose={() => setQuestion(null)}
-        onConfirm={restore}
-        title={t`Restaurar o padrão?`}
-        description={
-          mine
-            ? t`Os seus ajustes nesta página são apagados e ela volta ao padrão da equipe ou, se não houver, ao modelo do seu ramo.`
-            : t`O padrão salvo pela conta é apagado. Quem ainda não personalizou volta a ver o modelo do seu ramo.`
-        }
-        confirmLabel={t`Restaurar`}
-        variant="danger"
-      />
+      {dialogs}
     </div>
   );
 }

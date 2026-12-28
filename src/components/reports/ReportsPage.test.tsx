@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { renderWithRouter } from "@/test/render";
-import { answers, CLINIC, factsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
+import { answers, CLINIC, factsOf, fieldsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { WidgetId } from "../../../convex/lib/widgetCatalog";
 import { wantsCohortNote } from "@/lib/reportsPrefs";
@@ -19,7 +19,13 @@ beforeEach(() => {
   vi.useFakeTimers({ now: NOW, toFake: ["Date"] });
   vi.stubGlobal("localStorage", fakeStorage());
 });
+const media = window.matchMedia;
+/** As páginas são abas no computador e um seletor no celular (o padrão do jsdom). */
+const onDesktop = () => {
+  window.matchMedia = ((query: string) => ({ ...media(query), matches: query.includes("min-width") })) as typeof window.matchMedia;
+};
 afterEach(() => {
+  window.matchMedia = media;
   vi.useRealTimers();
   vi.unstubAllGlobals();
 });
@@ -39,6 +45,7 @@ function show(account: FakeAccount, { route = "/app/central", role = "gestor" as
         timeZone={ZONE}
         layout={layout}
         facts={factsOf(account)}
+        fields={fieldsOf(account)}
         lists={listsOf(account)}
       />
     </CardDataProvider>,
@@ -53,6 +60,7 @@ const settled = () => waitFor(() => expect(document.querySelector('section[aria-
 
 describe("Relatórios", () => {
   it("conta sem unidades abre com conteúdo, na ordem do layout", async () => {
+    onDesktop();
     show(REAL_ESTATE);
     await screen.findByRole("region", { name: "O que mudou" });
     await settled();
@@ -82,6 +90,7 @@ describe("Relatórios", () => {
   });
 
   it("hotelaria tem os blocos da Central, com as palavras dela", async () => {
+    onDesktop();
     show(HOTEL);
     await screen.findByRole("region", { name: "O que mudou" });
     await settled();
@@ -92,6 +101,7 @@ describe("Relatórios", () => {
   });
 
   it("a aba vai para a URL, e o endereço da tela de antes abre a página certa", async () => {
+    onDesktop();
     const { router } = show(HOTEL, { route: "/app/central?aba=marketing" });
     expect(await screen.findByRole("tab", { name: "Origem e anúncios", selected: true })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("tab", { name: "Atendimento" }));
@@ -102,7 +112,7 @@ describe("Relatórios", () => {
   it("atendente não vê a página nem os cartões de equipe, nem o filtro de pessoa", async () => {
     show(REAL_ESTATE, { role: "atendente" });
     await screen.findByRole("region", { name: "O que mudou" });
-    expect(screen.queryByRole("tab", { name: "Equipe" })).not.toBeInTheDocument();
+    expect(within(screen.getByLabelText("Página")).getAllByRole("option").map((o) => o.textContent)).toEqual(["Visão geral", "Atendimento", "Origem e anúncios"]);
     expect(screen.queryByRole("region", { name: "Vendas por corretor" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Filtros" }));
     expect(await screen.findByLabelText("Origem")).toBeInTheDocument();
@@ -198,10 +208,13 @@ describe("Relatórios", () => {
   });
 
   it("página própria sem cartão orienta, e continua na lista", async () => {
+    onDesktop();
     const pages = [...pagesOf(REAL_ESTATE), { pageKey: "p1", kind: "org", title: "Lançamento do Lago", source: "org", items: [], templateItems: [] }];
     show(REAL_ESTATE, { pages, route: "/app/central?pagina=p1" });
     expect(await screen.findByRole("tab", { name: "Lançamento do Lago", selected: true })).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Esta página ainda não tem cartões" })).toBeInTheDocument();
+    // Sem cartão não há leitura: "Carregando os números" ficaria para sempre.
+    expect(screen.queryByText("Carregando os números")).not.toBeInTheDocument();
   });
 
   it("a planilha leva o que está na página, na ordem dos cartões", async () => {

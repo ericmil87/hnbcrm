@@ -373,12 +373,33 @@ msgid "\"{deleteName}\" será removida. Unidades com leads ou conversas não pod
 msgstr "\"{deleteName}\" will be removed. Units with leads or conversations can't be deleted — mark them as inactive."
 
 #: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
 msgid "\"{name}\" entrou no fim da página"
 msgstr "\"{name}\" was added to the end of the page"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "\"{name}\" entrou no fim de \"{label}\". Salve para valer."
+msgstr "\"{name}\" was added to the end of \"{label}\". Save to apply it."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "\"{name}\" mudou"
+msgstr "\"{name}\" changed"
 
 #: src/components/catalog/item/ItemForm.tsx
 msgid "“{name}” sai do catálogo. Não dá para desfazer."
 msgstr "“{name}” will be removed from the catalog. This can't be undone."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "\"{name}\" saiu da página"
+msgstr "\"{name}\" was removed from the page"
+
+#: src/components/reports/PageDialogs.tsx
+msgid "\"{name}\" some com os cartões que estão nela. Só você vê esta página. Os leads e as vendas não mudam. Não dá para desfazer."
+msgstr "\"{name}\" goes away along with the cards on it. Only you see this page. Leads and sales don't change. This can't be undone."
+
+#: src/components/reports/PageDialogs.tsx
+msgid "\"{name}\" some para toda pessoa da conta que vê Relatórios, com os cartões e os ajustes que cada uma fez nela. Os leads e as vendas não mudam. Não dá para desfazer."
+msgstr "\"{name}\" goes away for everyone in the account who sees Reports, along with its cards and the changes each person made to it. Leads and sales don't change. This can't be undone."
 
 #: src/components/customize/PageCustomizer.tsx
 msgid "\"{name}\" voltou para a página"
@@ -780,7 +801,7 @@ msgstr "New {contacts} and {deals} per day, each on its own scale."
 msgid "{contacts} novos para chamar"
 msgstr "new {contacts} to contact"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "{contacts} perdidas"
 msgstr "lost {contacts}"
 
@@ -788,7 +809,7 @@ msgstr "lost {contacts}"
 msgid "{contacts} perdidas no período, por quem era responsável quando a perda foi marcada."
 msgstr "{contacts} lost in the period, by who owned them when the loss was marked."
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "{contacts} perdidos"
 msgstr "lost {contacts}"
 
@@ -1294,7 +1315,7 @@ msgstr "{feitos} of {total} steps set up. What's left stays in “First steps”
 msgid "{files} anexos"
 msgstr "{files} attachments"
 
-#: src/components/reports/ReportsView.tsx
+#: src/components/reports/rangeText.ts
 #: src/lib/agendaWeek.ts
 msgid "{first} a {last}"
 msgstr "{first} to {last}"
@@ -2180,6 +2201,14 @@ msgstr "{pairingUnits} units"
 msgid "{part} de {base}"
 msgstr "{part} of {base}"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "{part} de {total} está sem \"{fieldName}\". O cartão mostra essa parte como \"Não preenchido\"."
+msgstr "{part} of {total} is missing \"{fieldName}\". The card shows that part as \"Not filled in\"."
+
+#: src/components/customize/CardBuilder.tsx
+msgid "{part} de {total} estão sem \"{fieldName}\". O cartão mostra essa parte como \"Não preenchido\"."
+msgstr "{part} of {total} are missing \"{fieldName}\". The card shows that part as \"Not filled in\"."
+
 #: src/lib/reportNumbers.ts
 msgid "{part} de {whole}"
 msgstr "{part} of {whole}"
@@ -2966,7 +2995,7 @@ msgstr "{waiting} location being set up, no activity yet."
 msgid "{waiting} unidades em implantação, ainda sem movimento."
 msgstr "{waiting} locations being set up, no activity yet."
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "{what} por {by}"
 msgstr "{what} by {by}"
 
@@ -5828,6 +5857,10 @@ msgstr "Add {quantidade}"
 msgid "Adicionar {title}"
 msgstr "Add {title}"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Adicionar à página"
+msgstr "Add to page"
+
 #: src/lib/apiRegistry.ts
 msgid "Adicionar à Supressão"
 msgstr "Add to suppression list"
@@ -5865,6 +5898,7 @@ msgstr "Add channel"
 #: src/components/customize/PageCustomizer.tsx
 #: src/components/customize/PageCustomizer.tsx
 #: src/components/customize/PageCustomizer.tsx
+#: src/components/reports/ReportsView.tsx
 msgid "Adicionar cartão"
 msgstr "Add card"
 
@@ -7036,6 +7070,10 @@ msgstr "Shown"
 msgid "Aparece para a equipe inteira, e o atendente de IA pode oferecer quando estiver visível."
 msgstr "Shown to the whole team, and the AI assistant can offer it when it is visible."
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Aparece para toda pessoa da conta que vê Relatórios. Só quem administra pode renomear ou excluir."
+msgstr "Shown to everyone in the account who sees Reports. Only admins can rename or delete it."
+
 #: src/components/contacts/detail/ContactGroupsTab.tsx
 msgid "Aparecem aqui os grupos de WhatsApp acompanhados pelo CRM em que este contato é participante."
 msgstr "WhatsApp groups tracked by the CRM that this contact is a member of appear here."
@@ -7043,6 +7081,10 @@ msgstr "WhatsApp groups tracked by the CRM that this contact is a member of appe
 #: src/components/onboarding/v2/StepFunnel.tsx
 msgid "Aparecem no contato para você anotar o que a IA descobrir."
 msgstr "They appear on the contact so you can note what the AI finds out."
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Aparecem os campos de seleção. Campos de texto livre não dá para somar."
+msgstr "Only select fields appear here. Free-text fields can't be added up."
 
 #: src/lib/bookingCopy.ts
 msgid "Apareceu um aviso que você ainda não tinha visto. Marque só se estiver de acordo com ele."
@@ -8468,6 +8510,10 @@ msgstr "Update setup"
 msgid "Atualizar Campanha"
 msgstr "Update campaign"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Atualizar cartão"
+msgstr "Update card"
+
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Atualizar com os dados da planilha"
 msgstr "Update with the spreadsheet data"
@@ -8892,6 +8938,10 @@ msgstr "Banned"
 msgid "Banimento temporário"
 msgstr "Temporarily banned"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Barras"
+msgstr "Bars"
+
 #: src/components/landing/featuresCatalog.ts
 msgid "Base de conhecimento com busca"
 msgstr "Searchable knowledge base"
@@ -8904,6 +8954,10 @@ msgstr "Base URL"
 #: src/pages/DevelopersPage.tsx
 msgid "Base URL: <0>{API_BASE}/api/v1</0>"
 msgstr "Base URL: <0>{API_BASE}/api/v1</0>"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Básico"
+msgstr "Basic"
 
 #: src/components/layout/AuthLayout.tsx
 msgid "Bem-vindo ao HNBCRM"
@@ -9599,7 +9653,7 @@ msgstr "Field with the event date (custom field key, date type)"
 msgid "Campo criado"
 msgstr "Field created"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "campo da conta"
 msgstr "account field"
 
@@ -9974,6 +10028,7 @@ msgstr "Canceling…"
 #: src/components/onboarding-chat/blocks/draftParts.tsx
 #: src/components/onboarding-chat/RestartConversationDialog.tsx
 #: src/components/org/OrgSwitcher.tsx
+#: src/components/reports/PageDialogs.tsx
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
@@ -11124,6 +11179,7 @@ msgid "Coluna excluída"
 msgstr "Column deleted"
 
 #: src/components/catalog/CatalogExportModal.tsx
+#: src/components/customize/CardBuilder.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Colunas"
 msgstr "Columns"
@@ -11252,6 +11308,10 @@ msgstr "With HNBCRM"
 #: src/lib/privateContactsUi.ts
 msgid "Com o recurso desligado ninguém tira novos contatos, mas dá para devolver os que já saíram."
 msgstr "With the feature off, no one can remove new contacts, but you can return the ones already removed."
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Com os dados da sua conta, no período da página: {range}."
+msgstr "With your account's data, for the page's period: {range}."
 
 #: src/components/catalog/item/ItemForm.tsx
 msgid "Com quantidade 0, fica como indisponível."
@@ -11411,6 +11471,10 @@ msgstr "How it starts"
 msgid "Como conectar o número"
 msgstr "How to connect the number"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Como dividir"
+msgstr "How to split"
+
 #: src/components/cards/cardCopy.ts
 msgid "Como está a equipe?"
 msgstr "How is the team doing?"
@@ -11488,6 +11552,11 @@ msgstr "How to import"
 #: src/components/notifications/PushLifecycle.tsx
 msgid "Como instalar"
 msgstr "How to install"
+
+#: src/components/customize/CardBuilder.tsx
+#: src/components/customize/CardBuilder.tsx
+msgid "Como mostrar"
+msgstr "How to show it"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Como pagar"
@@ -13833,6 +13902,11 @@ msgstr "Create activity"
 msgid "Criar Campanha (rascunho)"
 msgstr "Create campaign (draft)"
 
+#: src/components/customize/CardBuilder.tsx
+#: src/components/customize/CardBuilder.tsx
+msgid "Criar cartão"
+msgstr "Create card"
+
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/components/settings/advanced/ApiKeysPanel.tsx
 msgid "Criar chave"
@@ -13960,6 +14034,10 @@ msgstr "Create organization"
 #: src/components/onboarding-chat/EntryChoice.tsx
 msgid "Criar outra empresa"
 msgstr "Create another company"
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Criar página"
+msgstr "Create page"
 
 #: src/components/forms/FormListPage.tsx
 msgid "Criar primeiro formulário"
@@ -14438,6 +14516,10 @@ msgstr "from another number"
 #: src/components/settings/agenda/GeneralSettingsForm.tsx
 msgid "De quanto em quanto tempo"
 msgstr "How often"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "De quem entrou, quantos fecharam"
+msgstr "Of those who came in, how many closed"
 
 #: src/components/cards/cardCopy.ts
 msgid "De quem entrou, quantos já compraram?"
@@ -15096,6 +15178,8 @@ msgstr "Undoing…"
 #: src/components/contacts/useContactRelationChange.ts
 #: src/components/customize/PageCustomizer.tsx
 #: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/funnel/FunnelPage.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
@@ -15559,7 +15643,7 @@ msgstr "Dec"
 msgid "Dezembro"
 msgstr "December"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "dia"
 msgstr "day"
 
@@ -16370,6 +16454,10 @@ msgstr "Edit {name}"
 msgid "Editar {nome}"
 msgstr "Edit {nome}"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Editar {title}"
+msgstr "Edit {title}"
+
 #: src/components/catalog/profile/CatalogProfileTab.tsx
 msgid "Editar {traitName}"
 msgstr "Edit {traitName}"
@@ -16397,6 +16485,11 @@ msgstr "Edit custom field"
 #: src/components/catalog/profile/TraitModal.tsx
 msgid "Editar característica"
 msgstr "Edit trait"
+
+#: src/components/customize/CardBuilder.tsx
+#: src/components/customize/CardBuilder.tsx
+msgid "Editar cartão"
+msgstr "Edit card"
 
 #: src/components/catalog/CatalogPairingsTab.tsx
 msgid "Editar combinação"
@@ -16700,6 +16793,10 @@ msgstr "In progress"
 #: src/components/settings/agenda/CustomerNoticeCard.tsx
 msgid "Em quais casos"
 msgstr "In which cases"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Em qual página"
+msgstr "On which page"
 
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 msgid "Em quantos números de WhatsApp?"
@@ -17753,6 +17850,10 @@ msgstr "Choose up to {sel} options"
 msgid "Escolha como a sua equipe fala. Relatórios e Painel passam a usar essas palavras."
 msgstr "Choose how your team talks. Reports and Dashboard start using these words."
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Escolha como dividir e o cartão aparece aqui."
+msgstr "Choose how to split and the card appears here."
+
 #: src/components/settings/channels/ChannelConnectCard.tsx
 msgid "Escolha como este número será conectado."
 msgstr "Choose how this number will be connected."
@@ -17764,6 +17865,10 @@ msgstr "Choose dates from the year 2000 on."
 #: src/components/settings/registry.ts
 msgid "Escolha do modelo, privacidade dos dados e uso de chave própria"
 msgstr "Model choice, data privacy, and using your own key"
+
+#: src/components/reports/ReportsView.tsx
+msgid "Escolha entre os cartões prontos ou crie o seu."
+msgstr "Choose from the ready-made cards or create your own."
 
 #: src/lib/agendaViewsCopy.ts
 msgid "Escolha hoje ou uma data futura."
@@ -17812,6 +17917,10 @@ msgstr "Choose what to do"
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Escolha o que mais se parece com o seu negócio. Preparamos salas, profissionais, serviços e horários para você ajustar no próximo passo."
 msgstr "Choose what looks most like your business. We've prepared rooms, professionals, services, and hours for you to adjust in the next step."
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Escolha o que medir e o cartão aparece aqui, já com os seus números."
+msgstr "Choose what to measure and the card appears here, with your own numbers."
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Escolha o que você quer fazer."
@@ -17992,7 +18101,6 @@ msgid "Escolher anexos"
 msgstr "Choose attachments"
 
 #: src/components/dashboard/v2/DashboardV2View.tsx
-#: src/components/reports/ReportsView.tsx
 msgid "Escolher cartões"
 msgstr "Choose cards"
 
@@ -19403,6 +19511,10 @@ msgstr "Delete {one}"
 msgid "Excluir {one}?"
 msgstr "Delete {one}?"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Excluir {title}"
+msgstr "Delete {title}"
+
 #: src/components/settings/CentralSection.tsx
 msgid "Excluir {unitName}"
 msgstr "Delete {unitName}"
@@ -19414,6 +19526,10 @@ msgstr "Delete /{atalho}"
 #: src/components/CampaignsPage.tsx
 msgid "Excluir a campanha?"
 msgstr "Delete campaign?"
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Excluir a página?"
+msgstr "Delete this page?"
 
 #: src/components/catalog/CatalogPairingsTab.tsx
 msgid "Excluir a regra “{ruleName}”"
@@ -19537,6 +19653,11 @@ msgstr "Delete number"
 #: src/components/settings/LeadSourcesPanel.tsx
 msgid "Excluir origem do lead"
 msgstr "Delete lead source"
+
+#: src/components/reports/PageBar.tsx
+#: src/components/reports/PageDialogs.tsx
+msgid "Excluir página"
+msgstr "Delete page"
 
 #: src/components/DeleteBoardModal.tsx
 #: src/components/funnel/FunnelDialogs.tsx
@@ -19985,6 +20106,10 @@ msgstr "Make your first call"
 #: src/components/landing/featuresCatalog.ts
 msgid "Facebook Messenger"
 msgstr "Facebook Messenger"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Faixa de tempo"
+msgstr "Time range"
 
 #: src/components/reports/cards/ResultCards.tsx
 msgid "Faixa do meio"
@@ -25124,6 +25249,7 @@ msgstr "Clear all"
 msgid "limpeza de pele"
 msgstr "facial cleansing"
 
+#: src/components/customize/CardBuilder.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Linha"
 msgstr "Row"
@@ -26588,7 +26714,7 @@ msgstr "Messages per page (max 500)"
 msgid "Mensagens que chegam dentro desse intervalo de silêncio viram uma resposta só. Aumente (10 a 15 s) se seus clientes digitam fragmentado. Em branco = padrão ({DEFAULT_DEBOUNCE_SECONDS} s)."
 msgstr "Messages that arrive within this silence interval become a single reply. Increase it (10 to 15 s) if your customers type in fragments. Blank = default ({DEFAULT_DEBOUNCE_SECONDS} s)."
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 #: src/components/reports/cards/ServiceCards.tsx
 msgid "Mensagens recebidas"
 msgstr "Messages received"
@@ -28593,6 +28719,10 @@ msgstr "Couldn't create the invoice. Try again."
 msgid "Não foi possível criar a organização. Tente novamente."
 msgstr "Couldn't create the organization. Try again."
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Não foi possível criar a página."
+msgstr "Couldn't create the page."
+
 #: src/components/tasks/SubtasksSection.tsx
 msgid "Não foi possível criar a subtarefa."
 msgstr "Couldn't create the subtask."
@@ -28863,6 +28993,10 @@ msgstr "Couldn't delete the stage."
 #: src/components/inbox/ConversationActionsMenu.tsx
 msgid "Não foi possível excluir a etiqueta."
 msgstr "Couldn't delete the tag."
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Não foi possível excluir a página."
+msgstr "Couldn't delete the page."
 
 #: src/components/catalog/CatalogPairingsTab.tsx
 msgid "Não foi possível excluir a regra."
@@ -29343,6 +29477,10 @@ msgstr "Couldn't remove."
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Não foi possível renomear a coluna."
 msgstr "Couldn't rename the column."
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Não foi possível renomear a página."
+msgstr "Couldn't rename the page."
 
 #: src/components/tasks/ColumnsEditorModal.tsx
 msgid "Não foi possível reordenar as colunas."
@@ -30054,6 +30192,10 @@ msgstr "No field will be changed."
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais."
 msgstr "No active WhatsApp channel. Connect a number in Settings → Channels."
+
+#: src/components/customize/CardGallery.tsx
+msgid "Nenhum cartão com \"{term}\". Tente outra palavra ou crie o seu."
+msgstr "No card matches \"{term}\". Try another word or create your own."
 
 #: src/components/customize/CardGallery.tsx
 msgid "Nenhum cartão com \"{term}\". Tente outra palavra."
@@ -30876,6 +31018,10 @@ msgstr "No one is waiting for a reply."
 msgid "Ninguém fica de fora do atendimento para economizar licença."
 msgstr "Nobody gets left out of support to save on licenses."
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Ninguém mais da conta vê esta página."
+msgstr "No one else in the account sees this page."
+
 #: src/components/settings/agenda/ServiceFormFields.tsx
 msgid "Ninguém mais entra no horário, mesmo que comporte mais pessoas."
 msgstr "No one else can join this time slot, even if it has room for more people."
@@ -31098,6 +31244,10 @@ msgstr "On Telegram"
 msgid "No Telegram, você recebe os pedidos de ajuda e o resumo do dia, e resolve dali mesmo."
 msgstr "On Telegram, you get help requests and the daily summary, and resolve them right there."
 
+#: src/components/customize/CardBuilder.tsx
+msgid "No tempo"
+msgstr "Over time"
+
 #: src/components/settings/attendant/FollowUpForm.tsx
 msgid "No vencimento, a IA deixa uma resposta sugerida em Conversas: você revisa e envia."
 msgstr "When it's due, the AI leaves a suggested reply in Conversations: you review and send it."
@@ -31145,6 +31295,7 @@ msgstr "Evening"
 #: src/components/landing/ContactRequestForm.tsx
 #: src/components/leads/detail/LeadContactBlock.tsx
 #: src/components/onboarding/v2/StepTeam.tsx
+#: src/components/reports/PageDialogs.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 #: src/components/settings/agenda/ResourceFormFields.tsx
 #: src/components/settings/CentralSection.tsx
@@ -31278,6 +31429,10 @@ msgstr "Assistant name"
 #: src/components/catalog/settings/FieldDefModal.tsx
 msgid "Nome do campo"
 msgstr "Field name"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Nome do cartão"
+msgstr "Card name"
 
 #: src/lib/agendaNewContact.ts
 msgid "Nome do cliente"
@@ -31613,6 +31768,11 @@ msgstr "New option..."
 msgid "Nova organização"
 msgstr "New organization"
 
+#: src/components/reports/PageBar.tsx
+#: src/components/reports/PageDialogs.tsx
+msgid "Nova página"
+msgstr "New page"
+
 #: src/lib/apiRegistry.ts
 #: src/lib/apiRegistry.ts
 msgid "Nova prioridade"
@@ -31856,6 +32016,7 @@ msgid "Num segmento todos já são leads; o destino só vale para números novos
 msgstr "In a segment, everyone is already a lead; the destination only applies to new numbers from import or manual entry."
 
 #: src/components/catalog/settings/fieldTypeLabels.ts
+#: src/components/customize/CardBuilder.tsx
 #: src/components/forms/builder/FieldCard.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/forms/builder/FieldPalette.tsx
@@ -33216,6 +33377,10 @@ msgstr "What to do"
 msgid "O que fechou nestas datas e continua fechado hoje, inclusive o que foi recebido antes."
 msgstr "What closed on these dates and is still closed today, including what was received earlier."
 
+#: src/components/customize/CardBuilder.tsx
+msgid "O que fechou no período"
+msgstr "What closed in the period"
+
 #: src/components/settings/advanced/EventFeedPanel.tsx
 msgid "O que fica guardado: o nome do evento, a hora e os identificadores (lead, contato, mensagem…), situações e os nomes dos campos alterados. Nunca o texto de mensagens, notas e comentários, nomes de quem escreveu, e-mails nem motivos digitados; telefones ficam só com os 4 últimos dígitos. Quem integra busca o detalhe pela API com o identificador do evento. O status de entrega de cada mensagem e as mensagens de grupo não entram aqui (volume alto; só por webhook)."
 msgstr "What is stored: the event name, the time, and the identifiers (lead, contact, message…), statuses, and the names of changed fields. Never the text of messages, notes, or comments, the names of authors, emails, or typed reasons; phone numbers keep only the last 4 digits. Integrators fetch the details through the API using the event identifier. The delivery status of each message and group messages aren't included here (high volume; webhook only)."
@@ -33236,6 +33401,10 @@ msgstr "What you agreed with the customer doesn't live in anyone's memory."
 #: src/components/onboarding-chat/blocks/OperacaoProntaBlock.tsx
 msgid "O que foi criado"
 msgstr "What was created"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "O que foi marcado como perdido no período"
+msgstr "What was marked as lost in the period"
 
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "O que já existe (mesmo código)"
@@ -33268,6 +33437,11 @@ msgstr "What else is on my plate?"
 #: src/components/catalog/orders/CatalogOrdersTab.tsx
 msgid "O que mais vende"
 msgstr "Best sellers"
+
+#: src/components/customize/CardBuilder.tsx
+#: src/components/customize/CardBuilder.tsx
+msgid "O que medir"
+msgstr "What to measure"
 
 #: src/lib/agendaViewsCopy.ts
 msgid "O que muda"
@@ -33344,6 +33518,10 @@ msgstr "What to offer"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "O que organizar"
 msgstr "What to organize"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "O que os clientes escreveram"
+msgstr "What customers wrote"
 
 #: src/components/cards/cardCopy.ts
 msgid "O que os seus campos mostram?"
@@ -34104,6 +34282,11 @@ msgstr "Chat options"
 msgid "Opções da enquete"
 msgstr "Poll options"
 
+#: src/components/reports/PageBar.tsx
+#: src/components/reports/PageBar.tsx
+msgid "Opções da página"
+msgstr "Page options"
+
 #: src/lib/agendaViewsCopy.ts
 msgid "Opções de '{nome}'"
 msgstr "Options for '{nome}'"
@@ -34234,7 +34417,7 @@ msgstr "Organization: {orgName}"
 msgid "Organizações"
 msgstr "Organizations"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 #: src/lib/vocab.ts
 msgid "origem"
 msgstr "source"
@@ -34344,10 +34527,6 @@ msgstr "Connected channels will be deactivated. {MODULE_OFF_CONFIRMATION}"
 #: src/pages/TermsPage.tsx
 msgid "Os canais Instagram e Messenger usam as APIs oficiais da Meta e dependem das <0>Políticas da Plataforma Meta</0>. Só é possível responder dentro da janela de atendimento de 24 horas após a última mensagem da pessoa (7 dias quando a conversa vem de um anúncio). Não é permitido enviar mensagens frias nem iniciar conversas por esses canais."
 msgstr "The Instagram and Messenger channels use Meta's official APIs and depend on the <0>Meta Platform Policies</0>. You can only reply within the 24-hour service window after the person's last message (7 days when the conversation comes from an ad). Sending cold messages or starting conversations on these channels is not allowed."
-
-#: src/components/reports/ReportsView.tsx
-msgid "Os cartões aparecem aqui quando a página for montada. As outras páginas continuam disponíveis."
-msgstr "Cards show up here once the page is set up. The other pages are still available."
 
 #: src/components/customize/PageCustomizer.tsx
 msgid "Os cartões da página mudaram."
@@ -34843,6 +35022,7 @@ msgstr "Already paid? As soon as Asaas confirms, your plan starts."
 msgid "Pagar no cartão"
 msgstr "Pay by card"
 
+#: src/components/reports/PageBar.tsx
 #: src/components/reports/ReportsPage.tsx
 msgid "Página"
 msgstr "Page"
@@ -34858,6 +35038,10 @@ msgstr "Page {paginaAtual}"
 #: src/components/ui/Pagination.tsx
 msgid "Página anterior"
 msgstr "Previous page"
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Página criada"
+msgstr "Page created"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Página de novidades"
@@ -34877,6 +35061,10 @@ msgstr "Success page"
 msgid "Página desconectada"
 msgstr "Page disconnected"
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Página excluída"
+msgstr "Page deleted"
+
 #: src/pages/NotFoundPage.tsx
 msgid "Página inicial"
 msgstr "Home page"
@@ -34885,6 +35073,10 @@ msgstr "Home page"
 #: src/pages/NotFoundPage.tsx
 msgid "Página não encontrada"
 msgstr "Page not found"
+
+#: src/components/reports/PageDialogs.tsx
+msgid "Página renomeada"
+msgstr "Page renamed"
 
 #: src/components/customize/PageCustomizer.tsx
 msgid "Página salva como padrão da equipe"
@@ -34902,7 +35094,7 @@ msgstr "Untitled page"
 msgid "Paginação"
 msgstr "Pagination"
 
-#: src/components/reports/ReportsView.tsx
+#: src/components/reports/PageBar.tsx
 msgid "Páginas de relatório"
 msgstr "Report pages"
 
@@ -35390,6 +35582,10 @@ msgstr "Some contacts who aren't customers may have been counted."
 #: src/components/catalog/KnowledgePriceWarning.tsx
 msgid "Parte dos preços não foi conferida com o catálogo"
 msgstr "Some prices were not checked against the catalog"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Partes do total"
+msgstr "Parts of the total"
 
 #: src/components/calendar/CalendarEventModal.tsx
 #: src/components/calendar/EventDetailSlideOver.tsx
@@ -36241,7 +36437,7 @@ msgstr "Search in conversation"
 msgid "Pesquisar na conversa…"
 msgstr "Search in conversation…"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "pessoa"
 msgstr "person"
 
@@ -36505,6 +36701,10 @@ msgstr "Influence score (0 to 100)"
 #: src/components/forms/builder/EmbedConfigPanel.tsx
 msgid "Popup"
 msgstr "Popup"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Por {by}"
+msgstr "By {by}"
 
 #: src/components/catalog/orders/CatalogOrderDetailSheet.tsx
 msgid "por {closedByName}"
@@ -36962,6 +37162,8 @@ msgstr "Press Enter or comma to add"
 msgid "Prever Público"
 msgstr "Estimate audience"
 
+#: src/components/customize/CardBuilder.tsx
+#: src/components/customize/CardBuilder.tsx
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Prévia"
@@ -37913,6 +38115,10 @@ msgstr "When your allowance runs out"
 msgid "Quando a IA chama alguém?"
 msgstr "When does the AI call for someone?"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Quando a IA chamou alguém"
+msgstr "When the AI called someone in"
+
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando a IA deixa uma resposta para você revisar em um lead seu"
 msgstr "When the AI leaves a reply for you to review on one of your leads"
@@ -38207,7 +38413,7 @@ msgstr "How many people?"
 msgid "Quantas unidades?"
 msgstr "How many locations?"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "Quantas viraram {deal}"
 msgstr "How many became a {deal}"
 
@@ -38247,6 +38453,10 @@ msgstr "How much does the AI handle on its own?"
 #: src/components/settings/registry.ts
 msgid "Quanto a IA usou no mês e o teto de gastos"
 msgstr "How much the AI used this month and the spending cap"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Quanto a pessoa espera"
+msgstr "How long people wait"
 
 #: src/components/cards/cardCopy.ts
 msgid "Quanto cada pessoa demora para responder?"
@@ -38360,6 +38570,10 @@ msgstr "How many contacts each number removed, and the last digits of the phone"
 msgid "Quantos contatos novos viraram reserva, dia a dia"
 msgstr "How many new contacts became bookings, day by day"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Quantos de quantos"
+msgstr "How many out of how many"
+
 #: src/components/cards/cardCopy.ts
 msgid "Quantos dos seus clientes esperam resposta, há quanto tempo e por quem começar."
 msgstr "How many of your customers are waiting, for how long and whom to start with."
@@ -38376,7 +38590,7 @@ msgstr "As many as you want, on any paid plan."
 msgid "Quantos usuários posso ter?"
 msgstr "How many users can I have?"
 
-#: src/components/reports/cards/CustomCard.tsx
+#: src/components/reports/cards/labels.ts
 msgid "Quantos viraram {deal}"
 msgstr "How many became a {deal}"
 
@@ -38478,6 +38692,10 @@ msgstr "Who the assistant is and how it talks to the customer."
 msgid "Quem é o atendente, o tom de voz e o que ele pode afirmar ao cliente."
 msgstr "Who the assistant is, the tone of voice and what it can state to the customer."
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Quem e onde"
+msgstr "Who and where"
+
 #: src/components/reports/cards/SourceCards.tsx
 msgid "Quem entrou e o que fechou nestas datas: podem ser pessoas diferentes"
 msgstr "Who came in and what closed on these dates: they may be different people"
@@ -38485,6 +38703,10 @@ msgstr "Who came in and what closed on these dates: they may be different people
 #: src/components/reports/cards/ResultCards.tsx
 msgid "Quem entrou há pouco ainda pode fechar."
 msgstr "Recent arrivals may still close."
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Quem entrou no período"
+msgstr "Who came in during the period"
 
 #: src/components/central/OverviewTab.tsx
 msgid "Quem está chamando no WhatsApp"
@@ -38584,6 +38806,10 @@ msgstr "Who can book"
 msgid "Quem pode tirar um contato do CRM"
 msgstr "Who can remove a contact from the CRM"
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Quem pode ver relatórios"
+msgstr "Anyone who can see reports"
+
 #: src/components/teamReport/copy.ts
 msgid "Quem recebeu ainda não escreveu para o cliente. O tempo é desde a última atividade."
 msgstr "Whoever received it has not written to the customer yet. The time is since the last activity."
@@ -38676,6 +38902,8 @@ msgstr "who can see it"
 #: src/components/catalog/CatalogBulkBar.tsx
 #: src/components/catalog/item/ItemReadView.tsx
 #: src/components/catalog/item/ItemScopeFields.tsx
+#: src/components/reports/PageDialogs.tsx
+#: src/components/reports/PageDialogs.tsx
 msgid "Quem vê"
 msgstr "Who can see it"
 
@@ -39702,6 +39930,11 @@ msgstr "Removed"
 #: src/components/catalog/CatalogGroupsModal.tsx
 msgid "Renomear"
 msgstr "Rename"
+
+#: src/components/reports/PageBar.tsx
+#: src/components/reports/PageDialogs.tsx
+msgid "Renomear página"
+msgstr "Rename page"
 
 #: src/components/RecentActivityWidget.tsx
 msgid "Repassar"
@@ -40819,6 +41052,7 @@ msgstr "Saving…"
 #: src/components/groups/GroupAiPolicyModal.tsx
 #: src/components/groups/GroupMediaPolicyModal.tsx
 #: src/components/inbox/QuickReplies.tsx
+#: src/components/reports/PageDialogs.tsx
 #: src/components/settings/advanced/WebhooksPanel.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
@@ -42389,6 +42623,10 @@ msgstr "Your AI agents work inside the CRM under the same rules as your team."
 msgid "Seus campos"
 msgstr "Your fields"
 
+#: src/components/customize/CardBuilder.tsx
+msgid "Seus campos personalizados"
+msgstr "Your custom fields"
+
 #: src/components/onboarding/v2/StepWhatsapp.tsx
 msgid "Seus clientes falam com você pelo WhatsApp; as conversas chegam aqui."
 msgstr "Your customers talk to you on WhatsApp; the conversations show up here."
@@ -42810,6 +43048,10 @@ msgstr "Only equipment I choose"
 msgid "Só estes campos mudam: {chosen} de {total}."
 msgstr "Only these fields change: {chosen} of {total}."
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Só eu"
+msgstr "Only me"
+
 #: src/lib/agendaFutureAccept.ts
 msgid "Só funcionam com {name} e deixam de poder ser marcados: {services}."
 msgstr "They only work with {name} and can no longer be booked: {services}."
@@ -42850,6 +43092,10 @@ msgstr "Only what was sold in {currency}: currencies are not added together"
 #: src/components/settings/TranslationPanel.tsx
 msgid "Só o servidor próprio"
 msgstr "Own server only"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Só o total"
+msgstr "Just the total"
 
 #: src/lib/apiRegistry.ts
 msgid "Só os grupos deste número"
@@ -43009,6 +43255,10 @@ msgstr "Only one professional can be linked to a team member."
 msgid "Só validar"
 msgstr "Validate only"
 
+#: src/components/reports/PageDialogs.tsx
+msgid "Só você vê esta página."
+msgstr "Only you see this page."
+
 #: src/components/customize/PageCustomizer.tsx
 msgid "Só você vê estas mudanças."
 msgstr "Only you see these changes."
@@ -43098,6 +43348,10 @@ msgstr "Alert sound off"
 #: src/components/notifications/NotificationPanel.tsx
 msgid "Som de aviso ligado"
 msgstr "Alert sound on"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Soma do valor anotado"
+msgstr "Sum of the recorded value"
 
 #: src/components/cards/cardCopy.ts
 msgid "Soma do valor das {deals} que fecharam no período. Moedas diferentes não são somadas."
@@ -43387,6 +43641,7 @@ msgid "Sugerir respostas"
 msgstr "Suggest replies"
 
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
+#: src/components/customize/CardBuilder.tsx
 #: src/components/notifications/TelegramCard.tsx
 msgid "Sugestão"
 msgstr "Suggestion"
@@ -43437,6 +43692,10 @@ msgstr "Suspected bot"
 #: src/lib/aiStateReasons.ts
 msgid "suspeita de robô/mensagem automática — aguardando verificação"
 msgstr "suspected bot/automatic message — waiting for verification"
+
+#: src/components/customize/CardBuilder.tsx
+msgid "Tabela"
+msgstr "Table"
 
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Tabela de variantes"
