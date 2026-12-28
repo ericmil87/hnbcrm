@@ -37,6 +37,22 @@ export function splitMessagePreview(preview: string): { header: string; body: st
   return { header: preview.slice(0, at), body: preview.slice(at + 2) };
 }
 
+/**
+ * Date check of a persona/knowledge card (`convex/lib/copilotDateReview.ts`): a
+ * trailing section after a blank line, "Datas no texto:" and/or "Atenção:". It is
+ * split off so the screen never folds it away behind "Ver tudo". Diff lines carry
+ * a prefix, so the text being saved cannot imitate these headings.
+ */
+export const DATE_SECTION_HEADINGS: readonly string[] = ["Datas no texto:", "Atenção:"];
+
+export function splitDateSection(preview: string): { main: string; dates: string | null } {
+  const at = DATE_SECTION_HEADINGS.map((h) => preview.indexOf(`\n\n${h}\n`))
+    .filter((i) => i !== -1)
+    .sort((a, b) => a - b)[0];
+  if (at === undefined) return { main: preview, dates: null };
+  return { main: preview.slice(0, at), dates: preview.slice(at + 2) };
+}
+
 /** Lines shown while the card is collapsed. */
 export const COLLAPSED_LINES = 15;
 

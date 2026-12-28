@@ -7,6 +7,7 @@ import {
   MESSAGE_TOOLS,
   estimateVisualLines,
   previewKindOf,
+  splitDateSection,
   splitMessagePreview,
 } from "./copilotPreview";
 
@@ -68,5 +69,27 @@ describe("estimateVisualLines", () => {
     expect(estimateVisualLines("x".repeat(40))).toBe(1);
     expect(estimateVisualLines("x".repeat(41))).toBe(2);
     expect(estimateVisualLines("x".repeat(400) + "\ny")).toBe(11);
+  });
+});
+
+describe("splitDateSection", () => {
+  it("separa a conferência de datas do fim do cartão", () => {
+    const preview = "Conhecimento\nTroca o texto inteiro.\n+ Volto sábado, 02/01/2027\n\nDatas no texto:\nsábado, 02/01/2027\nAtenção:\n02/01/2027 já passou";
+    const { main, dates } = splitDateSection(preview);
+    expect(main).toBe("Conhecimento\nTroca o texto inteiro.\n+ Volto sábado, 02/01/2027");
+    expect(dates).toBe("Datas no texto:\nsábado, 02/01/2027\nAtenção:\n02/01/2027 já passou");
+  });
+
+  it("só com avisos, começa em Atenção", () => {
+    expect(splitDateSection("Persona\n+ amanhã fechado\n\nAtenção:\n\"amanhã\" muda de sentido").dates).toBe(
+      "Atenção:\n\"amanhã\" muda de sentido",
+    );
+  });
+
+  it("sem a seção, ou com o título dentro de uma linha do texto, nada é separado", () => {
+    expect(splitDateSection("Persona\n+ linha\n+ Datas no texto:\n+ x")).toEqual({
+      main: "Persona\n+ linha\n+ Datas no texto:\n+ x",
+      dates: null,
+    });
   });
 });

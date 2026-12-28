@@ -5,8 +5,10 @@ import { Button } from "@/components/ui/Button";
 import { cn } from "@/lib/utils";
 import {
   COLLAPSED_LINES,
+  DATE_SECTION_HEADINGS,
   estimateVisualLines,
   previewKindOf,
+  splitDateSection,
   splitMessagePreview,
 } from "@/lib/copilotPreview";
 
@@ -49,20 +51,37 @@ export function ConfigPreview({
   const kind = previewKindOf(tool);
   const { header, body } =
     kind === "message" ? splitMessagePreview(preview) : { header: preview, body: null };
+  const { main, dates } =
+    kind === "config" ? splitDateSection(preview) : { main: preview, dates: null };
 
   return (
     <div className={cn("text-sm leading-5 whitespace-pre-wrap break-words", className)}>
       {kind === "config" ? (
-        <Collapsible text={preview}>
-          {preview.split("\n").map((line, i) => {
-            const lineKind = classify(line);
-            return (
-              <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
-                {line === "" ? " " : line}
-              </div>
-            );
-          })}
-        </Collapsible>
+        <>
+          <Collapsible text={main}>
+            {main.split("\n").map((line, i) => {
+              const lineKind = classify(line);
+              return (
+                <div key={i} data-kind={lineKind} className={KIND_CLASS[lineKind]}>
+                  {line === "" ? " " : line}
+                </div>
+              );
+            })}
+          </Collapsible>
+          {dates !== null && (
+            // Outside the fold: a date warning must be read before confirming.
+            <div
+              data-testid="preview-dates"
+              className="mt-2 rounded-field border border-semantic-warning/40 bg-semantic-warning/5 px-3 py-2 text-text-primary"
+            >
+              {dates.split("\n").map((line, i) => (
+                <div key={i} className={DATE_SECTION_HEADINGS.includes(line) ? "font-semibold" : undefined}>
+                  {line}
+                </div>
+              ))}
+            </div>
+          )}
+        </>
       ) : kind === "plain" ? (
         <Collapsible text={preview}>
           <div className="text-text-secondary">{preview}</div>

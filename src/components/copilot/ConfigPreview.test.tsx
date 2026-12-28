@@ -164,3 +164,25 @@ describe("ConfigPreview: recolher", () => {
     expect(screen.getByRole("button", { name: "Ver tudo (mais 1 linha)" })).toBeInTheDocument();
   });
 });
+
+describe("ConfigPreview: conferência de datas", () => {
+  it("fica fora do trecho recolhido, mesmo em cartão longo", () => {
+    const diff = Array.from({ length: 40 }, (_, i) => `+ linha ${i + 1}`).join("\n");
+    render(
+      <ConfigPreview
+        tool="updateAttendantKnowledge"
+        preview={`Conhecimento\n${diff}\n\nDatas no texto:\nsábado, 02/01/2027\nAtenção:\n02/01/2026 cai numa sexta`}
+      />,
+    );
+    const dates = screen.getByTestId("preview-dates");
+    expect(dates.textContent).toContain("02/01/2026 cai numa sexta");
+    const region = screen.getByRole("region");
+    expect(region.contains(dates)).toBe(false);
+    expect(region.textContent).not.toContain("Atenção:");
+  });
+
+  it("cartão de mensagem não é dividido", () => {
+    render(<ConfigPreview tool="sendCustomerReply" preview={"Responder\n\nOi\n\nAtenção:\nx"} />);
+    expect(screen.queryByTestId("preview-dates")).toBeNull();
+  });
+});
