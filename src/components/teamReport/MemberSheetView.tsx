@@ -22,7 +22,6 @@ import {
   sheetMedian,
   leadHref,
   listLinkState,
-  type ListLinkState,
   loadVsMedian,
   type LeadItem,
   type ListBucket,

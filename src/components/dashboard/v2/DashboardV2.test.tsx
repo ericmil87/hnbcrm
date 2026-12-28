@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConvexProvider } from "convex/react";
 import { ConvexError } from "convex/values";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -133,6 +133,34 @@ describe("cartões que vieram do Painel antigo", () => {
       expect(screen.queryByRole("region", { name: "Agenda de hoje" })).not.toBeInTheDocument();
       expect(off.names().filter((n) => n.startsWith("scheduling:"))).toEqual([]);
       off.unmount();
+    }
+  });
+
+  it("agenda de hoje: na virada da hora o dia lido fica na tela até a leitura nova chegar", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      vi.setSystemTime(Date.parse("2026-06-02T14:58:00Z"));
+      const answer: Record<string, unknown> = {
+        "orgModules:getOrgModules": modules({ scheduling: true }),
+        "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", items: [{ key: "agenda_today", widgetId: "agenda_today", size: "M" }] }] },
+      };
+      const { reads } = open({ account: CLINIC }, { over: answer });
+      const days = () => new Set(reads.filter((r) => r.name === "scheduling:listTodayAppointments").map((r) => r.args.fromTime)).size;
+      const empty = "Nenhum horário marcado para hoje";
+      expect(await within(await region("Agenda de hoje")).findByText(empty)).toBeInTheDocument();
+      // A leitura da hora nova não responde.
+      answer["scheduling:listTodayAppointments"] = undefined;
+      act(() => void vi.advanceTimersByTime(3 * 60_000));
+      await waitFor(() => expect(days()).toBe(2));
+      expect(screen.getByRole("region", { name: "Agenda de hoje" })).not.toHaveAttribute("aria-busy");
+      expect(screen.getByText(empty)).toBeInTheDocument();
+      // Se a da hora seguinte falha, o erro aparece.
+      answer["scheduling:listTodayAppointments"] = new Error("x");
+      act(() => void vi.advanceTimersByTime(60 * 60_000));
+      expect(await screen.findByRole("button", { name: "Tentar de novo" })).toBeInTheDocument();
+      expect(screen.queryByText(empty)).not.toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
     }
   });
 

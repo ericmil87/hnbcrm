@@ -1,5 +1,4 @@
 /** Visão geral: o que mudou, o desfecho de quem entrou, os números do período e o movimento por dia. */
-import { useState } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { api } from "../../../../convex/_generated/api";
@@ -8,8 +7,6 @@ import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
 import { BarList, ChartTable, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
-import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { Select } from "@/components/ui/Select";
 import type { CsvCell } from "@/lib/csv";
 import { formatCount, formatDuration, formatMoney, formatMoneyShort, formatDecimal, formatFullDate } from "@/lib/format";
 import { LOST_REASON_LABELS } from "@/lib/lostReasonLabels";
@@ -23,7 +20,6 @@ import {
   readState,
   splitBlocked,
   useAccount,
-  useCentral,
   useCentralPair,
   useLeadMeasure,
   useReplyBands,

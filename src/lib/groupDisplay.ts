@@ -92,7 +92,7 @@ export function initialsOf(name: string): string {
   return (parts[0][0] + parts[parts.length - 1][0]).toUpperCase();
 }
 
-/** "há 5 min" / "há 3h" / "12/09/2026" — mesma escala do painel de contato. */
+/** "há 5 min" / "há 3 h" / "12/09/2026" — mesma escala do painel de contato. */
 /**
  * "ativo há 5 min" / "sem atividade" — o rótulo PRONTO.
  *
