@@ -11,6 +11,7 @@
  *     `hold_expired` na auditoria. Faixa lida: `by_organization_and_status_and_start`, `startTime >= agora` (os pendentes
  *     futuros da org; os já vencidos que a equipe ainda não recusou são relidos e pulados), com o mesmo teto/continuação.
  *     Sem prazo configurado = nenhuma leitura a mais. Cada passada que venceu algo avisa a equipe UMA vez, com a contagem;
+ *     Com o prazo do sinal ligado (`deposit`), a mesma faixa é a rede das tarefas de `schedulingDeposit` que se perderam;
  *  2. a partir da hora local configurada (default 8h), uma vez por dia local, avisa a equipe de
  *     quantos atendimentos de ONTEM seguem sem desfecho (`lib/schedOutcomeNotice.ts`). Pendências mais
  *     antigas aparecem na fila, não em novo aviso.
@@ -31,7 +32,7 @@ import { internalMutation } from "./_generated/server";
 import { cronsDisabled } from "./lib/cronGuard";
 import { modulesOf } from "./lib/orgModules";
 import { safeTimezone } from "./lib/promptDateTime";
-import { expireProposalCore, markOutcomePendingCore, PROPOSAL_EXPIRED_CODE, proposalHoldSince } from "./lib/schedBookingOps";
+import { expireProposalCore, isDepositOverdue, markOutcomePendingCore, PROPOSAL_EXPIRED_CODE, proposalHoldSince } from "./lib/schedBookingOps";
 import { notifyProposalsExpired, professionalMemberIds } from "./lib/schedApprovalNotify";
 import { OUTCOME_LOOKBACK_DAYS, OUTCOME_NOTICE_CAP, OUTCOME_ORG_PAGE, OUTCOME_SCAN_PAGE } from "./lib/schedConstants";
 import { resolveSchedSettings } from "./lib/schedSettingsDefaults";
@@ -56,6 +57,8 @@ const runValidator = v.object({
   holdHours: v.optional(v.number()),
   /** Quando o prazo foi LIGADO (`approval.holdFrom`): o prazo conta de `max(pedido, holdFrom)`; ausente = do pedido. */
   holdFrom: v.optional(v.number()),
+  /** Prazo do sinal ligado (`deposit.from`): a varredura dos pedidos futuros é também a rede dele. Ausente = desligado. */
+  depositFrom: v.optional(v.number()),
   /** Propostas vencidas até aqui na cadeia (o aviso sai da última invocação) e os profissionais dos horários vencidos. */
   expired: v.optional(v.number()),
   expiredPros: v.optional(v.array(v.id("teamMembers"))),
@@ -106,6 +109,7 @@ export const internalOutcomePendingOrg = internalMutation({
     let noticeDue: boolean;
     let holdHours: number | undefined;
     let holdFrom: number | undefined;
+    let depositFrom: number | undefined;
     if (!run) {
       const org = await ctx.db.get(args.organizationId);
       if (!org || !modulesOf(org).scheduling) return null;
@@ -123,24 +127,25 @@ export const internalOutcomePendingOrg = internalMutation({
       full = noticeDue;
       holdHours = resolved.approval.holdHours;
       holdFrom = resolved.approval.holdFrom;
+      depositFrom = resolved.deposit?.from;
       // Lembrete ao cliente (melhorias B2, item 9): passada própria, SÓ para a org que ligou (com o aceite). Org sem lembrete
       // = nenhuma leitura a mais; interruptor de emergência `AGENDA_REMINDERS_DISABLED` = nem agenda.
       if (resolved.reminders.enabled && !remindersDisabledByEnv()) {
         await ctx.scheduler.runAfter(0, internal.schedulingReminders.internalRemindersOrg, { organizationId: args.organizationId, now: args.now });
       }
     } else {
-      ({ graceMin, full, noticeDue, holdHours, holdFrom } = run);
+      ({ graceMin, full, noticeDue, holdHours, holdFrom, depositFrom } = run);
     }
     const graceMs = graceMin * 60 * 1000;
     const holdMs = holdHours === undefined ? undefined : holdHours * HOUR_MS;
     const from = full ? args.now - OUTCOME_LOOKBACK_DAYS * DAY_MS : args.now - graceMs - DAY_MS;
     // A3e: depois dos status "sem desfecho", na passada diária, as propostas `pending_approval` com horário vencido.
     // B2: com prazo configurado (toda hora, também na diária), as propostas pendentes de horário FUTURO (`pending_hold`).
-    // A ordem muda só com `full`/`holdHours`, que a cadeia carrega: os índices de `run.statusIndex`/`overflow` seguem válidos.
+    // A ordem muda só com `full`/`holdHours`/`depositFrom`, que a cadeia carrega: os índices de `run.statusIndex`/`overflow` seguem válidos.
     const scanKinds = [
       ...AWAITING_OUTCOME_STATUSES,
       ...(full ? (["pending_approval"] as const) : []),
-      ...(holdMs !== undefined ? (["pending_hold"] as const) : []),
+      ...(holdMs !== undefined || depositFrom !== undefined ? (["pending_hold"] as const) : []),
     ];
     type ScanKind = (typeof scanKinds)[number];
     const scan = (kind: ScanKind) =>
@@ -159,6 +164,11 @@ export const internalOutcomePendingOrg = internalMutation({
         try {
           if (kind === "pending_approval" || kind === "pending_hold") {
             if (appt.needsAttention?.code === PROPOSAL_EXPIRED_CODE) continue;
+            // Sinal sem comprovante no fim do prazo: rede da tarefa agendada na criação (que já avisa a equipe por si).
+            if (kind === "pending_hold" && depositFrom !== undefined && appt.createdAt >= depositFrom && isDepositOverdue(appt, args.now)) {
+              await ctx.runMutation(internal.schedulingDeposit.internalDue, { appointmentId: appt._id });
+              continue;
+            }
             // Prazo ainda não esgotado: nada a fazer (o núcleo confere de novo na subtransação).
             if (kind === "pending_hold" && (holdMs === undefined || proposalHoldSince(appt, holdFrom) + holdMs > args.now)) continue;
             // `expireProposalCore` faz várias escritas: só uma subtransação (`runMutation`) desfaz as parciais ao lançar.
@@ -201,6 +211,7 @@ export const internalOutcomePendingOrg = internalMutation({
           noticeDue,
           ...(holdHours !== undefined ? { holdHours } : {}),
           ...(holdFrom !== undefined ? { holdFrom } : {}),
+          ...(depositFrom !== undefined ? { depositFrom } : {}),
           ...(expiredCount > 0 ? { expired: expiredCount, expiredPros: [...expiredPros] } : {}),
           ...next,
         },

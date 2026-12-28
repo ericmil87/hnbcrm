@@ -10,7 +10,7 @@
 import { t as tr } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 import type { Doc, Id } from "../../convex/_generated/dataModel";
-import { APPROVAL_HOLD_HOURS_LIMITS, GRID_MINUTES_OPTIONS, MAX_BLOCK_MIN, OUTCOME_GRACE_MIN_LIMITS, DEFAULT_OUTCOME_GRACE_MIN, DEFAULT_OUTCOME_NOTICE_HOUR } from "../../convex/lib/schedConstants";
+import { APPROVAL_HOLD_HOURS_LIMITS, DEPOSIT_HOLD_MIN_LIMITS, GRID_MINUTES_OPTIONS, MAX_BLOCK_MIN, OUTCOME_GRACE_MIN_LIMITS, DEFAULT_OUTCOME_GRACE_MIN, DEFAULT_OUTCOME_NOTICE_HOUR } from "../../convex/lib/schedConstants";
 import type { SettingsView } from "../../convex/lib/schedViews";
 import { sameWeek, weekErrors, weekFromWeekly, weekWith, weeklyFromWeek, WEEK_GENERAL_ERROR, type WeekForm, type WeeklyItem } from "./agendaWeek";
 
@@ -109,11 +109,23 @@ export interface GeneralForm {
   holdHours: string;
   /** Modo próprio (apagar o número para digitar outro não desliga o prazo). */
   holdMode: "off" | "on";
+  /** Prazo do sinal: ligado, minutos até soltar a vaga, lembrete (minutos depois do pedido; vazio = sem) e a palavra do cliente. */
+  depositMode: "off" | "on";
+  depositHoldMin: string;
+  depositRemindMin: string;
+  depositTrust: boolean;
+  /** Marcação rápida a partir do horário vazio da grade. */
+  quickBooking: boolean;
 }
+
+type GeneralErrorKey = "gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours" | "depositHoldMin" | "depositRemindMin";
+export type GeneralErrors = FormErrors<GeneralErrorKey>;
 
 export type GeneralPatch = {
   outcome?: { graceMin?: number; noticeHour?: number };
   approval?: { holdHours: number | null };
+  deposit?: { holdMin: number | null; remindMin: number | null; trustClientWord?: boolean };
+  quickBooking?: boolean;
   gridMinutes?: number;
   minNoticeMin?: number;
   maxAdvanceDays?: number;
@@ -138,10 +150,25 @@ export function generalFromSettings(s: SettingsView): GeneralForm {
     outcomeNoticeHour: String(s.outcome?.noticeHour ?? DEFAULT_OUTCOME_NOTICE_HOUR),
     holdHours: s.approval?.holdHours === undefined ? "" : String(s.approval.holdHours),
     holdMode: s.approval?.holdHours === undefined ? "off" : "on",
+    depositMode: s.deposit ? "on" : "off",
+    depositHoldMin: s.deposit ? String(s.deposit.holdMin) : "",
+    depositRemindMin: s.deposit?.remindMin === undefined ? "" : String(s.deposit.remindMin),
+    depositTrust: s.deposit?.trustClientWord ?? false,
+    quickBooking: s.quickBooking === true,
   };
 }
 
-export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNotice" | "maxAdvanceDays" | "outcomeGraceMin" | "outcomeNoticeHour" | "holdHours"> {
+function depositErrors(f: GeneralForm): Pick<GeneralErrors, "depositHoldMin" | "depositRemindMin"> {
+  if (f.depositMode === "off") return {};
+  const { min, max } = DEPOSIT_HOLD_MIN_LIMITS;
+  const hold = parseIntField(f.depositHoldMin);
+  if (hold === undefined || hold < min || hold > max) return { depositHoldMin: tr`O prazo do sinal vai de ${min} a ${max} minutos.` };
+  if (f.depositRemindMin.trim() === "") return {};
+  const remind = parseIntField(f.depositRemindMin);
+  return remind === undefined || remind < 1 || remind >= hold ? { depositRemindMin: tr`O lembrete precisa ser antes do fim do prazo.` } : {};
+}
+
+export function generalErrors(f: GeneralForm): GeneralErrors {
   const grid = parseIntField(f.gridMinutes);
   const passos = GRID_MINUTES_OPTIONS.join(", ");
   return compact({
@@ -159,6 +186,7 @@ export function generalErrors(f: GeneralForm): FormErrors<"gridMinutes" | "minNo
     outcomeNoticeHour: checkInt(f.outcomeNoticeHour, "A hora do aviso", 0, 23, true),
     // eslint-disable-next-line lingui/no-unlocalized-strings -- i18n: revisar (não sei se é texto de interface)
     holdHours: f.holdMode === "off" ? undefined : f.holdHours.trim() === "" ? tr`O prazo é obrigatório (de 1 a 168 horas).` : checkInt(f.holdHours, "O prazo", APPROVAL_HOLD_HOURS_LIMITS.min, APPROVAL_HOLD_HOURS_LIMITS.max, true),
+    ...depositErrors(f),
   });
 }
 
@@ -183,6 +211,14 @@ export function generalToPatch(f: GeneralForm, saved: GeneralForm): GeneralPatch
   if (Object.keys(outcome).length > 0) patch.outcome = outcome;
   const holdOf = (x: GeneralForm) => (x.holdMode === "off" ? "" : x.holdHours.trim());
   if (holdOf(f) !== holdOf(saved)) patch.approval = { holdHours: holdOf(f) === "" ? null : Number(holdOf(f)) };
+  const depositOf = (x: GeneralForm) => (x.depositMode === "off" ? "" : [x.depositHoldMin.trim(), x.depositRemindMin.trim(), x.depositTrust].join("|"));
+  if (depositOf(f) !== depositOf(saved)) {
+    patch.deposit =
+      f.depositMode === "off"
+        ? { holdMin: null, remindMin: null }
+        : { holdMin: Number(f.depositHoldMin), remindMin: f.depositRemindMin.trim() === "" ? null : Number(f.depositRemindMin), trustClientWord: f.depositTrust };
+  }
+  if (f.quickBooking !== saved.quickBooking) patch.quickBooking = f.quickBooking;
   return patch;
 }
 
@@ -223,6 +259,8 @@ export interface ResourceForm {
   name: string;
   /** "Quantas pessoas ao mesmo tempo". Profissional = 1. */
   capacity: string;
+  /** Só pessoas do mesmo grupo dividem a sala (só vale com capacidade acima de 1). */
+  sharedOnlyWithinParty: boolean;
   teamMemberId: string;
   week: WeekForm;
 }
@@ -238,14 +276,15 @@ export function defaultBusinessWeek(): WeekForm {
 }
 
 export function newResourceForm(kind: ResourceKind): ResourceForm {
-  return { kind, name: "", capacity: "1", teamMemberId: "", week: defaultBusinessWeek() };
+  return { kind, name: "", capacity: "1", sharedOnlyWithinParty: false, teamMemberId: "", week: defaultBusinessWeek() };
 }
 
-export function resourceFormFrom(r: Pick<Doc<"schedResources">, "kind" | "name" | "capacity" | "teamMemberId" | "weekly">): ResourceForm {
+export function resourceFormFrom(r: Pick<Doc<"schedResources">, "kind" | "name" | "capacity" | "sharedOnlyWithinParty" | "teamMemberId" | "weekly">): ResourceForm {
   return {
     kind: r.kind,
     name: r.name,
     capacity: String(r.capacity),
+    sharedOnlyWithinParty: r.sharedOnlyWithinParty === true,
     teamMemberId: r.teamMemberId ?? "",
     week: weekFromWeekly(r.weekly),
   };
@@ -288,9 +327,16 @@ export interface ResourceCreateArgs {
   kind: ResourceKind;
   name: string;
   capacity: number;
+  sharedOnlyWithinParty?: true;
   teamMemberId?: Id<"teamMembers">;
   weekly: WeeklyItem[];
 }
+
+/** A opção "só o mesmo grupo divide" só existe onde cabe mais de uma pessoa. */
+export function canShareWithinParty(f: Pick<ResourceForm, "kind" | "capacity">): boolean {
+  return f.kind !== "person" && (parseIntField(f.capacity) ?? 1) > 1;
+}
+const sharedOnly = (f: ResourceForm) => f.kind !== "person" && f.sharedOnlyWithinParty;
 
 /** Só chame depois de `resourceErrors` vazio. */
 export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
@@ -299,6 +345,7 @@ export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
     kind: f.kind,
     name: clean(f.name),
     capacity: f.kind === "person" ? 1 : Number(f.capacity),
+    ...(sharedOnly(f) ? { sharedOnlyWithinParty: true as const } : {}),
     ...(f.teamMemberId !== "" ? { teamMemberId: f.teamMemberId as Id<"teamMembers"> } : {}),
     weekly: w.ok ? w.weekly : [],
   };
@@ -307,6 +354,7 @@ export function resourceCreateArgs(f: ResourceForm): ResourceCreateArgs {
 export interface ResourcePatchArgs {
   name?: string;
   capacity?: number;
+  sharedOnlyWithinParty?: boolean | null;
   teamMemberId?: Id<"teamMembers"> | null;
   weekly?: WeeklyItem[];
 }
@@ -316,6 +364,7 @@ export function resourcePatchArgs(f: ResourceForm, saved: ResourceForm): Resourc
   const patch: ResourcePatchArgs = {};
   if (clean(f.name) !== clean(saved.name)) patch.name = clean(f.name);
   if (f.capacity.trim() !== saved.capacity.trim()) patch.capacity = Number(f.capacity);
+  if (sharedOnly(f) !== sharedOnly(saved)) patch.sharedOnlyWithinParty = sharedOnly(f) ? true : null;
   if (f.teamMemberId !== saved.teamMemberId) patch.teamMemberId = f.teamMemberId === "" ? null : (f.teamMemberId as Id<"teamMembers">);
   if (!sameWeek(f.week, saved.week)) {
     const w = weeklyFromWeek(f.week);
@@ -352,6 +401,8 @@ export interface ServiceForm {
   bufferBeforeMin: string;
   bufferAfterMin: string;
   requirements: RequirementForm[];
+  /** Grupo que não cabe na mesma sala pode ser dividido entre salas. */
+  splitParty: boolean;
   slotIntervalMin: string;
   minNotice: NoticeForm;
   maxAdvanceDays: string;
@@ -388,6 +439,7 @@ export function newServiceForm(): ServiceForm {
     bufferBeforeMin: "",
     bufferAfterMin: "",
     requirements: [newRequirement("person")],
+    splitParty: false,
     slotIntervalMin: "",
     minNotice: { value: "", unit: "h" },
     maxAdvanceDays: "",
@@ -417,6 +469,7 @@ export function serviceFormFrom(s: Doc<"schedServices">): ServiceForm {
       units: str(r.units),
       exclusive: r.exclusive === true,
     })),
+    splitParty: s.splitParty === true,
     slotIntervalMin: str(s.slotIntervalMin),
     minNotice: noticeFromMinutes(s.minNoticeMin),
     maxAdvanceDays: str(s.maxAdvanceDays),
@@ -615,6 +668,7 @@ export interface ServiceArgs {
   bufferBeforeMin?: number | null;
   bufferAfterMin?: number | null;
   requirements?: ServiceRequirementArg[];
+  splitParty?: boolean | null;
   slotIntervalMin?: number | null;
   minNoticeMin?: number | null;
   maxAdvanceDays?: number | null;
@@ -643,6 +697,7 @@ export function servicePatchArgs(f: ServiceForm, saved: ServiceForm): ServiceArg
   if (f.bufferBeforeMin.trim() !== saved.bufferBeforeMin.trim()) p.bufferBeforeMin = numOrNull(f.bufferBeforeMin);
   if (f.bufferAfterMin.trim() !== saved.bufferAfterMin.trim()) p.bufferAfterMin = numOrNull(f.bufferAfterMin);
   if (JSON.stringify(f.requirements) !== JSON.stringify(saved.requirements)) p.requirements = requirementsArgs(f.requirements);
+  if (f.splitParty !== saved.splitParty) p.splitParty = f.splitParty ? true : null;
   if (f.slotIntervalMin.trim() !== saved.slotIntervalMin.trim()) p.slotIntervalMin = numOrNull(f.slotIntervalMin);
   if (!sameNotice(f.minNotice, saved.minNotice)) p.minNoticeMin = noticeToMinutes(f.minNotice) ?? null;
   if (f.maxAdvanceDays.trim() !== saved.maxAdvanceDays.trim()) p.maxAdvanceDays = numOrNull(f.maxAdvanceDays);

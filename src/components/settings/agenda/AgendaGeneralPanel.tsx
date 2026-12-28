@@ -19,6 +19,7 @@ import { mutationErrorMessage } from "@/lib/errors";
 import { VOCAB } from "@/lib/vocab";
 import type { SettingsPanelProps } from "../registry";
 import { SaveBar, useUnsavedGuard } from "../attendant/AttendantPanelFrame";
+import { AgendaTeamCard } from "./AgendaTeamCard";
 import { GeneralSettingsForm } from "./GeneralSettingsForm";
 import { useFunnelStages } from "./useFunnelStages";
 
@@ -126,6 +127,7 @@ export function AgendaGeneralPanel({ organizationId }: SettingsPanelProps) {
           </div>
         )}
       </SectionCard>
+      {config?.canManage && <AgendaTeamCard organizationId={organizationId} notifyMemberIds={config.settings.approval?.notifyMemberIds} />}
       {stages.source}
       {guard}
       <SaveBar dirty={dirty} saving={saving} onSave={() => void save()} onDiscard={() => { setDraft(null); setShowErrors(false); }} />
