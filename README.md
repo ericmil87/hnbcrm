@@ -255,7 +255,7 @@ Contributions are welcome! See [CONTRIBUTING.md](CONTRIBUTING.md) for guidelines
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE). How the project is run and what it commits to keep free is in [GOVERNANCE.md](GOVERNANCE.md); use of the name and logo is in [TRADEMARK.md](TRADEMARK.md).
 
 ## Acknowledgments
 
