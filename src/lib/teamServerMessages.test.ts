@@ -10,6 +10,7 @@ import layoutLibSource from "../../convex/lib/dashboardLayout.ts?raw";
 import reportsAccessSource from "../../convex/lib/reportsAccess.ts?raw";
 import { MAX_CARD_TITLE, MAX_PAGE_TITLE, MAX_PERSONAL_PAGES } from "../../convex/lib/dashboardLayout";
 import { MAX_CARDS_PER_PAGE, MAX_PAGES_PER_ORG } from "../../convex/lib/widgetCatalog";
+import { FORBIDDEN_TEXTS } from "@/components/teamReport/useSnapshotNow";
 import en from "../i18n/server-messages/en.json";
 import es from "../i18n/server-messages/es.json";
 
@@ -33,6 +34,10 @@ const TEXTS = [
   "Página inválida: recarregue a lista.",
   ...[teamSource, periodSource, layoutsSource, layoutLibSource, reportsAccessSource].flatMap(thrown),
 ];
+
+it("as recusas de permissão que a tela reconhece são as do servidor", () => {
+  expect([...FORBIDDEN_TEXTS].sort()).toEqual([team.TEAM_FORBIDDEN, MEMBER_REPORT_FORBIDDEN].sort());
+});
 
 // A tradução é por texto exato: mudar uma letra da frase no servidor a devolve ao português.
 describe.each([["en", en], ["es", es]] as const)("recusas de equipe, relatórios e layouts (%s)", (_locale, dictionary) => {

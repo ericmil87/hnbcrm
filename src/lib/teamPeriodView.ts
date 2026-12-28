@@ -41,11 +41,15 @@ const PRESET_PARAM: Record<PeriodPreset, string> = { "7": "7", "30": "30", month
 /** `source` = `equipe` quando a lista abre da tabela da equipe. */
 export const RANGE_PARAMS = { preset: "periodo", from: "de", to: "ate", source: "origem" } as const;
 
-export type RangeProblem = "incomplete" | "inverted" | "future" | "too_long";
+export type RangeProblem = "incomplete" | "too_old" | "inverted" | "future" | "too_long";
+/** Piso e teto do servidor (`resolvePeriod`): data absurda no endereço não chega a ele. */
+const FIRST_DAY = "2000-01-01";
+const LAST_DAY = "2199-12-31";
 export function rangeProblem({ fromDay, toDay }: PeriodRange, today?: string): RangeProblem | null {
   if (!isValidLocalDate(fromDay) || !isValidLocalDate(toDay)) return "incomplete";
+  if (fromDay < FIRST_DAY) return "too_old";
   if (fromDay > toDay) return "inverted";
-  if (today !== undefined && toDay > today) return "future";
+  if (toDay > (today ?? LAST_DAY)) return "future";
   return diffLocalDays(fromDay, toDay) + 1 > PERIOD_MAX_DAYS ? "too_long" : null;
 }
 
@@ -135,6 +139,11 @@ export function cohortText({ won, total }: PeriodCounts["cohort"]): string {
 export const shownMedianMs = (stats: PeriodCounts["firstReply"]): number | null =>
   stats.count >= MIN_CASES_FOR_TIME ? stats.medianMs : null;
 
+/** A média segue a mesma regra da mediana. */
+export const shownMeanMs = (stats: { count: number; meanMs: number | null }): number | null =>
+  stats.count >= MIN_CASES_FOR_TIME ? stats.meanMs : null;
+export const shownReplyBucket = (reply: PeriodCounts["reply"]) => (reply.count >= MIN_CASES_FOR_TIME ? reply.medianBucket : null);
+
 export const messagesTotal = ({ messages }: Pick<PeriodCounts, "messages">) => messages.app + messages.device;
 
 // ── Medição e comparação ────────────────────────────────────────────────────
@@ -143,7 +152,7 @@ export const messagesTotal = ({ messages }: Pick<PeriodCounts, "messages">) => m
 export type PeriodSource = keyof MeasuredSince;
 
 export interface SourceState {
-  /** `false` = a coleta ainda não gravou nada na conta: mostre "não medido", nunca 0. */
+  /** `false` = a coleta não gravou nada na conta, ou só começou depois destas datas: mostre "não medido", nunca 0. */
   measured: boolean;
   /** O período anterior é comparável (todo ele depois do início da medição). */
   comparable: boolean;
@@ -159,8 +168,38 @@ export function sourceState(
 ): SourceState {
   const since = measuredSince[source];
   if (since === null) return { measured: false, comparable: false, since: null };
+  if (current.toDay < since) return { measured: false, comparable: false, since };
   const comparable = previous !== null && previous.fromDay >= since;
   return { measured: true, comparable, since: current.fromDay < since || (previous !== null && !comparable) ? since : null };
+}
+
+export interface PeriodComparison {
+  source: Record<PeriodSource, SourceState>;
+  /** O período anterior, só da fonte que se pode comparar: medida e lida por inteiro nele. */
+  before: Record<PeriodSource, PeriodCounts | null>;
+  cohortBefore: PeriodCounts["cohort"] | null;
+  /** Os contadores do período anterior têm dias inteiros; os do atual vão até agora. */
+  wholeDays: boolean;
+  /** Uma comparação ficou de fora porque a leitura do período anterior foi cortada. */
+  beforeCut: boolean;
+}
+
+/** O que a ficha compara. A tela e a planilha usam esta mesma conta. */
+export function periodComparison({ current, previous, measuredSince }: MemberPeriodResult): PeriodComparison {
+  const source = {
+    assignments: sourceState(measuredSince, "assignments", current, previous),
+    metrics: sourceState(measuredSince, "metrics", current, previous),
+  };
+  const isCut = (key: PeriodSource) => source[key].comparable && previous?.truncated[key] === true;
+  const read = (key: PeriodSource) => (previous && source[key].comparable && !isCut(key) ? previous.member : null);
+  const before = { assignments: read("assignments"), metrics: read("metrics") };
+  return {
+    source,
+    before,
+    cohortBefore: before.assignments && !previous?.truncated.cohort ? before.assignments.cohort : null,
+    wholeDays: previous?.wholeDays === true && before.metrics !== null,
+    beforeCut: isCut("assignments") || isCut("metrics"),
+  };
 }
 
 // ── Tabela da equipe ────────────────────────────────────────────────────────
