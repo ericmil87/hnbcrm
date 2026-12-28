@@ -22,6 +22,8 @@ import { confirmGroupPendingAction, isGroupPendingTool } from "./groupCopilotToo
 import { executeConfigPendingAction, isConfigPendingTool } from "./copilotConfigTools";
 import { executeAttendantPendingAction, isAttendantPendingTool } from "./copilotAttendantTools";
 import { executeSchedPendingAction, isSchedPendingTool } from "./schedCopilotOps";
+import { PROPOSAL_LABELS, proposalLabel } from "./copilotProposalState";
+import { oneLine } from "./pendingPreview";
 import { ownsChannel, type MemberScope } from "./memberScope";
 import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
 import { hasPermission, resolvePermissions, type Permissions, type Role } from "./permissions";
@@ -30,6 +32,7 @@ import {
   AGENT_CAN_REFUSALS,
   GENERIC_FAILURE_MESSAGE,
   NO_LONGER_ALLOWED_MESSAGE,
+  PENDING_CANCELED_MESSAGE,
   PENDING_EXPIRED_MESSAGE,
   refusalTextOf,
 } from "./copilotRefusals";
@@ -86,6 +89,7 @@ export async function confirmPendingActionCore(
   if (overdue || pending.status === "expired") {
     return { ok: false, expired: true, message: PENDING_EXPIRED_MESSAGE };
   }
+  if (pending.status === "canceled") throw new ConvexError(PENDING_CANCELED_MESSAGE);
   if (pending.status !== "pending") throw new ConvexError("Ação já resolvida");
 
   // Carteira por responsável: o escopo é re-checado AGORA (o número pode ter trocado de responsável
@@ -175,7 +179,7 @@ async function executePendingTool(
         break;
       }
       // Configuração do Atendente IA (fv2-16): re-checa `settings:manage`, e-mail,
-      // atendente e `beforeHash` AGORA; executa pelos cores com o `via` da confirmação.
+      // atendente e `beforeHash` (no acréscimo: limite e trecho repetido) AGORA; executa pelos cores com o `via` da confirmação.
       if (isConfigPendingTool(pending.tool)) {
         const outcome = await executeConfigPendingAction(ctx, pending, member, via);
         if (!outcome.ok) throw new ConvexError(outcome.message);
@@ -211,4 +215,84 @@ export async function cancelPendingActionCore(
     await ctx.db.patch(pending._id, { status: "canceled" });
   }
   return null;
+}
+
+const WITHDRAW_WHICH = ["latest", "previous", "all"] as const;
+/** As mais recentes do membro: a validade é de minutos, então toda proposta aberta cabe aqui. */
+const WITHDRAW_SCAN = 50;
+
+const searchable = (s: string) =>
+  oneLine(s.replace(/^[-+] /gm, ""), Infinity).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+/** A proposta em palavras, para o modelo contar à pessoa o que saiu. */
+const inWords = (p: Doc<"pendingActions">) => `${proposalLabel(p.tool)}: ${oneLine(p.preview, 300)}`;
+
+/** Mesmo Atendente e mesmo tipo de mudança: só então a mais nova pode ser a correção da anterior. */
+const sameTarget = (a: Doc<"pendingActions">, b: Doc<"pendingActions">) =>
+  a.args.agentMemberId === b.args.agentMemberId &&
+  (a.args.knowledgeAppend === undefined) === (b.args.knowledgeAppend === undefined);
+
+/**
+ * `withdrawProposal`: o Copiloto retira propostas que ele mesmo fez nesta
+ * conversa. Só cancela (pela porta `cancelPendingActionCore`), nunca executa. O
+ * modelo não tem o id da proposta (o histórico não o traz), então aponta por
+ * ferramenta, posição e texto do cartão; a busca só enxerga proposta aberta da
+ * mesma organização, da mesma pessoa e da mesma conversa. `previous` só age se
+ * houver UMA anterior, com o mesmo alvo da mais recente: levar outra junto apagaria
+ * um pedido certo sem a pessoa saber. `withdrawn` é para a
+ * auditoria e não vai ao modelo.
+ */
+export async function withdrawOwnProposals(
+  ctx: MutationCtx,
+  opts: {
+    organizationId: Id<"organizations">;
+    member: Doc<"teamMembers">;
+    threadId: Id<"copilotThreads"> | undefined;
+    now: number;
+    args: Record<string, unknown>;
+  }
+): Promise<{ result: Record<string, unknown>; withdrawn: Doc<"pendingActions">[] }> {
+  const { organizationId, member, threadId, now, args } = opts;
+  const refuse = (error: string) => ({ result: { error }, withdrawn: [] });
+  const tool = typeof args.tool === "string" ? args.tool : "";
+  if (!PROPOSAL_LABELS.has(tool)) return refuse("tool deve ser o nome da ferramenta que gerou a proposta (ex.: updateAttendantKnowledge)");
+  const which = WITHDRAW_WHICH.find((w) => w === args.which);
+  if (!which) return refuse('which deve ser "latest", "previous" ou "all"');
+  if (!threadId) return refuse("Só dá para retirar propostas feitas nesta conversa");
+
+  const newestFirst = await ctx.db
+    .query("pendingActions")
+    .withIndex("by_organization_and_status_and_requestedBy", (q) =>
+      q.eq("organizationId", organizationId).eq("status", "pending").eq("requestedBy", member._id)
+    )
+    .order("desc")
+    .take(WITHDRAW_SCAN);
+  const open = newestFirst.filter((p) => p.threadId === threadId && p.tool === tool && p.expiresAt > now);
+  const wanted = typeof args.contains === "string" ? searchable(args.contains) : "";
+  // Filtro que se perde viraria "todas": melhor recusar.
+  if (args.contains !== undefined && !wanted) return refuse("contains deve ser uma frase que aparece no cartão; omita o campo para não filtrar");
+  const matching = wanted ? open.filter((p) => searchable(p.preview).includes(wanted)) : open;
+  const [latest, ...older] = matching;
+  const unclear = which === "previous" && older.length > 0 && (older.length > 1 || !sameTarget(latest!, older[0]!));
+  const withdrawn = unclear ? [] : which === "all" ? matching : which === "latest" ? matching.slice(0, 1) : older;
+
+  for (const pending of withdrawn) await cancelPendingActionCore(ctx, { pending, member });
+  const left = open.filter((p) => !withdrawn.includes(p)).map(inWords);
+  if (withdrawn.length === 0) {
+    const message = unclear
+      ? 'Não dá para saber qual das anteriores retirar; nada foi retirado. Aponte a errada com contains (uma frase que só ela tem) e which "all".'
+      : open.length
+        ? "Nenhuma proposta aberta desta conversa corresponde ao pedido; nada foi retirado. Veja a lista das que estão abertas."
+        : "Não há proposta aberta desse tipo nesta conversa: pode já ter sido confirmada, cancelada ou vencida. Nada foi retirado.";
+    return { result: { status: "nada_a_retirar", message, abertas_naquele_momento: left }, withdrawn };
+  }
+  return {
+    result: {
+      status: "retirada",
+      message: "Proposta retirada antes de ser confirmada: nada foi executado e o cartão não vale mais.",
+      retiradas: withdrawn.map(inWords),
+      abertas_naquele_momento: left,
+    },
+    withdrawn,
+  };
 }

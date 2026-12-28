@@ -254,6 +254,8 @@ describe("resultado devolvido ao modelo", () => {
     await setKnowledge(s, "Atendemos de segunda a sexta.");
     const extra = name === "sendGroupMessage" ? { groupChatId: s.groupChatId } : {};
     const short = await propose(s, name, { ...build(100), ...extra });
+    // Só a proposta medida fica aberta: um acréscimo aberto acrescenta um aviso ao resultado do seguinte.
+    await t.run((ctx) => ctx.db.patch(short.result.pendingActionId as Id<"pendingActions">, { status: "canceled" }));
     const long = await propose(s, name, { ...build(big), ...extra });
 
     expect(long.preview).toContain("FIM-DO-TEXTO");

@@ -4,6 +4,7 @@
  * `copilotPendingActions.ts` para os executores importarem sem ciclo.
  */
 export const PENDING_EXPIRED_MESSAGE = "Essa confirmação venceu; peça de novo ao Copiloto";
+export const PENDING_CANCELED_MESSAGE = "Essa proposta foi cancelada; nada foi alterado";
 export const NO_LONGER_ALLOWED_MESSAGE = "Você não tem mais permissão para executar esta ação";
 export const GENERIC_FAILURE_MESSAGE = "Não foi possível executar a ação. Tente de novo ou peça outra vez ao Copiloto.";
 

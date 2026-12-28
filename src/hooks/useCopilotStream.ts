@@ -35,6 +35,7 @@ const TOOL_LABELS: Record<string, string> = defineCopy(() => ({
   setHandoffRules: t`propondo regras de repasse`,
   setFollowUpSettings: t`propondo ajuste de follow-up`,
   setAiFeatures: t`propondo ajuste de áudio e imagens`,
+  withdrawProposal: t`retirando proposta`,
 }));
 
 export function toolLabel(name: string): string {

@@ -6,10 +6,12 @@
  *
  * Regras (plano de onboarding IA, seção C):
  *  - Fase 1 NUNCA escreve: grava `pendingActions` com `preview` Antes/Depois e
- *    `args` com ids resolvidos NO SERVIDOR + `beforeHash` do estado atual.
+ *    `args` com ids resolvidos NO SERVIDOR + `beforeHash` do estado atual. O
+ *    acréscimo ao conhecimento guarda só o trecho (`knowledgeAppend`), sem hash.
  *  - A execução (`executeConfigPendingAction`) passa pelos cores de
  *    `attendantConfigOps.ts` com `via` ("copilot" | "telegram") e re-checa
- *    permissão, e-mail, org, gate do autopilot e `beforeHash`.
+ *    permissão, e-mail, org, gate do autopilot e `beforeHash`. No acréscimo, no
+ *    lugar do hash: limite de tamanho e trecho repetido (`applyKnowledgeAppend`).
  *  - O modelo nunca vê ids: atendente por NOME, canal por APELIDO.
  *  - NUNCA: ligar a IA, aceites (LGPD, bridge, autopilot antecipado), provider/
  *    modelo/teto, provisionar canal. Vira `requer_acao_humana` (instrução + url).
@@ -36,6 +38,7 @@ import { buildStatusDetail } from "../onboarding";
 import { cutUtf16 } from "./messageSearch";
 import {
   buildConfigPreview,
+  containsSnippet,
   formatSchedule,
   hashBefore,
   summarizeConfigPreview,
@@ -62,6 +65,7 @@ export const isConfigPendingTool = (tool: string) => isConfigCopilotWriteTool(to
 
 export const TELEGRAM_AUTO_REFUSAL = "Mudanças de configuração só com sua confirmação";
 export const CONFIG_CHANGED_MESSAGE = "A configuração mudou desde a proposta; peça de novo ao Copiloto";
+export const SNIPPET_ALREADY_THERE = "Esse trecho já está no texto; nada foi alterado";
 
 const TEXT_LIMIT = 20_000;
 /** Começo do marcador de corte da leitura; a escrita recusa texto que o contenha. */
@@ -300,6 +304,8 @@ function effectiveKeywords(configured: readonly string[] | undefined): string[] 
 
 type Plan = {
   agentMemberId?: Id<"teamMembers">;
+  /** Acréscimo ao conhecimento: só o trecho, somado na confirmação ao texto que existir. Vai sozinho no plano. */
+  knowledgeAppend?: string;
   profilePatch?: AgentProfilePatch;
   rename?: string;
   visionEnabled?: boolean;
@@ -405,6 +411,49 @@ const planIsEmpty = (plan: Plan) =>
   !plan.channelConfigIds;
 
 // ---------------------------------------------------------------------------
+// Acréscimo ao conhecimento
+// ---------------------------------------------------------------------------
+
+/** O texto com o trecho no fim, ou a recusa se passar do limite. Vale na proposta e de novo na confirmação. */
+function appendKnowledge(current: string, snippet: string): { text: string } | { error: string } {
+  const text = current.trim() ? `${current}\n\n${snippet}` : snippet;
+  if (text.length <= TEXT_LIMIT) return { text };
+  return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}), então o acréscimo não cabe. O texto pode ser encurtado na tela de configurações da IA.` };
+}
+
+/** Propostas lidas por contagem: as mais recentes do membro (a validade é de minutos). */
+const OPEN_PROPOSALS_SCAN = 50;
+
+/** Aviso ao modelo de que o membro já tem acréscimos abertos para o mesmo Atendente; "" se não tem. */
+async function openAppendsNotice(
+  ctx: MutationCtx,
+  scope: ConfigWriteScope,
+  agentMemberId: Id<"teamMembers">,
+  now: number
+): Promise<string> {
+  const pending = await ctx.db
+    .query("pendingActions")
+    .withIndex("by_organization_and_status_and_requestedBy", (q) =>
+      q.eq("organizationId", scope.organizationId).eq("status", "pending").eq("requestedBy", scope.member._id)
+    )
+    .order("desc")
+    .take(OPEN_PROPOSALS_SCAN);
+  const open = pending.filter(
+    (p) => p.expiresAt > now && p.args.agentMemberId === agentMemberId && p.args.knowledgeAppend !== undefined
+  );
+  if (open.length === 0) return "";
+  const count = open.length === 1 ? "1 outra proposta de acréscimo" : `${open.length} outras propostas de acréscimo`;
+  const here = (p: Doc<"pendingActions">) => scope.threadId !== undefined && p.threadId === scope.threadId;
+  // `previous` só serve se a única aberta desta ferramenta na conversa for um destes acréscimos.
+  const single = pending.filter((p) => here(p) && p.expiresAt > now && p.tool === "updateAttendantKnowledge").length === 1;
+  const how = single ? "which: previous" : "which: all e contains com uma frase que só a errada tem";
+  return (
+    ` Já há ${count} ao conhecimento deste Atendente aguardando confirmação: os trechos confirmados serão somados, um não substitui o outro.` +
+    (open.some(here) ? ` Se esta corrige uma anterior, retire só a errada com withdrawProposal (${how}).` : "")
+  );
+}
+
+// ---------------------------------------------------------------------------
 // Escrita — fase 1 (proposta; NUNCA escreve nada além do `pendingActions`)
 // ---------------------------------------------------------------------------
 
@@ -486,10 +535,10 @@ export async function runConfigCopilotWriteTool(
         const refused = replaceRefusal("do conhecimento", current);
         if (refused) return refused;
       } else {
-        finalText = current.trim() ? `${current}\n\n${text}` : text;
-        if (finalText.length > TEXT_LIMIT) {
-          return { error: `Com o acréscimo o conhecimento passaria de ${TEXT_LIMIT} caracteres (hoje: ${current.length}), então o acréscimo não cabe. O texto pode ser encurtado na tela de configurações da IA.` };
-        }
+        if (containsSnippet(current, text)) return { status: "sem_mudanca", message: `${SNIPPET_ALREADY_THERE}. Se for para outro contexto (outra unidade, outro serviço), inclua o contexto no trecho.` };
+        const appended = appendKnowledge(current, text);
+        if ("error" in appended) return appended;
+        finalText = appended.text;
       }
       patch.knowledge = finalText;
       break;
@@ -676,12 +725,18 @@ export async function runConfigCopilotWriteTool(
     dateSection = review.section;
   }
   const preview = body + dateSection;
+  // O acréscimo guarda só o trecho: dois seguidos se somam em vez de o segundo ser recusado por conflito.
+  const isAppend = name === "updateAttendantKnowledge" && args.mode === "append";
+  const stored = isAppend
+    ? { agentMemberId: agent!._id, knowledgeAppend: String(args.text) }
+    : { ...pruned, beforeHash: hashBefore(beforeFinal) };
+  const notice = isAppend ? await openAppendsNotice(ctx, scope, agent!._id, now) : "";
   const pendingActionId = await createPendingAction(ctx, {
     organizationId: scope.organizationId,
     requestedBy: scope.member._id,
     threadId: scope.threadId,
     tool: name,
-    args: clean({ ...pruned, beforeHash: hashBefore(beforeFinal) }) as Record<string, unknown>,
+    args: clean(stored) as Record<string, unknown>,
     preview,
     expiresAt: now + scope.pendingActionTtlMs,
     createdAt: now,
@@ -691,7 +746,7 @@ export async function runConfigCopilotWriteTool(
     pendingActionId,
     // Só o texto longo sai do resultado: nas demais (palavras de repasse), o que entra e sai é calculado aqui e o modelo não teria.
     preview: (name === "updateAttendantPersona" || name === "updateAttendantKnowledge" ? summarizeConfigPreview(body) : body) + dateSection,
-    message: "O usuário confere e confirma no cartão para aplicar.",
+    message: `O usuário confere e confirma no cartão para aplicar.${notice}`,
     ...(warnings.length ? { warnings } : {}),
   };
 }
@@ -703,6 +758,24 @@ export async function runConfigCopilotWriteTool(
 export type ConfigPendingOutcome = { ok: true; message: string } | { ok: false; message: string };
 
 const fail = (message: string): ConfigPendingOutcome => ({ ok: false, message });
+
+/**
+ * Acréscimo: soma o trecho ao texto de AGORA. Sem `beforeHash` (o texto pode ter
+ * mudado desde a proposta), quem protege é o limite reconferido e a recusa de
+ * repetir um trecho que já está lá (toque duplo, duas propostas iguais).
+ */
+async function applyKnowledgeAppend(
+  ctx: MutationCtx,
+  opts: { agent: Doc<"teamMembers">; member: Doc<"teamMembers">; snippet: string; via: "copilot" | "telegram" }
+): Promise<ConfigPendingOutcome> {
+  const { agent, member, snippet, via } = opts;
+  const current = (await readAgentTexts(ctx, agent)).knowledge ?? "";
+  if (containsSnippet(current, snippet)) return { ok: true, message: SNIPPET_ALREADY_THERE };
+  const appended = appendKnowledge(current, snippet);
+  if ("error" in appended) return fail(appended.error);
+  await updateAgentProfileCore(ctx, { agent, member, patch: { knowledge: appended.text }, via });
+  return { ok: true, message: `Trecho acrescentado ao fim do conhecimento do atendente «${agent.name}»` };
+}
 
 export async function executeConfigPendingAction(
   ctx: MutationCtx,
@@ -744,6 +817,11 @@ export async function executeConfigPendingAction(
     }
   }
 
+  if (plan.knowledgeAppend !== undefined) {
+    if (!agent) return fail("O atendente não existe mais");
+    return await applyKnowledgeAppend(ctx, { agent, member, snippet: plan.knowledgeAppend, via });
+  }
+
   if (plan.profilePatch?.mode === "autopilot" && agent!.agentProfile!.mode !== "autopilot") {
     const gate = await autopilotGate(ctx, agent!);
     if (!gate.ok) {
@@ -758,7 +836,7 @@ export async function executeConfigPendingAction(
 
   const current = await currentSnapshot(ctx, org, agent, plan);
   if (hashBefore(current) !== beforeHash) return fail(CONFIG_CHANGED_MESSAGE);
-  // Cartão anterior à recusa. Acima do limite só existe troca total: o acréscimo nunca coube.
+  // Cartão anterior à recusa. O acréscimo já saiu acima, com a conferência dele.
   const refused =
     (plan.profilePatch?.systemPrompt !== undefined && replaceRefusal("da persona", String(current.systemPrompt))) ||
     (plan.profilePatch?.knowledge !== undefined && replaceRefusal("do conhecimento", String(current.knowledge)));

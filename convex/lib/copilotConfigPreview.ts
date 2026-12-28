@@ -3,7 +3,8 @@
  * Atendente IA no Copiloto (fv2-16). Módulo PURO (sem `_generated`, sem I/O):
  * o executor em `copilotConfigTools.ts` monta os snapshots `before`/`after` e
  * grava o resultado em `pendingActions.preview`; o hash do `before` vai em
- * `args.beforeHash` e é recalculado na confirmação.
+ * `args.beforeHash` e é recalculado na confirmação (menos no acréscimo, que
+ * confere só se o trecho já está no texto: `containsSnippet`).
  */
 import { oneLine } from "./pendingPreview";
 
@@ -185,6 +186,17 @@ function appendedText(before: string, after: string): string | null {
   const rest = after.slice(before.length);
   if (!rest.trim() || !(before.endsWith("\n") || /^\r?\n/.test(rest))) return null;
   return rest.replace(/^(?:[^\S\n]*\n)+/, "").trimEnd();
+}
+
+/**
+ * O trecho já está no texto? Só quando as linhas dele aparecem INTEIRAS, seguidas
+ * e na mesma ordem. Ignora espaços nas pontas de cada linha, o tipo de quebra e
+ * linhas em branco nas pontas do trecho; caixa, acento e pontuação contam. Parte
+ * de uma linha não basta: "Fechamos no dia 1" não está em "Fechamos no dia 12".
+ */
+export function containsSnippet(text: string, snippet: string): boolean {
+  const lines = (s: string) => s.split(LINE_BREAK).map((l) => l.trim()).join("\n");
+  return `\n${lines(text)}\n`.includes(`\n${lines(snippet).trim()}\n`);
 }
 
 /**
