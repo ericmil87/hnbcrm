@@ -111,11 +111,12 @@ describe("opsReportsMigration", () => {
     expect(result.isDone).toBe(true);
     expect(result.totals).toEqual({
       scanned: 8, can_enable: 3, blocked_by_plan: 1, already_on: 1, skipped_inactive: 1, skipped_no_team: 2,
-      uses_central: 2, with_segment: 1, without_segment: 5, labels_default: 6, layout_none: 6, needs_hotel_template: 2,
+      uses_central: 2, with_segment: 1, without_segment: 5, labels_default: 6, layout_none: 6, needs_hotel_template: 2, needs_hotel_labels: 2,
       uses_central_without_segment: 2,
     });
     expect(result.ids.blocked_by_plan).toEqual([w.noModule.organizationId]);
     expect(result.ids.needs_hotel_template).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
+    expect(result.ids.needs_hotel_labels).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
     expect(result.ids.skipped_no_team).toEqual([w.removed.organizationId, w.empty.organizationId]);
     // Só ids e contagens na saída.
     expect(JSON.stringify(result)).not.toMatch(/Conta |Pessoa|example\.test|pousada/);
@@ -190,6 +191,7 @@ describe("opsReportsMigration", () => {
     expect(hotel.reportsEnabledByMigrationAt).toBeUndefined();
     expect(hotel.reportsCohortNoteFrom).toEqual(expect.any(Number));
     expect(hotel.onboardingMeta).toBeUndefined();
+    expect(hotel.settings.labels).toMatchObject({ deal: { one: "reserva", many: "reservas" }, member: { one: "atendente" } });
 
     const state = await snapshot(t);
     expect(state.layouts.map((l) => l.organizationId)).toEqual([w.hotel.organizationId, w.stopped.organizationId]);
@@ -201,7 +203,7 @@ describe("opsReportsMigration", () => {
     expect(state.layouts[0].items.map((i) => i.widgetId)).toEqual(
       LAYOUT_TEMPLATES.hotelaria.gestor.relatorios.overview.map((i) => i.widgetId),
     );
-    expect(state.audits).toHaveLength(5); // 3 módulos ligados + 2 padrões de página
+    expect(state.audits).toHaveLength(7); // 3 módulos ligados + 2 padrões de página + 2 vocabulários
     for (const audit of state.audits) {
       expect(audit.actorType).toBe("system");
       expect(audit.actorId).toBeUndefined();
@@ -306,9 +308,33 @@ describe("opsReportsMigration", () => {
       }),
     );
     const result = await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
-    expect(result.totals).toEqual({ scanned: 4, resolved_on_read: 3, hotel_template: 1 });
+    expect(result.totals).toEqual({ scanned: 4, resolved_on_read: 2, hotel_template: 1, hotel_labels: 2 });
     expect((await orgDoc(t, saved.organizationId)).reportsDefaultsAppliedAt).toEqual(expect.any(Number));
     expect(result.ids.hotel_template).toEqual([other.organizationId]);
+    expect(result.ids.hotel_labels).toEqual([saved.organizationId, other.organizationId]);
+  });
+
+  test("vocabulário de hotelaria: dry run lista só ids; a palavra que a conta já escolheu fica; outro ramo não recebe", async () => {
+    const t = convexTest(schema, modules);
+    const blank = await addOrg(t, "pousada-exemplo", { central: true });
+    const chosen = await addOrg(t, "pousada-com-palavra", { central: true });
+    const other = await addOrg(t, "clinica-exemplo", { central: true, industry: "saude" });
+    const own = { one: "estadia", many: "estadias", gender: "f" as const };
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(chosen.organizationId))!;
+      await ctx.db.patch(org._id, { settings: { ...org.settings, labels: { deal: own } } });
+    });
+    const dry = await t.mutation(ops.internalApplyReportsDefaults, {});
+    expect(dry.ids.hotel_labels).toEqual([blank.organizationId, chosen.organizationId]);
+    expect(JSON.stringify(dry)).not.toMatch(/pousada|estadia|Conta /);
+    expect((await orgDoc(t, blank.organizationId)).settings.labels).toBeUndefined();
+
+    await t.mutation(ops.internalApplyReportsDefaults, { dryRun: false });
+    expect((await orgDoc(t, blank.organizationId)).settings.labels?.deal?.many).toBe("reservas");
+    expect((await orgDoc(t, chosen.organizationId)).settings.labels).toMatchObject({ deal: own, member: { one: "atendente" } });
+    expect((await orgDoc(t, other.organizationId)).settings.labels).toBeUndefined();
+    const audits = (await snapshot(t)).audits.filter((a) => a.entityType === "organization" && a.organizationId === blank.organizationId);
+    expect(audits).toMatchObject([{ actorType: "system", metadata: { op: "opsReportsMigration" } }]);
   });
 
   test("a conta que usava a Central recebe o modelo de hotelaria na tela", async () => {
