@@ -1,5 +1,6 @@
+import { AGENDA_ONLY_PERMISSIONS, hasPermission, type PermissionCategory } from "../../convex/lib/permissions";
 import { describe, expect, it } from "vitest";
-import { NAV_GROUPS, NAV_ITEMS, badgeA11yText, formatBadgeCount, groupNavItems, shellPageTitle, moreSheetSections, splitMobile, visibleNavItems } from "./nav";
+import { NAV_GROUPS, NAV_ITEMS, badgeA11yText, formatBadgeCount, groupNavItems, shellPageTitle, moreSheetSections, splitMobile, homeWithoutDashboard, visibleNavItems } from "./nav";
 import { TAB_ROUTES, activeTabForPath } from "./routes";
 import { VOCAB, vocabLabels } from "./vocab";
 
@@ -43,7 +44,16 @@ describe("NAV_ITEMS", () => {
 describe("visibleNavItems", () => {
   it("filtra por permissão", () => {
     const items = visibleNavItems((c) => c === "contacts", { central: true });
-    expect(items.map((i) => i.id)).toEqual(["dashboard", "contacts"]);
+    expect(items.map((i) => i.id)).toEqual(["contacts"]);
+  });
+
+  it("Painel: basta Relatórios ou Leads; perfil Só agenda não vê e entra direto na Agenda", () => {
+    for (const c of ["reports", "leads"]) expect(visibleNavItems((x) => x === c, {}).map((i) => i.id)).toContain("dashboard");
+    const only = (c: PermissionCategory, l: string) => hasPermission(AGENDA_ONLY_PERMISSIONS, c, l);
+    expect(visibleNavItems(only, { central: true, catalog: true }).map((i) => i.id)).toEqual(["contacts", "calendar"]);
+    expect(homeWithoutDashboard(only, {})).toBe("calendar");
+    expect(homeWithoutDashboard((c) => c === "contacts", {})).toBe("contacts");
+    expect(homeWithoutDashboard(() => false, {})).toBeNull();
   });
 
   it("Relatórios exige o módulo central", () => {
@@ -85,7 +95,7 @@ describe("splitMobile", () => {
 
 describe("groupNavItems", () => {
   it("agrupa e omite grupos vazios", () => {
-    const groups = groupNavItems(visibleNavItems((c) => c === "contacts", {}));
+    const groups = groupNavItems(visibleNavItems((c) => c === "contacts" || c === "reports", {}));
     expect(groups.map((g) => g.id)).toEqual(["topo", "atendimento"]);
   });
 });

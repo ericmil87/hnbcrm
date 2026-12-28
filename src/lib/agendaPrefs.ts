@@ -26,6 +26,8 @@ export interface AgendaPrefs {
   density?: Density;
   /** Filtro da Semana: id do recurso, ou ausente = todos. */
   resource?: string;
+  /** Celular: a grade do dia mostra todas as colunas lado a lado (2 ou 3). */
+  allColumns?: boolean;
 }
 
 export const PREFS_KEY = "hnbcrm:agenda:prefs:v1";
@@ -48,6 +50,7 @@ export function readPrefs(organizationId: string, storage: Pick<Storage, "getIte
       color: pick(COLOR_SCHEMES, o.color),
       density: pick(DENSITIES, o.density),
       resource: typeof o.resource === "string" && o.resource.length > 0 && o.resource.length < 64 ? o.resource : undefined,
+      ...(o.allColumns === true ? { allColumns: true } : {}),
     };
   } catch {
     return {};
@@ -80,3 +83,8 @@ function safeStorage(): Storage | null {
     return null;
   }
 }
+
+/** Todas as colunas no celular: só quando são 2 ou 3 (com mais, o nome não cabe). */
+export const canShowAllColumns = (count: number): boolean => count === 2 || count === 3;
+/** Chip "Todas" da grade do celular (não é chave de coluna). */
+export const ALL_COLUMNS = "__all";

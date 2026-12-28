@@ -24,6 +24,19 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Cliente da casa.** Quem já foi atendido não paga sinal: conta um atendimento concluído ou a marca **Cliente da casa** na ficha do contato. Se você ligar **Aceitar a palavra do cliente**, a IA pergunta se a pessoa já veio e marca sozinha quem disser que sim.
 - **Lembrete opcional ao cliente** antes do fim do prazo, para quem já ligou o aviso automático ao cliente.
 
+### Agenda: uso no dia a dia
+
+- **Marcação rápida.** Com a opção ligada em **Configurações › Agenda › Geral**, tocar num horário vazio da grade abre uma folha curta: nome, de 1 a 4 pessoas, sinal pago e observação. Basta o nome. Serve também para quem chegou na porta: horário que já passou ou fora do expediente mostra o aviso e marca com mais um toque. Sala cheia continua sem forçar. Vem **desligada**.
+- **Quem ficou sem contato.** Se o nome completo for de um contato só, o horário já nasce ligado a ele. Os outros aparecem em **Pendências**, com a sugestão para ligar em um toque. Assim a IA não marca a mesma pessoa duas vezes.
+- **Sinal pago.** Registre o valor recebido ao marcar ou depois, no painel do horário. Ele aparece no bloco da grade e segue junto se o horário for remarcado.
+- **Três salas no celular.** A grade do dia ganhou **Todas**, que mostra as duas ou três salas lado a lado.
+- **Quem acessa e quem é avisado.** O novo cartão **Acesso da equipe** mostra o que cada pessoa pode fazer na Agenda e deixa escolher quem recebe os pedidos para aprovar. Sem escolha, continuam todos.
+- **Perfil "Só agenda".** Ao convidar alguém, um botão dá acesso à Agenda e à consulta de contatos, sem conversas, leads, tarefas nem relatórios. Essa pessoa entra direto na Agenda e não vê o Painel. Para quem já usa o app nada muda.
+
+### Agenda: trazer os horários da agenda antiga
+
+- **Importação assistida.** Quem troca de agenda pode pedir à equipe do HNBCRM para trazer os horários já marcados, com nome, sinal pago, observação e períodos fechados. A importação é simulada antes, não avisa ninguém e nunca passa da capacidade: o que não couber vem numa lista para conferir.
+
 ### Webhooks e atribuição de leads
 
 - **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
