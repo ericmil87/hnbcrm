@@ -8,7 +8,9 @@
  *
  * Uso: um `newReadBudget()` por execução, passado a todos os carregadores. `subBudget` dá a uma leitura (ou a um grupo
  * delas) uma parte fixa do alvo; o gasto sobe para o orçamento da execução. `takeWithinBudget` lê um documento por vez
- * (`for await`) e para no teto de quantidade ou de bytes; `getWithinBudget` lê por id, em blocos.
+ * (`for await`) e para no teto de quantidade ou de bytes; `getWithinBudget` lê por id, em blocos. `fixedShare` é a parte
+ * que NÃO olha o de cima: o corte dela não depende do que mais a execução leu (a foto e a lista do mesmo número cortam
+ * no mesmo documento); quem usa garante que a soma das partes fixas cabe no alvo.
  *
  * Mutations e ops (`lib/leadAssign.ts`, `opsTeamBackfill.ts`) usam o MESMO orçamento como verba de transação:
  * `readBudget({ docs, bytes })`, `budget.add(doc)` a cada documento lido e `budget.spent` antes do próximo. Uma estimativa
@@ -37,6 +39,8 @@ export type ReadBudget = {
   /** Faixas de índice e leituras por id (o Convex aceita 4.096 por execução). */
   ranges: number;
   parent: ReadBudget | null;
+  /** `false` na parte fixa (`fixedShare`): soma no de cima, mas só o teto dela a faz parar. */
+  bound: boolean;
   /** Teto de documentos; só na verba de transação (`readBudget`). */
   maxDocs: number;
   /** Soma uma leitura feita por quem chama (a que não achou nada conta como leitura, com 0 byte). Pode ir solto: `rows.forEach(budget.add)`. */
@@ -45,17 +49,19 @@ export type ReadBudget = {
   readonly spent: boolean;
 };
 
-function create(limit: number, maxDocs: number, parent: ReadBudget | null): ReadBudget {
+function create(limit: number, maxDocs: number, parent: ReadBudget | null, bound = true): ReadBudget {
+  const above = (): ReadBudget | null => (bound ? parent : null);
   const budget: ReadBudget = {
     limit,
     used: 0,
     docs: 0,
     ranges: 0,
     parent,
+    bound,
     maxDocs,
     add: (doc) => add(budget, doc === null || doc === undefined ? 0 : estimateBytes(doc), 1, 0),
     get spent() {
-      return budget.docs >= budget.maxDocs || budget.used >= budget.limit || (budget.parent !== null && budget.parent.spent);
+      return budget.docs >= budget.maxDocs || budget.used >= budget.limit || (above()?.spent ?? false);
     },
   };
   return budget;
@@ -83,9 +89,20 @@ export function subBudget(parent: ReadBudget, bytes: number): ReadBudget {
   return create(Math.max(0, bytes), Infinity, parent);
 }
 
+/**
+ * Parte FIXA: para ao gastar `bytes`, e só por isso; o gasto continua somando no de cima. Use quando duas consultas
+ * têm de cortar no mesmo ponto lendo conjuntos diferentes de partes.
+ */
+export function fixedShare(parent: ReadBudget, bytes: number): ReadBudget {
+  return create(Math.max(0, bytes), Infinity, parent, false);
+}
+
+const boundParent = (budget: ReadBudget): ReadBudget | null => (budget.bound ? budget.parent : null);
+
 export function remainingBytes(budget: ReadBudget): number {
   const own = budget.limit - budget.used;
-  return Math.max(0, budget.parent ? Math.min(own, remainingBytes(budget.parent)) : own);
+  const above = boundParent(budget);
+  return Math.max(0, above ? Math.min(own, remainingBytes(above)) : own);
 }
 
 function add(budget: ReadBudget, bytes: number, docs: number, ranges: number): void {
@@ -95,7 +112,10 @@ function add(budget: ReadBudget, bytes: number, docs: number, ranges: number): v
     b.ranges += ranges;
   }
 }
-const over = (budget: ReadBudget): boolean => budget.used > budget.limit || (budget.parent !== null && over(budget.parent));
+const over = (budget: ReadBudget): boolean => {
+  const above = boundParent(budget);
+  return budget.used > budget.limit || (above !== null && over(above));
+};
 
 function utf8Length(text: string): number {
   let bytes = text.length;

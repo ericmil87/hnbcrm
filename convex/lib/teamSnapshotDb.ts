@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { batchGet } from "./batchGet";
-import { chargeDocs, getWithinBudget, mib, newReadBudget, remainingBytes, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
+import { chargeDocs, fixedShare, getWithinBudget, mib, newReadBudget, remainingBytes, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
 import { isOffBusiness } from "./contactRelation";
 import { OFF_BUSINESS_RELATIONS } from "./contactRelationFilter";
 import type { MemberScope } from "./memberScope";
@@ -45,6 +45,15 @@ const CHANNELS_CAP = 200;
  * Alvo de bytes de uma execução da foto (equipe, ficha e listas): 9 MiB, e não os 8 de `READ_TARGET_BYTES`, porque com
  * TODOS os tetos de quantidade batidos e documentos do tamanho suposto a foto já somava ~7,8 MiB, ou ~8,8 quando confere
  * contatos por id. Cada leitura tem a parte que o teto de quantidade dela pede no tamanho suposto (`sharedBytes`).
+ *
+ * As partes são FIXAS (`fixedShare`): cada leitura para só pela parte DELA, nunca pelo que as outras gastaram. É o que
+ * mantém o número da foto igual ao tamanho da lista com corte: a lista lê menos partes (sem tarefas, ou sem esperas) e,
+ * se o corte dependesse do total da execução, cortaria em outro ponto. Por isso a SOMA das partes tem de caber no alvo
+ * (`TEAM_PARTS_BYTES` e `MEMBER_PARTS_BYTES`, conferidos em `contaGrande.test.ts`):
+ *  - equipe: leads 4,98 + conversas esperando 1,00 + leads delas 0,40 + tarefas 0,50 + contatos pelo tipo 0,30 + contatos
+ *    por id 1,00 + membros 0,20 + números 0,40 + etapas e funis 0,05 = 8,83 MiB;
+ *  - ficha: atribuídos 1,99 + dos números 2,03 + conversas 1,00 + leads delas 1,00 + contatos por id 1,00 e pelo tipo
+ *    0,30 + tarefas 0,50 + membros e números 0,60 + etapas e funis 0,05 = 8,47 MiB; a mediana usa o que sobrar.
  */
 export const SNAPSHOT_TARGET_BYTES = mib(9);
 export const newSnapshotBudget = () => newReadBudget(SNAPSHOT_TARGET_BYTES);
@@ -54,11 +63,22 @@ export const MEMBER_LEADS_BYTES = sharedBytes(MEMBER_LEADS_CAP, LEAD_KIB);
 /** Um documento a mais por número além do primeiro: folga para 20 números. */
 export const MEMBER_NUMBER_LEADS_BYTES = sharedBytes(MEMBER_NUMBER_LEADS_CAP + 20, LEAD_KIB);
 /** Conversas esperando: recentes e antigas, cada leitura com o seu documento a mais. */
-const WAITING_BYTES = sharedBytes(WAITING_CAP + 1, 2);
-const waitingLeadsBytes = (leadReads: number) => sharedBytes(leadReads, LEAD_KIB);
-const TASKS_BYTES = sharedBytes(TEAM_TASKS_READ, 1);
-/** Contatos, pelo índice de tipo ou por id (até 1.000 nos Relatórios e na conferência por id). */
-const CONTACTS_BYTES = sharedBytes(CONTACTS_BY_ID_CAP, 1);
+export const WAITING_BYTES = sharedBytes(WAITING_CAP + 1, 2);
+export const waitingLeadsBytes = (leadReads: number) => sharedBytes(leadReads - 1, LEAD_KIB);
+export const TASKS_BYTES = sharedBytes(TEAM_TASKS_READ - 1, 1);
+/** Contatos por id (conferência dos contatos dos leads) e pelo índice de tipo (até `cap`; 1.000 nos Relatórios). */
+export const CONTACTS_BYTES = sharedBytes(CONTACTS_BY_ID_CAP - 1, 1);
+export const contactsByTypeBytes = (cap: number) => sharedBytes(cap, 1);
+/** Membros (1 KiB supostos) e números (2 KiB), cada leitura com a sua parte. */
+export const MEMBERS_BYTES = sharedBytes(MEMBERS_CAP, 1);
+export const CHANNELS_BYTES = sharedBytes(CHANNELS_CAP, 2);
+/** Etapas e funis dos leads lidos: poucos e pequenos, entram na soma sem corte. */
+const FUNNELS_BYTES = mib(0.05);
+/** O que a foto da equipe e a ficha leem com tudo batido: têm de caber no alvo, porque nenhuma parte olha o total. */
+export const TEAM_PARTS_BYTES =
+  TEAM_LEADS_BYTES + WAITING_BYTES + waitingLeadsBytes(TEAM_WAITING_LEADS_READ) + TASKS_BYTES + contactsByTypeBytes(OFF_BUSINESS_CAP) + CONTACTS_BYTES + MEMBERS_BYTES + CHANNELS_BYTES + FUNNELS_BYTES;
+export const MEMBER_PARTS_BYTES =
+  MEMBER_LEADS_BYTES + MEMBER_NUMBER_LEADS_BYTES + WAITING_BYTES + waitingLeadsBytes(WAITING_CAP) + TASKS_BYTES + contactsByTypeBytes(OFF_BUSINESS_CAP) + CONTACTS_BYTES + MEMBERS_BYTES + CHANNELS_BYTES + FUNNELS_BYTES;
 
 export type SnapshotTruncated = {
   /** Leads abertos acima do teto: a contagem é parcial. */
@@ -90,12 +110,12 @@ export function cut<T>(rows: T[], cap: number): { rows: T[]; truncated: boolean 
 export async function loadPeople(ctx: ReadCtx, organizationId: OrgId, budget: ReadBudget = newSnapshotBudget()) {
   const [m, c] = await Promise.all([
     takeWithinBudget(
-      budget,
+      fixedShare(budget, MEMBERS_BYTES),
       ctx.db.query("teamMembers").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)),
       MEMBERS_CAP,
     ),
     takeWithinBudget(
-      budget,
+      fixedShare(budget, CHANNELS_BYTES),
       ctx.db.query("channelConfigs").withIndex("by_organization", (q) => q.eq("organizationId", organizationId)),
       CHANNELS_CAP,
     ),
@@ -120,7 +140,7 @@ async function loadFunnels(ctx: ReadCtx, organizationId: OrgId, leads: readonly 
 
 /** `truncated` = o orçamento de bytes acabou antes do último contato: algum lead "não é cliente" pode estar contado. */
 async function offBusinessAmong(ctx: ReadCtx, contactIds: ReadonlySet<string>, budget: ReadBudget): Promise<{ ids: Set<string>; truncated: boolean }> {
-  const read = await getWithinBudget(subBudget(budget, CONTACTS_BYTES), ctx.db, [...contactIds]);
+  const read = await getWithinBudget(fixedShare(budget, CONTACTS_BYTES), ctx.db, [...contactIds]);
   const contacts: Map<string, Doc<"contacts">> = read.docs;
   return { ids: new Set([...contacts].filter(([, c]) => isOffBusiness(c.relation)).map(([id]) => id)), truncated: read.truncated };
 }
@@ -153,7 +173,7 @@ export async function loadOffBusinessIds(
   budget: ReadBudget = newSnapshotBudget(),
 ): Promise<{ ids: Set<string>; truncated: boolean }> {
   const ids = new Set<string>();
-  const share = subBudget(budget, CONTACTS_BYTES);
+  const share = fixedShare(budget, contactsByTypeBytes(cap));
   for (const relation of OFF_BUSINESS_RELATIONS) {
     const left = cap - ids.size;
     const page = await takeWithinBudget(
@@ -191,7 +211,7 @@ async function loadWaiting(
   budget: ReadBudget,
 ) {
   const start = waitingWindowStart(args.now);
-  const share = subBudget(budget, WAITING_BYTES);
+  const share = fixedShare(budget, WAITING_BYTES);
   const recent = await takeWithinBudget(
     share,
     ctx.db
@@ -218,7 +238,7 @@ async function loadWaiting(
   const recentMissing = new Set(missingOf(recent.rows));
   const missing = [...new Set([...recentMissing, ...missingOf(old.rows)])];
   // Por quantidade ou por bytes, o que importa é até onde a leitura chegou na ordem (recentes, depois antigas).
-  const read = await getWithinBudget(subBudget(budget, waitingLeadsBytes(args.leadReads)), ctx.db, missing.slice(0, args.leadReads));
+  const read = await getWithinBudget(fixedShare(budget, waitingLeadsBytes(args.leadReads)), ctx.db, missing.slice(0, args.leadReads));
   const fetched: Map<string, Doc<"leads">> = read.docs;
   for (const [id, lead] of fetched) if (lead.organizationId === args.organizationId) waitingLeads.set(id, lead);
   return {
@@ -235,7 +255,7 @@ async function loadOverdueTasks(
   args: { organizationId: OrgId; now: number; owners: readonly (Id<"teamMembers"> | "none")[]; budget: number },
   bytes: ReadBudget,
 ) {
-  const share = subBudget(bytes, TASKS_BYTES);
+  const share = fixedShare(bytes, TASKS_BYTES);
   // 4 responsáveis × 2 status × (teto + 1) cabe no orçamento: ninguém dos primeiros lotes lê menos que o teto.
   const BATCH = 4;
   const statuses = ["pending", "in_progress"] as const;
@@ -300,7 +320,7 @@ export async function loadTeamInput(
   const { organizationId, now } = args;
   const [people, leads] = await Promise.all([
     loadPeople(ctx, organizationId, budget),
-    loadOpenLeads(ctx, organizationId, TEAM_LEADS_CAP, subBudget(budget, TEAM_LEADS_BYTES)),
+    loadOpenLeads(ctx, organizationId, TEAM_LEADS_CAP, fixedShare(budget, TEAM_LEADS_BYTES)),
   ]);
 
   const [funnels, offBusiness, waiting, tasks] = await Promise.all([
@@ -354,7 +374,7 @@ export async function loadMemberInput(
 
   // Só abertos, já no índice: fechado e arquivado não gastam o teto.
   const assigned = await takeWithinBudget(
-    subBudget(budget, MEMBER_LEADS_BYTES),
+    fixedShare(budget, MEMBER_LEADS_BYTES),
     ctx.db
       .query("leads")
       .withIndex("by_organization_and_assigned_and_archived_and_closed", (q) =>
@@ -366,7 +386,7 @@ export async function loadMemberInput(
   const byId = new Map(assigned.rows.map((l) => [l._id, l]));
   let leadsTruncated = assigned.truncated;
   let left = MEMBER_NUMBER_LEADS_CAP;
-  const numberShare = subBudget(budget, MEMBER_NUMBER_LEADS_BYTES);
+  const numberShare = fixedShare(budget, MEMBER_NUMBER_LEADS_BYTES);
   for (const [channelConfigId] of numbers) {
     const page = await takeWithinBudget(
       numberShare,

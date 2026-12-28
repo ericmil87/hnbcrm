@@ -4,6 +4,7 @@ import {
   READ_TARGET_BYTES,
   chargeDocs,
   estimateBytes,
+  fixedShare,
   getWithinBudget,
   mib,
   newReadBudget,
@@ -173,4 +174,18 @@ test("sharedBytes: o teto de quantidade no tamanho suposto lê tudo; documento m
   expect(fat.truncated).toBe(true);
   expect(fat.rows.length).toBeGreaterThan(55);
   expect(fat.rows.length).toBeLessThan(70);
+});
+
+test("fixedShare: para só pela parte dela, mesmo com o de cima estourado, e continua somando nele", async () => {
+  const rows = Array.from({ length: 100 }, (_, i) => doc(8, i));
+  const budget = newReadBudget(mib(0.1));
+  await takeWithinBudget(budget, stream(rows), 1000);
+  expect(remainingBytes(budget)).toBe(0);
+  const before = budget.docs;
+  const fixed = fixedShare(budget, mib(0.1));
+  expect([fixed.spent, remainingBytes(fixed)]).toEqual([false, mib(0.1)]);
+  const read = await takeWithinBudget(fixed, stream(rows), 1000);
+  expect([read.rows.length, read.truncated, budget.docs - before]).toEqual([12, true, 13]);
+  // A parte comum (`subBudget`) do mesmo orçamento não lê nada além do documento que prova o corte.
+  expect((await takeWithinBudget(subBudget(budget, mib(0.1)), stream(rows), 1000)).rows).toEqual([]);
 });
