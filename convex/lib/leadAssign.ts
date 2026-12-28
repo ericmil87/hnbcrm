@@ -427,3 +427,55 @@ export async function recordInitialAssignment(
   });
   await ctx.db.patch(leadId, { assignedAt: now, pendingAssignmentId: rowId });
 }
+
+// ── Backfill do registro (`opsTeamBackfill.internalBackfillAssignments`) ─────
+
+/** Uma atribuição do passado, já reconstruída do histórico. */
+export type BackfillAssignment = Pick<
+  Doc<"leadAssignments">,
+  "memberId" | "assignedAt" | "assignedBy" | "handoffId" | "requestedAt" | "creditFallback" | "endedAt" | "endReason"
+>;
+
+/** Mesma atribuição vista por duas fontes (a porta e a auditoria carimbam a mesma transação). */
+const SAME_ACT_MS = 1000;
+
+/**
+ * Grava as linhas do passado de UM lead: `via: "backfill"`, `approx: true`, sem primeira resposta. Não toca em linha
+ * que já existe e não insere o que outra linha já cobre (mesma pessoa no mesmo instante, ou linha ao vivo dela
+ * aberta naquela hora). `currentAssignedAt` = data da atribuição atual, quando o histórico termina na pessoa que é
+ * a responsável hoje: entra em `leads.assignedAt` só se o campo estiver ausente. Nunca grava `pendingAssignmentId`.
+ * `dryRun` só conta. O chamador confere a env e o corte.
+ */
+export async function backfillLeadAssignments(
+  ctx: MutationCtx,
+  args: { lead: Doc<"leads">; rows: readonly BackfillAssignment[]; currentAssignedAt?: number; dryRun: boolean }
+): Promise<{ inserted: number; skippedExisting: number; stamped: boolean }> {
+  const { lead, rows, currentAssignedAt, dryRun } = args;
+  let inserted = 0;
+  let skippedExisting = 0;
+  const existing = rows.length > 0 ? await assignmentRows(ctx, lead._id) : [];
+  for (const row of rows) {
+    const covered = existing.some(
+      (e) =>
+        e.memberId === row.memberId &&
+        (Math.abs(e.assignedAt - row.assignedAt) <= SAME_ACT_MS ||
+          (e.via !== "backfill" && e.assignedAt < row.assignedAt && (e.endedAt === undefined || e.endedAt > row.assignedAt)))
+    );
+    if (covered) {
+      skippedExisting += 1;
+      continue;
+    }
+    inserted += 1;
+    if (dryRun) continue;
+    await ctx.db.insert("leadAssignments", {
+      organizationId: lead.organizationId,
+      leadId: lead._id,
+      via: "backfill",
+      approx: true,
+      ...row,
+    });
+  }
+  const stamped = currentAssignedAt !== undefined && lead.assignedAt === undefined;
+  if (stamped && !dryRun) await ctx.db.patch(lead._id, { assignedAt: currentAssignedAt });
+  return { inserted, skippedExisting, stamped };
+}
