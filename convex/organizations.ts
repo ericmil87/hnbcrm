@@ -392,6 +392,8 @@ export const setOrgLabels = mutation({
   },
   returns: v.null(),
   handler: async (ctx, args) => {
+    // As palavras só aparecem nas telas novas: com `REPORTS_V2` desligada, nada é lido nem gravado.
+    if (!reportsV2Enabled(args.organizationId)) throw new ConvexError("Recurso ainda não disponível para esta conta");
     const actor = await requirePermission(ctx, args.organizationId, "settings", "manage");
     const org = await ctx.db.get(args.organizationId);
     if (!org) throw new ConvexError("Organização não encontrada");

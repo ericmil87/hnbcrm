@@ -17,6 +17,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import { isMembershipRevoked } from "./auth";
 import { isBusinessLead, isOffBusiness } from "./contactRelation";
+import { countByField, leadFieldGroup, type FieldGroupCount, type SelectField } from "./fieldSplit";
 import { currencyKey } from "./memberMetrics";
 import { STALLED_LEAD_DAYS, WAITING_REPLY_WINDOW_HOURS } from "./metricsCatalog";
 import { DAY_MS, HOUR_MS, NOW_MAX, NOW_MIN, classifyNoContact, stageAttentionDays } from "./noContactLeads";
@@ -390,6 +391,7 @@ export const SNAPSHOT_BUCKETS = [
   "waiting",
   "waiting_over_2h",
   "waiting_old",
+  "field",
 ] as const;
 export type SnapshotBucket = (typeof SNAPSHOT_BUCKETS)[number];
 
@@ -406,7 +408,7 @@ export type BucketEntry = {
 /** As entradas de um balde, da mais antiga para a mais nova. `key: "all"` = a conta inteira. */
 export function bucketEntries(
   team: ClassifiedTeam,
-  opts: { key: SnapshotKey | "all"; bucket: SnapshotBucket; stageId?: Id<"stages"> },
+  opts: { key: SnapshotKey | "all"; bucket: SnapshotBucket; stageId?: Id<"stages">; field?: SelectField; fieldGroup?: string },
 ): BucketEntry[] {
   const mine = (e: { key: SnapshotKey }) => opts.key === "all" || e.key === opts.key;
   const entries: BucketEntry[] = [];
@@ -424,10 +426,17 @@ export function bucketEntries(
       else if (opts.bucket === "no_contact") since = e.noContactSince;
       else if (opts.bucket === "no_first_reply" && !e.noFirstReply) since = null;
       else if (opts.bucket === "stage" && e.lead.stageId !== opts.stageId) since = null;
+      else if (opts.bucket === "field" && (!opts.field || leadFieldGroup(e.lead, opts.field).key !== opts.fieldGroup)) since = null;
       if (since !== null) entries.push({ id: e.lead._id, lead: e.lead, conversationId: null, since });
     }
   }
   return entries.sort(compareEntries);
+}
+
+/** Os abertos de uma chave divididos por campo: cada grupo é o tamanho do balde "field" com a chave dele. */
+export function openByField(team: ClassifiedTeam, key: SnapshotKey, fields: readonly SelectField[]): { total: number; groups: FieldGroupCount[][] } {
+  const leads = team.open.filter((e) => e.key === key).map((e) => e.lead);
+  return { total: leads.length, groups: fields.map((field) => countByField(leads, field)) };
 }
 
 /** As tarefas por trás de `overdueTasks`, da mais atrasada para a mais recente. */

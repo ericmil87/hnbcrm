@@ -38,7 +38,7 @@ import { buildSearchText } from "./lib/searchText";
 import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
 import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
-import { leadCreationStagePatch, moveLeadToStageCore, sanitizeCloseReason } from "./lib/leadStageMove";
+import { leadCreationStagePatch, moveLeadToStageCore, readLossReasonKey, sanitizeCloseReason } from "./lib/leadStageMove";
 import { lostReasonLine } from "./lib/lostReasonText";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import {
@@ -51,10 +51,12 @@ import {
   resumeCampaignHandler,
 } from "./campaigns";
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
+import { readTaskReport } from "./taskReports";
 import { readTeamReport, TEAM_DISABLED, TEAM_FORBIDDEN, TEAM_MEMBER_NOT_FOUND } from "./team";
 import { reportsV2Enabled } from "./lib/reportsAccess";
 import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
 import {
+  compactTaskReport,
   compactTeamReport,
   describeMember,
   matchMembersByName,
@@ -72,7 +74,7 @@ import {
   runGroupWriteTool,
 } from "./lib/groupCopilotTools";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assignLeadCore, recordInitialAssignment } from "./lib/leadAssign";
+import { assignLeadCore, initialAssignmentFields, recordInitialAssignment } from "./lib/leadAssign";
 import { resolvePeriodBound, toolTime, type ToolTime } from "./lib/copilotDates";
 import { safeTimezone } from "./lib/promptDateTime";
 import {
@@ -622,6 +624,18 @@ async function getTeamReportTool(
     return { error: "view=now é a foto de agora e não aceita from nem to: use view=period, ou tire as datas." };
   }
   const wanted = text("memberName");
+  if (toolArgs.view === "tasks" || toolArgs.view === "tasks_period") {
+    if (wanted) return { error: "As visões de tarefas não aceitam memberName: view=tasks já traz uma linha por pessoa." };
+    if (toolArgs.view === "tasks" && dated) return { error: "view=tasks é a foto de agora e não aceita from nem to: use view=tasks_period." };
+    try {
+      const minute = Math.floor(now / 60_000) * 60_000;
+      const report = await readTaskReport(ctx, { organizationId, actorMemberId: member._id, keyReportsFull: true, view: toolArgs.view, now: minute, fromDay, toDay });
+      return { report: compactTaskReport(report) };
+    } catch (error) {
+      if (error instanceof ConvexError) return { error: String(error.data) };
+      throw error;
+    }
+  }
   const access = teamReportAccess(member);
   let memberId: string | undefined = access === "self" ? member._id : undefined;
   if (wanted) {
@@ -1625,16 +1639,20 @@ async function runWriteTool(
       const ownChannel = leadChannelForNewLead(memberScope);
       const scopedOwner = !memberScope.all && !ownChannel.channelConfigId ? { assignedTo: member._id } : {};
       const org = await ctx.db.get(organizationId);
+      const value = typeof toolArgs.value === "number" ? toolArgs.value : 0;
+      const currency = org?.settings.currency ?? "BRL";
+      const initial = await initialAssignmentFields(ctx, { organizationId, assignedTo: scopedOwner.assignedTo, stage, now });
       const leadId = await ctx.db.insert("leads", {
         organizationId,
         title,
         contactId,
         ...ownChannel,
         ...scopedOwner,
+        ...initial,
         boardId: board._id,
         stageId: stage._id,
-        value: typeof toolArgs.value === "number" ? toolArgs.value : 0,
-        currency: org?.settings.currency ?? "BRL",
+        value,
+        currency,
         priority: (toolArgs.priority as Doc<"leads">["priority"]) ?? "medium",
         temperature: (toolArgs.temperature as Doc<"leads">["temperature"]) ?? "cold",
         tags: Array.isArray(toolArgs.tags)
@@ -1648,7 +1666,9 @@ async function runWriteTool(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId, at: now });
-      await recordInitialAssignment(ctx, { organizationId, leadId, assignedTo: scopedOwner.assignedTo, actorMemberId: member._id, via: "create", stage, now });
+      await recordInitialAssignment(ctx, {
+        organizationId, leadId, lead: { ...ownChannel, ...scopedOwner, value, currency }, initial, actorMemberId: member._id, via: "create", stage, now,
+      });
       await audit({
         entityType: "lead",
         entityId: leadId,
@@ -1736,9 +1756,11 @@ async function runWriteTool(
       }
 
       const reason = sanitizeCloseReason(toolArgs.reason);
-      if (target.isClosedLost && !reason) {
+      const loss = target.isClosedLost ? readLossReasonKey(toolArgs.lossReasonKey) : {};
+      if (loss.error) return { error: loss.error };
+      if (target.isClosedLost && !reason && !loss.key) {
         return {
-          error: `Para mover para "${target.name}" (estágio de perda) informe reason — o motivo curto da perda. Pergunte ao usuário se ele não disse.`,
+          error: `Para mover para "${target.name}" (estágio de perda) informe o motivo: reason (texto curto), lossReasonKey ou os dois. Pergunte ao usuário se ele não disse.`,
         };
       }
       const oldStage = stages.find((s) => s._id === lead.stageId);
@@ -1749,6 +1771,7 @@ async function runWriteTool(
         newStageId: target._id,
         actor: { type: "human", memberId: member._id },
         closedReason: reason || undefined,
+        lossReasonKey: loss.key,
         metadata: { via: scope.via ?? "copilot" },
         auditDescription: `Moveu o lead '${lead.title}' de '${oldStage?.name}' para '${target.name}' (via Copiloto)`,
         activityContent: `Movido de "${oldStage?.name ?? "?"}" para "${target.name}" via Copiloto`,

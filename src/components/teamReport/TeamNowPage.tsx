@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { useSearchParams } from "react-router";
+import { useNavigate, useSearchParams } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Users } from "lucide-react";
 import { api } from "../../../convex/_generated/api";
@@ -11,8 +11,8 @@ import { TabPanel, Tabs } from "@/components/ui/Tabs";
 import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { zonedToday } from "@/lib/agendaZone";
 import { convexErrorOr } from "@/lib/errors";
+import { TAB_ROUTES } from "@/lib/routes";
 import { TEAM_VIEW_PARAM } from "@/lib/teamSnapshotView";
-import { VOCAB } from "@/lib/vocab";
 import { PeriodPicker } from "./PeriodPicker";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
 import { TeamPeriodView } from "./TeamPeriodView";
@@ -41,6 +41,7 @@ export function TeamNowPage() {
 
 function TeamContent(context: TeamReportContext) {
   const [params, setParams] = useSearchParams();
+  const navigate = useNavigate();
   const view = params.get(TEAM_VIEW_PARAM) === "periodo" ? "periodo" : "agora";
   const change = (id: string) =>
     setParams(
@@ -53,10 +54,11 @@ function TeamContent(context: TeamReportContext) {
       { replace: true, preventScrollReset: true }
     );
   return (
-    <div className="space-y-4">
-      <PageHeader title={VOCAB.team.title} />
+    <div className="max-w-7xl space-y-4">
+      {/* Título próprio: "Equipe" é a tela de cadastro, de onde se chega aqui. */}
+      <PageHeader title={t`Números da equipe`} back={{ onClick: () => navigate(TAB_ROUTES.team) }} />
       <Tabs
-        ariaLabel={t`Equipe`}
+        ariaLabel={t`Números da equipe`}
         idPrefix="equipe"
         value={view}
         onValueChange={change}

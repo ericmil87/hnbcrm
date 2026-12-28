@@ -499,7 +499,7 @@ describe("medição parcial", () => {
   it("nunca medido não é zero", async () => {
     show("waiting_time", since(null));
     const text = await cardText();
-    expect(text).toContain("Ainda não havia medição neste período.");
+    expect(text).toContain("Não medido nestas datas");
     expect(text).not.toContain("0");
   });
 
@@ -660,6 +660,17 @@ describe("o ponto da comparação", () => {
     const text = await cardText();
     expect(text).toContain("ontem, o dia todo: 171");
     expect(text).not.toMatch(/subiu|caiu/);
+  });
+});
+
+describe("ver em tabela", () => {
+  it.each(["daily_movement", "daily_sales_value"] as const)("%s mostra o valor de cada dia sem precisar de ponteiro", async (id) => {
+    show(id, REAL_ESTATE);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver em tabela" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("rowheader");
+    expect(rows).toHaveLength(30);
+    expect(rows[0].textContent).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(screen.getByRole("button", { name: "Ver gráfico" })).toBeInTheDocument();
   });
 });
 

@@ -10,6 +10,10 @@
  * delas) uma parte fixa do alvo; o gasto sobe para o orçamento da execução. `takeWithinBudget` lê um documento por vez
  * (`for await`) e para no teto de quantidade ou de bytes; `getWithinBudget` lê por id, em blocos.
  *
+ * Mutations e ops (`lib/leadAssign.ts`, `opsTeamBackfill.ts`) usam o MESMO orçamento como verba de transação:
+ * `readBudget({ docs, bytes })`, `budget.add(doc)` a cada documento lido e `budget.spent` antes do próximo. Uma estimativa
+ * de tamanho só, a daqui.
+ *
  * Margem: a leitura que estoura para depois de UM documento (até 1 MiB) ou, por id, de um bloco de `GET_CHUNK`; o
  * servidor pode ainda adiantar a busca de alguns documentos de cada faixa. Por isso o alvo é metade do limite.
  */
@@ -17,6 +21,12 @@ const MIB = 1024 * 1024;
 /** Alvo por execução: metade do limite do Convex. */
 export const READ_TARGET_BYTES = 8 * MIB;
 export const mib = (n: number) => Math.round(n * MIB);
+/**
+ * A parte de uma leitura de até `cap` documentos do tamanho SUPOSTO `kib` (mais o documento a mais que prova o corte e
+ * uma folga de 2%): conta com documento do tamanho suposto lê o mesmo que lia só com o teto de quantidade; o corte por
+ * bytes só morde quando o documento é maior.
+ */
+export const sharedBytes = (cap: number, kib: number) => Math.ceil((cap + 1) * kib * 1024 * 1.02);
 const GET_CHUNK = 25;
 
 export type ReadBudget = {
@@ -27,7 +37,29 @@ export type ReadBudget = {
   /** Faixas de índice e leituras por id (o Convex aceita 4.096 por execução). */
   ranges: number;
   parent: ReadBudget | null;
+  /** Teto de documentos; só na verba de transação (`readBudget`). */
+  maxDocs: number;
+  /** Soma uma leitura feita por quem chama (a que não achou nada conta como leitura, com 0 byte). Pode ir solto: `rows.forEach(budget.add)`. */
+  add: (doc: unknown) => void;
+  /** Chegou no teto de bytes ou de documentos (o seu ou o de cima): não leia o próximo. */
+  readonly spent: boolean;
 };
+
+function create(limit: number, maxDocs: number, parent: ReadBudget | null): ReadBudget {
+  const budget: ReadBudget = {
+    limit,
+    used: 0,
+    docs: 0,
+    ranges: 0,
+    parent,
+    maxDocs,
+    add: (doc) => add(budget, doc === null || doc === undefined ? 0 : estimateBytes(doc), 1, 0),
+    get spent() {
+      return budget.docs >= budget.maxDocs || budget.used >= budget.limit || (budget.parent !== null && budget.parent.spent);
+    },
+  };
+  return budget;
+}
 
 let watcher: ((budget: ReadBudget) => void) | null = null;
 /** Só para teste: recebe cada orçamento de execução criado. `null` desliga. */
@@ -36,14 +68,19 @@ export function watchReadBudgets(fn: ((budget: ReadBudget) => void) | null): voi
 }
 
 export function newReadBudget(limit: number = READ_TARGET_BYTES): ReadBudget {
-  const budget: ReadBudget = { limit, used: 0, docs: 0, ranges: 0, parent: null };
+  const budget = create(limit, Infinity, null);
   watcher?.(budget);
   return budget;
 }
 
+/** Verba de leitura de UMA transação (mutation ou op): para em `docs` documentos ou `bytes` estimados. */
+export function readBudget(limits: { docs: number; bytes: number }): ReadBudget {
+  return create(limits.bytes, limits.docs, null);
+}
+
 /** Uma parte do orçamento: para ao gastar `bytes` ou quando o de cima acabar. */
 export function subBudget(parent: ReadBudget, bytes: number): ReadBudget {
-  return { limit: Math.max(0, bytes), used: 0, docs: 0, ranges: 0, parent };
+  return create(Math.max(0, bytes), Infinity, parent);
 }
 
 export function remainingBytes(budget: ReadBudget): number {

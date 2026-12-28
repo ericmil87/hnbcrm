@@ -10,8 +10,9 @@ import { StatNumber } from "@/components/ui/charts";
 import { useReportsPage } from "@/components/reports/reportsContext";
 import { isMonthToDate } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
+import { notMeasuredText } from "@/lib/notMeasured";
 import { periodDays } from "@/lib/reportPeriod";
-import { periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
+import { medianCountText, periodComparison, shownMedianMs, shownReplyBucket, type PeriodCounts, type PeriodSource } from "@/lib/teamPeriodView";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, periodCut, statusOf, type MemberPeriod, type MyComparison } from "../data";
@@ -84,9 +85,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
         label,
         value,
         fallback: !measured
-          ? since === null
-            ? t`ainda não medido nesta conta`
-            : t`Ainda não havia medição neste período.`
+          ? notMeasuredText(since)
           : isTime
             ? t`O tempo aparece a partir de 5 respostas.`
             : undefined,
@@ -98,7 +97,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
   };
   const counters = [
     ...tile("metrics", t`Para responder uma mensagem`, replyText, median?.replyBucket ? REPLY_BUCKET_LABELS[median.replyBucket] : null, true),
-    ...tile("metrics", capitalizeLabel(labels.deal.many), (c) => formatCount(c.won), median ? formatCount(median.won) : null),
+    ...tile("metrics", capitalizeLabel(labels.deal.many), (c) => formatCount(c.won), medianCountText(median?.won)),
   ];
   const [messages, deals] = counters;
   const tiles = [
@@ -114,7 +113,7 @@ export function MyMonthView({ status, data, comparison, period, labels, sheetHre
       "assignments",
       capitalizeLabel(phraseByGender(labels.contact, { m: t`${contacts} recebidos`, f: t`${contacts} recebidas` })),
       (c) => formatCount(c.received),
-      median ? formatCount(median.received) : null,
+      medianCountText(median?.received),
     ),
     deals,
   ].filter((x) => x !== undefined);

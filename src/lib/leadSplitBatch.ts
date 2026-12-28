@@ -10,7 +10,9 @@ import type { CardMetric } from "../../convex/lib/widgetCatalog";
  * os pedidos feitos quase juntos (`SPLIT_BATCH_WAIT_MS`), com a mesma conta, o mesmo `now` e os mesmos filtros, viajam juntos em
  * `reports.getLeadSplits`, que lê os leads do período uma vez. O número de cada cartão é o da consulta individual.
  *
- * Medidas de lead e contadores diários vão em lotes separados: cada execução tem o seu orçamento de leitura.
+ * Um lote = UMA leitura de leads: os recortes do mesmo período que leem os leads criados vão juntos, os que leem os
+ * fechados em outro lote, e os contadores diários em outro. Assim cada execução lê o período com o orçamento inteiro, como
+ * a consulta individual lia, e os recortes que dividem a mesma leitura (os únicos que o lote barateia) continuam juntos.
  */
 type SplitArgs = FunctionArgs<typeof api.reports.getLeadSplit>;
 type Split = FunctionReturnType<typeof api.reports.getLeadSplit>;
@@ -30,6 +32,9 @@ const LEAD_METRICS: readonly CardMetric[] = ["new_leads", "sales", "sales_value"
 export const isLeadMetric = (metric: CardMetric) => LEAD_METRICS.includes(metric);
 
 type Queue = { groups: Map<string, Pending[]>; since: number; timer: ReturnType<typeof setTimeout> | undefined };
+/** O que o recorte lê no servidor (`readsCreated` de `convex/lib/leadSplit.ts`). */
+const readOf = (metric: CardMetric) => (!isLeadMetric(metric) ? "counters" : metric === "new_leads" || metric === "sales_conversion" ? "created" : "closed");
+
 const queues = new WeakMap<CardQueryClient, Queue>();
 
 /** Servidor publicado antes do lote: vale a consulta de sempre. */
@@ -77,8 +82,8 @@ export function loadLeadSplit(client: CardQueryClient, args: SplitArgs): Promise
   return new Promise<Split>((resolve, reject) => {
     const queue: Queue = queues.get(client) ?? { groups: new Map(), since: Date.now(), timer: undefined };
     queues.set(client, queue);
-    const { organizationId, now, boardId, memberId, sourceId, metric } = args;
-    const key = stableStringify({ organizationId, now, boardId, memberId, sourceId, leads: isLeadMetric(metric) });
+    const { organizationId, now, boardId, memberId, sourceId, metric, fromDay, toDay } = args;
+    const key = stableStringify({ organizationId, now, boardId, memberId, sourceId, fromDay, toDay, reads: readOf(metric) });
     queue.groups.set(key, [...(queue.groups.get(key) ?? []), { args, resolve, reject }]);
     clearTimeout(queue.timer);
     const wait = Math.min(SPLIT_BATCH_WAIT_MS, Math.max(0, queue.since + SPLIT_BATCH_MAX_WAIT_MS - Date.now()));

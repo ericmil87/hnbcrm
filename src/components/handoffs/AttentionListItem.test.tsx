@@ -51,7 +51,7 @@ describe("AttentionListItem", () => {
         <AttentionListItem handoff={{ ...handoff, createdAt: NOW - 2 * 3600_000 }} now={NOW} onOpen={vi.fn()} />
       </ul>
     );
-    expect(screen.getByText("há 2h")).toHaveClass("text-semantic-error");
+    expect(screen.getByText("há 2 h")).toHaveClass("text-semantic-error");
     expect(container.querySelector("[data-urgency]")).toHaveAttribute("data-urgency", "late");
   });
 

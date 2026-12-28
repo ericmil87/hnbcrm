@@ -22,10 +22,11 @@ import { buildAuditDescription } from "./auditDescription";
 import { assertAssignableMember } from "./auth";
 import { classifyMessageContact } from "./leadContact";
 import { resolveClosingMember, resolveDeviceMemberKey } from "./memberMetrics";
-import type { OutboundAuthor } from "./metricsHooks";
+import { scheduleMemberClosures, type OutboundAuthor } from "./metricsHooks";
 import { countsForMetrics, parseMetricsRollupFlag } from "./metricsRules";
 import { resolveLeadReassignedNotifications } from "./notificationResolve";
 import { notifyLeadAssigned } from "./notify";
+import { readBudget, type ReadBudget } from "./readBudget";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 
 /**
@@ -371,29 +372,48 @@ export function fallbackStillApplies(
 /** Conversas do lead e mensagens de cada uma (as mais novas) lidas para achar uma resposta da pessoa. */
 const REPLY_SCAN_CONVERSATIONS = 3;
 const REPLY_SCAN_MESSAGES = 50;
+/**
+ * O que TODOS os fechamentos de uma mutation podem ler nessa busca. O lote de 100 leads sem a resposta procurada leria até
+ * 15.300 documentos e passaria de 16 MiB; assim sobra folga para os leads e as escritas do lote.
+ */
+const REPLY_SCAN_LIMITS = { docs: 1_500, bytes: 4 * 1024 * 1024 };
+export const replyScanBudget = (): ReadBudget => readBudget(REPLY_SCAN_LIMITS);
 
 /**
  * A pessoa escreveu ao cliente depois de receber o lead? A linha marcada já NASCE respondida (pelo celular, sem autor),
  * então `firstReplyBy` nunca passa a ser ela: a prova são as mensagens. Só lida ao fechar um lead ainda com a marca, para
  * não custar nada no envio. Mesmo critério das métricas por pessoa: automática, campanha, nota e texto da IA não contam.
+ * Lê uma mensagem por vez, da mais nova, e para na primeira dela; sem verba (`budget`), vale como não ter achado.
  */
-async function repliedSinceAssigned(ctx: MutationCtx, lead: Doc<"leads">, row: Doc<"leadAssignments">): Promise<boolean> {
+async function repliedSinceAssigned(
+  ctx: MutationCtx,
+  lead: Doc<"leads">,
+  row: Doc<"leadAssignments">,
+  budget: ReadBudget
+): Promise<boolean> {
   // Nenhuma pessoa escreveu ao cliente desde a atribuição (carimbo de `lib/leadContact`): nada a procurar. É o que
   // segura a leitura no fechamento em massa.
-  if (lead.lastHumanMessageAt === undefined || lead.lastHumanMessageAt < row.assignedAt) return false;
-  const conversations = await ctx.db
+  if (lead.lastHumanMessageAt === undefined || lead.lastHumanMessageAt < row.assignedAt || budget.spent) return false;
+  const conversations = ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", row.leadId))
-    .order("desc")
-    .take(REPLY_SCAN_CONVERSATIONS);
-  for (const conversation of conversations) {
-    if (conversation.organizationId !== row.organizationId || conversation.kind === "group") continue;
-    const messages = await ctx.db
-      .query("messages")
-      .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", row.assignedAt))
-      .order("desc")
-      .take(REPLY_SCAN_MESSAGES);
-    if (messages.some((m) => m.senderId === row.memberId && countsForMetrics(m) && classifyMessageContact(m).by === "human")) return true;
+    .order("desc");
+  let scanned = 0;
+  for await (const conversation of conversations) {
+    budget.add(conversation);
+    if (conversation.organizationId === row.organizationId && conversation.kind !== "group" && !budget.spent) {
+      const messages = ctx.db
+        .query("messages")
+        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", row.assignedAt))
+        .order("desc");
+      let read = 0;
+      for await (const message of messages) {
+        budget.add(message);
+        if (message.senderId === row.memberId && countsForMetrics(message) && classifyMessageContact(message).by === "human") return true;
+        if (++read >= REPLY_SCAN_MESSAGES || budget.spent) break;
+      }
+    }
+    if (++scanned >= REPLY_SCAN_CONVERSATIONS || budget.spent) break;
   }
   return false;
 }
@@ -405,7 +425,7 @@ async function repliedSinceAssigned(ctx: MutationCtx, lead: Doc<"leads">, row: D
  */
 export async function leadClosurePatch(
   ctx: MutationCtx,
-  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; closedBy: Id<"teamMembers"> | undefined; now: number }
+  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; closedBy: Id<"teamMembers"> | undefined; now: number; /** Lote: a mesma verba para todos os leads. */ replyScan?: ReadBudget }
 ): Promise<LedgerFields> {
   const { lead, now } = args;
   const cleared: LedgerFields = lead.closedOwnerId === undefined ? {} : { closedOwnerId: undefined };
@@ -417,7 +437,7 @@ export async function leadClosurePatch(
   // A linha da atribuição atual (a data a identifica, mesmo já encerrada por um fechamento anterior) prova que o
   // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção (e não agiu).
   const current = rows.find((r) => r.memberId === lead.assignedTo && r.assignedAt === lead.assignedAt && r.endReason !== "undone");
-  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, lead, current));
+  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, lead, current, args.replyScan ?? replyScanBudget()));
   const closedOwnerId = uncredited
     ? "shared"
     : (current?.memberId ?? (await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead })));
@@ -434,19 +454,46 @@ export function importedAssignmentFields(
   return assignedTo && assignmentLedgerEnabled(organizationId) ? { assignedAt: now } : {};
 }
 
+type InitialAssignment = Pick<LedgerFields, "assignedAt" | "closedOwnerId">;
+
 /**
- * Lead que NASCE atribuído: chamada por quem insere o lead, logo depois do insert (importação, demo e seeds não chamam).
- * Grava a primeira linha quando o responsável é uma pessoa. NUNCA emite `lead.assigned`: o `lead.created` já saiu.
- * `assignedTo` ausente = nasceu sem responsável. Nascido em etapa de ganho ou perda: sem linha nem espera, e o fechamento
- * fica da pessoa (nascido fechado com a IA ou sem responsável fica sem `closedOwnerId`: resolver exigiria ler o número).
- * Nascido arquivado (contato fora do comercial): só `assignedAt`.
+ * Lead que NASCE atribuído, parte 1: os campos para o PRÓPRIO insert do lead (quem insere espalha o retorno e o devolve a
+ * `recordInitialAssignment` em `initial`). Só o responsável que é uma pessoa tem campos. Nascido em etapa de ganho ou perda,
+ * o fechamento é dela (com a IA ou sem responsável fica sem `closedOwnerId`: resolver exigiria ler o número). Com a env
+ * desligada, nenhuma leitura.
+ */
+export async function initialAssignmentFields(
+  ctx: MutationCtx,
+  args: {
+    organizationId: Id<"organizations">;
+    /** Ausente = nasceu sem responsável. */
+    assignedTo: Id<"teamMembers"> | undefined;
+    stage: Pick<Doc<"stages">, "isClosedWon" | "isClosedLost">;
+    now: number;
+  }
+): Promise<InitialAssignment> {
+  const { organizationId, assignedTo, stage, now } = args;
+  if (!assignedTo || !assignmentLedgerEnabled(organizationId)) return {};
+  const member = await ctx.db.get(assignedTo);
+  if (!member || member.organizationId !== organizationId || member.type !== "human") return {};
+  return { assignedAt: now, ...(stage.isClosedWon || stage.isClosedLost ? { closedOwnerId: member._id } : {}) };
+}
+
+/**
+ * Parte 2, logo depois do insert (importação, demo e seeds não chamam; o fechamento da planilha não é do dia). Grava a
+ * primeira linha quando o responsável é uma pessoa; o único patch no lead é `pendingAssignmentId`, que só existe depois da
+ * linha. NUNCA emite `lead.assigned`: o `lead.created` já saiu. Nascido fechado: sem linha nem espera, e o ganho ou a perda
+ * entra nos números por pessoa, com qualquer responsável. Nascido arquivado (contato fora do comercial): nada.
  */
 export async function recordInitialAssignment(
   ctx: MutationCtx,
   args: {
     organizationId: Id<"organizations">;
     leadId: Id<"leads">;
-    assignedTo: Id<"teamMembers"> | undefined;
+    /** O que foi inserido no lead: ninguém o relê. */
+    lead: Pick<Doc<"leads">, "assignedTo" | "channelConfigId" | "archivedAt" | "value" | "currency">;
+    /** O retorno de `initialAssignmentFields`, já gravado no insert. */
+    initial: InitialAssignment;
     /** Quem criou; ausente = sistema (mensagem recebida). */
     actorMemberId?: Id<"teamMembers">;
     via: LeadInitialAssignVia;
@@ -455,27 +502,30 @@ export async function recordInitialAssignment(
     now: number;
   }
 ): Promise<void> {
-  const { organizationId, leadId, assignedTo, now } = args;
-  if (!assignedTo || !assignmentLedgerEnabled(organizationId)) return;
-  const member = await ctx.db.get(assignedTo);
-  if (!member || member.organizationId !== organizationId || member.type !== "human") return;
-  if (args.stage.isClosedWon || args.stage.isClosedLost) {
-    await ctx.db.patch(leadId, { assignedAt: now, closedOwnerId: member._id });
+  const { organizationId, leadId, lead, initial, stage, now } = args;
+  if (lead.archivedAt !== undefined) return;
+  if (stage.isClosedWon || stage.isClosedLost) {
+    const closure = {
+      closedType: stage.isClosedWon ? ("won" as const) : ("lost" as const),
+      ...(lead.assignedTo ? { assignedTo: lead.assignedTo } : {}),
+      ...(lead.channelConfigId ? { channelConfigId: lead.channelConfigId } : {}),
+      value: lead.value,
+      currency: lead.currency,
+      ...(initial.closedOwnerId ? { creditOverride: initial.closedOwnerId } : {}),
+    };
+    await scheduleMemberClosures(ctx, { organizationId, closures: [closure], at: now });
     return;
   }
-  if ((await ctx.db.get(leadId))?.archivedAt !== undefined) {
-    await ctx.db.patch(leadId, { assignedAt: now });
-    return;
-  }
+  if (initial.assignedAt === undefined || !lead.assignedTo) return;
   const rowId = await ctx.db.insert("leadAssignments", {
     organizationId,
     leadId,
-    memberId: assignedTo,
-    assignedAt: now,
+    memberId: lead.assignedTo,
+    assignedAt: initial.assignedAt,
     ...(args.actorMemberId ? { assignedBy: args.actorMemberId } : {}),
     via: args.via,
   });
-  await ctx.db.patch(leadId, { assignedAt: now, pendingAssignmentId: rowId });
+  await ctx.db.patch(leadId, { pendingAssignmentId: rowId });
 }
 
 // ── Backfill do registro (`opsTeamBackfill.internalBackfillAssignments`) ─────
@@ -501,7 +551,7 @@ export const BACKFILL_ROWS_PER_LEAD = 500;
  */
 export async function backfillLeadAssignments(
   ctx: MutationCtx,
-  args: { lead: Doc<"leads">; rows: readonly BackfillAssignment[]; currentAssignedAt?: number; dryRun: boolean }
+  args: { lead: Doc<"leads">; rows: readonly BackfillAssignment[]; currentAssignedAt?: number; dryRun: boolean; /** Soma o que ler aqui. */ budget?: ReadBudget }
 ): Promise<{ inserted: number; skippedExisting: number; stamped: boolean; tooBig: boolean }> {
   const { lead, rows, currentAssignedAt, dryRun } = args;
   const none = { inserted: 0, skippedExisting: 0, stamped: false, tooBig: false };
@@ -509,6 +559,7 @@ export async function backfillLeadAssignments(
   let inserted = 0;
   let skippedExisting = 0;
   const existing = rows.length > 0 ? await assignmentRows(ctx, lead._id, BACKFILL_ROWS_PER_LEAD + 1) : [];
+  if (args.budget) existing.forEach(args.budget.add);
   if (existing.length > BACKFILL_ROWS_PER_LEAD) return { ...none, tooBig: true };
   for (const row of rows) {
     const covered = existing.some(

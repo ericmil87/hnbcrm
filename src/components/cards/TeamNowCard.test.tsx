@@ -63,7 +63,7 @@ describe("Equipe agora", () => {
   it("mostra 6 pessoas e o botão que abre as demais", () => {
     show(teamSnapshot(["Ana", "Bia", "Caio", "Davi", "Eva", "Fabio", "Gil", "Hugo"].map((n) => person(n))));
     expect(screen.getAllByRole("rowheader")).toHaveLength(6);
-    fireEvent.click(screen.getByRole("button", { name: /Mostrar todos/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Ver a equipe toda/ }));
     expect(screen.getAllByRole("rowheader")).toHaveLength(8);
     expect(screen.getByRole("button", { name: "Mostrar menos" })).toHaveAttribute("aria-expanded", "true");
   });
@@ -78,14 +78,14 @@ describe("Equipe agora", () => {
 
   it.each(["table", "list"] as const)("espera sem medição diz não medido, nunca zero (%s)", (layout) => {
     show(teamSnapshot([person("Ana Lima", { open: 4 }), caio], { waitingMeasured: false, median }), { layout });
-    expect(screen.getAllByText(/não medido/)).toHaveLength(2);
+    expect(screen.getAllByText(/não medido/i)).toHaveLength(2);
     expect(screen.queryByText(/Ninguém esperando/)).not.toBeInTheDocument();
     expect(screen.queryByText(/tempo de espera é corrido/)).not.toBeInTheDocument();
   });
 
   it.each(["table", "list"] as const)("primeira mensagem sem medição diz não medido, nunca zero (%s)", (layout) => {
     show(teamSnapshot([ana, caio], { noFirstReplyMeasured: false, median }), { layout });
-    expect(screen.getAllByText(/não medido/)).toHaveLength(2);
+    expect(screen.getAllByText(/não medido/i)).toHaveLength(2);
   });
 
   it.each([
@@ -241,5 +241,15 @@ describe("Equipe agora", () => {
     expect(screen.getByText(/^Atualizado /)).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     expect(onRefresh).toHaveBeenCalledOnce();
+  });
+});
+
+describe("caminho para o período", () => {
+  it("o cartão leva à tabela do período quando quem o desenha dá o endereço", () => {
+    const { unmount } = show(teamSnapshot(team));
+    expect(screen.queryByRole("link", { name: "Ver no período" })).not.toBeInTheDocument();
+    unmount();
+    show(teamSnapshot(team), { periodHref: "/app/equipe/agora?visao=periodo" });
+    expect(screen.getByRole("link", { name: "Ver no período" })).toHaveAttribute("href", "/app/equipe/agora?visao=periodo");
   });
 });

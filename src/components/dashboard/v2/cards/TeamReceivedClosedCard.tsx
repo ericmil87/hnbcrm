@@ -8,7 +8,8 @@ import { formatCount, formatFullDate } from "@/lib/format";
 import { percentText, ratioText } from "@/lib/reportNumbers";
 import { sourceState } from "@/lib/teamPeriodView";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { filterText, notMeasuredText, periodCut, sheetContent, type TeamPeriod, useTeamPeriod } from "../data";
+import { filterText, periodCut, sheetContent, type TeamPeriod, useTeamPeriod } from "../data";
+import { notMeasuredText } from "@/lib/notMeasured";
 import { LegendItem } from "../parts";
 import { PersonRows, type PersonRow } from "../PersonRows";
 

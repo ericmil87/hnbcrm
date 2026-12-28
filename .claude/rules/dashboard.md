@@ -9,7 +9,10 @@ paths:
   - "convex/lib/teamSnapshot*.ts"
   - "convex/lib/teamPeriod*.ts"
   - "convex/lib/leadSplit.ts"
+  - "convex/lib/fieldSplit.ts"
   - "convex/reports.ts"
+  - "convex/taskReports.ts"
+  - "convex/lib/taskReport.ts"
   - "convex/lib/metrics*.ts"
   - "convex/dashboardLayouts.ts"
   - "convex/lib/dashboardLayout.ts"
@@ -44,3 +47,4 @@ Leia `docs/architecture/dashboard.md` antes de mexer.
 - **Leitura de lista em `team.ts`, `reports.ts` e nos carregadores (`lib/teamSnapshotDb.ts`, `lib/teamPeriodDb.ts`) passa pelo orçamento de bytes** (`lib/readBudget.ts`): `takeWithinBudget(subBudget(budget, parte), consulta, teto)` em vez de `.take(teto + 1)`, `getWithinBudget` em vez de `batchGet` para leads e contatos, um `newReadBudget()` por execução. Corte por bytes acende o mesmo `truncated`; nunca deixe a consulta cair por tamanho de lead. Recorte novo de Relatórios entra em `runSplits` (serve `getLeadSplit` e o lote `getLeadSplits`).
 - Nunca mostre custo de IA nem limite de plano a partir destas métricas.
 - **Layouts (`dashboardLayouts`)**: o que entra no documento passa por `validateLayoutItems` (`lib/dashboardLayout.ts`), que recoloca o item que a pessoa não recebeu para desenhar; a tela que salva devolve TODOS os itens recebidos de `get`, inclusive `widgetId` que ela não sabe desenhar (o servidor novo o entrega, e omitir apaga). Manda também `expectedUpdatedAt` (`updatedAt` no `saveMine`, `orgUpdatedAt` no `saveOrgDefault`; 0 se não veio). O padrão da conta do Painel é por `role`.
+- **Tarefas (`taskReports.ts`)**: regra só em `lib/taskReport.ts` (a tarefa é de todos os responsáveis; `overdue`/`dueToday` iguais aos filtros rápidos da tela de Tarefas). Número só vira link se `tasksListPath` (`src/lib/taskReportView.ts`) tem o filtro igual. Leitura nova entra no orçamento do cabeçalho de `taskReports.ts`, com `take(teto + 1)` e `truncated`.

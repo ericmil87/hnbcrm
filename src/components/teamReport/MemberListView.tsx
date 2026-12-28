@@ -65,7 +65,7 @@ export function MemberListView(props: MemberListViewProps) {
   const ready = status === "ready";
   const loaded = formatCount(rows.length);
   return (
-    <div className="mx-auto max-w-4xl space-y-4">
+    <div className="max-w-7xl space-y-4">
       <PageHeader
         title={total === null || notMeasured ? title : `${title} · ${total}`}
         subtitle={subtitle}
@@ -75,7 +75,7 @@ export function MemberListView(props: MemberListViewProps) {
           !notMeasured && (
             <Button variant="secondary" className="min-h-11" onClick={props.onDownload}>
               <Download size={18} aria-hidden="true" />
-              <Trans>Baixar (CSV)</Trans>
+              <Trans>Baixar planilha</Trans>
             </Button>
           )
         }
@@ -92,44 +92,46 @@ export function MemberListView(props: MemberListViewProps) {
       </div>
       <p className="text-sm text-text-secondary">{definition}</p>
 
-      <div className="rounded-card border border-border bg-surface-raised px-3 md:px-5">
-        {status === "loading" && (
-          <div aria-busy="true" className="space-y-3 py-4">
-            {["a", "b", "c", "d"].map((k) => (
-              <Skeleton key={k} variant="card" className="h-12" />
-            ))}
-          </div>
-        )}
-        {status === "error" && (
-          <div role="alert" className="py-5">
-            <p className="mb-3 text-sm text-text-secondary">
-              {props.refusal ?? <Trans>Não foi possível carregar a lista.</Trans>}
-            </p>
-            {!props.refusal && (
-              <Button variant="secondary" className="min-h-11" onClick={props.onRetry}>
-                <Trans>Tentar de novo</Trans>
-              </Button>
-            )}
-          </div>
-        )}
-        {ready && notMeasured && (
-          <EmptyState size="sm" icon={ListChecks} title={notMeasured.title} description={notMeasured.description} />
-        )}
-        {ready && !notMeasured && rows.length === 0 && hidden === 0 && (
-          <EmptyState size="sm" icon={ListChecks} title={t`Nada nesta lista agora`} />
-        )}
-        {ready && !notMeasured && rows.length > 0 && (
-          <ul className="divide-y divide-border-subtle">
-            {rows.map((row) => (
-              <ListItem key={row.id} row={row} waiting={props.waiting} sinceText={props.sinceText} now={now} />
-            ))}
-          </ul>
-        )}
-      </div>
+      {!(ready && !notMeasured && rows.length === 0 && hidden > 0) && (
+        <div className="rounded-card border border-border bg-surface-raised px-3 md:px-5">
+          {status === "loading" && (
+            <div aria-busy="true" className="space-y-3 py-4">
+              {["a", "b", "c", "d"].map((k) => (
+                <Skeleton key={k} variant="card" className="h-12" />
+              ))}
+            </div>
+          )}
+          {status === "error" && (
+            <div role="alert" className="py-5">
+              <p className="mb-3 text-sm text-text-secondary">
+                {props.refusal ?? <Trans>Não foi possível carregar a lista.</Trans>}
+              </p>
+              {!props.refusal && (
+                <Button variant="secondary" className="min-h-11" onClick={props.onRetry}>
+                  <Trans>Tentar de novo</Trans>
+                </Button>
+              )}
+            </div>
+          )}
+          {ready && notMeasured && (
+            <EmptyState size="sm" icon={ListChecks} title={notMeasured.title} description={notMeasured.description} />
+          )}
+          {ready && !notMeasured && rows.length === 0 && hidden === 0 && (
+            <EmptyState size="sm" icon={ListChecks} title={t`Nada nesta lista agora`} />
+          )}
+          {ready && !notMeasured && rows.length > 0 && (
+            <ul className="divide-y divide-border-subtle">
+              {rows.map((row) => (
+                <ListItem key={row.id} row={row} waiting={props.waiting} sinceText={props.sinceText} now={now} />
+              ))}
+            </ul>
+          )}
+        </div>
+      )}
 
       {ready && !notMeasured && hidden > 0 && (
         <p className="text-sm text-text-secondary tabular-nums">
-          {hiddenText(hidden, props.canSeeTeam)}
+          {hiddenText(hidden, props.canSeeTeam, rows.length === 0)}
         </p>
       )}
       {ready && truncated && !notMeasured && (

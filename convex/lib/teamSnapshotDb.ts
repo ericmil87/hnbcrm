@@ -15,7 +15,7 @@
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
 import { batchGet } from "./batchGet";
-import { chargeDocs, getWithinBudget, mib, newReadBudget, remainingBytes, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
+import { chargeDocs, getWithinBudget, mib, newReadBudget, remainingBytes, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
 import { isOffBusiness } from "./contactRelation";
 import { OFF_BUSINESS_RELATIONS } from "./contactRelationFilter";
 import type { MemberScope } from "./memberScope";
@@ -26,17 +26,8 @@ import { waitingWindowStart, type SnapshotInput } from "./teamSnapshot";
 type ReadCtx = { db: QueryCtx["db"] };
 type OrgId = Id<"organizations">;
 
-/** Teto de quantidade. O de bytes (`TEAM_LEADS_BYTES`) corta antes quando o lead passa de ~1,8 KiB. */
+/** Teto de quantidade. O de bytes (`TEAM_LEADS_BYTES`) só corta antes dele com lead maior que os 2 KiB supostos. */
 export const TEAM_LEADS_CAP = 2500;
-/** Partes do orçamento de bytes da execução (8 MiB), por leitura. */
-export const TEAM_LEADS_BYTES = mib(4.5);
-export const MEMBER_LEADS_BYTES = mib(2.5);
-export const MEMBER_NUMBER_LEADS_BYTES = mib(2);
-/** Conversas esperando / os leads delas lidos por id. */
-const WAITING_BYTES = mib(1);
-const WAITING_LEADS_BYTES = mib(1);
-const TASKS_BYTES = mib(0.5);
-const CONTACTS_BYTES = mib(1);
 /** Ficha: abertos atribuídos à pessoa. */
 export const MEMBER_LEADS_CAP = 1000;
 /** Ficha: abertos dos números dela, somados. À parte do teto acima: os dois conjuntos costumam ser os mesmos leads. */
@@ -49,6 +40,25 @@ export const OFF_BUSINESS_CAP = 300;
 export const CONTACTS_BY_ID_CAP = 1000;
 export const MEMBERS_CAP = 200;
 const CHANNELS_CAP = 200;
+
+/**
+ * Alvo de bytes de uma execução da foto (equipe, ficha e listas): 9 MiB, e não os 8 de `READ_TARGET_BYTES`, porque com
+ * TODOS os tetos de quantidade batidos e documentos do tamanho suposto a foto já somava ~7,8 MiB, ou ~8,8 quando confere
+ * contatos por id. Cada leitura tem a parte que o teto de quantidade dela pede no tamanho suposto (`sharedBytes`).
+ */
+export const SNAPSHOT_TARGET_BYTES = mib(9);
+export const newSnapshotBudget = () => newReadBudget(SNAPSHOT_TARGET_BYTES);
+const LEAD_KIB = 2;
+export const TEAM_LEADS_BYTES = sharedBytes(TEAM_LEADS_CAP, LEAD_KIB);
+export const MEMBER_LEADS_BYTES = sharedBytes(MEMBER_LEADS_CAP, LEAD_KIB);
+/** Um documento a mais por número além do primeiro: folga para 20 números. */
+export const MEMBER_NUMBER_LEADS_BYTES = sharedBytes(MEMBER_NUMBER_LEADS_CAP + 20, LEAD_KIB);
+/** Conversas esperando: recentes e antigas, cada leitura com o seu documento a mais. */
+const WAITING_BYTES = sharedBytes(WAITING_CAP + 1, 2);
+const waitingLeadsBytes = (leadReads: number) => sharedBytes(leadReads, LEAD_KIB);
+const TASKS_BYTES = sharedBytes(TEAM_TASKS_READ, 1);
+/** Contatos, pelo índice de tipo ou por id (até 1.000 nos Relatórios e na conferência por id). */
+const CONTACTS_BYTES = sharedBytes(CONTACTS_BY_ID_CAP, 1);
 
 export type SnapshotTruncated = {
   /** Leads abertos acima do teto: a contagem é parcial. */
@@ -77,7 +87,7 @@ export function cut<T>(rows: T[], cap: number): { rows: T[]; truncated: boolean 
   return { rows: rows.slice(0, cap), truncated: rows.length > cap };
 }
 
-export async function loadPeople(ctx: ReadCtx, organizationId: OrgId, budget: ReadBudget = newReadBudget()) {
+export async function loadPeople(ctx: ReadCtx, organizationId: OrgId, budget: ReadBudget = newSnapshotBudget()) {
   const [m, c] = await Promise.all([
     takeWithinBudget(
       budget,
@@ -140,7 +150,7 @@ export async function loadOffBusinessIds(
   ctx: ReadCtx,
   organizationId: OrgId,
   cap: number,
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newSnapshotBudget(),
 ): Promise<{ ids: Set<string>; truncated: boolean }> {
   const ids = new Set<string>();
   const share = subBudget(budget, CONTACTS_BYTES);
@@ -208,7 +218,7 @@ async function loadWaiting(
   const recentMissing = new Set(missingOf(recent.rows));
   const missing = [...new Set([...recentMissing, ...missingOf(old.rows)])];
   // Por quantidade ou por bytes, o que importa é até onde a leitura chegou na ordem (recentes, depois antigas).
-  const read = await getWithinBudget(subBudget(budget, WAITING_LEADS_BYTES), ctx.db, missing.slice(0, args.leadReads));
+  const read = await getWithinBudget(subBudget(budget, waitingLeadsBytes(args.leadReads)), ctx.db, missing.slice(0, args.leadReads));
   const fetched: Map<string, Doc<"leads">> = read.docs;
   for (const [id, lead] of fetched) if (lead.organizationId === args.organizationId) waitingLeads.set(id, lead);
   return {
@@ -285,7 +295,7 @@ export async function loadTeamInput(
   ctx: ReadCtx,
   args: { organizationId: OrgId; now: number },
   parts: SnapshotParts = ALL_PARTS,
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newSnapshotBudget(),
 ): Promise<LoadedSnapshot> {
   const { organizationId, now } = args;
   const [people, leads] = await Promise.all([
@@ -335,7 +345,7 @@ export async function loadMemberInput(
   ctx: ReadCtx,
   args: { organizationId: OrgId; member: Doc<"teamMembers">; now: number; scope: MemberScope },
   parts: SnapshotParts = ALL_PARTS,
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newSnapshotBudget(),
 ): Promise<LoadedSnapshot> {
   const { organizationId, member, now } = args;
   const people = await loadPeople(ctx, organizationId, budget);
@@ -425,8 +435,8 @@ export async function loadMedianInput(
   const { organizationId, now } = args;
   if (truncated.people || truncated.waiting) return null;
   const contactsCap = Math.min(CONTACTS_BY_ID_CAP, RANGES_BUDGET - MEDIAN_FIXED.ranges - budget.ranges);
-  // Os leads ficam com o que a ficha deixou, menos o que tarefas e contatos ainda vão ler.
-  const leadBytes = Math.min(TEAM_LEADS_BYTES, remainingBytes(budget) - MEDIAN_FIXED.bytes);
+  // Os leads ficam com o que a ficha deixou, menos o que tarefas e contatos ainda vão ler (a conta de sempre, agora em bytes).
+  const leadBytes = Math.min(TEAM_LEADS_BYTES, remainingBytes(budget) - MEDIAN_FIXED.bytes - Math.max(0, contactsCap) * 1024);
   if (contactsCap < 0 || leadBytes <= 0) return null;
   const leads = await loadOpenLeads(ctx, organizationId, TEAM_LEADS_CAP, subBudget(budget, leadBytes));
   if (leads.truncated) return null;
@@ -454,7 +464,7 @@ export async function loadMedianInput(
 export async function loadTaskInput(
   ctx: ReadCtx,
   args: { organizationId: OrgId; member: Doc<"teamMembers"> | null; now: number },
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newSnapshotBudget(),
 ): Promise<{ input: SnapshotInput; truncated: boolean }> {
   const { organizationId, member, now } = args;
   const people = member ? null : await loadPeople(ctx, organizationId, budget);

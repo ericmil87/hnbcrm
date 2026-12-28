@@ -11,7 +11,7 @@ import { Button, buttonClassName } from "@/components/ui/Button";
 import { WaitRuler } from "@/components/ui/charts";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { usePermissions } from "@/hooks/usePermissions";
-import { WAIT_LATE_MIN } from "@/lib/chartMath";
+import { isWaitLate } from "@/lib/chartMath";
 import { TAB_ROUTES } from "@/lib/routes";
 import { memberListPath } from "@/lib/teamLinks";
 import type { ListBucket } from "@/lib/teamSnapshotView";
@@ -176,7 +176,7 @@ function PeopleList({ items, total, bucket, data, stageName, action, timed = fal
         {items.slice(0, SHOWN).map((item) => {
           const name = item.contactName ?? item.title;
           const wait = formatWait(data.now - item.since);
-          const late = data.now - item.since > WAIT_LATE_MIN * 60_000;
+          const late = isWaitLate((data.now - item.since) / 60_000);
           const stage = stageName(item.stageId);
           return (
             <li key={item.conversationId ?? item.leadId} className="flex min-h-[60px] items-center gap-3 py-1.5">

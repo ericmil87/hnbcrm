@@ -7,13 +7,12 @@ import { capitalizeLabel, labelForCount, phraseByGender, type ResolvedLabels } f
 import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
-import { BarList, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
+import { BarList, ChartTable, CHART_COLORS, StackedBar, TimeSeriesChart } from "@/components/ui/charts";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select } from "@/components/ui/Select";
 import type { CsvCell } from "@/lib/csv";
-import { formatCount, formatDuration, formatMoney, formatMoneyShort } from "@/lib/format";
+import { formatCount, formatDuration, formatMoney, formatMoneyShort, formatDecimal, formatFullDate } from "@/lib/format";
 import { LOST_REASON_LABELS } from "@/lib/lostReasonLabels";
-import { formatLocale } from "@/i18n/formatLocale";
 import { countOfText, mainCurrency, moneyTotalsText, percentText, ratioText, totalIn } from "@/lib/reportNumbers";
 import { periodDays } from "@/lib/reportPeriod";
 import { isLostReasonKey } from "../../../../convex/lib/lostReasons";
@@ -349,7 +348,7 @@ export function DailyMovementCard(props: CardProps) {
   const sales = useLeadMeasure(props, "sales_value", account);
   const days = periodDays(period);
   const average = leads.previous && days > 1 ? leads.previous.count / days : undefined;
-  const averageText = average === undefined ? "" : new Intl.NumberFormat(formatLocale(), { maximumFractionDigits: 1 }).format(average);
+  const averageText = average === undefined ? "" : formatDecimal(average);
   const contacts = labels.contact.many;
   const leadsTitle = cardCopy("new_leads", labels).title;
   const salesTitle = capitalizeLabel(labels.deal.many);
@@ -390,10 +389,16 @@ export function DailyMovementCard(props: CardProps) {
         ...leads.daily.map((d, i): CsvCell[] => [d.day, d.count, sales.daily[i]?.count ?? 0]),
       ]}
     >
-      <div className="space-y-4">
-        {chart(leads, leadsTitle, leadsTotal, CHART_COLORS.context, 170, average)}
-        {chart(sales, salesTitle, salesTotal, CHART_COLORS.primary, 120)}
-      </div>
+      <ChartTable
+        caption={cardCopy(props.widgetId, labels).title}
+        header={[t`Dia`, leadsTitle, salesTitle]}
+        rows={leads.daily.map((d, i) => [formatFullDate(d.day), formatCount(d.count), formatCount(sales.daily[i]?.count ?? 0)])}
+      >
+        <div className="space-y-4">
+          {chart(leads, leadsTitle, leadsTotal, CHART_COLORS.context, 170, average)}
+          {chart(sales, salesTitle, salesTotal, CHART_COLORS.primary, 120)}
+        </div>
+      </ChartTable>
     </ReportCard>
   );
 }
@@ -418,16 +423,18 @@ export function DailySalesValueCard(props: CardProps) {
       {...sourceProps(measure, props)}
       rows={[[t`Dia`, currency], ...data.map((d): CsvCell[] => [d.date, d.value])]}
     >
-      <TimeSeriesChart
-        maxBarWidth={64}
-        keepLabelsInside
-        kind="column"
-        data={data}
-        series={[{ key: "value", label: title, color: CHART_COLORS.primary }]}
-        formatValue={(n) => formatMoney(n, currency)}
-        formatAxis={(n) => formatMoneyShort(n, currency)}
-        ariaLabel={t`${title}: ${total} no período`}
-      />
+      <ChartTable caption={title} header={[t`Dia`, currency]} rows={data.map((d) => [formatFullDate(d.date), formatMoney(d.value, currency)])}>
+        <TimeSeriesChart
+          maxBarWidth={64}
+          keepLabelsInside
+          kind="column"
+          data={data}
+          series={[{ key: "value", label: title, color: CHART_COLORS.primary }]}
+          formatValue={(n) => formatMoney(n, currency)}
+          formatAxis={(n) => formatMoneyShort(n, currency)}
+          ariaLabel={t`${title}: ${total} no período`}
+        />
+      </ChartTable>
     </ReportCard>
   );
 }

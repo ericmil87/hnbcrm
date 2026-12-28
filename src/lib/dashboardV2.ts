@@ -16,7 +16,7 @@ export type DashboardLayer = (typeof DASHBOARD_LAYERS)[number];
 /** `?camada=` (só o celular tem abas); a primeira não aparece na URL. */
 export const LAYER_PARAM = enumParam<DashboardLayer>(DASHBOARD_LAYERS, "needs");
 
-const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending"]);
+const NEEDS: ReadonlySet<string> = new Set(["day_summary", "needs_you", "my_day_summary", "my_waiting", "my_also_pending", "tasks_mine"]);
 /** O dia de hoje e as fotos de agora: nada aqui obedece ao período. */
 const TODAY: ReadonlySet<string> = new Set([
   "today_so_far",
@@ -25,6 +25,7 @@ const TODAY: ReadonlySet<string> = new Set([
   "waiting_by_member",
   "funnel_now",
   "open_conversations",
+  "tasks_team",
 ]);
 
 /** Cartão que não está nas duas primeiras camadas é de período. */
@@ -39,10 +40,11 @@ export interface LayoutItemLike {
 
 /**
  * Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. Os dois de equipe no período
- * leem `team.getTeamPeriod`, livre em qualquer plano.
+ * leem `team.getTeamPeriod`, livre em qualquer plano; o de tarefas lê `taskReports.getPeriod`, também livre.
  */
+const FREE_PERIOD_CARDS: ReadonlySet<string> = new Set(["team_response_time", "team_received_closed", "tasks_period"]);
 export function needsReportsModule(widgetId: string): boolean {
-  if (!isWidgetId(widgetId) || widgetId === "team_response_time" || widgetId === "team_received_closed") return false;
+  if (!isWidgetId(widgetId) || FREE_PERIOD_CARDS.has(widgetId)) return false;
   return WIDGET_CATALOG[widgetId].surfaces.includes("relatorios");
 }
 

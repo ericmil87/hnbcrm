@@ -410,6 +410,10 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
       return { current: side(a.leads, a.outcome), previous: args.compare ? before : null };
     },
     "team:getTeamPeriod": (args) => teamPeriodOf(a, args),
+    "taskReports:getPeriod": (args) => ({
+      view: "period", access: "team", fromDay: String(args.fromDay), toDay: String(args.toDay), days: [], created: 0, completed: 0, onTime: 0, late: 0,
+      noDueDate: 0, medianMs: null, byKind: null, truncated: { created: false, completed: false },
+    }),
     "centralAnalytics:getCentralDashboard": (args) => central(a, args, isPrevious(args.toDate)),
     "metrics:getSeries": (args) => series(a, args as Args & { metrics?: string[] }, isPrevious(args.toDay)),
     "dashboard:getPipelineOverview": () => [

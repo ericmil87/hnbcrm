@@ -56,7 +56,7 @@ describe("ReportsEntry", () => {
     state.hotel = false;
     show(value);
     expect(screen.queryByText("tela de antes")).not.toBeInTheDocument();
-    expect(!!screen.queryByRole("heading", { name: "Os relatórios ainda não estão disponíveis nesta conta." })).toBe(notice);
+    expect(!!screen.queryByRole("heading", { name: "Os relatórios ainda não estão disponíveis nesta conta" })).toBe(notice);
   });
 
   it("conta que não é de hotelaria, ligado: a tela nova assume", async () => {
@@ -90,14 +90,14 @@ describe("ReportsEntry", () => {
     expect(screen.queryByText(/plano/i)).not.toBeInTheDocument();
     unmount();
     show(access({ access: "none" }));
-    expect(screen.getByText("Você não tem permissão para ver relatórios.")).toBeInTheDocument();
+    expect(screen.getByText("Você não tem permissão para ver relatórios")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
   it.each(["on", "can_enable", "needs_plan"] as const)("sem reports:view (o servidor responde \"a própria ficha\"), com %s: sem permissão", (reports) => {
     state.canView = false;
     show(access({ access: "self", canSeeTeam: false, reports }));
-    expect(screen.getByText("Você não tem permissão para ver relatórios.")).toBeInTheDocument();
+    expect(screen.getByText("Você não tem permissão para ver relatórios")).toBeInTheDocument();
     expect(screen.queryByRole("link")).not.toBeInTheDocument();
   });
 
@@ -114,7 +114,7 @@ describe("ReportsEntry", () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       state.crash = error;
       show(access());
-      expect(await screen.findByText("Você não tem permissão para ver relatórios.")).toBeInTheDocument();
+      expect(await screen.findByText("Você não tem permissão para ver relatórios")).toBeInTheDocument();
       expect(screen.queryByText(/CONVEX/)).not.toBeInTheDocument();
     }
   );

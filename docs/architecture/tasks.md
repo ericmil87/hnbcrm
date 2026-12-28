@@ -31,3 +31,7 @@ A lista de atrasadas lia uma janela fixa e filtrava em JS: no caminho "vê tudo"
 As mutations de tarefa do app (`createTask`, `updateTask`, `completeTask`, `moveTaskToColumn`, `reorderTask`, `setAssignees`, `cancelTask`, `assignTask`, `snoozeTask`, `deleteTask`, `updateChecklist`, `toggleChecklistItem`, `bulkUpdateTasks`, `taskComments.addComment`) e as `internal*` da REST passam por `lib/recordAccess`: abaixo de `tasks: edit_own` = recusa; `edit_own` escreve nas próprias (criada pelo ator ou com ele entre os responsáveis) e, nas de colegas, só para os papéis cujo padrão é `edit_own` (agent, ai), por compatibilidade; `edit_all` em todas. Detalhes e o porquê em `security.md`.
 
 **Comentário é colaboração (decisão de 12/12/2026):** `addComment`/`internalAddComment` só exigem o nível de escrita (`tasks: edit_own`), não que a tarefa seja do ator: quem tem `edit_own` comenta na tarefa de um colega (colaborar não altera a tarefa). Só leitura continua recusado. Teste que fixa: `apiKeyPermissions.test.ts` ("comentário em tarefa é colaboração").
+
+## Tarefas no Painel e em Relatórios (28/12/2026)
+
+Os cartões "Minhas tarefas", "Tarefas da equipe" e "Tarefas no período" leem `convex/taskReports.ts`; regra, tetos e o que a tarefa não guarda estão em [`dashboard.md`](dashboard.md), seção "Tarefas no Painel e em Relatórios". Mudou o filtro rápido ou o parâmetro de URL da tela de Tarefas (`src/lib/tasksFilters.ts`)? Confira `src/lib/taskReportView.ts` e `lib/taskReport.ts`: os números dos cartões abrem essa tela e têm de dar a mesma lista.

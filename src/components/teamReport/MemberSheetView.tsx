@@ -1,4 +1,3 @@
-import type { ReactNode } from "react";
 import { Link } from "react-router";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
@@ -7,6 +6,7 @@ import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../con
 import { cardCopy } from "@/components/cards/cardCopy";
 import { CardFrame } from "@/components/cards/CardFrame";
 import { longestIsOverall, nobodyWaits, waitingUncut } from "@/components/dashboard/v2/data";
+import { SummaryLink } from "@/components/dashboard/v2/parts";
 import { Avatar } from "@/components/ui/Avatar";
 import { Button, buttonClassName } from "@/components/ui/Button";
 import { WaitRuler } from "@/components/ui/charts";
@@ -14,6 +14,7 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, formatDateTime } from "@/lib/format";
+import { notMeasured } from "@/lib/notMeasured";
 import { memberRoleLabel } from "@/lib/teamMembers";
 import {
   elapsedText,
@@ -31,6 +32,7 @@ import {
 import { memberListPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { bucketTitle, openValueText, overdueText, rowName } from "./copy";
+import { MemberFieldsCard, type MemberFieldsCardProps } from "./MemberFieldsCard";
 import { MemberPeriodSection, type MemberPeriodSectionProps } from "./MemberPeriodSection";
 import { SnapshotNotes, truncationNotes } from "./SnapshotNotes";
 import { SnapshotStamp } from "./SnapshotStamp";
@@ -47,6 +49,8 @@ export interface MemberSheetViewProps {
   waitingItems: readonly LeadItem[];
   /** Blocos "no período": obedecem ao seletor deles, nunca se misturam com a foto de agora. */
   period?: Omit<MemberPeriodSectionProps, "memberKey" | "labels">;
+  /** "Pelos seus campos": foto de agora, como a metade de cima. */
+  fields?: MemberFieldsCardProps;
   labels: ResolvedLabels;
   orgName: string;
   /** Fuso da conta. */
@@ -66,7 +70,7 @@ export interface MemberSheetViewProps {
 }
 
 export function MemberSheetView(props: MemberSheetViewProps) {
-  const { snapshot, status, waitingItems, period, labels, orgName, timeZone, onBack, permissionsHref, redistributeHref } = props;
+  const { snapshot, status, waitingItems, period, fields, labels, orgName, timeZone, onBack, permissionsHref, redistributeHref } = props;
   usePrintPalette();
   const name = snapshot ? rowName(snapshot.member, labels) : t`Ficha da pessoa`;
   const median = snapshot ? sheetMedian(snapshot) : null;
@@ -76,7 +80,7 @@ export function MemberSheetView(props: MemberSheetViewProps) {
   const printedAt = snapshot ? formatDateTime(snapshot.now, { timeZone }) : "";
 
   return (
-    <div data-print-page className="space-y-4">
+    <div data-print-page className="max-w-7xl space-y-4">
       <p className="hidden text-xs text-text-secondary print:block">
         <Trans>{orgName}, números de {printedAt}</Trans>
       </p>
@@ -94,11 +98,18 @@ export function MemberSheetView(props: MemberSheetViewProps) {
                   <Trans>Acesso e permissões</Trans>
                 </Link>
               )}
-              <Button variant="secondary" className="min-h-11" disabled={props.downloadPending} onClick={props.onDownload}>
+              <Button
+                variant="secondary"
+                className="min-h-11"
+                disabled={props.downloadPending}
+                aria-describedby={props.downloadPending ? "ficha-planilha-motivo" : undefined}
+                onClick={props.onDownload}
+              >
                 <Download size={18} aria-hidden="true" />
-                <Trans>Baixar (CSV)</Trans>
+                <Trans>Baixar planilha</Trans>
               </Button>
-              <Button variant="secondary" className="min-h-11" onClick={props.onPrint}>
+              {/* Imprimir é do computador: no celular o botão só ocupava a linha. */}
+              <Button variant="secondary" className="hidden min-h-11 md:inline-flex" onClick={props.onPrint}>
                 <Printer size={18} aria-hidden="true" />
                 <Trans>Imprimir</Trans>
               </Button>
@@ -106,6 +117,12 @@ export function MemberSheetView(props: MemberSheetViewProps) {
           )
         }
       />
+
+      {snapshot && props.downloadPending && (
+        <p id="ficha-planilha-motivo" className="text-xs text-text-muted print:hidden">
+          <Trans>A planilha fica disponível quando os números terminarem de carregar.</Trans>
+        </p>
+      )}
 
       {!snapshot && status === "loading" && (
         <div aria-busy="true" className="grid gap-4 lg:grid-cols-12">
@@ -148,6 +165,7 @@ export function MemberSheetView(props: MemberSheetViewProps) {
             ]}
           />
           {period && <MemberPeriodSection {...period} memberKey={snapshot.member.key} labels={labels} />}
+          {fields && <MemberFieldsCard {...fields} memberKey={snapshot.member.key} labels={labels} linkState={listLinkState(snapshot)} />}
         </>
       )}
     </div>
@@ -155,21 +173,6 @@ export function MemberSheetView(props: MemberSheetViewProps) {
 }
 
 // ── Frase-resumo ────────────────────────────────────────────────────────────
-
-function SummaryLink({ to, state, children }: { to: string; state: ListLinkState; children?: ReactNode }) {
-  return (
-    <Link
-      to={to}
-      state={state}
-      className={cn(
-        "font-semibold text-text-primary underline decoration-border-strong decoration-2 underline-offset-4 hover:decoration-brand-500",
-        FOCUS
-      )}
-    >
-      {children}
-    </Link>
-  );
-}
 
 /** Montada por regra (sem IA): trecho com zero some, e cada número é um link para a lista dele. */
 function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapshot; median: TeamMedian | null; labels: ResolvedLabels }) {
@@ -406,7 +409,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
       bucket: "no_first_reply",
       value: firstMeasured ? member.noFirstReply : 0,
       text: firstMeasured ? formatCount(member.noFirstReply) : "—",
-      hint: firstMeasured ? null : t`não medido`,
+      hint: firstMeasured ? null : notMeasured(),
     },
     { bucket: "stalled", value: member.stalled, text: formatCount(member.stalled), hint: t`há mais de 7 dias` },
     { bucket: "no_contact", value: member.noContact, text: formatCount(member.noContact), hint: t`além do prazo da etapa` },
@@ -420,7 +423,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
     <CardFrame title={copy.title} definition={copy.definition} className="print:break-inside-avoid">
       {!waitingMeasured ? (
         <p className="py-2 text-sm text-text-muted">
-          <Trans>Tempo de espera: não medido nesta conta.</Trans>
+          <Trans>Tempo de espera: não medido.</Trans>
         </p>
       ) : count === 0 ? (
         // As de mais de 48 h têm a própria linha, logo abaixo.

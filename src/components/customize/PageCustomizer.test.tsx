@@ -88,19 +88,19 @@ async function editReports({ pages, onWrite, role = "gestor", route = "/app/cent
 }
 
 describe("entrar e sair", () => {
-  it("entra com os cartões do layout, sem ler nada novo, e Cancelar volta com o foco no botão", async () => {
+  it("entra com os cartões do layout, sem ler nada novo, e Descartar volta com o foco no botão", async () => {
     onDesktop();
     const { reads, writes, watching } = await openPanel({ account: REAL_ESTATE_12 });
     const before = { reads: reads.length, watching: watching() };
     click("Personalizar");
     await editor();
-    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "team_now", "team_response_time", "team_received_closed"]);
+    expect(order()).toEqual(["day_summary", "today_so_far", "needs_you", "tasks_mine", "team_now", "tasks_team", "team_response_time", "team_received_closed", "tasks_period"]);
     await screen.findByRole("region", { name: "Precisa de você" });
     click("Descer Precisa de você");
     expect(reads).toHaveLength(before.reads);
     expect(before.watching).toEqual(expect.arrayContaining(watching()));
     click("Subir Precisa de você");
-    click("Cancelar");
+    click("Descartar");
     expect(await screen.findByRole("button", { name: "Personalizar" })).toHaveFocus();
     expect(writes).toEqual([]);
   });
@@ -130,10 +130,10 @@ describe("entrar e sair", () => {
     await waitFor(() => expect(router.state.location.pathname).toBe("/app/conversas"));
   });
 
-  it("Cancelar com mudança pergunta antes e não grava", async () => {
+  it("Descartar com mudança pergunta antes e não grava", async () => {
     const { writes } = await editPanel({ account: REAL_ESTATE_12 });
     fireEvent.click(screen.getByRole("switch", { name: "Mostrar Equipe agora" }));
-    click("Cancelar");
+    click("Descartar");
     fireEvent.click(within(await dialog("Descartar as mudanças desta página?")).getByRole("button", { name: "Descartar" }));
     expect(await screen.findByRole("button", { name: "Personalizar" })).toBeInTheDocument();
     expect(writes).toEqual([]);
@@ -142,6 +142,7 @@ describe("entrar e sair", () => {
 
 describe("mudar e salvar", () => {
   it("arrasta só com o teclado, anuncia em português e salva a ordem", async () => {
+    onDesktop();
     measure();
     const { writes } = await editPanel({ account: REAL_ESTATE_12 });
     const grip = screen.getByRole("button", { name: "Arrastar Resumo do dia" });
@@ -156,11 +157,11 @@ describe("mudar e salvar", () => {
     await key("Space");
     await key("ArrowDown");
     await key("ArrowDown");
-    expect(screen.getByText("Resumo do dia: posição 3 de 6.")).toBeInTheDocument();
+    expect(screen.getByText("Resumo do dia: posição 3 de 9.")).toBeInTheDocument();
     await key("Space");
     expect(order().slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);
-    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 6.")).toBeInTheDocument();
-    click("Salvar");
+    expect(screen.getByText("Resumo do dia: ficou na posição 3 de 9.")).toBeInTheDocument();
+    click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0].args.items as { key: string }[]).map((i) => i.key).slice(0, 3)).toEqual(["today_so_far", "needs_you", "day_summary"]);
   });
@@ -172,12 +173,11 @@ describe("mudar e salvar", () => {
       { over: { "dashboardLayouts:get": { surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt: 77, items: saved, templateItems: saved }] } } }
     );
     expect(order()).toEqual(["needs_you", "team_now", "today_so_far"]);
-    expect(screen.getByRole("button", { name: "Salvar" })).toHaveAttribute("aria-disabled", "true");
     fireEvent.click(screen.getByRole("switch", { name: "Mostrar Equipe agora" }));
     click(/Precisa de você.*Tamanho:.*Médio/);
     fireEvent.click(screen.getByRole("radio", { name: "Pequeno" }));
     expect(screen.queryByRole("radio", { name: "Grande" })).not.toBeInTheDocument();
-    click("Salvar");
+    click("Concluir");
     await waitFor(() =>
       expect(writes).toEqual([
         {
@@ -214,7 +214,7 @@ describe("mudar e salvar", () => {
     );
     expect(order()).toEqual(["needs_you", "today_so_far"]);
     click("Descer Precisa de você");
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect((writes[0].args.items as unknown[])).toHaveLength(4);
     expect(writes[0].args.items).toEqual(expect.arrayContaining(off));
@@ -227,16 +227,16 @@ describe("mudar e salvar", () => {
       { onWrite: () => (refuse ? new ConvexError("Cada página aceita até 30 cartões visíveis") : null) }
     );
     click("Descer Resumo do dia");
-    screen.getByRole("button", { name: "Salvar" }).focus();
-    click("Salvar");
+    screen.getByRole("button", { name: "Concluir" }).focus();
+    click("Concluir");
     // Enquanto grava, a grade não aceita mudança que se perderia.
     expect(screen.getByRole("list", { name: "Cartões da página" }).closest("[inert]")).not.toBeNull();
     expect(await screen.findByRole("alert")).toHaveTextContent("Cada página aceita até 30 cartões visíveis");
-    expect(screen.getByRole("button", { name: "Salvar" })).toHaveFocus();
+    expect(screen.getByRole("button", { name: "Concluir" })).toHaveFocus();
     expect(screen.getByRole("list", { name: "Cartões da página" }).closest("[inert]")).toBeNull();
     expect(order()[1]).toBe("day_summary");
     refuse = false;
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(screen.queryByRole("region", { name: "Personalizar" })).not.toBeInTheDocument());
     expect(writes).toHaveLength(2);
   });
@@ -253,7 +253,7 @@ describe("padrão da conta", () => {
     expect(within(gallery).queryByRole("button", { name: /Equipe agora/ })).not.toBeInTheDocument();
     fireEvent.click(within(gallery).getByRole("button", { name: "Voltar" }));
     click("Descer Meu dia");
-    click("Salvar");
+    click("Concluir");
     const ask = await dialog("Salvar como padrão da equipe?");
     expect(ask).toHaveTextContent(/quem atende e vê só os próprios números/);
     expect(writes).toEqual([]);
@@ -271,7 +271,7 @@ describe("padrão da conta", () => {
     fireEvent.click(screen.getByRole("radio", { name: "Padrão da equipe" }));
     click("Descer O que mudou");
     expect(order()[1]).toBe("what_changed");
-    click("Salvar");
+    click("Concluir");
     const ask = await dialog("Salvar como padrão da equipe?");
     expect(ask).not.toHaveTextContent("Substitui o padrão atual");
     fireEvent.click(within(ask).getByRole("button", { name: "Salvar padrão" }));
@@ -299,7 +299,7 @@ describe("cada destino parte do que está salvo nele", () => {
     expect(order()[0]).toBe("new_leads");
     expect(order()).not.toContain("sales");
     fireEvent.click(screen.getByRole("switch", { name: "Mostrar Leads novos" }));
-    click("Salvar");
+    click("Concluir");
     const confirm = await dialog("Salvar como padrão da equipe?");
     expect(confirm).toHaveTextContent("Substitui o padrão atual");
     fireEvent.click(within(confirm).getByRole("button", { name: "Salvar padrão" }));
@@ -312,7 +312,7 @@ describe("cada destino parte do que está salvo nele", () => {
     choose("Padrão da equipe");
     click("Copiar da minha página");
     expect(order().slice(0, 2)).toEqual(["sales", "loss_reasons"]);
-    click("Salvar");
+    click("Concluir");
     fireEvent.click(within(await dialog("Salvar como padrão da equipe?")).getByRole("button", { name: "Salvar padrão" }));
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].args.items).toEqual([...items("sales", "loss_reasons"), { ...custom, hidden: true }, { ...future, hidden: true }]);
@@ -358,6 +358,44 @@ describe("cada destino parte do que está salvo nele", () => {
   });
 });
 
+describe("mover o cartão", () => {
+  it("no celular só há as setas, sem alça de arrastar", async () => {
+    await editPanel({ account: REAL_ESTATE_12 });
+    expect(screen.queryByRole("button", { name: /^Arrastar / })).not.toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Descer Precisa de você" })).toBeInTheDocument();
+  });
+
+  it("no cartão P do computador fica a alça, sem as setas", async () => {
+    onDesktop();
+    await editPanel({ account: REAL_ESTATE_12 });
+    fireEvent.click(within(screen.getByRole("radiogroup", { name: "Tamanho de Precisa de você" })).getByRole("radio", { name: "Pequeno" }));
+    expect(screen.getByRole("button", { name: "Arrastar Precisa de você" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Descer Precisa de você" })).not.toBeInTheDocument();
+  });
+});
+
+describe("concluir sem mudança", () => {
+  it("só sai, sem gravar nada", async () => {
+    const { writes } = await editPanel({ account: REAL_ESTATE_12 });
+    click("Concluir");
+    expect(await screen.findByRole("button", { name: "Personalizar" })).toBeInTheDocument();
+    expect(writes).toEqual([]);
+  });
+});
+
+describe("galeria: cartões que precisam de algo antes", () => {
+  it("ficam numa seção recolhida, com o motivo, em vez de sumirem", async () => {
+    await editPanel({ account: REAL_ESTATE_12 });
+    click("Adicionar cartão");
+    const gallery = await dialog("Adicionar cartão");
+    const toggle = await within(gallery).findByRole("button", { name: "Precisam de algo antes" });
+    expect(toggle).toHaveAttribute("aria-expanded", "false");
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-expanded", "true");
+    expect(within(gallery).getAllByText("O módulo Relatórios está desligado nesta conta.")).not.toHaveLength(0);
+  });
+});
+
 describe("enquanto se edita", () => {
   const page = (updatedAt: number, ...ids: string[]) => ({
     surface: "painel", canSeeTeam: true, pages: [{ kind: "builtin", source: "member", updatedAt, items: items(...ids), templateItems: items("needs_you") }],
@@ -381,7 +419,7 @@ describe("enquanto se edita", () => {
     act(() => push("dashboardLayouts:get", page(2, "today_so_far", "needs_you")));
     click("Manter a minha");
     expect(order()).toEqual(["team_now", "needs_you", "today_so_far"]);
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveMine", args: { expectedUpdatedAt: 2, items: items("team_now", "needs_you", "today_so_far") } }));
   });
 
@@ -453,7 +491,7 @@ describe("galeria e modelos", () => {
     expect(order()).toEqual(["loss_reasons", "sales_by_member"]);
     expect(client.calls).toHaveLength(before);
     fireEvent.click(within(gallery).getByRole("button", { name: "Fechar" }));
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect((writes[0].args.items as unknown[]).at(-1)).toEqual({ key: "sales_by_member", widgetId: "sales_by_member", size: "M" }));
   });
 
@@ -478,7 +516,7 @@ describe("galeria e modelos", () => {
     expect(within(gallery).queryByRole("button", { name: /Equipe agora/ })).not.toBeInTheDocument();
   });
 
-  it("modelo troca o rascunho e só grava no Salvar", async () => {
+  it("modelo troca o rascunho e só grava no Concluir", async () => {
     const { writes } = await editReports();
     click("Usar outro modelo");
     const picker = await dialog("Usar outro modelo");
@@ -487,7 +525,7 @@ describe("galeria e modelos", () => {
     expect(order()).toContain("peak_hours");
     expect(order()).not.toContain("funnel_now");
     expect(writes).toEqual([]);
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
   });
 

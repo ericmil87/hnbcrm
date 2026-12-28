@@ -8,9 +8,10 @@ import schema from "./schema";
 import { trackT } from "./lib/pendingJobs.test-helper";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
+import { SELECT_FIELDS_CAP } from "./lib/fieldSplit";
 import { SNAPSHOT_BUCKETS, type SnapshotBucket } from "./lib/teamSnapshot";
 import { CONTACTS_BY_ID_CAP, MEMBERS_CAP, MEMBER_LEADS_CAP, MEMBER_NUMBER_LEADS_CAP, OFF_BUSINESS_CAP, TASKS_PER_STATUS_CAP, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
-import { MEMBER_LEADS_PAGE, MEMBER_TASKS_PAGE, memberLeadsReturns, memberSnapshotReturns, memberTasksReturns, teamSnapshotReturns } from "./team";
+import { MEMBER_LEADS_PAGE, MEMBER_TASKS_PAGE, memberFieldsReturns, memberLeadsReturns, memberSnapshotReturns, memberTasksReturns, teamSnapshotReturns } from "./team";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
 type T = TestConvex<typeof schema>;
@@ -172,7 +173,7 @@ const rowOf = (snap: Team, key: string): Row => {
   return row;
 };
 
-const CARD: Record<Exclude<SnapshotBucket, "stage">, (r: Counts) => number> = {
+const CARD: Record<Exclude<SnapshotBucket, "stage" | "field">, (r: Counts) => number> = {
   open: (r) => r.open,
   stalled: (r) => r.stalled,
   no_contact: (r) => r.noContact,
@@ -189,7 +190,7 @@ async function listSize(t: T, who: Member, org: Org, key: string, bucket: Snapsh
 }
 async function expectListsMatch(t: T, who: Member, org: Org, key: string, counts: Counts) {
   for (const bucket of SNAPSHOT_BUCKETS) {
-    if (bucket === "stage") continue;
+    if (bucket === "stage" || bucket === "field") continue;
     expect(await listSize(t, who, org, key, bucket), `${key}/${bucket}`).toBe(CARD[bucket](counts));
   }
   for (const s of counts.byStage) {
@@ -781,6 +782,142 @@ describe("acesso", () => {
       await expect(team(t, o.ana, o, now), String(now)).rejects.toThrow(/Horário de referência/);
     }
     await expect(list(t, o.ana, o, "all", "stage")).rejects.toThrow(/Informe a etapa/);
+  });
+});
+
+// ── Pelos seus campos ───────────────────────────────────────────────────────
+
+describe("campos da ficha", () => {
+  const campos = (t: T, who: Member, org: Org, target: Member) =>
+    as(t, who).query(api.team.getMemberFields, { organizationId: org.organizationId, memberId: target.memberId, now: NOW });
+  const byField = (t: T, who: Member, org: Org, memberKey: string, fieldKey?: string, fieldGroup?: string) =>
+    as(t, who).query(api.team.getMemberLeads, { organizationId: org.organizationId, memberKey, bucket: "field", fieldKey, fieldGroup, now: NOW });
+  const addField = (t: T, org: Org, key: string, extra: Partial<Doc<"fieldDefinitions">> = {}) =>
+    t.run((ctx) =>
+      ctx.db.insert("fieldDefinitions", {
+        organizationId: org.organizationId, name: key, key, type: "select", entityType: "lead", isRequired: false, order: 0, createdAt: 0, ...extra,
+      }),
+    );
+  type Fields = FunctionReturnType<typeof api.team.getMemberFields>;
+  const counts = (r: Fields, key: string) => Object.fromEntries(r.fields.find((f) => f.key === key)!.groups.map((g) => [g.key, g.count]));
+
+  /** A conta cheia com "imovel" (3 opções) e os leads do Davi: 2 casas, 1 valor antigo e 1 vazio. */
+  async function seedFields(t: T, opts: { memberScope?: boolean } = {}) {
+    const o = await seedFull(t, opts);
+    await addField(t, o, "imovel", { name: "Tipo de imóvel", options: ["Casa", "Terreno", "Apartamento"], order: 1 });
+    await t.run(async (ctx) => {
+      const values = ["Casa", " Casa ", "Chácara", ""];
+      for (const lead of await ctx.db.query("leads").collect()) {
+        const mine = lead.assignedTo === o.davi.memberId || (lead.channelConfigId === o.daviNumber && lead.assignedTo !== o.eva.memberId);
+        await ctx.db.patch(lead._id, { customFields: { imovel: mine ? values.pop() : "Terreno" } });
+      }
+    });
+    return o;
+  }
+
+  test("divide os abertos da pessoa, a soma é o total e cada grupo abre a lista do mesmo tamanho", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFields(t);
+    const res = await campos(t, o.ana, o, o.davi);
+    expect(returnsMismatch(memberFieldsReturns, res)).toBeNull();
+    expect(res).toMatchObject({ access: "team", now: NOW, total: 4, moreFields: false, truncated: false });
+    // Opção sem ninguém ("Terreno", "Apartamento") não vem.
+    expect(res.fields).toEqual([
+      {
+        key: "imovel",
+        name: "Tipo de imóvel",
+        groups: [
+          { key: "opt:Casa", kind: "option", label: "Casa", count: 2 },
+          { key: "other", kind: "other", label: null, count: 1 },
+          { key: "empty", kind: "empty", label: null, count: 1 },
+        ],
+      },
+    ]);
+    expect(res.total).toBe((await ficha(t, o.ana, o, o.davi)).member.open);
+    for (const g of res.fields[0].groups) {
+      const page = await byField(t, o.ana, o, o.davi.memberId, "imovel", g.key);
+      expect(returnsMismatch(memberLeadsReturns, page)).toBeNull();
+      expect([page.total, page.items.length, page.fieldName], g.key).toEqual([g.count, g.count, "Tipo de imóvel"]);
+    }
+    expect((await byField(t, o.ana, o, o.davi.memberId, "imovel", "opt:Terreno")).total).toBe(0);
+    expect((await list(t, o.ana, o, o.davi.memberId, "open")).fieldName).toBeUndefined();
+  });
+
+  test("só seleção simples de lead, na ordem do cadastro; chave repetida vale a primeira", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const other = await seedFull(t);
+    expect(await campos(t, o.ana, o, o.davi)).toMatchObject({ total: null, fields: [], truncated: false });
+    for (const type of ["text", "number", "boolean", "date", "multiselect"] as const) await addField(t, o, type, { type });
+    await addField(t, o, "contato", { entityType: "contact" });
+    await addField(t, other, "alheio");
+    expect(await campos(t, o.ana, o, o.davi)).toMatchObject({ total: null, fields: [] });
+    await addField(t, o, "b", { order: 2, entityType: undefined });
+    await addField(t, o, "a", { order: 1 });
+    await addField(t, o, "a", { order: 0, name: "repetida", entityType: undefined });
+    await addField(t, o, "text", { order: 0 });
+    const res = await campos(t, o.ana, o, o.davi);
+    expect(res.fields.map((f) => f.name)).toEqual(["a", "b"]);
+    expect(counts(res, "a")).toEqual({ empty: 4 });
+    for (const key of ["a", "b"]) expect((await byField(t, o.ana, o, o.davi.memberId, key, "empty")).total).toBe(4);
+    for (const key of ["text", "contato", "alheio", "nenhum"]) {
+      await expect(byField(t, o.ana, o, o.davi.memberId, key, "empty"), key).rejects.toThrow(/campo de seleção|não encontrado/);
+    }
+    for (let i = 0; i < SELECT_FIELDS_CAP; i++) await addField(t, o, `f${i}`, { order: 10 + i });
+    const many = await campos(t, o.ana, o, o.davi);
+    expect([many.fields.length, many.moreFields]).toEqual([SELECT_FIELDS_CAP, true]);
+  });
+
+  test.each([false, true])("a própria pessoa vê o mesmo que a gestão; ficha de colega é erro (carteira ligada: %s)", async (memberScope) => {
+    const t = convexTest(schema, modules);
+    const o = await seedFields(t, { memberScope });
+    const seen = await campos(t, o.ana, o, o.davi);
+    // O lead da Eva que chegou pelo número do Davi não entra em nenhuma das duas leituras.
+    expect(await campos(t, o.davi, o, o.davi)).toEqual({ ...seen, access: "self" });
+    expect((await byField(t, o.davi, o, o.davi.memberId, "imovel", "opt:Casa")).total).toBe(2);
+    expect((await byField(t, o.davi, o, o.davi.memberId, "imovel", "opt:Terreno")).items).toEqual([]);
+    await expect(campos(t, o.davi, o, o.eva)).rejects.toThrow(/própria ficha/);
+    await expect(byField(t, o.davi, o, o.eva.memberId, "imovel", "opt:Terreno")).rejects.toThrow(/própria ficha/);
+    await expect(byField(t, o.davi, o, "all", "imovel", "opt:Terreno")).rejects.toThrow(/própria ficha/);
+  });
+
+  test("IA, removido, outra conta e alvo de outra conta são recusados; quem saiu tem ficha", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFields(t);
+    const other = await seedFull(t);
+    await expect(campos(t, o.robo, o, o.davi)).rejects.toThrow(/Só a gestão/);
+    await expect(campos(t, o.fabio, o, o.fabio)).rejects.toThrow(/Not authorized/);
+    await expect(campos(t, other.ana, o, o.davi)).rejects.toThrow(/Not authorized/);
+    await expect(campos(t, o.ana, o, other.davi)).rejects.toThrow(/Pessoa não encontrada/);
+    await expect(campos(t, o.ana, o, o.robo)).rejects.toThrow(/só para pessoas/);
+    expect(counts(await campos(t, o.ana, o, o.fabio), "imovel")).toEqual({ "opt:Terreno": 1 });
+  });
+
+  test("env desligada recusa antes de qualquer leitura; sem campo ou opção, a lista recusa", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFields(t);
+    await expect(byField(t, o.ana, o, o.davi.memberId)).rejects.toThrow(/Informe o campo/);
+    await expect(byField(t, o.ana, o, o.davi.memberId, "imovel")).rejects.toThrow(/Informe o campo/);
+    vi.stubEnv("REPORTS_V2", "");
+    // Sem identidade: se algo fosse lido antes da env, o erro seria "Not authenticated".
+    const args = { organizationId: o.organizationId, memberId: o.davi.memberId, now: NOW };
+    await expect(t.query(api.team.getMemberFields, args)).rejects.toThrow(/não estão ligados/);
+    await expect(campos(t, o.ana, o, o.davi)).rejects.toThrow(/não estão ligados/);
+  });
+
+  test("leitura cortada: avisa, e o número continua igual ao da lista", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFields(t);
+    await t.run(async (ctx) => {
+      for (let i = 0; i <= MEMBER_LEADS_CAP; i++) {
+        await ctx.db.insert("leads", leadDoc(o, { assignedTo: o.caio.memberId, customFields: { imovel: i % 2 ? "Casa" : "" } }));
+      }
+    });
+    const res = await campos(t, o.ana, o, o.caio);
+    expect([res.total, res.truncated]).toEqual([MEMBER_LEADS_CAP, true]);
+    for (const g of res.fields[0].groups) {
+      expect(await byField(t, o.ana, o, o.caio.memberId, "imovel", g.key)).toMatchObject({ total: g.count, truncated: true });
+    }
   });
 });
 

@@ -24,11 +24,14 @@
  * `PERIOD_ROWS_BYTES` e os leads, todos juntos e na ordem acima, em `PERIOD_LEADS_BYTES`. As partes são FIXAS (não dependem
  * do que mais a execução leu): por isso a linha e a lista continuam lendo os mesmos leads, também com corte. Lead gordo
  * acende `closures`/`cohort`/`waiting` mais cedo, inclusive na ficha lida por id; a consulta não cai por tamanho.
- * Com tudo batido: 4 × 1,1 + 3 + membros e números (~0,6) = ~8 MiB.
+ * Cada parte é o teto de quantidade no tamanho suposto (`sharedBytes`): documento do tamanho suposto lê o de sempre.
+ * Com tudo batido: 2 × 1,0 + 2 × 1,2 + 3,0 + membros e números (~0,6) = ~8 MiB, dentro do alvo de 9.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
-import { getWithinBudget, mib, newReadBudget, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
+import { assignmentLedgerEnabled } from "./leadAssign";
+import { memberRollupEnabled } from "./memberMetrics";
+import { getWithinBudget, mib, newReadBudget, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./readBudget";
 import { localDayHour } from "./metricsRead";
 import {
   PERIOD_SPECIAL_KEYS,
@@ -51,10 +54,17 @@ export const LEADS_BUDGET = 1500;
 /** Da cota, 200 ficam reservados para o que se lê por id: quem ainda espera ou, na ficha, os recebidos. */
 export const CLOSED_LEADS_CAP = 1300;
 export const MEMBER_LEADS_BY_ID = 200;
-/** Bytes de CADA leitura de atribuições ou de rollup (3.001 linhas de 0,33 a 0,37 KiB cabem). */
-export const PERIOD_ROWS_BYTES = mib(1.1);
-/** Bytes de todos os leads de uma execução, o período anterior incluído. */
-export const PERIOD_LEADS_BYTES = mib(3);
+/**
+ * Alvo de bytes de uma execução de período: 9 MiB, e não 8, porque com todos os tetos batidos no tamanho suposto a
+ * consulta com o período anterior já somava ~7,9 MiB e as partes abaixo têm 2% de folga cada.
+ */
+export const PERIOD_TARGET_BYTES = mib(9);
+export const newPeriodBudget = () => newReadBudget(PERIOD_TARGET_BYTES);
+/** Bytes de CADA leitura de atribuições (0,33 KiB supostos) e de rollup (0,4 KiB). */
+export const PERIOD_ASSIGNMENTS_BYTES = sharedBytes(PERIOD_ASSIGNMENTS_CAP, 0.33);
+export const PERIOD_METRICS_BYTES = sharedBytes(PERIOD_METRICS_CAP, 0.4);
+/** Bytes de todos os leads de uma execução, o período anterior incluído (até 8 leituras, cada uma com o seu documento a mais). */
+export const PERIOD_LEADS_BYTES = sharedBytes(LEADS_BUDGET + 8, 2);
 
 export type PeriodTruncated = {
   assignments: boolean;
@@ -77,7 +87,7 @@ export async function loadPeriodPeople(
   ctx: ReadCtx,
   organizationId: OrgId,
   member?: Doc<"teamMembers">,
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newPeriodBudget(),
 ): Promise<People> {
   const people = await loadPeople(ctx, organizationId, budget);
   if (!member || people.members.some((m) => m._id === member._id)) return people;
@@ -97,7 +107,7 @@ export async function loadPeriodRows(
     /** Só no período anterior: o rollup continua com dias inteiros. */
     previous?: PreviousPeriod;
   },
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newPeriodBudget(),
 ): Promise<LoadedPeriod> {
   const { organizationId, range, member, people, previous } = args;
   const entryEnd = previous?.entryEnd ?? range.end;
@@ -106,7 +116,7 @@ export async function loadPeriodRows(
     args.assignments === false
       ? { ...none, rows: [] as Doc<"leadAssignments">[] }
       : takeWithinBudget(
-          subBudget(budget, PERIOD_ROWS_BYTES),
+          subBudget(budget, PERIOD_ASSIGNMENTS_BYTES),
           (member
           ? ctx.db
               .query("leadAssignments")
@@ -124,7 +134,7 @@ export async function loadPeriodRows(
     args.metrics === false
       ? { ...none, rows: [] as Doc<"metricsMemberDaily">[] }
       : takeWithinBudget(
-          subBudget(budget, PERIOD_ROWS_BYTES),
+          subBudget(budget, PERIOD_METRICS_BYTES),
           (member
           ? ctx.db
               .query("metricsMemberDaily")
@@ -177,7 +187,7 @@ export async function loadPeriods(
   ctx: ReadCtx,
   args: { organizationId: OrgId; range: PeriodRange; previous?: PreviousPeriod | null; member?: Doc<"teamMembers"> },
   parts: PeriodParts = ALL_PARTS,
-  budget: ReadBudget = newReadBudget(),
+  budget: ReadBudget = newPeriodBudget(),
 ): Promise<{ current: LoadedPeriod; previous: LoadedPeriod | null }> {
   const { organizationId, range, member } = args;
   const people = await loadPeriodPeople(ctx, organizationId, member, budget);
@@ -267,7 +277,8 @@ const LIVE_VIAS: Record<Exclude<Doc<"leadAssignments">["via"], "backfill">, true
 };
 
 /**
- * Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta ainda não gravou nada. A primeira linha ao vivo sai
+ * Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta não gravou nada ou a env dela está desligada para a
+ * conta (como `readMeasuredSince`; a fonte desligada nem é lida). A primeira linha ao vivo sai
  * de uma leitura por `via`: antes dela pode haver milhares de linhas do backfill. Ao todo, 15 faixas de no máximo 1 doc.
  */
 export async function loadMeasuredSince(
@@ -276,17 +287,22 @@ export async function loadMeasuredSince(
   timeZone: string,
 ): Promise<{ assignments: string | null; metrics: string | null; assignmentsLive?: string | null }> {
   const vias = Object.keys(LIVE_VIAS) as (keyof typeof LIVE_VIAS)[];
+  const ledger = assignmentLedgerEnabled(organizationId);
   const [assignment, metric, live] = await Promise.all([
-    ctx.db
-      .query("leadAssignments")
-      .withIndex("by_organization_and_assigned_at", (q) => q.eq("organizationId", organizationId))
-      .first(),
-    ctx.db
-      .query("metricsMemberDaily")
-      .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", organizationId))
-      .first(),
+    ledger
+      ? ctx.db
+          .query("leadAssignments")
+          .withIndex("by_organization_and_assigned_at", (q) => q.eq("organizationId", organizationId))
+          .first()
+      : null,
+    memberRollupEnabled(organizationId)
+      ? ctx.db
+          .query("metricsMemberDaily")
+          .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", organizationId))
+          .first()
+      : null,
     Promise.all(
-      vias.map((via) =>
+      (ledger ? vias : []).map((via) =>
         ctx.db
           .query("leadAssignments")
           .withIndex("by_organization_and_via_and_assigned_at", (q) => q.eq("organizationId", organizationId).eq("via", via))
