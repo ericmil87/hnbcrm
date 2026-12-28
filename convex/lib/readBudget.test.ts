@@ -7,7 +7,9 @@ import {
   getWithinBudget,
   mib,
   newReadBudget,
+  readBudget,
   remainingBytes,
+  sharedBytes,
   subBudget,
   takeWithinBudget,
   watchReadBudgets,
@@ -129,4 +131,46 @@ test("o alvo é metade do limite do Convex e o observador de teste vê cada exec
   chargeDocs(budget, [doc(1)]);
   expect(seen).toEqual([budget]);
   expect(seen[0].used).toBeGreaterThan(1024);
+});
+
+describe("verba de transação (mutations e ops): readBudget, add e spent", () => {
+  test("para no teto de documentos ou de bytes; a leitura que não achou nada conta, com 0 byte", () => {
+    const byDocs = readBudget({ docs: 3, bytes: mib(1) });
+    expect(byDocs.spent).toBe(false);
+    [doc(1, 1), null, undefined].forEach(byDocs.add);
+    expect([byDocs.docs, byDocs.spent]).toEqual([3, true]);
+    expect(byDocs.used).toBe(estimateBytes(doc(1, 1)));
+
+    const byBytes = readBudget({ docs: 1000, bytes: 16 * 1024 });
+    byBytes.add(doc(8));
+    expect(byBytes.spent).toBe(false);
+    byBytes.add(doc(8));
+    expect([byBytes.docs, byBytes.spent]).toEqual([2, true]);
+  });
+
+  test("é o mesmo orçamento das consultas: a mesma estimativa, as partes somam em cima e o observador não o vê", async () => {
+    const seen: ReadBudget[] = [];
+    watchReadBudgets((b) => seen.push(b));
+    const budget = readBudget({ docs: 100, bytes: mib(0.1) });
+    expect(seen).toEqual([]);
+    const read = await takeWithinBudget(subBudget(budget, mib(1)), stream(Array.from({ length: 50 }, (_, i) => doc(8, i))), 1000);
+    expect([read.rows.length, read.truncated, budget.docs, budget.spent]).toEqual([12, true, 13, true]);
+    // A parte de um orçamento gasto também está gasta.
+    expect(subBudget(budget, mib(1)).spent).toBe(true);
+    expect(newReadBudget().spent).toBe(false);
+  });
+});
+
+test("sharedBytes: o teto de quantidade no tamanho suposto lê tudo; documento maior corta antes", async () => {
+  const supposed = (i: number) => ({ _id: `id${i}`, _creationTime: 1, notas: "x".repeat(2 * 1024 - 50) });
+  expect(estimateBytes(supposed(0))).toBeLessThanOrEqual(2 * 1024);
+  const rows = Array.from({ length: 300 }, (_, i) => supposed(i));
+  const normal = await takeWithinBudget(subBudget(newReadBudget(), sharedBytes(250, 2)), stream(rows), 250);
+  expect([normal.rows.length, normal.truncated]).toEqual([250, true]);
+  const exact = await takeWithinBudget(subBudget(newReadBudget(), sharedBytes(250, 2)), stream(rows.slice(0, 250)), 250);
+  expect([exact.rows.length, exact.truncated]).toEqual([250, false]);
+  const fat = await takeWithinBudget(subBudget(newReadBudget(), sharedBytes(250, 2)), stream(Array.from({ length: 300 }, (_, i) => doc(8, i))), 250);
+  expect(fat.truncated).toBe(true);
+  expect(fat.rows.length).toBeGreaterThan(55);
+  expect(fat.rows.length).toBeLessThan(70);
 });

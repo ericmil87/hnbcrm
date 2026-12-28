@@ -56,6 +56,26 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
     question: t`Como está o movimento de hoje?`,
     definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Conversas, ${contacts} novos, respostas da IA e ${deals} de hoje, comparados com um dia normal.`, f: t`Conversas, ${contacts} novas, respostas da IA e ${deals} de hoje, comparados com um dia normal.` })),
   }),
+  agenda_today: () => ({
+    title: t`Agenda de hoje`,
+    question: t`Quem vem hoje?`,
+    definition: t`Os próximos horários de hoje na Agenda e o que ainda depende de alguém: para aprovar, sem lugar ou sem desfecho.`,
+  }),
+  agenda_upcoming: () => ({
+    title: t`Próximos compromissos`,
+    question: t`O que vem nos próximos dias?`,
+    definition: t`Reuniões, ligações e outros compromissos do calendário, de hoje aos próximos 6 dias. Cancelados e já encerrados não entram.`,
+  }),
+  catalog_sales: ({ deals }) => ({
+    title: capitalizeLabel(t`${deals} pelo catálogo`),
+    question: t`Quanto o catálogo rendeu este mês?`,
+    definition: t`Pedidos do catálogo fechados neste mês e o valor deles. Não muda com o período.`,
+  }),
+  recent_activity: () => ({
+    title: t`Atividade recente`,
+    question: t`O que mudou na conta?`,
+    definition: t`As últimas mudanças registradas na auditoria: quem fez, o quê e quando.`,
+  }),
   team_now: () => ({
     title: t`Equipe agora`,
     question: t`Quem está com cliente esperando?`,
@@ -174,7 +194,7 @@ const COPY: Record<WidgetId, (w: Words) => CardCopy> = {
   funnel_now: ({ l, contacts }) => ({
     title: t`Funil agora`,
     question: capitalizeLabel(phraseByGender(l.contact, { m: t`Onde estão os ${contacts} em aberto?`, f: t`Onde estão as ${contacts} em aberto?` })),
-    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa. Não muda com o período.` })),
+    definition: capitalizeLabel(phraseByGender(l.contact, { m: t`Foto de agora dos ${contacts} em aberto, por etapa, com o valor anotado neles. Quem não vê a equipe vê só os seus. Não muda com o período.`, f: t`Foto de agora das ${contacts} em aberto, por etapa, com o valor anotado nelas. Quem não vê a equipe vê só as suas. Não muda com o período.` })),
   }),
   monthly_goal: () => ({
     title: t`Meta do mês`,

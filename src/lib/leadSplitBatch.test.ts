@@ -31,14 +31,14 @@ function fakeClient(batch: (args: { requests: Record<string, unknown>[] } & Reco
 }
 
 describe("loadLeadSplit", () => {
-  it("os recortes pedidos juntos viajam num lote só, e cada um recebe o seu", async () => {
+  it("os recortes da mesma leitura pedidos juntos viajam num lote só, e cada um recebe o seu", async () => {
     const { client, calls } = fakeClient();
     const results = await Promise.all([
       loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day" })),
-      loadLeadSplit(client, split({ metric: "sales_value", splitBy: "day" })),
-      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "total", fromDay: "2026-12-02", toDay: "2026-12-08", asOf: 500 })),
+      loadLeadSplit(client, split({ metric: "sales_conversion", splitBy: "total" })),
+      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "total", asOf: 500 })),
     ]);
-    expect(results).toEqual([{ echo: "new_leads/day/2026-12-09/-" }, { echo: "sales_value/day/2026-12-09/-" }, { echo: "new_leads/total/2026-12-02/500" }]);
+    expect(results).toEqual([{ echo: "new_leads/day/2026-12-09/-" }, { echo: "sales_conversion/total/2026-12-09/-" }, { echo: "new_leads/total/2026-12-09/500" }]);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toEqual({
       name: "reports:getLeadSplits",
@@ -47,30 +47,50 @@ describe("loadLeadSplit", () => {
         now: 1000,
         requests: [
           { fromDay: "2026-12-09", toDay: "2026-12-15", metric: "new_leads", splitBy: "day" },
-          { fromDay: "2026-12-09", toDay: "2026-12-15", metric: "sales_value", splitBy: "day" },
-          { fromDay: "2026-12-02", toDay: "2026-12-08", metric: "new_leads", splitBy: "total", asOf: 500 },
+          { fromDay: "2026-12-09", toDay: "2026-12-15", metric: "sales_conversion", splitBy: "total" },
+          { fromDay: "2026-12-09", toDay: "2026-12-15", metric: "new_leads", splitBy: "total", asOf: 500 },
         ],
       },
     });
   });
 
-  it("filtros, conta ou instante diferentes não se misturam; contadores vão à parte das medidas de lead", async () => {
+  it("um lote = uma leitura de leads: criados, fechados, contadores e cada período vão em lotes separados", async () => {
+    const { client, calls } = fakeClient();
+    const before = { fromDay: "2026-12-02", toDay: "2026-12-08", asOf: 500 };
+    await Promise.all([
+      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day" })),
+      loadLeadSplit(client, split({ metric: "sales", splitBy: "day" })),
+      loadLeadSplit(client, split({ metric: "sales_conversion", splitBy: "total" })),
+      loadLeadSplit(client, split({ metric: "sales_value", splitBy: "member" })),
+      loadLeadSplit(client, split({ metric: "lost_leads", splitBy: "total" })),
+      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "total", ...before })),
+      loadLeadSplit(client, split({ metric: "sales_conversion", splitBy: "total", ...before })),
+      loadLeadSplit(client, split({ metric: "inbound_messages", splitBy: "day" })),
+      loadLeadSplit(client, split({ metric: "response_time", splitBy: "total" })),
+    ]);
+    const batches = calls.map((c) => [c.name, (c.args.requests as { metric: string; fromDay: string }[]).map((r) => `${r.metric}@${r.fromDay.slice(8)}`)]);
+    expect(batches).toEqual([
+      ["reports:getLeadSplits", ["new_leads@09", "sales_conversion@09"]],
+      ["reports:getLeadSplits", ["sales@09", "sales_value@09", "lost_leads@09"]],
+      ["reports:getLeadSplits", ["new_leads@02", "sales_conversion@02"]],
+      ["reports:getLeadSplits", ["inbound_messages@09", "response_time@09"]],
+    ]);
+  });
+
+  it("filtros, conta ou instante diferentes não se misturam", async () => {
     const { client, calls } = fakeClient();
     const board = "b1" as Id<"boards">;
     await Promise.all([
       loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day" })),
-      loadLeadSplit(client, split({ metric: "sales", splitBy: "day" })),
+      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "member" })),
       loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day", boardId: board })),
-      loadLeadSplit(client, split({ metric: "sales", splitBy: "total", boardId: board })),
-      loadLeadSplit(client, split({ metric: "inbound_messages", splitBy: "day" })),
-      loadLeadSplit(client, split({ metric: "response_time", splitBy: "total" })),
+      loadLeadSplit(client, split({ metric: "new_leads", splitBy: "total", boardId: board })),
       loadLeadSplit(client, split({ metric: "new_leads", splitBy: "day", now: 2000 })),
     ]);
-    const batches = calls.filter((c) => c.name === "reports:getLeadSplits").map((c) => [c.args.boardId, (c.args.requests as { metric: string }[]).map((r) => r.metric)]);
+    const batches = calls.filter((c) => c.name === "reports:getLeadSplits").map((c) => [c.args.boardId, (c.args.requests as { splitBy: string }[]).map((r) => r.splitBy)]);
     expect(batches).toEqual([
-      [undefined, ["new_leads", "sales"]],
-      [board, ["new_leads", "sales"]],
-      [undefined, ["inbound_messages", "response_time"]],
+      [undefined, ["day", "member"]],
+      [board, ["day", "total"]],
     ]);
     // O pedido sozinho no grupo dele vai pela consulta de sempre.
     expect(calls.filter((c) => c.name === "reports:getLeadSplit").map((c) => c.args.now)).toEqual([2000]);

@@ -223,6 +223,11 @@ describe("contas", () => {
     expect(rowOf(snap, "ai")).toMatchObject({ open: 1, withAi: 1, stalled: 1, overdueTasks: 1 });
 
     expect(snap.needsYou).toEqual({ unassigned: 2, waitingOver2h: 3, noFirstReply: 0, stalled: 2, overdueTasks: 5 });
+    // O valor das etapas soma o da conta, moeda por moeda.
+    for (const { currency, total } of snap.totals.openValue) {
+      const byStage = snap.stages.reduce((n, s) => n + (s.openValue?.find((v) => v.currency === currency)?.total ?? 0), 0);
+      expect(byStage, currency).toBeCloseTo(total, 2);
+    }
     expect(snap.stages.map((s) => [s.name, s.boardName])).toEqual([["Novo", "Vendas"], ["Proposta", "Vendas"], ["Visita", "Vendas"]]);
   });
 
@@ -243,6 +248,11 @@ describe("contas", () => {
         const f = await ficha(t, o.ana, o, { memberId: row.memberId, userId: o.ana.userId });
         expect(f.member, row.key).toEqual(row);
         expect(f.stages.map((s) => s.stageId).sort()).toEqual(row.byStage.map((s) => s.stageId).sort());
+        // Na ficha, o valor da etapa é só o da pessoa.
+        for (const { currency, total } of row.openValue) {
+          const byStage = f.stages.reduce((n, s) => n + (s.openValue?.find((v) => v.currency === currency)?.total ?? 0), 0);
+          expect(byStage, `${row.key}/${currency}`).toBeCloseTo(total, 2);
+        }
       }
       await expectListsMatch(t, o.ana, o, row.key, row);
     }

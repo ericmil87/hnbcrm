@@ -17,7 +17,8 @@ import { resolveLabels, type ResolvedLabels } from "../../convex/lib/orgLabels";
 import { REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { LAYOUT_TEMPLATES, REPORT_PAGE_KEYS, type TemplateSegment } from "../../convex/lib/widgetCatalog";
 
-import { periodCounts } from "./dashboardFixtures";
+import type { TeamSnapshot } from "@/components/dashboard/v2/data";
+import { EMPTY_ACCOUNT, periodCounts, teamSnapshot } from "./dashboardFixtures";
 import { SPLIT_BATCH, answerSplitBatch } from "./splitBatch";
 import { NO_PERIOD_CUT } from "./teamFixture";
 
@@ -67,7 +68,7 @@ export interface FakeAccount {
   attendance: { completed: number; no_show: number; cancelled: number } | null;
 }
 
-const OFF = { units: false, departments: false, attribution: false, scheduling: false };
+const OFF = { units: false, departments: false, attribution: false, scheduling: false, catalog: false };
 
 export const REAL_ESTATE: FakeAccount = {
   segment: "imobiliaria",
@@ -144,7 +145,7 @@ export const HOTEL: FakeAccount = {
   field: { name: "Ocasião", options: [["Férias", 140], ["Fim de semana", 121], ["Trabalho", 44]], empty: 107 },
   sources: [["Site", 101, 22]],
   losses: [["Sem vaga na data", 52, "no_vacancy"], ["Preço", 44, "price"], ["Parou de responder", 35, "no_response"]],
-  modules: { units: true, departments: true, attribution: true, scheduling: false },
+  modules: { units: true, departments: true, attribution: true, scheduling: false, catalog: false },
   units: [
     ["Pousada da Praia", "#0EA5E9", 201, 52, 96_400],
     ["Pousada da Serra", "#22C55E", 143, 34, 58_100],
@@ -388,6 +389,31 @@ export function teamPeriodOf(a: FakeAccount, args: Args): TeamPeriodResult {
   };
 }
 
+const FUNNEL: [boardId: string, boardName: string, stages: [name: string, count: number, color: string, value: number][]][] = [
+  ["b1", "Vendas", [["Novo", 88, "#0EA5E9", 0], ["Em conversa", 71, "#8B5CF6", 1_200_000], ["Visita marcada", 34, "#F59E0B", 900_000], ["Proposta", 21, "#22C55E", 2_100_000]]],
+  ["b2", "Locação", [["Novo", 9, "#0EA5E9", 0]]],
+];
+
+/** `team.getTeamSnapshot` com dois funis: 223 leads em aberto, R$ 4,2 mi. */
+export function funnelSnapshot(a: FakeAccount, now: number): TeamSnapshot {
+  const money = (total: number) => (total > 0 ? [{ currency: "BRL", total }] : []);
+  const stages = FUNNEL.flatMap(([boardId, boardName, list]) =>
+    list.map(([name, count, color, value], order) => ({ stageId: `${boardId}e${order}` as Id<"stages">, name, color, order, boardId: boardId as Id<"boards">, boardName, count, value })),
+  );
+  const base = teamSnapshot(EMPTY_ACCOUNT, now);
+  return {
+    ...base,
+    totals: {
+      ...base.totals,
+      open: stages.reduce((n, s) => n + s.count, 0),
+      openValue: money(stages.reduce((n, s) => n + s.value, 0)),
+      byStage: stages.map(({ stageId, count }) => ({ stageId, count })),
+    },
+    stages: stages.map(({ count: _count, value, ...s }) => ({ ...s, openValue: money(value) })),
+    truncated: { ...base.truncated, leads: a.truncated },
+  };
+}
+
 /** O que cada consulta responde. Troque uma resposta (ou lance) por nome em `over`. */
 export function answers(a: FakeAccount, over: Record<string, (args: Args) => unknown> = {}): (name: string, args: Args) => unknown {
   // O período de agora é o que termina hoje (ou, no contador em UTC, no dia seguinte).
@@ -416,24 +442,8 @@ export function answers(a: FakeAccount, over: Record<string, (args: Args) => unk
     }),
     "centralAnalytics:getCentralDashboard": (args) => central(a, args, isPrevious(args.toDate)),
     "metrics:getSeries": (args) => series(a, args as Args & { metrics?: string[] }, isPrevious(args.toDay)),
-    "dashboard:getPipelineOverview": () => [
-      {
-        boardId: "b1",
-        boardName: "Vendas",
-        boardColor: "#0EA5E9",
-        boardOrder: 0,
-        openLeads: 214,
-        openValue: 0,
-        capped: a.truncated,
-        stages: [
-          ["Novo", 88, "#0EA5E9"],
-          ["Em conversa", 71, "#8B5CF6"],
-          ["Visita marcada", 34, "#F59E0B"],
-          ["Proposta", 21, "#22C55E"],
-        ].map(([stageName, leadCount, stageColor], i) => ({ stageId: `e${i}`, stageName, stageColor, stageOrder: i, leadCount, totalValue: 0, isClosedWon: false, isClosedLost: false })),
-      },
-      { boardId: "b2", boardName: "Locação", boardColor: "#22C55E", boardOrder: 1, openLeads: 9, openValue: 0, capped: false, stages: [{ stageId: "f1", stageName: "Novo", stageColor: "#0EA5E9", stageOrder: 0, leadCount: 9, totalValue: 0, isClosedWon: false, isClosedLost: false }] },
-    ],
+    "reports:getAccess": () => ({ enabled: true, access: "team", canSeeTeam: true, reports: "on", memberId: "m0" }),
+    "team:getTeamSnapshot": (args) => funnelSnapshot(a, Number(args.now)),
     "fieldDefinitions:getFieldDefinitions": () => fieldsOf(a).map((f) => ({ _id: "f1", ...f })),
     "teamMembers:getCurrentTeamMember": () => ({ _id: "m0", role: "admin", type: "human", status: "active" }),
     "units:listUnits": () => a.units.map(([name, color], i) => ({ _id: `u${i}`, name, color, status: "active", order: i })),

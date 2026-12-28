@@ -1,6 +1,6 @@
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
-import type { GalleryBlock, GalleryGroupId } from "@/lib/layoutDraft";
+import type { ListedBlock, GalleryGroupId } from "@/lib/layoutDraft";
 import type { TemplateSegment } from "../../../convex/lib/widgetCatalog";
 
 /** Nome curto de cada pergunta da galeria, para o filtro. */
@@ -25,10 +25,11 @@ export const SEGMENT_LABELS: Record<TemplateSegment, string> = defineCopy(() => 
   educacao: t`Escola`,
 }));
 
-export const BLOCK_REASONS: Record<GalleryBlock, string> = defineCopy(() => ({
+export const BLOCK_REASONS: Record<ListedBlock, string> = defineCopy(() => ({
   reports_off: t`O módulo Relatórios está desligado nesta conta.`,
   team_only: t`Só para quem vê os números da equipe.`,
   permission: t`Precisa de permissão para ver relatórios.`,
+  own_permission: t`O seu acesso não inclui esta informação.`,
   units: t`O módulo Unidades está desligado.`,
   departments: t`O módulo Departamentos está desligado.`,
   attribution: t`O módulo Origem e investimento está desligado.`,

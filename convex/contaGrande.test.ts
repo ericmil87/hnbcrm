@@ -5,13 +5,21 @@
  * bytes (`lib/readBudget.ts`) e devolve o que coube, com `truncated`.
  *
  * O `convex-test` não impõe os 16 MiB: o que se confere aqui é o NOSSO contador (tamanho estimado de tudo o que a
- * execução leu pelos carregadores), que tem de ficar no alvo de 8 MiB. Fora dele: login, vínculo e o documento da conta.
+ * execução leu pelos carregadores), que tem de ficar no alvo da consulta (8 MiB; 9 na foto e no período da equipe). Fora
+ * dele: login, vínculo e o documento da conta.
+ *
+ * A terceira conta (`normal`) tem documentos do tamanho SUPOSTO nos cabeçalhos (lead de 2 KiB, tarefa de 1 KiB) e mais
+ * deles que os tetos de quantidade: nela o corte por bytes não pode morder, cada consulta lê o teto de sempre.
  */
 import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { READ_TARGET_BYTES, estimateBytes, mib, watchReadBudgets, type ReadBudget } from "./lib/readBudget";
+import { PERIOD_ASSIGNMENTS_CAP, PERIOD_TARGET_BYTES } from "./lib/teamPeriodDb";
+import { MEMBER_LEADS_CAP, SNAPSHOT_TARGET_BYTES, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
+import { OUTCOME_LEADS_CAP, SPLIT_LEADS_CAP } from "./reports";
+import { DUE_TASKS_CAP, OWN_TASKS_CAP, PERIOD_TASKS_CAP } from "./taskReports";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -25,6 +33,13 @@ const LAST7 = { fromDay: "2026-12-09", toDay: "2026-12-15", now: NOW };
 const OPEN = 2600;
 const CLOSED = 1200;
 const WAITING = 300;
+/** Tarefas: abertas e vencidas do Davi, e concluídas no período. */
+const TASKS_DUE = 1300;
+const TASKS_DONE = 800;
+/** Conta normal: abertos de 2 KiB, mais que todos os tetos de leads. */
+const NORMAL_OPEN = 3100;
+const PHOTO = SNAPSHOT_TARGET_BYTES;
+const PERIOD = PERIOD_TARGET_BYTES;
 /** O que uma leitura passa do alvo ao parar: o documento que estoura ou, por id, um bloco de 25 leads. */
 const OVERSHOOT = mib(0.25);
 const CONVEX_LIMIT = mib(16);
@@ -32,8 +47,15 @@ const CONVEX_LIMIT = mib(16);
 type Member = { memberId: Id<"teamMembers">; userId: Id<"users"> };
 const as = (t: T, m: { userId: Id<"users"> }) => t.withIdentity({ subject: `${m.userId}|s1` });
 
-/** `quiet`: só leads abertos sem responsável e nenhuma conversa esperando (para a mediana da ficha ser lida). */
-async function seed(t: T, { quiet = false }: { quiet?: boolean } = {}) {
+/**
+ * `fat`: leads e tarefas de ~8 KiB. `quiet`: os mesmos leads, todos abertos, sem responsável e nenhuma conversa esperando
+ * (para a mediana da ficha ser lida). `normal`: leads de ~2 KiB e tarefas de ~1 KiB, todos abertos e do Davi.
+ */
+async function seed(t: T, kind: "fat" | "quiet" | "normal") {
+  const quiet = kind !== "fat";
+  const normal = kind === "normal";
+  const leads = normal ? NORMAL_OPEN : OPEN + CLOSED;
+  const text = normal ? 795 : 3800;
   return await t.run(async (ctx) => {
     const stamp = { createdAt: 0, updatedAt: 0 };
     const organizationId = await ctx.db.insert("organizations", {
@@ -52,14 +74,17 @@ async function seed(t: T, { quiet = false }: { quiet?: boolean } = {}) {
     const contactId = await ctx.db.insert("contacts", { organizationId, firstName: "Cliente", tags: [], ...stamp });
 
     let leadBytes = 0;
-    for (let i = 0; i < OPEN + CLOSED; i++) {
+    await ctx.db.insert("fieldDefinitions", {
+      organizationId, name: "Tipo de imóvel", key: "tipo", type: "select", entityType: "lead", options: ["Casa", "Terreno"], isRequired: false, order: 1, createdAt: 0,
+    });
+    for (let i = 0; i < leads; i++) {
       // Espalhados pelos últimos 6 dias; os fechados, fechados duas horas depois de criados.
-      const createdAt = NOW - 6 * DAY + Math.floor((i * 6 * DAY) / (OPEN + CLOSED + 100));
+      const createdAt = NOW - 6 * DAY + Math.floor((i * 6 * DAY) / (leads + 100));
       const leadId = await ctx.db.insert("leads", {
         organizationId, title: `Lead ${i}`, boardId, stageId, contactId, sourceId, value: 1000, currency: "BRL",
-        ...(quiet ? {} : { assignedTo: davi.memberId }),
+        ...(kind === "quiet" ? {} : { assignedTo: davi.memberId }),
         priority: "medium", temperature: "warm", tags: [], conversationStatus: "new", stageEnteredAt: createdAt, lastActivityAt: createdAt, updatedAt: createdAt, createdAt,
-        customFields: { tipo: "Casa", observacoes: "o".repeat(3800), historico: "h".repeat(3800) },
+        customFields: { tipo: "Casa", observacoes: "o".repeat(text), historico: "h".repeat(text) },
         ...(i < CLOSED && !quiet ? { closedAt: createdAt + 2 * HOUR, closedType: i % 2 ? ("won" as const) : ("lost" as const) } : {}),
       });
       await ctx.db.insert("leadAssignments", { organizationId, leadId, memberId: davi.memberId, assignedAt: createdAt, via: "app" });
@@ -71,7 +96,21 @@ async function seed(t: T, { quiet = false }: { quiet?: boolean } = {}) {
       }
       if (i === 0) leadBytes = estimateBytes(await ctx.db.get(leadId));
     }
-    return { organizationId, ana, davi, leadBytes };
+    // Tarefas criadas "agora" (o relógio do teste, dentro do período): vencidas do Davi e concluídas.
+    let taskBytes = 0;
+    if (kind !== "quiet") {
+      const description = "d".repeat(normal ? 750 : 7700);
+      for (let i = 0; i < TASKS_DUE + TASKS_DONE; i++) {
+        const done = i >= TASKS_DUE;
+        const taskId = await ctx.db.insert("tasks", {
+          organizationId, title: `Tarefa ${i}`, description, type: "task", priority: "medium", assignedTo: davi.memberId, createdBy: ana.memberId,
+          dueDate: NOW - 2 * DAY - i * 1000, createdAt: NOW - 3 * DAY, updatedAt: NOW - 3 * DAY,
+          ...(done ? { status: "completed" as const, completedAt: NOW - DAY - i * 1000 } : { status: "pending" as const }),
+        });
+        if (i === 0) taskBytes = estimateBytes(await ctx.db.get(taskId));
+      }
+    }
+    return { organizationId, ana, davi, leadBytes, taskBytes };
   });
 }
 type Org = Awaited<ReturnType<typeof seed>>;
@@ -80,13 +119,19 @@ let t: T;
 let o: Org;
 /** Outra conta no mesmo banco: só abertos sem responsável, ninguém esperando. */
 let quiet: Org;
+/** E outra: documentos do tamanho suposto, mais que os tetos. */
+let normal: Org;
 const report: Record<string, { leu: string; documentos: number; antes: string }> = {};
 
 beforeAll(async () => {
   t = convexTest(schema, modules);
-  o = await seed(t);
-  quiet = await seed(t, { quiet: true });
-}, 300_000);
+  // As tarefas do período são lidas por `_creationTime`: a massa nasce dentro dos últimos 7 dias.
+  vi.useFakeTimers({ now: NOW - DAY, toFake: ["Date"] });
+  o = await seed(t, "fat");
+  quiet = await seed(t, "quiet");
+  normal = await seed(t, "normal");
+  vi.useRealTimers();
+}, 600_000);
 beforeEach(() => {
   vi.stubEnv("REPORTS_V2", "on");
   vi.stubEnv("METRICS_ROLLUP", "on");
@@ -103,17 +148,23 @@ const inMib = (bytes: number) => `${(bytes / mib(1)).toFixed(1)} MiB`;
  * quantidade deixavam esta consulta ler nesta conta: é a conta de "antes" (só os leads). `fellBefore` = ela passava
  * do limite do Convex e a consulta caía; sem isso, a de antes ficava abaixo do limite, sem folga.
  */
-async function measured<R>(name: string, leadsBefore: number, run: () => Promise<R>, { fellBefore = true } = {}): Promise<R> {
+async function measured<R>(
+  name: string,
+  leadsBefore: number,
+  run: () => Promise<R>,
+  { fellBefore = true, target = READ_TARGET_BYTES, overshoot = OVERSHOOT }: { fellBefore?: boolean; target?: number; overshoot?: number } = {},
+): Promise<R> {
   const budgets: ReadBudget[] = [];
   watchReadBudgets((b) => budgets.push(b));
   const result = await run();
   watchReadBudgets(null);
   expect(budgets, name).toHaveLength(1);
   const [budget] = budgets;
-  expect(budget.used, name).toBeLessThanOrEqual(READ_TARGET_BYTES + OVERSHOOT);
-  expect(budget.used, name).toBeLessThan(CONVEX_LIMIT / 1.8);
+  expect(budget.limit, name).toBe(target);
+  expect(budget.used, name).toBeLessThanOrEqual(target + overshoot);
+  expect(budget.used, name).toBeLessThan(CONVEX_LIMIT * 0.6);
   expect(budget.ranges, name).toBeLessThan(2048);
-  const before = leadsBefore * o.leadBytes;
+  const before = leadsBefore * (name.startsWith("normal") ? normal : o).leadBytes;
   if (fellBefore) expect(before, `${name}: a conta de antes`).toBeGreaterThan(CONVEX_LIMIT);
   report[name] = { leu: inMib(budget.used), documentos: budget.docs, antes: `${inMib(before)}${fellBefore ? " (caía)" : ""}` };
   return result;
@@ -123,20 +174,33 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
   test("a massa: cada lead pesa cerca de 8 KiB", () => {
     expect(o.leadBytes).toBeGreaterThan(7.5 * 1024);
     expect(o.leadBytes).toBeLessThan(8.5 * 1024);
+    expect(o.taskBytes).toBeGreaterThan(7.5 * 1024);
+    expect(o.taskBytes).toBeLessThan(8.5 * 1024);
   });
 
   test("Painel do gestor: getTeamSnapshot", async () => {
     // Antes: 2.501 abertos + 200 leads das esperas.
-    const snap = await measured("team.getTeamSnapshot", 2501 + 200, () => as(t, o.ana).query(api.team.getTeamSnapshot, { organizationId: o.organizationId, now: NOW }));
+    const snap = await measured(
+      "team.getTeamSnapshot",
+      2501 + 200,
+      () => as(t, o.ana).query(api.team.getTeamSnapshot, { organizationId: o.organizationId, now: NOW }),
+      { target: PHOTO },
+    );
     expect(snap.truncated).toMatchObject({ leads: true, waiting: true });
     expect(snap.totals.open).toBeGreaterThan(400);
     expect(snap.totals.open).toBeLessThan(OPEN);
+    // O funil com valor (`funnel_now`, no Painel e em Relatórios) sai dos MESMOS leads lidos: o valor da etapa é o dos
+    // leads contados nela, sem leitura a mais.
+    expect(snap.stages).toHaveLength(1);
+    expect(snap.stages[0].openValue).toEqual([{ currency: "BRL", total: snap.totals.open * 1000 }]);
+    expect(snap.totals.openValue).toEqual(snap.stages[0].openValue);
   });
 
   test("Painel do atendente: a ficha traz os primeiros das filas e não relê a conta sem pedir a mediana", async () => {
     const args = { organizationId: o.organizationId, memberId: o.davi.memberId, now: NOW };
     // Antes: 1.001 atribuídos + 300 leads das esperas (10,5 MiB), três vezes por abertura do Painel (a ficha e as duas listas).
-    const ficha = await measured("team.getMemberSnapshot", 3 * (1001 + WAITING), () => as(t, o.davi).query(api.team.getMemberSnapshot, args));
+    const ficha = await measured("team.getMemberSnapshot", 3 * (1001 + WAITING), () => as(t, o.davi).query(api.team.getMemberSnapshot, args), { target: PHOTO });
+    expect(ficha.stages[0].openValue).toEqual([{ currency: "BRL", total: ficha.member.open * 1000 }]);
     expect(ficha.truncated).toMatchObject({ leads: true, waiting: true });
     expect("median" in ficha || "medianTruncated" in ficha).toBe(false);
     expect(ficha.member.waiting.count).toBeGreaterThan(5);
@@ -147,7 +211,7 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
       "team.getMemberLeads (waiting)",
       1001 + WAITING,
       () => as(t, o.davi).query(api.team.getMemberLeads, { organizationId: o.organizationId, memberKey: o.davi.memberId, bucket: "waiting", now: NOW }),
-      { fellBefore: false },
+      { fellBefore: false, target: PHOTO },
     );
     expect(list.truncated).toBe(true);
     expect(list.total).toBe(ficha.member.waiting.count);
@@ -158,7 +222,7 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
       "team.getMemberSnapshot (withMedian, esperas cortadas)",
       1001 + WAITING,
       () => as(t, o.ana).query(api.team.getMemberSnapshot, { ...args, withMedian: true }),
-      { fellBefore: false },
+      { fellBefore: false, target: PHOTO },
     );
     expect([withMedian.median, withMedian.medianTruncated]).toEqual([null, true]);
     expect(withMedian.member).toEqual(ficha.member);
@@ -166,18 +230,24 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
 
   test("mediana da ficha: relê a conta só com o que a ficha deixou; não coube, sai null com aviso", async () => {
     const args = { organizationId: quiet.organizationId, memberId: quiet.davi.memberId, now: NOW };
-    const light = await measured("team.getMemberSnapshot (ficha vazia)", 0, () => as(t, quiet.davi).query(api.team.getMemberSnapshot, args), { fellBefore: false });
+    const light = await measured("team.getMemberSnapshot (ficha vazia)", 0, () => as(t, quiet.davi).query(api.team.getMemberSnapshot, args), { fellBefore: false, target: PHOTO });
     expect(light.truncated.leads).toBe(false);
     // Antes: a ficha leve deixava a mediana ler até 2.500 abertos da conta.
-    const withMedian = await measured("team.getMemberSnapshot (withMedian)", 2500, () =>
-      as(t, quiet.davi).query(api.team.getMemberSnapshot, { ...args, withMedian: true }),
+    const withMedian = await measured(
+      "team.getMemberSnapshot (withMedian)",
+      2500,
+      () => as(t, quiet.davi).query(api.team.getMemberSnapshot, { ...args, withMedian: true }),
+      { target: PHOTO },
     );
     expect([withMedian.median, withMedian.medianTruncated, withMedian.truncated.leads]).toEqual([null, true, false]);
   });
 
   test("listas da foto e a leitura da REST", async () => {
-    const all = await measured("team.getMemberLeads (all, open)", 2501, () =>
-      as(t, o.ana).query(api.team.getMemberLeads, { organizationId: o.organizationId, memberKey: "all", bucket: "open", now: NOW }),
+    const all = await measured(
+      "team.getMemberLeads (all, open)",
+      2501,
+      () => as(t, o.ana).query(api.team.getMemberLeads, { organizationId: o.organizationId, memberKey: "all", bucket: "open", now: NOW }),
+      { target: PHOTO },
     );
     expect([all.truncated, all.items.length]).toEqual([true, 200]);
     const rest = await measured(
@@ -187,10 +257,47 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
         t.query(internal.team.internalGetTeamReport, {
           organizationId: o.organizationId, actorMemberId: o.ana.memberId, keyReportsFull: true, keyReadsLeads: true, view: "now", now: NOW, memberId: o.davi.memberId,
         }),
-      { fellBefore: false },
+      { fellBefore: false, target: PHOTO },
     );
     expect(rest).toMatchObject({ median: null, medianTruncated: true, truncated: { leads: true } });
     expect("waitingItems" in rest).toBe(false);
+  });
+
+  test("ficha: Pelos seus campos (getMemberFields) e a lista do grupo", async () => {
+    const args = { organizationId: o.organizationId, memberId: o.davi.memberId, now: NOW };
+    // Antes: 1.001 atribuídos (7,7 MiB) mais os contatos: abaixo do limite, e caía a partir de ~16 KiB por lead.
+    const fields = await measured("team.getMemberFields", 1001, () => as(t, o.ana).query(api.team.getMemberFields, args), { fellBefore: false, target: PHOTO });
+    expect(fields.truncated).toBe(true);
+    const casa = fields.fields.find((f) => f.key === "tipo")?.groups.find((g) => g.label === "Casa");
+    expect(casa?.count).toBeGreaterThan(200);
+    expect(casa?.count).toBe(fields.total);
+    // O número é o tamanho da lista, também com o corte por bytes: a mesma carga, com a mesma parte do orçamento.
+    const list = await measured(
+      "team.getMemberLeads (field)",
+      1001,
+      () => as(t, o.ana).query(api.team.getMemberLeads, { organizationId: o.organizationId, memberKey: o.davi.memberId, bucket: "field", fieldKey: "tipo", fieldGroup: casa?.key, now: NOW }),
+      { fellBefore: false, target: PHOTO },
+    );
+    expect([list.total, list.truncated]).toEqual([casa?.count, true]);
+  });
+
+  test("tarefas gordas: Minhas tarefas, Tarefas da equipe e Tarefas no período", async () => {
+    const org = { organizationId: o.organizationId };
+    // Antes: 501 vencidas + 301 da pessoa (6,2 MiB); caía com as três faixas de prazo cheias.
+    const mine = await measured("taskReports.getMine", 501 + 301, () => as(t, o.davi).query(api.taskReports.getMine, { ...org, now: NOW }), { fellBefore: false });
+    expect(mine.truncated).toBe(true);
+    expect(mine.counts.overdue).toBeGreaterThan(50);
+    const team = await measured("taskReports.getTeam", 501, () => as(t, o.ana).query(api.taskReports.getTeam, { ...org, now: NOW }), { fellBefore: false });
+    expect(team.truncated.due).toBe(true);
+    expect(team.totals.overdue).toBeGreaterThan(50);
+    expect(team.totals.overdue).toBeLessThan(DUE_TASKS_CAP);
+    // Antes: 2.001 criadas + 801 concluídas (21,6 MiB).
+    const period = await measured("taskReports.getPeriod", 2001 + 801, () =>
+      as(t, o.ana).query(api.taskReports.getPeriod, { ...org, fromDay: LAST7.fromDay, toDay: LAST7.toDay }),
+    );
+    expect(period.truncated).toEqual({ created: true, completed: true });
+    expect(period.created).toBeGreaterThan(100);
+    expect(period.completed).toBeGreaterThan(100);
   });
 
   test("Relatórios: divisão, lote e desfecho", async () => {
@@ -231,7 +338,7 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
   test("Equipe no período: getTeamPeriod com o anterior, ficha e lista", async () => {
     const base = { organizationId: o.organizationId, ...LAST7 };
     // Antes: 1.500 leads (11,8 MiB) mais até 4 × 3.001 linhas de atribuição e rollup: sem folga, e caía com lead de 10 KiB.
-    const period = { fellBefore: false };
+    const period = { fellBefore: false, target: PERIOD };
     const team = await measured("team.getTeamPeriod (compare)", 1500, () => as(t, o.ana).query(api.team.getTeamPeriod, { ...base, compare: true }), period);
     expect(team.current.truncated).toMatchObject({ closures: true, cohort: true });
     const ficha = await measured(
@@ -255,6 +362,58 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
     expect(won.total).toBeGreaterThan(50);
   });
 
+  test("conta NORMAL (lead de 2 KiB, tarefa de 1 KiB, mais que os tetos): cada consulta lê o teto de quantidade de sempre", async () => {
+    expect(normal.leadBytes).toBeGreaterThan(1.9 * 1024);
+    expect(normal.leadBytes).toBeLessThanOrEqual(2 * 1024);
+    expect(normal.taskBytes).toBeGreaterThan(0.9 * 1024);
+    expect(normal.taskBytes).toBeLessThanOrEqual(1024);
+    const org = { organizationId: normal.organizationId };
+    const base = { ...org, ...LAST7 };
+    const ana = as(t, normal.ana);
+    // Sem folga de estouro: no tamanho suposto, nenhuma leitura chega na parte dela.
+    const exact = (target = READ_TARGET_BYTES) => ({ fellBefore: false, target, overshoot: 0 });
+
+    const snap = await measured("normal: team.getTeamSnapshot", 2501, () => ana.query(api.team.getTeamSnapshot, { ...org, now: NOW }), exact(PHOTO));
+    expect([snap.totals.open, snap.truncated.leads]).toEqual([TEAM_LEADS_CAP, true]);
+    expect(snap.stages[0].openValue).toEqual([{ currency: "BRL", total: TEAM_LEADS_CAP * 1000 }]);
+
+    const member = { ...org, memberId: normal.davi.memberId, now: NOW };
+    const ficha = await measured("normal: team.getMemberSnapshot", 1001, () => ana.query(api.team.getMemberSnapshot, member), exact(PHOTO));
+    expect([ficha.member.open, ficha.truncated.leads]).toEqual([MEMBER_LEADS_CAP, true]);
+    const fields = await measured("normal: team.getMemberFields", 1001, () => ana.query(api.team.getMemberFields, member), exact(PHOTO));
+    expect([fields.total, fields.truncated]).toEqual([MEMBER_LEADS_CAP, true]);
+
+    const split = await measured("normal: reports.getLeadSplit (new_leads)", 3001, () => ana.query(api.reports.getLeadSplit, { ...base, metric: "new_leads", splitBy: "member" }), exact());
+    expect([split?.total.count, split?.truncated]).toEqual([SPLIT_LEADS_CAP, true]);
+    // O lote que a tela manda (uma leitura de leads por lote) lê o mesmo que a consulta individual.
+    const batch = await measured(
+      "normal: reports.getLeadSplits (3 recortes dos criados)",
+      3 * 3001,
+      () =>
+        ana.query(api.reports.getLeadSplits, {
+          ...org,
+          now: NOW,
+          requests: (["day", "member", "source"] as const).map((splitBy) => ({ fromDay: LAST7.fromDay, toDay: LAST7.toDay, metric: "new_leads" as const, splitBy })),
+        }),
+      exact(),
+    );
+    for (const item of batch) expect(item.ok && item.data?.total.count).toBe(SPLIT_LEADS_CAP);
+    const outcome = await measured("normal: reports.getLeadOutcome", 2001, () => ana.query(api.reports.getLeadOutcome, base), exact());
+    expect([outcome?.current.total, outcome?.current.truncated]).toEqual([OUTCOME_LEADS_CAP, true]);
+
+    const period = await measured("normal: team.getTeamPeriod (compare)", 0, () => ana.query(api.team.getTeamPeriod, { ...base, compare: true }), exact(PERIOD));
+    expect(period.current.truncated.assignments).toBe(true);
+    expect(period.current.rows.find((r) => r.key === normal.davi.memberId)?.received).toBe(PERIOD_ASSIGNMENTS_CAP);
+
+    const mine = await measured("normal: taskReports.getMine", 0, () => as(t, normal.davi).query(api.taskReports.getMine, { ...org, now: NOW }), exact());
+    // As 500 vencidas mais recentes da conta e as 300 mais antigas dela: duas leituras, tarefas diferentes.
+    expect([mine.counts.overdue, mine.truncated]).toEqual([DUE_TASKS_CAP + OWN_TASKS_CAP, true]);
+    const team = await measured("normal: taskReports.getTeam", 0, () => ana.query(api.taskReports.getTeam, { ...org, now: NOW }), exact());
+    expect([team.totals.overdue, team.truncated.due]).toEqual([DUE_TASKS_CAP, true]);
+    const tasks = await measured("normal: taskReports.getPeriod", 0, () => ana.query(api.taskReports.getPeriod, { ...org, fromDay: LAST7.fromDay, toDay: LAST7.toDay }), exact());
+    expect([tasks.created, tasks.truncated.created, tasks.completed, tasks.truncated.completed]).toEqual([PERIOD_TASKS_CAP, true, TASKS_DONE, false]);
+  });
+
   test("com a env desligada, todas recusam antes de ler", async () => {
     vi.stubEnv("REPORTS_V2", "");
     const budgets: ReadBudget[] = [];
@@ -267,12 +426,17 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
     await expect(ana.query(api.reports.getLeadSplit, { ...org, ...LAST7, metric: "new_leads", splitBy: "day" })).rejects.toThrow();
     await expect(ana.query(api.reports.getLeadSplits, { ...org, now: NOW, requests: [{ fromDay: LAST7.fromDay, toDay: LAST7.toDay, metric: "new_leads", splitBy: "day" }] })).rejects.toThrow();
     await expect(ana.query(api.reports.getLeadOutcome, { ...org, ...LAST7, compare: true })).rejects.toThrow();
+    await expect(ana.query(api.team.getMemberFields, { ...org, memberId: o.davi.memberId, now: NOW })).rejects.toThrow();
+    await expect(ana.query(api.taskReports.getMine, { ...org, now: NOW })).rejects.toThrow();
+    await expect(ana.query(api.taskReports.getTeam, { ...org, now: NOW })).rejects.toThrow();
+    await expect(ana.query(api.taskReports.getPeriod, { ...org, fromDay: LAST7.fromDay, toDay: LAST7.toDay })).rejects.toThrow();
     expect(budgets).toEqual([]);
   });
 
   test("a conta de bytes de cada consulta (para o relatório)", () => {
+    expect(Object.keys(report).filter((k) => k.startsWith("normal")).length).toBeGreaterThanOrEqual(10);
     // eslint-disable-next-line no-console -- é a tabela do relatório
     console.table(report);
-    expect(Object.keys(report).length).toBeGreaterThanOrEqual(14);
+    expect(Object.keys(report).length).toBeGreaterThanOrEqual(28);
   });
 });

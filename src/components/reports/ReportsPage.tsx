@@ -267,7 +267,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             targets={manages && page.kind !== "member" ? ["mine", "team"] : ["mine"]}
             // Quem monta uma página da conta monta para todos; salva só para si, os outros a veriam vazia.
             initialTarget={manages && page.kind === "org" && page.source === "org" ? "team" : "mine"}
-            card={{ organizationId, period, filters: cardFilters, labels }}
+            card={{ organizationId, period, filters: cardFilters, labels, canSeeTeam, viewerId: memberId as Id<"teamMembers"> }}
             live={new Set(active.items.map(cardIdentity))}
             applies={applies}
             segment={layout.template?.segment}
@@ -341,6 +341,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             organizationId={organizationId}
             items={active.items}
             canSeeTeam={canSeeTeam}
+            viewerId={memberId as Id<"teamMembers">}
             period={period}
             filters={cardFilters}
             labels={labels}
