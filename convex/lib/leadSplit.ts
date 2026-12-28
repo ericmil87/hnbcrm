@@ -4,6 +4,7 @@
  * "outros valores" ou "não preenchido", nunca some.
  */
 import type { Doc, Id } from "../_generated/dataModel";
+import { isBusinessLead } from "./contactRelation";
 import { currencyKey } from "./memberMetrics";
 import { HANDOFF_DIM_UNKNOWN, REPLY_TIME_BUCKETS, type ReplyTimeBucketKey } from "./metricsCatalog";
 import { localDayHour, totalsByLocalDay } from "./metricsRead";
@@ -32,10 +33,16 @@ export const readsCreated = (metric: LeadMetric) => metric === "new_leads" || me
 
 /**
  * O lead entra nesta medida? Importado não é "contato novo" (nem base da conversão), e o importado direto numa etapa
- * final não é venda nem perda do período. Arquivado sem fechamento fica fora de todas.
+ * final não é venda nem perda do período. Arquivado sem fechamento e contato não comercial ficam fora de todas.
  */
-export const countsForMetric = (lead: Doc<"leads">, metric: LeadMetric): boolean =>
-  countsInReports(lead, null) && (readsCreated(metric) ? lead.importedAt === undefined : !isImportedClosure(lead));
+export const countsForMetric = (
+  lead: Doc<"leads">,
+  metric: LeadMetric,
+  { asOf, offBusiness }: { asOf: number | null; offBusiness: ReadonlySet<string> },
+): boolean =>
+  isBusinessLead(lead, offBusiness) &&
+  countsInReports(lead, asOf) &&
+  (readsCreated(metric) ? lead.importedAt === undefined : !isImportedClosure(lead));
 
 export type SplitGroupKind =
   | "total"
@@ -66,6 +73,8 @@ export type SplitContext = {
   metric: LeadMetric;
   splitBy: CardSplit;
   range: PeriodRange;
+  /** Só vale o que fechou até este instante; `null` = o estado de hoje. */
+  asOf: number | null;
   timeZone: string;
   members: readonly SnapshotMember[];
   channelOwners: ChannelOwners;
@@ -137,7 +146,7 @@ export function splitLeads(leads: readonly SplitLead[], c: SplitContext): { tota
     if (id.kind === "option") groups.set(id.key, tally(id));
   }
   for (const lead of leads) {
-    const counts = c.metric === "new_leads" || leadState(lead, null) === wanted;
+    const counts = c.metric === "new_leads" || leadState(lead, c.asOf) === wanted;
     if (!counts && !isConversion) continue;
     const id = groupOf(lead, readsCreated(c.metric) ? lead.createdAt : (lead.closedAt ?? 0), c);
     let group = groups.get(id.key);

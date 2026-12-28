@@ -20,7 +20,8 @@ import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { insertImportedLead } from "./lib/importJobOps";
 import { withMessageSearch } from "./lib/messageSearch";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
-import { METRIC_ROW_FIELDS } from "./metrics";
+import { returnsMismatch } from "./lib/returnsParity.test-helper";
+import { METRIC_ROW_FIELDS, seriesReturns } from "./metrics";
 import { bumpMetric, replaceMetricsDay } from "./lib/metricsRollup";
 import { stageDaysDim, stageMoveDim } from "./lib/metricsCatalog";
 
@@ -757,6 +758,31 @@ describe("consultas", () => {
     for (const row of series!.rows) expect(Object.keys(row).sort()).toEqual(Object.keys(METRIC_ROW_FIELDS).sort());
   });
 
+  test("getSeries diz desde quando a conta mede tudo o que foi pedido", async () => {
+    const s = await seed();
+    enable();
+    const args = { organizationId: s.organizationId, fromDay: "2026-12-01", toDay: "2026-12-08" };
+    const series = (metrics: string[]) => s.asAdmin.query(api.metrics.getSeries, { ...args, metrics });
+    const put = (metric: string, day: string) =>
+      t.run((ctx) =>
+        ctx.db.insert("metricsDaily", {
+          organizationId: s.organizationId, metric, dim: "", day, hours: Array.from({ length: 24 }, (_, h) => (h === 12 ? 1 : 0)), total: 1, updatedAt: 0,
+        })
+      );
+    await put("messages_in", "2026-12-03");
+    await put("handoffs", "2026-12-05");
+    expect((await series(["conv_active", "messages_out"]))!.measuredSince).toBe("2026-12-03");
+    // Origens diferentes: vale a que começou por último; uma nunca medida, nada.
+    const both = await series(["messages_in", "handoffs"]);
+    expect(both!.measuredSince).toBe("2026-12-05");
+    expect(returnsMismatch(seriesReturns, both)).toBeNull();
+    expect((await series(["messages_in", "leads_won"]))!.measuredSince).toBeNull();
+    vi.stubEnv("METRICS_ROLLUP", "");
+    const off = await series(["messages_in"]);
+    expect([off!.rows.length, off!.measuredSince]).toEqual([1, null]);
+    expect(returnsMismatch(seriesReturns, off)).toBeNull();
+  });
+
   test("permissão reports:view; membro restrito pela carteira recebe null; outra conta não entra", async () => {
     const s = await seed({ memberScope: true });
     const other = await seed();
@@ -816,6 +842,6 @@ describe("consultas", () => {
     const thirteen = ["leads_created", "stage_moves", "leads_won", "leads_lost", "won_value", "stage_days", "messages_in", "messages_out", "media_in", "group_messages_in", "group_messages_out", "reply_time", "conv_active"];
     await expect(series(thirteen, "2026-12-01", "2026-12-08")).rejects.toThrow(/No máximo 12/);
     // 400 dias exatos passam.
-    expect(await series(["messages_in"], "2025-11-05", "2026-12-09")).toEqual({ rows: [], truncated: false });
+    expect(await series(["messages_in"], "2025-11-05", "2026-12-09")).toEqual({ rows: [], truncated: false, measuredSince: null });
   });
 });

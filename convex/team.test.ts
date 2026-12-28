@@ -524,6 +524,26 @@ describe("tetos", () => {
     expect((await ficha(t, chefe, org, davi)).truncated).toEqual({ ...NOT_CUT, leads: true });
   });
 
+  test("lead de hóspede ou fornecedor não é aberto, mas a conversa dele esperando conta", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    await addLead(t, org, { assignedTo: davi.memberId, contactKind: "lead" });
+    await addLead(t, org, { assignedTo: davi.memberId, contactKind: "supplier" });
+    const guest = await addLead(t, org, { assignedTo: davi.memberId, contactKind: "guest" });
+    await t.run((ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: org.organizationId, leadId: guest, channel: "whatsapp", status: "active", messageCount: 1, contactKind: "guest",
+        awaitingReplySince: NOW - 60_000, createdAt: NOW, updatedAt: NOW,
+      }),
+    );
+    const row = rowOf(await team(t, chefe, org), davi.memberId);
+    expect(row).toMatchObject({ open: 1, waiting: { count: 1 } });
+    expect((await ficha(t, chefe, org, davi)).member).toEqual(row);
+    expect((await list(t, chefe, org, davi.memberId, "open")).total).toBe(1);
+  });
+
   test("ficha com mais de 1.000 contatos confere o tipo pelo índice, como a equipe", { timeout: 120_000 }, async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);

@@ -16,6 +16,9 @@
  * acende `approx`; a resposta não foi medida, então fica fora dos tempos até responder, da espera e dos "sem resposta".
  * Com `asOf` (período anterior "no mesmo ponto"), o que aconteceu depois desse instante não existe: nem atribuição, nem
  * resposta, nem saída, nem fechamento. Só o rollup escapa: tem dia inteiro (`wholeDays` no retorno).
+ * Lead classificado como hóspede, fornecedor ou agência (`contactKind`) CONTA aqui, ao contrário de Relatórios e dos
+ * abertos: o recebido que segue aberto não é lido, e o rollup já contou o fechamento sem saber da marca. Tirar só de uma
+ * parte quebraria linha = ficha = lista.
  * Tempos corridos, sem horário comercial.
  */
 import { ConvexError } from "convex/values";
