@@ -154,11 +154,16 @@ export interface CardQueryResult<T> {
  * Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir.
  * `everyMs` relê de tempos em tempos com a aba do navegador visível: só para leitura pequena (o dia
  * de hoje), num cartão só; a foto da equipe nunca é lida por intervalo.
+ * `load` troca o caminho da leitura (um lote, por exemplo) sem mudar a chave: para o cartão, e para quem divide a
+ * leitura com ele, continua sendo esta consulta com estes argumentos.
  */
 export function useCardQuery<Query extends FunctionReference<"query">>(
   query: Query,
   args: FunctionArgs<Query> | "skip",
-  { everyMs }: { everyMs?: number } = {}
+  {
+    everyMs,
+    load,
+  }: { everyMs?: number; load?: (client: CardQueryClient, args: FunctionArgs<Query>) => Promise<FunctionReturnType<Query>> } = {}
 ): CardQueryResult<FunctionReturnType<Query>> {
   const { read, invalidate, epoch } = useCardDataContext();
   const key = args === "skip" ? null : queryKey(query, args);
@@ -170,14 +175,14 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
     error: null,
   });
   // Os argumentos entram pela chave: o objeto muda a cada render.
-  const latest = useRef({ query, args });
-  latest.current = { query, args };
+  const latest = useRef({ query, args, load });
+  latest.current = { query, args, load };
 
   useEffect(() => {
-    const { query: ref, args: current } = latest.current;
+    const { query: ref, args: current, load: via } = latest.current;
     if (key === null || current === "skip") return;
     let active = true;
-    read(key, (client) => client.query(ref, current)).then(
+    read(key, (client) => (via ? via(client, current) : client.query(ref, current))).then(
       (data) => {
         if (active) setState({ identity, data: data as FunctionReturnType<Query>, readNow: (current as { now?: number }).now, error: null });
       },
