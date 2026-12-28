@@ -23,7 +23,10 @@ type OrgId = Id<"organizations">;
 
 /** 2 KiB por lead (suposto) = 4,9 MiB. Baixe AQUI se `opsTeam:internalMeasureLeadSize` mostrar lead maior. */
 export const TEAM_LEADS_CAP = 2500;
+/** Ficha: abertos atribuídos à pessoa. */
 export const MEMBER_LEADS_CAP = 1000;
+/** Ficha: abertos dos números dela, somados. À parte do teto acima: os dois conjuntos costumam ser os mesmos leads. */
+export const MEMBER_NUMBER_LEADS_CAP = 1000;
 export const WAITING_CAP = 500;
 export const TASKS_PER_STATUS_CAP = 50;
 const TEAM_TASKS_READ = 500;
@@ -295,7 +298,7 @@ export async function loadMemberInput(
   );
   const byId = new Map(assigned.rows.map((l) => [l._id, l]));
   let leadsTruncated = assigned.truncated;
-  let left = MEMBER_LEADS_CAP - assigned.rows.length;
+  let left = MEMBER_NUMBER_LEADS_CAP;
   for (const [channelConfigId] of numbers) {
     const page = cut(
       await ctx.db
@@ -317,9 +320,13 @@ export async function loadMemberInput(
   }
   const leads = await filterVisibleLeads(ctx, args.scope, [...byId.values()]);
 
+  // Por id enquanto couber; acima disso, pelo mesmo caminho da equipe (e com o mesmo aviso).
+  const contactIds = contactIdsOf(leads);
   const [funnels, offBusiness, waiting, tasks] = await Promise.all([
     loadFunnels(ctx, organizationId, leads),
-    offBusinessAmong(ctx, contactIdsOf(leads)),
+    contactIds.size <= CONTACTS_BY_ID_CAP
+      ? offBusinessAmong(ctx, contactIds).then((ids) => ({ ids, truncated: false }))
+      : loadOffBusiness(ctx, organizationId, leads),
     parts.waiting ? loadWaiting(ctx, { organizationId, now, known: leads, leadReads: WAITING_CAP }) : NO_WAITING,
     parts.tasks ? loadOverdueTasks(ctx, { organizationId, now, owners: [member._id], budget: Infinity }) : NO_TASKS,
   ]);
@@ -335,11 +342,11 @@ export async function loadMemberInput(
       channelOwners: people.channelOwners,
       stages: funnels.stages,
       boards: funnels.boards,
-      offBusinessContactIds: offBusiness,
+      offBusinessContactIds: offBusiness.ids,
     },
     truncated: {
       leads: leadsTruncated,
-      contacts: false,
+      contacts: offBusiness.truncated,
       people: people.truncated,
       waiting: waiting.waiting,
       waitingOld: waiting.waitingOld,
