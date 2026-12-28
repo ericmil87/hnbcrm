@@ -10,6 +10,7 @@ import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { readAgentTexts } from "./lib/agentProfileTexts";
+import { hashBefore } from "./lib/copilotConfigPreview";
 import { ALL_AGENT_TOOLS, projectToolResult, toolSpecByName } from "./lib/agentTools";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -571,5 +572,84 @@ describe("copilotConfigTools: leitura do texto inteiro", () => {
     expect(r.error).toContain("20000");
     expect(r.error).toContain("tela de configurações");
     expect(await pendings(t)).toHaveLength(0);
+  });
+
+  test("corte não parte emoji em nenhuma das duas bordas", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    // Emoji nas unidades 9999-10000 (fim do começo) e 14999-15000 (começo do fim).
+    const knowledge = "x".repeat(9_999) + "😀" + "x".repeat(4_998) + "😀" + "x".repeat(9_999);
+    expect(knowledge.length).toBe(25_000);
+    await writeTexts(t, s, { knowledge });
+    const r = await read(t, s, "getAttendantConfig");
+    // Com a flag `u`, \p{Surrogate} só casa substituto SOLTO.
+    expect(r.knowledge).not.toMatch(/\p{Surrogate}/u);
+    expect(r.knowledge).toContain("5002 caracteres do meio");
+  });
+
+  test.each([
+    ["updateAttendantKnowledge", { mode: "append" }, "text"],
+    ["updateAttendantKnowledge", { mode: "replace" }, "text"],
+    ["updateAttendantPersona", {}, "persona"],
+  ] as const)("%s %o recusa texto com o marcador de corte", async (name, extra, field) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const text = "Começo\n\n[... TEXTO CORTADO: 10 caracteres do meio não aparecem aqui ...]\n\nFim";
+    const r = await propose(t, s, name, { ...extra, [field]: text });
+    expect(r.error).toContain("Leia a configuração");
+    expect(await pendings(t)).toHaveLength(0);
+  });
+
+  test("com 20 000 caracteres a troca total é aceita nos dois textos", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const text = sized(20_000, "COMEÇO ", NOTICE);
+    await writeTexts(t, s, { knowledge: text, systemPrompt: text });
+    const cfg = await read(t, s, "getAttendantConfig");
+    expect(cfg.persona).toBe(text);
+    expect(cfg.warning).toBeUndefined();
+    const k = await propose(t, s, "updateAttendantKnowledge", { text: "Novo.", mode: "replace" });
+    expect(k.status).toBe("confirmacao_necessaria");
+    const p = await propose(t, s, "updateAttendantPersona", { persona: "Você é a Luz." });
+    expect(p.status).toBe("confirmacao_necessaria");
+    await t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: k.pendingActionId, memberId: s.adminId });
+    expect((await storedTexts(t, s)).knowledge).toBe("Novo.");
+  });
+
+  test("com 20 001 caracteres a leitura vem cortada e a troca total é recusada", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const text = sized(20_001, "COMEÇO ", NOTICE);
+    await writeTexts(t, s, { knowledge: text, systemPrompt: text });
+    const cfg = await read(t, s, "getAttendantConfig");
+    expect(cfg.knowledge).toContain("TEXTO CORTADO");
+    expect(cfg.persona).toContain("TEXTO CORTADO");
+    expect(cfg.warning).toContain("20001");
+    const k = await propose(t, s, "updateAttendantKnowledge", { text: "Novo.", mode: "replace" });
+    expect(k.error).toContain("grande demais");
+    const p = await propose(t, s, "updateAttendantPersona", { persona: "Você é a Luz." });
+    expect(p.error).toContain("grande demais");
+    expect(await pendings(t)).toHaveLength(0);
+  });
+
+  test.each([
+    ["updateAttendantKnowledge", { text: "Resumo.", mode: "replace" }, "knowledge"],
+    ["updateAttendantPersona", { persona: "Resumo." }, "systemPrompt"],
+  ] as const)("cartão antigo de %s sobre texto cortado não é aplicado", async (name, args, key) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const r = await propose(t, s, name, args);
+    // Cartão criado antes da recusa: o hash bate com um texto acima do limite.
+    const big = sized(25_000, "COMEÇO ", NOTICE);
+    await writeTexts(t, s, { [key]: big });
+    await t.run(async (ctx) => {
+      const id = r.pendingActionId as Id<"pendingActions">;
+      const pending = (await ctx.db.get(id))!;
+      await ctx.db.patch(id, { args: { ...pending.args, beforeHash: hashBefore({ attendant: "Sofia", [key]: big }) } });
+    });
+    await expect(
+      t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: r.pendingActionId, memberId: s.adminId })
+    ).rejects.toThrow(/grande demais/);
+    expect((await storedTexts(t, s))[key]).toBe(big);
   });
 });
