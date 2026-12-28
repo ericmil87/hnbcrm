@@ -1,11 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConvexError } from "convex/values";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { CardGrid } from "@/components/cards/CardGrid";
 import type { CardFilters, CardProps } from "@/components/cards/registry";
 import { renderWithRouter } from "@/test/render";
-import { CLINIC, HOTEL, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
+import { CLINIC, HOTEL, NOW, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
@@ -13,6 +13,15 @@ import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 import { ReportsPageProvider } from "../reportsContext";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
+
+// A fixture tem dia fixo: sem congelar o relógio, "o período termina hoje" deixa de valer no dia seguinte.
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  vi.setSystemTime(NOW);
+});
+afterEach(() => {
+  vi.useRealTimers();
+});
 
 interface Options {
   filters?: CardFilters;
