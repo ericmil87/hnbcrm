@@ -505,4 +505,38 @@ describe("campanhas e formulários", () => {
     const other = await seed({ moduleOn: false });
     expect(await as(other.admin).query(api.formSubmissions.getFormSubmissions, { formId: s.formId, organizationId: other.organizationId })).toEqual([]);
   });
+
+  test("respostas parciais: formId de outra org não abre; vazio/zerado para o restrito", async () => {
+    const s = await seed();
+    const now = Date.now();
+    await t.run(async (ctx) => {
+      for (const status of ["abandoned", "converted"] as const) {
+        await ctx.db.insert("formPartials", {
+          organizationId: s.organizationId, formId: s.formId, sessionId: `sessao-${status}`, status,
+          data: { f1: SECRET }, completedFieldIds: ["f1"], totalFields: 2, completionPercent: 50,
+          ipAddress: "10.0.0.1", firstInteractionAt: now, lastActivityAt: now, createdAt: now,
+        });
+      }
+    });
+    const base = { formId: s.formId, organizationId: s.organizationId };
+    const zero = { total: 0, abandoned: 0, converted: 0, conversionRate: 0, avgCompletionPercent: 0 };
+
+    // Quem vê a org inteira continua lendo.
+    expect(await as(s.admin).query(api.formPartials.getFormPartials, base)).toHaveLength(2);
+    expect(await as(s.manager).query(api.formPartials.getFormPartials, { ...base, status: "abandoned" })).toHaveLength(1);
+    expect(await as(s.admin).query(api.formPartials.getPartialStats, base)).toEqual({
+      total: 2, abandoned: 1, converted: 1, conversionRate: 50, avgCompletionPercent: 50,
+    });
+
+    // Admin de OUTRA org, com a própria org no argumento e o formId desta: nada, com ou sem filtro.
+    const other = await seed({ moduleOn: false });
+    const cross = { formId: s.formId, organizationId: other.organizationId };
+    expect(await as(other.admin).query(api.formPartials.getFormPartials, cross)).toEqual([]);
+    expect(await as(other.admin).query(api.formPartials.getFormPartials, { ...cross, status: "abandoned" })).toEqual([]);
+    expect(await as(other.admin).query(api.formPartials.getPartialStats, cross)).toEqual(zero);
+
+    // Restrito da mesma org: igual às respostas completas.
+    expect(await as(s.B).query(api.formPartials.getFormPartials, base)).toEqual([]);
+    expect(await as(s.B).query(api.formPartials.getPartialStats, base)).toEqual(zero);
+  });
 });

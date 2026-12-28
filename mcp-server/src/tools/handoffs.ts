@@ -9,7 +9,7 @@ export function registerHandoffTools(
 ) {
   server.tool(
     "crm_request_handoff",
-    "Request an AI-to-human handoff for a lead. Used when the AI agent determines a human team member should take over — for example, when a deal reaches negotiation stage or the customer asks for a human. Provide a reason and optional summary of the conversation so far.",
+    "Request an AI-to-human handoff for a lead. Used when the AI agent determines a human team member should take over — for example, when a deal reaches negotiation stage or the customer asks for a human. Provide a reason and optional summary of the conversation so far. While the handoff waits for a person, agent keys cannot write to the customer (409 human_owns_conversation with handoffPending=true): tell the customer you are calling someone BEFORE this call, and use internal notes after it.",
     {
       leadId: z.string().describe("ID of the lead to hand off"),
       reason: z.string().describe("Why the handoff is needed"),
@@ -69,7 +69,7 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_accept_handoff",
-    "Accept a pending handoff request, taking ownership of the lead from the AI agent. Optionally add notes about the acceptance.",
+    "Accept a pending handoff request, taking ownership of the lead. An act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required. The one exception is an AI member resolving a handoff that ANOTHER member addressed to it (toMemberId = the AI member). Even then, accepting is refused (409 human_owns_conversation) while the lead belongs to a person other than the one who requested the handoff. Optionally add notes about the acceptance.",
     {
       handoffId: z.string().describe("ID of the handoff to accept"),
       notes: z.string().optional().describe("Notes about accepting the handoff"),
@@ -85,7 +85,7 @@ export function registerHandoffTools(
 
   server.tool(
     "crm_reject_handoff",
-    "Reject a pending handoff request with optional feedback. The lead stays with the current owner. On a handoff with origin bot_suspect, rejecting means \"the other side is a real person\": the bot suspicion is cleared, the bot tag is removed from the lead and the conversation goes back to the AI attendant — only do it after a human verified it.",
+    "Reject a pending handoff request with optional feedback. The lead stays with the current owner. On a handoff with origin bot_suspect, rejecting means \"the other side is a real person\": the bot suspicion is cleared, the bot tag is removed from the lead and the conversation goes back to the AI attendant — only a person does it. For any handoff this is an act of a person: an agent key (every AI member key, and human keys created as agent) gets HTTP 403 code human_ack_required, except an AI member declining a handoff that ANOTHER member addressed to it.",
     {
       handoffId: z.string().describe("ID of the handoff to reject"),
       notes: z.string().optional().describe("Reason for rejecting the handoff"),

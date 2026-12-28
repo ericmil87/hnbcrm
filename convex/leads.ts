@@ -36,6 +36,7 @@ import {
 } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
+import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
@@ -1854,6 +1855,8 @@ export const internalAssignLead = internalMutation({
     teamMemberId: v.id("teamMembers"),
     /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
     actorPermissions: v.optional(permissionsValidator),
+    /** REST: `actsAs` da chave. Agente não tira o lead de uma pessoa (`lib/restAgentOwnership.ts`). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1878,6 +1881,7 @@ export const internalAssignLead = internalMutation({
     // removido depois: o painel ainda o lista como atual, e clicar nele não
     // pode virar erro "removido".
     if (args.assignedTo === lead.assignedTo) return null;
+    await assertAgentMayReassignLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
     assertScopedAssignee(scope, args.assignedTo);
 
     // Responsável tem que ser da MESMA org do lead (senão a notificação levava
