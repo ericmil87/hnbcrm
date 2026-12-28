@@ -8,7 +8,7 @@ import { ReportsBody, type ReportsBodyProps } from "@/components/reports/Reports
 import { dashboardAnswers, ORG, REAL_ESTATE_12, type FakeViewer } from "@/test/dashboardFixtures";
 import { fakeConvexClient, type FakeAnswers } from "@/test/fakeConvexClient";
 import { renderWithRouter } from "@/test/render";
-import { factsOf, fakeClient, labelsOf, listsOf, NOW, pagesOf, REAL_ESTATE, ZONE } from "@/test/reportsFixture";
+import { factsOf, fakeClient, fieldsOf, labelsOf, listsOf, NOW, pagesOf, REAL_ESTATE, ZONE } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 
 const media = window.matchMedia;
@@ -75,6 +75,7 @@ async function editReports({ pages, onWrite, role = "gestor", route = "/app/cent
           timeZone={ZONE}
           layout={{ pages: layoutPages, canSaveOrgDefault } as ReportsBodyProps["layout"]}
           facts={factsOf(REAL_ESTATE)}
+          fields={fieldsOf(REAL_ESTATE)}
           lists={listsOf(REAL_ESTATE)}
         />
       </CardDataProvider>
@@ -296,7 +297,7 @@ describe("galeria e modelos", () => {
     fireEvent.click(screen.getAllByRole("button", { name: "Adicionar cartão" })[0]);
     const gallery = await dialog("Adicionar cartão");
     expect(within(gallery).getByRole("button", { name: "Por que não fechou: já na página" })).toHaveAttribute("aria-disabled", "true");
-    expect(within(gallery).queryByRole("button", { name: /Crie um cartão/ })).not.toBeInTheDocument();
+    expect(within(gallery).getByRole("button", { name: "Não achou? Crie um cartão" })).toBeInTheDocument();
     fireEvent.click(within(gallery).getByRole("button", { name: "Adicionar Vendas por corretor" }));
     expect(within(gallery).getByRole("button", { name: "Vendas por corretor: já na página" })).toBeInTheDocument();
     expect(order()).toEqual(["loss_reasons", "sales_by_member"]);
@@ -323,6 +324,7 @@ describe("galeria e modelos", () => {
     const gallery = await dialog("Adicionar cartão");
     await within(gallery).findByRole("button", { name: "Meu mês: já na página" });
     expect(within(gallery).queryByRole("button", { name: /Leads novos/ })).not.toBeInTheDocument();
+    expect(within(gallery).queryByRole("button", { name: /Crie um cartão/ })).not.toBeInTheDocument();
     expect(within(gallery).queryByRole("button", { name: /Equipe agora/ })).not.toBeInTheDocument();
   });
 

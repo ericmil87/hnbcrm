@@ -12,8 +12,8 @@ import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Select, type SelectOption } from "@/components/ui/Select";
 import { SlideOver } from "@/components/ui/SlideOver";
 import { Switch } from "@/components/ui/Switch";
-import { TabPanel, Tabs, tabDomId } from "@/components/ui/Tabs";
-import { formatFullDate, formatRelative } from "@/lib/format";
+import { TabPanel } from "@/components/ui/Tabs";
+import { formatRelative } from "@/lib/format";
 import {
   PERIOD_PRESETS,
   periodProblem,
@@ -26,6 +26,8 @@ import {
 } from "@/lib/reportPeriod";
 import { cn } from "@/lib/utils";
 import { VOCAB } from "@/lib/vocab";
+import { PageBar, type PageBarProps } from "./PageBar";
+import { rangeText } from "./rangeText";
 
 export type FilterKey = "board" | "source" | "member" | "unit";
 
@@ -41,9 +43,13 @@ export interface PageFilter {
 
 export interface ReportsViewProps {
   orgName: string;
-  pages: Array<{ id: string; label: string }>;
+  pages: PageBarProps["pages"];
   activePage: string;
   onPageChange: (id: string) => void;
+  onCreatePage: () => void;
+  /** Só na página própria que a pessoa pode alterar. */
+  onRenamePage?: () => void;
+  onDeletePage?: () => void;
   /** Hoje, no fuso da conta. */
   today: string;
   choice: PeriodChoice;
@@ -70,6 +76,8 @@ export interface ReportsViewProps {
   isEmpty: boolean;
   /** Entra no modo Personalizar. */
   onCustomize?: () => void;
+  /** Página vazia: Personalizar já com a galeria aberta. */
+  onAddCards?: () => void;
   /** Volta do modo Personalizar: o foco vai para o botão. */
   focusCustomize?: boolean;
   /** A grade de cartões. */
@@ -90,19 +98,9 @@ function presetLabel(preset: PeriodPreset): string {
   return labels[preset];
 }
 
-function rangeText({ from, to }: DayRange): string {
-  const first = formatFullDate(from);
-  const last = formatFullDate(to);
-  return from === to ? first : t`${first} a ${last}`;
-}
-
 export function ReportsView(props: ReportsViewProps) {
-  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, wide, isEmpty, onCustomize, focusCustomize, children } = props;
+  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, wide, isEmpty, onCustomize, onAddCards, focusCustomize, children } = props;
   const [sheetOpen, setSheetOpen] = useState(false);
-  // Quem abre por um link pode cair numa aba fora da faixa visível do celular.
-  useEffect(() => {
-    document.getElementById(tabDomId(TABS_ID, activePage))?.scrollIntoView?.({ block: "nearest", inline: "center" });
-  }, [activePage]);
   const active = filters.filter((f) => f.value !== "");
   const applied = active.map((f) => `${f.label}: ${f.options.find((o) => o.value === f.value)?.label ?? ""}`).join(" · ");
   const filterCount = active.length;
@@ -132,13 +130,15 @@ export function ReportsView(props: ReportsViewProps) {
       />
       <p className="hidden text-sm text-text-secondary print:block">{[orgName, applied].filter(Boolean).join(" · ")}</p>
 
-      <Tabs
-        value={activePage}
-        onValueChange={onPageChange}
-        items={pages}
-        ariaLabel={t`Páginas de relatório`}
+      <PageBar
         idPrefix={TABS_ID}
-        className="print:hidden"
+        pages={pages}
+        active={activePage}
+        onChange={onPageChange}
+        onCreate={props.onCreatePage}
+        onRename={props.onRenamePage}
+        onDelete={props.onDeletePage}
+        wide={wide}
       />
 
       <div className="flex flex-col gap-3 print:hidden">
@@ -173,30 +173,33 @@ export function ReportsView(props: ReportsViewProps) {
 
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 text-sm text-text-muted tabular-nums">
         <p>{compare ? <Trans>{period}, comparado com {before}.</Trans> : period}</p>
-        <div className="flex items-center gap-1">
-          <p role="status">{stamp === null ? <Trans>Carregando os números</Trans> : <Trans>Atualizado {stamp}</Trans>}</p>
-          <Button variant="ghost" className="min-h-11 print:hidden" onClick={onRefresh} disabled={isRefreshing}>
-            <RefreshCw size={16} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
-            <Trans>Atualizar</Trans>
-          </Button>
-        </div>
+        {/* Sem cartão não há número para carregar nem atualizar. */}
+        {!isEmpty && (
+          <div className="flex items-center gap-1">
+            <p role="status">{stamp === null ? <Trans>Carregando os números</Trans> : <Trans>Atualizado {stamp}</Trans>}</p>
+            <Button variant="ghost" className="min-h-11 print:hidden" onClick={onRefresh} disabled={isRefreshing}>
+              <RefreshCw size={16} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
+              <Trans>Atualizar</Trans>
+            </Button>
+          </div>
+        )}
       </div>
 
       {props.showConversionNote && <ConversionNote onDismiss={props.onDismissNote} />}
 
-      <TabPanel id={activePage} idPrefix={TABS_ID} className="[&_section]:break-inside-avoid">
+      <PagePanel id={activePage} wide={wide}>
         {isEmpty ? (
           <EmptyState
             headingLevel="h2"
             icon={LayoutDashboard}
             title={t`Esta página ainda não tem cartões`}
-            description={t`Os cartões aparecem aqui quando a página for montada. As outras páginas continuam disponíveis.`}
-            action={onCustomize && { label: t`Escolher cartões`, onClick: onCustomize }}
+            description={t`Escolha entre os cartões prontos ou crie o seu.`}
+            action={onAddCards && { label: t`Adicionar cartão`, onClick: onAddCards }}
           />
         ) : (
           children
         )}
-      </TabPanel>
+      </PagePanel>
 
       {!wide && (
         <SlideOver open={sheetOpen} onClose={() => setSheetOpen(false)} title={t`Filtros`}>
@@ -209,6 +212,17 @@ export function ReportsView(props: ReportsViewProps) {
         </SlideOver>
       )}
     </div>
+  );
+}
+
+/** Painel de aba só onde há abas: no celular a página é escolhida num seletor. */
+function PagePanel({ id, wide, children }: { id: string; wide: boolean; children: ReactNode }) {
+  const className = "[&_section]:break-inside-avoid";
+  if (!wide) return <div className={className}>{children}</div>;
+  return (
+    <TabPanel id={id} idPrefix={TABS_ID} className={className}>
+      {children}
+    </TabPanel>
   );
 }
 

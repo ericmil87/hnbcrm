@@ -4,8 +4,8 @@
  */
 import { t } from "@lingui/core/macro";
 import { api } from "../../../../convex/_generated/api";
-import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../convex/lib/orgLabels";
-import { isValidCardConfig, MAX_STACKED_PARTS, type CardConfig, type CardMetric } from "../../../../convex/lib/widgetCatalog";
+import { capitalizeLabel, type ResolvedLabels } from "../../../../convex/lib/orgLabels";
+import { isValidCardConfig, MAX_STACKED_PARTS, type CardConfig } from "../../../../convex/lib/widgetCatalog";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardQuery } from "@/components/cards/CardDataProvider";
 import type { CardProps } from "@/components/cards/registry";
@@ -31,43 +31,8 @@ import {
   type LeadSplit,
   type SplitGroup,
 } from "./data";
-import { bandLabel, byCount, groupLabel, hasOwnMemberWord, isLeftover } from "./labels";
+import { bandLabel, byCount, customCardName, groupLabel, isLeftover, metricName, splitName } from "./labels";
 import { comparisonProps, cutText, RatioBars, ReportCard, ReportTable, type Comparison, type TableColumn } from "./parts";
-
-function metricName(metric: CardMetric, l: ResolvedLabels): string {
-  const deal = l.deal.one;
-  const contacts = l.contact.many;
-  switch (metric) {
-    case "new_leads":
-    case "sales_value":
-    case "response_time":
-    case "ai_help_requests":
-      return cardCopy(metric, l).title;
-    case "sales":
-      return capitalizeLabel(l.deal.many);
-    case "sales_conversion":
-      return phraseByGender(l.contact, { m: t`Quantos viraram ${deal}`, f: t`Quantas viraram ${deal}` });
-    case "lost_leads":
-      return capitalizeLabel(phraseByGender(l.contact, { m: t`${contacts} perdidos`, f: t`${contacts} perdidas` }));
-    case "inbound_messages":
-      return t`Mensagens recebidas`;
-  }
-}
-
-function splitName(config: CardConfig, l: ResolvedLabels, fieldName: string | undefined): string | null {
-  switch (config.splitBy) {
-    case "day":
-      return t`dia`;
-    case "member":
-      return hasOwnMemberWord(l) ? l.member.one : t`pessoa`;
-    case "source":
-      return t`origem`;
-    case "custom_field":
-      return fieldName ?? t`campo da conta`;
-    default:
-      return null;
-  }
-}
 
 export function CustomCard(props: CardProps) {
   const { title, ...config } = props.config ?? {};
@@ -101,7 +66,7 @@ function ValidCard({ card, config, title }: { card: CardProps; config: CardConfi
   const field = selectFields(known)[0] as FieldDef | undefined;
   const by = splitName(config, labels, field?.name);
   const what = metricName(metric, labels);
-  const name = title?.trim() || (by ? t`${what} por ${by}` : what);
+  const name = title?.trim() || customCardName(config, labels, field?.name);
   const data = split.data
     ? { ...split.data, groups: splitBy === "day" ? measuredDays(split.data) : split.data.groups }
     : undefined;

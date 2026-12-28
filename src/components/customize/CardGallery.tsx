@@ -19,7 +19,7 @@ export interface CardGalleryProps {
   groups: readonly GalleryGroup[] | undefined;
   labels: ResolvedLabels;
   onAdd: (card: GalleryCard) => void;
-  /** Entrada do cartão criado em 3 passos (C5). Sem ela, nada aparece. */
+  /** Entrada do cartão criado em 3 passos. Sem ela, nada aparece. */
   onCreateCard?: () => void;
 }
 
@@ -82,7 +82,11 @@ export function CardGallery({ open, onClose, groups, labels, onAdd, onCreateCard
         ))}
         {groups && shown.length === 0 && (
           <p role="status" className="py-6 text-center text-sm text-text-muted">
-            {term ? t`Nenhum cartão com "${term}". Tente outra palavra.` : t`Não há cartões para esta página.`}
+            {term
+              ? onCreateCard
+                ? t`Nenhum cartão com "${term}". Tente outra palavra ou crie o seu.`
+                : t`Nenhum cartão com "${term}". Tente outra palavra.`
+              : t`Não há cartões para esta página.`}
           </p>
         )}
       </div>

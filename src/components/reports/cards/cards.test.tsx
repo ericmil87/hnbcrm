@@ -1,11 +1,11 @@
 import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { ConvexError } from "convex/values";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { CardGrid } from "@/components/cards/CardGrid";
 import type { CardFilters, CardProps } from "@/components/cards/registry";
 import { renderWithRouter } from "@/test/render";
-import { CLINIC, HOTEL, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, ORG, type FakeAccount } from "@/test/reportsFixture";
+import { CLINIC, HOTEL, REAL_ESTATE, TODAY, answers, fakeClient, labelsOf, NOW, ORG, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "../../../../convex/lib/permissions";
 import type { CardConfig, CardSize, WidgetId } from "../../../../convex/lib/widgetCatalog";
@@ -13,6 +13,10 @@ import { WIDGET_CATALOG } from "../../../../convex/lib/widgetCatalog";
 import { ReportsPageProvider } from "../reportsContext";
 
 const PERIOD = { from: "2026-11-28", to: TODAY };
+
+// A conta de mentira termina em `TODAY`: com o relógio de verdade o período deixaria de correr no dia seguinte.
+beforeEach(() => void vi.useFakeTimers({ now: NOW, toFake: ["Date"] }));
+afterEach(() => void vi.useRealTimers());
 
 interface Options {
   filters?: CardFilters;
@@ -362,7 +366,7 @@ describe("cartão criado em 3 passos", () => {
       },
     });
     const text = await cardText();
-    for (const label of ["por Tipo de imóvel", "Casa", "Outros valores", "Não preenchido"]) expect(text).toContain(label);
+    for (const label of ["por tipo de imóvel", "Casa", "Outros valores", "Não preenchido"]) expect(text).toContain(label);
   });
 
   it("o nome que a pessoa deu vence", async () => {

@@ -26,6 +26,8 @@ import { useReportsPage } from "../reportsContext";
 interface MeasuredSince {
   measuredSince?: string | null;
 }
+export { selectFields, type FieldDef } from "@/lib/cardBuilder";
+
 export type LeadSplit = NonNullable<FunctionReturnType<typeof api.reports.getLeadSplit>> & MeasuredSince;
 export type SplitGroup = LeadSplit["groups"][number];
 export type CentralData = NonNullable<FunctionReturnType<typeof api.centralAnalytics.getCentralDashboard>>;
@@ -386,17 +388,3 @@ export function useReplyBands(card: CardContext, account: Account | undefined, {
 export function dailyValue(daily: readonly MeasurePoint[], currency: string): Array<{ date: string; value: number }> {
   return daily.map((d) => ({ date: d.day, value: totalIn(d.values, currency) }));
 }
-
-// ── Campo da conta ──────────────────────────────────────────────────────────
-
-export interface FieldDef {
-  key: string;
-  name: string;
-  type: string;
-  entityType?: string;
-  order?: number;
-}
-
-/** O servidor só divide por campo de seleção do lead. */
-export const selectFields = (defs: readonly FieldDef[]) =>
-  defs.filter((f) => f.type === "select" && f.entityType !== "contact").sort((a, b) => (a.order ?? 0) - (b.order ?? 0));

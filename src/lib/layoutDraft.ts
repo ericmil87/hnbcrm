@@ -9,10 +9,12 @@ import {
   templateItems,
   type DashboardSurface,
   type LayoutItem,
+  type LayoutItemConfig,
 } from "../../convex/lib/dashboardLayout";
 import {
+  CARD_VIEWS,
+  cardViewSizes,
   CUSTOM_CARD_ID,
-  isAllowedSize,
   isWidgetId,
   MAX_CARDS_PER_PAGE,
   TEMPLATE_SEGMENTS,
@@ -20,13 +22,14 @@ import {
   WIDGET_IDS,
   type CardGroup,
   type CardSize,
+  type CardView,
   type TemplateRole,
   type TemplateSegment,
   type WidgetId,
 } from "../../convex/lib/widgetCatalog";
 import { stableStringify } from "./queryKey";
 
-export type { DashboardSurface, LayoutItem };
+export type { DashboardSurface, LayoutItem, LayoutItemConfig };
 
 type Items = readonly LayoutItem[];
 
@@ -57,9 +60,18 @@ export function setHidden(items: Items, key: string, hidden: boolean): LayoutIte
   });
 }
 
-/** Tamanho que o catálogo não aceita para o cartão é ignorado. */
+const isCardView = (view: string): view is CardView => (CARD_VIEWS as readonly string[]).includes(view);
+const viewSizes = (view: string): readonly CardSize[] => (isCardView(view) ? cardViewSizes(view) : WIDGET_CATALOG[CUSTOM_CARD_ID].sizes);
+
+/** Tamanhos que servem ao cartão; no criado em 3 passos dependem da forma de mostrar. */
+export function sizesOf({ widgetId, config }: Pick<LayoutItem, "widgetId" | "config">): readonly CardSize[] {
+  if (widgetId === CUSTOM_CARD_ID && config) return viewSizes(config.view);
+  return isWidgetId(widgetId) ? WIDGET_CATALOG[widgetId].sizes : [];
+}
+
+/** Tamanho que não serve ao cartão é ignorado. */
 export function setSize(items: Items, key: string, size: CardSize): LayoutItem[] {
-  return items.map((item) => (item.key === key && isWidgetId(item.widgetId) && isAllowedSize(item.widgetId, size) ? { ...item, size } : item));
+  return items.map((item) => (item.key === key && sizesOf(item).includes(size) ? { ...item, size } : item));
 }
 
 /** Por que não cabe mais um cartão à vista. `adding` = item novo, e não um escondido que volta. */
@@ -75,6 +87,28 @@ export function addCard(items: Items, widgetId: WidgetId): { items: LayoutItem[]
   for (let n = 2; used.has(key); n++) key = `${widgetId}~${n}`;
   return { key, items: [...items, { key, widgetId, size: WIDGET_CATALOG[widgetId].defaultSize }] };
 }
+
+/** O cartão criado em 3 passos e a chave dele, que não se repete entre páginas nem entre pessoas. */
+export interface CreatedCard {
+  key: string;
+  config: LayoutItemConfig;
+}
+
+/**
+ * Chave sorteada, e não `custom_card~2`: a pessoa pode não ter recebido um cartão criado que está no documento (por
+ * pessoa, para quem não vê a equipe), e repetir a chave dele o apagaria ao salvar.
+ */
+export const newCardKey = (): string => `c_${Math.random().toString(36).slice(2, 12)}`;
+
+/** Põe o cartão criado no fim da página ou, se a chave já está nela, troca as escolhas no lugar. */
+export function putCreatedCard(items: Items, { key, config }: CreatedCard): LayoutItem[] {
+  const sizes = viewSizes(config.view);
+  const fit = (size: CardSize) => (sizes.includes(size) ? size : sizes[0]);
+  if (items.some((i) => i.key === key)) return items.map((i) => (i.key === key ? { ...i, config, size: fit(i.size) } : i));
+  return [...items, { key, widgetId: CUSTOM_CARD_ID, size: sizes[0], config }];
+}
+
+export const removeCard = (items: Items, key: string): LayoutItem[] => items.filter((i) => i.key !== key);
 
 /** Os cartões do modelo no lugar dos atuais. O cartão criado pela pessoa fica guardado, escondido, no fim. */
 export function applyTemplate(items: Items, template: Items): LayoutItem[] {
