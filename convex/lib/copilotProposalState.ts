@@ -48,6 +48,32 @@ export const PROPOSAL_LABELS: ReadonlyMap<string, string> = new Map([
 
 export const proposalLabel = (tool: string | undefined): string => PROPOSAL_LABELS.get(tool ?? "") ?? "ação proposta";
 
+const SEND_NOTE = "a mensagem foi gravada na conversa para envio; o envio e a entrega não são conferidos aqui";
+const NOTICE_NOTE = "a agenda mudou; o aviso ao cliente, se houver, não é conferido aqui";
+
+/**
+ * Complemento de "aplicada" quando `executed` não prova o efeito final: o
+ * executor grava ou agenda, e o resto acontece (ou falha) depois da confirmação.
+ */
+const APPLIED_NOTES: ReadonlyMap<string, string> = new Map([
+  // Nem "na fila" é certo: modo leitura falha na hora, tradução retém e webchat/e-mail não despacham.
+  ["sendCustomerReply", SEND_NOTE],
+  ["sendGroupMessage", SEND_NOTE],
+  // Em grupo vira só nota da equipe; em conversa 1:1 o turno agendado pode não responder.
+  ["instructAttendant", "a instrução foi passada ao Atendente; a resposta dele não é conferida aqui"],
+  ["regenerateAiReply", "o pedido foi feito ao Atendente; o rascunho novo não é conferido aqui"],
+  ["activateGroupPost", "a publicação ficou ativa e programada; isso não quer dizer que já saiu no grupo"],
+  // Atos da equipe que enfileiram (ou, no desfazer, reabrem) o aviso ao cliente.
+  ["rescheduleAppointment", NOTICE_NOTE],
+  ["cancelAppointment", NOTICE_NOTE],
+  ["approveAppointment", NOTICE_NOTE],
+  ["rejectAppointment", NOTICE_NOTE],
+  ["undoAppointmentChange", NOTICE_NOTE],
+  ["resolveAgendaConflict", NOTICE_NOTE],
+  // Dia cheio: o que passa do primeiro lote é remanejado por job.
+  ["closeResourceDay", "o dia foi fechado; o remanejamento dos agendamentos pode continuar depois e não é conferido aqui"],
+]);
+
 const pad = (n: number) => String(n).padStart(2, "0");
 
 /** "19:15" no fuso dado (já validado por `safeTimezone`). */
@@ -89,7 +115,8 @@ export function proposalResult(
   if (!state) return { status: "nao_existe_mais", proposta, situacao: "a proposta não existe mais; não há cartão para confirmar" };
   if (state.status === "executed") {
     const when = state.executedAt === undefined ? "" : ` em ${dateTimeLabel(state.executedAt, timezone)}`;
-    return { status: "aplicada", proposta, situacao: `aplicada${when}` };
+    const note = APPLIED_NOTES.get(state.tool);
+    return { status: "aplicada", proposta, situacao: `aplicada${when}${note ? `; ${note}` : ""}` };
   }
   // Sem "pela pessoa": marcar o contato como "não é cliente" também cancela propostas.
   if (state.status === "canceled") {

@@ -40,7 +40,7 @@ import {
 } from "./agentTools";
 import { ENVELOPE_SYSTEM_NOTICE, wrapUntrustedJson } from "./promptEnvelope";
 import { buildCurrentDateTimeBlock, safeTimezone } from "./promptDateTime";
-import { dateTimeLabel, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
+import { dateTimeLabel, PROPOSAL_LABELS, proposalIdOf, proposalResult, type ProposalState } from "./copilotProposalState";
 import { addUsage, finishRunCostFields, newUsageTotals } from "./aiSpend";
 import { type SchedSessionInfo, schedPromptBlock, schedSpecAllowed } from "./schedCopilotTools";
 
@@ -196,10 +196,11 @@ export function toChatHistory(
       };
     }
     if (m.role === "tool") {
-      const proposalId = proposalIdOf(m.content);
+      const name = toolNames.get(m.toolCallId ?? "");
+      // Ferramenta que não gera proposta nunca é trocada, mesmo com um resultado parecido.
+      const proposalId = name === undefined || PROPOSAL_LABELS.has(name) ? proposalIdOf(m.content) : null;
       if (proposalId === null) return { role: "tool", content: m.content, tool_call_id: m.toolCallId };
       const state = opts.proposals.get(proposalId);
-      const name = toolNames.get(m.toolCallId ?? "");
       return {
         role: "tool",
         content: wrapUntrustedJson(`resultado de ${name ?? "ferramenta"}`, proposalResult(state, name, opts.now, timezone)),

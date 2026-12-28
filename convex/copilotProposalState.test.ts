@@ -203,6 +203,7 @@ describe("caso 17: estado atual da proposta no histórico", { timeout: 30_000 },
           await row(other.organizationId, other.marta.memberId),
           await row(s.organizationId, s.luz.memberId),
           await row(s.organizationId, s.marta.memberId, otherThread),
+          await row(s.organizationId, s.marta.memberId), // sem conversa: o turno nunca cria assim
           "id-forjado",
         ] as string[],
         own: await row(s.organizationId, s.marta.memberId, thread._id),

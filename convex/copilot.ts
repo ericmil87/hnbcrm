@@ -128,7 +128,7 @@ async function proposalStates(
   const states: [string, ProposalState][] = [];
   for (const [id, p] of (await batchGet(ctx.db, ids)) as Map<string, Doc<"pendingActions">>) {
     if (p.organizationId !== thread.organizationId || p.requestedBy !== thread.memberId) continue;
-    if (p.threadId !== undefined && p.threadId !== thread._id) continue;
+    if (p.threadId !== thread._id) continue;
     states.push([id, { tool: p.tool, status: p.status, expiresAt: p.expiresAt, executedAt: p.executedAt }]);
   }
   return states;

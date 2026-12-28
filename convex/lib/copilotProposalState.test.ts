@@ -3,7 +3,7 @@ import { describe, expect, test } from "vitest";
 import { ALL_AGENT_TOOLS, COPILOT_WRITE_TOOLS } from "./agentTools";
 import { isAttendantPendingTool } from "./copilotAttendantTools";
 import { isConfigPendingTool } from "./copilotConfigTools";
-import { PROPOSAL_LABELS, proposalLabel, type ProposalState } from "./copilotProposalState";
+import { PROPOSAL_LABELS, proposalLabel, proposalResult, type ProposalState } from "./copilotProposalState";
 import { toChatHistory } from "./copilotTurn";
 import { isGroupPendingTool } from "./groupCopilotTools";
 import { wrapUntrustedJson } from "./promptEnvelope";
@@ -70,6 +70,55 @@ describe("toChatHistory: estado atual da proposta", () => {
     ["texto solto", "ok"],
   ])("resultado de outra natureza não muda: %s", (_name, content) => {
     expect(build({ status: "executed", executedAt: ASKED }, { content })[2].content).toBe(content);
+  });
+});
+
+describe("toChatHistory: só ferramenta de proposta é trocada", () => {
+  const history = (toolCallName: string | null) => {
+    const rows = thread();
+    if (toolCallName === null) rows[1].toolCalls = undefined;
+    else rows[1].toolCalls![0].name = toolCallName;
+    return toChatHistory(rows, { proposals: new Map(), now: NOW, timezone: "America/Sao_Paulo" })[2].content;
+  };
+  test("ferramenta de leitura com `status` e `pendingActionId` no topo fica como está", () => {
+    expect(history("listLeads")).toBe(pendingResult("p1"));
+  });
+  test("sem saber qual ferramenta foi chamada, troca com o rótulo genérico", () => {
+    expect(history(null)).toContain('"proposta": "ação proposta"');
+    expect(history(null)).not.toContain("confirmacao_necessaria");
+  });
+});
+
+describe("'aplicada' não promete o que a confirmação não garante", () => {
+  const send = "a mensagem foi gravada na conversa para envio; o envio e a entrega não são conferidos aqui";
+  const notice = "a agenda mudou; o aviso ao cliente, se houver, não é conferido aqui";
+  const notes: Record<string, string> = {
+    sendCustomerReply: send,
+    sendGroupMessage: send,
+    instructAttendant: "a instrução foi passada ao Atendente; a resposta dele não é conferida aqui",
+    regenerateAiReply: "o pedido foi feito ao Atendente; o rascunho novo não é conferido aqui",
+    activateGroupPost: "a publicação ficou ativa e programada; isso não quer dizer que já saiu no grupo",
+    rescheduleAppointment: notice,
+    cancelAppointment: notice,
+    approveAppointment: notice,
+    rejectAppointment: notice,
+    undoAppointmentChange: notice,
+    resolveAgendaConflict: notice,
+    closeResourceDay: "o dia foi fechado; o remanejamento dos agendamentos pode continuar depois e não é conferido aqui",
+  };
+  const situation = (tool: string, state: Partial<ProposalState>) =>
+    proposalResult({ ...base, tool, ...state }, tool, NOW, "America/Sao_Paulo");
+
+  test.each([...PROPOSAL_LABELS.keys()])("%s", (tool) => {
+    const applied = "aplicada em 03/12/2026 19:15";
+    expect(situation(tool, { status: "executed", executedAt: ASKED + MIN })).toMatchObject({
+      status: "aplicada",
+      situacao: notes[tool] ? `${applied}; ${notes[tool]}` : applied,
+    });
+    expect(situation(tool, { status: "expired" }).situacao).toMatch(/; nada mudou$/);
+  });
+  test("todo complemento é de uma ferramenta que gera proposta", () => {
+    expect(Object.keys(notes).filter((tool) => !PROPOSAL_LABELS.has(tool))).toEqual([]);
   });
 });
 
