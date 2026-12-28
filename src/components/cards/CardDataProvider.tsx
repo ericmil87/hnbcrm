@@ -34,7 +34,7 @@ interface CardDataContextValue extends CardData {
   /** Muda quando há leitura a refazer. */
   epoch: number;
   read: (key: string, load: (client: CardQueryClient) => Promise<unknown>) => Promise<unknown>;
-  /** `quiet`: releitura de fundo, sem girar o botão Atualizar. */
+  /** `quiet`: releitura de fundo, sem girar o botão Atualizar; se falhar, vale a leitura anterior. */
   invalidate: (key: string, quiet?: boolean) => void;
 }
 
@@ -59,7 +59,8 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
   const readSince = useRef<number | null>(null);
   if (readSince.current === null) readSince.current = Date.now();
   const awaitingStamp = useRef(true);
-  const quietKeys = useRef(new Set<string>());
+  /** Releituras de fundo pedidas, com a leitura que cada uma substitui. */
+  const quietKeys = useRef(new Map<string, Promise<unknown> | undefined>());
   // Só `refresh` abre outra geração; a resposta de uma anterior não carimba "Atualizado".
   const generation = useRef(0);
 
@@ -68,7 +69,9 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
       const cached = cache.current.get(key);
       if (cached) return cached;
       if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
-      const quiet = quietKeys.current.delete(key);
+      const quiet = quietKeys.current.has(key);
+      const before = quietKeys.current.get(key);
+      quietKeys.current.delete(key);
       if (!quiet) setPending((n) => n + 1);
       const startedIn = generation.current;
       const request = load(reader)
@@ -78,6 +81,10 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
             setUpdatedAt(Date.now());
           }
           return data;
+        })
+        .catch((error: unknown) => {
+          if (before) return before;
+          throw error;
         })
         .finally(() => {
           if (!quiet) setPending((n) => n - 1);
@@ -89,13 +96,14 @@ export function CardDataProvider({ children, client, initialNow }: CardDataProvi
   );
 
   const invalidate = useCallback((key: string, quiet = false) => {
+    if (quiet) quietKeys.current.set(key, cache.current.get(key));
     cache.current.delete(key);
-    if (quiet) quietKeys.current.add(key);
     setEpoch((e) => e + 1);
   }, []);
 
   const refresh = useCallback(() => {
     cache.current.clear();
+    quietKeys.current.clear();
     generation.current += 1;
     readSince.current = Date.now();
     awaitingStamp.current = true;
@@ -154,7 +162,8 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
 ): CardQueryResult<FunctionReturnType<Query>> {
   const { read, invalidate, epoch } = useCardDataContext();
   const key = args === "skip" ? null : queryKey(query, args);
-  // Sem o `now` nem o `asOf` (que anda com ele): a mesma leitura em outro instante.
+  // Sem o `now` nem o `asOf` (que anda com ele): a mesma leitura em outro instante. Por isso um mesmo hook não
+  // pode alternar entre `asOf` definido e ausente: são números diferentes, e o de antes ficaria na tela.
   const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined, asOf: undefined });
   const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; readNow?: number; error: Error | null }>({
     identity: null,

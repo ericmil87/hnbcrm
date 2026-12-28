@@ -8,7 +8,7 @@ import { formatCount } from "@/lib/format";
 import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { snapshotCut, statusOf, type TeamSnapshot, waitInSentence } from "../data";
+import { nobodyWaits, snapshotCut, statusOf, type TeamSnapshot, waitingUncut, waitInSentence } from "../data";
 import { SummaryBlock, SummaryLink } from "../parts";
 
 export function DaySummaryCard({ organizationId, labels }: CardProps) {
@@ -32,7 +32,7 @@ export function DaySummaryView({ status, data, labels, onRetry }: DaySummaryView
       title={title}
       status={status}
       onRetry={onRetry}
-      notice={data && snapshotCut(data.truncated, labels, ["leads", "waiting", "people"])}
+      notice={data && snapshotCut(data.truncated, labels, ["leads", "waiting", "waitingOld", "people"])}
     >
       {data && <Sentence data={data} labels={labels} />}
     </SummaryBlock>
@@ -47,7 +47,7 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
   const contact = labels.contact.one;
   const member = labels.member.one;
 
-  if (totals.open === 0 && waiting.count === 0 && waiting.olderThanWindow === 0) {
+  if (totals.open === 0 && nobodyWaits(waiting) && waitingUncut(truncated)) {
     return phraseByGender(labels.contact, {
       m: t`Nada em atendimento agora. Quando um cliente escrever ou alguém criar um ${contact}, aparece aqui.`,
       f: t`Nada em atendimento agora. Quando um cliente escrever ou alguém criar uma ${contact}, aparece aqui.`,
@@ -57,16 +57,29 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
   const longest = waiting.longestSince === null ? null : waitInSentence(now - waiting.longestSince);
   const owner = rows.find((r) => r.waiting.longestSince !== null && r.waiting.longestSince === waiting.longestSince);
   const ownerName = team && owner?.kind === "person" ? owner.name : null;
-  const free = rows.filter((r) => r.kind === "person" && r.waiting.count === 0).length;
+  const free = rows.filter((r) => r.kind === "person" && nobodyWaits(r.waiting)).length;
   const freeText = formatCount(free);
   const count = formatCappedCount(waiting.count, truncated.waiting);
+  const old = formatCappedCount(waiting.olderThanWindow, truncated.waitingOld);
   const unassigned = formatCappedCount(needsYou.unassigned, truncated.leads);
   const waitingHref = memberListPath("all", { bucket: "waiting", now });
 
   return (
     <>
       {!data.waitingMeasured && <Trans>O tempo de espera dos clientes ainda não é medido nesta conta.</Trans>}
-      {data.waitingMeasured && waiting.count === 0 && <Trans>Ninguém está esperando resposta.</Trans>}
+      {data.waitingMeasured && nobodyWaits(waiting) && waitingUncut(truncated) && <Trans>Ninguém está esperando resposta.</Trans>}
+      {data.waitingMeasured && waiting.count === 0 && waiting.olderThanWindow > 0 && (
+        <>
+          <SummaryLink to={memberListPath("all", { bucket: "waiting_old", now })}>
+            {waiting.olderThanWindow === 1 ? (
+              <Trans>{old} cliente espera resposta há mais de 2 dias</Trans>
+            ) : (
+              <Trans>{old} clientes esperam resposta há mais de 2 dias</Trans>
+            )}
+          </SummaryLink>
+          .
+        </>
+      )}
       {data.waitingMeasured && waiting.count > 0 && (
         <SummaryLink to={waitingHref}>
           {waiting.count === 1 ? <Trans>{count} cliente espera resposta</Trans> : <Trans>{count} clientes esperam resposta</Trans>}
@@ -93,7 +106,7 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
         </SummaryLink>
       )}
       {team && needsYou.unassigned > 0 && ". "}
-      {team && data.waitingMeasured && waiting.count > 0 && free > 0 && (
+      {team && data.waitingMeasured && waiting.count > 0 && waitingUncut(truncated) && free > 0 && (
         <>{free === 1 ? t`Uma pessoa da equipe não tem ninguém esperando.` : t`${freeText} pessoas da equipe não têm ninguém esperando.`}</>
       )}
     </>

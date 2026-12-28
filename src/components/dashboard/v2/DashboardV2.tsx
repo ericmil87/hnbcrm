@@ -11,20 +11,22 @@ import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodChoices, periodRange, shownItems } from "@/lib/dashboardV2";
+import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodChoices, periodRange } from "@/lib/dashboardV2";
+import { shownItems } from "@/lib/reportsScreen";
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DashboardV2View } from "./DashboardV2View";
 import { isStarting } from "./self";
+import { useAccountFacts } from "./useAccountFacts";
 import { useDashboardLayout } from "./useDashboardLayout";
 
 export interface DashboardV2Props {
   organizationId: Id<"organizations">;
   memberId: Id<"teamMembers">;
   canSeeTeam: boolean;
-  /** Módulo Relatórios ligado: libera "Mês" para quem só vê a própria ficha. */
+  /** Módulo Relatórios ligado: libera "Mês". */
   reportsOn: boolean;
 }
 
@@ -41,6 +43,7 @@ export function DashboardV2(props: DashboardV2Props) {
 function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV2Props) {
   const account = useOrgLabels(organizationId);
   const layout = useDashboardLayout(organizationId, canSeeTeam);
+  const facts = useAccountFacts(organizationId, layout);
   const { member, can } = usePermissions(organizationId);
   const { now, updatedAt, isRefreshing, refresh } = useCardData();
   const clock = useNow();
@@ -48,7 +51,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const layer = useSearchParamState(LAYER_PARAM_KEY, LAYER_PARAM, { preventScrollReset: true });
   const period = useSearchParamState(PERIOD_PARAM_KEY, PERIOD_PARAM, { preventScrollReset: true });
 
-  const periods = periodChoices({ canSeeTeam, reportsOn });
+  const periods = periodChoices(reportsOn);
   const periodKey = periods.includes(period.value) ? period.value : "30";
   const canConfigure = can("settings", "manage");
   const showAiActivation = useShowAiActivation(organizationId, canConfigure);
@@ -74,8 +77,9 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   // Sem a foto (erro, ou link direto para "Tendências") os cartões de equipe aparecem: só somem com a certeza de 1 pessoa.
   const waitingPeople = canSeeTeam && snapshotInView && (people ?? known.people) === null && team.status !== "error";
   const count = people ?? known.people ?? (waitingPeople ? null : Infinity);
-  const items = shownItems(layout, { canSeeTeam, people: count }).filter(
-    (item) => getCardComponent(item.widgetId, CARD_COMPONENTS) !== null && !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
+  const has = (widgetId: string) => getCardComponent(widgetId, CARD_COMPONENTS) !== null;
+  const items = shownItems(layout, { ...facts, members: count ?? 0 }, { canSeeTeam, has }).filter(
+    (item) => !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
   );
   const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
 

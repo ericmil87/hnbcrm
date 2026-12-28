@@ -4,7 +4,7 @@ import { t } from "@lingui/core/macro";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { useCardData, useCardQuery, type CardQueryResult } from "@/components/cards/CardDataProvider";
 import { rollupBlocked } from "@/components/reports/cards/data";
-import { useReportsPage } from "@/components/reports/reportsContext";
+import { useReportsPage, type CardSheet } from "@/components/reports/reportsContext";
 import { formatDuration } from "@/lib/format";
 import { api } from "../../../../convex/_generated/api";
 import type { ResolvedLabels } from "../../../../convex/lib/orgLabels";
@@ -33,15 +33,38 @@ export function statusOf(result: Pick<CardQueryResult<unknown>, "status" | "data
 
 /**
  * `getTeamPeriod` para um cartão que também aparece em Relatórios: obedece à chave "comparar" e, com filtro
- * (a leitura não conhece nenhum), não lê. No Painel não há filtro e a comparação está sempre ligada.
+ * (a leitura não conhece nenhum), não lê. No Painel não há filtro e a comparação está sempre ligada. `personHref`
+ * abre a ficha no período da página.
  */
 export function useTeamPeriod({ organizationId, period, filters }: Pick<CardProps, "organizationId" | "period" | "filters">) {
   const { now } = useCardData();
-  const { compare } = useReportsPage();
+  const { compare, personHref } = useReportsPage();
   const blocked = rollupBlocked(filters);
   const result = useCardQuery(api.team.getTeamPeriod, blocked ? "skip" : { organizationId, fromDay: period.from, toDay: period.to, now, compare });
-  return { status: blocked ? ("ready" as const) : statusOf(result), data: result.data, onRetry: result.retry, blocked };
+  return { status: blocked ? ("ready" as const) : statusOf(result), data: result.data, onRetry: result.retry, blocked, personHref };
 }
+
+export const filterText = () => t`Este número ainda não está disponível com este filtro.`;
+
+/** Nunca medido, ou medido só depois destas datas. */
+export const notMeasuredText = (since: string | null) => (since === null ? t`Ainda não medido nesta conta.` : t`Ainda não havia medição neste período.`);
+
+/** O que o cartão põe na planilha de Relatórios: com ele fora do ar ou sem valer com o filtro, só o aviso. */
+export function sheetContent<T>(
+  { status, data, blocked }: { status: CardStatus; data: T | undefined; blocked: boolean },
+  content: (data: T) => Pick<CardSheet, "rows" | "notes">,
+): Pick<CardSheet, "rows" | "notes" | "loading"> {
+  if (blocked) return { rows: [], notes: [filterText()], loading: false };
+  if (status === "ready" && data !== undefined) return { ...content(data), loading: false };
+  return { rows: [], notes: status === "error" ? [t`Não foi possível carregar este cartão.`] : [], loading: status === "loading" };
+}
+
+/** Com a leitura das esperas cortada, zero pode ser só o que coube nela. */
+export const waitingUncut = ({ waiting, waitingOld }: Pick<TeamSnapshot["truncated"], "waiting" | "waitingOld">): boolean => !waiting && !waitingOld;
+
+/** Ninguém espera, nem os de mais de 48 h, que o servidor conta à parte. */
+export const nobodyWaits = ({ count, olderThanWindow }: Pick<TeamSnapshot["totals"]["waiting"], "count" | "olderThanWindow">): boolean =>
+  count === 0 && olderThanWindow === 0;
 
 /** "3 h 10 min"; de 2 dias em diante, "5 dias". */
 export function formatWait(ms: number): string {

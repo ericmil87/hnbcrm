@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { CardDataProvider } from "@/components/cards/CardDataProvider";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { renderWithRouter } from "@/test/render";
-import { CLINIC, factsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
+import { answers, CLINIC, factsOf, fakeClient, HOTEL, labelsOf, listsOf, NOW, ORG, pagesOf, REAL_ESTATE, ZONE, type FakeAccount } from "@/test/reportsFixture";
 import type { Id } from "../../../convex/_generated/dataModel";
 import type { WidgetId } from "../../../convex/lib/widgetCatalog";
 import { wantsCohortNote } from "@/lib/reportsPrefs";
@@ -261,6 +261,84 @@ describe("Relatórios", () => {
     expect(order[0]).toBeGreaterThan(0);
     expect(content).toContain("contamos só os mais recentes do período");
     expect(content).toContain("ainda não está disponível com este filtro");
+  });
+
+  it("Equipe: a planilha habilita e leva os cartões de tempo e de recebidos", async () => {
+    show(REAL_ESTATE, { route: "/app/central?pagina=team" });
+    await screen.findByRole("region", { name: "Quanto tempo a equipe leva" });
+    await settled();
+    const content = await sheet();
+    expect(content).toContain("Pessoa;Recebidos;Vendas;%");
+    expect(content).toMatch(/Ana Lima;21;6;29/);
+    expect(content).toContain("Até a primeira resposta, mediana (min)");
+    expect(content).toMatch(/Mediana da equipe;;8;;5 a 15 min/);
+    expect(content).toMatch(/Período anterior;;9;/);
+  });
+
+  it("Equipe com filtro ou com a leitura em erro: a planilha sai com o aviso", async () => {
+    const filtered = show(REAL_ESTATE, { route: "/app/central?pagina=team&funil=b1" });
+    await screen.findByRole("region", { name: "Quanto tempo a equipe leva" });
+    await settled();
+    expect(await sheet()).toContain("Quanto tempo a equipe leva\r\nEste número ainda não está disponível com este filtro.");
+    filtered.unmount();
+    const fail = () => Promise.reject(new Error("x"));
+    show(REAL_ESTATE, { route: "/app/central?pagina=team", over: { "team:getTeamPeriod": fail } });
+    await screen.findByRole("region", { name: "Quanto tempo a equipe leva" });
+    await settled();
+    expect(await sheet()).toContain("Quanto tempo a equipe leva\r\nNão foi possível carregar este cartão.");
+  });
+
+  it("Equipe num período passado: a ficha abre nas mesmas datas", async () => {
+    show(REAL_ESTATE, { route: "/app/central?pagina=team&periodo=intervalo&de=2026-11-01&ate=2026-11-30" });
+    for (const name of ["Quanto tempo a equipe leva", "Leads recebidos e quantos fecharam"]) {
+      const link = await within(await screen.findByRole("region", { name })).findByRole("link", { name: /Ana Lima/ });
+      expect(link).toHaveAttribute("href", expect.stringMatching(/^\/app\/equipe\/m0\?periodo=datas&de=2026-11-01&ate=2026-11-30&/));
+    }
+  });
+
+  it("sem comparar, os cartões de equipe também não pedem nem mostram o período anterior", async () => {
+    const { client } = show(REAL_ESTATE, { route: "/app/central?pagina=team&comparar=0" });
+    const card = await screen.findByRole("region", { name: "Quanto tempo a equipe leva" });
+    await within(card).findByText("Ana Lima");
+    expect(client.calls.filter((c) => c.name === "team:getTeamPeriod").map((c) => c.args.compare)).toEqual([false]);
+    expect(card).not.toHaveTextContent("antes,");
+  });
+
+  it("cartão que quebra ao desenhar não trava a planilha", async () => {
+    const silence = vi.spyOn(console, "error").mockImplementation(() => {});
+    const items = ["sales", "team_received_closed"].map((widgetId) => ({ key: widgetId, widgetId, size: "M" }));
+    const pages = [{ kind: "builtin", source: "member", items, templateItems: items }];
+    show(REAL_ESTATE, { pages, over: { "team:getTeamPeriod": () => ({ current: {} }) } });
+    await screen.findByRole("button", { name: "Tentar de novo" });
+    await settled();
+    const content = await sheet();
+    expect(content).toContain("Leads recebidos e quantos fecharam\r\nNão foi possível carregar este cartão.");
+    expect(content).toContain("Vendas no período");
+    silence.mockRestore();
+  });
+
+  it("Movimento por dia: vendas de antes cortadas não viram aviso de comparação", async () => {
+    const items = [{ key: "d", widgetId: "daily_movement", size: "G" }];
+    const pages = [{ kind: "builtin", source: "member", items, templateItems: items }];
+    const cutIn = async (metric: string) => {
+      const known = answers(REAL_ESTATE);
+      const view = show(REAL_ESTATE, {
+        pages,
+        over: {
+          "reports:getLeadSplit": (args) => {
+            const data = known("reports:getLeadSplit", args) as object;
+            return args.metric === metric && String(args.toDay) < "2026-12-27" ? { ...data, truncated: true } : data;
+          },
+        },
+      });
+      const card = await screen.findByRole("region", { name: "Movimento por dia" });
+      await settled();
+      const seen = card.textContent ?? "";
+      view.unmount();
+      return seen.includes("não dá para comparar");
+    };
+    expect(await cutIn("sales_value")).toBe(false);
+    expect(await cutIn("new_leads")).toBe(true);
   });
 
   it("o filtro de pessoa concorda com a palavra da conta", async () => {

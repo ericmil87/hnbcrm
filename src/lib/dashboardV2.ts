@@ -1,9 +1,9 @@
 import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/metricsRead";
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
-import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
+import { presetRange, type DayRange } from "./reportPeriod";
 import { enumParam, type ParamCodec } from "./searchParamState";
-import { choiceParams, choiceRange, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
+import { choiceParams, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
 
 /** Regras puras do Painel em três camadas (docs/architecture/dashboard.md, "Painel em três camadas"). */
 
@@ -34,23 +34,6 @@ export function layerOf(widgetId: string): DashboardLayer {
 
 export interface LayoutItemLike {
   widgetId: string;
-  hidden?: boolean;
-}
-
-/**
- * Cartões que a tela mostra, na ordem do layout. `people` = pessoas ativas (`null` = ainda não se
- * sabe: os cartões de equipe esperam).
- */
-export function shownItems<T extends LayoutItemLike>(
-  items: readonly T[],
-  { canSeeTeam, people }: { canSeeTeam: boolean; people: number | null },
-): T[] {
-  return items.filter((item) => {
-    if (item.hidden || !isWidgetId(item.widgetId)) return false;
-    const def = WIDGET_CATALOG[item.widgetId];
-    if (def.audience === "team" && !canSeeTeam) return false;
-    return (def.requires?.minMembers ?? 0) <= (people ?? 0);
-  });
 }
 
 export interface LayerRun<T> {
@@ -88,50 +71,24 @@ export const PERIOD_PARAM: ParamCodec<DashboardPeriod> = {
   serialize: (preset) => (preset === DEFAULT_KEY ? null : choiceParams({ preset })[RANGE_PARAMS.preset]),
 };
 
-/** Sem o módulo Relatórios a ficha própria só lê 7 ou 30 dias (`isFreeWindow` no servidor); a leitura da equipe não tem essa trava. */
-export function periodChoices({ canSeeTeam, reportsOn }: { canSeeTeam: boolean; reportsOn: boolean }): readonly DashboardPeriod[] {
-  return canSeeTeam || reportsOn ? DASHBOARD_PERIODS : ["7", "30"];
-}
+/** Sem o módulo Relatórios a ficha só lê 7 ou 30 dias (`isFreeWindow` no servidor), inclusive para a gestão: "Mês" abriria outra janela. */
+export const periodChoices = (reportsOn: boolean): readonly DashboardPeriod[] => (reportsOn ? DASHBOARD_PERIODS : ["7", "30"]);
 
 /** Últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
-export function periodRange(preset: DashboardPeriod, now: number, timeZone: string): { from: string; to: string } {
-  const { fromDay, toDay } = choiceRange({ preset }, localDayHour(now, timeZone).day);
-  return { from: fromDay, to: toDay };
-}
+export const periodRange = (preset: DashboardPeriod, now: number, timeZone: string): DayRange => presetRange(preset, localDayHour(now, timeZone).day);
 
-/** A escolha por trás do período de um cartão, para abrir a ficha na mesma janela (em Relatórios, qualquer uma). */
-export function periodChoiceOf({ from, to }: { from: string; to: string }): PeriodChoice {
-  const preset = DASHBOARD_PERIODS.find((key) => choiceRange({ preset: key }, to).fromDay === from);
+/**
+ * A escolha por trás de um período, para abrir a ficha na mesma janela. Atalho anda com o dia: só serve quando o
+ * período termina em `today`; qualquer outro vai com as datas.
+ */
+export function periodChoiceOf({ from, to }: DayRange, today: string): PeriodChoice {
+  const preset = to === today ? DASHBOARD_PERIODS.find((key) => presetRange(key, today).from === from) : undefined;
   return preset ? { preset } : { preset: "custom", fromDay: from, toDay: to };
 }
 
-export const isMonthToDate = ({ from, to }: { from: string; to: string }): boolean => from === `${to.slice(0, 7)}-01`;
-export const periodDays = ({ from, to }: { from: string; to: string }): number => (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
-
-export type Measurement =
-  /** A coleta nunca registrou nada: não é zero, é "não medido". */
-  | { kind: "never" }
-  /** Começou no meio: "medido desde", sem comparação. */
-  | { kind: "since"; day: string }
-  /** Há medição desde antes do período anterior: a comparação vale. */
-  | { kind: "full" };
-
-/** `since` = `measuredSince` da fonte; `previousFrom` = início do período anterior. */
-export function measurementOf(since: string | null, previousFrom: string): Measurement {
-  if (since === null) return { kind: "never" };
-  return since > previousFrom ? { kind: "since", day: since } : { kind: "full" };
-}
+export const isMonthToDate = ({ from, to }: DayRange): boolean => from === `${to.slice(0, 7)}-01`;
 
 // ── Números ─────────────────────────────────────────────────────────────────
-
-/** Abaixo disto, "4 de 6" e nunca porcentagem. */
-export const MIN_PERCENT_BASE = 20;
-export function percentOf(part: number, total: number): number | null {
-  return total >= MIN_PERCENT_BASE ? Math.round((part / total) * 100) : null;
-}
-
-/** Tempo mediano de uma pessoa só a partir daqui (a mesma régua da mediana da equipe). */
-export const MIN_TIME_CASES = 5;
 
 /**
  * As 7 faixas do tempo de resposta em 4, para caberem numa barra por pessoa: até 5 min, 5 a 15 min,

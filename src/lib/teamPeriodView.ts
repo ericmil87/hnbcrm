@@ -6,8 +6,10 @@ import type { FunctionReturnType } from "convex/server";
 import { t } from "@lingui/core/macro";
 import type { api } from "../../convex/_generated/api";
 import { formatLocale } from "@/i18n/formatLocale";
-import { addLocalDays, diffLocalDays, isValidLocalDate } from "./agendaZone";
-import { EMPTY, formatCount, formatFullDate } from "./format";
+import { diffLocalDays, isValidLocalDate } from "./agendaZone";
+import { EMPTY, formatFullDate } from "./format";
+import { countOfText, MIN_PERCENT_BASE, percentText } from "./reportNumbers";
+import { presetRange } from "./reportPeriod";
 
 export type TeamPeriodResult = FunctionReturnType<typeof api.team.getTeamPeriod>;
 export type TeamPeriod = TeamPeriodResult["current"];
@@ -38,8 +40,6 @@ export const DEFAULT_PERIOD: PeriodChoice = { preset: "30" };
 export const PERIOD_MAX_DAYS = 92;
 /** Abaixo disto o tempo de uma pessoa não diz nada (`MIN_CASES_FOR_TIME_MEDIAN` no servidor). */
 export const MIN_CASES_FOR_TIME = 5;
-/** Porcentagem só com esta base; abaixo, "4 de 6". */
-export const MIN_BASE_FOR_PERCENT = 20;
 
 const PRESET_PARAM: Record<PeriodPreset, string> = { "7": "7", "30": "30", month: "mes", custom: "datas" };
 /** `source` = `equipe` quando a lista abre da tabela da equipe. */
@@ -82,14 +82,9 @@ export function choiceParams(choice: PeriodChoice): Record<string, string> {
 
 /** Os dias locais da escolha; `today` no fuso da conta. */
 export function choiceRange(choice: PeriodChoice, today: string): PeriodRange {
-  switch (choice.preset) {
-    case "custom":
-      return { fromDay: choice.fromDay, toDay: choice.toDay };
-    case "month":
-      return { fromDay: `${today.slice(0, 8)}01`, toDay: today };
-    default:
-      return { fromDay: addLocalDays(today, 1 - Number(choice.preset)), toDay: today };
-  }
+  if (choice.preset === "custom") return { fromDay: choice.fromDay, toDay: choice.toDay };
+  const { from, to } = presetRange(choice.preset, today);
+  return { fromDay: from, toDay: to };
 }
 
 export function rangeText({ fromDay, toDay }: PeriodRange): string {
@@ -123,20 +118,16 @@ export const isPeriodListKey = (key: string): key is PeriodListKey => (PERIOD_LI
 
 /** Fração 0..1 dos recebidos que fecharam; `null` = base pequena demais para porcentagem. */
 export function conversionRatio({ won, total }: PeriodCounts["cohort"]): number | null {
-  return total < MIN_BASE_FOR_PERCENT ? null : Math.min(1, won / total);
+  return total < MIN_PERCENT_BASE ? null : Math.min(1, won / total);
 }
 
 /** "21%" com base de 20 ou mais; abaixo, "4 de 6"; sem base, "—". */
 export function conversionText(cohort: PeriodCounts["cohort"]): string {
   if (cohort.total === 0) return EMPTY;
-  const ratio = conversionRatio(cohort);
-  if (ratio === null) return cohortText(cohort);
-  return new Intl.NumberFormat(formatLocale(), { style: "percent", maximumFractionDigits: 0 }).format(ratio);
+  return percentText(cohort.won, cohort.total) ?? cohortText(cohort);
 }
 export function cohortText({ won, total }: PeriodCounts["cohort"]): string {
-  const wonText = formatCount(won);
-  const totalText = formatCount(total);
-  return t`${wonText} de ${totalText}`;
+  return countOfText(won, total);
 }
 
 /** Mediana de tempo que se pode mostrar; `null` = poucos casos. */

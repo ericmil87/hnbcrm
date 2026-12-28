@@ -3,55 +3,126 @@ import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { cardCopy } from "@/components/cards/cardCopy";
 import { CardFrame } from "@/components/cards/CardFrame";
-import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
+import type { CardProps, CardStatus } from "@/components/cards/registry";
+import { useCardSheet } from "@/components/reports/reportsContext";
+import { sinceNotes } from "@/components/teamReport/periodCopy";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { bucketOrder, fourBands, measurementOf, MIN_TIME_CASES, periodChoiceOf } from "@/lib/dashboardV2";
+import type { CsvCell } from "@/lib/csv";
+import { bucketOrder, fourBands } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
-import { memberSheetPath } from "@/lib/teamLinks";
+import { shownMedianMs, shownReplyBucket, sourceState } from "@/lib/teamPeriodView";
 import { cn } from "@/lib/utils";
+import { REPLY_TIME_BUCKETS } from "../../../../../convex/lib/metricsCatalog";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { formatWait, periodCut, type TeamPeriod, useTeamPeriod } from "../data";
+import { filterText, formatWait, notMeasuredText, periodCut, sheetContent, type TeamPeriod, useTeamPeriod } from "../data";
 import { LegendItem } from "../parts";
 import { PersonRows, type PersonRow } from "../PersonRows";
 import { FOUR_BAND_CLASS, FOUR_BAND_LABELS, REPLY_BUCKET_LABELS } from "../replyBuckets";
 
 export function TeamResponseTimeCard(props: CardProps) {
-  return <TeamResponseTimeView {...useTeamPeriod(props)} period={props.period} labels={props.labels} />;
+  const { labels } = props;
+  const read = useTeamPeriod(props);
+  useCardSheet(props, cardCopy("team_response_time", labels).title, sheetContent(read, (data) => responseTimeSheet(data, labels)));
+  return <TeamResponseTimeView {...read} labels={labels} />;
 }
 
 export interface TeamResponseTimeViewProps {
   status: CardStatus;
   data?: TeamPeriod;
-  period: CardPeriodRange;
   labels: ResolvedLabels;
   /** Há um filtro que a leitura não conhece (só em Relatórios). */
   blocked?: boolean;
+  /** Ficha da pessoa no período da página; sem ela, a linha não é link. */
+  personHref?: (memberId: string, now?: number) => string | undefined;
   onRetry?: () => void;
 }
 
 /** Os dois relógios: de receber até a primeira mensagem, e da mensagem do cliente até a resposta. */
 type Clock = "first" | "reply";
+/** O corte de leitura que atinge cada relógio. */
+const CUT = { first: "assignments", reply: "metrics" } as const;
 
-export function TeamResponseTimeView({ status, data, period, labels, blocked = false, onRetry }: TeamResponseTimeViewProps) {
+const stateOf = (clock: Clock, { measuredSince, current, previous }: TeamPeriod) =>
+  sourceState(measuredSince, clock === "first" ? "replies" : "metrics", current, previous);
+
+/** A mediana do período anterior, só quando os dois se comparam. */
+const medianBefore = (clock: Clock, data: TeamPeriod) =>
+  stateOf(clock, data).comparable && !data.previous?.truncated[CUT[clock]] ? (data.previous?.median ?? null) : null;
+
+/** Quem tem resposta medida, do mais lento para o mais rápido; quem tem poucos casos vai para o fim. */
+function measuredPeople(clock: Clock, data: TeamPeriod) {
+  if (!stateOf(clock, data).measured) return [];
+  return data.current.rows
+    .filter((r) => r.kind === "person")
+    .map((row) => {
+      const stats = clock === "first" ? row.firstReply : row.reply;
+      const ms = shownMedianMs(row.firstReply);
+      const bucket = shownReplyBucket(row.reply);
+      const text = clock === "first" ? ms !== null && formatWait(ms) : bucket !== null && REPLY_BUCKET_LABELS[bucket];
+      return { row, stats, median: text || null, order: clock === "first" ? (ms ?? -1) : bucketOrder(bucket) };
+    })
+    .filter((p) => p.stats.count > 0)
+    .sort((a, b) => b.order - a.order || b.stats.count - a.stats.count);
+}
+
+/** Os dois relógios lado a lado: na tela, um botão troca de um para o outro. */
+function responseTimeSheet(data: TeamPeriod, labels: ResolvedLabels): { rows: CsvCell[][]; notes: string[] } {
+  const { current, previous } = data;
+  const first = stateOf("first", data);
+  const reply = stateOf("reply", data);
+  const minutes = (ms: number): number => Math.round(ms / 6000) / 10;
+  const people = [...new Set([...measuredPeople("first", data), ...measuredPeople("reply", data)].map((p) => p.row))];
+  const pair = (measured: boolean, count: number, value: CsvCell): CsvCell[] => (measured ? [count, value ?? (count > 0 ? t`poucos casos` : null)] : [null, t`não medido`]);
+  const medians = (name: string, firstMs: number | null | undefined, bucket: keyof typeof REPLY_BUCKET_LABELS | null | undefined): CsvCell[][] =>
+    firstMs || bucket ? [[name, null, firstMs ? minutes(firstMs) : null, null, bucket ? REPLY_BUCKET_LABELS[bucket] : null]] : [];
+  const oldFirst = medianBefore("first", data)?.firstReplyMs;
+  const oldReply = medianBefore("reply", data)?.replyBucket;
+  const cut = periodCut(current.truncated, labels, ["assignments", "metrics", "people"]);
+  return {
+    rows:
+      people.length === 0
+        ? []
+        : [
+            [t`Pessoa`, t`Primeiras respostas`, t`Até a primeira resposta, mediana (min)`, t`Respostas a mensagens`, t`Resposta a mensagens, faixa da mediana`],
+            ...people.map((row): CsvCell[] => {
+              const ms = shownMedianMs(row.firstReply);
+              const bucket = shownReplyBucket(row.reply);
+              return [
+                row.name ?? t`Sem nome`,
+                ...pair(first.measured, row.firstReply.count, ms === null ? null : minutes(ms)),
+                ...pair(reply.measured, row.reply.count, bucket && REPLY_BUCKET_LABELS[bucket]),
+              ];
+            }),
+            ...medians(t`Mediana da equipe`, first.measured ? current.median?.firstReplyMs : null, reply.measured ? current.median?.replyBucket : null),
+            ...medians(t`Período anterior`, oldFirst, oldReply),
+          ],
+    notes: [
+      ...(first.measured || reply.measured ? [] : [notMeasuredText(first.since ?? reply.since)]),
+      ...(cut ? [cut] : []),
+      ...sinceNotes({ assignments: first, metrics: reply, replies: first }),
+      ...(oldReply && previous?.wholeDays ? [t`O período anterior conta os dias inteiros; o atual, até agora.`] : []),
+    ],
+  };
+}
+
+export function TeamResponseTimeView({ status, data, labels, blocked = false, personHref, onRetry }: TeamResponseTimeViewProps) {
   const [clock, setClock] = useState<Clock>("first");
   const { title, definition } = cardCopy("team_response_time", labels);
   const contact = labels.contact.one;
-  const source = clock === "first" ? "assignments" : "metrics";
-  const previousFrom = data?.previous?.fromDay ?? period.from;
-  const measured = data ? measurementOf(data.measuredSince[source], previousFrom) : null;
-  const notice = data && periodCut(data.current.truncated, labels, [source, "people"]);
+  const state = data && stateOf(clock, data);
+  const notice = data && periodCut(data.current.truncated, labels, [CUT[clock], "people"]);
   return (
     <CardFrame
       title={title}
       definition={definition}
       status={blocked ? "empty" : status}
-      emptyText={t`Este número ainda não está disponível com este filtro.`}
+      emptyText={filterText()}
       truncated={notice !== undefined}
       truncatedText={notice}
-      measuredSince={measured?.kind === "since" ? measured.day : undefined}
+      measuredSince={state?.since ?? undefined}
       onRetry={onRetry}
     >
-      {data && (
+      {data && state && (
         <div className="space-y-3">
           <SegmentedControl
             ariaLabel={t`Qual tempo mostrar`}
@@ -69,16 +140,20 @@ export function TeamResponseTimeView({ status, data, period, labels, blocked = f
                   f: t`De receber a ${contact} até a primeira mensagem para o cliente.`,
                 })
               : t`Da mensagem do cliente até a resposta de uma pessoa.`}{" "}
-            <TeamMedian data={data} clock={clock} comparable={measured?.kind === "full"} />
+            {state.measured && <TeamMedian data={data} clock={clock} />}
           </p>
-          <Rows data={data} clock={clock} period={period} labels={labels} never={measured?.kind === "never"} />
+          {state.measured ? (
+            <Rows data={data} clock={clock} labels={labels} personHref={personHref} />
+          ) : (
+            <p className="py-3 text-sm text-text-muted">{notMeasuredText(state.since)}</p>
+          )}
         </div>
       )}
     </CardFrame>
   );
 }
 
-function TeamMedian({ data, clock, comparable }: { data: TeamPeriod; clock: Clock; comparable: boolean }) {
+function TeamMedian({ data, clock }: { data: TeamPeriod; clock: Clock }) {
   const { current, previous } = data;
   const text = (median: TeamPeriod["current"]["median"]) => {
     if (!median) return null;
@@ -87,10 +162,12 @@ function TeamMedian({ data, clock, comparable }: { data: TeamPeriod; clock: Cloc
   };
   const now = text(current.median);
   if (now === null) return null;
-  const cut = previous?.truncated[clock === "first" ? "assignments" : "metrics"];
-  const before = comparable && previous && !cut ? text(previous.median) : null;
+  const before = text(medianBefore(clock, data));
   const wholeDays = clock === "reply" && previous?.wholeDays === true;
   const mean = clock === "first" ? current.totals.firstReply.meanMs : current.totals.reply.meanMs;
+  // Só a faixa da mediana é conhecida nas mensagens: a média está acima dela quando passa do teto da faixa.
+  const top = clock === "first" ? current.median?.firstReplyMs : REPLY_TIME_BUCKETS.find((b) => b.key === current.median?.replyBucket)?.maxMs;
+  const pulled = mean !== null && typeof top === "number" && mean > top;
   const meanText = mean === null ? null : formatWait(mean);
   return (
     <>
@@ -103,7 +180,7 @@ function TeamMedian({ data, clock, comparable }: { data: TeamPeriod; clock: Cloc
           <Trans>(antes, {before})</Trans>
         </>
       )}
-      .{meanText !== null && <> <Trans>Média: {meanText}, puxada pelos casos mais demorados.</Trans></>}
+      .{meanText !== null && <> {pulled ? <Trans>Média: {meanText}, puxada pelos casos mais demorados.</Trans> : <Trans>Média: {meanText}.</Trans>}</>}
       {before !== null && wholeDays && <> <Trans>O período anterior vai até o fim do dia.</Trans></>}
     </>
   );
@@ -112,46 +189,32 @@ function TeamMedian({ data, clock, comparable }: { data: TeamPeriod; clock: Cloc
 interface RowsProps {
   data: TeamPeriod;
   clock: Clock;
-  period: CardPeriodRange;
   labels: ResolvedLabels;
-  never: boolean;
+  personHref: TeamResponseTimeViewProps["personHref"];
 }
 
-function Rows({ data, clock, period, labels, never }: RowsProps) {
-  const people = data.current.rows
-    .filter((r) => r.kind === "person")
-    .map((r) => {
-      const stats = clock === "first" ? r.firstReply : r.reply;
-      const enough = stats.count >= MIN_TIME_CASES;
-      const order = clock === "first" ? (r.firstReply.medianMs ?? -1) : bucketOrder(r.reply.medianBucket);
-      return { row: r, stats, order: enough ? order : -1, enough };
-    })
-    .filter((p) => p.stats.count > 0)
-    .sort((a, b) => b.order - a.order || b.stats.count - a.stats.count);
+function Rows({ data, clock, labels, personHref }: RowsProps) {
+  const people = measuredPeople(clock, data);
   if (people.length === 0) {
     return (
       <p className="py-3 text-sm text-text-muted">
-        {never ? <Trans>Ainda não medido nesta conta.</Trans> : <Trans>Ainda não há respostas medidas neste período.</Trans>}
+        <Trans>Ainda não há respostas medidas neste período.</Trans>
       </p>
     );
   }
-  const choice = periodChoiceOf(period);
-  const rows = people.map(({ row, stats, enough }): PersonRow => {
+  const { truncated } = data.current;
+  // Cortada, a leitura da ficha (outro teto) daria outro número.
+  const linked = !truncated[CUT[clock]] && !truncated.people;
+  const rows = people.map(({ row, stats, median }): PersonRow => {
     const bands = fourBands(stats.buckets);
     const cases = formatCount(stats.count);
     const caseWord = labelForCount(labels.contact, stats.count);
-    const median =
-      clock === "first"
-        ? formatWait(row.firstReply.medianMs ?? 0)
-        : row.reply.medianBucket === null
-          ? ""
-          : REPLY_BUCKET_LABELS[row.reply.medianBucket];
     return {
       key: row.key,
       name: row.name ?? t`Sem nome`,
-      href: memberSheetPath(row.key, { now: data.now, period: choice }),
-      value: enough ? median : clock === "first" ? t`só ${cases} ${caseWord}` : t`só ${cases}`,
-      weak: !enough,
+      href: linked ? personHref?.(row.key, data.now) : undefined,
+      value: median ?? (clock === "first" ? t`só ${cases} ${caseWord}` : t`só ${cases}`),
+      weak: median === null,
       spoken: bands.map((n, i) => `${FOUR_BAND_LABELS[i]}: ${formatCount(n)}`).join(", "),
       bar: (
         <span className="flex h-2.5 w-full gap-0.5 overflow-hidden rounded-sm">
