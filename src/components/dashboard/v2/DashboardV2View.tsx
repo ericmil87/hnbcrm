@@ -110,8 +110,8 @@ function layerLabel(layer: DashboardLayer): string {
 }
 
 function periodLabel(period: DashboardPeriod): string {
-  if (period === "mes") return t`Mês`;
-  return period === "7d" ? t`7 dias` : t`30 dias`;
+  if (period === "month") return t`Mês`;
+  return period === "7" ? t`7 dias` : t`30 dias`;
 }
 
 function Runs({ items, canSeeTeam, labels, organizationId, memberId, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {

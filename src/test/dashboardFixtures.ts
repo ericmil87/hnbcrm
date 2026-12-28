@@ -4,6 +4,7 @@ import type { Id } from "../../convex/_generated/dataModel";
 import { LAYOUT_TEMPLATES, templateSegmentFor, type TemplateRole } from "../../convex/lib/widgetCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
 import { localDayHour } from "../../convex/lib/metricsRead";
+import { NO_PERIOD_CUT, NOTHING_CUT } from "./teamFixture";
 import type { FakeAnswers } from "./fakeConvexClient";
 
 /** Dados FICTÍCIOS do Painel em três camadas, nos formatos do servidor (testes e prévia local). */
@@ -155,7 +156,6 @@ function counts(x: Partial<FakePerson> & { stages: number[]; waits: number[] }, 
   };
 }
 
-const NO_CUT = { leads: false, contacts: false, people: false, waiting: false, waitingOld: false, tasks: false };
 const stagesOf = (account: FakeAccount, used: number[]): TeamSnapshot["stages"] =>
   account.stages.flatMap(([name, color], i) =>
     used[i] ? [{ stageId: stageId(i), name, color, order: i, boardId: "b1" as Id<"boards">, boardName: "Vendas" }] : [],
@@ -210,7 +210,7 @@ export function teamSnapshot(account: FakeAccount, now: number, patch: Partial<T
     },
     median: null,
     stages: stagesOf(account, byStage),
-    truncated: NO_CUT,
+    truncated: NOTHING_CUT,
     ...patch,
   };
 }
@@ -227,7 +227,7 @@ export function memberSnapshot(account: FakeAccount, i: number, now: number, pat
       account.people.length >= 5 ? { open: 23, stalled: 3, noContact: 2, noFirstReply: 0, waiting: 1, overdueTasks: 0 } : null,
     medianTruncated: false,
     stages: stagesOf(account, account.people[i].stages),
-    truncated: NO_CUT,
+    truncated: NOTHING_CUT,
     ...patch,
   };
 }
@@ -250,7 +250,7 @@ export function memberLeads(account: FakeAccount, i: number, bucket: string, now
     conversationId: waiting ? (`c-${n}` as Id<"conversations">) : null,
     since: now - age * MIN,
   }));
-  return { access: "self", items, total: items.length, nextCursor: null, truncated: false, waitingMeasured: true };
+  return { access: "self", items, total: items.length, nextCursor: null, truncated: false, waitingMeasured: true, noFirstReplyMeasured: true };
 }
 
 const BUCKETS = ["lt1m", "lt5m", "lt15m", "lt1h", "lt4h", "lt24h", "gte24h"] as const;
@@ -298,7 +298,6 @@ export function periodCounts({ first, reply, won, lost }: Pick<FakePerson, "firs
   };
 }
 
-const NO_PERIOD_CUT = { assignments: false, metrics: false, closures: false, cohort: false, waiting: false, people: false };
 const shifted = (from: string, to: string) => {
   const days = (Date.parse(to) - Date.parse(from)) / 86_400_000 + 1;
   return { fromDay: addLocalDays(from, -days), toDay: addLocalDays(from, -1) };

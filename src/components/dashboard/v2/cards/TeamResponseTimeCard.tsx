@@ -6,7 +6,7 @@ import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
-import { bucketOrder, fourBands, measurementOf, MIN_TIME_CASES, periodKeyOf } from "@/lib/dashboardV2";
+import { bucketOrder, fourBands, measurementOf, MIN_TIME_CASES, periodChoiceOf } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
@@ -136,7 +136,7 @@ function Rows({ data, clock, period, labels, never }: RowsProps) {
       </p>
     );
   }
-  const periodKey = periodKeyOf(period);
+  const choice = periodChoiceOf(period);
   const rows = people.map(({ row, stats, enough }): PersonRow => {
     const bands = fourBands(stats.buckets);
     const cases = formatCount(stats.count);
@@ -150,7 +150,7 @@ function Rows({ data, clock, period, labels, never }: RowsProps) {
     return {
       key: row.key,
       name: row.name ?? t`Sem nome`,
-      href: memberSheetPath(row.key, { period: periodKey }),
+      href: memberSheetPath(row.key, { now: data.now, period: choice }),
       value: enough ? median : clock === "first" ? t`só ${cases} ${caseWord}` : t`só ${cases}`,
       weak: !enough,
       spoken: bands.map((n, i) => `${FOUR_BAND_LABELS[i]}: ${formatCount(n)}`).join(", "),

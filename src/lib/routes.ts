@@ -58,3 +58,12 @@ export function activeTabForPath(pathname: string): Tab | undefined {
   }
   return best;
 }
+
+/**
+ * Como `activeTabForPath`, para quem está olhando: quem só vê os próprios números chega à ficha
+ * (`/app/equipe/:id`) pelo Painel, e o item Equipe pode nem existir no menu dessa pessoa.
+ */
+export function activeTabFor(pathname: string, seesTeam: boolean): Tab | undefined {
+  const tab = activeTabForPath(pathname);
+  return tab === "team" && !seesTeam && pathname.startsWith(`${TAB_ROUTES.team}/`) ? "dashboard" : tab;
+}

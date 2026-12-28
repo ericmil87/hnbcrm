@@ -2,7 +2,8 @@ import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/m
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
 import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
-import { enumParam } from "./searchParamState";
+import { enumParam, type ParamCodec } from "./searchParamState";
+import { choiceParams, choiceRange, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
 
 /** Regras puras do Painel em três camadas (docs/architecture/dashboard.md, "Painel em três camadas"). */
 
@@ -75,27 +76,33 @@ export function layerRuns<T extends LayoutItemLike>(items: readonly T[]): LayerR
  * "Hoje" fica de fora: num dia quase ninguém chega a 5 respostas, o que entrou hoje mal teve tempo de fechar
  * e a mediana exige 7 dias. O dia já tem o cartão "Hoje até agora".
  */
-export const DASHBOARD_PERIODS = ["7d", "30d", "mes"] as const;
+export const DASHBOARD_PERIODS = ["7", "30", "month"] as const;
 export type DashboardPeriod = (typeof DASHBOARD_PERIODS)[number];
-export const PERIOD_PARAM = enumParam<DashboardPeriod>(DASHBOARD_PERIODS, "30d");
-const ROLLING_DAYS = { "7d": 7, "30d": 30 } as const;
+const DEFAULT_KEY: DashboardPeriod = "30";
+/** `?periodo=`, com os mesmos valores da ficha e da tabela da equipe. */
+export const PERIOD_PARAM: ParamCodec<DashboardPeriod> = {
+  parse: (raw) => {
+    const { preset } = parseChoice(new URLSearchParams({ [RANGE_PARAMS.preset]: raw ?? "" }));
+    return preset === "custom" ? DEFAULT_KEY : preset;
+  },
+  serialize: (preset) => (preset === DEFAULT_KEY ? null : choiceParams({ preset })[RANGE_PARAMS.preset]),
+};
 
 /** Sem o módulo Relatórios a ficha própria só lê 7 ou 30 dias (`isFreeWindow` no servidor); a leitura da equipe não tem essa trava. */
 export function periodChoices({ canSeeTeam, reportsOn }: { canSeeTeam: boolean; reportsOn: boolean }): readonly DashboardPeriod[] {
-  return canSeeTeam || reportsOn ? DASHBOARD_PERIODS : ["7d", "30d"];
+  return canSeeTeam || reportsOn ? DASHBOARD_PERIODS : ["7", "30"];
 }
 
 /** Últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
-export function periodRange(period: DashboardPeriod, now: number, timeZone: string): { from: string; to: string } {
-  const to = localDayHour(now, timeZone).day;
-  return { from: period === "mes" ? `${to.slice(0, 7)}-01` : addLocalDays(to, 1 - ROLLING_DAYS[period]), to };
+export function periodRange(preset: DashboardPeriod, now: number, timeZone: string): { from: string; to: string } {
+  const { fromDay, toDay } = choiceRange({ preset }, localDayHour(now, timeZone).day);
+  return { from: fromDay, to: toDay };
 }
 
-/** O período de um cartão, para abrir a ficha na mesma janela. */
-export function periodKeyOf({ from, to }: { from: string; to: string }): DashboardPeriod | undefined {
-  if (addLocalDays(to, 1 - ROLLING_DAYS["7d"]) === from) return "7d";
-  if (addLocalDays(to, 1 - ROLLING_DAYS["30d"]) === from) return "30d";
-  return isMonthToDate({ from, to }) ? "mes" : undefined;
+/** A escolha por trás do período de um cartão, para abrir a ficha na mesma janela. */
+export function periodChoiceOf({ from, to }: { from: string; to: string }): PeriodChoice | undefined {
+  const preset = DASHBOARD_PERIODS.find((key) => choiceRange({ preset: key }, to).fromDay === from);
+  return preset && { preset };
 }
 
 export const isMonthToDate = ({ from, to }: { from: string; to: string }): boolean => from === `${to.slice(0, 7)}-01`;

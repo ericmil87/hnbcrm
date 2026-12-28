@@ -1,14 +1,10 @@
-import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { t } from "@lingui/core/macro";
 import type { CardStatus } from "@/components/cards/registry";
 import type { CardQueryResult } from "@/components/cards/CardDataProvider";
 import { formatDuration } from "@/lib/format";
-import type { OrgLabelsSource } from "@/lib/orgLabels";
 import { api } from "../../../../convex/_generated/api";
-import type { Id } from "../../../../convex/_generated/dataModel";
-import { safeMetricsTimezone } from "../../../../convex/lib/metricsRead";
 import type { ResolvedLabels } from "../../../../convex/lib/orgLabels";
 
 export type TeamSnapshot = FunctionReturnType<typeof api.team.getTeamSnapshot>;
@@ -17,19 +13,6 @@ export type MemberLeads = FunctionReturnType<typeof api.team.getMemberLeads>;
 export type TeamPeriod = FunctionReturnType<typeof api.team.getTeamPeriod>;
 export type MemberPeriod = FunctionReturnType<typeof api.team.getMemberPeriod>;
 export type MyComparison = FunctionReturnType<typeof api.team.getMyComparison>;
-
-interface AccountDoc extends OrgLabelsSource {
-  _id: Id<"organizations">;
-  settings?: OrgLabelsSource["settings"] & { timezone?: string };
-}
-
-/** Palavras e fuso da conta, da mesma assinatura do menu. `undefined` = carregando. */
-export function useAccount(organizationId: Id<"organizations">): { org: AccountDoc | null; timeZone: string } | undefined {
-  const orgs = useQuery(api.organizations.getUserOrganizations) as AccountDoc[] | undefined;
-  if (orgs === undefined) return undefined;
-  const org = orgs.find((o) => o._id === organizationId) ?? null;
-  return { org, timeZone: safeMetricsTimezone(org?.settings?.timezone) };
-}
 
 /** As recusas de `convex/team.ts` e `lib/teamCredit.ts` (conferidas em `data.test.ts`). */
 export const FORBIDDEN_MESSAGES: readonly string[] = [

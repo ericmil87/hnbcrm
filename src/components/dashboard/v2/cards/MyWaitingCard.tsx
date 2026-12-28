@@ -12,7 +12,8 @@ import { WaitRuler } from "@/components/ui/charts";
 import { usePermissions } from "@/hooks/usePermissions";
 import { WAIT_LATE_MIN } from "@/lib/chartMath";
 import { TAB_ROUTES } from "@/lib/routes";
-import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
+import { memberListPath } from "@/lib/teamLinks";
+import type { ListBucket } from "@/lib/teamSnapshotView";
 import { cn } from "@/lib/utils";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
@@ -126,7 +127,7 @@ export function MyWaitingView({ status, data, waiting, fresh, canConnect, labels
 interface PeopleListProps {
   items: MemberLeads["items"];
   total: number;
-  bucket: TeamListBucket;
+  bucket: ListBucket;
   data: MemberSnapshot;
   stageName: (stageId: string) => string | undefined;
   action: string;

@@ -3,7 +3,7 @@ import { cardCopy } from "@/components/cards/cardCopy";
 import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
-import { measurementOf, percentOf, periodKeyOf } from "@/lib/dashboardV2";
+import { measurementOf, percentOf, periodChoiceOf } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
@@ -64,7 +64,7 @@ export function TeamReceivedClosedView({ status, data, period, labels, onRetry }
     .filter((p) => p.total > 0)
     .sort((a, b) => b.total - a.total);
   const max = Math.max(1, ...people.map((p) => p.total));
-  const periodKey = periodKeyOf(period);
+  const choice = periodChoiceOf(period);
   const rows = people.map(({ row, total }): PersonRow => {
     const won = row.cohort.won;
     const part = formatCount(won);
@@ -73,7 +73,7 @@ export function TeamReceivedClosedView({ status, data, period, labels, onRetry }
     return {
       key: row.key,
       name: row.kind === "removed" ? t`${name} (saiu)` : name,
-      href: memberSheetPath(row.key, { period: periodKey }),
+      href: memberSheetPath(row.key, { now: data?.now, period: choice }),
       value: showClosed ? t`${part} de ${base}` : base,
       spoken: "",
       bar: (

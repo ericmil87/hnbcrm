@@ -7,7 +7,8 @@ import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { usePermissions } from "@/hooks/usePermissions";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount } from "@/lib/format";
-import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
+import { memberListPath } from "@/lib/teamLinks";
+import type { ListBucket } from "@/lib/teamSnapshotView";
 import { api } from "../../../../../convex/_generated/api";
 import { phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { snapshotCut, statusOf, type MemberSnapshot } from "../data";
@@ -43,7 +44,7 @@ export function MyAlsoPendingView({ status, data, requests, labels, onRetry }: M
       const text = t`mediana da equipe: ${team}`;
       return hint ? `${hint}, ${text}` : text;
     };
-    const row = (bucket: TeamListBucket, count: number, capped: boolean, label: string, hint?: string): QueueRow => ({
+    const row = (bucket: ListBucket, count: number, capped: boolean, label: string, hint?: string): QueueRow => ({
       key: bucket,
       value: formatCappedCount(count, capped),
       zero: count === 0,

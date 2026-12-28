@@ -7,17 +7,16 @@ import { AiActivationBanner, useShowAiActivation } from "@/components/onboarding
 import { OnboardingChecklist } from "@/components/onboarding/OnboardingChecklist";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNow } from "@/hooks/useNow";
+import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
 import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodChoices, periodRange, shownItems } from "@/lib/dashboardV2";
-import { orgLabels } from "@/lib/orgLabels";
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { DashboardV2View } from "./DashboardV2View";
-import { useAccount } from "./data";
 import { isStarting } from "./self";
 import { useDashboardLayout } from "./useDashboardLayout";
 
@@ -40,7 +39,7 @@ export function DashboardV2(props: DashboardV2Props) {
 }
 
 function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV2Props) {
-  const account = useAccount(organizationId);
+  const account = useOrgLabels(organizationId);
   const layout = useDashboardLayout(organizationId, canSeeTeam);
   const { member, can } = usePermissions(organizationId);
   const { now, updatedAt, isRefreshing, refresh } = useCardData();
@@ -50,7 +49,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const period = useSearchParamState(PERIOD_PARAM_KEY, PERIOD_PARAM, { preventScrollReset: true });
 
   const periods = periodChoices({ canSeeTeam, reportsOn });
-  const periodKey = periods.includes(period.value) ? period.value : "30d";
+  const periodKey = periods.includes(period.value) ? period.value : "30";
   const canConfigure = can("settings", "manage");
   const showAiActivation = useShowAiActivation(organizationId, canConfigure);
   const navigate = useNavigate();
@@ -70,7 +69,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
     if (starting !== undefined) setKnown((k) => ({ ...k, starting }));
   }, [starting]);
 
-  if (!account || !layout) return <DashboardSkeleton />;
+  if (!account.isReady || !layout) return <DashboardSkeleton />;
 
   // Sem a foto (erro, ou link direto para "Tendências") os cartões de equipe aparecem: só somem com a certeza de 1 pessoa.
   const waitingPeople = canSeeTeam && snapshotInView && (people ?? known.people) === null && team.status !== "error";
@@ -85,7 +84,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
       organizationId={organizationId}
       memberId={memberId}
       canSeeTeam={canSeeTeam}
-      labels={orgLabels(account.org)}
+      labels={account.labels}
       timeZone={account.timeZone}
       firstName={member?.name.split(" ")[0]}
       clock={clock}

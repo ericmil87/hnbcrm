@@ -8,7 +8,8 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { formatCappedCount } from "@/lib/dashboardOverview";
 import { formatCount, EMPTY } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
-import { memberListPath, type TeamListBucket } from "@/lib/teamLinks";
+import { memberListPath } from "@/lib/teamLinks";
+import type { ListBucket } from "@/lib/teamSnapshotView";
 import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
 import { formatWait, snapshotCut, statusOf, type TeamSnapshot } from "../data";
@@ -49,7 +50,7 @@ export function needsYouRows(data: TeamSnapshot, requests: number | undefined, l
   const contacts = labels.contact.many;
   const member = labels.member.one;
   const rows: QueueRow[] = [];
-  const list = (memberKey: string, bucket: TeamListBucket) => memberListPath(memberKey, { bucket, now });
+  const list = (memberKey: string, bucket: ListBucket) => memberListPath(memberKey, { bucket, now });
   const longest = (since: number | null) => {
     if (since === null || !waitingMeasured) return undefined;
     const wait = formatWait(now - since);

@@ -1,15 +1,33 @@
 import { describe, expect, it } from "vitest";
+import { NOW } from "@/test/teamFixture";
 import { memberListPath, memberSheetPath } from "./teamLinks";
 
-describe("links da equipe", () => {
-  it("ficha, com ou sem instante e período", () => {
-    expect(memberSheetPath("m1")).toBe("/app/equipe/m1");
-    expect(memberSheetPath("m1", { now: 60_000 })).toBe("/app/equipe/m1?em=60000");
-    expect(memberSheetPath("m1", { period: "7d" })).toBe("/app/equipe/m1?periodo=7d");
-  });
+const days = { fromDay: "2026-12-01", toDay: "2026-12-30" };
 
-  it("lista leva o balde, a etapa e o mesmo now da leitura", () => {
-    expect(memberListPath("none", { bucket: "open", now: 123 })).toBe("/app/equipe/none/lista?balde=open&em=123");
-    expect(memberListPath("m1", { bucket: "stage", stageId: "s2", now: 5 })).toBe("/app/equipe/m1/lista?balde=stage&etapa=s2&em=5");
+describe("memberSheetPath", () => {
+  it("leva o instante e o período", () => {
+    expect(memberSheetPath("m1")).toBe("/app/equipe/m1");
+    expect(memberSheetPath("m1", { now: NOW })).toBe(`/app/equipe/m1?em=${NOW}`);
+    expect(memberSheetPath("m1", { now: NOW, period: { preset: "month" } })).toBe(`/app/equipe/m1?periodo=mes&em=${NOW}`);
+    expect(memberSheetPath("m1", { period: { preset: "custom", ...days } })).toBe(
+      "/app/equipe/m1?periodo=datas&de=2026-12-01&ate=2026-12-30"
+    );
+  });
+});
+
+describe("memberListPath", () => {
+  it("foto de agora", () => {
+    expect(memberListPath("none", { bucket: "stalled", now: NOW })).toBe(`/app/equipe/none/lista?balde=stalled&em=${NOW}`);
+    expect(memberListPath("m1", { bucket: "stage", stageId: "s1", now: NOW })).toBe(
+      `/app/equipe/m1/lista?balde=stage&etapa=s1&em=${NOW}`
+    );
+  });
+  it("período: os mesmos dias e, quando vem da equipe, a origem", () => {
+    expect(memberListPath("m1", { bucket: "won", now: NOW, period: days })).toBe(
+      `/app/equipe/m1/lista?balde=won&de=2026-12-01&ate=2026-12-30&em=${NOW}`
+    );
+    expect(memberListPath("all", { bucket: "received", period: { ...days, from: "team" } })).toBe(
+      "/app/equipe/all/lista?balde=received&de=2026-12-01&ate=2026-12-30&origem=equipe"
+    );
   });
 });

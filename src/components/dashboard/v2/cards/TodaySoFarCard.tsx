@@ -6,6 +6,7 @@ import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { DayProgressChart, StatNumber } from "@/components/ui/charts";
+import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { useNow } from "@/hooks/useNow";
 import { formatLocale } from "@/i18n/formatLocale";
 import { chartHours, cumulative, normalDay, normalDayRange, todayNumbers, type NormalDay, type TodayNumbers } from "@/lib/dashboardV2";
@@ -14,7 +15,7 @@ import { api } from "../../../../../convex/_generated/api";
 import type { MetricKey } from "../../../../../convex/lib/metricsCatalog";
 import { localDayHour, utcDaysForLocalRange } from "../../../../../convex/lib/metricsRead";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { statusOf, useAccount } from "../data";
+import { statusOf } from "../data";
 
 /** Sem assinatura: `metricsDaily` muda a cada mensagem da conta. */
 const REREAD_MS = 2 * 60_000;
@@ -22,7 +23,8 @@ const TODAY_METRICS: MetricKey[] = ["conv_active", "leads_created", "conv_ai", "
 const NORMAL_METRICS: MetricKey[] = ["conv_active"];
 
 export function TodaySoFarCard({ organizationId, labels }: CardProps) {
-  const timeZone = useAccount(organizationId)?.timeZone;
+  const account = useOrgLabels(organizationId);
+  const timeZone = account.isReady ? account.timeZone : undefined;
   const clock = useNow(); // vira o dia sozinho; não entra em leitura nenhuma além do dia
   const { now } = useCardData();
   const { day, hour } = localDayHour(clock, timeZone ?? "UTC");

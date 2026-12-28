@@ -1,42 +1,50 @@
+/**
+ * Endereços da ficha e da lista por trás de um número. Porta única: Painel, Relatórios e telas de equipe
+ * montam o link aqui.
+ *
+ * Passe sempre o `now` com que o número foi lido: a tela aberta lê com o mesmo instante e bate com ele.
+ */
+import { SNAPSHOT_PARAM, type ListBucket } from "./teamSnapshotView";
+import { choiceParams, RANGE_PARAMS, type PeriodBucket, type PeriodChoice, type PeriodRange } from "./teamPeriodView";
 import { TAB_ROUTES } from "./routes";
 
-/** Baldes da lista: os de `team.getMemberLeads` e as tarefas atrasadas (`team.getMemberTasks`). */
-export type TeamListBucket =
-  | "open"
-  | "stage"
-  | "stalled"
-  | "no_contact"
-  | "no_first_reply"
-  | "waiting"
-  | "waiting_over_2h"
-  | "waiting_old"
-  | "tasks";
+const withQuery = (path: string, params: URLSearchParams) => {
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+};
 
-function withQuery(path: string, params: Record<string, string | number | undefined>): string {
-  const query = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) if (value !== undefined) query.set(key, String(value));
-  const text = query.toString();
-  return text ? `${path}?${text}` : path;
+/** Ficha da pessoa. `period` escolhe o que os blocos "no período" mostram ao abrir. */
+export function memberSheetPath(memberId: string, { now, period }: { now?: number; period?: PeriodChoice } = {}): string {
+  const params = new URLSearchParams(period && choiceParams(period));
+  if (now !== undefined) params.set(SNAPSHOT_PARAM, String(now));
+  return withQuery(`${TAB_ROUTES.team}/${memberId}`, params);
 }
 
-/** Ficha da pessoa. `now` = instante da foto de onde se veio; `period` = o período escolhido na tela. */
-export function memberSheetPath(memberId: string, { now, period }: { now?: number; period?: string } = {}): string {
-  return withQuery(`${TAB_ROUTES.team}/${encodeURIComponent(memberId)}`, { em: now, periodo: period });
-}
-
-export interface MemberListOptions {
-  bucket: TeamListBucket;
-  /** Obrigatório em `bucket: "stage"`. */
-  stageId?: string;
-  /** O `now` da leitura que deu o número: com outro instante a lista não bateria. */
-  now?: number;
-  period?: string;
-}
+export type MemberListPathOptions =
+  | { bucket: ListBucket; stageId?: string; now?: number; period?: undefined }
+  | {
+      bucket: PeriodBucket;
+      now?: number;
+      /**
+       * Os mesmos dias do número. `from`: "team" quando ele está na tabela da equipe, "member" (padrão) na ficha;
+       * as duas leituras têm tetos diferentes.
+       */
+      period: PeriodRange & { from?: "team" | "member" };
+      stageId?: undefined;
+    };
 
 /**
- * Lista por trás de um número. `memberKey` = id da pessoa, ou "all", "none", "shared", "ai". Só para os
- * números da tabela de `docs/architecture/dashboard.md`.
+ * Lista. `memberKey`: id da pessoa ou "all", "none", "shared"; e ainda "ai" na foto de agora, "device" no período.
+ * Sem `period`, o balde é o da foto (`getMemberLeads`/`getMemberTasks`); com ele, o de `getPeriodLeads`.
  */
-export function memberListPath(memberKey: string, { bucket, stageId, now, period }: MemberListOptions): string {
-  return withQuery(`${TAB_ROUTES.team}/${encodeURIComponent(memberKey)}/lista`, { balde: bucket, etapa: stageId, em: now, periodo: period });
+export function memberListPath(memberKey: string, { bucket, stageId, now, period }: MemberListPathOptions): string {
+  const params = new URLSearchParams({ balde: bucket });
+  if (stageId) params.set("etapa", stageId);
+  if (period) {
+    params.set(RANGE_PARAMS.from, period.fromDay);
+    params.set(RANGE_PARAMS.to, period.toDay);
+    if (period.from === "team") params.set(RANGE_PARAMS.source, "equipe");
+  }
+  if (now !== undefined) params.set(SNAPSHOT_PARAM, String(now));
+  return withQuery(`${TAB_ROUTES.team}/${memberKey}/lista`, params);
 }

@@ -104,6 +104,7 @@ export const CARD_COMPONENTS: CardComponents = {
   my_also_pending: lazyCard(() => import("@/components/dashboard/v2/cards/MyAlsoPendingCard").then((m) => ({ default: m.MyAlsoPendingCard }))),
   my_leads_by_stage: lazyCard(() => import("@/components/dashboard/v2/cards/MyLeadsByStageCard").then((m) => ({ default: m.MyLeadsByStageCard }))),
   my_month: lazyCard(() => import("@/components/dashboard/v2/cards/MyMonthCard").then((m) => ({ default: m.MyMonthCard }))),
+  team_now: lazyCard(() => import("./TeamNowCard").then((m) => ({ default: m.TeamNowCard }))),
 };
 
 export function getCardComponent(widgetId: string, components: CardComponents = CARD_COMPONENTS): CardComponent | null {

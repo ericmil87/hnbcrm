@@ -7,7 +7,7 @@ import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { buttonClassName } from "@/components/ui/Button";
 import { StatNumber } from "@/components/ui/charts";
-import { isMonthToDate, measurementOf, MIN_TIME_CASES, periodDays, periodKeyOf, type Measurement } from "@/lib/dashboardV2";
+import { isMonthToDate, measurementOf, MIN_TIME_CASES, periodDays, periodChoiceOf, type Measurement } from "@/lib/dashboardV2";
 import { EMPTY, formatCount, formatDayMonth } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
@@ -142,7 +142,7 @@ export function MyMonthView({ status, data, comparison, period, labels, onRetry 
             </p>
           )}
           {comparison?.truncated && <NoComparison />}
-          <Link to={memberSheetPath(current.key, { period: periodKeyOf(period) })} className={buttonClassName("secondary", "md", "min-h-11")}>
+          <Link to={memberSheetPath(current.key, { now: data?.now, period: periodChoiceOf(period) })} className={buttonClassName("secondary", "md", "min-h-11")}>
             <Trans>Ver minha ficha completa</Trans>
           </Link>
         </div>

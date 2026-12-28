@@ -56,6 +56,16 @@ describe("cartões por papel", () => {
     expect(cards()).toEqual(["Leads recebidos e quantos fecharam", "Precisa de você", expect.any(String), "Quanto tempo a equipe leva"]);
   });
 
+  it("gestão: Equipe agora vem do cartão da tela de Equipe, na mesma leitura da foto", async () => {
+    const { names } = open({ account: REAL_ESTATE_12 });
+    const card = await region("Equipe agora");
+    expect((await within(card).findAllByText("Renata Falcão")).length).toBeGreaterThan(0);
+    await settled();
+    expect(names().filter((n) => n === "team:getTeamSnapshot")).toHaveLength(1);
+    const titles = cards();
+    expect(titles.indexOf("Equipe agora")).toBeLessThan(titles.indexOf("Quanto tempo a equipe leva"));
+  });
+
   it("falha do layout: vale o modelo do papel", async () => {
     open({ account: REAL_ESTATE_12 }, { over: { "dashboardLayouts:get": new Error("x") } });
     expect(await region("Precisa de você")).toBeInTheDocument();
@@ -138,6 +148,7 @@ describe("estados da tela", () => {
     const { names } = open({ account: SOLO });
     await region("Precisa de você");
     await settled();
+    expect(screen.queryByRole("region", { name: "Equipe agora" })).not.toBeInTheDocument();
     expect(screen.queryByText("Equipe no período")).not.toBeInTheDocument();
     expect(names()).not.toContain("team:getTeamPeriod");
     expect(screen.queryByText(/da equipe/)).not.toBeInTheDocument();
@@ -207,7 +218,7 @@ describe("estados da tela", () => {
     const { router, reads } = open({ account: REAL_ESTATE_12 });
     await region("Quanto tempo a equipe leva");
     fireEvent.click(screen.getByText("7 dias"));
-    await waitFor(() => expect(router.state.location.search).toContain("periodo=7d"));
+    await waitFor(() => expect(router.state.location.search).toContain("periodo=7"));
     await waitFor(() => {
       const args = reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args;
       expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(6);

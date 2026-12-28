@@ -12,9 +12,10 @@ import {
   measurementOf,
   normalDay,
   percentOf,
+  PERIOD_PARAM,
   periodChoices,
   periodDays,
-  periodKeyOf,
+  periodChoiceOf,
   periodRange,
   shownItems,
   todayNumbers,
@@ -54,19 +55,24 @@ describe("camadas", () => {
 describe("período e medição", () => {
   it("7 e 30 dias, hoje incluído, no fuso da conta", () => {
     const now = Date.parse("2026-02-03T01:00:00Z"); // ainda dia 2 em São Paulo
-    expect(periodRange("7d", now, TZ)).toEqual({ from: "2026-01-27", to: "2026-02-02" });
-    expect(periodRange("30d", now, TZ)).toEqual({ from: "2026-01-04", to: "2026-02-02" });
-    expect(periodKeyOf(periodRange("30d", now, TZ))).toBe("30d");
-    expect(periodKeyOf({ from: "2026-01-01", to: "2026-02-02" })).toBeUndefined();
-    const month = periodRange("mes", now, TZ);
+    expect(periodRange("7", now, TZ)).toEqual({ from: "2026-01-27", to: "2026-02-02" });
+    expect(periodRange("30", now, TZ)).toEqual({ from: "2026-01-04", to: "2026-02-02" });
+    expect(periodChoiceOf(periodRange("30", now, TZ))).toEqual({ preset: "30" });
+    expect(periodChoiceOf({ from: "2026-01-01", to: "2026-02-02" })).toBeUndefined();
+    const month = periodRange("month", now, TZ);
     expect(month).toEqual({ from: "2026-02-01", to: "2026-02-02" });
-    expect([periodKeyOf(month), periodDays(month)]).toEqual(["mes", 2]);
+    expect([periodChoiceOf(month), periodDays(month)]).toEqual([{ preset: "month" }, 2]);
+  });
+
+  it("a URL usa os valores da ficha", () => {
+    expect([null, "7", "mes", "datas", "xx"].map(PERIOD_PARAM.parse)).toEqual(["30", "7", "month", "30", "30"]);
+    expect((["7", "30", "month"] as const).map(PERIOD_PARAM.serialize)).toEqual(["7", null, "mes"]);
   });
 
   it("Mês pede a visão da equipe ou o módulo Relatórios", () => {
-    expect(periodChoices({ canSeeTeam: true, reportsOn: false })).toContain("mes");
-    expect(periodChoices({ canSeeTeam: false, reportsOn: true })).toContain("mes");
-    expect(periodChoices({ canSeeTeam: false, reportsOn: false })).toEqual(["7d", "30d"]);
+    expect(periodChoices({ canSeeTeam: true, reportsOn: false })).toContain("month");
+    expect(periodChoices({ canSeeTeam: false, reportsOn: true })).toContain("month");
+    expect(periodChoices({ canSeeTeam: false, reportsOn: false })).toEqual(["7", "30"]);
   });
 
   it("nunca medido, medido no meio e medido desde antes", () => {
