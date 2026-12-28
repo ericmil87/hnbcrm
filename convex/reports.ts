@@ -23,7 +23,6 @@ import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
 import { isBusinessLead } from "./lib/contactRelation";
-import { loadNonCustomerContacts } from "./lib/contactRelationGuard";
 import { countsForMetric, isLeadMetric, matchesFilters, readsCreated, splitLeads, splitRollup, type RollupMetric, type SplitGroup } from "./lib/leadSplit";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import type { MetricKey } from "./lib/metricsCatalog";
@@ -34,7 +33,7 @@ import { MEMBER_REPORT_FORBIDDEN, assertCanSeeMember, teamReportAccess, type Tea
 import { countsInReports, leadState, previousPeriod, resolvePeriod } from "./lib/teamPeriod";
 import { currencyTotalValidator, replyBucketValidator } from "./lib/teamPeriodReturns";
 import { SNAPSHOT_NOW_INVALID, isValidSnapshotNow } from "./lib/teamSnapshot";
-import { cut, loadPeople } from "./lib/teamSnapshotDb";
+import { cut, loadOffBusinessIds, loadPeople } from "./lib/teamSnapshotDb";
 import { CUSTOM_CARD_ID, cardViews, isValidCardConfig, widgetNeedsTeamAccess } from "./lib/widgetCatalog";
 
 export const REPORTS_DISABLED = "Os relatórios ainda não estão ligados nesta conta.";
@@ -108,11 +107,6 @@ async function loadCreated(ctx: QueryCtx, organizationId: Id<"organizations">, {
     .order("desc")
     .take(cap + 1);
   return cut(rows, cap);
-}
-
-async function loadOffBusiness(ctx: QueryCtx, organizationId: Id<"organizations">) {
-  const { contacts, truncated } = await loadNonCustomerContacts(ctx.db, organizationId, OFF_BUSINESS_CONTACTS_CAP);
-  return { ids: new Set<string>(contacts.map((c) => c._id)), truncated };
 }
 
 // ── Divisão ─────────────────────────────────────────────────────────────────
@@ -284,7 +278,7 @@ export const getLeadSplit = query({
             .take(SOURCES_CAP + 1)
             .then((rows) => cut(rows, SOURCES_CAP))
         : { rows: [], truncated: false },
-      loadOffBusiness(ctx, organizationId),
+      loadOffBusinessIds(ctx, organizationId, OFF_BUSINESS_CONTACTS_CAP),
     ]);
     const counted = { asOf, offBusiness: offBusiness.ids };
     const split = splitLeads(
@@ -345,7 +339,7 @@ export const getLeadOutcome = query({
     await assertBoard(ctx, organizationId, boardId);
 
     const cap = args.compare ? OUTCOME_COMPARE_LEADS_CAP : OUTCOME_LEADS_CAP;
-    const offBusiness = await loadOffBusiness(ctx, organizationId);
+    const offBusiness = await loadOffBusinessIds(ctx, organizationId, OFF_BUSINESS_CONTACTS_CAP);
     const outcome = async (period: { fromDay: string; toDay: string; start: number; end: number }, asOf: number | null) => {
       const { rows, truncated } = await loadCreated(ctx, organizationId, period, cap);
       const count = { won: 0, lost: 0, open: 0 };

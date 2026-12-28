@@ -198,13 +198,22 @@ describe("getLeadSplit", () => {
     const o = await seed(t);
     const add = (n: number) =>
       t.run(async (ctx) => {
-        for (let i = 0; i < n; i++) await ctx.db.insert("contacts", { organizationId: o.organizationId, tags: [], relation: "supplier", createdAt: 0, updatedAt: 0 });
+        let last: Id<"contacts"> | null = null;
+        for (let i = 0; i < n; i++) last = await ctx.db.insert("contacts", { organizationId: o.organizationId, tags: [], relation: "supplier", createdAt: 0, updatedAt: 0 });
+        return last!;
       });
     const cuts = async () => [(await split(t, o.ana, o, { metric: "sales", splitBy: "total" })).truncated, (await outcome(t, o.ana, o))!.current.truncated];
-    await add(OFF_BUSINESS_CONTACTS_CAP - 1);
+    const sale = async (contactId: Id<"contacts">) => await addLead(t, o, closed("won", HOUR, { contactId }));
+    const oldest = await add(1);
+    // Exatamente o teto, com outros tipos ainda por ler: não há corte.
+    await sale(await add(OFF_BUSINESS_CONTACTS_CAP - 1));
+    await sale(oldest);
     expect(await cuts()).toEqual([false, false]);
-    await add(2);
+    expect((await split(t, o.ana, o, { metric: "sales", splitBy: "total" })).total.count).toBe(0);
+    // Um a mais: avisa, e quem fica de fora da conferência é o mais antigo.
+    await sale(await add(1));
     expect(await cuts()).toEqual([true, true]);
+    expect((await split(t, o.ana, o, { metric: "sales", splitBy: "total" })).total.count).toBe(1);
   });
 
   test("asOf: só o que entrou e fechou até ali, e o mesmo resultado do desfecho anterior", async () => {
