@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/Button";
 import { BarList, CHART_COLORS, ColumnBars, StackedBar, TimeBandHistogram } from "@/components/ui/charts";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { Switch } from "@/components/ui/Switch";
-import { formatCount, formatDayMonth, formatMoneyShort } from "@/lib/format";
+import { EMPTY, formatCount, formatDayMonth, formatMoneyShort } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
 import { memberListPath } from "@/lib/teamLinks";
 import {
@@ -24,6 +24,7 @@ import {
   shownMeanMs,
   shownMedianMs,
   shownReplyBucket,
+  weekReceived,
   type MemberPeriodResult,
   type PeriodBucket,
   type PeriodCounts,
@@ -38,10 +39,12 @@ import {
   approxDefinition,
   bandText,
   durationText,
+  everyContactDefinition,
   lostTitle,
   measuredSinceText,
   periodBucketTitle,
   memberPeriodNotes,
+  repliesSinceText,
   timeBands,
 } from "./periodCopy";
 import { PeriodPicker } from "./PeriodPicker";
@@ -197,16 +200,17 @@ function BigNumber({ children, href, unit }: { children: ReactNode; href?: strin
   );
 }
 
-function CountRow({ value, text, before, href }: { value: number; text: string; before?: number | null; href?: string }) {
-  const zero = value === 0;
+function CountRow({ value, text, before, href }: { /** `null` = não medido. */ value: number | null; text: string; before?: number | null; href?: string }) {
+  const zero = !value;
   const beforeText = before === null || before === undefined ? null : formatCount(before);
   const content = (
     <>
       <span className={cn("w-12 shrink-0 text-lg font-bold tabular-nums", zero ? "font-normal text-text-muted" : "text-text-primary")}>
-        {formatCount(value)}
+        {value === null ? EMPTY : formatCount(value)}
       </span>
       <span className="min-w-0 flex-1">
         <span className={cn("block text-sm", zero ? "text-text-muted" : "text-text-primary")}>{text}</span>
+        {value === null && <span className="block text-xs text-text-muted">{t`não medido`}</span>}
         <Context before={beforeText} />
       </span>
       {href && !zero && <ChevronRight size={18} aria-hidden="true" className="shrink-0 text-text-muted print:hidden" />}
@@ -269,7 +273,7 @@ function TimesCard({ now, before, source, wholeDays, median, labels, result }: B
   const firstMean = firstMeanMs === null ? "" : durationText(firstMeanMs);
   const replyMeanMs = shownMeanMs(now.reply);
   const replyMean = replyMeanMs === null ? "" : durationText(replyMeanMs);
-  const beforeOwn = before.assignments && shownMedianMs(before.assignments.firstReply);
+  const beforeOwn = before.replies && shownMedianMs(before.replies.firstReply);
   const few = t`poucos casos`;
   const replyBand = shownReplyBucket(now.reply);
   const beforeReply = before.metrics && shownReplyBucket(before.metrics.reply);
@@ -285,14 +289,14 @@ function TimesCard({ now, before, source, wholeDays, median, labels, result }: B
       className="print:break-inside-avoid"
     >
       <div className="grid gap-6 md:grid-cols-2 md:gap-8 print:grid-cols-2">
-        <Clock title={title} hint={t`De receber até a primeira mensagem para o cliente.`} approx={approx.assignments} state={source.assignments} showSince>
+        <Clock title={title} hint={t`De receber até a primeira mensagem para o cliente.`} approx={approx.assignments} state={source.replies} showSince>
           {own === null ? (
             <FewCases count={now.firstReply.count} />
           ) : (
             <>
               <BigNumber>{ownText}</BigNumber>
               <Context
-                before={before.assignments && (beforeOwn === null ? few : durationText(beforeOwn))}
+                before={before.replies && (beforeOwn === null ? few : durationText(beforeOwn))}
                 team={median && (median.firstReplyMs === null ? few : durationText(median.firstReplyMs))}
               />
               <div className="mt-2">
@@ -343,6 +347,8 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
   const copy = cardCopy("member_received", labels);
   const { approx, truncated, weeks } = result.current;
   const old = before.assignments;
+  const oldReplies = before.replies;
+  const replies = source.replies;
   const { cohort } = now;
   const received = formatCount(now.received);
   const contacts = labelForCount(labels.contact, now.received);
@@ -354,19 +360,19 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
     { bucket: "cohort_open", value: cohort.open, label: t`Em andamento`, tone: "soft" },
     { bucket: "cohort_lost", value: cohort.lost, label: lostTitle(labels), tone: "muted" },
   ] as const;
-  const rows: { bucket?: PeriodBucket; value: number | null; before: number | null | undefined; text: string }[] = [
-    { bucket: "still_waiting", value: now.stillWaiting, before: null, text: periodBucketTitle("still_waiting", labels) },
-    { bucket: "no_reply_left", value: now.noReplyLeft, before: old?.noReplyLeft, text: periodBucketTitle("no_reply_left", labels) },
-    { bucket: "closed_no_reply", value: now.closedNoReply, before: old?.closedNoReply, text: periodBucketTitle("closed_no_reply", labels) },
-    { value: now.answeredByOther, before: old?.answeredByOther, text: answeredByOtherTitle(labels) },
-    { value: now.answeredByDevice, before: old?.answeredByDevice, text: answeredByDeviceTitle(labels) },
+  const rows: { bucket?: PeriodBucket; value: number | null; before: number | null | undefined; text: string; reply?: boolean }[] = [
+    { bucket: "still_waiting", value: now.stillWaiting, before: null, text: periodBucketTitle("still_waiting", labels), reply: true },
+    { bucket: "no_reply_left", value: now.noReplyLeft, before: oldReplies?.noReplyLeft, text: periodBucketTitle("no_reply_left", labels), reply: true },
+    { bucket: "closed_no_reply", value: now.closedNoReply, before: oldReplies?.closedNoReply, text: periodBucketTitle("closed_no_reply", labels), reply: true },
+    { value: now.answeredByOther, before: oldReplies?.answeredByOther, text: answeredByOtherTitle(labels), reply: true },
+    { value: now.answeredByDevice, before: oldReplies?.answeredByDevice, text: answeredByDeviceTitle(labels), reply: true },
     { value: now.selfStarted, before: old?.selfStarted, text: t`A própria pessoa assumiu ou iniciou` },
   ];
   return (
     <CardFrame
       title={copy.title}
       subtitle={t`O que aconteceu até agora com quem chegou nestas datas.`}
-      definition={withApprox(copy.definition, approx.assignments)}
+      definition={withApprox(`${copy.definition} ${everyContactDefinition()}`, approx.assignments)}
       measuredSince={source.assignments.since ?? undefined}
       className="print:break-inside-avoid"
     >
@@ -410,9 +416,16 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
           )}
           <ul className="mt-3 divide-y divide-border-subtle border-t border-border-subtle">
             {rows.map((r) =>
-              r.value === null ? null : <CountRow key={r.text} value={r.value} text={r.text} before={r.before} href={r.bucket && hrefOf(r.bucket)} />
+              r.reply && !replies.measured ? (
+                <CountRow key={r.text} value={null} text={r.text} />
+              ) : r.value === null ? null : (
+                <CountRow key={r.text} value={r.value} text={r.text} before={r.before} href={r.bucket && hrefOf(r.bucket)} />
+              )
             )}
           </ul>
+          {replies.since && replies.since !== source.assignments.since && (
+            <p className="mt-2 text-xs text-text-muted tabular-nums">{repliesSinceText(replies.since)}</p>
+          )}
           {now.received > 0 && weeks.length > 1 && (
             <div className="mt-3 border-t border-border-subtle pt-3">
               <h3 className="mb-2 text-sm font-semibold text-text-primary">
@@ -421,7 +434,7 @@ function ReceivedCard({ now, before, cohortBefore, source, median, labels, resul
               <ColumnBars
                 ariaLabel={t`Por semana`}
                 formatValue={formatCount}
-                items={weeks.map((w) => ({ key: w.fromDay, label: formatDayMonth(w.fromDay), value: w.received }))}
+                items={weeks.map((w) => ({ key: w.fromDay, label: formatDayMonth(w.fromDay), value: weekReceived(w, result.measuredSince) }))}
               />
             </div>
           )}

@@ -19,9 +19,8 @@ import {
   PERIOD_BUCKETS,
   RANGE_PARAMS,
   rangeText,
+  bucketSource,
   sourceState,
-  type MeasuredSince,
-  type PeriodBucket,
   type PeriodLeadItem,
   type PeriodListKey,
 } from "@/lib/teamPeriodView";
@@ -43,9 +42,9 @@ import {
   type TaskItem,
 } from "@/lib/teamSnapshotView";
 import { memberSheetPath } from "@/lib/teamLinks";
-import { bucketDefinition, bucketTitle, memberBucketTitle, snapshotSinceText, specialKeyLabel } from "./copy";
+import { bucketDefinition, bucketTitle, hiddenText, listCutText, memberBucketTitle, snapshotSinceText, specialKeyLabel } from "./copy";
 import { leadListRows, taskListRows } from "./csvRows";
-import { periodBucketDefinition, periodBucketTitle, periodKeyLabel } from "./periodCopy";
+import { measuredSinceText, periodBucketDefinition, periodBucketTitle, periodKeyLabel, repliesSinceText } from "./periodCopy";
 import { MemberListView, type ListRow } from "./MemberListView";
 import { NoAccess, TeamReportRoute, type TeamReportContext } from "./TeamReportRoute";
 import { useCardPages } from "./useCardPages";
@@ -80,13 +79,6 @@ const leadItemId = (item: LeadItem) => item.conversationId ?? item.leadId;
 /** A mesma pessoa pode receber o mesmo lead duas vezes: são duas linhas, como no número. */
 const periodItemId = (item: PeriodLeadItem) => `${item.leadId}:${item.since}`;
 const taskItemId = (item: TaskItem) => item.taskId;
-
-/** Campos que o servidor passa a mandar; ausentes = como antes deles. */
-type FirstReplyFlag = { noFirstReplyMeasured?: boolean };
-type MeasuredSinceField = { measuredSince?: MeasuredSince };
-
-/** Vendas e perdidos saem dos próprios leads fechados, não dos contadores: existem com ou sem medição. */
-const fromAssignments = (bucket: PeriodBucket) => bucket !== "won" && bucket !== "lost";
 
 function MemberList({ organizationId, access, memberKey }: TeamReportContext & { memberKey: string }) {
   useSyncSnapshotParam();
@@ -179,19 +171,21 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
 
   const truncated = range ? closed.first?.truncated === true : isTasks ? tasks.first?.truncated === true : leads.first?.truncated === true;
   const total = list.first ? `${formatCount(list.first.total)}${isTasks && truncated ? "+" : ""}` : null;
-  const download = () => {
-    const options = { timeZone, canSeeTeam: access.canSeeTeam };
-    const file = isTasks ? taskListRows(tasks.items, options) : leadListRows(range ? closed.items : leads.items, stageNames, options);
-    downloadCsv(`${fileSlug(title)}-${zonedToday(shownNow, timeZone)}.csv`, toCsv(file));
-  };
-
-  const firstReplyFlag = (leads.first as FirstReplyFlag | undefined)?.noFirstReplyMeasured;
+  const firstReplyFlag = leads.first?.noFirstReplyMeasured;
   const firstReplyOff = firstReplyFlag === undefined ? cameUnmeasured : !firstReplyFlag;
-  const since = (closed.first as MeasuredSinceField | undefined)?.measuredSince;
+  const measuredSince = closed.first?.measuredSince;
+  const source = bucketSource(periodBucket);
+  const measurement = range && measuredSince && source ? sourceState(measuredSince, source, range, null) : null;
   const notMeasured = (() => {
     if (range) {
-      if (!since || !fromAssignments(periodBucket) || sourceState(since, "assignments", range, null).measured) return null;
-      return { title: t`Não medido nestas datas`, description: t`A conta ainda não registrava quem recebia cada atendimento.` };
+      if (!measurement || measurement.measured) return null;
+      return {
+        title: t`Não medido nestas datas`,
+        description:
+          source === "replies"
+            ? t`A conta ainda não registrava as respostas a quem chegava.`
+            : t`A conta ainda não registrava quem recebia cada atendimento.`,
+      };
     }
     if (isWaitingBucket(bucket) && leads.first?.waitingMeasured === false) {
       return { title: t`Tempo de espera não medido`, description: t`Esta conta ainda não mede quem está esperando resposta.` };
@@ -201,6 +195,21 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
     }
     return null;
   })();
+  const sinceNote = measurement?.since ? (source === "replies" ? repliesSinceText : measuredSinceText)(measurement.since) : null;
+
+  const download = () => {
+    const loaded = formatCount(list.items.length);
+    const all = total ?? loaded;
+    const notes = [
+      ...(sinceNote ? [sinceNote] : []),
+      ...(truncated ? [listCutText()] : []),
+      ...(list.hidden > 0 ? [hiddenText(list.hidden, access.canSeeTeam)] : []),
+      ...(list.hasMore ? [t`O arquivo leva ${loaded} de ${all}: só o que já tinha aparecido na tela.`] : []),
+    ];
+    const options = { timeZone, canSeeTeam: access.canSeeTeam, notes };
+    const file = isTasks ? taskListRows(tasks.items, options) : leadListRows(range ? closed.items : leads.items, stageNames, options);
+    downloadCsv(`${fileSlug(title)}-${zonedToday(shownNow, timeZone)}.csv`, toCsv(file));
+  };
 
   return (
     <MemberListView
@@ -236,6 +245,7 @@ function MemberList({ organizationId, access, memberKey }: TeamReportContext & {
       notMeasured={notMeasured}
       refusal={isRefusal(list.error) ? convexErrorOr(list.error, t`Não foi possível carregar a lista.`) : null}
       truncated={truncated}
+      sinceNote={sinceNote}
       hasMore={list.hasMore}
       morePhase={list.morePhase}
       isRefreshing={isRefreshing}

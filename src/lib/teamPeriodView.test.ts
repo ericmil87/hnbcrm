@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { PERIOD_BUCKETS as SERVER_BUCKETS, MAX_PERIOD_DAYS, MIN_CASES_FOR_TIME_MEDIAN } from "../../convex/lib/teamPeriod";
 import { periodPerson, periodRow, times } from "@/test/teamFixture";
 import {
+  bucketSource,
   choiceParams,
   choiceRange,
   conversionText,
@@ -79,6 +80,22 @@ describe("sourceState", () => {
   it("período inteiro antes da medição não foi medido; no primeiro dia dela, foi", () => {
     expect(state("2026-12-31")).toEqual({ measured: false, comparable: false, since: "2026-12-31" });
     expect(state("2026-12-30").measured).toBe(true);
+  });
+});
+
+describe("respostas medidas depois dos recebimentos", () => {
+  const range = { fromDay: "2026-12-01", toDay: "2026-12-30" };
+  const day = (assignmentsLive?: string | null) =>
+    sourceState({ assignments: "2026-01-01", metrics: null, ...(assignmentsLive !== undefined && { assignmentsLive }) }, "replies", range, null);
+  it("sem o campo, vale a data dos recebimentos; com ele, a dele", () => {
+    expect(day()).toEqual({ measured: true, comparable: false, since: null });
+    expect(day(null).measured).toBe(false);
+    expect(day("2027-01-02")).toMatchObject({ measured: false, since: "2027-01-02" });
+    expect(day("2026-12-10")).toMatchObject({ measured: true, since: "2026-12-10" });
+  });
+  it("cada balde sabe a sua fonte; vendas e perdidos não dependem de medição", () => {
+    expect(PERIOD_BUCKETS.filter((b) => bucketSource(b) === "replies")).toEqual(["no_reply_left", "closed_no_reply", "still_waiting"]);
+    expect(PERIOD_BUCKETS.filter((b) => bucketSource(b) === null)).toEqual(["won", "lost"]);
   });
 });
 

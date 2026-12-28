@@ -1,7 +1,7 @@
 import { t } from "@lingui/core/macro";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import { formatDuration, formatFullDate } from "@/lib/format";
-import type { PeriodBucket, PeriodListKey, PeriodRow, PeriodTruncated, RangeProblem } from "@/lib/teamPeriodView";
+import type { PeriodBucket, PeriodListKey, PeriodRow, PeriodSource, PeriodTruncated, RangeProblem, SourceState } from "@/lib/teamPeriodView";
 import { PERIOD_MAX_DAYS } from "@/lib/teamPeriodView";
 import { rowHint, rowName, specialKeyLabel } from "./copy";
 
@@ -117,6 +117,20 @@ export function memberPeriodNotes(cut: PeriodTruncated, { beforeCut, medianTrunc
 }
 
 export const approxDefinition = () => t`Aproximado: parte destes números foi refeita a partir do histórico de antes da medição.`;
+/** Relatórios só contam contato comercial; a ficha conta todo recebimento. */
+export const everyContactDefinition = () =>
+  t`Aqui entram todos os contatos atribuídos à pessoa, inclusive os marcados como fornecedor ou hóspede; em Relatórios eles ficam de fora.`;
+export const repliesSinceText = (day: string) => {
+  const since = formatFullDate(day);
+  return t`Respostas medidas desde ${since}`;
+};
+/** Desde quando se mede cada fonte da tela, sem repetir: a das respostas só quando não é a dos recebimentos. */
+export function sinceNotes({ assignments, metrics, replies }: Record<PeriodSource, SourceState>): string[] {
+  return [
+    ...new Set([assignments.since, metrics.since].flatMap((day) => (day ? [measuredSinceText(day)] : []))),
+    ...(replies.since && replies.since !== assignments.since ? [repliesSinceText(replies.since)] : []),
+  ];
+}
 export const measuredSinceText = (day: string) => {
   const since = formatFullDate(day);
   return t`Medido desde ${since}`;

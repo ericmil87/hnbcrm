@@ -107,6 +107,14 @@ describe("Equipe no período", () => {
     expect(screen.getByText("aproximado")).toBeInTheDocument();
   });
 
+  it("período só com histórico refeito: recebidos aparecem, o tempo de resposta diz não medido", () => {
+    const measuredSince = { ...MEASURED, assignmentsLive: "2027-01-02" };
+    show(teamPeriodResult([{ ...ana, firstReply: times(0, 0) }], {}, { measuredSince }));
+    expect(row(/Ana Lima/).getByText("24")).toBeInTheDocument();
+    expect(row(/Ana Lima/).getAllByText("não medido")).toHaveLength(1);
+    expect(screen.getByText("Respostas medidas desde 02/01/2027")).toBeInTheDocument();
+  });
+
   it("no celular vira cartões, com a mesma ordem escolhida numa lista e alvos de 44 px", () => {
     show(team(), { layout: "list" });
     expect(screen.queryByRole("table")).not.toBeInTheDocument();

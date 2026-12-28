@@ -108,7 +108,8 @@ describe("Equipe agora", () => {
     const ai = row("ai", { kind: "ai", open: 8, waitsMin: [9], olderThanWindow: 1, stalled: 1 });
     const LEAD = ["open", "stalled", "no_contact"];
     const buckets = (cut: string, key: string) => {
-      show(teamSnapshot([busy, caio, ai], { truncated: { ...NOTHING_CUT, [cut]: true } }));
+      const cutTasks = cut === "tasks" ? { ...busy, overdueTasksTruncated: true } : busy;
+      show(teamSnapshot([cutTasks, caio, ai], { truncated: { ...NOTHING_CUT, [cut]: true } }));
       return screen.getAllByRole("link").flatMap((a) => a.getAttribute("href")!.match(new RegExp(`/${key}/lista\\?balde=(\\w+)`))?.[1] ?? []);
     };
 
@@ -118,11 +119,21 @@ describe("Equipe agora", () => {
       ["waiting", [...LEAD, "waiting_old", "tasks"]],
       ["waitingOld", [...LEAD, "waiting", "tasks"]],
       ["people", []],
-      ["tasks", [...LEAD, "waiting", "waiting_old", "tasks"]],
+      ["tasks", [...LEAD, "waiting", "waiting_old"]],
     ] as const)("com corte em %s só ficam os links que batem", (cut, kept) => {
       expect(buckets(cut, busy.key).sort()).toEqual([...kept].sort());
       expect(screen.getAllByRole("link", { name: /Ana Lima/ }).some((a) => a.getAttribute("href") === `/app/equipe/${busy.key}?em=${NOW}`)).toBe(true);
       expect(within(screen.getByRole("row", { name: /Ana Lima/ })).getByText("12")).toBeInTheDocument();
+    });
+
+    it("tarefas: só perde o link a linha que foi cortada", () => {
+      const many = person("Ana Lima", { overdueTasks: 38, overdueTasksTruncated: true });
+      const few = person("Bia Souza", { overdueTasks: 2 });
+      const nobody = row("none", { kind: "none", overdueTasks: 38, overdueTasksTruncated: true });
+      show(teamSnapshot([many, few, nobody], { truncated: { ...NOTHING_CUT, tasks: true } }));
+      const tasks = screen.getAllByRole("link").map((a) => a.getAttribute("href")!).filter((h) => h.includes("balde=tasks"));
+      expect(new Set(tasks.map((h) => h.split("/")[3]))).toEqual(new Set([few.key, "none"]));
+      expect(within(screen.getByRole("row", { name: /Ana Lima/ })).getByText("38+")).toBeInTheDocument();
     });
 
     it("linha sem pessoa mantém os links", () => {
