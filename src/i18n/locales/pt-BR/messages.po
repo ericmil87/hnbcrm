@@ -3077,6 +3077,10 @@ msgstr "1 ficou sem lugar"
 msgid "1 foto"
 msgstr "1 foto"
 
+#: src/lib/replyHold.ts
+msgid "1 h"
+msgstr "1 h"
+
 #: src/components/tasks/ReminderSelect.tsx
 msgid "1 hora antes"
 msgstr "1 hora antes"
@@ -3214,6 +3218,10 @@ msgstr "14 tools"
 msgid "14. Limitação de responsabilidade"
 msgstr "14. Limitação de responsabilidade"
 
+#: src/lib/replyHold.ts
+msgid "15 min"
+msgstr "15 min"
+
 #: src/pages/TermsPage.tsx
 msgid "15. Proteção de dados e suboperadores"
 msgstr "15. Proteção de dados e suboperadores"
@@ -3251,6 +3259,10 @@ msgstr "1ª resposta"
 #: src/components/tasks/ReminderSelect.tsx
 msgid "2 dias antes"
 msgstr "2 dias antes"
+
+#: src/lib/replyHold.ts
+msgid "2 h"
+msgstr "2 h"
 
 #: src/pages/DevelopersPage.tsx
 msgid "2 h depois"
@@ -3314,6 +3326,10 @@ msgstr "30 dias"
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "30 dias de acompanhamento"
 msgstr "30 dias de acompanhamento"
+
+#: src/lib/replyHold.ts
+msgid "30 min (recomendado)"
+msgstr "30 min (recomendado)"
 
 #: src/pages/DevelopersPage.tsx
 msgid "30 min depois"
@@ -4112,6 +4128,18 @@ msgstr "A IA vai falar besteira?"
 #: src/lib/vocab.ts
 msgid "A IA vai marcar horários sem passar por você. Marcação dupla continua impossível, mas ela pode marcar algo que você não marcaria. Você pode voltar atrás quando quiser."
 msgstr "A IA vai marcar horários sem passar por você. Marcação dupla continua impossível, mas ela pode marcar algo que você não marcaria. Você pode voltar atrás quando quiser."
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder a mensagem pendente"
+msgstr "A IA vai responder a mensagem pendente"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai responder quando o atendimento abrir"
+msgstr "A IA vai responder quando o atendimento abrir"
+
+#: src/lib/humanHoldUi.ts
+msgid "A IA vai sugerir uma resposta para a mensagem pendente"
+msgstr "A IA vai sugerir uma resposta para a mensagem pendente"
 
 #: src/components/settings/agenda/AiPolicyForm.tsx
 msgid "A IA vê o que está livre e responde ao cliente."
@@ -6972,6 +7000,10 @@ msgstr "até 20 MB"
 #: src/components/onboarding-chat/attachments/AttachmentSheet.tsx
 msgid "até 5 MB"
 msgstr "até 5 MB"
+
+#: src/lib/replyHold.ts
+msgid "Até alguém devolver"
+msgstr "Até alguém devolver"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Até amanhã 8 h"
@@ -16598,6 +16630,14 @@ msgstr "Escuro"
 msgid "Específico"
 msgstr "Específico"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Espera da IA atualizada"
+msgstr "Espera da IA atualizada"
+
+#: src/lib/humanHoldUi.ts
+msgid "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
+msgstr "Espera encerrada, mas o lead está com uma pessoa: o Atendente não responde enquanto for assim"
+
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 msgid "Espera o aceite de IA:"
 msgstr "Espera o aceite de IA:"
@@ -20813,6 +20853,10 @@ msgstr "IA em grupos de WhatsApp"
 msgid "IA em grupos desativada"
 msgstr "IA em grupos desativada"
 
+#: src/lib/humanHoldUi.ts
+msgid "IA liberada nesta conversa"
+msgstr "IA liberada nesta conversa"
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "IA ligada"
 msgstr "IA ligada"
@@ -20829,6 +20873,35 @@ msgstr "IA no grupo"
 #: src/lib/contactRelationUi.ts
 msgid "IA pausada"
 msgstr "IA pausada"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até {hora}"
+msgstr "IA pausada · até {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada · até devolver"
+msgstr "IA pausada · até devolver"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora}"
+msgstr "IA pausada até {hora}"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque {nome} respondeu"
+msgstr "IA pausada até {hora} porque {nome} respondeu"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém da equipe respondeu"
+msgstr "IA pausada até {hora} porque alguém da equipe respondeu"
+
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até {hora} porque alguém respondeu pelo celular"
+msgstr "IA pausada até {hora} porque alguém respondeu pelo celular"
+
+#: src/lib/humanHoldUi.ts
+#: src/lib/humanHoldUi.ts
+msgid "IA pausada até alguém devolver"
+msgstr "IA pausada até alguém devolver"
 
 #: src/lib/aiStateReasons.ts
 #: src/lib/contactRelationUi.ts
@@ -25704,6 +25777,10 @@ msgstr "Não enviado por este número"
 msgid "Não envie mensagens para desconhecidos (é o motivo número 1 de banimento)."
 msgstr "Não envie mensagens para desconhecidos (é o motivo número 1 de banimento)."
 
+#: src/lib/replyHold.ts
+msgid "Não esperar (como hoje)"
+msgstr "Não esperar (como hoje)"
+
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "não está vazio"
 msgstr "não está vazio"
@@ -26797,6 +26874,10 @@ msgstr "Não foi possível ler o limite na Meta"
 msgid "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
 msgstr "Não foi possível liberar a IA neste número. Libere em Recursos da IA."
 
+#: src/components/inbox/useResumeAiNow.ts
+msgid "Não foi possível liberar a IA. Tente de novo."
+msgstr "Não foi possível liberar a IA. Tente de novo."
+
 #: src/components/onboarding/v2/StepAttendant.tsx
 msgid "Não foi possível ligar a IA."
 msgstr "Não foi possível ligar a IA."
@@ -27112,6 +27193,10 @@ msgstr "Não foi possível salvar a configuração"
 #: src/components/settings/PrivateContactsCard.tsx
 msgid "Não foi possível salvar a escolha."
 msgstr "Não foi possível salvar a escolha."
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Não foi possível salvar a espera da IA."
+msgstr "Não foi possível salvar a espera da IA."
 
 #: src/components/groups/GroupMediaPolicyModal.tsx
 msgid "Não foi possível salvar a mídia do grupo."
@@ -34760,6 +34845,10 @@ msgstr "Quando a equipe recusa um pedido"
 msgid "Quando a equipe remarca"
 msgstr "Quando a equipe remarca"
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando a equipe responde"
+msgstr "Quando a equipe responde"
+
 #: src/components/landing/pricing/PricingInfoBlocks.tsx
 msgid "Quando a franquia acaba"
 msgstr "Quando a franquia acaba"
@@ -34808,6 +34897,10 @@ msgstr "Quando a regra vale"
 #: src/lib/notificationPrefsUi.ts
 msgid "Quando alguém avisa que há algo errado em um item sob sua responsabilidade"
 msgstr "Quando alguém avisa que há algo errado em um item sob sua responsabilidade"
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Quando alguém da equipe responder o cliente, a IA espera"
+msgstr "Quando alguém da equipe responder o cliente, a IA espera"
 
 #: src/lib/agendaToday.ts
 msgid "Quando alguém marcar, os horários aparecem aqui."
@@ -37298,6 +37391,7 @@ msgstr "Salvando..."
 #: src/components/settings/advanced/AiModelsPanel.tsx
 #: src/components/settings/advanced/ModelRoutingCard.tsx
 #: src/components/settings/ai/UsagePanel.tsx
+#: src/components/settings/attendant/ReplyHoldCard.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -42535,6 +42629,10 @@ msgstr "Vale para {matching} {many}, como: {examples}."
 msgid "Vale para 1 {one}: {examples}."
 msgstr "Vale para 1 {one}: {examples}."
 
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para a conta toda. A mudança é salva na hora."
+msgstr "Vale para a conta toda. A mudança é salva na hora."
+
 #: src/components/catalog/profile/SetTraitModal.tsx
 msgid "Vale para a seleção: {selected} {label}."
 msgstr "Vale para a seleção: {selected} {label}."
@@ -42550,6 +42648,10 @@ msgstr "Vale para os avisos no aparelho de todos: chegam sem o texto da mensagem
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
 msgstr "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo, sem o texto da mensagem."
+
+#: src/components/settings/attendant/ReplyHoldCard.tsx
+msgid "Vale para respostas pelo app e pelo WhatsApp do celular, só naquela conversa. Cada resposta da equipe reinicia a contagem. Se o cliente escrever e ninguém responder até o fim da espera, a IA responde dentro do horário de atendimento. Com \"Até alguém devolver\", ela não volta sozinha."
+msgstr "Vale para respostas pelo app e pelo WhatsApp do celular, só naquela conversa. Cada resposta da equipe reinicia a contagem. Se o cliente escrever e ninguém responder até o fim da espera, a IA responde dentro do horário de atendimento. Com \"Até alguém devolver\", ela não volta sozinha."
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
@@ -43996,6 +44098,11 @@ msgstr "Voltando…"
 #: src/pages/TermsPage.tsx
 msgid "Voltar"
 msgstr "Voltar"
+
+#: src/components/inbox/AiControlMenu.tsx
+#: src/components/inbox/HumanHoldBar.tsx
+msgid "Voltar agora"
+msgstr "Voltar agora"
 
 #: src/components/settings/billing/CheckoutModalView.tsx
 msgid "Voltar ao cartão"

@@ -9,6 +9,10 @@ import { api } from "../../../convex/_generated/api";
 import { Id } from "../../../convex/_generated/dataModel";
 import { AiControlMenu, aiMenuItemMeta } from "@/components/inbox/AiControlMenu";
 import { useConversationAiControls } from "@/components/inbox/useConversationAiControls";
+import { HumanHoldBar } from "@/components/inbox/HumanHoldBar";
+import { useResumeAiNow } from "@/components/inbox/useResumeAiNow";
+import { useExpiryRerender } from "@/hooks/useExpiryRerender";
+import { humanHoldOf } from "@/lib/humanHoldUi";
 import { ContactRelationBadge } from "@/components/contacts/ContactRelationSheet";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useOrgModules } from "@/hooks/useOrgModules";
@@ -17,6 +21,7 @@ import { PRIVATE_CONTACTS_COPY, canOfferIgnore } from "@/lib/privateContactsUi";
 import {
   actionsMenuAiItems,
   conversationContactRelation,
+  offBusinessRelation,
   relationLabel,
   MARK_PARAM,
   type AiMenuItem,
@@ -479,6 +484,13 @@ export function ConversationHeader({
       triggerRef={menuTriggerRef}
     />
   );
+  // Espera por resposta da equipe: só onde os controles da IA valem (a pausa não afeta "Só classificar").
+  const hold =
+    showAiControls && !isGroup && !aiClassify && !offBusinessRelation(contactRelation)
+      ? humanHoldOf(conversation, Date.now())
+      : null;
+  useExpiryRerender(hold?.until ?? null);
+  const { resumeNow, resuming } = useResumeAiNow(conversationId, conversation.aiMode as string | undefined);
   const aiPaused = aiPausedNow;
   const aiProcessing = aiConvState?.status === "pending" || aiConvState?.status === "processing";
   const subtitle = headerSubtitle({
@@ -640,6 +652,9 @@ export function ConversationHeader({
                 canEditContact={canEditContact}
                 relation={contactRelation}
                 controls={aiControls}
+                hold={hold}
+                resuming={resuming}
+                onResumeNow={() => void resumeNow()}
               />
             )}
             {(hasStripItems || !!children) && (
@@ -698,6 +713,8 @@ export function ConversationHeader({
         onClose={() => setLanguageDialogOpen(false)}
         {...languageOptions}
       />
+
+      <HumanHoldBar hold={hold} canReply={canReply} resuming={resuming} onResume={() => void resumeNow()} />
 
       {banners}
 

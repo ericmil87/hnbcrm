@@ -166,3 +166,13 @@ A página Requer atenção ganhou uma segunda fonte, além dos pedidos de ajuda 
 Cortes e bordas (revisão do PR-D): quadros e etapas são lidos com um a mais que a janela (`take(BOARDS_READ + 1)`, `take(STAGES_PER_BOARD + 1)`) e o excedente só marca o corte, nunca é examinado; quadro com mais de 50 etapas, mais de 50 quadros ativos (ou mais de 100 quadros no total, arquivados inclusive) = `totalTruncated: true`, e exatamente 50 etapas é quadro inteiro, sem corte. Contagem cortada mostra "N+"; cortada com zero visível (carteira com a janela cheia de leads de colegas, ou etapas que nem foram lidas) mostra "0+", porque não dá para afirmar "0" (`noContactCountLabel` no front; os outros números do painel nunca mostram "0+"). A validação de `now` (`isValidAttentionNow`, `NOW_MIN`/`NOW_MAX`, `NOW_INVALID`) mora na lib pura `lib/noContactLeads.ts`, importada pelo front (re-exportada por `attentionNoContact.ts`): com o relógio do aparelho fora da faixa a consulta nem é enviada (`"skip"`) e a tela avisa, em vez de cair no erro da query. A ordem "`customer_waiting` primeiro, mais antigo primeiro" vale só dentro da janela lida: cada faixa pega os `limit + 1` mais antigos pelo seu carimbo e só então ordena, então um `customer_waiting` com contato nosso mais recente (ainda antes do corte) pode ficar fora do teto de uma etapa cheia; `truncated` avisa.
 
 O filtro "sem contato nosso há N dias" do funil (PR-E) usa o mesmo leitor: ver `leads-pipeline.md` › "Filtro do funil sem contato".
+
+## Espera da IA quando a equipe responde: a tela
+
+Backend: `convex/lib/humanHold.ts` e `convex/humanHold.ts` (ver `ai-attendant.md`). A tela só lê: regra e textos em `src/lib/humanHoldUi.ts` (`humanHoldOf`), que devolve `null` sem `aiPauseInfo` ou com o prazo vencido, ou seja, opção desligada = tela igual. Fim da espera = `aiPauseInfo.heldUntil ?? aiPausedUntil`; "Voltar agora" só sem `heldUntil` e sem `aiPausedByAgentId`, e com `inbox:reply`.
+
+- Conversa: `inbox/HumanHoldBar` (uma linha abaixo do cabeçalho, no fluxo) e `AiControlMenu` (botão com a forma curta, frase completa no menu). Só onde há controles da IA; fora de grupo, "Só classificar" e contato que não é cliente. `useExpiryRerender` redesenha no vencimento.
+- Lista: o ícone da IA ganha `aria-label`/`title` "IA pausada até …"; a linha confere o prazo a cada minuto (`useNow`).
+- Toast do "Voltar agora" (`resumeNotice`): `leadHeldByPerson` vence `pending`, porque o Atendente não responde lead de pessoa.
+- Pausa de agente por baixo (`heldUntil`): a tela mostra o prazo da pessoa; vencido, volta o "IA pausada" de sempre.
+- Configuração: `settings/attendant/ReplyHoldCard` no painel `ai-conversation`, salva na hora por `aiSettings.setHumanHold` (`settings:manage`). `assumeIdleMinutes` não tem seletor.
