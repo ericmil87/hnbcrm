@@ -43,6 +43,7 @@ export function splitMessagePreview(preview: string): { header: string; body: st
  * split off so the screen never folds it away behind "Ver tudo". Diff lines carry
  * a prefix, so the text being saved cannot imitate these headings.
  */
+// eslint-disable-next-line lingui/no-unlocalized-strings -- matched against the server text, never shown from here
 export const DATE_SECTION_HEADINGS: readonly string[] = ["Datas no texto:", "Atenção:"];
 
 export function splitDateSection(preview: string): { main: string; dates: string | null } {
