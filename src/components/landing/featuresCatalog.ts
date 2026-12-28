@@ -207,6 +207,7 @@ export const FEATURE_AREAS: readonly FeatureArea[] = defineCopy(() => [
       { name: t`Papéis e permissões`, text: t`Cada pessoa vê e faz só o que o papel dela permite.` },
       { name: t`Várias empresas, um login`, text: t`Quem trabalha em mais de uma empresa troca de uma para outra sem sair.` },
       { name: t`Unidades e setores`, text: t`Transfira conversas entre setores e acompanhe cada unidade.`, status: "opcional" },
+      { name: t`Relatórios`, text: t`Quem chegou, o que fechou e como foi o atendimento, por período, unidade e campanha.`, status: "opcional" },
       { name: t`Retorno dos anúncios`, text: t`Quanto custou e quanto vendeu cada origem de anúncio.`, status: "opcional" },
     ],
   },

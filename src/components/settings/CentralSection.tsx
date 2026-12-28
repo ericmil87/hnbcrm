@@ -68,7 +68,7 @@ const MODULES: Array<{ key: ModuleKey; label: string; description: string; icon:
   {
     key: "central",
     label: VOCAB.reports.title,
-    description: t`Painel em tempo real com KPIs por hotel, campanha e departamento (menu "Relatórios").`,
+    description: t`Quem chegou, o que fechou e como foi o atendimento, por período, unidade, campanha e departamento. Fica no menu, em Relatórios.`,
     icon: LayoutDashboard,
   },
 ]);
@@ -149,7 +149,7 @@ function ModulesCard({
     <Card>
       <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades e departamentos</Trans></h3>
       <p className="mt-1 mb-4 text-sm text-text-secondary">
-        <Trans>Módulos opcionais para quem atende várias unidades num só WhatsApp. Desligados, nada muda no seu CRM.</Trans>
+        <Trans>Módulos opcionais para quem quer relatórios, anuncia, tem departamentos ou atende várias unidades. Desligados, nada muda no seu CRM.</Trans>
       </p>
       <ul className="divide-y divide-border-subtle">
         {MODULES.map((m) => {
@@ -246,7 +246,7 @@ function UnitsCard({ organizationId, canManage }: { organizationId: Id<"organiza
       <div className="mb-4 flex items-start justify-between gap-3">
         <div>
           <h3 className="text-lg font-semibold text-text-primary"><Trans>Unidades</Trans></h3>
-          <p className="mt-1 text-sm text-text-secondary"><Trans>Hotéis e pousadas que você atende.</Trans></p>
+          <p className="mt-1 text-sm text-text-secondary"><Trans>Hotéis, clínicas, lojas ou filiais que você atende.</Trans></p>
         </div>
         {canManage && (
           <Button size="sm" onClick={() => setEditing("new")}>
