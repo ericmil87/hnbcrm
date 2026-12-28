@@ -8,7 +8,7 @@ import { ROUTES } from "@/appRoutes";
 import { downloadCsv } from "@/lib/csv";
 import { MemberListPage } from "./MemberListPage";
 import { MemberSheetPage } from "./MemberSheetPage";
-import { leadItem, memberPeriodResult, memberSnapshot, MEASURED, NOW, periodLeadItem, periodPerson, person, STAGES, teamPeriodResult, teamSnapshot } from "@/test/teamFixture";
+import { leadItem, memberFields, memberPeriodResult, memberSnapshot, MEASURED, NOW, periodLeadItem, periodPerson, person, STAGES, teamPeriodResult, teamSnapshot } from "@/test/teamFixture";
 import { TeamNowPage } from "./TeamNowPage";
 
 vi.mock("@/lib/csv", async (original) => ({ ...(await original<object>()), downloadCsv: vi.fn() }));
@@ -52,6 +52,7 @@ const base: Record<string, Handler> = {
   "team:getTeamSnapshot": () => teamSnapshot([bia, person("Ana Lima")]),
   "team:getMemberSnapshot": () => memberSnapshot(bia),
   "team:getMemberPeriod": () => memberPeriodResult(periodPerson("Bia Souza", { received: 24 })),
+  "team:getMemberFields": () => memberFields({ imovel: { "opt:Casa": 8, empty: 4 } }, {}, { imovel: "Tipo de imóvel" }),
   "team:getMyComparison": () => ({ enough: false, median: null, truncated: false }),
   "team:getTeamPeriod": () => teamPeriodResult([periodPerson("Bia Souza", { received: 24 })]),
   "team:getPeriodLeads": ({ cursor }) => {
@@ -243,6 +244,43 @@ describe("ficha", () => {
     expect(screen.getByText("Você só pode ver a sua própria ficha.")).toBeInTheDocument();
     expect(document.body.textContent).not.toContain("Bia");
     expect(document.title).not.toContain("Bia");
+  });
+});
+
+describe("pelos seus campos", () => {
+  it("o número abre a lista com o mesmo campo, opção e instante, e o título diz qual é", async () => {
+    const lead = base["team:getMemberLeads"];
+    server.handlers["team:getMemberLeads"] = (args) => ({ ...(lead(args) as object), total: 8, fieldName: "Tipo de imóvel" });
+    const router = open(`${SHEET}?em=${NOW}`);
+    fireEvent.click(await screen.findByRole("link", { name: /^Casa/ }));
+    expect(await screen.findByRole("heading", { name: "Tipo de imóvel: Casa, com Bia Souza · 8" })).toBeInTheDocument();
+    expect(server.calls.filter((c) => c.name === "team:getMemberLeads").at(-1)!.args).toMatchObject({
+      memberKey: bia.key, bucket: "field", fieldKey: "imovel", fieldGroup: "opt:Casa", now: NOW,
+    });
+    fireEvent.change(screen.getByRole("combobox", { name: "Qual lista ver" }), { target: { value: "stalled" } });
+    await waitFor(() => expect(router.state.location.search).toBe(`?balde=stalled&em=${NOW}`));
+  });
+
+  it("endereço sem o campo cai em Em atendimento", async () => {
+    open(`${SHEET}/lista?balde=field&em=${NOW}`);
+    expect(await screen.findByRole("heading", { name: "Em atendimento com Bia Souza · 12" })).toBeInTheDocument();
+  });
+
+  it("a planilha da ficha leva os campos; se a leitura falhar, diz o que faltou", async () => {
+    open(SHEET);
+    let button = await screen.findByRole("button", { name: "Baixar planilha" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(lastFile().lines).toEqual(expect.arrayContaining(["Tipo de imóvel;Em atendimento", "Casa;8", "Não preenchido;4"]));
+    cleanup();
+    server.handlers["team:getMemberFields"] = () => {
+      throw new Error("Server Error");
+    };
+    open(SHEET);
+    button = await screen.findByRole("button", { name: "Baixar planilha" });
+    await waitFor(() => expect(button).toBeEnabled());
+    fireEvent.click(button);
+    expect(lastFile().lines).toContain("Faltam os números pelos campos da conta: não foi possível carregar.");
   });
 });
 

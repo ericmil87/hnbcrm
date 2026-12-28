@@ -1,16 +1,20 @@
 import { t } from "@lingui/core/macro";
 import { phraseByGender, type ResolvedLabels } from "../../../convex/lib/orgLabels";
+import { groupLabel } from "@/components/reports/cards/labels";
 import { formatCount, formatMoneyShort } from "@/lib/format";
 import { elapsedText, type ListBucket, type SnapshotRow, type SpecialListKey } from "@/lib/teamSnapshotView";
 
 /** Textos das telas de equipe, com as palavras da conta. Chamar dentro de componentes. */
 
-export function bucketTitle(bucket: ListBucket, labels: ResolvedLabels, stageName?: string | null): string {
+/** `scopeName`: o nome da etapa (`stage`) ou do campo com a opção (`field`). */
+export function bucketTitle(bucket: ListBucket, labels: ResolvedLabels, scopeName?: string | null): string {
   switch (bucket) {
+    case "field":
+      return scopeName ?? t`Pelo campo da conta`;
     case "open":
       return t`Em atendimento`;
     case "stage":
-      return stageName ?? t`Na etapa escolhida`;
+      return scopeName ?? t`Na etapa escolhida`;
     case "waiting":
       return t`Esperando resposta`;
     case "waiting_over_2h":
@@ -29,7 +33,7 @@ export function bucketTitle(bucket: ListBucket, labels: ResolvedLabels, stageNam
 }
 
 /** Título da lista de uma pessoa. */
-export function memberBucketTitle(bucket: ListBucket, labels: ResolvedLabels, name: string, stageName?: string | null): string {
+export function memberBucketTitle(bucket: ListBucket, labels: ResolvedLabels, name: string, scopeName?: string | null): string {
   switch (bucket) {
     case "open":
       return t`Em atendimento com ${name}`;
@@ -42,16 +46,24 @@ export function memberBucketTitle(bucket: ListBucket, labels: ResolvedLabels, na
     case "tasks":
       return t`Tarefas atrasadas de ${name}`;
     default: {
-      const title = bucketTitle(bucket, labels, stageName);
+      const title = bucketTitle(bucket, labels, scopeName);
       return t`${title}, com ${name}`;
     }
   }
+}
+
+/** "Tipo de imóvel: Casa", da chave de grupo que veio no endereço. */
+export function fieldScopeName(fieldName: string, group: string, labels: ResolvedLabels): string {
+  const option = group.startsWith("opt:") ? group.slice(4) : null;
+  const kind = option !== null ? "option" : group === "empty" ? "empty" : "other";
+  return `${fieldName}: ${groupLabel({ key: group, kind, label: option }, "custom_field", labels)}`;
 }
 
 export function bucketDefinition(bucket: ListBucket): string {
   switch (bucket) {
     case "open":
     case "stage":
+    case "field":
       return t`Em aberto agora, sem fechamento e fora do arquivo. O tempo é desde a última atividade.`;
     case "waiting":
       return t`Conversas das últimas 48 h em que o cliente escreveu por último. O tempo é corrido: conta noite e fim de semana.`;

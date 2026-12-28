@@ -15,7 +15,7 @@ import { Button } from "@/components/ui/Button";
 import { Checkbox } from "@/components/ui/Checkbox";
 import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 import { Modal } from "@/components/ui/Modal";
-import type { PendingBulk } from "./useFunnelBulkActions";
+import type { BulkLoss, PendingBulk } from "./useFunnelBulkActions";
 import { track } from "@/lib/analytics";
 import { sizeBucket } from "@/lib/analytics/buckets";
 
@@ -50,6 +50,8 @@ interface FunnelDialogsProps {
   onBulkDeleted: () => void;
   pendingBulk: PendingBulk | null;
   onClearPendingBulk: () => void;
+  /** Lote rumo a uma etapa de perda. */
+  bulkLoss: BulkLoss | null;
   pendingClose: PendingClose | null;
   onClearPendingClose: () => void;
 }
@@ -226,6 +228,7 @@ export function FunnelDialogs({
   onBulkDeleted,
   pendingBulk,
   onClearPendingBulk,
+  bulkLoss,
   pendingClose,
   onClearPendingClose,
 }: FunnelDialogsProps) {
@@ -301,6 +304,16 @@ export function FunnelDialogs({
         description={pendingBulk?.description}
         confirmLabel={t`Confirmar`}
       />
+
+      {bulkLoss && (
+        <CloseReasonModal
+          open
+          onClose={bulkLoss.cancel}
+          organizationId={organizationId}
+          isWon={false}
+          bulk={bulkLoss}
+        />
+      )}
 
       {/* Motivo de fechamento ao soltar numa etapa Ganho/Perdido */}
       {pendingClose && (

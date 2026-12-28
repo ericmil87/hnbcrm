@@ -16,6 +16,7 @@ import { Switch } from "@/components/ui/Switch";
 import { TabPanel } from "@/components/ui/Tabs";
 import { formatRelative } from "@/lib/format";
 import {
+  fixedPeriodLink,
   PERIOD_PRESETS,
   periodProblem,
   previousRange,
@@ -116,10 +117,10 @@ export function ReportsView(props: ReportsViewProps) {
       : downloadBlocked === "loading"
         ? t`A planilha fica disponível quando os números terminarem de carregar.`
         : t`Não há números para baixar neste período.`;
-  // O período, os filtros e a página estão no endereço.
+  // Os filtros e a página já estão no endereço; o período vai como as datas que estão na tela.
   const copyLink = async () => {
     try {
-      await navigator.clipboard.writeText(window.location.href);
+      await navigator.clipboard.writeText(fixedPeriodLink(window.location.href, range));
       toast.success(t`Link copiado`);
     } catch {
       toast.error(t`Não foi possível copiar o link.`);
