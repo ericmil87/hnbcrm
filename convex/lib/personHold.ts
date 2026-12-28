@@ -20,9 +20,9 @@ export type PersonHold =
   | { kind: "held"; lead: Doc<"leads">; owner: Doc<"teamMembers"> }
   | { kind: "handoff_pending"; lead: Doc<"leads">; target: Doc<"teamMembers"> | null };
 
-/** Leads de um contato examinados (do mais recente ao mais antigo). */
-export const PERSON_HOLD_LEADS_CAP = 10;
 export const PERSON_HOLD_CONVERSATIONS_CAP = 50;
+/** Leads de um contato lidos pelas guardas de agente (envio e número), dos mais recentes. O mesmo teto do roteamento. */
+export const PERSON_HOLD_GUARD_LEADS_CAP = 50;
 /** Contatos com o mesmo número examinados pela guarda por cliente. */
 export const PERSON_HOLD_SIBLING_CONTACTS_CAP = 5;
 
@@ -50,7 +50,17 @@ export async function personOwningLead(
   return isAgentActor({ member: owner }) ? null : owner;
 }
 
-/** O lead tem conversa 1:1 não arquivada com pausa indefinida? */
+/** Lead ganho, perdido ou arquivado não puxa a entrada do cliente (as guardas de agente não usam isto). (puro) */
+export function isLeadInPlay(lead: Pick<Doc<"leads">, "archivedAt" | "closedAt">): boolean {
+  return lead.archivedAt === undefined && lead.closedAt === undefined;
+}
+
+/**
+ * O lead tem conversa 1:1 não arquivada com pausa indefinida?
+ *
+ * PR da pausa por resposta humana: quando os dois se encontrarem, a pausa com essa marca (`aiPauseInfo`) deve ser
+ * EXCLUÍDA aqui. Ela não é "assumiu a conversa".
+ */
 export async function hasPausedConversation(
   ctx: ReadCtx,
   leadId: Id<"leads">,
@@ -89,6 +99,31 @@ export async function personHoldOnLead(
   }
   const pending = await pendingPersonHandoff(ctx, lead);
   return pending ? { kind: "handoff_pending", lead, target: pending.target } : null;
+}
+
+/**
+ * `personHoldOnLead` recortado para UM número (carteira por responsável ligada): o lead carimbado com o número, ou sem
+ * carimbo com conversa dele (a pausada, quando assumido; repasse pendente não tem pausa, vale qualquer conversa dele).
+ */
+export async function personHoldOnNumber(
+  ctx: ReadCtx,
+  lead: Doc<"leads">,
+  channelConfigId: Id<"channelConfigs">,
+  opts: PersonHoldOptions = {}
+): Promise<PersonHold | null> {
+  if (lead.channelConfigId !== undefined) {
+    return lead.channelConfigId === channelConfigId ? await personHoldOnLead(ctx, lead, opts) : null;
+  }
+  const hold = await personHoldOnLead(ctx, lead, {
+    ...opts,
+    conversationFilter: (c) => c.channelConfigId === channelConfigId && (opts.conversationFilter?.(c) ?? true),
+  });
+  if (!hold || hold.kind === "held") return hold;
+  const conversations = await ctx.db
+    .query("conversations")
+    .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+    .take(PERSON_HOLD_CONVERSATIONS_CAP);
+  return conversations.some((c) => c.channelConfigId === channelConfigId) ? hold : null;
 }
 
 /** O primeiro lead da lista (na ordem dada) que está com uma pessoa, ou null. */

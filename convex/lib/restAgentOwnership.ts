@@ -11,7 +11,8 @@
  *  - Reatribuir o lead (`POST /leads/assign`): recusa quando o responsável é outra pessoa, para quem quer que vá. Sem
  *    isto o agente tirava o lead da pessoa e a guarda de envio (pausa + lead de uma pessoa) deixava de valer.
  *
- *  - Excluir o lead (`POST /leads/delete`): recusa o lead de uma pessoa e o com repasse esperando uma pessoa.
+ *  - Excluir o lead (`POST /leads/delete`) e levá-lo a Ganho/Perdido (`/leads/move-stage`): recusa o lead que uma
+ *    pessoa atende (assumido) e o com repasse esperando uma pessoa. Só atribuído, sem conversa assumida, passa.
  *  - Número do contato (`contacts/update`, `contacts/enrich`, `/conversations/start`): o agente não muda `phone` nem
  *    `whatsappNumber` de um cliente atendido (`lib/personHold.ts`), nem põe o número dele em outro contato. Sem isto a
  *    próxima mensagem do cliente caía fora da conversa da pessoa.
@@ -26,9 +27,11 @@ import type { Doc, Id } from "../_generated/dataModel";
 import { isMembershipRevoked } from "./auth";
 import { agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { contactsSharingNumbers, SEND_GUARD_PREFIX } from "./restSendGuard";
-import { firstPersonHold, pendingPersonHandoff, PERSON_HOLD_LEADS_CAP, type PersonHold } from "./personHold";
+import { firstPersonHold, personHoldOnLead, PERSON_HOLD_GUARD_LEADS_CAP, type PersonHold } from "./personHold";
 import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
-import { phoneLookupCandidates } from "./phone";
+import { isSameNumber } from "./phone";
+import { resolveDefaultCountry } from "./orgPhone";
+import { closedTypeOfStage } from "./leadStageMove";
 import { isAiPaused } from "./conversationAiMode";
 import { getLeadRef } from "./leadRef";
 
@@ -125,7 +128,23 @@ export async function assertAgentMayReassignLead(
   throw humanOwnsError(owner, "O responsável NÃO foi alterado.", `Este lead está com ${owner.name}.`);
 }
 
-/** Agente não exclui o lead de uma pessoa (a exclusão apagaria a posse), nem um com repasse esperando uma pessoa. */
+/** Recusa quando o lead está com uma pessoa: assumido (por outra que não o ator) ou com repasse esperando pessoa. */
+async function assertLeadNotWithPerson(
+  ctx: MutationCtx,
+  actor: Doc<"teamMembers">,
+  lead: Doc<"leads">,
+  tail: string
+): Promise<void> {
+  const hold = await personHoldOnLead(ctx, lead, { exceptMemberId: actor._id });
+  if (!hold) return;
+  if (hold.kind === "held") throw humanOwnsError(hold.owner, tail, `${hold.owner.name} atende este lead.`);
+  throw humanOwnsError(hold.target, tail, "Há um repasse deste lead esperando uma pessoa.");
+}
+
+/**
+ * Agente não exclui o lead que uma pessoa atende (a exclusão apagaria a posse), nem um com repasse esperando pessoa.
+ * Lead apenas atribuído, sem conversa assumida, segue excluível por quem tem a permissão.
+ */
 export async function assertAgentMayDeleteLead(
   ctx: MutationCtx,
   actor: Doc<"teamMembers">,
@@ -133,11 +152,24 @@ export async function assertAgentMayDeleteLead(
   agent: boolean
 ): Promise<void> {
   if (!agent) return;
-  const tail = "O lead NÃO foi excluído.";
-  const owner = await humanMember(ctx, lead.organizationId, lead.assignedTo, actor._id);
-  if (owner && !isMembershipRevoked(owner)) throw humanOwnsError(owner, tail, `Este lead está com ${owner.name}.`);
-  const pending = await pendingPersonHandoff(ctx, lead);
-  if (pending) throw humanOwnsError(pending.target, tail, "Há um repasse deste lead esperando uma pessoa.");
+  await assertLeadNotWithPerson(ctx, actor, lead, "O lead NÃO foi excluído.");
+}
+
+/**
+ * Agente não leva a Ganho/Perdido o lead que está com uma pessoa: fechado, ele deixa de puxar a entrada do cliente
+ * (`lib/leadChannel.ts`). Mover entre etapas abertas segue livre.
+ */
+export async function assertAgentMayCloseLead(
+  ctx: MutationCtx,
+  actor: Doc<"teamMembers">,
+  lead: Doc<"leads">,
+  stageId: Id<"stages">,
+  agent: boolean
+): Promise<void> {
+  if (!agent || lead.closedAt !== undefined) return;
+  const stage = await ctx.db.get(stageId);
+  if (!stage || stage.organizationId !== lead.organizationId || !closedTypeOfStage(stage)) return;
+  await assertLeadNotWithPerson(ctx, actor, lead, "O lead NÃO foi fechado.");
 }
 
 /** Uma pessoa atende (ou é esperada em) algum lead deste contato? `onlyVisible` recorta pela carteira do ator. */
@@ -151,7 +183,7 @@ export async function contactPersonHold(
     .query("leads")
     .withIndex("by_contact", (q) => q.eq("contactId", contact._id))
     .order("desc")
-    .take(PERSON_HOLD_LEADS_CAP * 2);
+    .take(PERSON_HOLD_GUARD_LEADS_CAP);
   const leads: Doc<"leads">[] = [];
   const scope = onlyVisible ? await loadMemberScope(ctx, actor) : null;
   for (const lead of rows) {
@@ -162,16 +194,10 @@ export async function contactPersonHold(
   return await firstPersonHold(ctx, leads, { exceptMemberId: actor._id });
 }
 
-/** `b` é a mesma sequência de dígitos de `a`, ou a outra grafia BR (9º dígito)? */
-function isRespelling(a: string, b: string): boolean {
-  const digits = (v: string) => v.replace(/\D/g, "");
-  return digits(a) !== "" && phoneLookupCandidates(digits(a)).includes(digits(b));
-}
-
 /**
  * Agente mudando `phone`/`whatsappNumber`: recusa se o contato está com uma pessoa, ou se o número novo é de outro
  * contato que uma pessoa atende. Qualquer mudança do TEXTO gravado conta (o ingest procura o contato por igualdade).
- * `respellingAllowed`: a grafia que o WhatsApp confirmou para o mesmo número (`/start`) passa.
+ * `respellingAllowed` (`/start`, que só completa campo vazio ou grava a grafia confirmada): o MESMO número passa.
  */
 export async function assertAgentMayChangeContactNumber(
   ctx: MutationCtx,
@@ -186,13 +212,14 @@ export async function assertAgentMayChangeContactNumber(
   const { contact, next, member } = args;
   if (!agentActorOf(member, args.apiKeyActsAs)) return;
   const current = [contact.phone, contact.whatsappNumber].filter((n): n is string => !!n);
+  const country = resolveDefaultCountry((await ctx.db.get(contact.organizationId))?.settings);
   const changed: string[] = [];
   let changes = false;
   for (const field of ["phone", "whatsappNumber"] as const) {
     const value = next[field];
     if (value === undefined || (value || "") === (contact[field] ?? "")) continue;
     const text = typeof value === "string" ? value : "";
-    if (text && args.respellingAllowed && current.some((n) => isRespelling(n, text))) continue;
+    if (text && args.respellingAllowed && current.some((n) => isSameNumber(n, text, country))) continue;
     changes = true;
     if (text) changed.push(text);
   }

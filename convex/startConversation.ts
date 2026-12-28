@@ -50,7 +50,13 @@ import {
   type PortfolioChannel,
 } from "./lib/leadChannel";
 import { modulesOf } from "./lib/orgModules";
-import { assertAgentContactGuard, assertAgentMayReopen, assertRestSendAllowed, takeAgentSendSlot } from "./lib/restSendGuard";
+import {
+  assertAgentContactGuard,
+  assertAgentMayOpenConversation,
+  assertAgentMayReopen,
+  assertRestSendAllowed,
+  takeAgentSendSlot,
+} from "./lib/restSendGuard";
 import { assertAgentMayChangeContactNumber } from "./lib/restAgentOwnership";
 import { assertOutboundAllowed } from "./lib/readOnly";
 import { permissionsValidator } from "./schema";
@@ -1243,15 +1249,15 @@ async function startConversationCore(
         if (!contact.phone) patch.phone = phone;
         if (!contact.whatsappNumber) patch.whatsappNumber = phone;
       }
-      // Agente não dá número a um contato que uma pessoa atende, nem o número de um cliente atendido. A grafia que o
-      // WhatsApp confirmou para o MESMO número não é troca.
+      // Agente não dá número a um contato que uma pessoa atende, nem o número de um cliente atendido. Completar com o
+      // MESMO número que o contato já tem (ou a grafia que o WhatsApp confirmou) não é troca.
       if (actor.agent) {
         await assertAgentMayChangeContactNumber(ctx, {
           contact,
           next: patch,
           member,
           apiKeyActsAs: actor.apiKeyActsAs,
-          respellingAllowed: canonical,
+          respellingAllowed: true,
         });
       }
       if (Object.keys(patch).length > 0) {
@@ -1371,6 +1377,9 @@ async function startConversationCore(
     // Com 1ª mensagem quem decide é o 7b (a transação desfaz esta escrita).
     if (actor.agent && !content && !createdConversation && (channelSwitched || unarchived)) {
       await assertAgentMayReopen(ctx, { conversation, member, apiKeyActsAs: actor.apiKeyActsAs });
+    }
+    if (actor.agent && !content && createdConversation) {
+      await assertAgentMayOpenConversation(ctx, { conversation, member, apiKeyActsAs: actor.apiKeyActsAs });
     }
     if (Object.keys(convPatch).length > 0) {
       await ctx.db.patch(conversationId, { ...convPatch, updatedAt: now });

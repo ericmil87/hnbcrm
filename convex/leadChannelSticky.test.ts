@@ -153,4 +153,47 @@ describe("roteamento grudado", () => {
     );
     expect(chosen).toBe(older);
   });
+
+  test("assumido vence o repasse pendente num lead mais novo", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const held = await addLead(t, s, { held: true });
+    await addLead(t, s, { pending: true });
+    expect(await choose(t, s)).toBe(held);
+  });
+
+  test("ganho, perdido ou arquivado não puxa", async () => {
+    for (const patch of [{ closedAt: NOW }, { archivedAt: NOW }]) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      const older = await addLead(t, s, { held: true });
+      await t.run(async (ctx) => ctx.db.patch(older, patch));
+      const newest = await addLead(t, s);
+      expect(await choose(t, s)).toBe(newest);
+    }
+  });
+
+  test("pausa feita por agente não conta como assumido", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const older = await addLead(t, s, { held: true });
+    await t.run(async (ctx) => {
+      const conversation = await ctx.db.query("conversations").withIndex("by_lead", (q) => q.eq("leadId", older)).first();
+      await ctx.db.patch(conversation!._id, { aiPausedByAgentId: s.anaId });
+    });
+    const newest = await addLead(t, s);
+    expect(await choose(t, s)).toBe(newest);
+  });
+
+  test("25 leads novos, inclusive atribuídos sem conversa assumida, não deslocam o atendido", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const held = await addLead(t, s, { held: true });
+    for (let i = 0; i < 25; i++) {
+      const id = await addLead(t, s);
+      await t.run(async (ctx) => ctx.db.patch(id, { assignedTo: s.anaId }));
+    }
+    expect(await choose(t, s)).toBe(held);
+    expect(await choose(t, s, s.n1)).toBe(held);
+  });
 });

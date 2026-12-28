@@ -19,8 +19,9 @@
  *
  * Lead atendido vence o mais recente: num contato com 2 ou mais leads, se um deles está com uma pessoa (assumido ou
  * com repasse esperando pessoa, `lib/personHold.ts`), é ele que recebe a entrada, a "Nova conversa" e a campanha,
- * mesmo havendo um lead mais novo. Vale para todos os atores. Com a carteira ligada, só lead DO número. Contato com um
- * lead: nenhuma leitura a mais.
+ * mesmo havendo um lead mais novo (`stickyHeldLead`: assumido antes de repasse; lead ganho, perdido ou arquivado e
+ * pausa feita por agente não contam). Vale para todos os atores. Com a carteira ligada, só lead DO número. Contato com
+ * um lead: nenhuma leitura a mais.
  *
  * Única porta que escreve `leads.channelConfigId` (guard `leadChannelPort.test.ts`).
  */
@@ -28,7 +29,7 @@ import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { modulesOf } from "./orgModules";
 import type { MemberScope } from "./memberScope";
-import { mayBeHeld, personHoldOnLead, PERSON_HOLD_CONVERSATIONS_CAP } from "./personHold";
+import { isLeadInPlay, mayBeHeld, personHoldOnLead, personHoldOnNumber } from "./personHold";
 
 /** O que a porta precisa do número (cabe no snapshot do ingest, sem reler `channelConfigs`). */
 export type PortfolioChannel = {
@@ -56,8 +57,10 @@ export type LeadForChannel =
   | { isolate: true; leadId: Id<"leads"> | null };
 
 /**
- * O lead do contato que está com uma pessoa (o mais novo deles), ou null. `onlyChannel` = carteira ligada: só lead
- * carimbado com o número, ou sem carimbo com conversa dele (a pausada, quando assumido). Menos de 2 leads: sem leitura.
+ * O lead do contato que está com uma pessoa, ou null. Primeiro o mais novo ASSUMIDO; só sem ele, o mais novo com
+ * repasse esperando pessoa (um repasse pedido num lead novo não tira a conversa de quem assumiu). Ficam de fora o lead
+ * ganho, perdido ou arquivado e a pausa feita por agente (ela não é posse de pessoa). `onlyChannel` = carteira ligada:
+ * só lead do número (`personHoldOnNumber`). Menos de 2 leads: sem leitura.
  */
 async function stickyHeldLead(
   ctx: { db: QueryCtx["db"] },
@@ -65,26 +68,24 @@ async function stickyHeldLead(
   onlyChannel?: PortfolioChannel,
 ): Promise<Doc<"leads"> | null> {
   if (contactLeads.length < 2) return null;
-  for (const lead of contactLeads.slice(0, PICK_LEADS_CAP)) {
-    if (!mayBeHeld(lead)) continue;
-    if (!onlyChannel || lead.channelConfigId === onlyChannel._id) {
-      if (await personHoldOnLead(ctx, lead)) return lead;
-      continue;
-    }
-    if (lead.channelConfigId !== undefined) continue;
-    const hold = await personHoldOnLead(ctx, lead, {
-      conversationFilter: (c) => c.channelConfigId === onlyChannel._id,
-    });
-    if (!hold) continue;
-    if (hold.kind === "held") return lead;
-    // Repasse pendente não tem pausa para filtrar: o lead precisa ter conversa neste número.
-    const conversations = await ctx.db
-      .query("conversations")
-      .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
-      .take(PERSON_HOLD_CONVERSATIONS_CAP);
-    if (conversations.some((c) => c.channelConfigId === onlyChannel._id)) return lead;
+  // Sem corte por posição: valem TODOS os leads já lidos (os 50 mais recentes) que podem estar com uma pessoa, para
+  // que leads novos não empurrem o atendido para fora.
+  const candidates = contactLeads.filter(
+    (l) =>
+      isLeadInPlay(l) &&
+      mayBeHeld(l) &&
+      (!onlyChannel || l.channelConfigId === undefined || l.channelConfigId === onlyChannel._id),
+  );
+  const opts = { conversationFilter: (c: Doc<"conversations">) => c.aiPausedByAgentId === undefined };
+  let pending: Doc<"leads"> | null = null;
+  for (const lead of candidates) {
+    const hold = onlyChannel
+      ? await personHoldOnNumber(ctx, lead, onlyChannel._id, opts)
+      : await personHoldOnLead(ctx, lead, opts);
+    if (hold?.kind === "held") return lead;
+    if (hold) pending ??= lead;
   }
-  return null;
+  return pending;
 }
 
 /**

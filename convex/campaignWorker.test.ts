@@ -113,6 +113,39 @@ async function recipients(t: TestConvex<typeof schema>, id: Id<"campaigns">) {
 }
 
 describe("envio de ponta a ponta (bridge)", () => {
+  test("contato atendido por uma pessoa e com lead mais novo: a campanha usa o lead atendido", { timeout: 60_000 }, async () => {
+    const t = setup();
+    const s = await seed(t);
+    vi.stubGlobal("fetch", bridgeFetchMock().fn);
+    const phone = "5511999990001";
+    const held = await t.run(async (ctx) => {
+      const now = Date.now();
+      const contactId = await ctx.db.insert("contacts", {
+        organizationId: s.organizationId, firstName: "Ana", phone, whatsappNumber: phone, tags: [], createdAt: now, updatedAt: now,
+      } as any);
+      const lead = async (assignedTo?: Id<"teamMembers">) =>
+        await ctx.db.insert("leads", {
+          organizationId: s.organizationId, title: "L", contactId, boardId: s.boardId, stageId: s.stageId, value: 0,
+          currency: "BRL", priority: "medium", temperature: "cold", tags: [], customFields: {}, conversationStatus: "active",
+          lastActivityAt: now, createdAt: now, updatedAt: now, ...(assignedTo ? { assignedTo } : {}),
+        });
+      const leadId = await lead(s.adminId);
+      const conversationId = await ctx.db.insert("conversations", {
+        organizationId: s.organizationId, leadId, channel: "whatsapp", channelConfigId: s.bridgeConfigId, status: "active",
+        messageCount: 0, aiPausedUntil: Number.MAX_SAFE_INTEGER, createdAt: now, updatedAt: now,
+      });
+      await lead();
+      return { leadId, conversationId };
+    });
+    const id = await launchedBridge(t, s, [{ phone: "11 99999-0001", name: "Ana" }]);
+    await t.finishAllScheduledFunctions(vi.runAllTimers);
+    const [row] = await recipients(t, id);
+    expect(row.status).toBe("sent");
+    const message = (await t.run((ctx) => ctx.db.get(row.messageId!)))!;
+    expect(message.leadId).toBe(held.leadId);
+    expect(message.conversationId).toBe(held.conversationId);
+  });
+
   test("3 números novos: checagem, contato/lead/conversa, mensagem com metadata.campaign, dispatch, conclusão", { timeout: 60_000 }, async () => {
     const t = setup();
     const s = await seed(t);

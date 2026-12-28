@@ -777,6 +777,18 @@ http.route({
         systemIngest: true,
       });
 
+      // Telefone informado que não ficou no contato (é de outro contato, ou uma pessoa o atende com outro número):
+      // vira nota no lead e `phoneNotSaved` na resposta, nunca some em silêncio.
+      const phoneNotSaved = body.contact?.phone
+        ? await ctx.runMutation(internal.contacts.internalNoteUnsavedPhone, {
+            organizationId,
+            contactId,
+            leadId,
+            teamMemberId: apiKeyRecord.teamMemberId,
+            phone: String(body.contact.phone),
+          })
+        : false;
+
       // T07: origem do site (utm_*, gclid, fbclid…) → leads.attribution,
       // primeiro toque. Falha aqui nunca derruba a captura do lead.
       let attributionSaved = false;
@@ -877,6 +889,7 @@ http.route({
           ...(target.routedByTag ? { routedByTag: target.routedByTag } : {}),
           ...(conversationId ? { conversationId } : {}),
           attributionSaved,
+          ...(phoneNotSaved ? { phoneNotSaved: true } : {}),
           ...(attributionTruncated.length > 0 ? { attributionTruncated } : {}),
           welcomeQueued,
           ...(welcomeSkippedReason ? { welcomeSkippedReason } : {}),
@@ -1003,6 +1016,19 @@ http.route({
         actorPermissions: apiKeyRecord.permissions,
       });
 
+      const informedPhone =
+        !body.contactId && typeof body.contact?.phone === "string" ? body.contact.phone.trim() : "";
+      const phoneNotSaved =
+        informedPhone && contactId
+          ? await ctx.runMutation(internal.contacts.internalNoteUnsavedPhone, {
+              organizationId,
+              contactId,
+              leadId,
+              teamMemberId: actorMemberId,
+              phone: informedPhone,
+            })
+          : false;
+
       let noteActivityId: Id<"activities"> | undefined;
       const note = typeof body.note === "string" ? body.note.trim() : "";
       if (note) {
@@ -1024,6 +1050,7 @@ http.route({
             boardId,
             ...(stageId ? { stageId } : {}),
             ...(noteActivityId ? { noteActivityId } : {}),
+            ...(phoneNotSaved ? { phoneNotSaved: true } : {}),
           },
           201
         )
@@ -1235,12 +1262,15 @@ http.route({
         stageId: body.stageId as Id<"stages">,
         teamMemberId: apiKeyRecord.teamMemberId,
         actorPermissions: apiKeyRecord.permissions,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
         ...(typeof body.closedReason === "string" ? { closedReason: body.closedReason } : {}),
         ...(typeof body.finalValue === "number" ? { finalValue: body.finalValue } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),

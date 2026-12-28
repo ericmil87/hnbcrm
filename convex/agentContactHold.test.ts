@@ -152,6 +152,11 @@ const routeInbound = (t: T, s: Seed, waId = PHONE) =>
 const outboundOfOrg = (t: T) =>
   t.run(async (ctx) => (await ctx.db.query("messages").collect()).filter((m) => m.direction === "outbound" && !m.isInternal));
 
+const notesOf = (t: T, leadId: Id<"leads">) =>
+  t.run(async (ctx) =>
+    (await ctx.db.query("activities").collect()).filter((a) => a.leadId === leadId && a.type === "note").map((a) => a.content)
+  );
+
 const contactDoc = (t: T, id: Id<"contacts">) => t.run(async (ctx) => (await ctx.db.get(id))!);
 
 describe("contorno 3: lead novo para o contato atendido", () => {
@@ -406,19 +411,28 @@ describe("guarda de número (só agente)", () => {
       const r = await post(t, key, "/api/v1/inbound/lead", { title: "Form", contact: { email: "zeca@example.com", phone: PHONE } });
       expect(r.status).toBe(201);
       expect(r.json.contactId).toBe(zId);
+      expect(r.json.phoneNotSaved).toBe(true);
+      expect(await notesOf(t, r.json.leadId)).toContainEqual(expect.stringContaining(PHONE));
       const z = await contactDoc(t, zId);
       expect(z.phone).toBeUndefined();
       expect(z.whatsappNumber).toBeUndefined();
     }
   });
 
-  test("chave de agente não completa o whatsappNumber de quem uma pessoa atende (leads/create e inbound/lead seguem 201)", async () => {
+  test("chave de agente não completa com OUTRO número o contato atendido: 201, phoneNotSaved e nota no lead", async () => {
     const t = setup();
     const s = await seed(t);
     await t.run(async (ctx) => ctx.db.patch(s.contactId, { whatsappNumber: undefined }));
     const contact = { email: "davi@example.com", phone: "5585911112222" };
-    expect((await post(t, AI_KEY, "/api/v1/inbound/lead", { title: "Form", contact })).status).toBe(201);
-    expect((await post(t, AI_KEY, "/api/v1/leads/create", { title: "Novo", contact })).status).toBe(201);
+    for (const [path, body] of [
+      ["/api/v1/inbound/lead", { title: "Form", contact }],
+      ["/api/v1/leads/create", { title: "Novo", contact }],
+    ] as const) {
+      const r = await post(t, AI_KEY, path, body);
+      expect(r.status).toBe(201);
+      expect(r.json.phoneNotSaved).toBe(true);
+      expect(await notesOf(t, r.json.leadId)).toContainEqual(expect.stringContaining(contact.phone));
+    }
     expect((await contactDoc(t, s.contactId)).whatsappNumber).toBeUndefined();
     // Chave de pessoa completa como antes.
     expect((await post(t, PERSON_KEY, "/api/v1/leads/create", { title: "Outro", contact })).status).toBe(201);
@@ -427,7 +441,14 @@ describe("guarda de número (só agente)", () => {
 });
 
 describe("excluir o lead", () => {
-  test("agente não exclui o lead de uma pessoa nem o com repasse pendente; pessoa exclui", async () => {
+  test("lead apenas atribuído a uma pessoa, sem conversa assumida, o agente exclui", async () => {
+    const t = setup();
+    const s = await seed(t, { assume: false });
+    await t.run(async (ctx) => ctx.db.patch(s.leadId, { assignedTo: s.anaId }));
+    expect((await post(t, AI_KEY, "/api/v1/leads/delete", { leadId: s.leadId })).status).toBe(200);
+  });
+
+  test("agente não exclui o lead que uma pessoa atende nem o com repasse pendente; pessoa exclui", async () => {
     const t = setup();
     const s = await seed(t);
     for (const key of [AI_KEY, BIA_AGENT_KEY]) {
@@ -446,5 +467,252 @@ describe("excluir o lead", () => {
     const t = setup();
     const s = await seed(t, { assume: false });
     expect((await post(t, AI_KEY, "/api/v1/leads/delete", { leadId: s.leadId })).status).toBe(200);
+  });
+});
+
+/** Muitos leads novos, sem dono, do mesmo contato (o que `/leads/create` em sequência faz). */
+async function flood(t: T, s: Seed, n = 25) {
+  let last: Awaited<ReturnType<typeof otherLead>> | undefined;
+  for (let i = 0; i < n; i++) {
+    vi.setSystemTime(Date.now() + 1);
+    last = await otherLead(t, s);
+  }
+  return last!;
+}
+
+/** Lead novo SEM conversa: o `/start` seguinte é que abre. */
+async function bareLeads(t: T, s: Seed, n = 25) {
+  for (let i = 0; i < n; i++) expect((await createLead(t, AI_KEY, s.contactId)).status).toBe(201);
+}
+
+describe("volume de leads novos não desloca o atendido (25 leads)", () => {
+  test("roteamento: por leads/create e por inbound/lead, a entrada continua com a pessoa", async () => {
+    for (const create of [
+      (t: T, s: Seed) => createLead(t, AI_KEY, s.contactId),
+      (t: T) => post(t, AI_KEY, "/api/v1/inbound/lead", { title: "Form", contact: { phone: PHONE } }),
+    ]) {
+      const t = setup();
+      const s = await seed(t);
+      for (let i = 0; i < 25; i++) expect((await create(t, s)).status).toBe(201);
+      expect((await routeInbound(t, s)).leadId).toBe(s.leadId);
+    }
+  });
+
+  test("guarda de envio: /start com content e /send → 409; com repasse pendente também", async () => {
+    for (const pending of [false, true]) {
+      const t = setup();
+      const s = await seed(t, { assume: !pending });
+      if (pending) {
+        expect((await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" })).status).toBe(201);
+      }
+      await bareLeads(t, s);
+      expect((await startOn(t, AI_KEY, s, { contactId: s.contactId, content: "Oi" })).status).toBe(409);
+      const newest = await flood(t, s, 1);
+      expect((await send(t, AI_KEY, newest.conversationId)).status).toBe(409);
+      expect(await outboundOfOrg(t)).toHaveLength(0);
+    }
+  });
+
+  test("guarda de número: contacts/update de whatsappNumber → 409", async () => {
+    const t = setup();
+    const s = await seed(t);
+    await bareLeads(t, s);
+    const r = await post(t, AI_KEY, "/api/v1/contacts/update", { contactId: s.contactId, whatsappNumber: "5585911112222" });
+    expect(r.status).toBe(409);
+    expect((await contactDoc(t, s.contactId)).whatsappNumber).toBe(PHONE);
+  });
+});
+
+describe("/start sem content para cliente atendido", () => {
+  test("contato duplicado com o mesmo número: 409 e nada criado; pessoa passa", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const dup = await post(t, AI_KEY, "/api/v1/contacts/create", { firstName: "Davi", phone: PHONE_NO_NINE, allowDuplicate: true });
+    const count = () =>
+      t.run(async (ctx) => [
+        (await ctx.db.query("leads").collect()).length,
+        (await ctx.db.query("conversations").collect()).length,
+      ]);
+    const before = await count();
+    const r = await startOn(t, AI_KEY, s, { contactId: dup.json.contactId });
+    expect(r.status).toBe(409);
+    expect(r.json).toMatchObject({ code: "human_owns_conversation", heldVia: "contact" });
+    expect(r.json.error).toMatch(/A conversa NÃO foi aberta/);
+    expect(await count()).toEqual(before);
+    expect((await startOn(t, PERSON_KEY, s, { contactId: dup.json.contactId })).status).toBeLessThan(300);
+  });
+
+  test("contato atendido com phone e sem whatsappNumber, número oficial: devolve a conversa da pessoa e completa", async () => {
+    for (const phone of [PHONE, "(85) 99999-0000"]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => {
+        await ctx.db.patch(s.configId, { provider: "meta" });
+        await ctx.db.patch(s.contactId, { whatsappNumber: undefined, phone });
+      });
+      const r = await startOn(t, AI_KEY, s, { contactId: s.contactId });
+      expect(r.status).toBeLessThan(300);
+      expect(r.json).toMatchObject({ conversationId: s.conversationId, createdConversation: false });
+      expect((await contactDoc(t, s.contactId)).whatsappNumber).toBe(PHONE);
+    }
+  });
+});
+
+describe("número informado na captura", () => {
+  const informed = "+55 85 99999-0000";
+
+  test("contato atendido sem número nenhum: preenche (inbound/lead e leads/create)", async () => {
+    for (const path of ["/api/v1/inbound/lead", "/api/v1/leads/create"]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => ctx.db.patch(s.contactId, { phone: undefined, whatsappNumber: undefined }));
+      const r = await post(t, AI_KEY, path, { title: "Form", contact: { email: "davi@example.com", phone: informed } });
+      expect(r.status).toBe(201);
+      expect(r.json.phoneNotSaved).toBeUndefined();
+      expect(await contactDoc(t, s.contactId)).toMatchObject({ phone: PHONE, whatsappNumber: PHONE });
+      expect((await routeInbound(t, s)).leadId).toBe(s.leadId);
+    }
+  });
+
+  test("o mesmo número já gravado completa o campo vazio, sem aviso", async () => {
+    for (const path of ["/api/v1/inbound/lead", "/api/v1/leads/create"]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => ctx.db.patch(s.contactId, { whatsappNumber: undefined }));
+      const r = await post(t, AI_KEY, path, { title: "Form", contact: { email: "davi@example.com", phone: informed } });
+      expect(r.status).toBe(201);
+      expect(r.json.phoneNotSaved).toBeUndefined();
+      expect((await contactDoc(t, s.contactId)).whatsappNumber).toBe(PHONE);
+    }
+  });
+});
+
+describe("fechar o lead atendido (/leads/move-stage)", () => {
+  const closedStage = (t: T, s: Seed, flag: "isClosedWon" | "isClosedLost") =>
+    t.run(async (ctx) =>
+      ctx.db.insert("stages", {
+        organizationId: s.organizationId, boardId: s.boardId, name: flag, color: "#000000", order: 5,
+        isClosedWon: false, isClosedLost: false, [flag]: true, createdAt: NOW, updatedAt: NOW,
+      })
+    );
+  const move = (t: T, key: string, leadId: Id<"leads">, stageId: Id<"stages">) =>
+    post(t, key, "/api/v1/leads/move-stage", { leadId, stageId });
+
+  test("agente não fecha; etapa aberta passa; pessoa fecha", async () => {
+    const t = setup();
+    const s = await seed(t);
+    for (const flag of ["isClosedWon", "isClosedLost"] as const) {
+      const r = await move(t, AI_KEY, s.leadId, await closedStage(t, s, flag));
+      expect(r.status).toBe(409);
+      expect(r.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: s.anaId });
+      expect(r.json.nextStep).toBeTruthy();
+    }
+    expect((await move(t, BIA_AGENT_KEY, s.leadId, await closedStage(t, s, "isClosedLost"))).status).toBe(409);
+    expect((await move(t, AI_KEY, s.leadId, s.stageId)).status).toBe(200);
+    expect((await move(t, PERSON_KEY, s.leadId, await closedStage(t, s, "isClosedLost"))).status).toBe(200);
+  });
+
+  test("repasse pendente: agente não fecha; lead só atribuído fecha", async () => {
+    const t = setup();
+    const s = await seed(t, { assume: false });
+    const lost = await closedStage(t, s, "isClosedLost");
+    expect((await post(t, AI_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" })).status).toBe(201);
+    expect((await move(t, AI_KEY, s.leadId, lost)).status).toBe(409);
+    await t.run(async (ctx) => ctx.db.patch(s.leadId, { handoffState: undefined, assignedTo: s.anaId }));
+    expect((await move(t, AI_KEY, s.leadId, lost)).status).toBe(200);
+  });
+
+  test("lead fechado ou arquivado não puxa a entrada, mas o envio do agente por fora continua recusado", async () => {
+    for (const patch of [{ closedAt: NOW }, { archivedAt: NOW }]) {
+      const t = setup();
+      const s = await seed(t);
+      await t.run(async (ctx) => ctx.db.patch(s.leadId, patch));
+      vi.setSystemTime(NOW + 1000);
+      const o = await otherLead(t, s);
+      expect((await routeInbound(t, s)).leadId).toBe(o.leadId);
+      expect((await send(t, AI_KEY, o.conversationId)).status).toBe(409);
+    }
+  });
+});
+
+describe("carteira ligada: membro restrito e leads sem carimbo", () => {
+  /** Bia passa a ser restrita ao N1 (o número da conversa). Devolve o N2. */
+  async function wallet(t: T, s: Seed) {
+    return await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { memberScope: true } } as any });
+      await ctx.db.patch(s.biaId, { role: "agent" });
+      await ctx.db.patch(s.configId, { ownerMemberIds: [s.biaId] });
+      return await ctx.db.insert("channelConfigs", {
+        organizationId: s.organizationId, channel: "whatsapp", provider: "bridge", displayName: "N2", status: "active",
+        ownerMemberIds: [s.anaId], createdAt: NOW, updatedAt: NOW,
+      } as any);
+    });
+  }
+
+  test("atendido em OUTRO número, sem carimbo: não barra (assumido e repasse pendente)", async () => {
+    for (const pending of [false, true]) {
+      const t = setup();
+      const s = await seed(t, { assume: !pending });
+      const n2 = await wallet(t, s);
+      await t.run(async (ctx) => ctx.db.patch(s.conversationId, { channelConfigId: n2 }));
+      if (pending) {
+        expect((await post(t, PERSON_KEY, "/api/v1/leads/handoff", { leadId: s.leadId, reason: "x" })).status).toBe(201);
+      }
+      const o = await otherLead(t, s);
+      await t.run(async (ctx) => ctx.db.patch(o.leadId, { assignedTo: s.biaId }));
+      expect((await send(t, BIA_AGENT_KEY, o.conversationId)).status).toBe(201);
+    }
+  });
+
+  test("lead que o ator não vê: recusa sem nome nem ownerMemberId", async () => {
+    const t = setup();
+    const s = await seed(t);
+    const n2 = await wallet(t, s);
+    const o = await otherLead(t, s);
+    await t.run(async (ctx) => {
+      // Conversa sem número (webchat): não há recorte por número, mas Bia não vê o lead de Ana (carimbado no N2).
+      await ctx.db.patch(s.leadId, { channelConfigId: n2 });
+      await ctx.db.patch(s.conversationId, { channelConfigId: n2 });
+      await ctx.db.patch(o.conversationId, { channel: "webchat", channelConfigId: undefined });
+      await ctx.db.patch(o.leadId, { assignedTo: s.biaId });
+    });
+    const r = await send(t, BIA_AGENT_KEY, o.conversationId);
+    expect(r.status).toBe(409);
+    expect(r.json.ownerMemberId).toBeNull();
+    expect(r.json.error).not.toMatch(/Ana/);
+  });
+});
+
+describe("Atendente nativo com a IA da organização ligada", () => {
+  test("a entrada cai na conversa da pessoa e a IA não responde (sem a pessoa, o lead novo entraria na fila)", async () => {
+    for (const held of [true, false]) {
+      const t = setup();
+      const s = await seed(t, { assume: held });
+      await t.run(async (ctx) => {
+        const org = (await ctx.db.get(s.organizationId))!;
+        await ctx.db.patch(s.organizationId, {
+          settings: {
+            ...org.settings,
+            aiConfig: {
+              enabled: true, autoAssign: false, handoffThreshold: 0.8,
+              lgpdAck: { acceptedAt: NOW, acceptedBy: s.anaId }, bridgeAiAck: { acceptedAt: NOW, acceptedBy: s.anaId },
+            },
+          } as any,
+        });
+        await ctx.db.patch(s.aiId, { agentProfile: { kind: "attendant", mode: "autopilot" } });
+      });
+      vi.setSystemTime(NOW + 1000);
+      const created = await createLead(t, AI_KEY, s.contactId);
+      const { leadId } = await routeInbound(t, s);
+      expect(leadId).toBe(held ? s.leadId : created.json.leadId);
+      const messageId = await t.mutation(internal.conversations.internalReceiveMessage, {
+        organizationId: s.organizationId, leadId, channel: "whatsapp", channelConfigId: s.configId, content: "voltei",
+      });
+      await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId: messageId! });
+      const queue = await t.run(async (ctx) => await ctx.db.query("aiReplyQueue").collect());
+      // Com a pessoa: nada a responder (no máximo o rastro "skipped"). Sem ela: o item fica na fila.
+      expect(queue.filter((q) => q.status !== "skipped").map((q) => q.status)).toEqual(held ? [] : ["pending"]);
+    }
   });
 });

@@ -29,7 +29,7 @@ import { buildAuditDescription } from "./lib/auditDescription";
 import { parseCursor, buildCursorFromCreationTime, paginateResults } from "./lib/cursor";
 import { buildSearchText } from "./lib/searchText";
 import { emitContactDeleted, emitContactFieldsUpdated, insertContact } from "./lib/contactEvents";
-import { normalizeCampaignPhone } from "./lib/phone";
+import { isSameNumber, normalizeCampaignPhone } from "./lib/phone";
 import { currentSendDigits, markerSurvivesNumberChange } from "./lib/whatsappCheck";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { findContactsByPhoneCandidates } from "./lib/inboundRouting";
@@ -1002,7 +1002,51 @@ export const internalGetContact = internalQuery({
   },
 });
 
-/** Chave de agente completando o número de um contato que uma pessoa atende? Então não completa (a captura segue). */
+/** `phone` é um dos números já gravados no contato (qualquer grafia)? */
+async function contactHasNumber(ctx: MutationCtx, contact: Doc<"contacts">, phone: string): Promise<boolean> {
+  const country = resolveDefaultCountry((await ctx.db.get(contact.organizationId))?.settings);
+  return [contact.phone, contact.whatsappNumber].some((n) => !!n && isSameNumber(n, phone, country));
+}
+
+/**
+ * Captura pela API (`/inbound/lead`, `/leads/create`): o telefone informado não ficou no contato? Então anota no lead,
+ * para a equipe conferir. Devolve se anotou (a rota responde `phoneNotSaved: true`).
+ */
+export const internalNoteUnsavedPhone = internalMutation({
+  args: {
+    organizationId: v.id("organizations"),
+    contactId: v.id("contacts"),
+    leadId: v.id("leads"),
+    teamMemberId: v.id("teamMembers"),
+    phone: v.string(),
+  },
+  returns: v.boolean(),
+  handler: async (ctx, args) => {
+    const [contact, lead, member] = await Promise.all([
+      ctx.db.get(args.contactId),
+      ctx.db.get(args.leadId),
+      ctx.db.get(args.teamMemberId),
+    ]);
+    const phone = args.phone.trim();
+    if (!phone || !contact || !lead || !member) return false;
+    if (contact.organizationId !== args.organizationId || lead.organizationId !== args.organizationId) return false;
+    if (member.organizationId !== args.organizationId) return false;
+    if (await contactHasNumber(ctx, contact, phone)) return false;
+    await ctx.db.insert("activities", {
+      organizationId: args.organizationId,
+      leadId: args.leadId,
+      type: "note",
+      actorId: member._id,
+      actorType: member.type === "ai" ? "ai" : "human",
+      content: `Telefone informado na captura e não gravado no contato: ${phone}. Confira antes de usar.`,
+      metadata: { via: "api", phoneNotSaved: true },
+      createdAt: Date.now(),
+    });
+    return true;
+  },
+});
+
+/** Chave de agente acrescentando um número a um contato que uma pessoa atende? Então não completa (a captura segue). */
 async function agentFillHeld(ctx: MutationCtx, memberId: Id<"teamMembers">, contact: Doc<"contacts">): Promise<boolean> {
   const member = await ctx.db.get(memberId);
   return !!member && (await contactPersonHold(ctx, member, contact)) !== null;
@@ -1104,14 +1148,20 @@ export const internalFindOrCreateContact = internalMutation({
       // dispatch e o ingest usam).
       // Achado pelo e-mail e sem telefone: grava também `phone` (o ingest do
       // WhatsApp procura o contato por `phone`).
-      // Achado pelo e-mail: nunca um número que já é de OUTRO contato (a entrada daquele cliente passaria a casar
-      // com dois). Chave de agente também não completa o número de quem uma pessoa atende.
+      // Completar com o MESMO número que o contato já tem passa sempre. Fora isso: achado pelo e-mail nunca recebe um
+      // número que já é de OUTRO contato (a entrada daquele cliente passaria a casar com dois), e chave de agente não
+      // acrescenta um número DIFERENTE a quem uma pessoa atende (contato sem número nenhum é preenchido).
+      // O que não for gravado vira nota no lead (`internalNoteUnsavedPhone`).
       let mayFill = !!normalized?.ok && (!contact.whatsappNumber || !contact.phone);
-      if (mayFill && normalized?.ok && contact._id === foundByEmail) {
-        const owners = await findContactsByPhoneCandidates(ctx, args.organizationId, normalized.phone);
-        mayFill = owners.every((o) => o._id === contact!._id);
+      if (mayFill && normalized?.ok && !(await contactHasNumber(ctx, contact, normalized.phone))) {
+        if (contact._id === foundByEmail) {
+          const owners = await findContactsByPhoneCandidates(ctx, args.organizationId, normalized.phone);
+          mayFill = owners.every((o) => o._id === contact!._id);
+        }
+        if (mayFill && agentMemberId && (contact.phone || contact.whatsappNumber)) {
+          mayFill = !(await agentFillHeld(ctx, agentMemberId, contact));
+        }
       }
-      if (mayFill && agentMemberId) mayFill = !(await agentFillHeld(ctx, agentMemberId, contact));
       if (mayFill && normalized?.ok) {
         await ctx.db.patch(contact._id, {
           ...(contact.whatsappNumber ? {} : { whatsappNumber: normalized.phone }),
@@ -1267,10 +1317,10 @@ export const internalFindOrCreateLeadContact = internalMutation({
     firstName: v.optional(v.string()),
     lastName: v.optional(v.string()),
     company: v.optional(v.string()),
+    /** Chave de agente: não acrescenta um número diferente a um contato que uma pessoa atende. */
+    agentKey: v.optional(v.boolean()),
     // `contacts: edit` nas permissões EFETIVAS da chave: sem ela reaproveita o contato achado SEM alterar e, se
     // precisaria criar, recusa (`CONTACT_EDIT_REQUIRED_CODE`, a rota responde 403). Ausente = pode (uso interno).
-    /** Chave de agente: não completa o número de um contato que uma pessoa atende. */
-    agentKey: v.optional(v.boolean()),
     canEditContacts: v.optional(v.boolean()),
   },
   returns: v.object({ contactId: v.id("contacts"), created: v.boolean() }),
@@ -1300,13 +1350,17 @@ export const internalFindOrCreateLeadContact = internalMutation({
     if (found) {
       // Completa o telefone de quem não tem, mas NUNCA com um número que já é de outro contato (de qualquer carteira).
       // Só com `contacts: edit`; completar é edição: auditoria, `contact.updated` e `searchText`.
+      const sameNumber = !!phone && (await contactHasNumber(ctx, found, phone));
       if (
         canEdit &&
         phone &&
         (!found.phone || (normalizedPhone && !found.whatsappNumber)) &&
-        !(args.agentKey && (await agentFillHeld(ctx, actorMemberId, found)))
+        (sameNumber ||
+          !(args.agentKey && (found.phone || found.whatsappNumber) && (await agentFillHeld(ctx, actorMemberId, found))))
       ) {
-        const owners = normalizedPhone
+        const owners = sameNumber
+          ? []
+          : normalizedPhone
           ? await findContactsByPhoneCandidates(ctx, args.organizationId, normalizedPhone)
           : await ctx.db
               .query("contacts")

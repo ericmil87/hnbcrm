@@ -6,16 +6,20 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### Agente de fora não passa por cima de quem está atendendo (agora por cliente)
 
-**Muda para todos (pessoas, agentes, entrada do cliente e campanhas):** quando um contato tem dois ou mais leads e um deles está com uma pessoa (ela assumiu a conversa, ou há um repasse esperando uma pessoa), esse lead passa a valer no lugar do mais recente. A próxima mensagem do cliente, a "Nova conversa" e a campanha caem nele. Inclui o cliente em atendimento que preenche o formulário do site: o lead do formulário é criado como antes, mas a mensagem seguinte no WhatsApp cai na conversa de quem o atende. Contato com um lead só não muda.
+**Muda para todos (pessoas, agentes, entrada do cliente e campanhas):** quando um contato tem dois ou mais leads e um deles está com uma pessoa (ela assumiu a conversa, ou há um repasse esperando uma pessoa), esse lead passa a valer no lugar do mais recente. Conversa assumida vem antes de repasse pendente, e pausa feita por agente não conta. A próxima mensagem do cliente, a "Nova conversa" e a campanha caem nele. Inclui o cliente em atendimento que preenche o formulário do site: o lead do formulário é criado como antes, mas a mensagem seguinte no WhatsApp cai na conversa de quem o atende. Contato com um lead só não muda.
+
+**Lead fechado:** lead ganho, perdido ou arquivado não puxa mais a mensagem do cliente, mesmo com a conversa ainda assumida. Para o agente a recusa de envio continua valendo enquanto a conversa estiver assumida.
+
+**Campanha e número da conversa:** com a carteira por responsável desligada, a campanha enviada a um cliente em atendimento cai na conversa da pessoa e a passa para o número da campanha (já era assim com um lead só).
 
 **Muda só para agente conectado por chave de API** (membro de IA, ou chave que age como agente). A equipe no app, a chave que age como pessoa e o Atendente IA nativo seguem como antes:
 
-- Criar outro lead ou um contato com o mesmo número não libera mais a escrita: enviar, mandar template ou abrir conversa com mensagem é recusado (409 `human_owns_conversation`, com `heldVia: "contact"`).
-- Não muda o telefone nem o WhatsApp de um cliente atendido, nem coloca o número dele em outro contato (409 `human_owns_conversation`).
-- Não exclui o lead que está com uma pessoa, nem o que tem repasse esperando uma (409 `human_owns_conversation`).
+- Criar outro lead ou um contato com o mesmo número não libera mais a escrita: enviar, mandar template ou abrir conversa é recusado (409 `human_owns_conversation`, com `heldVia: "contact"`). A busca olha os 50 leads mais recentes de cada contato e até 5 contatos com o número.
+- Não troca o telefone nem o WhatsApp de um cliente atendido por outro número, nem coloca o número dele em outro contato (409 `human_owns_conversation`). Completar com o mesmo número passa.
+- Não exclui nem leva a Ganho/Perdido o lead que uma pessoa atende, ou o que tem repasse esperando uma (409 `human_owns_conversation`). Lead só atribuído, sem conversa assumida, segue podendo.
 - Criar lead e `/inbound/lead` continuam respondendo 201, e nota interna continua passando.
 
-**Correção para qualquer chave:** `/inbound/lead` com o e-mail de um contato e o telefone de outro não grava mais o telefone no primeiro.
+**Para qualquer chave:** `/inbound/lead` com o e-mail de um contato e o telefone de outro não grava mais o telefone no primeiro. Quando o telefone informado em `/inbound/lead` ou `/leads/create` não fica no contato, ele vira nota no lead e a resposta traz `phoneNotSaved: true`.
 
 ### Atendente IA: duração da sessão e quem confirma o pedido
 

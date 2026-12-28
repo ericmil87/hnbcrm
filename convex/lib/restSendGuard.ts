@@ -33,14 +33,17 @@ import { AGENT_NEXT_STEP } from "./agentNextStep";
 import { HUMAN_ONLY_PREFIX, agentActorOf, isAgentActor, type ApiKeyActsAs } from "./agentActor";
 import { findContactsByPhoneCandidates } from "./inboundRouting";
 import {
-  firstPersonHold,
   hasPausedConversation,
   mayBeHeld,
   pendingPersonHandoff,
   personOwningLead,
-  PERSON_HOLD_LEADS_CAP,
+  PERSON_HOLD_GUARD_LEADS_CAP,
   PERSON_HOLD_SIBLING_CONTACTS_CAP,
+  personHoldOnLead,
+  personHoldOnNumber,
+  type PersonHold,
 } from "./personHold";
+import { canSeeLeadDoc, loadMemberScope } from "./memberScopeDb";
 import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling, latestOptOutAnySpelling } from "./whatsappCheck";
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
@@ -277,8 +280,9 @@ export async function contactsSharingNumbers(
 
 /**
  * A guarda por CLIENTE: uma pessoa atende (ou é esperada) em OUTRO lead do contato, ou em lead de um contato com o
- * mesmo número? Sem isto o agente criava um lead ou um contato novo e falava com o cliente por fora. Com a carteira
- * por responsável ligada, lead de outro número não conta (e não revela o responsável).
+ * mesmo número? Sem isto o agente criava um lead ou um contato novo e falava com o cliente por fora. Vale também com o
+ * lead ganho, perdido ou arquivado. Com a carteira por responsável ligada, só lead do número da conversa
+ * (`personHoldOnNumber`); e quem não vê o lead achado não recebe o nome nem o id de quem atende.
  */
 async function assertCustomerNotHeldElsewhere(
   ctx: MutationCtx,
@@ -287,50 +291,74 @@ async function assertCustomerNotHeldElsewhere(
     lead: Doc<"leads"> | null;
     contact: Doc<"contacts"> | null;
     member: Doc<"teamMembers">;
+    /** Começo da recusa, o que NÃO aconteceu. */
+    outcome?: string;
   }
 ): Promise<void> {
-  const { conversation, lead, contact, member } = args;
+  const { conversation, lead, contact, member, outcome = "A mensagem NÃO foi enviada" } = args;
   if (!contact) return;
   const organizationId = conversation.organizationId;
+  const number = conversation.channelConfigId;
+  const opts = { exceptMemberId: member._id };
   let walletOn: boolean | undefined;
   for (const c of [contact, ...(await contactsSharingNumbers(ctx, organizationId, contact))]) {
     const rows = await ctx.db
       .query("leads")
       .withIndex("by_contact", (q) => q.eq("contactId", c._id))
       .order("desc")
-      .take(PERSON_HOLD_LEADS_CAP * 2);
-    const others: Doc<"leads">[] = [];
+      .take(PERSON_HOLD_GUARD_LEADS_CAP);
     for (const other of rows) {
       if (other.organizationId !== organizationId || other._id === lead?._id || !mayBeHeld(other)) continue;
-      if (other.channelConfigId && conversation.channelConfigId && other.channelConfigId !== conversation.channelConfigId) {
-        walletOn ??= (await getModules(ctx, organizationId)).memberScope;
-        if (walletOn) continue;
+      let hold: PersonHold | null;
+      if (number && other.channelConfigId !== number && (walletOn ??= (await getModules(ctx, organizationId)).memberScope)) {
+        hold = await personHoldOnNumber(ctx, other, number, opts);
+      } else {
+        hold = await personHoldOnLead(ctx, other, opts);
       }
-      others.push(other);
+      if (!hold) continue;
+      const scope = await loadMemberScope(ctx, member);
+      const visible = scope.all || (await canSeeLeadDoc(ctx, scope, other));
+      const holder = !visible ? null : hold.kind === "held" ? hold.owner : hold.target;
+      const tail = `${outcome}: deixe uma nota interna (isInternal: true)`;
+      throw sendGuardError(
+        hold.kind === "held"
+          ? {
+              status: 409,
+              code: "human_owns_conversation",
+              ownerMemberId: holder?._id ?? null,
+              heldVia: "contact",
+              error: `${holder?.name ?? "Uma pessoa da equipe"} atende este cliente em outro lead. ${tail} ou peça um repasse; agentes de IA não escrevem por cima de quem está atendendo.`,
+            }
+          : {
+              status: 409,
+              code: "human_owns_conversation",
+              ownerMemberId: holder?._id ?? null,
+              handoffPending: true,
+              heldVia: "contact",
+              error: `Há um repasse pendente em outro lead deste cliente, esperando ${holder?.name ?? "uma pessoa da equipe"}. ${tail}; agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
+              nextStep: HANDOFF_PENDING_NEXT_STEP,
+            }
+      );
     }
-    const hold = await firstPersonHold(ctx, others, { exceptMemberId: member._id });
-    if (!hold) continue;
-    const tail = "A mensagem NÃO foi enviada: deixe uma nota interna (isInternal: true)";
-    throw sendGuardError(
-      hold.kind === "held"
-        ? {
-            status: 409,
-            code: "human_owns_conversation",
-            ownerMemberId: hold.owner._id,
-            heldVia: "contact",
-            error: `${hold.owner.name} atende este cliente em outro lead. ${tail} ou peça um repasse; agentes de IA não escrevem por cima de quem está atendendo.`,
-          }
-        : {
-            status: 409,
-            code: "human_owns_conversation",
-            ownerMemberId: hold.target?._id ?? null,
-            handoffPending: true,
-            heldVia: "contact",
-            error: `Há um repasse pendente em outro lead deste cliente, esperando ${hold.target ? hold.target.name : "uma pessoa da equipe"}. ${tail}; agentes de IA não escrevem ao cliente enquanto a equipe não aceitar ou recusar o repasse.`,
-            nextStep: HANDOFF_PENDING_NEXT_STEP,
-          }
-    );
   }
+}
+
+/**
+ * `/start` SEM mensagem que criaria conversa para um cliente que uma pessoa atende em outro lead ou contato: o agente não
+ * ganha nada com a conversa vazia fora dela. A recusa desfaz contato, lead e conversa.
+ */
+export async function assertAgentMayOpenConversation(
+  ctx: MutationCtx,
+  args: { conversation: Doc<"conversations">; member: Doc<"teamMembers">; apiKeyActsAs?: ApiKeyActsAs }
+): Promise<void> {
+  if (!agentActorOf(args.member, args.apiKeyActsAs)) return;
+  await assertCustomerNotHeldElsewhere(ctx, {
+    conversation: args.conversation,
+    lead: await getLeadRef(ctx.db, args.conversation.leadId),
+    contact: await contactOfConversation(ctx, args.conversation),
+    member: args.member,
+    outcome: "A conversa NÃO foi aberta",
+  });
 }
 
 /** Agente não arquiva a conversa que uma pessoa assumiu: ela sairia da fila da pessoa, e a guarda por lead cairia. */

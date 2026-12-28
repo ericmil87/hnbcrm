@@ -36,7 +36,7 @@ import {
 } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assertAgentMayDeleteLead, assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
+import { assertAgentMayDeleteLead, assertAgentMayReassignLead, isRestAgent, assertAgentMayCloseLead } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
@@ -1816,6 +1816,8 @@ export const internalMoveLeadToStage = internalMutation({
     finalValue: v.optional(v.number()),
     /** REST: permissões EFETIVAS da chave (interseção chave ∩ membro). Ausente = as do membro. */
     actorPermissions: v.optional(permissionsValidator),
+    /** REST: `actsAs` da chave. Agente não fecha o lead que está com uma pessoa (`lib/restAgentOwnership.ts`). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1836,6 +1838,8 @@ export const internalMoveLeadToStage = internalMutation({
     if (args.finalValue !== undefined && (!Number.isFinite(args.finalValue) || args.finalValue < 0)) {
       throw new Error("finalValue inválido");
     }
+
+    await assertAgentMayCloseLead(ctx, teamMember, lead, args.stageId, isRestAgent(teamMember, args.apiKeyActsAs));
 
     await moveLeadToStageCore(ctx, {
       lead,
