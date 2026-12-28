@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Spinner } from "@/components/ui/Spinner";
 import { fillVocab } from "@/lib/agendaCopy";
+import { depositBadge, depositNotice, depositState, type DepositInfo } from "@/lib/agendaDeposit";
 import {
   pendingRowInfo,
   proposalExpired,
@@ -21,7 +22,7 @@ import type { SchedAppointmentView } from "@/lib/agendaTypes";
 import { conflictKindText, mustResolveBeforeApprove } from "@/lib/agendaConflict";
 import { parsedWhenLabel, SUGGESTION_COPY, suggestionCanAccept, suggestionKind, suggestionReasonText } from "@/lib/agendaHumanConfirm";
 
-export type PendingAppointment = GridAppointment & Partial<Pick<SchedAppointmentView, "serviceId" | "variantKey" | "contactId" | "leadId">>;
+export type PendingAppointment = GridAppointment & Partial<Pick<SchedAppointmentView, "serviceId" | "variantKey" | "contactId" | "leadId">> & { deposit?: DepositInfo };
 
 export interface PendingConflict {
   _id: string;
@@ -149,9 +150,10 @@ export function PendingQueueView(p: PendingQueueViewProps) {
           .map((a) => {
           const expired = proposalExpired(a.status, a.startTime, p.now, a.needsAttention?.code);
           const busy = p.busyId === a._id;
+          const sinal = depositState(a.status, a.deposit);
           const groupSize = partyOf(a) ? (sizes.get(partyOf(a)!) ?? 1) : 1;
           return (
-            <Row key={`approval:${a._id}`} appointment={a} tz={p.tz} expired={expired} onOpen={() => p.onOpen(a._id)} note={groupSize > 1 ? tr`grupo de ${groupSize} pessoas` : undefined}>
+            <Row key={`approval:${a._id}`} appointment={a} tz={p.tz} expired={expired} onOpen={() => p.onOpen(a._id)} note={[groupSize > 1 ? tr`grupo de ${groupSize} pessoas` : "", sinal ? depositBadge(sinal) : ""].filter(Boolean).join(" · ") || undefined}>
               {p.canEdit && (
                 <>
                   {!expired && !groupMustResolve(a) && (
@@ -159,7 +161,7 @@ export function PendingQueueView(p: PendingQueueViewProps) {
                       {t.approve}
                     </Button>
                   )}
-                  {expired && <p className="basis-full text-caption text-text-secondary">{t.expired}</p>}
+                  {expired && <p className="basis-full text-caption text-text-secondary">{sinal && a.deposit ? depositNotice(sinal, a.deposit) : t.expired}</p>}
                   {!expired && groupMustResolve(a) && <p className="self-center text-caption text-semantic-warning">{VIEWS_COPY.conflict.needsFirst}</p>}
                   <Button size="sm" variant="secondary" disabled={busy} onClick={() => p.onDecline(a._id)}>
                     {expired ? t.declineProposal : t.decline}

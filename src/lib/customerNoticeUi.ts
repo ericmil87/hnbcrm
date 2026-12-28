@@ -7,7 +7,7 @@
 import { t } from "@lingui/core/macro";
 import { defineCopy } from "@/i18n/defineCopy";
 
-export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined" | "expired";
+export type NoticeEvent = "rescheduled" | "cancelled" | "approved" | "declined" | "expired" | "deposit_reminder";
 
 /** Retorno de `schedulingCustomerNotices.getCustomerNoticePlan`. */
 export interface CustomerNoticePlanView {
@@ -38,6 +38,7 @@ export const NOTICE_EVENT_PT: Record<NoticeEvent, string> = defineCopy(() => ({
   approved: t`aprovação do pedido`,
   declined: t`recusa do pedido`,
   expired: t`pedido vencido sem resposta`,
+  deposit_reminder: t`lembrete do comprovante do sinal`,
 }));
 
 /** Retorno de `schedulingCustomerNotices.getUndoNoticeState`: `null` = sem acesso (nada aparece); `{}` = cliente não avisado. */

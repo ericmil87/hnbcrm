@@ -47,6 +47,7 @@ import {
   relationValuesForFilter,
 } from "./lib/contactRelationFilter";
 import { getLeadRef } from "./lib/leadRef";
+import { setHouseClientCore } from "./lib/houseClientOps";
 import { assertRestReceiveNotIgnored } from "./lib/ignoredChatsGate";
 
 // Shared optional-field arg validators for enrichment fields
@@ -677,6 +678,20 @@ export const setContactRelation = mutation({
       restoreLead: args.restoreLead,
       restoreLeadIds: args.restoreLeadIds,
     });
+  },
+});
+
+/** Liga ou desliga "cliente da casa" (já foi atendido: não paga sinal na Agenda). Porta única `setHouseClientCore`; `contacts:edit`. */
+export const setHouseClient = mutation({
+  args: { contactId: v.id("contacts"), house: v.boolean() },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    const contact = await ctx.db.get(args.contactId);
+    if (!contact) throw new ConvexError("Contato não encontrado");
+    const member = await requirePermission(ctx, contact.organizationId, "contacts", "edit");
+    await assertContactAccess(ctx, member, contact);
+    await setHouseClientCore(ctx, { contact, house: args.house, source: "staff", actor: member, now: Date.now() });
+    return null;
   },
 });
 

@@ -209,3 +209,30 @@ export async function notifyAiBooked(
   }
   return sent;
 }
+
+/**
+ * Sinal: chegou imagem/arquivo do cliente para um pedido que esperava o comprovante (`late: false`), ou só depois de a vaga ser solta
+ * (`late: true`: a equipe precisa responder e marcar de novo). Mesmo tipo e preferência do pedido para aprovar.
+ */
+export async function notifyDepositReceipt(ctx: MutationCtx, args: { appointment: Doc<"schedAppointments">; tz: string; late: boolean }): Promise<number> {
+  const a = args.appointment;
+  const firstName = clientFirstName(a);
+  const copyFor = (locale: UiLocale) =>
+    notificationCopy(
+      { type: "appointment_pending_approval", label: appointmentLabel(a, args.tz, locale), receipt: args.late ? "late" : "arrived", ...(firstName ? { firstName } : {}) },
+      { locale }
+    );
+  let sent = 0;
+  for (const m of await agendaEditors(ctx, a.organizationId)) {
+    const id = await createNotification(ctx, {
+      organizationId: a.organizationId,
+      memberId: m._id,
+      type: "appointment_pending_approval",
+      copyFor,
+      ...(a.conversationId ? { conversationId: a.conversationId as Id<"conversations"> } : {}),
+      data: { appointmentId: a._id, reason: args.late ? "deposit_receipt_late" : "deposit_receipt" },
+    });
+    if (id) sent++;
+  }
+  return sent;
+}

@@ -5,9 +5,11 @@ import { FormField } from "@/components/ui/FormField";
 import { Input } from "@/components/ui/Input";
 import { Select } from "@/components/ui/Select";
 import { WeeklyHoursEditor } from "@/components/agenda/WeeklyHoursEditor";
+import { canShareWithinParty } from "@/lib/agendaConfigForms";
 import type { ResourceErrorKey, ResourceForm, ResourceKind } from "@/lib/agendaConfigForms";
 import type { FormErrors } from "@/lib/agendaConfigForms";
 import { VOCAB } from "@/lib/vocab";
+import { SwitchRow } from "./SwitchRow";
 
 export interface MemberOption {
   value: string;
@@ -38,7 +40,7 @@ export function ResourceFormFields({ value, onChange, errors = {}, disabled, kin
           id="resource-kind"
           value={value.kind}
           disabled={disabled || kindLocked}
-          onValueChange={(kind) => set({ kind: kind as ResourceKind, capacity: "1", teamMemberId: "" })}
+          onValueChange={(kind) => set({ kind: kind as ResourceKind, capacity: "1", sharedOnlyWithinParty: false, teamMemberId: "" })}
           options={KINDS.map((k) => ({ value: k, label: VOCAB.scheduling.resource[k].title }))}
         />
       </FormField>
@@ -74,6 +76,15 @@ export function ResourceFormFields({ value, onChange, errors = {}, disabled, kin
             <Users size={16} className="mt-0.5 shrink-0 text-brand-500" aria-hidden="true" />
             <span>{value.kind === "person" ? "" : VOCAB.scheduling.config.kind[value.kind as "room" | "equipment"].capacityExample}</span>
           </p>
+          {canShareWithinParty(value) && (
+            <SwitchRow
+              title={t`Só pessoas do mesmo grupo dividem`}
+              description={t`Um casal ou uma família usa junto. Dois clientes que não se conhecem nunca são marcados juntos aqui, nem pela equipe.`}
+              checked={value.sharedOnlyWithinParty}
+              disabled={disabled}
+              onChange={(sharedOnlyWithinParty) => set({ sharedOnlyWithinParty })}
+            />
+          )}
         </div>
       )}
 
