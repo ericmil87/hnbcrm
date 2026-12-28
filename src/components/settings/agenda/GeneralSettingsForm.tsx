@@ -65,6 +65,17 @@ export function GeneralSettingsForm({ value, onChange, errors = {}, disabled, se
       </section>
 
       <section className="space-y-3">
+        <p className="text-sm font-medium text-text-primary"><Trans>Marcação pela equipe</Trans></p>
+        <SwitchRow
+          title={t`Marcação rápida`}
+          description={t`Tocar num horário vazio da grade abre uma folha curta: basta o nome, com sinal pago e observação opcionais. Também marca em horário que já passou e lista quem ficou sem contato ligado.`}
+          checked={value.quickBooking}
+          disabled={disabled}
+          onChange={(quickBooking) => set({ quickBooking })}
+        />
+      </section>
+
+      <section className="space-y-3">
         <p className="text-sm font-medium text-text-primary"><Trans>Confirmações pelo WhatsApp</Trans></p>
         <FormField label={t`Serviço padrão`} hint={t`Usado quando a confirmação do cliente não diz qual serviço é.`}>
           {(aria) => (

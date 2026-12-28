@@ -9,7 +9,7 @@ import { ConvexError, v } from "convex/values";
 import { internalMutation, internalQuery, mutation, query, type MutationCtx, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { getActiveMembership, requirePermission } from "./lib/auth";
-import { hasPermission, resolvePermissions, type PermissionCategory, type Permissions, type Role } from "./lib/permissions";
+import { hasPermission, resolvePermissions, seesNoCustomerWork, type PermissionCategory, type Permissions, type Role } from "./lib/permissions";
 import { modulesOf } from "./lib/orgModules";
 import { assertShopExtension, catalogSettingsOf } from "./lib/catalogSettings";
 import { aiCatalogViewer, getVisibleItemByCode, loadCatalogViewer } from "./lib/catalogAccess";
@@ -266,7 +266,7 @@ export const getForConversation = query({
     if (!(await ordersOn(ctx, conversation.organizationId))) return null;
     const userId = await getAuthUserId(ctx);
     const member = userId ? await getActiveMembership(ctx, conversation.organizationId, userId) : null;
-    if (!member || !(await canAccessConversation(ctx, member, conversation))) return null;
+    if (!member || seesNoCustomerWork(member) || !(await canAccessConversation(ctx, member, conversation))) return null;
     const order = await latestOrder(ctx, conversation._id);
     if (!order || order.items.length === 0 || (order.status !== "open" && order.status !== "sent")) return null;
     return {

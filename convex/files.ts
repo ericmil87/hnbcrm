@@ -32,7 +32,7 @@ import {
 } from "./lib/memberScopeDb";
 import { CATALOG_FILE_NOT_DELETABLE, catalogFileVerdict, isCatalogFile } from "./lib/catalogFileAccess";
 import { permissionsValidator } from "./schema";
-import { hasPermission, type Permissions } from "./lib/permissions";
+import { hasPermission, seesNoCustomerWork, type Permissions } from "./lib/permissions";
 import { OTHERS_RECORD_DENIED, RECORD_EDIT_DENIED, isLeadOfMember, recordEditVerdict } from "./lib/recordAccess";
 
 /**
@@ -53,6 +53,9 @@ async function scopeAllowsFile(ctx: QueryCtx, member: Doc<"teamMembers">, file: 
   // Anexo de chamado de suporte: servido só por `support.getTicket` (quem vê o chamado) e pelo
   // painel do suporte; nunca pelas rotas genéricas de arquivo (nem para quem vê a org toda).
   if (file.fileType === "support_attachment") return false;
+  // Sem Inbox e sem Leads (perfil "Só agenda"): anexo de conversa e documento de lead não abrem.
+  const ofCustomer = file.messageId !== undefined || file.leadId !== undefined || file.fileType === "message_attachment" || file.fileType === "lead_document";
+  if (ofCustomer && file.uploadedBy !== member._id && seesNoCustomerWork(member)) return false;
   if (scope.all) return true;
   if (file.messageId) {
     const message = await ctx.db.get(file.messageId);
@@ -336,7 +339,7 @@ export const getLeadDocuments = query({
     // Auth
     const me = await requireAuth(ctx, lead.organizationId);
     // Carteira por responsável: fora da carteira = o mesmo `[]` do lead inexistente.
-    if (!(await canAccessLead(ctx, me, lead))) return [];
+    if (seesNoCustomerWork(me) || !(await canAccessLead(ctx, me, lead))) return [];
 
     // Get lead documents
     const documents = await ctx.db
