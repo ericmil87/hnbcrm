@@ -2,7 +2,6 @@ import { useState } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { cardCopy } from "@/components/cards/cardCopy";
-import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
@@ -10,17 +9,14 @@ import { bucketOrder, fourBands, measurementOf, MIN_TIME_CASES, periodChoiceOf }
 import { formatCount } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
-import { api } from "../../../../../convex/_generated/api";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { formatWait, periodCut, statusOf, type TeamPeriod } from "../data";
+import { formatWait, periodCut, type TeamPeriod, useTeamPeriod } from "../data";
 import { LegendItem } from "../parts";
 import { PersonRows, type PersonRow } from "../PersonRows";
 import { FOUR_BAND_CLASS, FOUR_BAND_LABELS, REPLY_BUCKET_LABELS } from "../replyBuckets";
 
-export function TeamResponseTimeCard({ organizationId, period, labels }: CardProps) {
-  const { now } = useCardData();
-  const result = useCardQuery(api.team.getTeamPeriod, { organizationId, fromDay: period.from, toDay: period.to, now, compare: true });
-  return <TeamResponseTimeView status={statusOf(result)} data={result.data} period={period} labels={labels} onRetry={result.retry} />;
+export function TeamResponseTimeCard(props: CardProps) {
+  return <TeamResponseTimeView {...useTeamPeriod(props)} period={props.period} labels={props.labels} />;
 }
 
 export interface TeamResponseTimeViewProps {
@@ -28,13 +24,15 @@ export interface TeamResponseTimeViewProps {
   data?: TeamPeriod;
   period: CardPeriodRange;
   labels: ResolvedLabels;
+  /** Há um filtro que a leitura não conhece (só em Relatórios). */
+  blocked?: boolean;
   onRetry?: () => void;
 }
 
 /** Os dois relógios: de receber até a primeira mensagem, e da mensagem do cliente até a resposta. */
 type Clock = "first" | "reply";
 
-export function TeamResponseTimeView({ status, data, period, labels, onRetry }: TeamResponseTimeViewProps) {
+export function TeamResponseTimeView({ status, data, period, labels, blocked = false, onRetry }: TeamResponseTimeViewProps) {
   const [clock, setClock] = useState<Clock>("first");
   const { title, definition } = cardCopy("team_response_time", labels);
   const contact = labels.contact.one;
@@ -46,7 +44,8 @@ export function TeamResponseTimeView({ status, data, period, labels, onRetry }: 
     <CardFrame
       title={title}
       definition={definition}
-      status={status}
+      status={blocked ? "empty" : status}
+      emptyText={t`Este número ainda não está disponível com este filtro.`}
       truncated={notice !== undefined}
       truncatedText={notice}
       measuredSince={measured?.kind === "since" ? measured.day : undefined}

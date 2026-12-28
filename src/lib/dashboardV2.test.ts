@@ -58,7 +58,7 @@ describe("período e medição", () => {
     expect(periodRange("7", now, TZ)).toEqual({ from: "2026-01-27", to: "2026-02-02" });
     expect(periodRange("30", now, TZ)).toEqual({ from: "2026-01-04", to: "2026-02-02" });
     expect(periodChoiceOf(periodRange("30", now, TZ))).toEqual({ preset: "30" });
-    expect(periodChoiceOf({ from: "2026-01-01", to: "2026-02-02" })).toBeUndefined();
+    expect(periodChoiceOf({ from: "2026-01-01", to: "2026-02-02" })).toEqual({ preset: "custom", fromDay: "2026-01-01", toDay: "2026-02-02" });
     const month = periodRange("month", now, TZ);
     expect(month).toEqual({ from: "2026-02-01", to: "2026-02-02" });
     expect([periodChoiceOf(month), periodDays(month)]).toEqual([{ preset: "month" }, 2]);

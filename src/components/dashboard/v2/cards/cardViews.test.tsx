@@ -213,6 +213,20 @@ describe("números do período", () => {
     expect(screen.queryByText(/mediana da equipe/)).not.toBeInTheDocument();
   });
 
+  it("em Relatórios: com filtro diz que não vale, e o link leva os dias da página", () => {
+    const quarter = { from: "2026-03-05", to: "2026-06-02" };
+    const filtered = renderWithRouter(
+      <>
+        <TeamReceivedClosedView status="ready" blocked period={period} labels={labels} />
+        <TeamResponseTimeView status="ready" blocked period={period} labels={labels} />
+      </>,
+    );
+    expect(screen.getAllByText("Este número ainda não está disponível com este filtro.")).toHaveLength(2);
+    filtered.unmount();
+    renderWithRouter(<TeamReceivedClosedView status="ready" data={team()} period={quarter} labels={labels} />);
+    expect(screen.getByRole("link", { name: /Renata Falcão/ })).toHaveAttribute("href", expect.stringContaining("periodo=datas&de=2026-03-05&ate=2026-06-02"));
+  });
+
   it("mês: compara com os mesmos dias de antes", () => {
     const month = { from: "2026-06-01", to: "2026-06-02" };
     renderWithRouter(<MyMonthView status="ready" data={mine()} period={month} labels={labels} />);

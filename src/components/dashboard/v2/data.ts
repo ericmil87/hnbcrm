@@ -1,8 +1,10 @@
 import type { FunctionReturnType } from "convex/server";
 import { ConvexError } from "convex/values";
 import { t } from "@lingui/core/macro";
-import type { CardStatus } from "@/components/cards/registry";
-import type { CardQueryResult } from "@/components/cards/CardDataProvider";
+import type { CardProps, CardStatus } from "@/components/cards/registry";
+import { useCardData, useCardQuery, type CardQueryResult } from "@/components/cards/CardDataProvider";
+import { rollupBlocked } from "@/components/reports/cards/data";
+import { useReportsPage } from "@/components/reports/reportsContext";
 import { formatDuration } from "@/lib/format";
 import { api } from "../../../../convex/_generated/api";
 import type { ResolvedLabels } from "../../../../convex/lib/orgLabels";
@@ -27,6 +29,18 @@ export function statusOf(result: Pick<CardQueryResult<unknown>, "status" | "data
   if (result.status === "ready") return result.data === null ? "forbidden" : "ready";
   if (result.error instanceof ConvexError && FORBIDDEN_MESSAGES.includes(String(result.error.data))) return "forbidden";
   return result.status;
+}
+
+/**
+ * `getTeamPeriod` para um cartão que também aparece em Relatórios: obedece à chave "comparar" e, com filtro
+ * (a leitura não conhece nenhum), não lê. No Painel não há filtro e a comparação está sempre ligada.
+ */
+export function useTeamPeriod({ organizationId, period, filters }: Pick<CardProps, "organizationId" | "period" | "filters">) {
+  const { now } = useCardData();
+  const { compare } = useReportsPage();
+  const blocked = rollupBlocked(filters);
+  const result = useCardQuery(api.team.getTeamPeriod, blocked ? "skip" : { organizationId, fromDay: period.from, toDay: period.to, now, compare });
+  return { status: blocked ? ("ready" as const) : statusOf(result), data: result.data, onRetry: result.retry, blocked };
 }
 
 /** "3 h 10 min"; de 2 dias em diante, "5 dias". */

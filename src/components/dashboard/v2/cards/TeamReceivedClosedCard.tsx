@@ -1,21 +1,17 @@
 import { t } from "@lingui/core/macro";
 import { cardCopy } from "@/components/cards/cardCopy";
-import { useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
 import { CardFrame } from "@/components/cards/CardFrame";
 import type { CardPeriodRange, CardProps, CardStatus } from "@/components/cards/registry";
 import { measurementOf, percentOf, periodChoiceOf } from "@/lib/dashboardV2";
 import { formatCount } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
-import { api } from "../../../../../convex/_generated/api";
 import { capitalizeLabel, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { periodCut, statusOf, type TeamPeriod } from "../data";
+import { periodCut, type TeamPeriod, useTeamPeriod } from "../data";
 import { LegendItem } from "../parts";
 import { PersonRows, type PersonRow } from "../PersonRows";
 
-export function TeamReceivedClosedCard({ organizationId, period, labels }: CardProps) {
-  const { now } = useCardData();
-  const result = useCardQuery(api.team.getTeamPeriod, { organizationId, fromDay: period.from, toDay: period.to, now, compare: true });
-  return <TeamReceivedClosedView status={statusOf(result)} data={result.data} period={period} labels={labels} onRetry={result.retry} />;
+export function TeamReceivedClosedCard(props: CardProps) {
+  return <TeamReceivedClosedView {...useTeamPeriod(props)} period={props.period} labels={props.labels} />;
 }
 
 export interface TeamReceivedClosedViewProps {
@@ -23,6 +19,8 @@ export interface TeamReceivedClosedViewProps {
   data?: TeamPeriod;
   period: CardPeriodRange;
   labels: ResolvedLabels;
+  /** Há um filtro que a leitura não conhece (só em Relatórios). */
+  blocked?: boolean;
   onRetry?: () => void;
 }
 
@@ -34,7 +32,7 @@ function ratioText({ won, total }: { won: number; total: number }): string {
   return percent === null ? t`${part} de ${whole}` : t`${part} de ${whole} (${percent}%)`;
 }
 
-export function TeamReceivedClosedView({ status, data, period, labels, onRetry }: TeamReceivedClosedViewProps) {
+export function TeamReceivedClosedView({ status, data, period, labels, blocked = false, onRetry }: TeamReceivedClosedViewProps) {
   const { title, definition } = cardCopy("team_received_closed", labels);
   const contact = labels.contact.one;
   const contacts = labels.contact.many;
@@ -92,7 +90,9 @@ export function TeamReceivedClosedView({ status, data, period, labels, onRetry }
       subtitle={status === "ready" && subtitle ? subtitle : undefined}
       status={status === "ready" && rows.length === 0 ? "empty" : status}
       emptyText={
-        measured?.kind === "never"
+        blocked
+          ? t`Este número ainda não está disponível com este filtro.`
+          : measured?.kind === "never"
           ? t`Ainda não medido nesta conta.`
           : capitalizeLabel(phraseByGender(labels.contact, { m: t`Nenhum ${contact} recebido no período.`, f: t`Nenhuma ${contact} recebida no período.` }))
       }

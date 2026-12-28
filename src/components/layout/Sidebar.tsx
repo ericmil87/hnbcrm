@@ -8,7 +8,7 @@ import { usePermissions } from "@/hooks/usePermissions";
 import { useMediaQuery } from "@/hooks/useMediaQuery";
 import { useNavBadges } from "@/hooks/useNavBadges";
 import { useOrgNews } from "@/hooks/useOrgNews";
-import { useOrgModules } from "@/hooks/useOrgModules";
+import { useNavModules } from "@/hooks/useNavModules";
 import { useShowAdminEntry } from "@/hooks/useIsPlatformAdmin";
 import { Id } from "../../../convex/_generated/dataModel";
 import { TAB_ROUTES, type Tab } from "@/lib/routes";
@@ -264,7 +264,7 @@ export function Sidebar({ onSignOut, organizationId, orgName, onOpenOrgSwitcher,
   const navigate = useNavigate();
   const activeTab = useActiveTab(organizationId);
   const { can } = usePermissions(organizationId);
-  const { modules } = useOrgModules(organizationId);
+  const modules = useNavModules(organizationId);
   const expanded = useMediaQuery("(min-width: 1024px)");
 
   const items = useMemo(() => visibleNavItems(can, modules), [can, modules]);

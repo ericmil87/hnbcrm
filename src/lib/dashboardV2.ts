@@ -99,10 +99,10 @@ export function periodRange(preset: DashboardPeriod, now: number, timeZone: stri
   return { from: fromDay, to: toDay };
 }
 
-/** A escolha por trás do período de um cartão, para abrir a ficha na mesma janela. */
-export function periodChoiceOf({ from, to }: { from: string; to: string }): PeriodChoice | undefined {
+/** A escolha por trás do período de um cartão, para abrir a ficha na mesma janela (em Relatórios, qualquer uma). */
+export function periodChoiceOf({ from, to }: { from: string; to: string }): PeriodChoice {
   const preset = DASHBOARD_PERIODS.find((key) => choiceRange({ preset: key }, to).fromDay === from);
-  return preset && { preset };
+  return preset ? { preset } : { preset: "custom", fromDay: from, toDay: to };
 }
 
 export const isMonthToDate = ({ from, to }: { from: string; to: string }): boolean => from === `${to.slice(0, 7)}-01`;
