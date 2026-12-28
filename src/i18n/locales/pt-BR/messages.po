@@ -22053,6 +22053,14 @@ msgstr "Há uma fatura em atraso. Pague pelo link da fatura para evitar que a co
 msgid "Há urgência ou prazo definido?"
 msgstr "Há urgência ou prazo definido?"
 
+#: src/components/reports/cards/SourceCards.tsx
+msgid "Há vendas demais neste período para conferir a moeda: aqui aparece só o gasto."
+msgstr "Há vendas demais neste período para conferir a moeda: aqui aparece só o gasto."
+
+#: src/components/reports/cards/parts.tsx
+msgid "Há vendas demais neste período para conferir se todas são na mesma moeda: não dá para somar com segurança. Escolha um período menor."
+msgstr "Há vendas demais neste período para conferir se todas são na mesma moeda: não dá para somar com segurança. Escolha um período menor."
+
 #: src/lib/apiRegistry.ts
 #: src/pages/DevelopersPage.tsx
 msgid "Handoffs"
@@ -33429,6 +33437,10 @@ msgstr "O uso do serviço exige a criação de uma conta. Você é responsável 
 msgid "O usuário deve preencher este campo"
 msgstr "O usuário deve preencher este campo"
 
+#: src/components/reports/cards/sourceCopy.ts
+msgid "O valor das vendas inclui o que veio de planilha e o que foi arquivado."
+msgstr "O valor das vendas inclui o que veio de planilha e o que foi arquivado."
+
 #: src/components/reports/cards/SourceCards.tsx
 msgid "O valor é do que fechou nestas datas, mesmo de quem entrou antes"
 msgstr "O valor é do que fechou nestas datas, mesmo de quem entrou antes"
@@ -40680,6 +40692,10 @@ msgstr "Se for a de atendimentos, o excedente está ligado."
 #: src/components/settings/agenda/AgendaAutomationPanel.tsx
 msgid "Se houver poucos horários encostados, completa com os melhores até este número."
 msgstr "Se houver poucos horários encostados, completa com os melhores até este número."
+
+#: src/components/reports/cards/sourceCopy.ts
+msgid "Se houver venda importada em outra moeda, ela entra na soma sem conversão."
+msgstr "Se houver venda importada em outra moeda, ela entra na soma sem conversão."
 
 #: src/components/settings/ThisDevicePanel.tsx
 #: src/components/settings/ThisDevicePanel.tsx

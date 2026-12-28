@@ -22,6 +22,8 @@ function blockText(block: Block): string {
       return t`Este número ainda não está disponível com este filtro.`;
     case "currency":
       return t`Houve vendas em mais de uma moeda, e este valor ainda não é separado por moeda.`;
+    case "currency_cut":
+      return t`Há vendas demais neste período para conferir se todas são na mesma moeda: não dá para somar com segurança. Escolha um período menor.`;
     case "other_currency":
       return t`As vendas foram em outra moeda e o gasto está na moeda da conta: não dá para calcular o retorno.`;
     case "not_measured":
