@@ -210,6 +210,7 @@ const PORT_HELPERS: Record<string, { file: string; reason: string }> = {
   internalGetImageMessageForMember: { file: "vision.ts", reason: "query que autoriza describeImage (canAccessMessage)" },
   internalGetAudioMessageForMember: { file: "transcription.ts", reason: "query que autoriza transcribe (canAccessMessage)" },
   internalAuthorizeGroupAccess: { file: "groupChats.ts", reason: "query que autoriza as actions de grupo (sala/mensagem via escopo)" },
+  readTaskReport: { file: "taskReports.ts", reason: "tarefas para REST/MCP/Copiloto: loadMemberScope do ator e canSeeTaskDoc (visibleTasks) em toda tarefa contada" },
   readTeamReport: { file: "team.ts", reason: "números da equipe (REST/Copiloto): loadMemberScope do ator antes de qualquer leitura de lead" },
   startConversationCore: { file: "startConversation.ts", reason: "núcleo de Nova conversa: número do membro + conversa existente visível" },
   startContextCore: { file: "startConversation.ts", reason: "contexto da checagem de número: assertCanStartFrom" },

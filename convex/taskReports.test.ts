@@ -321,3 +321,63 @@ describe("taskReports.internalGetTaskReport (REST, MCP e Copiloto)", () => {
     expect(period).toEqual(await as(t, ana).query(api.taskReports.getPeriod, { organizationId, fromDay: "2026-12-09", toDay: "2026-12-15" }));
   });
 });
+
+describe("taskReports: carteira por responsável", () => {
+  test("restrito não recebe, nem em número, tarefa de lead fora da carteira; gestor vê tudo; bate com a tela de Tarefas", async () => {
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 12, 0));
+    const t = convexTest(schema, modules);
+    const s = await seedTeam(t);
+    const { organizationId, ana, bruno, carla } = s;
+    await t.run((ctx) => ctx.db.patch(organizationId, { settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { memberScope: true } } }));
+    const [doBruno, daCarla] = await t.run(async (ctx) => {
+      const boardId = await ctx.db.insert("boards", { organizationId, name: "Vendas", color: "#000", isDefault: true, order: 0, createdAt: 0, updatedAt: 0 });
+      const stageId = await ctx.db.insert("stages", {
+        organizationId, boardId, name: "Novo", color: "#111", order: 0, isClosedWon: false, isClosedLost: false, createdAt: 0, updatedAt: 0,
+      });
+      const lead = (assignedTo: Id<"teamMembers">) =>
+        ctx.db.insert("leads", {
+          organizationId, title: "Lead fictício", boardId, stageId, value: 0, currency: "BRL", priority: "medium", temperature: "warm",
+          tags: [], customFields: {}, conversationStatus: "new", assignedTo, stageEnteredAt: 0, lastActivityAt: 0, createdAt: 0, updatedAt: 0,
+        });
+      return [await lead(bruno.memberId), await lead(carla.memberId)];
+    });
+    vi.setSystemTime(Date.UTC(2026, 11, 12, 12, 0));
+    const overdue = { dueDate: NOW - DAY };
+    // Da Carla, num lead da Carla: fora da carteira do Bruno.
+    await addTask(t, organizationId, ana, { ...overdue, title: "Segredo da Carla", assignedTo: carla.memberId, leadId: daCarla });
+    // Da Carla, num lead do Bruno: o lead é dele, a tarefa não.
+    await addTask(t, organizationId, ana, { ...overdue, title: "Da Carla no lead do Bruno", assignedTo: carla.memberId, leadId: doBruno });
+    // Do Bruno, no lead dele e num lead que passou para a Carla: as duas são dele, na tela de Tarefas também.
+    const dele = await addTask(t, organizationId, ana, { ...overdue, title: "Do Bruno", assignedTo: bruno.memberId, leadId: doBruno });
+    const deleFora = await addTask(t, organizationId, ana, { ...overdue, title: "Do Bruno em lead da Carla", assignedTo: bruno.memberId, leadId: daCarla });
+    // Concluída pela Carla no período, fora da carteira.
+    await addTask(t, organizationId, ana, {
+      title: "Concluída da Carla", assignedTo: carla.memberId, leadId: daCarla, status: "completed", completedAt: Date.UTC(2026, 11, 13, 12, 0),
+    });
+    const org = { organizationId };
+    const range = { ...org, fromDay: "2026-12-09", toDay: "2026-12-15" };
+
+    const mine = await as(t, bruno).query(api.taskReports.getMine, { ...org, now: NOW });
+    expect(mine.counts).toMatchObject({ open: 2, overdue: 2 });
+    expect(mine.items.map((i) => i.taskId).sort()).toEqual([dele, deleFora].sort());
+    expect(JSON.stringify(mine)).not.toMatch(/Carla no lead|Segredo/);
+    // O número é o da lista que a tela de Tarefas mostra a ele com o filtro de responsável.
+    const listed: { _id: Id<"tasks">; status: string }[] = await as(t, bruno).query(api.tasks.getTasks, { ...org, assigneeId: bruno.memberId });
+    expect(listed.filter((task) => task.status === "pending").map((task) => task._id).sort()).toEqual([dele, deleFora].sort());
+
+    const period = await as(t, bruno).query(api.taskReports.getPeriod, range);
+    expect(period).toMatchObject({ access: "self", created: 2, completed: 0, byKind: null });
+    await expect(as(t, bruno).query(api.taskReports.getTeam, { ...org, now: NOW })).rejects.toThrow(TEAM_FORBIDDEN);
+    // Sem JWT (REST, MCP, Copiloto), a mesma coisa.
+    const rest = (view: "tasks" | "tasks_period") =>
+      t.query(internal.taskReports.internalGetTaskReport, { ...range, actorMemberId: bruno.memberId, keyReportsFull: true, view, now: NOW });
+    expect(await rest("tasks")).toEqual(mine);
+    expect(await rest("tasks_period")).toEqual(period);
+
+    // Gestor: a conta inteira, com a carteira ligada.
+    const team = await as(t, ana).query(api.taskReports.getTeam, { ...org, now: NOW });
+    expect(team.totals).toMatchObject({ open: 4, overdue: 4 });
+    expect(team.rows.find((r) => r.memberId === carla.memberId)).toMatchObject({ open: 2, overdue: 2 });
+    expect(await as(t, ana).query(api.taskReports.getPeriod, range)).toMatchObject({ access: "team", created: 5, completed: 1 });
+  });
+});

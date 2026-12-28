@@ -5,8 +5,15 @@
  *
  * Acesso, nesta ordem: env `REPORTS_V2` (desligada, nada é lido), `now` válido, vínculo, `teamReportAccess` e
  * `tasks: view_own`. "team" vê a equipe e a conta; "self" vê só as próprias (em `getPeriod`, só as tarefas em que é
- * responsável). Não exigem o módulo Relatórios, como a equipe no período. Nenhuma lê lead nem contato: a carteira
- * não entra.
+ * responsável). Não exigem o módulo Relatórios, como a equipe no período.
+ *
+ * CARTEIRA (`lib/memberScopeDb.ts`): cada entrada carrega o escopo de quem lê (`loadMemberScope`) e toda tarefa
+ * que vira número ou linha passa por `canSeeTaskDoc` (`visibleTasks`). Quem tem "team" é admin, gerente ou IA e
+ * vê a conta inteira (`seesWholeOrg`); se um dia um leitor restrito chegar com "team", `getTeam` recusa e o
+ * período cai para as próprias. O leitor restrito só recebe tarefas em que é RESPONSÁVEL (principal ou não), que
+ * a porta libera sem ler lead (`isOwnTask`) e que a tela de Tarefas também mostra a ele (`collectOwnTasks`),
+ * mesmo quando o lead da tarefa saiu da carteira dele; tarefa de outro responsável nunca entra, esteja o lead na
+ * carteira ou não. Por isso os números batem com a lista de `?assignee=` da tela e nenhum lead é lido aqui.
  *
  * `now` vem do cliente, minuto cheio (query não lê o relógio). "Hoje" é o dia LOCAL DA CONTA em que `now` cai; a
  * tela de Tarefas usa o dia do navegador, então os dois só divergem para quem está em outro fuso. Não assine
@@ -33,6 +40,8 @@ import { internalQuery, query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isMembershipRevoked, requireAuth } from "./lib/auth";
 import { localDayHour, safeMetricsTimezone } from "./lib/metricsRead";
+import { type MemberScope } from "./lib/memberScope";
+import { canSeeTaskDoc, loadMemberScope } from "./lib/memberScopeDb";
 import { hasPermission, resolvePermissions } from "./lib/permissions";
 import { newReadBudget, sharedBytes, subBudget, takeWithinBudget, type ReadBudget } from "./lib/readBudget";
 import { reportsV2Enabled } from "./lib/reportsAccess";
@@ -160,6 +169,17 @@ async function enter(ctx: QueryCtx, args: { organizationId: OrgId; now?: number 
   return viewerOf(await requireAuth(ctx, args.organizationId));
 }
 
+/**
+ * A porta da Carteira sobre tarefas já lidas. Conta inteira: nada a fazer. Leitor restrito: fica só com as em que
+ * é responsável ANTES de perguntar à porta, então `canSeeTaskDoc` decide por `isOwnTask` e não lê lead nem contato.
+ */
+async function visibleTasks(ctx: QueryCtx, scope: MemberScope, docs: Doc<"tasks">[]): Promise<Doc<"tasks">[]> {
+  if (scope.all) return docs;
+  const own = docs.filter((doc) => readTaskAssignees(doc).includes(scope.memberId));
+  const verdicts = await Promise.all(own.map((doc) => canSeeTaskDoc(ctx, scope, doc)));
+  return own.filter((_, i) => verdicts[i]);
+}
+
 // ── Leitura ─────────────────────────────────────────────────────────────────
 
 const toTask = (doc: Doc<"tasks">): ReportTask => ({
@@ -258,13 +278,13 @@ async function loadOwnTasks(ctx: QueryCtx, organizationId: OrgId, memberId: Id<"
 
 type NowArgs = { organizationId: OrgId; now: number };
 
-async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, { organizationId, now }: NowArgs): Promise<Infer<typeof myTasksReturns>> {
+async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, scope: MemberScope, { organizationId, now }: NowArgs): Promise<Infer<typeof myTasksReturns>> {
   const w = await loadWindow(ctx, organizationId, now);
   // As próprias pelo índice (completas até o teto); as da conta trazem as em que a pessoa é segunda responsável.
   const budget = newReadBudget();
   const [own, org] = await Promise.all([loadOwnTasks(ctx, organizationId, me._id, budget), loadOpenTasks(ctx, organizationId, w, budget)]);
   const byId = new Map<Id<"tasks">, ReportTask>();
-  for (const doc of [...own.tasks, ...org.tasks]) {
+  for (const doc of await visibleTasks(ctx, scope, [...own.tasks, ...org.tasks])) {
     const task = toTask(doc);
     if (isMine(task, me._id) && isOpenTask(task)) byId.set(task.id, task);
   }
@@ -281,8 +301,9 @@ async function myTasksFor(ctx: QueryCtx, { me, access }: Viewer, { organizationI
   };
 }
 
-async function taskTeamFor(ctx: QueryCtx, { access }: Viewer, { organizationId, now }: NowArgs): Promise<Infer<typeof taskTeamReturns>> {
-  if (access !== "team") throw new ConvexError(TEAM_FORBIDDEN);
+async function taskTeamFor(ctx: QueryCtx, { access }: Viewer, scope: MemberScope, { organizationId, now }: NowArgs): Promise<Infer<typeof taskTeamReturns>> {
+  // A tabela por pessoa é da conta inteira: leitor com carteira restrita nunca a recebe.
+  if (access !== "team" || !scope.all) throw new ConvexError(TEAM_FORBIDDEN);
   const w = await loadWindow(ctx, organizationId, now);
   const budget = newReadBudget();
   const [people, open] = await Promise.all([loadMembers(ctx, organizationId, budget), loadOpenTasks(ctx, organizationId, w, budget)]);
@@ -302,7 +323,10 @@ async function taskTeamFor(ctx: QueryCtx, { access }: Viewer, { organizationId, 
 
 type PeriodArgs = { organizationId: OrgId; fromDay: string; toDay: string };
 
-async function taskPeriodFor(ctx: QueryCtx, { me, access }: Viewer, { organizationId, fromDay, toDay }: PeriodArgs): Promise<Infer<typeof taskPeriodReturns>> {
+async function taskPeriodFor(ctx: QueryCtx, viewer: Viewer, scope: MemberScope, { organizationId, fromDay, toDay }: PeriodArgs): Promise<Infer<typeof taskPeriodReturns>> {
+  const { me } = viewer;
+  // Com carteira restrita o período é sempre o das próprias tarefas, qualquer que seja o acesso aos relatórios.
+  const access = scope.all ? viewer.access : ("self" as const);
   const timeZone = await loadTimeZone(ctx, organizationId);
   const range = resolvePeriod(fromDay, toDay, timeZone);
   const budget = newReadBudget();
@@ -327,13 +351,14 @@ async function taskPeriodFor(ctx: QueryCtx, { me, access }: Viewer, { organizati
     ),
     access === "team" ? loadMembers(ctx, organizationId, budget) : null,
   ]);
-  const visible = (page: { rows: Doc<"tasks">[] }) => {
-    const tasks = page.rows.map(toTask);
+  const visible = async (page: { rows: Doc<"tasks">[] }) => {
+    const tasks = (await visibleTasks(ctx, scope, page.rows)).map(toTask);
     return access === "team" ? tasks : tasks.filter((task) => isMine(task, me._id));
   };
+  const [createdTasks, completedTasks] = await Promise.all([visible(created), visible(completed)]);
   const days = Array.from({ length: range.days }, (_, i) => addLocalDays(range.fromDay, i));
   const period = buildTaskPeriod(
-    { created: visible(created), completed: visible(completed), members: people && !people.truncated ? people.members : null },
+    { created: createdTasks, completed: completedTasks, members: people && !people.truncated ? people.members : null },
     days,
     timeZone,
   );
@@ -360,21 +385,30 @@ async function taskPeriodFor(ctx: QueryCtx, { me, access }: Viewer, { organizati
 export const getMine = query({
   args: { organizationId: v.id("organizations"), now: v.number() },
   returns: myTasksReturns,
-  handler: async (ctx, args) => myTasksFor(ctx, await enter(ctx, args), args),
+  handler: async (ctx, args) => {
+    const viewer = await enter(ctx, args);
+    return await myTasksFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
+  },
 });
 
 /** Cartão "Tarefas da equipe": abertas, atrasadas e de hoje por pessoa e agente de IA, e as sem responsável. Só "team". */
 export const getTeam = query({
   args: { organizationId: v.id("organizations"), now: v.number() },
   returns: taskTeamReturns,
-  handler: async (ctx, args) => taskTeamFor(ctx, await enter(ctx, args), args),
+  handler: async (ctx, args) => {
+    const viewer = await enter(ctx, args);
+    return await taskTeamFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
+  },
 });
 
 /** Cartão "Tarefas no período": criadas e concluídas por dia (dias LOCAIS da conta, até 92), prazo e tempo até concluir. */
 export const getPeriod = query({
   args: { organizationId: v.id("organizations"), fromDay: v.string(), toDay: v.string() },
   returns: taskPeriodReturns,
-  handler: async (ctx, args) => taskPeriodFor(ctx, await enter(ctx, args), args),
+  handler: async (ctx, args) => {
+    const viewer = await enter(ctx, args);
+    return await taskPeriodFor(ctx, viewer, await loadMemberScope(ctx, viewer.me), args);
+  },
 });
 
 // ── Leitura fora da tela (REST, MCP e Copiloto) ─────────────────────────────
@@ -407,10 +441,13 @@ export async function readTaskReport(ctx: QueryCtx, args: TaskReportRequest) {
   if (narrowed && me.type === "ai") throw new ConvexError(TEAM_FORBIDDEN);
   const granted = viewerOf(me);
   const viewer: Viewer = narrowed ? { me, access: "self" } : granted;
+  const scope = await loadMemberScope(ctx, me);
   if (args.view === "tasks_period") {
-    return await taskPeriodFor(ctx, viewer, { organizationId, fromDay: args.fromDay ?? "", toDay: args.toDay ?? "" });
+    return await taskPeriodFor(ctx, viewer, scope, { organizationId, fromDay: args.fromDay ?? "", toDay: args.toDay ?? "" });
   }
-  return viewer.access === "team" ? await taskTeamFor(ctx, viewer, { organizationId, now }) : await myTasksFor(ctx, viewer, { organizationId, now });
+  return viewer.access === "team" && scope.all
+    ? await taskTeamFor(ctx, viewer, scope, { organizationId, now })
+    : await myTasksFor(ctx, viewer, scope, { organizationId, now });
 }
 
 export const internalGetTaskReport = internalQuery({
