@@ -480,6 +480,29 @@ describe("ferramentas D18", () => {
   });
 });
 
+describe("cartão de proposta comprido (caso 48)", () => {
+  test("6.000 caracteres chegam em partes, sem corte, com os botões só na última", async () => {
+    await seed();
+    const lines = Array.from({ length: 100 }, (_, i) => `${i} <aviso> & regra ${"x".repeat(60)}`.slice(0, 59));
+    const text = lines.join("\n");
+    expect(text.length).toBeGreaterThan(5_900);
+    llmQueue.push(toolFrames("updateAttendantKnowledge", JSON.stringify({ text, mode: "append" })), textFrames("Confira no cartão."));
+    await say("acrescente os avisos");
+    const all = sends();
+    const cards = all.slice(all.findIndex((c) => String(c.body.text).startsWith("⚠️ Confirme antes de eu fazer:")));
+    expect(cards.length).toBeGreaterThanOrEqual(2);
+    for (const c of cards) expect(c.body.text.length).toBeLessThanOrEqual(4096);
+    const shown = cards.map((c) => c.body.text).join("\n").split("\n").filter((l) => l.startsWith("+ "));
+    expect(shown).toEqual(lines.map((l) => `+ ${l.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")}`));
+    expect(cards.slice(0, -1).flatMap(buttons)).toEqual([]);
+    expect(buttons(cards.at(-1)!)).toEqual([expect.stringMatching(/^pa:/), expect.stringMatching(/^pc:/)]);
+    // O modelo recebeu o resumo, não o texto de volta (ele só está nos argumentos da própria chamada).
+    const toolMessage = llmCalls[1].body.messages.find((m: any) => m.role === "tool");
+    expect(toolMessage.content).toContain("completo no cartão");
+    expect(toolMessage.content).not.toContain("regra xxx");
+  });
+});
+
 describe("confirmação pelo Telegram (pa:)", () => {
   async function proposeReply(s: Seed) {
     const r = await t.run(async (ctx) => {
