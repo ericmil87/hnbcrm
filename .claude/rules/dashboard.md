@@ -10,6 +10,8 @@ paths:
   - "convex/lib/teamPeriod*.ts"
   - "convex/lib/leadSplit.ts"
   - "convex/reports.ts"
+  - "convex/taskReports.ts"
+  - "convex/lib/taskReport.ts"
   - "convex/lib/metrics*.ts"
   - "convex/dashboardLayouts.ts"
   - "convex/lib/dashboardLayout.ts"
@@ -43,3 +45,4 @@ Leia `docs/architecture/dashboard.md` antes de mexer.
 - **Números de período**: balde, contagem e lista saem de `periodEntries` (`lib/teamPeriod.ts`); a tabela "Como ler" (`leads-pipeline.md`) só é aplicada em `classifyPeriod`. Porcentagem é da tela: devolva numerador e denominador. `getMyComparison` não ganha nome, posição, quantidade de pessoas nem leitura de lead. Leitura nova de lead entra no `LEADS_BUDGET` de `lib/teamPeriodDb.ts`, na mesma ordem para linha e lista. Lead importado ou arquivado: só por `countsInReports`/`isImportedClosure`/`countsForMetric`. No período anterior nada depois de `asOf` conta (menos o rollup: `wholeDays`).
 - Nunca mostre custo de IA nem limite de plano a partir destas métricas.
 - **Layouts (`dashboardLayouts`)**: o que entra no documento passa por `validateLayoutItems` (`lib/dashboardLayout.ts`), que recoloca o item que a pessoa não recebeu para desenhar; a tela que salva devolve TODOS os itens recebidos de `get`, inclusive `widgetId` que ela não sabe desenhar (o servidor novo o entrega, e omitir apaga). Manda também `expectedUpdatedAt` (`updatedAt` no `saveMine`, `orgUpdatedAt` no `saveOrgDefault`; 0 se não veio). O padrão da conta do Painel é por `role`.
+- **Tarefas (`taskReports.ts`)**: regra só em `lib/taskReport.ts` (a tarefa é de todos os responsáveis; `overdue`/`dueToday` iguais aos filtros rápidos da tela de Tarefas). Número só vira link se `tasksListPath` (`src/lib/taskReportView.ts`) tem o filtro igual. Leitura nova entra no orçamento do cabeçalho de `taskReports.ts`, com `take(teto + 1)` e `truncated`.
