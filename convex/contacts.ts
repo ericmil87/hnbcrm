@@ -20,7 +20,8 @@ import { deleteFileRow } from "./lib/storageUsage";
 import { deleteBlobIfUnreferenced } from "./lib/fileRefs";
 import { assertPhotoFileInScope, avatarFieldsOnNumberChange, deleteContactAvatarArtifacts, manualAvatarFields, takePhotoFile } from "./lib/contactAvatarOps";
 import { sanitizeEnrichFields } from "./lib/contactAvatar";
-import { query, mutation, internalQuery, internalMutation, type QueryCtx } from "./_generated/server";
+import { assertAgentMayChangeContactNumber, contactPersonHold } from "./lib/restAgentOwnership";
+import { query, mutation, internalQuery, internalMutation, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { requireAuth, requirePermission, isActiveMemberOf } from "./lib/auth";
 import { batchGet } from "./lib/batchGet";
 import { deleteMetaIdentitiesForContact } from "./lib/metaIdentity";
@@ -1001,6 +1002,12 @@ export const internalGetContact = internalQuery({
   },
 });
 
+/** Chave de agente completando o número de um contato que uma pessoa atende? Então não completa (a captura segue). */
+async function agentFillHeld(ctx: MutationCtx, memberId: Id<"teamMembers">, contact: Doc<"contacts">): Promise<boolean> {
+  const member = await ctx.db.get(memberId);
+  return !!member && (await contactPersonHold(ctx, member, contact)) !== null;
+}
+
 export const internalFindOrCreateContact = internalMutation({
   args: {
     organizationId: v.id("organizations"),
@@ -1019,9 +1026,11 @@ export const internalFindOrCreateContact = internalMutation({
     // Contatos fora do CRM (REST `/conversations/receive` de WhatsApp): telefone marcado em algum número
     // da org lança `REST_RECEIVE_DISCARDED` antes de qualquer escrita (lib/ignoredChatsGate.ts).
     privateContactsGate: v.optional(v.boolean()),
+    // REST com chave de AGENTE: o membro dela. Não completa o número de um contato que uma pessoa atende.
+    agentMemberId: v.optional(v.id("teamMembers")),
   },
   returns: v.id("contacts"),
-  handler: async (ctx, { actorMemberId, privateContactsGate, ...args }) => {
+  handler: async (ctx, { actorMemberId, privateContactsGate, agentMemberId, ...args }) => {
     if (privateContactsGate) await assertRestReceiveNotIgnored(ctx, { organizationId: args.organizationId, phone: args.phone });
     let contact: Doc<"contacts"> | null = null;
     const scope = await restActorScope(ctx, args.organizationId, actorMemberId);
@@ -1043,6 +1052,7 @@ export const internalFindOrCreateContact = internalMutation({
         )
         .first();
     }
+    const foundByEmail = contact?._id;
 
     // Telefone normalizado: acha por AMBAS as grafias BR (12/13 dígitos) em
     // `phone` e `whatsappNumber` — o mesmo helper do ingest. Busca exata duplicava
@@ -1094,7 +1104,15 @@ export const internalFindOrCreateContact = internalMutation({
       // dispatch e o ingest usam).
       // Achado pelo e-mail e sem telefone: grava também `phone` (o ingest do
       // WhatsApp procura o contato por `phone`).
-      if (normalized?.ok && (!contact.whatsappNumber || !contact.phone)) {
+      // Achado pelo e-mail: nunca um número que já é de OUTRO contato (a entrada daquele cliente passaria a casar
+      // com dois). Chave de agente também não completa o número de quem uma pessoa atende.
+      let mayFill = !!normalized?.ok && (!contact.whatsappNumber || !contact.phone);
+      if (mayFill && normalized?.ok && contact._id === foundByEmail) {
+        const owners = await findContactsByPhoneCandidates(ctx, args.organizationId, normalized.phone);
+        mayFill = owners.every((o) => o._id === contact!._id);
+      }
+      if (mayFill && agentMemberId) mayFill = !(await agentFillHeld(ctx, agentMemberId, contact));
+      if (mayFill && normalized?.ok) {
         await ctx.db.patch(contact._id, {
           ...(contact.whatsappNumber ? {} : { whatsappNumber: normalized.phone }),
           ...(contact.phone ? {} : { phone: normalized.phone }),
@@ -1251,6 +1269,8 @@ export const internalFindOrCreateLeadContact = internalMutation({
     company: v.optional(v.string()),
     // `contacts: edit` nas permissões EFETIVAS da chave: sem ela reaproveita o contato achado SEM alterar e, se
     // precisaria criar, recusa (`CONTACT_EDIT_REQUIRED_CODE`, a rota responde 403). Ausente = pode (uso interno).
+    /** Chave de agente: não completa o número de um contato que uma pessoa atende. */
+    agentKey: v.optional(v.boolean()),
     canEditContacts: v.optional(v.boolean()),
   },
   returns: v.object({ contactId: v.id("contacts"), created: v.boolean() }),
@@ -1280,7 +1300,12 @@ export const internalFindOrCreateLeadContact = internalMutation({
     if (found) {
       // Completa o telefone de quem não tem, mas NUNCA com um número que já é de outro contato (de qualquer carteira).
       // Só com `contacts: edit`; completar é edição: auditoria, `contact.updated` e `searchText`.
-      if (canEdit && phone && (!found.phone || (normalizedPhone && !found.whatsappNumber))) {
+      if (
+        canEdit &&
+        phone &&
+        (!found.phone || (normalizedPhone && !found.whatsappNumber)) &&
+        !(args.agentKey && (await agentFillHeld(ctx, actorMemberId, found)))
+      ) {
         const owners = normalizedPhone
           ? await findContactsByPhoneCandidates(ctx, args.organizationId, normalizedPhone)
           : await ctx.db
@@ -1505,6 +1530,8 @@ export const internalUpdateContact = internalMutation({
     telegramUsername: v.optional(v.string()),
     tags: v.optional(v.array(v.string())),
     teamMemberId: v.id("teamMembers"),
+    // REST: `actsAs` da chave (agente não muda o número de um cliente atendido).
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
     // Tradução automática (F1): idioma preferido (código do catálogo); "" limpa.
     preferredLanguage: v.optional(v.string()),
     // PR1: tipo de contato (REST/MCP). `null` limpa. Só ator humano; passa pela
@@ -1536,8 +1563,15 @@ export const internalUpdateContact = internalMutation({
       if (!(await contactWhollyInScope(ctx, scope, contact))) throw new ConvexError(CONTACT_SHARED_ERROR);
     }
 
+    await assertAgentMayChangeContactNumber(ctx, {
+      contact,
+      next: { phone: args.phone, whatsappNumber: args.whatsappNumber },
+      member: teamMember,
+      apiKeyActsAs: args.apiKeyActsAs,
+    });
+
     const now = Date.now();
-    const { preferredLanguage, relation, ...rest } = args;
+    const { preferredLanguage, relation, apiKeyActsAs: _actsAs, ...rest } = args;
     const { changes, before } = diffChanges(rest, contact);
     applyPreferredLanguageChange(changes, before, contact, preferredLanguage);
     if (relation !== undefined && relation !== (contact.relation ?? null)) {
@@ -1597,6 +1631,7 @@ export const enrichContact = internalMutation({
     source: v.string(),
     confidence: v.optional(v.number()),
     teamMemberId: v.id("teamMembers"),
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1618,6 +1653,12 @@ export const enrichContact = internalMutation({
     const after: Record<string, any> = {};
     // `fields` é livre (REST/MCP): sistema, derivados e a foto não passam por aqui.
     const { fields: safeFields } = sanitizeEnrichFields(args.fields);
+    await assertAgentMayChangeContactNumber(ctx, {
+      contact,
+      next: safeFields,
+      member: teamMember,
+      apiKeyActsAs: args.apiKeyActsAs,
+    });
 
     // Build enrichmentMeta entries for each field
     const existingMeta = contact.enrichmentMeta || {};

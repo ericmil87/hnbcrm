@@ -232,7 +232,7 @@ export async function ensureLeadForContact(
     forceNewAssignedTo?: Id<"teamMembers">;
   }
 ): Promise<Id<"leads">> {
-  // Most recent lead for this contact in this org
+  // Leads do contato nesta org, do mais recente ao mais antigo (a escolha é de `lib/leadChannel.ts`)
   const leads = await ctx.db
     .query("leads")
     .withIndex("by_contact", (q) => q.eq("contactId", args.contactId))

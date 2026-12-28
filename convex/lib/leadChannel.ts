@@ -17,12 +17,18 @@
  * carteira (número com responsável, ou lead do contato já carimbado com outro número), e uma org
  * com o módulo desligado nunca tem lead carimbado.
  *
+ * Lead atendido vence o mais recente: num contato com 2 ou mais leads, se um deles está com uma pessoa (assumido ou
+ * com repasse esperando pessoa, `lib/personHold.ts`), é ele que recebe a entrada, a "Nova conversa" e a campanha,
+ * mesmo havendo um lead mais novo. Vale para todos os atores. Com a carteira ligada, só lead DO número. Contato com um
+ * lead: nenhuma leitura a mais.
+ *
  * Única porta que escreve `leads.channelConfigId` (guard `leadChannelPort.test.ts`).
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx, QueryCtx } from "../_generated/server";
 import { modulesOf } from "./orgModules";
 import type { MemberScope } from "./memberScope";
+import { mayBeHeld, personHoldOnLead, PERSON_HOLD_CONVERSATIONS_CAP } from "./personHold";
 
 /** O que a porta precisa do número (cabe no snapshot do ingest, sem reler `channelConfigs`). */
 export type PortfolioChannel = {
@@ -44,10 +50,42 @@ export function hasPortfolioSignal(
 }
 
 export type LeadForChannel =
-  /** Módulo desligado (ou sem número): vale a regra de sempre, o lead mais recente do contato. */
+  /** Módulo desligado (ou sem número): o lead atendido por uma pessoa; sem ele, o mais recente do contato. */
   | { isolate: false; leadId: Id<"leads"> | null }
   /** Módulo ligado: o lead DESTE número, ou `null` = criar um novo, carimbado. */
   | { isolate: true; leadId: Id<"leads"> | null };
+
+/**
+ * O lead do contato que está com uma pessoa (o mais novo deles), ou null. `onlyChannel` = carteira ligada: só lead
+ * carimbado com o número, ou sem carimbo com conversa dele (a pausada, quando assumido). Menos de 2 leads: sem leitura.
+ */
+async function stickyHeldLead(
+  ctx: { db: QueryCtx["db"] },
+  contactLeads: Doc<"leads">[],
+  onlyChannel?: PortfolioChannel,
+): Promise<Doc<"leads"> | null> {
+  if (contactLeads.length < 2) return null;
+  for (const lead of contactLeads.slice(0, PICK_LEADS_CAP)) {
+    if (!mayBeHeld(lead)) continue;
+    if (!onlyChannel || lead.channelConfigId === onlyChannel._id) {
+      if (await personHoldOnLead(ctx, lead)) return lead;
+      continue;
+    }
+    if (lead.channelConfigId !== undefined) continue;
+    const hold = await personHoldOnLead(ctx, lead, {
+      conversationFilter: (c) => c.channelConfigId === onlyChannel._id,
+    });
+    if (!hold) continue;
+    if (hold.kind === "held") return lead;
+    // Repasse pendente não tem pausa para filtrar: o lead precisa ter conversa neste número.
+    const conversations = await ctx.db
+      .query("conversations")
+      .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
+      .take(PERSON_HOLD_CONVERSATIONS_CAP);
+    if (conversations.some((c) => c.channelConfigId === onlyChannel._id)) return lead;
+  }
+  return null;
+}
 
 /**
  * Escolhe o lead do contato para uma mensagem/conversa NESTE número.
@@ -65,12 +103,15 @@ export async function resolveLeadForChannel(
   },
 ): Promise<LeadForChannel> {
   const { contactLeads, channel } = args;
-  const mostRecent = contactLeads[0]?._id ?? null;
-  if (!channel || !hasPortfolioSignal(channel, contactLeads)) return { isolate: false, leadId: mostRecent };
+  const shared = async (): Promise<LeadForChannel> => ({
+    isolate: false,
+    leadId: (await stickyHeldLead(ctx, contactLeads))?._id ?? contactLeads[0]?._id ?? null,
+  });
+  if (!channel || !hasPortfolioSignal(channel, contactLeads)) return await shared();
   const org = args.org !== undefined ? args.org : await ctx.db.get(args.organizationId);
-  if (!modulesOf(org).memberScope) return { isolate: false, leadId: mostRecent };
+  if (!modulesOf(org).memberScope) return await shared();
 
-  const picked = await pickLeadForChannel(ctx, contactLeads, channel);
+  const picked = (await stickyHeldLead(ctx, contactLeads, channel)) ?? (await pickLeadForChannel(ctx, contactLeads, channel));
   if (picked && picked.channelConfigId === undefined) {
     await ctx.db.patch(picked._id, { channelConfigId: channel._id });
   }
@@ -121,8 +162,8 @@ async function pickLeadForChannel(
 
 /**
  * Prévia SEM escrita (queries): o lead que `resolveLeadForChannel` vai usar. `channel` ausente
- * (cliente antigo sem o número na prévia) ou módulo desligado = o mais recente. `null` = a
- * mutation cria um lead novo.
+ * (cliente antigo sem o número na prévia) ou módulo desligado = o atendido por uma pessoa, senão o mais recente.
+ * `null` = a mutation cria um lead novo.
  */
 export async function peekLeadForChannel(
   ctx: { db: QueryCtx["db"] },
@@ -130,9 +171,10 @@ export async function peekLeadForChannel(
   channel: PortfolioChannel | null | undefined,
   moduleOn: boolean,
 ): Promise<Doc<"leads"> | null> {
-  const mostRecent = contactLeads[0] ?? null;
-  if (!channel || !moduleOn || !hasPortfolioSignal(channel, contactLeads)) return mostRecent;
-  return await pickLeadForChannel(ctx, contactLeads, channel);
+  if (!channel || !moduleOn || !hasPortfolioSignal(channel, contactLeads)) {
+    return (await stickyHeldLead(ctx, contactLeads)) ?? contactLeads[0] ?? null;
+  }
+  return (await stickyHeldLead(ctx, contactLeads, channel)) ?? (await pickLeadForChannel(ctx, contactLeads, channel));
 }
 
 /** Campo do insert de um lead novo escolhido por `resolveLeadForChannel` (`isolate: true`). */

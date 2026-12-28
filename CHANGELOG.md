@@ -4,6 +4,19 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ## [Unreleased]
 
+### Agente de fora não passa por cima de quem está atendendo (agora por cliente)
+
+**Muda para todos (pessoas, agentes, entrada do cliente e campanhas):** quando um contato tem dois ou mais leads e um deles está com uma pessoa (ela assumiu a conversa, ou há um repasse esperando uma pessoa), esse lead passa a valer no lugar do mais recente. A próxima mensagem do cliente, a "Nova conversa" e a campanha caem nele. Inclui o cliente em atendimento que preenche o formulário do site: o lead do formulário é criado como antes, mas a mensagem seguinte no WhatsApp cai na conversa de quem o atende. Contato com um lead só não muda.
+
+**Muda só para agente conectado por chave de API** (membro de IA, ou chave que age como agente). A equipe no app, a chave que age como pessoa e o Atendente IA nativo seguem como antes:
+
+- Criar outro lead ou um contato com o mesmo número não libera mais a escrita: enviar, mandar template ou abrir conversa com mensagem é recusado (409 `human_owns_conversation`, com `heldVia: "contact"`).
+- Não muda o telefone nem o WhatsApp de um cliente atendido, nem coloca o número dele em outro contato (409 `human_owns_conversation`).
+- Não exclui o lead que está com uma pessoa, nem o que tem repasse esperando uma (409 `human_owns_conversation`).
+- Criar lead e `/inbound/lead` continuam respondendo 201, e nota interna continua passando.
+
+**Correção para qualquer chave:** `/inbound/lead` com o e-mail de um contato e o telefone de outro não grava mais o telefone no primeiro.
+
 ### Atendente IA: duração da sessão e quem confirma o pedido
 
 - **Dizer quanto dura a sessão não trava mais a resposta.** Frases como "a sessão dura de 45 min a 1 h" eram lidas como horário inventado (1h da madrugada) e trocadas por um texto genérico. Agora duração é duração; horário que não foi oferecido continua barrado.

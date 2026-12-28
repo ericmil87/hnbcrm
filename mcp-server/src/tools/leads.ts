@@ -6,7 +6,7 @@ import { createWriteOptions, errorResult, pageLimit, successResult } from "../ut
 export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
   server.tool(
     "crm_create_lead",
-    "Create a lead for INTERNAL work (an agent or integration registering an opportunity). Never sends anything to the customer: no welcome message, no conversation, no outbound. SEARCH BEFORE YOU CREATE: find the person with crm_find_contact and pass contactId; otherwise pass `contact` and the server reuses an existing contact with the same phone (any format, normalized like WhatsApp) or e-mail before creating one (contactCreated tells which). Creating or completing a contact needs contacts:edit; without it an existing contact is reused unchanged and a new one is refused (403 contact_edit_required). `note` becomes an internal note on the lead timeline, never a message. Without boardId the lead goes to the pipeline chosen by the organization's tag routing or the default pipeline (first stage) and is NOT auto-assigned to the AI attendant; pass assignedTo to assign. Each call carries an Idempotency-Key (generated, or yours): a retry with the same key returns the first lead (replayed=true) instead of creating another. Returns { leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }. To start talking to the person use crm_start_conversation.",
+    "Create a lead for INTERNAL work (an agent or integration registering an opportunity). Never sends anything to the customer: no welcome message, no conversation, no outbound. SEARCH BEFORE YOU CREATE: find the person with crm_find_contact and pass contactId; otherwise pass `contact` and the server reuses an existing contact with the same phone (any format, normalized like WhatsApp) or e-mail before creating one (contactCreated tells which). Creating or completing a contact needs contacts:edit; without it an existing contact is reused unchanged and a new one is refused (403 contact_edit_required). `note` becomes an internal note on the lead timeline, never a message. Without boardId the lead goes to the pipeline chosen by the organization's tag routing or the default pipeline (first stage) and is NOT auto-assigned to the AI attendant; pass assignedTo to assign. Each call carries an Idempotency-Key (generated, or yours): a retry with the same key returns the first lead (replayed=true) instead of creating another. Returns { leadId, contactId?, contactCreated?, boardId, stageId?, noteActivityId? }. To start talking to the person use crm_start_conversation. A new lead does not free you to write to a customer a person is serving (409 human_owns_conversation).",
     {
       title: z.string().min(1).describe("Lead title or deal name"),
       contactId: z.string().optional().describe("Existing contact (from crm_find_contact). Do not combine with contact"),
@@ -175,7 +175,7 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
 
   server.tool(
     "crm_delete_lead",
-    "Permanently delete a lead from the CRM. This action cannot be undone.",
+    "Permanently delete a lead from the CRM. This action cannot be undone. With an agent key, the lead of a person (or with a handoff waiting for a person) cannot be deleted (409 human_owns_conversation).",
     {
       leadId: z.string().describe("ID of the lead to delete"),
     },

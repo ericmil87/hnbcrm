@@ -36,7 +36,7 @@ import {
 } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
-import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
+import { assertAgentMayDeleteLead, assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
 import { notifyLeadAssigned } from "./lib/notify";
 import { resolveLeadReassignedNotifications } from "./lib/notificationResolve";
@@ -1767,6 +1767,8 @@ export const internalDeleteLead = internalMutation({
     deleteContact: v.optional(v.boolean()),
     /** REST: a chave usada vai para a auditoria da exclusão (P2-3). */
     apiKeyId: v.optional(v.id("apiKeys")),
+    /** REST: `actsAs` da chave (agente não exclui o lead de uma pessoa). */
+    apiKeyActsAs: v.optional(v.union(v.literal("agent"), v.literal("person"))),
   },
   returns: v.null(),
   handler: async (ctx, args) => {
@@ -1782,6 +1784,7 @@ export const internalDeleteLead = internalMutation({
     // Carteira por responsável: lead fora dela responde como inexistente.
     const scope = await loadMemberScope(ctx, teamMember);
     if (!(await canSeeLeadDoc(ctx, scope, lead))) throw new Error("Lead not found");
+    await assertAgentMayDeleteLead(ctx, teamMember, lead, isRestAgent(teamMember, args.apiKeyActsAs));
 
     const { deletedContactId } = await hardDeleteLead(ctx, {
       lead,

@@ -754,6 +754,7 @@ http.route({
         lastName: body.contact?.lastName,
         company: body.contact?.company,
         normalizePhone: true,
+        ...(apiKeyRecord.agentActor ? { agentMemberId: apiKeyRecord.teamMemberId } : {}),
       });
 
       const leadId = await ctx.runMutation(internal.leads.internalCreateLead, {
@@ -977,6 +978,7 @@ http.route({
           company: str("company"),
           // Criar ou completar contato é edição de contatos (permissões EFETIVAS da chave).
           canEditContacts: hasPermission(apiKeyRecord.permissions, "contacts", "edit"),
+          ...(apiKeyRecord.agentActor ? { agentKey: true } : {}),
         });
         contactId = resolved.contactId;
         contactCreated = resolved.created;
@@ -1194,10 +1196,13 @@ http.route({
         leadId: body.leadId as Id<"leads">,
         teamMemberId: apiKeyRecord.teamMemberId,
         apiKeyId: apiKeyRecord._id,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1519,10 +1524,13 @@ http.route({
         ...(typeof body.preferredLanguage === "string" ? { preferredLanguage: body.preferredLanguage } : {}),
         ...(body.relation !== undefined ? { relation: body.relation as ContactRelation | null } : {}),
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
@@ -1548,10 +1556,13 @@ http.route({
         source: body.source,
         confidence: body.confidence,
         teamMemberId: apiKeyRecord.teamMemberId,
+        ...(apiKeyRecord.actsAs ? { apiKeyActsAs: apiKeyRecord.actsAs } : {}),
       });
 
       return jsonResponse({ success: true });
     } catch (error) {
+      const guard = sendGuardResponse(error);
+      if (guard) return guard;
       return errorResponse(error instanceof Error ? error.message : "Internal server error");
     }
   }),
