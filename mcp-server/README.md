@@ -70,7 +70,7 @@ mcp-publisher publish           # run from mcp-server/
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
-## Unreleased (127 tools)
+## Release 0.11.0 (127 tools)
 
 Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
