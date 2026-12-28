@@ -51,6 +51,17 @@ import {
   resumeCampaignHandler,
 } from "./campaigns";
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
+import { readTeamReport, TEAM_DISABLED, TEAM_FORBIDDEN, TEAM_MEMBER_NOT_FOUND } from "./team";
+import { reportsV2Enabled } from "./lib/reportsAccess";
+import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
+import {
+  compactTeamReport,
+  describeMember,
+  matchMembersByName,
+  TEAM_REPORT_SCOPE_NOTE,
+  TEAM_REPORT_TOOL,
+  teamReportOffered,
+} from "./lib/teamCopilotTool";
 import { configProvider } from "./channelConfigs";
 // Grupos de WhatsApp (F4): executores num arquivo próprio — ver o cabeçalho de
 // `lib/groupCopilotTools.ts` para o porquê.
@@ -241,6 +252,7 @@ export const internalResolveSession = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
     };
   },
 });
@@ -282,6 +294,7 @@ export const internalResolveSessionForMember = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
     };
   },
 });
@@ -473,7 +486,8 @@ export const internalRunCopilotReadTool = internalQuery({
     const projected = projectToolResult(spec, raw);
     // Carteira por responsável: o modelo não vê o filtro, então um "2 leads" soaria como a org inteira.
     // Só para o restrito (quem vê tudo recebe o resultado byte a byte igual).
-    return memberScope.all ? projected : { ...projected, escopo: COPILOT_SCOPE_NOTE };
+    if (memberScope.all) return projected;
+    return { ...projected, escopo: args.name === TEAM_REPORT_TOOL ? TEAM_REPORT_SCOPE_NOTE : COPILOT_SCOPE_NOTE };
   },
 });
 
@@ -545,6 +559,8 @@ async function runReadTool(
       return await searchContactsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "getDashboardStats":
       return await getDashboardStatsTool(ctx, organizationId, ms);
+    case TEAM_REPORT_TOOL:
+      return await getTeamReportTool(ctx, organizationId, toolArgs, scope.member, scope.now);
     case "listTeamMembers":
       return await listTeamMembersTool(ctx, organizationId);
     case "listBoardsAndStages":
@@ -584,6 +600,65 @@ async function runReadTool(
         });
       }
       return { error: `Tool não implementada: ${name}` };
+  }
+}
+
+/** Números da equipe: `readTeamReport` com o acesso de quem conversa. O modelo passa o NOME da pessoa. */
+async function getTeamReportTool(
+  ctx: ReadCtx,
+  organizationId: Id<"organizations">,
+  toolArgs: Record<string, unknown>,
+  member: Doc<"teamMembers">,
+  now: number
+): Promise<Record<string, unknown>> {
+  if (!teamReportOffered(organizationId, member)) {
+    return { error: reportsV2Enabled(organizationId) ? TEAM_FORBIDDEN : TEAM_DISABLED };
+  }
+  const text = (key: string) => (typeof toolArgs[key] === "string" ? (toolArgs[key] as string).trim() : "") || undefined;
+  const fromDay = text("from");
+  const toDay = text("to");
+  const dated = fromDay !== undefined || toDay !== undefined;
+  if (dated && toolArgs.view === "now") {
+    return { error: "view=now é a foto de agora e não aceita from nem to: use view=period, ou tire as datas." };
+  }
+  const wanted = text("memberName");
+  const access = teamReportAccess(member);
+  let memberId: string | undefined = access === "self" ? member._id : undefined;
+  if (wanted) {
+    if (access === "self") {
+      // Só o próprio nome, sem consultar colegas: a recusa é a mesma exista ou não a pessoa.
+      if (matchMembersByName([member], wanted, { prefixes: false }).length === 0) return { error: MEMBER_REPORT_FORBIDDEN };
+    } else {
+      const members = await ctx.db
+        .query("teamMembers")
+        .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+        .take(200);
+      const people = members.filter(
+        (m) => m.type === "human" && (toolArgs.includeRemoved === true || !isMembershipRevoked(m))
+      );
+      const found = matchMembersByName(people, wanted, { prefixes: true });
+      if (found.length === 0) return { error: TEAM_MEMBER_NOT_FOUND };
+      if (found.length > 1) return { error: `Mais de uma pessoa, pergunte qual: ${found.map(describeMember).join("; ")}` };
+      memberId = found[0]._id;
+    }
+  }
+  const minute = Math.floor(now / 60_000) * 60_000;
+  try {
+    const report = await readTeamReport(ctx, {
+      organizationId,
+      actorMemberId: member._id,
+      keyReportsFull: true,
+      keyReadsLeads: true,
+      view: toolArgs.view === "period" || dated ? "period" : "now",
+      now: minute,
+      fromDay,
+      toDay,
+      memberId,
+    });
+    return { report: compactTeamReport(report, minute) };
+  } catch (error) {
+    if (error instanceof ConvexError) return { error: String(error.data) };
+    throw error;
   }
 }
 

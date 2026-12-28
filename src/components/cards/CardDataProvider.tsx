@@ -34,7 +34,8 @@ interface CardDataContextValue extends CardData {
   /** Muda quando há leitura a refazer. */
   epoch: number;
   read: (key: string, load: (client: CardQueryClient) => Promise<unknown>) => Promise<unknown>;
-  invalidate: (key: string) => void;
+  /** `quiet`: releitura de fundo, sem girar o botão Atualizar. */
+  invalidate: (key: string, quiet?: boolean) => void;
 }
 
 const CardDataContext = createContext<CardDataContextValue | null>(null);
@@ -43,19 +44,22 @@ export interface CardDataProviderProps {
   children: ReactNode;
   /** Padrão: o cliente do `ConvexProvider`. */
   client?: CardQueryClient;
+  /** Instante da foto de onde a pessoa veio (minuto cheio): a primeira leitura usa este `now`. */
+  initialNow?: number | null;
 }
 
-export function CardDataProvider({ children, client }: CardDataProviderProps) {
+export function CardDataProvider({ children, client, initialNow }: CardDataProviderProps) {
   const convex = useConvex() as CardQueryClient | undefined;
   const reader = client ?? convex;
   const cache = useRef(new Map<string, Promise<unknown>>());
-  const [now, setNow] = useState(roundedNow);
+  const [now, setNow] = useState(() => initialNow ?? roundedNow());
   const [epoch, setEpoch] = useState(0);
   const [pending, setPending] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
   const readSince = useRef<number | null>(null);
   if (readSince.current === null) readSince.current = Date.now();
   const awaitingStamp = useRef(true);
+  const quietKeys = useRef(new Set<string>());
   // Só `refresh` abre outra geração; a resposta de uma anterior não carimba "Atualizado".
   const generation = useRef(0);
 
@@ -64,7 +68,8 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
       const cached = cache.current.get(key);
       if (cached) return cached;
       if (!reader) return Promise.reject(new Error("CardDataProvider without a Convex client"));
-      setPending((n) => n + 1);
+      const quiet = quietKeys.current.delete(key);
+      if (!quiet) setPending((n) => n + 1);
       const startedIn = generation.current;
       const request = load(reader)
         .then((data) => {
@@ -74,15 +79,18 @@ export function CardDataProvider({ children, client }: CardDataProviderProps) {
           }
           return data;
         })
-        .finally(() => setPending((n) => n - 1));
+        .finally(() => {
+          if (!quiet) setPending((n) => n - 1);
+        });
       cache.current.set(key, request);
       return request;
     },
     [reader]
   );
 
-  const invalidate = useCallback((key: string) => {
+  const invalidate = useCallback((key: string, quiet = false) => {
     cache.current.delete(key);
+    if (quiet) quietKeys.current.add(key);
     setEpoch((e) => e + 1);
   }, []);
 
@@ -126,22 +134,29 @@ export function useCardData(): CardData {
 export interface CardQueryResult<T> {
   /** Mantém o dado anterior enquanto só se atualiza; some quando os argumentos mudam. */
   data: T | undefined;
+  /** O `now` com que `data` foi lido: durante o Atualizar, o da página já é outro. */
+  readNow: number | undefined;
   status: "loading" | "ready" | "error";
   error: Error | null;
   /** Refaz esta leitura para todos os cartões que a usam. */
   retry: () => void;
 }
 
-/** Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir. */
+/**
+ * Leitura compartilhada de um cartão. Passe o `now` de `useCardData()` quando a consulta pedir.
+ * `everyMs` relê de tempos em tempos com a aba do navegador visível: só para leitura pequena (o dia
+ * de hoje), num cartão só; a foto da equipe nunca é lida por intervalo.
+ */
 export function useCardQuery<Query extends FunctionReference<"query">>(
   query: Query,
-  args: FunctionArgs<Query> | "skip"
+  args: FunctionArgs<Query> | "skip",
+  { everyMs }: { everyMs?: number } = {}
 ): CardQueryResult<FunctionReturnType<Query>> {
   const { read, invalidate, epoch } = useCardDataContext();
   const key = args === "skip" ? null : queryKey(query, args);
-  // Sem o `now`: a mesma leitura em outro instante.
-  const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined });
-  const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; error: Error | null }>({
+  // Sem o `now` nem o `asOf` (que anda com ele): a mesma leitura em outro instante.
+  const identity = args === "skip" ? null : queryKey(query, { ...args, now: undefined, asOf: undefined });
+  const [state, setState] = useState<{ identity: string | null; data?: FunctionReturnType<Query>; readNow?: number; error: Error | null }>({
     identity: null,
     error: null,
   });
@@ -155,7 +170,7 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
     let active = true;
     read(key, (client) => client.query(ref, current)).then(
       (data) => {
-        if (active) setState({ identity, data: data as FunctionReturnType<Query>, error: null });
+        if (active) setState({ identity, data: data as FunctionReturnType<Query>, readNow: (current as { now?: number }).now, error: null });
       },
       (error: unknown) => {
         if (active) setState({ identity, error: error instanceof Error ? error : new Error(String(error)) });
@@ -166,6 +181,22 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
     };
   }, [key, identity, epoch, read]);
 
+  useEffect(() => {
+    if (!everyMs || key === null) return;
+    let last = Date.now();
+    const reread = () => {
+      if (document.visibilityState !== "visible" || Date.now() - last < everyMs - 1000) return;
+      last = Date.now();
+      invalidate(key, true);
+    };
+    const timer = setInterval(reread, everyMs);
+    document.addEventListener("visibilitychange", reread);
+    return () => {
+      clearInterval(timer);
+      document.removeEventListener("visibilitychange", reread);
+    };
+  }, [everyMs, key, invalidate]);
+
   const retry = useCallback(() => {
     if (key === null) return;
     setState({ identity: null, error: null });
@@ -175,5 +206,5 @@ export function useCardQuery<Query extends FunctionReference<"query">>(
   const current = identity !== null && state.identity === identity;
   const error = current ? state.error : null;
   const data = current ? state.data : undefined;
-  return { data, error, retry, status: error ? "error" : data === undefined ? "loading" : "ready" };
+  return { data, readNow: current ? state.readNow : undefined, error, retry, status: error ? "error" : data === undefined ? "loading" : "ready" };
 }

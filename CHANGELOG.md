@@ -11,6 +11,7 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### API
 
+- **Números da equipe pela API, pelo MCP e pelo Copiloto.** Os mesmos números das telas de Equipe, agora ou num período, em `GET /api/v1/reports/team`, no Copiloto e na ferramenta `crm_get_team_report` do MCP (chega na próxima versão do pacote), com a mesma regra de acesso e com permissão de relatórios: a gestão vê a equipe e cada pessoa vê os próprios. Vale nas contas com os relatórios da equipe ligados.
 - **A API mostra quando o lead veio de importação.** O lead passa a trazer `importedAt` (data e hora da importação, em milissegundos) quando foi criado por importação de planilha ou de contatos do celular; nos demais, o campo não aparece.
 
 ## [0.101.0] - 2026-12-27

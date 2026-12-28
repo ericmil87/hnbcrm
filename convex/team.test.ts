@@ -324,11 +324,12 @@ describe("contas", () => {
   test("sem primeira mensagem: medido só com o registro de atribuição ligado para a conta", async () => {
     const t = convexTest(schema, modules);
     const o = await seedFull(t);
-    const measured = async () => [(await team(t, o.ana, o)).noFirstReplyMeasured, (await ficha(t, o.davi, o, o.davi)).noFirstReplyMeasured];
+    const measured = async () =>
+      (await Promise.all([team(t, o.ana, o), ficha(t, o.davi, o, o.davi), list(t, o.davi, o, o.davi.memberId, "no_first_reply")])).map((x) => x.noFirstReplyMeasured);
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
-    expect(await measured()).toEqual([false, false]);
+    expect(await measured()).toEqual([false, false, false]);
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", `orgs:${o.organizationId}`);
-    expect(await measured()).toEqual([true, true]);
+    expect(await measured()).toEqual([true, true, true]);
   });
 
   test("número de 5 admins é compartilhado; admin com lead aparece", async () => {
@@ -521,6 +522,26 @@ describe("tetos", () => {
     // Um a mais no número passa do teto dele: a ficha avisa.
     await addLead(t, org, { channelConfigId, assignedTo: davi.memberId });
     expect((await ficha(t, chefe, org, davi)).truncated).toEqual({ ...NOT_CUT, leads: true });
+  });
+
+  test("lead de hóspede ou fornecedor não é aberto, mas a conversa dele esperando conta", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const chefe = await addMember(t, org, "Chefe", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    await addLead(t, org, { assignedTo: davi.memberId, contactKind: "lead" });
+    await addLead(t, org, { assignedTo: davi.memberId, contactKind: "supplier" });
+    const guest = await addLead(t, org, { assignedTo: davi.memberId, contactKind: "guest" });
+    await t.run((ctx) =>
+      ctx.db.insert("conversations", {
+        organizationId: org.organizationId, leadId: guest, channel: "whatsapp", status: "active", messageCount: 1, contactKind: "guest",
+        awaitingReplySince: NOW - 60_000, createdAt: NOW, updatedAt: NOW,
+      }),
+    );
+    const row = rowOf(await team(t, chefe, org), davi.memberId);
+    expect(row).toMatchObject({ open: 1, waiting: { count: 1 } });
+    expect((await ficha(t, chefe, org, davi)).member).toEqual(row);
+    expect((await list(t, chefe, org, davi.memberId, "open")).total).toBe(1);
   });
 
   test("ficha com mais de 1.000 contatos confere o tipo pelo índice, como a equipe", { timeout: 120_000 }, async () => {

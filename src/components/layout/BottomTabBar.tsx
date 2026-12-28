@@ -1,15 +1,16 @@
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { useMemo, useState } from "react";
-import { Link, useLocation, useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Building2, CircleHelp, LogOut, MoreHorizontal, Palette, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useNavBadges } from "@/hooks/useNavBadges";
-import { useOrgModules } from "@/hooks/useOrgModules";
+import { useNavModules } from "@/hooks/useNavModules";
 import { useShowAdminEntry } from "@/hooks/useIsPlatformAdmin";
 import { Id } from "../../../convex/_generated/dataModel";
-import { TAB_ROUTES, activeTabForPath, type Tab } from "@/lib/routes";
+import { TAB_ROUTES, type Tab } from "@/lib/routes";
+import { useActiveTab } from "@/hooks/useActiveTab";
 import {
   badgeA11yText,
   formatBadgeCount,
@@ -289,11 +290,10 @@ export function BottomTabBar({
 }: BottomTabBarProps) {
   const [appearanceOpen, setAppearanceOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
-  const location = useLocation();
   const navigate = useNavigate();
-  const activeTab = activeTabForPath(location.pathname);
+  const activeTab = useActiveTab(organizationId);
   const { can } = usePermissions(organizationId);
-  const { modules } = useOrgModules(organizationId);
+  const modules = useNavModules(organizationId);
   const items = useMemo(() => visibleNavItems(can, modules), [can, modules]);
   const badges = useNavBadges(organizationId, items);
   const supportUnread = useSupportUnread(organizationId);

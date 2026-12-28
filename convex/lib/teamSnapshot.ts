@@ -6,17 +6,17 @@
  * do cartão é o tamanho da lista. Não recalcule nenhum balde fora daqui. Ver docs/architecture/dashboard.md.
  *
  * Definições ("aberto" = não arquivado, sem `closedAt`, fora de etapa final, de funil arquivado ou em
- * exclusão e de contato fora do comercial):
+ * exclusão e contato comercial, `isBusinessLead`: hóspede, fornecedor e agência não):
  *  - parado: na MESMA ETAPA há mais de `STALLED_LEAD_DAYS` (`METRIC_GLOSSARY.stalled`);
  *  - sem contato: a regra do funil (`lib/noContactLeads.ts`) com o prazo da etapa (`attentionAfterDays`, 7 de
  *    padrão). Contato é de pessoa ou IA; lead sem mensagem nenhuma não entra;
  *  - esperando: conversa 1 a 1 não arquivada com `awaitingReplySince` nas últimas 48 h, creditada à pessoa do
- *    LEAD (mesmo já fechado ou de funil arquivado, porque a conversa segue na tela; lead arquivado não). Mais antigas que 48 h ficam em `olderThanWindow`, à parte;
+ *    LEAD (mesmo já fechado ou de funil arquivado, ou de hóspede, porque a conversa segue na tela; lead arquivado não). Mais antigas que 48 h ficam em `olderThanWindow`, à parte;
  *  - tarefa atrasada: `pending`/`in_progress` com prazo vencido, pelo responsável principal (`assignedTo`).
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import { isMembershipRevoked } from "./auth";
-import { isOffBusiness } from "./contactRelation";
+import { isBusinessLead, isOffBusiness } from "./contactRelation";
 import { currencyKey } from "./memberMetrics";
 import { STALLED_LEAD_DAYS, WAITING_REPLY_WINDOW_HOURS } from "./metricsCatalog";
 import { DAY_MS, HOUR_MS, NOW_MAX, NOW_MIN, classifyNoContact, stageAttentionDays } from "./noContactLeads";
@@ -137,7 +137,7 @@ function classifyOpenLead(lead: Doc<"leads">, input: SnapshotInput): OpenEntry |
   if (stage && (stage.isClosedWon || stage.isClosedLost)) return null;
   const board = input.boards.get(lead.boardId);
   if (board && (board.archivedAt !== undefined || board.deletionStartedAt !== undefined)) return null;
-  if (lead.contactId && input.offBusinessContactIds.has(lead.contactId)) return null;
+  if (!isBusinessLead(lead, input.offBusinessContactIds)) return null;
 
   const stalledCutoff = input.now - STALLED_LEAD_DAYS * DAY_MS;
   const contactDays = (stage && stageAttentionDays(stage)) ?? STALLED_LEAD_DAYS;

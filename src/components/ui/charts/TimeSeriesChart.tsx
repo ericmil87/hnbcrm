@@ -34,6 +34,12 @@ interface TimeSeriesChartProps {
   showSinglePoint?: boolean;
   /** Marcas do eixo só em números inteiros (contagens pequenas). */
   integerTicks?: boolean;
+  /** Linha tracejada numa altura fixa (média do período anterior). Quem chama escreve o que ela é. */
+  reference?: number;
+  /** Largura máxima da coluna: com um dia só, ela não vira um bloco do tamanho do cartão. */
+  maxBarWidth?: number;
+  /** Em tela estreita a última coluna fica rente à borda: o rótulo da data recua para não ser cortado. */
+  keepLabelsInside?: boolean;
 }
 
 export function TimeSeriesChart({
@@ -48,25 +54,29 @@ export function TimeSeriesChart({
   area = false,
   showSinglePoint = false,
   integerTicks = false,
+  reference,
+  maxBarWidth = Infinity,
+  keepLabelsInside = false,
 }: TimeSeriesChartProps) {
   const [ref, width] = useElementWidth<HTMLDivElement>();
   const [hover, setHover] = useState<number | null>(null);
 
   const values = (i: number, key: string) => Number(data[i]?.[key] ?? 0);
   const maxValue = useMemo(() => {
-    let max = 0;
+    let max = reference ?? 0;
     for (const row of data) {
       for (const s of series) max = Math.max(max, Number(row[s.key] ?? 0));
       if (previous) max = Math.max(max, Number(row[previous.key] ?? 0));
     }
     return max;
-  }, [data, series, previous]);
+  }, [data, series, previous, reference]);
   const ticks = niceTicks(maxValue, 4, { integer: integerTicks });
   const top = ticks[ticks.length - 1] || 1;
 
   const axisFmt = formatAxis ?? formatValue;
   const padLeft = Math.max(28, Math.max(...ticks.map((t) => axisFmt(t).length)) * 6.5 + 8);
-  const endLabels = kind === "line";
+  // Série sem nome (o título já diz o que é) não reserva espaço para o rótulo no fim da linha.
+  const endLabels = kind === "line" && series.some((s) => s.label !== "");
   const padRight = endLabels ? 76 : 8;
   const padTop = 10;
   const padBottom = 24;
@@ -116,14 +126,17 @@ export function TimeSeriesChart({
     data.map((_, i) => `${i === 0 ? "M" : "L"}${xCenter(i).toFixed(1)},${y(values(i, key)).toFixed(1)}`).join(" ");
 
   const chart = (
-    <div ref={ref} className="relative w-full" style={{ height }}>
+    <div ref={ref} className="relative w-full print:!h-auto" style={{ height }}>
       {width > 0 && (
         <svg
           width={width}
           height={height}
+          // Na impressão a largura muda sem novo render: o desenho encolhe em vez de ser cortado, e o texto
+          // do eixo cresce para continuar legível no papel.
+          viewBox={`0 0 ${width} ${height}`}
           role="img"
           aria-label={ariaLabel}
-          className="block touch-pan-y"
+          className="block touch-pan-y print:h-auto print:max-w-full print:overflow-visible"
           onPointerMove={onPointer}
           onPointerDown={onPointer}
           onPointerLeave={() => setHover(null)}
@@ -146,7 +159,7 @@ export function TimeSeriesChart({
                 dominantBaseline="middle"
                 fontSize={11}
                 style={{ fill: CHART_COLORS.axis }}
-                className="tabular-nums"
+                className="tabular-nums print:text-[15px]"
               >
                 {axisFmt(t)}
               </text>
@@ -156,12 +169,12 @@ export function TimeSeriesChart({
           {xLabels.map(({ i, date }) => (
             <text
               key={date}
-              x={xCenter(i)}
+              x={keepLabelsInside && kind === "column" ? Math.min(xCenter(i), width - 17) : xCenter(i)}
               y={height - 6}
               textAnchor={i === 0 && kind === "line" ? "start" : i === n - 1 && kind === "line" ? "end" : "middle"}
               fontSize={11}
               style={{ fill: CHART_COLORS.axis }}
-              className="tabular-nums"
+              className="tabular-nums print:text-[15px]"
             >
               {formatDayMonth(date)}
             </text>
@@ -169,11 +182,13 @@ export function TimeSeriesChart({
 
           {kind === "column" &&
             series.map((s, si) => {
-              const barW = Math.max(1, (step * 0.72) / series.length);
+              const natural = Math.max(1, (step * 0.72) / series.length);
+              const barW = Math.min(maxBarWidth, natural);
               return data.map((_, i) => {
                 const v = values(i, s.key);
                 if (v <= 0) return null;
-                const x = padLeft + step * i + step * 0.14 + barW * si;
+                const x =
+                  barW < natural ? xCenter(i) - (barW * series.length) / 2 + barW * si : padLeft + step * i + step * 0.14 + barW * si;
                 return (
                   <rect
                     key={`${s.key}-${i}`}
@@ -230,6 +245,20 @@ export function TimeSeriesChart({
             kind === "line" &&
             n === 1 &&
             series.map((s) => <circle key={s.key} cx={xCenter(0)} cy={y(values(0, s.key))} r={4} style={{ fill: s.color }} />)}
+
+          {reference !== undefined && reference > 0 && (
+            <line
+              data-part="reference"
+              x1={padLeft}
+              x2={padLeft + innerW}
+              y1={y(reference)}
+              y2={y(reference)}
+              style={{ stroke: CHART_COLORS.axis }}
+              strokeWidth={1.5}
+              strokeDasharray="6 4"
+              pointerEvents="none"
+            />
+          )}
 
           {endLabelPos.map(({ s, y: ly }) => (
             <text

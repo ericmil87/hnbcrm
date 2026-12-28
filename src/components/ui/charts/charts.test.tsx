@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   BarList,
   ColumnBars,
+  DayProgressChart,
   Sparkline,
   StackedBar,
   StageBar,
@@ -163,5 +164,43 @@ describe("TimeSeriesChart", () => {
       render(<TimeSeriesChart data={[]} series={series} formatValue={count} ariaLabel="Vazio" />);
       expect(screen.getByRole("img", { name: "Vazio" })).toBeInTheDocument();
     });
+  });
+
+  // A Central usa este gráfico sem as opções da tela nova: na tela, nada pode mudar para ela.
+  it("sem as opções novas, coluna e rótulo da data ficam onde sempre ficaram", () => {
+    withWidth(() => {
+      const data = [
+        { date: "2026-12-26", leads: 2 },
+        { date: "2026-12-27", leads: 4 },
+      ];
+      const many = Array.from({ length: 30 }, (_, i) => ({ date: `2026-11-${String(i + 1).padStart(2, "0")}`, leads: 1 }));
+      const last = (root: HTMLElement) => Number([...root.querySelectorAll('text[text-anchor="middle"]')].at(-1)?.getAttribute("x"));
+      const old = render(<TimeSeriesChart data={data} kind="column" series={series} formatValue={count} ariaLabel="Antes" />);
+      const step = (340 - 28 - 8) / 2;
+      expect(Number(old.container.querySelector("rect")?.getAttribute("width"))).toBeCloseTo(step * 0.72);
+      expect(Number(old.container.querySelector("rect")?.getAttribute("x"))).toBeCloseTo(28 + step * 0.14);
+      old.unmount();
+
+      const wide = render(<TimeSeriesChart data={many} kind="column" series={series} formatValue={count} ariaLabel="Antes" />);
+      expect(last(wide.container)).toBeCloseTo(34 + (298 / 30) * 29.5);
+      wide.unmount();
+
+      const fresh = render(
+        <TimeSeriesChart data={many} kind="column" series={series} formatValue={count} ariaLabel="Nova" keepLabelsInside maxBarWidth={4} />
+      );
+      expect(last(fresh.container)).toBe(340 - 17);
+      expect(fresh.container.querySelector("rect")).toHaveAttribute("width", "4");
+    });
+  });
+});
+
+describe("DayProgressChart", () => {
+  it("nomeia a faixa do dia normal em texto; sem ela, nenhuma legenda", () => {
+    const today = Array.from({ length: 24 }, (_, h) => h);
+    const props = { today, from: 7, to: 18, nowHour: 11, nowMinute: 30, ariaLabel: "34 conversas até 11h." };
+    const { rerender } = render(<DayProgressChart {...props} band={{ low: today, high: today, label: "Dia normal" }} />);
+    expect(screen.getByRole("list")).toHaveTextContent("Dia normal");
+    rerender(<DayProgressChart {...props} />);
+    expect(screen.queryByRole("list")).not.toBeInTheDocument();
   });
 });
