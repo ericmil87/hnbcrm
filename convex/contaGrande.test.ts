@@ -15,9 +15,9 @@ import { convexTest, type TestConvex } from "convex-test";
 import { afterEach, beforeAll, beforeEach, describe, expect, test, vi } from "vitest";
 import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
-import { READ_TARGET_BYTES, estimateBytes, mib, watchReadBudgets, type ReadBudget } from "./lib/readBudget";
+import { READ_TARGET_BYTES, estimateBytes, mib, newReadBudget, watchReadBudgets, type ReadBudget } from "./lib/readBudget";
 import { PERIOD_ASSIGNMENTS_CAP, PERIOD_TARGET_BYTES } from "./lib/teamPeriodDb";
-import { MEMBER_LEADS_CAP, SNAPSHOT_TARGET_BYTES, TEAM_LEADS_CAP } from "./lib/teamSnapshotDb";
+import { MEMBER_LEADS_CAP, MEMBER_PARTS_BYTES, SNAPSHOT_TARGET_BYTES, TEAM_LEADS_CAP, TEAM_PARTS_BYTES, loadTaskInput, loadTeamInput } from "./lib/teamSnapshotDb";
 import { OUTCOME_LEADS_CAP, SPLIT_LEADS_CAP } from "./reports";
 import { DUE_TASKS_CAP, OWN_TASKS_CAP, PERIOD_TASKS_CAP } from "./taskReports";
 import schema from "./schema";
@@ -115,12 +115,66 @@ async function seed(t: T, kind: "fat" | "quiet" | "normal") {
 }
 type Org = Awaited<ReturnType<typeof seed>>;
 
+/**
+ * Conta gorda e MISTURADA, para a foto bater em todas as partes de uma vez: leads sem responsável, de pessoa e de IA,
+ * cada um com o SEU contato de ~8 KiB (mais de 300 "não é cliente": a foto confere os contatos por id e a parte deles
+ * acaba), conversas esperando de leads fechados (lidos por id) e tarefas vencidas de ~8 KiB com e sem responsável.
+ */
+async function seedMixed(t: T) {
+  return await t.run(async (ctx) => {
+    const stamp = { createdAt: 0, updatedAt: 0 };
+    const organizationId = await ctx.db.insert("organizations", {
+      name: "Construtora Exemplo", slug: "construtora-exemplo", settings: { timezone: "America/Sao_Paulo", currency: "BRL", modules: { central: true } }, ...stamp,
+    });
+    const member = async (name: string, role: Doc<"teamMembers">["role"]): Promise<Member> => {
+      const userId = await ctx.db.insert("users", {});
+      return { userId, memberId: await ctx.db.insert("teamMembers", { organizationId, userId, name, role, type: role === "ai" ? "ai" : "human", status: "active", ...stamp }) };
+    };
+    const ana = await member("Ana", "admin");
+    const davi = await member("Davi", "agent");
+    const robo = await member("Assistente", "ai");
+    const boardId = await ctx.db.insert("boards", { organizationId, name: "Vendas", color: "#000", isDefault: true, order: 0, ...stamp });
+    const stages = await Promise.all(
+      ["Novo", "Visita"].map((name, order) => ctx.db.insert("stages", { organizationId, boardId, name, color: "#111", order, isClosedWon: false, isClosedLost: false, ...stamp })),
+    );
+    const fat = "n".repeat(7600);
+    const owners = [undefined, davi.memberId, robo.memberId];
+    for (let i = 0; i < 1400; i++) {
+      const createdAt = NOW - 20 * DAY + i * 60_000;
+      // Um em cada três contatos "não é cliente": 400 e poucos, acima do que o índice por tipo lê.
+      const contactId = await ctx.db.insert("contacts", { organizationId, firstName: `Cliente ${i}`, bio: fat, tags: [], ...(i % 3 === 0 ? { relation: "supplier" as const } : {}), ...stamp });
+      const closed = i < 400;
+      const assignedTo = owners[i % 3];
+      const leadId = await ctx.db.insert("leads", {
+        organizationId, title: `Lead ${i}`, boardId, stageId: stages[i % 2], contactId, value: 1000, currency: "BRL", ...(assignedTo ? { assignedTo } : {}),
+        priority: "medium", temperature: "warm", tags: [], conversationStatus: "new", stageEnteredAt: createdAt, lastActivityAt: createdAt, updatedAt: createdAt, createdAt,
+        customFields: { observacoes: fat },
+        ...(closed ? { closedAt: createdAt + HOUR, closedType: "lost" as const } : {}),
+      });
+      // Esperando: 300 de leads fechados (a foto busca o lead por id) e 300 de abertos; metade há mais de 48 h.
+      if (i < 300 || i >= 1100) {
+        await ctx.db.insert("conversations", {
+          organizationId, leadId, channel: "whatsapp", status: "active", awaitingReplySince: NOW - (i % 2 ? 3 * DAY : HOUR) - i * 1000, messageCount: 1, ...stamp,
+        });
+      }
+      if (i < 700) {
+        await ctx.db.insert("tasks", {
+          organizationId, title: `Tarefa ${i}`, description: fat, type: "task", status: "pending", priority: "medium", createdBy: ana.memberId,
+          ...(assignedTo ? { assignedTo } : {}), dueDate: NOW - DAY - i * 1000, ...stamp,
+        });
+      }
+    }
+    return { organizationId, ana, davi, stages };
+  });
+}
+
 let t: T;
 let o: Org;
 /** Outra conta no mesmo banco: só abertos sem responsável, ninguém esperando. */
 let quiet: Org;
 /** E outra: documentos do tamanho suposto, mais que os tetos. */
 let normal: Org;
+let mixed: Awaited<ReturnType<typeof seedMixed>>;
 const report: Record<string, { leu: string; documentos: number; antes: string }> = {};
 
 beforeAll(async () => {
@@ -130,6 +184,7 @@ beforeAll(async () => {
   o = await seed(t, "fat");
   quiet = await seed(t, "quiet");
   normal = await seed(t, "normal");
+  mixed = await seedMixed(t);
   vi.useRealTimers();
 }, 600_000);
 beforeEach(() => {
@@ -412,6 +467,93 @@ describe("conta grande de leads gordos: corta por bytes, nunca cai", () => {
     expect([team.totals.overdue, team.truncated.due]).toEqual([DUE_TASKS_CAP, true]);
     const tasks = await measured("normal: taskReports.getPeriod", 0, () => ana.query(api.taskReports.getPeriod, { ...org, fromDay: LAST7.fromDay, toDay: LAST7.toDay }), exact());
     expect([tasks.created, tasks.truncated.created, tasks.completed, tasks.truncated.completed]).toEqual([PERIOD_TASKS_CAP, true, TASKS_DONE, false]);
+  });
+
+  test("as partes da foto são fixas e a soma delas cabe no alvo", () => {
+    expect(TEAM_PARTS_BYTES).toBeLessThanOrEqual(SNAPSHOT_TARGET_BYTES);
+    expect(MEMBER_PARTS_BYTES).toBeLessThanOrEqual(SNAPSHOT_TARGET_BYTES);
+    expect(TEAM_PARTS_BYTES).toBeGreaterThan(mib(8.5));
+  });
+
+  test("todo número da foto abre uma lista do mesmo tamanho, com todas as partes cortadas por bytes", { timeout: 120_000 }, async () => {
+    const org = { organizationId: mixed.organizationId };
+    const ana = as(t, mixed.ana);
+    const snap = await measured("mista: team.getTeamSnapshot", 2501 + 200, () => ana.query(api.team.getTeamSnapshot, { ...org, now: NOW }), { target: PHOTO });
+    // A massa morde em tudo: leads, contatos por id, esperas (recentes e antigas) e tarefas.
+    expect(snap.truncated).toMatchObject({ leads: true, contacts: true, waiting: true, waitingOld: true, tasks: true });
+
+    const keys = [{ key: "all", counts: snap.totals }, ...snap.rows.filter((r) => r.memberId === null).map((r) => ({ key: r.key, counts: r }))];
+    expect(keys.map((k) => k.key)).toEqual(expect.arrayContaining(["all", "none"]));
+    const compared: string[] = [];
+    let nonZero = 0;
+    for (const { key, counts } of keys) {
+      const list = async (bucket: "open" | "stalled" | "no_contact" | "no_first_reply" | "waiting" | "waiting_over_2h" | "waiting_old" | "stage", stageId?: Id<"stages">) =>
+        (await ana.query(api.team.getMemberLeads, { ...org, memberKey: key, bucket, ...(stageId ? { stageId } : {}), now: NOW })).total;
+      const pairs: [string, number, number][] = [
+        ["open", counts.open, await list("open")],
+        ["stalled", counts.stalled, await list("stalled")],
+        ["no_contact", counts.noContact, await list("no_contact")],
+        ["no_first_reply", counts.noFirstReply, await list("no_first_reply")],
+        ["waiting", counts.waiting.count, await list("waiting")],
+        ["waiting_over_2h", counts.waiting.over2h, await list("waiting_over_2h")],
+        ["waiting_old", counts.waiting.olderThanWindow, await list("waiting_old")],
+        ["tasks", counts.overdueTasks, (await ana.query(api.team.getMemberTasks, { ...org, memberKey: key, now: NOW })).total],
+      ];
+      for (const stage of counts.byStage) pairs.push([`stage ${stage.stageId}`, stage.count, await list("stage", stage.stageId)]);
+      for (const [bucket, shown, listed] of pairs) {
+        expect(listed, `${key} / ${bucket}: a foto mostra ${shown}`).toBe(shown);
+        compared.push(`${key}/${bucket}`);
+        if (shown > 0) nonZero++;
+      }
+    }
+    expect(compared.length).toBeGreaterThanOrEqual(2 * 9);
+    // Não é 0 = 0: a conta inteira e os sem responsável têm leads, esperas e tarefas na foto cortada.
+    expect(snap.totals.open).toBeGreaterThan(100);
+    expect(snap.totals.open).toBeLessThan(1000);
+    expect(snap.totals.waiting.count).toBeGreaterThan(10);
+    expect(snap.totals.overdueTasks).toBeGreaterThan(10);
+    expect(nonZero).toBeGreaterThanOrEqual(10);
+
+    // As listas leem menos partes que a foto e ficam no mesmo alvo.
+    await measured("mista: team.getMemberLeads (all, open)", 2501, () => ana.query(api.team.getMemberLeads, { ...org, memberKey: "all", bucket: "open", now: NOW }), { target: PHOTO });
+    await measured("mista: team.getMemberLeads (none, waiting)", 2501 + 200, () => ana.query(api.team.getMemberLeads, { ...org, memberKey: "none", bucket: "waiting", now: NOW }), { target: PHOTO });
+    await measured("mista: team.getMemberTasks (all)", 0, () => ana.query(api.team.getMemberTasks, { ...org, memberKey: "all", now: NOW }), { fellBefore: false, target: PHOTO });
+  });
+
+  test("o corte de cada parte não depende do que mais a execução leu: foto e lista leem o mesmo, até com o total estourado", async () => {
+    // Um total de 6 MiB, menor que a soma das partes: se alguma parte olhasse o total, a foto (que lê tudo) cortaria
+    // contatos, esperas e tarefas antes da lista (que lê só o que o balde pede).
+    const read = await t.run(async (ctx) => {
+      const args = { organizationId: mixed.organizationId, now: NOW };
+      const photo = await loadTeamInput(ctx, args, { tasks: true, waiting: true }, newReadBudget(mib(6)));
+      const leadList = await loadTeamInput(ctx, args, { tasks: false, waiting: false }, newReadBudget(mib(6)));
+      const waitList = await loadTeamInput(ctx, args, { tasks: false, waiting: true }, newReadBudget(mib(6)));
+      const taskList = await loadTaskInput(ctx, { ...args, member: null }, newReadBudget(mib(6)));
+      const ids = (rows: readonly { _id: string }[]) => rows.map((r) => r._id).sort();
+      const shape = (l: typeof photo) => ({
+        leads: ids(l.input.leads),
+        offBusiness: [...l.input.offBusinessContactIds].sort(),
+        contactsCut: l.truncated.contacts,
+        leadsCut: l.truncated.leads,
+      });
+      const waits = (l: typeof photo) => ({ conversations: ids(l.input.conversations), leads: [...l.input.waitingLeads.keys()].sort(), cut: [l.truncated.waiting, l.truncated.waitingOld] });
+      return {
+        photo: shape(photo), leadList: shape(leadList), waitList: shape(waitList),
+        photoWaits: waits(photo), listWaits: waits(waitList),
+        photoTasks: ids(photo.input.tasks), listTasks: ids(taskList.input.tasks),
+        tasksCut: [photo.truncated.tasks, taskList.truncated],
+      };
+    });
+    expect(read.photo.leads.length).toBeGreaterThan(100);
+    expect(read.photo.offBusiness.length).toBeGreaterThan(10);
+    expect([read.photo.leadsCut, read.photo.contactsCut]).toEqual([true, true]);
+    expect(read.leadList).toEqual(read.photo);
+    expect(read.waitList).toEqual(read.photo);
+    expect(read.photoWaits.conversations.length).toBeGreaterThan(50);
+    expect(read.listWaits).toEqual(read.photoWaits);
+    expect(read.photoTasks.length).toBeGreaterThan(20);
+    expect(read.listTasks).toEqual(read.photoTasks);
+    expect(read.tasksCut).toEqual([true, true]);
   });
 
   test("com a env desligada, todas recusam antes de ler", async () => {
