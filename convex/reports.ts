@@ -8,22 +8,25 @@
  *
  * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB), com lead e número de 2 KiB SUPOSTOS:
  *  - divisão: 3.001 leads (5,9 MiB) + membros e números 402 (0,6) + origens 201 = ~3.600 docs, ~6,6 MiB;
+ *    acima de ~2,4 KiB por lead passa da metade, e de ~5 KiB o Convex recusa: meça com
+ *    `opsTeam:internalMeasureLeadSize` (`scope: "all"`) e baixe `SPLIT_LEADS_CAP`;
  *  - divisão por `metricsDaily`: até 3.001 linhas (~1 MiB);
- *  - desfecho: 2 × 2.001 leads (7,8 MiB).
- * Corte: ficam os leads mais recentes do período e `truncated` avisa.
+ *  - desfecho: 2.001 leads (3,9 MiB); com `compare`, 2 × 1.501 (5,9 MiB).
+ * Corte: ficam os leads mais recentes do período e `truncated` avisa. Importados e arquivados sem fechamento ficam fora
+ * das contas DEPOIS da leitura, então gastam o teto.
  */
 import { ConvexError, v } from "convex/values";
 import { query, type QueryCtx } from "./_generated/server";
 import type { Doc, Id } from "./_generated/dataModel";
 import { requireAuth, requirePermission } from "./lib/auth";
-import { isLeadMetric, matchesFilters, readsCreated, splitLeads, splitRollup, type RollupMetric, type SplitGroup } from "./lib/leadSplit";
+import { countsForMetric, isLeadMetric, matchesFilters, readsCreated, splitLeads, splitRollup, type RollupMetric, type SplitGroup } from "./lib/leadSplit";
 import { loadMemberScope } from "./lib/memberScopeDb";
 import type { MetricKey } from "./lib/metricsCatalog";
 import { safeMetricsTimezone, utcDaysForLocalRange } from "./lib/metricsRead";
 import { metricsRollupEnabled, readMetricRows } from "./lib/metricsRollup";
 import { assertReportsModule, reportsV2Enabled, resolveReportsAccess } from "./lib/reportsAccess";
 import { MEMBER_REPORT_FORBIDDEN, assertCanSeeMember, teamReportAccess, type TeamReportAccess } from "./lib/teamCredit";
-import { leadState, previousPeriod, resolvePeriod, type PeriodRange } from "./lib/teamPeriod";
+import { countsInReports, leadState, previousPeriod, resolvePeriod } from "./lib/teamPeriod";
 import { currencyTotalValidator, replyBucketValidator } from "./lib/teamPeriodReturns";
 import { SNAPSHOT_NOW_INVALID, isValidSnapshotNow } from "./lib/teamSnapshot";
 import { cut, loadPeople } from "./lib/teamSnapshotDb";
@@ -33,8 +36,10 @@ export const REPORTS_DISABLED = "Os relatórios ainda não estão ligados nesta 
 export const REPORTS_FORBIDDEN = "Você não tem acesso aos relatórios.";
 export const SPLIT_LEADS_CAP = 3000;
 export const OUTCOME_LEADS_CAP = 2000;
+/** Por período, com `compare` (os dois na mesma execução). */
+export const OUTCOME_COMPARE_LEADS_CAP = 1500;
 const SPLIT_ROLLUP_ROWS = 3000;
-const SOURCES_CAP = 200;
+export const SOURCES_CAP = 200;
 
 export const getAccess = query({
   args: { organizationId: v.id("organizations") },
@@ -86,11 +91,11 @@ async function assertBoard(ctx: QueryCtx, organizationId: Id<"organizations">, b
   if (boardId && (await ctx.db.get(boardId))?.organizationId !== organizationId) throw new ConvexError("Funil não encontrado.");
 }
 
-async function loadCreated(ctx: QueryCtx, organizationId: Id<"organizations">, range: PeriodRange, cap: number) {
+async function loadCreated(ctx: QueryCtx, organizationId: Id<"organizations">, { start, end }: { start: number; end: number }, cap: number) {
   const rows = await ctx.db
     .query("leads")
     .withIndex("by_organization_and_created", (q) =>
-      q.eq("organizationId", organizationId).gte("createdAt", range.start).lt("createdAt", range.end),
+      q.eq("organizationId", organizationId).gte("createdAt", start).lt("createdAt", end),
     )
     .order("desc")
     .take(cap + 1);
@@ -245,11 +250,12 @@ export const getLeadSplit = query({
         ? ctx.db
             .query("leadSources")
             .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
-            .take(SOURCES_CAP)
-        : [],
+            .take(SOURCES_CAP + 1)
+            .then((rows) => cut(rows, SOURCES_CAP))
+        : { rows: [], truncated: false },
     ]);
     const split = splitLeads(
-      leads.rows.filter((lead) => matchesFilters(lead, { boardId, sourceId, memberId }, people)),
+      leads.rows.filter((lead) => countsForMetric(lead, metric) && matchesFilters(lead, { boardId, sourceId, memberId }, people)),
       {
         metric,
         splitBy,
@@ -257,7 +263,7 @@ export const getLeadSplit = query({
         timeZone,
         members: people.members,
         channelOwners: people.channelOwners,
-        sources: new Map(sources.map((s) => [s._id, s.name])),
+        sources: new Map(sources.rows.map((s) => [s._id, s.name])),
         field,
       },
     );
@@ -267,7 +273,7 @@ export const getLeadSplit = query({
       groups: split.groups.map(toGroup),
       medianBucket: null,
       measured: true,
-      truncated: leads.truncated || people.truncated,
+      truncated: leads.truncated || people.truncated || sources.truncated,
     };
   },
 });
@@ -288,12 +294,12 @@ export const leadOutcomeReturns = v.union(
   v.null(),
   v.object({
     current: outcomeValidator,
-    /** No mesmo ponto: só vale o que fechou até `asOf`. `null` sem `compare: true`. */
+    /** No mesmo ponto: só vale quem entrou e o que fechou até `asOf`. `null` sem `compare: true`. */
     previous: v.union(outcomeValidator.extend({ asOf: v.number() }), v.null()),
   }),
 );
 
-/** De cada lead CRIADO no período, o que aconteceu. `null` = membro restrito pela carteira. */
+/** De cada lead CRIADO no período (sem os importados), o que aconteceu. `null` = membro restrito pela carteira. */
 export const getLeadOutcome = query({
   args: { ...PERIOD_ARGS, boardId: v.optional(v.id("boards")), compare: v.optional(v.boolean()) },
   returns: leadOutcomeReturns,
@@ -304,17 +310,21 @@ export const getLeadOutcome = query({
     const { range, timeZone } = await loadRange(ctx, args);
     await assertBoard(ctx, organizationId, boardId);
 
-    const outcome = async (period: PeriodRange, asOf: number | null) => {
-      const { rows, truncated } = await loadCreated(ctx, organizationId, period, OUTCOME_LEADS_CAP);
+    const cap = args.compare ? OUTCOME_COMPARE_LEADS_CAP : OUTCOME_LEADS_CAP;
+    const outcome = async (period: { fromDay: string; toDay: string; start: number; end: number }, asOf: number | null) => {
+      const { rows, truncated } = await loadCreated(ctx, organizationId, period, cap);
       const count = { won: 0, lost: 0, open: 0 };
-      for (const lead of rows) if (!boardId || lead.boardId === boardId) count[leadState(lead, asOf)]++;
+      for (const lead of rows) {
+        if ((boardId && lead.boardId !== boardId) || lead.importedAt !== undefined || !countsInReports(lead, asOf)) continue;
+        count[leadState(lead, asOf)]++;
+      }
       const { won, lost, open } = count;
       return { fromDay: period.fromDay, toDay: period.toDay, total: won + lost + open, won, lost, open, truncated };
     };
     const previous = args.compare ? previousPeriod(range, args.now, timeZone) : null;
     const [current, before] = await Promise.all([
       outcome(range, null),
-      previous && outcome(previous.range, previous.asOf).then((o) => ({ ...o, asOf: previous.asOf })),
+      previous && outcome({ ...previous.range, end: previous.entryEnd }, previous.asOf).then((o) => ({ ...o, asOf: previous.asOf })),
     ]);
     return { current, previous: before };
   },

@@ -8,7 +8,7 @@ import type { Doc, Id } from "./_generated/dataModel";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
 import { CARD_METRICS, CARD_SPLITS, cardSplits } from "./lib/widgetCatalog";
-import { OUTCOME_LEADS_CAP, SPLIT_LEADS_CAP, leadOutcomeReturns, leadSplitReturns } from "./reports";
+import { OUTCOME_COMPARE_LEADS_CAP, OUTCOME_LEADS_CAP, SOURCES_CAP, SPLIT_LEADS_CAP, leadOutcomeReturns, leadSplitReturns } from "./reports";
 import schema from "./schema";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -144,6 +144,43 @@ describe("getLeadSplit", () => {
     expect((await split(t, o.ana, o, { metric: "sales", splitBy: "total" })).total).toMatchObject({ count: 23, base: null });
   });
 
+  test("importados e arquivados sem fechamento ficam fora", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const at = NOW - DAY;
+    await addLead(t, o);
+    await addLead(t, o, { importedAt: at });
+    // Importado direto em ganho/perdido: nem venda nem perda. Importado aberto e ganho depois: venda, não contato novo.
+    await addLead(t, o, closed("won", DAY, { importedAt: at, value: 900 }));
+    await addLead(t, o, closed("lost", DAY, { importedAt: at }));
+    await addLead(t, o, closed("won", HOUR, { importedAt: at, value: 50 }));
+    // Arquivado aberto, nascido arquivado (contato que não é cliente) e ganho arquivado depois.
+    await addLead(t, o, { archivedAt: NOW - HOUR });
+    await addLead(t, o, { archivedAt: at });
+    await addLead(t, o, closed("won", HOUR, { archivedAt: NOW, value: 7 }));
+    const total = async (metric: SplitArgs["metric"]) => (await split(t, o.ana, o, { metric, splitBy: "total" })).total;
+    expect((await total("new_leads")).count).toBe(2);
+    expect(await total("sales_conversion")).toMatchObject({ count: 1, base: 2 });
+    expect((await total("sales")).count).toBe(2);
+    expect((await total("sales_value")).values).toEqual([{ currency: "BRL", total: 57 }]);
+    expect((await total("lost_leads")).count).toBe(0);
+    expect((await outcome(t, o.ana, o))!.current).toMatchObject({ total: 2, won: 1, lost: 0, open: 1 });
+  });
+
+  test("mais origens que o teto: avisa", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seed(t);
+    const more = (n: number) =>
+      t.run(async (ctx) => {
+        for (let i = 0; i < n; i++) await ctx.db.insert("leadSources", { organizationId: o.organizationId, name: `Origem ${i}`, type: "other", isActive: true, createdAt: 0 });
+      });
+    await more(SOURCES_CAP - 2);
+    expect((await split(t, o.ana, o, { metric: "new_leads", splitBy: "source" })).truncated).toBe(false);
+    await more(1);
+    expect((await split(t, o.ana, o, { metric: "new_leads", splitBy: "source" })).truncated).toBe(true);
+    expect((await split(t, o.ana, o, { metric: "new_leads", splitBy: "total" })).truncated).toBe(false);
+  });
+
   test("por dia: dias locais, com os zerados", async () => {
     const t = convexTest(schema, modules);
     const o = await seed(t);
@@ -238,10 +275,15 @@ describe("getLeadOutcome", () => {
     await addLead(t, o, { ...before, ...closed("won", 7 * DAY) });
     await addLead(t, o, { ...before, ...closed("won", 7 * DAY - 1) });
     await addLead(t, o, { ...before, ...closed("lost", DAY) });
+    // Criado em 08/12, um instante depois do mesmo ponto: fora.
+    await addLead(t, o, { createdAt: NOW - 7 * DAY + 1 });
+    // Arquivado depois do mesmo ponto ainda conta lá; antes, não.
+    await addLead(t, o, { ...before, archivedAt: NOW - 7 * DAY + 1 });
+    await addLead(t, o, { ...before, archivedAt: NOW - 7 * DAY });
     const res = await outcome(t, o.ana, o, { compare: true });
     expect(res).toEqual({
       current: { fromDay: "2026-12-09", toDay: "2026-12-15", total: 3, won: 1, lost: 1, open: 1, truncated: false },
-      previous: { fromDay: "2026-12-02", toDay: "2026-12-08", total: 3, won: 1, lost: 0, open: 2, truncated: false, asOf: NOW - 7 * DAY },
+      previous: { fromDay: "2026-12-02", toDay: "2026-12-08", total: 4, won: 1, lost: 0, open: 3, truncated: false, asOf: NOW - 7 * DAY },
     });
     expect(returnsMismatch(leadOutcomeReturns, res)).toBeNull();
     expect(await outcome(t, o.ana, o, { boardId: o.board2 })).toMatchObject({ current: { total: 1, open: 1 }, previous: null });
@@ -260,6 +302,7 @@ describe("tetos e acesso", () => {
     await addLead(t, o);
     expect(await total()).toMatchObject({ total: { count: SPLIT_LEADS_CAP }, truncated: true });
     expect(await outcome(t, o.ana, o)).toMatchObject({ current: { total: OUTCOME_LEADS_CAP, truncated: true } });
+    expect(await outcome(t, o.ana, o, { compare: true })).toMatchObject({ current: { total: OUTCOME_COMPARE_LEADS_CAP, truncated: true } });
   });
 
   test("período de 93 dias: erro", async () => {

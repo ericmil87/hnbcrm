@@ -8,8 +8,8 @@ import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
-import { PERIOD_BUCKETS, medianBucket, previousPeriod, receivedByWeek, resolvePeriod, type PeriodBucket } from "./lib/teamPeriod";
-import { CLOSED_LEADS_CAP, PERIOD_ASSIGNMENTS_CAP } from "./lib/teamPeriodDb";
+import { PERIOD_BUCKETS, coarseMedian, medianBucket, previousPeriod, receivedByWeek, resolvePeriod, type PeriodBucket } from "./lib/teamPeriod";
+import { CLOSED_LEADS_CAP, LEADS_BUDGET, PERIOD_ASSIGNMENTS_CAP, PERIOD_METRICS_CAP } from "./lib/teamPeriodDb";
 import { memberPeriodReturns, myComparisonReturns, periodLeadsReturns, teamPeriodReturns } from "./lib/teamPeriodReturns";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -96,8 +96,8 @@ const ficha = (t: T, who: Member, org: Org, target: { memberId: Id<"teamMembers"
   as(t, who).query(api.team.getMemberPeriod, { organizationId: org.organizationId, memberId: target.memberId, ...period, compare });
 const mine = (t: T, who: Member, org: Org, period: Period = LAST30) =>
   as(t, who).query(api.team.getMyComparison, { organizationId: org.organizationId, ...period });
-const list = (t: T, who: Member, org: Org, memberKey: string, bucket: PeriodBucket, period: Period = LAST30, cursor: string | null = null) =>
-  as(t, who).query(api.team.getPeriodLeads, { organizationId: org.organizationId, memberKey, bucket, ...period, cursor });
+const list = (t: T, who: Member, org: Org, memberKey: string, bucket: PeriodBucket, period: Period = LAST30, cursor: string | null = null, from?: "team" | "member") =>
+  as(t, who).query(api.team.getPeriodLeads, { organizationId: org.organizationId, memberKey, bucket, ...period, cursor, from });
 
 type Team = FunctionReturnType<typeof api.team.getTeamPeriod>;
 type Row = Team["current"]["rows"][number];
@@ -109,6 +109,7 @@ const rowOf = (period: Team["current"], key: string): Row => {
 const CARD: Record<PeriodBucket, (r: Team["current"]["totals"]) => number | null> = {
   received: (r) => r.received,
   no_reply_left: (r) => r.noReplyLeft,
+  closed_no_reply: (r) => r.closedNoReply,
   still_waiting: (r) => r.stillWaiting,
   won: (r) => r.wonListed,
   lost: (r) => r.lostListed,
@@ -186,6 +187,7 @@ describe("contas do período", () => {
       answeredByOther: 1,
       answeredByDevice: 1,
       noReplyLeft: 1,
+      closedNoReply: 0,
       stillWaiting: 1,
       selfStarted: 3,
       requestToReply: { count: 2, medianMs: 25 * MIN, meanMs: 25 * MIN, buckets: [0, 0, 0, 2, 0, 0, 0] },
@@ -240,7 +242,7 @@ describe("contas do período", () => {
       if (row.memberId) expect((await ficha(t, o.ana, o, { memberId: row.memberId })).current.member, row.key).toEqual(row);
       for (const bucket of PERIOD_BUCKETS) {
         const page = await list(t, o.ana, o, row.key, bucket);
-        expect([page.total, page.items.length, page.nextCursor], `${row.key}/${bucket}`).toEqual([CARD[bucket](row), page.total, null]);
+        expect([page.total, page.items.length, page.hidden, page.nextCursor], `${row.key}/${bucket}`).toEqual([CARD[bucket](row), page.total, 0, null]);
       }
     }
     for (const bucket of PERIOD_BUCKETS) expect((await list(t, o.ana, o, "all", bucket)).total, bucket).toBe(CARD[bucket](current.totals));
@@ -251,22 +253,21 @@ describe("contas do período", () => {
     for (const bucket of PERIOD_BUCKETS) expect((await list(t, o.davi, o, o.davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](own.current.member));
   });
 
-  test("com a carteira, o lead que passou para um colega conta na lista sem mostrar os dados", async () => {
+  test("com a carteira, o lead que passou para um colega conta na lista como oculto, sem item nem data", async () => {
     for (const memberScope of [true, false]) {
       const t = convexTest(schema, modules);
       const o = await seedFull(t, { memberScope });
-      const { items } = await list(t, o.davi, o, o.davi.memberId, "no_reply_left");
-      expect(items).toHaveLength(1);
-      expect(items[0].lead?.leadId ?? null).toBe(memberScope ? null : o.passedLeadId);
-      expect(items[0].since).toBe(NOW - 2 * DAY);
+      const { items, total, hidden } = await list(t, o.davi, o, o.davi.memberId, "no_reply_left");
+      expect([total, hidden, items.map((i) => i.leadId)]).toEqual(memberScope ? [1, 1, []] : [1, 0, [o.passedLeadId]]);
       const [seen] = (await list(t, o.ana, o, o.davi.memberId, "no_reply_left")).items;
-      expect(seen.lead).toMatchObject({ leadId: o.passedLeadId, assigneeName: "Eva", closedType: null });
+      expect(seen).toMatchObject({ leadId: o.passedLeadId, assigneeName: "Eva", closedType: null, since: NOW - 2 * DAY });
     }
   });
 
   test("ficha: recebidos por semana e motivos de perda, com os 6 maiores e o resto", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
     const davi = await addMember(t, org, "Davi", "agent");
     await receive(t, org, davi, { assignedAt: Date.UTC(2026, 11, 14, 2, 30) }); // domingo 13/12, 23h30 local
     await receive(t, org, davi, { assignedAt: Date.UTC(2026, 11, 14, 3, 0) }); // segunda 14/12, 0h local
@@ -278,7 +279,7 @@ describe("contas do período", () => {
     for (const closedReason of ["a", "b", "c", "d", "e", "f"]) await lost({ closedReason });
     await lost({});
     await lost({ closedReason: "  " });
-    const { current } = await ficha(t, davi, org, davi, LAST7);
+    const { current } = await ficha(t, ana, org, davi, LAST7);
     expect(current.weeks).toEqual([
       { fromDay: "2026-12-09", toDay: "2026-12-13", received: 1 },
       { fromDay: "2026-12-14", toDay: "2026-12-15", received: 1 },
@@ -286,6 +287,46 @@ describe("contas do período", () => {
     expect(current.loss.reasons.slice(0, 2)).toEqual([{ key: "preco", text: null, count: 3 }, { key: null, text: "Sumiu", count: 2 }]);
     expect([current.loss.reasons.length, current.loss.others, current.loss.noReason]).toEqual([6, 2, 2]);
     expect(current.member.lostListed).toBe(13);
+    // O texto livre pode citar o cliente: a própria pessoa só vê as chaves da lista.
+    const own = (await ficha(t, davi, org, davi, LAST7)).current;
+    expect([own.loss, own.member.lostListed]).toEqual([{ reasons: [{ key: "preco", text: null, count: 3 }], others: 8, noReason: 2 }, 13]);
+  });
+
+  test("fechado sem resposta é um balde próprio, fora de noReplyLeft", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const ended = { endedAt: NOW - DAY, endReason: "lead_closed" as const };
+    const { leadId } = await receive(t, org, davi, { ...ended, lead: closed("lost") });
+    await receive(t, org, davi, { ...ended, ...repliedBy(davi, MIN), lead: closed("won") });
+    await receive(t, org, davi, { endedAt: NOW - DAY, endReason: "reassigned" });
+    expect(rowOf((await team(t, ana, org)).current, davi.memberId)).toMatchObject({ received: 3, noReplyLeft: 1, closedNoReply: 1 });
+    expect((await list(t, ana, org, davi.memberId, "closed_no_reply")).items.map((i) => i.leadId)).toEqual([leadId]);
+  });
+
+  test("arquivado sem fechamento sai da coorte e da espera; fechado e arquivado conta; nascido arquivado não", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    await receive(t, org, davi);
+    await receive(t, org, davi, { waiting: true, lead: { archivedAt: NOW - HOUR } });
+    await receive(t, org, davi, { lead: closed("won", DAY, { archivedAt: NOW - HOUR, createdAt: NOW - 5 * DAY }) });
+    await receive(t, org, davi, { lead: closed("lost", HOUR, { archivedAt: NOW - DAY, createdAt: NOW - DAY }) });
+    const row = rowOf((await team(t, ana, org)).current, davi.memberId);
+    expect(row).toMatchObject({ received: 4, stillWaiting: 0, lostListed: 0, wonListed: 1, cohort: { total: 2, won: 1, lost: 0, open: 1 } });
+    expect((await ficha(t, davi, org, davi)).current.member).toEqual(row);
+    for (const bucket of PERIOD_BUCKETS) expect((await list(t, davi, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
+  });
+
+  test("lead importado direto em etapa final não é fechamento do período", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    await addLead(t, org, closed("won", DAY, { importedAt: NOW - DAY }));
+    await addLead(t, org, closed("won", HOUR, { importedAt: NOW - DAY }));
+    expect((await team(t, ana, org)).current.totals.wonListed).toBe(1);
   });
 
   test("período anterior: mesmo tamanho, coorte no mesmo ponto e sem espera", async () => {
@@ -299,16 +340,40 @@ describe("contas do período", () => {
     await receive(t, org, davi, { ...before, lead: closed("won", 7 * DAY - 1) });
     await receive(t, org, davi, { ...before, lead: closed("lost", 8 * DAY) });
     await receive(t, org, davi, { ...before, waiting: true });
+    // Entrou no último dia do anterior, mas depois do mesmo ponto: hoje à tarde ainda não aconteceu.
+    await receive(t, org, davi, { assignedAt: NOW - 7 * DAY + 1 });
     await receive(t, org, davi, { lead: closed("won", 0) });
     await daily(t, org, davi.memberId, { day: "2026-12-08", won: 4 });
     const res = await team(t, ana, org, LAST7, true);
-    expect(res.previous).toMatchObject({ fromDay: "2026-12-02", toDay: "2026-12-08" });
-    expect(rowOf(res.previous!, davi.memberId)).toMatchObject({ received: 4, stillWaiting: null, won: 4, cohort: { total: 4, won: 1, lost: 1, open: 2 } });
+    expect(res.previous).toMatchObject({ fromDay: "2026-12-02", toDay: "2026-12-08", asOf: NOW - 7 * DAY, wholeDays: true });
+    expect(rowOf(res.previous!, davi.memberId)).toMatchObject({ received: 4, stillWaiting: null, won: 4, wonListed: 1, lostListed: 1, cohort: { total: 4, won: 1, lost: 1, open: 2 } });
     expect(rowOf(res.current, davi.memberId)).toMatchObject({ received: 1, won: 0, cohort: { total: 1, won: 1 } });
     // Pedindo aquele período como atual, vale o estado de hoje.
     const past = await team(t, ana, org, { fromDay: "2026-12-02", toDay: "2026-12-08", now: NOW });
-    expect(rowOf(past.current, davi.memberId)).toMatchObject({ stillWaiting: 1, cohort: { won: 2, lost: 1, open: 1 } });
+    expect(rowOf(past.current, davi.memberId)).toMatchObject({ received: 5, stillWaiting: 1, cohort: { won: 2, lost: 1, open: 2 } });
     expect((await ficha(t, davi, org, davi, LAST7, true)).previous!.member).toEqual(rowOf(res.previous!, davi.memberId));
+  });
+
+  test("período anterior: resposta, saída, fechamento e arquivamento depois do mesmo ponto não existem", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const assignedAt = NOW - 9 * DAY;
+    await receive(t, org, davi, { assignedAt, ...repliedBy(davi, 2 * DAY, assignedAt) });
+    await receive(t, org, davi, { assignedAt, ...repliedBy(davi, 2 * DAY + 1, assignedAt) });
+    await receive(t, org, davi, { assignedAt, endedAt: NOW - 7 * DAY, endReason: "reassigned", lead: { createdAt: assignedAt, archivedAt: NOW - 7 * DAY } });
+    await receive(t, org, davi, { assignedAt, endedAt: NOW - 7 * DAY + 1, endReason: "reassigned", lead: { createdAt: assignedAt, archivedAt: NOW - 7 * DAY + 1 } });
+    await receive(t, org, davi, { assignedAt, endedAt: NOW - 6 * DAY, endReason: "lead_closed", lead: closed("lost", 6 * DAY) });
+    const { previous } = await team(t, ana, org, LAST7, true);
+    const row = rowOf(previous!, davi.memberId);
+    expect(row).toMatchObject({ received: 5, firstReply: { count: 1 }, noReplyLeft: 1, closedNoReply: 0, lostListed: 0, cohort: { total: 4, lost: 0, open: 4 } });
+    expect((await ficha(t, davi, org, davi, LAST7, true)).previous!.member).toEqual(row);
+    // Período já encerrado, comparado com a janela inteira do anterior: o fechamento entre o fim dele e `asOf` vale.
+    const past = await team(t, ana, org, { fromDay: "2026-12-09", toDay: "2026-12-12", now: NOW }, true);
+    expect(past.previous).toMatchObject({ fromDay: "2026-12-05", toDay: "2026-12-08", asOf: NOW - 4 * DAY, wholeDays: false });
+    const whole = await team(t, ana, org, { fromDay: "2026-12-10", toDay: "2026-12-13", now: NOW }, true);
+    expect(rowOf(whole.previous!, davi.memberId)).toMatchObject({ received: 5, closedNoReply: 1, lostListed: 1, cohort: { total: 3, lost: 1, open: 2 } });
   });
 
   test("vínculo purgado: linha \"Pessoa removida\" sem nome, e nada quebra", async () => {
@@ -376,11 +441,39 @@ describe("mediana da equipe", () => {
     expect((await mine(t, um, org)).median).toMatchObject({ received: 5, firstReplyMs: null, replyBucket: "lt5m" });
   });
 
-  test("não lê lead nenhum: a conta com carteira devolve o mesmo", async () => {
+  test("menos de 7 dias: sem comparação", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const [um] = await people(t, org, [5, 6, 7]);
+    expect((await mine(t, um, org, LAST7)).enough).toBe(true);
+    expect(await mine(t, um, org, { ...LAST7, fromDay: "2026-12-10" })).toEqual({ enough: false, median: null, truncated: false });
+  });
+
+  test("leitura cortada avisa mesmo sem gente suficiente", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const [um] = await people(t, org, [1]);
+    await t.run(async (ctx) => {
+      for (let i = 0; i < PERIOD_METRICS_CAP; i++) {
+        await ctx.db.insert("metricsMemberDaily", {
+          organizationId: org.organizationId, day: "2026-12-14", memberKey: "device", msgsApp: 0, msgsDevice: 1, replyCount: 0, replySumMs: 0,
+          replyBuckets: [0, 0, 0, 0, 0, 0, 0], won: 0, lost: 0, updatedAt: 0,
+        });
+      }
+    });
+    expect(await mine(t, um, org)).toEqual({ enough: false, median: null, truncated: true });
+  });
+
+  test("não lê lead nenhum: com os leads apagados devolve o mesmo", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t, { memberScope: true });
     const [um] = await people(t, org, [5, 6, 7]);
-    expect(await mine(t, um, org)).toMatchObject({ enough: true, median: { received: 6 } });
+    const before = await mine(t, um, org);
+    expect(before).toMatchObject({ enough: true, median: { received: 6 } });
+    await t.run(async (ctx) => {
+      for (const lead of await ctx.db.query("leads").collect()) await ctx.db.delete(lead._id);
+    });
+    expect(await mine(t, um, org)).toEqual(before);
   });
 });
 
@@ -418,6 +511,57 @@ describe("tetos", () => {
     expect((await list(t, ana, org, "none", "won")).truncated).toBe(true);
   });
 
+  test("linha = lista também com corte; a ficha de quem recebeu pouco lê por id", { timeout: 120_000 }, async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t);
+    const ana = await addMember(t, org, "Ana", "admin");
+    const davi = await addMember(t, org, "Davi", "agent");
+    const eva = await addMember(t, org, "Eva", "agent");
+    // Fechados antes dos demais: ficam de fora da leitura por fechamento.
+    for (let i = 0; i < 3; i++) await receive(t, org, eva, { assignedAt: NOW - 9 * DAY, lead: closed("won", 8 * DAY) });
+    await t.run(async (ctx) => {
+      for (let i = 0; i < CLOSED_LEADS_CAP; i++) await ctx.db.insert("leads", leadDoc(org, closed("won")));
+    });
+    const room = LEADS_BUDGET - CLOSED_LEADS_CAP;
+    for (let i = 0; i <= room; i++) await receive(t, org, davi, { waiting: true });
+
+    const { current } = await team(t, ana, org, LAST30, true);
+    expect(current.truncated).toEqual({ ...NOT_CUT, closures: true, cohort: true, waiting: true });
+    expect(current.totals.stillWaiting).toBe(room);
+    // Comparar não muda o período atual.
+    expect((await team(t, ana, org)).current).toEqual(current);
+    const cutOff: PeriodBucket[] = ["still_waiting", "won", "lost", "cohort_won", "cohort_lost", "cohort_open"];
+    for (const [key, row] of [["all", current.totals], [davi.memberId, rowOf(current, davi.memberId)], [eva.memberId, rowOf(current, eva.memberId)]] as const) {
+      for (const bucket of PERIOD_BUCKETS) {
+        const page = await list(t, ana, org, key, bucket, LAST30, null, "team");
+        expect([page.total, page.truncated], `${key}/${bucket}`).toEqual([CARD[bucket](row), cutOff.includes(bucket)]);
+      }
+    }
+    expect(rowOf(current, eva.memberId).cohort).toEqual({ total: 3, won: 0, lost: 0, open: 3 });
+    const own = (await ficha(t, eva, org, eva)).current;
+    expect([own.member.cohort, own.truncated]).toEqual([{ total: 3, won: 3, lost: 0, open: 0 }, { ...NOT_CUT, closures: true }]);
+    for (const bucket of PERIOD_BUCKETS) expect((await list(t, eva, org, eva.memberId, bucket)).total, bucket).toBe(CARD[bucket](own.member));
+    await expect(list(t, eva, org, eva.memberId, "won", LAST30, null, "team")).rejects.toThrow(/Só a gestão/);
+  });
+
+  test("restrito: o cursor é só a posição e nada do lead oculto sai", async () => {
+    const t = convexTest(schema, modules);
+    const org = await seedOrg(t, { memberScope: true });
+    const davi = await addMember(t, org, "Davi", "agent");
+    const eva = await addMember(t, org, "Eva", "agent");
+    let secret = { id: "", leadId: "" };
+    for (let i = 0; i < 201; i++) {
+      const row = await receive(t, org, davi, { assignedAt: NOW - 2 * DAY + i, lead: i === 199 ? { assignedTo: eva.memberId } : {} });
+      if (i === 199) secret = row;
+    }
+    const first = await list(t, davi, org, davi.memberId, "received");
+    expect([first.total, first.items.length, first.hidden, first.nextCursor]).toEqual([201, 199, 1, "200"]);
+    for (const leak of [secret.id, secret.leadId, String(NOW - 2 * DAY + 199)]) expect(JSON.stringify(first)).not.toContain(leak);
+    const second = await list(t, davi, org, davi.memberId, "received", LAST30, first.nextCursor);
+    expect([second.items.length, second.hidden, second.nextCursor]).toEqual([1, 0, null]);
+    await expect(list(t, davi, org, davi.memberId, "received", LAST30, "-1")).rejects.toThrow(/Página inválida/);
+  });
+
   test("lista paginada percorre tudo uma vez", async () => {
     const t = convexTest(schema, modules);
     const org = await seedOrg(t);
@@ -426,7 +570,7 @@ describe("tetos", () => {
     const first = await list(t, davi, org, davi.memberId, "received");
     const second = await list(t, davi, org, davi.memberId, "received", LAST30, first.nextCursor);
     expect([first.items.length, second.items.length, second.nextCursor]).toEqual([200, 1, null]);
-    expect(new Set([...first.items, ...second.items].map((i) => i.lead!.leadId)).size).toBe(201);
+    expect(new Set([...first.items, ...second.items].map((i) => i.leadId)).size).toBe(201);
     await expect(list(t, davi, org, davi.memberId, "received", LAST30, "lixo")).rejects.toThrow(/Página inválida/);
   });
 
@@ -532,6 +676,7 @@ test("o retorno cabe no validador, sem campo a mais", async () => {
   ok(teamPeriodReturns, await team(t, o.ana, o, LAST30, true));
   ok(memberPeriodReturns, await ficha(t, o.davi, o, o.davi, LAST30, true));
   ok(myComparisonReturns, await mine(t, o.davi, o));
+  ok(myComparisonReturns, { enough: true, median: coarseMedian({ received: 1, messages: 1, won: 1, firstReplyMs: 1, replyBucket: "lt1m" }), truncated: false });
   for (const bucket of PERIOD_BUCKETS) ok(periodLeadsReturns, await list(t, o.ana, o, "all", bucket));
 });
 
@@ -543,16 +688,25 @@ describe("regras puras", () => {
     expect(medianBucket([1, 0, 0, 2, 0, 0, 0])).toBe("lt1h");
   });
 
+  test("mediana do atendente: minuto inteiro até 1 h, depois de 5 em 5, e contagem inteira", () => {
+    const time = (firstReplyMs: number | null) => coarseMedian({ received: 6.5, messages: 70.5, won: 0.4, firstReplyMs, replyBucket: null });
+    expect(time(null)).toEqual({ received: 7, messages: 71, won: 0, firstReplyMs: null, replyBucket: null });
+    expect([1, 7.4 * MIN, 59.6 * MIN, 63 * MIN, 122 * MIN].map((ms) => time(ms).firstReplyMs! / MIN)).toEqual([1, 7, 60, 65, 120]);
+  });
+
   test("dias locais, com horário de verão no período", () => {
     const range = resolvePeriod("2026-03-08", "2026-03-08", "America/New_York");
     expect((range.end - range.start) / HOUR).toBe(23);
     const previous = previousPeriod(resolvePeriod("2026-12-09", "2026-12-15", TZ), NOW, TZ);
-    expect([previous.range.fromDay, previous.range.toDay, previous.asOf]).toEqual(["2026-12-02", "2026-12-08", NOW - 7 * DAY]);
+    expect([previous.range.fromDay, previous.range.toDay, previous.asOf, previous.entryEnd]).toEqual(["2026-12-02", "2026-12-08", NOW - 7 * DAY, NOW - 7 * DAY + 1]);
+    // Período encerrado: o anterior entra inteiro.
+    const past = previousPeriod(resolvePeriod("2026-12-02", "2026-12-04", TZ), NOW, TZ);
+    expect(past.entryEnd).toBe(past.range.end);
   });
 
   test("semanas cobrem o período inteiro sem sobrepor", () => {
     const range = resolvePeriod("2026-11-16", "2026-12-15", TZ);
-    const input = { range, assignments: [], metrics: [], closures: [], closedLeads: new Map(), pending: null, asOf: null, members: [], channelOwners: new Map() };
+    const input = { range, assignments: [], metrics: [], closures: [], leads: new Map(), measuresWaiting: true, asOf: null, members: [], channelOwners: new Map() };
     const weeks = receivedByWeek({ input, all: { received: [], closures: [], metrics: [] }, byKey: new Map() }, "none", TZ);
     expect(weeks.map((w) => `${w.fromDay}/${w.toDay}`)).toEqual([
       "2026-11-16/2026-11-22", "2026-11-23/2026-11-29", "2026-11-30/2026-12-06", "2026-12-07/2026-12-13", "2026-12-14/2026-12-15",

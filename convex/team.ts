@@ -10,6 +10,10 @@
  * `now` vem do cliente, minuto cheio (query não lê o relógio). Não assine estas consultas: leem muito e
  * reexecutariam a cada mensagem da conta. Leia ao abrir e no botão Atualizar.
  *
+ * O que o módulo Relatórios protege nos números de período é a FICHA fora de 7 ou 30 dias até hoje, com `weeks` e
+ * `loss` (que só ela tem). Equipe, listas e comparação são livres. "Hoje" sai do `now` do cliente, aceito como vem:
+ * quem forja o `now` abre a janela livre em outra data, sempre dentro do que o papel dele já vê.
+ *
  * Conta por execução DA FOTO contra METADE dos tetos do Convex (16 mil docs, 8 MiB, 2.048 faixas). Tamanhos ASSUMIDOS,
  * não medidos: lead, conversa e número 2 KiB; contato, tarefa e membro 1 KiB; etapa e quadro 0,2 KiB.
  *  - equipe: leads abertos 2.501 (4,9 MiB) + esperas 502 (1,0) + leads das esperas fora dos abertos 200 (0,4)
@@ -56,8 +60,10 @@ import {
 } from "./lib/teamSnapshot";
 import {
   PERIOD_SPECIAL_KEYS,
+  MIN_COMPARISON_DAYS,
   buildPeriodRows,
   classifyPeriod,
+  coarseMedian,
   isFreeWindow,
   periodEntries,
   periodMedian,
@@ -73,6 +79,7 @@ import {
   teamPeriodReturns,
   toMedian,
   toMemberPeriod,
+  toPrevious,
   toTeamPeriod,
 } from "./lib/teamPeriodReturns";
 import { loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
@@ -544,12 +551,19 @@ export const getTeamPeriod = query({
     if (access !== "team" || !(await loadMemberScope(ctx, me)).all) throw new ConvexError(TEAM_FORBIDDEN);
     const { organizationId, now } = args;
     const { range, timeZone } = await enterPeriod(ctx, args);
+    const before = args.compare ? previousPeriod(range, now, timeZone) : null;
 
     const [{ current, previous }, measuredSince] = await Promise.all([
-      loadPeriods(ctx, { organizationId, range, previous: args.compare ? previousPeriod(range, now, timeZone) : null }),
+      loadPeriods(ctx, { organizationId, range, previous: before }),
       loadMeasuredSince(ctx, organizationId, timeZone),
     ]);
-    return { access, now, current: toTeamPeriod(current), previous: previous && toTeamPeriod(previous), measuredSince };
+    return {
+      access,
+      now,
+      current: toTeamPeriod(current),
+      previous: before && previous && toPrevious(toTeamPeriod(previous), before),
+      measuredSince,
+    };
   },
 });
 
@@ -568,17 +582,20 @@ export const getMemberPeriod = query({
     const { organizationId, now } = args;
     const { range, timeZone } = await enterPeriod(ctx, args);
     if (!isFreeWindow(range, now, timeZone)) await assertReportsModule(ctx, organizationId);
+    const before = args.compare ? previousPeriod(range, now, timeZone) : null;
+    // Motivo escrito à mão pode citar o cliente: por extenso, só para a gestão.
+    const view = { key: member._id, timeZone, freeText: viewer.access === "team" };
 
     const [{ current, previous }, measuredSince] = await Promise.all([
-      loadPeriods(ctx, { organizationId, member, range, previous: args.compare ? previousPeriod(range, now, timeZone) : null }),
+      loadPeriods(ctx, { organizationId, member, range, previous: before }),
       loadMeasuredSince(ctx, organizationId, timeZone),
     ]);
     return {
       access: viewer.access,
       now,
       isSelf: member._id === viewer.me._id,
-      current: toMemberPeriod(current, member._id, timeZone),
-      previous: previous && toMemberPeriod(previous, member._id, timeZone),
+      current: toMemberPeriod(current, view),
+      previous: before && previous && toPrevious(toMemberPeriod(previous, view), before),
       measuredSince,
     };
   },
@@ -586,7 +603,8 @@ export const getMemberPeriod = query({
 
 /**
  * A mediana da equipe, para a pessoa se comparar. Só o valor do meio: nunca lista, posição, nome nem quantas pessoas
- * são. Não lê nenhum lead (só o registro de atribuição e o rollup).
+ * são. Não lê nenhum lead (só o registro de atribuição e o rollup). Com 3 pessoas o valor do meio É o de alguém: por
+ * isso a janela mínima de `MIN_COMPARISON_DAYS` dias (abaixo dela, `enough: false` sem ler) e os números arredondados.
  */
 export const getMyComparison = query({
   args: PERIOD_ARGS,
@@ -596,15 +614,26 @@ export const getMyComparison = query({
     if (me.type !== "human") throw new ConvexError(TEAM_FORBIDDEN);
     const { organizationId } = args;
     const { range } = await enterPeriod(ctx, args);
+    if (range.days < MIN_COMPARISON_DAYS) return { enough: false, median: null, truncated: false };
     const people = await loadPeriodPeople(ctx, organizationId);
     const { input, truncated } = await loadPeriodRows(ctx, { organizationId, range, people });
     const median = periodMedian(buildPeriodRows(classifyPeriod(input)));
-    if (!median) return { enough: false, median: null, truncated: false };
-    return { enough: true, median: toMedian(median), truncated: truncated.assignments || truncated.metrics || truncated.people };
+    return {
+      enough: median !== null,
+      median: median && toMedian(coarseMedian(median)),
+      truncated: truncated.assignments || truncated.metrics || truncated.people,
+    };
   },
 });
 
 const PERIOD_ACCOUNT_KEYS = ["all", ...PERIOD_SPECIAL_KEYS] as const;
+
+function pageByOffset<E>(entries: readonly E[], cursor: string | null): { items: E[]; nextCursor: string | null } | null {
+  if (cursor !== null && !/^\d{1,6}$/.test(cursor)) return null;
+  const from = Number(cursor ?? 0);
+  const to = from + MEMBER_LEADS_PAGE;
+  return { items: entries.slice(from, to), nextCursor: entries.length > to ? String(to) : null };
+}
 
 /** Os leads por trás de um número do período (`won`/`lost` listam `wonListed`/`lostListed`). */
 export const getPeriodLeads = query({
@@ -615,6 +644,7 @@ export const getPeriodLeads = query({
     bucket: v.union(
       v.literal("received"),
       v.literal("no_reply_left"),
+      v.literal("closed_no_reply"),
       v.literal("still_waiting"),
       v.literal("won"),
       v.literal("lost"),
@@ -622,6 +652,11 @@ export const getPeriodLeads = query({
       v.literal("cohort_lost"),
       v.literal("cohort_open"),
     ),
+    /**
+     * De qual número a lista de uma PESSOA abre: "member" (padrão), a ficha; "team", a linha dela na equipe, só para a
+     * gestão. As duas leem com cotas diferentes: com corte, só a origem certa devolve os itens daquele número.
+     */
+    from: v.optional(v.union(v.literal("team"), v.literal("member"))),
     /** `nextCursor` da página anterior, com os MESMOS argumentos. */
     cursor: v.optional(v.union(v.string(), v.null())),
   },
@@ -630,6 +665,7 @@ export const getPeriodLeads = query({
     const { organizationId, bucket } = args;
     const viewer = await enterTeam(ctx, args);
     const scope = await loadMemberScope(ctx, viewer.me);
+    if (args.from === "team" && (viewer.access !== "team" || !scope.all)) throw new ConvexError(TEAM_FORBIDDEN);
     const { key, member } = await resolveListKey(ctx, viewer, scope, args.memberKey, PERIOD_ACCOUNT_KEYS);
     const { range } = await enterPeriod(ctx, args);
 
@@ -638,15 +674,16 @@ export const getPeriodLeads = query({
     const waiting = bucket === "still_waiting";
     const { current } = await loadPeriods(
       ctx,
-      { organizationId, range, member: member ?? undefined },
-      { metrics: false, assignments: !closures, closures, cohort, waiting },
+      { organizationId, range, member: args.from === "team" ? undefined : (member ?? undefined) },
+      { metrics: false, assignments: !closures, leads: closures ? "closures" : cohort || waiting ? "all" : "none" },
     );
     const entries = periodEntries(classifyPeriod(current.input), key)[bucket];
-    const page = pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE);
+    // O cursor comum traz o id do último item, que para o restrito pode ser um lead oculto: o dele é só a posição.
+    const page = scope.all ? pageOfEntries(entries, args.cursor ?? null, MEMBER_LEADS_PAGE) : pageByOffset(entries, args.cursor ?? null);
     if (!page) throw new ConvexError(INVALID_PAGE);
 
     const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, page.items.map((e) => e.leadId));
-    // O lead que a pessoa recebeu pode estar hoje com um colega: o item continua na conta, sem os dados dele.
+    // O lead que a pessoa recebeu pode estar hoje com um colega: ele conta em `total` e em `hidden`, sem item.
     const visible = new Map<string, Doc<"leads">>();
     await Promise.all(
       [...leads.values()].map(async (lead) => {
@@ -658,12 +695,12 @@ export const getPeriodLeads = query({
     const cut: (keyof PeriodTruncated)[] = closures ? ["closures", "people"] : cohort ? ["cohort"] : waiting ? ["waiting"] : ["assignments"];
     return {
       access: viewer.access,
-      items: page.items.map(({ leadId, since }) => {
+      items: page.items.flatMap(({ leadId, since }) => {
         const lead = visible.get(leadId);
-        if (!lead) return { lead: null, since };
+        if (!lead) return [];
         const contact = lead.contactId && contacts.get(lead.contactId);
-        return {
-          lead: {
+        return [
+          {
             leadId: lead._id,
             title: lead.title,
             contactName: (contact && contactDisplayName(contact)) || null,
@@ -675,11 +712,12 @@ export const getPeriodLeads = query({
             assigneeName: (lead.assignedTo && names.get(lead.assignedTo)) || null,
             closedType: lead.closedType ?? null,
             closedAt: lead.closedAt ?? null,
+            since,
           },
-          since,
-        };
+        ];
       }),
       total: entries.length,
+      hidden: page.items.filter((e) => !visible.has(e.leadId)).length,
       nextCursor: page.nextCursor,
       truncated: cut.some((k) => current.truncated[k]),
     };

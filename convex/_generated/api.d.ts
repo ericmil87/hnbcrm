@@ -602,6 +602,7 @@ import type * as opsContactRelation from "../opsContactRelation.js";
 import type * as opsConversations from "../opsConversations.js";
 import type * as opsHandoffs from "../opsHandoffs.js";
 import type * as opsIgnoredChats from "../opsIgnoredChats.js";
+import type * as opsImportedLeads from "../opsImportedLeads.js";
 import type * as opsLeadContact from "../opsLeadContact.js";
 import type * as opsMemberPurge from "../opsMemberPurge.js";
 import type * as opsMemberScope from "../opsMemberScope.js";
@@ -1295,6 +1296,7 @@ declare const fullApi: ApiFromModules<{
   opsConversations: typeof opsConversations;
   opsHandoffs: typeof opsHandoffs;
   opsIgnoredChats: typeof opsIgnoredChats;
+  opsImportedLeads: typeof opsImportedLeads;
   opsLeadContact: typeof opsLeadContact;
   opsMemberPurge: typeof opsMemberPurge;
   opsMemberScope: typeof opsMemberScope;

@@ -3,15 +3,20 @@
  *
  * Conta por execução contra METADE dos tetos do Convex (16 mil docs, 8 MiB, 2.048 faixas), com o período anterior
  * junto. Tamanhos ASSUMIDOS: lead e número 2 KiB, membro 1 KiB, atribuição 0,33 KiB, linha do rollup 0,4 KiB.
- *  - atribuições 2 × 3.001 (1,9 MiB) + rollup 2 × 2.001 (1,6) + membros e números 402 (0,6);
- *  - leads: `LEADS_BUDGET` = 2.000 ao todo (3,9 MiB), na ordem: fechados do período, fechados de lá até hoje,
- *    os que podem estar esperando (por id, uma faixa cada) e os fechados do período anterior.
- * Total: ~12.400 docs, ~8 MiB, até ~2.000 faixas com todos os tetos batidos. Todo corte aparece em `truncated`;
+ *  - atribuições 2 × 3.001 (1,9 MiB) + rollup 2 × 3.001 (2,3; 92 dias × 30 chaves) + membros e números 402 (0,6);
+ *  - leads: `LEADS_BUDGET` = 1.500 ao todo (2,9 MiB).
+ * Total: ~13.900 docs, ~7,8 MiB, até ~1.500 faixas com todos os tetos batidos. Todo corte aparece em `truncated`;
  * nas listas (sem o anterior nem o rollup) somam-se 200 leads e 200 contatos da página e, só para o leitor restrito pela
- * carteira, até 10 conversas por lead da página que já não é dele.
+ * carteira, até 10 conversas por lead da página que já não é dele. O tamanho real do lead sai de
+ * `opsTeam:internalMeasureLeadSize` com `scope: "closed"`: acima de ~4 KiB, baixe `LEADS_BUDGET`.
  *
- * Fechados saem de `by_organization_and_closed`: o recebido que não aparece ali está aberto (o registro só abre linha
- * para lead aberto, então o fechamento dele é posterior ao início do período). Evita ler cada lead recebido por id.
+ * Ordem da cota de leads, a MESMA na linha e na lista (por isso linha = lista também com corte): fechados do período,
+ * fechados de lá até hoje, os que podem estar esperando (por id, uma faixa cada) e os arquivados desde o início. O
+ * período anterior vem por último e nunca muda o atual.
+ *
+ * O recebido que não aparece em nenhuma leitura está aberto e não arquivado (o registro só abre linha para lead aberto,
+ * então o fechamento é posterior ao início do período). Evita ler cada recebido por id. Na ficha de quem recebeu até
+ * `MEMBER_LEADS_BY_ID` leads faz-se o contrário, por id, e a coorte e a espera não sofrem corte de lead.
  */
 import type { Doc, Id } from "../_generated/dataModel";
 import type { QueryCtx } from "../_generated/server";
@@ -19,12 +24,13 @@ import { batchGet } from "./batchGet";
 import { localDayHour } from "./metricsRead";
 import {
   PERIOD_SPECIAL_KEYS,
+  isReceived,
   maybeWaiting,
-  type ClosedLead,
   type MemberDaily,
   type PeriodInput,
   type PeriodKey,
   type PeriodRange,
+  type PreviousPeriod,
 } from "./teamPeriod";
 import { cut, loadPeople } from "./teamSnapshotDb";
 
@@ -32,10 +38,11 @@ type ReadCtx = { db: QueryCtx["db"] };
 type OrgId = Id<"organizations">;
 
 export const PERIOD_ASSIGNMENTS_CAP = 3000;
-export const PERIOD_METRICS_CAP = 2000;
-const LEADS_BUDGET = 2000;
-/** Dos 2.000, 200 ficam reservados para conferir quem ainda espera. */
-export const CLOSED_LEADS_CAP = 1800;
+export const PERIOD_METRICS_CAP = 3000;
+export const LEADS_BUDGET = 1500;
+/** Da cota, 200 ficam reservados para o que se lê por id: quem ainda espera ou, na ficha, os recebidos. */
+export const CLOSED_LEADS_CAP = 1300;
+export const MEMBER_LEADS_BY_ID = 200;
 
 export type PeriodTruncated = {
   assignments: boolean;
@@ -50,8 +57,6 @@ export type PeriodTruncated = {
   people: boolean;
 };
 export type LoadedPeriod = { input: PeriodInput; truncated: PeriodTruncated };
-type Closed = { rows: ClosedLead[]; truncated: boolean };
-const NONE: Closed = { rows: [], truncated: false };
 
 type People = Awaited<ReturnType<typeof loadPeople>>;
 
@@ -65,9 +70,19 @@ export async function loadPeriodPeople(ctx: ReadCtx, organizationId: OrgId, memb
 /** Atribuições e rollup de UM período, sem ler nenhum lead. `member` = só os dele. Corte: ficam os mais recentes. */
 export async function loadPeriodRows(
   ctx: ReadCtx,
-  args: { organizationId: OrgId; range: PeriodRange; people: People; member?: Doc<"teamMembers">; metrics?: boolean; assignments?: boolean },
+  args: {
+    organizationId: OrgId;
+    range: PeriodRange;
+    people: People;
+    member?: Doc<"teamMembers">;
+    metrics?: boolean;
+    assignments?: boolean;
+    /** Só no período anterior: o rollup continua com dias inteiros. */
+    previous?: PreviousPeriod;
+  },
 ): Promise<LoadedPeriod> {
-  const { organizationId, range, member, people } = args;
+  const { organizationId, range, member, people, previous } = args;
+  const entryEnd = previous?.entryEnd ?? range.end;
   const [assignmentRows, metricRows] = await Promise.all([
     args.assignments === false
       ? []
@@ -75,12 +90,12 @@ export async function loadPeriodRows(
           ? ctx.db
               .query("leadAssignments")
               .withIndex("by_organization_and_member_and_assigned_at", (q) =>
-                q.eq("organizationId", organizationId).eq("memberId", member._id).gte("assignedAt", range.start).lt("assignedAt", range.end),
+                q.eq("organizationId", organizationId).eq("memberId", member._id).gte("assignedAt", range.start).lt("assignedAt", entryEnd),
               )
           : ctx.db
               .query("leadAssignments")
               .withIndex("by_organization_and_assigned_at", (q) =>
-                q.eq("organizationId", organizationId).gte("assignedAt", range.start).lt("assignedAt", range.end),
+                q.eq("organizationId", organizationId).gte("assignedAt", range.start).lt("assignedAt", entryEnd),
               )
         )
           .order("desc")
@@ -115,9 +130,9 @@ export async function loadPeriodRows(
         return memberKey ? [{ ...row, memberKey }] : [];
       }),
       closures: [],
-      closedLeads: new Map(),
-      pending: null,
-      asOf: null,
+      leads: new Map(),
+      measuresWaiting: !previous,
+      asOf: previous?.asOf ?? null,
       members: people.members,
       channelOwners: people.channelOwners,
     },
@@ -126,38 +141,20 @@ export async function loadPeriodRows(
       metrics: metrics.truncated,
       closures: false,
       cohort: assignments.truncated,
-      waiting: assignments.truncated,
+      waiting: !previous && assignments.truncated,
       people: people.truncated,
     },
   };
 }
 
-async function loadClosed(ctx: ReadCtx, organizationId: OrgId, start: number, end: number | null, budget: number): Promise<Closed> {
-  const cap = Math.max(0, budget);
-  const rows = await ctx.db
-    .query("leads")
-    .withIndex("by_organization_and_closed", (q) => {
-      const from = q.eq("organizationId", organizationId).gte("closedAt", start);
-      return end === null ? from : from.lt("closedAt", end);
-    })
-    .order("desc")
-    .take(cap + 1);
-  return cut(rows, cap);
-}
+/** O que a consulta precisa: a lista de um balde dispensa o resto. `leads: "closures"` = só os fechados do período. */
+export type PeriodParts = { metrics: boolean; assignments: boolean; leads: "all" | "closures" | "none" };
+const ALL_PARTS: PeriodParts = { metrics: true, assignments: true, leads: "all" };
 
-/** O que a consulta precisa: a lista de um balde dispensa o resto. */
-export type PeriodParts = { metrics: boolean; assignments: boolean; closures: boolean; cohort: boolean; waiting: boolean };
-const ALL_PARTS: PeriodParts = { metrics: true, assignments: true, closures: true, cohort: true, waiting: true };
-
-/** O período (e o anterior, para comparar), da equipe ou de uma pessoa. */
+/** O período (e o anterior, para comparar), da equipe ou, com `member`, da ficha de uma pessoa. */
 export async function loadPeriods(
   ctx: ReadCtx,
-  args: {
-    organizationId: OrgId;
-    range: PeriodRange;
-    previous?: { range: PeriodRange; asOf: number } | null;
-    member?: Doc<"teamMembers">;
-  },
+  args: { organizationId: OrgId; range: PeriodRange; previous?: PreviousPeriod | null; member?: Doc<"teamMembers"> },
   parts: PeriodParts = ALL_PARTS,
 ): Promise<{ current: LoadedPeriod; previous: LoadedPeriod | null }> {
   const { organizationId, range, member } = args;
@@ -165,42 +162,67 @@ export async function loadPeriods(
   const rowParts = { organizationId, people, member, metrics: parts.metrics, assignments: parts.assignments };
   const [current, previous] = await Promise.all([
     loadPeriodRows(ctx, { ...rowParts, range }),
-    args.previous ? loadPeriodRows(ctx, { ...rowParts, range: args.previous.range }) : null,
+    args.previous ? loadPeriodRows(ctx, { ...rowParts, range: args.previous.range, previous: args.previous }) : null,
   ]);
 
   let left = LEADS_BUDGET;
-  let closedLeft = CLOSED_LEADS_CAP;
-  const readClosed = async (start: number, end: number | null) => {
-    const page = await loadClosed(ctx, organizationId, start, end, Math.min(closedLeft, left));
-    closedLeft -= page.rows.length;
+  const readRange = async (index: "closedAt" | "archivedAt", start: number, end: number | null, max: number) => {
+    const cap = Math.max(0, Math.min(max, left));
+    const leads = ctx.db.query("leads");
+    const rows = await (index === "closedAt"
+      ? leads.withIndex("by_organization_and_closed", (q) => {
+          const from = q.eq("organizationId", organizationId).gte("closedAt", start);
+          return end === null ? from : from.lt("closedAt", end);
+        })
+      : leads.withIndex("by_organization_and_archived", (q) => {
+          const from = q.eq("organizationId", organizationId).gte("archivedAt", start);
+          return end === null ? from : from.lt("archivedAt", end);
+        })
+    )
+      .order("desc")
+      .take(cap + 1);
+    const page = cut(rows, cap);
     left -= page.rows.length;
     return page;
   };
-  const inside = parts.closures || parts.cohort ? await readClosed(range.start, range.end) : NONE;
-  const after = parts.cohort ? await readClosed(range.end, null) : NONE;
 
-  if (parts.waiting) {
-    const candidates = current.input.assignments.filter(maybeWaiting);
-    const leadIds = [...new Set(candidates.map((row) => row.leadId))];
-    const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, leadIds.slice(0, left));
-    if (leadIds.length > left) current.truncated.waiting = true;
-    left -= leads.size;
-    current.input.pending = new Set([...leads.values()].flatMap((l) => l.pendingAssignmentId ?? []));
-  }
-  const byId = (...pages: Closed[]) => new Map(pages.flatMap((p) => p.rows.map((l) => [l._id as string, l] as const)));
-  current.input.closures = inside.rows;
-  current.input.closedLeads = byId(inside, after);
-  current.truncated.closures = inside.truncated;
-  current.truncated.cohort ||= inside.truncated || after.truncated;
+  const fill = async ({ input, truncated }: LoadedPeriod, closedCap: number) => {
+    const { start, end } = input.range;
+    /** Fim (exclusivo) do que existe para este período; `null` = até hoje. */
+    const until = input.asOf === null ? null : Math.max(start, input.asOf + 1);
+    const known = new Map<string, Doc<"leads">>();
+    const keep = (rows: Iterable<Doc<"leads">>) => {
+      for (const lead of rows) known.set(lead._id, lead);
+    };
+    const inside = await readRange("closedAt", start, until === null ? end : Math.min(end, until), closedCap);
+    keep(inside.rows);
+    input.closures = inside.rows;
+    input.leads = known;
+    truncated.closures = inside.truncated;
+    if (parts.leads === "closures") return;
 
-  if (previous && args.previous) {
-    const before = await readClosed(args.previous.range.start, args.previous.range.end);
-    previous.input.closures = before.rows;
-    previous.input.closedLeads = byId(before, inside, after);
-    previous.input.asOf = args.previous.asOf;
-    previous.truncated.closures = before.truncated;
-    previous.truncated.cohort ||= before.truncated || inside.truncated || after.truncated;
-    previous.truncated.waiting = false;
+    const readById = async (ids: readonly string[]) => {
+      const leads: Map<string, Doc<"leads">> = await batchGet(ctx.db, ids.slice(0, left));
+      left -= leads.size;
+      keep(leads.values());
+    };
+    const received = new Set<string>(input.assignments.filter(isReceived).map((row) => row.leadId));
+    if (member && received.size <= Math.min(MEMBER_LEADS_BY_ID, left)) return await readById([...received]);
+
+    const after = until === null || until > end ? await readRange("closedAt", end, until, closedCap - inside.rows.length) : null;
+    keep(after?.rows ?? []);
+    if (input.measuresWaiting) {
+      const waiting = [...new Set<string>(input.assignments.filter(maybeWaiting).map((row) => row.leadId))];
+      if (waiting.length > left) truncated.waiting = true;
+      await readById(waiting);
+    }
+    const archived = await readRange("archivedAt", start, until, left);
+    keep(archived.rows);
+    if (inside.truncated || after?.truncated || archived.truncated) truncated.cohort = true;
+  };
+  if (parts.leads !== "none") {
+    await fill(current, CLOSED_LEADS_CAP);
+    if (previous) await fill(previous, left);
   }
   return { current, previous };
 }

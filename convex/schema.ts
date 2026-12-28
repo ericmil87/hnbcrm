@@ -1447,6 +1447,7 @@ const applicationTables = {
     lostFromStageId: v.optional(v.id("stages")),
     // Soft-delete timestamp: undefined = active, set = archived
     archivedAt: v.optional(v.number()),
+    importedAt: v.optional(v.number()), // criado por importação (`insertImportedLead`): não é "contato novo" nos relatórios
     // MVP Central — unidade (hotel/filial), tipo de contato e origem.
     unitId: v.optional(v.id("units")),
     contactKind: v.optional(contactKindValidator),

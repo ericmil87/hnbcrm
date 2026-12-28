@@ -7,10 +7,14 @@
  *
  *  - recebidos: cada ATRIBUIÇÃO recebida (o lead que saiu e voltou conta duas vezes);
  *  - coorte: os LEADS distintos desses recebidos, pelo estado de hoje (ganho, perdido, em andamento). As três partes
- *    somam `cohort.total`, então a conversão nunca passa de 100%. Vale o estado do lead, quem quer que o tenha fechado;
+ *    somam `cohort.total`, então a conversão nunca passa de 100%. Vale o estado do lead, quem quer que o tenha fechado.
+ *    Lead arquivado sem fechamento fica fora (`countsInReports`), e da espera também, mas segue em "recebidos":
+ *    a pessoa o recebeu;
  *  - `won`/`lost`/`wonValue`: eventos do rollup `metricsMemberDaily`; `wonListed`/`lostListed`: os leads que hoje
  *    seguem fechados no período. Divergem com lead reaberto, excluído, ou fechado antes da coleta.
- * Tempos corridos, sem horário comercial. Lead arquivado conta (como em `metricsDaily`).
+ * Com `asOf` (período anterior "no mesmo ponto"), o que aconteceu depois desse instante não existe: nem atribuição, nem
+ * resposta, nem saída, nem fechamento. Só o rollup escapa: tem dia inteiro (`wholeDays` no retorno).
+ * Tempos corridos, sem horário comercial.
  */
 import { ConvexError } from "convex/values";
 import type { Doc, Id } from "../_generated/dataModel";
@@ -41,13 +45,20 @@ export function resolvePeriod(fromDay: string, toDay: string, timeZone: string):
   return { fromDay, toDay, days, start: atLocalMinutes(fromDay, 0, timeZone), end: atLocalMinutes(toDay, 1440, timeZone) };
 }
 
+export type PreviousPeriod = {
+  range: PeriodRange;
+  asOf: number;
+  /** Fim (exclusivo) de quem ENTROU, já no mesmo ponto: sem isto, a manhã de hoje se compararia com o dia inteiro de ontem. */
+  entryEnd: number;
+};
 /**
  * O período anterior, de mesmo tamanho, e o instante em que ele estava "no mesmo ponto": tantos dias depois do
  * início dele quantos já passaram do início do atual.
  */
-export function previousPeriod(range: PeriodRange, now: number, timeZone: string): { range: PeriodRange; asOf: number } {
+export function previousPeriod(range: PeriodRange, now: number, timeZone: string): PreviousPeriod {
   const previous = resolvePeriod(addLocalDays(range.fromDay, -range.days), addLocalDays(range.fromDay, -1), timeZone);
-  return { range: previous, asOf: now - (range.start - previous.start) };
+  const asOf = now - (range.start - previous.start);
+  return { range: previous, asOf, entryEnd: Math.max(previous.start, Math.min(previous.end, asOf + 1)) };
 }
 
 export function isFreeWindow(range: PeriodRange, now: number, timeZone: string): boolean {
@@ -66,6 +77,21 @@ export function leadState(lead: ClosureFields | undefined, asOf: number | null):
   return lead.closedType;
 }
 
+/**
+ * Entra nas contas de lead? Fora: arquivado sem fechamento (como na foto da equipe) e o que NASCEU arquivado (lead
+ * automático de contato que não é cliente). Fechado e arquivado depois conta.
+ */
+export function countsInReports(lead: ClosureFields & Pick<Doc<"leads">, "archivedAt" | "createdAt">, asOf: number | null): boolean {
+  if (lead.archivedAt === undefined) return true;
+  if (lead.archivedAt <= lead.createdAt) return false;
+  return (asOf !== null && lead.archivedAt > asOf) || leadState(lead, asOf) !== "open";
+}
+
+/** Importado direto numa etapa final: o fechamento é da planilha, não do período. */
+export function isImportedClosure(lead: Pick<Doc<"leads">, "importedAt" | "closedAt">): boolean {
+  return lead.importedAt !== undefined && lead.closedAt === lead.importedAt;
+}
+
 /** De quem é o lead num relatório: quem o fechou, fixado no fechamento; senão a pessoa de agora. */
 export function leadOwner(
   lead: Pick<Doc<"leads">, "closedOwnerId" | "assignedTo" | "channelConfigId">,
@@ -82,9 +108,10 @@ export const PERIOD_SPECIAL_KEYS = ["shared", "none", "device"] as const;
 type SpecialKey = (typeof PERIOD_SPECIAL_KEYS)[number];
 const isSpecialKey = (key: string): key is SpecialKey => (PERIOD_SPECIAL_KEYS as readonly string[]).includes(key);
 
-export type ClosedLead = Pick<
+export type PeriodLead = Pick<
   Doc<"leads">,
-  "_id" | "closedAt" | "closedType" | "closedOwnerId" | "assignedTo" | "channelConfigId" | "lossReasonKey" | "closedReason"
+  | "_id" | "closedAt" | "closedType" | "closedOwnerId" | "assignedTo" | "channelConfigId" | "lossReasonKey" | "closedReason"
+  | "archivedAt" | "createdAt" | "importedAt" | "pendingAssignmentId"
 >;
 type Assignment = Doc<"leadAssignments">;
 /** `memberKey` já conferido por quem carrega. */
@@ -95,11 +122,11 @@ export type PeriodInput = {
   assignments: readonly Assignment[];
   metrics: readonly MemberDaily[];
   /** Leads fechados com `closedAt` DENTRO do período. */
-  closures: readonly ClosedLead[];
-  /** Todos os fechados conhecidos, do início do período até hoje: o lead recebido que não está aqui está aberto. */
-  closedLeads: ReadonlyMap<string, ClosedLead>;
-  /** `leads.pendingAssignmentId` dos leads com linha aberta e sem resposta; `null` = não lido. */
-  pending: ReadonlySet<string> | null;
+  closures: readonly PeriodLead[];
+  /** Os leads já lidos. O recebido que não está aqui está aberto e não arquivado (ver `lib/teamPeriodDb.ts`). */
+  leads: ReadonlyMap<string, PeriodLead>;
+  /** `false` = período anterior: a espera é de agora. */
+  measuresWaiting: boolean;
   asOf: number | null;
   members: readonly SnapshotMember[];
   channelOwners: ChannelOwners;
@@ -125,6 +152,7 @@ type Received = {
   selfStarted: boolean;
   repliedBy: "self" | "other" | "device" | null;
   left: boolean;
+  closedNoReply: boolean;
   waiting: boolean;
   /** Tempo A: só a própria resposta a algo que a pessoa RECEBEU. */
   firstReplyMs: number | null;
@@ -135,7 +163,11 @@ type Received = {
 const elapsed = (from: number | undefined, to: number | undefined): number | null =>
   from === undefined || to === undefined || to < from ? null : to - from;
 
-function classifyReceived(row: Assignment, pending: ReadonlySet<string> | null): Received {
+function classifyReceived(raw: Assignment, { asOf, leads, measuresWaiting }: PeriodInput): Received {
+  const until = (at: number | undefined) => (asOf !== null && at !== undefined && at > asOf ? undefined : at);
+  const row = { ...raw, firstReplyAt: until(raw.firstReplyAt), endedAt: until(raw.endedAt) };
+  const lead = leads.get(row.leadId);
+  const leftWithoutReply = row.firstReplyAt === undefined && row.endedAt !== undefined;
   const repliedBy =
     row.firstReplyAt === undefined ? null : row.firstReplyBy === undefined ? "device" : row.firstReplyBy === row.memberId ? "self" : "other";
   const selfStarted = isSelfStarted(row);
@@ -144,15 +176,16 @@ function classifyReceived(row: Assignment, pending: ReadonlySet<string> | null):
     row,
     selfStarted,
     repliedBy,
-    left: repliedBy === null && row.endedAt !== undefined,
-    waiting: maybeWaiting(row) && pending !== null && pending.has(row._id),
+    left: leftWithoutReply && row.endReason !== "lead_closed",
+    closedNoReply: leftWithoutReply && row.endReason === "lead_closed",
+    waiting: measuresWaiting && maybeWaiting(row) && lead?.pendingAssignmentId === row._id && lead.archivedAt === undefined,
     firstReplyMs: byItself && !selfStarted && row.via !== "handoff_reply" ? elapsed(row.assignedAt, row.firstReplyAt) : null,
     requestToReplyMs: byItself ? elapsed(row.requestedAt, row.firstReplyAt) : null,
     requestToAcceptMs: elapsed(row.requestedAt, row.assignedAt),
   };
 }
 
-type Slice = { received: Received[]; closures: ClosedLead[]; metrics: MemberDaily[] };
+type Slice = { received: Received[]; closures: PeriodLead[]; metrics: MemberDaily[] };
 export type ClassifiedPeriod = {
   input: PeriodInput;
   all: Slice;
@@ -170,11 +203,12 @@ export function classifyPeriod(input: PeriodInput): ClassifiedPeriod {
   };
   for (const row of input.assignments) {
     if (!isReceived(row)) continue;
-    const item = classifyReceived(row, input.pending);
+    const item = classifyReceived(row, input);
     all.received.push(item);
     sliceOf(row.memberId).received.push(item);
   }
   for (const lead of input.closures) {
+    if (isImportedClosure(lead) || leadState(lead, input.asOf) === "open" || !countsInReports(lead, input.asOf)) continue;
     all.closures.push(lead);
     sliceOf(leadOwner(lead, input)).closures.push(lead);
   }
@@ -193,6 +227,7 @@ const sliceFor = (period: ClassifiedPeriod, key: PeriodKey | "all"): Slice =>
 export const PERIOD_BUCKETS = [
   "received",
   "no_reply_left",
+  "closed_no_reply",
   "still_waiting",
   "won",
   "lost",
@@ -208,19 +243,22 @@ export type PeriodEntry = { id: string; leadId: Id<"leads">; since: number };
 export function periodEntries(period: ClassifiedPeriod, key: PeriodKey | "all"): Record<PeriodBucket, PeriodEntry[]> {
   const slice = sliceFor(period, key);
   const out: Record<PeriodBucket, PeriodEntry[]> = {
-    received: [], no_reply_left: [], still_waiting: [], won: [], lost: [], cohort_won: [], cohort_lost: [], cohort_open: [],
+    received: [], no_reply_left: [], closed_no_reply: [], still_waiting: [], won: [], lost: [], cohort_won: [], cohort_lost: [], cohort_open: [],
   };
+  const { leads, asOf } = period.input;
   const firstOfLead = new Map<string, PeriodEntry>();
-  for (const { row, left, waiting } of slice.received) {
+  for (const { row, left, closedNoReply, waiting } of slice.received) {
     const entry = { id: row._id, leadId: row.leadId, since: row.assignedAt };
     out.received.push(entry);
     if (left) out.no_reply_left.push(entry);
+    if (closedNoReply) out.closed_no_reply.push(entry);
     if (waiting) out.still_waiting.push(entry);
     const known = firstOfLead.get(row.leadId);
     if (!known || compareEntries(entry, known) < 0) firstOfLead.set(row.leadId, entry);
   }
   for (const entry of firstOfLead.values()) {
-    out[`cohort_${leadState(period.input.closedLeads.get(entry.leadId), period.input.asOf)}`].push(entry);
+    const lead = leads.get(entry.leadId);
+    if (!lead || countsInReports(lead, asOf)) out[`cohort_${leadState(lead, asOf)}`].push(entry);
   }
   for (const lead of slice.closures) {
     if (lead.closedType && lead.closedAt !== undefined) out[lead.closedType].push({ id: lead._id, leadId: lead._id, since: lead.closedAt });
@@ -275,7 +313,10 @@ export type PeriodCounts = {
   answeredByOther: number;
   /** Celular de número sem dono efetivo: respondido, sem autor. */
   answeredByDevice: number;
+  /** Trocou de mãos sem resposta. */
   noReplyLeft: number;
+  /** Fechado (ganho ou perdido) sem resposta: fora de `noReplyLeft`. */
+  closedNoReply: number;
   /** `null` no período anterior: a espera é de agora. */
   stillWaiting: number | null;
   selfStarted: number;
@@ -313,7 +354,8 @@ export function countPeriod(period: ClassifiedPeriod, key: PeriodKey | "all"): P
     answeredByOther: received.filter((r) => r.repliedBy === "other").length,
     answeredByDevice: received.filter((r) => r.repliedBy === "device").length,
     noReplyLeft: entries.no_reply_left.length,
-    stillWaiting: period.input.pending === null ? null : entries.still_waiting.length,
+    closedNoReply: entries.closed_no_reply.length,
+    stillWaiting: period.input.measuresWaiting ? entries.still_waiting.length : null,
     selfStarted: received.filter((r) => r.selfStarted).length,
     requestToReply: timeStats(received.map((r) => r.requestToReplyMs)),
     requestToAccept: timeStats(received.map((r) => r.requestToAcceptMs)),
@@ -402,6 +444,23 @@ export function periodMedian(rows: readonly PeriodRow[]): PeriodMedian | null {
   };
 }
 
+/** Menor janela da comparação: num dia só, a mediana de 3 pessoas quase aponta de quem é o número. */
+export const MIN_COMPARISON_DAYS = 7;
+const MINUTE_MS = 60_000;
+
+/** A mediana como o atendente a recebe: sem a precisão que permitiria reconhecer o número de um colega. */
+export function coarseMedian(m: PeriodMedian): PeriodMedian {
+  const step = m.firstReplyMs !== null && m.firstReplyMs > 60 * MINUTE_MS ? 5 * MINUTE_MS : MINUTE_MS;
+  return {
+    received: Math.round(m.received),
+    messages: Math.round(m.messages),
+    won: Math.round(m.won),
+    // "0 min" não diz nada: o mínimo é 1.
+    firstReplyMs: m.firstReplyMs === null ? null : Math.max(MINUTE_MS, Math.round(m.firstReplyMs / step) * step),
+    replyBucket: m.replyBucket,
+  };
+}
+
 // ── Só na ficha ─────────────────────────────────────────────────────────────
 
 export type WeekCount = { fromDay: string; toDay: string; received: number };
@@ -429,15 +488,23 @@ const REASON_TEXT_MAX = 120;
 /** `key` da lista de motivos, ou `text` livre quando não houver. */
 export type LossReason = { key: string | null; text: string | null; count: number };
 
-/** Motivos dos perdidos do período. `reasons` + `others` + `noReason` = `lostListed`. */
-export function lossReasons(period: ClassifiedPeriod, key: PeriodKey): { reasons: LossReason[]; others: number; noReason: number } {
+/**
+ * Motivos dos perdidos do período. `reasons` + `others` + `noReason` = `lostListed`. O texto livre é de quem fechou e
+ * pode citar o cliente: sem `freeText`, só as chaves saem nomeadas e o texto soma em `others`.
+ */
+export function lossReasons(period: ClassifiedPeriod, key: PeriodKey, freeText: boolean): { reasons: LossReason[]; others: number; noReason: number } {
   const groups = new Map<string, LossReason>();
   let noReason = 0;
+  let unnamed = 0;
   for (const lead of sliceFor(period, key).closures) {
     if (lead.closedType !== "lost") continue;
     const text = lead.closedReason?.trim().split(/\s+/).join(" ").slice(0, REASON_TEXT_MAX);
     if (!lead.lossReasonKey && !text) {
       noReason++;
+      continue;
+    }
+    if (!lead.lossReasonKey && !freeText) {
+      unnamed++;
       continue;
     }
     const id = lead.lossReasonKey ? `k:${lead.lossReasonKey}` : `t:${text!.toLocaleLowerCase("pt-BR")}`;
@@ -448,7 +515,7 @@ export function lossReasons(period: ClassifiedPeriod, key: PeriodKey): { reasons
   const sorted = [...groups].sort(([a, x], [b, y]) => y.count - x.count || (a < b ? -1 : 1)).map(([, group]) => group);
   return {
     reasons: sorted.slice(0, TOP_LOSS_REASONS),
-    others: sorted.slice(TOP_LOSS_REASONS).reduce((n, g) => n + g.count, 0),
+    others: sorted.slice(TOP_LOSS_REASONS).reduce((n, g) => n + g.count, unnamed),
     noReason,
   };
 }

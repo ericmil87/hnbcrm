@@ -8,7 +8,17 @@ import { currencyKey } from "./memberMetrics";
 import { HANDOFF_DIM_UNKNOWN, REPLY_TIME_BUCKETS, type ReplyTimeBucketKey } from "./metricsCatalog";
 import { localDayHour, totalsByLocalDay } from "./metricsRead";
 import { addLocalDays } from "./schedTime";
-import { currencyTotals, describeKey, leadOwner, leadState, medianBucket, type CurrencyTotal, type PeriodRange } from "./teamPeriod";
+import {
+  countsInReports,
+  currencyTotals,
+  describeKey,
+  isImportedClosure,
+  leadOwner,
+  leadState,
+  medianBucket,
+  type CurrencyTotal,
+  type PeriodRange,
+} from "./teamPeriod";
 import type { ChannelOwners } from "./teamCredit";
 import type { SnapshotMember } from "./teamSnapshot";
 import type { CardMetric, CardSplit } from "./widgetCatalog";
@@ -19,6 +29,13 @@ const LEAD_METRICS: readonly CardMetric[] = ["new_leads", "sales", "sales_value"
 export const isLeadMetric = (metric: CardMetric): metric is LeadMetric => LEAD_METRICS.includes(metric);
 /** Lê os leads CRIADOS no período; as demais, os fechados. */
 export const readsCreated = (metric: LeadMetric) => metric === "new_leads" || metric === "sales_conversion";
+
+/**
+ * O lead entra nesta medida? Importado não é "contato novo" (nem base da conversão), e o importado direto numa etapa
+ * final não é venda nem perda do período. Arquivado sem fechamento fica fora de todas.
+ */
+export const countsForMetric = (lead: Doc<"leads">, metric: LeadMetric): boolean =>
+  countsInReports(lead, null) && (readsCreated(metric) ? lead.importedAt === undefined : !isImportedClosure(lead));
 
 export type SplitGroupKind =
   | "total"
