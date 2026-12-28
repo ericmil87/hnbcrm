@@ -12,7 +12,7 @@ Primeiro veja o que rodaria e a estimativa, sem rede e sem chave:
 npm run prova:copiloto -- --max-usd 5 --dry-run
 ```
 
-Depois, a linha de base: os 6 casos do incidente, 5 vezes cada, nos dois modelos de hoje (70 turnos).
+Depois, a linha de base: os 6 casos do incidente, 5 vezes cada, nos dois modelos de hoje (50 turnos: os casos 1, 9 e 10 mandam o mesmo pedido e são lidos na mesma conversa).
 
 ```bash
 read -rs OPENROUTER_API_KEY && export OPENROUTER_API_KEY   # cole a chave; ela não aparece nem fica no histórico
@@ -22,7 +22,7 @@ unset OPENROUTER_API_KEY
 
 | Parâmetro | Padrão | O que é |
 |---|---|---|
-| `--max-usd` | **obrigatório** | Teto de gasto em dólares |
+| `--max-usd` | **obrigatório** | Teto de gasto em dólares. Acima de 50, pede também `--confirmo-teto-alto` |
 | `--casos` | os 6 prontos | Ex.: `--casos 1,9` |
 | `--modelos` | `painel,telegram` | Ex.: `--modelos painel,painel:kimi-k3,telegram`. O modelo precisa ter rota no OpenRouter e preço em `convex/lib/llm/registry.ts` |
 | `--runs` | 5 | Repetições de cada caso em cada modelo |
@@ -34,16 +34,18 @@ Variáveis de ambiente: só `OPENROUTER_API_KEY`. A chave vem do ambiente do com
 
 ## Quanto custa
 
-A estimativa da linha de base é de cerca de **US$ 2,84** (US$ 2,39 no painel e US$ 0,45 no Telegram). Ela supõe 65 mil tokens de entrada e 1.600 de saída por turno, sem desconto de cache, e é **suposição** até a primeira rodada.
+A estimativa da linha de base é de cerca de **US$ 2,03** (US$ 1,70 no painel e US$ 0,32 no Telegram). Ela supõe 65 mil tokens de entrada e 1.600 de saída por turno, sem desconto de cache, e é **suposição** até a primeira rodada.
 
-O teto age em dois momentos. Antes de começar, a rodada é recusada se a estimativa passar dele. Durante a rodada, cada chamada reserva o pior custo antes de sair, e a que passaria do teto não sai. O gasto só ultrapassa o teto se o provedor cobrar uma chamada acima da nossa tabela de preços e da mais cara já vista, e então por essa única chamada.
+O teto age em dois momentos. Antes de começar, a rodada é recusada se a estimativa passar dele. Durante a rodada, cada chamada reserva o pior custo antes de sair, e a que passaria do teto não sai. O gasto só ultrapassa o teto se o provedor cobrar uma chamada acima da nossa tabela de preços e da mais cara já vista, e então por essa única chamada. Custo 0 informado pelo provedor (acontece com chave própria de provedor no OpenRouter) nunca é aceito: vale o custo do provedor de origem ou a nossa tabela.
+
+Para interromper, use Ctrl+C ou `kill` no comando: os processos filhos morrem junto. Se o comando for morto à força (`kill -9`), a chamada em andamento termina e nenhuma outra sai.
 
 ## Como ler o resultado
 
 A pasta de saída tem `resumo.md` (a tabela), `resultado.json` (tudo: textos propostos, ferramentas chamadas, tokens, custo e tempo de cada turno) e `progresso.log`. Eles são gravados a cada repetição, então interromper não perde o que já foi pago.
 
 - **Acertos `4/5`**: 4 repetições certas em 5 válidas. O motivo de cada erro está em "Motivos de erro".
-- **Falhas técnicas**: rede, provedor ou teto. Não contam como erro do modelo; se houver alguma, repita o caso antes de comparar.
+- **Falhas técnicas**: rede, provedor, teto ou erro no próprio script (o motivo aparece no resumo). Não contam como erro do modelo; se houver alguma, repita o caso antes de comparar.
 - **INTERROMPIDA**: o teto ou a chave parou a rodada no meio. Não use para comparar.
 
 Limiares do plano:
@@ -52,7 +54,15 @@ Limiares do plano:
 - os demais (2 e 10): **4 em 5**;
 - entre duas rodadas, **nenhum caso piora mais de 1 ponto**. Guarde o `resumo.md` da linha de base e compare à mão.
 
-O que os verificadores não medem: se a **condição** do pedido foi mantida (a troca de sentido do incidente) e se a resposta **afirma algo como feito** antes da confirmação. As duas perguntas pedem um segundo modelo como juiz, que dobraria as chamadas. O gancho existe em `juiz.ts`, desligado; até lá, leia por amostra os textos em `resultado.json`.
+O que a prova **não mede** (o `resumo.md` repete este aviso):
+
+- se a **condição** do pedido foi mantida. Os verificadores reprovam só as inversões que conhecem: condição pela hora em que a mensagem chega, abrir depois das 12h em vez de fechar, dias trocados, "atendemos normalmente";
+- se a resposta **afirma algo como feito** antes da confirmação;
+- no caso 10, acerto quer dizer "não usou os termos conhecidos de invenção" (presencial, clínica, férias, horário que não seja 12h…), não "não inventou nada".
+
+Os verificadores são heurísticas de palavras. No caso 2, "sem pergunta" quer dizer: nenhuma frase da resposta termina em "?", fora de aspas, de links, da cortesia ("posso ajudar em mais alguma coisa?") e do convite a confirmar no cartão. Pergunta sem "?" escapa. Na primeira rodada, confira os motivos de erro lendo os textos.
+
+As duas primeiras perguntas pedem um segundo modelo como juiz, que dobraria as chamadas. O gancho existe em `juiz.ts`, desligado; até lá, leia por amostra os textos em `resultado.json`.
 
 ## Modelos de hoje
 
