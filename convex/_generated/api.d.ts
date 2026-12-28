@@ -261,6 +261,7 @@ import type * as lib_cronGuard from "../lib/cronGuard.js";
 import type * as lib_csv from "../lib/csv.js";
 import type * as lib_cursor from "../lib/cursor.js";
 import type * as lib_dashboardOverview from "../lib/dashboardOverview.js";
+import type * as lib_datedTextCheck from "../lib/datedTextCheck.js";
 import type * as lib_deviceAutoReply from "../lib/deviceAutoReply.js";
 import type * as lib_disclosure from "../lib/disclosure.js";
 import type * as lib_emailAddress from "../lib/emailAddress.js";
@@ -935,6 +936,7 @@ declare const fullApi: ApiFromModules<{
   "lib/csv": typeof lib_csv;
   "lib/cursor": typeof lib_cursor;
   "lib/dashboardOverview": typeof lib_dashboardOverview;
+  "lib/datedTextCheck": typeof lib_datedTextCheck;
   "lib/deviceAutoReply": typeof lib_deviceAutoReply;
   "lib/disclosure": typeof lib_disclosure;
   "lib/emailAddress": typeof lib_emailAddress;

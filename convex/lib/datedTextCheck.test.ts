@@ -129,6 +129,8 @@ describe("nada disto é data", () => {
     "Avenida 15 de Novembro 200",
     "Loja na 25 de Março",
     "Crianças de 10/12 anos",
+    "Prazo de 10/12 dias úteis",
+    "Fechado em 05/01 do ano que vem",
     "Veja https://exemplo.com/agenda?dia=31/12/2025",
     "Telefone 11 99999-0000, CEP 01310-100",
     "Recesso 2026/2027",
@@ -163,6 +165,7 @@ describe("missing_year", () => {
     ["Volto 02/01", "02/01", "02/01/2027"],
     ["Retorno em 02/01.", "02/01", "02/01/2027"],
     ["31/12 estaremos fechados", "31/12", "31/12/2026"],
+    ["Em 31/12 da manhã atendo", "31/12", "31/12/2026"],
     ["Fechado dia 1/2", "1/2", "01/02/2027"],
     ["Fechado dia 24/7", "24/7", "24/07/2027"],
     ["Fechado em 31 de dezembro", "31 de dezembro", "31/12/2026"],
@@ -172,6 +175,11 @@ describe("missing_year", () => {
   ])("%s", (text, excerpt, suggestion) =>
     expect(briefs(text)).toContain(`missing_year:devolver:${excerpt}>${suggestion}`),
   );
+
+  it("a pista vale para a lista, mas não para uma fração ao lado", () => {
+    expect(dates("Fechado dias 31/12, 1/1 e 02/01")).toEqual(["2026-12-31", "2027-01-01", "2027-01-02"]);
+    expect(dates("Dia 31/12, 1/2 período")).toEqual(["2026-12-31"]);
+  });
 
   it("data que passou há poucos dias: a mensagem lembra a ocorrência recente", () => {
     const [f] = check("Fechado no dia 25/12").findings;
@@ -201,13 +209,13 @@ describe("missing_year", () => {
 
 describe("weekday_mismatch", () => {
   it.each([
-    ["sábado (02/01/2026)", "sábado (02/01/2026"],
+    ["sábado (02/01/2026)", "sábado (02/01/2026)"],
     ["sábado dia 02/01/2026", "sábado dia 02/01/2026"],
     ["sábado, dia 02/01/2026", "sábado, dia 02/01/2026"],
     ["Sáb. 02/01/2026", "Sáb. 02/01/2026"],
     ["SÁBADO 02/01/2026", "SÁBADO 02/01/2026"],
     ["dia 02/01/2026 sábado", "02/01/2026 sábado"],
-    ["02/01/2026 (sábado)", "02/01/2026 (sábado"],
+    ["02/01/2026 (sábado)", "02/01/2026 (sábado)"],
     ["02/01/2026, sábado, às 9h", "02/01/2026, sábado"],
     ["02/01/2026 é sábado", "02/01/2026 é sábado"],
     ["sábado, 2 de janeiro de 2026", "sábado, 2 de janeiro de 2026"],
