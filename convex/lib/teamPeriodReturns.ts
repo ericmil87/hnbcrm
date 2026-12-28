@@ -54,6 +54,7 @@ const COUNT_FIELDS = {
   answeredByOther: v.number(),
   answeredByDevice: v.number(),
   noReplyLeft: v.number(),
+  closedNoReply: v.number(),
   stillWaiting: orNull(v.number()),
   selfStarted: v.number(),
   requestToReply: timeStatsValidator,
@@ -95,6 +96,16 @@ const PERIOD_FIELDS = {
     people: v.boolean(),
   }),
 };
+/** Só no período anterior. */
+const PREVIOUS_FIELDS = {
+  /** "No mesmo ponto": até este instante valem atribuições, respostas, fechamentos (`wonListed`, `lostListed`, `loss`) e coorte. */
+  asOf: v.number(),
+  /**
+   * `true` = mensagens, tempo de resposta, `won`, `lost` e `wonValue` vão além de `asOf` (o rollup só tem dia inteiro):
+   * avise na tela, ou compare ganhos e perdidos por `wonListed`/`lostListed`.
+   */
+  wholeDays: v.boolean(),
+};
 const measuredSinceValidator = v.object({ assignments: orNull(v.string()), metrics: orNull(v.string()) });
 const teamPeriodValidator = v.object({
   ...PERIOD_FIELDS,
@@ -118,7 +129,7 @@ export const teamPeriodReturns = v.object({
   now: v.number(),
   current: teamPeriodValidator,
   /** `null` sem `compare: true`. */
-  previous: v.union(teamPeriodValidator, v.null()),
+  previous: v.union(teamPeriodValidator.extend(PREVIOUS_FIELDS), v.null()),
   measuredSince: measuredSinceValidator,
 });
 export const memberPeriodReturns = v.object({
@@ -126,7 +137,7 @@ export const memberPeriodReturns = v.object({
   now: v.number(),
   isSelf: v.boolean(),
   current: memberPeriodValidator,
-  previous: v.union(memberPeriodValidator, v.null()),
+  previous: v.union(memberPeriodValidator.extend(PREVIOUS_FIELDS), v.null()),
   measuredSince: measuredSinceValidator,
 });
 export const myComparisonReturns = v.object({
@@ -139,27 +150,24 @@ export const periodLeadsReturns = v.object({
   access: v.union(v.literal("team"), v.literal("self")),
   items: v.array(
     v.object({
-      /** `null` (com todo o resto) = lead excluído ou, hoje, fora da carteira de quem lê. */
-      lead: v.union(
-        v.object({
-          leadId: v.id("leads"),
-          title: v.string(),
-          contactName: orNull(v.string()),
-          boardId: v.id("boards"),
-          stageId: v.id("stages"),
-          value: v.number(),
-          currency: v.string(),
-          assignedTo: v.union(v.id("teamMembers"), v.null()),
-          assigneeName: orNull(v.string()),
-          closedType: v.union(v.literal("won"), v.literal("lost"), v.null()),
-          closedAt: orNull(v.number()),
-        }),
-        v.null(),
-      ),
+      leadId: v.id("leads"),
+      title: v.string(),
+      contactName: orNull(v.string()),
+      boardId: v.id("boards"),
+      stageId: v.id("stages"),
+      value: v.number(),
+      currency: v.string(),
+      assignedTo: v.union(v.id("teamMembers"), v.null()),
+      assigneeName: orNull(v.string()),
+      closedType: v.union(v.literal("won"), v.literal("lost"), v.null()),
+      closedAt: orNull(v.number()),
       since: v.number(),
     }),
   ),
+  /** O número do cartão: inclui os ocultos. */
   total: v.number(),
+  /** Desta página: contados, mas excluídos ou hoje fora da carteira de quem lê. Nada deles sai. Some as páginas. */
+  hidden: v.number(),
   nextCursor: orNull(v.string()),
   truncated: v.boolean(),
 });
@@ -176,6 +184,7 @@ function toCounts(c: PeriodCounts): Infer<typeof countsValidator> {
     answeredByOther: c.answeredByOther,
     answeredByDevice: c.answeredByDevice,
     noReplyLeft: c.noReplyLeft,
+    closedNoReply: c.closedNoReply,
     stillWaiting: c.stillWaiting,
     selfStarted: c.selfStarted,
     requestToReply: toStats(c.requestToReply),
@@ -209,6 +218,10 @@ function toPeriodFields({ input, truncated }: LoadedPeriod) {
   };
 }
 
+export const toPrevious = <P>(period: P, { asOf, range }: { asOf: number; range: { end: number } }) => ({
+  ...period, asOf, wholeDays: range.end > asOf + 1,
+});
+
 export function toTeamPeriod(loaded: LoadedPeriod): Infer<typeof teamPeriodValidator> {
   const period = classifyPeriod(loaded.input);
   const rows = buildPeriodRows(period);
@@ -216,9 +229,12 @@ export function toTeamPeriod(loaded: LoadedPeriod): Infer<typeof teamPeriodValid
   return { ...toPeriodFields(loaded), rows: rows.map(toRow), totals: toCounts(countPeriod(period, "all")), median: median && toMedian(median) };
 }
 
-export function toMemberPeriod(loaded: LoadedPeriod, key: PeriodKey, timeZone: string): Infer<typeof memberPeriodValidator> {
+export function toMemberPeriod(
+  loaded: LoadedPeriod,
+  { key, timeZone, freeText }: { key: PeriodKey; timeZone: string; freeText: boolean },
+): Infer<typeof memberPeriodValidator> {
   const period = classifyPeriod(loaded.input);
-  const { reasons, others, noReason } = lossReasons(period, key);
+  const { reasons, others, noReason } = lossReasons(period, key, freeText);
   return {
     ...toPeriodFields(loaded),
     member: toRow(buildPeriodRow(period, key)),

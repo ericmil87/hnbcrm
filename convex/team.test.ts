@@ -725,11 +725,11 @@ test("o retorno das consultas cabe no validador, sem campo a mais", async () => 
   expect(returnsMismatch(teamSnapshotReturns, { ...snap, extra: 1 })).toMatch(/campo a mais/);
 });
 
-test("opsTeam:internalMeasureLeadSize mede só os abertos da conta e não devolve dado do lead", async () => {
+test("opsTeam:internalMeasureLeadSize mede os abertos (ou o escopo pedido) da conta e não devolve dado do lead", async () => {
   const t = convexTest(schema, modules);
   const org = await seedOrg(t);
   const other = await seedOrg(t);
-  const measure = (args: { cursor?: string | null; sample?: number } = {}) =>
+  const measure = (args: { cursor?: string | null; sample?: number; scope?: "open" | "closed" | "all" } = {}) =>
     t.query(internal.opsTeam.internalMeasureLeadSize, { organizationId: org.organizationId, ...args });
   expect(await measure()).toEqual({ count: 0, avgBytes: 0, p95Bytes: 0, isDone: true, nextCursor: null });
   for (let i = 0; i < 3; i++) await addLead(t, org);
@@ -744,5 +744,9 @@ test("opsTeam:internalMeasureLeadSize mede só os abertos da conta e não devolv
   const first = await measure({ sample: 3 });
   expect([first.count, first.isDone]).toEqual([3, false]);
   expect((await measure({ sample: 3, cursor: first.nextCursor })).count).toBe(1);
+  await addLead(t, org, { archivedAt: NOW });
+  const counts = [];
+  for (const scope of ["open", "closed", "all"] as const) counts.push((await measure({ scope })).count);
+  expect(counts).toEqual([4, 1, 6]);
   await expect(measure({ sample: 501 })).rejects.toThrow(/sample/);
 });
