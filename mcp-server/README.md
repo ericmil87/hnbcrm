@@ -70,6 +70,10 @@ mcp-publisher publish           # run from mcp-server/
 
 `convex/mcpRegistryManifest.test.ts` keeps `server.json`, `package.json` and the tool counts in the READMEs in sync.
 
+## Release 0.10.2 (126 tools)
+
+Needs the backend v0.102.0 (live on hnbcrm.com since 2026-12-28). Text only, no new tools and no change in arguments: `crm_get_conversation_ai_state` and `crm_set_conversation_ai_pause` now describe the optional wait after a person on the team replies. With the option on in the account, `pauseSource: "human_reply"` means the AI and agents connected by API key wait on that conversation; sending is `409 human_owns_conversation` with `humanReplied`, `heldUntil` and `retryAfterSeconds`, and an agent key cannot lift that wait. The option is off by default.
+
 ## Release 0.10.1 (126 tools)
 
 Needs the backend v0.101.0 (live on hnbcrm.com since 2026-12-27). Text only, no new tools and no change in arguments: the refusal hints and the tool descriptions now cover the guards for agents connected by API key. An agent cannot write to the customer, take the lead or archive the conversation when a person has taken it over, cannot write while a handoff is waiting for a person (`409 human_owns_conversation`, with `handoffPending`), and cannot accept or reject a handoff nobody addressed to it (`403 human_ack_required`). Tell the customer before requesting the handoff; internal notes keep working.
