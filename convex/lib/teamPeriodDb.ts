@@ -6,7 +6,7 @@
  *  - atribuições 2 × 3.001 (1,9 MiB) + rollup 2 × 3.001 (2,3; 92 dias × 30 chaves) + membros e números 402 (0,6);
  *  - leads: `LEADS_BUDGET` = 1.500 ao todo (2,9 MiB).
  * Total: ~13.900 docs, ~7,8 MiB, até ~1.500 faixas com todos os tetos batidos. Todo corte aparece em `truncated`;
- * nas listas (sem o anterior nem o rollup) somam-se 200 leads e 200 contatos da página e, só para o leitor restrito pela
+ * nas listas (sem o anterior nem o rollup) somam-se 200 leads e 200 contatos da página, os 2 docs (2 faixas) de `loadMeasuredSince` e, só para o leitor restrito pela
  * carteira, até 10 conversas por lead da página que já não é dele. O tamanho real do lead sai de
  * `opsTeam:internalMeasureLeadSize` com `scope: "closed"`: acima de ~4 KiB, baixe `LEADS_BUDGET`.
  *

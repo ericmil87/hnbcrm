@@ -170,6 +170,8 @@ export const periodLeadsReturns = v.object({
   hidden: v.number(),
   nextCursor: orNull(v.string()),
   truncated: v.boolean(),
+  /** Como em `getTeamPeriod`. `won` e `lost` saem dos próprios leads: não dependem de nenhuma das duas datas. */
+  measuredSince: v.optional(measuredSinceValidator),
 });
 
 // ── Montagem ────────────────────────────────────────────────────────────────

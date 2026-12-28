@@ -324,11 +324,12 @@ describe("contas", () => {
   test("sem primeira mensagem: medido só com o registro de atribuição ligado para a conta", async () => {
     const t = convexTest(schema, modules);
     const o = await seedFull(t);
-    const measured = async () => [(await team(t, o.ana, o)).noFirstReplyMeasured, (await ficha(t, o.davi, o, o.davi)).noFirstReplyMeasured];
+    const measured = async () =>
+      (await Promise.all([team(t, o.ana, o), ficha(t, o.davi, o, o.davi), list(t, o.davi, o, o.davi.memberId, "no_first_reply")])).map((x) => x.noFirstReplyMeasured);
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "");
-    expect(await measured()).toEqual([false, false]);
+    expect(await measured()).toEqual([false, false, false]);
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", `orgs:${o.organizationId}`);
-    expect(await measured()).toEqual([true, true]);
+    expect(await measured()).toEqual([true, true, true]);
   });
 
   test("número de 5 admins é compartilhado; admin com lead aparece", async () => {
