@@ -198,19 +198,19 @@ describe("estados da tela", () => {
   it("Mês: do dia 1 até hoje, só com Relatórios ligado", async () => {
     const plain = open({ account: REAL_ESTATE_12 }, { route: "/app/painel?periodo=mes" });
     await region("Quanto tempo a equipe leva");
-    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Este mês" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
     plain.unmount();
 
     const boss = open({ account: REAL_ESTATE_12 }, { reportsOn: true });
     await region("Quanto tempo a equipe leva");
-    fireEvent.click(screen.getByRole("radio", { name: "Mês" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Este mês" }));
     await waitFor(() => expect(boss.reads.filter((r) => r.name === "team:getTeamPeriod").at(-1)?.args.fromDay).toMatch(/-01$/));
     boss.unmount();
 
     const agent = open({ account: REAL_ESTATE_12, self: 0 }, { route: "/app/painel?periodo=mes" });
     await region("Meu mês");
-    expect(screen.queryByRole("radio", { name: "Mês" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("radio", { name: "Este mês" })).not.toBeInTheDocument();
     expect(screen.getByRole("radio", { name: "30 dias" })).toBeChecked();
     const args = agent.reads.find((r) => r.name === "team:getMemberPeriod")?.args;
     expect((Date.parse(String(args?.toDay)) - Date.parse(String(args?.fromDay))) / 86_400_000).toBe(29);
@@ -218,7 +218,7 @@ describe("estados da tela", () => {
 
     open({ account: REAL_ESTATE_12, self: 0 }, { reportsOn: true });
     await region("Meu mês");
-    expect(screen.getByRole("radio", { name: "Mês" })).toBeInTheDocument();
+    expect(screen.getByRole("radio", { name: "Este mês" })).toBeInTheDocument();
   });
 
   it("o período escolhido vai para a URL e para a leitura", async () => {

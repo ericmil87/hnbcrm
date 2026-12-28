@@ -5,7 +5,7 @@ import type { CardProps, CardStatus } from "@/components/cards/registry";
 import { useCardData, useCardQuery, type CardQueryResult } from "@/components/cards/CardDataProvider";
 import { rollupBlocked } from "@/components/reports/cards/data";
 import { useReportsPage, type CardSheet } from "@/components/reports/reportsContext";
-import { formatDuration } from "@/lib/format";
+import { formatWait } from "@/lib/format";
 import { api } from "../../../../convex/_generated/api";
 import type { ResolvedLabels } from "../../../../convex/lib/orgLabels";
 
@@ -67,12 +67,7 @@ export const longestIsOverall = ({ olderThanWindow }: Pick<TeamSnapshot["totals"
 export const nobodyWaits = ({ count, olderThanWindow }: Pick<TeamSnapshot["totals"]["waiting"], "count" | "olderThanWindow">): boolean =>
   count === 0 && olderThanWindow === 0;
 
-/** "3 h 10 min"; de 2 dias em diante, "5 dias". */
-export function formatWait(ms: number): string {
-  const days = Math.floor(ms / 86_400_000);
-  if (days >= 2) return t`${days} dias`;
-  return formatDuration(Math.max(0, ms) / 1000);
-}
+export { formatWait };
 
 /** A espera dentro de uma frase, sem quebrar "3 h 10 min" entre duas linhas. */
 export const waitInSentence = (ms: number): string => formatWait(ms).replace(/ /g, "\u00a0");
