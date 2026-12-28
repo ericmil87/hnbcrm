@@ -9,6 +9,7 @@ import { convexTest, TestConvex } from "convex-test";
 import { api, internal } from "./_generated/api";
 import { Id } from "./_generated/dataModel";
 import schema from "./schema";
+import { reviewDatedText } from "./lib/copilotDateReview";
 import { buildSystemPrompt } from "./lib/copilotTurn";
 import { buildCurrentDateTimeBlock } from "./lib/promptDateTime";
 import { wrapUntrustedJson } from "./lib/promptEnvelope";
@@ -248,6 +249,69 @@ describe("conhecimento do Atendente", () => {
     expect((await pendings(t))[0].preview).not.toContain("Atenção:");
   });
 
+  test.each([
+    [
+      "palavra relativa que antes só avisava",
+      "Se pedirem horário para hoje, chame a equipe.",
+      "Hoje, 27/12/2026, estamos fechados.",
+      '"Hoje" muda de sentido',
+    ],
+    [
+      "data que antes era início de vigência",
+      "A partir de 10/12/2026 a sessão custa R$ 160.",
+      "Voltamos dia 10/12/2026.",
+      '"10/12/2026" já passou',
+    ],
+    [
+      "segunda ocorrência de um problema que já existia",
+      "Voltamos dia 10/12/2026.",
+      "Reabrimos dia 10/12/2026.",
+      '"10/12/2026" já passou',
+    ],
+  ])("troca total cobra o problema novo: %s", async (_name, old, added, expected) => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t, { knowledge: old });
+    const result = await startTurn(t, s)("updateAttendantKnowledge", { text: `${old}\n${added}`, mode: "replace" });
+    expect(result.status).toBe("revisar_datas");
+    expect(result.instruction).toContain(expected);
+  });
+
+  test("troca total: o problema novo na mesma linha do antigo também é cobrado", async () => {
+    const t = convexTest(schema, modules);
+    const old = "Se pedirem horário para hoje, chame a equipe.";
+    const s = await seed(t, { knowledge: old });
+    const result = await startTurn(t, s)("updateAttendantKnowledge", {
+      text: `${old} Hoje, 27/12/2026, estamos fechados.`,
+      mode: "replace",
+    });
+    expect(result.status).toBe("revisar_datas");
+  });
+
+  test("texto idêntico ao gravado: nada é cobrado", async () => {
+    const t = convexTest(schema, modules);
+    const text = "Voltamos dia 10/03/2026.\nSe pedirem para hoje, chame a equipe.\nFechado dia 31/12.";
+    const review = await t.run((ctx) =>
+      reviewDatedText(ctx, {
+        tool: "updateAttendantKnowledge",
+        text,
+        replaced: text,
+        timezone: "America/Sao_Paulo",
+        locale: "pt-BR",
+        now: DEC_27,
+      })
+    );
+    expect(review).toMatchObject({ bounce: null, warnings: [] });
+  });
+
+  test("intervalo invertido é devolvido", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const result = await startTurn(t, s)("updateAttendantKnowledge", append("Recesso de 10/01/2027 a 05/01/2027"));
+    expect(result.status).toBe("revisar_datas");
+    expect(result.instruction).toContain("intervalo");
+    expect(await pendings(t)).toHaveLength(0);
+  });
+
   test("resultado ao modelo continua curto", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
@@ -285,6 +349,7 @@ describe("escritas diretas", () => {
     const second = await run("createQuickReply", args);
     expect(second.status).toBe("criada");
     expect(second.avisosDeData.join(" ")).toContain("foi sexta-feira, não sábado");
+    expect(second.message).toContain("avisosDeData");
     expect(await quickReplies(t)).toHaveLength(1);
   });
 
@@ -298,6 +363,7 @@ describe("escritas diretas", () => {
     const second = await run("createTask", args);
     expect(second.status).toBe("criada");
     expect(second.avisosDeData).toEqual(['"31/12" está sem ano.']);
+    expect(second.message).toBe("Gravado. Diga à pessoa, em uma frase, o aviso de data que veio em avisosDeData.");
     const [task] = await tasks(t);
     expect(task.dueDate).toBe(Date.now() + 24 * 60 * 60 * 1000);
   });
@@ -341,19 +407,8 @@ describe("turno inteiro (SSE, o mesmo loop do Telegram)", { timeout: 30_000 }, (
     ]);
   const reply = (content: string) => sse([{ choices: [{ delta: { content }, finish_reason: "stop" }] }, "[DONE]"]);
 
-  test("a devolução fica na thread e a segunda chamada do turno cria o cartão", async () => {
-    vi.useRealTimers();
-    vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(DEC_27);
-    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-FAKE-test-key");
-    vi.stubEnv("LLM_PLATFORM_ORDER", "openrouter-only");
-    const t = convexTest(schema, modules);
-    const s = await seed(t);
-    const responses = [
-      toolCall("call_1", append(WRONG_WEEKDAY)),
-      toolCall("call_2", append(WRONG_WEEKDAY)),
-      reply("Confira o cartão."),
-    ];
+  /** Roda um turno pelo SSE com o LLM stubado; devolve os corpos enviados ao modelo. */
+  async function chat(t: T, s: Seed, responses: Response[]) {
     const bodies: string[] = [];
     vi.stubGlobal(
       "fetch",
@@ -364,11 +419,53 @@ describe("turno inteiro (SSE, o mesmo loop do Telegram)", { timeout: 30_000 }, (
     );
     const res = await t.withIdentity({ subject: `${s.userId}|s1` }).fetch("/api/copilot/stream", {
       method: "POST",
-      body: JSON.stringify({ organizationId: s.organizationId, message: "avise que volto" }),
+      body: JSON.stringify({ organizationId: s.organizationId, message: "pode fazer" }),
     });
     await res.text();
+    return bodies;
+  }
+  function llmEnv() {
+    vi.useRealTimers();
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(DEC_27);
+    vi.stubEnv("OPENROUTER_API_KEY", "sk-or-FAKE-test-key");
+    vi.stubEnv("LLM_PLATFORM_ORDER", "openrouter-only");
+  }
+
+  test("três createTask no mesmo passo: uma devolvida, duas gravadas com aviso", async () => {
+    llmEnv();
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const calls = [0, 1, 2].map((index) => ({
+      index,
+      id: `call_${index}`,
+      function: { name: "createTask", arguments: JSON.stringify({ title: `Ligar dia 31/12 (${index})` }) },
+    }));
+    await chat(t, s, [
+      sse([{ choices: [{ delta: { tool_calls: calls }, finish_reason: "tool_calls" }] }, "[DONE]"]),
+      reply("Feito."),
+    ]);
+    expect(await tasks(t)).toHaveLength(2);
+    const results = await t.run(async (ctx) =>
+      (await ctx.db.query("copilotMessages").collect()).filter((m) => m.role === "tool").map((m) => m.content)
+    );
+    expect(results).toHaveLength(3);
+    expect(results[0]).toContain("revisar_datas");
+    for (const later of results.slice(1)) expect(later).toContain("avisosDeData");
+  });
+
+  test("a devolução fica na thread e a segunda chamada do turno cria o cartão", async () => {
+    llmEnv();
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const bodies = await chat(t, s, [
+      toolCall("call_1", append(WRONG_WEEKDAY)),
+      toolCall("call_2", append(WRONG_WEEKDAY)),
+      reply("Confira o cartão."),
+    ]);
     expect(bodies[1]).toContain("revisar_datas");
     expect(await pendings(t)).toHaveLength(1);
+    expect((await pendings(t))[0].preview).toContain("\nAtenção:\n");
     const listed = await t
       .withIdentity({ subject: `${s.userId}|s1` })
       .query(api.copilot.listPendingActions, { organizationId: s.organizationId });

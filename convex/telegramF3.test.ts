@@ -709,6 +709,17 @@ describe("modos (D22)", () => {
     expect(tasks[0].leadId).toBe(s.leadId);
   });
 
+  test("tarefa do turno automático com aviso de data: o cartão 'Resolvi sozinha' mostra o aviso", async () => {
+    const s = await seed();
+    await setAssistant(s, { mode: "auto" });
+    await setFocus(s);
+    llmQueue.push(toolFrames("createTask", '{"title":"Ligar amanhã"}'), textFrames("Criei a tarefa."));
+    await messageEvent(s, "me liga amanhã?");
+    await drain();
+    const card = sends().find((c) => String(c.body.text).includes("Resolvi sozinha"))!;
+    expect(card.body.text).toContain('⚠️ "amanhã" muda de sentido');
+  });
+
   test("hotfix 0.77.1: Copiloto com foco cria tarefa sem leadId → ligada ao lead da conversa em foco", async () => {
     const s = await seed();
     await setFocus(s);
