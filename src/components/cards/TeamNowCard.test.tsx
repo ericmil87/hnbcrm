@@ -103,6 +103,64 @@ describe("Equipe agora", () => {
     expect(notes[1]).toHaveTextContent(text);
   });
 
+  describe("foto cortada: a lista da pessoa é lida por outro caminho", () => {
+    const busy = person("Ana Lima", { open: 12, waitsMin: [30], olderThanWindow: 2, stalled: 3, noContact: 4, overdueTasks: 5 });
+    const ai = row("ai", { kind: "ai", open: 8, waitsMin: [9], olderThanWindow: 1, stalled: 1 });
+    const LEAD = ["open", "stalled", "no_contact"];
+    const buckets = (cut: string, key: string) => {
+      show(teamSnapshot([busy, caio, ai], { truncated: { ...NOTHING_CUT, [cut]: true } }));
+      return screen.getAllByRole("link").flatMap((a) => a.getAttribute("href")!.match(new RegExp(`/${key}/lista\\?balde=(\\w+)`))?.[1] ?? []);
+    };
+
+    it.each([
+      ["leads", ["waiting", "waiting_old", "tasks"]],
+      ["contacts", ["waiting", "waiting_old", "tasks"]],
+      ["waiting", [...LEAD, "waiting_old", "tasks"]],
+      ["waitingOld", [...LEAD, "waiting", "tasks"]],
+      ["people", []],
+      ["tasks", [...LEAD, "waiting", "waiting_old", "tasks"]],
+    ] as const)("com corte em %s só ficam os links que batem", (cut, kept) => {
+      expect(buckets(cut, busy.key).sort()).toEqual([...kept].sort());
+      expect(screen.getAllByRole("link", { name: /Ana Lima/ }).some((a) => a.getAttribute("href") === `/app/equipe/${busy.key}?em=${NOW}`)).toBe(true);
+      expect(within(screen.getByRole("row", { name: /Ana Lima/ })).getByText("12")).toBeInTheDocument();
+    });
+
+    it("linha sem pessoa mantém os links", () => {
+      expect(new Set(buckets("leads", "ai"))).toEqual(new Set(["open", "waiting", "waiting_old", "stalled"]));
+    });
+
+    it("no celular a espera cortada também perde o link", () => {
+      show(teamSnapshot([busy, caio], { truncated: { ...NOTHING_CUT, waiting: true } }), { layout: "list" });
+      expect(screen.queryAllByRole("link").filter((a) => a.getAttribute("href")!.includes("balde="))).toEqual([]);
+    });
+  });
+
+  it.each(["table", "list"] as const)("sem medir a espera, as de mais de 48 h também não aparecem (%s)", (layout) => {
+    const old = person("Ana Lima", { open: 4, olderThanWindow: 7 });
+    const { unmount } = show(teamSnapshot([old, caio]), { layout });
+    expect(screen.getAllByText(/há mais de 48 h/)).not.toHaveLength(0);
+    unmount();
+    show(teamSnapshot([old, caio], { waitingMeasured: false }), { layout });
+    expect(screen.queryByText(/há mais de 48 h/)).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [{ open: 2, waitsMin: [5] }, "open"],
+    [{ waitsMin: [5], olderThanWindow: 1 }, "waiting"],
+    [{ olderThanWindow: 3, overdueTasks: 1 }, "waiting_old"],
+    [{ overdueTasks: 2 }, "tasks"],
+  ])("o nome de uma linha sem pessoa abre a primeira lista com gente (%o)", (counts, bucket) => {
+    show(teamSnapshot([ana, caio, row("none", { kind: "none", ...counts })]), { layout: "list" });
+    const item = screen.getByText("Ninguém assumiu", { exact: false }).closest("a");
+    expect(item).toHaveAttribute("href", `/app/equipe/none/lista?balde=${bucket}&em=${NOW}`);
+  });
+
+  it("recusa que não é de permissão mostra a frase, sem tentar de novo", () => {
+    show(undefined, { status: "error", refusal: "Horário de referência inválido." });
+    expect(screen.getByRole("alert")).toHaveTextContent("Horário de referência inválido.");
+    expect(screen.queryByRole("button", { name: "Tentar de novo" })).not.toBeInTheDocument();
+  });
+
   it("no celular cada linha tem dois alvos: a ficha e quem está esperando", () => {
     show(teamSnapshot([bia, ana, caio]), { layout: "list" });
     const [first, , last] = screen.getAllByRole("listitem").filter((li) => /Lima|Souza|Reis/.test(li.textContent ?? ""));

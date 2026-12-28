@@ -43,6 +43,11 @@ export function periodBucketTitle(bucket: PeriodBucket, labels: ResolvedLabels):
   }
 }
 
+export const answeredByOtherTitle = (labels: ResolvedLabels) =>
+  phraseByGender(labels.contact, { m: t`Respondidos por outra pessoa`, f: t`Respondidas por outra pessoa` });
+export const answeredByDeviceTitle = (labels: ResolvedLabels) =>
+  phraseByGender(labels.contact, { m: t`Respondidos pelo aparelho, sem saber por quem`, f: t`Respondidas pelo aparelho, sem saber por quem` });
+
 export const lostTitle = (labels: ResolvedLabels) => phraseByGender(labels.contact, { m: t`Perdidos`, f: t`Perdidas` });
 
 export function periodBucketDefinition(bucket: PeriodBucket): string {
@@ -52,7 +57,7 @@ export function periodBucketDefinition(bucket: PeriodBucket): string {
     case "no_reply_left":
       return t`Passaram para outra pessoa antes da primeira resposta.`;
     case "closed_no_reply":
-      return t`Foram fechados antes da primeira resposta.`;
+      return t`O fechamento veio antes da primeira resposta.`;
     case "still_waiting":
       return t`Quem chegou nestas datas e ainda não teve a primeira resposta.`;
     case "won":
@@ -61,7 +66,7 @@ export function periodBucketDefinition(bucket: PeriodBucket): string {
     case "cohort_won":
     case "cohort_open":
     case "cohort_lost":
-      return t`De quem foi recebido nestas datas, a situação de hoje.`;
+      return t`Como está hoje quem chegou nestas datas.`;
   }
 }
 
@@ -79,6 +84,8 @@ export function rangeProblemText(problem: RangeProblem): string {
   switch (problem) {
     case "incomplete":
       return t`Escolha as duas datas.`;
+    case "too_old":
+      return t`Escolha datas a partir do ano 2000.`;
     case "inverted":
       return t`A data inicial vem depois da final.`;
     case "future":
@@ -91,12 +98,21 @@ export function rangeProblemText(problem: RangeProblem): string {
 /** Um aviso por tipo de corte de leitura do período. */
 export function periodCutNotes(cut: PeriodTruncated): string[] {
   return [
-    ...(cut.assignments ? [t`Há recebimentos demais nestas datas: recebidos e tempos contam só uma parte.`] : []),
+    ...(cut.assignments ? [t`Há recebimentos demais nestas datas: esse total e os tempos contam só uma parte.`] : []),
     ...(cut.metrics ? [t`Há dias demais para somar de uma vez: mensagens e resultados contam só uma parte.`] : []),
     ...(cut.closures ? [t`Há fechamentos demais nestas datas: a lista e os motivos de perda têm só uma parte.`] : []),
-    ...(cut.cohort ? [t`Há recebidos demais para conferir um a um: por isso não mostramos quantos fecharam.`] : []),
+    ...(cut.cohort ? [t`Há recebimentos demais para conferir um a um: por isso não mostramos quantos fecharam.`] : []),
     ...(cut.waiting ? [t`Há esperas demais para conferir uma a uma: "ainda esperando" conta só uma parte.`] : []),
     ...(cut.people ? [t`Há pessoas ou números conectados demais para ler de uma vez: a divisão por pessoa pode estar incompleta.`] : []),
+  ];
+}
+
+/** Avisos sob os blocos da ficha (e no fim da planilha): os cortes do período e as comparações que ficaram de fora. */
+export function memberPeriodNotes(cut: PeriodTruncated, { beforeCut, medianTruncated }: { beforeCut: boolean; medianTruncated: boolean }): string[] {
+  return [
+    ...periodCutNotes(cut),
+    ...(beforeCut ? [t`O período anterior passou do limite de leitura: a comparação com ele ficou incompleta.`] : []),
+    ...(medianTruncated ? [t`Não foi possível comparar com a equipe agora.`] : []),
   ];
 }
 

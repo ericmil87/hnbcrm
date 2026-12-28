@@ -42,6 +42,8 @@ describe("datas", () => {
     expect(rangeProblem({ fromDay: "", toDay: today }, today)).toBe("incomplete");
     expect(rangeProblem({ fromDay: today, toDay: "2026-12-01" }, today)).toBe("inverted");
     expect(rangeProblem({ fromDay: today, toDay: "2026-12-28" }, today)).toBe("future");
+    expect(rangeProblem({ fromDay: "1999-12-31", toDay: "2000-01-02" }, today)).toBe("too_old");
+    expect(rangeProblem({ fromDay: "2200-01-01", toDay: "2200-01-02" })).toBe("future");
     expect(rangeProblem({ fromDay: "2026-09-27", toDay: today }, today)).toBeNull();
     expect(rangeProblem({ fromDay: "2026-09-26", toDay: today }, today)).toBe("too_long");
   });
@@ -73,6 +75,10 @@ describe("sourceState", () => {
     expect(state("2026-11-02", null)).toEqual({ measured: true, comparable: false, since: null });
     expect(state("2026-12-05", null).since).toBe("2026-12-05");
     expect(state(null)).toEqual({ measured: false, comparable: false, since: null });
+  });
+  it("período inteiro antes da medição não foi medido; no primeiro dia dela, foi", () => {
+    expect(state("2026-12-31")).toEqual({ measured: false, comparable: false, since: "2026-12-31" });
+    expect(state("2026-12-30").measured).toBe(true);
   });
 });
 

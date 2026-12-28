@@ -22,7 +22,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
 ) {
   type First = FunctionReturnType<Query> & Page<Item>;
   const client = useConvex() as CardQueryClient;
-  const { data, status, error, retry } = useCardQuery(query, args);
+  const { data, readNow, status, error, retry } = useCardQuery(query, args);
   const first = data as First | undefined;
   const [more, setMore] = useState<{ base: First; items: Item[]; hidden: number; nextCursor: string | null } | null>(null);
   const [phase, setPhase] = useState<"idle" | "loading" | "error">("idle");
@@ -41,7 +41,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
     if (!first || args === "skip" || nextCursor === null || phase === "loading") return;
     setPhase("loading");
     try {
-      const page = (await client.query(query, { ...args, cursor: nextCursor })) as Page<Item>;
+      const page = (await client.query(query, { ...args, now: readNow, cursor: nextCursor })) as Page<Item>;
       // Atualizou ou trocou de lista no meio: a página velha não entra na nova.
       if (current.current !== first) return;
       const seen = new Set([...first.items, ...(extra?.items ?? [])].map(idOf));
@@ -55,7 +55,7 @@ export function useCardPages<Query extends FunctionReference<"query">, Item>(
     } catch {
       if (current.current === first) setPhase("error");
     }
-  }, [args, client, extra, first, idOf, nextCursor, phase, query]);
+  }, [args, client, extra, first, idOf, nextCursor, phase, query, readNow]);
 
-  return { first, items, hidden, status, error, retry, hasMore: nextCursor !== null, loadMore, morePhase: phase };
+  return { first, readNow, items, hidden, status, error, retry, hasMore: nextCursor !== null, loadMore, morePhase: phase };
 }

@@ -18,6 +18,8 @@ import {
   firstReplyMeasured,
   sheetMedian,
   leadHref,
+  listLinkState,
+  type ListLinkState,
   loadVsMedian,
   type LeadItem,
   type ListBucket,
@@ -45,11 +47,15 @@ export interface MemberSheetViewProps {
   period?: Omit<MemberPeriodSectionProps, "memberKey" | "labels">;
   labels: ResolvedLabels;
   orgName: string;
+  /** Fuso da conta. */
+  timeZone: string;
   isRefreshing: boolean;
   onBack: () => void;
   onRefresh: () => void;
   onRetry: () => void;
   onDownload: () => void;
+  /** Ainda falta ler uma parte do que vai no arquivo. */
+  downloadPending?: boolean;
   onPrint: () => void;
   /** Folha "Acesso e permissões" da tela Equipe (`team: manage`). */
   permissionsHref?: string;
@@ -58,14 +64,14 @@ export interface MemberSheetViewProps {
 }
 
 export function MemberSheetView(props: MemberSheetViewProps) {
-  const { snapshot, status, waitingItems, period, labels, orgName, onBack, permissionsHref, redistributeHref } = props;
+  const { snapshot, status, waitingItems, period, labels, orgName, timeZone, onBack, permissionsHref, redistributeHref } = props;
   usePrintPalette();
   const name = snapshot ? rowName(snapshot.member, labels) : t`Ficha da pessoa`;
   const median = snapshot ? sheetMedian(snapshot) : null;
   const removed = snapshot?.member.kind === "removed";
   const role = snapshot?.member.role;
   const roleText = role ? memberRoleLabel({ role }) : null;
-  const printedAt = snapshot ? formatDateTime(snapshot.now) : "";
+  const printedAt = snapshot ? formatDateTime(snapshot.now, { timeZone }) : "";
 
   return (
     <div data-print-page className="space-y-4">
@@ -86,7 +92,7 @@ export function MemberSheetView(props: MemberSheetViewProps) {
                   <Trans>Acesso e permissões</Trans>
                 </Link>
               )}
-              <Button variant="secondary" className="min-h-11" onClick={props.onDownload}>
+              <Button variant="secondary" className="min-h-11" disabled={props.downloadPending} onClick={props.onDownload}>
                 <Download size={18} aria-hidden="true" />
                 <Trans>Baixar (CSV)</Trans>
               </Button>
@@ -148,10 +154,11 @@ export function MemberSheetView(props: MemberSheetViewProps) {
 
 // ── Frase-resumo ────────────────────────────────────────────────────────────
 
-function SummaryLink({ to, children }: { to: string; children?: ReactNode }) {
+function SummaryLink({ to, state, children }: { to: string; state: ListLinkState; children?: ReactNode }) {
   return (
     <Link
       to={to}
+      state={state}
       className={cn(
         "font-semibold text-text-primary underline decoration-border-strong decoration-2 underline-offset-4 hover:decoration-brand-500",
         FOCUS
@@ -165,6 +172,7 @@ function SummaryLink({ to, children }: { to: string; children?: ReactNode }) {
 /** Montada por regra (sem IA): trecho com zero some, e cada número é um link para a lista dele. */
 function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapshot; median: TeamMedian | null; labels: ResolvedLabels }) {
   const { member, now, waitingMeasured } = snapshot;
+  const state = listLinkState(snapshot);
   const openHref = memberListPath(member.key, { bucket: "open", now });
   const waitingHref = memberListPath(member.key, { bucket: "waiting", now });
   const open = formatCount(member.open);
@@ -178,9 +186,9 @@ function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapsho
         phraseByGender(labels.contact, { m: t`Nenhum ${contact} em atendimento.`, f: t`Nenhuma ${contact} em atendimento.` })
       ) : member.kind === "removed" ? (
         member.open === 1 ? (
-          <Trans><SummaryLink to={openHref}>{open} {contacts}</SummaryLink> continua neste nome.</Trans>
+          <Trans><SummaryLink to={openHref} state={state}>{open} {contacts}</SummaryLink> continua neste nome.</Trans>
         ) : (
-          <Trans><SummaryLink to={openHref}>{open} {contacts}</SummaryLink> continuam neste nome.</Trans>
+          <Trans><SummaryLink to={openHref} state={state}>{open} {contacts}</SummaryLink> continuam neste nome.</Trans>
         )
       ) : (
         <LoadSentence snapshot={snapshot} median={median} open={open} contacts={contacts} href={openHref} />
@@ -189,9 +197,9 @@ function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapsho
         (member.waiting.count === 0 ? (
           <Trans>Ninguém está esperando resposta.</Trans>
         ) : member.waiting.count === 1 ? (
-          <Trans><SummaryLink to={waitingHref}>{waiting} cliente espera resposta</SummaryLink>, {longest}.</Trans>
+          <Trans><SummaryLink to={waitingHref} state={state}>{waiting} cliente espera resposta</SummaryLink>, {longest}.</Trans>
         ) : (
-          <Trans><SummaryLink to={waitingHref}>{waiting} clientes esperam resposta</SummaryLink>; a espera mais longa começou {longest}.</Trans>
+          <Trans><SummaryLink to={waitingHref} state={state}>{waiting} clientes esperam resposta</SummaryLink>; a espera mais longa começou {longest}.</Trans>
         ))}
     </p>
   );
@@ -199,19 +207,20 @@ function SummarySentence({ snapshot, median, labels }: { snapshot: MemberSnapsho
 
 function LoadSentence(props: { snapshot: MemberSnapshot; median: TeamMedian | null; open: string; contacts: string; href: string }) {
   const { open, contacts, href } = props;
+  const state = listLinkState(props.snapshot);
   switch (loadVsMedian(props.snapshot.member.open, props.median?.open)) {
     case "below":
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>, abaixo da mediana da equipe.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>, abaixo da mediana da equipe.</Trans>;
     case "near":
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>, perto da mediana da equipe.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>, perto da mediana da equipe.</Trans>;
     case "above":
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>, acima da mediana da equipe.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>, acima da mediana da equipe.</Trans>;
     case "almost_double":
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>, quase o dobro da mediana da equipe.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>, quase o dobro da mediana da equipe.</Trans>;
     case "more_than_double":
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>, mais que o dobro da mediana da equipe.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>, mais que o dobro da mediana da equipe.</Trans>;
     case null:
-      return <Trans><SummaryLink to={href}>{open} {contacts} em atendimento</SummaryLink>.</Trans>;
+      return <Trans><SummaryLink to={href} state={state}>{open} {contacts} em atendimento</SummaryLink>.</Trans>;
   }
 }
 
@@ -243,6 +252,7 @@ function RemovedNotice({ snapshot, labels, href }: { snapshot: MemberSnapshot; l
 
 function InServiceCard({ snapshot, median, labels }: { snapshot: MemberSnapshot; median: TeamMedian | null; labels: ResolvedLabels }) {
   const { member, now, stages } = snapshot;
+  const state = listLinkState(snapshot);
   const copy = cardCopy("member_in_service", labels);
   const open = formatCount(member.open);
   const contacts = labelForCount(labels.contact, member.open);
@@ -260,11 +270,14 @@ function InServiceCard({ snapshot, median, labels }: { snapshot: MemberSnapshot;
       emptyText={t`Nada em atendimento agora.`}
       className="print:break-inside-avoid"
     >
-      <Link to={memberListPath(member.key, { bucket: "open", now })} className={cn("flex min-h-11 flex-wrap items-baseline gap-x-2 text-sm text-text-secondary tabular-nums", FOCUS)}>
-        <span className="text-3xl font-bold text-text-primary">{open}</span>
-        <span>{contacts}</span>
+      <div className="flex flex-wrap items-baseline gap-x-2 text-sm text-text-secondary tabular-nums">
+        <Link to={memberListPath(member.key, { bucket: "open", now })} state={state} className={cn("flex min-h-11 items-baseline gap-x-2 hover:bg-surface-overlay", FOCUS)}>
+          <span className="text-3xl font-bold text-text-primary">{open}</span>
+          <span>{contacts}</span>
+        </Link>
+        {/* Fora do link: não há lista que some valores. */}
         {value && <span><Trans>{value} em aberto</Trans></span>}
-      </Link>
+      </div>
       {median && <LoadBar open={member.open} median={median.open} />}
       {boards.map(([boardId, boardName]) => (
         <div key={boardId} className="mt-3">
@@ -276,6 +289,7 @@ function InServiceCard({ snapshot, median, labels }: { snapshot: MemberSnapshot;
                 <li key={s.stageId}>
                   <Link
                     to={memberListPath(member.key, { bucket: "stage", stageId: s.stageId, now })}
+                    state={state}
                     className={cn("flex min-h-11 items-center gap-3 text-sm hover:bg-surface-overlay print:min-h-7", FOCUS)}
                   >
                     <span className="flex w-2/5 min-w-0 shrink-0 items-center gap-2 text-text-primary">
@@ -329,6 +343,7 @@ function LoadBar({ open, median }: { open: number; median: number }) {
 
 function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnapshot; waitingItems: readonly LeadItem[]; labels: ResolvedLabels }) {
   const { member, now, waitingMeasured } = snapshot;
+  const state = listLinkState(snapshot);
   const copy = cardCopy("member_pending", labels);
   const stageNames = new Map(snapshot.stages.map((s) => [s.stageId, s.name]));
   const count = member.waiting.count;
@@ -345,7 +360,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
     { bucket: "no_contact", value: member.noContact, text: formatCount(member.noContact), hint: t`além do prazo da etapa` },
     { bucket: "tasks", value: member.overdueTasks, text: overdueText(member), hint: null },
   ];
-  if (member.waiting.olderThanWindow > 0) {
+  if (waitingMeasured && member.waiting.olderThanWindow > 0) {
     const old = member.waiting.olderThanWindow;
     queues.unshift({ bucket: "waiting_old", value: old, text: formatCount(old), hint: null });
   }
@@ -361,7 +376,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
         </p>
       ) : (
         <>
-          <Link to={memberListPath(member.key, { bucket: "waiting", now })} className={cn("block min-h-11 px-2 hover:bg-surface-overlay", FOCUS)}>
+          <Link to={memberListPath(member.key, { bucket: "waiting", now })} state={state} className={cn("block min-h-11 px-2 hover:bg-surface-overlay", FOCUS)}>
             <span className="text-sm font-semibold text-text-primary">
               {count === 1 ? t`${total} cliente esperando` : t`${total} clientes esperando`}
             </span>
@@ -389,6 +404,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
           {waitingItems.length > 0 && count > VISIBLE_WAITING && (
             <Link
               to={memberListPath(member.key, { bucket: "waiting", now })}
+              state={state}
               className={cn("flex min-h-11 items-center text-sm font-medium text-brand-500 print:hidden", FOCUS)}
             >
               <Trans>Ver todas as {total} conversas esperando</Trans>
@@ -417,7 +433,7 @@ function PendingCard({ snapshot, waitingItems, labels }: { snapshot: MemberSnaps
               {zero ? (
                 <div className={box}>{content}</div>
               ) : (
-                <Link to={memberListPath(member.key, { bucket: q.bucket, now })} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
+                <Link to={memberListPath(member.key, { bucket: q.bucket, now })} state={state} className={cn(box, FOCUS, "hover:bg-surface-overlay")}>
                   {content}
                 </Link>
               )}

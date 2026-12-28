@@ -349,6 +349,19 @@ describe("contas do período", () => {
     for (const bucket of PERIOD_BUCKETS) expect((await list(t, davi, org, davi.memberId, bucket)).total, bucket).toBe(CARD[bucket](row));
   });
 
+  test("a lista diz desde quando se mede, como a linha, também num período anterior à medição", async () => {
+    const t = convexTest(schema, modules);
+    const o = await seedFull(t);
+    const before = { fromDay: "2026-09-01", toDay: "2026-09-30", now: NOW };
+    const { measuredSince } = await team(t, o.ana, o, before);
+    expect(measuredSince).toEqual({ assignments: "2026-10-16", metrics: "2026-12-10" });
+    expect(await list(t, o.ana, o, "all", "received", before)).toMatchObject({ total: 0, measuredSince });
+    expect(await list(t, o.davi, o, o.davi.memberId, "won")).toMatchObject({ total: 2, measuredSince });
+    const empty = await seedOrg(t);
+    const ana = await addMember(t, empty, "Ana", "admin");
+    expect((await list(t, ana, empty, "all", "received")).measuredSince).toEqual({ assignments: null, metrics: null });
+  });
+
   test("lead arquivado antes do período e atribuído dentro dele não é recebido: linha = ficha = lista", async () => {
     vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
     vi.useFakeTimers({ now: NOW - DAY });

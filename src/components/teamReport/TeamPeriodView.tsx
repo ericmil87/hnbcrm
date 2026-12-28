@@ -51,6 +51,8 @@ export interface TeamPeriodViewProps extends Pick<PeriodState, "choice"> {
   labels: ResolvedLabels;
   result: TeamPeriodResult | undefined;
   status: "loading" | "ready" | "error" | "forbidden";
+  /** Frase do servidor quando ele recusou o período por outro motivo que não permissão. */
+  refusal?: string | null;
   isRefreshing: boolean;
   onRefresh: () => void;
   onRetry: () => void;
@@ -72,6 +74,7 @@ export function TeamPeriodView(props: TeamPeriodViewProps) {
         subtitle={result && rangeText(result.current)}
         definition={approx ? `${definition} ${approxDefinition()}` : definition}
         status={status === "ready" && result?.current.rows.length === 0 ? "empty" : status}
+        refusal={props.refusal}
         onRetry={onRetry}
       >
         {result && (

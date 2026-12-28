@@ -6,8 +6,10 @@ import { CardDataProvider, useCardData, useCardQuery } from "@/components/cards/
 import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
+import { zonedToday } from "@/lib/agendaZone";
 import { downloadCsv, fileSlug, toCsv } from "@/lib/csv";
 import { convexErrorOr } from "@/lib/errors";
+import { formatCount } from "@/lib/format";
 import { TAB_ROUTES } from "@/lib/routes";
 import { isDocumentId, TEAM_NOW_PATH } from "@/lib/teamSnapshotView";
 import { rowName } from "./copy";
@@ -56,8 +58,11 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
     periodArgs ? { ...periodArgs, memberId, ...(compare ? { compare } : {}) } : "skip"
   );
   // Só o valor do meio, arredondado: serve à gestão e ao atendente. Quem saiu não se compara.
-  const comparison = useCardQuery(api.team.getMyComparison, periodArgs && data?.member.kind === "person" ? periodArgs : "skip");
-  const periodMedian = comparison.data?.enough ? comparison.data.median : null;
+  const compares = data?.member.kind === "person";
+  const comparison = useCardQuery(api.team.getMyComparison, periodArgs && compares ? periodArgs : "skip");
+  // Com a leitura da equipe cortada, a mediana seria a de uma parte dela.
+  const medianTruncated = comparison.data?.truncated === true;
+  const periodMedian = comparison.data?.enough && !medianTruncated ? comparison.data.median : null;
 
   const hasWaiting = data !== undefined && data.waitingMeasured && data.member.waiting.count > 0;
   const waiting = useCardQuery(
@@ -72,14 +77,23 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
 
   if (isRefusal(error)) return <NoAccess description={convexErrorOr(error, t`Você só pode ver a sua própria ficha.`)} />;
 
+  const downloadPending =
+    isRefreshing || periodQuery.status === "loading" || (compares && comparison.status === "loading") || (hasWaiting && waiting.status === "loading");
   const download = () => {
-    if (!data || name === null) return;
-    const day = new Date(data.now).toISOString().slice(0, 10);
-    const rows = [
-      ...memberSheetRows({ snapshot: data, waiting: waitingItems, name, orgName, labels }),
-      ...(periodQuery.data ? [[], ...memberPeriodRows({ result: periodQuery.data, median: periodMedian, labels })] : []),
+    if (!data || name === null || downloadPending) return;
+    const loaded = formatCount(waitingItems.length);
+    const total = formatCount(waiting.data?.total ?? 0);
+    const gaps = [
+      ...(hasWaiting && waiting.status === "error" ? [t`Faltam os clientes esperando: não foi possível carregar a lista.`] : []),
+      ...(waiting.data?.nextCursor ? [t`Dos clientes esperando, o arquivo leva ${loaded} de ${total}.`] : []),
+      ...(periodQuery.status === "error" ? [t`Faltam os números do período: não foi possível carregar.`] : []),
+      ...(compares && comparison.status === "error" ? [t`Falta a mediana da equipe no período: não foi possível carregar.`] : []),
     ];
-    downloadCsv(`${fileSlug(`${orgName} ${name}`)}-${day}.csv`, toCsv(rows));
+    const rows = [
+      ...memberSheetRows({ snapshot: data, waiting: waitingItems, name, orgName, labels, timeZone, gaps }),
+      ...(periodQuery.data ? [[], ...memberPeriodRows({ result: periodQuery.data, median: periodMedian, medianTruncated, labels })] : []),
+    ];
+    downloadCsv(`${fileSlug(`${orgName} ${name}`)}-${zonedToday(data.now, timeZone)}.csv`, toCsv(rows));
   };
 
   return (
@@ -93,6 +107,7 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
         status: periodQuery.status,
         refusal: isRefusal(periodQuery.error) ? convexErrorOr(periodQuery.error, t`Não foi possível carregar os números do período.`) : null,
         median: periodMedian,
+        medianTruncated,
         compare,
         onCompareChange: (on) =>
           setParams(
@@ -108,11 +123,13 @@ function MemberSheet({ organizationId, access, memberId }: TeamReportContext & {
       }}
       labels={labels}
       orgName={orgName}
+      timeZone={timeZone}
       isRefreshing={isRefreshing}
       onBack={back}
       onRefresh={refresh}
       onRetry={retry}
       onDownload={download}
+      downloadPending={downloadPending}
       onPrint={() => window.print()}
       permissionsHref={can("team", "manage") ? `${TAB_ROUTES.team}?member=${memberId}` : undefined}
       redistributeHref={access.canSeeTeam ? `${TAB_ROUTES.board}?owner=${memberId}` : undefined}
