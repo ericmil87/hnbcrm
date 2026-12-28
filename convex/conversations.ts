@@ -12,6 +12,7 @@ import { internal } from "./_generated/api";
 import { Doc, Id } from "./_generated/dataModel";
 import { getAuthUserId } from "@convex-dev/auth/server";
 import { requireAuth, requirePermission, isActiveMemberOf, getActiveMembership } from "./lib/auth";
+import { seesNoCustomerWork } from "./lib/permissions";
 import { assertConversationSendAllowed, assertOutboundAllowed } from "./lib/readOnly";
 import { seesWholeInbox } from "./lib/inboxScope";
 import {
@@ -99,6 +100,7 @@ import { attributionFromReferral } from "./lib/leadAttribution";
 import { getModules } from "./lib/orgModules";
 import { applyBridgeEdit, applyBridgeRevoke } from "./lib/bridgeMessageMutations";
 import { maybeScheduleConfirmationInterpretation } from "./lib/schedInterpretOps";
+import { maybeRecordDepositReceipt } from "./lib/schedDepositOps";
 import { maybeSchedulePresenceConfirm } from "./lib/schedReminderOps";
 import {
   groupChatFromConversation,
@@ -558,6 +560,7 @@ export const getConversations = query({
   returns: v.any(),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     // Carteira por responsável: admin/gerente/IA e org com o módulo desligado = `all` (nada muda).
     const scope = await loadMemberScope(ctx, me);
     const limit = clampLimit(args.limit, CONVERSATIONS_DEFAULT_LIMIT, CONVERSATIONS_MAX_LIMIT);
@@ -954,6 +957,7 @@ export const getConversationById = query({
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return null;
 
     const me = await requireAuth(ctx, conversation.organizationId);
+    if (seesNoCustomerWork(me)) return null;
 
     const lead = await getLeadRef(ctx.db, conversation.leadId);
     // Carteira por responsável: fora da carteira = mesmo `null` de "não existe" (nada mais é lido).
@@ -1008,6 +1012,7 @@ export const getConversationPresence = query({
     if (!userId) return null;
     const me = await getActiveMembership(ctx, runtime.organizationId, userId);
     if (!me) return null;
+    if (seesNoCustomerWork(me)) return null;
     // Carteira por responsável: o doc da conversa só é lido para o membro RESTRITO (para os
     // demais a query segue sem depender dele, ver a reatividade acima).
     const scope = await loadMemberScope(ctx, me);
@@ -1035,6 +1040,7 @@ export const getTypingConversations = query({
   returns: v.array(v.object({ conversationId: v.id("conversations"), at: v.number() })),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     const scope = await loadMemberScope(ctx, me);
     const rows = await ctx.db
       .query("conversationRuntime")
@@ -1073,6 +1079,7 @@ export const getMessages = query({
     if (!(await isActiveMemberOf(ctx, conversation.organizationId))) return [];
 
     const me = await requireAuth(ctx, conversation.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     // Carteira por responsável: ANTES de ler qualquer mensagem (e de gerar URL de anexo).
     if (!(await canAccessConversation(ctx, me, conversation))) return [];
 
@@ -1179,6 +1186,7 @@ export const searchMessages = query({
   ),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
 
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
@@ -1397,6 +1405,7 @@ export const searchConversationsByContact = query({
   ),
   handler: async (ctx, args) => {
     const me = await requireAuth(ctx, args.organizationId);
+    if (seesNoCustomerWork(me)) return [];
     const term = args.searchQuery.trim();
     if (term.length < 2) return [];
     const scope = await loadMemberScope(ctx, me);
@@ -3189,6 +3198,12 @@ export const internalReceiveMessage = internalMutation({
     // figurinha nunca é descrita — tudo isso é decidido DENTRO de autoDescribe.
     if (args.contentType === "image" && args.attachments && args.attachments.length > 0) {
       await ctx.scheduler.runAfter(0, internal.vision.autoDescribe, { messageId });
+    }
+
+    // Agenda: imagem ou arquivo do cliente pode ser o comprovante do sinal de um pedido dele (só com pedido esperando; nunca lança).
+    // Entrada REST de chave agente não vale como comprovante do cliente.
+    if (!apiAgent) {
+      await maybeRecordDepositReceipt(ctx, { organizationId: args.organizationId, contactId: lead.contactId, messageId, contentType: args.contentType ?? "text", metadata, now });
     }
 
     // Agenda (bloco 3): "SIM" ao lembrete com a pergunta canônica confirma presença sem a IA. Custo zero

@@ -544,6 +544,83 @@ export function citedResources(n: string, index: ReturnType<typeof buildAliasInd
   return out;
 }
 
+/** Título que pode vir entre a preposição e o nome ("o OK da Dra. Helena"). */
+const TITLE_OPT = "(?:(?:dr|dra|sr|sra|prof|profa|doutor|doutora|professor|professora)\\.?\\s+)?";
+/** "aguarda o OK do X", "falta a confirmação da X": X é quem APROVA. Só com a espera dita ("tenho o OK do X" é afirmação de aprovado). */
+const WAITS_APPROVAL_BEFORE = new RegExp(
+  `\\b(?:aguard\\w+|esperando|pendente|falta|faltando|depende|dependem|assim que (?:vier|chegar|sair|tiver|tivermos))\\b[^,;:()—]{0,30}?\\b(?:ok|okay|aval|aprovacao|confirmacao|retorno|resposta|liberacao)\\s+(?:final\\s+)?(?:do|da|de)\\s+${TITLE_OPT}$`
+);
+/** "o X confirma", "o X vai te responder": presente ou futuro. Passado ("confirmou", "aprovou") e "já confirma" ficam de fora. */
+const APPROVES_AFTER = /^\s+(?:(?:vai|ira|precisa|ainda|so)\s+){0,2}(?:te\s+)?(?:confirma|confirmar|confirmara|aprova|aprovar|aprovara|responde|responder|respondera|retorna|retornar|retornara|avisa|avisar|avisara|libera|liberar|valida|validar)\b/;
+/** Antes do nome, na frase: "com o X", "não precisa do OK do X", "já tenho". Negação ou companhia desfazem a isenção. */
+const APPROVER_BLOCK_BEFORE = new RegExp(`\\b(?:com|nao|nem|sem|ja)\\s+(?:\\w+\\s+){0,2}${TITLE_OPT}$`);
+/**
+ * Molde FECHADO do que pode vir depois do nome (ou do verbo dele) até o fim da frase: só "por aqui", "com você", o dia e a hora do pedido, "te
+ * aviso". Qualquer outra palavra ("…do Davi, SEU MASSAGISTA", "e já te massageia", "que assume a sessão") desfaz a isenção.
+ */
+const APPROVER_TAIL_WORDS = new Set(
+  ("por aqui la com voce vc em breve seguida logo ainda hoje amanha para pra pro de do da o a as os seu pedido horario confirmar fechar e eu assim que tiver te lhe " +
+    "aviso avisamos retorno retornamos segunda terca quarta quinta sexta sabado domingo feira dia h hs min manha tarde noite meio").split(" ")
+);
+const approverTail = (tail: string) => (tail.match(/[a-z]+|[^a-z0-9\s.,:/()-]/g) ?? []).every((w) => APPROVER_TAIL_WORDS.has(w));
+const ATTENDS =
+  /\b(?:atende|atender|atendera|atendid[oa]|te (?:espera|aguarda|ve|recebe)|quem (?:vai|te|faz)|profissional|massagista|(?:masso|fisio)?terapeuta|barbeir[oa]|cabeleireir[oa]|dentista|medic[oa]|del[ea])\b/;
+/** Em QUALQUER frase da mensagem: alguém atende, ou "ele/ela" que não seja só quem responde ("Ele te avisa por aqui" pode; "ele confirma e faz a sessão", não). */
+function attendsAnywhere(n: string): boolean {
+  if (ATTENDS.test(n)) return true;
+  for (const m of n.matchAll(/\b(?:ele|ela)\b/g)) {
+    const rest = n.slice((m.index ?? 0) + m[0].length).split(/[.!?;\n]/)[0];
+    const approves = APPROVES_AFTER.exec(rest);
+    if (/\b(?:com|por)\s+$/.test(n.slice(0, m.index)) || !approves || !approverTail(rest.slice(approves[0].length))) return true;
+  }
+  return false;
+}
+
+/** A frase cita o recurso SÓ como quem aprova o pedido ("aguarda o OK do X", "o X confirma por aqui")? `n` = frase normalizada; TODA citação tem de ser assim. */
+export function citedOnlyAsApprover(n: string, aliases: readonly string[]): boolean {
+  if (attendsAnywhere(n)) return false;
+  // Do apelido mais longo para o mais curto, sem contar duas vezes o mesmo trecho ("dra helena" e "helena").
+  const alt = [...aliases].sort((a, b) => b.length - a.length).map(escapeRe).join("|");
+  if (!alt) return false;
+  const found = [...n.matchAll(new RegExp(`(?<![a-z0-9])(?:${alt})(?![a-z0-9])`, "g"))];
+  return (
+    found.length > 0 &&
+    found.every((m, i) => {
+      const at = m.index ?? 0;
+      const before = n.slice(0, at);
+      if (APPROVER_BLOCK_BEFORE.test(before)) return false;
+      const next = found[i + 1]?.index ?? n.length;
+      const after = n.slice(at + m[0].length, next);
+      const wait = WAITS_APPROVAL_BEFORE.exec(before);
+      if (wait) return !/\b(?:nao|nem|sem|ja)\b/.test(before.slice(0, wait.index).split(/[,;:()—]/).pop() ?? "") && approverTail(after);
+      const approves = APPROVES_AFTER.exec(after);
+      return approves !== null && approverTail(after.slice(approves[0].length));
+    })
+  );
+}
+
+/**
+ * Guard e juiz usam ESTA regra: na mensagem inteira o recurso só aparece como quem aprova, ninguém "atende", e todo horário das frases que o
+ * citam é de um pedido PENDENTE (sem hora citada, há um pendente). Oferta ("tenho terça às 10h, o X avisa") e horário já marcado não são isentos.
+ */
+export function approverOnlyInMessage(text: string, aliases: readonly string[], st: ClaimState): boolean {
+  if (attendsAnywhere(norm(text))) return false;
+  const index = [{ key: aliases[0] ?? "", aliases: [...aliases] }];
+  const today = todayOf(st.now, st.tz);
+  const known = [...st.booked, ...st.existing];
+  const pending = known.filter((k) => k.status === "pending");
+  if (pending.length === 0) return false;
+  const citing = splitSentences(text).map((s) => s.raw).filter((raw) => citedResources(norm(raw), index).length > 0);
+  return (
+    citing.length > 0 &&
+    citing.every(
+      (raw) =>
+        citedOnlyAsApprover(norm(raw), aliases) &&
+        extractAiTimes(raw).every((m) => pending.some((k) => sameTime(k, m, today)) && !known.some((k) => k.status === "scheduled" && sameTime(k, m, today)))
+    )
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Detector
 // ---------------------------------------------------------------------------
@@ -1054,6 +1131,8 @@ export function detectUnbackedBookingClaim(text: string, st: ClaimState): ClaimV
         if (clausesOfCited.length > 0 && clausesOfCited.every((c) => NEGATES_RESOURCE.test(c))) continue;
         // a oferta nomeia pelo nome CURTO que o cliente disse ("carla"), o cadastro pode ser "Terapeuta Carla": vale a chave inteira ou um apelido dele
         const names = new Set([cited, ...(aliasIndex.find((x) => x.key === cited)?.aliases ?? [])]);
+        // "seu pedido de terça às 10h aguarda o OK do Davi": Davi aprova, ninguém prometeu atendimento com ele.
+        if (approverOnlyInMessage(text, [...names], st)) continue;
         const backed = s.mentions.some((m) => [...st.booked, ...st.existing, ...st.offered].some((k) => k.resources?.some((r) => names.has(r)) === true && sameTime(k, m, today)));
         if (!backed) return { kind: "resource_not_offered", evidence: s.raw.slice(0, EVIDENCE_MAX) };
       }

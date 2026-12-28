@@ -1,4 +1,5 @@
 import { t as tr } from "@lingui/core/macro";
+import type { ReactNode } from "react";
 import { ChevronRight, MoreHorizontal } from "lucide-react";
 import { Link } from "react-router";
 import { Button } from "@/components/ui/Button";
@@ -22,6 +23,7 @@ import { HUMAN_UNDO_COPY } from "@/lib/agendaHumanConfirm";
 import { partyHeading, type PartyView } from "@/lib/agendaParty";
 import { zonedTimeLabel } from "@/lib/agendaZone";
 import { fillVocab } from "@/lib/agendaCopy";
+import { depositNotice, depositState, type DepositInfo } from "@/lib/agendaDeposit";
 
 const t = DETAIL_COPY;
 
@@ -36,6 +38,8 @@ export interface DetailAppointment extends HistoryInput {
   resources: ReadonlyArray<{ name: string; allocated?: boolean }>;
   rescheduleOfId?: string;
   needsAttention?: { code: string };
+  /** Sinal pago registrado pela equipe. */
+  depositPaid?: { cents: number };
 }
 
 export interface AppointmentDetailViewProps {
@@ -66,6 +70,10 @@ export interface AppointmentDetailViewProps {
   rescheduleLinks?: ReadonlyArray<{ text: string; onOpen?: () => void }>;
   /** `getAppointment.party`: "Grupo de N" e os irmãos que o leitor vê. Ausente = não é grupo. */
   party?: PartyView;
+  /** `getAppointment.depositInfo`: sinal do pedido (comprovante recebido, faltando ou atrasado). Ausente = pedido sem sinal. */
+  deposit?: DepositInfo;
+  /** Logo abaixo dos dados: sinal pago e ligação com o contato (`AppointmentExtras`). */
+  extras?: ReactNode;
   /** Abre o detalhe de um irmão (ausente = só texto). */
   onOpenSibling?: (appointmentId: string) => void;
 }
@@ -89,6 +97,8 @@ export function AppointmentDetailView({
   partyNeedsResolve,
   rescheduleLinks,
   party,
+  deposit,
+  extras,
   onOpenSibling,
 }: AppointmentDetailViewProps) {
   const expired = isProposalExpired(appt.status, appt.startTime, now, appt.needsAttention?.code);
@@ -105,6 +115,7 @@ export function AppointmentDetailView({
     futureDay: isFutureDay(zonedToday(appt.startTime, tz), zonedToday(now, tz)),
   });
   // Proposta que não vale mais (vencida ou falhou ao aprovar): a saída é recusar, então o destaque vai para "Recusar".
+  const sinal = depositState(appt.status, deposit, appt.depositPaid);
   const declineFirst = expired || proposalBroken;
   const who = appt.contactName ?? appt.guestName ?? "";
   const where = joinNames(appt.resources.map((r) => r.name));
@@ -141,7 +152,8 @@ export function AppointmentDetailView({
       </div>
 
       {appt.status === "pending_approval" && !declineFirst && <p className="text-sm text-text-secondary">{t.proposalHint}</p>}
-      {expired && notice(t.proposalExpired, "alert")}
+      {sinal && deposit && notice(depositNotice(sinal, deposit), sinal === "late" ? "alert" : "status")}
+      {expired && sinal !== "expired" && sinal !== "late" && notice(t.proposalExpired, "alert")}
       {proposalBroken && !expired && notice(t.proposalBroken, "alert")}
       {openConflicts > 0 && notice(t.conflict, "status")}
       {partyNeedsResolve && appt.status === "pending_approval" && !expired && (
@@ -177,6 +189,8 @@ export function AppointmentDetailView({
           </div>
         ))}
       </dl>
+
+      {extras}
 
       {partyHeading(party) && party && (
         <section aria-label={partyHeading(party)!} className="space-y-1">

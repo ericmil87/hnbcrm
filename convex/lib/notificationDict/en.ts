@@ -250,6 +250,10 @@ export const en: NotificationDictionary = {
   appointment_pending_approval: {
     expiredBody: "The slot was released in the Calendar. Check the pending queue: decline the request or book the time again for the customer.",
     expiredOwnTitle: "Your time requests expired without a response",
+    receiptTitle: (firstName) => (firstName ? `${firstName} sent a receipt to check` : "A receipt arrived to check"),
+    receiptBody: (label) => `${label ? `${label}. ` : ""}The slot won't be released by the deadline. Check the file in the conversation and approve or decline the request.`,
+    receiptLateTitle: (firstName) => (firstName ? `${firstName} sent the receipt after the deadline` : "The receipt arrived after the deadline"),
+    receiptLateBody: (label) => `${label ? `${label}. ` : ""}The slot had already been released. Reply to the customer and book the time again.`,
     expiredOne: "1 time request expired without a response",
     expiredMany: (n) => `${n} time requests expired without a response`,
     dailyCapTitle: (n) => `The AI reached today's cap of ${n} ${n === 1 ? "booking" : "bookings"}`,

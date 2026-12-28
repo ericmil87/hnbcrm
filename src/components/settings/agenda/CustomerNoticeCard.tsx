@@ -34,13 +34,15 @@ interface CustomerNoticeCardProps {
   value: { enabled: boolean; ack?: { by: string; at: number } } & Omit<Events, "expired"> & { expired?: boolean };
   /** `settings.approval.holdHours` (ausente ou 0 = sem prazo para o pedido). */
   holdHours?: number;
+  /** `settings.deposit` ligado: a vaga também cai por falta do comprovante. */
+  hasDeposit?: boolean;
 }
 
 /**
  * Item 8: "Avisar o cliente quando a equipe mudar o horário". Desligado em toda org até uma pessoa com `agenda: manage`
  * ligar AQUI (o primeiro "ligar" grava o aceite, auditado). Salva sozinho (fora da barra de salvar do painel).
  */
-export function CustomerNoticeCard({ organizationId, now, canManage, value, holdHours }: CustomerNoticeCardProps) {
+export function CustomerNoticeCard({ organizationId, now, canManage, value, holdHours, hasDeposit }: CustomerNoticeCardProps) {
   const updateSettings = useMutation(api.schedulingConfig.updateSettings);
   const preview = useQuery(api.schedulingCustomerNotices.previewNoticeTexts, canManage ? { organizationId, now } : "skip");
   const [localEvents, setLocalEvents] = useState<Events | null>(null);
@@ -94,7 +96,7 @@ export function CustomerNoticeCard({ organizationId, now, canManage, value, hold
           <legend className="mb-1 text-sm font-medium text-text-primary"><Trans>Em quais casos</Trans></legend>
           {!value.enabled && <p className="mb-1 text-caption text-text-muted"><Trans>Valem depois de ligar o aviso.</Trans></p>}
           {EVENTS.map((ev) => {
-            const needsDeadline = ev.key === "expired" && !(holdHours && holdHours > 0);
+            const needsDeadline = ev.key === "expired" && !(holdHours && holdHours > 0) && !hasDeposit;
             return (
             <Checkbox
               key={ev.key}

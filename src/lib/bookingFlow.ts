@@ -68,7 +68,12 @@ export interface ServiceLike {
   active?: boolean;
   variants?: ReadonlyArray<{ key: string; name: string; durationMin: number }>;
   requirements?: ReadonlyArray<{ kind: string; resourceIds?: ReadonlyArray<string> }>;
+  /** Grupo que não cabe junto pode ficar em salas diferentes. */
+  splitParty?: boolean;
 }
+
+/** Onde o grupo fica no horário: juntos na mesma sala ou em salas diferentes (só em serviço com `splitParty`). */
+export type PartyPlacement = "together" | "split";
 
 export interface ResourceLike {
   _id: string;
@@ -88,6 +93,8 @@ export interface PickedSlot {
   reasons: string[];
   /** Escolhido à mão em "Outro horário" (o servidor planeja os recursos; a prévia devolve o plano e os avisos). */
   manual: boolean;
+  /** Da busca para grupo. Some quando o grupo muda depois de escolher o horário (aí o servidor decide as salas de novo). */
+  partyPlacement?: PartyPlacement;
   /** Avisos da prévia (só "Outro horário"): o passo 3 mostra antes de marcar. */
   warnings: ViolationView[];
 }
@@ -206,6 +213,11 @@ function resetSearch(state: BookingState): BookingState {
   return { ...state, slot: null, expanded: false };
 }
 
+function withoutPlacement(slot: PickedSlot | null): PickedSlot | null {
+  // Os nomes de um horário dividido são de todo o grupo; os primeiros são os da pessoa principal, os únicos que `resourceIds` marca.
+  return slot?.partyPlacement ? { ...slot, partyPlacement: undefined, resourceNames: slot.resourceNames.slice(0, slot.resourceIds.length) } : slot;
+}
+
 export function bookingReducer(state: BookingState, action: BookingAction): BookingState {
   switch (action.type) {
     case "pickService": {
@@ -249,11 +261,11 @@ export function bookingReducer(state: BookingState, action: BookingAction): Book
       return { ...resetSearch(state), companions: Array.from({ length: size - 1 }, (_, i) => state.companions[i] ?? "") };
     }
     case "addCompanion":
-      return state.companions.length >= MAX_COMPANIONS ? state : { ...state, companions: [...state.companions, ""] };
+      return state.companions.length >= MAX_COMPANIONS ? state : { ...state, slot: withoutPlacement(state.slot), companions: [...state.companions, ""] };
     case "setCompanion":
       return { ...state, companions: state.companions.map((n, i) => (i === action.index ? action.name : n)) };
     case "removeCompanion":
-      return { ...state, companions: state.companions.filter((_, i) => i !== action.index) };
+      return { ...state, slot: withoutPlacement(state.slot), companions: state.companions.filter((_, i) => i !== action.index) };
     case "setNotes":
       return { ...state, notes: action.notes };
   }
@@ -271,10 +283,12 @@ export interface BookingWho {
   contactId?: string;
   leadId?: string;
   conversationId?: string;
+  /** Horário marcado só pelo nome ("Marcar de novo"): vale quando não há contato, lead nem conversa. */
+  guestName?: string;
 }
 
 export function hasWho(who: BookingWho): boolean {
-  return Boolean(who.contactId || who.leadId || who.conversationId);
+  return Boolean(who.contactId || who.leadId || who.conversationId || who.guestName?.trim());
 }
 
 // ---------------------------------------------------------------------------
@@ -325,17 +339,16 @@ export function partySizeOf(state: Pick<BookingState, "companions">): number {
 
 /**
  * O serviço comporta grupo? Usa sala ou equipamento com capacidade acima de 1 (da lista permitida do requisito, se
- * houver). Profissional não conta: cada pessoa pede um profissional. Só então a tela mostra "Quantas pessoas?".
+ * houver), ou pode dividir o grupo (`splitParty`) e tem mais de uma sala. Profissional não conta: cada pessoa pede um
+ * profissional. Só então a tela mostra "Quantas pessoas?".
  */
 export function supportsGroup(service: ServiceLike | undefined, resources: ReadonlyArray<ResourceLike>): boolean {
   if (!service?.requirements) return false;
-  return service.requirements.some(
-    (req) =>
-      req.kind !== "person" &&
-      resources.some(
-        (r) => r.kind === req.kind && r.active !== false && (r.capacity ?? 1) > 1 && (!req.resourceIds || req.resourceIds.length === 0 || req.resourceIds.includes(r._id))
-      )
-  );
+  return service.requirements.some((req) => {
+    if (req.kind === "person") return false;
+    const pool = resources.filter((r) => r.kind === req.kind && r.active !== false && (!req.resourceIds || req.resourceIds.length === 0 || req.resourceIds.includes(r._id)));
+    return pool.some((r) => (r.capacity ?? 1) > 1) || (service.splitParty === true && pool.length > 1);
+  });
 }
 
 /** Argumentos de `findSlots` (chamada avulsa). `null` enquanto não há serviço escolhido. */
@@ -396,6 +409,14 @@ export function requestedResources(state: Pick<BookingState, "slot" | "pinned">)
   return ids.length > 0 ? (ids as Id<"schedResources">[]) : undefined;
 }
 
+/**
+ * Serviço que pode dividir o grupo, com acompanhante, e o horário NÃO veio de uma busca para esse grupo (acompanhante somado na revisão, "Outro
+ * horário"): a sala do horário foi escolhida para UMA pessoa. Quem acha o lugar do grupo é o servidor (juntos primeiro).
+ */
+export function serverPlacesParty(state: Pick<BookingState, "slot" | "companions">, splitParty: boolean | undefined): boolean {
+  return splitParty === true && state.companions.some((n) => n.trim().length > 0) && state.slot !== null && state.slot.partyPlacement === undefined;
+}
+
 export interface BookArgs {
   organizationId: Id<"organizations">;
   serviceId: Id<"schedServices">;
@@ -404,6 +425,7 @@ export interface BookArgs {
   contactId?: Id<"contacts">;
   leadId?: Id<"leads">;
   conversationId?: Id<"conversations">;
+  guestName?: string;
   resourceIds?: Id<"schedResources">[];
   /** `false` junto de `resourceIds`: o recurso pedido não é trocado por outro. */
   allowResourceFallback?: false;
@@ -411,6 +433,8 @@ export interface BookArgs {
   notes?: string;
   idempotencyKey?: string;
   companions?: Array<{ guestName: string }>;
+  /** O horário escolhido dizia "juntos": se a sala lotou, o servidor recusa em vez de separar o grupo. */
+  requireTogether?: true;
   /** Só na prévia: simula a REMARCAÇÃO desse agendamento (o servidor usa o contato e o serviço dele). */
   rescheduleAppointmentId?: Id<"schedAppointments">;
   /** Agendamento de ORIGEM ("Marcar de novo", prévia de remarcar): sem `conversationId`, o servidor herda a conversa dele (mesmo contato). */
@@ -429,10 +453,12 @@ export function buildBookArgs(input: {
   rescheduleAppointmentId?: string;
   /** Agendamento de ORIGEM ("Marcar de novo"): vai SEMPRE que há origem, com ou sem `conversationId` (quem não vê a conversa não a recebe). */
   fromAppointmentId?: string;
+  /** `ServiceLike.splitParty` do serviço escolhido. */
+  splitParty?: boolean;
 }): BookArgs | null {
   const { state, who } = input;
   if (!state.serviceId || !state.slot) return null;
-  const resourceIds = requestedResources(state);
+  const resourceIds = requestedResources(serverPlacesParty(state, input.splitParty) ? { slot: null, pinned: state.pinned } : state);
   const companions = state.companions.map((n) => n.trim()).filter((n) => n.length > 0);
   const commit = input.mode !== "preview";
   const force = mergeForce(input.force, state.slot.warnings);
@@ -446,11 +472,13 @@ export function buildBookArgs(input: {
     ...(who.contactId ? { contactId: who.contactId as Id<"contacts"> } : {}),
     ...(who.leadId ? { leadId: who.leadId as Id<"leads"> } : {}),
     ...(who.conversationId ? { conversationId: who.conversationId as Id<"conversations"> } : {}),
+    ...(!who.contactId && !who.leadId && !who.conversationId && who.guestName?.trim() ? { guestName: who.guestName.trim() } : {}),
     ...(resourceIds ? { resourceIds, allowResourceFallback: false as const } : {}),
     ...(force ? { force } : {}),
     ...(cleanNotes(state.notes) ? { notes: cleanNotes(state.notes) } : {}),
     ...(commit ? { idempotencyKey: state.idempotencyKey } : {}),
     ...(commit && companions.length > 0 ? { companions: companions.map((guestName) => ({ guestName })) } : {}),
+    ...(commit && companions.length > 0 && state.slot.partyPlacement === "together" ? { requireTogether: true as const } : {}),
     ...(!commit && input.rescheduleAppointmentId ? { rescheduleAppointmentId: input.rescheduleAppointmentId as Id<"schedAppointments"> } : {}),
     ...(from ? { fromAppointmentId: from as Id<"schedAppointments"> } : {}),
   };
@@ -513,6 +541,8 @@ export interface OfferedSlot {
   reasons: string[];
   /** Códigos estruturados dos motivos (`ADJACENT`, `EDGE_OF_DAY`...); vazio fora da equipe. */
   reasonCodes: string[];
+  /** Ver `PartyPlacement`. */
+  partyPlacement?: PartyPlacement;
 }
 
 function isRecord(x: unknown): x is Record<string, unknown> {
@@ -536,17 +566,20 @@ export function normalizeOffered(raw: unknown, ctx: { tz: string; now?: number; 
         ? startTime + ctx.durationMin * MINUTE_MS
         : null;
   const resourceIds = strings(raw.resourceIds);
+  const placement = raw.partyPlacement === "together" || raw.partyPlacement === "split" ? raw.partyPlacement : undefined;
+  const names = strings(raw.resourceNames);
   return {
     startTime,
     endTime,
     localDate: typeof raw.localDate === "string" && raw.localDate ? raw.localDate : zonedDateKey(startTime, ctx.tz),
     label: typeof raw.label === "string" && raw.label ? raw.label : zonedDateTimeLabel(startTime, ctx.tz),
     resourceIds,
-    // Nomes só valem se forem um por recurso (o servidor manda vazio fora da equipe).
-    resourceNames: strings(raw.resourceNames).length === resourceIds.length ? strings(raw.resourceNames) : [],
+    // Nomes só valem se forem um por recurso (o servidor manda vazio fora da equipe). Grupo dividido traz os de TODAS as pessoas.
+    resourceNames: names.length === resourceIds.length || placement === "split" ? names : [],
     score: typeof raw.score === "number" && Number.isFinite(raw.score) ? raw.score : 0,
     reasons: strings(raw.reasons),
     reasonCodes: strings(raw.reasonCodes),
+    ...(placement ? { partyPlacement: placement } : {}),
   };
 }
 
@@ -581,6 +614,7 @@ export function pickedFromOffered(slot: OfferedSlot, manual = false): PickedSlot
     resourceNames: slot.resourceNames,
     reasons: slot.reasons,
     manual,
+    ...(slot.partyPlacement ? { partyPlacement: slot.partyPlacement } : {}),
     warnings: [],
   };
 }
@@ -890,6 +924,7 @@ export async function submitBooking(
     tz: string;
     now: number;
     durationMin?: number;
+    splitParty?: boolean;
   }
 ): Promise<SubmitOutcome> {
   try {
@@ -909,7 +944,7 @@ export async function submitBooking(
         ...(typeof created === "string" ? { newAppointmentId: created } : {}),
       };
     }
-    const args = buildBookArgs({ organizationId: input.organizationId, state: input.state, who: input.who, force: input.force, fromAppointmentId: input.fromAppointmentId });
+    const args = buildBookArgs({ organizationId: input.organizationId, state: input.state, who: input.who, force: input.force, fromAppointmentId: input.fromAppointmentId, splitParty: input.splitParty });
     if (!args) return { kind: "invalid" };
     const res = await deps.book(args);
     if (res.duplicate) return { kind: "duplicate", appointmentId: res.appointmentIds[0] };
