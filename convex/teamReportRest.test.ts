@@ -514,9 +514,13 @@ describe("Copiloto: getTeamReport", () => {
       });
     });
     let names: string[] = [];
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    let moveLead: any;
     vi.stubGlobal(
       "fetch",
       vi.fn(async (_url: unknown, init?: RequestInit) => {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        moveLead = JSON.parse(String(init?.body)).tools.find((x: any) => x.function.name === "moveLead").function;
         names = (JSON.parse(String(init?.body)).tools as { function: { name: string } }[]).map((x) => x.function.name);
         const frame = { choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] };
         return new Response(`data: ${JSON.stringify(frame)}\n\ndata: [DONE]\n\n`, { headers: { "Content-Type": "text/event-stream" } });
@@ -530,5 +534,6 @@ describe("Copiloto: getTeamReport", () => {
     await res.text();
     expect(names).toContain("getDashboardStats");
     expect(names.includes("getTeamReport")).toBe(offered);
+    expect("lossReasonKey" in moveLead.parameters.properties).toBe(offered);
   });
 });

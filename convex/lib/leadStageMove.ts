@@ -27,11 +27,12 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
+import { foldForSearch } from "./searchFold";
+import { LOST_REASON_TEXT } from "./lostReasonText";
 import { isLostReasonKey, LOST_REASON_KEYS, type LostReasonKey } from "./lostReasons";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove, type MemberClosure } from "./metricsHooks";
-import { leadClosurePatch } from "./leadAssign";
-import type { ReadBudget } from "./readBudget";
+import { leadClosurePatch, type ReplyScan } from "./leadAssign";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -194,8 +195,8 @@ export type MoveLeadToStageArgs = {
   now?: number;
   /** Lote: acumula o crédito do fechamento; quem chama agenda uma vez com `scheduleMemberClosures`. */
   memberClosures?: MemberClosure[];
-  /** Lote: verba única de leitura para achar a resposta da pessoa (`lib/leadAssign.replyScanBudget`). */
-  replyScan?: ReadBudget;
+  /** Lote: verba única para achar a resposta da pessoa; quem chama passa os que sobraram a `scheduleLateCredits`. */
+  replyScan?: ReplyScan;
 };
 
 export type MoveLeadToStageResult = {
@@ -276,10 +277,18 @@ export async function moveLeadToStageCore(
     lastActivityAt: now,
     updatedAt: now,
     ...plan.closePatch,
-    ...ledger,
+    ...ledger.fields,
     ...(args.extraPatch ?? {}),
   });
-  await bumpStageMove(ctx, { lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now, memberClosures: args.memberClosures, creditOverride: ledger.closedOwnerId });
+  // Crédito adiado (acabou a verba do lote): o fechamento vai junto do adiado, e só é somado à pessoa quando se souber quem é.
+  const late = ledger.late;
+  const lateClosure: MemberClosure[] = [];
+  await bumpStageMove(ctx, {
+    lead, newStageId: newStage._id, closureEvent: plan.closureEvent, value: args.finalValue ?? lead.value, at: now,
+    memberClosures: late ? lateClosure : args.memberClosures,
+    creditOverride: late ? undefined : ledger.fields.closedOwnerId,
+  });
+  if (late) late.closure = lateClosure[0];
 
   const actorType = recordActorType(actor.type);
   const baseMetadata = {
@@ -412,19 +421,30 @@ export function backfillPatchForLead(
   };
 }
 
+/** Rótulo (nos três idiomas) ou chave, sem acento nem caixa → chave do catálogo. */
+const LOSS_KEY_BY_TEXT = new Map(
+  LOST_REASON_KEYS.flatMap((key) => [key, ...Object.values(LOST_REASON_TEXT).map((texts) => texts[key])].map((text) => [foldForSearch(text), key] as const))
+);
+/** O que um modelo escreve quando não tem valor para o campo. */
+const NO_VALUE_RE = /^(null|undefined|none|nenhum[ao]?|n\/?a|nao informad[ao]|[-.?]*)$/;
+
 /**
- * `lossReasonKey` que veio de um modelo (atendente e Copiloto): vazio = não informou; fora do catálogo = erro que diz as
- * chaves, para ele corrigir e chamar de novo. Fora de etapa de perda a chave é ignorada, como na REST.
+ * Motivo de perda que veio de um MODELO (atendente, Copiloto e a proposta do modo sugestão). O campo `lossReasonKey` nunca
+ * faz uma perda falhar: rótulo vira a chave, vazio ou desconhecido é ignorado, e o texto que só veio nele serve de motivo
+ * escrito. REST e tela não passam aqui: lá, chave inválida é recusada.
  */
-export function readLossReasonKey(raw: unknown): { key?: LostReasonKey; error?: string } {
-  if (raw === undefined || raw === null || raw === "") return {};
-  if (isLostReasonKey(raw)) return { key: raw };
-  return { error: `lossReasonKey desconhecida. Use uma destas: ${LOST_REASON_KEYS.join(", ")}. Ou omita e informe só "reason".` };
+export function readModelLossReason(args: Record<string, unknown>): { reason: string; key?: LostReasonKey } {
+  const reason = sanitizeCloseReason(args.reason);
+  const raw = typeof args.lossReasonKey === "string" ? args.lossReasonKey.trim() : "";
+  const folded = foldForSearch(raw);
+  const key = LOSS_KEY_BY_TEXT.get(folded);
+  if (key) return { reason, key };
+  return { reason: reason || (NO_VALUE_RE.test(folded) ? "" : sanitizeCloseReason(raw)) };
 }
 
 /** Erro instrutivo AO MODELO quando ele tenta perder um lead sem motivo. */
 export function missingLossReasonError(stageName: string): string {
-  return `Para mover para "${stageName}" (etapa de perda) informe "reason": um motivo curto da perda (ex.: "achou caro", "comprou com outro", "sem resposta"), "lossReasonKey" ou os dois. Chame moveThisLead de novo com stageName e o motivo.`;
+  return `Para mover para "${stageName}" (etapa de perda) informe "reason": um motivo curto da perda (ex.: "achou caro", "comprou com outro", "sem resposta"). Chame moveThisLead de novo com stageName e reason.`;
 }
 
 /**
@@ -445,7 +465,6 @@ export function moveThisLeadProposalError(
   const stageName = typeof parsed.stageName === "string" ? parsed.stageName.toLowerCase().trim() : "";
   const target = stages.find((s) => s.name.toLowerCase() === stageName);
   if (!target?.isClosedLost) return null;
-  const loss = readLossReasonKey(parsed.lossReasonKey);
-  if (loss.error) return loss.error;
-  return loss.key || sanitizeCloseReason(parsed.reason) ? null : missingLossReasonError(target.name);
+  const loss = readModelLossReason(parsed);
+  return loss.key || loss.reason ? null : missingLossReasonError(target.name);
 }

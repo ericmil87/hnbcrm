@@ -15,6 +15,7 @@ import {
   type MemberDailyEvent,
   type MemberKey,
 } from "./lib/memberMetrics";
+import { memberClosureValidator } from "./lib/metricsHooks";
 import { localDayHour, safeMetricsTimezone } from "./lib/metricsRead";
 
 export const internalBumpMemberDaily = internalMutation({
@@ -28,18 +29,7 @@ export const internalBumpMemberDaily = internalMutation({
       v.object({
         /** Um fechamento, ou os de um lote (até `CLOSURES_PER_TASK` em `lib/metricsHooks.ts`), todos no instante `at`. */
         kind: v.literal("closures"),
-        items: v.array(
-          v.object({
-            closedType: v.union(v.literal("won"), v.literal("lost")),
-            /** Responsável e número do lead no momento do fechamento. */
-            assignedTo: v.optional(v.id("teamMembers")),
-            channelConfigId: v.optional(v.id("channelConfigs")),
-            value: v.number(),
-            currency: v.string(),
-            /** Já resolvido na transação do fechamento (`leads.closedOwnerId`): vale sem resolver de novo. */
-            creditOverride: v.optional(v.union(v.id("teamMembers"), v.literal("shared"), v.literal("none"))),
-          })
-        ),
+        items: v.array(memberClosureValidator),
       })
     ),
   },

@@ -510,7 +510,7 @@ describe("fechamento com admin por falta de opção", () => {
           lead: (await ctx.db.get(leadId))!, closedType: "won", closureEvent: "won", closedBy: undefined, now: Date.now(),
         })
       );
-      return { owner: patch.closedOwnerId, read: [stats.docsByTable.conversations, stats.docsByTable.messages] };
+      return { owner: patch.fields.closedOwnerId, read: [stats.docsByTable.conversations, stats.docsByTable.messages] };
     };
     expect(await close(undefined)).toEqual({ owner: "shared", read: [undefined, undefined] });
     expect(await close(NOW - 1)).toEqual({ owner: "shared", read: [undefined, undefined] });

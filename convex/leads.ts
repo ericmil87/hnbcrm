@@ -37,7 +37,7 @@ import { bumpLeadCreated, scheduleMemberClosures, type MemberClosure } from "./l
 import { scheduleWebhookEvent } from "./lib/webhookDispatch";
 import { assertAgentMayReassignLead, isRestAgent } from "./lib/restAgentOwnership";
 import { appointmentIdValidator, cancelAppointmentsOfDeletedContactCore } from "./lib/schedBookingOps";
-import { assignLeadCore, initialAssignmentFields, recordInitialAssignment, replyScanBudget } from "./lib/leadAssign";
+import { assignLeadCore, initialAssignmentFields, lateCreditValidator, newReplyScan, recordInitialAssignment, scheduleLateCredits, settleLateCredits } from "./lib/leadAssign";
 import {
   loadMemberScope,
   canAccessLead,
@@ -1855,7 +1855,7 @@ export const bulkMoveLeads = mutation({
     const now = Date.now();
     let moved = 0;
     const memberClosures: MemberClosure[] = [];
-    const replyScan = replyScanBudget();
+    const replyScan = newReplyScan();
     const closedReason = args.closedReason?.trim() || undefined;
     const scope = await loadMemberScope(ctx, userMember);
 
@@ -1887,8 +1887,19 @@ export const bulkMoveLeads = mutation({
       moved += 1;
     }
     await scheduleMemberClosures(ctx, { organizationId: args.organizationId, closures: memberClosures, at: now });
+    await scheduleLateCredits(ctx, { organizationId: args.organizationId, at: now, items: replyScan.late });
 
     return { moved };
+  },
+});
+
+/** De quem são os fechamentos do lote que não couberam na verba de leitura dele (`lib/leadAssign.settleLateCredits`). */
+export const internalSettleLateCredits = internalMutation({
+  args: { organizationId: v.id("organizations"), at: v.number(), items: v.array(lateCreditValidator) },
+  returns: v.null(),
+  handler: async (ctx, args) => {
+    await settleLateCredits(ctx, args);
+    return null;
   },
 });
 

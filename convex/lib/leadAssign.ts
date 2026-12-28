@@ -14,6 +14,7 @@
  * `pendingAssignmentId`, `closedOwnerId`), atrás da env `LEAD_ASSIGNMENT_LEDGER`: ver a segunda metade do arquivo e
  * docs/architecture/leads-pipeline.md. Teste de build: `leadAssignmentsPort.test.ts`.
  */
+import { v, type Infer } from "convex/values";
 import { internal } from "../_generated/api";
 import type { Doc, Id } from "../_generated/dataModel";
 import type { MutationCtx } from "../_generated/server";
@@ -22,7 +23,7 @@ import { buildAuditDescription } from "./auditDescription";
 import { assertAssignableMember } from "./auth";
 import { classifyMessageContact } from "./leadContact";
 import { resolveClosingMember, resolveDeviceMemberKey } from "./memberMetrics";
-import { scheduleMemberClosures, type OutboundAuthor } from "./metricsHooks";
+import { memberClosureValidator, scheduleMemberClosures, type MemberClosure, type OutboundAuthor } from "./metricsHooks";
 import { countsForMetrics, parseMetricsRollupFlag } from "./metricsRules";
 import { resolveLeadReassignedNotifications } from "./notificationResolve";
 import { notifyLeadAssigned } from "./notify";
@@ -374,46 +375,60 @@ const REPLY_SCAN_CONVERSATIONS = 3;
 const REPLY_SCAN_MESSAGES = 50;
 /**
  * O que TODOS os fechamentos de uma mutation podem ler nessa busca. O lote de 100 leads sem a resposta procurada leria até
- * 15.300 documentos e passaria de 16 MiB; assim sobra folga para os leads e as escritas do lote.
+ * 15.300 documentos e passaria de 16 MiB; assim sobra folga para os leads e as escritas do lote. O que não cabe não perde o
+ * crédito: é decidido logo depois, em mutations à parte (`settleLateCredits`).
  */
 const REPLY_SCAN_LIMITS = { docs: 1_500, bytes: 4 * 1024 * 1024 };
-export const replyScanBudget = (): ReadBudget => readBudget(REPLY_SCAN_LIMITS);
+
+/** Fechamento de um lote cuja busca não coube na verba: quem leva o crédito sai depois, em `settleLateCredits`. */
+export const lateCreditValidator = v.object({
+  leadId: v.id("leads"),
+  /** A linha da atribuição que valia ao fechar. */
+  assignmentId: v.id("leadAssignments"),
+  /** O que falta somar à pessoa; ausente = não entra no rollup (env desligada ou lead arquivado). */
+  closure: v.optional(memberClosureValidator),
+});
+export type LateCredit = Infer<typeof lateCreditValidator>;
+/** A busca de um lote: uma verba para todos os leads e os que ficaram para depois. */
+export type ReplyScan = { budget: ReadBudget; late: LateCredit[] };
+export const newReplyScan = (): ReplyScan => ({ budget: readBudget(REPLY_SCAN_LIMITS), late: [] });
 
 /**
  * A pessoa escreveu ao cliente depois de receber o lead? A linha marcada já NASCE respondida (pelo celular, sem autor),
  * então `firstReplyBy` nunca passa a ser ela: a prova são as mensagens. Só lida ao fechar um lead ainda com a marca, para
  * não custar nada no envio. Mesmo critério das métricas por pessoa: automática, campanha, nota e texto da IA não contam.
- * Lê uma mensagem por vez, da mais nova, e para na primeira dela; sem verba (`budget`), vale como não ter achado.
+ * Lê uma mensagem por vez, da mais nova até a atribuição, só as gravadas até `until` (o fechamento), e para na primeira dela.
+ * `null` = a verba acabou antes de saber.
  */
 async function repliedSinceAssigned(
   ctx: MutationCtx,
-  lead: Doc<"leads">,
   row: Doc<"leadAssignments">,
+  until: number,
   budget: ReadBudget
-): Promise<boolean> {
-  // Nenhuma pessoa escreveu ao cliente desde a atribuição (carimbo de `lib/leadContact`): nada a procurar. É o que
-  // segura a leitura no fechamento em massa.
-  if (lead.lastHumanMessageAt === undefined || lead.lastHumanMessageAt < row.assignedAt || budget.spent) return false;
+): Promise<boolean | null> {
+  if (budget.spent) return null;
   const conversations = ctx.db
     .query("conversations")
     .withIndex("by_lead", (q) => q.eq("leadId", row.leadId))
     .order("desc");
   let scanned = 0;
   for await (const conversation of conversations) {
+    if (++scanned > REPLY_SCAN_CONVERSATIONS) break;
+    if (budget.spent) return null;
     budget.add(conversation);
-    if (conversation.organizationId === row.organizationId && conversation.kind !== "group" && !budget.spent) {
+    if (conversation.organizationId === row.organizationId && conversation.kind !== "group") {
       const messages = ctx.db
         .query("messages")
-        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", row.assignedAt))
+        .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversation._id).gte("createdAt", row.assignedAt).lte("createdAt", until))
         .order("desc");
       let read = 0;
       for await (const message of messages) {
+        if (++read > REPLY_SCAN_MESSAGES) break;
+        if (budget.spent) return null;
         budget.add(message);
         if (message.senderId === row.memberId && countsForMetrics(message) && classifyMessageContact(message).by === "human") return true;
-        if (++read >= REPLY_SCAN_MESSAGES || budget.spent) break;
       }
     }
-    if (++scanned >= REPLY_SCAN_CONVERSATIONS || budget.spent) break;
   }
   return false;
 }
@@ -421,28 +436,78 @@ async function repliedSinceAssigned(
 /**
  * Fechar e reabrir (só `moveLeadToStageCore`, no patch dele). Fechamento novo: grava de quem ele é, sempre explícito
  * (pessoa, "shared" ou "none"), e encerra a linha aberta. Reabrir: tira `closedOwnerId`; a linha NÃO reabre (a espera
- * daquela atribuição já terminou). O `closedOwnerId` devolvido também é o crédito do rollup por pessoa.
+ * daquela atribuição já terminou). O `closedOwnerId` devolvido também é o crédito do rollup por pessoa. Num lote sem verba
+ * para a busca, `closedOwnerId` sai "shared" PROVISÓRIO e `late` leva o lead a `settleLateCredits`, segundos depois.
  */
 export async function leadClosurePatch(
   ctx: MutationCtx,
-  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; closedBy: Id<"teamMembers"> | undefined; now: number; /** Lote: a mesma verba para todos os leads. */ replyScan?: ReadBudget }
-): Promise<LedgerFields> {
+  args: { lead: Doc<"leads">; closedType: "won" | "lost" | null; closureEvent: "won" | "lost" | null; closedBy: Id<"teamMembers"> | undefined; now: number; /** Lote: a mesma verba para todos os leads. */ replyScan?: ReplyScan }
+): Promise<{ fields: LedgerFields; late?: LateCredit }> {
   const { lead, now } = args;
   const cleared: LedgerFields = lead.closedOwnerId === undefined ? {} : { closedOwnerId: undefined };
-  if (args.closedType === null) return cleared;
-  if (args.closureEvent === null) return {}; // ganho → outra etapa de ganho: o fechamento é o mesmo
-  if (!assignmentLedgerEnabled(lead.organizationId)) return cleared;
+  if (args.closedType === null) return { fields: cleared };
+  if (args.closureEvent === null) return { fields: {} }; // ganho → outra etapa de ganho: o fechamento é o mesmo
+  if (!assignmentLedgerEnabled(lead.organizationId)) return { fields: cleared };
 
   const rows = await assignmentRows(ctx, lead._id);
   // A linha da atribuição atual (a data a identifica, mesmo já encerrada por um fechamento anterior) prova que o
   // responsável é uma pessoa, sem ler o membro, e diz se ele só entrou por falta de opção (e não agiu).
   const current = rows.find((r) => r.memberId === lead.assignedTo && r.assignedAt === lead.assignedAt && r.endReason !== "undone");
-  const uncredited = current && fallbackStillApplies(current, args.closedBy) && !(await repliedSinceAssigned(ctx, lead, current, args.replyScan ?? replyScanBudget()));
+  let uncredited = false;
+  let late: LateCredit | undefined;
+  if (current && fallbackStillApplies(current, args.closedBy)) {
+    // Nenhuma pessoa escreveu ao cliente desde a atribuição (carimbo de `lib/leadContact`): nada a procurar. É o que
+    // segura a leitura no fechamento em massa.
+    const wrote = lead.lastHumanMessageAt !== undefined && lead.lastHumanMessageAt >= current.assignedAt;
+    const replied = wrote ? await repliedSinceAssigned(ctx, current, now, (args.replyScan ?? newReplyScan()).budget) : false;
+    uncredited = replied !== true;
+    if (replied === null && args.replyScan) {
+      late = { leadId: lead._id, assignmentId: current._id };
+      args.replyScan.late.push(late);
+    }
+  }
   const closedOwnerId = uncredited
     ? "shared"
     : (current?.memberId ?? (await resolveClosingMember(ctx, { organizationId: lead.organizationId, lead })));
   await endOpenRows(ctx, rows, "lead_closed", now);
-  return { closedOwnerId, pendingAssignmentId: undefined };
+  return { fields: { closedOwnerId, pendingAssignmentId: undefined }, ...(late ? { late } : {}) };
+}
+
+/** Lote: agenda, uma vez no fim, os créditos que não couberam na verba. `at` = o instante dos fechamentos. */
+export async function scheduleLateCredits(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; at: number; items: LateCredit[] }
+): Promise<void> {
+  if (args.items.length > 0) await ctx.scheduler.runAfter(0, internal.leads.internalSettleLateCredits, args);
+}
+
+/**
+ * Decide o crédito dos fechamentos adiados, pela mesma regra e só com o que existia ao fechar. Cada execução tem verba
+ * própria e agenda o que sobrar; anda pelo menos um lead por vez (o que sozinho não cabe na verba fica "shared"). O lead só é
+ * corrigido se ainda está NAQUELE fechamento; o rollup conta o evento de qualquer jeito, como em todo fechamento.
+ */
+export async function settleLateCredits(
+  ctx: MutationCtx,
+  args: { organizationId: Id<"organizations">; at: number; items: LateCredit[] }
+): Promise<void> {
+  const { organizationId, at, items } = args;
+  const { budget } = newReplyScan();
+  const closures: MemberClosure[] = [];
+  let done = 0;
+  for (const { leadId, assignmentId, closure } of items) {
+    const row = await ctx.db.get(assignmentId); // apagada com o lead: ninguém a creditar
+    const replied = row && row.organizationId === organizationId ? await repliedSinceAssigned(ctx, row, at, budget) : false;
+    if (replied === null && done > 0) break;
+    done += 1;
+    if (closure) closures.push({ ...closure, creditOverride: replied && row ? row.memberId : "shared" });
+    if (!replied || !row) continue;
+    const lead = await ctx.db.get(leadId);
+    if (lead?.organizationId === organizationId && lead.closedAt === at && lead.closedOwnerId === "shared") {
+      await ctx.db.patch(leadId, { closedOwnerId: row.memberId });
+    }
+  }
+  await scheduleMemberClosures(ctx, { organizationId, closures, at });
+  await scheduleLateCredits(ctx, { organizationId, at, items: items.slice(done) });
 }
 
 /** Lead importado: só "com a pessoa desde". Não é atribuição recebida, então não tem linha. */
