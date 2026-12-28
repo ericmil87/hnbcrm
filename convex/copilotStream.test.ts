@@ -360,6 +360,49 @@ describe("copilot SSE golden", { timeout: 30_000 }, () => {
     expect(history[history.length - 1]).toMatchObject({ role: "user", content: "nova" });
   });
 
+  test("conversa longa (230 mensagens): o modelo e a tela recebem as MAIS RECENTES, não as 200 primeiras", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const threadId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId,
+        memberId: s.memberId,
+        title: "longa",
+        createdAt: now,
+        updatedAt: now,
+      });
+      for (let i = 0; i < 230; i++) {
+        await ctx.db.insert("copilotMessages", {
+          threadId,
+          organizationId: s.organizationId,
+          role: i % 2 === 0 ? "user" : "assistant",
+          content: `m${i}`,
+          status: i % 2 === 0 ? undefined : "done",
+          createdAt: now - 10_000 + i,
+        });
+      }
+      return threadId;
+    });
+    const calls = stubLlm([textFrames("Anotado.")]);
+    const asUser = t.withIdentity({ subject: `${s.userId}|s1` });
+    const res = await asUser.fetch("/api/copilot/stream", {
+      method: "POST",
+      body: JSON.stringify({ organizationId: s.organizationId, threadId, message: "nova" }),
+    });
+    await readEvents(res);
+
+    const sent = calls[0].body as { messages: Array<{ role: string; content: string }> };
+    expect(sent.messages[sent.messages.length - 1]).toMatchObject({ role: "user", content: "nova" });
+    expect(sent.messages[sent.messages.length - 2]).toMatchObject({ role: "assistant", content: "m229" });
+
+    const shown = (await asUser.query(api.copilot.getThreadMessages, { threadId }))!;
+    expect(shown).toHaveLength(200);
+    // 232 gravadas (230 + pergunta + resposta): a tela traz as 200 últimas, em ordem cronológica.
+    expect(shown[0].content).toBe("m32");
+    expect(shown.slice(-3).map((m) => m.content)).toEqual(["m229", "nova", "Anotado."]);
+  });
+
   test("sem sessão → 401; copiloto desligado → 403; sem rota → 503", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);

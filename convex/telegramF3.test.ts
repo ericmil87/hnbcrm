@@ -1329,6 +1329,42 @@ describe("thread própria do assistente (review #8)", () => {
     const thread = await t.run((ctx) => ctx.db.get(link.assistantThreadId!));
     expect(thread!.title).toBe("Assistente");
   });
+
+  test("conversa de eventos longa (230 mensagens): o turno leva ao modelo o evento que acabou de chegar", async () => {
+    const s = await seed();
+    await setAssistant(s, { mode: "auto" });
+    const threadId = await t.run(async (ctx) => {
+      const now = Date.now();
+      const threadId = await ctx.db.insert("copilotThreads", {
+        organizationId: s.organizationId, memberId: s.adminId, title: "Assistente", createdAt: now, updatedAt: now,
+      });
+      for (let i = 0; i < 230; i++) {
+        await ctx.db.insert("copilotMessages", {
+          threadId, organizationId: s.organizationId, role: i % 2 === 0 ? "user" : "assistant", content: `antiga ${i}`,
+          createdAt: now - 10_000 + i,
+        });
+      }
+      await ctx.db.patch(s.linkId, { assistantThreadId: threadId });
+      return threadId;
+    });
+    llmQueue.push(textFrames("Prefiro que você decida."));
+    await setFocus(s);
+    await t.run((ctx) =>
+      createNotification(ctx, {
+        organizationId: s.organizationId, memberId: s.adminId, type: "new_message", title: "Maria Souza · WhatsApp",
+        body: "e o desconto?", conversationId: s.conversationId,
+      }),
+    );
+    await drain();
+    expect(llmCalls).toHaveLength(1);
+    const rows = await t.run((ctx) =>
+      ctx.db.query("copilotMessages").withIndex("by_thread_and_created", (q) => q.eq("threadId", threadId)).collect(),
+    );
+    // Linha 230 = o evento gravado por este turno (depois das 230 antigas).
+    const event = rows[230];
+    expect(event.role).toBe("user");
+    expect(llmCalls[0].body.messages.at(-1)).toMatchObject({ role: "user", content: event.content });
+  });
 });
 
 describe("mídia: portões antes do download (review #9)", () => {
