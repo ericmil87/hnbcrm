@@ -150,7 +150,7 @@ describe("cartão de mensagem", () => {
     const s = await seed();
     const text = longText(1000, " https://exemplo.com.br/aula");
     const { preview, args } = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text });
-    expect(splitCard(preview)).toEqual({ header: "Publicar no grupo «Alunos» (0 membros)", body: args.text });
+    expect(splitCard(preview)).toEqual({ header: "Publicar no grupo «Alunos»: não sei quantas pessoas vão ler", body: args.text });
     expect(preview).toContain("https://exemplo.com.br/aula");
   });
 
@@ -211,7 +211,7 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     expect(cancel.preview).toContain(`«${clean}»`);
 
     const group = await propose(s, "sendGroupMessage", { groupChatId: s.groupChatId, text: "Oi!" });
-    expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}» (0 membros)`, "", "Oi!"]);
+    expect(lines(group.preview)).toEqual([`Publicar no grupo «${clean}»: não sei quantas pessoas vão ler`, "", "Oi!"]);
 
     const post = await t.mutation(internal.copilot.internalRunCopilotWriteTool, {
       name: "createGroupPostDraft",
@@ -220,8 +220,9 @@ describe("caso 16: nome de terceiro não cria linha falsa", () => {
     });
     await t.run((ctx) => ctx.db.patch(post.groupPostId as Id<"groupPosts">, { name: evil }));
     const activate = await propose(s, "activateGroupPost", { groupPostId: post.groupPostId });
-    expect(lines(activate.preview)).toHaveLength(1);
-    expect(activate.preview).toContain(`«${clean}»`);
+    // Nome da publicação e do grupo no cabeçalho de três linhas; depois, o texto que será publicado.
+    expect(lines(activate.preview).slice(3)).toEqual(["", "Bom dia!"]);
+    expect(activate.preview.split(`«${clean}»`)).toHaveLength(3);
   });
 
   test("nome só com caracteres invisíveis cai no padrão", async () => {

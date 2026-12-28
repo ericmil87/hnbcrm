@@ -24,11 +24,11 @@ describe("previewKindOf", () => {
     expect(previewKindOf(tool)).toBe("config");
   });
 
-  it.each(["sendCustomerReply", "sendGroupMessage", "instructAttendant", "regenerateAiReply"])("%s é mensagem", (tool) => {
+  it.each(["sendCustomerReply", "sendGroupMessage", "activateGroupPost", "instructAttendant", "regenerateAiReply"])("%s é mensagem", (tool) => {
     expect(previewKindOf(tool)).toBe("message");
   });
 
-  it.each(["deleteLead", "cancelCampaign", "activateGroupPost", "ferramentaNova", "toString"])(
+  it.each(["deleteLead", "cancelCampaign", "ferramentaNova", "toString"])(
     "%s é texto simples",
     (tool) => {
       expect(previewKindOf(tool)).toBe("plain");

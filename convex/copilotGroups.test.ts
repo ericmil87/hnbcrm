@@ -267,7 +267,7 @@ describe("publicar no grupo (two-phase)", () => {
     });
     expect(result.status).toBe("confirmacao_necessaria");
     expect(result.preview).toContain("Clientes VIP");
-    expect(result.preview).toContain("2 membros");
+    expect(result.preview).toContain("2 pessoas vão ler");
 
     // NADA foi publicado ainda.
     const messages = await t.run(async (ctx) => ctx.db.query("messages").collect());

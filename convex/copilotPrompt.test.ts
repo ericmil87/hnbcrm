@@ -33,6 +33,16 @@ describe("buildSystemPrompt (copiloto)", () => {
     expect(prompt).toContain("nunca mexe em modelos ou custos");
   });
 
+  test("mensagem para muita gente é campanha, com o limite por pedido, na parte estável", () => {
+    const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
+    const rule =
+      "Mensagem para mais de uma pessoa é campanha. Nunca envie a mesma mensagem a vários clientes um por um.";
+    expect(prompt).toContain(rule);
+    expect(prompt).toContain("até três clientes diferentes e uma publicação em grupo");
+    expect(prompt.indexOf(rule)).toBeLessThan(prompt.indexOf("DATA E HORA ATUAIS"));
+    expect(buildSystemPrompt(session, SEXTA_1432_SP, { variant: "telegram" })).toContain(rule);
+  });
+
   test("carimba data e hora no fuso da org, no fim do prompt", () => {
     const prompt = buildSystemPrompt(session, SEXTA_1432_SP);
     expect(prompt).toContain(
