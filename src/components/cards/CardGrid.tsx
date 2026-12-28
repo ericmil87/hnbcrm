@@ -41,7 +41,7 @@ export interface CardGridProps extends Pick<CardProps, "organizationId" | "perio
 }
 
 /** Celular: 2 colunas (P é meia linha). `md`: P meia linha. `lg`: P um quarto, M metade. */
-const SIZE_CLASS: Record<CardSize, string> = {
+export const SIZE_CLASS: Record<CardSize, string> = {
   P: "col-span-1 md:col-span-2 lg:col-span-1",
   M: "col-span-2 md:col-span-4 lg:col-span-2",
   G: "col-span-2 md:col-span-4",
@@ -73,7 +73,7 @@ export function CardGrid({ items, components = CARD_COMPONENTS, canSeeTeam, labe
 }
 
 /** Um cartão isolado: o que falhar (consulta, render ou `lazy()`) não derruba os vizinhos. */
-function CardSlot({ Card, ...props }: CardProps & { Card: CardComponent }) {
+export function CardSlot({ Card, ...props }: CardProps & { Card: CardComponent }) {
   const [attempt, setAttempt] = useState(0);
   const copy = cardCopy(props.widgetId, props.labels);
   const retry = () => {

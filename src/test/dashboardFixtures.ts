@@ -399,8 +399,16 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
       case "teamMembers:getCurrentTeamMember":
         return { ...viewer, role: team ? "admin" : "agent", type: "human", status: "active" };
       case "dashboardLayouts:get": {
-        const items = LAYOUT_TEMPLATES[templateSegmentFor(account.industry)][role].painel.map((item) => ({ ...item, key: item.widgetId }));
-        return { surface: "painel", canSeeTeam: team, pages: [{ kind: "builtin", source: "template", items, templateItems: items }] };
+        const itemsOf = (r: TemplateRole) => LAYOUT_TEMPLATES[templateSegmentFor(account.industry)][r].painel.map((item) => ({ ...item, key: item.widgetId }));
+        const items = itemsOf(role);
+        const asked = args.role as TemplateRole | undefined;
+        return {
+          surface: "painel",
+          canSeeTeam: team,
+          canSaveOrgDefault: team,
+          canSaveOrgDefaultByRole: { gestor: team, atendente: team },
+          pages: [{ kind: "builtin", source: "template", items, templateItems: items, ...(asked ? { orgTemplateItems: itemsOf(asked) } : {}) }],
+        };
       }
       case "team:getTeamSnapshot":
         return teamSnapshot(account, now);
@@ -427,6 +435,12 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
       }
       case "aiSettings:getAiStatus":
         return { active: true };
+      case "orgModules:getOrgModules":
+        return { units: false, departments: false, attribution: false, central: false, scheduling: false, memberScope: false };
+      case "leadSources:getLeadSources":
+        return [{ _id: "s0", name: "Site" }, { _id: "s1", name: "Indicação" }];
+      case "fieldDefinitions:getFieldDefinitions":
+        return [];
       case "handoffs:getPendingHandoffCount":
         return account.requests;
       default:

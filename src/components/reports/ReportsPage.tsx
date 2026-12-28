@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react";
+import { lazy, Suspense, useCallback, useMemo, useState } from "react";
 import { useOutletContext, useSearchParams } from "react-router";
 import { useQuery } from "convex/react";
 import type { FunctionReturnType } from "convex/server";
@@ -22,6 +22,7 @@ import { usePageTitle } from "@/hooks/usePageTitle";
 import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { downloadCsv, fileSlug, toCsv, type CsvCell } from "@/lib/csv";
 import { periodWrites, readPeriod, resolveChoice, type PeriodChoice } from "@/lib/reportPeriod";
+import { cardIdentity, type LayoutItem } from "@/lib/layoutDraft";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { dismissConversionNote, isConversionNoteDismissed, wantsCohortNote } from "@/lib/reportsPrefs";
 import { pageId, pageTitle, requestedPage, shownItems, type AccountFacts } from "@/lib/reportsScreen";
@@ -31,6 +32,9 @@ import { selectFields } from "./cards/data";
 import { hasOwnMemberWord } from "./cards/labels";
 import { ReportsPageProvider, type CardSheet, type ReportsPageValue } from "./reportsContext";
 import { ReportsView, type FilterKey, type PageFilter } from "./ReportsView";
+
+/** Sob demanda: traz o `dnd-kit`, que só o modo Personalizar usa. */
+const PageCustomizer = lazy(() => import("@/components/customize/PageCustomizer").then((m) => ({ default: m.PageCustomizer })));
 
 type Layout = FunctionReturnType<typeof api.dashboardLayouts.get>;
 
@@ -110,7 +114,7 @@ export interface ReportsBodyProps {
   labels: ResolvedLabels;
   orgName: string;
   timeZone: string;
-  layout: Pick<Layout, "pages">;
+  layout: Pick<Layout, "pages"> & Partial<Layout>;
   facts: AccountFacts;
   lists: { boards: Named[]; sources: Named[]; members: Named[]; units: Named[] };
 }
@@ -124,6 +128,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
   const now = useNow();
   const wide = useMediaQuery("(min-width: 768px)");
   const [noteOpen, setNoteOpen] = useState(() => !isConversionNoteDismissed(memberId));
+  const [mode, setMode] = useState<"view" | "edit" | "left">("view");
   const [sheets, setSheets] = useState<ReadonlyMap<string, CardSheet>>(new Map());
 
   // O dia vem do instante da leitura, não do relógio: virar a meia-noite não troca o período sozinho.
@@ -149,10 +154,12 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
     [boardId, sourceId, personId, unitId]
   );
 
+  const applies = (item: LayoutItem, team: boolean) => shownItems([{ ...item, hidden: false }], facts, { canSeeTeam: team, has: hasCard }).length > 0;
   const pages = layout.pages
     .map((page) => ({ page, id: pageId(page), items: shownItems(page.items as CardGridItem[], facts, { canSeeTeam, has: hasCard }) }))
-    // Página fixa sem nenhum cartão para esta conta (Unidades sem unidades) não vira aba vazia.
-    .filter(({ page, items }) => page.kind !== "builtin" || page.pageKey === undefined || items.length > 0);
+    // Página fixa sem nenhum cartão para esta conta (Unidades sem unidades) não vira aba vazia. A que a pessoa
+    // esvaziou escondendo tudo fica: é por ela que se chega ao Personalizar.
+    .filter(({ page }) => page.kind !== "builtin" || page.pageKey === undefined || page.items.some((item) => applies(item, canSeeTeam)));
   const wantedPage = requestedPage(params);
   const active = pages.find((p) => p.id === wantedPage) ?? pages[0];
 
@@ -227,9 +234,33 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
   };
 
   const hasOutcome = active?.items.some((i) => i.widgetId === "lead_outcome") ?? false;
+  if (mode === "edit" && active) {
+    return (
+      <ReportsPageProvider value={pageContext}>
+        <Suspense fallback={<Skeleton variant="card" className="h-96" />}>
+          <PageCustomizer
+            key={active.id}
+            surface="relatorios"
+            page={active.page}
+            pageTitle={pageTitle(active.page)}
+            canSeeTeam={canSeeTeam}
+            targets={layout.canSaveOrgDefault && active.page.kind !== "member" ? ["mine", "team"] : ["mine"]}
+            card={{ organizationId, period, filters: cardFilters, labels }}
+            live={new Set(active.items.map(cardIdentity))}
+            applies={applies}
+            offers={(widgetId, team) => applies({ key: widgetId, widgetId, size: "M" }, team)}
+            onExit={() => setMode("left")}
+          />
+        </Suspense>
+      </ReportsPageProvider>
+    );
+  }
+  const customize = () => setMode("edit");
   return (
     <ReportsPageProvider value={pageContext}>
       <ReportsView
+        onCustomize={active ? customize : undefined}
+        focusCustomize={mode === "left"}
         orgName={orgName}
         pages={pages.map(({ page, id }) => ({ id, label: pageTitle(page) }))}
         activePage={active?.id ?? ""}

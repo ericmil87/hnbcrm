@@ -372,9 +372,17 @@ msgstr "\"{deleteDeptName}\" será removido. Departamentos com conversas não po
 msgid "\"{deleteName}\" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas."
 msgstr "\"{deleteName}\" será removida. Unidades com leads ou conversas não podem ser excluídas — marque-as como inativas."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "\"{name}\" entrou no fim da página"
+msgstr "\"{name}\" entrou no fim da página"
+
 #: src/components/catalog/item/ItemForm.tsx
 msgid "“{name}” sai do catálogo. Não dá para desfazer."
 msgstr "“{name}” sai do catálogo. Não dá para desfazer."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "\"{name}\" voltou para a página"
+msgstr "\"{name}\" voltou para a página"
 
 #: src/components/catalog/profile/CatalogProfileTab.tsx
 msgid "\"{removingName}\" sai do vocabulário. Os valores já gravados continuam como atributos comuns."
@@ -1859,6 +1867,10 @@ msgstr "{n} serviços"
 msgid "{name} (arquivo não existe mais)"
 msgstr "{name} (arquivo não existe mais)"
 
+#: src/components/customize/TemplatePicker.tsx
+msgid "{name} (em uso)"
+msgstr "{name} (em uso)"
+
 #: src/components/ui/Avatar.tsx
 msgid "{name} (Humano)"
 msgstr "{name} (Humano)"
@@ -1890,6 +1902,31 @@ msgstr "{name} passa de 10 MB."
 #: src/lib/agendaFutureAccept.ts
 msgid "{name} tem {quantos}. Eles continuam, mas ninguém novo poderá marcar nesse lugar."
 msgstr "{name} tem {quantos}. Eles continuam, mas ninguém novo poderá marcar nesse lugar."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "{name}: à mostra."
+msgstr "{name}: à mostra."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "{name}: escondido."
+msgstr "{name}: escondido."
+
+#: src/components/customize/EditGrid.tsx
+msgid "{name}: ficou na posição {place} de {total}."
+msgstr "{name}: ficou na posição {place} de {total}."
+
+#: src/components/customize/EditGrid.tsx
+msgid "{name}: fora da página."
+msgstr "{name}: fora da página."
+
+#: src/components/customize/EditGrid.tsx
+msgid "{name}: movendo a partir da posição {place} de {total}."
+msgstr "{name}: movendo a partir da posição {place} de {total}."
+
+#: src/components/customize/EditGrid.tsx
+#: src/components/customize/PageCustomizer.tsx
+msgid "{name}: posição {place} de {total}."
+msgstr "{name}: posição {place} de {total}."
 
 #: src/lib/phoneIgnoreUi.ts
 msgid "{naoProcessados} telefone não foi processado. Tente de novo."
@@ -2613,6 +2650,10 @@ msgstr "{title}, com {name}"
 #: src/components/reports/cards/ResultCards.tsx
 msgid "{title}: {total} no período"
 msgstr "{title}: {total} no período"
+
+#: src/components/customize/CardGallery.tsx
+msgid "{title}: já na página"
+msgstr "{title}: já na página"
 
 #: src/components/settings/ai/UsagePanel.tsx
 msgid "{tokensEntrada} tokens de entrada ({tokensCache} em cache) · {tokensSaida} de saída · valor exato: US$ {custoExato}"
@@ -5176,6 +5217,10 @@ msgstr "A verificação encontrou um problema"
 msgid "A/B"
 msgstr "A/B"
 
+#: src/components/dashboard/v2/DashboardCustomizer.tsx
+msgid "Aba {tab}"
+msgstr "Aba {tab}"
+
 #: src/lib/catalogExportUi.ts
 msgid "Aba da lista: {name}"
 msgstr "Aba da lista: {name}"
@@ -5751,6 +5796,7 @@ msgid "Adiciona um comentário a uma tarefa."
 msgstr "Adiciona um comentário a uma tarefa."
 
 #: src/components/campaigns/OptOutsPanel.tsx
+#: src/components/customize/CardGallery.tsx
 #: src/components/forms/builder/FieldConfigPanel.tsx
 #: src/components/groups/posts/StepSchedule.tsx
 #: src/components/LeadDocuments.tsx
@@ -5768,6 +5814,10 @@ msgstr "Adicionar {one}"
 #: src/components/campaigns/steps/StepAudience.tsx
 msgid "Adicionar {quantidade}"
 msgstr "Adicionar {quantidade}"
+
+#: src/components/customize/CardGallery.tsx
+msgid "Adicionar {title}"
+msgstr "Adicionar {title}"
 
 #: src/lib/apiRegistry.ts
 msgid "Adicionar à Supressão"
@@ -5801,6 +5851,13 @@ msgstr "Adicionar campo personalizado"
 #: src/components/settings/channels/ChannelLimitCta.tsx
 msgid "Adicionar canal"
 msgstr "Adicionar canal"
+
+#: src/components/customize/CardGallery.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+msgid "Adicionar cartão"
+msgstr "Adicionar cartão"
 
 #: src/lib/apiRegistry.ts
 msgid "Adicionar Comentário"
@@ -7434,6 +7491,10 @@ msgstr "Arquivos de mídia de grupos já armazenados podem ser removidos para li
 msgid "Arquivos e eventos"
 msgstr "Arquivos e eventos"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Arrastar {title}"
+msgstr "Arrastar {title}"
+
 #: src/components/forms/builder/FieldCard.tsx
 msgid "Arrastar campo"
 msgstr "Arrastar campo"
@@ -7679,6 +7740,7 @@ msgstr "Assumir em um toque"
 msgid "Assumir este pedido de ajuda?"
 msgstr "Assumir este pedido de ajuda?"
 
+#: src/components/customize/CardGallery.tsx
 #: src/components/support/NewTicketForm.tsx
 msgid "Assunto"
 msgstr "Assunto"
@@ -7902,6 +7964,10 @@ msgstr "Atendente, Copiloto, áudio, imagem, follow-up e pedido de ajuda vêm em
 msgid "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
 msgstr "Atendente, Copiloto, áudio, imagem, follow-up, pedido de ajuda à equipe, avisos no celular"
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Atendentes"
+msgstr "Atendentes"
+
 #: src/lib/memberScopeUi.ts
 msgid "Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes."
 msgstr "Atendentes passam a ver só as conversas, leads, contatos e tarefas dos números de que são responsáveis (e o que estiver atribuído a eles). Atendentes sem número atribuído deixam de ver as conversas até receberem um número. Administradores e gerentes continuam vendo tudo. Dá para desligar a qualquer momento e tudo volta a ser como antes."
@@ -7929,6 +7995,7 @@ msgstr "Atendido"
 
 #: src/components/central/CentralPage.tsx
 #: src/components/central/departmentIcons.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/settings/advanced/ApiKeyCreateForm.tsx
 #: src/lib/nav.ts
 #: src/lib/reportsScreen.ts
@@ -9861,6 +9928,7 @@ msgstr "Cancelando…"
 #: src/components/CreateLeadModal.tsx
 #: src/components/CreateTaskModal.tsx
 #: src/components/CreateViewModal.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/DeleteBoardModal.tsx
 #: src/components/EditBoardModal.tsx
 #: src/components/forms/experiment/ExperimentSetupModal.tsx
@@ -10137,6 +10205,10 @@ msgstr "Carregando mensagens anteriores…"
 msgid "Carregando o mês…"
 msgstr "Carregando o mês…"
 
+#: src/components/customize/CardGallery.tsx
+msgid "Carregando os cartões"
+msgstr "Carregando os cartões"
+
 #: src/components/reports/ReportsView.tsx
 msgid "Carregando os números"
 msgstr "Carregando os números"
@@ -10236,6 +10308,10 @@ msgstr "Cartão de crédito · renovação automática"
 msgid "Cartão montado com o que medir, como dividir e como mostrar."
 msgstr "Cartão montado com o que medir, como dividir e como mostrar."
 
+#: src/components/customize/EditGrid.tsx
+msgid "cartão que pode ser movido"
+msgstr "cartão que pode ser movido"
+
 #: src/lib/subscriptionManagement.ts
 msgid "Cartão, cobrança automática ({label})"
 msgstr "Cartão, cobrança automática ({label})"
@@ -10259,6 +10335,10 @@ msgstr "Cartões"
 #: src/components/notifications/TelegramCard.tsx
 msgid "Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram."
 msgstr "Cartões curtos (200 caracteres), sem telefone e sem nome completo do cliente; sem botão 'Abrir no WhatsApp' e sem 'Ver tudo'. Use se a organização não quer dados de clientes íntegros no Telegram."
+
+#: src/components/customize/EditGrid.tsx
+msgid "Cartões da página"
+msgstr "Cartões da página"
 
 #: src/lib/privateContactsUi.ts
 msgid "Cartões já enviados no Telegram e e-mails de aviso já entregues."
@@ -10791,6 +10871,10 @@ msgstr "Clínica e consultório"
 #: src/components/settings/ai/aiTypes.ts
 msgid "Clínica e saúde"
 msgstr "Clínica e saúde"
+
+#: src/components/customize/customizeCopy.ts
+msgid "Clínica ou terapeuta"
+msgstr "Clínica ou terapeuta"
 
 #: src/components/landing/pricing/pricingCopy.ts
 msgid "Clínicas e equipes"
@@ -12728,6 +12812,7 @@ msgstr "Continuar configuração"
 msgid "Continuar depois"
 msgstr "Continuar depois"
 
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
 #: src/components/settings/attendant/AttendantPanelFrame.tsx
@@ -14747,6 +14832,7 @@ msgstr "Descartados"
 
 #: src/components/catalog/orders/CatalogOrderDetailSheet.tsx
 #: src/components/catalog/orders/FinishOrderDialog.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/inbox/ConversationOrderCard.tsx
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
@@ -14763,6 +14849,10 @@ msgstr "Descartar alterações"
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
 msgid "Descartar alterações?"
 msgstr "Descartar alterações?"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Descartar as mudanças desta página?"
+msgstr "Descartar as mudanças desta página?"
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Descartar e sair"
@@ -14795,6 +14885,10 @@ msgstr "Descer"
 #: src/components/catalog/settings/FieldsSection.tsx
 msgid "Descer {name}"
 msgstr "Descer {name}"
+
+#: src/components/customize/EditGrid.tsx
+msgid "Descer {title}"
+msgstr "Descer {title}"
 
 #: src/components/catalog/profile/CatalogProfileTab.tsx
 msgid "Descer {traitName}"
@@ -14985,6 +15079,8 @@ msgstr "Desfazendo…"
 #: src/components/contacts/phoneImport/PhoneContactsImportPage.tsx
 #: src/components/contacts/useBulkContactRelation.ts
 #: src/components/contacts/useContactRelationChange.ts
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/funnel/FunnelPage.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
 #: src/components/inbox/central/ConversationRoutingBar.tsx
@@ -17486,6 +17582,7 @@ msgid "Equipamentos"
 msgstr "Equipamentos"
 
 #: src/components/central/departmentIcons.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/inbox/MessageBubble.tsx
 #: src/components/landing/dayInTheLife.ts
 #: src/components/landing/sections/S4Data.tsx
@@ -17583,6 +17680,10 @@ msgstr "Erros"
 #: src/components/settings/ImportWizard.tsx
 msgid "Erros encontrados"
 msgstr "Erros encontrados"
+
+#: src/components/customize/customizeCopy.ts
+msgid "Escola"
+msgstr "Escola"
 
 #: src/components/catalog/CatalogBulkBar.tsx
 #: src/components/catalog/CatalogBulkBar.tsx
@@ -17699,6 +17800,10 @@ msgstr "Escolha o que mais se parece com o seu negócio. Preparamos salas, profi
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Escolha o que você quer fazer."
 msgstr "Escolha o que você quer fazer."
+
+#: src/components/dashboard/v2/DashboardV2View.tsx
+msgid "Escolha o que você quer ver aqui."
+msgstr "Escolha o que você quer ver aqui."
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Escolha o recurso."
@@ -17870,6 +17975,11 @@ msgstr "Escolher a visão"
 msgid "Escolher anexos"
 msgstr "Escolher anexos"
 
+#: src/components/dashboard/v2/DashboardV2View.tsx
+#: src/components/reports/ReportsView.tsx
+msgid "Escolher cartões"
+msgstr "Escolher cartões"
+
 #: src/lib/bookingCopy.ts
 msgid "Escolher dia e hora"
 msgstr "Escolher dia e hora"
@@ -17951,6 +18061,10 @@ msgstr "Esconder do atendimento"
 #: src/lib/privateContactsUi.ts
 msgid "Esconder finais dos telefones"
 msgstr "Esconder finais dos telefones"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Escondido"
+msgstr "Escondido"
 
 #: src/components/campaigns/CampaignWizard.tsx
 msgid "Escreva a mensagem (ou anexe uma mídia)"
@@ -18231,6 +18345,22 @@ msgstr "Esta organização tem mais de um atendente; os painéis editam {name}."
 #: src/components/reports/ReportsView.tsx
 msgid "Esta página ainda não tem cartões"
 msgstr "Esta página ainda não tem cartões"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Esta página ainda não tem cartões."
+msgstr "Esta página ainda não tem cartões."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Esta página já guarda o máximo de cartões, contando os escondidos."
+msgstr "Esta página já guarda o máximo de cartões, contando os escondidos."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Esta página já tem {max} cartões. Esconda algum para adicionar outro."
+msgstr "Esta página já tem {max} cartões. Esconda algum para adicionar outro."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Esta página mudou em outra aba."
+msgstr "Esta página mudou em outra aba."
 
 #: src/pages/PrivacyPage.tsx
 msgid "Esta Política de Privacidade descreve como o HNBCRM trata dados pessoais em conformidade com a Lei Geral de Proteção de Dados (Lei nº 13.709/2018 — \"LGPD\"). Ela explica quais dados são coletados, com quais finalidades, o papel do HNBCRM no tratamento e os direitos dos titulares."
@@ -21362,6 +21492,11 @@ msgstr "Fuso horário: <0>{fuso}</0>"
 msgid "Futuras"
 msgstr "Futuras"
 
+#: src/components/customize/EditGrid.tsx
+msgctxt "tamanho do cartão: grande"
+msgid "G"
+msgstr "G"
+
 #: src/components/DashboardOverview.tsx
 #: src/components/funnel/StageColumn.tsx
 #: src/components/leads/detail/LeadOwnerStageBlock.tsx
@@ -21608,6 +21743,7 @@ msgstr "Gerente de conta, contrato e SLA"
 
 #: src/components/catalog/CatalogProductsTab.tsx
 #: src/components/catalog/ManagementBadge.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/lib/catalogExportUi.ts
 #: src/lib/nav.ts
 msgid "Gestão"
@@ -21637,6 +21773,7 @@ msgstr "Gráfico de submissões diárias nos últimos 30 dias"
 msgid "Grafite com destaques em laranja. Confortável para longas jornadas."
 msgstr "Grafite com destaques em laranja. Confortável para longas jornadas."
 
+#: src/components/customize/EditGrid.tsx
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Grande"
 msgstr "Grande"
@@ -22127,6 +22264,7 @@ msgstr "hoje"
 
 #: src/components/calendar/CalendarHeader.tsx
 #: src/components/campaigns/WhatsAppPreview.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/dashboard/v2/DashboardV2View.tsx
 #: src/components/DashboardOverview.tsx
 #: src/components/landing/sections/S2MachineCopy.ts
@@ -22994,6 +23132,7 @@ msgstr "Imagens"
 msgid "imediato"
 msgstr "imediato"
 
+#: src/components/customize/customizeCopy.ts
 #: src/components/settings/ai/aiTypes.ts
 msgid "Imobiliária"
 msgstr "Imobiliária"
@@ -25346,6 +25485,7 @@ msgstr "Localização em tempo real"
 msgid "Lógica condicional"
 msgstr "Lógica condicional"
 
+#: src/components/customize/customizeCopy.ts
 #: src/components/landing/kit/KitShowcase.tsx
 #: src/components/landing/sections/S1HeroCopy.ts
 msgid "Loja"
@@ -25354,6 +25494,11 @@ msgstr "Loja"
 #: src/components/campaigns/steps/StepLimits.tsx
 msgid "Lote"
 msgstr "Lote"
+
+#: src/components/customize/EditGrid.tsx
+msgctxt "tamanho do cartão: médio"
+msgid "M"
+msgstr "M"
 
 #: src/components/catalog/settings/FieldDefModal.tsx
 msgid "m², min, pessoas"
@@ -25567,6 +25712,10 @@ msgstr "Manifesto: gente e IA no mesmo time | HNBCRM"
 #: src/components/settings/ImportWizard.tsx
 msgid "Mantém o registro que já existe e ignora a linha do arquivo."
 msgstr "Mantém o registro que já existe e ignora a linha do arquivo."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Manter a minha"
+msgstr "Manter a minha"
 
 #: src/components/settings/billing/SubscriptionManagementView.tsx
 msgid "Manter assinatura"
@@ -26077,6 +26226,7 @@ msgstr "Medido desde {since}"
 msgid "Medido desde {since}: dias anteriores não entram."
 msgstr "Medido desde {since}: dias anteriores não entram."
 
+#: src/components/customize/EditGrid.tsx
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Médio"
 msgstr "Médio"
@@ -26924,6 +27074,7 @@ msgstr "Mostrando só parte dos horários da semana: há mais do que cabe aqui. 
 msgid "Mostrando só parte dos horários do dia: há mais do que cabe na tela."
 msgstr "Mostrando só parte dos horários do dia: há mais do que cabe na tela."
 
+#: src/components/customize/CardGallery.tsx
 #: src/components/forms/builder/ConditionalLogicEditor.tsx
 msgid "Mostrar"
 msgstr "Mostrar"
@@ -26936,6 +27087,11 @@ msgstr "Mostrar \"Feito com HNBCRM\""
 #: src/components/catalog/CatalogRowItem.tsx
 msgid "Mostrar {name} no atendimento"
 msgstr "Mostrar {name} no atendimento"
+
+#: src/components/customize/CardGallery.tsx
+#: src/components/customize/EditGrid.tsx
+msgid "Mostrar {title}"
+msgstr "Mostrar {title}"
 
 #: src/components/settings/agenda/AgendaResourcesPanel.tsx
 #: src/components/settings/agenda/AgendaServicesPanel.tsx
@@ -27210,6 +27366,10 @@ msgstr "Mover uma tarefa para a coluna de conclusão marca a tarefa como conclu�
 msgid "Movido para {nomeEtapa}"
 msgstr "Movido para {nomeEtapa}"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Movimento cancelado. {name} continua na posição {place} de {total}."
+msgstr "Movimento cancelado. {name} continua na posição {place} de {total}."
+
 #: src/components/cards/cardCopy.ts
 msgid "Movimento por dia"
 msgstr "Movimento por dia"
@@ -27363,6 +27523,10 @@ msgstr "Na hora"
 #: src/components/teamReport/copy.ts
 msgid "Na mesma etapa há mais de 7 dias."
 msgstr "Na mesma etapa há mais de 7 dias."
+
+#: src/components/customize/CardGallery.tsx
+msgid "Na página"
+msgstr "Na página"
 
 #: src/lib/notificationPrefsUi.ts
 msgid "Nada (só o sino)"
@@ -27535,6 +27699,10 @@ msgstr "Não"
 #: src/lib/agendaHumanConfirm.ts
 msgid "Não achei o cliente pedindo esse horário."
 msgstr "Não achei o cliente pedindo esse horário."
+
+#: src/components/customize/CardGallery.tsx
+msgid "Não achou? Crie um cartão"
+msgstr "Não achou? Crie um cartão"
 
 #: src/components/groups/posts/GroupPostDetail.tsx
 msgid "não acompanhado"
@@ -28180,6 +28348,10 @@ msgstr "Não foi possível carregar esta página. Recarregue para tentar de novo
 #: src/components/reports/cards/parts.tsx
 msgid "Não foi possível carregar este cartão."
 msgstr "Não foi possível carregar este cartão."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Não foi possível carregar este padrão."
+msgstr "Não foi possível carregar este padrão."
 
 #: src/components/teamReport/MemberListView.tsx
 msgid "Não foi possível carregar mais."
@@ -29147,6 +29319,10 @@ msgstr "Não foi possível restaurar o funil."
 msgid "Não foi possível restaurar o lead."
 msgstr "Não foi possível restaurar o lead."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Não foi possível restaurar o padrão."
+msgstr "Não foi possível restaurar o padrão."
+
 #: src/components/forms/FormExperimentPage.tsx
 msgid "Não foi possível retomar. {message}"
 msgstr "Não foi possível retomar. {message}"
@@ -29197,6 +29373,10 @@ msgstr "Não foi possível salvar a mídia dos grupos."
 #: src/components/ManageStagesModal.tsx
 msgid "Não foi possível salvar a ordem."
 msgstr "Não foi possível salvar a ordem."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Não foi possível salvar a página."
+msgstr "Não foi possível salvar a página."
 
 #: src/components/groups/GroupAiPolicyModal.tsx
 msgid "Não foi possível salvar a política."
@@ -29501,6 +29681,10 @@ msgstr "Não foi possível vincular o contato."
 #: src/lib/followUp.ts
 msgid "não há atendente IA ativo para este canal"
 msgstr "não há atendente IA ativo para este canal"
+
+#: src/components/customize/CardGallery.tsx
+msgid "Não há cartões para esta página."
+msgstr "Não há cartões para esta página."
 
 #: src/components/agenda/detail/CustomerNoticeLine.tsx
 msgid "não há como enviar agora"
@@ -29820,6 +30004,10 @@ msgstr "Nenhum campo será alterado."
 #: src/components/campaigns/steps/StepChannel.tsx
 msgid "Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais."
 msgstr "Nenhum canal WhatsApp ativo. Conecte um número em Configurações → Canais."
+
+#: src/components/customize/CardGallery.tsx
+msgid "Nenhum cartão com \"{term}\". Tente outra palavra."
+msgstr "Nenhum cartão com \"{term}\". Tente outra palavra."
 
 #: src/components/support/SupportTicketList.tsx
 msgid "Nenhum chamado na empresa"
@@ -32699,6 +32887,14 @@ msgstr "O número tem mais de um dono"
 msgid "o outro lado parece um robô ou mensagem automática — aguardando verificação"
 msgstr "o outro lado parece um robô ou mensagem automática — aguardando verificação"
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "O padrão desta página mudou enquanto você editava."
+msgstr "O padrão desta página mudou enquanto você editava."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "O padrão salvo pela conta é apagado. Quem ainda não personalizou volta a ver o modelo do seu ramo."
+msgstr "O padrão salvo pela conta é apagado. Quem ainda não personalizou volta a ver o modelo do seu ramo."
+
 #: src/lib/agendaConfigForms.ts
 msgid "O passo da grade precisa ser um destes: {passos} minutos."
 msgstr "O passo da grade precisa ser um destes: {passos} minutos."
@@ -33160,6 +33356,10 @@ msgstr "O que você manda do celular também entra"
 msgid "O que você mudou aqui ainda não foi salvo."
 msgstr "O que você mudou aqui ainda não foi salvo."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "O que você mudou e não salvou será perdido."
+msgstr "O que você mudou e não salvou será perdido."
+
 #: src/components/landing/ContactRequestForm.tsx
 msgid "O que você precisa"
 msgstr "O que você precisa"
@@ -33190,6 +33390,10 @@ msgstr "O que você quer receber"
 #: src/components/landing/ContactRequestForm.tsx
 msgid "O que você quer resolver"
 msgstr "O que você quer resolver"
+
+#: src/components/customize/CardGallery.tsx
+msgid "O que você quer saber?"
+msgstr "O que você quer saber?"
 
 #: src/components/onboarding/v2/StepBusiness.tsx
 msgid "O que você vende"
@@ -33282,6 +33486,10 @@ msgstr "O serviço precisa de 1 a {MAX_REQUIREMENTS} itens (por exemplo, uma sal
 #: src/pages/DevelopersPage.tsx
 msgid "O servidor MCP expõe 127 ferramentas organizadas por categoria. Cada ferramenta corresponde a uma ação no CRM."
 msgstr "O servidor MCP expõe 127 ferramentas organizadas por categoria. Cada ferramenta corresponde a uma ação no CRM."
+
+#: src/components/dashboard/v2/DashboardV2View.tsx
+msgid "O seu Painel está sem cartões"
+msgstr "O seu Painel está sem cartões"
 
 #: src/lib/onboardingEntryChoice.ts
 msgid "O seu teste grátis já terminou: a nova empresa começa em modo leitura (a IA fica pausada) até você assinar um plano."
@@ -33983,6 +34191,7 @@ msgstr "origem"
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
 #: src/components/contacts/detail/ContactInfoTab.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/inbox/central/centralMeta.ts
@@ -34088,6 +34297,12 @@ msgstr "Os canais Instagram e Messenger usam as APIs oficiais da Meta e dependem
 #: src/components/reports/ReportsView.tsx
 msgid "Os cartões aparecem aqui quando a página for montada. As outras páginas continuam disponíveis."
 msgstr "Os cartões aparecem aqui quando a página for montada. As outras páginas continuam disponíveis."
+
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+msgid "Os cartões da página mudaram."
+msgstr "Os cartões da página mudaram."
 
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Os clientes não são avisados automaticamente."
@@ -34209,6 +34424,10 @@ msgstr "Os membros de um grupo são <0>terceiros</0> — gente que nunca falou c
 msgid "Os mesmos eventos dos webhooks, lidos com cursor (desligado por padrão: ligue em Configurações > Feed de eventos; desligado = 409 event_feed_disabled). Guarde o nextCursor e mande em after; hasMore = chame de novo já, senão a cada 15–30 s."
 msgstr "Os mesmos eventos dos webhooks, lidos com cursor (desligado por padrão: ligue em Configurações > Feed de eventos; desligado = 409 event_feed_disabled). Guarde o nextCursor e mande em after; hasMore = chame de novo já, senão a cada 15–30 s."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Os números aparecem depois de salvar."
+msgstr "Os números aparecem depois de salvar."
+
 #: src/components/dashboard/v2/data.ts
 msgid "Os números de mensagens e {deals} contam só uma parte do período."
 msgstr "Os números de mensagens e {deals} contam só uma parte do período."
@@ -34256,6 +34475,10 @@ msgstr "Os segredos ficam sempre mascarados. Deixe em branco para manter os valo
 #: src/components/inbox/GroupMembersPanel.tsx
 msgid "Os selecionados já são contatos (ou não expõem telefone)"
 msgstr "Os selecionados já são contatos (ou não expõem telefone)"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Os seus ajustes nesta página são apagados e ela volta ao padrão da equipe ou, se não houver, ao modelo do seu ramo."
+msgstr "Os seus ajustes nesta página são apagados e ela volta ao padrão da equipe ou, se não houver, ao modelo do seu ramo."
 
 #: src/pages/PrivacyPage.tsx
 msgid "Os suboperadores são: Convex (infraestrutura de backend), Vercel (hospedagem do front), Resend (e-mails), provedores de modelo de linguagem configurados pela organização, Meta (canais oficiais de mensagem), Asaas (meio de pagamento) e PostHog (medição de uso, com servidores na União Europeia; ver cláusula 6-B). Alguns estão fora do Brasil, e a transferência internacional de dados segue o art. 33 da LGPD."
@@ -34468,6 +34691,11 @@ msgstr "Ouvir áudios (transcrição)"
 msgid "Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa"
 msgstr "Ouvir áudios, ler imagens, grupos, Copiloto e agenda externa"
 
+#: src/components/customize/EditGrid.tsx
+msgctxt "tamanho do cartão: pequeno"
+msgid "P"
+msgstr "P"
+
 #: src/components/settings/registry.ts
 msgid "paciente"
 msgstr "paciente"
@@ -34508,6 +34736,10 @@ msgstr "Padrão (Regex)"
 msgid "Padrão da agenda"
 msgstr "Padrão da agenda"
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Padrão da equipe"
+msgstr "Padrão da equipe"
+
 #: src/components/settings/advanced/ModelRoutingParts.tsx
 #: src/components/settings/advanced/ModelRoutingParts.tsx
 msgid "padrão da organização"
@@ -34520,6 +34752,10 @@ msgstr "Padrão do HNBCRM. Cores e conversas com a cara do WhatsApp."
 #: src/components/groups/GroupMediaPolicyModal.tsx
 msgid "Padrão do número ({padrao})"
 msgstr "Padrão do número ({padrao})"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Padrão restaurado"
+msgstr "Padrão restaurado"
 
 #: src/components/team/InviteMemberModal.tsx
 msgid "Padrão: acesso a leads, contatos e conversas do agente."
@@ -34596,6 +34832,14 @@ msgstr "Página inicial"
 #: src/pages/NotFoundPage.tsx
 msgid "Página não encontrada"
 msgstr "Página não encontrada"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Página salva como padrão da equipe"
+msgstr "Página salva como padrão da equipe"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Página salva para você"
+msgstr "Página salva para você"
 
 #: src/lib/reportsScreen.ts
 msgid "Página sem nome"
@@ -34800,6 +35044,10 @@ msgstr "Para liberar ou bloquear uma empresa, abra a página dela."
 msgid "Para lojas: acrescenta ao catálogo as abas Pedidos, Combinações e Perfil."
 msgstr "Para lojas: acrescenta ao catálogo as abas Pedidos, Combinações e Perfil."
 
+#: src/components/customize/EditGrid.tsx
+msgid "Para mover o cartão, aperte espaço. Use as setas para escolher a posição, espaço para soltar e Esc para cancelar."
+msgstr "Para mover o cartão, aperte espaço. Use as setas para escolher a posição, espaço para soltar e Esc para cancelar."
+
 #: src/components/landing/sections/S3Team.tsx
 msgid "Para o Copiloto e a equipe"
 msgstr "Para o Copiloto e a equipe"
@@ -34836,6 +35084,10 @@ msgstr "Para quem atende sozinho ou com equipe pequena: corretor, terapeuta, con
 #: src/components/landing/sections/S7Services.tsx
 msgid "Para quem atende sozinho ou com equipe pequena."
 msgstr "Para quem atende sozinho ou com equipe pequena."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Para quem é esta página"
+msgstr "Para quem é esta página"
 
 #: src/components/landing/featuresCatalog.ts
 msgid "Para quem indica, implanta ou revende o HNBCRM."
@@ -35701,6 +35953,7 @@ msgstr "Pensando..."
 msgid "Pensando…"
 msgstr "Pensando…"
 
+#: src/components/customize/EditGrid.tsx
 #: src/components/forms/builder/ThemePanel.tsx
 msgid "Pequeno"
 msgstr "Pequeno"
@@ -35887,6 +36140,10 @@ msgstr "Personalizada"
 msgid "Personalizado"
 msgstr "Personalizado"
 
+#: src/components/customize/CustomizeButton.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
 #: src/components/notifications/NotificationPreferencesView.tsx
 msgid "Personalizar"
@@ -36412,6 +36669,10 @@ msgstr "poucos casos"
 #: src/components/teamReport/MemberPeriodSection.tsx
 msgid "Poucos casos"
 msgstr "Poucos casos"
+
+#: src/components/customize/customizeCopy.ts
+msgid "Pousada ou hotel"
+msgstr "Pousada ou hotel"
 
 #: src/components/handoffs/HandoffPeekSlideOver.tsx
 #: src/components/leads/detail/LeadQualificationBlock.tsx
@@ -39839,6 +40100,10 @@ msgstr "Resta 1 código nesta hora."
 msgid "Restam {attemptsLeft} códigos nesta hora."
 msgstr "Restam {attemptsLeft} códigos nesta hora."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Restaurar"
+msgstr "Restaurar"
+
 #: src/components/catalog/settings/FieldsSection.tsx
 msgid "Restaurar {name}"
 msgstr "Restaurar {name}"
@@ -39859,6 +40124,11 @@ msgstr "Restaurar lead"
 msgid "Restaurar leads"
 msgstr "Restaurar leads"
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Restaurar o padrão?"
+msgstr "Restaurar o padrão?"
+
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/team/PermissionsEditor.tsx
 msgid "Restaurar padrão"
 msgstr "Restaurar padrão"
@@ -39873,6 +40143,7 @@ msgid "Restaurar sugestão"
 msgstr "Restaurar sugestão"
 
 #: src/components/contacts/phoneImport/PhoneOutOfCrmDialog.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/onboarding-chat/blocks/AplicarOperacaoBlock.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Resultado"
@@ -39899,6 +40170,7 @@ msgid "Resuma as métricas do mês"
 msgstr "Resuma as métricas do mês"
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
+#: src/components/customize/customizeCopy.ts
 #: src/components/handoffs/AttentionRow.tsx
 msgid "Resumo"
 msgstr "Resumo"
@@ -40474,6 +40746,7 @@ msgstr "Salvando…"
 #: src/components/catalog/item/ItemReadView.tsx
 #: src/components/catalog/profile/TraitModal.tsx
 #: src/components/contacts/detail/ContactDetailPanel.tsx
+#: src/components/customize/PageCustomizer.tsx
 #: src/components/EditBoardModal.tsx
 #: src/components/forms/FormBuilderPage.tsx
 #: src/components/groups/GroupAiPolicyModal.tsx
@@ -40525,6 +40798,10 @@ msgstr "Salvar campo"
 #: src/components/leads/detail/LeadCustomFieldsBlock.tsx
 msgid "Salvar campos"
 msgstr "Salvar campos"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Salvar como padrão da equipe?"
+msgstr "Salvar como padrão da equipe?"
 
 #: src/components/leads/detail/LeadBasicsBlock.tsx
 msgid "Salvar detalhes"
@@ -40578,6 +40855,10 @@ msgstr "Salvar o novo teto?"
 #: src/components/ManageStagesModal.tsx
 msgid "Salvar ordem"
 msgstr "Salvar ordem"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Salvar padrão"
+msgstr "Salvar padrão"
 
 #: src/components/settings/vocabulary/VocabularyView.tsx
 msgid "Salvar palavras"
@@ -41854,6 +42135,10 @@ msgstr "Serviços ativos que podem ser marcados"
 msgid "Serviços B2B"
 msgstr "Serviços B2B"
 
+#: src/components/customize/customizeCopy.ts
+msgid "Serviços e outros"
+msgstr "Serviços e outros"
+
 #: src/components/settings/channels/ChannelCard.tsx
 msgid "Servidor de conexão: <0>{bridgeBaseUrl}</0>"
 msgstr "Servidor de conexão: <0>{bridgeBaseUrl}</0>"
@@ -42031,6 +42316,10 @@ msgstr "Seus {contacts} em atendimento, contados pela etapa em que estão agora.
 #: src/components/landing/featuresCatalog.ts
 msgid "Seus agentes de IA trabalham dentro do CRM com as mesmas regras da equipe."
 msgstr "Seus agentes de IA trabalham dentro do CRM com as mesmas regras da equipe."
+
+#: src/components/customize/customizeCopy.ts
+msgid "Seus campos"
+msgstr "Seus campos"
 
 #: src/components/onboarding/v2/StepWhatsapp.tsx
 msgid "Seus clientes falam com você pelo WhatsApp; as conversas chegam aqui."
@@ -42519,6 +42808,10 @@ msgstr "Só os repasses deste lead"
 msgid "Só os seus horários: a sua permissão na Agenda não mostra os da equipe."
 msgstr "Só os seus horários: a sua permissão na Agenda não mostra os da equipe."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Só para mim"
+msgstr "Só para mim"
+
 #: src/components/catalog/CatalogListFilters.tsx
 msgid "Só produtos"
 msgstr "Só produtos"
@@ -42647,6 +42940,10 @@ msgstr "Só um profissional pode ser ligado a alguém da equipe."
 #: src/lib/apiRegistry.ts
 msgid "Só validar"
 msgstr "Só validar"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Só você vê estas mudanças."
+msgstr "Só você vê estas mudanças."
 
 #: src/lib/catalogForm.ts
 #: src/lib/catalogForm.ts
@@ -42918,6 +43215,10 @@ msgstr "Subir"
 msgid "Subir {name}"
 msgstr "Subir {name}"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Subir {title}"
+msgstr "Subir {title}"
+
 #: src/components/catalog/profile/CatalogProfileTab.tsx
 msgid "Subir {traitName}"
 msgstr "Subir {traitName}"
@@ -43091,6 +43392,10 @@ msgstr "Tamanho da empresa"
 msgid "Tamanho da equipe"
 msgstr "Tamanho da equipe"
 
+#: src/components/customize/EditGrid.tsx
+msgid "Tamanho de {title}"
+msgstr "Tamanho de {title}"
+
 #: src/lib/apiRegistry.ts
 msgid "Tamanho em bytes"
 msgstr "Tamanho em bytes"
@@ -43098,6 +43403,10 @@ msgstr "Tamanho em bytes"
 #: src/components/groups/posts/StepContent.tsx
 msgid "Tamanho máximo (opcional)"
 msgstr "Tamanho máximo (opcional)"
+
+#: src/components/customize/EditGrid.tsx
+msgid "Tamanho:"
+msgstr "Tamanho:"
 
 #: src/components/notifications/TelegramCard.tsx
 #: src/components/notifications/TelegramCard.tsx
@@ -44489,6 +44798,7 @@ msgstr "Todo período"
 #: src/components/calendar/CalendarFilters.tsx
 #: src/components/campaigns/CampaignDetail.tsx
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
+#: src/components/customize/CardGallery.tsx
 #: src/components/forms/FormSubmissionsPage.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
 #: src/components/tasks/TaskFiltersBar.tsx
@@ -45016,6 +45326,10 @@ msgstr "Troca desfeita"
 #: src/lib/agendaExceptionsCopy.ts
 msgid "Troca o horário normal só nesses dias, como um sábado mais curto."
 msgstr "Troca o horário normal só nesses dias, como um sábado mais curto."
+
+#: src/components/customize/TemplatePicker.tsx
+msgid "Troca os cartões desta página. Os que você criou ficam guardados, escondidos no fim. Só vale depois de salvar."
+msgstr "Troca os cartões desta página. Os que você criou ficam guardados, escondidos no fim. Só vale depois de salvar."
 
 #: src/pages/DevelopersPage.tsx
 msgid "Troca sala, profissional ou equipamento"
@@ -45609,6 +45923,7 @@ msgstr "Unidade removida"
 msgid "Unidade: {unitName}"
 msgstr "Unidade: {unitName}"
 
+#: src/components/customize/customizeCopy.ts
 #: src/components/landing/pricing/PricingCalculatorView.tsx
 #: src/components/settings/CentralSection.tsx
 #: src/components/settings/CentralSection.tsx
@@ -45794,6 +46109,11 @@ msgstr "Usar o catálogo nesta organização"
 #: src/components/contacts/phoneImport/PhoneImportTriageView.tsx
 msgid "Usar os nomes da agenda nos contatos que já existem"
 msgstr "Usar os nomes da agenda nos contatos que já existem"
+
+#: src/components/customize/PageCustomizer.tsx
+#: src/components/customize/TemplatePicker.tsx
+msgid "Usar outro modelo"
+msgstr "Usar outro modelo"
 
 #: src/components/settings/channels/PairingPanel.tsx
 msgid "Usar QR code"
@@ -45992,6 +46312,10 @@ msgstr "Vale para 1 {one}: {examples}."
 msgid "Vale para a seleção: {selected} {label}."
 msgstr "Vale para a seleção: {selected} {label}."
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Vale para administradores e gerentes que ainda não personalizaram o próprio Painel. Quem já personalizou não perde nada."
+msgstr "Vale para administradores e gerentes que ainda não personalizaram o próprio Painel. Quem já personalizou não perde nada."
+
 #: src/components/catalog/CatalogImportModal.tsx
 msgid "Vale para marca, categoria, descrição, preço original, apelidos, etiquetas, variações e atributos. Nome, preço, disponibilidade, visibilidade e fotos nunca são apagados por célula vazia."
 msgstr "Vale para marca, categoria, descrição, preço original, apelidos, etiquetas, variações e atributos. Nome, preço, disponibilidade, visibilidade e fotos nunca são apagados por célula vazia."
@@ -46007,6 +46331,14 @@ msgstr "Vale para os avisos no aparelho. Desligado, o aviso chega só com o tipo
 #: src/components/settings/vocabulary/VocabularyView.tsx
 msgid "Vale para os relatórios. O tipo de acesso em Equipe não muda."
 msgstr "Vale para os relatórios. O tipo de acesso em Equipe não muda."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Vale para quem atende e vê só os próprios números, se ainda não personalizou o próprio Painel. Quem já personalizou não perde nada."
+msgstr "Vale para quem atende e vê só os próprios números, se ainda não personalizou o próprio Painel. Quem já personalizou não perde nada."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Vale para toda pessoa da conta que vê Relatórios e ainda não personalizou esta página. Quem já personalizou não perde nada."
+msgstr "Vale para toda pessoa da conta que vê Relatórios e ainda não personalizou esta página. Quem já personalizou não perde nada."
 
 #: src/components/agenda/onboarding/AgendaSetupWizardView.tsx
 msgid "Vale para todas as salas e profissionais. Depois você pode dar um horário diferente a cada um."
@@ -46528,6 +46860,10 @@ msgstr "Ver a documentação"
 #: src/components/landing/pricing/PricingSection.tsx
 msgid "Ver a página de preços"
 msgstr "Ver a página de preços"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Ver a versão nova"
+msgstr "Ver a versão nova"
 
 #: src/components/inbox/central/CentralChips.tsx
 #: src/components/inbox/central/LeadCentralSection.tsx
@@ -47186,6 +47522,10 @@ msgstr "Você foi adicionado à organização \"{orgNome}\""
 #: src/components/onboarding-chat/blocks/AtivarIaBlock.tsx
 msgid "Você já montou uma operação antes. Montar de novo mantém o atendente que já existe, não apaga funil com leads e não cria de novo um funil igual ao atual; um funil diferente entra como um funil a mais."
 msgstr "Você já montou uma operação antes. Montar de novo mantém o atendente que já existe, não apaga funil com leads e não cria de novo um funil igual ao atual; um funil diferente entra como um funil a mais."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Você já personalizou a sua página: ela continua como está."
+msgstr "Você já personalizou a sua página: ela continua como está."
 
 #: src/components/catalog/item/ItemFlags.tsx
 msgid "Você já sinalizou isso. Falta alguém resolver."

@@ -3,6 +3,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
 import { Download, Info, LayoutDashboard, Printer, RefreshCw, SlidersHorizontal, X } from "lucide-react";
+import { CustomizeButton } from "@/components/customize/CustomizeButton";
 import { Button } from "@/components/ui/Button";
 import { EmptyState } from "@/components/ui/EmptyState";
 import { Input } from "@/components/ui/Input";
@@ -67,6 +68,10 @@ export interface ReportsViewProps {
   wide: boolean;
   /** A página não tem cartão nenhum. */
   isEmpty: boolean;
+  /** Entra no modo Personalizar. */
+  onCustomize?: () => void;
+  /** Volta do modo Personalizar: o foco vai para o botão. */
+  focusCustomize?: boolean;
   /** A grade de cartões. */
   children?: ReactNode;
 }
@@ -92,7 +97,7 @@ function rangeText({ from, to }: DayRange): string {
 }
 
 export function ReportsView(props: ReportsViewProps) {
-  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, wide, isEmpty, children } = props;
+  const { orgName, pages, activePage, onPageChange, range, compare, filters, isRefreshing, onRefresh, onPrint, onDownload, wide, isEmpty, onCustomize, focusCustomize, children } = props;
   const [sheetOpen, setSheetOpen] = useState(false);
   // Quem abre por um link pode cair numa aba fora da faixa visível do celular.
   useEffect(() => {
@@ -121,6 +126,7 @@ export function ReportsView(props: ReportsViewProps) {
                 <Trans>Baixar planilha</Trans>
               </span>
             </Button>
+            {onCustomize && <CustomizeButton onClick={onCustomize} autoFocus={focusCustomize} />}
           </div>
         }
       />
@@ -185,6 +191,7 @@ export function ReportsView(props: ReportsViewProps) {
             icon={LayoutDashboard}
             title={t`Esta página ainda não tem cartões`}
             description={t`Os cartões aparecem aqui quando a página for montada. As outras páginas continuam disponíveis.`}
+            action={onCustomize && { label: t`Escolher cartões`, onClick: onCustomize }}
           />
         ) : (
           children

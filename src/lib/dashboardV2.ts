@@ -1,7 +1,7 @@
 import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/metricsRead";
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
-import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
+import { isWidgetId, WIDGET_CATALOG, type WidgetId } from "../../convex/lib/widgetCatalog";
 import { enumParam, type ParamCodec } from "./searchParamState";
 import { choiceParams, choiceRange, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
 
@@ -38,17 +38,26 @@ export interface LayoutItemLike {
 }
 
 /**
+ * Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. Os dois de equipe no período
+ * leem `team.getTeamPeriod`, livre em qualquer plano.
+ */
+export function needsReportsModule(widgetId: WidgetId): boolean {
+  return WIDGET_CATALOG[widgetId].surfaces.includes("relatorios") && widgetId !== "team_response_time" && widgetId !== "team_received_closed";
+}
+
+/**
  * Cartões que a tela mostra, na ordem do layout. `people` = pessoas ativas (`null` = ainda não se
  * sabe: os cartões de equipe esperam).
  */
 export function shownItems<T extends LayoutItemLike>(
   items: readonly T[],
-  { canSeeTeam, people }: { canSeeTeam: boolean; people: number | null },
+  { canSeeTeam, people, reportsOn = true }: { canSeeTeam: boolean; people: number | null; reportsOn?: boolean },
 ): T[] {
   return items.filter((item) => {
     if (item.hidden || !isWidgetId(item.widgetId)) return false;
     const def = WIDGET_CATALOG[item.widgetId];
     if (def.audience === "team" && !canSeeTeam) return false;
+    if (!reportsOn && needsReportsModule(item.widgetId)) return false;
     return (def.requires?.minMembers ?? 0) <= (people ?? 0);
   });
 }
