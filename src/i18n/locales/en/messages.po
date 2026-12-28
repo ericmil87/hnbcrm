@@ -3883,7 +3883,6 @@ msgid "4 a 24 h"
 msgstr "4 to 24 h"
 
 #: src/pages/DevelopersPage.tsx
-#: src/pages/DevelopersPage.tsx
 msgid "4 tools"
 msgstr "4 tools"
 
@@ -3919,6 +3918,7 @@ msgstr "5 min"
 msgid "5 min depois"
 msgstr "5 min later"
 
+#: src/pages/DevelopersPage.tsx
 #: src/pages/DevelopersPage.tsx
 msgid "5 tools"
 msgstr "5 tools"
@@ -31683,6 +31683,10 @@ msgstr "WhatsApp number"
 msgid "Números conectados"
 msgstr "Connected numbers"
 
+#: src/pages/DevelopersPage.tsx
+msgid "Números da equipe, agora ou num período, com o mesmo acesso das telas"
+msgstr "Team numbers, now or for a period, with the same access as the screens"
+
 #: src/components/teamReport/csvRows.ts
 msgid "Números de"
 msgstr "Numbers as of"
@@ -33192,8 +33196,8 @@ msgid "O serviço precisa de 1 a {MAX_REQUIREMENTS} itens (por exemplo, uma sala
 msgstr "The service needs 1 to {MAX_REQUIREMENTS} items (for example, a room and a professional)."
 
 #: src/pages/DevelopersPage.tsx
-msgid "O servidor MCP expõe 126 ferramentas organizadas por categoria. Cada ferramenta corresponde a uma ação no CRM."
-msgstr "The MCP server exposes 126 tools organized by category. Each tool maps to one action in the CRM."
+msgid "O servidor MCP expõe 127 ferramentas organizadas por categoria. Cada ferramenta corresponde a uma ação no CRM."
+msgstr "The MCP server exposes 127 tools organized by category. Each tool maps to one action in the CRM."
 
 #: src/lib/onboardingEntryChoice.ts
 msgid "O seu teste grátis já terminou: a nova empresa começa em modo leitura (a IA fica pausada) até você assinar um plano."

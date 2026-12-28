@@ -51,6 +51,9 @@ import {
   resumeCampaignHandler,
 } from "./campaigns";
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
+import { readTeamReport, TEAM_MEMBER_NOT_FOUND } from "./team";
+import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
+import { compactTeamReport, TEAM_REPORT_TOOL, teamReportOffered } from "./lib/teamCopilotTool";
 import { configProvider } from "./channelConfigs";
 // Grupos de WhatsApp (F4): executores num arquivo próprio — ver o cabeçalho de
 // `lib/groupCopilotTools.ts` para o porquê.
@@ -241,6 +244,7 @@ export const internalResolveSession = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
     };
   },
 });
@@ -282,6 +286,7 @@ export const internalResolveSessionForMember = internalQuery({
       providerConfig: aiConfig.providerConfig ?? null,
       // Agenda v2 (E1): módulo + nível `agenda` do membro filtram as tools de agenda do turno.
       scheduling: schedSessionInfo(org, member),
+      teamReport: teamReportOffered(org._id, member),
     };
   },
 });
@@ -545,6 +550,8 @@ async function runReadTool(
       return await searchContactsTool(ctx, organizationId, toolArgs, await orgClock(ctx, organizationId, scope.now), ms);
     case "getDashboardStats":
       return await getDashboardStatsTool(ctx, organizationId, ms);
+    case TEAM_REPORT_TOOL:
+      return await getTeamReportTool(ctx, organizationId, toolArgs, scope.member, scope.now);
     case "listTeamMembers":
       return await listTeamMembersTool(ctx, organizationId);
     case "listBoardsAndStages":
@@ -584,6 +591,58 @@ async function runReadTool(
         });
       }
       return { error: `Tool não implementada: ${name}` };
+  }
+}
+
+/**
+ * Números da equipe: `readTeamReport` com o acesso de quem conversa. O modelo passa o NOME da pessoa; quem só vê o
+ * próprio dado não dispara busca por nome (nem descobre quem existe).
+ */
+async function getTeamReportTool(
+  ctx: ReadCtx,
+  organizationId: Id<"organizations">,
+  toolArgs: Record<string, unknown>,
+  member: Doc<"teamMembers">,
+  now: number
+): Promise<Record<string, unknown>> {
+  const text = (key: string) => (typeof toolArgs[key] === "string" ? (toolArgs[key] as string).trim() : "") || undefined;
+  const wanted = text("memberName")?.toLocaleLowerCase("pt-BR");
+  const access = teamReportAccess(member);
+  let memberId: string | undefined = access === "self" ? member._id : undefined;
+  if (wanted) {
+    if (access === "self") {
+      if (!member.name.toLocaleLowerCase("pt-BR").includes(wanted)) return { error: MEMBER_REPORT_FORBIDDEN };
+    } else {
+      const people = (
+        await ctx.db
+          .query("teamMembers")
+          .withIndex("by_organization", (q) => q.eq("organizationId", organizationId))
+          .take(200)
+      ).filter((m) => m.type === "human");
+      const exact = people.filter((m) => m.name.toLocaleLowerCase("pt-BR") === wanted);
+      const found = exact.length ? exact : people.filter((m) => m.name.toLocaleLowerCase("pt-BR").includes(wanted));
+      if (found.length !== 1) {
+        return { error: found.length ? `Mais de uma pessoa: ${found.map((m) => m.name).join(", ")}` : TEAM_MEMBER_NOT_FOUND };
+      }
+      memberId = found[0]._id;
+    }
+  }
+  const minute = Math.floor(now / 60_000) * 60_000;
+  try {
+    const report = await readTeamReport(ctx, {
+      organizationId,
+      actorMemberId: member._id,
+      keyReportsFull: true,
+      view: toolArgs.view === "period" ? "period" : "now",
+      now: minute,
+      fromDay: text("from"),
+      toDay: text("to"),
+      memberId,
+    });
+    return { report: compactTeamReport(report, minute) };
+  } catch (error) {
+    if (error instanceof ConvexError) return { error: String(error.data) };
+    throw error;
   }
 }
 

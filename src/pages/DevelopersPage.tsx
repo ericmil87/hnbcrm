@@ -526,7 +526,7 @@ npm run dev`}</CodeBlock>
               <Trans>Tools MCP — Referência</Trans>
             </h2>
             <p className="text-text-secondary">
-              <Trans>O servidor MCP expõe 126 ferramentas organizadas por categoria. Cada
+              <Trans>O servidor MCP expõe 127 ferramentas organizadas por categoria. Cada
               ferramenta corresponde a uma ação no CRM.</Trans>
             </p>
 
@@ -864,7 +864,7 @@ npm run dev`}</CodeBlock>
               <div className="px-4 py-3 bg-surface-overlay border-b border-border">
                 <h3 className="font-semibold text-text-primary flex items-center gap-2">
                   <Trans>Pipeline</Trans>
-                  <Badge variant="brand"><Trans>4 tools</Trans></Badge>
+                  <Badge variant="brand"><Trans>5 tools</Trans></Badge>
                 </h3>
               </div>
               <div className="overflow-x-auto">
@@ -881,6 +881,7 @@ npm run dev`}</CodeBlock>
                     <ToolRow name="crm_whoami" description={t`Quem sou eu: organização, membro, chave (age como agente ou pessoa) e permissões efetivas. Chame primeiro`} params="—" />
                     <ToolRow name="crm_list_team" description={t`Lista membros da equipe`} params="—" />
                     <ToolRow name="crm_get_dashboard" description={t`Retorna analytics do pipeline`} params="—" />
+                    <ToolRow name="crm_get_team_report" description={t`Números da equipe, agora ou num período, com o mesmo acesso das telas`} params="view?, from?, to?, memberId?" />
                   </tbody>
                 </table>
               </div>

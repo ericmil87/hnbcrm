@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (126 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (127 tools for AI agents)
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -133,7 +133,7 @@ Paths below omit the \`/api/v1\` prefix:
 | \`leads: view_own\` | GET /leads, GET /leads/get, GET /files/url, GET /boards, GET /field-definitions, GET /lead-sources, GET /activities |
 | \`catalog: view\` | GET /catalog/items, GET /catalog/items/get, GET /catalog/fields, POST /catalog/items/flag |
 | \`catalog: edit_own\` | POST /catalog/items/create, POST /catalog/items/update, POST /catalog/items/availability, POST /catalog/items/upsert, POST /catalog/items/archive |
-| \`reports: view\` | GET /dashboard |
+| \`reports: view\` | GET /dashboard, GET /reports/team (the key member's own report access applies on top — see **Team numbers**) |
 | \`settings: manage\` | POST /exports, GET /exports, GET /exports/get, GET /exports/download, POST /imports, GET /imports, GET /imports/get, POST /imports/mapping, POST /imports/preview, POST /imports/confirm, POST /imports/rollback, GET /imports/failed-rows, POST /groups/monitor, POST /groups/sync |
 | \`tasks: view_own\` | GET /tasks, GET /tasks/get, GET /tasks/my, GET /tasks/overdue, GET /tasks/search, GET /tasks/comments |
 | \`tasks: edit_own\` | POST /tasks/create, POST /tasks/update, POST /tasks/complete, POST /tasks/delete, POST /tasks/assign, POST /tasks/snooze, POST /tasks/bulk, POST /tasks/comments/add |
@@ -1399,6 +1399,26 @@ Get pipeline analytics and summary statistics for the organization.
 
 **Response:** \`{ totalLeads, leadsByStage, leadsBySource, recentActivity, teamPerformance, ... }\`
 
+### Team numbers
+
+#### GET /api/v1/reports/team
+The same numbers, in the same structure, as the Team screens of the app.
+
+**Query params:**
+- \`view\`: \`now\` (default, snapshot of this moment) or \`period\`
+- \`from\`, \`to\`: \`YYYY-MM-DD\`, local days of the organization, inclusive; required with \`view=period\`, refused with \`view=now\`; at most 92 days
+- \`memberId\` (optional): one person instead of the team
+
+**Access** is that of the key's member: managers (admin or manager role with \`reports: view\`) read the team and any person; everyone else reads only their own (pass their own \`memberId\`, see \`GET /me\`); an AI member's key needs \`reports: full\`.
+
+**Response:**
+- \`view=now\`: \`{ access, now, activePeople, rows, totals, needsYou, median, stages, truncated, waitingMeasured, noFirstReplyMeasured }\`; with \`memberId\`: \`{ access, now, isSelf, member, median, stages, truncated, ... }\`
+- \`view=period\`: \`{ access, now, current, previous: null, measuredSince }\`; \`current\` has \`rows\` and \`totals\` (team) or \`member\`, \`weeks\` and \`loss\` (one person)
+
+Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned. \`waitingMeasured: false\` / \`noFirstReplyMeasured: false\` mean "not measured", not zero. \`truncated\` flags tell when a number was cut.
+
+**Errors:** **400** invalid \`view\`, dates or period over 92 days; **403** team or another person's report without permission, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization. Do not retry a 403.
+
 ### Search Endpoint
 
 #### GET /api/v1/contacts/search
@@ -1576,7 +1596,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 126 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents:
 
 ### Lead Management
 
@@ -1769,6 +1789,12 @@ List the organization's custom fields (keys, types, options) — read before fil
 
 #### crm_get_dashboard
 Get pipeline analytics and summary statistics.
+
+#### crm_get_team_report
+Team numbers as on the Team screens (\`GET /reports/team\`). Returns no phone, e-mail or message content.
+- **view** (string, optional): now (default) or period
+- **from**, **to** (string): YYYY-MM-DD, required with view=period, up to 92 days
+- **memberId** (string, optional): one person; required to read your own when you are not a manager
 
 ### Activities
 
