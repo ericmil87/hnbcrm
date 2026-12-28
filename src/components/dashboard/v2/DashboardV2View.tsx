@@ -26,6 +26,7 @@ import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
 import { capitalizeLabel } from "../../../../convex/lib/orgLabels";
+import { isWidgetId, widgetNeedsTeamAccess } from "../../../../convex/lib/widgetCatalog";
 import type { DashboardItem } from "./useDashboardLayout";
 
 export interface DashboardV2ViewProps extends Pick<CardProps, "organizationId" | "labels"> {
@@ -143,6 +144,8 @@ function periodLabel(period: DashboardPeriod): string {
 function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, period, periods, periodKey, onPeriodChange, components }: DashboardV2ViewProps) {
   const runs = layerRuns(items);
   const firstPeriod = runs.findIndex((r) => r.period);
+  // "Equipe no período" só quando há cartão de equipe ali: a conta de uma pessoa pode ter só o de tarefas.
+  const teamPeriod = canSeeTeam && runs.some((r) => r.period && r.items.some((item) => isWidgetId(item.widgetId) && widgetNeedsTeamAccess(item.widgetId)));
   const from = formatDayMonth(period.from);
   const to = formatDayMonth(period.to);
   const { now: readAt } = useCardData();
@@ -158,7 +161,7 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, p
             {i === firstPeriod && (
               <div className="mb-3 flex flex-wrap items-end justify-between gap-x-4 gap-y-2 md:mt-3">
                 <div>
-                  <h2 className="text-lg font-semibold text-text-primary">{canSeeTeam ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
+                  <h2 className="text-lg font-semibold text-text-primary">{teamPeriod ? <Trans>Equipe no período</Trans> : <Trans>No período</Trans>}</h2>
                   <p className="text-xs text-text-muted tabular-nums">
                     <Trans>
                       De {from} a {to}, hoje incluído

@@ -9,6 +9,7 @@ import {
   fourBands,
   layerOf,
   layerRuns,
+  needsReportsModule,
   normalDay,
   PERIOD_PARAM,
   periodChoices,
@@ -30,6 +31,14 @@ describe("camadas", () => {
       expect(new Set(roles.gestor.painel.map((i) => layerOf(i.widgetId)))).toEqual(new Set(["needs", "today", "trends"]));
     }
     expect(layerOf("team_received_closed")).toBe("trends");
+  });
+
+  it("tarefas: as minhas pedem ação, a equipe é a foto de agora e o período é tendência, livre do módulo Relatórios", () => {
+    expect(layerOf("tasks_mine")).toBe("needs");
+    expect(layerOf("tasks_team")).toBe("today");
+    expect(layerOf("tasks_period")).toBe("trends");
+    expect(needsReportsModule("tasks_period")).toBe(false);
+    expect(needsReportsModule("daily_movement")).toBe(true);
   });
 
   it("os trechos juntam vizinhos sem mudar a ordem", () => {

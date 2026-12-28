@@ -219,6 +219,65 @@ describe("GET /api/v1/reports/team", () => {
     expect((await get(t, s.robofull.key)).status).toBe(403);
   });
 
+  test("tarefas: view=tasks e view=tasks_period iguais aos cartões, com tasks: view_own na chave", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, title: "Retornar a ligação", type: "task", status: "pending", priority: "medium",
+        dueDate: NOW - HOUR, assignedTo: s.davi.memberId, createdBy: s.ana.memberId, createdAt: NOW - HOUR, updatedAt: NOW - HOUR,
+      });
+    });
+    const org = { organizationId: s.organizationId };
+
+    const team = await get(t, s.ana.key, "?view=tasks");
+    expect(team.status).toBe(200);
+    expect(team.body).toEqual(await as(t, s.ana).query(api.taskReports.getTeam, { ...org, now: NOW }));
+    expect(team.body.totals.overdue).toBe(1);
+    expect(team.body.rows.find((r: any) => r.memberId === s.robo.memberId)).toMatchObject({ type: "ai", open: 0 });
+
+    const mine = await get(t, s.davi.key, "?view=tasks");
+    expect(mine.body).toEqual(await as(t, s.davi).query(api.taskReports.getMine, { ...org, now: NOW }));
+    expect(mine.body.view).toBe("mine");
+
+    const period = await get(t, s.ana.key, "?view=tasks_period&from=2026-12-09&to=2026-12-15");
+    expect(period.status).toBe(200);
+    expect(period.body).toEqual(await as(t, s.ana).query(api.taskReports.getPeriod, { ...org, fromDay: "2026-12-09", toDay: "2026-12-15" }));
+
+    expect((await get(t, s.ana.key, "?view=tasks_period")).status).toBe(400);
+    expect((await get(t, s.ana.key, "?view=tasks&from=2026-12-09&to=2026-12-15")).status).toBe(400);
+    expect((await get(t, s.ana.key, `?view=tasks&memberId=${s.davi.memberId}`)).status).toBe(400);
+    expect((await get(t, s.ana.key, "?view=tasks_period&from=2026-01-01&to=2026-12-15")).status).toBe(400);
+    expect((await get(t, s.robo.key, "?view=tasks")).status).toBe(403);
+    expect((await get(t, s.fora.key, "?view=tasks")).body.totals.open).toBe(0);
+
+    // Chave de pessoa que age como agente: sem reports:full na chave, só as tarefas do próprio membro.
+    const setAna = (patch: Record<string, unknown>) =>
+      t.run(async (ctx) => {
+        const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.teamMemberId === s.ana.memberId)!;
+        await ctx.db.patch(key._id, patch);
+      });
+    await setAna({ actsAs: "agent", permissions: { ...DEFAULT_PERMISSIONS.admin, reports: "view" } });
+    const narrowed = await get(t, s.ana.key, "?view=tasks");
+    expect(narrowed.body).toMatchObject({ view: "mine", memberId: s.ana.memberId });
+    expect(JSON.stringify(narrowed.body)).not.toMatch(/Davi|Retornar a ligação/);
+    const narrowedPeriod = (await get(t, s.ana.key, "?view=tasks_period&from=2026-12-09&to=2026-12-15")).body;
+    expect(narrowedPeriod).toMatchObject({ access: "self", byKind: null });
+    await setAna({ actsAs: "agent", permissions: DEFAULT_PERMISSIONS.admin });
+    expect((await get(t, s.ana.key, "?view=tasks")).body.view).toBe("team");
+    await setAna({ actsAs: "person" });
+
+    // Chave estreitada sem tarefas: recusa antes de ler.
+    await t.run(async (ctx) => {
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.teamMemberId === s.ana.memberId)!;
+      await ctx.db.patch(key._id, { permissions: { ...DEFAULT_PERMISSIONS.admin, tasks: "none" } });
+    });
+    expect((await get(t, s.ana.key, "?view=tasks")).status).toBe(403);
+    expect((await get(t, s.ana.key)).status).toBe(200);
+    vi.stubEnv("REPORTS_V2", "");
+    expect((await get(t, s.davi.key, "?view=tasks")).status).toBe(403);
+  });
+
   test("chave de pessoa que age como agente: equipe só com reports:full na chave; com view, só o próprio dado", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
@@ -342,6 +401,32 @@ describe("Copiloto: getTeamReport", () => {
     vi.stubEnv("REPORTS_V2", "");
     // Com a env desligada nem o nome é procurado.
     expect((await run(t, s, s.ana, { memberName: "Ninguém" })).error).toContain("não estão ligados");
+  });
+
+  test("tarefas: a equipe para a gestão, as próprias para o atendente, sem ids", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, title: "Retornar a ligação", type: "task", status: "pending", priority: "medium",
+        dueDate: NOW - HOUR, assignedTo: s.davi.memberId, createdBy: s.ana.memberId, createdAt: NOW - HOUR, updatedAt: NOW - HOUR,
+      });
+    });
+    const team = await run(t, s, s.ana, { view: "tasks" });
+    expect(team.report).toMatchObject({ view: "team", totals: { open: 1, overdue: 1 } });
+    expect(team.report.rows.find((r: { name: string }) => r.name === "Davi")).toMatchObject({ type: "human", open: 1, overdue: 1 });
+    expect(team.report.rows.find((r: { name: string }) => r.name === "Robo")).toMatchObject({ type: "ai", open: 0 });
+    expect(JSON.stringify(team)).not.toMatch(/memberId|taskId/);
+
+    const own = await run(t, s, s.davi, { view: "tasks" });
+    expect(own.report).toMatchObject({ view: "mine", counts: { open: 1, overdue: 1 }, items: [{ title: "Retornar a ligação", bucket: "overdue" }] });
+    expect(JSON.stringify(own)).not.toMatch(/memberId|taskId/);
+
+    const period = await run(t, s, s.ana, { view: "tasks_period", from: "2026-12-09", to: "2026-12-15" });
+    expect(period.report).toMatchObject({ view: "period", fromDay: "2026-12-09", toDay: "2026-12-15", completed: 0 });
+    expect((await run(t, s, s.ana, { view: "tasks_period" })).error).toContain("Período inválido");
+    expect((await run(t, s, s.ana, { view: "tasks", from: "2026-12-09" })).error).toContain("tasks_period");
+    expect((await run(t, s, s.ana, { view: "tasks", memberName: "Davi" })).error).toContain("memberName");
   });
 
   test("datas sem view viram período; view=now com datas é erro", async () => {

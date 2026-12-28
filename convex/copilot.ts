@@ -51,10 +51,12 @@ import {
   resumeCampaignHandler,
 } from "./campaigns";
 import { normalizeIncludeKeys } from "./lib/campaignAudience";
+import { readTaskReport } from "./taskReports";
 import { readTeamReport, TEAM_DISABLED, TEAM_FORBIDDEN, TEAM_MEMBER_NOT_FOUND } from "./team";
 import { reportsV2Enabled } from "./lib/reportsAccess";
 import { MEMBER_REPORT_FORBIDDEN, teamReportAccess } from "./lib/teamCredit";
 import {
+  compactTaskReport,
   compactTeamReport,
   describeMember,
   matchMembersByName,
@@ -622,6 +624,18 @@ async function getTeamReportTool(
     return { error: "view=now é a foto de agora e não aceita from nem to: use view=period, ou tire as datas." };
   }
   const wanted = text("memberName");
+  if (toolArgs.view === "tasks" || toolArgs.view === "tasks_period") {
+    if (wanted) return { error: "As visões de tarefas não aceitam memberName: view=tasks já traz uma linha por pessoa." };
+    if (toolArgs.view === "tasks" && dated) return { error: "view=tasks é a foto de agora e não aceita from nem to: use view=tasks_period." };
+    try {
+      const minute = Math.floor(now / 60_000) * 60_000;
+      const report = await readTaskReport(ctx, { organizationId, actorMemberId: member._id, keyReportsFull: true, view: toolArgs.view, now: minute, fromDay, toDay });
+      return { report: compactTaskReport(report) };
+    } catch (error) {
+      if (error instanceof ConvexError) return { error: String(error.data) };
+      throw error;
+    }
+  }
   const access = teamReportAccess(member);
   let memberId: string | undefined = access === "self" ? member._id : undefined;
   if (wanted) {

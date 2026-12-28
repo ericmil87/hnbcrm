@@ -383,6 +383,20 @@ export interface FakeViewer {
 }
 
 /** Respostas de todas as leituras do Painel. `over` troca a de uma função (um `Error` faz a leitura falhar). */
+const NO_TASKS = { open: 0, overdue: 0, dueToday: 0, noDueDate: 0 };
+const NO_TASKS_PERIOD = {
+  view: "period",
+  days: [],
+  created: 0,
+  completed: 0,
+  onTime: 0,
+  late: 0,
+  noDueDate: 0,
+  medianMs: null,
+  byKind: null,
+  truncated: { created: false, completed: false },
+};
+
 export function dashboardAnswers({ account, self }: FakeViewer, over: Record<string, unknown> = {}): FakeAnswers {
   const team = self === undefined;
   const role: TemplateRole = team ? "gestor" : "atendente";
@@ -443,6 +457,13 @@ export function dashboardAnswers({ account, self }: FakeViewer, over: Record<str
         return [];
       case "handoffs:getPendingHandoffCount":
         return account.requests;
+      // Tarefas: conta sem tarefa aberta (os cartões mostram o vazio); o teste que precisa de números passa `over`.
+      case "taskReports:getMine":
+        return { view: "mine", access: team ? "team" : "self", now, today: "2026-06-02", memberId: viewer._id, counts: NO_TASKS, items: [], truncated: false };
+      case "taskReports:getTeam":
+        return { view: "team", access: "team", now, today: "2026-06-02", rows: [], unassigned: NO_TASKS, totals: NO_TASKS, median: null, truncated: { due: false, open: false, people: false } };
+      case "taskReports:getPeriod":
+        return { ...NO_TASKS_PERIOD, access: team ? "team" : "self", fromDay: from, toDay: to };
       default:
         return undefined;
     }
