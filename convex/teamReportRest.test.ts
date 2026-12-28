@@ -321,6 +321,32 @@ describe("Copiloto: getTeamReport", () => {
     expect((await run(t, s, s.ana, { memberName: "Ninguém" })).error).toContain("não estão ligados");
   });
 
+  test("tarefas: a equipe para a gestão, as próprias para o atendente, sem ids", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("tasks", {
+        organizationId: s.organizationId, title: "Retornar a ligação", type: "task", status: "pending", priority: "medium",
+        dueDate: NOW - HOUR, assignedTo: s.davi.memberId, createdBy: s.ana.memberId, createdAt: NOW - HOUR, updatedAt: NOW - HOUR,
+      });
+    });
+    const team = await run(t, s, s.ana, { view: "tasks" });
+    expect(team.report).toMatchObject({ view: "team", totals: { open: 1, overdue: 1 } });
+    expect(team.report.rows.find((r: { name: string }) => r.name === "Davi")).toMatchObject({ type: "human", open: 1, overdue: 1 });
+    expect(team.report.rows.find((r: { name: string }) => r.name === "Robo")).toMatchObject({ type: "ai", open: 0 });
+    expect(JSON.stringify(team)).not.toMatch(/memberId|taskId/);
+
+    const own = await run(t, s, s.davi, { view: "tasks" });
+    expect(own.report).toMatchObject({ view: "mine", counts: { open: 1, overdue: 1 }, items: [{ title: "Retornar a ligação", bucket: "overdue" }] });
+    expect(JSON.stringify(own)).not.toMatch(/memberId|taskId/);
+
+    const period = await run(t, s, s.ana, { view: "tasks_period", from: "2026-12-09", to: "2026-12-15" });
+    expect(period.report).toMatchObject({ view: "period", fromDay: "2026-12-09", toDay: "2026-12-15", completed: 0 });
+    expect((await run(t, s, s.ana, { view: "tasks_period" })).error).toContain("Período inválido");
+    expect((await run(t, s, s.ana, { view: "tasks", from: "2026-12-09" })).error).toContain("tasks_period");
+    expect((await run(t, s, s.ana, { view: "tasks", memberName: "Davi" })).error).toContain("memberName");
+  });
+
   test("datas sem view viram período; view=now com datas é erro", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
