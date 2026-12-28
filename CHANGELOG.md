@@ -11,6 +11,11 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 - **Recusa do Copiloto em português.** Quando uma ação não pode mais ser confirmada (a configuração mudou, o grupo não existe mais, você perdeu a permissão), o painel mostra o motivo em vez de um erro técnico do servidor. Uma falha ao cancelar também passa a aparecer.
 - **Resposta cortada avisa que foi cortada.** Quando a resposta do Copiloto para no meio por ser longa demais, ela termina com um aviso para você pedir a continuação. Se o corte acontece no meio de uma ação, a ação não é feita e o aviso diz isso. As respostas também deixam de começar com espaços em branco.
 
+### O Copiloto lê o conhecimento inteiro
+
+- **O Copiloto enxerga o fim dos textos do Atendente IA.** Ele lia só os primeiros 6.000 caracteres da persona e do conhecimento. Como os acréscimos entram no fim, podia responder que um aviso ainda não tinha sido aplicado quando já estava lá. Agora lê o texto inteiro até 20.000 caracteres e, acima disso, o começo e o fim, sabendo que não viu tudo.
+- **Texto grande demais não é mais trocado por inteiro pelo Copiloto.** Acima de 20.000 caracteres ele recusa substituir a persona ou o conhecimento, para não apagar a parte que não leu. A troca continua possível na tela de configurações da IA.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança
