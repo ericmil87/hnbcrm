@@ -2,8 +2,10 @@ import { notMeasured } from "@/lib/notMeasured";
 import { t } from "@lingui/core/macro";
 import { capitalizeLabel, type ResolvedLabels } from "../../../convex/lib/orgLabels";
 import type { CsvCell } from "@/lib/csv";
+import { byCount, groupLabel } from "@/components/reports/cards/labels";
 import { formatDateTime } from "@/lib/format";
 import { lostReasonDisplay } from "@/lib/lostReasonLabels";
+import { shownFields, type MemberFields } from "@/lib/memberFields";
 import { firstReplyMeasured, sheetMedian, type LeadItem, type ListBucket, type MemberSnapshot, type TaskItem } from "@/lib/teamSnapshotView";
 import {
   cohortText,
@@ -97,6 +99,16 @@ export function memberSheetRows(args: {
       ...gaps,
     ]),
   ];
+}
+
+/** "Pelos seus campos": os campos que a tela mostra, com todas as opções. Vazio quando a tela não tem o cartão. */
+export function memberFieldRows({ data, chosen, labels }: { data: MemberFields; chosen: readonly string[] | null; labels: ResolvedLabels }): CsvCell[][] {
+  if (!data.total) return [];
+  return shownFields(data, chosen).flatMap((field): CsvCell[][] => [
+    [],
+    [field.name, t`Em atendimento`],
+    ...[...field.groups].sort(byCount).map((g): CsvCell[] => [groupLabel(g, "custom_field", labels), g.count]),
+  ]);
 }
 
 /** Da foto de agora ou do período: as duas listas têm estes campos. */

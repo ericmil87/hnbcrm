@@ -1,4 +1,5 @@
 import type { MemberPeriod, MemberPeriodResult, PeriodLeadItem, PeriodRow, TeamPeriod, TeamPeriodResult } from "@/lib/teamPeriodView";
+import type { MemberFieldGroup, MemberFields } from "@/lib/memberFields";
 import type { LeadItem, MemberSnapshot, SnapshotRow, TeamSnapshot } from "@/lib/teamSnapshotView";
 
 /** Foto da equipe para testes, com nomes fictícios. Horário: minuto cheio, como o servidor exige. */
@@ -93,6 +94,20 @@ export function memberSnapshot(member: SnapshotRow, over: Partial<MemberSnapshot
     truncated: NOTHING_CUT,
     ...over,
   } as MemberSnapshot;
+}
+
+/** `{ imovel: { "opt:Casa": 3, empty: 1 } }`; o nome do campo é a chave, se `names` não disser outro. */
+export function memberFields(byField: Record<string, Record<string, number>>, over: Partial<MemberFields> = {}, names: Record<string, string> = {}): MemberFields {
+  const fields = Object.entries(byField).map(([key, groups]) => ({
+    key,
+    name: names[key] ?? key,
+    groups: Object.entries(groups).map(([group, count]): MemberFieldGroup => {
+      const option = group.startsWith("opt:");
+      return { key: group, kind: option ? "option" : (group as "other" | "empty"), label: option ? group.slice(4) : null, count };
+    }),
+  }));
+  const total = fields.length === 0 ? null : fields[0].groups.reduce((sum, g) => sum + g.count, 0);
+  return { access: "team", now: NOW, total, fields, moreFields: false, truncated: false, ...over };
 }
 
 export function leadItem(n: number, over: Partial<LeadItem> = {}): LeadItem {

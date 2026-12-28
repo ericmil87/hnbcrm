@@ -114,6 +114,7 @@ export const LIST_BUCKETS = [
   "stalled",
   "no_contact",
   "stage",
+  "field",
   "tasks",
 ] as const;
 export type ListBucket = (typeof LIST_BUCKETS)[number];
