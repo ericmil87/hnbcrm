@@ -43,13 +43,15 @@ export interface CardDataProviderProps {
   children: ReactNode;
   /** Padrão: o cliente do `ConvexProvider`. */
   client?: CardQueryClient;
+  /** Instante da foto de onde a pessoa veio (minuto cheio): a primeira leitura usa este `now`. */
+  initialNow?: number | null;
 }
 
-export function CardDataProvider({ children, client }: CardDataProviderProps) {
+export function CardDataProvider({ children, client, initialNow }: CardDataProviderProps) {
   const convex = useConvex() as CardQueryClient | undefined;
   const reader = client ?? convex;
   const cache = useRef(new Map<string, Promise<unknown>>());
-  const [now, setNow] = useState(roundedNow);
+  const [now, setNow] = useState(() => initialNow ?? roundedNow());
   const [epoch, setEpoch] = useState(0);
   const [pending, setPending] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<number | null>(null);
