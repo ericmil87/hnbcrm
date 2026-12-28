@@ -61,6 +61,7 @@ import { canSeeContactDoc, canSeeLeadDoc, loadMemberScope } from "./lib/memberSc
 import type { MemberScope } from "./lib/memberScope";
 import { metricsRollupEnabled } from "./lib/metricsRollup";
 import { safeMetricsTimezone } from "./lib/metricsRead";
+import { MODULE_DISABLED_PREFIX } from "./lib/orgModules";
 import { assertReportsModule, reportsV2Enabled } from "./lib/reportsAccess";
 import { assertCanSeeMember, teamReportAccess, MEMBER_REPORT_FORBIDDEN, type TeamReportAccess } from "./lib/teamCredit";
 import {
@@ -85,6 +86,9 @@ import {
 import {
   PERIOD_SPECIAL_KEYS,
   MIN_COMPARISON_DAYS,
+  PERIOD_INVALID,
+  PERIOD_REVERSED,
+  PERIOD_TOO_LONG,
   buildPeriodRows,
   classifyPeriod,
   coarseMedian,
@@ -644,7 +648,7 @@ async function memberPeriodFor(
   ctx: QueryCtx,
   viewer: Viewer,
   scope: MemberScope,
-  args: PeriodArgs & { memberId: Id<"teamMembers"> },
+  args: PeriodArgs & { memberId: Id<"teamMembers">; withholdFreeText?: boolean },
 ): Promise<Infer<typeof memberPeriodReturns>> {
   const member = await loadTarget(ctx, viewer, args.memberId);
   // Só saem contagens da própria pessoa (nenhum lead): a carteira não as recorta; aqui ela só fecha a ficha alheia.
@@ -654,7 +658,7 @@ async function memberPeriodFor(
   if (!isFreeWindow(range, now, timeZone)) await assertReportsModule(ctx, organizationId);
   const before = args.compare ? previousPeriod(range, now, timeZone) : null;
   // Motivo escrito à mão pode citar o cliente: por extenso, só para a gestão.
-  const view = { key: member._id, timeZone, freeText: viewer.access === "team" };
+  const view = { key: member._id, timeZone, freeText: viewer.access === "team" && args.withholdFreeText !== true };
 
   const [{ current, previous }, measuredSince] = await Promise.all([
     loadPeriods(ctx, { organizationId, member, range, previous: before }),
@@ -819,6 +823,8 @@ export type TeamReportRequest = {
   actorMemberId: Id<"teamMembers">;
   /** A chave ou sessão tem `reports:full`: ator IA sem isso é recusado, mesmo que o membro tenha. */
   keyReportsFull: boolean;
+  /** A chave ou sessão lê leads. Sem isso, o motivo de perda escrito à mão não sai por extenso (soma em "outros"). */
+  keyReadsLeads: boolean;
   view: "now" | "period";
   /** Minuto cheio, do relógio de quem chama (query não lê o relógio). */
   now: number;
@@ -854,7 +860,7 @@ export async function readTeamReport(ctx: QueryCtx, args: TeamReportRequest) {
   if (!memberId) throw new ConvexError(access === "self" ? MEMBER_REPORT_FORBIDDEN : TEAM_MEMBER_NOT_FOUND);
   return args.view === "now"
     ? await memberSnapshotFor(ctx, viewer, scope, { organizationId, now, memberId })
-    : await memberPeriodFor(ctx, viewer, scope, { ...period, memberId });
+    : await memberPeriodFor(ctx, viewer, scope, { ...period, memberId, withholdFreeText: !args.keyReadsLeads });
 }
 
 export const internalGetTeamReport = internalQuery({
@@ -862,6 +868,7 @@ export const internalGetTeamReport = internalQuery({
     organizationId: v.id("organizations"),
     actorMemberId: v.id("teamMembers"),
     keyReportsFull: v.boolean(),
+    keyReadsLeads: v.boolean(),
     view: v.union(v.literal("now"), v.literal("period")),
     now: v.number(),
     fromDay: v.optional(v.string()),
@@ -874,10 +881,12 @@ export const internalGetTeamReport = internalQuery({
 
 /** Status REST da recusa. O que não é daqui sai 500 e segue a regra geral de `lib/restErrors.ts`. */
 export function teamReportErrorStatus(raw: string): number {
-  if (raw.includes(TEAM_MEMBER_NOT_FOUND)) return 404;
-  // `Módulo não habilitado`: ficha num período fora de 7 ou 30 dias até hoje sem o módulo Relatórios.
-  if ([TEAM_DISABLED, TEAM_FORBIDDEN, MEMBER_REPORT_FORBIDDEN, "Módulo não habilitado"].some((m) => raw.includes(m))) return 403;
-  if (/Período inválido|Início do período|Período máximo|não para a IA/.test(raw)) return 400;
+  const has = (...messages: string[]) => messages.some((m) => raw.includes(m));
+  // Agente de IA não tem ficha: para quem chama, é um `memberId` que não leva a nada.
+  if (has(TEAM_MEMBER_NOT_FOUND, TEAM_MEMBER_IS_AI)) return 404;
+  // Módulo desligado: ficha num período fora de 7 ou 30 dias até hoje sem o módulo Relatórios.
+  if (has(TEAM_DISABLED, TEAM_FORBIDDEN, MEMBER_REPORT_FORBIDDEN, MODULE_DISABLED_PREFIX)) return 403;
+  if (has(PERIOD_INVALID, PERIOD_REVERSED, PERIOD_TOO_LONG)) return 400;
   return 500;
 }
 

@@ -709,7 +709,7 @@ Get pipeline analytics and summary statistics.
 
 ### crm_get_team_report
 
-Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem. Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave de membro de IA exige `reports: full`.
+Os números das telas de Equipe, sem telefone, e-mail nem conteúdo de mensagem (exceção: motivo de perda escrito à mão, até 120 caracteres, para a gestão com leitura de leads). Gestão vê a equipe; os demais só a própria ficha (`memberId`); chave de membro de IA exige `reports: full`.
 
 **MCP Parameters:** `view` (`now` padrão | `period`), `from`/`to` (AAAA-MM-DD, obrigatórios em `period`, até 92 dias), `memberId` (opcional)
 

@@ -72,7 +72,7 @@ mcp-publisher publish           # run from mcp-server/
 
 ## Unreleased (127 tools)
 
-Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content).
+Needs the backend with `GET /api/v1/reports/team`. One new tool, `crm_get_team_report` (team numbers as on the Team screens; no phone, e-mail or message content, except hand-written loss reasons, up to 120 characters, shown to managers with lead read access).
 
 ## Release 0.10.0 (126 tools)
 

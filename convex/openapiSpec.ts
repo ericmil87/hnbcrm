@@ -2380,7 +2380,7 @@ const OPENAPI_BASE = `{
           "Dashboard"
         ],
         "summary": "Obter os números da equipe",
-        "description": "Os mesmos números das telas de Equipe. view=now (padrão): a foto de agora. view=period: um período de até 92 dias locais da conta (from e to). Com memberId, a ficha de uma pessoa em vez da equipe. O acesso é o do membro dono da chave: gestão (admin ou gerente com reports: view) vê a equipe e qualquer ficha; os demais só a própria (informe o próprio memberId; GET /api/v1/me diz qual é); chave de membro de IA só com reports: full. A ficha num período fora de 7 ou 30 dias até hoje exige o módulo Relatórios. Não traz telefone, e-mail nem conteúdo de mensagem. Os motivos de perda escritos à mão aparecem por extenso só para a gestão. Requer permissão reports: view na chave de API.",
+        "description": "Os mesmos números das telas de Equipe. view=now (padrão): a foto de agora. view=period: um período de até 92 dias locais da conta (from e to). Com memberId, a ficha de uma pessoa em vez da equipe. O acesso é o do membro dono da chave: gestão (admin ou gerente com reports: view) vê a equipe e qualquer ficha; os demais só a própria (informe o próprio memberId; GET /api/v1/me diz qual é); chave de membro de IA só com reports: full. A ficha num período fora de 7 ou 30 dias até hoje exige o módulo Relatórios. Não traz telefone, e-mail nem conteúdo de mensagem, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão, quando a chave também lê leads (leads: view_own ou mais), e pode conter o que a equipe digitou; sem isso ele soma em loss.others. Requer permissão reports: view na chave de API.",
         "operationId": "getTeamReport",
         "parameters": [
           {
@@ -2458,7 +2458,7 @@ const OPENAPI_BASE = `{
             "$ref": "#/components/responses/Forbidden"
           },
           "404": {
-            "description": "memberId não é de uma pessoa desta organização"
+            "description": "memberId não é de uma pessoa desta organização (um agente de IA não tem ficha)"
           },
           "500": {
             "$ref": "#/components/responses/InternalError"
