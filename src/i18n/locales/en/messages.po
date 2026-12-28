@@ -13340,6 +13340,10 @@ msgstr "Copy API key"
 msgid "Copiar código"
 msgstr "Copy code"
 
+#: src/components/customize/PageCustomizer.tsx
+msgid "Copiar da minha página"
+msgstr "Copy from my page"
+
 #: src/components/agenda/WeeklyHoursEditor.tsx
 msgid "Copiar horário de {diaNome}"
 msgstr "Copy {diaNome} hours"
@@ -34299,8 +34303,6 @@ msgid "Os cartões aparecem aqui quando a página for montada. As outras página
 msgstr "Cards show up here once the page is set up. The other pages are still available."
 
 #: src/components/customize/PageCustomizer.tsx
-#: src/components/customize/PageCustomizer.tsx
-#: src/components/customize/PageCustomizer.tsx
 msgid "Os cartões da página mudaram."
 msgstr "The page cards changed."
 
@@ -34427,6 +34429,10 @@ msgstr "The same events as the webhooks, read with a cursor (off by default: tur
 #: src/components/customize/PageCustomizer.tsx
 msgid "Os números aparecem depois de salvar."
 msgstr "The numbers appear after you save."
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Os números aparecem para quem usa este padrão."
+msgstr "The numbers show for whoever uses this default."
 
 #: src/components/dashboard/v2/data.ts
 msgid "Os números de mensagens e {deals} contam só uma parte do período."
@@ -43251,6 +43257,10 @@ msgstr "Submissions per day"
 #: src/lib/apiRegistry.ts
 msgid "Substitui o checklist inteiro: ['{ id, title, completed }']"
 msgstr "Replaces the entire checklist: ['{ id, title, completed }']"
+
+#: src/components/customize/PageCustomizer.tsx
+msgid "Substitui o padrão atual."
+msgstr "Replaces the current default."
 
 #: src/components/inbox/AiDraftCard.tsx
 msgid "Substituída por nova versão (instrução da equipe)"

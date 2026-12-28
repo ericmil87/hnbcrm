@@ -58,6 +58,10 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const navigate = useNavigate();
   const [mode, setMode] = useState<"view" | "edit" | "left">("view");
 
+  // Uma falha passageira da leitura do layout não desmonta a edição em curso.
+  const [lastSaved, setLastSaved] = useState(layout?.saved ?? null);
+  if (layout?.saved && layout.saved !== lastSaved) setLastSaved(layout.saved);
+
   // As mesmas leituras dos cartões à vista (o provedor faz uma só). Com a aba "Tendências" aberta nada é
   // lido aqui: a foto não é dela.
   const snapshotInView = !tabs || layer.value !== "trends";
@@ -86,12 +90,13 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const range = periodRange(periodKey, now, account.timeZone);
   const page = layout.saved?.pages[0];
 
-  if (mode === "edit" && layout.saved && page) {
+  const editing = layout.saved ?? lastSaved;
+  if (mode === "edit" && editing?.pages[0]) {
     return (
       <Suspense fallback={<DashboardSkeleton />}>
         <DashboardCustomizer
-          layout={layout.saved}
-          page={page}
+          layout={editing}
+          page={editing.pages[0]}
           card={{ organizationId, memberId, labels: account.labels, period: range, filters: NO_FILTERS }}
           shown={items}
           people={count ?? Infinity}

@@ -248,6 +248,7 @@ export function ReportsBody({ organizationId, memberId, cohortNote, canSeeTeam, 
             card={{ organizationId, period, filters: cardFilters, labels }}
             live={new Set(active.items.map(cardIdentity))}
             applies={applies}
+            segment={layout.template?.segment}
             offers={(widgetId, team) => applies({ key: widgetId, widgetId, size: "M" }, team)}
             onExit={() => setMode("left")}
           />
