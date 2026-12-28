@@ -26010,6 +26010,10 @@ msgstr "No se pudo calcular qué cambia."
 msgid "Não foi possível cancelar a assinatura."
 msgstr "No se pudo cancelar la suscripción."
 
+#: src/components/copilot/CopilotPanel.tsx
+msgid "Não foi possível cancelar a ação."
+msgstr "No se pudo cancelar la acción."
+
 #: src/components/settings/DataSection.tsx
 #: src/components/settings/ImportWizard.tsx
 msgid "Não foi possível cancelar a importação."

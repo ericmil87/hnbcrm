@@ -7,6 +7,9 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 ### Corrigido
 
 - **Copiloto em conversas longas.** Depois de 200 mensagens na mesma conversa, o Copiloto parava de enxergar o que você escrevia e a tela deixava de mostrar as mensagens novas. Agora ele lê sempre as mais recentes, no app e na conversa "Assistente" do Telegram. Na tela aparecem as mais recentes; as mais antigas continuam guardadas.
+- **Confirmações do Copiloto que venceram saem da tela.** Um pedido de confirmação que ninguém respondeu ficava no painel para sempre. Agora ele some sozinho quando vence (15 minutos no Copiloto, 30 nas sugestões do Telegram), e quem tocar em Confirmar depois disso lê "Essa confirmação venceu; peça de novo ao Copiloto", no app e no Telegram.
+- **Recusa do Copiloto em português.** Quando uma ação não pode mais ser confirmada (a configuração mudou, o grupo não existe mais, você perdeu a permissão), o painel mostra o motivo em vez de um erro técnico do servidor. Uma falha ao cancelar também passa a aparecer.
+- **Resposta cortada avisa que foi cortada.** Quando a resposta do Copiloto para no meio por ser longa demais, ela termina com um aviso para você pedir a continuação. Se o corte acontece no meio de uma ação, a ação não é feita e o aviso diz isso. As respostas também deixam de começar com espaços em branco.
 
 ## [0.101.0] - 2026-12-27
 
