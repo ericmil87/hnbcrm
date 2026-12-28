@@ -1607,6 +1607,23 @@ describe("D23 (0.77.2): rascunho pedido pelo Telegram, depois de enviado, fecha 
   });
 });
 
+describe("espera por resposta humana × desfazer (aiPauseInfo)", () => {
+  test("devolver à IA limpa a marca; Desfazer restaura o prazo e a origem", async () => {
+    const s = await seed();
+    const until = Date.now() + 30 * 60_000;
+    const info = { source: "human_reply" as const, via: "device" as const, at: Date.now() };
+    await t.run((ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: until, aiPauseInfo: info }));
+    const { steps } = await autoRun(s, "instructAttendant", { instruction: "pode seguir" });
+    let conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv!.aiPauseInfo).toBeUndefined();
+    await undoRecord(s, 830, steps);
+    await tap(830, `un:${s.conversationId}`);
+    conv = await t.run((ctx) => ctx.db.get(s.conversationId));
+    expect(conv!.aiPausedUntil).toBe(until);
+    expect(conv!.aiPauseInfo).toEqual(info);
+  });
+});
+
 describe("pausa do agente × devolver à IA × desfazer (aiPausedByAgentId)", () => {
   test("agente pausa → pessoa devolve à IA → Desfazer restaura a pausa SEM a marca do agente → o agente não retoma", async () => {
     const s = await seed();

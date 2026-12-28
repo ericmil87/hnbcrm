@@ -24810,8 +24810,8 @@ msgid "Modo do atendente"
 msgstr "Modo do atendente"
 
 #: src/lib/apiRegistry.ts
-msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA."
-msgstr "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA."
+msgid "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe."
+msgstr "Modo do Atendente, pausa, quem detém lead e conversa, repasse e última execução da IA. pauseSource = human_reply enquanto a IA espera por uma resposta da equipe."
 
 #: src/components/settings/advanced/AiModelsPanel.tsx
 msgid "Modo estrito: recusar qualquer rota que retenha dados (compliance rígida)"
@@ -32526,8 +32526,8 @@ msgid "Pausa (min)"
 msgstr "Pausa (min)"
 
 #: src/lib/apiRegistry.ts
-msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation."
-msgstr "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation."
+msgid "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied)."
+msgstr "Pausa (ou retoma com paused=false) o Atendente nesta conversa. Agente só retoma pausa feita por agente; com pessoa na conversa = 409 human_owns_conversation. Enquanto a IA espera por uma resposta da equipe, agente não pausa nem retoma (409 com humanReplied)."
 
 #: src/components/campaigns/campaignUtils.ts
 msgid "pausa de {batchPauseMin} min a cada {batchSize}"

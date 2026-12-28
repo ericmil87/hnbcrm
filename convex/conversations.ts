@@ -48,7 +48,7 @@ import {
 } from "./lib/campaignHooks";
 import { applyOutboundMessageSideEffects } from "./lib/outboundSideEffects";
 import { maybeAcceptHandoffOnReply } from "./lib/handoffOnReply";
-import { noteHumanReply } from "./lib/humanHold";
+import { isHumanHoldOn, noteHumanReply } from "./lib/humanHold";
 import { metricsInboundPatch, metricsOutboundPatch } from "./lib/metricsHooks";
 import { maybeScheduleClassifyOnTeamMessage } from "./lib/teamMessageClassify";
 import { isOtherAppEcho } from "./lib/attendantClassify";
@@ -4668,9 +4668,15 @@ export async function setAiPausedCore(
 ): Promise<void> {
   const { conversation, member } = params;
   const now = Date.now();
+  // Retomar carimba `aiResumedAt` para que mensagem do aparelho anterior à retomada, entregue depois, não pause de
+  // novo. Só com a espera por resposta ligada (ou marcada na conversa): sem a opção, nada muda.
+  const stampResume =
+    !params.paused &&
+    (conversation.aiPauseInfo !== undefined || isHumanHoldOn(await ctx.db.get(conversation.organizationId)));
   await ctx.db.patch(conversation._id, {
     // Só a pausa feita por agente fica marcada; qualquer outra (pessoa no app, retomada) limpa.
     ...aiPauseFields(params.paused ? Number.MAX_SAFE_INTEGER : undefined, params.agent === true ? member._id : undefined),
+    ...(stampResume ? { aiResumedAt: now } : {}),
     updatedAt: now,
   });
 

@@ -63,10 +63,64 @@ describe("porta da espera por resposta humana", () => {
   });
 
   test("escrita de aiPausedUntil só por aiPauseFields", () => {
-    // `aiPausedUntil:` seguido de um VALOR (não de um validador, tipo ou leitura).
-    const literalWrite = /\baiPausedUntil:\s*(Number\.|now\b|until\b|Date\.|undefined\s*,\s*aiPausedByAgentId)/;
-    const offenders = files.filter((f) => f.rel !== "lib/conversationAiMode.ts" && f.rel !== PORT && literalWrite.test(f.src)).map((f) => f.rel);
-    // `seed*`/validadores não gravam valor literal; um novo escritor deve espalhar `...aiPauseFields(...)`.
-    expect(offenders).toEqual([]);
+    const found: string[] = [];
+    for (const f of files) {
+      if (DOC_FILES.includes(f.rel)) continue;
+      for (const value of pauseWrites(f.src)) found.push(`${f.rel} | ${value}`);
+    }
+    // Lista FECHADA do que hoje menciona o campo como chave sem gravar a conversa (tipo, validador, cópia em memória,
+    // saída de leitura, trilha) mais o próprio `aiPauseFields`. Linha nova aqui exige provar que não é escrita;
+    // escrita nova espalha `...aiPauseFields(...)`.
+    expect(found.sort()).toEqual([...NOT_A_WRITE].sort());
+  });
+
+  test("o detector pega as formas de escrita", () => {
+    for (const code of [
+      "patch(id, { aiPausedUntil: pausedUntil })",
+      "patch(id, { aiPausedUntil: params.paused ? MAX : undefined })",
+      "patch(id, { aiPausedUntil, updatedAt })",
+      "patch(id, {\n  updatedAt,\n  aiPausedUntil\n})",
+      'patch(id, { "aiPausedUntil": x })',
+      "row.aiPausedUntil = x;",
+      'row["aiPausedUntil"] = x;',
+    ]) {
+      expect(pauseWrites(code), code).toHaveLength(1);
+    }
+    for (const code of ["if (c.aiPausedUntil === undefined) return;", "const a = c.aiPausedUntil ?? 0;"]) {
+      expect(pauseWrites(code), code).toEqual([]);
+    }
   });
 });
+
+/** Texto publicado (llms.txt, OpenAPI): cita o nome do campo, não é código. */
+const DOC_FILES = ["llmsTxt.ts", "openapiSpec.ts"];
+
+/** Cada linha em que `aiPausedUntil` aparece como chave de objeto, atalho `{ aiPausedUntil }` ou alvo de atribuição. */
+function pauseWrites(src: string): string[] {
+  const forms = [
+    /\baiPausedUntil["']?\]?\s*\??:/g,
+    /(?<=[{,]\s*)aiPausedUntil(?=\s*[,}])/g,
+    /(?:\.|\[["'])aiPausedUntil(?:["']\])?\s*=(?!=)/g,
+  ];
+  return forms.flatMap((form) =>
+    [...src.matchAll(form)].map((m) => {
+      const end = src.indexOf("\n", m.index);
+      return src.slice(src.lastIndexOf("\n", m.index) + 1, end === -1 ? src.length : end).trim();
+    })
+  );
+}
+
+const NOT_A_WRITE: string[] = [
+  "attendant.ts | conversation: { ...conversation, aiPausedUntil: undefined },",
+  "attendant.ts | conversation: { ...conversation, aiPausedUntil: undefined },",
+  "restInbox.ts | aiPausedUntil: v.union(v.number(), v.null()),",
+  "restInbox.ts | aiPausedUntil: conversation.aiPausedUntil ?? null,",
+  "schema.ts | aiPausedUntil: v.optional(v.number()),",
+  "lib/copilotAttendantTools.ts | aiPausedUntil: conversation.aiPausedUntil ?? null,",
+  "lib/conversationAiMode.ts | aiPausedUntil: number | undefined;",
+  "lib/conversationAiMode.ts | aiPausedUntil: until,",
+  "lib/conversationAiMode.ts | export function isAiPaused(aiPausedUntil: number | undefined, now?: number): boolean {",
+  'lib/humanHold.ts | changes: { after: { [layered ? "heldUntil" : "aiPausedUntil"]: until } },',
+  // Ramo de ternário (o `:` é do ternário), já dentro de `aiPauseFields(...)`.
+  'lib/telegramActions.ts | typeof before.aiPausedUntil === "number" ? before.aiPausedUntil : undefined,',
+];

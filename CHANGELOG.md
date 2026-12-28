@@ -6,9 +6,12 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
 
 ### A IA espera quando a equipe responde (primeira parte, ainda sem tela)
 
-- **Preparação no servidor.** A conta passa a poder escolher quanto a IA espera depois que alguém da equipe responde um cliente, pelo app ou pelo WhatsApp do celular: não esperar (padrão), 15 minutos, 30 minutos, 1 hora, 2 horas ou até alguém devolver. A opção **ainda não aparece na tela** e nenhuma conta muda de comportamento com esta atualização.
-- **Quando ligada,** a espera vale só para aquela conversa e recomeça a cada resposta da equipe. Saudação e mensagem de ausência automáticas, histórico importado, nota interna, grupo e contato que não é cliente não contam. A pausa de quem assumiu a conversa nunca é encurtada.
-- **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil`, e não consegue pausar, retomar ou arquivar a conversa nesse intervalo. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
+- **Preparação no servidor.** A conta passa a poder escolher quanto a IA espera depois que alguém da equipe responde um cliente: não esperar (padrão), 15 minutos, 30 minutos, 1 hora, 2 horas ou até alguém devolver. A opção **ainda não aparece na tela**, e sem ela nada muda.
+- **O que pausa, quando ligada:** resposta digitada no app, encaminhamento, envio de item do catálogo por uma pessoa e resposta digitada no WhatsApp do celular. A espera vale só para aquela conversa e recomeça a cada resposta. A pausa de quem assumiu a conversa nunca é encurtada.
+- **O que NÃO pausa:** template enviado por uma pessoa, a primeira mensagem de "Nova conversa", envio de uma pessoa pela API (REST), pelo Telegram ou pelo Copiloto, mensagem agendada e rascunho aprovado. Também não contam saudação e ausência automáticas reconhecidas, histórico importado, eco de outro app, nota interna, grupo e contato que não é cliente.
+- **Mensagem do celular que parece a do próprio sistema não pausa:** se há um envio do CRM de até 2 minutos ainda sem confirmação com o mesmo texto (ou, em anexo, o mesmo tipo), ela é tratada como eco.
+- **Agente conectado por chave de API também espera:** recebe 409 `human_owns_conversation` com `humanReplied: true` e `heldUntil` e não consegue escrever, pausar, retomar ou arquivar a conversa nesse intervalo. Vale também quando o próprio agente tinha pausado a IA antes: passado o prazo da pessoa, a pausa dele volta a ser como era. `GET /conversations/ai-state` ganhou o campo `pauseSource`.
+- **Retomar a IA por `ai-pause` ou pelo botão de retomar,** com a espera ligada, passa a registrar a retomada: mensagem do celular anterior a ela, entregue depois, não pausa de novo.
 - **Ainda não está pronto:** se o cliente escrever durante a espera, a IA não volta para essa mensagem quando o prazo vence; ela responde a partir da mensagem seguinte.
 
 ### Atendente IA: duração da sessão e quem confirma o pedido

@@ -36,7 +36,14 @@ import { contactOfConversation, HUMAN_ACK_REQUIRED_ERROR, isOptedOutAnySpelling,
 import { normalizeCampaignPhone } from "./phone";
 import { resolveDefaultCountry } from "./orgPhone";
 import { effectiveRelation, isOffBusiness } from "./contactRelation";
-import { conversationAiMode, isAiPaused, isHumanReplyHeld, pickAttendantFor } from "./conversationAiMode";
+import {
+  conversationAiMode,
+  humanReplyHeldUntil,
+  isAiPaused,
+  isHumanReplyHeld,
+  isPauseOwnedByReply,
+  pickAttendantFor,
+} from "./conversationAiMode";
 import { getLeadRef } from "./leadRef";
 import { resolveConversationChannelConfig } from "./channelResolve";
 import { configProvider } from "../channelConfigs";
@@ -248,7 +255,7 @@ async function assertLeadNotHeldByPerson(
   const owner = await personOwningLead(ctx, lead, member);
   if (!lead || !owner) return;
   // Pausa por RESPOSTA não é "assumiu": quem fala dela é `assertNoHumanReplyHold` (com prazo e `humanReplied`).
-  const assumed = (c: Doc<"conversations">) => c.aiPauseInfo === undefined && isAiPaused(c.aiPausedUntil);
+  const assumed = (c: Doc<"conversations">) => !isPauseOwnedByReply(c) && isAiPaused(c.aiPausedUntil);
   if (assumed(conversation)) throw heldByPersonError(owner, "assumiu esta conversa. A mensagem NÃO foi enviada");
   const conversations = await ctx.db
     .query("conversations")
@@ -291,8 +298,8 @@ export async function assertNoHumanReplyHold(
   }
   if (held.length === 0) return;
   // A espera mais longa manda: é quando o agente volta a poder escrever.
-  const longest = held.reduce((a, b) => ((b.aiPausedUntil ?? 0) > (a.aiPausedUntil ?? 0) ? b : a));
-  const until = longest.aiPausedUntil!;
+  const longest = held.reduce((a, b) => ((humanReplyHeldUntil(b) ?? 0) > (humanReplyHeldUntil(a) ?? 0) ? b : a));
+  const until = humanReplyHeldUntil(longest)!;
   const timed = until < Number.MAX_SAFE_INTEGER;
   const owner = await personOwningLead(ctx, lead, member);
   throw sendGuardError({

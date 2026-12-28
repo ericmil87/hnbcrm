@@ -1866,6 +1866,10 @@ const applicationTables = {
         via: v.union(v.literal("device"), v.literal("app")),
         at: v.number(),
         byMemberId: v.optional(v.id("teamMembers")),
+        // Prazo da resposta humana quando ele é SEPARADO de `aiPausedUntil`: a pessoa
+        // respondeu com a pausa de um AGENTE viva (indefinida). Ausente = vale
+        // `aiPausedUntil`. Vencido, sobra só a pausa do agente, como era antes.
+        heldUntil: v.optional(v.number()),
       })
     ),
     // Instante em que um humano devolveu a conversa à IA ("Devolver para IA",
@@ -4817,7 +4821,10 @@ const applicationTables = {
     organizationId: v.id("organizations"),
     channelConfigId: v.id("channelConfigs"),
     hash: v.string(),
+    // Última vez que a regra forte marcou este texto; mais velho que a validade, é ignorado.
     lastSeenAt: v.number(),
+    // Quantas vezes a regra forte marcou (ausente = 1). Só confia a partir de 2.
+    occurrences: v.optional(v.number()),
   })
     .index("by_organization", ["organizationId"])
     .index("by_channel_config_and_hash", ["channelConfigId", "hash"]),

@@ -311,8 +311,9 @@ describe("o que não é resposta humana não pausa", () => {
     await unpaused(s);
   });
 
-  test("texto já reconhecido como automático, em qualquer momento", async () => {
+  test("texto já reconhecido duas vezes como automático, em qualquer momento", async () => {
     const s = await seed(30);
+    await fromPhone(s, GREETING, { metadata: { autoReply: true } });
     await fromPhone(s, GREETING, { metadata: { autoReply: true } });
     const known = await autoTexts();
     expect(known).toHaveLength(1);
@@ -504,5 +505,311 @@ describe("configuração", () => {
     await expect(
       asUser(s).mutation(api.aiSettings.setHumanHold, { organizationId: s.organizationId, replyHoldMinutes: 30 })
     ).rejects.toThrow();
+  });
+});
+
+/** Saída do CRM ainda sem `externalId` (na fila da bridge, ou que falhou). */
+async function crmOutbound(s: Seed, extra: Record<string, unknown> = {}) {
+  return await t.run(async (ctx) =>
+    // leadContact: none (teste)
+    ctx.db.insert("messages", {
+      organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "outbound",
+      senderId: s.agentId, senderType: "ai", content: "Temos horário às 15h, quer marcar?", contentType: "text",
+      isInternal: false, createdAt: Date.now() - 5_000, ...extra,
+    } as any)
+  );
+}
+const heldUntil = async (s: Seed) => (await conversationOf(s.conversationId)).aiPausedUntil;
+const sendAsAgent = (s: Seed, key = AI_KEY) => rest(key, "/conversations/send", { conversationId: s.conversationId, content: "oi" });
+const agentAiPause = (s: Seed, paused: boolean, key = AI_KEY) =>
+  rest(key, "/conversations/ai-pause", { conversationId: s.conversationId, paused });
+const sentBy = async (s: Seed, how: "device" | "app") => (how === "device" ? fromPhone(s) : fromApp(s));
+
+describe("achado 1: a resposta da pessoa passa na frente da pausa do agente", () => {
+  for (const how of ["device", "app"] as const) {
+    test(`agente pausou, pessoa respondeu (${how}): o agente não escreve nem retoma; vencido o prazo, a pausa dele volta`, async () => {
+      const s = await seed(30);
+      expect((await agentAiPause(s, true)).status).toBe(200);
+      await sentBy(s, how);
+      const conversation = await conversationOf(s.conversationId);
+      // A pausa do agente fica como está; o prazo da pessoa vai à parte.
+      expect(conversation.aiPausedUntil).toBe(FOREVER);
+      expect(conversation.aiPausedByAgentId).toBe(s.externalAiId);
+      expect(conversation.aiPauseInfo).toMatchObject({ source: "human_reply", via: how, heldUntil: NOW + 30 * MIN });
+
+      const send = await sendAsAgent(s);
+      expect(send.status).toBe(409);
+      expect(send.json).toMatchObject({ code: "human_owns_conversation", humanReplied: true, heldUntil: NOW + 30 * MIN, retryAfterSeconds: 1800 });
+      for (const paused of [false, true]) {
+        const res = await agentAiPause(s, paused);
+        expect(res.status).toBe(409);
+        expect(res.json.humanReplied).toBe(true);
+      }
+      const state = await rest(AI_KEY, `/conversations/ai-state?conversationId=${s.conversationId}`);
+      expect(state.json).toMatchObject({ paused: true, pauseSource: "human_reply" });
+
+      vi.setSystemTime(NOW + 31 * MIN);
+      expect((await sendAsAgent(s)).status).toBe(201);
+      expect((await agentAiPause(s, false)).status).toBe(200);
+      expect((await conversationOf(s.conversationId)).aiPauseInfo).toBeUndefined();
+    });
+  }
+
+  test("segunda resposta renova só o prazo da pessoa; 'até devolver' não deixa o agente voltar", async () => {
+    const s = await seed(30);
+    await agentAiPause(s, true);
+    await fromPhone(s);
+    vi.setSystemTime(NOW + 20 * MIN);
+    await fromPhone(s);
+    expect((await conversationOf(s.conversationId)).aiPauseInfo?.heldUntil).toBe(NOW + 50 * MIN);
+    expect(await holdAudits()).toHaveLength(1);
+
+    const forever = await seed("until_returned");
+    await t.run(async (ctx) => ctx.db.patch(forever.conversationId, { aiPausedUntil: FOREVER, aiPausedByAgentId: forever.externalAiId }));
+    await fromPhone(forever);
+    vi.setSystemTime(NOW + 48 * HOUR);
+    expect((await conversationOf(forever.conversationId)).aiPauseInfo?.heldUntil).toBe(FOREVER);
+  });
+
+  test("recusar um repasse dirigido a ele não desfaz a espera sobre a própria pausa", async () => {
+    const s = await seed(30);
+    await agentAiPause(s, true);
+    const handoffId = await t.mutation(internal.handoffs.internalRequestHandoff, {
+      leadId: s.leadId, conversationId: s.conversationId, reason: "ajuda", suggestedActions: [],
+      teamMemberId: s.agentId, toMemberId: s.externalAiId, origin: "human",
+    });
+    await fromPhone(s);
+    expect((await rest(AI_KEY, "/handoffs/reject", { handoffId })).status).toBe(200);
+    expect((await conversationOf(s.conversationId)).aiPauseInfo?.heldUntil).toBe(NOW + 30 * MIN);
+  });
+});
+
+describe("achado 2: eco só quando o conteúdo bate", () => {
+  test("pessoa interrompe com texto diferente com a resposta da IA na fila: a pausa nasce", async () => {
+    const s = await seed(30);
+    await crmOutbound(s);
+    await fromPhone(s, "Deixa comigo");
+    expect(await heldUntil(s)).toBe(NOW + 30 * MIN);
+  });
+
+  test("eco do mesmo texto (espaços à parte) não pausa", async () => {
+    const s = await seed(30);
+    await crmOutbound(s);
+    await fromPhone(s, "  Temos horário  às 15h, quer marcar? ");
+    expect(await heldUntil(s)).toBeUndefined();
+  });
+
+  test("saída da IA que falhou não engole a resposta da pessoa", async () => {
+    const s = await seed(30);
+    await crmOutbound(s, { deliveryStatus: "failed", metadata: { deliveryPreSend: true } });
+    await fromPhone(s, "Temos horário às 15h, quer marcar?");
+    expect(await heldUntil(s)).toBe(NOW + 30 * MIN);
+
+    // Falha ambígua (pode ter saído): texto diferente pausa; o mesmo texto ainda é suspeito.
+    const other = await seed(30);
+    await crmOutbound(other, { deliveryStatus: "failed" });
+    await fromPhone(other, "Temos horário às 15h, quer marcar?");
+    expect(await heldUntil(other)).toBeUndefined();
+    await fromPhone(other, "Deixa comigo");
+    expect(await heldUntil(other)).toBe(NOW + 30 * MIN);
+  });
+
+  test("mídia: só o mesmo contentType é eco", async () => {
+    const s = await seed(30);
+    await crmOutbound(s, { contentType: "image", content: "[imagem]" });
+    await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+      organizationId: s.organizationId, leadId: s.leadId, channelConfigId: s.configId, content: "[imagem]",
+      contentType: "image", externalId: "dev-img", sentAt: Date.now(),
+    });
+    expect(await heldUntil(s)).toBeUndefined();
+    await fromPhone(s, "[imagem]");
+    expect(await heldUntil(s)).toBe(NOW + 30 * MIN);
+
+    const audio = await seed(30);
+    await crmOutbound(audio, { contentType: "image", content: "[imagem]" });
+    await t.mutation(internal.conversations.internalReceiveDeviceMessage, {
+      organizationId: audio.organizationId, leadId: audio.leadId, channelConfigId: audio.configId, content: "[mensagem de voz]",
+      contentType: "audio", externalId: "dev-aud", sentAt: Date.now(),
+    });
+    expect(await heldUntil(audio)).toBe(NOW + 30 * MIN);
+  });
+});
+
+describe("achado 3: repasse antigo não apaga espera mais nova", () => {
+  const askByPerson = async (s: Seed) => {
+    const res = await rest(PERSON_KEY, "/leads/handoff", { leadId: s.leadId, reason: "ajuda", toMemberId: s.externalAiId });
+    expect(res.status).toBeLessThan(300);
+    const [handoff] = await t.run(async (ctx) => await ctx.db.query("handoffs").collect());
+    expect(handoff.personRequest).toBeDefined();
+    return handoff._id;
+  };
+
+  test("repasse às 10:00, resposta às 10:01: o agente não aceita", async () => {
+    const s = await seed(30);
+    const handoffId = await askByPerson(s);
+    vi.setSystemTime(NOW + MIN);
+    await fromPhone(s);
+    const res = await rest(AI_KEY, "/handoffs/accept", { handoffId });
+    expect(res.status).toBe(409);
+    expect(res.json.humanReplied).toBe(true);
+    expect((await conversationOf(s.conversationId)).aiPauseInfo?.source).toBe("human_reply");
+    expect((await sendAsAgent(s)).status).toBe(409);
+  });
+
+  test("resposta antes do repasse: a pessoa está entregando a conversa, o aceite passa", async () => {
+    const s = await seed(30);
+    await fromPhone(s);
+    vi.setSystemTime(NOW + MIN);
+    const handoffId = await askByPerson(s);
+    expect((await rest(AI_KEY, "/handoffs/accept", { handoffId })).status).toBe(200);
+    expect((await conversationOf(s.conversationId)).aiPauseInfo).toBeUndefined();
+  });
+});
+
+describe("achado 4: texto automático aprendido", () => {
+  const mark = (s: Seed) => fromPhone(s, GREETING, { metadata: { autoReply: true } });
+  const typed = async (s: Seed) => {
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: undefined, aiPauseInfo: undefined }));
+    await fromPhone(s, GREETING);
+    return (await heldUntil(s)) !== undefined;
+  };
+
+  test("uma marcação só não é confiável; duas são; depois de 30 dias sem marcação, deixa de valer e recomeça", async () => {
+    const s = await seed(30);
+    await mark(s);
+    expect(await typed(s)).toBe(true);
+    await mark(s);
+    expect(await typed(s)).toBe(false);
+
+    vi.setSystemTime(NOW + 29 * 24 * HOUR);
+    expect(await typed(s)).toBe(false); // usar não renova a validade
+    vi.setSystemTime(NOW + 31 * 24 * HOUR);
+    expect(await typed(s)).toBe(true);
+    await mark(s);
+    expect((await autoTexts())[0].occurrences).toBe(1);
+    expect(await typed(s)).toBe(true);
+  });
+
+  test("apagar o canal apaga os textos aprendidos", async () => {
+    const s = await seed(30);
+    await mark(s);
+    expect(await autoTexts()).toHaveLength(1);
+    await asUser(s).mutation(api.channelConfigs.deleteChannelConfig, { configId: s.configId, force: true });
+    expect(await autoTexts()).toEqual([]);
+  });
+});
+
+describe("achado 6: contato fora do CRM", () => {
+  test("a marca de pausa do agente continua como antes; só a marca de resposta sai", async () => {
+    const s = await seed();
+    await t.run(async (ctx) => {
+      const org = (await ctx.db.get(s.organizationId))!;
+      await ctx.db.patch(s.organizationId, { settings: { ...org.settings, modules: { privateContacts: true } } });
+      await ctx.db.patch(s.contactId, { phone: "5585999994444", whatsappNumber: "5585999994444" });
+    });
+    await agentAiPause(s, true);
+    await asUser(s).mutation(api.ignoredChats.setChatIgnored, { organizationId: s.organizationId, conversationId: s.conversationId, ack: true });
+    const conversation = await t.run(async (ctx) => await ctx.db.get(s.conversationId));
+    expect(conversation?.aiPausedUntil).toBe(FOREVER);
+    expect(conversation?.aiPausedByAgentId).toBe(s.externalAiId);
+    expect(conversation?.aiPauseInfo).toBeUndefined();
+  });
+});
+
+describe("achado 7: retomar por ai-pause carimba a retomada", () => {
+  test("mensagem do celular anterior à retomada, entregue depois, não pausa de novo", async () => {
+    const s = await seed("until_returned");
+    await fromPhone(s);
+    vi.setSystemTime(NOW + 5 * MIN);
+    expect((await agentAiPause(s, false, PERSON_KEY)).status).toBe(200);
+    expect((await conversationOf(s.conversationId)).aiResumedAt).toBe(NOW + 5 * MIN);
+    await fromPhone(s, "mensagem atrasada", { sentAt: NOW + MIN });
+    expect(await heldUntil(s)).toBeUndefined();
+  });
+
+  test("opção ausente: retomar não grava aiResumedAt", async () => {
+    const s = await seed();
+    await agentAiPause(s, true, PERSON_KEY);
+    await agentAiPause(s, false, PERSON_KEY);
+    await asUser(s).mutation(api.conversations.setAiPaused, { conversationId: s.conversationId, paused: true });
+    await asUser(s).mutation(api.conversations.setAiPaused, { conversationId: s.conversationId, paused: false });
+    expect((await conversationOf(s.conversationId)).aiResumedAt).toBeUndefined();
+  });
+});
+
+describe("valor inválido gravado por outra porta", () => {
+  for (const value of [45, 0, -15, 1e9, Number.POSITIVE_INFINITY]) {
+    test(`${value} é tratado como desligado`, async () => {
+      const s = await seed(value);
+      await fromPhone(s);
+      await fromApp(s);
+      expect(await heldUntil(s)).toBeUndefined();
+      expect(await holdAudits()).toEqual([]);
+    });
+  }
+});
+
+describe("corrida e guardas restantes", () => {
+  test("pessoa grava primeiro: o commit da IA aborta", async () => {
+    const s = await seed(30);
+    const messageId = await t.run(async (ctx) => {
+      await ctx.db.patch(s.conversationId, { lastInboundAt: Date.now() });
+      // leadContact: none (teste)
+      return await ctx.db.insert("messages", {
+        organizationId: s.organizationId, conversationId: s.conversationId, leadId: s.leadId, direction: "inbound",
+        senderType: "contact", content: "tem horário amanhã?", contentType: "text", isInternal: false, createdAt: Date.now(),
+      });
+    });
+    await t.mutation(internal.attendant.internalEnqueueFromInbound, { messageId });
+    const [item] = await t.run(async (ctx) => await ctx.db.query("aiReplyQueue").collect());
+    vi.setSystemTime(Math.max(item.nextAttemptAt, NOW) + 1_000);
+    const claim = await t.mutation(internal.attendant.internalClaimForProcessing, { queueItemId: item._id, runId: "run-race" });
+    if (claim.kind !== "run") throw new Error(`claim falhou: ${JSON.stringify(claim)}`);
+    const context = claim.context as { agentRunId: Id<"agentRuns">; runStartedAt: number };
+    await fromPhone(s, "Deixa comigo");
+    const commit = await t.mutation(internal.attendant.internalCommitAiReply, {
+      queueItemId: item._id, conversationId: s.conversationId, agentMemberId: s.agentId, runId: "run-race",
+      agentRunId: context.agentRunId, runStartedAt: context.runStartedAt, text: "Temos sim!",
+      needsDisclosure: false, disclosure: "", allowPendingHandoff: false,
+    });
+    expect(commit).toEqual({ committed: false, reason: "ia_pausada" });
+  });
+
+  test("chave de pessoa que age como agente também é recusada", async () => {
+    const s = await seed(30);
+    await t.run(async (ctx) => {
+      const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.teamMemberId === s.humanId)!;
+      await ctx.db.patch(key._id, { actsAs: "agent" });
+    });
+    await fromPhone(s);
+    const res = await sendAsAgent(s, PERSON_KEY);
+    expect(res.status).toBe(409);
+    expect(res.json.humanReplied).toBe(true);
+  });
+
+  test("template: agente recusado; o de uma pessoa sai e não pausa", async () => {
+    const s = await seed(30);
+    await t.run(async (ctx) =>
+      ctx.db.patch(s.configId, { accessTokenEncrypted: "enc:tok", accessTokenLast4: "1234", appSecretEncrypted: "enc:app", verifyToken: "vt" })
+    );
+    const template = { conversationId: s.conversationId, templateName: "retomada", languageCode: "pt_BR" };
+    await fromPhone(s);
+    const refused = await rest(AI_KEY, "/conversations/send-template", template);
+    expect(refused.status).toBe(409);
+    expect(refused.json.humanReplied).toBe(true);
+
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { aiPausedUntil: undefined, aiPauseInfo: undefined }));
+    expect((await rest(PERSON_KEY, "/conversations/send-template", template)).status).toBe(201);
+    expect(await heldUntil(s)).toBeUndefined();
+  });
+
+  test("agente não desarquiva a conversa em espera", async () => {
+    const s = await seed(30);
+    await fromPhone(s);
+    await t.run(async (ctx) => ctx.db.patch(s.conversationId, { archivedAt: Date.now() }));
+    const res = await rest(AI_KEY, "/conversations/archive", { conversationId: s.conversationId, archived: false });
+    expect(res.status).toBe(409);
+    expect(res.json.humanReplied).toBe(true);
+    expect((await conversationOf(s.conversationId)).archivedAt).toBe(NOW);
   });
 });

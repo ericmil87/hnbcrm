@@ -745,7 +745,8 @@ async function quietConversation(
 ): Promise<void> {
   await ctx.db.patch(conversation._id, {
     archivedAt: conversation.archivedAt ?? now,
-    ...aiPauseFields(Number.MAX_SAFE_INTEGER),
+    // Só a marca de resposta humana sai; a de pausa feita por agente fica como sempre ficou (o agente a retoma).
+    ...aiPauseFields(Number.MAX_SAFE_INTEGER, conversation.aiPausedByAgentId),
     ...unreadFields(0),
     updatedAt: now,
   });
