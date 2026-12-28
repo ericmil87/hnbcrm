@@ -193,6 +193,20 @@ export function classifyTeam(input: SnapshotInput): ClassifiedTeam {
 
 // ── Contas ──────────────────────────────────────────────────────────────────
 
+export type MoneyByCurrency = { currency: string; total: number }[];
+/** Lead sem valor (ou com valor inválido) não entra: lista vazia = nada anotado, não "vale 0". */
+function moneyByCurrency(leads: readonly Doc<"leads">[]): MoneyByCurrency {
+  const value = new Map<string, number>();
+  for (const lead of leads) {
+    if (!Number.isFinite(lead.value) || lead.value === 0) continue;
+    const currency = currencyKey(lead.currency);
+    value.set(currency, (value.get(currency) ?? 0) + lead.value);
+  }
+  return [...value]
+    .map(([currency, total]) => ({ currency, total: Math.round(total * 100) / 100 }))
+    .sort((a, b) => b.total - a.total || (a.currency < b.currency ? -1 : 1));
+}
+
 export type SnapshotCounts = {
   /** Em atendimento (leads abertos). */
   open: number;
@@ -200,8 +214,9 @@ export type SnapshotCounts = {
   withAi: number;
   viaNumber: number;
   /** Uma entrada por moeda; nunca some as entradas. */
-  openValue: { currency: string; total: number }[];
-  byStage: { stageId: Id<"stages">; count: number }[];
+  openValue: MoneyByCurrency;
+  /** `openValue` da etapa só sai em `stages` (`team.ts`), não em cada linha da equipe. */
+  byStage: { stageId: Id<"stages">; count: number; openValue: MoneyByCurrency }[];
   stalled: number;
   noContact: number;
   noFirstReply: number;
@@ -225,13 +240,11 @@ export type SnapshotCounts = {
 
 function countEntries(team: ClassifiedTeam, mine: (key: SnapshotKey) => boolean): SnapshotCounts {
   const open = team.open.filter((e) => mine(e.key));
-  const value = new Map<string, number>();
-  const stages = new Map<Id<"stages">, number>();
+  const stages = new Map<Id<"stages">, Doc<"leads">[]>();
   for (const { lead } of open) {
-    stages.set(lead.stageId, (stages.get(lead.stageId) ?? 0) + 1);
-    if (!Number.isFinite(lead.value) || lead.value === 0) continue;
-    const currency = currencyKey(lead.currency);
-    value.set(currency, (value.get(currency) ?? 0) + lead.value);
+    const inStage = stages.get(lead.stageId);
+    if (inStage) inStage.push(lead);
+    else stages.set(lead.stageId, [lead]);
   }
   const waits = team.waits.filter((e) => mine(e.key));
   const since = waits.filter((e) => !e.old).map((e) => e.since).sort((a, b) => a - b);
@@ -241,10 +254,10 @@ function countEntries(team: ClassifiedTeam, mine: (key: SnapshotKey) => boolean)
     open: open.length,
     withAi: open.filter((e) => e.withAi).length,
     viaNumber: open.filter((e) => e.viaNumber).length,
-    openValue: [...value]
-      .map(([currency, total]) => ({ currency, total: Math.round(total * 100) / 100 }))
-      .sort((a, b) => b.total - a.total || (a.currency < b.currency ? -1 : 1)),
-    byStage: [...stages].map(([stageId, count]) => ({ stageId, count })).sort((a, b) => b.count - a.count || (a.stageId < b.stageId ? -1 : 1)),
+    openValue: moneyByCurrency(open.map((e) => e.lead)),
+    byStage: [...stages]
+      .map(([stageId, leads]) => ({ stageId, count: leads.length, openValue: moneyByCurrency(leads) }))
+      .sort((a, b) => b.count - a.count || (a.stageId < b.stageId ? -1 : 1)),
     stalled: open.filter((e) => e.stalledSince !== null).length,
     noContact: open.filter((e) => e.noContactSince !== null).length,
     noFirstReply: open.filter((e) => e.noFirstReply).length,
