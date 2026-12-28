@@ -663,6 +663,17 @@ describe("o ponto da comparação", () => {
   });
 });
 
+describe("ver em tabela", () => {
+  it.each(["daily_movement", "daily_sales_value"] as const)("%s mostra o valor de cada dia sem precisar de ponteiro", async (id) => {
+    show(id, REAL_ESTATE);
+    fireEvent.click(await screen.findByRole("button", { name: "Ver em tabela" }));
+    const rows = within(screen.getByRole("table")).getAllByRole("rowheader");
+    expect(rows).toHaveLength(30);
+    expect(rows[0].textContent).toMatch(/^\d{2}\/\d{2}\/\d{4}$/);
+    expect(screen.getByRole("button", { name: "Ver gráfico" })).toBeInTheDocument();
+  });
+});
+
 describe("tempo de resposta sem faixa", () => {
   it.each([
     ["coleta desligada", { measured: false }],
