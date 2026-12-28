@@ -37,7 +37,7 @@ As novidades deste bloco e dos três seguintes são liberadas conta por conta. E
 
 - **Ligar Relatórios confere o plano.** O módulo faz parte do plano Empresa. Quem já o usa continua usando, e as contas de antes dos planos não têm essa conferência.
 - **A exportação de leads ganhou uma coluna no fim.** `lossReasonKey` traz o motivo de perda padronizado. As colunas de antes não mudaram de lugar.
-- **A API confere o motivo de perda.** Um `lossReasonKey` que não existe na lista é recusado com 400.
+- **A API aceita o motivo de perda padronizado.** Ao mover um lead para uma etapa de perda, dá para mandar `lossReasonKey`. Um valor fora da lista é recusado com 400; quem não manda o campo não muda nada.
 
 ### Webhooks e atribuição de leads
 
