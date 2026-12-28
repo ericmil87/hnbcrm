@@ -2,6 +2,13 @@
 
 All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file.
 
+## [Unreleased]
+
+### Webhooks e atribuição de leads
+
+- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
+- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
+
 ## [0.101.0] - 2026-12-27
 
 ### Segurança
@@ -29,11 +36,6 @@ All notable changes to HNBCRM (formerly ClawCRM) will be documented in this file
   - `POST /conversations/start`: antes 201, agora 409 `human_owns_conversation` em dois casos. Com mensagem, quando uma pessoa já atende o mesmo lead em outro canal ou há repasse esperando uma pessoa. Sem mensagem, quando a chamada trocaria o número ou desarquivaria uma conversa que uma pessoa assumiu ou que tem repasse esperando uma pessoa.
   - `POST /conversations/archive` numa conversa que uma pessoa assumiu: antes 200, agora 409 `human_owns_conversation`. Desarquivar com repasse esperando uma pessoa também.
 - **Avise o cliente antes de pedir o repasse.** Depois do pedido, a mensagem do agente ao cliente é recusada até uma pessoa aceitar ou recusar. Nota interna continua funcionando.
-
-### Webhooks e atribuição de leads
-
-- **O evento `lead.assigned` avisa toda troca de responsável.** Ele passa a sair também quando alguém assume a conversa, aceita um repasse, devolve a conversa à IA ou desfaz a ação pelo Telegram; antes, essas trocas não avisavam as suas integrações. O evento ganhou o campo `via`, que diz por onde a troca aconteceu, para quem quiser filtrar: `app`, `rest`, `bulk`, `copilot`, `assume`, `handoff`, `handoff_reply`, `return_to_ai` ou `undo`. E a atribuição de vários leads de uma vez passa a limpar os avisos do responsável anterior, como já acontecia ao trocar um lead só.
-- **Repasse respondido pelo celular fica com a pessoa certa.** Nas contas em que responder o cliente já aceita o repasse, quem passa a aceitar é o dono efetivo do número: o único responsável por ele ou, entre vários, o único que não é administrador nem gerente. O responsável atual do lead vem antes quando é um dos donos do número. Em número compartilhado, o lead fica com quem já era o responsável, em vez de ir para um administrador.
 
 ## [0.100.0] - 2026-12-25
 
