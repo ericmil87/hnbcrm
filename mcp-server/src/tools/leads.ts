@@ -198,6 +198,12 @@ export function registerLeadTools(server: McpServer, client: HnbCrmClient) {
         .string()
         .optional()
         .describe("Short reason when the target is a won/lost stage (strongly recommended for lost — feeds the loss report)"),
+      lossReasonKey: z
+        .enum(["price", "no_response", "chose_competitor", "timing", "not_qualified", "financing_denied", "no_matching_option", "insurance_not_accepted", "no_available_slot", "no_vacancy", "plans_changed", "shipping", "out_of_stock", "payment_method", "schedule_mismatch", "missing_feature", "out_of_area", "other"])
+        .optional()
+        .describe(
+          "Loss reason key, stored only when the target is a lost stage (send it on every loss: it groups the loss report; add closedReason for the detail). One of: price, no_response, chose_competitor, timing, not_qualified, financing_denied, no_matching_option, insurance_not_accepted, no_available_slot, no_vacancy, plans_changed, shipping, out_of_stock, payment_method, schedule_mismatch, missing_feature, out_of_area, other"
+        ),
       finalValue: z
         .number()
         .optional()

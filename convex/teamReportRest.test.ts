@@ -9,7 +9,6 @@ import { api, internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import schema from "./schema";
 import { returnsMismatch } from "./lib/returnsParity.test-helper";
-import { memberPeriodReturns, teamPeriodReturns } from "./lib/teamPeriodReturns";
 import { MODULE_DISABLED_PREFIX } from "./lib/orgModules";
 import { DEFAULT_PERMISSIONS } from "./lib/permissions";
 import { compactTeamReport, matchMembersByName, TEAM_REPORT_MAX_ROWS, TEAM_REPORT_SCOPE_NOTE } from "./lib/teamCopilotTool";
@@ -20,7 +19,7 @@ import {
   TEAM_MEMBER_IS_AI,
   TEAM_MEMBER_NOT_FOUND,
   teamReportErrorStatus,
-  teamSnapshotReturns,
+  teamReportReturns,
 } from "./team";
 
 const modules = import.meta.glob("./**/!(*.*.*)*.*s");
@@ -110,6 +109,14 @@ async function get(t: T, key: string, query = "") {
 const PERIOD = "?view=period&from=2026-12-09&to=2026-12-15";
 const as = (t: T, m: { userId: Id<"users"> }) => t.withIdentity({ subject: `${m.userId}|s1` });
 
+/** O corpo sem o campo que só a resposta para integração tem: o resto é idêntico à tela. */
+const asScreen = ({ notMeasured, ...body }: Record<string, unknown>) => {
+  expect(notMeasured).toBeInstanceOf(Array);
+  return body;
+};
+/** Algum dos formatos declarados aceita a resposta. */
+const matchesReturns = (body: unknown) => teamReportReturns.some((validator) => returnsMismatch(validator, body) === null);
+
 describe("GET /api/v1/reports/team", () => {
   test("gestor: a equipe agora e no período, iguais às consultas da tela", async () => {
     const t = convexTest(schema, modules);
@@ -119,21 +126,21 @@ describe("GET /api/v1/reports/team", () => {
 
     const now = await get(t, s.ana.key);
     expect(now.status).toBe(200);
-    expect(now.body).toEqual(await screen.query(api.team.getTeamSnapshot, org));
+    expect(asScreen(now.body)).toEqual(await screen.query(api.team.getTeamSnapshot, org));
     expect(now.body.totals.open).toBe(3);
-    expect(returnsMismatch(teamSnapshotReturns, now.body)).toBeNull();
+    expect(matchesReturns(now.body)).toBe(true);
 
     const period = await get(t, s.ana.key, PERIOD);
     expect(period.status).toBe(200);
-    expect(period.body).toEqual(await screen.query(api.team.getTeamPeriod, { ...org, fromDay: "2026-12-09", toDay: "2026-12-15" }));
+    expect(asScreen(period.body)).toEqual(await screen.query(api.team.getTeamPeriod, { ...org, fromDay: "2026-12-09", toDay: "2026-12-15" }));
     expect(period.body.previous).toBeNull();
-    expect(returnsMismatch(teamPeriodReturns, period.body)).toBeNull();
+    expect(matchesReturns(period.body)).toBe(true);
 
     const one = await get(t, s.ana.key, `${PERIOD}&memberId=${s.davi.memberId}`);
-    expect(one.body).toEqual(
+    expect(asScreen(one.body)).toEqual(
       await screen.query(api.team.getMemberPeriod, { ...org, fromDay: "2026-12-09", toDay: "2026-12-15", memberId: s.davi.memberId }),
     );
-    expect(returnsMismatch(memberPeriodReturns, one.body)).toBeNull();
+    expect(matchesReturns(one.body)).toBe(true);
     for (const body of [now.body, period.body, one.body]) expect(JSON.stringify(body)).not.toContain("@example.test");
   });
 
@@ -210,6 +217,65 @@ describe("GET /api/v1/reports/team", () => {
       await ctx.db.patch(key._id, { permissions: { ...member.permissions!, reports: "view" } });
     });
     expect((await get(t, s.robofull.key)).status).toBe(403);
+  });
+
+  test("chave de pessoa que age como agente: equipe só com reports:full na chave; com view, só o próprio dado", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const setKey = (reports: "view" | "full", actsAs: "agent" | "person") =>
+      t.run(async (ctx) => {
+        const key = (await ctx.db.query("apiKeys").collect()).find((k) => k.teamMemberId === s.ana.memberId)!;
+        await ctx.db.patch(key._id, { actsAs, permissions: { ...DEFAULT_PERMISSIONS.admin, reports } });
+      });
+    await t.run((ctx) =>
+      ctx.db.insert("leads", {
+        organizationId: s.organizationId, title: "Lead perdido", boardId: s.boardId, stageId: s.stageId, value: 0, currency: "BRL",
+        priority: "medium", temperature: "warm", tags: [], customFields: {}, conversationStatus: "closed", assignedTo: s.davi.memberId,
+        closedType: "lost", closedAt: NOW - HOUR, closedReason: "achou caro", stageEnteredAt: NOW - HOUR, lastActivityAt: NOW - HOUR,
+        createdAt: NOW - HOUR, updatedAt: NOW - HOUR,
+      })
+    );
+    const daviPeriod = `${PERIOD}&memberId=${s.davi.memberId}`;
+
+    await setKey("view", "agent");
+    for (const query of ["", PERIOD, `?memberId=${s.davi.memberId}`, daviPeriod]) {
+      const res = await get(t, s.ana.key, query);
+      expect(res.status, query).toBe(403);
+      expect(JSON.stringify(res.body), query).not.toMatch(/achou caro|Davi/);
+    }
+    const mine = await get(t, s.ana.key, `?memberId=${s.ana.memberId}`);
+    expect(mine).toMatchObject({ status: 200, body: { access: "self", isSelf: true, member: { name: "Ana" } } });
+
+    await setKey("full", "agent");
+    expect((await get(t, s.ana.key)).body.access).toBe("team");
+    expect((await get(t, s.ana.key, daviPeriod)).body.current.loss.reasons).toMatchObject([{ text: "achou caro" }]);
+
+    // A mesma chave como pessoa: a régua é a da tela, `view` basta.
+    await setKey("view", "person");
+    expect((await get(t, s.ana.key)).status).toBe(200);
+  });
+
+  test("notMeasured diz quais campos não foram medidos; com a coleta em dia, nenhum", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    const never = (await get(t, s.ana.key, PERIOD)).body;
+    expect(never.measuredSince).toMatchObject({ assignments: null, metrics: null });
+    expect(never.notMeasured).toEqual(expect.arrayContaining(["received", "firstReply", "messages", "won", "lost"]));
+    expect((await get(t, s.ana.key)).body.notMeasured).toEqual(["noFirstReply"]);
+
+    vi.stubEnv("METRICS_MEMBER_ROLLUP", "on");
+    vi.stubEnv("LEAD_ASSIGNMENT_LEDGER", "on");
+    await t.run(async (ctx) => {
+      const leadId = (await ctx.db.query("leads").first())!._id;
+      await ctx.db.insert("leadAssignments", {
+        organizationId: s.organizationId, leadId, memberId: s.davi.memberId, assignedAt: NOW - 30 * 24 * HOUR, via: "app",
+      });
+      await ctx.db.insert("metricsMemberDaily", {
+        organizationId: s.organizationId, day: "2026-11-15", memberKey: s.davi.memberId, msgsApp: 1, msgsDevice: 0, replyCount: 0,
+        replySumMs: 0, replyBuckets: [0, 0, 0, 0, 0, 0, 0], won: 0, lost: 0, updatedAt: 0,
+      });
+    });
+    expect((await get(t, s.ana.key, PERIOD)).body.notMeasured).toEqual([]);
   });
 
   test("REPORTS_V2 desligada: 403", async () => {

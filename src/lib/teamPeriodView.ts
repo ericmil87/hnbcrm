@@ -7,7 +7,7 @@ import { t } from "@lingui/core/macro";
 import type { api } from "../../convex/_generated/api";
 import { formatLocale } from "@/i18n/formatLocale";
 import { diffLocalDays, isValidLocalDate } from "./agendaZone";
-import { EMPTY, formatFullDate } from "./format";
+import { EMPTY, formatCount, formatFullDate } from "./format";
 import { countOfText, MIN_PERCENT_BASE, percentText } from "./reportNumbers";
 import { presetRange } from "./reportPeriod";
 
@@ -15,7 +15,8 @@ export type TeamPeriodResult = FunctionReturnType<typeof api.team.getTeamPeriod>
 export type TeamPeriod = TeamPeriodResult["current"];
 export type PeriodRow = TeamPeriod["rows"][number];
 export type PeriodCounts = TeamPeriod["totals"];
-export type PeriodMedian = NonNullable<TeamPeriod["median"]>;
+/** A de `getMyComparison`: `null` em `received`, `messages` ou `won` = não medido no período. */
+export type ComparisonMedian = NonNullable<FunctionReturnType<typeof api.team.getMyComparison>["median"]>;
 export type MemberPeriodResult = FunctionReturnType<typeof api.team.getMemberPeriod>;
 export type MemberPeriod = MemberPeriodResult["current"];
 export type PeriodTruncated = TeamPeriod["truncated"];
@@ -146,6 +147,9 @@ export const shownReplyBucket = (reply: PeriodCounts["reply"]) => (reply.count >
  * cada recebimento (`replies`: tempo até a primeira resposta, sem resposta e ainda esperando).
  */
 export type PeriodSource = "assignments" | "metrics" | "replies";
+/** Contagem da mediana; `null` = sem mediana ou não medida: nada a comparar, nunca 0. */
+export const medianCountText = (value: number | null | undefined): string | null =>
+  value === null || value === undefined ? null : formatCount(value);
 const REPLY_BUCKETS: readonly PeriodBucket[] = ["still_waiting", "no_reply_left", "closed_no_reply"];
 /** Vendas e perdidos saem dos próprios leads fechados: a lista existe com ou sem medição (`null`). */
 export const bucketSource = (bucket: PeriodBucket): PeriodSource | null =>

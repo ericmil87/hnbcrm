@@ -10,13 +10,17 @@
  * Custo por página (`pageSize` leads, padrão 25, máximo 50, dos criados antes do corte): por lead, até 501 auditorias,
  * 101 repasses (mais a auditoria de cada aceito sem `assign` correspondente) e 501 linhas do registro, mais os membros
  * distintos da página (na prática, poucas dezenas de documentos por lead). Lead com histórico ou registro acima do teto
- * é pulado inteiro (`skippedTooBig`).
+ * é pulado inteiro (`skippedTooBig`). Passou de ~8.000 documentos lidos (ou 6 MiB), a execução para antes do fim da página e
+ * devolve o cursor do último lead tratado: `scanned` menor que `pageSize` com `isDone: false` é isto, não erro.
  *
  * `internalBackfillMemberDaily`: refaz `metricsMemberDaily` dos dias LOCAIS da conta de `fromDay` até antes de
  * `beforeDay` (obrigatório: o dia em que `METRICS_MEMBER_ROLLUP` foi ligada), a partir de `messages` e dos leads
- * fechados no dia. Linhas `approx: true`; SUBSTITUI o dia pela porta `lib/memberMetrics.replaceMemberDay` (linha ao vivo
+ * fechados no dia (menos o importado já fechado: rode ANTES `opsImportedLeads:internalBackfillImportedLeads`, que põe a marca,
+ * senão a venda da planilha vira ganho do dia). Linhas `approx: true`; SUBSTITUI o dia pela porta `lib/memberMetrics.replaceMemberDay` (linha ao vivo
  * fica). `pageSize` = teto de documentos da origem por execução (padrão 4000, máximo 6000; até 31 dias); dia que sozinho
- * passa do teto é pulado inteiro (`skippedDays`). Dia que terminou há menos de 6 h também (mensagem do celular ainda pode
+ * passa do teto (ou de 10 MiB) é pulado inteiro (`skippedDays`). É uma action: cada dia é contado numa consulta própria
+ * (`internalComputeMemberDay`) e gravado numa mutation pequena (`internalWriteMemberDay`, até 3 tentativas); dia que falha sai
+ * em `skippedDays` como `skipped_error` e a execução segue. Dia que terminou há menos de 6 h também (mensagem do celular ainda pode
  * chegar): com `beforeDay` = hoje, rodar depois das 6h locais.
  *
  * As duas execuções reais exigem a env ligada para a conta e se reagendam pelo cursor (as contagens das páginas
@@ -30,8 +34,8 @@
  *   npx convex run opsTeamBackfill:internalBackfillMemberDaily '{"organizationId":"…","fromDay":"2026-10-15","beforeDay":"2026-12-14","dryRun":false}'
  *   npx convex run opsTeamBackfill:internalVerifyMemberDaily '{"organizationId":"…","day":"2026-12-13"}'
  */
-import { v, ConvexError } from "convex/values";
-import { internalMutation, internalQuery, type QueryCtx } from "./_generated/server";
+import { v, ConvexError, type Infer } from "convex/values";
+import { internalAction, internalMutation, internalQuery, type ActionCtx, type MutationCtx, type QueryCtx } from "./_generated/server";
 import { internal } from "./_generated/api";
 import type { Doc, Id } from "./_generated/dataModel";
 import { isOffBusiness } from "./lib/contactRelation";
@@ -52,7 +56,9 @@ import { REPLY_TIME_BUCKETS } from "./lib/metricsCatalog";
 import { localDayHour, safeMetricsTimezone } from "./lib/metricsRead";
 import { addUtcDays, countsForMetrics, isReplyDim, outboundDim, utcDayStart, utcDaySpan } from "./lib/metricsRules";
 import { awaitingFromHistory, LATE_ARRIVAL_MS, LOOKBACK_MESSAGES } from "./lib/metricsSource";
+import { readBudget, type ReadBudget } from "./lib/readBudget";
 import { dayBounds } from "./lib/schedTime";
+import { isImportedClosure } from "./lib/teamPeriod";
 
 type Reader = { db: QueryCtx["db"] };
 
@@ -76,6 +82,11 @@ const AUDITS_PER_LEAD = 500;
 const HANDOFFS_PER_LEAD = 100;
 const MAX_REPORTED_IDS = 20;
 const AUDITS_PER_HANDOFF = 10;
+/**
+ * Leitura por execução das atribuições. Um lead sozinho lê no pior caso ~2.100 documentos (501 auditorias, 101 repasses com
+ * até 10 auditorias cada, 501 linhas): conferida antes de cada lead, a verba deixa a execução abaixo de ~10.100.
+ */
+const ASSIGNMENTS_BUDGET = { docs: 8_000, bytes: 6 * 1024 * 1024 };
 /** A auditoria do aceite e o repasse são gravados na mesma transação. */
 const SAME_ACT_MS = 1000;
 
@@ -96,16 +107,22 @@ type AssignEvent = {
 type PersonLookup = (id: string) => Promise<"person" | "ai" | "missing">;
 
 /** O aceite deste repasse foi de uma op em massa? (Antes da porta única, só a auditoria do repasse diz.) */
-async function acceptedByOp(ctx: Reader, handoff: Doc<"handoffs">): Promise<boolean> {
+async function acceptedByOp(ctx: Reader, handoff: Doc<"handoffs">, budget: ReadBudget): Promise<boolean> {
   const audits = await ctx.db
     .query("auditLogs")
     .withIndex("by_entity", (q) => q.eq("entityType", "handoff").eq("entityId", handoff._id))
     .take(AUDITS_PER_HANDOFF);
+  audits.forEach(budget.add);
   return audits.some((a) => a.organizationId === handoff.organizationId && a.metadata?.op !== undefined);
 }
 
 /** O histórico de atribuições do lead, do mais antigo para o mais novo; `null` = grande demais. */
-async function assignmentHistory(ctx: Reader, lead: Doc<"leads">, kindOf: PersonLookup): Promise<AssignEvent[] | null> {
+async function assignmentHistory(
+  ctx: Reader,
+  lead: Doc<"leads">,
+  kindOf: PersonLookup,
+  budget: ReadBudget
+): Promise<AssignEvent[] | null> {
   const audits = await ctx.db
     .query("auditLogs")
     .withIndex("by_entity", (q) => q.eq("entityType", "lead").eq("entityId", lead._id))
@@ -114,6 +131,8 @@ async function assignmentHistory(ctx: Reader, lead: Doc<"leads">, kindOf: Person
     .query("handoffs")
     .withIndex("by_lead", (q) => q.eq("leadId", lead._id))
     .take(HANDOFFS_PER_LEAD + 1);
+  audits.forEach(budget.add);
+  handoffs.forEach(budget.add);
   if (audits.length > AUDITS_PER_LEAD || handoffs.length > HANDOFFS_PER_LEAD) return null;
 
   const events: AssignEvent[] = [];
@@ -154,7 +173,7 @@ async function assignmentHistory(ctx: Reader, lead: Doc<"leads">, kindOf: Person
     if (firstAudit && handoff.resolvedAt < firstAudit.at) handoffBeforeFirstAudit = true;
     events.push({
       at: handoff.resolvedAt, to: handoff.acceptedBy, by: handoff.acceptedBy, handoffId: handoff._id, requestedAt: handoff.createdAt,
-      ...((await acceptedByOp(ctx, handoff)) ? { op: true } : {}),
+      ...((await acceptedByOp(ctx, handoff, budget)) ? { op: true } : {}),
     });
   }
 
@@ -246,6 +265,43 @@ async function reconstruct(ctx: Reader, lead: Doc<"leads">, events: readonly Ass
   return { rows, currentAssignedAt, skipped };
 }
 
+/** Posição na ordem do índice (`createdAt`, `_creationTime`): deixa parar no meio da página, o que o cursor do `paginate` não deixa. */
+type LeadCursor = { createdAt: number; creationTime: number };
+const writeCursor = (lead: Doc<"leads">) => `${lead.createdAt}|${lead._creationTime}`;
+function readCursor(raw: string | null | undefined): LeadCursor | null {
+  if (raw === undefined || raw === null) return null;
+  const [createdAt, creationTime, ...rest] = raw.split("|").map(Number);
+  if (!Number.isFinite(createdAt) || !Number.isFinite(creationTime) || rest.length > 0) throw new ConvexError("cursor inválido");
+  return { createdAt, creationTime };
+}
+
+/** Até `limit` leads criados antes de `beforeTime`, do mais antigo para o mais novo, depois de `after`. */
+async function leadsAfter(
+  ctx: Reader,
+  args: { organizationId: Id<"organizations">; beforeTime: number; after: LeadCursor | null; limit: number }
+): Promise<Doc<"leads">[]> {
+  const { organizationId, beforeTime, after, limit } = args;
+  const leads = () => ctx.db.query("leads");
+  if (!after) {
+    return await leads()
+      .withIndex("by_organization_and_created", (q) => q.eq("organizationId", organizationId).lt("createdAt", beforeTime))
+      .take(limit);
+  }
+  // Vários leads podem ter o mesmo `createdAt` (importação): primeiro o resto do mesmo instante.
+  const sameInstant = await leads()
+    .withIndex("by_organization_and_created", (q) =>
+      q.eq("organizationId", organizationId).eq("createdAt", after.createdAt).gt("_creationTime", after.creationTime)
+    )
+    .take(limit);
+  if (sameInstant.length >= limit) return sameInstant;
+  const later = await leads()
+    .withIndex("by_organization_and_created", (q) =>
+      q.eq("organizationId", organizationId).gt("createdAt", after.createdAt).lt("createdAt", beforeTime)
+    )
+    .take(limit - sameInstant.length);
+  return [...sameInstant, ...later];
+}
+
 export const internalBackfillAssignments = internalMutation({
   args: {
     organizationId: v.id("organizations"),
@@ -259,7 +315,7 @@ export const internalBackfillAssignments = internalMutation({
   returns: v.object({
     dryRun: v.boolean(),
     ledgerEnabled: v.boolean(),
-    /** Leads lidos nesta página. */
+    /** Leads tratados nesta execução (menos que `pageSize` quando a verba de leitura acaba antes). */
     scanned: v.number(),
     wouldInsert: v.number(),
     inserted: v.number(),
@@ -295,10 +351,11 @@ export const internalBackfillAssignments = internalMutation({
       throw new ConvexError("LEAD_ASSIGNMENT_LEDGER desligada para esta conta: ligue a env antes do backfill real");
     }
 
-    const page = await ctx.db
-      .query("leads")
-      .withIndex("by_organization_and_created", (q) => q.eq("organizationId", args.organizationId).lt("createdAt", args.beforeTime))
-      .paginate({ cursor: args.cursor ?? null, numItems: pageSize });
+    const after = readCursor(args.cursor);
+    // Um a mais, só para saber se acabou.
+    const page = await leadsAfter(ctx, { organizationId: args.organizationId, beforeTime: args.beforeTime, after, limit: pageSize + 1 });
+    const budget = readBudget(ASSIGNMENTS_BUDGET);
+    page.forEach(budget.add);
 
     const members = new Map<string, "person" | "ai" | "missing">();
     const kindOf: PersonLookup = async (raw) => {
@@ -321,14 +378,18 @@ export const internalBackfillAssignments = internalMutation({
       totals.skippedTooBig += 1;
       if (tooBigLeadIds.length < MAX_REPORTED_IDS) tooBigLeadIds.push(leadId);
     };
-    for (const lead of page.page) {
-      const events = await assignmentHistory(ctx, lead, kindOf);
+    let scanned = 0;
+    for (const lead of page.slice(0, pageSize)) {
+      // A verba acabou: o resto da página fica para a próxima execução. Pelo menos um lead anda por vez.
+      if (budget.spent && scanned > 0) break;
+      scanned += 1;
+      const events = await assignmentHistory(ctx, lead, kindOf, budget);
       if (!events) {
         tooBig(lead._id);
         continue;
       }
       const { rows, currentAssignedAt, skipped } = await reconstruct(ctx, lead, events, args.beforeTime, kindOf);
-      const written = await backfillLeadAssignments(ctx, { lead, rows, currentAssignedAt, dryRun });
+      const written = await backfillLeadAssignments(ctx, { lead, rows, currentAssignedAt, dryRun, budget });
       if (written.tooBig) {
         tooBig(lead._id);
         continue;
@@ -346,11 +407,12 @@ export const internalBackfillAssignments = internalMutation({
       totals.skippedUnknownEnd += skipped.unknownEnd;
     }
 
-    const nextCursor = page.isDone ? null : page.continueCursor;
+    const isDone = scanned === page.length;
+    const nextCursor = isDone ? null : writeCursor(page[scanned - 1]);
     if (!dryRun) {
       const log = {
         organizationId: args.organizationId, cursor: args.cursor ?? null, nextCursor, pageSize,
-        scanned: page.page.length, ...totals, tooBigLeadIds, isDone: page.isDone,
+        scanned, sourceDocs: budget.docs, ...totals, tooBigLeadIds, isDone,
       };
       console.log(`[opsTeamBackfill] assignments ${JSON.stringify(log)}`);
       if (nextCursor) {
@@ -363,7 +425,7 @@ export const internalBackfillAssignments = internalMutation({
         });
       }
     }
-    return { dryRun, ledgerEnabled, scanned: page.page.length, ...totals, tooBigLeadIds, isDone: page.isDone, nextCursor };
+    return { dryRun, ledgerEnabled, scanned, ...totals, tooBigLeadIds, isDone, nextCursor };
   },
 });
 
@@ -374,19 +436,22 @@ const MAX_DOCS = 6000;
 const MAX_DAYS_PER_RUN = 31;
 const MAX_RANGE_DAYS = 400;
 const MAX_DIVERGENCES = 100;
+/** Bytes da origem de UM dia (teto do Convex: 16 MiB por transação; os documentos de apoio ficam na folga). */
+const MAX_DAY_BYTES = 10 * 1024 * 1024;
+const WRITE_ATTEMPTS = 3;
 
 type MemberDaySource = {
   entries: { memberKey: MemberKey; events: MemberDailyEvent[] }[];
   sourceDocs: number;
-  /** A origem do dia passou de `maxDocs`: `entries` está vazio e NÃO deve ser gravado. */
+  /** A origem do dia passou de `maxDocs` ou de `MAX_DAY_BYTES`: `entries` está vazio e NÃO deve ser gravado. */
   truncated: boolean;
 };
 
 /**
  * Recontagem de UM (conta, dia local) direto na origem. Só leitura; serve o backfill e a conferência.
  * Aproximações: dono do número e "contato fora do comercial" são os de HOJE; agente pela API com membro humano não se
- * distingue da pessoa (a chave não fica na mensagem); fechamento é o estado atual do lead (reaberto ou apagado some,
- * arquivado não entra); mensagem do aparelho gravada mais de 6 h depois do fim do dia não é achada.
+ * distingue da pessoa (a chave não fica na mensagem); fechamento é o estado atual do lead (reaberto ou apagado some; fora
+ * também o arquivado antes de fechar e o que a importação já trouxe fechado); mensagem do aparelho gravada mais de 6 h depois do fim do dia não é achada.
  */
 async function computeMemberDay(
   ctx: Reader,
@@ -400,16 +465,22 @@ async function computeMemberDay(
     if (list) list.push(event);
     else byMember.set(memberKey, [event]);
   };
-  const truncated = (sourceDocs: number): MemberDaySource => ({ entries: [], sourceDocs, truncated: true });
+  // Um a mais que o teto: só assim "coube exato" se distingue de "não coube".
+  const budget = readBudget({ docs: maxDocs + 1, bytes: MAX_DAY_BYTES });
+  const truncated = (): MemberDaySource => ({ entries: [], sourceDocs: budget.docs, truncated: true });
 
-  const scanned = await ctx.db
+  const scanned: Doc<"messages">[] = [];
+  const messagesOfDay = ctx.db
     .query("messages")
     .withIndex("by_organization", (q) =>
       q.eq("organizationId", organizationId).gte("_creationTime", start).lt("_creationTime", end + LATE_ARRIVAL_MS)
-    )
-    .take(maxDocs + 1);
-  if (scanned.length > maxDocs) return truncated(scanned.length);
-  let sourceDocs = scanned.length;
+    );
+  // Uma por vez, para parar no teto de bytes: mensagem com transcrição ou tradução passa fácil de 2 KiB.
+  for await (const message of messagesOfDay) {
+    budget.add(message);
+    if (budget.spent) return truncated();
+    scanned.push(message);
+  }
 
   const byConversation = new Map<Id<"conversations">, Doc<"messages">[]>();
   for (const message of scanned) {
@@ -424,9 +495,9 @@ async function computeMemberDay(
   for (const [conversationId, messages] of byConversation) {
     // Conversa sem saída de gente no dia não credita nada: nem é lida.
     if (!messages.some((m) => m.direction === "outbound" && m.senderType === "human")) continue;
-    if (sourceDocs >= maxDocs) return truncated(sourceDocs);
+    if (budget.docs >= maxDocs || budget.spent) return truncated();
     const conversation = await ctx.db.get(conversationId);
-    sourceDocs++;
+    budget.add(conversation);
     if (!conversation || conversation.organizationId !== organizationId || conversation.kind === "group") continue;
     const offBusiness = isOffBusiness(conversation.contactRelation);
 
@@ -439,7 +510,7 @@ async function computeMemberDay(
         .withIndex("by_conversation_and_created", (q) => q.eq("conversationId", conversationId).lt("createdAt", start))
         .order("desc")
         .take(LOOKBACK_MESSAGES);
-      sourceDocs += before.length;
+      before.forEach(budget.add);
       awaiting = awaitingFromHistory([...before].sort((a, b) => b._creationTime - a._creationTime));
     }
 
@@ -469,17 +540,17 @@ async function computeMemberDay(
     }
   }
 
-  if (sourceDocs >= maxDocs) return truncated(sourceDocs);
-  const room = maxDocs - sourceDocs;
-  const closed = await ctx.db
+  if (budget.docs >= maxDocs || budget.spent) return truncated();
+  const closed = ctx.db
     .query("leads")
-    .withIndex("by_organization_and_closed", (q) => q.eq("organizationId", organizationId).gte("closedAt", start).lt("closedAt", end))
-    .take(room + 1);
-  sourceDocs += closed.length;
-  if (closed.length > room) return truncated(sourceDocs);
+    .withIndex("by_organization_and_closed", (q) => q.eq("organizationId", organizationId).gte("closedAt", start).lt("closedAt", end));
   const closingKeys = new Map<string, MemberKey>();
-  for (const lead of closed) {
-    if (!lead.closedType || lead.archivedAt !== undefined) continue;
+  for await (const lead of closed) {
+    budget.add(lead);
+    if (budget.spent) return truncated();
+    if (!lead.closedType || lead.closedAt === undefined || isImportedClosure(lead)) continue;
+    // Arquivado DEPOIS de fechar segue contando, como nas telas; antes (ou nascido arquivado), nunca contou.
+    if (lead.archivedAt !== undefined && lead.archivedAt <= lead.closedAt) continue;
     let memberKey: MemberKey | undefined = lead.closedOwnerId;
     if (memberKey === undefined) {
       const pair = `${lead.assignedTo ?? ""}|${lead.channelConfigId ?? ""}`;
@@ -489,10 +560,95 @@ async function computeMemberDay(
     add(memberKey, { kind: "closure", closedType: lead.closedType, value: lead.value, currency: lead.currency });
   }
 
-  return { entries: [...byMember].map(([memberKey, events]) => ({ memberKey, events })), sourceDocs, truncated: false };
+  return { entries: [...byMember].map(([memberKey, events]) => ({ memberKey, events })), sourceDocs: budget.docs, truncated: false };
 }
 
-export const internalBackfillMemberDaily = internalMutation({
+const eventValidator = v.union(
+  v.object({ kind: v.literal("message"), via: v.union(v.literal("app"), v.literal("device")), replyMs: v.optional(v.number()) }),
+  v.object({
+    kind: v.literal("closure"),
+    closedType: v.union(v.literal("won"), v.literal("lost")),
+    value: v.number(),
+    currency: v.string(),
+  })
+);
+const entriesValidator = v.array(v.object({ memberKey: v.string(), events: v.array(eventValidator) }));
+
+/** Fuso da conta e linhas ao vivo de um dia (o que a action precisa sem recontar a origem). Só leitura. */
+export const internalMemberDayState = internalQuery({
+  args: { organizationId: v.id("organizations"), day: v.optional(v.string()) },
+  returns: v.object({ timeZone: v.string(), liveRows: v.number() }),
+  handler: async (ctx, args) => {
+    const org = await requireOrg(ctx, args.organizationId);
+    const rows = args.day === undefined ? [] : await readMemberDay(ctx, { organizationId: args.organizationId, day: args.day });
+    return { timeZone: safeMetricsTimezone(org.settings.timezone), liveRows: rows.filter((r) => r.approx !== true).length };
+  },
+});
+
+/** A recontagem de um dia, numa consulta só dela: não disputa com quem está escrevendo nas conversas. */
+export const internalComputeMemberDay = internalQuery({
+  args: { organizationId: v.id("organizations"), day: v.string(), timeZone: v.string(), maxDocs: v.number() },
+  returns: v.object({ entries: entriesValidator, sourceDocs: v.number(), truncated: v.boolean() }),
+  handler: async (ctx, args) => await computeMemberDay(ctx, args),
+});
+
+/** Grava um dia já contado. Só lê e escreve as linhas desse dia; repetir com os mesmos números não escreve nada. */
+export const internalWriteMemberDay = internalMutation({
+  args: { organizationId: v.id("organizations"), day: v.string(), entries: entriesValidator },
+  returns: v.object({ written: v.number(), deleted: v.number() }),
+  handler: async (ctx: MutationCtx, args) => {
+    if (!memberRollupEnabled(args.organizationId)) throw new ConvexError("METRICS_MEMBER_ROLLUP desligada para esta conta");
+    const { written, deleted } = await replaceMemberDay(ctx, args);
+    return { written, deleted };
+  },
+});
+
+const dayStatus = v.union(
+  v.literal("planned"),
+  v.literal("replaced"),
+  v.literal("skipped_too_big"),
+  v.literal("skipped_incomplete"),
+  /** A leitura ou a gravação do dia falhou depois das tentativas: a execução segue com os outros dias. */
+  v.literal("skipped_error")
+);
+const memberDailyReturns = v.object({
+  dryRun: v.boolean(),
+  rollupEnabled: v.boolean(),
+  days: v.array(
+    v.object({
+      day: v.string(),
+      status: dayStatus,
+      sourceDocs: v.number(),
+      /** Pessoas (e "device"/"shared"/"none") com algo no dia. */
+      rows: v.number(),
+      written: v.number(),
+      deleted: v.number(),
+      /** Linhas ao vivo (sem `approx`) que o dia já tem: nunca são tocadas. Acima de zero = confira o `beforeDay`. */
+      liveRows: v.number(),
+    })
+  ),
+  skippedDays: v.array(v.object({ day: v.string(), reason: v.string() })),
+  sourceDocs: v.number(),
+  isDone: v.boolean(),
+  nextCursor: v.union(v.string(), v.null()),
+});
+type MemberDailyRun = Infer<typeof memberDailyReturns>;
+
+/** Grava o dia, tentando de novo: a mutation é idempotente. */
+async function writeMemberDay(
+  ctx: ActionCtx,
+  args: { organizationId: Id<"organizations">; day: string; entries: Infer<typeof entriesValidator> }
+): Promise<{ written: number; deleted: number }> {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await ctx.runMutation(internal.opsTeamBackfill.internalWriteMemberDay, args);
+    } catch (error) {
+      if (attempt >= WRITE_ATTEMPTS) throw error;
+    }
+  }
+}
+
+export const internalBackfillMemberDaily = internalAction({
   args: {
     organizationId: v.id("organizations"),
     /** Dia local (AAAA-MM-DD) em que `METRICS_MEMBER_ROLLUP` foi ligada: nada daí em diante é escrito. */
@@ -504,28 +660,9 @@ export const internalBackfillMemberDaily = internalMutation({
     /** Teto de documentos lidos na origem por execução (padrão 4000, máximo 6000). */
     pageSize: v.optional(v.number()),
   },
-  returns: v.object({
-    dryRun: v.boolean(),
-    rollupEnabled: v.boolean(),
-    days: v.array(
-      v.object({
-        day: v.string(),
-        status: v.union(v.literal("planned"), v.literal("replaced"), v.literal("skipped_too_big"), v.literal("skipped_incomplete")),
-        sourceDocs: v.number(),
-        /** Pessoas (e "device"/"shared"/"none") com algo no dia. */
-        rows: v.number(),
-        written: v.number(),
-        deleted: v.number(),
-        /** Linhas ao vivo (sem `approx`) que o dia já tem: nunca são tocadas. Acima de zero = confira o `beforeDay`. */
-        liveRows: v.number(),
-      })
-    ),
-    skippedDays: v.array(v.object({ day: v.string(), reason: v.string() })),
-    sourceDocs: v.number(),
-    isDone: v.boolean(),
-    nextCursor: v.union(v.string(), v.null()),
-  }),
-  handler: async (ctx, args) => {
+  returns: memberDailyReturns,
+  handler: async (ctx, args): Promise<MemberDailyRun> => {
+    const { organizationId } = args;
     const dryRun = args.dryRun ?? true;
     const pageSize = clampPageSize(args.pageSize, DEFAULT_DOCS, MAX_DOCS);
     if (utcDayStart(args.fromDay) === null || utcDayStart(args.beforeDay) === null) {
@@ -533,52 +670,59 @@ export const internalBackfillMemberDaily = internalMutation({
     }
     if (args.fromDay >= args.beforeDay) throw new ConvexError("fromDay precisa ser anterior a beforeDay");
     if (utcDaySpan(args.fromDay, args.beforeDay) > MAX_RANGE_DAYS) throw new ConvexError(`Período máximo de ${MAX_RANGE_DAYS} dias`);
-    const org = await requireOrg(ctx, args.organizationId);
-    const timeZone = safeMetricsTimezone(org.settings.timezone);
+    const dayState = async (day?: string): Promise<{ timeZone: string; liveRows: number }> =>
+      await ctx.runQuery(internal.opsTeamBackfill.internalMemberDayState, { organizationId, day });
+    const { timeZone } = await dayState();
     if (args.beforeDay > localDayHour(Date.now(), timeZone).day) throw new ConvexError("beforeDay não pode ser depois de hoje (fuso da conta)");
-    const rollupEnabled = memberRollupEnabled(args.organizationId);
+    const rollupEnabled = memberRollupEnabled(organizationId);
     if (!dryRun && !rollupEnabled) {
       throw new ConvexError("METRICS_MEMBER_ROLLUP desligada para esta conta: ligue a env antes do backfill real");
     }
     let day = args.cursor ?? args.fromDay;
     if (utcDayStart(day) === null || day < args.fromDay) throw new ConvexError("cursor inválido");
 
-    const days: Array<{
-      day: string; status: "planned" | "replaced" | "skipped_too_big" | "skipped_incomplete";
-      sourceDocs: number; rows: number; written: number; deleted: number; liveRows: number;
-    }> = [];
-    const skippedDays: { day: string; reason: string }[] = [];
+    const days: MemberDailyRun["days"] = [];
+    const skippedDays: MemberDailyRun["skippedDays"] = [];
     let budget = pageSize;
     let sourceDocs = 0;
     const empty = { rows: 0, written: 0, deleted: 0 };
-    const liveRowsOf = async (of: string) =>
-      (await readMemberDay(ctx, { organizationId: args.organizationId, day: of })).filter((r) => r.approx !== true).length;
 
     while (day < args.beforeDay && days.length < MAX_DAYS_PER_RUN) {
-      // Dia que acabou há pouco ainda pode receber mensagem do celular: gravá-lo agora deixaria a linha incompleta.
-      if (dayBounds(day, timeZone).end + LATE_ARRIVAL_MS > Date.now()) {
-        days.push({ day, status: "skipped_incomplete", sourceDocs: 0, ...empty, liveRows: await liveRowsOf(day) });
-        skippedDays.push({ day, reason: "o dia terminou há menos de 6 h: rodar depois das 6h locais" });
-        day = addUtcDays(day, 1);
-        continue;
-      }
-      const source = await computeMemberDay(ctx, { organizationId: args.organizationId, day, timeZone, maxDocs: budget });
-      if (source.truncated) {
-        // Orçamento parcial: o dia fica para a próxima execução. Orçamento cheio: o dia não cabe, pula.
-        if (budget < pageSize) break;
-        days.push({ day, status: "skipped_too_big", sourceDocs: source.sourceDocs, ...empty, liveRows: await liveRowsOf(day) });
-        skippedDays.push({ day, reason: `origem do dia passa de ${pageSize} documentos (pageSize máximo ${MAX_DOCS})` });
+      try {
+        const { liveRows } = await dayState(day);
+        // Dia que acabou há pouco ainda pode receber mensagem do celular: gravá-lo agora deixaria a linha incompleta.
+        if (dayBounds(day, timeZone).end + LATE_ARRIVAL_MS > Date.now()) {
+          days.push({ day, status: "skipped_incomplete", sourceDocs: 0, ...empty, liveRows });
+          skippedDays.push({ day, reason: "o dia terminou há menos de 6 h: rodar depois das 6h locais" });
+          day = addUtcDays(day, 1);
+          continue;
+        }
+        const source: { entries: Infer<typeof entriesValidator>; sourceDocs: number; truncated: boolean } = await ctx.runQuery(
+          internal.opsTeamBackfill.internalComputeMemberDay,
+          { organizationId, day, timeZone, maxDocs: budget }
+        );
+        if (source.truncated) {
+          // Orçamento parcial: o dia fica para a próxima execução. Orçamento cheio: o dia não cabe, pula.
+          if (budget < pageSize) break;
+          days.push({ day, status: "skipped_too_big", sourceDocs: source.sourceDocs, ...empty, liveRows });
+          skippedDays.push({
+            day,
+            reason: `origem do dia passa de ${pageSize} documentos (pageSize máximo ${MAX_DOCS}) ou de ${MAX_DAY_BYTES / 1024 / 1024} MiB`,
+          });
+          sourceDocs += source.sourceDocs;
+          day = addUtcDays(day, 1);
+          break;
+        }
+        const { written, deleted } = dryRun ? empty : await writeMemberDay(ctx, { organizationId, day, entries: source.entries });
+        days.push({ day, status: dryRun ? "planned" : "replaced", sourceDocs: source.sourceDocs, rows: source.entries.length, written, deleted, liveRows });
         sourceDocs += source.sourceDocs;
-        day = addUtcDays(day, 1);
-        break;
+        budget -= source.sourceDocs;
+      } catch (error) {
+        // Um dia que falha é dito e pulado: sem isto a cadeia de execuções parava calada. Só o tipo do erro vai ao log.
+        console.error(`[opsTeamBackfill] member_daily ${day}: ${error instanceof Error ? error.name : "erro"}`);
+        days.push({ day, status: "skipped_error", sourceDocs: 0, ...empty, liveRows: 0 });
+        skippedDays.push({ day, reason: "falha ao ler ou gravar o dia: rode de novo só para ele" });
       }
-      const liveRows = await liveRowsOf(day);
-      const { written, deleted } = dryRun
-        ? empty
-        : await replaceMemberDay(ctx, { organizationId: args.organizationId, day, entries: source.entries });
-      days.push({ day, status: dryRun ? "planned" : "replaced", sourceDocs: source.sourceDocs, rows: source.entries.length, written, deleted, liveRows });
-      sourceDocs += source.sourceDocs;
-      budget -= source.sourceDocs;
       day = addUtcDays(day, 1);
       if (budget <= 0) break;
     }
@@ -587,13 +731,13 @@ export const internalBackfillMemberDaily = internalMutation({
     const nextCursor = isDone ? null : day;
     if (!dryRun) {
       const log = {
-        organizationId: args.organizationId, cursor: args.cursor ?? null, nextCursor, pageSize,
+        organizationId, cursor: args.cursor ?? null, nextCursor, pageSize,
         days: days.length, daysWithLiveRows: days.filter((d) => d.liveRows > 0).map((d) => d.day), skippedDays, sourceDocs, isDone,
       };
       console.log(`[opsTeamBackfill] member_daily ${JSON.stringify(log)}`);
       if (nextCursor) {
         await ctx.scheduler.runAfter(0, internal.opsTeamBackfill.internalBackfillMemberDaily, {
-          organizationId: args.organizationId,
+          organizationId,
           beforeDay: args.beforeDay,
           fromDay: args.fromDay,
           dryRun: false,

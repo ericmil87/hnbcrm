@@ -164,6 +164,20 @@ describe("reports.getAccess", () => {
     expect(agent.upgradeTo).toBeUndefined();
   });
 
+  test("conta que não recebe aviso de plano (quiet) nunca vê oferta", async () => {
+    vi.stubEnv("REPORTS_V2", "on");
+    const t = convexTest(schema, modules);
+    const quiet = async (billing: Billing) => {
+      const s = await seed(t, { billing: { ...billing, quiet: true } });
+      return await as(t, s.admin).query(api.reports.getAccess, { organizationId: s.organizationId });
+    };
+    const offered = await quiet(plan("profissional"));
+    expect(offered.reports).toBe("hidden");
+    expect(offered.upgradeTo).toBeUndefined();
+    // O que o plano já inclui segue podendo ser ligado.
+    expect((await quiet(plan("empresa"))).reports).toBe("can_enable");
+  });
+
   test.each<[string, Billing, string]>([
     ["plano com central", plan("empresa"), "can_enable"],
     ["teste grátis em curso", trial(+1), "needs_plan"],

@@ -105,11 +105,12 @@ import {
   myComparisonReturns,
   periodLeadsReturns,
   teamPeriodReturns,
-  toMedian,
+  toMeasuredMedian,
   toMemberPeriod,
   toPrevious,
   toTeamPeriod,
 } from "./lib/teamPeriodReturns";
+import { measuredSources, notMeasuredFields } from "./lib/teamNotMeasured";
 import { loadMedianInput, loadMemberInput, loadTaskInput, loadTeamInput, type SnapshotTruncated } from "./lib/teamSnapshotDb";
 
 export const TEAM_DISABLED = "Os relatórios da equipe ainda não estão ligados nesta conta.";
@@ -700,14 +701,17 @@ export const getMyComparison = query({
     const { me, access } = await enterTeam(ctx, args);
     if (me.type !== "human") throw new ConvexError(TEAM_FORBIDDEN);
     const { organizationId } = args;
-    const { range } = await enterPeriod(ctx, args);
+    const { range, timeZone } = await enterPeriod(ctx, args);
     if (range.days < MIN_COMPARISON_DAYS) return { enough: false, median: null, truncated: false };
     const people = await loadPeriodPeople(ctx, organizationId);
-    const { input, truncated } = await loadPeriodRows(ctx, { organizationId, range, people });
+    const [{ input, truncated }, measuredSince] = await Promise.all([
+      loadPeriodRows(ctx, { organizationId, range, people }),
+      loadMeasuredSince(ctx, organizationId, timeZone),
+    ]);
     const median = periodMedian(buildPeriodRows(classifyPeriod(input)), minPeopleForMedian(access));
     return {
       enough: median !== null,
-      median: median && toMedian(coarseMedian(median)),
+      median: median && toMeasuredMedian(coarseMedian(median), measuredSources(measuredSince, range.toDay)),
       truncated: truncated.assignments || truncated.metrics || truncated.people,
     };
   },
@@ -821,8 +825,10 @@ export type TeamReportRequest = {
   organizationId: Id<"organizations">;
   /** O membro da chave de API ou o dono da conversa com o Copiloto. */
   actorMemberId: Id<"teamMembers">;
-  /** A chave ou sessão tem `reports:full`: ator IA sem isso é recusado, mesmo que o membro tenha. */
+  /** A chave ou sessão tem `reports:full`: agente sem isso não vê a equipe, mesmo que o membro tenha. */
   keyReportsFull: boolean;
+  /** A chave age como agente (`lib/agentActor.isAgentActor`). Membro IA é sempre agente, com ou sem isto. */
+  agentActor?: boolean;
   /** A chave ou sessão lê leads. Sem isso, o motivo de perda escrito à mão não sai por extenso (soma em "outros"). */
   keyReadsLeads: boolean;
   view: "now" | "period";
@@ -836,7 +842,7 @@ export type TeamReportRequest = {
 
 /**
  * O que `getTeamSnapshot`, `getMemberSnapshot`, `getTeamPeriod` e `getMemberPeriod` devolvem (sem `compare`), com o
- * mesmo acesso, para um ator sem JWT. Env, relógio, ator e acesso nesta ordem: com a env desligada nada é lido.
+ * mesmo acesso e mais `notMeasured`, para um ator sem JWT. Env, relógio, ator e acesso nesta ordem: com a env desligada nada é lido.
  */
 export async function readTeamReport(ctx: QueryCtx, args: TeamReportRequest) {
   const { organizationId, actorMemberId, now } = args;
@@ -844,30 +850,49 @@ export async function readTeamReport(ctx: QueryCtx, args: TeamReportRequest) {
   if (!isValidSnapshotNow(now)) throw new ConvexError(SNAPSHOT_NOW_INVALID);
   const me = await ctx.db.get(actorMemberId);
   if (!me || me.organizationId !== organizationId || isMembershipRevoked(me)) throw new ConvexError(TEAM_FORBIDDEN);
-  const access = teamReportAccess(me);
-  if (access === "none" || (me.type === "ai" && !args.keyReportsFull)) throw new ConvexError(TEAM_FORBIDDEN);
+  const granted = teamReportAccess(me);
+  if (granted === "none") throw new ConvexError(TEAM_FORBIDDEN);
+  // Agente só vê a equipe com `reports:full` na CHAVE. Sem isso, o que um vendedor veria de si; membro IA não tem ficha.
+  const narrowed = !args.keyReportsFull && (me.type === "ai" || args.agentActor === true);
+  if (narrowed && me.type === "ai") throw new ConvexError(TEAM_FORBIDDEN);
+  const access = narrowed ? ("self" as const) : granted;
   const viewer: Viewer = { me, access };
   const scope = await loadMemberScope(ctx, me);
 
   const period = { organizationId, now, fromDay: args.fromDay ?? "", toDay: args.toDay ?? "" };
   if (args.memberId === undefined) {
     return args.view === "now"
-      ? await teamSnapshotFor(ctx, viewer, scope, { organizationId, now })
-      : await teamPeriodFor(ctx, viewer, scope, period);
+      ? withNotMeasured(await teamSnapshotFor(ctx, viewer, scope, { organizationId, now }))
+      : withNotMeasured(await teamPeriodFor(ctx, viewer, scope, period));
   }
   const memberId = ctx.db.normalizeId("teamMembers", args.memberId);
   // Para "self", id alheio, inexistente ou malformado recebem a mesma recusa.
   if (!memberId) throw new ConvexError(access === "self" ? MEMBER_REPORT_FORBIDDEN : TEAM_MEMBER_NOT_FOUND);
   return args.view === "now"
-    ? await memberSnapshotFor(ctx, viewer, scope, { organizationId, now, memberId })
-    : await memberPeriodFor(ctx, viewer, scope, { ...period, memberId, withholdFreeText: !args.keyReadsLeads });
+    ? withNotMeasured(await memberSnapshotFor(ctx, viewer, scope, { organizationId, now, memberId }))
+    : withNotMeasured(await memberPeriodFor(ctx, viewer, scope, { ...period, memberId, withholdFreeText: !args.keyReadsLeads }));
 }
+
+/** Quem lê sem a tela não precisa deduzir o que não foi medido. */
+function withNotMeasured<R extends Parameters<typeof notMeasuredFields>[0]>(report: R): R & { notMeasured: string[] } {
+  return { ...report, notMeasured: notMeasuredFields(report) };
+}
+/** Campos do relatório sem medição (no período inteiro, em `view: "period"`): o valor deles não vale, nem quando é 0. */
+const NOT_MEASURED = { notMeasured: v.array(v.string()) };
+/** Exportado para o teste de paridade, na ordem: equipe agora, ficha agora, equipe no período, ficha no período. */
+export const teamReportReturns = [
+  teamSnapshotReturns.extend(NOT_MEASURED),
+  memberSnapshotReturns.extend(NOT_MEASURED),
+  teamPeriodReturns.extend(NOT_MEASURED),
+  memberPeriodReturns.extend(NOT_MEASURED),
+] as const;
 
 export const internalGetTeamReport = internalQuery({
   args: {
     organizationId: v.id("organizations"),
     actorMemberId: v.id("teamMembers"),
     keyReportsFull: v.boolean(),
+    agentActor: v.optional(v.boolean()),
     keyReadsLeads: v.boolean(),
     view: v.union(v.literal("now"), v.literal("period")),
     now: v.number(),
@@ -875,7 +900,7 @@ export const internalGetTeamReport = internalQuery({
     toDay: v.optional(v.string()),
     memberId: v.optional(v.string()),
   },
-  returns: v.union(teamSnapshotReturns, memberSnapshotReturns, teamPeriodReturns, memberPeriodReturns),
+  returns: v.union(...teamReportReturns),
   handler: async (ctx, args) => readTeamReport(ctx, args),
 });
 

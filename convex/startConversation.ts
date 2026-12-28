@@ -65,7 +65,7 @@ import { formatPhoneForDisplay } from "./lib/phone";
 import { resolveDefaultCountry } from "./lib/orgPhone";
 import { leadCreationStagePatch } from "./lib/leadStageMove";
 import { bumpLeadCreated } from "./lib/metricsHooks";
-import { recordInitialAssignment } from "./lib/leadAssign";
+import { initialAssignmentFields, recordInitialAssignment } from "./lib/leadAssign";
 import { decryptSecret } from "./lib/secretCrypto";
 import { assertPairNotIgnored } from "./lib/ignoredChatsGate";
 import {
@@ -1282,6 +1282,9 @@ async function startConversationCore(
       // `aiConfig.autoAssign` ligado. Quem abre a conversa de propósito é dono
       // dela; entregar o lead à IA faria o atendente responder por cima de uma
       // abordagem que a pessoa acabou de começar.
+      const channelFields = leadChannelInsertFields(resolvedLead, portfolioChannel);
+      const currency = org?.settings.currency || "USD";
+      const initial = await initialAssignmentFields(ctx, { organizationId: args.organizationId, assignedTo: member._id, stage, now });
       const leadId = await ctx.db.insert("leads", {
         organizationId: args.organizationId,
         title,
@@ -1289,9 +1292,10 @@ async function startConversationCore(
         boardId: board._id,
         stageId: stage._id,
         assignedTo: member._id,
-        ...leadChannelInsertFields(resolvedLead, portfolioChannel),
+        ...initial,
+        ...channelFields,
         value: 0,
-        currency: org?.settings.currency || "USD",
+        currency,
         priority: "medium",
         temperature: "cold",
         sourceId,
@@ -1304,7 +1308,10 @@ async function startConversationCore(
         updatedAt: now,
       });
       await bumpLeadCreated(ctx, { organizationId: args.organizationId, sourceId, at: now });
-      await recordInitialAssignment(ctx, { organizationId: args.organizationId, leadId, assignedTo: member._id, actorMemberId: member._id, via: "start", stage, now });
+      await recordInitialAssignment(ctx, {
+        organizationId: args.organizationId, leadId, lead: { assignedTo: member._id, ...channelFields, value: 0, currency },
+        initial, actorMemberId: member._id, via: "start", stage, now,
+      });
       lead = (await ctx.db.get(leadId))!;
       createdLead = true;
       await ctx.db.insert("auditLogs", {

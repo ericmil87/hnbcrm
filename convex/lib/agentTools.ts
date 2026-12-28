@@ -12,6 +12,7 @@
  *    projectToolResult() antes de devolvê-lo ao modelo;
  *  - `parameters` não pode conter campos de escopo injetados pelo runtime.
  */
+import { LOST_REASON_KEYS } from "./lostReasons";
 import type { PermissionCategory } from "./permissions";
 import { SCHED_ATTENDANT_TOOLS } from "./schedAttendantTools";
 import { SCHED_COPILOT_READ_TOOLS, SCHED_COPILOT_WRITE_TOOLS } from "./schedCopilotTools";
@@ -67,6 +68,13 @@ export const INJECTED_PARAM_NAMES = [
   // B3: remarcar/cancelar apontam o horário pela ref curta do envelope (`a1`) ou pelo código emitido (`h…`/`c…`), nunca pelo id do alvo.
   "rescheduleOfId",
 ] as const;
+
+/** Motivo do catálogo nas tools que fecham lead (atendente e Copiloto): é a chave que agrupa o relatório de perdas. */
+const LOSS_REASON_KEY_PARAM = {
+  type: "string",
+  enum: [...LOST_REASON_KEYS],
+  description: `Chave do motivo de perda (só em estágio de perda; agrupa o relatório). Use a que melhor descreve: ${LOST_REASON_KEYS.join(", ")}. Nenhuma serve: other, com o detalhe em reason.`,
+};
 
 function schema(properties: Record<string, unknown>, required: string[]): Record<string, unknown> {
   return { type: "object", properties, required, additionalProperties: false };
@@ -206,15 +214,16 @@ export const ATTENDANT_TOOLS: AgentToolSpec[] = [
   {
     name: "moveThisLead",
     description:
-      "Move o lead deste atendimento para outro estágio do funil (use o nome exato de um estágio listado no contexto). Para um estágio de PERDA (lead perdido) o campo reason é obrigatório.",
+      "Move o lead deste atendimento para outro estágio do funil (use o nome exato de um estágio listado no contexto). Para um estágio de PERDA (lead perdido) informe o motivo: reason, lossReasonKey ou, melhor, os dois.",
     parameters: schema(
       {
         stageName: { type: "string", description: "Nome exato do estágio de destino" },
         reason: {
           type: "string",
           description:
-            "Motivo curto do fechamento (até 200 caracteres). OBRIGATÓRIO ao mover para um estágio de perda (ex.: 'achou caro', 'comprou com outro'); opcional nos demais. Nunca inclua telefone, link ou documento.",
+            "Motivo curto do fechamento (até 200 caracteres). Em estágio de perda, OBRIGATÓRIO se não houver lossReasonKey (ex.: 'achou caro', 'comprou com outro'); opcional nos demais. Nunca inclua telefone, link ou documento.",
         },
+        lossReasonKey: LOSS_REASON_KEY_PARAM,
       },
       ["stageName"]
     ),
@@ -852,12 +861,13 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
   {
     name: "moveLead",
     description:
-      "Move um lead para outro estágio. Para um estágio de PERDA o campo reason é obrigatório (pergunte ao usuário o motivo se ele não disse).",
+      "Move um lead para outro estágio. Para um estágio de PERDA informe o motivo: reason, lossReasonKey ou, melhor, os dois (pergunte ao usuário se ele não disse).",
     parameters: schema(
       {
         leadId: { type: "string" },
         stageName: { type: "string" },
-        reason: { type: "string", description: "Motivo curto do ganho/perda (obrigatório em estágio de perda)" },
+        reason: { type: "string", description: "Motivo curto do ganho/perda (em estágio de perda, obrigatório se não houver lossReasonKey)" },
+        lossReasonKey: LOSS_REASON_KEY_PARAM,
       },
       ["leadId", "stageName"]
     ),

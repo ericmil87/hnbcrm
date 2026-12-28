@@ -307,6 +307,11 @@ describe("números do período", () => {
     const enough = renderWithRouter(<MyMonthView {...props} comparison={{ enough: true, median, truncated: false } as never} />);
     expect(screen.getAllByText(/mediana da equipe/)).toHaveLength(4);
     enough.unmount();
+    // Contadores não medidos na mediana (`null`): nenhuma comparação neles, e não "0".
+    const partial = { ...median, messages: null, won: null, replyBucket: null };
+    const unmeasured = renderWithRouter(<MyMonthView {...props} comparison={{ enough: true, median: partial, truncated: false } as never} />);
+    expect(screen.getAllByText(/mediana da equipe/)).toHaveLength(2);
+    unmeasured.unmount();
     renderWithRouter(<MyMonthView {...props} comparison={{ enough: false, median: null, truncated: false } as never} />);
     expect(screen.queryByText(/mediana da equipe/)).not.toBeInTheDocument();
   });
