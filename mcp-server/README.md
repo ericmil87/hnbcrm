@@ -336,7 +336,7 @@ cp -r .claude/skills/hnbcrm/ ~/.openclaw/workspace/skills/hnbcrm/
 | `crm_list_boards` | List pipeline boards and their stages |
 | `crm_list_team` | List team members (humans and AI agents) |
 | `crm_get_dashboard` | Get pipeline analytics (stages, sources, team, handoffs) |
-| `crm_get_team_report` | Team numbers, now or for a period, with the access rules of the Team screens |
+| `crm_get_team_report` | Team numbers, now or for a period, and tasks by person and AI agent (`view=tasks`, `view=tasks_period`), with the access rules of the Team screens |
 | `crm_list_field_definitions` | List the organization's custom fields (keys, types, options) |
 
 ### Activities (2 tools)
