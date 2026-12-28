@@ -255,12 +255,28 @@ describe("Relatórios", () => {
     return content;
   }
 
-  it("copia o link deste período, com o que está no endereço", async () => {
-    const writeText = vi.fn(() => Promise.resolve());
+  it("o link copiado de \"30 dias\" leva as datas, e quem abrir depois vê o mesmo intervalo", async () => {
+    const writeText = vi.fn<(link: string) => Promise<void>>(() => Promise.resolve());
     vi.stubGlobal("navigator", Object.assign(navigator, { clipboard: { writeText } }));
-    show(REAL_ESTATE);
+    const before = window.location.href;
+    window.history.replaceState(null, "", "/app/central?funil=b1&comparar=0");
+    const first = show(REAL_ESTATE, { route: "/app/central?funil=b1&comparar=0" });
     fireEvent.click(await screen.findByRole("button", { name: "Copiar link deste período" }));
-    await waitFor(() => expect(writeText).toHaveBeenCalledWith(window.location.href));
+    await waitFor(() => expect(writeText).toHaveBeenCalledOnce());
+    const link = new URL(writeText.mock.calls[0][0]);
+    window.history.replaceState(null, "", before);
+    expect(link.pathname).toBe("/app/central");
+    expect(link.search).toBe("?funil=b1&comparar=0&periodo=intervalo&de=2026-11-28&ate=2026-12-27");
+    first.unmount();
+
+    // Três dias depois, "30 dias" já seria outro período.
+    vi.setSystemTime(NOW + 3 * 86_400_000);
+    const { client } = show(REAL_ESTATE, { route: `${link.pathname}${link.search}` });
+    expect(await screen.findByLabelText("De")).toHaveValue("2026-11-28");
+    expect(screen.getByLabelText("Até")).toHaveValue("2026-12-27");
+    await waitFor(() =>
+      expect(client.calls.some((c) => c.name === "reports:getLeadSplit" && c.args.fromDay === "2026-11-28" && c.args.toDay === "2026-12-27")).toBe(true)
+    );
   });
 
   it("a planilha só abre com todos os cartões assentados", async () => {

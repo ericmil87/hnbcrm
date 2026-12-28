@@ -19,6 +19,8 @@ interface CloseReasonModalViewProps {
   open: boolean;
   isWon: boolean;
   currentValue: number;
+  /** Fechamento em lote: quantos leads recebem o mesmo motivo. Sem campo de valor final. */
+  bulkCount?: number;
   /** Lista de motivos; nula = o formulário de sempre (também enquanto o acesso carrega). */
   reasonOptions: readonly LostReasonKey[] | null;
   onCancel: () => void;
@@ -29,6 +31,7 @@ export function CloseReasonModalView({
   open,
   isWon,
   currentValue,
+  bulkCount,
   reasonOptions,
   onCancel,
   onSubmit,
@@ -79,6 +82,16 @@ export function CloseReasonModalView({
       title={isWon ? t`Fechando como Ganho` : t`Fechando como Perdido`}
     >
       <form onSubmit={handleSubmit} className="space-y-4">
+        {bulkCount !== undefined && (
+          <p className="text-sm text-text-secondary tabular-nums">
+            {bulkCount === 1 ? (
+              <Trans>O motivo vale para {bulkCount} lead selecionado.</Trans>
+            ) : (
+              <Trans>O mesmo motivo vale para os {bulkCount} leads selecionados.</Trans>
+            )}
+          </p>
+        )}
+
         {reasonOptions && (
           <fieldset aria-describedby={hintId}>
             <legend className="mb-2 text-[13px] font-medium text-text-secondary">
@@ -141,26 +154,28 @@ export function CloseReasonModalView({
           />
         </div>
 
-        <div>
-          <label className="block text-[13px] font-medium text-text-secondary mb-1">
-            <Trans>Valor Final</Trans>
-          </label>
-          <div className="relative">
-            {/* eslint-disable-next-line lingui/no-unlocalized-strings -- símbolo de moeda */}
-            <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary text-sm">
-              R$
-            </span>
-            <input
-              type="number"
-              value={finalValue}
-              onChange={(e) => setFinalValue(Number(e.target.value))}
-              min={0}
-              step={0.01}
-              className="w-full pl-10 pr-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 tabular-nums"
-              style={{ fontSize: "16px" }}
-            />
+        {bulkCount === undefined && (
+          <div>
+            <label className="block text-[13px] font-medium text-text-secondary mb-1">
+              <Trans>Valor Final</Trans>
+            </label>
+            <div className="relative">
+              {/* eslint-disable-next-line lingui/no-unlocalized-strings -- símbolo de moeda */}
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-text-secondary text-sm">
+                R$
+              </span>
+              <input
+                type="number"
+                value={finalValue}
+                onChange={(e) => setFinalValue(Number(e.target.value))}
+                min={0}
+                step={0.01}
+                className="w-full pl-10 pr-3 py-2 bg-surface-raised border border-border-strong text-text-primary rounded-field focus:outline-none focus:ring-2 focus:ring-brand-500 focus:border-brand-500 tabular-nums"
+                style={{ fontSize: "16px" }}
+              />
+            </div>
           </div>
-        </div>
+        )}
 
         <div className="flex gap-2 pt-2">
           <Button
