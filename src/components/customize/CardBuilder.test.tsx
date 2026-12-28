@@ -81,7 +81,7 @@ async function openBuilder(options: Parameters<typeof open>[0] = {}) {
 }
 
 describe("criar cartão em 3 passos", () => {
-  it("de ponta a ponta pelo teclado: o foco segue os passos e o Salvar grava o layout", async () => {
+  it("de ponta a ponta pelo teclado: o foco segue os passos e o Concluir grava o layout", async () => {
     const { writes, splits } = await openBuilder();
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.queryByText(/Copiloto/)).not.toBeInTheDocument();
@@ -106,7 +106,7 @@ describe("criar cartão em 3 passos", () => {
     click("Adicionar à página");
     await screen.findByRole("region", { name: "Personalizar" });
     expect(writes).toEqual([]);
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0]).toEqual({
       name: "dashboardLayouts:saveMine",
@@ -185,8 +185,8 @@ describe("criar cartão em 3 passos", () => {
     await waitFor(() => expect(router.state.location.search).toBe("?pagina=p2"));
     expect(await screen.findByText("Resumo do mês")).toBeInTheDocument();
     expect(writes).toEqual([]);
-    await waitFor(() => expect(button("Salvar")).not.toHaveAttribute("aria-disabled"));
-    click("Salvar");
+    await waitFor(() => expect(button("Concluir")).not.toHaveAttribute("aria-disabled"));
+    click("Concluir");
     await waitFor(() => expect(writes[0]?.args).toMatchObject({ pageKey: "p2", expectedUpdatedAt: 4, items: [{ widgetId: "custom_card" }] }));
   });
 
@@ -228,7 +228,7 @@ describe("cartão criado que já existe", () => {
     click(/Como dividir/);
     click("Só o total");
     click("Atualizar cartão");
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes).toHaveLength(1));
     expect(writes[0].args.items).toEqual([
       { key: "sales", widgetId: "sales", size: "P" },
@@ -246,13 +246,14 @@ describe("cartão criado que já existe", () => {
     act(() => undo.onClick());
     expect(document.querySelector('[data-card="c1"]')).not.toBeNull();
     click("Excluir Fechados por dia");
-    click("Salvar");
+    click("Concluir");
     await waitFor(() => expect(writes[0]?.args.items).toEqual([{ key: "sales", widgetId: "sales", size: "P" }]));
   });
 
   it("sair com mudança pergunta mesmo com Criar cartão aberto", async () => {
     const { router } = await edit();
-    click("Descer Vendas no período");
+    // Uma mudança qualquer: o cartão P do computador não tem setas.
+    fireEvent.click(screen.getByRole("switch", { name: "Mostrar Vendas no período" }));
     click("Editar Fechados por dia");
     await act(() => router.navigate("/app/conversas"));
     const ask = await screen.findByRole("dialog", { name: "Descartar as mudanças desta página?" });
@@ -272,7 +273,7 @@ describe("cartão criado no padrão da equipe", () => {
     return view;
   };
   const saveDefault = async () => {
-    click("Salvar");
+    click("Concluir");
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Salvar como padrão da equipe?" })).getByRole("button", { name: "Salvar padrão" }));
   };
 
@@ -309,7 +310,7 @@ describe("cartão criado no padrão da equipe", () => {
     open({ manages: true, pages: [{ ...page, source: "org", items: [theirs] }] });
     fireEvent.click(await screen.findByRole("button", { name: "Personalizar" }));
     expect(await screen.findByRole("radio", { name: "Padrão da equipe", checked: true })).toBeInTheDocument();
-    expect(button("Salvar")).toHaveAttribute("aria-disabled", "true");
+    expect(button("Concluir")).not.toHaveAttribute("aria-disabled");
   });
 });
 
@@ -382,7 +383,7 @@ describe("páginas próprias", () => {
     click("Só o total");
     click("Adicionar à página");
     expect(await screen.findByRole("radio", { name: "Padrão da equipe", checked: true })).toBeInTheDocument();
-    click("Salvar");
+    click("Concluir");
     fireEvent.click(within(await dialog("Salvar como padrão da equipe?")).getByRole("button", { name: "Salvar padrão" }));
     await waitFor(() => expect(writes[0]).toMatchObject({ name: "dashboardLayouts:saveOrgDefault", args: { pageKey: "p1", expectedUpdatedAt: 3 } }));
   });

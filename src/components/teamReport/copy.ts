@@ -116,8 +116,11 @@ export function overdueText(row: Pick<SnapshotRow, "overdueTasks" | "overdueTask
 }
 
 /** Contados no total da lista, mas que quem lê não pode abrir. */
-export function hiddenText(hidden: number, canSeeTeam: boolean): string {
+export function hiddenText(hidden: number, canSeeTeam: boolean, alone = false): string {
   const count = formatCount(hidden);
+  // Sem nenhuma linha à vista, "e mais" não teria a quê somar.
+  if (alone && canSeeTeam) return hidden === 1 ? t`1 item desta lista já não existe na conta` : t`${count} itens desta lista já não existem na conta`;
+  if (alone) return hidden === 1 ? t`1 item desta lista não está na sua carteira` : t`${count} itens desta lista não estão na sua carteira`;
   if (canSeeTeam) return hidden === 1 ? t`e mais 1 que já não existe na conta` : t`e mais ${count} que já não existem na conta`;
   return hidden === 1 ? t`e mais 1 que não está na sua carteira` : t`e mais ${count} que não estão na sua carteira`;
 }

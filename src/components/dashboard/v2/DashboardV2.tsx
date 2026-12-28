@@ -29,7 +29,7 @@ export interface DashboardV2Props {
   organizationId: Id<"organizations">;
   memberId: Id<"teamMembers">;
   canSeeTeam: boolean;
-  /** Módulo Relatórios ligado: libera "Hoje" e "Mês". */
+  /** Módulo Relatórios ligado: libera "Hoje" e "Este mês". */
   reportsOn: boolean;
 }
 

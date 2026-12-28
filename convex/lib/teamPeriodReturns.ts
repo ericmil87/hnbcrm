@@ -19,6 +19,7 @@ import {
   type PeriodRow,
   type TimeStats,
 } from "./teamPeriod";
+import type { PeriodSource } from "./teamNotMeasured";
 import type { LoadedPeriod, PeriodTruncated } from "./teamPeriodDb";
 
 const orNull = <T extends ReturnType<typeof v.string> | ReturnType<typeof v.number>>(x: T) => v.union(x, v.null());
@@ -149,10 +150,19 @@ export const memberPeriodReturns = v.object({
   previous: v.union(memberPeriodValidator.extend(PREVIOUS_FIELDS), v.null()),
   measuredSince: measuredSinceValidator,
 });
+/** `null` em `received`, `messages` ou `won` = a fonte não foi medida no período (coleta desligada ou começou depois dele). */
+const comparisonMedianValidator = v.object({
+  received: orNull(v.number()),
+  messages: orNull(v.number()),
+  won: orNull(v.number()),
+  firstReplyMs: orNull(v.number()),
+  replyBucket: v.union(replyBucketValidator, v.null()),
+});
+type MeasuredMedian = Infer<typeof comparisonMedianValidator>;
 export const myComparisonReturns = v.object({
   /** Pessoas ativas com dado suficientes: 5 para `self`, 3 para a gestão. `false` = nenhum número. */
   enough: v.boolean(),
-  median: v.union(periodMedianValidator, v.null()),
+  median: v.union(comparisonMedianValidator, v.null()),
   truncated: v.boolean(),
 });
 export const periodLeadsReturns = v.object({
@@ -213,6 +223,14 @@ const toRow = (r: PeriodRow): Infer<typeof rowValidator> => ({
 });
 export const toMedian = (m: PeriodMedian): Infer<typeof periodMedianValidator> => ({
   received: m.received, messages: m.messages, won: m.won, firstReplyMs: m.firstReplyMs, replyBucket: m.replyBucket,
+});
+/** A mediana de `getMyComparison`: o campo cuja fonte não foi medida sai `null`, não 0. */
+export const toMeasuredMedian = (m: PeriodMedian, measured: Record<PeriodSource, boolean>): MeasuredMedian => ({
+  received: measured.assignments ? m.received : null,
+  messages: measured.metrics ? m.messages : null,
+  won: measured.metrics ? m.won : null,
+  firstReplyMs: measured.replies ? m.firstReplyMs : null,
+  replyBucket: measured.metrics ? m.replyBucket : null,
 });
 const toTruncated = (t: PeriodTruncated) => ({
   assignments: t.assignments, metrics: t.metrics, closures: t.closures, cohort: t.cohort, waiting: t.waiting, people: t.people,

@@ -5,7 +5,7 @@
 import type { FunctionReturnType } from "convex/server";
 import { t } from "@lingui/core/macro";
 import type { api } from "../../convex/_generated/api";
-import { formatDuration } from "./format";
+import { formatWait } from "./format";
 import { TAB_ROUTES } from "./routes";
 
 export type TeamSnapshot = FunctionReturnType<typeof api.team.getTeamSnapshot>;
@@ -99,12 +99,8 @@ const HOUR_MS = 60 * MINUTE_MS;
 export function elapsedText(since: number, now: number): string {
   const ms = now - since;
   if (ms < MINUTE_MS) return t`agora`;
-  if (ms < 48 * HOUR_MS) {
-    const duration = formatDuration(Math.floor(ms / 1000));
-    return t`há ${duration}`;
-  }
-  const days = Math.floor(ms / (24 * HOUR_MS));
-  return t`há ${days} dias`;
+  const duration = formatWait(ms);
+  return t`há ${duration}`;
 }
 
 // ── Endereços ───────────────────────────────────────────────────────────────

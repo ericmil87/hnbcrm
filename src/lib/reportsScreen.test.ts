@@ -3,6 +3,7 @@ import type { ReportsAccessResult } from "@/hooks/useReportsAccess";
 import { LAYOUT_TEMPLATES, TEMPLATE_SEGMENTS } from "../../convex/lib/widgetCatalog";
 import {
   meetsRequirements,
+  missingRequirement,
   pageTitle,
   reportsNavVisible,
   reportsScreen,
@@ -107,6 +108,9 @@ describe("cartões que cabem na conta", () => {
     expect(meetsRequirements("agenda_upcoming", { ...simple, can })).toBe(true);
     expect(meetsRequirements("agenda_upcoming", { ...simple, can: () => false })).toBe(false);
     expect(meetsRequirements("recent_activity", { ...simple, can })).toBe(false);
+    // O motivo na galeria: a permissão que falta aqui não é a de relatórios.
+    expect(missingRequirement("recent_activity", { ...simple, can })).toBe("own_permission");
+    expect(missingRequirement("agenda_today", { ...simple, can })).toBe("scheduling");
   });
 
   it("vendas do catálogo: módulo, extensão Loja e permissão de relatórios", () => {

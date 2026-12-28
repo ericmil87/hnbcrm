@@ -402,7 +402,7 @@ describe("Online: Estiveram online", () => {
     expect(screen.getByText("Ninguém online")).toBeInTheDocument();
     const section = screen.getByRole("region", { name: "Estiveram online" });
     expect(within(section).getByText("Caio")).toBeInTheDocument();
-    expect(within(section).getByText("visto há 5h")).toBeInTheDocument();
+    expect(within(section).getByText("visto há 5 h")).toBeInTheDocument();
     expect(within(section).getByText("10/12/2026 07:00")).toBeInTheDocument();
   });
 

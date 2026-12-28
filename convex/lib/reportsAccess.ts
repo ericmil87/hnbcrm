@@ -83,6 +83,8 @@ export async function resolveReportsAccess(
   if (entitlements.plan && PLANS[entitlements.plan].modules.includes("central")) {
     return { ...base, reports: "hidden" };
   }
+  // Conta fora dos avisos de plano (`quiet`, com ou sem `legacy`) nunca vê oferta.
+  if (org.billing?.quiet === true) return { ...base, reports: "hidden" };
   return { ...base, reports: "needs_plan", upgradeTo: check.upgradeTo };
 }
 

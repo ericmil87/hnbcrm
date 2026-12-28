@@ -2380,7 +2380,7 @@ const OPENAPI_BASE = `{
           "Dashboard"
         ],
         "summary": "Obter os números da equipe",
-        "description": "Os mesmos números das telas de Equipe. view=now (padrão): a foto de agora. view=period: um período de até 92 dias locais da conta (from e to). Com memberId, a ficha de uma pessoa em vez da equipe. O acesso é o do membro dono da chave: gestão (admin ou gerente com reports: view) vê a equipe e qualquer ficha; os demais só a própria (informe o próprio memberId; GET /api/v1/me diz qual é); chave de membro de IA só com reports: full. A ficha num período fora de 7 ou 30 dias até hoje exige o módulo Relatórios. Não traz telefone, e-mail nem conteúdo de mensagem, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão, quando a chave também lê leads (leads: view_own ou mais), e pode conter o que a equipe digitou; sem isso ele soma em loss.others. Requer permissão reports: view na chave de API.",
+        "description": "Os mesmos números das telas de Equipe. view=now (padrão): a foto de agora. view=period: um período de até 92 dias locais da conta (from e to). Com memberId, a ficha de uma pessoa em vez da equipe. O acesso é o do membro dono da chave: gestão (admin ou gerente com reports: view) vê a equipe e qualquer ficha; os demais só a própria (informe o próprio memberId; GET /api/v1/me diz qual é); chave que age como agente (de membro de IA, ou de pessoa criada com actsAs agent) só vê a equipe com reports: full na própria chave; com reports: view, a da pessoa vê só a ficha do próprio membro e a do membro de IA recebe 403. A ficha num período fora de 7 ou 30 dias até hoje exige o módulo Relatórios. Não traz telefone, e-mail nem conteúdo de mensagem, com uma exceção: o motivo de perda escrito à mão (loss.reasons[].text, até 120 caracteres) vem por extenso para a gestão, quando a chave também lê leads (leads: view_own ou mais), e pode conter o que a equipe digitou; sem isso ele soma em loss.others. Requer permissão reports: view na chave de API.",
         "operationId": "getTeamReport",
         "parameters": [
           {
@@ -2425,7 +2425,7 @@ const OPENAPI_BASE = `{
         ],
         "responses": {
           "200": {
-            "description": "view=now sem memberId: access, now, activePeople, rows, totals, needsYou, median, stages, truncated. view=now com memberId: access, now, isSelf, member, median, stages, truncated. view=period: access, now, current (rows e totals, ou member, weeks e loss), previous (sempre null), measuredSince. Tempos em milissegundos; valores por moeda. waitingMeasured e noFirstReplyMeasured false = não medido (não é zero)",
+            "description": "view=now sem memberId: access, now, activePeople, rows, totals, needsYou, median, stages, truncated. view=now com memberId: access, now, isSelf, member, median, stages, truncated. view=period: access, now, current (rows e totals, ou member, weeks e loss), previous (sempre null), measuredSince. Todas trazem notMeasured. Tempos em milissegundos; valores por moeda. notMeasured lista os campos sem medição: ignore o valor deles, mesmo 0. Em view=period a medição começa em measuredSince (assignments: recebidos e conversão; assignmentsLive: tempos até responder, sem resposta e esperando; metrics: mensagens, tempo de resposta, ganhos e perdidos); antes desse dia, ou com ele null, o número é 'não medido', não zero, e num período que começa antes ele só conta dali em diante",
             "content": {
               "application/json": {
                 "schema": {
@@ -2441,6 +2441,11 @@ const OPENAPI_BASE = `{
                     "now": {
                       "type": "number",
                       "description": "Instante de referência (ms, minuto cheio, relógio do servidor)"
+                    },
+                    "notMeasured": {
+                      "type": "array",
+                      "items": { "type": "string" },
+                      "description": "Campos sem medição (em view=period, no período inteiro): o valor deles não vale, nem quando é 0"
                     }
                   },
                   "additionalProperties": true

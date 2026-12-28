@@ -3528,6 +3528,7 @@ http.route({
         organizationId: apiKeyRecord.organizationId,
         actorMemberId: apiKeyRecord.teamMemberId,
         keyReportsFull: hasPermission(apiKeyRecord.permissions, "reports", "full"),
+        agentActor: apiKeyRecord.agentActor,
         keyReadsLeads: hasPermission(apiKeyRecord.permissions, "leads", "view_own"),
         view,
         now: Math.floor(Date.now() / 60_000) * 60_000,

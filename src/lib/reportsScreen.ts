@@ -94,20 +94,27 @@ function hasCardPermission(permission: CardPermission, can: AccountFacts["can"])
  * O cartão faz sentido nesta conta? `needsValue` e `adSpend` não escondem: dependem do período, e o
  * cartão vira convite para anotar.
  */
-export function meetsRequirements(widgetId: WidgetId, facts: AccountFacts): boolean {
+export type MissingRequirement = "goal" | "units" | "departments" | "attribution" | "scheduling" | "catalog" | "shop" | "own_permission" | "ai" | "members" | "sources" | "numbers" | "custom_field";
+
+/** O primeiro que falta à conta para o cartão; `null` = nada falta. */
+export function missingRequirement(widgetId: WidgetId, facts: AccountFacts): MissingRequirement | null {
   const needs = WIDGET_CATALOG[widgetId].requires;
-  if (!needs) return true;
-  if (needs.goal) return false;
-  if (needs.module && !facts.modules[needs.module]) return false;
-  if (needs.shop && !facts.shop) return false;
-  if (needs.permission && !hasCardPermission(needs.permission, facts.can)) return false;
-  if (needs.ai && !facts.ai) return false;
-  if (needs.minMembers && facts.members < needs.minMembers) return false;
+  if (!needs) return null;
+  if (needs.goal) return "goal";
+  if (needs.module && !facts.modules[needs.module]) return needs.module;
+  if (needs.shop && !facts.shop) return "shop";
+  if (needs.permission && !hasCardPermission(needs.permission, facts.can)) return "own_permission";
+  if (needs.ai && !facts.ai) return "ai";
+  if (needs.minMembers && facts.members < needs.minMembers) return "members";
   // Com Origem e investimento ligado, a origem vem da atribuição, não do cadastro de origens.
-  if (needs.minSources && facts.sources < needs.minSources && !facts.modules.attribution) return false;
-  if (needs.minNumbers && facts.numbers < needs.minNumbers) return false;
-  if (needs.customField && !facts.selectField) return false;
-  return true;
+  if (needs.minSources && facts.sources < needs.minSources && !facts.modules.attribution) return "sources";
+  if (needs.minNumbers && facts.numbers < needs.minNumbers) return "numbers";
+  if (needs.customField && !facts.selectField) return "custom_field";
+  return null;
+}
+
+export function meetsRequirements(widgetId: WidgetId, facts: AccountFacts): boolean {
+  return missingRequirement(widgetId, facts) === null;
 }
 
 export interface LayoutPageItem {

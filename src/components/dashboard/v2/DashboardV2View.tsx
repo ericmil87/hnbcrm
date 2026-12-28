@@ -13,7 +13,6 @@ import { PageHeader } from "@/components/ui/PageHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { TabPanel, Tabs } from "@/components/ui/Tabs";
-import { formatLocale } from "@/i18n/formatLocale";
 import {
   dayPart,
   layerOf,
@@ -22,7 +21,7 @@ import {
   type DashboardLayer,
   type DashboardPeriod,
 } from "@/lib/dashboardV2";
-import { formatDayMonth, formatRelative } from "@/lib/format";
+import { formatDayMonth, formatRelative, formatWeekdayDate } from "@/lib/format";
 import { memberSheetPath } from "@/lib/teamLinks";
 import { cn } from "@/lib/utils";
 import { localDayHour } from "../../../../convex/lib/metricsRead";
@@ -77,17 +76,23 @@ export function DashboardV2View(props: DashboardV2ViewProps) {
       : part === "afternoon"
         ? t`Boa tarde, ${firstName}`
         : t`Boa noite, ${firstName}`;
-  const date = capitalizeLabel(
-    new Intl.DateTimeFormat(formatLocale(), { weekday: tabs ? "short" : "long", day: "numeric", month: "long", timeZone }).format(clock),
-  );
+  const date = capitalizeLabel(formatWeekdayDate(clock, { timeZone, short: tabs }));
   const updated = updatedAt === null ? null : formatRelative(updatedAt, clock);
+  // Uma frase inteira por caso: colar pedaços com vírgula não se traduz.
+  const subtitle = greeting
+    ? updated
+      ? t`${date}, atualizado ${updated}`
+      : date
+    : updated
+      ? t`Atualizado ${updated}`
+      : undefined;
   const asTabs = tabs && layers.length > 1;
   const inView = asTabs ? items.filter((item) => layerOf(item.widgetId) === layer) : items;
 
   return (
     <div className="max-w-7xl space-y-4 md:space-y-5">
       <div className="flex items-start justify-between gap-2">
-        <PageHeader title={greeting ?? date} subtitle={[greeting && date, updated && t`atualizado ${updated}`].filter(Boolean).join(", ")} />
+        <PageHeader title={greeting ?? date} subtitle={subtitle} />
         <div className="flex shrink-0 items-center gap-1">
           <QuickLinks organizationId={organizationId} />
           <Button variant="ghost" iconOnly className="min-h-11 min-w-11 shrink-0" aria-label={t`Atualizar o Painel`} onClick={onRefresh} disabled={isRefreshing}>
@@ -97,13 +102,13 @@ export function DashboardV2View(props: DashboardV2ViewProps) {
         </div>
       </div>
       {top}
-      {items.length === 0 && !pending && onCustomize && (
+      {items.length === 0 && !pending && (
         <EmptyState
           headingLevel="h2"
           icon={LayoutDashboard}
           title={t`O seu Painel está sem cartões`}
-          description={t`Escolha o que você quer ver aqui.`}
-          action={{ label: t`Escolher cartões`, onClick: onCustomize }}
+          description={onCustomize ? t`Escolha o que você quer ver aqui.` : t`Não há cartões para mostrar agora.`}
+          action={onCustomize && { label: t`Escolher cartões`, onClick: onCustomize }}
         />
       )}
       {asTabs ? (
@@ -134,7 +139,7 @@ export function layerLabel(layer: DashboardLayer): string {
 
 function periodLabel(period: DashboardPeriod): string {
   if (period === "today") return t`Hoje`;
-  if (period === "month") return t`Mês`;
+  if (period === "month") return t`Este mês`;
   return period === "7" ? t`7 dias` : t`30 dias`;
 }
 

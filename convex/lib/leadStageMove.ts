@@ -27,10 +27,11 @@ import { MutationCtx } from "../_generated/server";
 import { Doc, Id } from "../_generated/dataModel";
 import { buildAuditDescription } from "./auditDescription";
 import { sanitizeFollowUpNote } from "./followUpNote";
-import { isLostReasonKey } from "./lostReasons";
+import { isLostReasonKey, LOST_REASON_KEYS, type LostReasonKey } from "./lostReasons";
 import { scheduleWebhookEvent } from "./webhookDispatch";
 import { bumpStageMove, type MemberClosure } from "./metricsHooks";
 import { leadClosurePatch } from "./leadAssign";
+import type { ReadBudget } from "./readBudget";
 
 export type StageMoveActorType = "human" | "ai" | "api" | "automation";
 
@@ -193,6 +194,8 @@ export type MoveLeadToStageArgs = {
   now?: number;
   /** Lote: acumula o crédito do fechamento; quem chama agenda uma vez com `scheduleMemberClosures`. */
   memberClosures?: MemberClosure[];
+  /** Lote: verba única de leitura para achar a resposta da pessoa (`lib/leadAssign.replyScanBudget`). */
+  replyScan?: ReadBudget;
 };
 
 export type MoveLeadToStageResult = {
@@ -265,7 +268,7 @@ export async function moveLeadToStageCore(
 
   // "api" não prova que foi a pessoa: a chave dela pode ser de uma integração.
   const closedBy = actor.type === "human" ? actor.memberId : undefined;
-  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, closedBy, now });
+  const ledger = await leadClosurePatch(ctx, { lead, closedType: plan.closedType, closureEvent: plan.closureEvent, closedBy, now, replyScan: args.replyScan });
   await ctx.db.patch(lead._id, {
     stageId: newStage._id,
     ...(boardChanged ? { boardId: targetBoardId } : {}),
@@ -409,9 +412,19 @@ export function backfillPatchForLead(
   };
 }
 
+/**
+ * `lossReasonKey` que veio de um modelo (atendente e Copiloto): vazio = não informou; fora do catálogo = erro que diz as
+ * chaves, para ele corrigir e chamar de novo. Fora de etapa de perda a chave é ignorada, como na REST.
+ */
+export function readLossReasonKey(raw: unknown): { key?: LostReasonKey; error?: string } {
+  if (raw === undefined || raw === null || raw === "") return {};
+  if (isLostReasonKey(raw)) return { key: raw };
+  return { error: `lossReasonKey desconhecida. Use uma destas: ${LOST_REASON_KEYS.join(", ")}. Ou omita e informe só "reason".` };
+}
+
 /** Erro instrutivo AO MODELO quando ele tenta perder um lead sem motivo. */
 export function missingLossReasonError(stageName: string): string {
-  return `Para mover para "${stageName}" (etapa de perda) informe "reason": um motivo curto da perda (ex.: "achou caro", "comprou com outro", "sem resposta"). Chame moveThisLead de novo com stageName e reason.`;
+  return `Para mover para "${stageName}" (etapa de perda) informe "reason": um motivo curto da perda (ex.: "achou caro", "comprou com outro", "sem resposta"), "lossReasonKey" ou os dois. Chame moveThisLead de novo com stageName e o motivo.`;
 }
 
 /**
@@ -432,5 +445,7 @@ export function moveThisLeadProposalError(
   const stageName = typeof parsed.stageName === "string" ? parsed.stageName.toLowerCase().trim() : "";
   const target = stages.find((s) => s.name.toLowerCase() === stageName);
   if (!target?.isClosedLost) return null;
-  return sanitizeCloseReason(parsed.reason) ? null : missingLossReasonError(target.name);
+  const loss = readLossReasonKey(parsed.lossReasonKey);
+  if (loss.error) return loss.error;
+  return loss.key || sanitizeCloseReason(parsed.reason) ? null : missingLossReasonError(target.name);
 }

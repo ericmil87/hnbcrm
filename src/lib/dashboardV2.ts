@@ -92,7 +92,7 @@ export const PERIOD_PARAM: ParamCodec<DashboardPeriod> = {
   },
 };
 
-/** Sem o módulo Relatórios a ficha só lê 7 ou 30 dias (`isFreeWindow` no servidor), inclusive para a gestão: "Hoje" e "Mês" abririam outra janela. */
+/** Sem o módulo Relatórios a ficha só lê 7 ou 30 dias (`isFreeWindow` no servidor), inclusive para a gestão: "Hoje" e "Este mês" abririam outra janela. */
 export const periodChoices = (reportsOn: boolean): readonly DashboardPeriod[] => (reportsOn ? DASHBOARD_PERIODS : ["7", "30"]);
 
 /** Hoje, os últimos 7 ou 30 dias, ou o mês corrente, hoje incluído, no fuso da conta. */
