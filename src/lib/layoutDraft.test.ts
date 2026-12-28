@@ -38,6 +38,8 @@ describe("ordem", () => {
     const down = moveStep(page, shown, "sales", 1);
     expect(keys(down).filter((k) => k !== "from_the_future")).toEqual(["new_leads", "sales_value", "sales", "response_time"]);
     expect(down).toHaveLength(page.length);
+    // Descer e subir de volta devolve a ordem salva, com o que a tela não desenha no mesmo lugar.
+    expect(moveStep(down, down.filter((i) => i.key !== "from_the_future"), "sales", -1)).toEqual(page);
     expect(moveStep(page, shown, "new_leads", -1)).toEqual(page);
     expect(moveStep(page, shown, "response_time", 1)).toEqual(page);
   });

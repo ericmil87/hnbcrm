@@ -46,10 +46,18 @@ export function moveTo(items: Items, key: string, overKey: string): LayoutItem[]
   return next;
 }
 
-/** Sobe ou desce uma posição entre os cartões à vista (`shown`), pulando os que a tela não desenha. */
+/**
+ * Sobe ou desce uma posição entre os cartões à vista (`shown`). Troca com o vizinho, e os que a tela não desenha
+ * ficam onde estão: subir depois de descer devolve a ordem de antes, sem pedir para descartar mudança nenhuma.
+ */
 export function moveStep(items: Items, shown: Items, key: string, step: 1 | -1): LayoutItem[] {
-  const neighbor = shown[shown.findIndex((i) => i.key === key) + step];
-  return neighbor && shown.some((i) => i.key === key) ? moveTo(items, key, neighbor.key) : [...items];
+  const at = shown.findIndex((i) => i.key === key);
+  const neighbor = at < 0 ? undefined : shown[at + step];
+  const next = [...items];
+  const from = items.findIndex((i) => i.key === key);
+  const to = items.findIndex((i) => i.key === neighbor?.key);
+  if (from >= 0 && to >= 0) [next[from], next[to]] = [items[to], items[from]];
+  return next;
 }
 
 export function setHidden(items: Items, key: string, hidden: boolean): LayoutItem[] {
