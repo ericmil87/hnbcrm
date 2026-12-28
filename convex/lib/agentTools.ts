@@ -1410,6 +1410,29 @@ export const COPILOT_WRITE_TOOLS: AgentToolSpec[] = [
     effect: "write",
     resultFields: ["status", "message", "error", "channels", "pendingActionId", "preview", "warnings", "instruction", "url"],
   },
+  {
+    name: "withdrawProposal",
+    description:
+      "RETIRA proposta sua que ainda aguarda confirmação nesta conversa (o cartão deixa de valer). Só cancela, nunca executa. Use quando o usuário desistir ou quando uma proposta nova corrigir a anterior: a nova não substitui a antiga.",
+    parameters: schema(
+      {
+        tool: { type: "string", description: "Nome da ferramenta que gerou a proposta, ex.: updateAttendantKnowledge" },
+        which: {
+          type: "string",
+          enum: ["latest", "previous", "all"],
+          description: "latest = só a mais recente; previous = todas menos a mais recente (você já propôs a correção); all = todas",
+        },
+        contains: { type: "string", description: "Opcional: frase curta que aparece no cartão, para escolher entre várias (filtra antes de aplicar which)" },
+      },
+      ["tool", "which"]
+    ),
+    // "none" = qualquer membro ativo, como o botão Cancelar: quem perdeu a permissão da ação ainda pode desistir dela.
+    // O alcance vem da posse (org, membro e conversa), conferida em `withdrawOwnProposals`.
+    permission: { category: "leads", level: "none" },
+    audience: "copilot",
+    effect: "write",
+    resultFields: ["status", "message", "error", "retiradas", "abertas"],
+  },
   ...SCHED_COPILOT_WRITE_TOOLS,
 ];
 

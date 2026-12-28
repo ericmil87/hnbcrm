@@ -580,6 +580,7 @@ describe("confirmação pelo Telegram (pa:)", () => {
     await tapNow(500, `pa:${first}`);
     tgCalls = [];
     await tapNow(501, `pa:${second}`);
+    await settle();
     expect(sends()[0].body.text).toMatch(/^✅ Esse trecho já está no texto; nada foi alterado · /);
     expect((await t.run((ctx) => ctx.db.get(second)))!.status).toBe("executed");
     const rows = await t.run((ctx) => ctx.db.query("agentProfileTexts").collect());

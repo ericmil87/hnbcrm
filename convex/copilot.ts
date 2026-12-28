@@ -37,9 +37,9 @@ import { buildAuditDescription } from "./lib/auditDescription";
 import { buildSearchText } from "./lib/searchText";
 import { insertContact } from "./lib/contactEvents";
 import { batchGet } from "./lib/batchGet";
-import { confirmPendingActionCore, cancelPendingActionCore } from "./lib/copilotPendingActions";
+import { confirmPendingActionCore, cancelPendingActionCore, withdrawOwnProposals } from "./lib/copilotPendingActions";
 import { createPendingAction } from "./lib/pendingActionCreate";
-import { clockLabel, proposalIdOf, type ProposalState } from "./lib/copilotProposalState";
+import { clockLabel, proposalIdOf, proposalLabel, type ProposalState } from "./lib/copilotProposalState";
 import { HISTORY_MESSAGE_CAP } from "./lib/copilotTurn";
 import { oneLine } from "./lib/pendingPreview";
 import { orgDateCheckLocale, reviewDatedText, type DateReviewingTool } from "./lib/copilotDateReview";
@@ -2235,6 +2235,29 @@ async function runWriteTool(
         createdAt: now,
       });
       return { status: "confirmacao_necessaria", pendingActionId, preview };
+    }
+
+    case "withdrawProposal": {
+      if (scope.via === "telegram_auto") return { error: "Retirar proposta só na conversa com a pessoa" };
+      const { result, withdrawn } = await withdrawOwnProposals(ctx, {
+        organizationId,
+        member,
+        threadId: scope.threadId,
+        now,
+        args: toolArgs,
+      });
+      for (const p of withdrawn) {
+        await audit({
+          entityType: "pendingAction",
+          entityId: p._id,
+          action: "update",
+          changes: { before: { status: "pending" }, after: { status: "canceled" } },
+          metadata: { tool: p.tool },
+          description: `Retirou uma proposta: ${proposalLabel(p.tool)}`,
+          severity: "low",
+        });
+      }
+      return result;
     }
 
     default:

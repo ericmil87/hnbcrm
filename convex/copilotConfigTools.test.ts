@@ -445,7 +445,7 @@ describe("copilotConfigTools: correções da revisão", () => {
     const big = "a".repeat(15_000);
     const first = await propose(t, s, "updateAttendantKnowledge", { text: big, mode: "replace" });
     await t.mutation(internal.copilot.internalConfirmPendingAction, { pendingActionId: first.pendingActionId, memberId: s.adminId });
-    const r = await propose(t, s, "updateAttendantKnowledge", { text: big, mode: "append" });
+    const r = await propose(t, s, "updateAttendantKnowledge", { text: "b".repeat(15_000), mode: "append" });
     expect(r.error).toContain("20000");
     expect(await pendings(t)).toHaveLength(1);
   });
