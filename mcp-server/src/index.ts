@@ -35,7 +35,7 @@ const { version: PACKAGE_VERSION } = createRequire(import.meta.url)("../package.
 export const SERVER_INSTRUCTIONS = [
   "Start every session with crm_whoami (or read hnbcrm://me): it tells you which organization, which member and which key you are, whether the key acts as an agent or as a person, your effective permissions per category, the agenda AI booking policy and the rate limits. Plan with it instead of discovering limits through 403 errors.",
   "Never give acknowledgements that belong to a person: optOutAck, notOnWhatsappAck, changing a contact's relation, forcing agenda rules (force), closing or reopening resources, resolving conflicts or changing appointment status. With an agent key the API refuses them anyway.",
-  "When the API refuses an action because you are an agent (403 or a 409 with code agent_policy), do not retry or work around it: leave everything ready (summary, ids, the exact request) and ask a human on the team to do it, for example with crm_request_handoff.",
+  "When the API refuses an action because you are an agent (403 or a 409 with code agent_policy), do not retry or work around it: leave everything ready (summary, ids, the exact request) and ask a human on the team to do it, for example with crm_request_handoff. Tell the customer BEFORE requesting the handoff: while it waits for a person, your messages to the customer are refused (internal notes still work).",
 ].join("\n\n");
 
 function createServer(apiUrl: string, apiKey: string) {

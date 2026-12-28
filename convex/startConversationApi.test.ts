@@ -328,6 +328,174 @@ describe("POST /api/v1/conversations/start com content por agente (guardas do en
     expect((await call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" })).status).toBe(201);
   });
 
+  /** Ana, pessoa da equipe, assume a conversa (o mesmo estado do "Assumir" do app). */
+  async function anaAssumes(t: TestConvex<typeof schema>, organizationId: string, ids: Record<string, any>) {
+    return await t.run(async (ctx) => {
+      const id = await ctx.db.insert("teamMembers", {
+        organizationId, userId: await ctx.db.insert("users", {}), name: "Ana", role: "admin", type: "human",
+        status: "active", createdAt: NOW, updatedAt: NOW,
+      } as any);
+      await ctx.db.patch(ids.conversationId, { aiPausedUntil: Number.MAX_SAFE_INTEGER } as any);
+      await ctx.db.patch(ids.leadId, { assignedTo: id } as any);
+      return id;
+    });
+  }
+  const START = "/api/v1/conversations/start";
+  const PHONE = "85 99999-4444";
+
+  test("mesmo lead em outro canal: pessoa assumiu a conversa do Instagram → /start com content no WhatsApp é 409 e nada é criado", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+    const conversations = () => t.run(async (ctx) => (await ctx.db.query("conversations").collect()).length);
+
+    const refused = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" });
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(refused.json.nextStep).toBeTruthy();
+    expect(await conversations()).toBe(1);
+    expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
+
+    // Também quando a conversa do WhatsApp já existe e está livre (só a do Instagram é da pessoa).
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE })).status).toBe(201);
+    expect(await conversations()).toBe(2);
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(409);
+
+    // Conversa da pessoa arquivada não segura mais.
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { archivedAt: NOW }));
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(201);
+  });
+
+  test("sem content: agente não troca o número nem desarquiva conversa que está com uma pessoa (409); pessoa troca", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    await t.run(async (ctx) => {
+      await ctx.db.insert("apiKeys", {
+        organizationId: s.organizationId, teamMemberId: await ctx.db.insert("teamMembers", {
+          organizationId: s.organizationId, name: "Gestora", role: "admin", type: "human", status: "active", createdAt: NOW, updatedAt: NOW,
+        } as any), name: "p", keyHash: await sha256Hex("hnb_test_start_person_4"), isActive: true, createdAt: NOW,
+      });
+    });
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const conversation = () => t.run(async (ctx) => (await ctx.db.get(first.json.conversationId)) as any);
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+
+    const switched = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(switched.status).toBe(409);
+    expect(switched.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(switched.json.nextStep).toBeTruthy();
+    expect((await conversation()).channelConfigId).toBe(s.bridgeId);
+
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { archivedAt: NOW }));
+    const unarchived = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    expect(unarchived.status).toBe(409);
+    expect((await conversation()).archivedAt).toBe(NOW);
+
+    const person = await call(t, "hnb_test_start_person_4", "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(person.status).toBe(201);
+    expect(await conversation()).toMatchObject({ channelConfigId: s.metaId });
+    expect((await conversation()).archivedAt).toBeUndefined();
+  });
+
+  test("opt-out: nextStep (\"nunca contorne\") só para o agente; a chave de pessoa pode dar o aceite e não recebe", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await t.run(async (ctx) => ctx.db.insert("optOuts", { organizationId: s.organizationId, phone: "5585999994444", source: "manual", createdAt: NOW }));
+    const start = () => call(t, AGENT_KEY, "POST", "/api/v1/conversations/start", { channelConfigId: s.bridgeId, phone: "85 99999-4444" });
+    const person = await start();
+    expect(person.status).toBe(409);
+    expect(person.json).toMatchObject({ optOut: true });
+    expect(person.json).not.toHaveProperty("nextStep");
+    await asAi(t, s);
+    const agent = await start();
+    expect(agent.status).toBe(409);
+    expect(agent.json.nextStep).toMatch(/never override it on your own/);
+  });
+
+  test("repasse esperando uma pessoa no lead: /start com content é 409 handoffPending, com a conversa já aberta ou numa nova", async () => {
+    for (const other of [false, true]) {
+      const t = convexTest(schema, modules);
+      const s = await seed(t);
+      await asAi(t, s);
+      const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+      if (other) await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+      expect((await call(t, AGENT_KEY, "POST", "/api/v1/leads/handoff", { leadId: first.json.leadId, reason: "Davi Moreira quer falar com alguém" })).status).toBe(201);
+      const res = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" });
+      expect(res.status).toBe(409);
+      expect(res.json).toMatchObject({ code: "human_owns_conversation", handoffPending: true, ownerMemberId: null });
+      expect(res.json.nextStep).toMatch(/waiting for a person/);
+      const counts = await t.run(async (ctx) => [(await ctx.db.query("conversations").collect()).length, (await ctx.db.query("messages").collect()).length]);
+      expect(counts).toEqual([1, 0]);
+    }
+  });
+
+  test("contorno: /start SEM content abre conversa nova no mesmo lead de uma pessoa, mas o send nela é 409", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+    const opened = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    expect(opened.status).toBe(201);
+    expect(opened.json).toMatchObject({ createdConversation: true, leadId: first.json.leadId });
+    const sent = await call(t, AGENT_KEY, "POST", "/api/v1/conversations/send", { conversationId: opened.json.conversationId, content: "Oi" });
+    expect(sent.status).toBe(409);
+    expect(sent.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(await t.run(async (ctx) => (await ctx.db.query("messages").collect()).length)).toBe(0);
+  });
+
+  test("repasse só pendente: /start sem content não troca o número nem desarquiva (409 handoffPending); no mesmo número reabre", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const conversation = () => t.run(async (ctx) => (await ctx.db.get(first.json.conversationId)) as any);
+    expect((await call(t, AGENT_KEY, "POST", "/api/v1/leads/handoff", { leadId: first.json.leadId, reason: "Davi Moreira quer falar com alguém" })).status).toBe(201);
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE })).status).toBe(201);
+
+    const switched = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.metaId, contactId: first.json.contactId });
+    expect(switched.status).toBe(409);
+    expect(switched.json).toMatchObject({ code: "human_owns_conversation", handoffPending: true });
+    expect(switched.json.nextStep).toMatch(/waiting for a person/);
+    expect((await conversation()).channelConfigId).toBe(s.bridgeId);
+
+    await t.run(async (ctx) => ctx.db.patch(first.json.conversationId, { archivedAt: NOW }));
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE })).status).toBe(409);
+    expect((await conversation()).archivedAt).toBe(NOW);
+  });
+
+  test("arquivar não é contorno: pessoa assumiu → archive do agente 409, desarquivar 409 e /start com content segue 409", async () => {
+    const t = convexTest(schema, modules);
+    const s = await seed(t);
+    await asAi(t, s);
+    const first = await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE });
+    const { conversationId } = first.json;
+    const archive = (archived: boolean) => call(t, AGENT_KEY, "POST", "/api/v1/conversations/archive", { conversationId, archived });
+    const archivedAt = () => t.run(async (ctx) => ((await ctx.db.get(conversationId)) as any).archivedAt);
+    // Sem pessoa atendendo, o agente arquiva e desarquiva como antes.
+    expect((await archive(true)).status).toBe(200);
+    expect((await archive(false)).status).toBe(200);
+
+    const humanId = await anaAssumes(t, s.organizationId, first.json);
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { channel: "instagram", channelConfigId: undefined } as any));
+    const refused = await archive(true);
+    expect(refused.status).toBe(409);
+    expect(refused.json).toMatchObject({ code: "human_owns_conversation", ownerMemberId: humanId });
+    expect(refused.json.nextStep).toBeTruthy();
+    expect(await archivedAt()).toBeNull(); // o `t.run` devolve undefined como null
+    expect((await call(t, AGENT_KEY, "POST", START, { channelConfigId: s.bridgeId, phone: PHONE, content: "Oi" })).status).toBe(409);
+
+    // A pessoa arquivou: o agente também não traz de volta.
+    await t.run(async (ctx) => ctx.db.patch(conversationId, { archivedAt: NOW }));
+    expect((await archive(false)).status).toBe(409);
+    expect(await archivedAt()).toBe(NOW);
+  });
+
   test("teto do agente: conversa nova com content conta e o estouro é 429 send_cap sem gravar nada", async () => {
     const t = convexTest(schema, modules);
     const s = await seed(t);
