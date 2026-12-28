@@ -16,9 +16,12 @@
  * acende `approx`; a resposta não foi medida, então fica fora dos tempos até responder, da espera e dos "sem resposta".
  * Com `asOf` (período anterior "no mesmo ponto"), o que aconteceu depois desse instante não existe: nem atribuição, nem
  * resposta, nem saída, nem fechamento. Só o rollup escapa: tem dia inteiro (`wholeDays` no retorno).
- * Lead classificado como hóspede, fornecedor ou agência (`contactKind`) CONTA aqui, ao contrário de Relatórios e dos
- * abertos: o recebido que segue aberto não é lido, e o rollup já contou o fechamento sem saber da marca. Tirar só de uma
- * parte quebraria linha = ficha = lista.
+ * Quem não é contato comercial (`isBusinessLead`) CONTA aqui, ao contrário de Relatórios e dos abertos:
+ *  - lead classificado como hóspede, fornecedor ou agência (`contactKind`): em tudo;
+ *  - lead de contato "não é cliente" (`contacts.relation`): sempre em "recebidos" e, se já estava fechado quando o contato
+ *    foi marcado, também na coorte e nos fechados. Se estava aberto, a marca o arquivou e ele saiu da coorte e da espera.
+ * O recebido que segue aberto não é lido, e o rollup já contou o fechamento sem saber da marca: tirar só de uma parte
+ * quebraria linha = ficha = lista.
  * Tempos corridos, sem horário comercial.
  */
 import { ConvexError } from "convex/values";
@@ -37,16 +40,20 @@ export const MAX_PERIOD_DAYS = 92;
 /** Janelas da ficha livres em qualquer plano, terminando hoje. */
 export const FREE_WINDOW_DAYS: readonly number[] = [7, 30];
 
+export const PERIOD_INVALID = "Período inválido (use AAAA-MM-DD).";
+export const PERIOD_REVERSED = "Início do período depois do fim.";
+export const PERIOD_TOO_LONG = `Período máximo de ${MAX_PERIOD_DAYS} dias.`;
+
 /** Dias locais da conta (inclusive) e os instantes `[start, end)` deles. */
 export type PeriodRange = { fromDay: string; toDay: string; days: number; start: number; end: number };
 
 export function resolvePeriod(fromDay: string, toDay: string, timeZone: string): PeriodRange {
   if (!isValidLocalDate(fromDay) || !isValidLocalDate(toDay) || fromDay < "2000" || toDay >= "2200") {
-    throw new ConvexError("Período inválido (use AAAA-MM-DD).");
+    throw new ConvexError(PERIOD_INVALID);
   }
-  if (fromDay > toDay) throw new ConvexError("Início do período depois do fim.");
+  if (fromDay > toDay) throw new ConvexError(PERIOD_REVERSED);
   const days = diffLocalDays(fromDay, toDay) + 1;
-  if (days > MAX_PERIOD_DAYS) throw new ConvexError(`Período máximo de ${MAX_PERIOD_DAYS} dias.`);
+  if (days > MAX_PERIOD_DAYS) throw new ConvexError(PERIOD_TOO_LONG);
   return { fromDay, toDay, days, start: atLocalMinutes(fromDay, 0, timeZone), end: atLocalMinutes(toDay, 1440, timeZone) };
 }
 

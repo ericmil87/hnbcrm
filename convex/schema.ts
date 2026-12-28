@@ -6198,6 +6198,7 @@ const applicationTables = {
     .index("by_organization", ["organizationId"]) // paginação do backup (`exports.internalCollectPage`)
     .index("by_organization_and_assigned_at", ["organizationId", "assignedAt"])
     .index("by_organization_and_member_and_assigned_at", ["organizationId", "memberId", "assignedAt"])
+    .index("by_organization_and_via_and_assigned_at", ["organizationId", "via", "assignedAt"]) // primeira linha ao vivo (`loadMeasuredSince`)
     .index("by_lead", ["leadId"]),
 };
 

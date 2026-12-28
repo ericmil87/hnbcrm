@@ -761,6 +761,7 @@ describe("consultas", () => {
   test("getSeries diz desde quando a conta mede tudo o que foi pedido", async () => {
     const s = await seed();
     enable();
+    vi.stubEnv("REPORTS_V2", "on");
     const args = { organizationId: s.organizationId, fromDay: "2026-12-01", toDay: "2026-12-08" };
     const series = (metrics: string[]) => s.asAdmin.query(api.metrics.getSeries, { ...args, metrics });
     const put = (metric: string, day: string) =>
@@ -781,6 +782,14 @@ describe("consultas", () => {
     const off = await series(["messages_in"]);
     expect([off!.rows.length, off!.measuredSince]).toEqual([1, null]);
     expect(returnsMismatch(seriesReturns, off)).toBeNull();
+    // Relatórios desligados para a conta: o retorno de sempre, sem o campo.
+    enable();
+    for (const flag of ["", `except:${s.organizationId}`]) {
+      vi.stubEnv("REPORTS_V2", flag);
+      const old = await series(["messages_in"]);
+      expect([Object.keys(old!).sort(), old!.rows.length]).toEqual([["rows", "truncated"], 1]);
+      expect(returnsMismatch(seriesReturns, old)).toBeNull();
+    }
   });
 
   test("permissão reports:view; membro restrito pela carteira recebe null; outra conta não entra", async () => {
@@ -842,6 +851,6 @@ describe("consultas", () => {
     const thirteen = ["leads_created", "stage_moves", "leads_won", "leads_lost", "won_value", "stage_days", "messages_in", "messages_out", "media_in", "group_messages_in", "group_messages_out", "reply_time", "conv_active"];
     await expect(series(thirteen, "2026-12-01", "2026-12-08")).rejects.toThrow(/No máximo 12/);
     // 400 dias exatos passam.
-    expect(await series(["messages_in"], "2025-11-05", "2026-12-09")).toEqual({ rows: [], truncated: false, measuredSince: null });
+    expect(await series(["messages_in"], "2025-11-05", "2026-12-09")).toEqual({ rows: [], truncated: false });
   });
 });

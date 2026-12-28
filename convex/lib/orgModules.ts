@@ -74,6 +74,9 @@ export async function getModules(
   return modulesOf(await ctx.db.get(organizationId));
 }
 
+/** Começo das recusas de módulo desligado: quem dá status a erro (REST) reconhece por aqui. */
+export const MODULE_DISABLED_PREFIX = "Módulo não habilitado";
+
 /** Lança "Módulo não habilitado" (legível no cliente) se o módulo está off. */
 export async function assertModule(
   ctx: { db: QueryCtx["db"] },
@@ -82,7 +85,7 @@ export async function assertModule(
 ): Promise<OrgModules> {
   const modules = await getModules(ctx, organizationId);
   if (!modules[key]) {
-    throw new ConvexError(`Módulo não habilitado: ${MODULE_LABELS[key]}`);
+    throw new ConvexError(`${MODULE_DISABLED_PREFIX}: ${MODULE_LABELS[key]}`);
   }
   return modules;
 }
@@ -120,7 +123,7 @@ export async function assertAnyModule(
 ): Promise<OrgModules> {
   const modules = await getModules(ctx, organizationId);
   if (!modules.units && !modules.departments && !modules.attribution && !modules.central) {
-    throw new ConvexError("Módulo não habilitado: Central");
+    throw new ConvexError(`${MODULE_DISABLED_PREFIX}: Central`);
   }
   return modules;
 }

@@ -36,7 +36,7 @@ export type Read = Pick<CardQueryResult<unknown>, "data" | "status" | "retry" | 
 export type Source = "leads" | "central" | "counters";
 
 /** Por que o número não aparece, embora a leitura não tenha falhado. */
-export type Block = "filter" | "currency" | "other_currency" | "not_measured" | "not_yet";
+export type Block = "filter" | "currency" | "currency_cut" | "other_currency" | "not_measured" | "not_yet";
 
 /** Uma leitura pedida só às vezes: fora da vez, não segura o cartão em "carregando". */
 export function wanted<T>(when: boolean, read: CardQueryResult<T>): Read[] {
@@ -206,6 +206,9 @@ export function useCentralPair(card: CardContext, { compare: wantsPrevious = tru
 /**
  * A Central soma o valor sem separar moeda. Estas leituras dizem em que moeda a conta vendeu em cada período:
  * com mais de uma, o número da Central não pode ser mostrado; com moedas diferentes, não pode ser comparado.
+ * Leitura cortada também não garante moeda única: a outra pode estar no que não foi lido.
+ * A venda importada fica fora daqui e dentro da soma da Central, e nada no retorno diz a moeda dela: o "i" avisa
+ * (`centralDefinition`).
  */
 export function useCentralMoney(
   card: CardContext,
@@ -223,7 +226,8 @@ export function useCentralMoney(
   return {
     reads: [...wanted(read, sales), ...wanted(withPrevious, earlier)],
     currency,
-    mixed: values.length > 1,
+    /** Por que o valor somado não pode aparecer. */
+    unsafe: values.length > 1 ? ("currency" as const) : sales.data?.truncated ? ("currency_cut" as const) : undefined,
     comparable:
       sameCurrency(values, earlier.data?.total.values ?? [], currency) && !sales.data?.truncated && !earlier.data?.truncated,
   };
@@ -320,7 +324,7 @@ export function useLeadMeasure(
     source: "central",
     truncated: cut.truncated,
     previousCut: cut.previousCut,
-    ...(money.mixed ? { block: "currency" as const } : {}),
+    ...(money.unsafe ? { block: money.unsafe } : {}),
     reads: [central, ...wanted(compare, centralBefore), ...money.reads],
   };
 }

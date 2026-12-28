@@ -1,11 +1,7 @@
 import { useMemo } from "react";
-import { useQueries } from "convex/react";
-import type { FunctionReturnType } from "convex/server";
-import { api } from "../../../../convex/_generated/api";
+import { useLayoutQuery, type LayoutResult } from "@/components/customize/useLayoutQuery";
 import type { Id } from "../../../../convex/_generated/dataModel";
 import { LAYOUT_TEMPLATES, type CardConfig, type CardSize } from "../../../../convex/lib/widgetCatalog";
-
-type LayoutResult = FunctionReturnType<typeof api.dashboardLayouts.get>;
 
 export interface DashboardItem {
   key: string;
@@ -15,23 +11,24 @@ export interface DashboardItem {
   config?: CardConfig;
 }
 
+export interface DashboardLayout {
+  items: DashboardItem[];
+  /** O que `dashboardLayouts.get` devolveu; `null` = falhou, e sem ele não há o que personalizar. */
+  saved: LayoutResult | null;
+}
+
 /**
- * Cartões do Painel, na ordem de `dashboardLayouts.get` (só leitura: Personalizar é do C4). A leitura
- * não lança: se falhar, vale o modelo de partida do papel. `undefined` = carregando.
+ * Cartões do Painel, na ordem de `dashboardLayouts.get`. A leitura não lança: se falhar, vale o modelo de
+ * partida do papel. `undefined` = carregando.
  */
-export function useDashboardLayout(organizationId: Id<"organizations">, canSeeTeam: boolean): DashboardItem[] | undefined {
-  const queries = useMemo(
-    (): Parameters<typeof useQueries>[0] => ({
-      layout: { query: api.dashboardLayouts.get, args: { organizationId, surface: "painel" } },
-    }),
-    [organizationId],
-  );
-  const result: LayoutResult | Error | undefined = useQueries(queries).layout;
+export function useDashboardLayout(organizationId: Id<"organizations">, canSeeTeam: boolean): DashboardLayout | undefined {
+  const result = useLayoutQuery(organizationId, "painel");
   return useMemo(() => {
     if (result === undefined) return undefined;
     if (result instanceof Error || !result.pages[0]) {
-      return LAYOUT_TEMPLATES.servicos[canSeeTeam ? "gestor" : "atendente"].painel.map((item) => ({ ...item, key: item.widgetId }));
+      const items = LAYOUT_TEMPLATES.servicos[canSeeTeam ? "gestor" : "atendente"].painel.map((item) => ({ ...item, key: item.widgetId }));
+      return { items, saved: null };
     }
-    return result.pages[0].items.map(({ config, ...item }) => ({ ...item, config: config as CardConfig | undefined }));
+    return { items: result.pages[0].items.map(({ config, ...item }) => ({ ...item, config: config as CardConfig | undefined })), saved: result };
   }, [result, canSeeTeam]);
 }

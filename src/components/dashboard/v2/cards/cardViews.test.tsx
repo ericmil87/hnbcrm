@@ -176,6 +176,24 @@ describe("quem espera há mais de 48 h", () => {
     for (const link of screen.getAllByRole("link", { name: /há mais de 2 dias/ })) expect(link).toHaveAttribute("href", expect.stringContaining("balde=waiting_old"));
   });
 
+  it("recentes e antigas ao mesmo tempo: a maior espera não ignora as antigas", () => {
+    const both = { olderThanWindow: 2 };
+    const seen = show(own(both), boss(both));
+    expect(text()).not.toMatch(/espera mais longa/i);
+    expect(screen.getAllByRole("link", { name: "Mais 2 esperam há mais de 2 dias" })).toHaveLength(2);
+    for (const link of screen.getAllByRole("link", { name: /^Mais 2/ })) expect(link).toHaveAttribute("href", expect.stringContaining("balde=waiting_old"));
+    seen.unmount();
+    // Com as antigas cortadas não se sabe se há mais longa.
+    const truncated = { ...nothingCut, waitingOld: true };
+    const cut = show(own({}, truncated), boss({}, truncated));
+    expect(text()).not.toMatch(/espera mais longa/i);
+    cut.unmount();
+    const data = teamSnapshot(SOLO, NOW);
+    data.totals.waiting.olderThanWindow = 1;
+    renderWithRouter(<NeedsYouView status="ready" data={data} requests={0} labels={labels} />);
+    expect(text()).toContain("nas últimas 48 h, a espera mais longa é de 52 min");
+  });
+
   it("sem ninguém mesmo, diz; com a leitura cortada, não afirma", () => {
     const none = show(own(old(0)), boss(old(0)));
     expect(screen.getAllByText(/Ninguém (está )?esperando/)).toHaveLength(3);

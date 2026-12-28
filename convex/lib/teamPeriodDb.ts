@@ -6,7 +6,7 @@
  *  - atribuições 2 × 3.001 (1,9 MiB) + rollup 2 × 3.001 (2,3; 92 dias × 30 chaves) + membros e números 402 (0,6);
  *  - leads: `LEADS_BUDGET` = 1.500 ao todo (2,9 MiB).
  * Total: ~13.900 docs, ~7,8 MiB, até ~1.500 faixas com todos os tetos batidos. Todo corte aparece em `truncated`;
- * nas listas (sem o anterior nem o rollup) somam-se 200 leads e 200 contatos da página, os 2 docs (2 faixas) de `loadMeasuredSince` e, só para o leitor restrito pela
+ * nas listas (sem o anterior nem o rollup) somam-se 200 leads e 200 contatos da página, os até 15 docs (15 faixas) de `loadMeasuredSince` e, só para o leitor restrito pela
  * carteira, até 10 conversas por lead da página que já não é dele. O tamanho real do lead sai de
  * `opsTeam:internalMeasureLeadSize` com `scope: "closed"`: acima de ~4 KiB, baixe `LEADS_BUDGET`.
  *
@@ -229,13 +229,23 @@ export async function loadPeriods(
   return { current, previous };
 }
 
-/** Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta ainda não gravou nada. */
+/** Toda `via` menos "backfill". Objeto, e não lista, para o tipo cobrar aqui uma `via` nova do schema. */
+const LIVE_VIAS: Record<Exclude<Doc<"leadAssignments">["via"], "backfill">, true> = {
+  app: true, rest: true, bulk: true, copilot: true, assume: true, handoff: true, handoff_reply: true, return_to_ai: true, undo: true,
+  create: true, form: true, start: true, inbound: true,
+};
+
+/**
+ * Primeiro dia (local) com dado na CONTA, por fonte; `null` = a coleta ainda não gravou nada. A primeira linha ao vivo sai
+ * de uma leitura por `via`: antes dela pode haver milhares de linhas do backfill. Ao todo, 15 faixas de no máximo 1 doc.
+ */
 export async function loadMeasuredSince(
   ctx: ReadCtx,
   organizationId: OrgId,
   timeZone: string,
-): Promise<{ assignments: string | null; metrics: string | null }> {
-  const [assignment, metric] = await Promise.all([
+): Promise<{ assignments: string | null; metrics: string | null; assignmentsLive?: string | null }> {
+  const vias = Object.keys(LIVE_VIAS) as (keyof typeof LIVE_VIAS)[];
+  const [assignment, metric, live] = await Promise.all([
     ctx.db
       .query("leadAssignments")
       .withIndex("by_organization_and_assigned_at", (q) => q.eq("organizationId", organizationId))
@@ -244,6 +254,20 @@ export async function loadMeasuredSince(
       .query("metricsMemberDaily")
       .withIndex("by_organization_and_day_and_member", (q) => q.eq("organizationId", organizationId))
       .first(),
+    Promise.all(
+      vias.map((via) =>
+        ctx.db
+          .query("leadAssignments")
+          .withIndex("by_organization_and_via_and_assigned_at", (q) => q.eq("organizationId", organizationId).eq("via", via))
+          .first(),
+      ),
+    ),
   ]);
-  return { assignments: assignment ? localDayHour(assignment.assignedAt, timeZone).day : null, metrics: metric?.day ?? null };
+  const dayOf = (at: number) => localDayHour(at, timeZone).day;
+  const liveAt = live.flatMap((row) => (row ? [row.assignedAt] : []));
+  return {
+    assignments: assignment ? dayOf(assignment.assignedAt) : null,
+    metrics: metric?.day ?? null,
+    assignmentsLive: liveAt.length > 0 ? dayOf(Math.min(...liveAt)) : null,
+  };
 }

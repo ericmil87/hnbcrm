@@ -7,7 +7,7 @@ import { formatCappedCount } from "@/lib/dashboardOverview";
 import { memberListPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { labelForCount, phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { nobodyWaits, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitingUncut, waitInSentence } from "../data";
+import { longestIsOverall, nobodyWaits, snapshotCut, statusOf, type MemberLeads, type MemberSnapshot, waitingUncut, waitInSentence } from "../data";
 import { SummaryBlock, SummaryLink } from "../parts";
 import { conversationPath, isStarting } from "../self";
 
@@ -89,12 +89,20 @@ function Sentence({ data, first, labels }: { data: MemberSnapshot; first?: Membe
         </SummaryLink>
       )}
       {waitingMeasured && waiting.count > 0 && ". "}
+      {waitingMeasured && waiting.count > 0 && waiting.olderThanWindow > 0 && (
+        <>
+          <SummaryLink to={list("waiting_old")}>
+            {waiting.olderThanWindow === 1 ? <Trans>Mais {old} espera há mais de 2 dias</Trans> : <Trans>Mais {old} esperam há mais de 2 dias</Trans>}
+          </SummaryLink>
+          .{" "}
+        </>
+      )}
       {waitingMeasured && waiting.count > 0 && first && firstName !== null && (
         <Trans>
           Comece por <SummaryLink to={conversationPath(first)}>{firstName}</SummaryLink>, há {wait}.
         </Trans>
       )}
-      {waitingMeasured && waiting.count > 0 && firstName === null && <Trans>A espera mais longa é de {wait}.</Trans>}{" "}
+      {waitingMeasured && waiting.count > 0 && firstName === null && longestIsOverall(waiting, truncated) && <Trans>A espera mais longa é de {wait}.</Trans>}{" "}
       {member.noFirstReply > 0 && (
         <Trans>
           Você também recebeu{" "}

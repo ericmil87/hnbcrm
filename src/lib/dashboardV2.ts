@@ -1,6 +1,7 @@
 import { mergeDims, localDayHour, regroupHoursToLocal } from "../../convex/lib/metricsRead";
 import { LEAD_DIM_IMPORT, REPLY_TIME_BUCKETS } from "../../convex/lib/metricsCatalog";
 import { addLocalDays } from "../../convex/lib/schedTime";
+import { isWidgetId, WIDGET_CATALOG } from "../../convex/lib/widgetCatalog";
 import { presetRange, type DayRange } from "./reportPeriod";
 import { enumParam, type ParamCodec } from "./searchParamState";
 import { choiceParams, parseChoice, RANGE_PARAMS, type PeriodChoice } from "./teamPeriodView";
@@ -34,6 +35,15 @@ export function layerOf(widgetId: string): DashboardLayer {
 
 export interface LayoutItemLike {
   widgetId: string;
+}
+
+/**
+ * Cartões que leem as consultas de Relatórios: no Painel, só com o módulo ligado. Os dois de equipe no período
+ * leem `team.getTeamPeriod`, livre em qualquer plano.
+ */
+export function needsReportsModule(widgetId: string): boolean {
+  if (!isWidgetId(widgetId) || widgetId === "team_response_time" || widgetId === "team_received_closed") return false;
+  return WIDGET_CATALOG[widgetId].surfaces.includes("relatorios");
 }
 
 export interface LayerRun<T> {

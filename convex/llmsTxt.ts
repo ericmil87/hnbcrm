@@ -15,7 +15,7 @@ HNBCRM is an open-source, multi-tenant CRM built on Convex with real-time collab
 ## Quick Links
 
 - REST API: /api/v1/* endpoints authenticated via X-API-Key header
-- MCP Server: npx hnbcrm-mcp (127 tools for AI agents)
+- MCP Server: npx hnbcrm-mcp (127 tools for AI agents) — the 127th, crm_get_team_report, ships in the next published package version
 - Scheduling (Agenda v2): /api/v1/scheduling/* — services, resources, free slots, appointments (book, reschedule, cancel, status), close a resource with a preview, resolve conflicts; same rules as the app screens; details in /llms-full.txt
 - Agent Skill: .claude/skills/hnbcrm/ — portable skill that teaches AI agents how to operate as CRM team members
 - Channels: whatsapp, telegram, email, webchat, internal, instagram, messenger (Instagram/Messenger: see "Instagram & Messenger" below)
@@ -1415,9 +1415,9 @@ The same numbers, in the same structure, as the Team screens of the app.
 - \`view=now\`: \`{ access, now, activePeople, rows, totals, needsYou, median, stages, truncated, waitingMeasured, noFirstReplyMeasured }\`; with \`memberId\`: \`{ access, now, isSelf, member, median, stages, truncated, ... }\`
 - \`view=period\`: \`{ access, now, current, previous: null, measuredSince }\`; \`current\` has \`rows\` and \`totals\` (team) or \`member\`, \`weeks\` and \`loss\` (one person)
 
-Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned. \`waitingMeasured: false\` / \`noFirstReplyMeasured: false\` mean "not measured", not zero. \`truncated\` flags tell when a number was cut.
+Times are in milliseconds, money is grouped by currency, and no phone, e-mail or message content is returned, with one exception: a hand-written loss reason (\`loss.reasons[].text\`, up to 120 characters) comes in full to managers whose key also reads leads (\`leads: view_own\` or higher) and may contain whatever the team typed; otherwise it counts in \`loss.others\`. \`waitingMeasured: false\` / \`noFirstReplyMeasured: false\` mean "not measured", not zero. \`truncated\` flags tell when a number was cut.
 
-**Errors:** **400** invalid \`view\`, dates or period over 92 days; **403** team or another person's report without permission, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization. Do not retry a 403.
+**Errors:** **400** invalid \`view\`, dates or period over 92 days; **403** team or another person's report without permission, team numbers not enabled for the organization yet, or a person's period other than the last 7 or 30 days without the Reports module; **404** \`memberId\` is not a person of this organization (an AI agent has no sheet). Do not retry a 403.
 
 ### Search Endpoint
 
@@ -1596,7 +1596,7 @@ HNBCRM ships an open-standard Agent Skill at \`.claude/skills/hnbcrm/\` that tea
 
 ## MCP Server Tools
 
-The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents:
+The HNBCRM MCP server (\`npx hnbcrm-mcp\`) exposes 127 tools for AI agents. The 127th, \`crm_get_team_report\`, ships in the next published package version:
 
 ### Lead Management
 
@@ -1791,7 +1791,7 @@ List the organization's custom fields (keys, types, options) — read before fil
 Get pipeline analytics and summary statistics.
 
 #### crm_get_team_report
-Team numbers as on the Team screens (\`GET /reports/team\`). Returns no phone, e-mail or message content.
+Team numbers as on the Team screens (\`GET /reports/team\`). Returns no phone, e-mail or message content, except hand-written loss reasons (up to 120 characters, managers with lead read access only), which may contain whatever the team typed.
 - **view** (string, optional): now (default) or period
 - **from**, **to** (string): YYYY-MM-DD, required with view=period, up to 92 days
 - **memberId** (string, optional): one person; required to read your own when you are not a manager

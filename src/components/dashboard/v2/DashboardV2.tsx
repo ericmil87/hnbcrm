@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { useNavigate } from "react-router";
 import { Skeleton } from "@/components/ui/Skeleton";
 import { CardDataProvider, useCardData, useCardQuery } from "@/components/cards/CardDataProvider";
@@ -11,16 +11,19 @@ import { useOrgLabels } from "@/hooks/useOrgLabels";
 import { usePageTitle } from "@/hooks/usePageTitle";
 import { usePermissions } from "@/hooks/usePermissions";
 import { useSearchParamState } from "@/hooks/useSearchParamState";
-import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, PERIOD_PARAM, periodChoices, periodRange } from "@/lib/dashboardV2";
+import { DASHBOARD_LAYERS, LAYER_PARAM, layerOf, needsReportsModule, PERIOD_PARAM, periodChoices, periodRange } from "@/lib/dashboardV2";
 import { shownItems } from "@/lib/reportsScreen";
 import { TAB_ROUTES } from "@/lib/routes";
 import { VOCAB } from "@/lib/vocab";
 import { api } from "../../../../convex/_generated/api";
 import type { Id } from "../../../../convex/_generated/dataModel";
-import { DashboardV2View } from "./DashboardV2View";
+import { DashboardV2View, NO_FILTERS } from "./DashboardV2View";
 import { isStarting } from "./self";
 import { useAccountFacts } from "./useAccountFacts";
 import { useDashboardLayout } from "./useDashboardLayout";
+
+/** Sob demanda: traz o `dnd-kit`, que só o modo Personalizar usa. */
+const DashboardCustomizer = lazy(() => import("./DashboardCustomizer").then((m) => ({ default: m.DashboardCustomizer })));
 
 export interface DashboardV2Props {
   organizationId: Id<"organizations">;
@@ -43,7 +46,7 @@ export function DashboardV2(props: DashboardV2Props) {
 function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV2Props) {
   const account = useOrgLabels(organizationId);
   const layout = useDashboardLayout(organizationId, canSeeTeam);
-  const facts = useAccountFacts(organizationId, layout);
+  const facts = useAccountFacts(organizationId, layout?.items);
   const { member, can } = usePermissions(organizationId);
   const { now, updatedAt, isRefreshing, refresh } = useCardData();
   const clock = useNow();
@@ -56,6 +59,7 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   const canConfigure = can("settings", "manage");
   const showAiActivation = useShowAiActivation(organizationId, canConfigure);
   const navigate = useNavigate();
+  const [mode, setMode] = useState<"view" | "edit" | "left">("view");
 
   // As mesmas leituras dos cartões à vista (o provedor faz uma só). Com a aba "Tendências" aberta nada é
   // lido aqui: a foto não é dela.
@@ -77,12 +81,30 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
   // Sem a foto (erro, ou link direto para "Tendências") os cartões de equipe aparecem: só somem com a certeza de 1 pessoa.
   const waitingPeople = canSeeTeam && snapshotInView && (people ?? known.people) === null && team.status !== "error";
   const count = people ?? known.people ?? (waitingPeople ? null : Infinity);
-  const has = (widgetId: string) => getCardComponent(widgetId, CARD_COMPONENTS) !== null;
-  const items = shownItems(layout, { ...facts, members: count ?? 0 }, { canSeeTeam, has }).filter(
+  const has = (widgetId: string) => getCardComponent(widgetId, CARD_COMPONENTS) !== null && (reportsOn || !needsReportsModule(widgetId));
+  const items = shownItems(layout.items, { ...facts, members: count ?? 0 }, { canSeeTeam, has }).filter(
     (item) => !((starting ?? known.starting) && item.widgetId === "my_leads_by_stage"),
   );
   const layers = DASHBOARD_LAYERS.filter((l) => items.some((item) => layerOf(item.widgetId) === l));
 
+  const range = periodRange(periodKey, now, account.timeZone);
+  const page = layout.saved?.pages[0];
+
+  if (mode === "edit" && layout.saved && page) {
+    return (
+      <Suspense fallback={<DashboardSkeleton />}>
+        <DashboardCustomizer
+          layout={layout.saved}
+          page={page}
+          card={{ organizationId, memberId, labels: account.labels, period: range, filters: NO_FILTERS }}
+          shown={items}
+          people={count ?? Infinity}
+          reportsOn={reportsOn}
+          onExit={() => setMode("left")}
+        />
+      </Suspense>
+    );
+  }
   return (
     <DashboardV2View
       organizationId={organizationId}
@@ -103,8 +125,10 @@ function Content({ organizationId, memberId, canSeeTeam, reportsOn }: DashboardV
       onLayerChange={(next) => layer.set(next)}
       periods={periods}
       periodKey={periodKey}
-      period={periodRange(periodKey, now, account.timeZone)}
+      period={range}
       onPeriodChange={(next) => period.set(next)}
+      onCustomize={page && !waitingPeople ? () => setMode("edit") : undefined}
+      focusCustomize={mode === "left"}
       top={
         canConfigure ? (
           <>

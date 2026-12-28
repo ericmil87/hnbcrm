@@ -288,6 +288,7 @@ describe("cartões que a conta não comporta", () => {
           "orgModules:getOrgModules": { units: false, departments: false, attribution: false, scheduling: false },
           "fieldDefinitions:getFieldDefinitions": [],
         },
+        reportsOn: true,
       },
     );
     await region("Precisa de você");
@@ -297,12 +298,18 @@ describe("cartões que a conta não comporta", () => {
     expect(watching()).not.toContain("leadSources:getLeadSources");
   });
 
-  it("com o módulo ligado, aparece", async () => {
-    open(
-      { account: REAL_ESTATE_12 },
-      { over: { ...layoutOf("needs_you", "by_department"), "orgModules:getOrgModules": { units: false, departments: true, attribution: false, scheduling: false } } },
-    );
+  it("com o módulo ligado, aparece; sem Relatórios, só os de equipe no período", async () => {
+    const over = {
+      ...layoutOf("needs_you", "by_department", "team_response_time"),
+      "orgModules:getOrgModules": { units: false, departments: true, attribution: false, scheduling: false },
+    };
+    const on = open({ account: REAL_ESTATE_12 }, { over, reportsOn: true });
     expect(await region("Por departamento")).toBeInTheDocument();
+    on.unmount();
+    open({ account: REAL_ESTATE_12 }, { over });
+    await region("Quanto tempo a equipe leva");
+    await settled();
+    expect(cards()).toEqual(["Precisa de você", "Quanto tempo a equipe leva"]);
   });
 });
 

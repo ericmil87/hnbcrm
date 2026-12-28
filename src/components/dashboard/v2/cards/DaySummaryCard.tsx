@@ -8,7 +8,7 @@ import { formatCount } from "@/lib/format";
 import { memberListPath, memberSheetPath } from "@/lib/teamLinks";
 import { api } from "../../../../../convex/_generated/api";
 import { phraseByGender, type ResolvedLabels } from "../../../../../convex/lib/orgLabels";
-import { nobodyWaits, snapshotCut, statusOf, type TeamSnapshot, waitingUncut, waitInSentence } from "../data";
+import { longestIsOverall, nobodyWaits, snapshotCut, statusOf, type TeamSnapshot, waitingUncut, waitInSentence } from "../data";
 import { SummaryBlock, SummaryLink } from "../parts";
 
 export function DaySummaryCard({ organizationId, labels }: CardProps) {
@@ -54,7 +54,7 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
     });
   }
 
-  const longest = waiting.longestSince === null ? null : waitInSentence(now - waiting.longestSince);
+  const longest = waiting.longestSince === null || !longestIsOverall(waiting, truncated) ? null : waitInSentence(now - waiting.longestSince);
   const owner = rows.find((r) => r.waiting.longestSince !== null && r.waiting.longestSince === waiting.longestSince);
   const ownerName = team && owner?.kind === "person" ? owner.name : null;
   const free = rows.filter((r) => r.kind === "person" && nobodyWaits(r.waiting)).length;
@@ -86,6 +86,14 @@ function Sentence({ data, labels }: { data: TeamSnapshot; labels: ResolvedLabels
         </SummaryLink>
       )}
       {data.waitingMeasured && waiting.count > 0 && ". "}
+      {data.waitingMeasured && waiting.count > 0 && waiting.olderThanWindow > 0 && (
+        <>
+          <SummaryLink to={memberListPath("all", { bucket: "waiting_old", now })}>
+            {waiting.olderThanWindow === 1 ? <Trans>Mais {old} espera há mais de 2 dias</Trans> : <Trans>Mais {old} esperam há mais de 2 dias</Trans>}
+          </SummaryLink>
+          .
+        </>
+      )}
       {data.waitingMeasured && longest !== null && ownerName !== null && owner && (
         <Trans>
           A espera mais longa, de {longest}, está com <SummaryLink to={memberSheetPath(owner.key, { now })}>{ownerName}</SummaryLink>.

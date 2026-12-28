@@ -62,6 +62,10 @@ export function sheetContent<T>(
 /** Com a leitura das esperas cortada, zero pode ser só o que coube nela. */
 export const waitingUncut = ({ waiting, waitingOld }: Pick<TeamSnapshot["truncated"], "waiting" | "waitingOld">): boolean => !waiting && !waitingOld;
 
+/** `longestSince` só olha as últimas 48 h: é a maior espera de todas quando não há (nem pode haver, por corte) mais antiga. */
+export const longestIsOverall = ({ olderThanWindow }: Pick<TeamSnapshot["totals"]["waiting"], "olderThanWindow">, { waitingOld }: Pick<TeamSnapshot["truncated"], "waitingOld">): boolean =>
+  olderThanWindow === 0 && !waitingOld;
+
 /** Ninguém espera, nem os de mais de 48 h, que o servidor conta à parte. */
 export const nobodyWaits = ({ count, olderThanWindow }: Pick<TeamSnapshot["totals"]["waiting"], "count" | "olderThanWindow">): boolean =>
   count === 0 && olderThanWindow === 0;

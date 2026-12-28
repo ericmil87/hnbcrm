@@ -1,12 +1,14 @@
 import { useMemo, type ReactNode } from "react";
 import { t } from "@lingui/core/macro";
 import { Trans } from "@lingui/react/macro";
-import { RefreshCw } from "lucide-react";
+import { LayoutDashboard, RefreshCw } from "lucide-react";
 import { CardGrid, type CardGridProps } from "@/components/cards/CardGrid";
 import { useCardData } from "@/components/cards/CardDataProvider";
 import type { CardPeriodRange, CardProps } from "@/components/cards/registry";
+import { CustomizeButton } from "@/components/customize/CustomizeButton";
 import { ReportsPageProvider, type ReportsPageValue } from "@/components/reports/reportsContext";
 import { Button } from "@/components/ui/Button";
+import { EmptyState } from "@/components/ui/EmptyState";
 import { PageHeader } from "@/components/ui/PageHeader";
 import { SegmentedControl } from "@/components/ui/SegmentedControl";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -50,6 +52,10 @@ export interface DashboardV2ViewProps extends Pick<CardProps, "organizationId" |
   periodKey: DashboardPeriod;
   period: CardPeriodRange;
   onPeriodChange: (period: DashboardPeriod) => void;
+  /** Entra no modo Personalizar; ausente = não há layout salvo para mudar. */
+  onCustomize?: () => void;
+  /** Volta do modo Personalizar: o foco vai para o botão. */
+  focusCustomize?: boolean;
   /** Primeiros passos, acima de tudo. */
   top?: ReactNode;
   components?: CardGridProps["components"];
@@ -59,10 +65,9 @@ const TAB_PREFIX = "painel";
 
 /**
  * Painel em três camadas. A camada fora da aba escolhida não é montada: nenhum cartão dela lê nada.
- * O botão Personalizar (C4) entra em `actions` do cabeçalho.
  */
 export function DashboardV2View(props: DashboardV2ViewProps) {
-  const { timeZone, firstName = "", clock, updatedAt, isRefreshing, onRefresh, items, pending, tabs, layers, layer, onLayerChange, top } = props;
+  const { timeZone, firstName = "", clock, updatedAt, isRefreshing, onRefresh, items, pending, tabs, layers, layer, onLayerChange, onCustomize, focusCustomize, top } = props;
   const part = dayPart(localDayHour(clock, timeZone).hour);
   const greeting = !firstName
     ? null
@@ -82,11 +87,23 @@ export function DashboardV2View(props: DashboardV2ViewProps) {
     <div className="max-w-7xl space-y-4 md:space-y-5">
       <div className="flex items-start justify-between gap-2">
         <PageHeader title={greeting ?? date} subtitle={[greeting && date, updated && t`atualizado ${updated}`].filter(Boolean).join(", ")} />
-        <Button variant="ghost" iconOnly className="min-h-11 min-w-11 shrink-0" aria-label={t`Atualizar o Painel`} onClick={onRefresh} disabled={isRefreshing}>
-          <RefreshCw size={18} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
-        </Button>
+        <div className="flex shrink-0 items-center gap-1">
+          <Button variant="ghost" iconOnly className="min-h-11 min-w-11 shrink-0" aria-label={t`Atualizar o Painel`} onClick={onRefresh} disabled={isRefreshing}>
+            <RefreshCw size={18} className={cn(isRefreshing && "motion-safe:animate-spin")} aria-hidden="true" />
+          </Button>
+          {onCustomize && <CustomizeButton onClick={onCustomize} autoFocus={focusCustomize} />}
+        </div>
       </div>
       {top}
+      {items.length === 0 && !pending && onCustomize && (
+        <EmptyState
+          headingLevel="h2"
+          icon={LayoutDashboard}
+          title={t`O seu Painel está sem cartões`}
+          description={t`Escolha o que você quer ver aqui.`}
+          action={{ label: t`Escolher cartões`, onClick: onCustomize }}
+        />
+      )}
       {asTabs ? (
         <>
           <Tabs
@@ -108,7 +125,7 @@ export function DashboardV2View(props: DashboardV2ViewProps) {
   );
 }
 
-function layerLabel(layer: DashboardLayer): string {
+export function layerLabel(layer: DashboardLayer): string {
   if (layer === "needs") return t`Precisa de você`;
   return layer === "today" ? t`Hoje` : t`Tendências`;
 }
@@ -168,4 +185,4 @@ function Runs({ items, canSeeTeam, labels, organizationId, memberId, timeZone, p
   );
 }
 
-const NO_FILTERS = {};
+export const NO_FILTERS = {};
