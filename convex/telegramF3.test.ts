@@ -504,6 +504,55 @@ describe("cartão de proposta comprido (caso 48)", () => {
   });
 });
 
+describe("limite de cartões de proposta por turno", () => {
+  async function proposals(s: Seed, count: number, canceled: number[] = []) {
+    return await t.run(async (ctx) => {
+      const ids: Id<"pendingActions">[] = [];
+      for (let i = 1; i <= count; i++) {
+        ids.push(
+          await ctx.db.insert("pendingActions", {
+            organizationId: s.organizationId, requestedBy: s.adminId, tool: "deleteLead", args: {}, preview: `Proposta ${i}`,
+            status: canceled.includes(i) ? "canceled" : "pending", expiresAt: Date.now() + 600_000, createdAt: Date.now(),
+          }),
+        );
+      }
+      return ids;
+    });
+  }
+  const previewsOf = (s: Seed, ids: Id<"pendingActions">[]) =>
+    t.query(internal.telegramCopilot.internalPendingActionPreviews, { ids, organizationId: s.organizationId });
+
+  test("a 2ª foi retirada: a 6ª, que a corrige, aparece", async () => {
+    const s = await seed();
+    const { previews, more } = await previewsOf(s, await proposals(s, 6, [2]));
+    expect(previews.map((p) => p.preview)).toEqual([1, 3, 4, 5, 6].map((i) => `Proposta ${i}`));
+    expect(more).toBe(0);
+  });
+
+  test("proposta de outra organização não aparece nem conta como sobra", async () => {
+    const s = await seed();
+    const ids = await proposals(s, 6);
+    const foreign = await t.run((ctx) =>
+      ctx.db.insert("organizations", { name: "Estúdio Aurora", slug: "aurora", settings: { timezone: "America/Sao_Paulo", currency: "BRL" }, createdAt: 0, updatedAt: 0 }),
+    );
+    await t.run((ctx) => ctx.db.patch(ids[0], { organizationId: foreign }));
+    const { previews, more } = await previewsOf(s, ids);
+    expect(previews.map((p) => p.preview)).toEqual([2, 3, 4, 5, 6].map((i) => `Proposta ${i}`));
+    expect(more).toBe(0);
+  });
+
+  test("sete abertas no turno: cinco cartões e o aviso de onde estão as outras duas", async () => {
+    const s = await seed();
+    for (let i = 0; i < 7; i++) llmQueue.push(toolFrames("deleteLead", JSON.stringify({ leadId: s.leadId }), `call_${i}`));
+    llmQueue.push(textFrames("Confira os cartões."));
+    await say("apaga");
+    const open = await t.run(async (ctx) => (await ctx.db.query("pendingActions").collect()).length);
+    expect(open).toBe(7);
+    expect(sends().filter((c) => buttons(c).some((b) => String(b).startsWith("pa:")))).toHaveLength(5);
+    expect(sends().at(-1)!.body.text).toBe("➕ Há mais 2 propostas esperando sua confirmação. Abra o Copiloto no CRM para ver.");
+  });
+});
+
 describe("confirmação pelo Telegram (pa:)", () => {
   async function proposeReply(s: Seed) {
     const r = await t.run(async (ctx) => {

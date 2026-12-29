@@ -103,9 +103,15 @@ export const COPILOT_COPY = {
   photoTooBig: "📦 Essa imagem passa de 5 MB, o máximo que eu leio. Mande uma menor ou pelo CRM.",
   video: "Ainda não envio vídeos pelo Telegram. Mande pelo CRM ou pelo WhatsApp.",
   pendingCard: (tool: string, preview: string) => `⚠️ Confirme antes de eu fazer:\n${pendingPreviewHtml(tool, preview)}`,
+  morePending: (n: number) =>
+    n === 1
+      ? "➕ Há mais 1 proposta esperando sua confirmação. Abra o Copiloto no CRM para ver."
+      : `➕ Há mais ${n} propostas esperando sua confirmação. Abra o Copiloto no CRM para ver.`,
   busy: "⏳ Ainda estou terminando a anterior… Mande de novo em instantes.",
 } as const;
 
+/** Confirmation cards per turn; the rest is announced (`morePending`). */
+export const PENDING_CARDS_MAX = 5;
 /** One turn per link at a time (OCC on `telegramLinks.turnLock`); TTL > the 8 min turn cap. */
 export const TURN_LOCK_TTL_MS = 9 * 60 * 1000;
 /** A trigger that finds the lock taken waits and retries (FIFO-ish), up to ~2 min. */
@@ -344,14 +350,20 @@ export const internalCancelRequestedSince = internalQuery({
 
 export const internalPendingActionPreviews = internalQuery({
   args: { ids: v.array(v.id("pendingActions")), organizationId: v.id("organizations") },
-  returns: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
+  returns: v.object({
+    previews: v.array(v.object({ id: v.id("pendingActions"), tool: v.string(), preview: v.string() })),
+    /** Open proposals beyond the card limit: the caller tells the person where they are. */
+    more: v.number(),
+  }),
   handler: async (ctx, args) => {
-    const out = [];
-    for (const id of args.ids.slice(0, 5)) {
+    const open = [];
+    for (const id of args.ids) {
       const pa = await ctx.db.get(id);
-      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") out.push({ id, tool: pa.tool, preview: pa.preview });
+      if (pa && pa.organizationId === args.organizationId && pa.status === "pending") open.push({ id, tool: pa.tool, preview: pa.preview });
     }
-    return out;
+    // Cut AFTER filtering: a withdrawn proposal must not take the place of its correction.
+    const previews = open.slice(0, PENDING_CARDS_MAX);
+    return { previews, more: open.length - previews.length };
   },
 });
 
@@ -666,10 +678,8 @@ export async function runTelegramTurn(
 /** Each pending action of the turn → a card with Confirmar (`pa:`) · Cancelar (`pc:`). */
 export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: Id<"pendingActions">[]): Promise<void> {
   if (ids.length === 0) return;
-  const previews: { id: Id<"pendingActions">; tool: string; preview: string }[] = await ctx.runQuery(
-    internal.telegramCopilot.internalPendingActionPreviews,
-    { ids, organizationId: target.organizationId },
-  );
+  const { previews, more }: { previews: { id: Id<"pendingActions">; tool: string; preview: string }[]; more: number } =
+    await ctx.runQuery(internal.telegramCopilot.internalPendingActionPreviews, { ids, organizationId: target.organizationId });
   for (const p of previews) {
     await send(ctx, {
       chatId: target.chatId,
@@ -678,6 +688,7 @@ export async function sendPendingCards(ctx: ActionCtx, target: RunTarget, ids: I
       record: { organizationId: target.organizationId, linkId: target.linkId, kind: "copilot" },
     });
   }
+  if (more > 0) await send(ctx, { chatId: target.chatId, text: COPILOT_COPY.morePending(more) });
 }
 
 /**
