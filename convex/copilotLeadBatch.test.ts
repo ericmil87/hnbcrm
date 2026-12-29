@@ -200,7 +200,7 @@ describe("caso 54: mover muitos leads vira um cartão único", () => {
       "Mover 23 leads para «Perdido»",
       "Fecha 23 leads como perdidos.",
       "Motivo: sem resposta",
-      "As integrações da empresa (webhooks), se houver, recebem os avisos de cada lead.",
+      "As integrações ligadas à empresa serão avisadas de cada mudança.",
       "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ]);
     expect(bodies[0].split("\n")).toEqual(leads.map((_, i) => `${i + 1}. Cliente ${i + 1} (em «Novo»)`));

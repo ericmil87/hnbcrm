@@ -201,7 +201,7 @@ export async function proposeLeadBatch(
     ...(reasonReplaced
       ? [`${reasonReplaced} já ${reasonReplaced === 1 ? "fechado" : "fechados"}: o motivo atual é substituído por este.`]
       : []),
-    "As integrações da empresa (webhooks), se houver, recebem os avisos de cada lead.",
+    "As integrações ligadas à empresa serão avisadas de cada mudança.",
     "Mover não envia mensagem aos clientes; retornos já agendados do Atendente IA continuam valendo.",
     ...(skips.total ? [`Ficaram de fora: ${skips.text(stageName)}.`] : []),
   ].join("\n");
