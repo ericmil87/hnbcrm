@@ -162,7 +162,7 @@ export const SCHED_COPILOT_READ_TOOLS: AgentToolSpec[] = [
 ];
 
 const RESOURCE_NAME_HELP =
-  "SÓ se o usuário pediu essa sala/profissional/equipamento com as palavras dele; nunca por conta própria. Omitido, o sistema mantém o profissional, usa a sala atual e, se ela estiver fechada, bloqueada ou cheia, a prévia propõe outra sala equivalente livre (e diz a troca) ou recusa. Citado e fechado: a prévia mostra ATENÇÃO e a confirmação vale como exceção consciente.";
+  "SÓ se o usuário pediu essa sala/profissional/equipamento com as palavras dele; nunca por conta própria. Omitido, o sistema mantém o profissional, usa a sala atual e, se ela estiver fechada, bloqueada ou cheia, a prévia propõe outra sala equivalente livre (e diz a troca) ou recusa. Citado e fechado: a prévia mostra a linha "Atenção:" e a confirmação vale como exceção consciente.";
 
 /** Item 8: o servidor avisa o cliente conforme a configuração da org (a prévia diz se avisa e por qual canal). */
 const NOTIFY_HELP = "Opcional: false = NÃO avisar o cliente desta vez (só quando o usuário pedir para não avisar). Ausente = segue a configuração da organização, dita na prévia.";
